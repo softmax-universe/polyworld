@@ -21,6 +21,7 @@ type
 const
   HoverGold* = vec4(1.0, 0.82, 0.42, 1.0)
   TargetRed* = vec4(1.0, 0.035, 0.065, 1.0)
+  ReadyGreen* = vec4(0.45, 1.0, 0.5, 1.0)
 
 var
   vfxViewProjection: Uniform[Mat4]

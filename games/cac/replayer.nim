@@ -100,9 +100,10 @@ proc present(replayer: Replayer, play: var TablePlay, game: var GameState,
   discard game.takeVisualEvents()
   let before = game.copyGameState()
   case action.kind
-  of ActionAttack:
-    # The damage lands with the lunge; its hash is checked then.
-    play.startAttack(game, layout, @[action.attacker.int],
+  of ActionAttack, ActionMultiAttack:
+    # Each hit lands with its lunge, as the recorded action applied them;
+    # the tick's hash is checked once the last hit has landed.
+    play.startAttack(game, layout, action.attackers,
       action.choices[0].toChoice)
     play.statusMessage = name & " is attacking..."
     replayer.attackTick = replayer.tick
@@ -163,9 +164,8 @@ proc update*(replayer: Replayer, play: var TablePlay, game: var GameState,
       else: replayer.playerName(game.currentPlayer) & "'s turn."
     replayer.wait = ReplayStepSeconds
     return true
-  let attackFinished = play.advanceAttack(game, dt)
-  if replayer.attackTick >= 0 and
-      (play.attackDamageApplied or attackFinished):
+  discard play.advanceAttack(game, dt)
+  if replayer.attackTick >= 0 and play.attackLanded:
     replayer.checkTick(game, replayer.attackTick)
     replayer.data.applyReplayMailboxes(replayer.cursor,
       replayer.attackTick.uint32)

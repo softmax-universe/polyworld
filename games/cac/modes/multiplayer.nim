@@ -289,6 +289,7 @@ when not defined(headless):
       play = initTablePlay()
       networkTable: TableLayout
       networkBlocked = false
+      networkNotice = false  ## The status shows a network notice.
       choosingClasses = true
       botClassWait = 1.5'f32
       orbit = initSeatOrbit(layout.balconies[0].yaw)
@@ -357,19 +358,27 @@ when not defined(headless):
           action: ReplayAction) =
         ## Animate only actions accepted in the relay's confirmed order.
         match.game = after
+        # The human's own minion or trinket already showed entering play.
+        let placedId =
+          if play.pendingPreview.isSome and
+              action.playerId.int == match.humanSeat:
+            play.pendingSourceId
+          else: 0
         play.stopTargeting()
         play.tossPicking = false
-        play.selectedAttacker = 0
+        play.selectedAttackers.setLen(0)
         if app.network.client.catchingUp:
           play.silenceAudioThrough(after)
         else:
-          if action.kind == ActionAttack and action.choices.len > 0:
-            play.startAttack(before, networkTable, @[action.attacker.int],
-              action.choices[0].toChoice)
-            play.attackDamageApplied = true
+          if action.kind in [ActionAttack, ActionMultiAttack] and
+              action.choices.len > 0:
+            # Only the attacker's own client sends the ones a choice held.
+            play.showAttack(before, networkTable, action.attackers,
+              action.choices[0].toChoice,
+              resumable = action.playerId.int == match.humanSeat)
           elif action.kind == ActionPlayCard:
             play.animateTransition(networkTable, before, after,
-              action.choices.toChoices, action.handIndex.int)
+              action.choices.toChoices, action.handIndex.int, placedId)
           play.addActionArrows(networkTable, before, after, action)
         turnPassed()
       openingDraw = true
@@ -443,7 +452,7 @@ when not defined(headless):
       hudTime += previewDt
       let menuWasVisible = menu.visible
       menu.handleEscape(window, play.pendingTargeting or
-        play.selectedAttacker != 0)
+        play.selectedAttackers.len > 0)
       battleInputEnabled = not menuWasVisible and not menu.visible
       if app.atLaunchTickLimit():
         menu.paused = true
@@ -527,12 +536,17 @@ when not defined(headless):
         except RoomsError as error:
           app.network.abort(error.msg)
           app.network.client.error = error.msg
-        match.game = app.network.game
-        if match.humanSeat != app.network.humanSeat:
+        let seatChanged = match.humanSeat != app.network.humanSeat
+        if seatChanged:
           match.humanSeat = app.network.humanSeat
           play.stopTargeting()
           play.tossPicking = false
-          play.selectedAttacker = 0
+          play.selectedAttackers.setLen(0)
+        # A minion or trinket being played shows in play from the click:
+        # while it is aimed, and until the relay applies the play.
+        play.dropUnconfirmedPreview(app.network.pendingAction)
+        match.game = play.targetingGame(app.network.game)
+        if seatChanged:
           orbit.aimAt(layout.balconies[match.viewedSeat].yaw)
           if not towerArena:
             table = seatTable(layout, previewView, match.viewedSeat,
@@ -551,24 +565,32 @@ when not defined(headless):
             play.startTriggerTargeting(match.game)
         discard play.advanceAttack(match.game, previewDt)
         orbit.advance(previewDt)
-        if client.error.len > 0:
-          play.statusMessage = client.error & " (" & menuShortcut() & " opens the menu.)"
-        elif not client.connected or not client.welcomed:
-          play.statusMessage = app.connection.status()
-        elif client.catchingUp:
-          play.statusMessage = "Catching up with the match..."
-        elif client.snapshot.flag:
-          play.statusMessage = client.snapshot.detail
-        elif app.network.finished and not match.game.gameOver:
-          play.statusMessage = "Action limit reached. " & menuShortcut() & " opens the menu."
-        elif client.snapshot.phase in {Ended, Desynced}:
-          play.statusMessage = client.snapshot.detail & " (" & menuShortcut() & " opens the menu.)"
-        elif app.network.pendingAction:
-          play.statusMessage = "Waiting for the server to confirm your action..."
-        elif match.humanSeat < 0:
-          play.statusMessage = "Watching multiplayer match..."
-        else:
+        let notice =
+          if client.error.len > 0:
+            client.error & " (" & menuShortcut() & " opens the menu.)"
+          elif not client.connected or not client.welcomed:
+            app.connection.status()
+          elif client.catchingUp:
+            "Catching up with the match..."
+          elif client.snapshot.flag:
+            client.snapshot.detail
+          elif app.network.finished and not match.game.gameOver:
+            "Action limit reached. " & menuShortcut() & " opens the menu."
+          elif client.snapshot.phase in {Ended, Desynced}:
+            client.snapshot.detail & " (" & menuShortcut() & " opens the menu.)"
+          elif app.network.pendingAction:
+            "Waiting for the server to confirm your action..."
+          elif match.humanSeat < 0:
+            "Watching multiplayer match..."
+          else: ""
+        # The table's own answers to clicks ("Not enough energy...", what to
+        # aim at) stay up until the next action or notice, as offline.
+        if notice.len > 0:
+          play.statusMessage = notice
+          networkNotice = true
+        elif networkNotice:
           play.statusMessage = match.turnStatus(names)
+          networkNotice = false
       elif not choosingClasses and app.replay != nil:
         # The recording plays every seat; the ring turns to whoever acts.
         let viewed = match.viewedSeat
@@ -677,7 +699,7 @@ when not defined(headless):
               currentToughness: 2)
             game.nextMinionId = ready + 2
             play.animations.setLen(0)
-            play.selectedAttacker = ready
+            play.selectedAttackers = @[ready]
             if demo == "attack":
               play.startAttack(game, table, @[ready], heroChoice(2))
             elif demo == "fight":
@@ -750,7 +772,8 @@ when not defined(headless):
         if play.tossPicking and match.humanActs and
             play.presentationIdle(game) and not game.gameOver:
           play.updateTossPicking(game, hoverIndex,
-            pick = gamePressed(MouseLeft), clear = cancel)
+            pick = gamePressed(MouseLeft), clear = cancel,
+            overBoard = pick and mouseOverBoard(window, stageVp, table))
         elif match.humanTurn and play.presentationIdle(game) and
             not play.pendingTargeting and not play.attackActive and
             not game.gameOver:
@@ -770,16 +793,22 @@ when not defined(headless):
             play.chooseStart = previewTime
           play.updateChoosing(game, table, chooseHover,
             pick = pick and chooseHover >= 0,
-            # Anywhere off the offered cards cancels, as does the button.
-            cancel = (pick and chooseHover < 0) or
-              (chooseCanceled and not menu.visible) or cancel,
+            # Only the button cancels: a click off the offered cards does
+            # nothing. A right-click or Escape still do.
+            cancel = (chooseCanceled and not menu.visible) or cancel,
             time = previewTime)
           if not play.choosing:
             play.chooseStart = 0
         elif match.humanActs and play.pendingTargeting and
             play.presentationIdle(game) and not game.gameOver:
-          hoveredTarget = play.updateTargeting(game, table, window,
-            stageVp, hoverIndex, pick, cancel)
+          if pick and hoverIndex >= 0 and not play.aimingFromHand(hoverIndex):
+            # Another card in hand: played instead of an aimed spell, or
+            # told to wait for the card in play being aimed.
+            if play.playHandCard(game, table, hoverIndex):
+              hoverIndex = -1
+          else:
+            hoveredTarget = play.updateTargeting(game, table, window,
+              stageVp, hoverIndex, pick, cancel)
         if game.turnNumber != turnBefore:
           turnPassed()
         when defined(takeScreenshot):
@@ -803,7 +832,8 @@ when not defined(headless):
         play.presentVisualEvents(match.game, table, previewTime)
         if online:
           # Presentation events are consumed once, outside the state hash.
-          app.network.game.visualEvents = match.game.visualEvents
+          if play.pendingPreview.isNone:
+            app.network.game.visualEvents = match.game.visualEvents
       var attackHoverTarget = Canceled
       let attackChoices =
         if choosingClasses: newSeq[Choice]()
@@ -846,8 +876,8 @@ when not defined(headless):
         benchStart(CardsBuild)
         addTableCards(solid, cardSurfaces, vfx, sk, play, match.game, table,
           previewTime, match.viewedSeat, hoverIndex, hoveredBoard,
-          match.humanTurn, attackChoices, play.selectedAttacker,
-          play.lungingMinion(), eye)
+          match.humanTurn, attackChoices, play.selectedAttackers,
+          play.lungingMinions(), eye)
         addAttackCard(solid, cardSurfaces, vfx, sk, play, match.game, table,
           previewTime)
         benchStop(CardsBuild)
@@ -999,7 +1029,7 @@ when not defined(headless):
                elif yourTurn: "END TURN" else: "WAITING"), canFinish):
             play.audio.queueSound(ClickSound)
             play.stopTargeting()
-            play.selectedAttacker = 0
+            play.selectedAttackers.setLen(0)
             if online:
               discard app.network.submitAction(ReplayAction(
                 kind: ActionEndTurn, playerId: match.humanSeat.int32))

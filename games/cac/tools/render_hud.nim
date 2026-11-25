@@ -55,7 +55,7 @@ for capture in 0 ..< 6:
     HudClassInk[game.players[0].heroClass], "Prompt", CenterAlign)
   sk.drawLabel("Bolt: Deal 2 damage to a hero.", notice.origin + vec2(22, 46),
     vec2(816, 28), HudIvory, "Small", CenterAlign)
-  sk.drawLabel("Right-click cancels.", notice.origin + vec2(22, 76),
+  sk.drawLabel("Click the empty board to cancel.", notice.origin + vec2(22, 76),
     vec2(816, 28), HudMuted, "Small", CenterAlign)
   let finish = finishRect(window)
   discard drawButton(sk, window, finish, if scenario mod 2 == 0: "END TURN" else: "OPPONENT",

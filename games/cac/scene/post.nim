@@ -12,6 +12,11 @@
 ##    brightest scene highlights) into a bloom chain, then writes the scene to
 ##    the window with FXAA, bloom, a gentle grade, vignette and dither.
 ##
+## The scene's alpha says where FXAA may smooth: everything writes 1, and
+## card faces (cardrenderer.nim) clear it as they cover it. FXAA reads text
+## as edges to blend and smears it, so a card's face is left as drawn but
+## for its outline, the pixels beside something that isn't a face.
+##
 ## The HUD draws on the window afterwards and is not affected.
 ##
 ## CAC_POSTFX=0 disables everything (the old direct path). CAC_SSAO=0,
@@ -311,16 +316,28 @@ vec3 sampleScene(vec2 p) {
   return texture(sceneTexture, p).rgb;
 }
 
-// FXAA 3.11 "console" variant: one directional blur along the local edge.
+// FXAA 3.11 "console" variant: one directional blur along the local edge,
+// as much as the scene's alpha allows. Card faces clear it: their outlines,
+// next to something that isn't a face, are smoothed, their insides not.
 vec3 fxaa(vec2 p) {
-  vec3 m = sampleScene(p);
+  vec4 center = texture(sceneTexture, p);
+  vec3 m = center.rgb;
   if (useFxaa < 0.5) {
     return m;
   }
-  float nw = dot(sampleScene(p + vec2(-1.0, -1.0) * texel), Luma);
-  float ne = dot(sampleScene(p + vec2(1.0, -1.0) * texel), Luma);
-  float sw = dot(sampleScene(p + vec2(-1.0, 1.0) * texel), Luma);
-  float se = dot(sampleScene(p + vec2(1.0, 1.0) * texel), Luma);
+  vec4 cornerNw = texture(sceneTexture, p + vec2(-1.0, -1.0) * texel);
+  vec4 cornerNe = texture(sceneTexture, p + vec2(1.0, -1.0) * texel);
+  vec4 cornerSw = texture(sceneTexture, p + vec2(-1.0, 1.0) * texel);
+  vec4 cornerSe = texture(sceneTexture, p + vec2(1.0, 1.0) * texel);
+  float weight = max(center.a, max(max(cornerNw.a, cornerNe.a),
+    max(cornerSw.a, cornerSe.a)));
+  if (weight <= 0.0) {
+    return m;
+  }
+  float nw = dot(cornerNw.rgb, Luma);
+  float ne = dot(cornerNe.rgb, Luma);
+  float sw = dot(cornerSw.rgb, Luma);
+  float se = dot(cornerSe.rgb, Luma);
   float lm = dot(m, Luma);
   float lumaMin = min(lm, min(min(nw, ne), min(sw, se)));
   float lumaMax = max(lm, max(max(nw, ne), max(sw, se)));
@@ -336,7 +353,7 @@ vec3 fxaa(vec2 p) {
   vec3 b = a * 0.5 + 0.25 * (sampleScene(p - dir * 0.5) +
     sampleScene(p + dir * 0.5));
   float lb = dot(b, Luma);
-  return (lb < lumaMin || lb > lumaMax) ? a : b;
+  return mix(m, (lb < lumaMin || lb > lumaMax) ? a : b, weight);
 }
 
 void main() {
@@ -382,6 +399,17 @@ void main() {
   fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
 """
+
+var sceneTarget: GLuint
+  ## The framebuffer the latest frame's scene draws into, once the effects
+  ## have run.
+
+proc drawingScene*(): bool =
+  ## True while the scene target is bound: cards drawn now are under the
+  ## effects, which keep FXAA off their faces by the scene's alpha.
+  var bound: GLint
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, bound.addr)
+  sceneTarget != 0 and bound.GLuint == sceneTarget
 
 proc envFlag(name: string, default = true): bool =
   let value = getEnv(name)
@@ -608,6 +636,7 @@ proc beginScene*(post: var PostFx, size: IVec2, near, far: float32) =
   glClear(GL_COLOR_BUFFER_BIT)
   glBindFramebuffer(GL_FRAMEBUFFER, post.sceneFramebuffer)
   glViewport(0, 0, post.size.x.GLsizei, post.size.y.GLsizei)
+  sceneTarget = post.sceneFramebuffer
 
 proc beginMaterialNormals*(post: PostFx): bool =
   ## Call after opaque geometry, before SSAO. Re-render only normal-mapped

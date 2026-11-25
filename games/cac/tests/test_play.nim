@@ -316,3 +316,77 @@ suite "a discard with triggers behind it":
     check game.currentPlayer != me
     check not play.tossPicking and not play.pendingTargeting
     check game.players[me].hand.len == hand - 1
+
+suite "units lit as ready to attack":
+  proc readyTable(seed: int64): (TablePlay, GameState, int, int) =
+    ## The Archer's turn: a Sniper that can attack, a Bear that already
+    ## did, a Bear played this turn and a Banner. The other side has a
+    ## Bear that could attack on its own turn.
+    var game = newGame(Archer, Warrior, seed)
+    let
+      me = game.currentPlayer
+      enemy = 1 - me
+    game.players[me].board = @[
+      MinionState(id: 1, owner: me, card: baseCardNamed("Sniper"),
+        currentToughness: 1, canAttack: true),
+      MinionState(id: 2, owner: me, card: baseCardNamed("Bear"),
+        currentToughness: 2, canAttack: true, hasAttacked: true),
+      MinionState(id: 3, owner: me, card: baseCardNamed("Bear"),
+        currentToughness: 2, enteredTurn: game.turnNumber),
+      MinionState(id: 4, owner: me, card: baseCardNamed("Banner"))]
+    game.players[enemy].board = @[MinionState(id: 5, owner: enemy,
+      card: baseCardNamed("Bear"), currentToughness: 2, canAttack: true)]
+    game.nextMinionId = 6
+    game.players[me].energy = 10
+    var play = initTablePlay(1)
+    play.resetTable()
+    (play, game, me, enemy)
+
+  proc lit(play: TablePlay, game: GameState, viewer: int,
+      viewerActs = true): seq[string] =
+    ## The names of the units lit on each board, for `viewer`.
+    for player in game.players:
+      for minion in player.board:
+        if play.readyToAttack(game, viewer, minion, viewerActs):
+          result.add minion.card.name
+
+  test "only the viewer's units that can attack now, on their turn":
+    let (play, game, me, enemy) = readyTable(3)
+    check play.lit(game, me) == @["Sniper"]
+    # Someone watching, or waiting for their own turn, sees nothing lit.
+    check play.lit(game, me, viewerActs = false).len == 0
+    check play.lit(game, enemy).len == 0
+
+  test "a unit played this turn is lit only once it is Ready":
+    var (play, game, me, _) = readyTable(5)
+    game.players[me].hand = @[baseCardNamed("Sniper")]
+    check play.playHandCard(game, flatTable(), 0)
+    check play.lit(game, me) == @["Sniper"]
+    # Post readies the cheap Archer played next, and its copy.
+    game.players[me].board.add MinionState(id: game.nextMinionId, owner: me,
+      card: baseCardNamed("Post"), enteredTurn: game.turnNumber,
+      lastsTurns: baseCardNamed("Post").lastsTurns())
+    inc game.nextMinionId
+    game.players[me].hand = @[baseCardNamed("Sniper")]
+    check play.playHandCard(game, flatTable(), 0)
+    check play.lit(game, me) == @["Sniper", "Sniper", "Sniper"]
+
+  test "not while a spell is aimed":
+    var (play, game, me, _) = readyTable(7)
+    game.players[me].hand = @[baseCardNamed("Bolt")]
+    check not play.playHandCard(game, flatTable(), 0)
+    check play.pendingTargeting
+    check play.lit(game, me).len == 0
+    play.stopTargeting()
+    check play.lit(game, me) == @["Sniper"]
+
+  test "an attacker goes dark as its chain starts and stays dark":
+    var (play, game, me, enemy) = readyTable(9)
+    play.startAttack(game, flatTable(), @[1], heroChoice(enemy))
+    check not game.players[me].board[0].hasAttacked
+    check play.lit(game, me).len == 0
+    for _ in 0 ..< 600:
+      if play.advanceAttack(game, 1'f32 / 60): break
+    check not play.attackActive
+    check game.players[me].board[0].hasAttacked
+    check play.lit(game, me).len == 0

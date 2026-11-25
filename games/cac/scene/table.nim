@@ -456,13 +456,15 @@ proc addCard*(
     damageFlash = 0.0'f32,
     ruleLines: seq[RuleLine] = @[],
     veiled = false,
-    extraCost = 0
+    extraCost = 0,
+    ready = false
 ) =
   ## A minion on the battlefield passes its live stats (currentToughness
   ## >= 0), and any card in play its changed rules (`ruleLines`), which its
   ## face shows in place of the printed ones. A card in hand passes the
   ## surcharge its holder pays. A `veiled` minion is hidden from the player
-  ## looking at it, and sits in shadow.
+  ## looking at it, and sits in shadow. A `ready` one can still attack this
+  ## turn: a green edge, unless it is hovered or a target.
   var raised = pose.position
   if targetable:
     raised.y += 0.08'f32
@@ -472,8 +474,12 @@ proc addCard*(
     edgeColor =
       if targetable: vec4(0.9, 0.04, 0.07, 1)
       elif hovered: vec4(0.92, 0.78, 0.48, 1)
+      elif ready: vec4(0.56, 0.95, 0.52, 1)
       else: CardBackSteel
-    rim = if hovered or targetable: 0.09'f32 else: 0.0'f32
+    rim =
+      if hovered or targetable: 0.09'f32
+      elif ready: 0.07'f32
+      else: 0.0'f32
   # The body ends where the art's opaque silhouette does, corners included.
   renderer.addRoundedSlab(
     raised,

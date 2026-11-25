@@ -61,7 +61,7 @@ async function configureName(page,result) {
   await wait('home ready',async()=>(await status(page)).includes('/ HomeMenu'));
   await page.mouse.move(30,200);
   await shot(page,'home','normal');
-  // The browser has three home actions. Up wraps from Single Player to Settings.
+  // The browser has four home actions. Up wraps from Single Player to Settings.
   await page.keyboard.press('ArrowUp',{delay:120});
   await page.keyboard.press('Enter',{delay:120});
   await wait('keyboard opens home Settings',async()=>(await status(page)).includes('/ SettingsMenu'));

@@ -1,12 +1,16 @@
 ## Cards and Casters actions on Polyworld's game-independent room relay.
 import
+  std/[options, strutils],
   polyworld/[configs, rooms, roomclients, mailboxes],
-  ../core/[battlesetup, bots, replays, sim]
+  ../core/[battlesetup, bots, decks, replays, sim]
 
 export battlesetup
 
 const
-  CacNetworkProtocol* = 2'u32
+  CacNetworkProtocol* = 4'u32
+    ## 2: seats carry the relay's human or bot kind.
+    ## 3: a human seat's name carries its player's class or deck.
+    ## 4: MultiAttack actions, which clients before 4 can't decode.
   CacNetworkTickRate* = SharedTickRate.int
   MaxActionChoices = 64
 
@@ -49,6 +53,32 @@ proc networkHash*(game: GameState): uint64 =
   ## Reuse the canonical replay hash, excluding presentation event queues.
   game.stateHash()
 
+const HumanSeatPrefix = "Human:"
+
+proc humanSeatName*(choice: DeckChoice): string =
+  ## The name a player claims a seat with: what they bring, their class's
+  ## precon or a deck of their own, coded for every client to deal alike.
+  HumanSeatPrefix & choice.encode
+
+proc seatChoice*(name: string): Option[DeckChoice] =
+  ## What a human seat's player brought; none for a plain "Human" seat,
+  ## whose class the host sets, or a code that stands for nothing.
+  if name.startsWith(HumanSeatPrefix):
+    decodeDeckChoice(name[HumanSeatPrefix.len .. ^1])
+  else:
+    none(DeckChoice)
+
+proc dealtSeat*(name: string, setupClass: HeroClass): sim.Seat =
+  ## The class and deck a human seat plays with: what its player brought,
+  ## else the precon of the class the host set.
+  let choice = name.seatChoice
+  if choice.isNone:
+    precon(setupClass)
+  elif choice.get.cards.len == 0:
+    precon(choice.get.heroClass)
+  else:
+    sim.Seat(heroClass: choice.get.heroClass, deck: choice.get.cards)
+
 proc humanSeatFor*(snapshot: RoomMessage, participant: uint32): int =
   ## Selects the first owned human slot for this client's local controls.
   result = -1
@@ -58,8 +88,10 @@ proc humanSeatFor*(snapshot: RoomMessage, participant: uint32): int =
     if seat.owner == participant and seat.kind == HumanSeat:
       return index
 
-proc claimHumanSeat*(client: RoomClient, seat: int, previous = -1) =
-  ## Move the local human without taking another participant's seat.
+proc claimHumanSeat*(client: RoomClient, seat: int, previous = -1,
+    name = "Human") =
+  ## Move the local human without taking another participant's seat,
+  ## claiming it as `name` (see `humanSeatName`).
   if seat notin 0 ..< client.snapshot.seats.len or
       client.snapshot.seats[seat].owner notin [0'u32, client.participant]:
     reject("Cannot take another participant's seat")
@@ -69,7 +101,7 @@ proc claimHumanSeat*(client: RoomClient, seat: int, previous = -1) =
       if current.owner in [0'u32, client.participant]:
         client.send(RoomMessage(kind: ReleaseSeat, seat: index.uint32))
   client.send(RoomMessage(kind: ClaimSeat, seat: seat.uint32,
-    seatKind: HumanSeat, name: "Human"))
+    seatKind: HumanSeat, name: name))
 
 proc controllersConnected*(snapshot: RoomMessage): bool =
   ## Require two players and connected owners, independent of ready indicators.
@@ -159,7 +191,7 @@ proc decodeSubmission*(bytes: string): ActionSubmission =
       reject("Trailing CaC mailbox bytes")
     return
   let kind = reader.get32()
-  if kind notin ActionPlayCard.uint32 .. ActionGameKindHigh.uint32:
+  if kind > uint8.high.uint32 or kind.uint8 notin GameActionKinds:
     reject("Unknown CaC action")
   result.action.kind = kind.uint8
   result.action.handIndex = cast[int32](reader.get32())
@@ -177,7 +209,7 @@ proc decodeSubmission*(bytes: string): ActionSubmission =
       option: cast[int32](reader.get32()))
   let indices = reader.get32()
   if indices > MaxActionChoices.uint32:
-    reject("Too many CaC discard indices")
+    reject("Too many CaC discard indices or attackers")
   for index in 0 ..< indices.int:
     result.action.indices.add cast[int32](reader.get32())
   if reader.cursor != bytes.len:
@@ -264,7 +296,9 @@ proc prepareNetworkMatch*(client: RoomClient,
         result.humanSeat = selected.len
     result.playerSlots.add slot
     result.playerNames.add name
-    selected.add precon(setup.classes[slot])
+    selected.add:
+      if seat.kind == HumanSeat: dealtSeat(seat.name, setup.classes[slot])
+      else: precon(setup.classes[slot])
     var source: string
     if seat.owner == client.participant:
       result.spectator = false

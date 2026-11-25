@@ -1,4 +1,5 @@
 ## Network inputs only change the table until their relay action arrives.
+import std/options
 import vmath
 import ../play, ../core/[replays, sim], ../scene/table
 
@@ -65,20 +66,69 @@ block:
     actions.add action
     true
   let before = game.stateHash
-  discard play.playHandCard(game, flatTable(), 0)
+  # Clicked, it enters play at once, as a local play does: the table shows
+  # it there, flying from the hand, before it asks for a target.
+  doAssert play.playHandCard(game, flatTable(), 0)
   doAssert play.pendingTargeting
   doAssert play.pendingCardIndex == 0
   doAssert play.pendingSourceId == game.nextMinionId
   doAssert actions.len == 0
   doAssert game.stateHash == before
+  let shown = play.targetingGame(game)
+  doAssert shown.players[me].hand.len == 0
+  doAssert shown.minionLocation(play.pendingSourceId).found
+  doAssert play.animations.len == 1
+  doAssert play.animations.boardCardSuppressed(play.pendingSourceId)
+  # Its card is in play, not still in hand to aim from.
+  doAssert not play.aimingFromHand(0)
   play.takePick(game, flatTable(), target)
   doAssert game.stateHash == before
   doAssert actions.len == 1
   doAssert actions[0].choices == @[target].toReplay
   doAssert not play.pendingTargeting
-  doAssert game.applyAction(actions[0])
-  doAssert game.players[me].board.len == 1
-  doAssert game.players[1 - me].life < StartingLife
+  # It stays shown in play until the relay applies the play...
+  doAssert play.pendingPreview.isSome
+  play.dropUnconfirmedPreview(awaitingRelay = true)
+  doAssert play.pendingPreview.isSome
+  let placedId = play.pendingSourceId
+  var confirmed = game.copyGameState()
+  doAssert confirmed.applyAction(actions[0])
+  doAssert confirmed.players[me].board.len == 1
+  doAssert confirmed.players[1 - me].life < StartingLife
+  # ...and then it doesn't fly from the hand a second time.
+  play.animations.setLen(0)
+  play.stopTargeting()
+  play.animateTransition(flatTable(), game, confirmed, actions[0].choices.toChoices,
+    0, placedId)
+  doAssert play.animations.len == 0
+
+block:
+  # A play the relay answers without applying goes back to the hand.
+  var
+    game = newGame(Archer, Warrior, 31)
+    play = initTablePlay(1)
+  let me = game.currentPlayer
+  game.players[me].energy = 20
+  game.players[me].hand = @[baseCardNamed("Sharpshooter")]
+  play.submitAction = proc(action: ReplayAction): bool = true
+  doAssert play.playHandCard(game, flatTable(), 0)
+  play.takePick(game, flatTable(), heroChoice(1 - me))
+  play.dropUnconfirmedPreview(awaitingRelay = false)
+  doAssert play.pendingPreview.isNone
+  doAssert play.targetingGame(game).players[me].hand.len == 1
+
+block:
+  # A play that can't be submitted is never shown in play.
+  var
+    game = newGame(Archer, Warrior, 37)
+    play = initTablePlay(1)
+  let me = game.currentPlayer
+  game.players[me].energy = 20
+  game.players[me].hand = @[baseCardNamed("Sharpshooter")]
+  play.submitAction = proc(action: ReplayAction): bool = false
+  doAssert play.playHandCard(game, flatTable(), 0)
+  play.takePick(game, flatTable(), heroChoice(1 - me))
+  doAssert play.pendingPreview.isNone
 
 for name in ["Bouncer", "Sharpshooter", "Tactician"]:
   var
@@ -92,7 +142,7 @@ for name in ["Bouncer", "Sharpshooter", "Tactician"]:
   game.players[me].energy = 20
   game.players[me].hand = @[baseCardNamed("Bear"), baseCardNamed(name)]
   play.submitAction = proc(action: ReplayAction): bool =
-    ## Captures a permanent that targets itself before it enters play.
+    ## Captures a permanent that targets itself once it enters play.
     actions.add action
     true
   let before = game.stateHash
@@ -103,17 +153,17 @@ for name in ["Bouncer", "Sharpshooter", "Tactician"]:
   discard play.playHandCard(game, flatTable(), 1)
   doAssert game.stateHash == before
   doAssert play.pendingSourceId == predictedId
+  # It aims at itself where it is shown: in play, not in hand.
   doAssert play.pendingChoices.choiceIsLegal(self)
-  doAssert play.pendingHandTarget(game, 0).isCanceled
-  doAssert play.pendingHandTarget(game, 1) == self
+  doAssert play.targetingGame(game).minionLocation(predictedId).found
+  doAssert play.targetingGame(game).players[me].hand.len == 1
   doAssert actions.len == 0
-  play.takePick(game, flatTable(), play.pendingHandTarget(game, 1))
+  play.takePick(game, flatTable(), self)
   doAssert game.stateHash == before
   doAssert actions.len == 1
   doAssert actions[0].kind == ActionPlayCard
   doAssert actions[0].handIndex == 1
   doAssert actions[0].choices == @[self].toReplay
-  doAssert play.pendingHandTarget(game, 1).isCanceled
   doAssert game.applyAction(actions[0])
   doAssert game.stateHash == expected.stateHash
 
@@ -226,8 +276,7 @@ block:
   let before = game.copyGameState()
   doAssert game.attack(1, target)
   let confirmed = game.stateHash
-  play.startAttack(before, flatTable(), @[1], target)
-  play.attackDamageApplied = true
+  play.showAttack(before, flatTable(), @[1], target)
   play.presentVisualEvents(game, flatTable(), 0)
   doAssert play.queuedEvents.len > 0
   doAssert play.activeVfx.len == 0

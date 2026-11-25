@@ -160,11 +160,12 @@ proc drawRuleExplanations(sk: Silky, mechanics: seq[Mechanic], origin: Vec2,
     at.y += ExplanationSpacing
 
 proc drawCardReading*(sk: Silky, rect: UiRect, card: Card, power = -1,
-    toughness = -1, rules: seq[RuleLine] = @[], extraCost = 0): bool =
+    toughness = -1, rules: seq[RuleLine] = @[], extraCost = 0,
+    besideWidth = 0'f32, tint = rgbx(255, 255, 255, 255)): bool =
   ## The large preview of the inspected card, in `rect`, with what its
-  ## mechanics mean underneath. A minion in play passes its live stats
-  ## (toughness >= 0), and any card in play its changed rules. True when
-  ## the preview is shown.
+  ## mechanics mean underneath, or beside it, `besideWidth` wide, when that
+  ## is set. A minion in play passes its live stats (toughness >= 0), and
+  ## any card in play its changed rules. True when the preview is shown.
   when defined(takeScreenshot):
     if getEnv("CAC_CAPTURE_NO_HOVER") == "1":
       return false
@@ -172,14 +173,18 @@ proc drawCardReading*(sk: Silky, rect: UiRect, card: Card, power = -1,
   sk.drawFace(FaceState(card: card,
     power: if live: power else: -1,
     toughness: if live: toughness else: -1,
-    rules: rules, extraCost: extraCost), rect.origin, rect.size)
+    rules: rules, extraCost: extraCost), rect.origin, rect.size, tint)
   # What its printed rules mean, and those it gained.
   var shown = card.rules
   for line in rules:
     if line.change == GainedRule:
       shown.add line.rule
-  sk.drawRuleExplanations(shown.mechanics(),
-    rect.origin + vec2(0, rect.size.y + ExplanationGap), rect.size.x)
+  if besideWidth > 0:
+    sk.drawRuleExplanations(shown.mechanics(),
+      rect.origin + vec2(rect.size.x + ExplanationGap, 0), besideWidth)
+  else:
+    sk.drawRuleExplanations(shown.mechanics(),
+      rect.origin + vec2(0, rect.size.y + ExplanationGap), rect.size.x)
   true
 
 proc drawCardReading*(sk: Silky, window: Window, inspected: InspectedCard):
@@ -446,7 +451,7 @@ proc drawTossPrompt*(sk: Silky, window: Window, play: TablePlay,
   sk.drawLabel(&"{pending.source}: {pending.text}",
     banner.origin + vec2(22, 46), vec2(banner.size.x - 44, 28),
     HudIvory, "Small", CenterAlign)
-  sk.drawLabel("Click cards in your hand. Right-click clears your picks.",
+  sk.drawLabel("Click cards in your hand. Click the board to clear your picks.",
     banner.origin + vec2(22, 76), vec2(banner.size.x - 44, 28),
     HudMuted, "Small", CenterAlign)
 
@@ -477,7 +482,7 @@ proc drawTargetPrompt*(sk: Silky, window: Window, play: TablePlay,
       elif card.kind != Spell:
         "Right-click or the empty board: no target."
       else:
-        "Right-click cancels."
+        "Click the empty board to cancel."
     banner = UiRect(
       origin: vec2(
         centerX - 430,
@@ -513,15 +518,17 @@ proc drawTargetPrompt*(sk: Silky, window: Window, play: TablePlay,
 
 proc drawCombatPrompt*(sk: Silky, window: Window, play: TablePlay,
     game: GameState, centerX = hudSize(window).x * 0.5'f32) =
-  ## What to attack, while the human's attacker is selected.
-  if play.selectedAttacker == 0 or play.pendingTargeting:
+  ## What to attack, while the human's attackers are selected.
+  if play.selectedAttackers.len == 0 or play.pendingTargeting:
     return
   let
     accent =
       HudClassInk[game.players[game.currentPlayer].heroClass]
     instruction =
       if play.attackActive: "Attacking!"
-      else: "Click an enemy minion or hero. Right-click cancels."
+      else:
+        "Click more of your minions, or an enemy minion or hero. " &
+          "Right-click cancels."
     banner = UiRect(
       origin: vec2(
         centerX - 430,

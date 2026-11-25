@@ -462,7 +462,7 @@ proc runDuel*(app: App) =
           MinionState(id: 7, owner: 1, card: baseCard("bear-2"),
             currentToughness: 2)]
         game.nextMinionId = 8
-        play.selectedAttacker = 5
+        play.selectedAttackers = @[5]
         play.statusMessage = "Demo: hidden minions."
       if getEnv("CAC_DEMO_MULTICLASS") == "1":
         # A Mage holding Archer cards: the purple +X shows what the
@@ -621,7 +621,7 @@ proc runDuel*(app: App) =
     hudTime += dt
     let menuWasVisible = menu.visible
     menu.handleEscape(window, play.pendingTargeting or
-      play.selectedAttacker != 0)
+      play.selectedAttackers.len > 0)
     battleInputEnabled = not menuWasVisible and not menu.visible
     if app.atLaunchTickLimit():
       menu.paused = true
@@ -736,9 +736,11 @@ proc runDuel*(app: App) =
           game, play, duelLayout, boardChoices)
       if play.tossPicking and humanActs() and play.presentationIdle(game) and
           not game.gameOver:
-        play.updateTossPicking(game, hoverIndex,
-          pick = gamePressed(MouseLeft),
-          clear = gamePressed(KeyEscape) or gamePressed(MouseRight))
+        let pick = gamePressed(MouseLeft)
+        play.updateTossPicking(game, hoverIndex, pick,
+          clear = gamePressed(KeyEscape) or gamePressed(MouseRight),
+          overBoard = pick and not finishRect(window).contains(sk.mousePos) and
+            mouseOverBoard(window, viewProjection, duelLayout))
       elif humanTurn() and play.presentationIdle(game) and
           not play.pendingTargeting and not play.attackActive and not game.gameOver:
         if hoverIndex >= 0 and
@@ -763,20 +765,26 @@ proc runDuel*(app: App) =
         let clicked = gamePressed(MouseLeft)
         play.updateChoosing(game, duelLayout, chooseHover,
           pick = clicked and chooseHover >= 0,
-          # Anywhere off the offered cards cancels, as does the button.
-          cancel = (clicked and chooseHover < 0) or
-            (chooseCanceled and not menu.visible) or
+          # Only the button cancels: a click off the offered cards does
+          # nothing. A right-click or Escape still do.
+          cancel = (chooseCanceled and not menu.visible) or
             gamePressed(MouseRight) or gamePressed(KeyEscape),
           time = animationTime)
         if not play.choosing:
           play.chooseStart = 0
       elif humanActs() and play.pendingTargeting and play.presentationIdle(game) and
           not game.gameOver:
-        hoveredTarget = play.updateTargeting(game, duelLayout, window,
-          viewProjection, hoverIndex,
-          pick = gamePressed(MouseLeft) and
-            not finishRect(window).contains(sk.mousePos),
-          cancel = gamePressed(KeyEscape) or gamePressed(MouseRight))
+        let pick = gamePressed(MouseLeft) and
+          not finishRect(window).contains(sk.mousePos)
+        if pick and hoverIndex >= 0 and not play.aimingFromHand(hoverIndex):
+          # Another card in hand: played instead of an aimed spell, or
+          # told to wait for the card in play being aimed.
+          if play.playHandCard(game, duelLayout, hoverIndex):
+            hoverIndex = -1
+        else:
+          hoveredTarget = play.updateTargeting(game, duelLayout, window,
+            viewProjection, hoverIndex, pick,
+            cancel = gamePressed(KeyEscape) or gamePressed(MouseRight))
 
     when defined(takeScreenshot):
       if getEnv("CAC_CAPTURE_NO_HOVER") == "1":
@@ -833,8 +841,8 @@ proc runDuel*(app: App) =
     if phase == PlayGame:
       addTableCards(solid, cardSurfaces, vfx, sk, play, game, duelLayout,
         animationTime, cameraPlayer(), hoverIndex, hoveredBoard,
-        humanTurn(), attackChoices, play.selectedAttacker,
-        play.lungingMinion(), cameraEye)
+        humanTurn(), attackChoices, play.selectedAttackers,
+        play.lungingMinions(), cameraEye)
       addAttackCard(solid, cardSurfaces, vfx, sk, play, game, duelLayout,
         animationTime)
     benchStop(CardsBuild)
@@ -990,7 +998,7 @@ proc runDuel*(app: App) =
                elif not humanTurn(): "OPPONENT"
                else: "END TURN"), canFinish):
             play.audio.queueSound(ClickSound)
-            play.selectedAttacker = 0
+            play.selectedAttackers.setLen(0)
             when not defined(emscripten):
               let player = game.currentPlayer
             game.finishTurn()

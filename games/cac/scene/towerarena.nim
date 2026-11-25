@@ -14,6 +14,10 @@ type
 const
   BoardWidth = 18.0'f
   BoardDepth = 11.0'f
+  HeroLungeStandoff = 1.0'f
+    ## How far short of a hero's feet an attacker lands. A full creature
+    ## row ends 1.775 short of its hero (4.5 plus half a card), so a card
+    ## centred 1.0 short clears it.
   DefaultTowerArenaView* = TowerArenaView(
     camera: Placement(height: 12.05, distance: 13.08, pitch: 0.7659),
     nearHand: Placement(height: 1.25, distance: 5.86),
@@ -97,4 +101,8 @@ proc towerTable*(getView: proc(): TowerArenaView,
       abs(point.x) <= BoardWidth * 0.5'f and
         abs(point.z) <= BoardDepth * 0.5'f,
     heroLungePoint: proc(fromPose: CardPose, hero: Vec3): Vec3 =
-      vec3(fromPose.position.x * 0.3, CardPlaneY + 0.3, hero.z * 0.7))
+      ## Into the hero, from the board's side: each hero stands past the
+      ## end of its creature row, so the attacker stops just inside the
+      ## hero's ring, clear of that row's last card.
+      let inward = if hero.x > 0: -1.0'f32 else: 1.0'f32
+      vec3(hero.x + inward * HeroLungeStandoff, CardPlaneY + 0.3, hero.z))

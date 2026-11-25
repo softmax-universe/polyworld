@@ -3,8 +3,8 @@ import
   polyworld/[chrome, gameuis, homes, sounds]
 
 type CacHomeAction* = enum
-  CacStayHome, CacPlaySingle, CacPlayMultiplayer, CacOpenReplays,
-  CacOpenSettings, CacExitGame
+  CacStayHome, CacPlaySingle, CacPlayMultiplayer, CacOpenDecks,
+  CacOpenReplays, CacOpenSettings, CacExitGame
 
 proc drawCacHome*(sk: Silky, window: Window, focus: var int): CacHomeAction =
   ## Draws CaC's illustrated menu with a desktop-only replay library entry.
@@ -20,9 +20,10 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int): CacHomeAction =
     at = center - vec2(270, 280)
     labels =
       when defined(emscripten):
-        ["Single Player", "Multiplayer", "Settings"]
+        ["Single Player", "Multiplayer", "Decks", "Settings"]
       else:
-        ["Single Player", "Multiplayer", "Replays", "Settings", "Exit"]
+        ["Single Player", "Multiplayer", "Decks", "Replays", "Settings",
+          "Exit"]
     count = labels.len
   sk.drawSprite("home-shade", center - vec2(500, 440), vec2(1000, 880))
   sk.drawLabel("CARDS AND CASTERS", at - vec2(80, 21), vec2(700, 80),
@@ -61,7 +62,8 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int): CacHomeAction =
     if interaction == Released or
       (focus == index and window.buttonPressed[KeyEnter]):
         when defined(emscripten):
-          result = [CacPlaySingle, CacPlayMultiplayer, CacOpenSettings][index]
+          result = [CacPlaySingle, CacPlayMultiplayer, CacOpenDecks,
+            CacOpenSettings][index]
         else:
           result = CacHomeAction(index + 1)
         playSound(ClickSound)

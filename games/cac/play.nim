@@ -61,6 +61,18 @@ type
     start*, finish*: Vec3
     bornAt*: float32  ## Table time it was first drawn, or -1 until then.
 
+  AttackLunge* = object
+    ## One attacker of a chain, on its own clock: out to the target, then
+    ## back to its slot.
+    minion*: int
+    ranged*: bool  ## It shoots: its lunge plays the bow.
+    started*: bool
+    elapsed*: float32  ## Since its lunge started.
+    landed*: bool  ## Its hit is applied or, for a relayed attack, shown.
+    beat*: int
+      ## A relayed attack's last visual beat from this hit, released when
+      ## it lands; -1 when the hit is applied as it lands.
+
   CastSpell* = object
     ## A played spell floating above its caster's board. It's already in the
     ## discard pile in the rules; it flies there once the table settles.
@@ -86,8 +98,10 @@ type
       ## The card in play whose rule is being aimed: a minion just played,
       ## a network permanent's predicted id, or a trigger's card.
     pendingPreview*: Option[GameState]
-      ## A network permanent enters this private copy while its targets are
-      ## chosen. The confirmed game and its hand remain untouched.
+      ## A network permanent enters play in this private copy as soon as it
+      ## is clicked, so the table shows it there while its targets are
+      ## chosen and until the relay confirms the play. The confirmed game
+      ## and its hand remain untouched.
     pendingCard*: Card
     pendingChoices*: seq[Choice]
     pendingPicks*: seq[Choice]  ## Targets chosen so far for pendingCard.
@@ -120,17 +134,25 @@ type
       ## How long one card of a dead player's hand flies to the pile. Their
       ## cards leave one after another, so the whole hand always takes
       ## DeathDiscardSeconds. 0 for a player who isn't dying.
-    selectedAttacker*: int  ## The human's minion about to attack, or 0.
-    attackActive*: bool  ## Minions are lunging at `attackTarget`.
-    attackSteps*: seq[int]  ## The attackers, lunging one after another.
-    attackIndex*: int
+    selectedAttackers*: seq[int]
+      ## The human's minions about to attack, in the order they were picked.
+    attackChain*: seq[AttackLunge]
+      ## The attackers at `attackTarget`, in order. Each leaves
+      ## AttackOverlap before the one ahead of it is back in its slot.
     attackTarget*: Choice
     attackPoint*: Vec3
       ## Where the attackers lunge. Captured when the attack starts,
       ## because a slain defender leaves the board mid-animation.
-    attackForward*: bool  ## Lunging out; else coming back.
-    attackElapsed*: float32
-    attackDamageApplied*: bool
+    attackShown*: bool
+      ## The game already holds the chain's hits (a relayed action), so the
+      ## lunges only show them: each one's beats wait for it to land.
+    attackBeatCap*: int  ## While hits are shown, later beats wait.
+    attackResumes*: bool
+      ## The human's chain: attackers a choice holds back attack later.
+    resumeAttackers*: seq[int]
+      ## Attackers a waiting choice held back. Once it's made they attack
+      ## `resumeTarget`, unless it's gone by then.
+    resumeTarget*: Choice
     statusMessage*: string
     visualRng*: Rand
       ## Visual seeds never advance the game's RNG.
@@ -150,6 +172,9 @@ const
   ChoosePickSeconds* = 0.32'f32  ## The chosen card taking the table.
   AttackLungeDuration* = 0.22'f32
   AttackReturnDuration* = 0.30'f32
+  AttackOverlap* = 0.25'f32
+    ## A chain's next attacker leaves this long before the one ahead of it
+    ## is back in its slot.
 
 proc aiming*(play: TablePlay): bool =
   ## The human is picking a target on the table for the pending card or
@@ -163,28 +188,62 @@ proc choosing*(play: TablePlay): bool =
   play.pendingTargeting and play.pendingChoices.len > 0 and
     play.pendingChoices[0].kind == OptionChoice
 
-proc targetingGame(play: TablePlay, game: GameState): GameState =
-  ## Includes a network permanent in the board used to choose its targets.
+proc targetingGame*(play: TablePlay, game: GameState): GameState =
+  ## The game as the table shows it: with a network permanent already in
+  ## play while it is being played.
   if play.pendingPreview.isSome: play.pendingPreview.get
   else: game
 
-proc pendingHandTarget*(play: TablePlay, game: GameState,
-    handIndex: int): Choice =
-  ## Clicking a pending network permanent in hand can target itself.
-  result = Canceled
-  if play.pendingTargeting and play.pendingPreview.isSome and
-      handIndex == play.pendingCardIndex and play.pendingSourceId != 0:
-    let choice = creatureChoice(game.currentPlayer, play.pendingSourceId)
-    if choice in play.pendingChoices:
-      result = choice
+proc aimingFromHand*(play: TablePlay, handIndex: int): bool =
+  ## The hand card being aimed: a spell, which stays in hand until it
+  ## resolves. A minion or trinket is aimed from play instead.
+  play.pendingTargeting and play.pendingPreview.isNone and
+    handIndex == play.pendingCardIndex
+
+proc handOpen*(play: TablePlay): bool =
+  ## A click on a card in hand plays it now: nothing is being aimed, or
+  ## only a spell still in hand, which nothing has been paid for yet, so the
+  ## clicked card is played instead. A card already entering play, or a
+  ## trigger, takes its target first.
+  not play.pendingTargeting or
+    (not play.pendingTrigger and play.pendingCard.kind == Spell and
+      play.pendingPreview.isNone)
+
+proc stopTargeting*(play: var TablePlay) =
+  play.pendingTargeting = false
+  play.pendingReplayAction = ReplayAction()
+  play.pendingCardIndex = -1
+  play.pendingPreview = none(GameState)
+  play.choosePicked = none(int)
+  play.pendingPicks.setLen(0)
+  play.pendingChoices.setLen(0)
+
+proc dropUnconfirmedPreview*(play: var TablePlay, awaitingRelay: bool) =
+  ## A network permanent stays shown in play until the relay applies its
+  ## play. If the relay answers without applying it, it goes back to hand.
+  if play.pendingPreview.isSome and not play.pendingTargeting and
+      not awaitingRelay:
+    play.pendingPreview = none(GameState)
 
 proc initTablePlay*(visualSeed: int64): TablePlay =
   TablePlay(pendingCardIndex: -1, attackTarget: Canceled,
-    attackForward: true, visualRng: initRand(visualSeed))
+    resumeTarget: Canceled, visualRng: initRand(visualSeed))
 
 proc initTablePlay*(): TablePlay =
   TablePlay(pendingCardIndex: -1, attackTarget: Canceled,
-    attackForward: true, visualRng: initRand())
+    resumeTarget: Canceled, visualRng: initRand())
+
+proc attackActive*(play: TablePlay): bool =
+  ## Attackers are lunging, or waiting for their turn in the chain.
+  play.attackChain.len > 0
+
+proc attackLanded*(play: TablePlay): bool =
+  ## Every hit of the chain has landed, though attackers may still be on
+  ## their way back to their slots.
+  for lunge in play.attackChain:
+    if not lunge.landed:
+      return false
+  true
 
 proc recordAccepted*(play: var TablePlay, game: GameState,
     action: ReplayAction) =
@@ -360,19 +419,79 @@ proc liveBoardPose*(
     poses = layout.boardPoses(owner, max(1, slots.len))
   poses[clamp(slots.find(liveIndex), 0, poses.high)]
 
+proc attackLungePoint*(play: TablePlay, layout: TableLayout,
+    fromPose: CardPose): Vec3 =
+  ## Far end of the lunge: toward the hero, or just short of a defender
+  ## so both cards stay visible.
+  if play.attackTarget.kind == HeroChoice and
+      not layout.heroLungePoint.isNil:
+    layout.heroLungePoint(fromPose, play.attackPoint)
+  else:
+    fromPose.position + (play.attackPoint - fromPose.position) * 0.8'f32 +
+      vec3(0, 0.3, 0)
+
+proc lunging*(lunge: AttackLunge): bool =
+  ## Out of its slot: on its way to the target, or back.
+  lunge.started and
+    lunge.elapsed < AttackLungeDuration + AttackReturnDuration
+
+proc chainLunge*(play: TablePlay,
+    minionId: int): tuple[found: bool, lunge: AttackLunge] =
+  ## The minion's place in the attack chain, if it has one.
+  for lunge in play.attackChain:
+    if lunge.minion == minionId:
+      return (true, lunge)
+
+proc lungingMinions*(play: TablePlay): seq[int] =
+  ## The attackers out of their slots now, drawn by their attack.
+  for lunge in play.attackChain:
+    if lunge.lunging:
+      result.add lunge.minion
+
+proc attackCardPose*(play: TablePlay, layout: TableLayout,
+    fromPose: CardPose, lunge: AttackLunge): CardPose =
+  ## Places an attacker on its lunge path for drawing and picking. One that
+  ## hasn't left yet is still in its slot.
+  if not lunge.started:
+    return fromPose
+  let
+    forward = play.attackLungePoint(layout, fromPose)
+    outward = lunge.elapsed < AttackLungeDuration
+    raw =
+      if outward: clamp(lunge.elapsed / AttackLungeDuration, 0.0'f, 1.0'f)
+      else:
+        clamp((lunge.elapsed - AttackLungeDuration) / AttackReturnDuration,
+          0.0'f, 1.0'f)
+    eased = raw * raw * (3.0'f - 2.0'f * raw)
+  if outward:
+    result.position = fromPose.position +
+      (forward - fromPose.position) * eased
+    result.position.y += sin(PI.float32 * raw) * 0.8'f
+  else:
+    result.position = forward + (fromPose.position - forward) * eased
+    result.position.y += sin(PI.float32 * raw) * 0.4'f
+  result.yaw = fromPose.yaw
+  result.frameYaw = fromPose.frameYaw
+
 proc dyingPose*(
     play: TablePlay,
     layout: TableLayout,
     index,
     liveCount: int
 ): CardPose =
+  ## A slain attacker follows its lunge until it lands, then stays there.
   let
-    owner = play.dyingMinions[index].target.owner
+    dying = play.dyingMinions[index]
+    owner = dying.target.owner
     slots = play.boardSlots(owner, liveCount)
     poses = layout.boardPoses(owner, max(1, slots.len))
   result = poses[clamp(slots.find(-1 - index), 0, poses.high)]
-  if play.dyingMinions[index].atLunge:
-    result.position = play.dyingMinions[index].lungePoint
+  if dying.atLunge:
+    let chained = play.chainLunge(dying.target.creatureId)
+    if chained.found and not chained.lunge.landed:
+      result = play.attackCardPose(layout, result, chained.lunge)
+    else:
+      result.position = dying.lungePoint
 
 proc hoveredCreatureTarget*(
     window: Window,
@@ -507,10 +626,12 @@ proc holdCastSpell*(play: var TablePlay, layout: TableLayout, card: Card,
 
 proc animateTransition*(play: var TablePlay, layout: TableLayout,
     before, after: GameState, choices: seq[Choice] = @[],
-    playedIndex = -1) =
+    playedIndex = -1, placedId = 0) =
   ## The server and local bot use the same card movement as human input.
   ## `choices` select the branch to show. `playedIndex` identifies the hand
   ## card in a confirmed action; otherwise the local bot's choice is used.
+  ## `placedId` is a minion the table already showed entering play, so it
+  ## doesn't fly from the hand again.
   if after.turnNumber != before.turnNumber:
     # Draws animate from their DrawVfx events.
     return
@@ -531,6 +652,8 @@ proc animateTransition*(play: var TablePlay, layout: TableLayout,
     # summoned enter after it and appear on their own beat.
     for i, minion in newPlayer.board:
       if not before.minionLocation(minion.id).found:
+        if minion.id == placedId:
+          break
         play.audio.queueSound(CardPlaySound)
         play.animations.add newCardAnimation(minion.card, newPlayer.heroClass,
           source, layout.boardPoses(owner, i + 1)[i],
@@ -604,7 +727,7 @@ proc resetTable*(play: var TablePlay) =
     recorder: play.recorder,
     pendingCardIndex: -1,
     attackTarget: Canceled,
-    attackForward: true,
+    resumeTarget: Canceled,
     visualRng: play.visualRng
   )
 
@@ -717,6 +840,50 @@ proc addCardGlow*(renderer: var VfxRenderer, pose: CardPose,
     (if targeting: TargetRed else: HoverGold),
     pulse * (if hovered: 0.2875'f32 else: 0.28'f32))
 
+proc addReadyGlow*(renderer: var VfxRenderer, pose: CardPose,
+    time: float32) =
+  ## A slow green pulse around a unit that can still attack this turn.
+  let
+    center = pose.position +
+      pose.cardNormal() * (CardHeight * 0.5'f32 + 0.01'f32)
+    pulse = 0.5'f32 + 0.5'f32 * sin(time * 3.2'f32)
+  renderer.addCardHalo(center,
+    pose.transformCardVector(vec3(1, 0, 0)),
+    pose.transformCardVector(vec3(0, 0, 1)), vec2(CardWidth, CardDepth),
+    ReadyGreen, 0.2'f32 + 0.1'f32 * pulse)
+
+proc readyToAttack*(play: TablePlay, game: GameState, viewer: int,
+    minion: MinionState, viewerActs: bool): bool =
+  ## Whether the table lights `minion` green: one of the viewer's units
+  ## that a click would pick as an attacker now, on their turn. Not while a
+  ## card or trigger is being aimed or cards are picked to discard, and not
+  ## once it has a place in an attack chain (a relayed chain's attackers
+  ## have hit already; a local chain's hit as their lunges land).
+  viewerActs and viewer == game.currentPlayer and
+    not play.pendingTargeting and not play.tossPicking and
+    not play.chainLunge(minion.id).found and
+    game.attackTargets(minion.id).len > 0
+
+proc animateEntering(play: var TablePlay, layout: TableLayout,
+    game: GameState, card: Card, heroClass: HeroClass, source: CardPose,
+    minionId: int) =
+  ## A minion or trinket played from hand flies to its own slot in `game`,
+  ## counting only the cards up to it: minions its rules summon come after
+  ## it and appear later.
+  play.audio.queueSound(CardPlaySound)
+  let
+    playedIndex = game.minionLocation(minionId).index
+    destinationPose = play.liveBoardPose(layout,
+      game.currentPlayer, playedIndex, playedIndex + 1)
+  play.animations.add newCardAnimation(card, heroClass, source,
+    destinationPose, suppressBoardId = minionId)
+
+proc refusePlay(play: var TablePlay, card: Card) =
+  ## The rules turned the play down (a choice is waiting, say): the click
+  ## still gets an answer.
+  play.audio.queueSound(ErrorSound)
+  play.statusMessage = &"{card.name} can't be played now."
+
 proc playHandCard*(
     play: var TablePlay,
     game: var GameState,
@@ -724,17 +891,41 @@ proc playHandCard*(
     handIndex: int
 ): bool =
   ## Plays the clicked hand card locally, or queues it for the relay once
-  ## all targets are chosen. True when the play was accepted, so the hand
-  ## stops hovering that card while its action is being resolved.
+  ## all targets are chosen. A minion or trinket enters play before its
+  ## rules are aimed either way; over the network only the table's preview
+  ## holds it until the relay applies the play. True when the play was
+  ## accepted, so the hand stops hovering that card while its action is
+  ## being resolved. Clicked while a spell is aimed, it is played instead of
+  ## that spell; while a card in play or a trigger is aimed, it waits, and
+  ## the player is told so: the hand never swallows a click unanswered.
+  if play.pendingTargeting:
+    if not play.handOpen:
+      # Its rules are under way: they are answered first.
+      play.audio.queueSound(ErrorSound)
+      play.statusMessage =
+        if play.pendingTrigger:
+          &"{game.waitingTriggerName()} needs a target first."
+        else:
+          &"Choose a target for {play.pendingCard.name} first, " &
+            "or click the empty board."
+      return false
+    if handIndex == play.pendingCardIndex:
+      return false
   let
     actingPlayer = game.currentPlayer
     player = game.players[game.currentPlayer]
     card = player.hand[handIndex]
+    sourcePose = layout.handPoses(game.currentPlayer, player.hand.len)[
+      handIndex]
   if game.playCost(game.currentPlayer, card) > player.energy:
     play.audio.queueSound(ErrorSound)
     play.statusMessage =
       &"Not enough energy to play {card.name}."
-  elif play.submitAction != nil:
+    return false
+  if play.pendingTargeting:
+    # The aimed spell goes back to being a card in hand: nothing was paid.
+    play.stopTargeting()
+  if play.submitAction != nil:
     if card.needsChoice():
       play.pendingCard = card
       play.pendingCardIndex = handIndex
@@ -764,19 +955,31 @@ proc playHandCard*(
         play.statusMessage =
           if result: &"{card.name} submitted."
           else: &"{card.name} could not be submitted."
+        if not result:
+          play.audio.queueSound(ErrorSound)
       elif play.pendingChoices.len == 0:
         play.audio.queueSound(ErrorSound)
         play.pendingCardIndex = -1
         play.pendingPreview = none(GameState)
         play.statusMessage = &"{card.name} has no valid targets."
+      elif card.kind != Spell:
+        # It is shown entering play now, as a local play does; it can then
+        # aim at itself like any other card in play.
+        play.animateEntering(layout, play.pendingPreview.get, card,
+          player.heroClass, sourcePose, play.pendingSourceId)
+        play.pendingTargeting = true
+        play.selectedAttackers.setLen(0)
+        result = true
+        play.statusMessage =
+          if play.choosing: &"{card.name}: choose one."
+          else:
+            &"{card.name} enters play. Click a highlighted minion or the empty board."
       else:
         play.audio.queueSound(SelectSound)
         play.pendingTargeting = true
-        play.selectedAttacker = 0
+        play.selectedAttackers.setLen(0)
         play.statusMessage =
           if play.choosing: &"{card.name}: choose one."
-          elif not play.pendingHandTarget(game, handIndex).isCanceled:
-            &"Choose a target for {card.name}; click it in hand to target itself."
           else: &"Choose a highlighted target for {card.name}."
     else:
       result = play.submitAction(ReplayAction(
@@ -785,29 +988,14 @@ proc playHandCard*(
       play.statusMessage =
         if result: &"{card.name} submitted."
         else: &"{card.name} could not be submitted."
+      if not result:
+        play.audio.queueSound(ErrorSound)
   elif card.needsChoice():
     if card.kind != Spell:
-      let
-        sourcePose = layout.handPoses(
-          game.currentPlayer,
-          player.hand.len
-        )[handIndex]
-        minionId = game.playMinion(handIndex)
+      let minionId = game.playMinion(handIndex)
       if minionId != 0:
-        play.audio.queueSound(CardPlaySound)
-        # Its own slot, counting only the cards up to it: minions
-        # its rules summon come after it and appear later.
-        let
-          playedIndex = game.minionLocation(minionId).index
-          destinationPose = play.liveBoardPose(layout,
-            game.currentPlayer, playedIndex, playedIndex + 1)
-        play.animations.add newCardAnimation(
-          card,
-          player.heroClass,
-          sourcePose,
-          destinationPose,
-          suppressBoardId = minionId
-        )
+        play.animateEntering(layout, game, card, player.heroClass,
+          sourcePose, minionId)
         play.pendingCard = card
         play.pendingCardIndex = -1
         play.pendingReplayAction = ReplayAction(kind: ActionPlayCard,
@@ -823,9 +1011,11 @@ proc playHandCard*(
             &"{card.name} enters play without a target."
         else:
           play.pendingTargeting = true
-          play.selectedAttacker = 0
+          play.selectedAttackers.setLen(0)
           play.statusMessage =
             &"{card.name} enters play. Click a highlighted minion or the empty board."
+      else:
+        play.refusePlay(card)
     else:
       play.pendingCard = card
       play.pendingCardIndex = handIndex
@@ -843,42 +1033,30 @@ proc playHandCard*(
       else:
         play.audio.queueSound(SelectSound)
         play.pendingTargeting = true
-        play.selectedAttacker = 0
+        play.selectedAttackers.setLen(0)
         play.statusMessage =
           if play.choosing: &"{card.name}: choose one."
           else: &"Click the highlighted avatar for {card.name}."
   else:
-    let sourcePose = layout.handPoses(
-      game.currentPlayer,
-      player.hand.len
-    )[handIndex]
     case card.kind
     of Minion, Trinket:
       let minionId = game.playMinion(handIndex)
       if minionId != 0:
-        play.audio.queueSound(CardPlaySound)
         discard game.finishPlay(card, @[NoTarget], minionId)
-        # Its own slot, counting only the cards up to it: minions
-        # its rules summon come after it and appear later.
-        let
-          playedIndex = game.minionLocation(minionId).index
-          destinationPose = play.liveBoardPose(layout,
-            game.currentPlayer, playedIndex, playedIndex + 1)
-        play.animations.add newCardAnimation(
-          card,
-          player.heroClass,
-          sourcePose,
-          destinationPose,
-          suppressBoardId = minionId
-        )
+        play.animateEntering(layout, game, card, player.heroClass,
+          sourcePose, minionId)
         play.statusMessage = &"{card.name} enters the board."
         result = true
+      else:
+        play.refusePlay(card)
     of Spell:
       if game.playCard(handIndex):
         play.holdCastSpell(layout, card, player.heroClass,
           game.currentPlayer, sourcePose)
         play.statusMessage = &"{card.name} resolves."
         result = true
+      else:
+        play.refusePlay(card)
   if result and play.submitAction == nil and not play.pendingTargeting:
     play.recordAccepted(game, ReplayAction(kind: ActionPlayCard,
       playerId: actingPlayer.int32, handIndex: handIndex.int32,
@@ -889,11 +1067,15 @@ proc updateTossPicking*(
     game: var GameState,
     hoverIndex: int,
     pick,
-    clear: bool
+    clear: bool,
+    overBoard = false
 ) =
   ## The discarding player clicks cards in hand; the last pick discards.
+  ## A click on the board (`overBoard`, no hand card under the mouse), a
+  ## right-click or Escape clears the picks.
   let pending = game.pendingToss
-  if clear:
+  if clear or (pick and hoverIndex < 0 and overBoard and
+      play.tossPicks.len > 0):
     play.audio.queueSound(CancelSound)
     play.tossPicks.setLen(0)
     play.statusMessage = "Discard picks cleared."
@@ -995,7 +1177,9 @@ proc takePick*(
     play.pendingTargeting = false
     play.pendingTrigger = false
     play.pendingCardIndex = -1
-    play.pendingPreview = none(GameState)
+    # A permanent shown in play stays there until the relay applies it.
+    if not submitted:
+      play.pendingPreview = none(GameState)
     play.pendingPicks.setLen(0)
     play.pendingChoices.setLen(0)
     return
@@ -1104,32 +1288,69 @@ proc updateChoosing*(
     play.choosePicked = some(hovered)
     play.choosePickedAt = time
 
-proc updateTargeting*(
+proc emptyBoardUnderMouse*(
+    window: Window,
+    viewProjection: Mat4,
+    game: GameState,
+    play: TablePlay,
+    layout: TableLayout
+): bool =
+  ## The table with no minion or hero under the mouse.
+  if not mouseOverBoard(window, viewProjection, layout):
+    return false
+  var everything: seq[Choice]
+  for player in 0 ..< game.playerCount:
+    everything.add heroChoice(player)
+    for minion in game.players[player].board:
+      everything.add creatureChoice(player, minion.id)
+  hoveredWorldTarget(window, viewProjection, game, play, layout,
+    everything).isCanceled
+
+proc targetingInput*(
     play: var TablePlay,
     game: var GameState,
     layout: TableLayout,
-    window: Window,
-    viewProjection: Mat4,
+    hovered: Choice,
     hoverIndex: int,
+    overBoard,
+    emptyBoard,
     pick,
     cancel: bool
-): Choice =
+) =
   ## Choosing the pending card's or trigger's targets, one per click. A
-  ## right-click cancels a spell, or ends a minion's rule without a
-  ## target. Returns the hovered target, for highlighting.
-  result = hoveredWorldTarget(window, viewProjection, game, play,
-    layout, play.pendingChoices)
-  let selfTarget = play.pendingHandTarget(game, hoverIndex)
-  if not selfTarget.isCanceled:
-    result = selfTarget
-  let card = play.pendingCard
-  if play.pendingTrigger and cancel:
-    play.audio.queueSound(ErrorSound)
-    play.statusMessage =
-      &"{game.waitingTriggerName()} can't be canceled: choose a target."
-  elif cancel:
+  ## click on the empty board, a right-click or Escape cancels a spell. A
+  ## click on the board, a right-click or Escape ends a minion's rule or a
+  ## trigger without a target. `hovered` is the legal target under the
+  ## mouse, `hoverIndex` the hand card under it, `overBoard` the table under
+  ## it and `emptyBoard` the table with no minion or hero under it.
+  let
+    card = play.pendingCard
+    boardCancel = pick and hovered.isCanceled and hoverIndex < 0 and
+      emptyBoard and card.kind == Spell and not play.pendingTrigger
+  if cancel or boardCancel:
     play.audio.queueSound(CancelSound)
-    if card.kind != Spell:
+    if play.pendingTrigger:
+      let name = game.waitingTriggerName()
+      if play.submitAction != nil:
+        let submitted = play.submitAction(ReplayAction(
+          kind: ActionResolveTrigger, playerId: game.actingPlayer().int32,
+          handIndex: play.pendingCardIndex.int32,
+          choices: @[NoTarget].toReplay))
+        play.statusMessage =
+          if submitted: &"{name} submitted without a target."
+          else: &"{name} could not be submitted."
+      else:
+        let
+          actingPlayer = game.actingPlayer()
+          resolved = game.resolvePendingTrigger(@[NoTarget])
+        if resolved:
+          play.recordAccepted(game, ReplayAction(kind: ActionResolveTrigger,
+            playerId: actingPlayer.int32, choices: @[NoTarget].toReplay))
+        play.statusMessage =
+          if resolved: &"{name} finishes without a target."
+          else: &"{name} could not resolve."
+      play.pendingTrigger = false
+    elif card.kind != Spell:
       if play.submitAction != nil:
         let submitted = play.submitAction(ReplayAction(
           kind: ActionPlayCard, playerId: game.currentPlayer.int32,
@@ -1138,6 +1359,8 @@ proc updateTargeting*(
         play.statusMessage =
           if submitted: &"{card.name} submitted without a target."
           else: &"{card.name} could not be submitted."
+        if not submitted:
+          play.pendingPreview = none(GameState)
       else:
         if game.finishPlay(card, @[NoTarget], play.pendingSourceId):
           var action = play.pendingReplayAction
@@ -1150,34 +1373,41 @@ proc updateTargeting*(
     play.pendingTargeting = false
     play.pendingReplayAction = ReplayAction()
     play.pendingCardIndex = -1
-    play.pendingPreview = none(GameState)
     play.pendingPicks.setLen(0)
     play.pendingChoices.setLen(0)
   elif pick:
-    var selectedChoice = result
+    var selectedChoice = hovered
     if selectedChoice.isCanceled and
         card.kind != Spell and
         hoverIndex < 0 and
-        mouseOverBoard(window, viewProjection, layout) and
+        overBoard and
         play.pendingChoices.choiceIsLegal(NoTarget):
       selectedChoice = NoTarget
     if not selectedChoice.isCanceled:
       play.takePick(game, layout, selectedChoice)
 
-proc stopTargeting*(play: var TablePlay) =
-  play.pendingTargeting = false
-  play.pendingReplayAction = ReplayAction()
-  play.pendingCardIndex = -1
-  play.pendingPreview = none(GameState)
-  play.choosePicked = none(int)
-  play.pendingPicks.setLen(0)
-  play.pendingChoices.setLen(0)
-
-proc lungingMinion*(play: TablePlay): int =
-  ## The minion whose lunge is playing now, or 0.
-  if play.attackActive and play.attackIndex < play.attackSteps.len:
-    play.attackSteps[play.attackIndex]
-  else: 0
+proc updateTargeting*(
+    play: var TablePlay,
+    game: var GameState,
+    layout: TableLayout,
+    window: Window,
+    viewProjection: Mat4,
+    hoverIndex: int,
+    pick,
+    cancel: bool
+): Choice =
+  ## `targetingInput` with what is under the mouse. Returns the hovered
+  ## target, for highlighting.
+  let shown = play.targetingGame(game)
+  result = hoveredWorldTarget(window, viewProjection, shown, play, layout,
+    play.pendingChoices)
+  let
+    overBoard = pick and result.isCanceled and hoverIndex < 0 and
+      mouseOverBoard(window, viewProjection, layout)
+    emptyBoard = overBoard and
+      emptyBoardUnderMouse(window, viewProjection, shown, play, layout)
+  play.targetingInput(game, layout, result, hoverIndex, overBoard,
+    emptyBoard, pick, cancel)
 
 proc attackPointFor*(play: TablePlay, game: GameState, layout: TableLayout,
     target: Choice): Vec3 =
@@ -1189,75 +1419,260 @@ proc attackPointFor*(play: TablePlay, game: GameState, layout: TableLayout,
         game.players[location.player].board.len).position
   layout.heroPosition(target.owner)
 
-proc attackLungePoint*(play: TablePlay, layout: TableLayout,
-    fromPose: CardPose): Vec3 =
-  ## Far end of the lunge: toward the hero, or just short of a defender
-  ## so both cards stay visible.
-  if play.attackTarget.kind == HeroChoice and
-      not layout.heroLungePoint.isNil:
-    layout.heroLungePoint(fromPose, play.attackPoint)
-  else:
-    fromPose.position + (play.attackPoint - fromPose.position) * 0.8'f32 +
-      vec3(0, 0.3, 0)
+const AttackHint* =
+  "Click more of your minions, or an enemy minion or hero to attack. " &
+    "Right-click cancels."
 
-proc startAttack*(play: var TablePlay, game: GameState, layout: TableLayout,
-    attackers: seq[int], target: Choice) =
-  ## The attackers lunge at `target` one after another; each hits when its
-  ## lunge lands. Attacks never end a turn.
-  if attackers.len > 0:
-    let location = game.minionLocation(attackers[0])
-    if location.found:
-      let ranged = game.players[location.player].board[location.index].
-        hasKeyword(Ranged)
-      play.audio.queueSound(if ranged: BowSound else: SwordSound)
-  play.attackActive = true
-  play.attackSteps = attackers
+proc newLunge(game: GameState, minionId: int): AttackLunge =
+  result = AttackLunge(minion: minionId, beat: -1)
+  let location = game.minionLocation(minionId)
+  if location.found:
+    result.ranged =
+      game.players[location.player].board[location.index].hasKeyword(Ranged)
+
+proc beginChain(play: var TablePlay, game: GameState, layout: TableLayout,
+    target: Choice) =
+  play.attackChain.setLen(0)
+  play.selectedAttackers.setLen(0)
   play.attackTarget = target
   play.attackPoint = play.attackPointFor(game, layout, target)
-  play.attackIndex = 0
-  play.attackForward = true
-  play.attackElapsed = 0
-  play.attackDamageApplied = false
+  play.attackShown = false
+  play.attackResumes = false
+
+proc holdAttackers(play: var TablePlay, attackers: openArray[int],
+    target: Choice) =
+  ## A choice stopped the human's chain: these attack once it's made.
+  play.resumeAttackers = @attackers
+  play.resumeTarget = target
+
+proc launchNext(play: var TablePlay, game: GameState) =
+  ## Starts the chain's next attacker once its turn comes: when the one
+  ## ahead of it has hit and is AttackOverlap from its slot. A hit the game
+  ## still has to apply asks `attackStep` first, as `multiAttack` does.
+  var next = 0
+  while next < play.attackChain.len and play.attackChain[next].started:
+    inc next
+  if next >= play.attackChain.len:
+    return
+  if next > 0:
+    let ahead = play.attackChain[next - 1]
+    if not ahead.landed or ahead.elapsed <
+        AttackLungeDuration + AttackReturnDuration - AttackOverlap:
+      return
+  if not play.attackShown:
+    while next < play.attackChain.len:
+      case game.attackStep(play.attackChain[next].minion, play.attackTarget)
+      of AttackNow:
+        break
+      of SkipAttacker:
+        play.attackChain.delete(next)
+      of StopAttacks:
+        play.attackChain.setLen(next)
+      of AwaitChoice:
+        if play.attackResumes:
+          var held: seq[int]
+          for lunge in play.attackChain[next .. ^1]:
+            held.add lunge.minion
+          play.holdAttackers(held, play.attackTarget)
+        play.attackChain.setLen(next)
+    if next >= play.attackChain.len:
+      return
+  play.attackChain[next].started = true
+  play.audio.queueSound(
+    if play.attackChain[next].ranged: BowSound else: SwordSound)
+
+proc startAttack*(play: var TablePlay, game: GameState, layout: TableLayout,
+    attackers: openArray[int], target: Choice, resumable = false) =
+  ## The attackers lunge at `target` one after another, each hitting as its
+  ## lunge lands, as `multiAttack` would apply them. Attacks never end a
+  ## turn. A `resumable` chain is the human's: attackers a choice holds
+  ## back wait in `resumeAttackers`.
+  play.beginChain(game, layout, target)
+  play.attackResumes = resumable
+  for minionId in attackers:
+    play.attackChain.add game.newLunge(minionId)
+  play.launchNext(game)
+
+proc showAttack*(play: var TablePlay, before: GameState, layout: TableLayout,
+    attackers: openArray[int], target: Choice, resumable = false) =
+  ## A relayed attack, whose hits the game already holds. The chain runs
+  ## again on a copy of `before` to learn which attackers hit and the
+  ## visual beats each one made: those wait for its lunge to land.
+  play.beginChain(before, layout, target)
+  play.attackShown = true
+  play.attackBeatCap = before.visualBeat
+  var game = before.copyGameState()
+  for i, minionId in attackers:
+    case game.attackStep(minionId, target)
+    of AttackNow:
+      var lunge = game.newLunge(minionId)
+      discard game.attack(minionId, target)
+      lunge.beat = game.visualBeat
+      play.attackChain.add lunge
+    of SkipAttacker:
+      discard
+    of StopAttacks:
+      break
+    of AwaitChoice:
+      if resumable:
+        play.holdAttackers(attackers[i .. ^1], target)
+      break
+  play.launchNext(game)
 
 proc advanceAttack*(play: var TablePlay, game: var GameState,
     dt: float32): bool =
-  ## Plays the lunges and applies each attack as it lands. True on the
-  ## frame the last attacker is back in its slot.
-  if not play.attackActive:
+  ## Plays the chain's lunges, each on its own clock, and applies each hit
+  ## as its lunge lands. True on the frame the last attacker is back in
+  ## its slot.
+  if play.attackChain.len == 0:
     return
-  play.attackElapsed += dt
-  if play.attackForward:
-    if play.attackElapsed >= AttackLungeDuration:
-      if not play.attackDamageApplied:
-        let
-          player = game.currentPlayer
-          attacker = play.attackSteps[play.attackIndex]
-        if game.attack(attacker, play.attackTarget):
-          play.recordAccepted(game, ReplayAction(kind: ActionAttack,
-            playerId: player.int32, attacker: attacker.int32,
-            choices: @[play.attackTarget].toReplay))
-        play.attackDamageApplied = true
-      play.attackForward = false
-      play.attackElapsed = 0
-  else:
-    if play.attackElapsed >= AttackReturnDuration:
-      inc play.attackIndex
-      if play.attackIndex >= play.attackSteps.len:
-        play.attackActive = false
-        play.selectedAttacker = 0
-        result = true
+  for lunge in play.attackChain.mitems:
+    if lunge.started:
+      lunge.elapsed += dt
+  for lunge in play.attackChain.mitems:
+    if lunge.started and not lunge.landed and
+        lunge.elapsed >= AttackLungeDuration:
+      lunge.landed = true
+      if play.attackShown:
+        play.attackBeatCap = max(play.attackBeatCap, lunge.beat)
       else:
-        play.attackForward = true
-        play.attackElapsed = 0
-        play.attackDamageApplied = false
+        # Each hit is its own Attack in a local recording, as it lands:
+        # a choice it raises is made before the next attacker goes.
+        let player = game.currentPlayer
+        if game.attack(lunge.minion, play.attackTarget):
+          play.recordAccepted(game, ReplayAction(kind: ActionAttack,
+            playerId: player.int32, attacker: lunge.minion.int32,
+            choices: @[play.attackTarget].toReplay))
+  var i = 0
+  while i < play.attackChain.len:
+    if play.attackChain[i].started and not play.attackChain[i].lunging:
+      play.attackChain.delete(i)
+    else:
+      inc i
+  play.launchNext(game)
+  play.attackChain.len == 0
+
+proc beatReleased(play: TablePlay, beat: int): bool =
+  ## A relayed attack's beats wait for the lunge whose hit made them.
+  not play.attackShown or play.attackChain.len == 0 or
+    beat <= play.attackBeatCap
 
 proc attackChoices*(play: var TablePlay, game: GameState): seq[Choice] =
-  ## What the selected attacker can hit; drops it once it can't attack.
-  if play.selectedAttacker != 0 and not play.attackActive:
-    result = game.attackTargets(play.selectedAttacker)
-    if result.len == 0:
-      # The attacker left the board or can no longer attack.
-      play.selectedAttacker = 0
+  ## What the selected attackers can all hit. Drops any that can no longer
+  ## attack.
+  if play.attackActive:
+    return
+  var kept: seq[int]
+  for minionId in play.selectedAttackers:
+    let targets = game.attackTargets(minionId)
+    if targets.len == 0:
+      continue  # It left the board or can no longer attack.
+    if kept.len == 0:
+      result = targets
+    else:
+      var shared: seq[Choice]
+      for target in result:
+        if target in targets:
+          shared.add target
+      result = shared
+    kept.add minionId
+  play.selectedAttackers = kept
+
+proc sendAttack(play: var TablePlay, game: GameState, layout: TableLayout,
+    attackers: seq[int], target: Choice): bool =
+  ## The human's attackers go at `target`: through the relay in a network
+  ## match, or straight onto the table.
+  if play.submitAction != nil:
+    result = play.submitAction(
+      attackAction(game.currentPlayer, attackers, target))
+    play.statusMessage =
+      if result: "Attack submitted."
+      else: "The attack could not be submitted."
+  else:
+    play.startAttack(game, layout, attackers, target, resumable = true)
+    play.statusMessage = "Attacking!"
+    result = true
+
+proc resumeAttack*(play: var TablePlay, game: GameState,
+    layout: TableLayout): bool =
+  ## Once the choice that stopped the human's chain is made, sends the
+  ## attackers it held back at the same target, unless it's gone. True
+  ## while that takes the human's input.
+  if play.resumeAttackers.len == 0 or play.attackActive:
+    return false
+  var
+    ready: seq[int]
+    gone = false
+  for minionId in play.resumeAttackers:
+    case game.attackStep(minionId, play.resumeTarget)
+    of AttackNow: ready.add minionId
+    of SkipAttacker: discard
+    of AwaitChoice: return true
+    of StopAttacks:
+      gone = true
+      break
+  let target = play.resumeTarget
+  play.resumeAttackers.setLen(0)
+  play.resumeTarget = Canceled
+  if gone:
+    play.statusMessage = "The target is gone: the other attacks are off."
+  elif ready.len > 0 and not play.sendAttack(game, layout, ready, target):
+    # The relay is busy: try again next frame.
+    play.holdAttackers(ready, target)
+  true
+
+proc attackInput*(
+    play: var TablePlay,
+    game: GameState,
+    layout: TableLayout,
+    clicked,
+    hoveredBoard: Choice,
+    emptyBoard,
+    pick,
+    cancel: bool
+) =
+  ## The human picks any of their minions, then clicks an enemy minion or
+  ## hero: they attack it one after another, in the order they were picked.
+  ## Clicking a picked minion again drops it. A click on the empty board,
+  ## a right-click or Escape cancels; clicks on anything else do nothing.
+  ## `clicked` is the target under the mouse the picked minions can all
+  ## hit, `hoveredBoard` any minion under it, and `emptyBoard` the table
+  ## with no card or hero under it.
+  if play.resumeAttack(game, layout):
+    return
+  if pick:
+    if not clicked.isCanceled:
+      # A copy: starting the chain clears the selection it is read from.
+      let attackers = play.selectedAttackers
+      if play.sendAttack(game, layout, attackers, clicked):
+        play.selectedAttackers.setLen(0)
+    elif hoveredBoard.kind == CreatureChoice:
+      if hoveredBoard.owner != game.currentPlayer:
+        return  # Not a target now: ignored.
+      let
+        minionId = hoveredBoard.creatureId
+        picked = play.selectedAttackers.find(minionId)
+      if picked >= 0:
+        play.audio.queueSound(CancelSound)
+        play.selectedAttackers.delete(picked)
+        play.statusMessage =
+          if play.selectedAttackers.len == 0: "Attack canceled."
+          else: AttackHint
+      elif game.attackTargets(minionId).len > 0:
+        play.audio.queueSound(SelectSound)
+        play.selectedAttackers.add minionId
+        play.statusMessage = AttackHint
+      else:
+        play.audio.queueSound(ErrorSound)
+        play.statusMessage = "That minion can't attack this turn."
+    elif play.selectedAttackers.len > 0 and emptyBoard:
+      play.audio.queueSound(CancelSound)
+      play.selectedAttackers.setLen(0)
+      play.statusMessage = "Attack canceled."
+  elif play.selectedAttackers.len > 0 and cancel:
+    play.audio.queueSound(CancelSound)
+    play.selectedAttackers.setLen(0)
+    play.statusMessage = "Attack canceled."
 
 proc updateAttack*(
     play: var TablePlay,
@@ -1269,49 +1684,23 @@ proc updateAttack*(
     pick,
     cancel: bool
 ) =
-  ## The human picks one of their minions, then clicks an enemy minion or
-  ## hero to attack it. Clicking the attacker again, or a right-click,
-  ## cancels.
-  if pick:
-    let
-      attackable =
-        if play.selectedAttacker != 0:
-          game.attackTargets(play.selectedAttacker)
-        else: @[]
-      clicked = hoveredWorldTarget(window, viewProjection, game, play,
+  ## `attackInput` with what is under the mouse.
+  let
+    attackable = play.attackChoices(game)
+    clicked =
+      if pick: hoveredWorldTarget(window, viewProjection, game, play,
         layout, attackable)
-    if not clicked.isCanceled:
-      if play.submitAction != nil:
-        if play.submitAction(ReplayAction(
-            kind: ActionAttack, playerId: game.currentPlayer.int32,
-            attacker: play.selectedAttacker.int32,
-            choices: @[clicked].toReplay)):
-          play.selectedAttacker = 0
-          play.statusMessage = "Attack submitted."
-        else:
-          play.statusMessage = "The attack could not be submitted."
-      else:
-        play.startAttack(game, layout, @[play.selectedAttacker], clicked)
-        play.statusMessage = "Attacking!"
-    elif hoveredBoard.kind == CreatureChoice and
-        hoveredBoard.owner == game.currentPlayer:
-      let minionId = hoveredBoard.creatureId
-      if minionId == play.selectedAttacker:
-        play.audio.queueSound(CancelSound)
-        play.selectedAttacker = 0
-        play.statusMessage = "Attack canceled."
-      elif game.attackTargets(minionId).len > 0:
-        play.audio.queueSound(SelectSound)
-        play.selectedAttacker = minionId
-        play.statusMessage =
-          "Click an enemy minion or hero to attack. Right-click cancels."
-      else:
-        play.audio.queueSound(ErrorSound)
-        play.statusMessage = "That minion can't attack this turn."
-  elif play.selectedAttacker != 0 and cancel:
-    play.audio.queueSound(CancelSound)
-    play.selectedAttacker = 0
-    play.statusMessage = "Attack canceled."
+      else: Canceled
+  var emptyBoard = false
+  if pick and clicked.isCanceled and hoveredBoard.isCanceled and
+      mouseOverBoard(window, viewProjection, layout):
+    var heroes: seq[Choice]
+    for player in 0 ..< game.playerCount:
+      heroes.add heroChoice(player)
+    emptyBoard = hoveredHeroTarget(window, viewProjection, game, layout,
+      heroes).isCanceled
+  play.attackInput(game, layout, clicked, hoveredBoard, emptyBoard, pick,
+    cancel)
 
 proc presentedHand*(play: TablePlay, game: GameState, owner: int): seq[Card] =
   ## The hand as shown: discarded cards stay in their slots until their
@@ -1358,8 +1747,8 @@ proc presentVisualEvents*(
         heroClass: game.players[event.target.owner].heroClass,
         boardIndex: event.boardIndex, held: true,
         home: event.home.get(event.target.owner))
-      if play.lungingMinion() == event.target.creatureId:
-        # A slain attacker stays where its lunge landed.
+      if play.chainLunge(event.target.creatureId).found:
+        # A slain attacker follows its lunge, then stays where it landed.
         dying.atLunge = true
         dying.lungePoint = play.attackLungePoint(layout,
           play.liveBoardPose(layout, event.target.owner, event.boardIndex,
@@ -1381,15 +1770,18 @@ proc presentVisualEvents*(
   # the layout must already leave out summons that haven't appeared.
   play.countHiddenSummons(game.playerCount)
   while play.queuedEvents.len > 0 and
-      not (play.attackActive and play.attackForward):
+      play.beatReleased(play.queuedEvents[0].beat):
     let beat = play.queuedEvents[0].beat
     var
       count = 0
       drawOnly = true
+      hitOnly = true
     while count < play.queuedEvents.len and
         play.queuedEvents[count].beat == beat:
       if play.queuedEvents[count].kind != DrawVfx:
         drawOnly = false
+      if play.queuedEvents[count].kind notin {DamageFlashVfx, DeathVfx}:
+        hitOnly = false
       inc count
     # A slain card whose death already played is part of that beat's
     # animation until it has left the board for its discard pile.
@@ -1397,9 +1789,16 @@ proc presentVisualEvents*(
     for dying in play.dyingMinions:
       if not dying.held:
         slainLeaving = true
+    var onlyFlashes = play.animations.len == 0
+    for effect in play.activeVfx:
+      if effect.kind != DamageFlashVfx:
+        onlyFlashes = false
     let ready =
       if drawOnly and play.lastBeatWasDraw:
         time - play.lastDrawStart >= 0.25'f32
+      elif hitOnly and play.attackActive and onlyFlashes:
+        # A chain's hit flashes as its lunge lands, over the hits ahead.
+        true
       else:
         play.animations.len == 0 and play.activeVfx.len == 0 and
           not slainLeaving
@@ -1585,14 +1984,14 @@ proc addTableCards*(
     hoveredBoard: Choice,
     viewerActs: bool,
     attackChoices: openArray[Choice] = [],
-    selectedAttacker = 0,
-    lungingMinion = 0,
+    selectedAttackers: openArray[int] = [],
+    lungingMinions: openArray[int] = [],
     eye = vec3(0, 6, 8)
 ) =
   ## Every player's deck, discard pile and board, then the viewer's hand
   ## and the others', the cards in flight and the slain ones still shown.
-  ## `viewerActs` lights the viewer's playable cards; `lungingMinion` is
-  ## drawn by its attack instead of on the board.
+  ## `viewerActs` lights the viewer's playable cards; `lungingMinions` are
+  ## drawn by their attack instead of on the board.
   for playerIndex in 0 ..< game.playerCount:
     let
       player = game.players[playerIndex]
@@ -1635,19 +2034,23 @@ proc addTableCards*(
           attackChoices.choiceIsLegal(minionChoice)
         attackerSelected =
           playerIndex == game.currentPlayer and
-          minion.id == selectedAttacker
+          minion.id in selectedAttackers
       if play.animations.boardCardSuppressed(minion.id) or
           play.queuedEvents.queuedSummon(minion.id):
         continue
-      if lungingMinion != 0 and minion.id == lungingMinion:
+      if minion.id in lungingMinions:
         continue
+      let
+        hovered = hoveredBoard == minionChoice or attackerSelected
+        readyGlow = not attackerSelected and
+          play.readyToAttack(game, viewer, minion, viewerActs)
       solid.addCard(
         faces, sk,
         pose,
         player.heroClass,
         false,
         true,
-        hoveredBoard == minionChoice or attackerSelected,
+        hovered,
         targetable or attackerSelected,
         card = minion.card,
         currentPower = minion.power,
@@ -1655,10 +2058,14 @@ proc addTableCards*(
         damageFlash = play.activeVfx.flashStrength(minionChoice),
         ruleLines = minion.ruleLines,
         # Hidden from everyone but its owner, who sees it as it is.
-        veiled = minion.hiddenTurns != 0 and playerIndex != viewer
+        veiled = minion.hiddenTurns != 0 and playerIndex != viewer,
+        ready = readyGlow
       )
+      # Hover and target glows take its place.
+      if readyGlow and not hovered and not targetable:
+        vfx.addReadyGlow(pose, time)
       vfx.addCardGlow(pose,
-          hoveredBoard == minionChoice or attackerSelected,
+          hovered,
           targetable or attackerSelected,
           play.pendingTargeting or attackerSelected,
           time)
@@ -1674,29 +2081,24 @@ proc addTableCards*(
       card = viewerHand[i]
       tossingHere = play.tossPicking and viewer == game.pendingToss.player
       picked = tossingHere and i in play.tossPicks
-      selfTarget = viewer == game.currentPlayer and
-        not play.pendingHandTarget(game, i).isCanceled
     solid.addCard(
       faces, sk,
       pose,
       game.players[viewer].heroClass,
       not layout.handVisible(viewer),
-      (viewerActs and
+      # Lit when a click plays it: not while a card in play or a trigger
+      # waits for its target.
+      (viewerActs and play.handOpen and
         game.playCost(viewer, card) <= game.players[viewer].energy) or
         tossingHere,
-      (
-        i == hoverIndex or
-        (play.pendingTargeting and i == play.pendingCardIndex)
-      ),
-      targetable = picked or selfTarget,
+      i == hoverIndex or play.aimingFromHand(i),
+      targetable = picked,
       card = card,
       # What this hero pays on top for a card of another class.
       extraCost = game.extraCost(viewer, card)
     )
-    vfx.addCardGlow(pose,
-        i == hoverIndex or
-          (play.pendingTargeting and i == play.pendingCardIndex),
-        picked or selfTarget, play.pendingTargeting or tossingHere, time)
+    vfx.addCardGlow(pose, i == hoverIndex or play.aimingFromHand(i),
+        picked, play.pendingTargeting or tossingHere, time)
 
   for offset in 1 ..< game.playerCount:
     let
@@ -1795,7 +2197,7 @@ proc startTossPicking*(play: var TablePlay, game: GameState) =
   let pending = game.pendingToss
   play.tossPicking = true
   play.tossPicks.setLen(0)
-  play.selectedAttacker = 0
+  play.selectedAttackers.setLen(0)
   play.statusMessage = &"{pending.source}: choose cards to discard."
 
 proc startTriggerTargeting*(play: var TablePlay, game: GameState) =
@@ -1809,50 +2211,27 @@ proc startTriggerTargeting*(play: var TablePlay, game: GameState) =
   play.pendingSourceId = game.pendingTriggers[0].sourceId
   play.pendingPicks.setLen(0)
   play.pendingChoices = game.triggerChoices()
-  play.selectedAttacker = 0
+  play.selectedAttackers.setLen(0)
   play.statusMessage = &"{game.waitingTriggerName()} needs a target."
 
 proc playHelp*(play: TablePlay, human: bool): string =
   ## The standing hint for what the mouse does now.
   if play.attackActive:
     "Minions are attacking..."
-  elif play.selectedAttacker != 0:
-    "Click an enemy minion or hero to attack. Right-click cancels."
+  elif play.selectedAttackers.len > 0:
+    AttackHint
   elif play.tossPicking:
     "Click cards in your hand to discard them."
   elif play.pendingTargeting and play.pendingTrigger:
     "Choose a highlighted target, or the empty board for none."
   elif play.pendingTargeting and play.pendingCard.kind != Spell:
-    if play.pendingPreview.isSome:
-      "Choose a highlighted target, including this card in hand. Right-click for none."
-    else:
-      "Choose a highlighted target. Right-click for no target."
+    "Choose a highlighted target. Right-click for no target."
   elif play.pendingTargeting:
-    "Choose a highlighted target. Right-click cancels."
+    "Choose a highlighted target, or the empty board to cancel."
   elif human:
     "Hover to inspect a card. Select a card to play."
   else:
     "Hover to inspect a card."
-
-proc attackCardPose(play: TablePlay, layout: TableLayout,
-    fromPose: CardPose): CardPose =
-  ## Places the attacker on the same lunge path for drawing and picking.
-  let
-    forward = play.attackLungePoint(layout, fromPose)
-    duration =
-      if play.attackForward: AttackLungeDuration
-      else: AttackReturnDuration
-    raw = clamp(play.attackElapsed / duration, 0.0'f, 1.0'f)
-    eased = raw * raw * (3.0'f - 2.0'f * raw)
-  if play.attackForward:
-    result.position = fromPose.position +
-      (forward - fromPose.position) * eased
-    result.position.y += sin(PI.float32 * raw) * 0.8'f
-  else:
-    result.position = forward + (fromPose.position - forward) * eased
-    result.position.y += sin(PI.float32 * raw) * 0.4'f
-  result.yaw = fromPose.yaw
-  result.frameYaw = fromPose.frameYaw
 
 proc addAttackCard*(
     solid: var SolidRenderer,
@@ -1864,29 +2243,32 @@ proc addAttackCard*(
     layout: TableLayout,
     time: float32
 ) =
-  ## The lunging attacker, out toward its target and back to its slot.
-  let atkMinionId = play.lungingMinion()
-  if atkMinionId == 0:
-    return
-  let atkLocation = game.minionLocation(atkMinionId)
-  if not atkLocation.found:
-    return
-  let
-    atkMinion = game.players[atkLocation.player].board[atkLocation.index]
-    atkFromPose = play.liveBoardPose(layout, atkLocation.player,
-      atkLocation.index, game.players[atkLocation.player].board.len)
-    atkPose = play.attackCardPose(layout, atkFromPose)
-  solid.addCard(
-    faces, sk,
-    atkPose,
-    game.players[atkLocation.player].heroClass,
-    false, true, false,
-    card = atkMinion.card,
-    currentPower = atkMinion.power,
-    currentToughness = atkMinion.currentToughness,
-    ruleLines = atkMinion.ruleLines
-  )
-  vfx.addCardGlow(atkPose, true, true, true, time)
+  ## The lunging attackers, each out toward the target and back to its
+  ## slot on its own clock.
+  for lunge in play.attackChain:
+    if not lunge.lunging:
+      continue
+    let location = game.minionLocation(lunge.minion)
+    if not location.found:
+      continue  # Slain: drawn with the dying cards.
+    let
+      minion = game.players[location.player].board[location.index]
+      fromPose = play.liveBoardPose(layout, location.player,
+        location.index, game.players[location.player].board.len)
+      pose = play.attackCardPose(layout, fromPose, lunge)
+    solid.addCard(
+      faces, sk,
+      pose,
+      game.players[location.player].heroClass,
+      false, true, false,
+      card = minion.card,
+      currentPower = minion.power,
+      currentToughness = minion.currentToughness,
+      damageFlash = play.activeVfx.flashStrength(
+        creatureChoice(location.player, minion.id)),
+      ruleLines = minion.ruleLines
+    )
+    vfx.addCardGlow(pose, true, true, true, time)
 
 const ArrowFadeSeconds* = 1.4'f32
   ## How long a chosen target's arrow takes to fade.
@@ -1910,11 +2292,12 @@ proc handSource(game: GameState, layout: TableLayout,
 
 proc aimSource(play: TablePlay, game: GameState,
     layout: TableLayout): ArrowSource =
-  ## The card whose rule the human is aiming: in play, or still in hand.
-  if play.pendingCardIndex >= 0:
+  ## The card whose rule the human is aiming: in play (a network permanent
+  ## is, in the table's preview), or a spell still in hand.
+  if play.pendingCardIndex >= 0 and play.pendingPreview.isNone:
     handSource(game, layout, game.actingPlayer(), play.pendingCardIndex)
   else:
-    play.boardSource(game, layout, play.pendingSourceId)
+    play.boardSource(play.targetingGame(game), layout, play.pendingSourceId)
 
 proc arrowEnds(play: TablePlay, game: GameState, layout: TableLayout,
     source: ArrowSource, target: Choice,
@@ -2104,7 +2487,7 @@ proc updateBots*(
             vm.onSendChat = previousChat
           case decision
           of BotAttacked:
-            play.startAttack(game, layout, @[vm.action.attacker.int],
+            play.startAttack(game, layout, vm.action.attackers,
               vm.action.choices[0].toChoice)
             play.statusMessage = name & " is attacking..."
           of BotPlayedCard, BotResolvedTrigger, BotTossed, BotEndedTurn:
@@ -2192,7 +2575,6 @@ proc hoveredPile*(
 
   let
     viewed = if viewer < 0: game.currentPlayer else: viewer
-    lunging = play.lungingMinion()
   for owner in 0 ..< game.playerCount:
     let player = game.players[owner]
     for index, minion in player.board:
@@ -2200,9 +2582,10 @@ proc hoveredPile*(
         pose = play.liveBoardPose(layout, owner, index, player.board.len)
         choice = creatureChoice(owner, minion.id)
         selected = owner == game.currentPlayer and
-          minion.id == play.selectedAttacker
-      if lunging != 0 and minion.id == lunging:
-        covered(play.attackCardPose(layout, pose))
+          minion.id in play.selectedAttackers
+        chained = play.chainLunge(minion.id)
+      if chained.found and chained.lunge.lunging:
+        covered(play.attackCardPose(layout, pose, chained.lunge))
       elif not play.animations.boardCardSuppressed(minion.id) and
           not play.queuedEvents.queuedSummon(minion.id):
         covered(
@@ -2218,12 +2601,9 @@ proc hoveredPile*(
         continue
       let
         hovering = owner == viewed and (index == hoverIndex or
-          (play.pendingTargeting and index == play.pendingCardIndex))
-        targetable = owner == viewed and (
-          (play.tossPicking and owner == game.pendingToss.player and
-            index in play.tossPicks) or
-          (owner == game.currentPlayer and
-            not play.pendingHandTarget(game, index).isCanceled))
+          play.aimingFromHand(index))
+        targetable = owner == viewed and play.tossPicking and
+          owner == game.pendingToss.player and index in play.tossPicks
       covered(pose, hovering, targetable)
   if play.castSpell.isSome and not play.animations.castSpellSuppressed():
     covered(layout.spellPose(play.castSpell.get.owner))

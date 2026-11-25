@@ -34,7 +34,12 @@ float cloudLayers(vec3 p) {
     }
     return result;
 }
-vec3 stars(vec2 uv, float cells, float fill, float brightness, float layer) {
+// `across` is how many times wider than tall a cell of the longitude and
+// latitude grid looks in the sky where the ray points: twice at the horizon,
+// where a cell's 360-degree row meets its 180-degree column, narrowing toward
+// the poles.
+vec3 stars(vec2 uv, float cells, float fill, float brightness, float layer,
+           float across) {
     vec2 wave = vec2(sin(time * 0.12 + layer), cos(time * 0.095 + layer * 1.7));
     uv += wave * (0.00065 + layer * 0.00030);
     uv += time * vec2(0.00030, 0.000035) * (1.0 + layer * 0.65);
@@ -53,6 +58,11 @@ vec3 stars(vec2 uv, float cells, float fill, float brightness, float layer) {
             vec3 rnd = hash3(id + layer * 79.1);
             if (rnd.z > fill) continue;
             vec2 delta = neighbor + 0.15 + rnd.xy * 0.70 - local;
+            // Measured in the sky's own angles, so a star is round rather
+            // than as wide as its cell, and keeps the area, and so the light,
+            // it had stretched.
+            float squeeze = sqrt(across);
+            delta *= vec2(squeeze, 1.0 / squeeze);
             // Half-sized cores, with a separately sized diffuse glow. Keep
             // subpixel filtering so distant stars do not flicker when moving.
             float radius = 1.5 * (0.030 + pow(rnd.x, 10.0) * 0.054);
@@ -100,8 +110,11 @@ void main() {
     sky += vec3(0.065, 0.10, 0.23) * (0.30 + dust * 0.70) * belt;
     sky += mix(vec3(0.11, 0.12, 0.31), vec3(0.36, 0.16, 0.32), rose) * density * breath;
     sky += mix(vec3(0.17, 0.22, 0.40), vec3(0.52, 0.29, 0.40), rose) * filaments;
-    sky += stars(uv, 420.0, 0.32, 0.68, 0.0);
-    sky += stars(uv, 210.0, 0.22, 1.00, 1.0);
-    sky += stars(uv, 85.0, 0.15, 1.45, 2.0);
+    // Near the zenith cells grow narrow; the floor keeps a star's glow within
+    // the neighbouring cells the search covers.
+    float across = clamp(2.0 * sqrt(max(0.0, 1.0 - ray.y * ray.y)), 0.75, 2.0);
+    sky += stars(uv, 420.0, 0.32, 0.68, 0.0, across);
+    sky += stars(uv, 210.0, 0.22, 1.00, 1.0, across);
+    sky += stars(uv, 85.0, 0.15, 1.45, 2.0, across);
     outputColor = vec4(sky * skyBrightness, 1.0);
 }

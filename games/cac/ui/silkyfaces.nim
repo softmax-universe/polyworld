@@ -118,7 +118,8 @@ proc everyFaceState*(cards: openArray[Card]): seq[FaceState] =
 proc fontKey(semibold: bool, size: int): string =
   (if semibold: "face/semibold/" else: "face/regular/") & $size
 
-proc artKey(card: Card): string =
+proc artKey*(card: Card): string =
+  ## The card's illustration in the UI atlas, cropped to its art window.
   "face/art/" & card.name.toLowerAscii().replace(" ", "-")
 
 proc frameKey(kind: CardKind): string =

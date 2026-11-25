@@ -2,10 +2,16 @@
 ## UI atlas (silkyfaces.nim), into a texture of its own the first time that
 ## face is needed. The table draws a card as one quad on its face's texture;
 ## the HUD shows the same texture. Card backs and badges come from the atlas.
+##
+## Faces stay sharp at every size: silky draws them one face pixel per UI
+## unit whatever the HUD's scale, the table samples them anisotropically and
+## from a mipmap level finer than trilinear filtering picks (`sharpTexel`),
+## the HUD places them on whole pixels, and they keep out of the screen
+## effects' FXAA, which smears small text (post.nim).
 
-import std/tables
-import chroma, opengl, pixie, shady, silky, silky/drawers/ogl, vmath
-import ../core/core, ../ui/[cardfaces, silkyfaces]
+import std/[math, tables]
+import bumpy, chroma, opengl, pixie, shady, silky, silky/drawers/ogl, vmath
+import ../core/core, ../ui/[cardfaces, silkyfaces], post
 export silkyfaces.FaceState, silkyfaces.addFaceAssets
 
 type
@@ -19,6 +25,7 @@ type
     texture: GLuint
     size: Vec2  ## The texture's size, in texels.
     first, count: int
+    materialHsv: Vec4  ## Hue shift, saturation/value multipliers, enabled.
 
   FaceTexture = object
     texture: GLuint
@@ -28,6 +35,7 @@ type
     texture: GLuint
     origin, size: Vec2
     tint: ColorRGBX
+    clip: Rect  ## Silky's clip rect when it was queued, in UI units.
 
 const
   CardBackKey* = "card/back"
@@ -40,9 +48,35 @@ var
   cardViewProjection: Uniform[Mat4]
   cardAtlasSize: Uniform[Vec2]
   cardAtlasSampler: Uniform[Sampler2D]
+  cardMaterialHsv: Uniform[Vec4]
   hudViewportSize: Uniform[Vec2]
   hudTint: Uniform[Vec4]
   hudSampler: Uniform[Sampler2D]
+  hudTextureSize: Uniform[Vec2]
+
+proc sharpTexel(source: Sampler2d, uv, size: Vec2): Vec4 =
+  ## The texture of `size` texels at `uv`, averaged over the pixel's
+  ## footprint from four taps a mipmap level finer than trilinear filtering
+  ## would pick: as sharp as that finer level, without its shimmer. Shown at
+  ## or above its size, it is a plain sample. (Shady makes the last
+  ## expression of a longer proc a statement: hence `result =`.)
+  let
+    dx = dFdx(uv)
+    dy = dFdy(uv)
+    # Texels per pixel, along the footprint's longer side.
+    footprint = max(length(dx * size), length(dy * size))
+    # The taps spread over the footprint as it shrinks below the texture's
+    # size, to a quarter pixel each way from half size down.
+    spread = clamp(footprint - 1, 0, 1) * 0.25'f32
+    sideways = dx * spread
+    down = dy * spread
+    gradientX = dx * 0.5'f32
+    gradientY = dy * 0.5'f32
+  result = (textureGrad(source, uv - sideways - down, gradientX, gradientY) +
+    textureGrad(source, uv + sideways - down, gradientX, gradientY) +
+    textureGrad(source, uv - sideways + down, gradientX, gradientY) +
+    textureGrad(source, uv + sideways + down, gradientX, gradientY)) *
+    0.25'f32
 
 proc cardVertex(position: Vec3, uv: Vec2, tint: Vec4,
     gl_Position: var Vec4, fragmentUv: var Vec2, fragmentTint: var Vec4) =
@@ -52,10 +86,33 @@ proc cardVertex(position: Vec3, uv: Vec2, tint: Vec4,
 
 proc cardFragment(fragmentUv: Vec2, fragmentTint: Vec4,
     outputColor: var Vec4) =
-  let surface = texture(cardAtlasSampler, fragmentUv)
+  let surface = sharpTexel(cardAtlasSampler, fragmentUv, cardAtlasSize)
   if surface.a < 0.01'f32:
     discardFragment()
-  outputColor = vec4(mix(surface.rgb * fragmentTint.rgb,
+  var pigment = surface.rgb
+  if cardMaterialHsv.w > 0.5'f32:
+    let
+      high = max(pigment.r, max(pigment.g, pigment.b))
+      low = min(pigment.r, min(pigment.g, pigment.b))
+      delta = high - low
+    var hue = 0'f32
+    if delta > 0.00001'f32:
+      if high == pigment.r:
+        hue = (pigment.g - pigment.b) / delta
+      elif high == pigment.g:
+        hue = 2 + (pigment.b - pigment.r) / delta
+      else:
+        hue = 4 + (pigment.r - pigment.g) / delta
+    hue = fract(hue / 6 + cardMaterialHsv.x)
+    let
+      saturation = clamp(delta / max(high, 0.00001'f32) *
+        cardMaterialHsv.y, 0, 1)
+      value = high * cardMaterialHsv.z
+      wheel = abs(fract(vec3(hue) + vec3(0, 2'f32 / 3, 1'f32 / 3)) *
+        6 - vec3(3))
+    pigment = value * mix(vec3(1), clamp(wheel - vec3(1), vec3(0),
+      vec3(1)), saturation)
+  outputColor = vec4(mix(pigment * fragmentTint.rgb,
     vec3(1.0, 0.025, 0.045) * surface.a, fragmentTint.w * 0.88'f32), surface.a)
 
 proc hudVertex(position: Vec2, uv: Vec2, gl_Position: var Vec4,
@@ -66,7 +123,7 @@ proc hudVertex(position: Vec2, uv: Vec2, gl_Position: var Vec4,
   fragmentUv = uv
 
 proc hudFragment(fragmentUv: Vec2, outputColor: var Vec4) =
-  outputColor = texture(hudSampler, fragmentUv) * hudTint
+  outputColor = sharpTexel(hudSampler, fragmentUv, hudTextureSize) * hudTint
 
 proc compileStage(kind: GLenum, source: string): GLuint =
   result = glCreateShader(kind)
@@ -137,12 +194,27 @@ var
   frame = 0
   hudFaces: seq[HudFace]
   hudProgram, hudVertexArray, hudVertexBuffer: GLuint
+  maxAnisotropy = -1'f32  ## The GPU's, once asked; 0 without the extension.
+
+proc anisotropy(): float32 =
+  ## How anisotropically faces are filtered: up to 16 samples along a
+  ## card seen edge-on, such as one lying on the table, where trilinear
+  ## filtering alone blurs it to the detail its shortest side keeps.
+  if maxAnisotropy < 0:
+    maxAnisotropy = 0
+    glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy.addr)
+    # Without the extension the query fails and leaves 0.
+    discard glGetError()
+  min(maxAnisotropy, 16)
 
 proc newFaceTexture(): GLuint =
   glGenTextures(1, result.addr)
   glBindTexture(GL_TEXTURE_2D, result)
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, CardFaceWidth.GLsizei,
     CardFaceHeight.GLsizei, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil)
+  if anisotropy() > 1:
+    glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT,
+      anisotropy())
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
     GL_LINEAR_MIPMAP_LINEAR.GLint)
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR.GLint)
@@ -163,12 +235,19 @@ proc renderFace(sk: Silky, state: FaceState, texture: GLuint) =
   let blend = glIsEnabled(GL_BLEND)
   var queued: typeof(sk.drawer.layers)
   swap(queued, sk.drawer.layers)
-  let layer = sk.drawer.currentLayer
+  let
+    layer = sk.drawer.currentLayer
+    uiScale = sk.uiScale
   sk.drawer.currentLayer = 0
+  # A face is drawn one texel per UI unit. Silky snaps glyphs to whole
+  # pixels at its UI scale: at the HUD's, say 0.85, they would land between
+  # the face's texel rows and blur.
+  sk.uiScale = 1
   sk.pushRawClipRect(rect(0, 0, CardFaceWidth.float32,
     CardFaceHeight.float32))
   sk.paintFace(state, vec2(0, 0))
   sk.popClipRect()
+  sk.uiScale = uiScale
   if faceFramebuffer == 0:
     glGenFramebuffers(1, faceFramebuffer.addr)
   glBindFramebuffer(GL_FRAMEBUFFER, faceFramebuffer)
@@ -226,13 +305,14 @@ proc quadCount*(renderer: CardRenderer): int =
 
 proc addQuad(renderer: var CardRenderer, corners: array[4, Vec3],
     uvs: array[4, Vec2], brightness, damageFlash: float32, tint: Vec3,
-    texture: GLuint, size: Vec2) =
+    texture: GLuint, size: Vec2, materialHsv = vec4(0, 1, 1, 0)) =
   let first = renderer.vertices.len div FloatsPerVertex
-  if renderer.batches.len > 0 and renderer.batches[^1].texture == texture:
+  if renderer.batches.len > 0 and renderer.batches[^1].texture == texture and
+      renderer.batches[^1].materialHsv == materialHsv:
     renderer.batches[^1].count += 6
   else:
     renderer.batches.add Batch(texture: texture, size: size, first: first,
-      count: 6)
+      count: 6, materialHsv: materialHsv)
   for i in [0, 1, 2, 0, 2, 3]:
     let p = corners[i]
     renderer.vertices.add [p.x, p.y, p.z, uvs[i].x, uvs[i].y,
@@ -256,6 +336,29 @@ proc addSurface*(renderer: var CardRenderer, sk: Silky,
     vec2(right, bottom), vec2(right, top)], brightness, damageFlash, tint,
     sk.atlasTextureId(), vec2(atlasSize.x.float32, atlasSize.y.float32))
 
+proc imageTexture*(image: Image): GLuint =
+  ## `image` as a texture of its own, with mipmaps: for pictures too big to
+  ## share the UI atlas.
+  glGenTextures(1, result.addr)
+  glBindTexture(GL_TEXTURE_2D, result)
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, image.width.GLsizei,
+    image.height.GLsizei, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr)
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+    GL_LINEAR_MIPMAP_LINEAR.GLint)
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR.GLint)
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE.GLint)
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE.GLint)
+  glGenerateMipmap(GL_TEXTURE_2D)
+
+proc addTextured*(renderer: var CardRenderer, corners: array[4, Vec3],
+    texture: GLuint, size: Vec2, brightness = 1.0'f32,
+    tint = vec3(1, 1, 1), materialHsv = vec4(0, 1, 1, 0)) =
+  ## A whole texture of `size` texels (from `imageTexture`) over these
+  ## corners, as `addSurface` draws an atlas image.
+  renderer.addQuad(corners, [vec2(0.5, 0.5), vec2(0.5, size.y - 0.5),
+    size - vec2(0.5), vec2(size.x - 0.5, 0.5)], brightness, 0, tint, texture,
+    size, materialHsv)
+
 proc addFace*(renderer: var CardRenderer, sk: Silky,
     corners: array[4, Vec3], state: FaceState, brightness = 1.0'f32,
     damageFlash = 0.0'f32) =
@@ -272,16 +375,29 @@ proc addFace*(renderer: var CardRenderer, sk: Silky,
     vec3(1, 1, 1), sk.faceTexture(state),
     vec2(CardFaceWidth.float32, CardFaceHeight.float32))
 
-proc draw*(renderer: var CardRenderer, sk: Silky, viewProjection: Mat4) =
+proc draw*(renderer: var CardRenderer, sk: Silky, viewProjection: Mat4,
+    depthTest = true) =
+  ## Draws the frame's quads in the order they were added. Without
+  ## `depthTest` each quad covers those before it: a painter's order, for
+  ## quads that lie on one another, as the binder's cards on its pages.
   if renderer.vertices.len == 0: return
   glBindBuffer(GL_ARRAY_BUFFER, renderer.vertexBuffer)
   glBufferData(GL_ARRAY_BUFFER, renderer.vertices.len * sizeof(float32),
     renderer.vertices[0].addr, GL_DYNAMIC_DRAW)
-  glEnable(GL_DEPTH_TEST)
+  if depthTest:
+    glEnable(GL_DEPTH_TEST)
+  else:
+    glDisable(GL_DEPTH_TEST)
   glDepthMask(GL_TRUE)
   glDisable(GL_CULL_FACE)
   glEnable(GL_BLEND)
-  glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+  if drawingScene():
+    # Into the screen effects' scene, cards clear its alpha as they cover
+    # it, and FXAA leaves what they cover alone (post.nim).
+    glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO,
+      GL_ONE_MINUS_SRC_ALPHA)
+  else:
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
   glUseProgram(renderer.program)
   glActiveTexture(GL_TEXTURE0)
   cardViewProjection = viewProjection
@@ -289,19 +405,25 @@ proc draw*(renderer: var CardRenderer, sk: Silky, viewProjection: Mat4) =
     1, GL_FALSE, cast[ptr float32](cardViewProjection.addr))
   glUniform1i(glGetUniformLocation(renderer.program, "cardAtlasSampler"), 0)
   let sizeLocation = glGetUniformLocation(renderer.program, "cardAtlasSize")
+  let materialLocation = glGetUniformLocation(renderer.program, "cardMaterialHsv")
   glBindVertexArray(renderer.vertexArray)
   for batch in renderer.batches:
     glBindTexture(GL_TEXTURE_2D, batch.texture)
     glUniform2f(sizeLocation, batch.size.x, batch.size.y)
+    let adjustment = batch.materialHsv
+    glUniform4f(materialLocation, adjustment.x, adjustment.y,
+      adjustment.z, adjustment.w)
     glDrawArrays(GL_TRIANGLES, batch.first.GLint, batch.count.GLsizei)
   glBindVertexArray(0)
 
 proc drawFace*(sk: Silky, state: FaceState, origin, size: Vec2,
     tint = rgbx(255, 255, 255, 255)) =
   ## A card face in the HUD: the face's texture, drawn over the HUD once
-  ## silky has drawn it (`drawHudFaces`).
+  ## silky has drawn it (`drawHudFaces`), and clipped like silky's own
+  ## drawing to the clip rect pushed now.
+  let clip = sk.clipRect
   hudFaces.add HudFace(texture: sk.faceTexture(state), origin: origin,
-    size: size, tint: tint)
+    size: size, tint: tint, clip: clip)
 
 proc drawFlatFace*(sk: Silky, card: Card, origin, size: Vec2,
     tint = rgbx(255, 255, 255, 255)) =
@@ -333,17 +455,33 @@ proc drawHudFaces*(sk: Silky) =
   glUniform2f(glGetUniformLocation(hudProgram, "hudViewportSize"),
     sk.framebufferSize.x.float32, sk.framebufferSize.y.float32)
   glUniform1i(glGetUniformLocation(hudProgram, "hudSampler"), 0)
+  glUniform2f(glGetUniformLocation(hudProgram, "hudTextureSize"),
+    CardFaceWidth.float32, CardFaceHeight.float32)
   let tintLocation = glGetUniformLocation(hudProgram, "hudTint")
   glActiveTexture(GL_TEXTURE0)
   glBindVertexArray(hudVertexArray)
   glBindBuffer(GL_ARRAY_BUFFER, hudVertexBuffer)
+  glEnable(GL_SCISSOR_TEST)
   for face in hudFaces:
     let
-      a = face.origin * scale
-      b = (face.origin + face.size) * scale
+      # On whole pixels: a face shown at its own size then maps texel for
+      # pixel, instead of every pixel blending two texels.
+      corner = face.origin * scale
+      extent = face.size * scale
+      a = vec2(round(corner.x), round(corner.y))
+      b = a + vec2(round(extent.x), round(extent.y))
       # Silky drew the face's top at the texture's last row.
       vertices = [a.x, a.y, 0'f32, 1, a.x, b.y, 0, 0, b.x, b.y, 1, 0,
         a.x, a.y, 0, 1, b.x, b.y, 1, 0, b.x, a.y, 1, 1]
+      # The clip rect in framebuffer pixels, whose rows count up from the
+      # bottom.
+      clipLeft = floor(face.clip.x * scale).GLint
+      clipRight = ceil((face.clip.x + face.clip.w) * scale).GLint
+      clipBottom = sk.framebufferSize.y -
+        ceil((face.clip.y + face.clip.h) * scale).GLint
+      clipTop = sk.framebufferSize.y - floor(face.clip.y * scale).GLint
+    glScissor(clipLeft, clipBottom, max(0, clipRight - clipLeft),
+      max(0, clipTop - clipBottom))
     glBufferData(GL_ARRAY_BUFFER, vertices.len * sizeof(float32),
       vertices[0].unsafeAddr, GL_STREAM_DRAW)
     glUniform4f(tintLocation, face.tint.r.float32 / 255,
@@ -351,7 +489,28 @@ proc drawHudFaces*(sk: Silky) =
       face.tint.a.float32 / 255)
     glBindTexture(GL_TEXTURE_2D, face.texture)
     glDrawArrays(GL_TRIANGLES, 0, 6)
+  glDisable(GL_SCISSOR_TEST)
   glBindVertexArray(0)
   glUseProgram(0)
   glDisable(GL_BLEND)
   hudFaces.setLen(0)
+
+proc endUiWithFaces*(sk: Silky) =
+  ## Ends silky's frame with the HUD faces between its layers: what was
+  ## drawn on the normal layer goes under the faces, and what was drawn on
+  ## the popups layer (`sk.pushLayer(PopupsLayer)`) over them, as a dialog
+  ## or a button on a card must. Use in place of `endUi` and
+  ## `drawHudFaces`.
+  var popups: seq[DrawerVertex]
+  swap(popups, sk.drawer.layers[PopupsLayer])
+  sk.endUi()
+  sk.drawHudFaces()
+  if popups.len > 0:
+    # As endUi does: quads are queued in UI units and drawn in pixels.
+    let scale = sk.uiScale
+    for vertex in popups.mitems:
+      vertex.pos *= scale
+      vertex.clipPos *= scale
+      vertex.clipSize *= scale
+    sk.drawer.endFrame(sk.image, sk.framebufferSize.vec2, popups[0].addr,
+      popups.len)

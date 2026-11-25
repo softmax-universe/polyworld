@@ -1,11 +1,11 @@
 ## Main menu, local setup and shared Polyworld room lifecycle for CaC.
 import
-  std/[os, strutils, tables, uri],
+  std/[options, os, strutils, tables, times, uri],
   bumpy, chroma, opengl, pixie, silky, vmath, windy,
   polyworld/[chrome, connections, homes, lobbies, menus, policies,
     roomclients, rooms, sounds, viewers],
-  app, core/[battlesetup, replays, sessions, sim], net/[multiplayer, web], ui/controls,
-  homes as cacHomes
+  app, core/[battlesetup, decks, replays, sessions, sim], net/[multiplayer, web],
+  ui/[controls, deckbuilder], homes as cacHomes
 
 when not defined(emscripten):
   import polyworld/displays, replaylibraries, replaymenus, replaysettings
@@ -13,6 +13,9 @@ when not defined(emscripten):
 const ClassChoices = [Archer, Warrior, Mage]
 
 type
+  DeckMenu = enum
+    ## The deck screens, which open over the home page.
+    NoDeckMenu, DecksMenu
   FrontendKind* = enum
     ExitFrontend, LocalFrontend, NetworkFrontend, ReplayFrontend
   FrontendResult* = object
@@ -34,8 +37,21 @@ type
     browsingReplays: bool
     when not defined(emscripten):
       replayBrowser: ReplayBrowserState
+    playerDecks: seq[SavedDeck]  ## The player's decks that can be played.
+    unplayableDecks: int  ## Kept decks that can't be, yet.
+    humanDeck: int
+      ## The player's deck in `playerDecks`, or -1 for their class's precon.
+    humanDeckName: string  ## Its name, to find it again among fresh decks.
+    humanChoice: string  ## What their seat's selector shows.
+    onlineSeatName: string
+      ## The seat name the player last chose in a room (see
+      ## `humanSeatName`), claimed again as they join or change seats.
 
 var frontendState: FrontendState
+
+when defined(takeScreenshot):
+  const CaptureClock = 1000.0
+    ## Captures stop the deck screens' clock, at a moment they choose.
 
 proc eligibleName(name: string): bool =
   ## Require an intentional player identity before joining a room.
@@ -60,6 +76,115 @@ proc policySources(policies: seq[LocalPolicy]): seq[string] =
   for policy in policies:
     result.add policy.bytes
 
+const DeckSelectWidth = 220'f32  ## A seat's class or deck selector.
+
+proc loadPlayerDecks() =
+  ## Reads the player's decks for their seat's selector: those that can be
+  ## played. The deck they chose stays chosen if it still can be.
+  frontendState.playerDecks.setLen(0)
+  frontendState.unplayableDecks = 0
+  let kept =
+    try: decodeDecks(getConfig(AppName, DecksFile))
+    except DecksError: @[]
+  for deck in kept:
+    if deck.isPlayable:
+      frontendState.playerDecks.add deck
+    else:
+      inc frontendState.unplayableDecks
+  let decks = frontendState.playerDecks
+  if frontendState.humanDeck notin 0 ..< decks.len or
+      decks[frontendState.humanDeck].name != frontendState.humanDeckName:
+    frontendState.humanDeck = -1
+    for index, deck in decks:
+      if deck.name == frontendState.humanDeckName:
+        frontendState.humanDeck = index
+        break
+
+proc deckOptions(sk: Silky): seq[string] =
+  ## What the player's selector offers: each class's precon, then the
+  ## player's own decks, by name.
+  for heroClass in ClassChoices:
+    result.add $heroClass
+  for deck in frontendState.playerDecks:
+    let fitted = sk.fittedLabel(deck.displayName, DeckSelectWidth - 48,
+      sk.textStyle)
+    var
+      label = fitted
+      copy = 1
+    while label in result:
+      inc copy
+      label = fitted & " (" & $copy & ")"
+    result.add label
+
+proc deckSelect(sk: Silky, window: Window, labels: seq[string],
+    current: string, at: Vec2, enabled: bool): int =
+  ## The player's selector, showing `current`: the option picked this frame,
+  ## or -1.
+  frontendState.humanChoice = current
+  sk.lobbySelect(window, frontendState.humanChoice, labels, at,
+    DeckSelectWidth, enabled)
+  if frontendState.humanChoice == current: -1
+  else: labels.find(frontendState.humanChoice)
+
+proc optionChoice(picked: int): DeckChoice =
+  ## What picking option `picked` of `deckOptions` brings.
+  if picked < ClassChoices.len: DeckChoice(heroClass: ClassChoices[picked])
+  else: frontendState.playerDecks[picked - ClassChoices.len].choice
+
+proc playerDeckSelect(sk: Silky, window: Window, seat: int, at: Vec2,
+    enabled: bool) =
+  ## The player's seat's selector: a class's precon, as for any seat, or one
+  ## of the player's own decks, which brings its class.
+  let
+    labels = sk.deckOptions()
+    chosen = frontendState.humanDeck
+    picked = sk.deckSelect(window, labels,
+      if chosen >= 0: labels[ClassChoices.len + chosen]
+      else: $frontendState.setup.classes[seat], at, enabled)
+  if picked in 0 ..< ClassChoices.len:
+    frontendState.humanDeck = -1
+    frontendState.humanDeckName = ""
+    frontendState.setup.classes[seat] = ClassChoices[picked]
+  elif picked >= ClassChoices.len:
+    let deck = frontendState.playerDecks[picked - ClassChoices.len]
+    frontendState.humanDeck = picked - ClassChoices.len
+    frontendState.humanDeckName = deck.name
+    frontendState.setup.classes[seat] = deck.heroClass
+
+proc choiceLabel(choice: DeckChoice): string =
+  ## What another player brought to their seat, as their row shows it.
+  if choice.cards.len == 0: $choice.heroClass
+  else: $choice.heroClass & " deck"
+
+proc onlineSeatName(seat: int): string =
+  ## The name the player claims a room's seat with: what they last chose,
+  ## else the precon of the class the seat has.
+  if frontendState.onlineSeatName.len > 0: frontendState.onlineSeatName
+  else: humanSeatName(DeckChoice(heroClass: frontendState.setup.classes[seat]))
+
+proc onlineDeckSelect(sk: Silky, window: Window, client: RoomClient,
+    seat: rooms.Seat, index: int, at: Vec2, enabled: bool) =
+  ## The player's own seat in a room: as in single player, but what they
+  ## pick is carried in the seat's name, for every player to deal alike.
+  let
+    labels = sk.deckOptions()
+    brought = seat.name.seatChoice
+  var current = $frontendState.setup.classes[index]
+  if brought.isSome:
+    current = brought.get.choiceLabel
+    if brought.get.cards.len > 0:
+      let code = brought.get.encode
+      for deckIndex, deck in frontendState.playerDecks:
+        if deck.choice.encode == code:
+          current = labels[ClassChoices.len + deckIndex]
+          break
+  let picked = sk.deckSelect(window, labels, current, at, enabled)
+  if picked >= 0:
+    frontendState.onlineSeatName = humanSeatName(optionChoice(picked))
+    if frontendState.onlineSeatName != seat.name:
+      client.send(RoomMessage(kind: ClaimSeat, seat: index.uint32,
+        seatKind: HumanSeat, name: frontendState.onlineSeatName))
+
 proc localSelection(name: string): FrontendResult =
   ## Pack occupied lobby slots into the game's contiguous player order.
   frontendState.setup.validateBattleSetup()
@@ -71,6 +196,12 @@ proc localSelection(name: string): FrontendResult =
       result.humanSeat = result.seats.len
       result.playerNames.add name
       result.botSources.add ""
+      if frontendState.humanDeck in 0 ..< frontendState.playerDecks.len:
+        # The player's own deck, rather than their class's precon.
+        let deck = frontendState.playerDecks[frontendState.humanDeck]
+        result.seats.add sim.Seat(heroClass: deck.heroClass,
+          deck: deck.deckList)
+        continue
     elif frontendState.localPolicies[index].bytes.len > 0:
       result.playerNames.add frontendState.localPolicies[index].name
       result.botSources.add frontendState.localPolicies[index].bytes
@@ -166,6 +297,9 @@ proc runFrontend*(app: App, connection: var Connection,
     connectRequested: bool
     autoClaim: bool
     homeFocus: int
+    deckMenu: DeckMenu
+    deckBuilder: DeckBuilder
+    menuStart = epochTime()  ## The sky's clock on the deck screens.
     playerName = preferences.name
     editingPlayer, localLaunchRequested: bool
     launchLocal, launchNetwork: bool
@@ -212,7 +346,9 @@ proc runFrontend*(app: App, connection: var Connection,
     joinRequested = false
     case getEnv("CAC_CAPTURE_PAGE", "home").toLowerAscii()
     of "home": page = HomeMenu
-    of "single": page = SingleMenu
+    of "single":
+      page = SingleMenu
+      loadPlayerDecks()
     of "settings": page = SettingsMenu
     of "multiplayer": page = MultiplayerMenu
     of "replays":
@@ -221,6 +357,18 @@ proc runFrontend*(app: App, connection: var Connection,
       else:
         frontendState.browsingReplays = true
         replayBrowser.refreshRequested = true
+    of "decks", "delete", "binder":
+      deckMenu = DecksMenu
+      deckBuilder.openDecks()
+      case getEnv("CAC_CAPTURE_PAGE").toLowerAscii()
+      of "delete": deckBuilder.captureDelete()
+      of "binder":
+        # CAC_CAPTURE_PHASE: opening, open, closing, flip (to spread
+        # CAC_CAPTURE_FLIP_TO) or new, CAC_CAPTURE_T seconds in.
+        deckBuilder.captureBinder(getEnv("CAC_CAPTURE_PHASE", "open"),
+          parseFloat(getEnv("CAC_CAPTURE_T", "0")), CaptureClock,
+          parseInt(getEnv("CAC_CAPTURE_FLIP_TO", "2")))
+      else: discard
     of "name":
       page = MultiplayerMenu
       preferences.name = ""
@@ -323,7 +471,7 @@ proc runFrontend*(app: App, connection: var Connection,
           if client.snapshot.humanSeatFor(client.participant) < 0:
             for index, seat in client.snapshot.seats:
               if seat.owner == 0:
-                client.claimHumanSeat(index)
+                client.claimHumanSeat(index, name = onlineSeatName(index))
                 break
       if client.events.len > 0:
         let event = client.events[0]
@@ -373,7 +521,8 @@ proc runFrontend*(app: App, connection: var Connection,
       glDisable(GL_CULL_FACE)
       glDisable(GL_SCISSOR_TEST)
       updateSounds()
-      publishStatus(("Cards and Casters / " & $page).cstring)
+      publishStatus(("Cards and Casters / " &
+        (if deckMenu == NoDeckMenu: $page else: deckBuilder.status)).cstring)
       let needsName = not eligibleName(preferences.name)
       if editingPlayer or (page == MultiplayerMenu and needsName):
         sk.textStyle = "Default"
@@ -428,17 +577,41 @@ proc runFrontend*(app: App, connection: var Connection,
           sk.endUi()
           presentMenuFrame()
           return
+      if page == HomeMenu and deckMenu != NoDeckMenu:
+        let
+          skyTime =
+            when defined(takeScreenshot):
+              parseFloat(getEnv("CAC_SCENE_TIME", "12")).float32
+            else: float32(epochTime() - menuStart)
+          now = when defined(takeScreenshot): CaptureClock else: epochTime()
+        # The deck screens are laid out as the match HUD is, in its fonts:
+        # the card previewer's explanations among them.
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        let leaving = app.drawDeckBuilder(deckBuilder, skyTime, now)
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        if leaving:
+          deckMenu = NoDeckMenu
+        presentMenuFrame()
+        return
       if page == HomeMenu:
         case sk.drawCacHome(window, homeFocus)
         of CacStayHome: discard
         of CacPlaySingle:
           page = SingleMenu
+          loadPlayerDecks()
           frontendState.localPolicies.setLen(frontendState.setup.classes.len)
           if frontendState.humanSeat >= frontendState.setup.classes.len:
             frontendState.humanSeat = -1
           lobbyUi = LobbyUi()
         of CacPlayMultiplayer:
           page = MultiplayerMenu
+          loadPlayerDecks()
           connectRequested = preferences.server.strip().len > 0 and
             (activeConnection == nil or not activeConnection.client.connected)
           if frontendState.pendingInvite.len > 0:
@@ -446,6 +619,9 @@ proc runFrontend*(app: App, connection: var Connection,
             joinRequested = true
             autoClaim = true
           lobbyUi = LobbyUi()
+        of CacOpenDecks:
+          deckBuilder.openDecks()
+          deckMenu = DecksMenu
         of CacOpenReplays:
           when not defined(emscripten):
             frontendState.browsingReplays = true
@@ -685,9 +861,24 @@ proc runFrontend*(app: App, connection: var Connection,
             sk.lobbyLabel(controller, at + vec2(86, 26), seatWidth - 126,
               tint = LobbyMuted)
             let previousClass = frontendState.setup.classes[index]
-            sk.lobbySelect(window, frontendState.setup.classes[index],
-              ClassChoices, at + vec2(seatWidth + 18, 8), 220,
-              editable and owner and not modal)
+            let
+              selectAt = at + vec2(seatWidth + 18, 8)
+              brought = if online and human: seat.name.seatChoice
+                else: none(DeckChoice)
+            if not online and human and frontendState.playerDecks.len > 0:
+              sk.playerDeckSelect(window, index, selectAt,
+                editable and not modal)
+            elif online and human and mine and exists:
+              sk.onlineDeckSelect(window, client, seat, index, selectAt,
+                editable and not modal and not rosterPending)
+            elif brought.isSome:
+              # Another player's own choice: theirs to change.
+              sk.lobbyLabel(brought.get.choiceLabel, selectAt + vec2(12, 8),
+                DeckSelectWidth - 12, tint = LobbyMuted)
+            else:
+              sk.lobbySelect(window, frontendState.setup.classes[index],
+                ClassChoices, at + vec2(seatWidth + 18, 8), DeckSelectWidth,
+                editable and owner and not modal)
             if previousClass != frontendState.setup.classes[index]:
               configDirty = online
           let fill = layout.left + vec2(22, layout.panelHeight - 98)
@@ -730,7 +921,9 @@ proc runFrontend*(app: App, connection: var Connection,
           else:
             sk.lobbyLabel("Choose your hero and opponents.",
               options + vec2(0, 68), width, tint = LobbyMuted)
-            sk.lobbyLabel("Each hero starts with a 40-card deck.",
+            sk.lobbyLabel(if frontendState.unplayableDecks > 0:
+                "Your decks need 40 cards to be chosen."
+              else: "Each hero starts with a 40-card deck.",
               options + vec2(0, 108), width, tint = LobbyMuted)
           var slots = count
           sk.lobbyNumber("Player slots", slots, options + vec2(0, 176),
@@ -849,7 +1042,8 @@ proc runFrontend*(app: App, connection: var Connection,
                   raise newException(MenusError, "This player slot has changed")
                 if choice.human:
                   client.claimHumanSeat(selectedSeat,
-                    snapshot.humanSeatFor(client.participant))
+                    snapshot.humanSeatFor(client.participant),
+                    onlineSeatName(selectedSeat))
                   for index, seat in snapshot.seats:
                     if seat.owner == client.participant and
                       seat.kind == HumanSeat:

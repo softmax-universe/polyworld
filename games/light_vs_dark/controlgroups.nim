@@ -22,7 +22,7 @@ proc controlGroupLabel*(slot: int): string =
     ""
 
 proc groupMember(world: World, owner, id: int32): bool =
-  ## Keeps living owned entities, including workers temporarily inside mines.
+  ## Keeps living owned entities, including workers temporarily in buildings.
   if world == nil or owner < 0 or owner >= world.players.len:
     return false
   if id.isUnitId:
@@ -58,7 +58,7 @@ proc saveControlGroup*(groups: var ControlGroups, slot: int,
 
 proc pruneControlGroups*(groups: var ControlGroups, world: World,
     owner: int32) =
-  ## Removes dead, missing, or no-longer-owned members without losing miners.
+  ## Removes dead, missing, or no-longer-owned members without losing workers.
   for members in groups.mitems:
     var count = 0
     for id in members:
@@ -69,7 +69,7 @@ proc pruneControlGroups*(groups: var ControlGroups, world: World,
 
 proc recallControlGroup*(groups: ControlGroups, slot: int,
     world: World, owner: int32): seq[int32] =
-  ## Recalls living owned members, including workers temporarily inside mines.
+  ## Recalls living owned members, including workers temporarily in buildings.
   if slot notin 0 ..< ControlGroupCount:
     return
   for id in groups[slot]:

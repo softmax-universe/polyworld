@@ -67,12 +67,16 @@ Starting a tree harvest discards carried gold without crediting it to the player
 Queued tree orders do this when they start, not when they are appended.
 
 Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
-Mining takes 30 simulation ticks (1.25 seconds); chopping takes 540 ticks
-(22.5 seconds), excluding travel, waiting for access, and unloading. Both timers
-finish on their final countdown tick. The timing reference is an
-[original WC1 DOS-game measurement at fastest speed](https://tasvideos.org/Forum/Topics/12040):
-22.5 seconds for chopping, but only "a bit over a second" for mining. The
-1.25-second mining value is an approximation, not a verified original constant.
+Mining and Town Hall delivery each take 39 simulation ticks (1.625 seconds)
+inside the building. Chopping takes 720 ticks (30 seconds), excluding travel
+and waiting for access. These use the shared
+[WC1 Fast calibration and its documented limits](research.md#shared-fast-timing).
+Gold is reserved from the mine when the worker enters. Delivery credits cargo
+when the worker enters the Hall, then the worker emerges after its interior
+timer and resumes gathering or a pending order. Hidden workers do not block
+movement, provide vision or accept attacks. Destroying their building lets them
+exit safely when an adjacent tile is available. Only the Town Hall accepts
+delivery; there is no additional unloading delay outside it.
 
 Queued buildings remain plans until activated. Resources are charged at that
 point. Plans wait for resources or temporary unit occupancy, but permanently
@@ -86,11 +90,11 @@ and queued plans recheck this limit before founding a new site.
 Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Stables,
-and Blacksmith take 1500; Church takes 2000. LvD uses its existing
-40 Hz conversion, producing 25, 37.5, and 50 simulation seconds respectively.
+and Blacksmith take 1500; Church takes 2000. The shared Fast conversion produces
+20, 30, and 40 simulation seconds respectively.
 These are active construction durations, excluding the builder's travel and
-interruptions. The conversion preserves WC1's relative times; exact wall-clock
-matching to a specific original game-speed setting remains unverified.
+interruptions. The conversion preserves WC1's relative times using the same
+Fast clock as the other reference timers.
 
 The Church trains both Necrolytes and Warlocks and researches their three spells
 each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and

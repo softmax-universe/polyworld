@@ -2,7 +2,7 @@
 import jsony, polyworld/[rooms, roomclients, tapes]
 import ../[multiplayer, presets, sim, replays, content, controls]
 
-const Duration = TickRate * 120
+const Duration = TickRate * 180
 
 proc clientFor(id: uint32): RoomClient =
   ## Creates a paired in-process room using the ordinary generated start.
@@ -76,15 +76,18 @@ for structure in world.buildings:
       mineDistance = distance
 doAssert hall != NoEntity and mine != NoEntity
 queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
-  origin.x.int32, origin.y.int32)
+  origin.x.int32, origin.y.int32, append = true)
+# Gather the extra wood needed by the WC1 mill before its queued plan starts.
+queueHarvest(0, woodcutter.id, world.nearestTree(woodcutter.tile), 1)
 queueHarvest(0, miner.id, mine, 0)
 var
   commands = a.takeCommands()
   mill = NoEntity
-  goldSent, woodSent, woodHarvestSent: bool
+  goldSent, woodSent: bool
   goldArrived, woodArrived: bool
   goldTargetSeen, woodTargetSeen: bool
-  goldBefore, woodBefore, goldLoad, woodLoad: int32
+  goldBefore, woodBefore: int64
+  goldLoad, woodLoad: int32
   depositWire: seq[ReplayAction]
 for tick in 1'u32 .. uint32(Duration):
   let packet = RoomMessage(kind: TickPacket,
@@ -92,26 +95,28 @@ for tick in 1'u32 .. uint32(Duration):
     commands: commands)
   a.applyPacket(packet)
   b.applyPacket(packet)
+  # Drain the passive peer's ordinary acknowledgements.
+  b.client.outgoing.setLen(0)
   commands.setLen(0)
   doAssert a.game.stateHash() == b.game.stateHash(),
     "Deposit commands must produce identical peer hashes every tick"
   if goldSent:
     if miner.targetId == hall and
-        miner.state in {UnitToDropGold, UnitDepositGold}:
+        miner.state in {UnitToDropGold, UnitDepositGold, UnitInHall}:
       goldTargetSeen = true
     if goldTargetSeen and miner.carryGold == 0:
       goldArrived = true
-      doAssert world.players[0].gold >= goldBefore + goldLoad
+      doAssert world.players[0].goldGathered >= goldBefore + goldLoad
   if woodSent:
     if woodcutter.targetId == hall and
-        woodcutter.state in {UnitToDropWood, UnitDepositWood}:
+        woodcutter.state in {UnitToDropWood, UnitDepositWood, UnitInHall}:
       woodTargetSeen = true
     if woodTargetSeen and woodcutter.carryWood == 0:
       woodArrived = true
-      doAssert world.players[0].wood >= woodBefore + woodLoad
+      doAssert world.players[0].woodGathered >= woodBefore + woodLoad
   if goldArrived and woodArrived: break
-  if not goldSent and miner.carryGold > 0:
-    goldBefore = world.players[0].gold
+  if not goldSent and miner.carryGold > 0 and not miner.isInsideBuilding:
+    goldBefore = world.players[0].goldGathered
     goldLoad = miner.carryGold
     queueDeposit(0, miner.id, hall)
     goldSent = true
@@ -121,14 +126,10 @@ for tick in 1'u32 .. uint32(Duration):
           structure.state == BuildingComplete:
         mill = structure.id
         break
-  if mill != NoEntity and not woodHarvestSent:
-    let tree = world.nearestTree(woodcutter.tile)
-    doAssert tree >= 0
-    queueHarvest(0, woodcutter.id, tree, 1)
-    woodHarvestSent = true
-  if woodHarvestSent and not woodSent and woodcutter.carryWood > 0:
+  if mill != NoEntity and not woodSent and woodcutter.carryWood > 0 and
+      not woodcutter.isInsideBuilding:
     doAssert not world.canDeposit(0, woodcutter.id, mill)
-    woodBefore = world.players[0].wood
+    woodBefore = world.players[0].woodGathered
     woodLoad = woodcutter.carryWood
     # Interrupt automatic harvesting without discarding its actual cargo.
     queueMove(0, woodcutter.id, woodcutter.tile.x.int32,

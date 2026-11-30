@@ -11,7 +11,7 @@ proc canAttackMove(world: World, player, id: int32): bool =
   let stats = unitOf(player, unit.kind)
   unit.owner == player and unit.kind != PeonUnit and
     (stats.basic > 0 or stats.piercing > 0) and unit.hp > 0 and
-    unit.state notin {UnitDying, UnitInMine}
+    unit.state != UnitDying and not unit.state.isInsideBuilding
 
 proc hasSelectedMilitary*(world: World, player: int32,
     selected: openArray[int32]): bool =

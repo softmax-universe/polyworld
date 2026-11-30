@@ -33,6 +33,14 @@ static:
   doAssert DecisionTicks mod VisionTicks == 0,
     "vision must be rebuilt on every decision tick"
 
+const Wc1FastTicksPerSecond* = 50'i32
+  ## Original DOS Fast scheduler: two centiseconds per simulation update.
+  ## Original reference counts and remaining limits are in docs/research.md.
+
+func wc1Ticks*(frames: int32): int32 =
+  ## Converts WC1 counts to simulation ticks, rounding up by less than a tick.
+  (frames * TickRate + Wc1FastTicksPerSecond - 1) div Wc1FastTicksPerSecond
+
 ## Tiles
 ##
 ## A tile coordinate is the authoritative spatial unit: units stand on tiles,
@@ -129,7 +137,7 @@ const
   CavalryResearchLevels* = 2'i32
   ResearchFrames: array[ResearchKind, int32] = [
     1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 1400]
-    ## WC1 reference durations at 40 Hz; timing sources are in docs/research.md.
+    ## Expanded WC1 reference durations, converted with the shared Fast clock.
     ## Both equipment tiers share their category's duration.
 
 proc researchBuilding*(kind: ResearchKind): BuildingKind =
@@ -165,7 +173,7 @@ proc researchMaxLevel*(kind: ResearchKind): int32 =
 proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
   ## Category duration and target-tier prices, without campaign or faction gates.
   if level notin 1'i32 .. researchMaxLevel(kind): return
-  result.ticks = ResearchFrames[kind] * TickRate div 40
+  result.ticks = wc1Ticks(ResearchFrames[kind])
   if kind >= RaiseDeadResearch:
     const Prices = [750'i32, 1500, 3000, 750, 1500, 3000]
     result.gold = Prices[kind.ord - RaiseDeadResearch.ord]
@@ -253,10 +261,8 @@ type
 
 ## Unit table
 ##
-## Stats are written for a 24 Hz tick. A listed cooldown or build time of
-## F frames on a 40 Hz sheet is `F * 24 / 40` ticks here. Light and Dark
-## share costs and train times; combat numbers follow each side's column
-## where they differ.
+## Both appearances use Orc costs, production and combat stats. Reference
+## durations use the same Fast calibration as the rest of the WC1 economy.
 
 const
   AttackMissPercent* = 20'i32
@@ -281,74 +287,74 @@ const
 
 const LightUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
-    gold: 400, wood: 0, trainTicks: 750 * TickRate div 40,
+    gold: 400, wood: 0, trainTicks: wc1Ticks(750),
     hp: 40, armor: 0, piercing: 0, basic: 0, splash: 0,
     missPercent: 0, cooldownTicks: 0,
     rangeTiles: 0, sightTiles: 2, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}
   ),
   SoldierUnit: UnitStats(
-    gold: 400, wood: 0, trainTicks: 600 * TickRate div 40,
+    gold: 400, wood: 0, trainTicks: wc1Ticks(600),
     hp: 60, armor: 2, piercing: 1, basic: 9, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 24,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(40),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {}
   ),
   ArcherUnit: UnitStats(
-    gold: 450, wood: 50, trainTicks: 700 * TickRate div 40,
+    gold: 450, wood: 50, trainTicks: wc1Ticks(700),
     hp: 60, armor: 1, piercing: 5, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 37,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 4, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
-    gold: 900, wood: 0, trainTicks: 900 * TickRate div 40,
+    gold: 900, wood: 0, trainTicks: wc1Ticks(900),
     hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 36,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 2, sightTiles: 3, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: ChurchBuilding, requires: {}
   ),
   KnightUnit: UnitStats(
-    gold: 850, wood: 0, trainTicks: 800 * TickRate div 40,
+    gold: 850, wood: 0, trainTicks: wc1Ticks(800),
     hp: 90, armor: 5, piercing: 1, basic: 13, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 24,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(40),
     rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding,
     requires: {StablesBuilding, BlacksmithBuilding}
   ),
   CatapultUnit: UnitStats(
-    gold: 900, wood: 200, trainTicks: 1000 * TickRate div 40,
+    gold: 900, wood: 200, trainTicks: wc1Ticks(1000),
     hp: 120, armor: 0, piercing: 0, basic: 255, splash: 63,
-    missPercent: 0, cooldownTicks: 192,
+    missPercent: 0, cooldownTicks: wc1Ticks(320),
     rangeTiles: 8, sightTiles: 10, stepTicks: SlowStepTicks, food: 1,
     trainedAt: BarracksBuilding,
     requires: {BlacksmithBuilding, LumberMillBuilding}
   ),
   ClericUnit: UnitStats(
-    gold: 700, wood: 0, trainTicks: 800 * TickRate div 40,
+    gold: 700, wood: 0, trainTicks: wc1Ticks(800),
     hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 50 * TickRate div 40,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(50),
     rangeTiles: 2, sightTiles: 3, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SummonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
     hp: 300, armor: 0, piercing: 0, basic: 65, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 80 * TickRate div 40,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
     rangeTiles: 1, sightTiles: 3, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SkeletonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
     hp: 40, armor: 1, piercing: 1, basic: 4, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 80 * TickRate div 40,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
     rangeTiles: 1, sightTiles: 2, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SpiderUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
     hp: 30, armor: 0, piercing: 1, basic: 3, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 30 * TickRate div 40,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(30),
     rangeTiles: 1, sightTiles: 2, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   )
@@ -385,22 +391,22 @@ proc attackDamage*(stats: UnitStats, armor: int32): int32 =
 const BuildingTable*: array[BuildingKind, BuildingStats] = [
   # WC1 building values, except the WC2-style defensive Tower.
   TownHallBuilding: BuildingStats(
-    gold: 400, wood: 400, buildTicks: 1000 * TickRate div 40,
+    gold: 400, wood: 400, buildTicks: wc1Ticks(1000),
     hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),
   FarmBuilding: BuildingStats(
-    gold: 500, wood: 300, buildTicks: 1000 * TickRate div 40,
+    gold: 500, wood: 300, buildTicks: wc1Ticks(1000),
     hp: 400, sightTiles: 3, footprint: (2, 2), foodProvided: 4,
     requires: {}
   ),
   BarracksBuilding: BuildingStats(
-    gold: 600, wood: 500, buildTicks: 1500 * TickRate div 40,
+    gold: 600, wood: 500, buildTicks: wc1Ticks(1500),
     hp: 800, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
     requires: {}
   ),
   LumberMillBuilding: BuildingStats(
-    gold: 600, wood: 500, buildTicks: 1500 * TickRate div 40,
+    gold: 600, wood: 500, buildTicks: wc1Ticks(1500),
     hp: 600, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
     requires: {}
   ),
@@ -410,17 +416,17 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {}
   ),
   StablesBuilding: BuildingStats(
-    gold: 1000, wood: 400, buildTicks: 1500 * TickRate div 40,
+    gold: 1000, wood: 400, buildTicks: wc1Ticks(1500),
     hp: 500, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   ChurchBuilding: BuildingStats(
-    gold: 800, wood: 500, buildTicks: 2000 * TickRate div 40,
+    gold: 800, wood: 500, buildTicks: wc1Ticks(2000),
     hp: 700, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   BlacksmithBuilding: BuildingStats(
-    gold: 900, wood: 400, buildTicks: 1500 * TickRate div 40,
+    gold: 900, wood: 400, buildTicks: wc1Ticks(1500),
     hp: 800, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
@@ -458,14 +464,14 @@ proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
 const
   CasterMaxMana* = 255'i32
   CasterStartingMana* = 85'i32
-  CasterManaRegenTicks* = 40 * TickRate div 40
+  CasterManaRegenTicks* = wc1Ticks(40)
   CasterAttackManaCost* = 5'i32
   CasterMoveRating* = 6'i32
-  SummonDecayTicks* = 45 * TickRate div 40
+  SummonDecayTicks* = wc1Ticks(45)
   SummonDecayDamage* = 5'i32
   SkeletonMoveRating* = 5'i32
   SpiderMoveRating* = 10'i32
-  UnholyArmorTicks* = 1000 * TickRate div 40
+  UnholyArmorTicks* = wc1Ticks(1000)
   DarkVisionRadius* = 2'i32
   CorpseDelayTicks* = TickRate * 3
   CorpseTicks* = TickRate * 28
@@ -527,17 +533,19 @@ const
   StartingWood* = 400'i32
   StartingPeons* = 5'i32
   GoldPerTrip* = 100'i32
-  MineTicks* = TickRate * 5 div 4
-    ## 1.25 seconds approximates WC1's reported fastest-speed mining time.
+  MineTicks* = wc1Ticks(80)
+    ## Original entry timer, shared by mines and Town Hall deliveries.
   MinersPerMine* = 4'i32
+    ## LvD access limit; original mine capacity remains unverified.
   TownHallMineGap* = 5'i32
     ## Existing placement buffer for replacement halls; not verified WC1 data.
   WoodPerTrip* = 100'i32
-  ChopTicks* = TickRate * 45 div 2
-    ## 22.5 seconds follows the original WC1 fastest-speed measurement.
+  ChopTicks* = wc1Ticks(50 * 30)
+    ## Fifty work cycles at the reported 30-frame worker chop cadence.
+    ## This is a derived Fast calibration; animation timing is not recovered.
   WoodPerTree* = 100'i16
     ## A full tree supplies one worker load.
-  DepositTicks* = 5'i32
+  DepositTicks* = wc1Ticks(80)
   MainMineGold* = 45_000'i32
   ExpansionMineGold* = 25_000'i32
   FoodCapMax* = 100'i32
@@ -669,6 +677,7 @@ proc contentHash*(): uint64 =
     for required in BuildingKind:
       hash.addHashy(required in stats.requires)
   for value in [
+    Wc1FastTicksPerSecond,
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
     MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, int32(WoodPerTree),
     DepositTicks,

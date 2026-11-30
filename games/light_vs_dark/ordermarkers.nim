@@ -52,7 +52,7 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
     let index = world.unitIndex(id)
     if index < 0 or index >= world.units.len: continue
     let unit = world.units[index]
-    if unit.hp <= 0 or unit.state in {UnitDying, UnitInMine} or
+    if unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
         (owner >= 0 and unit.owner != owner):
       continue
     if unit.attackMove:

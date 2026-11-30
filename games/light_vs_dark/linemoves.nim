@@ -80,7 +80,8 @@ proc eligibleLineUnits*(world: World, player: int32,
     if index < 0: continue
     let unit = world.units[index]
     if unit.owner == player and unit.hp > 0 and
-        unit.state notin {UnitDying, UnitInMine} and id notin result:
+        unit.state != UnitDying and not unit.state.isInsideBuilding and
+        id notin result:
       result.add id
   result.sort()
 
@@ -114,7 +115,8 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
   let selected = ids.toHashSet()
   let owner = if ids.len > 0: world.units[world.unitIndex(ids[0])].owner else: -1
   for unit in world.units:
-    if unit.state notin {UnitDying, UnitInMine} and unit.hp > 0 and
+    if unit.state != UnitDying and not unit.state.isInsideBuilding and
+        unit.hp > 0 and
         unit.id notin selected and world.map.inGrid(unit.tile):
       let cell = world.map.tileIndex(unit.tile).int
       blocked.incl cell

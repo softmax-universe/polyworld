@@ -31,7 +31,8 @@ proc targetFlashVisible*(feedback: TargetFeedback, world: World): bool =
       world.treeWood[target] > 0
   if world.hasUnit(target):
     let unit = world.units[world.unitIndex(target)]
-    return unit.hp > 0 and unit.state notin {UnitDying, UnitInMine} and
+    return unit.hp > 0 and unit.state != UnitDying and
+      not unit.state.isInsideBuilding and
       world.unitVisible(feedback.player, unit)
   if world.hasBuilding(target):
     let structure = world.buildings[world.buildingIndex(target)]
@@ -50,7 +51,7 @@ proc targetOrderUnits(world: World, player: int32, selected: openArray[int32],
     if not world.hasUnit(id): continue
     let unit = world.units[world.unitIndex(id)]
     if unit.owner != player or unit.hp <= 0 or unit.state == UnitDying or
-        (not append and unit.state == UnitInMine) or
+        (not append and unit.state.isInsideBuilding) or
         (append and unit.orderQueue.len >= MaxUnitOrders): continue
     result.add id
 

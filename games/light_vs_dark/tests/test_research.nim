@@ -260,8 +260,8 @@ block categoriesUseTheirOwnResearchLimit:
       w.players[0].wood = 0
       let seconds =
         if category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
-            DarkVisionResearch, UnholyArmorResearch}: 30'i32
-        else: 35'i32
+            DarkVisionResearch, UnholyArmorResearch}: 24'i32
+        else: 28'i32
       doAssert cost.ticks == seconds * TickRate
       doAssert w.applyResearch(0, w.buildings[i].id, category.ord.int32)
       doAssert w.players[0].gold == 0 and w.players[0].wood == 0

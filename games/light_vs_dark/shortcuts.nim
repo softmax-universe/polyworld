@@ -264,7 +264,7 @@ proc contextualActions*(world: World, player: int32,
     if index >= 0:
       let u = world.units[index]
       if u.owner == player and u.hp > 0 and u.kind == PeonUnit and
-          u.state notin {UnitDying, UnitInMine}:
+          u.state != UnitDying and not u.state.isInsideBuilding:
         result = {BuildFarmShortcut .. BuildBlacksmithShortcut}
         result.incl RepairShortcut
         if world.canFoundTownHall(player):
@@ -275,7 +275,7 @@ proc contextualActions*(world: World, player: int32,
     if index < 0: continue
     let unit = world.units[index]
     if unit.owner != player or unit.hp <= 0 or
-        unit.state in {UnitDying, UnitInMine}:
+        unit.state == UnitDying or unit.state.isInsideBuilding:
       continue
     for spell in SpellKind:
       if unit.kind == spellCaster(spell):
@@ -315,7 +315,7 @@ proc selectedSpellCaster*(world: World, player: int32,
     if index < 0: continue
     let unit = world.units[index]
     if unit.owner != player or unit.kind != spellCaster(spell) or
-        unit.hp <= 0 or unit.state in {UnitDying, UnitInMine} or
+        unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
         unit.mana < spellMana(spell):
       continue
     if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell} and

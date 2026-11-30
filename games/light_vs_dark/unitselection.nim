@@ -23,12 +23,13 @@ proc matchingUnitIds*(world: World, clicked, owner: int32): seq[int32] =
   if index < 0:
     return
   let target = world.units[index]
-  if target.hp <= 0 or target.state in {UnitDying, UnitInMine} or
+  if target.hp <= 0 or target.state == UnitDying or
+      target.state.isInsideBuilding or
       (owner >= 0 and target.owner != owner):
     return
   result.add clicked
   for unit in world.units:
     if unit.id != clicked and unit.kind == target.kind and unit.hp > 0 and
-        unit.state notin {UnitDying, UnitInMine} and
+        unit.state != UnitDying and not unit.state.isInsideBuilding and
         (owner < 0 or unit.owner == owner):
       result.add unit.id

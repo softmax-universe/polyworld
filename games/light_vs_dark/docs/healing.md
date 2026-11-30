@@ -7,25 +7,26 @@ Basic attacks are separate from these six unlocks. There is no automatic healing
 
 The Church trains both caster types and researches every spell. Casters cost
 700 gold (Necrolyte) or 900 gold (Warlock), with no wood. Their training
-reference values are 800 and 900 frames: 20 and 22.5 LvD seconds using the same
-40 Hz normalization as other units and buildings.
+reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
+[Fast timing calibration](research.md#shared-fast-timing).
 
 Both appearances use identical Orc caster stats: 40 HP, zero armor, six piercing
 damage, range two, sight three, and walking speed 0.874 tiles per second,
-calibrated to original WC1's Fast setting. Necrolyte attacks have a 50-frame reference cooldown (1.25 LvD
-seconds); Warlock attacks use 60 frames (1.5 seconds).
+calibrated to original WC1's Fast setting. Necrolyte attacks have a 50-frame
+reference cooldown (1 second); Warlock attacks use 60 frames (29 ticks,
+approximately 1.208 seconds after rounding).
 
 | Mana rule | Value |
 |---|---:|
 | Starting mana | 85 |
 | Maximum mana | 255 |
-| Regeneration | 1 per 40 reference frames / 1 LvD second |
+| Regeneration | 1 per 40 reference frames / 20 LvD ticks (about 0.833s) |
 | Basic attack | 5 mana |
 
 Research is an independent, one-time unlock. Each spell can be researched without
 buying the others. All research costs zero wood. Necrolyte spell research takes
-1200 reference frames (30 LvD seconds); Warlock spell research takes 1400
-(35 LvD seconds), all at the Church.
+1200 reference frames (24 LvD seconds); Warlock spell research takes 1400
+(28 LvD seconds), all at the Church.
 
 | Caster | Spell | Research gold | Cast mana | Target |
 |---|---|---:|---:|---|
@@ -44,12 +45,12 @@ blocked summon space do not charge mana. Spell commands use ActionCast in the
 same human/script/network/replay path. Casts are immediate, not queued training.
 
 Summons cannot be trained or purchased and consume no food. Their initial magic
-is 255. Every 45 reference frames (27 simulation ticks), they lose one magic;
+is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;
 after magic runs out, each interval removes five HP. The existing Elemental role
 now uses Daemon rules and is named Daemon. Skeletons and spiders have separate
 unit kinds and procedural models.
 
-Unholy Armor lasts 1000 reference frames (25 LvD seconds), preventing damage. It
+Unholy Armor lasts 1000 reference frames (20 LvD seconds), preventing damage. It
 reduces target HP to one when HP is at most 30, otherwise halves HP, rounding
 down. Dark Vision permanently explores a five-by-five area and briefly makes it
 visible; normal fog resumes afterward. Raise Dead consumes eligible corpses
@@ -65,8 +66,9 @@ within a six-tile radius, so a corpse cannot be raised twice.
 - [Original mana regeneration and summon decay](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/update_unit_timers_and_resources_reference.c).
 - [Original Unholy Armor](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/spell/spell_unholy_armor_reference.c).
 
-Literal seconds use LvD's existing 40 Hz conversion; matching a specific original
-WC1 game-speed setting remains unverified. Corpse readiness at three seconds
+Literal seconds use the shared DOS Fast clock conversion, rounded up to whole
+simulation ticks. Exact original animation scheduling remains unverified.
+Corpse readiness at three seconds
 and expiry at 28 seconds follow approximate strategy-guide observations.
 The exact Dark Vision mask is unavailable, so LvD reveals the full five-by-five
 square. Poison Cloud's 50-mana cost and nine-tile range are verified; its stationary

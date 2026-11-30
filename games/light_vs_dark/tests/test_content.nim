@@ -170,8 +170,8 @@ block wc1SideDifferences:
     for kind in [ClericUnit, MageUnit]:
       doAssert UnitTable[player][kind].rangeTiles == 2
       doAssert UnitTable[player][kind].sightTiles == 3
-    doAssert UnitTable[player][ClericUnit].cooldownTicks == 30
-    doAssert UnitTable[player][MageUnit].cooldownTicks == 36
+    doAssert UnitTable[player][ClericUnit].cooldownTicks == wc1Ticks(50)
+    doAssert UnitTable[player][MageUnit].cooldownTicks == wc1Ticks(60)
   doAssert UnitTable[LightPlayer][SummonUnit].hp == 300
   doAssert UnitTable[DarkPlayer][SummonUnit].hp == 300
   doAssert UnitTable[LightPlayer][SummonUnit].rangeTiles == 1

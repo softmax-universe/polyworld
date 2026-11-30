@@ -223,7 +223,7 @@ proc selectedBuildWorker(): int32 =
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
       if unit.owner == options.playerSlot - 1 and unit.kind == PeonUnit and
-          unit.hp > 0 and unit.state notin {UnitDying, UnitInMine}:
+          unit.hp > 0 and unit.state != UnitDying and not unit.state.isInsideBuilding:
         return id
   NoEntity
 
@@ -330,10 +330,10 @@ proc captureUnitPoses() =
   previousUnitPositions.clear()
   previousUnitFacings.clear()
   for unit in run.world.units:
-    # Inside-mine bodies retain their entrance pose but may exit anywhere on
+    # Interior bodies retain their entrance pose but may exit anywhere on
     # the perimeter. No visible previous pose exists across that teleport;
     # renderPoint/renderFacing fall back to the new pose for the exit tick.
-    if unit.state == UnitInMine: continue
+    if unit.state.isInsideBuilding: continue
     previousUnitPositions[unit.id] = unitWorldPoint(unit)
     previousUnitFacings[unit.id] = unitYaw(unit)
 
@@ -378,7 +378,7 @@ proc initialCameraTarget*(world: World, playerSlot, selectedId: int32): Vec3 =
     let half = world.map.side.float32 / 2
     for unit in world.units:
       if unit.id == selectedId and unit.owner == playerSlot - 1 and
-          unit.state notin {UnitDying, UnitInMine}:
+          unit.state != UnitDying and not unit.state.isInsideBuilding:
         let
           x = toFloat32(unit.body.pos.x) - half
           z = toFloat32(unit.body.pos.y) - half
@@ -811,7 +811,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   ## Camera and input
 
   proc selectionTarget(id: int32): SelectionTarget =
-    ## Keeps selection focus valid while an owned worker is inside a mine.
+    ## Keeps selection focus valid while an owned worker is inside a building.
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
       if run.world.selectedUnitVisible(viewMode, unit):
@@ -887,7 +887,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       else:
         -1'i32
     for unit in run.world.units:
-      if unit.state notin {UnitDying, UnitInMine} and shownUnit(unit):
+      if unit.state != UnitDying and not unit.state.isInsideBuilding and shownUnit(unit):
         if owner >= 0 and unit.owner != owner:
           continue
         selectedIds.add unit.id
@@ -980,7 +980,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           bestDistance = distance
           result = id
     for unit in run.world.units:
-      if unit.state in {UnitDying, UnitInMine} or
+      if unit.state == UnitDying or unit.state.isInsideBuilding or
           not shownUnit(unit):
         continue
       consider(unit.id, renderPoint(unit), UnitHeights[unit.kind] * 0.5'f32)
@@ -1044,7 +1044,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           bestDistance = distance
           result = id
     for unit in run.world.units:
-      if unit.hp <= 0 or unit.state in {UnitDying, UnitInMine} or
+      if unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
           not shownUnit(unit):
         continue
       let position = renderPoint(unit)
@@ -1091,7 +1091,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         elif viewMode == 0: -1'i32
         else: viewMode - 1
     for unit in run.world.units:
-      if unit.state in {UnitDying, UnitInMine}:
+      if unit.state == UnitDying or unit.state.isInsideBuilding:
         continue
       if ownerFilter >= 0 and unit.owner != ownerFilter:
         continue
@@ -1142,7 +1142,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     for unit in run.world.units:
       subjects.add Subject(
         id: unit.id, owner: unit.owner, position: renderPoint(unit),
-        height: 0.9, radius: 1.5, visible: shownUnit(unit) and unit.state != UnitInMine,
+        height: 0.9, radius: 1.5, visible: shownUnit(unit) and not unit.state.isInsideBuilding,
         alive: unit.hp > 0 and unit.state != UnitDying,
         hp: unit.hp, maxHp: unitOf(unit.owner, unit.kind).hp,
         complete: true, participant: unit.targetId,
@@ -1415,7 +1415,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         if run.world.hasUnit(id):
           let unit = run.world.units[run.world.unitIndex(id)]
           if unit.hp <= 0 or unit.state == UnitDying or
-              (unit.state == UnitInMine and not append):
+              (unit.state.isInsideBuilding and not append):
             continue
         queueMove(player, id, x, y, append = append)
         result = true
@@ -2077,7 +2077,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     ## enemy fragments. Melee bursts still require visible participants.
     if id.isUnitId:
       let index = run.world.unitIndex(id)
-      if index >= 0 and run.world.units[index].state != UnitInMine and
+      if index >= 0 and not run.world.units[index].state.isInsideBuilding and
           (not requireVisible or shownUnit(run.world.units[index])):
         let unit = run.world.units[index]
         return (
@@ -2255,7 +2255,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         if selectedIds.len >= 10:
           break
         if unit.owner == LightPlayer and
-            unit.state notin {UnitDying, UnitInMine}:
+            unit.state != UnitDying and not unit.state.isInsideBuilding:
           selectedIds.add unit.id
   var screenshotFrame = 0
 

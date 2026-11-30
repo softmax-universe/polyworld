@@ -73,11 +73,13 @@ block lumberMillRejectsBothResourcesWithoutChangingOrders:
       doAssert fixture.world.players[0].woodGathered ==
         (if wood: 100 else: 0)
 
-block fullTreeTakesTwentyTwoAndAHalfSecondsAndReturnsToHall:
+block choppingUsesFastReferenceTimingAndReturnsToHall:
   let
     fixture = fixture()
     world = fixture.world
     worker = fixture.worker
+    expectedChopTicks = wc1Ticks(50 * 30)
+  doAssert ChopTicks == expectedChopTicks
   doAssert world.nearestDropOff(0, worker.tile, true) == fixture.hall,
     "The closer mill must never be selected as a wood depot"
   doAssert world.applyHarvest(0, worker.id, fixture.tree, 1)
@@ -87,13 +89,13 @@ block fullTreeTakesTwentyTwoAndAHalfSecondsAndReturnsToHall:
       break
   doAssert worker.state == UnitChopping
   let control = world.clone()
-  for elapsed in 1 .. TickRate * 45 div 2:
+  for elapsed in 1 .. expectedChopTicks:
     world.tickWorld(nil)
     control.tickWorld(nil)
     doAssert Game(world: world).stateHash() ==
       Game(world: control).stateHash(),
       "Harvest timing must remain deterministic through a cloned state"
-    if elapsed < TickRate * 45 div 2:
+    if elapsed < expectedChopTicks:
       doAssert worker.state == UnitChopping
       doAssert worker.carryWood == 0
       doAssert world.treeWood[fixture.tree] == 100
@@ -109,27 +111,31 @@ block fullTreeTakesTwentyTwoAndAHalfSecondsAndReturnsToHall:
   doAssert world.players[0].woodGathered == 100
   for tick in 0 ..< TickRate * 20:
     world.tickWorld(nil)
-    if worker.state == UnitIdle:
+    if worker.state == UnitIdle and worker.orderQueue.len == 0:
       break
   doAssert worker.tile == tile2(10, 10)
   doAssert world.players[0].woodGathered == 100
 
-block miningTakesOneAndAQuarterSeconds:
+block miningReservesItsLoadBeforeTheTimedVisit:
   let
     world = trafficFixture(0, "miners").world
     workerId = world.spawnUnit(0, PeonUnit, tile2(56, 40))
     worker = world.units[world.unitIndex(workerId)]
     mineIndex = world.buildingIndex(FirstMineId)
     initialGold = world.buildings[mineIndex].goldLeft
+    expectedMineTicks = wc1Ticks(80)
+  doAssert MineTicks == expectedMineTicks
   doAssert world.applyHarvest(0, workerId, FirstMineId, 0)
   world.tickWorld(nil)
   doAssert worker.state == UnitInMine
-  for elapsed in 1 .. TickRate * 5 div 4:
+  doAssert worker.carryGold == GoldPerTrip
+  doAssert world.buildings[mineIndex].goldLeft == initialGold - GoldPerTrip
+  for elapsed in 1 .. expectedMineTicks:
     world.tickWorld(nil)
-    if elapsed < TickRate * 5 div 4:
+    if elapsed < expectedMineTicks:
       doAssert worker.state == UnitInMine
-      doAssert worker.carryGold == 0
-      doAssert world.buildings[mineIndex].goldLeft == initialGold
+      doAssert worker.carryGold == GoldPerTrip
+      doAssert world.buildings[mineIndex].goldLeft == initialGold - GoldPerTrip
     doAssert world.players[0].goldGathered == 0
   doAssert worker.state == UnitToDropGold
   doAssert worker.carryGold == 100
@@ -138,6 +144,47 @@ block miningTakesOneAndAQuarterSeconds:
   let fixture = Fixture(world: world, worker: worker)
   fixture.finishDelivery()
   doAssert world.players[0].goldGathered == 100
+
+block concurrentMinersReserveAFiniteMineWithoutDuplicatingGold:
+  let
+    world = trafficFixture(0, "miners").world
+    mineIndex = world.buildingIndex(FirstMineId)
+    startingGold = world.players[0].gold
+  world.buildings[mineIndex].goldLeft = 250
+  var workers: seq[Unit]
+  for location in [tile2(56, 39), tile2(56, 40), tile2(56, 41), tile2(57, 38)]:
+    let id = world.spawnUnit(0, PeonUnit, location)
+    workers.add world.units[world.unitIndex(id)]
+    doAssert world.applyHarvest(0, id, FirstMineId, 0)
+  world.tickWorld(nil)
+  doAssert world.buildings[mineIndex].minersInside == 3
+  doAssert world.buildings[mineIndex].goldLeft == 0
+  var reserved = 0'i32
+  for worker in workers:
+    reserved += worker.carryGold
+    doAssert worker.carryGold >= 0 and worker.carryGold <= GoldPerTrip
+  doAssert reserved == 250
+  doAssert world.players[0].goldGathered == 0
+  doAssert workers[^1].carryGold == 0
+  let emptyMine = Game(world: world).stateHash()
+  doAssert not world.applyHarvest(0, workers[^1].id, FirstMineId, 0)
+  doAssert Game(world: world).stateHash() == emptyMine
+  for tick in 0 ..< TickRate * 60:
+    world.tickWorld(nil)
+    var held = 0'i32
+    for worker in workers: held += worker.carryGold
+    doAssert world.buildings[mineIndex].goldLeft == 0
+    doAssert held + world.players[0].goldGathered == 250,
+      "Reserved gold must remain in worker cargo until credited once"
+    if world.players[0].goldGathered == 250:
+      break
+  doAssert world.players[0].goldGathered == 250
+  doAssert world.players[0].gold == startingGold + 250
+  doAssert world.buildings[mineIndex].minersInside == 0
+  for worker in workers: doAssert worker.carryGold == 0
+  for tick in 0 ..< MineTicks + DepositTicks: world.tickWorld(nil)
+  doAssert world.players[0].goldGathered == 250
+  doAssert world.buildings[mineIndex].goldLeft == 0
 
 block missingHallDoesNotFallBackToMillOrLoseCargo:
   let

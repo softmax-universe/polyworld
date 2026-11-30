@@ -58,13 +58,65 @@ The starred rates remain estimates: loaded workers use the Grunt's measured
 pace from their shared rating 7; Skeleton uses five-sevenths of that pace because
 its exact travel time is unavailable and reports conflict. Ratings are rankings,
 not a proven linear scale. They must not replace the measured rates for other
-units. This calibration targets **Fast**, not Fastest, and does not convert the
-video timing through the separate 40 Hz convention used by construction/research.
+units. This calibration targets **Fast**, not Fastest. Other WC1 timers now
+use a shared Fast calibration instead of the previous mixed speed assumptions.
 
 `unitMoveMilliTiles` owns travel rates, cargo penalty and mounted upgrades.
 `passiveMoveSpeed` converts thousandths of tiles per second to Q16.16 per tick.
 `unitMoveSpeed` supplies that value to movement and the selected-unit HUD.
 The old whole-number `stepTicks` metadata is not the movement authority.
+
+## Shared Fast timing
+
+`wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
+LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
+research, mining, Town Hall delivery, attack cooldowns, mana regeneration,
+summon decay and Unholy Armor all use this conversion. Walking keeps its
+directly measured rates. Prices do not change with this clock correction.
+
+The [original scheduler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_19470/game_run_active_loop_reference.c)
+uses alternating delays from a speed table and a
+[centisecond clock](https://github.com/NSArtem/warcraft-i-decompile/blob/main/analysis/symbols/clib.toml).
+Read-only inspection of the [original 1.21 patch](https://www.blizzardarchive.com/pub/Patches/war1/pc/War121_2.rar)
+finds the seven delay pairs `07 07 | 05 06 | 04 04 | 03 03 | 02 02 | 01 02 | 01 01`
+at virtual address `0x517f1`, file offset `0x475f1` in `WAR.EXE`.
+The [original DOS demo](https://www.blizzardarchive.com/pub/Demos/War1Demo3.rar)
+options resource `0x178` lists Slowest, Slower, Slow, Normal, Fast, Faster,
+Fastest in that order. Fast is index four: `02 02`, or 50 updates/second.
+The patched executable's SHA-256 is
+`aac8ae8d2a9e27039851147433d3365a61d7633acf003fc409ef5e5df5434dd5`.
+This is the scheduled rate; slow original machines can fall behind it.
+
+| Work | Reference count | LvD duration |
+|---|---:|---:|
+| Mine / Town Hall interior | 80 | 39 ticks / 1.625s |
+| Chop a full 100-wood tree | 1500 (derived) | 720 ticks / 30s |
+| Worker training | 750 | 15s |
+| Soldier / ranged training | 600 / 700 | 12s / 14s |
+| Knight / Necrolyte training | 800 | 16s |
+| Warlock / Catapult training | 900 / 1000 | 18s / 20s |
+| Hall / Farm construction | 1000 | 20s |
+| Barracks / Mill / Stables / Smith construction | 1500 | 30s |
+| Church construction | 2000 | 40s |
+
+The [original harvest entry handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_enter_building_reference.c)
+sets the 80-count interior timer and allocates mine gold or credits delivery on
+entry. The [chopping handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_reference.c)
+counts 50 work cycles. The 1500-count duration combines those cycles with the
+reported 30-count worker chop cadence; animation timing remains unverified.
+The former 22.5-second chopping observation was at Fastest, a different setting.
+
+Construction uses published expanded counts; the original construction handler
+advances its byte-sized duration every ten simulation ticks. Training and
+research depend on animation updates whose exact cadence is not recovered.
+These conversions preserve the reference durations without introducing an
+additional multiplier from the period guide's inconsistent clock arithmetic.
+Completion boundaries therefore remain calibrated rather than tick-perfect.
+
+WC2-style Towers retain their selected 15/30/40-second construction/upgrade
+times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
+approximations. The four-miner access limit and replacement-Hall mine clearance
+also remain LvD rules, not verified original WC1 values.
 
 ## Prices and duration
 
@@ -79,14 +131,14 @@ Prices and the two-tier cap match WC1's equipment research, including cavalry
 speed upgrades. The [original research cost implementation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/status/panel_text_reference.c)
 lists 750 and 1500 gold; equipment research consumes no wood. Duration retains
 the Warcraft I category cadence,
-normalized to the same 40 Hz reference used by LvD's unit/building tables:
+normalized with the same Fast calibration as unit and building production:
 
 | Category | Reference frames | Seconds per tier | Simulation duration |
 |---|---:|---:|---|
-| Tempered Edges | 1200 | 30 | `30 * TickRate` |
-| Runed Plating | 1200 | 30 | `30 * TickRate` |
-| Keenflight Arrows | 1400 | 35 | `35 * TickRate` |
-| Windrunner Training | 1400 | 35 | `35 * TickRate` |
+| Tempered Edges | 1200 | 24 | `wc1Ticks(1200)` |
+| Runed Plating | 1200 | 24 | `wc1Ticks(1200)` |
+| Keenflight Arrows | 1400 | 28 | `wc1Ticks(1400)` |
+| Windrunner Training | 1400 | 28 | `wc1Ticks(1400)` |
 
 Both upgrade tiers use the same category duration. A third tier cannot be
 purchased, and completed research keeps its tier-II icon and maximum status.
@@ -97,9 +149,8 @@ lists 1200/1400 frame values. Section 3.3.1 of the
 and [War1gus's upgrade definitions](https://github.com/Wargus/war1gus/blob/master/scripts/upgrade.lua#L30-L72)
 corroborate the category mapping in 120/140 research units. The guide's next
 table swaps weapons/projectiles, and its clock arithmetic is inconsistent.
-The chosen 40 Hz normalization is consistent with this game's existing content;
-it is not an independently measured wall-clock match to the original executable
-at every game-speed setting. War1gus is a recreation, not original engine code.
+The shared Fast conversion and its remaining animation uncertainties are above.
+War1gus is a recreation, not original engine code.
 
 ## Acceptance, lifecycle and cancellation
 
@@ -138,7 +189,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **68**, replay format remains **9**, network protocol remains
+Gameplay version is **69**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

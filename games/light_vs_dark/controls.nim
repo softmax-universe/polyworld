@@ -204,7 +204,7 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
       kind = BuildingKind(action.first)
       stats = BuildingTable[kind]
     if unit.owner != player or unit.hp <= 0 or unit.kind != PeonUnit or
-        unit.state in {UnitDying, UnitInMine} or
+        unit.state == UnitDying or unit.state.isInsideBuilding or
         not world.techMet(player, stats.requires) or
         action.second < 0 or action.third < 0 or
         action.second > world.map.side - stats.footprint.width or

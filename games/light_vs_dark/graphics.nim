@@ -24,7 +24,7 @@ import
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
   controlgroups, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
-  constructionpresentation, targetfeedback, rendervisibility,
+  constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions
 
 from polyworld/cli import WindowSizeFlag
@@ -103,6 +103,8 @@ var
   frameAlpha = 0.0'f32
   previousUnitPositions: Table[int32, Vec3]
   previousUnitFacings: Table[int32, float32]
+  unitGaits: Table[int32, Gait]
+  unitRunStrides: seq[array[UnitKind, float32]]
   unitPoses: seq[CharacterPose]
   woodAxeModels: seq[CharacterModel]
   resourceModels: seq[array[ResourcePack, array[bool, CharacterModel]]]
@@ -337,9 +339,41 @@ proc captureUnitPoses() =
     previousUnitPositions[unit.id] = unitWorldPoint(unit)
     previousUnitFacings[unit.id] = unitYaw(unit)
 
+proc advanceUnitGaits() =
+  ## Records actual travel once per tick, shared by every render pass.
+  var expired: seq[int32]
+  for id in unitGaits.keys:
+    if not run.world.hasUnit(id):
+      expired.add id
+  for id in expired:
+    unitGaits.del(id)
+  for unit in run.world.units:
+    var distance = 0.0'f
+    if renderAnimation(unit) == RunAnimation and
+        not unit.state.isInsideBuilding and
+        unit.id in previousUnitPositions:
+      let delta = unitWorldPoint(unit) - previousUnitPositions[unit.id]
+      distance = length(vec2(delta.x, delta.z))
+    let stride =
+      if unit.owner >= 0 and unit.owner < unitRunStrides.len:
+        unitRunStrides[unit.owner][unit.kind]
+      else:
+        1.0'f
+    unitGaits.mgetOrPut(unit.id, Gait()).advanceGait(distance, stride)
+
 proc renderTime(ticks: int32): float32 =
   ## Converts animation ticks into seconds for the clip sampler.
   (float32(ticks) + frameAlpha) / float32(TickRate)
+
+proc renderUnitTime(unit: Unit, model: CharacterModel, clip: int): float32 =
+  ## Keeps locomotion on its ground distance and actions on their own clocks.
+  if renderAnimation(unit) == RunAnimation:
+    let alpha = if interpolateVisuals: frameAlpha else: 1.0'f
+    return unitGaits.getOrDefault(unit.id).gaitTime(
+      model.clipDuration(clip), alpha)
+  result = unit.woodAnimationTime(renderTime(unit.animationTicks), frameAlpha)
+  if unit.animation in {DeathAnimation, VictoryAnimation}:
+    result = min(result, model.clipDuration(clip))
 
 proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
   ## Shares cargo outfits and worker axes across world, shadows and outlines.
@@ -536,6 +570,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     seekCheckpoints.setLen(0)
     previousUnitPositions.clear()
     previousUnitFacings.clear()
+    unitGaits.clear()
     unitPoses.setLen(0)
     terrainVisionTick = int32.low
     terrainVisionMode = int32.low
@@ -616,6 +651,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     )
     teamColors = newSeq[ColorRGBX](run.world.players.len)
     unitModelCache: UnitModelCache
+  unitRunStrides = newSeq[array[UnitKind, float32]](run.world.players.len)
   woodAxeModels = newSeq[CharacterModel](run.world.players.len)
   resourceModels = newSeq[array[ResourcePack, array[bool, CharacterModel]]](
     run.world.players.len
@@ -632,6 +668,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           manifest, roster.players[player][kind.ord], kind
         )
         unitModels[player][kind] = model
+        unitRunStrides[player][kind] = model.unitRunStride(kind)
         for slot in AnimationSlot:
           unitClips[player][kind][slot] = model.clipIndex(kind.unitClip(slot))
       woodAxeModels[player] = unitModelCache.loadUnitModel(
@@ -798,6 +835,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     run.historyPlayback = true
     previousUnitPositions.clear()
     previousUnitFacings.clear()
+    unitGaits.clear()
     sceneDirty = true
     particles.clearParticles()
     harvesting.clearHarvest()
@@ -1795,12 +1833,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           clip = renderUnitClip(
             unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
           )
-        var animTime = unit.woodAnimationTime(
-          renderTime(unit.animationTicks), frameAlpha
-        )
-        if unit.animation == DeathAnimation or
-            unit.animation == VictoryAnimation:
-          animTime = min(animTime, clipDuration(model, clip))
+        let animTime = renderUnitTime(unit, model, clip)
         scene.prepareCharacter(
           outlinePose,
           model,
@@ -1840,9 +1873,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       let model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
       let clip = renderUnitClip(unit, model,
         unitClips[unit.owner][unit.kind][renderAnimation(unit)])
-      var animTime = unit.woodAnimationTime(renderTime(unit.animationTicks), frameAlpha)
-      if unit.animation in {DeathAnimation, VictoryAnimation}:
-        animTime = min(animTime, clipDuration(model, clip))
+      let animTime = renderUnitTime(unit, model, clip)
       beginCharacters(scene, window, view, projection, cameraEye)
       scene.prepareCharacter(outlinePose, model, renderPoint(unit),
         renderFacing(unit), clip, animTime)
@@ -2212,6 +2243,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     else:
       network.applyPacket(packet)
       observeHumanCommunication(network, packet)
+    advanceUnitGaits()
     feedLvdActions(observeTick = true)
     emitTickParticles(oldUnitCooldowns, towerTargets)
     let audible = not captureHidden and window.focused and transport.playing and
@@ -2502,13 +2534,7 @@ proc runGraphics*(network: NetworkMatch = nil,
               clip = renderUnitClip(
                 unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
               )
-            var animTime = unit.woodAnimationTime(
-              renderTime(unit.animationTicks), frameAlpha
-            )
-            # Hold one-shot clips at their final pose instead of looping.
-            if unit.animation == DeathAnimation or
-                unit.animation == VictoryAnimation:
-              animTime = min(animTime, clipDuration(model, clip))
+            let animTime = renderUnitTime(unit, model, clip)
             if count == unitPoses.len:
               unitPoses.add CharacterPose()
             scene.prepareCharacter(

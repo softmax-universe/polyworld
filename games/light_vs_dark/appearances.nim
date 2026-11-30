@@ -1,8 +1,13 @@
 import
-  std/[sets, tables],
-  chroma, gltf,
+  std/[math, sets, tables],
+  chroma, gltf, vmath,
   polyworld/[characters, chargen, profiles],
   assets, content, summonedmodels
+
+const
+  RunToeBones = ["LeftToeBase", "RightToeBase"]
+  RunStrideSamples = 64
+  RunPlantedShare = 0.15'f
 
 type
   UnitAppearance = object
@@ -43,6 +48,68 @@ proc unitClip*(kind: UnitKind, slot: AnimationSlot): string =
       "Pistol_Shoot"
     of MageUnit, ClericUnit, SummonUnit:
       "Spell_Simple_Shoot"
+
+proc unitRunStride*(model: CharacterModel, kind: UnitKind): float32 =
+  ## Measures world distance per run loop from the scaled planted-foot slide.
+  if kind in {SkeletonUnit, SpiderUnit}:
+    let
+      scale = length(model.baseTransform * vec3(1, 0, 0) -
+        model.baseTransform * vec3(0))
+      reach = if kind == SkeletonUnit: 0.45'f else: 0.66'f
+      swing = if kind == SkeletonUnit: 0.45'f else: 0.2'f
+    # Procedural limbs cover two opposing steps per loop. Skeletons swing
+    # their leg length; spiders swing their average sideways foot reach.
+    return 4 * reach * sin(swing) * scale
+  let
+    root = model.file.root
+    clip = model.clipIndex(kind.unitClip(RunAnimation))
+    duration = model.clipDuration(clip)
+    previousClips = root.activeClips
+    previousTime = root.animTime
+  var
+    toes: array[RunToeBones.len, Node]
+    paths: array[RunToeBones.len, array[RunStrideSamples, Vec3]]
+    poses: seq[tuple[node: Node, pos: Vec3, rot: Quat, scale: Vec3,
+      mat: Mat4, visible: bool]]
+    slide, planted = 0'f
+  for node in root.walkNodes:
+    let foot = RunToeBones.find(node.name)
+    if foot >= 0:
+      toes[foot] = node
+    poses.add (node, node.pos, node.rot, node.scale, node.mat, node.visible)
+  for toe in toes:
+    if toe == nil:
+      raise newException(ChargenError, "Run clip requires both toe bones.")
+  defer:
+    root.activeClips = previousClips
+    root.animTime = previousTime
+    for pose in poses:
+      pose.node.pos = pose.pos
+      pose.node.rot = pose.rot
+      pose.node.scale = pose.scale
+      pose.node.mat = pose.mat
+      pose.node.visible = pose.visible
+  root.activeClips = @[clip]
+  for sample in 0 ..< RunStrideSamples:
+    root.animTime = duration * sample.float32 / RunStrideSamples.float32
+    root.updateAnimation(0)
+    root.updateTransforms(model.baseTransform)
+    for foot, toe in toes:
+      paths[foot][sample] = toe.mat.pos
+  for path in paths:
+    var lowest, highest = path[0].y
+    for point in path:
+      lowest = min(lowest, point.y)
+      highest = max(highest, point.y)
+    let ceiling = lowest + (highest - lowest) * RunPlantedShare
+    for sample in 0 ..< RunStrideSamples:
+      let next = path[(sample + 1) mod RunStrideSamples]
+      if path[sample].y <= ceiling and next.y <= ceiling:
+        slide += path[sample].z - next.z
+        planted += 1
+  if planted <= 0 or slide <= 0:
+    raise newException(ChargenError, "Run clip has no planted-foot travel.")
+  slide / planted * RunStrideSamples.float32
 
 proc loadUnitModel*(
   manifest: Manifest,

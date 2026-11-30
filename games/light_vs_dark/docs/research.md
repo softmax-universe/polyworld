@@ -20,11 +20,13 @@ Workers receive the same two armor upgrades as other mobile units.
 Completed shield upgrades also protect existing and future owned buildings,
 including unfinished sites. Neutral gold mines gain no shield bonus. Building
 armor reduces basic damage, including direct catapult hits; piercing attacks
-and splash bypass it. Selected buildings show their current armor.
+and unit siege splash bypass it. Cannon Tower splash is separately reduced
+by each target's armor. Towers start with 20 base armor, so shields raise them
+to 22 and 24. Selected buildings show their current armor.
 Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
 division without rounding to whole
-step ticks. Armor reduces basic damage, not piercing or splash.
+step ticks. Armor reduces basic damage, not piercing.
 
 ## Walking speed
 
@@ -136,7 +138,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **67**, replay format remains **9**, network protocol remains
+Gameplay version is **68**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

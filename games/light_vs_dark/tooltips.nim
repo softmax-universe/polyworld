@@ -157,6 +157,9 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
     result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
   elif kind == TowerBuilding:
+    result.rows.add ("Base armor", $towerUpgradeStats(NoTowerUpgrade).armor)
+    result.rows.add ("Shield bonuses", "+" & $ResearchArmorPerTier & " / +" &
+      $(ResearchArmorPerTier * BuildingArmorLevels))
     result.rows.add ("Weapon", "Upgrade required")
   var trains, unlocks: seq[string]
   for unit in UnitKind:
@@ -187,21 +190,28 @@ proc towerUpgradeDetails*(kind: TowerUpgrade,
     of NoTowerUpgrade:
       "An unarmed defensive foundation. Choose Guard Tower or Cannon Tower to enable attacks."
     of GuardTowerUpgrade:
-      "A fast defensive weapon for nearby enemies. Permanently chooses this tower's path. The tower cannot attack while upgrading; canceling gives no refund."
+      "A fast defensive weapon. Enemy armor reduces basic damage; piercing ignores armor. Each hit rolls half to full damage after armor. This choice is permanent when complete; canceling gives no refund."
     of CannonTowerUpgrade:
-      "A slow, powerful siege weapon with splash damage around its target. Cannot hit enemies inside its minimum range. Permanently chooses this tower's path; canceling gives no refund."
+      "A slow siege weapon with a minimum range. Each hit rolls half to full damage after enemy armor. Adjacent enemies take one third of their armor-adjusted damage roll. This choice is permanent when complete; canceling gives no refund."
   result.rows = @[
     ("Gold", $stats.gold),
     ("Wood", $stats.wood),
     ("Upgrade time", tooltipSeconds(stats.ticks)),
-    ("Damage", $stats.damage),
+    ("Health", $stats.hp & " HP"),
+    ("Base armor", $stats.armor),
+    ("Shield bonuses", "+" & $ResearchArmorPerTier & " / +" &
+      $(ResearchArmorPerTier * BuildingArmorLevels)),
+    ("Basic damage", $stats.basic),
+    ("Piercing damage", $stats.piercing),
+    ("Damage vs 0 armor", $((stats.damage + 1) div 2) & "-" & $stats.damage),
     ("Attack interval", tooltipSeconds(stats.cooldownTicks)),
     ("Attack range", $stats.rangeTiles & " tiles")
   ]
   if stats.minRangeTiles > 0:
     result.rows.add ("Minimum range", $stats.minRangeTiles & " tiles")
-  if stats.splash > 0:
-    result.rows.add ("Nearby splash", $stats.splash & " damage")
+  if stats.splashDivisor > 0:
+    result.rows.add ("Adjacent splash", "1/" & $stats.splashDivisor &
+      " damage; max " & $stats.splash)
   result.requirements = "Completed, idle, unupgraded Tower"
   if stats.requires != {}:
     result.requirements.add "; " & requirementsText(stats.requires, player)

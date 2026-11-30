@@ -62,8 +62,8 @@ for client in clients:
     w.buildings[^1].kind = TowerBuilding
     w.buildings[^1].towerUpgrade = GuardTowerUpgrade
     w.buildings[^1].state = BuildingComplete
-    w.buildings[^1].hp = BuildingTable[TowerBuilding].hp
-    w.buildings[^1].maxHp = BuildingTable[TowerBuilding].hp
+    w.buildings[^1].hp = towerUpgradeStats(GuardTowerUpgrade).hp
+    w.buildings[^1].maxHp = towerUpgradeStats(GuardTowerUpgrade).hp
     ids.add w.buildings[^1].id
   if towers.len == 0: towers = ids
   else: doAssert towers == ids

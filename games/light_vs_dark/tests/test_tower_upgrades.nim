@@ -1,5 +1,5 @@
 ## Per-building defensive paths through authoritative actions and replay.
-import trafficfixture, ../[multiplayer, replays]
+import polyworld/rngs, trafficfixture, ../[multiplayer, replays]
 
 type TowerFixture = object
   world: World
@@ -55,6 +55,26 @@ proc waitForShot(world: World, target: Unit) =
     world.tickWorld(nil)
     if target.hp != before: return
   doAssert false, "An armed ready tower must fire within its targeting stagger"
+
+proc assertRolledDamage(damage, maximum: int32) =
+  ## Checks the inclusive WC2 damage envelope after armor has been deducted.
+  doAssert damage >= (maximum + 1) div 2 and damage <= maximum
+
+proc weaponMaximum(world: World, kind: TowerUpgrade, target: Unit): int32 =
+  ## Derives the target-specific ceiling, including the piercing armor floor.
+  let stats = towerUpgradeStats(kind)
+  stats.piercing + max(0'i32,
+    stats.basic - world.unitStats(target.owner, target.kind).armor)
+
+block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
+  let world = trafficFixture(0, "open").world
+  world.players[0].gold = 550
+  world.players[0].wood = 200
+  let worker = world.addUnit(0, PeonUnit, tile2(20, 20))
+  doAssert world.applyBuild(0, worker.id, TowerBuilding.ord.int32, 22, 20)
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.buildings[^1].buildTotal == 15 * TickRate
+  doAssert world.buildings[^1].maxHp == 100
 
 block baseTowerIsUnarmedAndChurchOwnsMagic:
   let
@@ -145,7 +165,48 @@ block upgradePaysOnceRemainsSilentAndCompletesOnTheExactTick:
     for next in [GuardTowerUpgrade, CannonTowerUpgrade]:
       doAssert not world.applyUpgradeTower(0, arena.tower, next.ord.int32)
     if enemy.hp == health: world.waitForShot(enemy)
-    doAssert enemy.hp == health - stats.damage
+    assertRolledDamage(health - enemy.hp, world.weaponMaximum(kind, enemy))
+
+block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      stats = towerUpgradeStats(kind)
+    doAssert world.buildings[index].hp == 100
+    world.damageEntity(arena.tower, 37)
+    doAssert world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    world.run(stats.ticks - 1)
+    doAssert world.buildings[index].hp == 63
+    doAssert world.buildings[index].maxHp == 100
+    world.run(1)
+    doAssert world.buildings[index].maxHp == stats.hp
+    doAssert world.buildings[index].hp == stats.hp - 37
+    let
+      worker = world.addUnit(0, PeonUnit, tile2(29, 30))
+      gold = world.players[0].gold
+      wood = world.players[0].wood
+    doAssert world.canRepair(0, worker.id, arena.tower)
+    doAssert world.applyRepair(0, worker.id, arena.tower)
+    world.run(5 * WorkerRepairTicks + 2)
+    doAssert world.buildings[index].hp == stats.hp
+    doAssert world.players[0].gold == gold - 5 * WorkerRepairGold
+    doAssert world.players[0].wood == wood - 5 * WorkerRepairWood
+    doAssert not world.canRepair(0, worker.id, arena.tower)
+
+block everyTowerAddsItsBaseArmorToBothShieldTiers:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    churchIndex = world.buildingIndex(arena.church)
+  for kind in TowerUpgrade:
+    world.buildings[index].towerUpgrade = kind
+    for level in 0'i32 .. 2'i32:
+      world.players[0].researchLevels[RunedPlating] = level
+      doAssert world.buildingArmor(world.buildings[index]) == 20 + level * 2
+      doAssert world.buildingArmor(world.buildings[churchIndex]) == level * 2
 
 block cancellationAndDestructionAbandonThePaidUpgrade:
   for destroy in [false, true]:
@@ -153,6 +214,7 @@ block cancellationAndDestructionAbandonThePaidUpgrade:
       arena = fixture()
       world = arena.world
       index = world.buildingIndex(arena.tower)
+    world.damageEntity(arena.tower, 37)
     doAssert world.applyUpgradeTower(0, arena.tower, CannonTowerUpgrade.ord.int32)
     world.run(TickRate)
     let
@@ -168,6 +230,8 @@ block cancellationAndDestructionAbandonThePaidUpgrade:
     doAssert world.buildings[index].towerUpgradeTicks == 0
     doAssert world.buildings[index].towerUpgradeTotal == 0
     if not destroy:
+      doAssert world.buildings[index].hp == 63
+      doAssert world.buildings[index].maxHp == 100
       let enemy = world.addUnit(1, KnightUnit, tile2(34, 30))
       let health = enemy.hp
       world.run(TickRate * 2)
@@ -186,11 +250,14 @@ block guardRangeAndCooldownAreAppliedPerTower:
     stats = towerUpgradeStats(GuardTowerUpgrade)
   world.buildings[index].towerUpgrade = GuardTowerUpgrade
   world.waitForShot(enemy)
-  doAssert enemy.hp == health - stats.damage
+  assertRolledDamage(health - enemy.hp,
+    world.weaponMaximum(GuardTowerUpgrade, enemy))
+  let firstHitHealth = enemy.hp
   world.run(stats.cooldownTicks - 1)
-  doAssert enemy.hp == health - stats.damage
+  doAssert enemy.hp == firstHitHealth
   world.run(TowerStagger + 2)
-  doAssert enemy.hp == health - 2 * stats.damage
+  assertRolledDamage(firstHitHealth - enemy.hp,
+    world.weaponMaximum(GuardTowerUpgrade, enemy))
   doAssert distant.hp == distantHealth
   world.damageEntity(enemy.id, enemy.hp)
   world.buildings[index].cooldown = 0
@@ -215,12 +282,17 @@ block cannonHasMinimumRangeAndHostileOnlySplash:
     stats = towerUpgradeStats(CannonTowerUpgrade)
   world.buildings[index].towerUpgrade = CannonTowerUpgrade
   world.waitForShot(primary)
-  doAssert primary.hp == health - stats.damage
-  doAssert neighbor.hp == neighborHealth - stats.splash
+  assertRolledDamage(health - primary.hp,
+    world.weaponMaximum(CannonTowerUpgrade, primary))
+  let
+    maximum = world.weaponMaximum(CannonTowerUpgrade, neighbor)
+    firstHitHealth = primary.hp
+  doAssert neighborHealth - neighbor.hp in
+    ((maximum + 1) div 2 div 3) .. (maximum div 3)
   doAssert friend.hp == friendHealth
   doAssert close.hp == closeHealth and distant.hp == distantHealth
   world.run(stats.cooldownTicks - 1)
-  doAssert primary.hp == health - stats.damage
+  doAssert primary.hp == firstHitHealth
   world.damageEntity(primary.id, primary.hp)
   world.damageEntity(neighbor.id, neighbor.hp)
   world.buildings[index].cooldown = 0
@@ -228,7 +300,8 @@ block cannonHasMinimumRangeAndHostileOnlySplash:
   doAssert close.hp == closeHealth and distant.hp == distantHealth
   world.place(distant, tile2(38, 30))
   world.waitForShot(distant)
-  doAssert distant.hp == distantHealth - stats.damage
+  assertRolledDamage(distantHealth - distant.hp,
+    world.weaponMaximum(CannonTowerUpgrade, distant))
 
 block armedTowersCanTargetHostileBuildings:
   for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
@@ -242,7 +315,68 @@ block armedTowersCanTargetHostileBuildings:
       health = world.buildings[targetIndex].hp
     world.buildings[index].towerUpgrade = kind
     world.run(TowerStagger + 1)
-    doAssert world.buildings[targetIndex].hp == health - towerUpgradeStats(kind).damage
+    assertRolledDamage(health - world.buildings[targetIndex].hp,
+      towerUpgradeStats(kind).damage)
+
+block guardRollsVaryAndPiercingSurvivesArmor:
+  for armorLevel in [0'i32, 2'i32]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      target = world.addUnit(1, KnightUnit, tile2(34, 30))
+    world.buildings[index].towerUpgrade = GuardTowerUpgrade
+    world.players[1].researchLevels[RunedPlating] = armorLevel
+    target.hp = 1000
+    let identical = world.clone()
+    var
+      lowest = int32.high
+      highest = 0'i32
+    for shot in 0 ..< 16:
+      let health = target.hp
+      world.buildings[index].cooldown = 0
+      identical.buildings[index].cooldown = 0
+      world.waitForShot(target)
+      identical.run(world.tick - identical.tick)
+      let damage = health - target.hp
+      doAssert damage in 6'i32 .. 12'i32,
+        "Knight armor removes all four basic points, preserving 12 piercing"
+      lowest = min(lowest, damage)
+      highest = max(highest, damage)
+      doAssert world.hash() == identical.hash()
+    doAssert lowest < highest, "Damage must roll rather than always use its ceiling"
+
+block cannonRollsEachVictimAfterArmorThenDividesAdjacentDamage:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    target = world.addUnit(1, KnightUnit, tile2(34, 30))
+    unarmored = world.addUnit(1, MageUnit, tile2(34, 31))
+    armored = world.addUnit(1, KnightUnit, tile2(35, 30))
+    friendly = world.addUnit(0, KnightUnit, tile2(33, 29))
+    worker = world.addUnit(1, PeonUnit, tile2(45, 45))
+    adjacent = world.complete(worker, TowerBuilding, 35, 31)
+    adjacentIndex = world.buildingIndex(adjacent)
+    targetHp = target.hp
+    unarmoredHp = unarmored.hp
+    armoredHp = armored.hp
+    friendHp = friendly.hp
+    buildingHp = world.buildings[adjacentIndex].hp
+  world.buildings[index].towerUpgrade = CannonTowerUpgrade
+  var expected = world.rng
+  let
+    direct = expected.between(23, 46)
+    unarmoredSplash = expected.between(25, 50) div 3
+    armoredSplash = expected.between(23, 46) div 3
+    buildingSplash = expected.between(15, 30) div 3
+  world.waitForShot(target)
+  doAssert target.hp == targetHp - direct
+  doAssert unarmored.hp == unarmoredHp - unarmoredSplash
+  doAssert armored.hp == armoredHp - armoredSplash
+  doAssert friendly.hp == friendHp
+  doAssert world.buildings[adjacentIndex].hp == buildingHp - buildingSplash
+  doAssert world.rng.state == expected.state
 
 block upgradeFieldsParticipateInHashingAndCloning:
   let

@@ -1389,19 +1389,23 @@ proc drawUi*(
           "Cannon: splash damage"]
       else:
         let stats = towerUpgradeStats(structure.towerUpgrade)
-        lines = @[towerUpgradeName(structure.towerUpgrade),
-          "Damage: " & $stats.damage,
-          "Attack interval: " & tooltipSeconds(stats.cooldownTicks),
-          "Range: " & $stats.rangeTiles & " tiles"]
-        if stats.minRangeTiles > 0:
-          lines.add "Minimum range: " & $stats.minRangeTiles & " tiles"
-        if stats.splash > 0:
-          lines.add "Adjacent splash: " & $stats.splash
-        else:
-          lines.add "Single target"
-      lines.add run.world.selectedBuildingResearchStats(structure)
+        let reach = if stats.minRangeTiles > 0:
+          $stats.minRangeTiles & "-" & $stats.rangeTiles
+          else: $stats.rangeTiles
+        lines = @[
+          "Damage: " & $((stats.damage + 1) div 2) & "-" & $stats.damage & " (0 armor)",
+          "Basic: " & $stats.basic & " / Pierce: " & $stats.piercing,
+          "Roll 50-100% after armor",
+          "Every " & tooltipSeconds(stats.cooldownTicks) & " / Range: " & reach]
+        if stats.splashDivisor > 0:
+          lines.add "Splash: roll / " & $stats.splashDivisor &
+            " (max " & $stats.splash & ")"
+        else: lines.add "Single target"
+      lines.insert("Max HP: " & $structure.maxHp & " / Armor: " &
+        $run.world.buildingArmor(structure), 0)
       for i, line in lines:
-        sk.drawLabel(line, details.origin + vec2(0, i.float32 * 26),
+        sk.drawLabel(sk.fittedLabel(line, details.size.x, "Small"),
+          details.origin + vec2(0, i.float32 * 26),
           vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
     else:
       sk.drawLabel(run.world.selectedBuildingResearchStats(structure),

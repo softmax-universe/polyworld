@@ -243,13 +243,15 @@ proc unitStats*(w: World, player: int32, kind: UnitKind): UnitStats =
   passiveUnitStats(player, kind, w.players[player].researchLevels)
 
 proc buildingArmor*(w: World, building: Building): int32 =
-  ## Applies completed shield upgrades to living owned structures.
+  ## Adds completed shields to the base armor of a living owned structure.
   if w == nil or building.owner < 0 or building.owner >= w.players.len or
       building.hp <= 0 or building.state == BuildingDying:
     return 0
-  ResearchArmorPerTier * clamp(
+  result = ResearchArmorPerTier * clamp(
     w.players[building.owner].researchLevels[RunedPlating],
     0'i32, BuildingArmorLevels)
+  if building.kind == TowerBuilding:
+    result += towerUpgradeStats(building.towerUpgrade).armor
 
 proc unitMoveSpeed*(w: World, player: int32, kind: UnitKind,
     carrying = false): Fixed =
@@ -2319,7 +2321,7 @@ proc finishCombat(w: World, index: int32, failed: bool) =
   w.units[index].clearOrder(failed)
 
 proc entityArmor(w: World, id: int32): int32 =
-  ## Returns live unit armor or the target structure's completed shield bonus.
+  ## Returns live unit armor or structure base armor plus completed shields.
   if id.isUnitId:
     let index = w.unitIndex(id)
     if index >= 0:
@@ -2330,6 +2332,38 @@ proc entityArmor(w: World, id: int32): int32 =
     if index >= 0:
       return w.buildingArmor(w.buildings[index])
   0
+
+proc towerAttackDamage(w: World, stats: TowerUpgradeStats, target: int32): int32 =
+  ## WC2 tower damage rolls from ceil(half) through full after basic armor.
+  ## A fully absorbed hit stays zero and does not advance the random stream.
+  let maximum = max(0'i32, stats.basic - w.entityArmor(target)) + stats.piercing
+  if maximum > 0:
+    result = w.rng.between((maximum + 1) div 2, maximum)
+
+proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
+    skipId, attacker: int32) =
+  ## Adjacent hostile victims each roll against their own armor, then divide.
+  ## The one-tile area is LvD's rule; the divisor follows the WC2 recreation.
+  if stats.splashDivisor <= 0:
+    return
+  var hits: seq[int32]
+  for unit in w.units:
+    if unit.id == skipId or unit.hp <= 0 or
+        unit.state in {UnitDying, UnitInMine} or
+        not w.atWar(attacker, unit.owner):
+      continue
+    if tileDistance(unit.tile, origin) == 1:
+      hits.add unit.id
+  for structure in w.buildings:
+    if structure.id == skipId or structure.hp <= 0 or
+        structure.state == BuildingDying or
+        not w.atWar(attacker, structure.owner):
+      continue
+    if w.footprintDistance(origin, structure) == 1:
+      hits.add structure.id
+  for id in hits:
+    let damage = w.towerAttackDamage(stats, id) div stats.splashDivisor
+    w.damageEntity(id, damage, attacker, origin)
 
 proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =
   ## Deals piercing splash to every neighbour of an impact tile.
@@ -2494,7 +2528,7 @@ proc handleRepair(w: World, index: int32) =
     return
   let
     structure = w.buildings[target]
-    maximum = BuildingTable[structure.kind].hp
+    maximum = structure.maxHp
   if structure.hp >= maximum:
     unit.clearOrder(false)
     return
@@ -2746,6 +2780,9 @@ proc advanceBuilding(w: World, index: int32) =
     if w.buildings[index].towerUpgradeTicks > 0:
       return
     w.buildings[index].towerUpgrade = w.buildings[index].towerUpgradeTarget
+    let maximum = towerUpgradeStats(w.buildings[index].towerUpgrade).hp
+    w.buildings[index].hp += maximum - w.buildings[index].maxHp
+    w.buildings[index].maxHp = maximum
     w.buildings[index].clearTowerUpgrade()
 
   if w.buildings[index].researchTicks > 0:
@@ -2797,9 +2834,10 @@ proc advanceBuilding(w: World, index: int32) =
     let impact = w.entityTile(target)
     w.buildings[index].cooldown = stats.cooldownTicks
     w.revealRangedShot(tower.id, target, tower.origin, tower.footprint)
-    w.damageEntity(target, stats.damage, tower.owner, tower.origin)
-    if stats.splash > 0:
-      w.applySplash(impact, stats.splash, target, tower.owner)
+    let damage = w.towerAttackDamage(stats, target)
+    w.damageEntity(target, damage, tower.owner, tower.origin)
+    if stats.splashDivisor > 0:
+      w.applyTowerSplash(impact, stats, target, tower.owner)
 
 ## Tech and placement
 
@@ -3221,8 +3259,7 @@ proc canRepair*(w: World, player, unitId, buildingId: int32): bool =
   if index < 0 or w.units[index].state == UnitInMine:
     return false
   let target = w.repairTarget(w.units[index], buildingId)
-  target >= 0 and w.buildings[target].hp <
-    BuildingTable[w.buildings[target].kind].hp
+  target >= 0 and w.buildings[target].hp < w.buildings[target].maxHp
 
 proc applyRepair*(w: World, player, unitId, buildingId: int32,
     append = false): bool =
@@ -3234,8 +3271,7 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
   let
     unit = w.units[index]
     target = w.repairTarget(unit, buildingId)
-  if target < 0 or w.buildings[target].hp >=
-      BuildingTable[w.buildings[target].kind].hp:
+  if target < 0 or w.buildings[target].hp >= w.buildings[target].maxHp:
     return false
   if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
     if unit.orderQueue.len >= MaxUnitOrders:

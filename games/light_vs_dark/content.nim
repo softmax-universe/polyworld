@@ -246,7 +246,9 @@ type
     requires*: set[BuildingKind]
   TowerUpgradeStats* = object
     gold*, wood*, ticks*: int32
+    hp*, armor*, basic*, piercing*, splashDivisor*: int32
     damage*, splash*, cooldownTicks*, rangeTiles*, minRangeTiles*: int32
+      ## Damage and splash are maximum values before target armor and rolls.
     requires*: set[BuildingKind]
 
 ## Unit table
@@ -381,7 +383,7 @@ proc attackDamage*(stats: UnitStats, armor: int32): int32 =
 ## Building table
 
 const BuildingTable*: array[BuildingKind, BuildingStats] = [
-  # WC1 prices and reference build frames, using LvD's 40 Hz conversion.
+  # WC1 building values, except the WC2-style defensive Tower.
   TownHallBuilding: BuildingStats(
     gold: 400, wood: 400, buildTicks: 1000 * TickRate div 40,
     hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
@@ -403,9 +405,9 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {}
   ),
   TowerBuilding: BuildingStats(
-    gold: 1400, wood: 300, buildTicks: 2000 * TickRate div 40,
-    hp: 700, sightTiles: 9, footprint: (2, 2), foodProvided: 0,
-    requires: {LumberMillBuilding}
+    gold: 550, wood: 200, buildTicks: 15 * TickRate,
+    hp: 100, sightTiles: 9, footprint: (2, 2), foodProvided: 0,
+    requires: {}
   ),
   StablesBuilding: BuildingStats(
     gold: 1000, wood: 400, buildTicks: 1500 * TickRate div 40,
@@ -437,17 +439,19 @@ proc towerUpgradeName*(kind: TowerUpgrade): string =
   of CannonTowerUpgrade: "Cannon Tower"
 
 proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
-  ## Uses WC2-style prices with explicit LvD upgrade and combat timings.
+  ## Uses WC2 costs, durability and weapons with rounded LvD timings.
   case kind
   of NoTowerUpgrade:
-    discard
+    result = TowerUpgradeStats(hp: BuildingTable[TowerBuilding].hp, armor: 20)
   of GuardTowerUpgrade:
     result = TowerUpgradeStats(gold: 500, wood: 150, ticks: 30 * TickRate,
-      damage: 12, cooldownTicks: TickRate, rangeTiles: 6,
+      hp: 130, armor: 20, basic: 4, piercing: 12,
+      damage: 16, cooldownTicks: 2 * TickRate, rangeTiles: 6,
       requires: {LumberMillBuilding})
   of CannonTowerUpgrade:
-    result = TowerUpgradeStats(gold: 1000, wood: 300, ticks: 45 * TickRate,
-      damage: 50, splash: 12, cooldownTicks: 3 * TickRate,
+    result = TowerUpgradeStats(gold: 1000, wood: 300, ticks: 40 * TickRate,
+      hp: 160, armor: 20, basic: 50, piercing: 0, splashDivisor: 3,
+      damage: 50, splash: 16, cooldownTicks: 5 * TickRate,
       rangeTiles: 7, minRangeTiles: 2, requires: {BlacksmithBuilding})
 
 ## Caster and summoned magic use the same Orc rules for both factions.
@@ -658,7 +662,8 @@ proc contentHash*(): uint64 =
   for kind in TowerUpgrade:
     let stats = towerUpgradeStats(kind)
     hash.addHashy(kind.ord.int32)
-    for value in [stats.gold, stats.wood, stats.ticks, stats.damage,
+    for value in [stats.gold, stats.wood, stats.ticks, stats.hp, stats.armor,
+        stats.basic, stats.piercing, stats.splashDivisor, stats.damage,
         stats.splash, stats.cooldownTicks, stats.rangeTiles, stats.minRangeTiles]:
       hash.addHashy(value)
     for required in BuildingKind:

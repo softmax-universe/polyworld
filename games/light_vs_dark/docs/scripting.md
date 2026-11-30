@@ -83,10 +83,10 @@ Each player may have only one living Town Hall, including unfinished sites.
 A replacement may be built after the previous hall is destroyed. Build commands
 and queued plans recheck this limit before founding a new site.
 
-All eight buildable structures use the
+Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Stables,
-and Blacksmith take 1500; Tower and Church take 2000. LvD uses its existing
+and Blacksmith take 1500; Church takes 2000. LvD uses its existing
 40 Hz conversion, producing 25, 37.5, and 50 simulation seconds respectively.
 These are active construction durations, excluding the builder's travel and
 interruptions. The conversion preserves WC1's relative times; exact wall-clock
@@ -95,20 +95,40 @@ matching to a specific original game-speed setting remains unverified.
 The Church trains both Necrolytes and Warlocks and researches their three spells
 each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
 `MageUnit` is the Warlock. The
-Tower is purely defensive: its base form does not attack. Each completed idle
-Tower can choose one permanent upgrade path, `1` Guard or `2` Cannon.
-Guard costs 500 gold / 150 wood and takes 30 seconds; Cannon costs 1000 gold /
-300 wood and takes 45 seconds. Guard requires a Lumber Mill; Cannon requires a
-Blacksmith. The path cannot be switched after completion. Cancelling an active
-upgrade keeps the base Tower without refunding its cost.
+Tower is purely defensive. Its WC2-style base costs 550 gold / 200 wood,
+takes 15 seconds, and has 100 HP and 20 base armor without a weapon. It needs
+no technology building. Each completed idle Tower can choose one permanent
+upgrade path, `1` Guard or `2` Cannon:
+
+| Path | Upgrade gold / wood | Time | HP | Attack interval / range |
+|---|---:|---:|---:|---|
+| Guard | 500 / 150 | 30s | 130 | 2s / 6 tiles |
+| Cannon | 1000 / 300 | 40s | 160 | 5s / 7 tiles, minimum 2 |
+
+Guard requires a Lumber Mill; Cannon requires a Blacksmith. All tower forms
+have 20 base armor, plus completed shield bonuses. Guard has 4 basic and 12
+piercing damage; Cannon has 50 basic. Tower attacks roll from rounded-up half
+to full of `max(0, basic - targetArmor) + piercing`. Cannon splash affects
+adjacent hostile targets, rolling separately against their armor then dividing
+by three. WC1 unit attacks keep their existing damage formula.
+
+Completing an upgrade adds 30 or 60 maximum HP while retaining existing damage;
+repair uses the upgraded maximum. The path cannot be switched after completion.
+Cancelling an active upgrade keeps the base Tower without refunding its cost.
 
 `towerUpgrade(tower)` returns the completed path, `towerUpgradeTarget(tower)`
 the active path, and `towerUpgradeTicks(tower)` the remaining duration. Invalid
 or foreign IDs return zero. `towerUpgradeGold(path)`, `towerUpgradeWood(path)`
 and `towerUpgradeTime(path)` expose the current content prices and tick count.
 Upgrade requests are not queued, and an active upgrade cannot attack or do
-other production work. These are WC2-style paths with LvD combat and timing
-values, not a feature of original WC1.
+other production work. Costs, durability and weapon components follow
+[Blizzard's WC2 tower guide](https://classic.battle.net/war2/gs/towers.shtml)
+and [combat rules](https://classic.battle.net/war2/basic/combat.shtml).
+The 15/30/40-second build/upgrade times and 2/5-second attack intervals are
+rounded LvD tuning inspired by the recreation's timing, not verified original
+WC2 Fast-setting durations. Adjacent hostile-only splash is an LvD adaptation;
+its divisor follows the tower projectile in
+[Wargus](https://github.com/Wargus/wargus/blob/master/scripts/missiles.lua).
 
 `train` has a separate five-slot production queue, including the unit currently
 training. `cancel(unit)` stops it and clears its pending orders. For buildings,

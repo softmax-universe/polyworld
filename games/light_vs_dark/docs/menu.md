@@ -141,13 +141,21 @@ and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are cr
 with mana after research and are not trained at buildings. Both factions use
 the same Orc rules; Necrolytes do not heal automatically.
 
-Towers do not train units or research spells. A completed base Tower cannot
-attack; select it to choose Guard Tower or Cannon Tower. Guard costs 500 gold /
-150 wood and takes 30 seconds, with fast single-target attacks at range 6.
-Cannon costs 1000 gold / 300 wood and takes 45 seconds, with slower splash
-attacks at range 7 and a two-tile minimum range. Guard requires a Lumber Mill;
-Cannon requires a Blacksmith. Each Tower can take only one path. Cancel stops
-an unfinished upgrade without refunding its cost.
+Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
+seconds, has 100 HP and 20 base armor, and needs no technology building.
+It cannot attack; select it to choose Guard Tower or Cannon Tower.
+Guard costs an additional 500 gold / 150 wood and takes 30 seconds. It has
+130 HP and attacks every two seconds at range 6 with 4 basic / 12 piercing.
+Cannon costs an additional 1000 gold / 300 wood and takes 40 seconds. It has
+160 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
+damage. Each shot rolls half to full damage after target armor. Adjacent
+hostile targets take one third of a separate damage roll against their armor.
+Both upgrades retain 20 base armor, plus the usual shield research bonus.
+Guard requires a Lumber Mill; Cannon requires a Blacksmith. Each Tower can
+take only one path. Completing an upgrade adds maximum HP while preserving
+existing damage. Cancel stops unfinished upgrades without refunding their cost.
+The build/upgrade and attack intervals are rounded LvD tuning; prices,
+durability and weapon components follow WC2.
 
 Outside Build / train, **G** selects and centers on the next idle Worker,
 **R** arms Repair for selected Workers, **A** arms attack-move for military units,

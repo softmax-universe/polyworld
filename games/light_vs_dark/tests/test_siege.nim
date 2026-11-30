@@ -25,8 +25,10 @@ proc structure(w: World, owner: int32, kind: BuildingKind, x, y: int32): int32 =
   if kind == TowerBuilding:
     w.buildings[i].towerUpgrade = GuardTowerUpgrade
   w.buildings[i].state = BuildingComplete
-  w.buildings[i].hp = BuildingTable[kind].hp
-  w.buildings[i].maxHp = BuildingTable[kind].hp
+  w.buildings[i].maxHp = if kind == TowerBuilding:
+      towerUpgradeStats(GuardTowerUpgrade).hp
+    else: BuildingTable[kind].hp
+  w.buildings[i].hp = w.buildings[i].maxHp
 
 proc run(w: World, ticks: int) =
   for _ in 0 ..< ticks: w.tickWorld(nil)
@@ -96,19 +98,21 @@ suite "Attack-move siege":
     for tick in 0 ..< 2400:
       w.tickWorld(nil)
       check unit.hp == unitOf(0, CatapultUnit).hp
-      if w.entityAlive(first):
+      if not firstDead:
         let b = w.buildings[w.buildingIndex(first)]
         if b.hp < b.maxHp:
           shotFirst = true
           check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
-        check w.buildings[w.buildingIndex(second)].hp == BuildingTable[TowerBuilding].hp
-      else: firstDead = true
-      if firstDead and w.entityAlive(second):
+        firstDead = not w.entityAlive(first)
+        if not firstDead:
+          let untouched = w.buildings[w.buildingIndex(second)]
+          check untouched.hp == untouched.maxHp
+      if firstDead and not secondDead:
         let b = w.buildings[w.buildingIndex(second)]
         if b.hp < b.maxHp:
           shotSecond = true
           check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
-      elif firstDead: secondDead = true
+        secondDead = not w.entityAlive(second)
       if secondDead and unit.tile.x >= c + 12: break
     check shotFirst and shotSecond and firstDead and secondDead
     check unit.tile.x >= c + 12

@@ -89,6 +89,8 @@ for i, b in world.buildings:
   if b.kind == GoldMineBuilding: towerIndex = i
 world.buildings[towerIndex].kind = TowerBuilding
 world.buildings[towerIndex].towerUpgrade = GuardTowerUpgrade
+world.buildings[towerIndex].hp = towerUpgradeStats(GuardTowerUpgrade).hp
+world.buildings[towerIndex].maxHp = towerUpgradeStats(GuardTowerUpgrade).hp
 world.buildings[towerIndex].owner = 1
 world.buildings[towerIndex].origin = tile2(34, 39)
 world.buildings[towerIndex].footprint = BuildingTable[TowerBuilding].footprint

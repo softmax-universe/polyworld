@@ -925,15 +925,17 @@ proc runGraphics*(network: NetworkMatch = nil,
       (0.5'f32 - normalized.y * 0.5'f32) * window.size.y.float32
     )
 
-  proc addPlayerNames() =
+  proc addPlayerNames(cameraUp: Vec3) =
     ## Labels each visible living town hall with its owner's name.
     for structure in run.world.buildings:
       if structure.kind != TownHallBuilding or structure.hp <= 0 or
         structure.owner < 0 or structure.owner >= run.config.players.len or
         not shownBuilding(structure):
           continue
-      let anchor = buildingCentre(structure) +
+      var anchor = buildingCentre(structure) +
         vec3(0, buildingArt.heights[TownHallBuilding] + 0.4'f, 0)
+      if structure.hp < structure.maxHp or isSelected(structure.id):
+        anchor += cameraUp * 0.65'f
       worldBarRenderer.addText(
         playerLabels[structure.owner],
         anchor
@@ -1842,7 +1844,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       cameraUp: Vec3,
       dt: float32
   ) =
-    ## Always draws owner-colored health bars above visible living units.
+    ## Shows unit health and damage or selection health above visible buildings.
     damageTrails.beginFrame()
     worldBarRenderer.clear()
     for unit in run.world.units:
@@ -1869,8 +1871,34 @@ proc runGraphics*(network: NetworkMatch = nil,
           showDamageTrail: true
         )]
       worldBarRenderer.addResourceBars(anchor, width, bars)
+    for structure in run.world.buildings:
+      if not shownBuilding(structure) or structure.state == BuildingDying or
+          structure.hp <= 0 or structure.kind == GoldMineBuilding or
+          (structure.hp >= structure.maxHp and not isSelected(structure.id)):
+        continue
+      let
+        maximum = max(structure.maxHp, 1'i32).float32
+        health = structure.hp.float32
+        delayed = damageTrails.delayedValue(structure.id, health, maximum, dt)
+        anchor = buildingCentre(structure) +
+          vec3(0, buildingArt.heights[structure.kind] + 0.4'f, 0)
+        width = clamp(max(structure.footprint.width,
+          structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
+        bars = [WorldResourceBar(
+          value: health,
+          maximum: maximum,
+          delayedValue: delayed,
+          height: 0.15'f,
+          color: healthColor(health, maximum),
+          showDamageTrail: true
+        )]
+        label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
+          $structure.hp & " / " & $max(structure.maxHp, 1'i32) & " HP",
+          height = 0.24'f, maximumWidth = width)
+      worldBarRenderer.addResourceBars(anchor, width, bars)
+      worldBarRenderer.addText(label, anchor + cameraUp * 0.12'f)
     damageTrails.finishFrame()
-    addPlayerNames()
+    addPlayerNames(cameraUp)
     worldBarRenderer.draw(
       viewProjection,
       cameraRight,

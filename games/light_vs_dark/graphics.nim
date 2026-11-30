@@ -22,6 +22,7 @@ import
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
+  controlgroups,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility,
   harvestpresentation, woodcuttingpresentation, battlesounds
@@ -111,6 +112,7 @@ var
   terrainReady = false
   shortcutState: ShortcutState
   shortcutSelection: seq[int32]
+  controlGroupHeldButtons: set[Button]
   shortcutHeldButtons, shortcutFrameButtons: set[Button]
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
@@ -167,6 +169,26 @@ proc cancelGameplayGestures() =
   attackLeftStarted = false
   lineGesture.cancelLine()
   cancelAttackModifier()
+
+proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
+  ## Recalls a local selection without issuing orders or moving the camera.
+  if run == nil or options.playerSlot <= 0 or run.replayMode or
+      run.historyPlayback:
+    return false
+  let owner = options.playerSlot - 1
+  hudControlGroups.pruneControlGroups(run.world, owner)
+  let members = hudControlGroups.recallControlGroup(slot, run.world, owner)
+  if members.len == 0:
+    return false
+  cancelGameplayGestures()
+  pendingBuild = -1
+  selectedIds = members
+  primaryId = members[0]
+  followSelection = false
+  groupCameraScale = 1
+  actionCam.takeManual()
+  playSound(SelectSound)
+  true
 
 proc selectedBuildWorker(): int32 =
   ## Use the same first eligible selected worker for preview and submission.
@@ -411,11 +433,17 @@ proc runGraphics*(network: NetworkMatch = nil,
   attackPressedButtons = {}
   endShortcutEditing()
   hudNetwork = network
+  hudControlGroups.clearControlGroups()
+  hudControlGroupRequest = -1
+  controlGroupHeldButtons = {}
   resetHudTooltips()
   resetHumanCommunication()
   defer:
     stopSounds()
     hudNetwork = nil
+    hudControlGroups.clearControlGroups()
+    hudControlGroupRequest = -1
+    controlGroupHeldButtons = {}
     resetHudTooltips()
     resetHumanCommunication()
     window.onFrame = nil
@@ -467,6 +495,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     shortcutHeldButtons = {}
     shortcutFrameButtons = {}
     selectedIds.setLen(0)
+    hudControlGroups.clearControlGroups()
+    hudControlGroupRequest = -1
+    controlGroupHeldButtons = {}
     seekCheckpoints.setLen(0)
     previousUnitPositions.clear()
     previousUnitFacings.clear()
@@ -1108,6 +1139,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutHeldButtons = {}
       shortcutFrameButtons = {}
       attackPressedButtons = {}
+      controlGroupHeldButtons = {}
       cancelHumanCommunicationInput()
       window.runeInputEnabled = false
     if not focused or matchMenu != HiddenMatchMenu or bindingCapture or
@@ -1115,6 +1147,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       return
     pruneSelection()
+    if playerMode():
+      hudControlGroups.pruneControlGroups(run.world, options.playerSlot - 1)
     if window.mousePressed(MouseLeft) or window.mousePressed(MouseRight):
       shortcutState.cancelShortcut()
     if window.mousePressed(MouseLeft):
@@ -2380,6 +2414,9 @@ proc runGraphics*(network: NetworkMatch = nil,
             if connection != nil: connection.stats else: nil,
             commandMenuArmed = shortcutState.armed
           )
+          if hudControlGroupRequest >= 0:
+            discard selectControlGroup(hudControlGroupRequest, actionCam)
+            hudControlGroupRequest = -1
           checkAttackSelection()
           if shortcutState.armed:
             let at = vec2(max(12.0'f,
@@ -2524,7 +2561,35 @@ proc runGraphics*(network: NetworkMatch = nil,
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
       return
-    let key = shortcutKey(button)
+    let
+      key = shortcutKey(button)
+      groupSlot = controlGroupSlot(key)
+    if groupSlot >= 0 and matchMenu == HiddenMatchMenu and playerMode() and
+        not run.historyPlayback:
+      let
+        alt = window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
+        shift = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
+        saveGroup = window.scaleModifier and alt and not shift
+        plain = not window.scaleModifier and not alt and not shift
+      var assignedControl = currentShortcuts[IdlePeonShortcut] == $key
+      for action in LvdInputActions:
+        if action.matches(button):
+          assignedControl = true
+      if saveGroup or (plain and not shortcutState.armed and
+          not assignedControl and hudControlGroups[groupSlot].len > 0):
+        if button in controlGroupHeldButtons:
+          return
+        controlGroupHeldButtons.incl button
+        shortcutHeldButtons.incl button
+        shortcutFrameButtons.incl button
+        if saveGroup:
+          shortcutState.cancelShortcut()
+          hudControlGroups.saveControlGroup(groupSlot, run.world,
+            options.playerSlot - 1, selectedIds, primaryId)
+          playSound(SelectSound)
+        else:
+          discard selectControlGroup(groupSlot, actionCam)
+        return
     if key != '\0' and (button != KeyX or shortcutState.armed):
       let wasArmed = shortcutState.armed
       let matched = shortcutState.pressShortcut(currentShortcuts, key, epochTime(),
@@ -2657,6 +2722,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     humanCommunicationRelease(button)
     shortcutState.releaseShortcut(shortcutKey(button))
     shortcutHeldButtons.excl button
+    controlGroupHeldButtons.excl button
 
   window.onRune = proc(rune: Rune) =
     if matchMenu == HiddenMatchMenu:
@@ -2673,6 +2739,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutHeldButtons = {}
       shortcutFrameButtons = {}
       attackPressedButtons = {}
+      controlGroupHeldButtons = {}
       cancelGameplayGestures()
       window.runeInputEnabled = false
 

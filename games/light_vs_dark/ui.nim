@@ -7,7 +7,7 @@ import
     stackpanels, networks, rooms, roomclients, sounds],
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
-  shortcutsettings, shortcutpresentation, teamlooks
+  shortcutsettings, shortcutpresentation, teamlooks, controlgroups
 import humancommunication as communications
 
 const
@@ -33,6 +33,8 @@ const
 var
   commandHover: TooltipHover
   tooltipShortcuts = DefaultShortcuts
+  hudControlGroups*: ControlGroups
+  hudControlGroupRequest* = -1
   hudNetwork*: NetworkMatch
     ## Set for the lifetime of the current graphical network match.
 
@@ -115,6 +117,15 @@ proc commandPlayer(viewMode: int32): int32 =
   else:
     LightPlayer
 
+proc savedControlGroupSlots*(): seq[int] =
+  ## Lists nonempty local groups in number-row order for the active player.
+  if run == nil or options.playerSlot <= 0 or run.replayMode or
+      run.historyPlayback:
+    return
+  for slot, members in hudControlGroups:
+    if members.len > 0:
+      result.add slot
+
 proc placeChrome(layout: GameUiLayout): HudChrome =
   ## Places every textured HUD panel in one layout space.
   result.layout = layout
@@ -125,7 +136,7 @@ proc placeChrome(layout: GameUiLayout): HudChrome =
     GameUiRegion.BottomLeft,
     PanelSelection
   )
-  result.build = layout.panel(GameUiRegion.BottomRight, PanelBuild)
+  result.build = layout.buildCommandPanel(savedControlGroupSlots().len > 0)
 
 proc playbackControlsVisible*(): bool =
   ## Match ownership, not recorded history, determines the viewer HUD.
@@ -544,6 +555,9 @@ proc mouseOverUi*(window: Window, mouse: Vec2): bool =
       window.statsContains(mouse) or mouseOverDebugMenu(mouse):
     return true
   let chrome = currentChrome(window)
+  for panel in chrome.layout.controlGroupPanels(savedControlGroupSlots().len):
+    if panel.contains(mouse):
+      return true
   mouseOverPanels(
     mouse,
     chrome.layout,
@@ -555,6 +569,41 @@ proc mouseOverUi*(window: Window, mouse: Vec2): bool =
       chrome.build
     ]
   )
+
+proc drawControlGroupButtons(sk: Silky, window: Window,
+    selected: openArray[int32]): int =
+  ## Draws saved group numbers and returns a clicked, selectable group.
+  result = -1
+  let
+    slots = savedControlGroupSlots()
+    panels = currentLayout(window).controlGroupPanels(slots.len)
+    owner = options.playerSlot - 1
+  for index, slot in slots:
+    let
+      panel = panels[index]
+      members = hudControlGroups.recallControlGroup(slot, run.world, owner)
+      enabled = members.len > 0
+      hovered = panel.contains(sk.mousePos) and
+        not humanCommunicationBlocksGameplay() and
+        not hudTooltipContains(sk.mousePos) and
+        not window.statsContains(sk.mousePos) and
+        not mouseOverDebugMenu(sk.mousePos)
+    var active = enabled and members.len == selected.len
+    for id in members:
+      if id notin selected:
+        active = false
+    sk.drawRect(panel.origin, panel.size,
+      if active: rgbx(92, 70, 25, 240)
+      elif hovered and enabled: rgbx(51, 55, 66, 240)
+      else: rgbx(19, 22, 28, 235))
+    sk.drawFrame(panel)
+    sk.drawLabel(controlGroupLabel(slot), panel.origin, panel.size,
+      if not enabled: rgbx(110, 115, 125, 180)
+      elif active: rgbx(255, 220, 130, 255)
+      else: rgbx(240, 240, 245, 255), "Bold", CenterAlign)
+    sk.hoverSound(panel, enabled and hovered)
+    if enabled and hovered and window.hudClicked(sk, panel):
+      result = slot
 
 proc clockHour*(): float32 =
   ## The accelerated spectator clock in hours, 0 ..< 24 with a fraction:
@@ -815,6 +864,7 @@ proc drawUi*(
     commandMenuArmed = false
 ) =
   ## Draws every Silky HUD panel for the current frame.
+  hudControlGroupRequest = -1
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
     matchResultsVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
@@ -1189,6 +1239,8 @@ proc drawUi*(
           if slot == 0:
             sk.drawProductionProgress(well, structure.trainTicks,
               unitOf(structure.owner, kind).trainTicks)
+
+  hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
 
   if tooltipShortcuts != currentShortcuts:
     resetHudTooltips()

@@ -10,6 +10,9 @@ const
   PanelMinimap* = vec2(282, 320)
   PanelSelection* = vec2(364, 225)
   PanelBuild* = vec2(358, 310)
+  ControlGroupButtonSize* = 36.0'f
+  ControlGroupColumnWidth* = ControlGroupButtonSize + 8
+  MaxControlGroupButtons* = 10
 
 type
   MinimapPanels* = object
@@ -63,6 +66,36 @@ proc diplomacyButtonPanel*(layout: GameUiLayout): GameUiPanel =
   result.size = vec2(48)
   result.origin = minimap.origin + vec2(minimap.size.x - result.size.x,
     minimap.size.y + 8)
+
+proc buildCommandPanel*(layout: GameUiLayout,
+    controlGroups = false): GameUiPanel =
+  ## Leaves room at the right edge for saved control-group buttons.
+  result = layout.panel(GameUiRegion.BottomRight, PanelBuild)
+  if controlGroups:
+    result.origin.x = max(0, result.origin.x - ControlGroupColumnWidth)
+
+proc controlGroupPanels*(layout: GameUiLayout,
+    count: int): seq[GameUiPanel] =
+  ## Stacks saved groups upward, fitting below diplomacy at custom scales.
+  let count = clamp(count, 0, MaxControlGroupButtons)
+  if count == 0:
+    return
+  let
+    bottom = max(0, layout.gameAreaSize.y - layout.margin)
+    diplomacy = layout.diplomacyButtonPanel()
+    top = min(bottom, diplomacy.origin.y + diplomacy.size.y + 8)
+    available = bottom - top
+    gap = min(4.0'f, available / (count.float32 * 2))
+    height = min(ControlGroupButtonSize,
+      max(0, (available - (count - 1).float32 * gap) / count.float32))
+    width = min(ControlGroupButtonSize,
+      max(0, layout.size.x - layout.margin * 2))
+    right = max(0, layout.size.x - layout.margin - width)
+  for index in 0 ..< count:
+    result.add GameUiPanel(
+      origin: vec2(right, bottom - height - index.float32 * (height + gap)),
+      size: vec2(width, height)
+    )
 
 proc selectionPanels*(panel: GameUiPanel, workerCargo = false): SelectionPanels =
   ## Separates the main selection column from the three-by-three unit grid.

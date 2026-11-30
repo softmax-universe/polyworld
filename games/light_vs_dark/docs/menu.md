@@ -89,6 +89,19 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 `?server=wss://HOST/ws` chooses the relay without skipping the main menu. A `room` query additionally opens multiplayer and joins the invitation. Browser pages served over HTTPS require `wss://`.
 
+## Control groups
+
+Press **Command+Option+1–9 or 0** to save the current selection to that group.
+Control+Alt works too. This replaces the group's previous members; saving an
+empty selection clears it. Units and buildings can share a group.
+
+Saved group buttons stack upward beside the bottom-right command panel.
+Click a number, or press its number key, to recall the surviving members.
+Number keys keep their existing custom controls and B-menu assignments when
+those apply. Recalling a group changes selection without issuing orders or
+moving the camera. Groups last for the current match. Workers inside mines
+remain saved and become selectable again after emerging.
+
 ## Contextual action keys
 
 Select a Worker for construction, a Town Hall for Worker training, a Barracks

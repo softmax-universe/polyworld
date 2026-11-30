@@ -384,7 +384,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   # WC1 prices and reference build frames, using LvD's 40 Hz conversion.
   TownHallBuilding: BuildingStats(
     gold: 400, wood: 400, buildTicks: 1000 * TickRate div 40,
-    hp: 1200, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
+    hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),
   FarmBuilding: BuildingStats(
@@ -409,7 +409,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   ),
   StablesBuilding: BuildingStats(
     gold: 1000, wood: 400, buildTicks: 1500 * TickRate div 40,
-    hp: 700, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
+    hp: 500, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   ChurchBuilding: BuildingStats(
@@ -419,7 +419,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   ),
   BlacksmithBuilding: BuildingStats(
     gold: 900, wood: 400, buildTicks: 1500 * TickRate div 40,
-    hp: 700, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
+    hp: 800, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   GoldMineBuilding: BuildingStats(

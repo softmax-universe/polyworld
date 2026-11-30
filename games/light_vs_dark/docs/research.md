@@ -136,7 +136,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **66**, replay format remains **9**, network protocol remains
+Gameplay version is **67**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

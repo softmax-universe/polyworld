@@ -16,6 +16,55 @@ proc plan(w: World, unit: Unit, x, y: int32): bool =
   ## Appends a farm without starting construction immediately.
   w.applyBuild(0, unit.id, FarmBuilding.ord.int32, x, y, append = true)
 
+proc finishConstruction(w: World, id: int32) =
+  ## Finishes a real construction job within its remaining active duration.
+  let limit = w.buildings[w.buildingIndex(id)].buildTicks + TickRate * 20
+  for tick in 0 ..< limit:
+    if w.buildings[w.buildingIndex(id)].state == BuildingComplete:
+      return
+    w.tickWorld(nil)
+  doAssert w.buildings[w.buildingIndex(id)].state == BuildingComplete
+
+block wc1DurabilityFollowsStartingAndConstructedBuildings:
+  for (kind, health) in [
+    (TownHallBuilding, 2500'i32),
+    (StablesBuilding, 500'i32),
+    (BlacksmithBuilding, 800'i32)
+  ]:
+    let
+      w = buildingWorld()
+      unit = w.peon(40, 30)
+    for building in w.buildings:
+      if building.kind == TownHallBuilding:
+        doAssert building.hp == 2500 and building.maxHp == 2500
+        if kind == TownHallBuilding and building.owner == 0:
+          w.damageEntity(building.id, building.hp)
+    if kind in {StablesBuilding, BlacksmithBuilding}:
+      doAssert w.applyBuild(0, unit.id, BarracksBuilding.ord.int32, 40, 30)
+      w.finishConstruction(unit.targetId)
+    w.place(unit, tile2(40, 34))
+    doAssert w.applyBuild(0, unit.id, kind.ord.int32, 40, 34)
+    let id = unit.targetId
+    var index = w.buildingIndex(id)
+    doAssert w.buildings[index].hp == 1
+    doAssert w.buildings[index].maxHp == health
+    for tick in 0 ..< w.buildings[index].buildTotal div 2:
+      w.tickWorld(nil)
+    index = w.buildingIndex(id)
+    doAssert w.buildings[index].state == BuildingUnderConstruction
+    doAssert w.buildings[index].hp > 1 and w.buildings[index].hp < health
+    doAssert w.buildings[index].maxHp == health
+    w.finishConstruction(id)
+    index = w.buildingIndex(id)
+    doAssert w.buildings[index].hp == health
+    doAssert w.buildings[index].maxHp == health
+    w.damageEntity(id, health - 1)
+    doAssert w.buildings[index].hp == 1
+    doAssert w.buildings[index].state == BuildingComplete
+    doAssert w.buildings[index].maxHp == health
+    w.damageEntity(id, 1)
+    doAssert w.buildings[index].state == BuildingDying
+
 block temporaryOccupancyWaitsButStaticObstructionsSkip:
   let
     w = buildingWorld()

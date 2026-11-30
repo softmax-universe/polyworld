@@ -1463,6 +1463,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
   result = NoEntity
   let
     sight = unitOf(unit.owner, unit.kind).sightTiles
+    home = tile2(whole(unit.autoAttackOrigin.x), whole(unit.autoAttackOrigin.y))
   var best = int32.high
   var defending = false
   for other in w.units:
@@ -1471,6 +1472,8 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       continue
     let distance = tileDistance(unit.tile, other.tile)
     if distance > sight or not w.visible(unit.owner, other.tile):
+      continue
+    if unit.autoAttacking and tileDistance(home, other.tile) > sight:
       continue
     let threat = defend and other.targetId == unit.id and
       other.state in {UnitChasing, UnitAttacking}
@@ -1486,6 +1489,8 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
         continue
     let distance = w.footprintDistance(unit.tile, structure)
     if distance > sight or not w.buildingVisible(unit.owner, structure):
+      continue
+    if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
       continue
     if distance < best or (distance == best and structure.id < result):
       best = distance
@@ -2149,15 +2154,20 @@ proc handleMineArrival(w: World, index: int32) =
 
 ## Units
 
-proc tryAcquire(w: World, index: int32, defend = false): bool =
+proc tryAcquire(w: World, index: int32, defend = false,
+    immediate = false): bool =
   ## Starts a chase if a visible enemy is in sight. Returns whether one was.
-  ## Scans are staggered by identifier so a full army does not search every
-  ## tick.
-  if (w.tick + w.units[index].id) mod AcquireStagger != 0:
+  ## Routine scans are staggered; a defeated target allows an immediate scan.
+  if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
   let target = w.acquireTarget(w.units[index], defend)
   if target == NoEntity:
     return false
+  w.units[index].hasGoal = false
+  w.units[index].blockedEndpointValid = false
+  w.units[index].blockedTicks = 0
+  w.units[index].repathCooldown = 0
+  w.units[index].clearPath()
   w.units[index].targetId = target
   w.units[index].state = UnitChasing
   true
@@ -2234,10 +2244,15 @@ proc strikeTarget(w: World, index: int32, target: int32) =
 
 proc handleCombat(w: World, index: int32) =
   ## Chases a target until it is in range, then swings on cooldown.
-  let target = w.units[index].targetId
+  let unit = w.units[index]
+  var target = unit.targetId
   if not w.entityAlive(target):
-    w.finishCombat(index, true)
-    return
+    if (unit.attackMove or unit.orderQueue.len == 0) and
+        w.tryAcquire(index, defend = unit.autoAttacking, immediate = true):
+      target = unit.targetId
+    else:
+      w.finishCombat(index, false)
+      return
   if not w.entityHostile(w.units[index].owner, target):
     w.finishCombat(index, false)
     return

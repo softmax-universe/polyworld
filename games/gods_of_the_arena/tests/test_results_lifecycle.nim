@@ -2,7 +2,7 @@
 import
   std/[macros, os, strutils],
   windy,
-  polyworld/[actioncam, inputs, player],
+  polyworld/[actioncam, inputs, player, replaysaves],
   ../[chats, content, game, sim]
 include ../controls
 
@@ -52,6 +52,7 @@ proc main() =
   const
     HiddenMatchMenu = 0
     MatchResults = 3
+    saveAutomatically = true
   var
     transport: Player
     matchMenu = HiddenMatchMenu
@@ -61,7 +62,12 @@ proc main() =
     chat: ChatEditor
     window: ResultWindow
     actionCam = initActionCam()
-    shopResets, tooltipResets: int
+    shopResets, tooltipResets, replaySaves: int
+    replaySaving: ReplaySaveState
+    saveError: string
+  proc saveToLibrary() =
+    ## Counts save attempts while preserving the production automatic-save latch.
+    inc replaySaves
   proc resetShopUi() =
     ## Records cleanup of an open shop gesture.
     inc shopResets
@@ -101,6 +107,9 @@ proc main() =
     queueWalkTo(101, 4, 5)
     shopResets = 0
     tooltipResets = 0
+    replaySaves = 0
+    replaySaving.resetReplaySave()
+    saveError = ""
 
   for outcome in 0 .. 3:
     prepare()
@@ -130,6 +139,7 @@ proc main() =
     doAssert not chat.blocksGameplay and chat.text.len == 0
     doAssert not window.runeInputEnabled and not actionCam.enabled
     doAssert shopResets == 1 and tooltipResets == 1
+    doAssert replaySaves == 1 and saveError.len == 0
     resultsInputReady = true
     for frame in 0 ..< 120:
       transport.sync(run.world.tick, run.world.tick, run.finished())
@@ -142,6 +152,8 @@ proc main() =
         "Later result frames must preserve readiness for a fresh click"
     doAssert shopResets == 1 and tooltipResets == 1,
       "Results must remain latched without repeatedly resetting UI state"
+    doAssert replaySaves == 1,
+      "Holding the results must not repeatedly save the same replay"
   echo "PASS live timeout, both winners, draw, input cleanup and stable results"
 
   block freshResultClick:
@@ -191,6 +203,7 @@ proc main() =
     doAssert transport.playing and transport.repeating
     doAssert transport.restoreTick == 0 and transport.targetTick == 0
     doAssert pending.len == 1 and shopResets == 0 and tooltipResets == 0
+    doAssert replaySaves == 0
   clearPlayerCommands()
   bindingCapture = false
   run = nil

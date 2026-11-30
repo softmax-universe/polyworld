@@ -143,7 +143,8 @@ discard frame(farmAt)
 sleep(550)
 discard frame(farmAt)
 doAssert commandHover.visible
-doAssert commandHover.card.subtitle.endsWith(" / Shortcut: B F")
+doAssert commandHover.card.subtitle.endsWith(" / Shortcut: F")
+doAssert ("Build menu", "B") in commandHover.card.rows
 resetHudTooltips()
 let oldBindingImage = frame(vec2(300,100))
 doAssert currentShortcuts.setShortcut(BuildFarmShortcut, "Z") == ""
@@ -158,7 +159,7 @@ discard frame(farmAt)
 doAssert not commandHover.visible, "Editing bindings retires any retained stale card"
 sleep(550)
 discard frame(farmAt)
-doAssert commandHover.card.subtitle.endsWith(" / Shortcut: B Z")
+doAssert commandHover.card.subtitle.endsWith(" / Shortcut: Z")
 # Every visible catalog tooltip carries its own route, including spell research.
 for pane in 0 .. 1:
   selectPane(pane)
@@ -172,7 +173,7 @@ for pane in 0 .. 1:
     discard frame(at)
     doAssert commandHover.visible
     doAssert commandHover.card.subtitle.endsWith(
-      " / Shortcut: " & currentShortcuts.shortcutRouteLabel(action))
+      " / Shortcut: " & currentShortcuts[action])
 glDeleteTextures(1, texture.addr)
 glDeleteFramebuffers(1, framebuffer.addr)
 window.close()

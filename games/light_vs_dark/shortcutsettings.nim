@@ -51,8 +51,7 @@ proc shortcutInputConflict*(controls: InputBindings, key: char): string =
         return $key & " is assigned to " & $action & "."
 
 proc validateShortcutInput*(action: InputAction, key: Button): string =
-  ## Reserves standalone keys while allowing B-menu suffixes to overlap.
-  if key == KeyB: return "B is reserved for the command menu."
+  ## Protects current standalone bindings while allowing menu key reuse.
   if key == KeyX: return "X is reserved for Cancel."
   let letter = shortcutKey(key)
   if letter == '\0': return
@@ -130,7 +129,7 @@ proc persistCurrent() =
     shortcutSettingsError = getCurrentExceptionMsg()
 
 proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
-  ## Draws suffix bindings with their B prefix and standalone actions below.
+  ## Lists the Build action separately from each command's own binding.
   if shortcutEditor.active:
     for button in Button:
       if not window.buttonDown[button]: captureHeld.excl button
@@ -143,19 +142,24 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
           break
   sk.drawLabel("ACTION KEYS", origin, vec2(720, 36),
     sk.theme.defaultTextColor)
-  sk.drawLabel("B opens commands. " & currentShortcuts[IdlePeonShortcut] &
+  sk.drawLabel(currentShortcuts[BuildMenuShortcut] &
+    " opens Build. " & currentShortcuts[IdlePeonShortcut] &
     " selects the next idle Worker.",
     origin + vec2(0, 36), vec2(720, 36), sk.theme.defaultTextColor)
   let message =
     if shortcutEditor.active: "Type one key for " & shortcutLabel(shortcutEditor.action) & "; Esc cancels."
     elif shortcutSettingsError.len > 0: shortcutSettingsError
     elif shortcutEditor.error.len > 0: shortcutEditor.error
-    else: "Choose a key after B. Outside the menu, A attacks, S stops, X cancels."
+    else: "Open Build, then press the command key. A attacks, S stops, X cancels."
   sk.drawLabel(message, origin + vec2(0, 72), vec2(720, 36),
     sk.theme.defaultTextColor)
-  var shown = 0
+  var
+    shown = 0
+    actions = @[BuildMenuShortcut]
   for action in ShortcutAction:
-    if action == TrainSummonShortcut: continue
+    if action notin {BuildMenuShortcut, TrainSummonShortcut}:
+      actions.add action
+  for action in actions:
     let row = origin + vec2(0, 112 + shown.float32 * 38)
     inc shown
     sk.drawLabel(shortcutLabel(action), row, vec2(410, 36), sk.theme.defaultTextColor)
@@ -168,7 +172,6 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
     let label =
       if shortcutEditor.active and shortcutEditor.action == action:
         "Press a key..."
-      elif action.isMenuShortcut: "B " & sequence
       else: sequence
     button label, not bindingCapture:
       shortcutEditor.beginEdit(action)

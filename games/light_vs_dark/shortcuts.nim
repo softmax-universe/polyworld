@@ -18,7 +18,7 @@ type
     ResearchPoisonCloudShortcut, ResearchDaemonShortcut,
     CastRaiseDeadShortcut, CastDarkVisionShortcut, CastUnholyArmorShortcut,
     CastSpidersShortcut, CastPoisonCloudShortcut, CastDaemonShortcut,
-    TowerGuardShortcut, TowerCannonShortcut
+    TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
@@ -33,19 +33,19 @@ const
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
   ]
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
   ]
   LegacyShortcuts: ShortcutBindings = [
     "H", "F", "B", "L", "T", "U", "C", "K",
     "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
   ]
-  ReservedShortcutKeys* = "ASDCBX"
+  ReservedShortcutKeys* = "ASDCX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
   "Build Town Hall", "Build Farm", "Build Barracks", "Build Lumber Mill",
   "Build Tower", "Build Stables", "Build Church", "Build Blacksmith",
@@ -58,7 +58,7 @@ const ShortcutLabels*: array[ShortcutAction, string] = [
   "Research Spiders", "Research Poison Cloud", "Research Daemon",
   "Cast Raise Dead", "Cast Dark Vision", "Cast Unholy Armor",
   "Summon Spiders", "Cast Poison Cloud", "Summon Daemon",
-  "Upgrade to Guard Tower", "Upgrade to Cannon Tower"
+  "Upgrade to Guard Tower", "Upgrade to Cannon Tower", "Build"
 ]
 var shortcutMigrationReport*: string
 
@@ -68,7 +68,8 @@ proc shortcutLabel*(action: ShortcutAction): string =
 
 proc isMenuShortcut*(action: ShortcutAction): bool =
   ## Identifies commands entered after the build/train prefix.
-  action notin {CancelSiteShortcut, IdlePeonShortcut, RepairShortcut}
+  action notin {CancelSiteShortcut, IdlePeonShortcut, RepairShortcut,
+    BuildMenuShortcut}
 
 proc isResearchShortcut*(action: ShortcutAction): bool =
   ## Distinguishes research from commands appended after the original palette.
@@ -151,7 +152,7 @@ proc shortcutKeyError(action: ShortcutAction, key: string): string =
     if key != "X":
       return "X is always Cancel and cannot be reassigned."
   elif not action.isMenuShortcut and key[0] in ReservedShortcutKeys:
-    return key & " is reserved for a game action; B opens Build and X cancels."
+    return key & " is reserved for a game action; X cancels."
 
 proc setShortcut*(bindings: var ShortcutBindings, action: ShortcutAction,
     text: string): string =
@@ -174,7 +175,7 @@ proc resetShortcuts*(bindings: var ShortcutBindings) =
 proc encodeShortcuts*(bindings: ShortcutBindings): string =
   ## Saves contextual suffixes and standalone keys with their layout version.
   var root = newJObject()
-  root["version"] = %7
+  root["version"] = %8
   var rows = newJObject()
   for action in ShortcutAction: rows[$action] = %bindings[action]
   root["bindings"] = rows
@@ -187,14 +188,14 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
   if bytes.len == 0: return
   try:
     let root = parseJson(bytes)
-    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4, 5, 6, 7] or
+    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4, 5, 6, 7, 8] or
         root["bindings"].kind != JObject:
       raise newException(ValueError, "Unsupported shortcut settings format.")
     let
       version = root["version"].getInt
-      migrating = version < 7
+      migrating = version < 8
       previousDefaults =
-        if version in [4, 5, 6]: DefaultShortcuts
+        if version in [4, 5, 6, 7]: DefaultShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
     var
@@ -216,7 +217,7 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
           result[action] = value
           custom.incl action
     if defaultsUpdated:
-      shortcutMigrationReport = "Updated default commands to the B build/train layout. "
+      shortcutMigrationReport = "Updated default command bindings. "
     # Preserve custom keys before assigning migrated defaults. Repairs avoid
     # both accepted keys and keys still needed by later commands.
     var order: seq[ShortcutAction]
@@ -446,7 +447,7 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
         result.action = action.ord
         return
     return
-  if key == 'B':
+  if $key == bindings[BuildMenuShortcut]:
     for action in actions:
       if action.isMenuShortcut:
         state.armed = true
@@ -455,7 +456,8 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
         return
     return
   for action in actions:
-    if not action.isMenuShortcut and bindings[action] == $key:
+    if action != BuildMenuShortcut and not action.isMenuShortcut and
+        bindings[action] == $key:
       result.action = action.ord
       result.consumed = true
       state.consumedKeys.incl key

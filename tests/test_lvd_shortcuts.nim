@@ -25,6 +25,36 @@ suite "LvD build menu shortcuts":
     check not state.pressShortcut(DefaultShortcuts, 'F', 3602,
       actions = actions).consumed
 
+  test "Build is a separate rebindable action and Town Hall stays Q":
+    var
+      bindings = DefaultShortcuts
+      state: ShortcutState
+    let actions = {BuildTownHallShortcut}
+    check bindings[BuildMenuShortcut] == "B"
+    check bindings[BuildTownHallShortcut] == "Q"
+    let opened = state.pressShortcut(bindings, 'B', 0, actions = actions)
+    check opened.consumed and opened.action == -1 and state.armed
+    state.releaseShortcut('B')
+    check state.pressShortcut(bindings, 'Q', 1, actions = actions).action ==
+      BuildTownHallShortcut.ord
+    state.resetShortcut()
+    check bindings.setShortcut(BuildMenuShortcut, "V") == ""
+    check bindings[BuildTownHallShortcut] == "Q"
+    check not state.pressShortcut(bindings, 'B', 2, actions = actions).consumed
+    state.releaseShortcut('B')
+    check state.pressShortcut(bindings, 'V', 3, actions = actions).consumed
+    check state.armed
+    state.releaseShortcut('V')
+    check state.pressShortcut(bindings, 'Q', 4, actions = actions).action ==
+      BuildTownHallShortcut.ord
+    check not state.armed
+    check bindings.setShortcut(IdlePeonShortcut, "B") == ""
+    check bindings.setShortcut(RepairShortcut, "V").len > 0
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
+    bindings.resetShortcuts()
+    check bindings[BuildMenuShortcut] == "B"
+    check bindings[BuildTownHallShortcut] == "Q"
+
   test "BB requires two distinct presses and queues only one command":
     var state: ShortcutState
     let actions = {BuildBarracksShortcut}
@@ -43,6 +73,7 @@ suite "LvD build menu shortcuts":
 
   test "all configured menu and standalone commands match in context":
     for action in ShortcutAction:
+      if action == BuildMenuShortcut: continue
       var state: ShortcutState
       check DefaultShortcuts[action].len == 1
       check shortcutLabel(action).len > 0
@@ -100,16 +131,20 @@ suite "LvD build menu shortcuts":
       modified = true).consumed
     check not state.armed
 
-  test "defaults stay on the left and producer menu commands are unique":
+  test "base command defaults stay on the left and menu keys are unique":
     for first in ShortcutAction:
-      check DefaultShortcuts[first][0] in "QWERTASDFGZXCVB"
+      if first <= RepairShortcut or first == BuildMenuShortcut:
+        check DefaultShortcuts[first][0] in "QWERTASDFGZXCVB"
       for second in ShortcutAction:
-        if first < second and first.isMenuShortcut and second.isMenuShortcut and
+        if first < second and first != TrainSummonShortcut and
+            second != TrainSummonShortcut and first.isMenuShortcut and
+            second.isMenuShortcut and
             (first <= BuildBlacksmithShortcut) ==
             (second <= BuildBlacksmithShortcut):
           check DefaultShortcuts[first] != DefaultShortcuts[second]
     check DefaultShortcuts[CancelSiteShortcut] == "X"
     check DefaultShortcuts[IdlePeonShortcut] == "G"
+    check DefaultShortcuts[BuildMenuShortcut] == "B"
 
   test "suffix keys may share global keys and a different palette":
     var bindings = DefaultShortcuts
@@ -168,10 +203,21 @@ suite "LvD shortcut migration":
       "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", "."
     ]
     saved["version"] = %3
-    for action in ShortcutAction:
+    for action in ShortcutAction.low .. IdlePeonShortcut:
       saved["bindings"][$action] = %previousKeys[action.ord]
     check decodeShortcuts($saved) == DefaultShortcuts
-    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 4
+    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 8
+
+  test "version seven keeps child edits and adds the separate Build binding":
+    var prior = DefaultShortcuts
+    check prior.setShortcut(BuildTownHallShortcut, "7") == ""
+    var versionSeven = parseJson(encodeShortcuts(prior))
+    versionSeven["version"] = %7
+    versionSeven["bindings"].delete($BuildMenuShortcut)
+    let migrated = decodeShortcuts($versionSeven)
+    check migrated[BuildMenuShortcut] == "B"
+    check migrated[BuildTownHallShortcut] == "7"
+    check decodeShortcuts(encodeShortcuts(migrated)) == migrated
 
   test "custom bindings keep priority over conflicting new defaults":
     saved["bindings"][$BuildTownHallShortcut] = %"F"

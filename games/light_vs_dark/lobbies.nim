@@ -77,7 +77,7 @@ when not defined(headless):
     profile
 
   proc migrateLvdBindings*(bindings: var InputBindings) =
-    ## Upgrades old defaults and reserves B for commands and X for cancel.
+    ## Upgrades old defaults without reclaiming a rebound Build key.
     if bindings[StopInput] in [[KeyX, ButtonUnknown], [KeyS, KeyX]]:
       bindings[StopInput] = LvdControlProfile.defaults[StopInput]
     if bindings[ShadingInput] == [KeyT, ButtonUnknown]:
@@ -91,15 +91,16 @@ when not defined(headless):
       for slot in 0 .. 1:
         if bindings[action][slot] == KeyX:
           bindings[action][slot] = ButtonUnknown
-    for action in LvdInputActions:
-      var clearedPrefix = false
-      for slot in 0 .. 1:
-        if bindings[action][slot] == KeyB:
-          bindings[action][slot] = ButtonUnknown
-          clearedPrefix = true
-      if clearedPrefix:
-        shortcutSettingsError.add "B now opens Build / train; removed its " &
-          $action & " binding. "
+    if currentShortcuts[BuildMenuShortcut] == "B":
+      for action in LvdInputActions:
+        var clearedPrefix = false
+        for slot in 0 .. 1:
+          if bindings[action][slot] == KeyB:
+            bindings[action][slot] = ButtonUnknown
+            clearedPrefix = true
+        if clearedPrefix:
+          shortcutSettingsError.add "B opens Build; removed its " &
+            $action & " binding. "
 
   proc readLvdPreferences*(): Preferences =
     loadLvdShortcuts()

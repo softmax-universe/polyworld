@@ -172,9 +172,12 @@ opening chat or a menu, or issuing a pointer command clears the prefix.
 An invalid action key closes the prefix without triggering a global action.
 
 Edit keys under **Settings → Controls → Action Keys**. Each edit captures one
-key and saves automatically. The B prefix and standalone X cancel key are fixed.
+key and saves automatically. **Build** is a separate binding, defaulting to B.
+The individual command bindings show only their own key: Town Hall is Q,
+for example. Press the Build key first, then the command key. Build can be
+rebound; the standalone X cancel key remains fixed.
 Worker and producer palettes may reuse suffixes; overlapping producer actions
-cannot. Menu suffixes may share global action keys because they require B first.
+cannot. Menu keys may share global action keys because they require Build first.
 Idle Worker and Repair shortcuts are standalone and must remain clear of global controls.
 Saved default layouts migrate to these keys; valid custom action keys are kept
 as suffixes, with any reassignment explained in Settings. **Reset action keys**

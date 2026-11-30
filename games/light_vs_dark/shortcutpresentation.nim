@@ -14,17 +14,17 @@ proc shortcutAction*(kind: UnitKind): ShortcutAction =
 
 proc commandKeyLabel*(bindings: ShortcutBindings, action: ShortcutAction,
     armed = false): string =
-  ## Shows the route, or only its suffix while the build menu is open.
-  let key = bindings[action]
-  if key.len != 1:
-    return "?"
-  if action.isMenuShortcut and not armed: "B " & key else: key
+  ## Shows the command's own binding independently of its menu opener.
+  if bindings[action].len == 1: bindings[action] else: "?"
 
 proc shortcutRouteLabel*(bindings: ShortcutBindings,
     action: ShortcutAction): string =
-  ## Names the complete key sequence regardless of the active menu state.
-  if bindings[action].len != 1: "Unbound"
-  else: bindings.commandKeyLabel(action)
+  ## Explains the configurable opener followed by the command's own binding.
+  if bindings[action].len != 1: return "Unbound"
+  if action.isMenuShortcut:
+    bindings[BuildMenuShortcut] & " " & bindings[action]
+  else:
+    bindings[action]
 
 proc commandKeyPanel*(slot: GameUiPanel, training: bool): GameUiPanel =
   ## Build costs are at the bottom; training costs at the top and queue at right.

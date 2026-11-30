@@ -81,7 +81,7 @@ suite "LvD shortcut settings integration":
     check controls[AttackMoveInput] == [KeyA, ButtonUnknown]
     check controls[StopInput] == [KeyS, ButtonUnknown]
 
-  test "standalone keys and fixed prefix stay protected in both editors":
+  test "standalone keys and current Build binding stay protected in both editors":
     var editor: ShortcutEditor
     var bindings = DefaultShortcuts
     let controls = LvdControlProfile.defaults
@@ -106,6 +106,32 @@ suite "LvD shortcut settings integration":
     check extension.validateBinding(CameraInput, KeyPeriod) == ""
     check extension.validateBinding(CameraInput, KeyJ) == ""
     check extension.validateBinding(CameraInput, ButtonUnknown) == ""
+
+  test "Build can be rebound independently and controls protect its current key":
+    var editor: ShortcutEditor
+    var bindings = DefaultShortcuts
+    let
+      controls = LvdControlProfile.defaults
+      saved = currentShortcuts
+    defer: currentShortcuts = saved
+    editor.beginEdit(BuildMenuShortcut)
+    check editor.active
+    check not editor.editKey(bindings, 'A', controls)
+    check bindings[BuildMenuShortcut] == "B"
+    editor.beginEdit(BuildMenuShortcut)
+    check editor.editKey(bindings, 'V', controls)
+    check bindings[BuildMenuShortcut] == "V"
+    check bindings[BuildTownHallShortcut] == "Q"
+    currentShortcuts = bindings
+    let extension = lvdShortcutExtension()
+    check extension.validateBinding(CameraInput, KeyV).len > 0
+    check extension.validateBinding(CameraInput, KeyB) == ""
+    editor.beginEdit(RepairShortcut)
+    check not editor.editKey(bindings, 'V', controls)
+    check bindings[RepairShortcut] == "R"
+    bindings.resetShortcuts()
+    check bindings[BuildMenuShortcut] == "B"
+    check bindings[BuildTownHallShortcut] == "Q"
 
   test "saved global controls do not move B-menu suffixes":
     var controls = LvdControlProfile.defaults
@@ -137,6 +163,17 @@ suite "LvD shortcut settings integration":
     controls.migrateLvdBindings()
     check controls == migrated
     check shortcutSettingsError == report
+
+  test "global B is preserved once Build uses another key":
+    let saved = currentShortcuts
+    defer: currentShortcuts = saved
+    currentShortcuts = DefaultShortcuts
+    check currentShortcuts.setShortcut(BuildMenuShortcut, "V") == ""
+    var controls = LvdControlProfile.defaults
+    controls[CameraInput] = [KeyB, KeyJ]
+    controls.migrateLvdBindings()
+    check controls[CameraInput] == [KeyB, KeyJ]
+    check currentShortcuts[BuildMenuShortcut] == "V"
 
   test "custom G control keeps priority over the idle Worker default":
     var controls = LvdControlProfile.defaults

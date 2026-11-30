@@ -27,20 +27,21 @@ for b in run.world.buildings.mitems:
     b.kind = BlacksmithBuilding
     break
 # A completed prerequisite, registered via normal build path.
-block prerequisite:
-  var built = false
-  for y in 1'i32 ..< run.world.map.side - 4:
-    for x in 1'i32 ..< run.world.map.side - 4:
-      if run.world.canPlace(BarracksBuilding, x, y):
-        doAssert run.world.applyBuild(0, run.world.units[0].id,
-          BarracksBuilding.ord.int32, x, y)
-        run.world.buildings[^1].state = BuildingComplete
-        run.world.buildings[^1].hp = run.world.buildings[^1].maxHp
-        discard run.world.applyCancel(0, run.world.units[0].id)
-        built = true
-        break
-    if built: break
-  doAssert built
+block prerequisites:
+  for kind in [BarracksBuilding, LumberMillBuilding]:
+    var built = false
+    for y in 1'i32 ..< run.world.map.side - 4:
+      for x in 1'i32 ..< run.world.map.side - 4:
+        if run.world.canPlace(kind, x, y):
+          doAssert run.world.applyBuild(0, run.world.units[0].id,
+            kind.ord.int32, x, y)
+          run.world.buildings[^1].state = BuildingComplete
+          run.world.buildings[^1].hp = run.world.buildings[^1].maxHp
+          discard run.world.applyCancel(0, run.world.units[0].id)
+          built = true
+          break
+      if built: break
+    doAssert built
 # Keep a living hall while this fixture changes the selected producer kind.
 block preserveHall:
   var built = false
@@ -130,16 +131,18 @@ noCommand()
 primaryId = producerId
 selectedIds = @[primaryId]
 # Each producer offers only its catalog; each tier clicks through Controls.
+run.world.players[0].gold = 100000
+run.world.players[0].wood = 100000
 for kind in ResearchKind:
   producer.kind = researchBuilding(kind)
   doAssert kind in run.world.researchKinds(0, primaryId)
-  let targetAction = ShortcutAction(ResearchArrowsShortcut.ord + kind.ord)
+  let targetAction = researchShortcut(kind)
   var slotIndex = 0
   for action in run.world.contextualActions(0, selectedIds):
     if action == targetAction: break
     inc slotIndex
   let at = build.slots[slotIndex].origin + vec2(30)
-  for tier in 1'i32 .. MaxResearchLevel:
+  for tier in 1'i32 .. researchMaxLevel(kind):
     let count = run.submissions.len
     let baseline = run.stateHash()
     drawHud(at, {MouseLeft})
@@ -155,7 +158,8 @@ for kind in ResearchKind:
     doAssert card.active and card.ticksRemaining == researchStats(kind,tier).ticks
     for tick in 0 ..< card.ticks: run.world.tickWorld(nil)
     doAssert run.world.researchLevel(0, kind) == tier, $kind & " tier=" & $tier & " defeated=" & $run.world.players[0].defeated
-  doAssert run.world.researchCard(0, primaryId, kind).researchStatus == "MAX LEVEL"
+  doAssert run.world.researchCard(0, primaryId, kind).researchStatus ==
+    (if researchMaxLevel(kind) == 1: "LEARNED" else: "MAX LEVEL")
   noCommand(at)
 # Full production HUD and tooltip in a real offscreen framebuffer.
 var framebuffer, texture: GLuint
@@ -242,8 +246,8 @@ doAssert trainingImage.queuePixel(1, vec2(8, 2)) != filledPixel
 # current player stats rather than a spawn-time cached value.
 primaryId = run.world.units[0].id
 selectedIds = @[primaryId]
-run.world.players[0].researchLevels[RunedPlating] = 3
-doAssert run.world.selectedResearchStats(0, PeonUnit)[2] == "Armor: 6"
+run.world.players[0].researchLevels[RunedPlating] = 2
+doAssert run.world.selectedResearchStats(0, PeonUnit)[1] == "Armor: 4"
 doAssert run.world.units[0].owner == 0
 drawHud(vec2(500,400))
 snapshot("lvd-research-worker.png")

@@ -14,11 +14,14 @@ type
     CommandAttack
     CommandHarvest
     CommandDeposit
+    CommandRepair
     CommandBuild
     CommandTrain
     CommandResearch
+    CommandCast
     CommandRally
     CommandCancel
+    CommandUpgradeTower
 
   PlayerCommand = object
     kind: PlayerCommandKind
@@ -46,6 +49,10 @@ var
     ## Building kind ordinal waiting for a map click, or -1.
   attackMoveArmed*: bool
     ## Next ground click is an attack-move.
+  repairArmed*: bool
+    ## Next building click assigns selected workers to repair it.
+  castArmed*: int32 = -1
+    ## Spell kind waiting for a ground or unit target, or -1.
 
 proc setPurchaseFeedback*(world: World, player: int32, message: string) =
   ## Shows a short local notice without changing simulation or replay state.
@@ -91,6 +98,11 @@ proc purchaseCosts(world: World, command: PlayerCommand):
     let
       kind = ResearchKind(command.first)
       stats = researchStats(kind, world.researchLevel(command.player, kind) + 1)
+    result = (stats.gold, stats.wood, 0'i32)
+  of CommandUpgradeTower:
+    if command.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
+      return
+    let stats = towerUpgradeStats(TowerUpgrade(command.first))
     result = (stats.gold, stats.wood, 0'i32)
   else: discard
 
@@ -144,7 +156,8 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
       stats = unitOf(player, UnitKind(action.first))
     if building.owner != player or building.hp <= 0 or
         building.state != BuildingComplete or building.kind != stats.trainedAt or
-        building.queueLength >= QueueSlots or
+        building.queueLength >= QueueSlots or building.researchTicks > 0 or
+        building.towerUpgradeTicks > 0 or
         not world.techMet(player, stats.requires) or
         world.unitCount(player) >= UnitsPerPlayer:
       return
@@ -159,11 +172,28 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
     if building.owner != player or building.hp <= 0 or
         building.state != BuildingComplete or
         building.kind != researchBuilding(kind) or building.researchTicks > 0 or
-        building.queueLength > 0 or world.researchLevel(player, kind) >= MaxResearchLevel or
+        building.queueLength > 0 or building.towerUpgradeTicks > 0 or
+        world.researchLevel(player, kind) >= researchMaxLevel(kind) or
         world.researchInProgress(player, kind) or
         not world.techMet(player, BuildingTable[building.kind].requires):
       return
     command.kind = CommandResearch
+  of ActionUpgradeTower:
+    if action.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
+      return
+    let index = world.buildingIndex(action.entityId)
+    if index < 0: return
+    let
+      building = world.buildings[index]
+      stats = towerUpgradeStats(TowerUpgrade(action.first))
+    if building.owner != player or building.hp <= 0 or
+        building.state != BuildingComplete or building.kind != TowerBuilding or
+        building.towerUpgrade != NoTowerUpgrade or
+        building.towerUpgradeTarget != NoTowerUpgrade or
+        building.towerUpgradeTicks > 0 or building.researchTicks > 0 or
+        building.queueLength > 0 or not world.techMet(player, stats.requires):
+      return
+    command.kind = CommandUpgradeTower
   of ActionBuild:
     if action.append or action.first notin 0'i32 .. BuildableHigh.ord.int32:
       return
@@ -174,7 +204,7 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
       kind = BuildingKind(action.first)
       stats = BuildingTable[kind]
     if unit.owner != player or unit.hp <= 0 or unit.kind != PeonUnit or
-        unit.state in {UnitDying, UnitInMine} or
+        unit.state == UnitDying or unit.state.isInsideBuilding or
         not world.techMet(player, stats.requires) or
         action.second < 0 or action.third < 0 or
         action.second > world.map.side - stats.footprint.width or
@@ -199,6 +229,8 @@ proc clearPlayerCommands*() =
   lastProducer = NoEntity
   pendingBuild = -1
   attackMoveArmed = false
+  repairArmed = false
+  castArmed = -1
 
 proc queueMove*(player, unitId, x, y: int32, append = false) =
   ## Queues a move for one owned unit.
@@ -259,6 +291,17 @@ proc queueDeposit*(player, peonId, depotId: int32, append = false) =
   ## Queues delivery of carried resources to one specific owned depot.
   pending.add PlayerCommand(kind: CommandDeposit, player: player,
     entityId: peonId, first: depotId, append: append)
+
+proc queueRepair*(player, peonId, buildingId: int32, append = false) =
+  ## Queues repairs to one owned damaged building.
+  pending.add PlayerCommand(kind: CommandRepair, player: player,
+    entityId: peonId, first: buildingId, append: append)
+
+proc queueCast*(player, casterId, spellValue: int32,
+    first = 0'i32, second = 0'i32) =
+  ## Submits a spell with its unit target, ground point, or empty self payload.
+  pending.add PlayerCommand(kind: CommandCast, player: player,
+    entityId: casterId, first: spellValue, second: first, third: second)
 
 proc queueTrain*(player, buildingId, kindValue: int32) =
   ## Queues one unit from a building.
@@ -334,6 +377,11 @@ proc queueResearch*(player, buildingId: int32, kind: ResearchKind) =
   pending.add PlayerCommand(kind: CommandResearch, player: player,
     entityId: buildingId, first: kind.ord.int32)
 
+proc queueUpgradeTower*(player, buildingId, upgradeValue: int32) =
+  ## Queues one permanent tower path through the authoritative command stream.
+  pending.add PlayerCommand(kind: CommandUpgradeTower, player: player,
+    entityId: buildingId, first: upgradeValue)
+
 proc queueSetRally*(player, buildingId, x, y: int32) =
   ## Queues a rally point.
   pending.add PlayerCommand(
@@ -396,6 +444,9 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
   of CommandDeposit:
     game.applyDeposit(command.player, command.entityId, command.first,
       append = command.append)
+  of CommandRepair:
+    game.applyRepair(command.player, command.entityId, command.first,
+      append = command.append)
   of CommandBuild:
     game.applyBuild(
       command.player,
@@ -409,6 +460,11 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applyTrain(command.player, command.entityId, command.first)
   of CommandResearch:
     game.applyResearch(command.player, command.entityId, command.first)
+  of CommandUpgradeTower:
+    game.applyUpgradeTower(command.player, command.entityId, command.first)
+  of CommandCast:
+    game.applyCast(command.player, command.entityId, command.first,
+      command.second, command.third)
   of CommandRally:
     game.applySetRally(
       command.player, command.entityId, command.first, command.second
@@ -425,7 +481,8 @@ proc flushPlayerCommands*(game: Game) =
   for command in commands:
     if game.applyCommand(command):
       if game.networked and
-          command.kind in {CommandTrain, CommandBuild, CommandResearch} and
+          command.kind in {CommandTrain, CommandBuild, CommandResearch,
+            CommandUpgradeTower} and
           not (command.kind == CommandBuild and command.append):
         inFlight.add ProductionReservation(world: game.world, command: command)
     else:
@@ -433,6 +490,7 @@ proc flushPlayerCommands*(game: Game) =
         of CommandTrain: ActionTrain
         of CommandBuild: ActionBuild
         of CommandResearch: ActionResearch
+        of CommandUpgradeTower: ActionUpgradeTower
         else: 0'u8
       if kind != 0:
         game.world.reportPurchaseFailure(ReplayAction(kind: kind,
@@ -447,6 +505,7 @@ proc retireProductionReservation*(world: World, action: ReplayAction) =
     of ActionTrain: CommandTrain
     of ActionBuild: CommandBuild
     of ActionResearch: CommandResearch
+    of ActionUpgradeTower: CommandUpgradeTower
     else: return
   for i, reservation in inFlight:
     let command = reservation.command

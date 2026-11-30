@@ -1,0 +1,448 @@
+## Per-building defensive paths through authoritative actions and replay.
+import polyworld/rngs, trafficfixture, ../[multiplayer, replays]
+
+type TowerFixture = object
+  world: World
+  tower, mill, smith, church: int32
+
+proc run(world: World, ticks: int32) =
+  ## Advances the authoritative simulation without bots or rendering.
+  for tick in 0 ..< ticks:
+    world.tickWorld(nil)
+
+proc addUnit(world: World, player: int32, kind: UnitKind,
+    at: Tile2): Unit =
+  ## Keeps test targets stationary and accounts for their normal food use.
+  let id = world.spawnUnit(player, kind, at)
+  result = world.units[world.unitIndex(id)]
+  result.holdPosition = true
+  world.players[player].foodUsed += unitOf(player, kind).food
+
+proc complete(world: World, worker: Unit, kind: BuildingKind,
+    x, y: int32): int32 =
+  ## Registers a real building while skipping unrelated construction time.
+  doAssert world.applyBuild(worker.owner, worker.id, kind.ord.int32, x, y)
+  result = world.buildings[^1].id
+  world.buildings[^1].state = BuildingComplete
+  world.buildings[^1].hp = world.buildings[^1].maxHp
+  world.buildings[^1].buildTicks = 0
+  doAssert world.applyCancel(worker.owner, worker.id)
+
+proc fixture(): TowerFixture =
+  ## Isolates the tower on open ground with registered technology buildings.
+  result.world = trafficFixture(0, "open").world
+  let world = result.world
+  world.maximumTicks = TickRate * 600
+  for player in world.players.mitems:
+    player.gold = 20000
+    player.wood = 20000
+    player.foodUsed = 0
+  let worker = world.addUnit(0, PeonUnit, tile2(18, 18))
+  discard world.complete(worker, BarracksBuilding, 24, 20)
+  result.mill = world.complete(worker, LumberMillBuilding, 20, 20)
+  result.smith = world.complete(worker, BlacksmithBuilding, 28, 20)
+  result.church = world.complete(worker, ChurchBuilding, 24, 24)
+  result.tower = world.complete(worker, TowerBuilding, 30, 30)
+
+proc hash(world: World): uint64 =
+  ## Uses the same deterministic digest as network simulation and replays.
+  Game(world: world).stateHash()
+
+proc waitForShot(world: World, target: Unit) =
+  ## Stops on the first hit, allowing the normal staggered targeting schedule.
+  let before = target.hp
+  for tick in 0 .. TowerStagger:
+    world.tickWorld(nil)
+    if target.hp != before: return
+  doAssert false, "An armed ready tower must fire within its targeting stagger"
+
+proc assertRolledDamage(damage, maximum: int32) =
+  ## Checks the inclusive WC2 damage envelope after armor has been deducted.
+  doAssert damage >= (maximum + 1) div 2 and damage <= maximum
+
+proc weaponMaximum(world: World, kind: TowerUpgrade, target: Unit): int32 =
+  ## Derives the target-specific ceiling, including the piercing armor floor.
+  let stats = towerUpgradeStats(kind)
+  stats.piercing + max(0'i32,
+    stats.basic - world.unitStats(target.owner, target.kind).armor)
+
+block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
+  let world = trafficFixture(0, "open").world
+  world.players[0].gold = 550
+  world.players[0].wood = 200
+  let worker = world.addUnit(0, PeonUnit, tile2(20, 20))
+  doAssert world.applyBuild(0, worker.id, TowerBuilding.ord.int32, 22, 20)
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.buildings[^1].buildTotal == 15 * TickRate
+  doAssert world.buildings[^1].maxHp == 100
+
+block baseTowerIsUnarmedAndChurchOwnsMagic:
+  let
+    arena = fixture()
+    world = arena.world
+    enemy = world.addUnit(1, KnightUnit, tile2(34, 30))
+    health = enemy.hp
+  world.run(TickRate * 3)
+  doAssert enemy.hp == health
+  for kind in [ClericUnit, MageUnit]:
+    doAssert not world.applyTrain(0, arena.tower, kind.ord.int32)
+    doAssert world.canTrain(arena.church, kind)
+  for spell in SpellKind:
+    let research = spellResearch(spell)
+    doAssert not world.canResearch(0, arena.tower, research)
+    doAssert world.canResearch(0, arena.church, research)
+
+block upgradesRequireOwnershipResourcesTechnologyAndAnIdleCompletedBase:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    before = world.hash()
+  for invalid in [-1'i32, NoTowerUpgrade.ord.int32, TowerUpgrade.high.ord.int32 + 1]:
+    doAssert not world.applyUpgradeTower(0, arena.tower, invalid)
+  doAssert not world.applyUpgradeTower(1, arena.tower, GuardTowerUpgrade.ord.int32)
+  doAssert not world.applyUpgradeTower(0, arena.church, GuardTowerUpgrade.ord.int32)
+  doAssert not world.applyUpgradeTower(0, NoEntity, GuardTowerUpgrade.ord.int32)
+  doAssert world.hash() == before
+  world.buildings[index].state = BuildingUnderConstruction
+  doAssert not world.canUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+  world.buildings[index].state = BuildingComplete
+  world.buildings[index].queueLength = 1
+  doAssert not world.canUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+  world.buildings[index].queueLength = 0
+  world.buildings[index].researchTicks = 1
+  doAssert not world.canUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+  world.buildings[index].researchTicks = 0
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      stats = towerUpgradeStats(kind)
+      prerequisite = world.buildingIndex(
+        if kind == GuardTowerUpgrade: arena.mill else: arena.smith)
+    world.buildings[prerequisite].state = BuildingDying
+    doAssert not world.canUpgradeTower(0, arena.tower, kind.ord.int32)
+    world.buildings[prerequisite].state = BuildingComplete
+    world.players[0].gold = stats.gold - 1
+    world.players[0].wood = stats.wood
+    doAssert not world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    world.players[0].gold = stats.gold
+    world.players[0].wood = stats.wood - 1
+    doAssert not world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    world.players[0].wood = stats.wood
+    doAssert world.canUpgradeTower(0, arena.tower, kind.ord.int32)
+
+block upgradePaysOnceRemainsSilentAndCompletesOnTheExactTick:
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      stats = towerUpgradeStats(kind)
+      gold = world.players[0].gold
+      wood = world.players[0].wood
+      enemy = world.addUnit(1, KnightUnit, tile2(34, 30))
+      health = enemy.hp
+    doAssert world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    doAssert world.players[0].gold == gold - stats.gold
+    doAssert world.players[0].wood == wood - stats.wood
+    doAssert world.buildings[index].towerUpgrade == NoTowerUpgrade
+    doAssert world.buildings[index].towerUpgradeTarget == kind
+    doAssert world.buildings[index].towerUpgradeTicks == stats.ticks
+    doAssert world.buildings[index].towerUpgradeTotal == stats.ticks
+    let paid = world.hash()
+    doAssert not world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    doAssert not world.applyTrain(0, arena.tower, MageUnit.ord.int32)
+    doAssert not world.applyResearch(0, arena.tower, DaemonResearch.ord.int32)
+    doAssert world.hash() == paid
+    world.run(stats.ticks - 1)
+    doAssert world.buildings[index].towerUpgrade == NoTowerUpgrade
+    doAssert world.buildings[index].towerUpgradeTicks == 1
+    doAssert enemy.hp == health
+    world.run(1)
+    doAssert world.buildings[index].towerUpgrade == kind
+    doAssert world.buildings[index].towerUpgradeTarget == NoTowerUpgrade
+    doAssert world.buildings[index].towerUpgradeTicks == 0
+    doAssert world.buildings[index].towerUpgradeTotal == 0
+    for next in [GuardTowerUpgrade, CannonTowerUpgrade]:
+      doAssert not world.applyUpgradeTower(0, arena.tower, next.ord.int32)
+    if enemy.hp == health: world.waitForShot(enemy)
+    assertRolledDamage(health - enemy.hp, world.weaponMaximum(kind, enemy))
+
+block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      stats = towerUpgradeStats(kind)
+    doAssert world.buildings[index].hp == 100
+    world.damageEntity(arena.tower, 37)
+    doAssert world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
+    world.run(stats.ticks - 1)
+    doAssert world.buildings[index].hp == 63
+    doAssert world.buildings[index].maxHp == 100
+    world.run(1)
+    doAssert world.buildings[index].maxHp == stats.hp
+    doAssert world.buildings[index].hp == stats.hp - 37
+    let
+      worker = world.addUnit(0, PeonUnit, tile2(29, 30))
+      gold = world.players[0].gold
+      wood = world.players[0].wood
+    doAssert world.canRepair(0, worker.id, arena.tower)
+    doAssert world.applyRepair(0, worker.id, arena.tower)
+    world.run(5 * WorkerRepairTicks + 2)
+    doAssert world.buildings[index].hp == stats.hp
+    doAssert world.players[0].gold == gold - 5 * WorkerRepairGold
+    doAssert world.players[0].wood == wood - 5 * WorkerRepairWood
+    doAssert not world.canRepair(0, worker.id, arena.tower)
+
+block everyTowerAddsItsBaseArmorToBothShieldTiers:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    churchIndex = world.buildingIndex(arena.church)
+  for kind in TowerUpgrade:
+    world.buildings[index].towerUpgrade = kind
+    for level in 0'i32 .. 2'i32:
+      world.players[0].researchLevels[RunedPlating] = level
+      doAssert world.buildingArmor(world.buildings[index]) == 20 + level * 2
+      doAssert world.buildingArmor(world.buildings[churchIndex]) == level * 2
+
+block cancellationAndDestructionAbandonThePaidUpgrade:
+  for destroy in [false, true]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+    world.damageEntity(arena.tower, 37)
+    doAssert world.applyUpgradeTower(0, arena.tower, CannonTowerUpgrade.ord.int32)
+    world.run(TickRate)
+    let
+      gold = world.players[0].gold
+      wood = world.players[0].wood
+    if destroy:
+      world.damageEntity(arena.tower, world.buildings[index].hp)
+    else:
+      doAssert world.applyCancel(0, arena.tower)
+    doAssert world.players[0].gold == gold and world.players[0].wood == wood
+    doAssert world.buildings[index].towerUpgrade == NoTowerUpgrade
+    doAssert world.buildings[index].towerUpgradeTarget == NoTowerUpgrade
+    doAssert world.buildings[index].towerUpgradeTicks == 0
+    doAssert world.buildings[index].towerUpgradeTotal == 0
+    if not destroy:
+      doAssert world.buildings[index].hp == 63
+      doAssert world.buildings[index].maxHp == 100
+      let enemy = world.addUnit(1, KnightUnit, tile2(34, 30))
+      let health = enemy.hp
+      world.run(TickRate * 2)
+      doAssert enemy.hp == health
+      doAssert world.applyUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+
+block guardRangeAndCooldownAreAppliedPerTower:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    enemy = world.addUnit(1, KnightUnit, tile2(37, 30))
+    distant = world.addUnit(1, KnightUnit, tile2(38, 31))
+    health = enemy.hp
+    distantHealth = distant.hp
+    stats = towerUpgradeStats(GuardTowerUpgrade)
+  world.buildings[index].towerUpgrade = GuardTowerUpgrade
+  world.waitForShot(enemy)
+  assertRolledDamage(health - enemy.hp,
+    world.weaponMaximum(GuardTowerUpgrade, enemy))
+  let firstHitHealth = enemy.hp
+  world.run(stats.cooldownTicks - 1)
+  doAssert enemy.hp == firstHitHealth
+  world.run(TowerStagger + 2)
+  assertRolledDamage(firstHitHealth - enemy.hp,
+    world.weaponMaximum(GuardTowerUpgrade, enemy))
+  doAssert distant.hp == distantHealth
+  world.damageEntity(enemy.id, enemy.hp)
+  world.buildings[index].cooldown = 0
+  world.run(TowerStagger + 1)
+  doAssert distant.hp == distantHealth
+
+block cannonHasMinimumRangeAndHostileOnlySplash:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    primary = world.addUnit(1, KnightUnit, tile2(34, 30))
+    neighbor = world.addUnit(1, KnightUnit, tile2(34, 31))
+    friend = world.addUnit(0, PeonUnit, tile2(35, 30))
+    close = world.addUnit(1, KnightUnit, tile2(32, 30))
+    distant = world.addUnit(1, KnightUnit, tile2(39, 30))
+    health = primary.hp
+    neighborHealth = neighbor.hp
+    friendHealth = friend.hp
+    closeHealth = close.hp
+    distantHealth = distant.hp
+    stats = towerUpgradeStats(CannonTowerUpgrade)
+  world.buildings[index].towerUpgrade = CannonTowerUpgrade
+  world.waitForShot(primary)
+  assertRolledDamage(health - primary.hp,
+    world.weaponMaximum(CannonTowerUpgrade, primary))
+  let
+    maximum = world.weaponMaximum(CannonTowerUpgrade, neighbor)
+    firstHitHealth = primary.hp
+  doAssert neighborHealth - neighbor.hp in
+    ((maximum + 1) div 2 div 3) .. (maximum div 3)
+  doAssert friend.hp == friendHealth
+  doAssert close.hp == closeHealth and distant.hp == distantHealth
+  world.run(stats.cooldownTicks - 1)
+  doAssert primary.hp == firstHitHealth
+  world.damageEntity(primary.id, primary.hp)
+  world.damageEntity(neighbor.id, neighbor.hp)
+  world.buildings[index].cooldown = 0
+  world.run(TowerStagger + 1)
+  doAssert close.hp == closeHealth and distant.hp == distantHealth
+  world.place(distant, tile2(38, 30))
+  world.waitForShot(distant)
+  assertRolledDamage(distantHealth - distant.hp,
+    world.weaponMaximum(CannonTowerUpgrade, distant))
+
+block armedTowersCanTargetHostileBuildings:
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      worker = world.addUnit(1, PeonUnit, tile2(45, 45))
+      target = world.complete(worker, FarmBuilding, 35, 30)
+      targetIndex = world.buildingIndex(target)
+      health = world.buildings[targetIndex].hp
+    world.buildings[index].towerUpgrade = kind
+    world.run(TowerStagger + 1)
+    assertRolledDamage(health - world.buildings[targetIndex].hp,
+      towerUpgradeStats(kind).damage)
+
+block guardRollsVaryAndPiercingSurvivesArmor:
+  for armorLevel in [0'i32, 2'i32]:
+    let
+      arena = fixture()
+      world = arena.world
+      index = world.buildingIndex(arena.tower)
+      target = world.addUnit(1, KnightUnit, tile2(34, 30))
+    world.buildings[index].towerUpgrade = GuardTowerUpgrade
+    world.players[1].researchLevels[RunedPlating] = armorLevel
+    target.hp = 1000
+    let identical = world.clone()
+    var
+      lowest = int32.high
+      highest = 0'i32
+    for shot in 0 ..< 16:
+      let health = target.hp
+      world.buildings[index].cooldown = 0
+      identical.buildings[index].cooldown = 0
+      world.waitForShot(target)
+      identical.run(world.tick - identical.tick)
+      let damage = health - target.hp
+      doAssert damage in 6'i32 .. 12'i32,
+        "Knight armor removes all four basic points, preserving 12 piercing"
+      lowest = min(lowest, damage)
+      highest = max(highest, damage)
+      doAssert world.hash() == identical.hash()
+    doAssert lowest < highest, "Damage must roll rather than always use its ceiling"
+
+block cannonRollsEachVictimAfterArmorThenDividesAdjacentDamage:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    target = world.addUnit(1, KnightUnit, tile2(34, 30))
+    unarmored = world.addUnit(1, MageUnit, tile2(34, 31))
+    armored = world.addUnit(1, KnightUnit, tile2(35, 30))
+    friendly = world.addUnit(0, KnightUnit, tile2(33, 29))
+    worker = world.addUnit(1, PeonUnit, tile2(45, 45))
+    adjacent = world.complete(worker, TowerBuilding, 35, 31)
+    adjacentIndex = world.buildingIndex(adjacent)
+    targetHp = target.hp
+    unarmoredHp = unarmored.hp
+    armoredHp = armored.hp
+    friendHp = friendly.hp
+    buildingHp = world.buildings[adjacentIndex].hp
+  world.buildings[index].towerUpgrade = CannonTowerUpgrade
+  var expected = world.rng
+  let
+    direct = expected.between(23, 46)
+    unarmoredSplash = expected.between(25, 50) div 3
+    armoredSplash = expected.between(23, 46) div 3
+    buildingSplash = expected.between(15, 30) div 3
+  world.waitForShot(target)
+  doAssert target.hp == targetHp - direct
+  doAssert unarmored.hp == unarmoredHp - unarmoredSplash
+  doAssert armored.hp == armoredHp - armoredSplash
+  doAssert friendly.hp == friendHp
+  doAssert world.buildings[adjacentIndex].hp == buildingHp - buildingSplash
+  doAssert world.rng.state == expected.state
+
+block upgradeFieldsParticipateInHashingAndCloning:
+  let
+    arena = fixture()
+    world = arena.world
+    index = world.buildingIndex(arena.tower)
+    baseline = world.hash()
+  for field in 0 .. 3:
+    let changed = world.clone()
+    case field
+    of 0: changed.buildings[index].towerUpgrade = GuardTowerUpgrade
+    of 1: changed.buildings[index].towerUpgradeTarget = CannonTowerUpgrade
+    of 2: changed.buildings[index].towerUpgradeTicks = 1
+    else: changed.buildings[index].towerUpgradeTotal = 1
+    doAssert changed.hash() != baseline
+    doAssert world.hash() == baseline
+  doAssert world.applyUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+  world.run(7)
+  let cloned = world.clone()
+  doAssert cloned.hash() == world.hash()
+  for tick in 0 ..< towerUpgradeStats(GuardTowerUpgrade).ticks:
+    world.run(1)
+    cloned.run(1)
+    doAssert cloned.hash() == world.hash()
+
+block upgradeSurvivesNetworkAndReplayCodecs:
+  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+    let
+      arena = fixture()
+      world = arena.world
+      game = Game(world: world)
+    var setup = Setup(mapSeed: world.map.seed, tickRate: TickRate.uint16,
+      gridTiles: world.map.side.uint16, decisionTicks: DecisionTicks.uint16,
+      maximumTicks: world.maximumTicks.uint32, mapHash: world.hash(),
+      contentHash: contentHash(), mapSettings: world.map.settings)
+    for player, origin in world.map.hallOrigin:
+      setup.players.add ReplayPlayerSetup(id: player.int32,
+        startX: origin.x.int32, startY: origin.y.int32)
+    game.recorder = initReplayRecorder(setup)
+    var action = ReplayAction(kind: ActionUpgradeTower,
+      tick: DecisionTicks.uint32, playerId: 0,
+      entityId: arena.tower, first: kind.ord.int32)
+    let wire = decodeSubmission(encodeSubmission(action))
+    doAssert wire.kind == ActionUpgradeTower and wire.playerId == action.playerId
+    doAssert wire.entityId == action.entityId and wire.first == action.first
+    action.validateAction(setup)
+    game.recorder.record(action)
+    let cloned = world.clone()
+    let before = world.hash()
+    action.append = true
+    doAssert not world.applyReplayAction(action)
+    action.append = false
+    action.second = 1
+    doAssert not world.applyReplayAction(action)
+    action.second = 0
+    doAssert world.hash() == before
+    doAssert world.applyReplayAction(wire)
+    doAssert cloned.applyReplayAction(action)
+    for tick in 1 .. DecisionTicks:
+      world.run(1)
+      cloned.run(1)
+      doAssert world.hash() == cloned.hash()
+      game.recorder.recordHash(game.stateHash())
+    let decoded = decodeReplay(encodeReplay(game.recorder.data))
+    doAssert decoded.actions.len == 1
+    doAssert decoded.actions[0].kind == ActionUpgradeTower
+    doAssert decoded.actions[0].first == kind.ord.int32
+
+echo "Tower upgrade lifecycle, weapons, determinism and replay tests passed"

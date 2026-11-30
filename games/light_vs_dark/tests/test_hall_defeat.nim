@@ -3,15 +3,18 @@ import std/unittest
 import trafficfixture
 
 proc hall(w: World, owner: int32): int32 =
+  ## Finds the player's remaining Town Hall.
   for b in w.buildings:
     if b.owner == owner and b.kind == TownHallBuilding and b.state != BuildingDying:
       return b.id
   NoEntity
 proc loseHall(w: World, owner: int32) =
+  ## Destroys the Town Hall through the normal damage path.
   let id = w.hall(owner)
   doAssert id != NoEntity
   w.damageEntity(id, w.buildings[w.buildingIndex(id)].hp + 1)
 proc run(w: World, count: int32) =
+  ## Advances the deterministic world without player decisions.
   for _ in 0 ..< count: w.tickWorld(nil)
 
 suite "Town Hall defeat grace":
@@ -46,18 +49,18 @@ suite "Town Hall defeat grace":
     w.tickWorld(nil)
     check w.players[1].defeated and w.winner == 0
 
-  test "multiple halls and simultaneous expiry produce no premature win":
+  test "additional halls are rejected and simultaneous losses expire together":
     let w = trafficFixture(0, "open").world
     let builder = w.spawnUnit(0, PeonUnit, tile2(40, 30))
     w.players[0].gold = 20000
     w.players[0].wood = 20000
-    doAssert w.applyBuild(0, builder, TownHallBuilding.ord.int32, 40, 30)
-    let second = w.buildings[^1].id
-    doAssert w.applyCancel(0, builder)
+    let before = Game(world: w).stateHash()
+    check not w.canBuild(0, TownHallBuilding)
+    for append in [false, true]:
+      check not w.applyBuild(0, builder, TownHallBuilding.ord.int32,
+        40, 30, append = append)
+      check Game(world: w).stateHash() == before
     w.loseHall(0)
-    w.run(15 * TickRate + 1)
-    check not w.players[0].defeated and not w.over
-    doAssert w.applyCancel(0, second)
     w.loseHall(1)
     w.run(15 * TickRate - 1)
     check not w.over

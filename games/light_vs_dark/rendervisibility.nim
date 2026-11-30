@@ -21,17 +21,17 @@ proc renderAreaVisible*(world: World, viewMode: int32,
 
 proc renderUnitVisible*(world: World, viewMode: int32, unit: Unit): bool =
   ## Keeps owned units whole while hiding unseen enemy units.
-  unit.state != UnitInMine and viewMode in 0 .. world.players.len.int32 and
+  not unit.state.isInsideBuilding and viewMode in 0 .. world.players.len.int32 and
     (viewMode == 0 or unit.owner == viewMode - 1 or
       world.renderTileVisible(viewMode, unit.tile.x.int32, unit.tile.y.int32))
 
 proc selectedUnitVisible*(world: World, viewMode: int32, unit: Unit): bool =
-  ## Retains owned miners in the selection and HUD while their model is hidden.
+  ## Retains owned interior workers in the HUD while their model is hidden.
   if unit.hp <= 0 or unit.state == UnitDying or
       viewMode notin 0 .. world.players.len.int32:
     return false
   world.renderUnitVisible(viewMode, unit) or
-    (unit.state == UnitInMine and
+    (unit.state.isInsideBuilding and
       (viewMode == 0 or unit.owner == viewMode - 1))
 
 proc renderBuildingVisible*(world: World, viewMode: int32,

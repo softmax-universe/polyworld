@@ -35,11 +35,13 @@ const
     KnightUnit: 1.50'f,
     CatapultUnit: 1.20'f,
     ClericUnit: 1.20'f,
-    SummonUnit: 1.56'f
+    SummonUnit: 1.56'f,
+    SkeletonUnit: 1.15'f,
+    SpiderUnit: 0.62'f
   ]
   UnitNames*: array[UnitKind, string] = [
-    "Worker", "Soldier", "Archer", "Mage", "Armored knight", "Bomber",
-    "Cleric", "Elemental"
+    "Worker", "Soldier", "Archer", "Warlock", "Armored knight", "Bomber",
+    "Necrolyte", "Daemon", "Skeleton", "Spider"
   ]
   BuildingModelRoot* = DataRoot & "/terrain/lvd_buildings/models"
   FactionTextureRoot* = DataRoot & "/terrain/lvd_buildings/textures/factions"
@@ -100,8 +102,10 @@ proc readCharacterRoster*(
       result.players[player] = looks[player mod FactionCount]
     result.factions = @factions
   for player, units in result.players.mpairs:
-    if units.len != UnitKind.high.ord + 1:
-      raise newException(ChargenError, "LvD roster needs all eight roles.")
+    if units.len != SummonUnit.ord + 1:
+      raise newException(ChargenError, "LvD roster needs eight authored roles.")
+    for kind in SkeletonUnit .. SpiderUnit:
+      units.add UnitPreset(kind: $kind)
     for kind in UnitKind:
       units[kind.ord].skinRgb = result.factions[player].skinRgb()
       if kind == KnightUnit:
@@ -173,6 +177,8 @@ proc generatedCharacterAssets*(): seq[Asset] =
     result.add modelAsset(directory / "clothing/backs" / (name & ".glb"))
   for units in roster.players:
     for entry in units:
+      if entry.kind in [$SkeletonUnit, $SpiderUnit]:
+        continue
       var presets = @[entry.preset]
       if entry.kind == $PeonUnit:
         presets.add woodAxePreset(entry.preset)

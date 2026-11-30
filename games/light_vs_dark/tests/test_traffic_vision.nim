@@ -16,7 +16,7 @@ proc checkVision(w: World) =
           expected[w.map.tileIndex(px,py)] = true
     for u in w.units:
       if (u.owner == player or w.diplomacy.sharesVision(player,u.owner)) and
-          u.state != UnitDying:
+          u.state notin {UnitDying, UnitInMine, UnitInHall}:
         paint(u.tile.x,u.tile.y,unitOf(u.owner,u.kind).sightTiles,14)
     for b in w.buildings:
       if (b.owner == player or w.diplomacy.sharesVision(player,b.owner)) and
@@ -42,13 +42,13 @@ for w in [f.world,peer]:
   checkVision(w)
 doAssert Game(world:f.world).stateHash() == Game(world:peer).stateHash()
 
-block miningKeepsEntranceVision:
+block miningWithdrawsEntranceVisionUntilExit:
   let
     w = trafficFixture(0, "miners").world
     entrance = tile2(56, 40)
     id = w.spawnUnit(0, PeonUnit, entrance)
     miner = w.units[w.unitIndex(id)]
-    probe = tile2(52, 40)
+    probe = tile2(55, 40)
   w.rebuildVision()
   let before = w.renderVisibilityValues(1, CurrentSightMask)
   doAssert w.visible(0, probe) and not w.visible(1, probe),
@@ -60,26 +60,27 @@ block miningKeepsEntranceVision:
   while miner.state == UnitInMine:
     w.rebuildVision()
     checkVision(w)
-    doAssert w.renderVisibilityValues(1, CurrentSightMask) == before,
-      "Entering and working inside a mine must retain the same sight"
+    doAssert w.renderVisibilityValues(1, CurrentSightMask) != before
+    doAssert not w.visible(0, probe),
+      "Workers inside a mine must not grant sight from their entrance"
     for view in 0'i32 .. w.players.len.int32:
       doAssert not w.renderUnitVisible(view, miner),
-        "Mining sight must not render a hidden peon"
+        "Workers inside a mine must remain hidden"
     inc insideTicks
     doAssert insideTicks <= MineTicks + 1
     w.tickWorld(nil)
-  doAssert insideTicks == MineTicks + 1
+  doAssert insideTicks == MineTicks
   doAssert miner.carryGold == GoldPerTrip
   w.rebuildVision()
   checkVision(w)
   doAssert w.visible(0, miner.tile) and w.renderUnitVisible(1, miner)
 
-block miningSharesAndWithdrawsVision:
+block miningDoesNotShareInteriorVision:
   let
     w = trafficFixture(0, "miners").world
     id = w.spawnUnit(0, PeonUnit, tile2(56, 40))
     miner = w.units[w.unitIndex(id)]
-    probe = tile2(52, 40)
+    probe = tile2(55, 40)
     pair = w.diplomacy.pairIndex(0, 1)
   doAssert w.applyHarvest(0, id, FirstMineId, 0)
   w.tickWorld(nil)
@@ -88,12 +89,8 @@ block miningSharesAndWithdrawsVision:
     w.diplomacy.pairs[pair].state = state
     w.rebuildVision()
     checkVision(w)
-    doAssert w.visible(0, probe)
-    doAssert w.visible(1, probe) == (state != Neutral)
+    doAssert not w.visible(0, probe)
+    doAssert not w.visible(1, probe)
     doAssert not w.unitVisible(1, miner)
-  w.damageEntity(id, miner.hp)
-  w.rebuildVision()
-  checkVision(w)
-  doAssert not w.visible(0, probe), "A dead miner must stop granting sight"
 
 echo "Cached vision matches original rays, terrain invalidation and peers"

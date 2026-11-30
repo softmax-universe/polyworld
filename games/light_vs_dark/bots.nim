@@ -579,7 +579,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
         not game.map.inGrid(arguments[1] + size.width - 1,
           arguments[2] + size.depth - 1):
       return 0
-    int32(game.canPlace(BuildingKind(arguments[0]), arguments[1],
+    int32(game.canPlace(playerId, BuildingKind(arguments[0]), arguments[1],
       arguments[2]))
   discard result.addFunction("canPlace", 3, canPlaceProc, 20)
 
@@ -667,6 +667,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   productionReader("researchKind", -1,
     (if building.researchTicks > 0: building.researchKind.ord.int32 else: -1'i32))
   productionReader("researchTicks", 0, building.researchTicks)
+  productionReader("towerUpgrade", 0, building.towerUpgrade.ord.int32)
+  productionReader("towerUpgradeTarget", 0,
+    building.towerUpgradeTarget.ord.int32)
+  productionReader("towerUpgradeTicks", 0, building.towerUpgradeTicks)
 
   let trainingKindProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Reads a production slot, with slot zero being the unit in training.
@@ -681,11 +685,35 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     if args[1] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
     int32(game.canResearch(playerId, args[0], ResearchKind(args[1])))
   discard result.addFunction("canResearch", 2, canResearchProc, 8)
+  let canUpgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Checks the owned tower's path, work, technology and available resources.
+    int32(game.canUpgradeTower(playerId, args[0], args[1]))
+  discard result.addFunction("canUpgradeTower", 2, canUpgradeTowerProc, 8)
   let researchLevelProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Returns this player's completed research tier.
     if args[0] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
     game.researchLevel(playerId, ResearchKind(args[0]))
   discard result.addFunction("researchLevel", 1, researchLevelProc, 4)
+
+  let manaProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads only an owned unit's current caster or summoned magic.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: game.units[index].mana
+  discard result.addFunction("mana", 1, manaProc, 4)
+  let manaMaxProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Returns the owned unit's magic capacity, or zero for ordinary troops.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: maxMana(game.units[index].kind)
+  discard result.addFunction("manaMax", 1, manaMaxProc, 4)
+  let canCastProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Uses the same research, mana, target and placement checks as casting.
+    int32(game.canCast(playerId, args[0], args[1], args[2], args[3]))
+  discard result.addFunction("canCast", 4, canCastProc, 40)
+  let spellManaProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Returns the mana price per cast or successfully created summon.
+    if args[0] notin 0'i32 .. SpellKind.high.ord.int32: return 0
+    spellMana(SpellKind(args[0]))
+  discard result.addFunction("spellManaCost", 1, spellManaProc, 2)
 
   ## Static tables, exposed as calls rather than documented constants, so a
   ## balance change is one edit to `content` and old scripts keep working.
@@ -710,6 +738,17 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   buildingStat("buildCostGold", gold)
   buildingStat("buildCostWood", wood)
   buildingStat("buildTicks", buildTicks)
+  template towerUpgradeStat(name: string, field: untyped) =
+    ## Exposes upgrade balance without hardcoding prices into scripts.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[0] notin GuardTowerUpgrade.ord.int32 ..
+          CannonTowerUpgrade.ord.int32:
+        return 0
+      towerUpgradeStats(TowerUpgrade(args[0])).field
+    discard result.addFunction(name, 1, callback, 2)
+  towerUpgradeStat("towerUpgradeGold", gold)
+  towerUpgradeStat("towerUpgradeWood", wood)
+  towerUpgradeStat("towerUpgradeTime", ticks)
   let buildWidthProc: HostProc = proc(arguments: openArray[int32]): int32 =
     if arguments[0] < 0 or arguments[0] > int32(BuildingKind.high.ord):
       return 0
@@ -779,6 +818,20 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   harvestCommand("harvest", false)
   harvestCommand("queueHarvest", true)
 
+  template repairCommand(name: string, appendOrder: static bool) =
+    ## Repairs a completed owned building now or after the worker's orders.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(activeGame.applyRepair(playerId, args[0], args[1],
+        append = appendOrder))
+    discard result.addFunction(name, 2, callback, 60)
+  repairCommand("repair", false)
+  repairCommand("queueRepair", true)
+
+  let castSpellProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Records an immediate spell through the authoritative gameplay path.
+    int32(activeGame.applyCast(playerId, args[0], args[1], args[2], args[3]))
+  discard result.addFunction("castSpell", 4, castSpellProc, 120)
+
   template buildCommand(name: string, appendOrder: static bool) =
     ## Starts a building or queues an unpaid plan for the same worker.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
@@ -789,7 +842,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   buildCommand("queueBuild", true)
 
   template depositCommand(name: string, appendOrder: static bool) =
-    ## Delivers cargo through the same town hall and wood-only mill rules.
+    ## Delivers either resource through the shared Town Hall rules.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
       int32(activeGame.applyDeposit(playerId, args[0], args[1], append = appendOrder))
     discard result.addFunction(name, 2, callback, 60)
@@ -800,6 +853,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     ## Starts paid research through the authoritative recording wrapper.
     int32(activeGame.applyResearch(playerId, args[0], args[1]))
   discard result.addFunction("research", 2, researchProc, 60)
+  let upgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Starts the chosen tower path through the recorded gameplay command.
+    int32(activeGame.applyUpgradeTower(playerId, args[0], args[1]))
+  discard result.addFunction("upgradeTower", 2, upgradeTowerProc, 60)
 
   let trainProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(activeGame.applyTrain(playerId, arguments[0], arguments[1]))

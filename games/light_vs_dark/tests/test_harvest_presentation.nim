@@ -18,6 +18,7 @@ for i, building in w.buildings:
 var fx: HarvestPresentation
 fx.updateHarvest(w, 0.1, -1)
 doAssert fx.siteCount == 0 and fx.particleCount == 0
+w.buildings[mine].goldLeft = GoldPerTrip
 doAssert w.applyHarvest(worker.owner, worker.id, w.buildings[mine].id, 0)
 fx.updateHarvest(w, 0.1, -1)
 doAssert worker.state == UnitToMine
@@ -26,6 +27,8 @@ for _ in 0 ..< TickRate * 60:
   w.tickWorld(nil)
   if worker.state == UnitInMine: break
 doAssert worker.state == UnitInMine and worker.stateTicks > 0
+doAssert w.buildings[mine].goldLeft == 0 and worker.carryGold == GoldPerTrip,
+  "the final load is reserved on entry while mining is still active"
 let before = game.stateHash()
 fx.updateHarvest(w, 0.1, -1)
 doAssert fx.siteCount == 1 and fx.particleCount > 0,
@@ -40,13 +43,8 @@ block nonWorkingMine:
   worker.stateTicks = saved
   fx.updateHarvest(w, 0.1, -1)
   doAssert fx.particleCount > 0
-  let gold = w.buildings[mine].goldLeft
-  w.buildings[mine].goldLeft = 0
-  fx.updateHarvest(w, 0.1, -1)
-  doAssert fx.particleCount == 0, "depleted mine emits nothing"
-  w.buildings[mine].goldLeft = gold
-  fx.updateHarvest(w, 0.1, -1)
-  doAssert fx.particleCount > 0
+  doAssert w.buildings[mine].goldLeft == 0 and fx.particleCount > 0,
+    "a worker extracting the final reserved load still emits"
   w.buildings[mine].state = BuildingDying
   fx.updateHarvest(w, 0.1, -1)
   doAssert fx.particleCount == 0, "destroyed mine emits nothing"
@@ -56,8 +54,9 @@ for _ in 0 ..< MineTicks + 5:
   if worker.state != UnitInMine: break
 fx.updateHarvest(w, 0.1, -1)
 doAssert worker.state != UnitInMine
-doAssert fx.particleCount == 0, "last miner exiting must retire every spark"
-echo "PASS actual mine walking/working/exiting transitions + state hash"
+doAssert fx.siteCount == 0 and fx.particleCount == 0,
+  "the final miner exiting a depleted mine retires the site and every spark"
+echo "PASS final reserved mine load walking/working/exiting + state hash"
 
 block wood:
   let game = newGame(map, TickRate * 180)

@@ -25,7 +25,7 @@ type
 
   BuildPanels* = object
     contents*: GameUiPanel
-    slots*: array[16, GameUiPanel]
+    slots*: seq[GameUiPanel]
 
 proc showPlaybackControls*(replayMode: bool, playerSlot: int32,
     participant = 0'u32, seats: openArray[Seat] = []): bool =
@@ -113,8 +113,14 @@ proc selectionPanels*(panel: GameUiPanel, workerCargo = false): SelectionPanels 
   else:
     stackGrid(result.details, vec2(56), 3, vec2(10, 8), result.units)
 
-proc buildPanels*(panel: GameUiPanel): BuildPanels =
+proc buildPanels*(panel: GameUiPanel, count = 16): BuildPanels =
   ## A single contextual palette, with no navigation strip.
   var rows = panel.stack(TopToBottom, vec2(20, 12))
   result.contents = rows.takeRest()
-  stackGrid(result.contents, vec2(64), 4, vec2(10), result.slots)
+  if count <= 16:
+    result.slots.setLen(16)
+    stackGrid(result.contents, vec2(64), 4, vec2(10), result.slots)
+  else:
+    result.slots.setLen(max(24, count))
+    let side = max(1'f32, (result.contents.size.x - 5 * 8) / 6)
+    stackGrid(result.contents, vec2(side), 6, vec2(8), result.slots)

@@ -24,6 +24,30 @@ block currentUnitSight:
   unit.state = UnitIdle
   w.rebuildVision()
   doAssert renderUnitVisible(w, 1, unit)
+when not defined(legacyRenderVisibility):
+  block interiorWorkerSight:
+    let world = trafficFixture(0, "open").world
+    let id = world.spawnUnit(0, PeonUnit, tile2(40, 20))
+    let worker = world.units[world.unitIndex(id)]
+    world.rebuildVision()
+    let tile = world.map.tileIndex(worker.tile)
+    world.visibleStamp[1][tile] = world.visionGeneration[1]
+    doAssert world.renderUnitVisible(2, worker)
+    for interior in [UnitInMine, UnitInHall]:
+      worker.state = interior
+      let before = Game(world: world).stateHash()
+      for mode in 0'i32 .. 2'i32:
+        doAssert not world.renderUnitVisible(mode, worker),
+          "Interior workers have no world model, even in current sight"
+      doAssert world.selectedUnitVisible(0, worker)
+      doAssert world.selectedUnitVisible(1, worker),
+        "Owned interior workers retain their selection and HUD"
+      doAssert not world.selectedUnitVisible(2, worker),
+        "Enemy interior workers are absent from selection and HUD"
+      doAssert Game(world: world).stateHash() == before
+    worker.state = UnitIdle
+    doAssert world.renderUnitVisible(1, worker)
+    doAssert world.renderUnitVisible(2, worker)
 var ownIndex = -1
 for i, b in w.buildings:
   if b.owner == 0: ownIndex = i

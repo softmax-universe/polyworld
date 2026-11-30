@@ -1,18 +1,21 @@
-## Pure passive modifiers. Spell unlocks/casting belong to a later, separate system.
+## Passive modifiers and WC1 Fast travel speeds; casting belongs to the simulation.
 import fixxy, content
 
 proc passiveUnitStats*(player: int32, kind: UnitKind,
     levels: array[ResearchKind, int32]): UnitStats =
+  ## Applies completed upgrades, including WC1's two worker armor levels.
   result = unitOf(player, kind)
-  result.armor += ResearchArmorPerTier * levels[RunedPlating]
+  let armorLevel =
+    if kind == PeonUnit: min(WorkerArmorLevels, levels[RunedPlating])
+    else: levels[RunedPlating]
+  result.armor += ResearchArmorPerTier * armorLevel
   if kind == ArcherUnit:
     result.piercing += ResearchDamagePerTier * levels[KeenflightArrows]
   if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}:
     result.basic += ResearchDamagePerTier * levels[TemperedEdges]
 
 proc passiveMoveSpeed*(player: int32, kind: UnitKind,
-    levels: array[ResearchKind, int32]): Fixed =
-  result = FixedOne / fixed(max(1'i32, unitOf(player, kind).stepTicks))
-  if kind == KnightUnit:
-    result = result * fixed(100 + ResearchSpeedPercentPerTier *
-      levels[WindrunnerTraining]) / fixed(100)
+    levels: array[ResearchKind, int32], carrying = false): Fixed =
+  ## Preserves measured travel speeds without rounding to whole step ticks.
+  fixed(unitMoveMilliTiles(kind, carrying, levels[WindrunnerTraining])) /
+    1000'i32 / TickRate

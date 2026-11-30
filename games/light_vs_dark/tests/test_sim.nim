@@ -76,24 +76,29 @@ block rectangularConstruction:
   var w = newWorld(map, MatchTicks)
   w.players[LightPlayer].gold = 5000
   w.players[LightPlayer].wood = 5000
+  # Supply the stables prerequisite without advancing this placement fixture.
+  for structure in w.buildings.mitems:
+    if structure.owner == LightPlayer and structure.kind == TownHallBuilding:
+      structure.kind = BarracksBuilding
+      break
   var site = NoTile
   for y in 5'i32 .. 28'i32:
     for x in 5'i32 .. 28'i32:
-      if w.canPlace(TownHallBuilding, x, y):
+      if w.canPlace(StablesBuilding, x, y):
         site = tile2(x, y)
         break
     if map.inGrid(site):
       break
   doAssert map.inGrid(site)
   let
-    size = BuildingTable[TownHallBuilding].footprint
+    size = BuildingTable[StablesBuilding].footprint
     x = int32(site.x)
     y = int32(site.y)
   doAssert size.width > size.depth
-  doAssert not w.canPlace(TownHallBuilding, map.side - size.width + 1, y)
-  doAssert not w.canPlace(TownHallBuilding, x, map.side - size.depth + 1)
+  doAssert not w.canPlace(StablesBuilding, map.side - size.width + 1, y)
+  doAssert not w.canPlace(StablesBuilding, x, map.side - size.depth + 1)
   doAssert w.applyBuild(
-    LightPlayer, w.units[0].id, TownHallBuilding.ord.int32, x, y
+    LightPlayer, w.units[0].id, StablesBuilding.ord.int32, x, y
   )
   let id = w.buildings[^1].id
   var occupied = 0
@@ -106,7 +111,7 @@ block rectangularConstruction:
   doAssert w.blocker[map.tileIndex(x, y + size.depth)] != id
   doAssert not w.canPlace(FarmBuilding, x + size.width - 1, y)
   doAssert w.applyCancel(LightPlayer, id)
-  doAssert w.canPlace(TownHallBuilding, x, y)
+  doAssert w.canPlace(StablesBuilding, x, y)
   for blocker in w.blocker:
     doAssert blocker != id
 
@@ -364,9 +369,11 @@ block:
   unit.orderFailed = true
   doAssert w.applyMove(LightPlayer, unit.id, x, y)
   doAssert not unit.orderFailed
-  unit.orderFailed = true
-  doAssert w.applyAttackMove(LightPlayer, unit.id, x, y)
-  doAssert not unit.orderFailed
+  let soldierId = w.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
+  let soldier = w.units[w.unitIndex(soldierId)]
+  soldier.orderFailed = true
+  doAssert w.applyAttackMove(LightPlayer, soldierId, x, y)
+  doAssert not soldier.orderFailed
   for resource in [0'i32, 1]:
     for carrying in [false, true]:
       unit.orderFailed = true
@@ -538,7 +545,7 @@ block woodFlowsAndTreesFall:
   let
     edits = w.terrainEdits.len
     trips = (int32(WoodPerTree) + WoodPerTrip - 1) div WoodPerTrip
-  for tick in 0 ..< TickRate * 25 * trips:
+  for tick in 0 ..< (ChopTicks + TickRate * 30) * trips:
     w.tickWorld(noDecisions)
     doAssert w.units[w.unitIndex(peon)].carryWood <= WoodPerTrip,
       "a woodcutter exceeded its carrying capacity"
@@ -569,8 +576,8 @@ block woodFlowsAndTreesFall:
   } or w.units[index].carryWood > 0,
     "after felling one tree the peon was not assigned another"
 
-echo "Testing wood drop-off uses the closer hall or mill"
-block woodGoesToCloserDrop:
+echo "Testing wood drop-off ignores closer lumber mills"
+block woodGoesToTownHall:
   var w = newWorld(map, MatchTicks)
   let
     peon = w.units[0].id
@@ -613,8 +620,8 @@ block woodGoesToCloserDrop:
   doAssert hallId != NoEntity
   doAssert w.nearestDropOff(LightPlayer, hall, true) == hallId,
     "wood from the hall should drop at the hall"
-  doAssert w.nearestDropOff(LightPlayer, site, true) == millId,
-    "wood from the mill should drop at the mill"
+  doAssert w.nearestDropOff(LightPlayer, site, true) == hallId,
+    "wood beside the mill must still return to the town hall"
   let goldDrop = w.nearestDropOff(LightPlayer, site, false)
   doAssert goldDrop == hallId,
     "gold must only drop at a town hall"
@@ -756,14 +763,13 @@ block unitsFightAndDie:
   var w = newWorld(map, MatchTicks)
   w.wartime()
   let
-    attacker = w.units[0].id
-    defender = w.units[int(StartingPeons)].id
-  doAssert w.units[0].owner == LightPlayer
+    attacker = w.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
+    defender = w.spawnUnit(DarkPlayer, SoldierUnit, arenaTile(-3))
+  w.units[w.unitIndex(defender)].hp = 20
+  doAssert w.unitOwner(attacker) == LightPlayer
   doAssert w.unitOwner(defender) == DarkPlayer
   ## Stand them next to each other in open ground and let them brawl.
   let arena = arenaTile(-4)
-  doAssert w.tileFree(int32(arena.x), int32(arena.y))
-  doAssert w.tileFree(int32(arena.x) + 1, int32(arena.y))
   for (id, tile) in [(attacker, arena), (defender, arenaTile(-3))]:
     let index = w.unitIndex(id)
     w.place(w.units[index], tile)

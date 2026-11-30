@@ -14,10 +14,13 @@ valid.
 | Attack a target | `attackUnit(id, target)` |
 | Harvest or deliver carried resources | `harvest(peon, target, isTree)`, `deposit(peon, depot)` |
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
+| Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
 | Queue training | `train(building, unitKind)` already appends production |
 | Ground, gold, or wood rally | `setRally(building, x, y)` already handles all three |
 | Research the next upgrade tier | `research(building, researchKind)` |
+| Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
+| Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
 | Find idle workers | `nearestOwnIdle(0, x, y)` |
@@ -36,6 +39,22 @@ indices, building positions, and rally tiles require integers. `moveUnit`,
 `attackMove`, their queued equivalents, and line points accept fractional tile coordinates;
 integers name tile centers.
 
+Peons and Peasants are noncombat workers: attack and attack-move commands are
+refused, including queued commands. They have 40 HP, two-tile sight, and armor
+0/2/4 from the first two armor upgrades. They flee when hurt without losing
+carried resources. Unloaded workers move at WC1's rating 8 versus infantry's 7;
+carrying either resource lowers their rating to 7. These ratios use LvD's
+existing infantry pace, not a verified original-game wall-clock speed.
+
+`repair` and `queueRepair` target a damaged, completed building owned by the
+worker's player. Workers approach its perimeter, then restore up to 8 HP for
+1 gold and 1 wood per repair step. They stop when the building is fully repaired,
+destroyed, or resources run out. Carried resources are retained; repairs spend
+the player's stockpile. Repair steps take one LvD second. The HP/resource rule
+comes from [original WC1 repair code reconstructed from the DOS executable](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_13f60/order_update_repair_reference.c);
+the original animation-gated cadence remains unverified. Fleeing uses a legal
+route away from the damage source rather than reproducing WC1's random jitter.
+
 Ordinary unit commands replace the current assignment and its pending orders.
 The `queue*` variants append to the same FIFO used by Shift-click, with at most
 32 pending orders per unit. Appending beyond capacity is refused. A queued
@@ -43,15 +62,77 @@ harvesting successor waits until the current worker has deposited its load.
 
 `harvest` and `queueHarvest` take a mine entity ID with `isTree = 0`, or a flat
 tree tile index with `isTree = 1`. `deposit` and `queueDeposit` take a depot entity
-ID. Town halls accept gold and wood; lumber mills accept wood only.
+ID. Only the Town Hall accepts gold and wood; lumber mills accept neither.
 Starting a tree harvest discards carried gold without crediting it to the player.
 Queued tree orders do this when they start, not when they are appended.
+
+Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
+Mining and Town Hall delivery each take 39 simulation ticks (1.625 seconds)
+inside the building. Chopping takes 720 ticks (30 seconds), excluding travel
+and waiting for access. These use the shared
+[WC1 Fast calibration and its documented limits](research.md#shared-fast-timing).
+Gold is reserved from the mine when the worker enters. Delivery credits cargo
+when the worker enters the Hall, then the worker emerges after its interior
+timer and resumes gathering or a pending order. Hidden workers do not block
+movement, provide vision or accept attacks. Destroying their building lets them
+exit safely when an adjacent tile is available. Only the Town Hall accepts
+delivery; there is no additional unloading delay outside it.
 
 Queued buildings remain plans until activated. Resources are charged at that
 point. Plans wait for resources or temporary unit occupancy, but permanently
 invalid plans are skipped. They obey the same mine clearance, placement, and
 technology rules as ordinary buildings. `build` can resume an existing owned
 unfinished site at the same kind and origin.
+Each player may have only one living Town Hall, including unfinished sites.
+A replacement may be built after the previous hall is destroyed. Build commands
+and queued plans recheck this limit before founding a new site.
+
+Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
+[WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
+Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Stables,
+and Blacksmith take 1500; Church takes 2000. The shared Fast conversion produces
+20, 30, and 40 simulation seconds respectively.
+These are active construction durations, excluding the builder's travel and
+interruptions. The conversion preserves WC1's relative times using the same
+Fast clock as the other reference timers.
+
+The Church trains both Necrolytes and Warlocks and researches their three spells
+each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
+`MageUnit` is the Warlock. The
+Tower is purely defensive. Its WC2-style base costs 550 gold / 200 wood,
+takes 15 seconds, and has 100 HP and 20 base armor without a weapon. It needs
+no technology building. Each completed idle Tower can choose one permanent
+upgrade path, `1` Guard or `2` Cannon:
+
+| Path | Upgrade gold / wood | Time | HP | Attack interval / range |
+|---|---:|---:|---:|---|
+| Guard | 500 / 150 | 30s | 130 | 2s / 6 tiles |
+| Cannon | 1000 / 300 | 40s | 160 | 5s / 7 tiles, minimum 2 |
+
+Guard requires a Lumber Mill; Cannon requires a Blacksmith. All tower forms
+have 20 base armor, plus completed shield bonuses. Guard has 4 basic and 12
+piercing damage; Cannon has 50 basic. Tower attacks roll from rounded-up half
+to full of `max(0, basic - targetArmor) + piercing`. Cannon splash affects
+adjacent hostile targets, rolling separately against their armor then dividing
+by three. WC1 unit attacks keep their existing damage formula.
+
+Completing an upgrade adds 30 or 60 maximum HP while retaining existing damage;
+repair uses the upgraded maximum. The path cannot be switched after completion.
+Cancelling an active upgrade keeps the base Tower without refunding its cost.
+
+`towerUpgrade(tower)` returns the completed path, `towerUpgradeTarget(tower)`
+the active path, and `towerUpgradeTicks(tower)` the remaining duration. Invalid
+or foreign IDs return zero. `towerUpgradeGold(path)`, `towerUpgradeWood(path)`
+and `towerUpgradeTime(path)` expose the current content prices and tick count.
+Upgrade requests are not queued, and an active upgrade cannot attack or do
+other production work. Costs, durability and weapon components follow
+[Blizzard's WC2 tower guide](https://classic.battle.net/war2/gs/towers.shtml)
+and [combat rules](https://classic.battle.net/war2/basic/combat.shtml).
+The 15/30/40-second build/upgrade times and 2/5-second attack intervals are
+rounded LvD tuning inspired by the recreation's timing, not verified original
+WC2 Fast-setting durations. Adjacent hostile-only splash is an LvD adaptation;
+its divisor follows the tower projectile in
+[Wargus](https://github.com/Wargus/wargus/blob/master/scripts/missiles.lua).
 
 `train` has a separate five-slot production queue, including the unit currently
 training. `cancel(unit)` stops it and clears its pending orders. For buildings,
@@ -88,6 +169,23 @@ Research kinds are `0` Keenflight Arrows, `1` Tempered Edges, `2` Runed Plating,
 and `3` Windrunner Training. `research(building, kind)` starts the next tier;
 `canResearch(building, kind)` checks availability, and `researchLevel(kind)`
 reads this player's completed tier.
+
+Spell research kinds `4..9` are Raise Dead, Dark Vision, Unholy Armor, Summon
+Spiders, Poison Cloud, and Summon Daemon. These are independent one-time unlocks,
+not sequential passive tiers. Both factions use these Orc spellbooks.
+
+Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, second)`
+and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map
+tile X/Y for the last two arguments. Unholy Armor uses target unit ID and zero.
+Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
+`mana(id)` and `manaMax(id)` read an owned unit's current magic and capacity;
+`spellManaCost(spell)` reads its per-cast or per-created-summon cost. Failed casts
+preserve mana. Casts do not append to a unit queue.
+
+Casters start with 85 of 255 mana, regenerate one per second, and spend five on
+basic attacks. Summons cannot be trained, cost no gold/wood or food, and instead
+consume casting mana. Unit kinds `7`, `8`, `9` are Daemon, Skeleton, and Spider.
+See [Orc spellcasting](healing.md) for research costs, casting rules and timing limits.
 
 ## Placement and own-state queries
 
@@ -127,6 +225,7 @@ immediately; network submissions appear after their authoritative relay tick.
 | `3` harvest | Mine ID or tree tile index | `0` mine, `1` tree | Unused |
 | `4` build | Building kind | Origin X | Origin Y |
 | `11` deposit | Depot ID | Unused | Unused |
+| `14` repair | Building ID | Unused | Unused |
 
 Use `queuedOrderX/Y` for movement coordinates to preserve fractional offsets.
 The integer payload fields are useful when inspecting other command kinds.

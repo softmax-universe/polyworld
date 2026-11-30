@@ -62,7 +62,8 @@ implementation, including restoring window drag and resize controls on release.
 
 Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. Ordinary move does not acquire targets while moving. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
 
-Workers can fight: explicit attack and attack-move work. Idle Workers deliberately do not autoattack. Their attack has only 1 basic damage and no piercing, so armor can reduce it to **zero** (including against a Soldier); use military units against armored opponents.
+Workers cannot fight or attack-move. They flee when attacked, retaining carried
+resources. Use military units to protect them while they harvest, build, or repair.
 
 Normal human gameplay has no bottom time scrubber; playback controls remain for replays and spectator viewing. Use Esc for the match menu, pause controls, and Return to menu / Return to lobby—no persistent return button sits on the battlefield. Finished matches automatically display the winner/outcome headline above the Tab-style statistics and history charts.
 
@@ -117,23 +118,55 @@ actions remain faded with prerequisite and cost tooltips.
 
 | Build after B | Key | Train after B | Key |
 |---|---|---|---|
-| Town Hall | Q | Worker | W |
+| Rebuild Town Hall | Q | Worker | W |
 | Farm | F | Soldier | S |
 | Barracks | B | Archer | A |
-| Lumber Mill | W | Mage | E |
+| Lumber Mill | W | Warlock | E |
 | Tower | T | Knight | X |
 | Stables | S | Bomber | Z |
-| Church | C | Cleric | C |
-| Blacksmith | E | Elemental | R |
+| Church | C | Necrolyte | C |
+| Blacksmith | E | | |
+
+Each player may have one Town Hall, including unfinished construction sites.
+The worker's Town Hall action appears only after the previous hall is destroyed.
+It remains visible but unavailable when the replacement cannot be afforded.
 
 Research after **B**: **Q** Keenflight Arrows, **D** Tempered Edges,
 **F** Runed Plating, **V** Windrunner Training.
 
+Church selections show both Necrolyte and Warlock training and all Orc spell research.
+Select a Necrolyte
+or Warlock for its three spell cards and mana bar. Necrolytes use Raise Dead, Dark Vision,
+and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
+with mana after research and are not trained at buildings. Both factions use
+the same Orc rules; Necrolytes do not heal automatically.
+
+Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
+seconds, has 100 HP and 20 base armor, and needs no technology building.
+It cannot attack; select it to choose Guard Tower or Cannon Tower.
+Guard costs an additional 500 gold / 150 wood and takes 30 seconds. It has
+130 HP and attacks every two seconds at range 6 with 4 basic / 12 piercing.
+Cannon costs an additional 1000 gold / 300 wood and takes 40 seconds. It has
+160 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
+damage. Each shot rolls half to full damage after target armor. Adjacent
+hostile targets take one third of a separate damage roll against their armor.
+Both upgrades retain 20 base armor, plus the usual shield research bonus.
+Guard requires a Lumber Mill; Cannon requires a Blacksmith. Each Tower can
+take only one path. Completing an upgrade adds maximum HP while preserving
+existing damage. Cancel stops unfinished upgrades without refunding their cost.
+The build/upgrade and attack intervals are rounded LvD tuning; prices,
+durability and weapon components follow WC2.
+
 Outside Build / train, **G** selects and centers on the next idle Worker,
-**A** arms attack-move, **S** stops the selection, and **X** cancels an armed
+**R** arms Repair for selected Workers, **A** arms attack-move for military units,
+**S** stops the selection, and **X** cancels an armed
 command or the selection's current work. X also cancels selected owned
 unfinished sites and refunds their full paid gold and wood; it never demolishes
 completed buildings. Inside Build / train, **X** is the Knight key.
+Workers cannot attack. Right-click a damaged owned completed building to repair
+it, or use the Repair card / R and select the target. Loaded workers deliver
+resources first when right-clicking a Town Hall; use explicit Repair to repair
+while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.
 **Escape** closes Build / train without issuing an order. Changing selection,
 opening chat or a menu, or issuing a pointer command clears the prefix.
 An invalid action key closes the prefix without triggering a global action.
@@ -142,7 +175,7 @@ Edit keys under **Settings → Controls → Action Keys**. Each edit captures on
 key and saves automatically. The B prefix and standalone X cancel key are fixed.
 Worker and producer palettes may reuse suffixes; overlapping producer actions
 cannot. Menu suffixes may share global action keys because they require B first.
-The idle Worker shortcut is standalone and must remain clear of global controls.
+Idle Worker and Repair shortcuts are standalone and must remain clear of global controls.
 Saved default layouts migrate to these keys; valid custom action keys are kept
 as suffixes, with any reassignment explained in Settings. **Reset action keys**
 restores defaults. Held keys never repeat commands, and chat/menu input suppresses
@@ -156,9 +189,13 @@ location for you and your allies. A ring in the sender's color pulses for four
 seconds on both views, without revealing fog or issuing unit orders. Pings are
 saved in replays and limited to one per player per second.
 
-Losing the last Town Hall starts a 15-second simulation-tick defeat grace period, shown locally as **No Town Hall — defeat in Ns**. An owned living Town Hall construction site immediately cancels the warning and deadline. Spectators do not see another player's countdown.
+Losing the Town Hall starts a 15-second simulation-tick defeat grace period,
+shown locally as **No Town Hall — defeat in Ns**. Founding a replacement
+construction site cancels the warning and deadline. Spectators do not see
+another player's countdown.
 
-Elementals wear a grand laurel crown and their bodies use the owning faction's color.
+Daemons retain the grand laurel crown and the owning faction's color. Skeletons
+and spiders use their own procedural summoned forms.
 
 ## Browser build
 

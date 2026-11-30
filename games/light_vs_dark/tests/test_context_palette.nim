@@ -35,11 +35,15 @@ suite "contextual build and train palette":
       if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
     when declared(contextualActions):
       let worker = w.contextualActions(0, [w.units[0].id])
-      check BuildFarmShortcut in worker
+      check worker == {BuildFarmShortcut .. BuildBlacksmithShortcut,
+        RepairShortcut}
+      check BuildTownHallShortcut notin worker
+      check not w.performShortcut(0, [w.units[0].id], BuildTownHallShortcut)
       check TrainPeonShortcut notin worker
       check w.contextualActions(0, [hall]) == {TrainPeonShortcut}
       check w.contextualActions(0, []) == {}
       w.buildings[w.buildingIndex(hall)].kind = BarracksBuilding
+      check BuildTownHallShortcut in w.contextualActions(0, [w.units[0].id])
       let military = w.contextualActions(0, [hall])
       check TrainSoldierShortcut in military
       check TrainArcherShortcut in military
@@ -51,6 +55,31 @@ suite "contextual build and train palette":
         actions = military).action == TrainSoldierShortcut.ord
     else:
       check false
+
+  test "Town Hall replacement appears after destruction before it is affordable":
+    let
+      w = newWorld(generateMap(DefaultSeed), TickRate * 60)
+      worker = w.units[0].id
+    var hall = NoEntity
+    for b in w.buildings:
+      if b.owner == 0 and b.kind == TownHallBuilding:
+        hall = b.id
+    require hall != NoEntity
+    pendingBuild = -1
+    w.players[0].gold = 0
+    w.players[0].wood = 0
+    check BuildTownHallShortcut notin w.contextualActions(0, [worker])
+    w.buildings[w.buildingIndex(hall)].state = BuildingUnderConstruction
+    check BuildTownHallShortcut notin w.contextualActions(0, [worker])
+    w.damageEntity(hall, w.buildings[w.buildingIndex(hall)].hp)
+    check BuildTownHallShortcut in w.contextualActions(0, [worker])
+    check not w.performShortcut(0, [worker], BuildTownHallShortcut)
+    check pendingBuild == -1
+    w.players[0].gold = 10000
+    w.players[0].wood = 10000
+    check w.performShortcut(0, [worker], BuildTownHallShortcut)
+    check pendingBuild == TownHallBuilding.ord
+    pendingBuild = -1
 
   test "unfinished sites offer cancel only and completed buildings never demolish":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 60)

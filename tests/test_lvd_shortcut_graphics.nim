@@ -76,6 +76,11 @@ suite "LvD production shortcut routing":
     pendingBuild = -1
     shortcutState.resetShortcut()
 
+    # An existing Town Hall keeps its replacement command unavailable.
+    buildKey(KeyQ)
+    check pendingBuild == -1
+    check not shortcutState.armed
+
     # An unprefixed letter cannot place a building.
     window.onButtonPress(KeyF)
     window.onButtonRelease(KeyF)
@@ -136,6 +141,10 @@ suite "LvD production shortcut routing":
     let worker = run.world.units[0].id
     let barracks = hall
     run.world.buildings[run.world.buildingIndex(hall)].kind = BarracksBuilding
+    selectedIds = @[worker]
+    buildKey(KeyQ)
+    check pendingBuild == TownHallBuilding.ord
+    pendingBuild = -1
     selectedIds = @[barracks, soldier]
     for id in [soldier, worker]:
       require run.world.applyMove(0, id, 40, 40)

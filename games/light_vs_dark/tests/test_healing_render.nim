@@ -4,7 +4,7 @@ import chroma, pixie, silky, vmath, windy, opengl
 import polyworld/[chrome, gameuis, viewers]
 import ../[content, maps, sim, hudpresentation, layouts]
 
-let window = newWindow("Cleric mana regression", ivec2(760, 245), visible = false)
+let window = newWindow("Caster mana regression", ivec2(760, 245), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
@@ -23,23 +23,21 @@ glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0)
 doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 let w = newWorld(generateMap(DefaultSeed), TickRate * 10)
-let id = w.spawnUnit(0, ClericUnit, tile2(w.map.side div 2, w.map.side div 2))
-let cleric = w.units[w.unitIndex(id)]
-let patientId = w.spawnUnit(0, SoldierUnit, tile2(cleric.tile.x.int32 + 1, cleric.tile.y.int32))
-w.units[w.unitIndex(patientId)].hp -= 10
+let id = w.spawnUnit(0, MageUnit, tile2(w.map.side div 2, w.map.side div 2))
+let caster = w.units[w.unitIndex(id)]
+caster.mana = CasterMaxMana
+w.players[0].researchLevels[DaemonResearch] = 1
 sk.beginUi(window, window.size)
 sk.drawRect(vec2(0), window.size.vec2, rgbx(20, 24, 32, 255))
 for i in 0 .. 1:
   if i == 1:
-    cleric.mana = ClericHealManaCost
-    w.tickWorld(nil)
-    doAssert cleric.mana == 0
-    doAssert w.units[w.unitIndex(patientId)].hp == unitOf(0, SoldierUnit).hp - 2
+    doAssert w.applyCast(0, caster.id, DaemonSpell.ord.int32)
+    doAssert caster.mana == 0
   let panel = GameUiPanel(origin: vec2(8 + i.float32 * 378, 8), size: PanelSelection)
   sk.drawPanel(panel)
   let selection = panel.selectionPanels(true)
-  sk.drawClericMana(selection.cargo, cleric)
-  sk.drawLabel(if i == 0: "Full reserve" else: "Heal: 5 to 0", selection.name.origin,
+  sk.drawClericMana(selection.cargo, caster)
+  sk.drawLabel(if i == 0: "Full reserve" else: "Summon: 255 to 0", selection.name.origin,
     selection.name.size, rgbx(230, 230, 230, 255), "Small")
   for slot in selection.units:
     doAssert slot.origin.y >= selection.cargo.origin.y + selection.cargo.size.y
@@ -57,9 +55,9 @@ for i in 0 .. 1:
       let pixel = image[x, y]
       if pixel.b.int > pixel.r.int + 40 and pixel.b > 100: inc blue[i]
 doAssert blue[0] > 500 and blue[1] < blue[0] div 4, $blue
-let output = getEnv("LVD_HEAL_FIXTURE", getEnv("TMPDIR") / "cleric-mana.png")
+let output = getEnv("LVD_HEAL_FIXTURE", getEnv("TMPDIR") / "caster-mana.png")
 image.writeFile(output)
-echo "Native mana pixels before/after actual heal: ", blue, " image=", output
+echo "Native mana pixels before/after Daemon casting: ", blue, " image=", output
 glDeleteTextures(1, texture.addr)
 glDeleteFramebuffers(1, framebuffer.addr)
 window.close()

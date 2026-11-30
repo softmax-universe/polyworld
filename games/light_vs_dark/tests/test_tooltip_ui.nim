@@ -80,12 +80,12 @@ sleep(550)
 frame(a)
 doAssert commandHover.visible
 frame(b)
-doAssert commandHover.visible and commandHover.target.building == FarmBuilding
+doAssert commandHover.visible and commandHover.target.building == BarracksBuilding
 let panel = commandHover.panel
 let retained = panel.origin + panel.size / 2
 let before = pixels()
 frame(retained, {MouseLeft})
-doAssert commandHover.visible and commandHover.target.building == FarmBuilding
+doAssert commandHover.visible and commandHover.target.building == BarracksBuilding
 doAssert pendingBuild == -1, "Popup cannot activate an underlying build action"
 doAssert window.mouseOverUi(retained), "Popup blocks world input outside HUD panels"
 # A clamped card may cover a minimap/control: input must respect that same

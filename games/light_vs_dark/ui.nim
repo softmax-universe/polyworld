@@ -62,6 +62,16 @@ for player in 0 ..< FactionFiles.len:
       buildingPortraitKeys[player][kind] =
         "lvd_b" & $player & "_" & $kind.ord
 
+proc towerUpgradeProducerVisible(world: World, player, producer: int32): bool =
+  ## A stale tooltip cannot outlive the selected tower's upgrade choices.
+  if world == nil: return false
+  let index = world.buildingIndex(producer)
+  if index < 0: return false
+  let building = world.buildings[index]
+  building.owner == player and building.hp > 0 and
+    building.kind == TowerBuilding and building.state == BuildingComplete and
+    building.towerUpgrade == NoTowerUpgrade
+
 proc resetHudTooltips*() =
   ## Menus, pause/focus and match lifecycles explicitly retire the global dwell.
   commandHover.clearTooltip()
@@ -73,6 +83,11 @@ proc hudTooltipContains*(mouse: Vec2): bool =
     let target = commandHover.target
     if run == nil or run.world == nil or
         target.research notin run.world.researchKinds(target.player, target.producer):
+      resetHudTooltips()
+  elif commandHover.target.kind == TowerUpgradeCommandTooltip:
+    let target = commandHover.target
+    if run == nil or not towerUpgradeProducerVisible(run.world,
+        target.player, target.producer):
       resetHudTooltips()
   commandHover.tooltipContains(mouse)
 
@@ -343,13 +358,28 @@ proc shortcutResourceReason(world: World, player: int32,
     let stats = unitOf(player, UnitKind(action.ord - TrainPeonShortcut.ord))
     result = world.purchaseResourceReason(player, stats.gold, stats.wood,
       stats.food)
-  elif action >= ResearchArrowsShortcut and action <= ResearchWindrunnerShortcut:
+  elif action.isResearchShortcut:
     let
-      kind = ResearchKind(action.ord - ResearchArrowsShortcut.ord)
+      kind = action.shortcutResearch
       level = world.researchLevel(player, kind)
-    if level < MaxResearchLevel:
+    if level < researchMaxLevel(kind):
       let stats = researchStats(kind, level + 1)
       result = world.purchaseResourceReason(player, stats.gold, stats.wood)
+  elif action.isTowerUpgradeShortcut:
+    let stats = towerUpgradeStats(action.shortcutTowerUpgrade)
+    result = world.purchaseResourceReason(player, stats.gold, stats.wood)
+  elif action.isSpellShortcut:
+    let spell = action.shortcutSpell
+    if world.researchLevel(player, spellResearch(spell)) == 0:
+      return "Research " & spellName(spell) & " first"
+    var available = 0'i32
+    for id in selected:
+      let index = world.unitIndex(id)
+      if index >= 0 and world.units[index].owner == player and
+          world.units[index].kind == spellCaster(spell):
+        available = max(available, world.units[index].mana)
+    if available < spellMana(spell):
+      result = "Need " & $spellMana(spell) & " mana"
 
 proc performAudibleShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): bool =
@@ -362,12 +392,85 @@ proc performAudibleShortcut*(world: World, player: int32,
   result = world.performShortcut(player, selected, action)
   if not result:
     playSound(ErrorSound)
-  elif action <= BuildBlacksmithShortcut:
+  elif action <= BuildBlacksmithShortcut or action == RepairShortcut or
+      action.isSpellShortcut:
     playSound(SelectSound)
   elif action == CancelSiteShortcut:
     playSound(CancelSound)
   else:
     playSound(PurchaseSound)
+
+proc towerUpgradeIcon(kind: TowerUpgrade): string =
+  ## Reuse the existing weapon symbols so each path has a distinct silhouette.
+  if kind == CannonTowerUpgrade: unitSymbolKey(CatapultUnit) else: "bow"
+
+proc towerUpgradeStatus(world: World, player, producer: int32,
+    kind: TowerUpgrade): string =
+  ## Explain the exact selected building's state, including local reservations.
+  let index = world.buildingIndex(producer)
+  if index < 0: return "Select your Tower"
+  let building = world.buildings[index]
+  if building.state != BuildingComplete: return "Finish construction"
+  if building.towerUpgradeTicks > 0:
+    if building.towerUpgradeTarget == kind:
+      return "UPGRADING"
+    return "Other path in progress"
+  if building.towerUpgrade != NoTowerUpgrade: return "Already upgraded"
+  if building.researchTicks > 0 or building.queueLength > 0:
+    return "Building busy"
+  let stats = towerUpgradeStats(kind)
+  for required in stats.requires:
+    if not world.techMet(player, {required}):
+      return "Requires " & tooltipBuildingName(required, player)
+  result = world.purchaseResourceReason(player, stats.gold, stats.wood)
+  if result.len == 0:
+    result = if world.canUpgradeTower(player, producer, kind.ord.int32):
+      "UPGRADE" else: "Unavailable"
+
+proc drawTowerUpgradeCard(sk: Silky, slot: GameUiPanel, kind: TowerUpgrade,
+    player: int32, enabled, expanded: bool, status: string,
+    ticksRemaining, ticksTotal: int32) =
+  ## A tower-only selection gives both choices readable names, costs and gates.
+  let
+    stats = towerUpgradeStats(kind)
+    icon = towerUpgradeIcon(kind)
+    ink = rgbx(232, 232, 224, 255)
+    muted = rgbx(172, 183, 199, 255)
+    gold = rgbx(243, 215, 143, 255)
+  if expanded:
+    sk.drawRect(slot.origin, slot.size,
+      if enabled: rgbx(231, 199, 118, 255) else: rgbx(71, 76, 85, 255))
+    sk.drawRect(slot.origin + vec2(1), slot.size - vec2(2),
+      rgbx(28, 30, 35, 255))
+    sk.drawLabel(towerUpgradeName(kind), slot.origin + vec2(4, 5),
+      vec2(slot.size.x - 8, 22), ink, "Small", CenterAlign)
+    sk.drawSprite(icon, slot.origin + vec2((slot.size.x - 40) / 2, 29),
+      vec2(40), if enabled or ticksRemaining > 0: IconTint else: muted)
+    sk.drawLabel($stats.gold & "g / " & $stats.wood & "w",
+      slot.origin + vec2(4, 73), vec2(slot.size.x - 8, 20), gold,
+      "Small", CenterAlign)
+    let timing = if ticksRemaining > 0:
+      tooltipSeconds(ticksRemaining) & " left" else: tooltipSeconds(stats.ticks)
+    sk.drawLabel(timing, slot.origin + vec2(4, 94),
+      vec2(slot.size.x - 8, 20), ink, "Small", CenterAlign)
+    var needs = "Requires "
+    for required in stats.requires:
+      needs.add tooltipBuildingName(required, player)
+    discard sk.drawText("Small", needs, slot.origin + vec2(5, 117), muted,
+      maxWidth = slot.size.x - 10, maxHeight = 36, wordWrap = true,
+      hAlign = CenterAlign)
+    sk.drawLabel(sk.fittedLabel(status, slot.size.x - 8, "Small"),
+      slot.origin + vec2(4, 153), vec2(slot.size.x - 8, 18), gold,
+      "Small", CenterAlign)
+  else:
+    sk.drawBuildPortrait(slot, icon, enabled)
+    sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 18),
+      rgbx(12, 14, 20, 230))
+    sk.drawLabel(if kind == GuardTowerUpgrade: "Guard" else: "Cannon",
+      slot.origin + vec2(3, 1), vec2(slot.size.x - 6, 18), ink,
+      "Small", CenterAlign)
+  if ticksRemaining > 0:
+    sk.drawProductionProgress(slot, ticksRemaining, ticksTotal)
 
 proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
   ## Keeps covered HUD controls from receiving an overlay click.
@@ -914,7 +1017,13 @@ proc drawUi*(
        of ResearchCommandTooltip:
          target.producer in selectedIds and
            target.research in run.world.researchKinds(target.player, target.producer)
+       of SpellCommandTooltip: spellShortcut(target.spell) in palette
+       of TowerUpgradeCommandTooltip:
+         towerUpgradeShortcut(target.towerUpgrade) in palette and
+           target.producer in selectedIds and
+           towerUpgradeProducerVisible(run.world, target.player, target.producer)
        of CancelCommandTooltip: CancelSiteShortcut in palette
+       of RepairCommandTooltip: RepairShortcut in palette
        of NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
@@ -938,7 +1047,7 @@ proc drawUi*(
     light = run.world.players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
-    build = buildPanel.buildPanels()
+    build = buildPanel.buildPanels(palette.card)
 
   for i, label in ["TOWERS", "KILLS", "DEATHS"]:
     let pos = scoreSlots.headers[i].origin
@@ -1133,7 +1242,7 @@ proc drawUi*(
     portraitName = unit.kind.unitName()
     portraitOwner = unit.owner
     if unit.kind == PeonUnit: portraitWorker = unit
-    if unit.kind == ClericUnit: portraitCleric = unit
+    if unit.kind in {ClericUnit, MageUnit}: portraitCleric = unit
   elif portraitId != NoEntity and run.world.hasBuilding(portraitId):
     let structure = run.world.buildings[
       run.world.buildingIndex(portraitId)
@@ -1145,6 +1254,8 @@ proc drawUi*(
     portraitHp = structure.hp
     portraitMax = max(structure.maxHp, 1)
     portraitName = structure.kind.buildingName(structure.owner)
+    if structure.kind == TowerBuilding:
+      portraitName = towerUpgradeName(structure.towerUpgrade)
     portraitOwner = structure.owner
   let players = run.config.players
   if portraitOwner >= 0 and portraitOwner < players.len:
@@ -1260,7 +1371,47 @@ proc drawUi*(
         ResourceColors[0],
         "Hud"
       )
+    elif structure.kind == TowerBuilding:
+      let details = selection.details
+      var lines: seq[string]
+      if structure.state == BuildingUnderConstruction:
+        lines = @["Under construction", "Cannot attack"]
+      elif structure.towerUpgradeTicks > 0:
+        lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
+          tooltipSeconds(structure.towerUpgradeTicks) & " left", "Cannot attack",
+          "Cancel: no refund"]
+        let progress = GameUiPanel(origin: details.origin + vec2(0, 166),
+          size: vec2(details.size.x, 8))
+        sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
+          structure.towerUpgradeTotal)
+      elif structure.towerUpgrade == NoTowerUpgrade:
+        lines = @["Cannot attack", "Choose one upgrade:", "Guard: fast arrows",
+          "Cannon: splash damage"]
+      else:
+        let stats = towerUpgradeStats(structure.towerUpgrade)
+        let reach = if stats.minRangeTiles > 0:
+          $stats.minRangeTiles & "-" & $stats.rangeTiles
+          else: $stats.rangeTiles
+        lines = @[
+          "Damage: " & $((stats.damage + 1) div 2) & "-" & $stats.damage & " (0 armor)",
+          "Basic: " & $stats.basic & " / Pierce: " & $stats.piercing,
+          "Roll 50-100% after armor",
+          "Every " & tooltipSeconds(stats.cooldownTicks) & " / Range: " & reach]
+        if stats.splashDivisor > 0:
+          lines.add "Splash: roll / " & $stats.splashDivisor &
+            " (max " & $stats.splash & ")"
+        else: lines.add "Single target"
+      lines.insert("Max HP: " & $structure.maxHp & " / Armor: " &
+        $run.world.buildingArmor(structure), 0)
+      for i, line in lines:
+        sk.drawLabel(sk.fittedLabel(line, details.size.x, "Small"),
+          details.origin + vec2(0, i.float32 * 26),
+          vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
     else:
+      sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
+        selection.details.origin + vec2(0, selection.details.size.y - 24),
+        vec2(selection.details.size.x, 24),
+        rgbx(226, 230, 239, 255), "Small")
       let research = run.world.researchQueueCard(structure.id)
       if research.active:
         let
@@ -1297,12 +1448,23 @@ proc drawUi*(
     hoveredTint = rgbx(255, 255, 255, 255)
   let
     player = commandPlayer(viewMode)
+    towerPalette = palette * {TowerGuardShortcut, TowerCannonShortcut} != {} and
+      palette <= {TowerGuardShortcut, TowerCannonShortcut, CancelSiteShortcut}
     hoverCommands = options.playerSlot > 0 and not run.replayMode and
       not run.historyPlayback and not tooltipsBlocked and
       not commandHover.tooltipContains(sk.mousePos)
   var paletteIndex = 0
   for action in palette:
-    let slot = build.slots[paletteIndex]
+    let slot =
+      if towerPalette and action.isTowerUpgradeShortcut:
+        GameUiPanel(origin: build.contents.origin +
+          vec2((if action == TowerGuardShortcut: 0'f32 else: 1'f32) *
+            (build.contents.size.x + 8) / 2, 0),
+          size: vec2((build.contents.size.x - 8) / 2, 194))
+      elif towerPalette and action == CancelSiteShortcut:
+        GameUiPanel(origin: build.contents.origin + vec2(0, 204), size: vec2(64))
+      else:
+        build.slots[paletteIndex]
     inc paletteIndex
     if action <= BuildBlacksmithShortcut:
       let
@@ -1332,6 +1494,71 @@ proc drawUi*(
         hoveredIcon = unitSymbolKey(kind)
         hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
+    elif action.isSpellShortcut:
+      let
+        spell = action.shortcutSpell
+        icon = TemporaryResearchIcons[spellResearch(spell)]
+        enabled = run.world.selectedSpellCaster(player, selectedIds, spell) !=
+          NoEntity
+      sk.drawBuildPortrait(slot, icon, enabled)
+      sk.hoverSound(slot, hoverCommands and enabled)
+      sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 19),
+        rgbx(12, 14, 20, 230))
+      sk.drawLabel($spellMana(spell) & " mana", slot.origin + vec2(3, 1),
+        vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),
+        "Small", CenterAlign)
+      if sk.hovered(slot):
+        hoveredTarget = spellTooltipTarget(spell, player)
+        hoveredIcon = icon
+        hoveredDetails = spellDetails(spell, player)
+        let reason = run.world.shortcutResourceReason(player, selectedIds, action)
+        if reason.len > 0:
+          hoveredDetails.rows.add ("Status", reason)
+        elif not enabled:
+          hoveredDetails.rows.add ("Status", "No eligible target or space")
+    elif action.isTowerUpgradeShortcut:
+      let
+        kind = action.shortcutTowerUpgrade
+        producer = run.world.selectedTowerUpgradeProducer(player, selectedIds, kind)
+        index = run.world.buildingIndex(producer)
+        status = run.world.towerUpgradeStatus(player, producer, kind)
+        enabled = status == "UPGRADE"
+        stats = towerUpgradeStats(kind)
+      var remaining = 0'i32
+      var total = stats.ticks
+      if index >= 0 and run.world.buildings[index].towerUpgradeTarget == kind:
+        remaining = run.world.buildings[index].towerUpgradeTicks
+        total = run.world.buildings[index].towerUpgradeTotal
+      sk.drawTowerUpgradeCard(slot, kind, player, enabled, towerPalette,
+        status, remaining, total)
+      sk.hoverSound(slot, hoverCommands and enabled)
+      if sk.hovered(slot):
+        if not towerPalette: sk.drawTrainCosts(slot, stats.gold, stats.wood)
+        hoveredTarget = towerUpgradeTooltipTarget(kind, player, producer)
+        hoveredIcon = towerUpgradeIcon(kind)
+        hoveredDetails = towerUpgradeDetails(kind, player)
+        hoveredDetails.rows.add ("Status", status)
+        if remaining > 0:
+          hoveredDetails.rows.add ("Remaining", tooltipSeconds(remaining))
+    elif action == RepairShortcut:
+      let icon = unitSymbolKey(PeonUnit)
+      sk.drawTrainPortrait(slot, icon, teamColors[player], true, 0)
+      sk.hoverSound(slot, hoverCommands)
+      if sk.hovered(slot):
+        hoveredTarget = TooltipTarget(kind: RepairCommandTooltip, player: player)
+        hoveredIcon = icon
+        hoveredTint = teamColors[player]
+        hoveredDetails.title = "Repair building"
+        hoveredDetails.subtitle = "Selected workers"
+        hoveredDetails.description =
+          "Choose one of your damaged completed buildings. Workers restore its health while spending gold and wood. You can also right-click the building."
+        hoveredDetails.rows = @[
+          ("Health restored", "Up to " & $WorkerRepairHp & " HP per payment"),
+          ("Gold", $WorkerRepairGold & " per payment"),
+          ("Wood", $WorkerRepairWood & " per payment")
+        ]
+        hoveredDetails.requirements =
+          "An owned completed building with missing health. Repair stops when you cannot pay."
     elif action == CancelSiteShortcut:
       sk.drawBuildPortrait(slot, "stop", true)
       sk.hoverSound(slot, hoverCommands)
@@ -1342,18 +1569,31 @@ proc drawUi*(
         hoveredDetails.subtitle = "Unfinished selected sites"
         hoveredDetails.description = "Remove your selected unfinished buildings. Completed buildings are never demolished."
         var gold, wood: int32
+        var sites, upgrades: int
         for id in selectedIds:
           let index = run.world.buildingIndex(id)
           if index < 0: continue
           let b = run.world.buildings[index]
-          if b.owner != player or b.hp <= 0 or b.state != BuildingUnderConstruction: continue
-          let stats = BuildingTable[b.kind]
-          gold += stats.gold
-          wood += stats.wood
+          if b.owner != player or b.hp <= 0: continue
+          if b.state == BuildingUnderConstruction:
+            let stats = BuildingTable[b.kind]
+            gold += stats.gold
+            wood += stats.wood
+            inc sites
+          elif b.towerUpgradeTicks > 0:
+            inc upgrades
+        if upgrades > 0:
+          hoveredDetails.title = if sites > 0: "Cancel construction / upgrades"
+            else: "Cancel Tower upgrade"
+          hoveredDetails.subtitle = "Selected work in progress"
+          hoveredDetails.description =
+            "Stop selected Tower upgrades without a refund. Towers remain standing and can choose a path again. Selected unfinished buildings are removed and refunded."
         hoveredDetails.rows = @[("Gold refund", $gold), ("Wood refund", $wood)]
-        hoveredDetails.requirements = "Owned unfinished construction only. Refund is calculated when the command executes."
-    else:
-      let kind = ResearchKind(action.ord - ResearchArrowsShortcut.ord)
+        if upgrades > 0:
+          hoveredDetails.rows.add ("Upgrades canceled", $upgrades)
+        hoveredDetails.requirements = "Owned unfinished construction or active Tower upgrades only. Refund is calculated when the command executes."
+    elif action.isResearchShortcut:
+      let kind = action.shortcutResearch
       let producer = run.world.selectedResearchProducer(player, selectedIds, kind)
       var card = run.world.researchCard(player, producer, kind)
       let temporaryIcon = not sk.atlas.entries.hasKey(card.icon)

@@ -2,7 +2,7 @@ import
   std/[sets, tables],
   chroma, gltf,
   polyworld/[characters, chargen, profiles],
-  assets, content
+  assets, content, summonedmodels
 
 type
   UnitAppearance = object
@@ -25,7 +25,7 @@ proc unitClip*(kind: UnitKind, slot: AnimationSlot): string =
     "Dance_Loop"
   of IdleAnimation:
     case kind
-    of SoldierUnit, KnightUnit:
+    of SoldierUnit, KnightUnit, SkeletonUnit:
       "Sword_Idle"
     of MageUnit:
       "Spell_Simple_Idle_Loop"
@@ -37,7 +37,7 @@ proc unitClip*(kind: UnitKind, slot: AnimationSlot): string =
     case kind
     of PeonUnit:
       "Interact"
-    of SoldierUnit, KnightUnit:
+    of SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit:
       "Sword_Attack"
     of ArcherUnit, CatapultUnit:
       "Pistol_Shoot"
@@ -50,6 +50,8 @@ proc loadUnitModel*(
   kind: UnitKind
 ): CharacterModel =
   ## Loads the approved outfit and sizes its body independently of gear.
+  if kind in {SkeletonUnit, SpiderUnit}:
+    return summonModel(kind, entry.skinRgb, UnitHeights[kind], CharacterClips)
   let
     inventory = manifest.presetManifest(entry.preset)
     height = UnitHeights[kind]
@@ -170,7 +172,7 @@ proc loadUnitModel*(
     if appearance.skin == variant.skinRgb:
       return appearance.model
     templateModel = appearance.model
-  if templateModel == nil:
+  if templateModel == nil or kind in {SkeletonUnit, SpiderUnit}:
     profileBlock "unit outfit":
       result = loadUnitModel(manifest, variant, kind)
   else:

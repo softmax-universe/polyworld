@@ -94,7 +94,7 @@ proc updateHarvest*(fx: var HarvestPresentation, w: World, delta: float32,
         if index < 0: continue
         let mine = w.buildings[index]
         if mine.kind != GoldMineBuilding or mine.state != BuildingComplete or
-            mine.hp <= 0 or mine.goldLeft <= 0 or mine.minersInside <= 0:
+            mine.hp <= 0 or mine.minersInside <= 0:
           continue
         observe(MineSparks, mine.id, vec2(
           mine.origin.x.float32 + mine.footprint.width.float32 * 0.5'f32,

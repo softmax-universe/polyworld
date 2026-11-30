@@ -19,7 +19,8 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) 
   ## well, not just the sprite: the dark atlas art otherwise disappears into
   ## equally bright chrome. Silky uses premultiplied GL_ONE blending, so the
   ## neutral veil's RGB must already be premultiplied (not RGB 255 + low alpha).
-  sk.drawWellImage(slot, key, iconSize = 64)
+  sk.drawWellImage(slot, key,
+    iconSize = min(64'f32, min(slot.size.x, slot.size.y)))
   if not ready:
     sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, 200))
   let edge = if ready: rgbx(255, 219, 117, 255)
@@ -95,18 +96,19 @@ proc cargoLabel*(unit: Unit): string =
   if result.len == 0: result = "CARGO: EMPTY"
 
 proc manaLabel*(unit: Unit): string =
-  ## Only the live portrait Cleric, never a summed group resource.
-  if unit == nil or unit.kind != ClericUnit or unit.hp <= 0 or
+  ## Shows the selected caster's pool rather than a summed group resource.
+  if unit == nil or unit.kind notin {ClericUnit, MageUnit} or unit.hp <= 0 or
       unit.state == UnitDying: return ""
-  "MANA " & $unit.mana & "/" & $ClericMaxMana
+  "MANA " & $unit.mana & "/" & $CasterMaxMana
 
 proc drawClericMana*(sk: Silky, panel: GameUiPanel, cleric: Unit) =
+  ## Draws the shared mana panel for either caster role.
   let label = cleric.manaLabel
   if label.len == 0: return
-  sk.drawLabel("PORTRAIT CLERIC", panel.origin, vec2(panel.size.x, 20),
+  sk.drawLabel("PORTRAIT CASTER", panel.origin, vec2(panel.size.x, 20),
     rgbx(166, 174, 190, 255), "Small")
   sk.drawValueBar(panel.origin + vec2(0, 23), vec2(panel.size.x, 23),
-    cleric.mana.float32, ClericMaxMana.float32, rgbx(90, 140, 240, 255), label)
+    cleric.mana.float32, CasterMaxMana.float32, rgbx(90, 140, 240, 255), label)
 
 proc drawWorkerCargo*(sk: Silky, panel: GameUiPanel, worker: Unit) =
   ## This caption explicitly refers to the large portrait, not the group.

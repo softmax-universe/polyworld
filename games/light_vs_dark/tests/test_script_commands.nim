@@ -52,6 +52,91 @@ proc complete(world: World, worker: Unit, kind: BuildingKind,
   world.buildings[^1].hp = world.buildings[^1].maxHp
   doAssert world.applyCancel(0, worker.id)
 
+block casterSpellCommands:
+  let
+    (game, _, _, _) = fixture()
+    world = game.world
+    caster = world.spawnUnit(0, MageUnit, tile2(40, 40))
+    foreign = world.spawnUnit(1, MageUnit, tile2(50, 50))
+  world.players[0].researchLevels[SpidersResearch] = 1
+  game.execute(&"""
+print mana({caster}) = {CasterStartingMana}
+print manaMax({caster}) = {CasterMaxMana}
+print mana({foreign}) = 0
+print spellManaCost({SpidersSpell.ord}) = 60
+print canCast({caster}, {SpidersSpell.ord}, 0, 0)
+print castSpell({caster}, {SpidersSpell.ord}, 0, 0)
+print mana({caster}) = {CasterStartingMana - 60}
+print canCast({caster}, {SpidersSpell.ord}, 0, 0) = 0
+print castSpell({caster}, {DaemonSpell.ord}, 0, 0) = 0
+print unitCostGold({SummonUnit.ord}) = 0
+print unitTrainTicks({SummonUnit.ord}) = 0
+print unitFood({SummonUnit.ord}) = 0
+""").allTrue()
+  doAssert world.unitCount(0) == 3
+
+block workerRepairCommands:
+  let
+    (game, worker, hall, enemyHall) = fixture()
+    world = game.world
+    index = world.buildingIndex(hall)
+  world.buildings[index].hp -= WorkerRepairHp * 2
+  game.execute(&"""
+print repair({worker.id}, {hall})
+print queueRepair({worker.id}, {hall})
+print queuedOrderCount({worker.id}) = 1
+print queuedOrderKind({worker.id}, 0) = {ActionRepair}
+print queuedOrderFirst({worker.id}, 0) = {hall}
+print repair({worker.id}, {enemyHall}) = 0
+print attackUnit({worker.id}, {enemyHall}) = 0
+print attackMove({worker.id}, 22, 20) = 0
+print queuedOrderCount({worker.id}) = 1
+""").allTrue()
+  doAssert worker.state in {UnitToRepair, UnitRepairing}
+
+block churchCastersAndTowerUpgradeCommands:
+  let
+    (game, worker, _, enemyHall) = fixture()
+    world = game.world
+    mill = world.complete(worker, LumberMillBuilding, 16, 15)
+    tower = world.complete(worker, TowerBuilding, 20, 12)
+    barracks = world.complete(worker, BarracksBuilding, 24, 12)
+    church = world.complete(worker, ChurchBuilding, 28, 12)
+    guard = towerUpgradeStats(GuardTowerUpgrade)
+  game.execute(&"""
+print canTrain({tower}, {MageUnit.ord}) = 0
+print canTrain({church}, {MageUnit.ord})
+print canResearch({tower}, {SpidersResearch.ord}) = 0
+print canResearch({church}, {SpidersResearch.ord})
+print research({church}, {SpidersResearch.ord})
+print canTrain({church}, {MageUnit.ord}) = 0
+print cancel({church})
+print train({church}, {MageUnit.ord})
+print towerUpgradeGold(1) = {guard.gold}
+print towerUpgradeWood(1) = {guard.wood}
+print towerUpgradeTime(1) = {guard.ticks}
+print canUpgradeTower({tower}, 1)
+print canUpgradeTower({tower}, 2) = 0
+print canUpgradeTower({church}, 1) = 0
+print upgradeTower({tower}, 1)
+print towerUpgrade({tower}) = 0
+print towerUpgradeTarget({tower}) = 1
+print towerUpgradeTicks({tower}) = {guard.ticks}
+print upgradeTower({tower}, 1) = 0
+print upgradeTower({enemyHall}, 1) = 0
+print towerUpgradeTicks({enemyHall}) = 0
+""").allTrue()
+  for tick in 0 ..< guard.ticks: world.tickWorld(nil)
+  game.execute(&"""
+print towerUpgrade({tower}) = 1
+print towerUpgradeTarget({tower}) = 0
+print towerUpgradeTicks({tower}) = 0
+print canUpgradeTower({tower}, 2) = 0
+""").allTrue()
+  doAssert world.units[^1].kind == MageUnit
+  doAssert world.buildings[world.buildingIndex(mill)].queueLength == 0
+  doAssert world.buildings[world.buildingIndex(barracks)].queueLength == 0
+
 block queuePayloadsDecimalsAndOwnership:
   let
     (game, worker, _, enemyHall) = fixture()
@@ -69,6 +154,11 @@ block queuePayloadsDecimalsAndOwnership:
 print canPlace({FarmBuilding.ord}, 20, 20) = 0
 print canPlaceFor({worker.id}, {FarmBuilding.ord}, 20, 20)
 print canQueueBuild({worker.id}, {FarmBuilding.ord}, 26, 22)
+print canBuild({TownHallBuilding.ord}) = 0
+print canPlace({TownHallBuilding.ord}, 30, 30) = 0
+print canPlaceFor({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
+print canQueueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
+print queueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
 print moveUnit({worker.id}, 21, 20)
 print queueMove({worker.id}, 22.25, 20.25)
 print queueHarvest({worker.id}, {resource}, 1)
@@ -120,17 +210,19 @@ print queuedOrderCount({worker.id}) = 0
   doAssert opponent.orderQueue.len == 1 and opponent.carryGold == 42
   doAssert worker.carryWood == 7 and worker.orderQueue.len == 0
 
-block directAndQueuedDepositsUseTheChosenDepot:
+block directAndQueuedDepositsRequireTheTownHall:
   let
     (game, worker, hall, enemyHall) = fixture()
     world = game.world
     mill = world.complete(worker, LumberMillBuilding, 16, 15)
   worker.carryWood = WoodPerTrip
   game.execute(&"""
-print deposit({worker.id}, {mill})
+print deposit({worker.id}, {mill}) = 0
+print deposit({worker.id}, {hall})
 print cancel({worker.id})
 print moveUnit({worker.id}, 21, 20)
 print queueDeposit({worker.id}, {hall})
+print queueDeposit({worker.id}, {mill}) = 0
 print queuedOrderCount({worker.id}) = 1
 print queuedOrderKind({worker.id}, 0) = {ActionDeposit}
 print queuedOrderFirst({worker.id}, 0) = {hall}

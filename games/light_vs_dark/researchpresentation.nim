@@ -3,24 +3,32 @@
 import std/strutils
 import chroma, pixie, silky, vmath, fixxy
 import polyworld/[chrome, gameuis]
-import content, sim, tooltips
+import content, sim, tooltips, passiveresearch
 
 const ResearchIconKeys*: array[ResearchKind, array[3, string]] = [
   ["keenflight_arrows_1", "keenflight_arrows_2", "keenflight_arrows_3"],
   ["tempered_edges_1", "tempered_edges_2", "tempered_edges_3"],
   ["runed_plating_1", "runed_plating_2", "runed_plating_3"],
-  ["windrunner_training_1", "windrunner_training_2", "windrunner_training_3"]]
+  ["windrunner_training_1", "windrunner_training_2", "windrunner_training_3"],
+  ["skull", "skull", "skull"],
+  ["vision", "vision", "vision"],
+  ["armor", "armor", "armor"],
+  ["bow", "bow", "bow"],
+  ["poison", "poison", "poison"],
+  ["fire", "fire", "fire"]]
 const TemporaryResearchIcons*: array[ResearchKind, string] = [
-  "bow", "attack", "armor", "speed_1x"]
+  "bow", "attack", "armor", "speed_1x", "skull", "vision",
+  "armor", "bow", "poison", "fire"]
 
 type ResearchCard* = object
   name*, icon*, reason*: string
   level*: int32
-  maxLevel*: int32 = 3
+  maxLevel*: int32 = MaxResearchLevel
   gold*, wood*, ticks*, ticksRemaining*: int32
   active*, queued*, allowed*: bool
 
 proc researchTitle*(card: ResearchCard): string =
+  if card.maxLevel == 1: return card.name
   let target = min(card.level + 1, card.maxLevel)
   let numeral = case target
     of 1: "I"
@@ -33,7 +41,8 @@ proc researchEnabled*(card: ResearchCard): bool =
   card.allowed and card.level < card.maxLevel and not card.active and not card.queued
 
 proc researchStatus*(card: ResearchCard): string =
-  if card.level >= card.maxLevel: "MAX LEVEL"
+  if card.level >= card.maxLevel:
+    if card.maxLevel == 1: "LEARNED" else: "MAX LEVEL"
   elif card.queued: "QUEUED"
   elif card.active: "RESEARCHING"
   elif card.reason.len > 0: card.reason
@@ -70,9 +79,9 @@ proc researchCard*(w: World, player, buildingId: int32,
     kind: ResearchKind): ResearchCard =
   result.name = researchName(kind)
   result.level = w.researchLevel(player, kind)
-  result.maxLevel = MaxResearchLevel
-  result.icon = ResearchIconKeys[kind][clamp(result.level, 0, MaxResearchLevel - 1)]
-  let cost = researchStats(kind, min(MaxResearchLevel, result.level + 1))
+  result.maxLevel = researchMaxLevel(kind)
+  result.icon = ResearchIconKeys[kind][clamp(result.level, 0, result.maxLevel - 1)]
+  let cost = researchStats(kind, min(result.maxLevel, result.level + 1))
   result.gold = cost.gold
   result.wood = cost.wood
   result.ticks = cost.ticks
@@ -94,7 +103,7 @@ proc researchCard*(w: World, player, buildingId: int32,
     result.reason = "Building busy"
   elif not w.techMet(player, BuildingTable[building.kind].requires):
     result.reason = "Missing prerequisites"
-  elif not result.allowed and result.level < MaxResearchLevel:
+  elif not result.allowed and result.level < result.maxLevel:
     result.reason = "Need resources"
 
 proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
@@ -107,22 +116,37 @@ proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
     building.researchTicks <= 0:
       return
   result = w.researchCard(building.owner, buildingId, building.researchKind)
-  result.level = clamp(building.researchLevel - 1, 0, MaxResearchLevel - 1)
+  result.level = clamp(building.researchLevel - 1, 0, result.maxLevel - 1)
   result.icon = ResearchIconKeys[building.researchKind][result.level]
 
 proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     temporaryIcon: bool): DetailTooltip =
   result.title = card.researchTitle
-  result.subtitle = if temporaryIcon: "Passive research - Temporary icon" else: "Passive research"
+  result.subtitle =
+    if card.maxLevel == 1: "Orc spell research"
+    elif temporaryIcon: "Passive research - Temporary icon"
+    else: "Passive research"
   result.description = case kind
     of KeenflightArrows:
-      "Archers gain +2 piercing damage per tier (+6 at III). No other unit types are affected."
+      "Archers gain +2 piercing damage per tier (+4 at II). No other unit types are affected."
     of TemperedEdges:
-      "Soldier, Knight, Cleric and Mage gain +2 basic damage per tier (+6 at III). Worker, Archer, Bomber and Elemental are excluded."
+      "Soldier, Knight, Necrolyte and Warlock gain +2 basic damage per tier (+4 at II). Worker, Archer, Bomber and Elemental are excluded."
     of RunedPlating:
-      "All mobile units gain +2 armor per tier (+6 at III), including workers, casters, siege and elementals; never buildings."
+      "Units and owned buildings gain +2 armor per tier, up to +4 at tier II. Includes workers, casters, siege and summons; neutral gold mines receive no bonus."
     of WindrunnerTraining:
-      "Knights gain +10% of base movement speed per tier: 110%, 120%, 130%. Additive, not compounded; no other unit types are affected."
+      "Knights use WC1 Fast movement: 1.224 tiles/s before research, 1.379 at tier I and 1.629 at tier II. No other unit types are affected."
+    of RaiseDeadResearch:
+      "Necrolytes learn Raise Dead: animate nearby corpses as Skeletons for 70 mana each."
+    of DarkVisionResearch:
+      "Necrolytes learn Dark Vision: reveal a distant area for 50 mana."
+    of UnholyArmorResearch:
+      "Necrolytes learn Unholy Armor: spend 125 mana and half the target's current health for temporary invulnerability."
+    of SpidersResearch:
+      "Warlocks learn to summon up to four Spiders for 60 mana each. Summons use no food."
+    of PoisonCloudResearch:
+      "Warlocks learn Poison Cloud: create a persistent damaging cloud for 50 mana."
+    of DaemonResearch:
+      "Warlocks learn to summon a Daemon for 255 mana. Daemons use no food and have no gold purchase or training timer."
   result.description.add " Applies to existing and newly trained units of your side, in both factions. Cancel or destruction loses the investment without a refund."
   result.rows = @[("Completed tier", $card.level & "/" & $card.maxLevel),
     ("Status", card.researchStatus), ("Gold", $card.gold), ("Wood", $card.wood),
@@ -131,9 +155,9 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
   var needs = "Completed owned " & tooltipBuildingName(researchBuilding(kind), player)
   for required in BuildingTable[researchBuilding(kind)].requires:
     needs.add ", " & tooltipBuildingName(required, player)
-  if card.level > 0 and card.level < MaxResearchLevel:
+  if card.level > 0 and card.level < card.maxLevel:
     needs.add "; preceding tier " & $card.level
-  result.requirements = needs & "; idle building and sufficient gold/wood. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
+  result.requirements = needs & "; idle building and sufficient gold. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
   result.production = tooltipBuildingName(researchBuilding(kind), player)
 
 proc selectedResearchStats*(w: World, player: int32,
@@ -141,8 +165,20 @@ proc selectedResearchStats*(w: World, player: int32,
   let stats = w.unitStats(player, kind)
   let speed = w.unitMoveSpeed(player, kind).int64.float64 /
     FixedOne.int64.float64 * TickRate.float64
-  ["Basic: " & $stats.basic, "Piercing: " & $stats.piercing,
-    "Armor: " & $stats.armor, "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
+  if kind == PeonUnit:
+    let carryingSpeed = toFloat64(passiveMoveSpeed(player, kind,
+      w.players[player].researchLevels, carrying = true)) * TickRate.float64
+    result = ["Combat: Cannot attack", "Armor: " & $stats.armor,
+      "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s",
+      "Carrying: " & formatFloat(carryingSpeed, ffDecimal, 2) & " tiles/s"]
+  else:
+    result = ["Basic: " & $stats.basic, "Piercing: " & $stats.piercing,
+      "Armor: " & $stats.armor,
+      "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
+
+proc selectedBuildingResearchStats*(w: World, building: Building): string =
+  ## Displays the selected structure's current shield research protection.
+  "Armor: " & $w.buildingArmor(building)
 
 proc researchPanels*(panel: GameUiPanel): array[3, GameUiPanel] =
   let width = max(0'f32, (panel.size.x - 12) / 3)

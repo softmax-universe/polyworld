@@ -64,6 +64,7 @@ proc frame(at: Vec2): Image =
 let workerId = run.world.units[0].id
 var producerIds: seq[int32]
 for kind in UnitKind:
+  if not kind.isTrainable: continue
   var made = false
   run.world.players[0].gold = 100000
   run.world.players[0].wood = 100000
@@ -84,19 +85,30 @@ for kind in UnitKind:
 proc selectPane(pane: int) =
   selectedIds = if pane == 0: @[workerId] else: producerIds
   primaryId = selectedIds[0]
+proc paneActions(): seq[ShortcutAction] =
+  ## Uses the live catalog rather than assuming every unit is trainable.
+  for action in run.world.contextualActions(0, selectedIds):
+    result.add action
+proc paneLayout(sk: Silky): BuildPanels =
+  ## Matches the production layout, including dense mixed-producer catalogs.
+  sk.beginUi(window, window.size)
+  result = sk.beginFrame(currentLayout(window).panel(
+    GameUiRegion.BottomRight, PanelBuild)).buildPanels(paneActions().len)
+  sk.endUi()
 var build: BuildPanels
 for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
   uiScaleMode = CustomUiScale
   uiScalePercent = int(scale * 100)
   sk.uiScale = scale
-  sk.beginUi(window, window.size)
-  build = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomRight, PanelBuild)).buildPanels()
-  sk.endUi()
   for pane in 0 .. 1:
     selectPane(pane)
+    build = sk.paneLayout()
+    let actions = paneActions()
     let image = frame(vec2(300,100))
-    for slot in build.slots.toOpenArray(0, 7):
-      let at = slot.origin + vec2(2, if pane == 0: 2'f32 else: slot.size.y - 20)
+    for index, action in actions:
+      let
+        slot = build.slots[index]
+        at = commandKeyPanel(slot, action > BuildBlacksmithShortcut).origin
       doAssert image[int((at.x+1)*scale), int((at.y+1)*scale)] ==
         rgbx(18,20,25,255), "Key backing scale=" & $scale & " pane=" & $pane & " at=" & $at & " selected=" & $selectedIds & " palette=" & $run.world.contextualActions(0, selectedIds)
       var ink = 0
@@ -110,10 +122,11 @@ for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
               pixel.b > inkThreshold: inc ink
       doAssert ink >= 3, "Every command key must have readable glyph pixels"
     # Hover costs cannot obscure either key location, even for disabled slots.
-    for slot in build.slots.toOpenArray(0, 7):
+    for index, action in actions:
+      let slot = build.slots[index]
       resetHudTooltips()
-      let hovered = frame(slot.origin + vec2(30))
-      let keyPanel = commandKeyPanel(slot, pane == 1)
+      let hovered = frame(slot.origin + slot.size / 2)
+      let keyPanel = commandKeyPanel(slot, action > BuildBlacksmithShortcut)
       for y in int((keyPanel.origin.y+1)*scale) ..< int((keyPanel.origin.y+17)*scale):
         for x in int((keyPanel.origin.x+1)*scale) ..< int((keyPanel.origin.x+21)*scale):
           doAssert hovered[x,y] == image[x,y], "Hover costs must not cover a key"
@@ -124,17 +137,18 @@ for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
   echo "PASS: native HUD badges scale ", scale
 # Tooltip route follows the same edited bindings, without reloading the HUD.
 selectPane(0)
-let farmAt = build.slots[FarmBuilding.ord].origin + vec2(30)
+build = sk.paneLayout()
+let farmAt = build.slots[0].origin + vec2(30)
 discard frame(farmAt)
 sleep(550)
 discard frame(farmAt)
 doAssert commandHover.visible
-doAssert commandHover.card.subtitle == "Building / Shortcut: B F"
+doAssert commandHover.card.subtitle.endsWith(" / Shortcut: B F")
 resetHudTooltips()
 let oldBindingImage = frame(vec2(300,100))
 doAssert currentShortcuts.setShortcut(BuildFarmShortcut, "Z") == ""
 let editedBindingImage = frame(vec2(300,100))
-let farmKey = commandKeyPanel(build.slots[FarmBuilding.ord], false)
+let farmKey = commandKeyPanel(build.slots[0], false)
 var changedPixels = 0
 for y in int(farmKey.origin.y*sk.uiScale) ..< int((farmKey.origin.y+18)*sk.uiScale):
   for x in int(farmKey.origin.x*sk.uiScale) ..< int((farmKey.origin.x+22)*sk.uiScale):
@@ -144,18 +158,18 @@ discard frame(farmAt)
 doAssert not commandHover.visible, "Editing bindings retires any retained stale card"
 sleep(550)
 discard frame(farmAt)
-doAssert commandHover.card.subtitle == "Building / Shortcut: B Z"
-# Every catalog tooltip carries its own full route, including Summon/Elemental.
+doAssert commandHover.card.subtitle.endsWith(" / Shortcut: B Z")
+# Every visible catalog tooltip carries its own route, including spell research.
 for pane in 0 .. 1:
   selectPane(pane)
-  for index, slot in build.slots.toOpenArray(0, 7):
+  build = sk.paneLayout()
+  for index, action in paneActions():
+    let slot = build.slots[index]
     resetHudTooltips()
-    let at = slot.origin + vec2(30)
+    let at = slot.origin + slot.size / 2
     discard frame(at)
     sleep(510)
     discard frame(at)
-    let action = if pane == 0: BuildingKind(index).shortcutAction
-      else: UnitKind(index).shortcutAction
     doAssert commandHover.visible
     doAssert commandHover.card.subtitle.endsWith(
       " / Shortcut: " & currentShortcuts.shortcutRouteLabel(action))

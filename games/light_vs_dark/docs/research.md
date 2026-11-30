@@ -2,20 +2,121 @@
 
 All players and both factions have the same four passive research categories.
 These are multiplayer technology rules, **not campaign-level unlocks**.
+They also have six independent Orc spell unlocks described in
+[Orc spellcasting](healing.md). Spell unlocks have one level, and use their own
+750/1500/3000-gold prices with no wood cost.
 
 | Category | Completed producer | Effect per completed tier |
 |---|---|---|
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
-| Tempered Edges | Blacksmith | Soldier (Footman), Knight, Cleric and Mage (Conjurer) +2 basic damage |
-| Runed Plating | Blacksmith | Every mobile unit kind +2 armor, including workers, casters, elementals and siege; never buildings |
-| Windrunner Training | Stables | Knight movement +10% of base speed |
+| Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
+| Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
+| Windrunner Training | Stables | Knight / Raider walking 1.224 → 1.379 → 1.629 tiles/s |
 
-Each category has exactly three sequential tiers. Effects apply dynamically to
-existing and future units; there is no per-unit upgrade stamp or HP modification.
-Speed is additive (110%, 120%, 130%), not compounded. It multiplies the existing
-Q16.16 base tiles-per-tick speed, then divides by 100 using fixed-point arithmetic;
-whole `stepTicks` remain the base content value and must not be used to display the
-effective upgraded speed. Armor reduces basic damage, not piercing or splash.
+All four passive categories have WC1's two sequential equipment upgrades.
+Effects apply dynamically to existing and future
+units; there is no per-unit upgrade stamp or HP modification.
+Workers receive the same two armor upgrades as other mobile units.
+Completed shield upgrades also protect existing and future owned buildings,
+including unfinished sites. Neutral gold mines gain no shield bonus. Building
+armor reduces basic damage, including direct catapult hits; piercing attacks
+and unit siege splash bypass it. Cannon Tower splash is separately reduced
+by each target's armor. Towers start with 20 base armor, so shields raise them
+to 22 and 24. Selected buildings show their current armor.
+Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
+A third speed upgrade cannot be purchased. Unit movement uses fixed-point
+division without rounding to whole
+step ticks. Armor reduces basic damage, not piercing.
+
+## Walking speed
+
+Both player appearances use this calibration to original WC1's **Fast** setting:
+
+| Unit | Speed rating | LvD tiles per second |
+|---|---:|---:|
+| Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* |
+| Soldier / Grunt | 7 | 1.046 |
+| Archer / Spearman | 8 | 1.224 |
+| Knight / Raider, base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 |
+| Catapult | 4 | 0.562 |
+| Necrolyte / Warlock | 6 | 0.874 |
+| Daemon | 7 | 1.121 |
+| Skeleton | 5 | 0.747* |
+| Spider | 10 | 1.629 |
+
+The rates come from [timed original-game movement measurements](https://www.youtube.com/watch?v=xkKdzEUxILE&t=109s):
+six horizontal tiles, a 60-fps recording timer, and an explicit Fast-setting
+results table. These are empirical measurements rounded to three decimals,
+not recovered exact engine constants. The
+[period guide](https://www.blizzardarchive.com/pub/Misc/INSIDE.PDF#page=4)
+states that corresponding Human/Orc units share movement speed, supporting the
+Footman-to-Grunt, Archer-to-Spearman, Knight-to-Raider and caster mappings.
+[Firsthand racing tests](https://warcraft.wiki.gg/wiki/Talk%3AWarcraft%3A_Orcs_%26_Humans_units)
+support mapping Scorpion to Spider and Water Elemental to Daemon.
+
+The starred rates remain estimates: loaded workers use the Grunt's measured
+pace from their shared rating 7; Skeleton uses five-sevenths of that pace because
+its exact travel time is unavailable and reports conflict. Ratings are rankings,
+not a proven linear scale. They must not replace the measured rates for other
+units. This calibration targets **Fast**, not Fastest. Other WC1 timers now
+use a shared Fast calibration instead of the previous mixed speed assumptions.
+
+`unitMoveMilliTiles` owns travel rates, cargo penalty and mounted upgrades.
+`passiveMoveSpeed` converts thousandths of tiles per second to Q16.16 per tick.
+`unitMoveSpeed` supplies that value to movement and the selected-unit HUD.
+The old whole-number `stepTicks` metadata is not the movement authority.
+
+## Shared Fast timing
+
+`wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
+LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
+research, mining, Town Hall delivery, attack cooldowns, mana regeneration,
+summon decay and Unholy Armor all use this conversion. Walking keeps its
+directly measured rates. Prices do not change with this clock correction.
+
+The [original scheduler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_19470/game_run_active_loop_reference.c)
+uses alternating delays from a speed table and a
+[centisecond clock](https://github.com/NSArtem/warcraft-i-decompile/blob/main/analysis/symbols/clib.toml).
+Read-only inspection of the [original 1.21 patch](https://www.blizzardarchive.com/pub/Patches/war1/pc/War121_2.rar)
+finds the seven delay pairs `07 07 | 05 06 | 04 04 | 03 03 | 02 02 | 01 02 | 01 01`
+at virtual address `0x517f1`, file offset `0x475f1` in `WAR.EXE`.
+The [original DOS demo](https://www.blizzardarchive.com/pub/Demos/War1Demo3.rar)
+options resource `0x178` lists Slowest, Slower, Slow, Normal, Fast, Faster,
+Fastest in that order. Fast is index four: `02 02`, or 50 updates/second.
+The patched executable's SHA-256 is
+`aac8ae8d2a9e27039851147433d3365a61d7633acf003fc409ef5e5df5434dd5`.
+This is the scheduled rate; slow original machines can fall behind it.
+
+| Work | Reference count | LvD duration |
+|---|---:|---:|
+| Mine / Town Hall interior | 80 | 39 ticks / 1.625s |
+| Chop a full 100-wood tree | 1500 (derived) | 720 ticks / 30s |
+| Worker training | 750 | 15s |
+| Soldier / ranged training | 600 / 700 | 12s / 14s |
+| Knight / Necrolyte training | 800 | 16s |
+| Warlock / Catapult training | 900 / 1000 | 18s / 20s |
+| Hall / Farm construction | 1000 | 20s |
+| Barracks / Mill / Stables / Smith construction | 1500 | 30s |
+| Church construction | 2000 | 40s |
+
+The [original harvest entry handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_enter_building_reference.c)
+sets the 80-count interior timer and allocates mine gold or credits delivery on
+entry. The [chopping handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_reference.c)
+counts 50 work cycles. The 1500-count duration combines those cycles with the
+reported 30-count worker chop cadence; animation timing remains unverified.
+The former 22.5-second chopping observation was at Fastest, a different setting.
+
+Construction uses published expanded counts; the original construction handler
+advances its byte-sized duration every ten simulation ticks. Training and
+research depend on animation updates whose exact cadence is not recovered.
+These conversions preserve the reference durations without introducing an
+additional multiplier from the period guide's inconsistent clock arithmetic.
+Completion boundaries therefore remain calibrated rather than tick-perfect.
+
+WC2-style Towers retain their selected 15/30/40-second construction/upgrade
+times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
+approximations. The four-miner access limit and replacement-Hall mine clearance
+also remain LvD rules, not verified original WC1 values.
 
 ## Prices and duration
 
@@ -23,22 +124,24 @@ The same escalating price ladder applies to every category:
 
 | Target tier | Gold | Wood |
 |---|---:|---:|
-| 1 | 600 | 200 |
-| 2 | 900 | 400 |
-| 3 | 1200 | 600 |
+| 1 | 750 | 0 |
+| 2 | 1500 | 0 |
 
-Prices are LvD balance values. Duration follows the Warcraft I category cadence,
-normalized to the same 40 Hz reference used by LvD's unit/building tables:
+Prices and the two-tier cap match WC1's equipment research, including cavalry
+speed upgrades. The [original research cost implementation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/status/panel_text_reference.c)
+lists 750 and 1500 gold; equipment research consumes no wood. Duration retains
+the Warcraft I category cadence,
+normalized with the same Fast calibration as unit and building production:
 
 | Category | Reference frames | Seconds per tier | Simulation duration |
 |---|---:|---:|---|
-| Tempered Edges | 1200 | 30 | `30 * TickRate` |
-| Runed Plating | 1200 | 30 | `30 * TickRate` |
-| Keenflight Arrows | 1400 | 35 | `35 * TickRate` |
-| Windrunner Training | 1400 | 35 | `35 * TickRate` |
+| Tempered Edges | 1200 | 24 | `wc1Ticks(1200)` |
+| Runed Plating | 1200 | 24 | `wc1Ticks(1200)` |
+| Keenflight Arrows | 1400 | 28 | `wc1Ticks(1400)` |
+| Windrunner Training | 1400 | 28 | `wc1Ticks(1400)` |
 
-The original has two upgrade tiers with the same category duration. LvD extends
-that rule to tier III. The former universal 20/30/40-second ladder is removed.
+Both upgrade tiers use the same category duration. A third tier cannot be
+purchased, and completed research keeps its tier-II icon and maximum status.
 
 Timing provenance: the [WC1 building reference](https://warcraft.wiki.gg/wiki/Stables_%28WC1_Human%29)
 lists 1200/1400 frame values. Section 3.3.1 of the
@@ -46,9 +149,8 @@ lists 1200/1400 frame values. Section 3.3.1 of the
 and [War1gus's upgrade definitions](https://github.com/Wargus/war1gus/blob/master/scripts/upgrade.lua#L30-L72)
 corroborate the category mapping in 120/140 research units. The guide's next
 table swaps weapons/projectiles, and its clock arithmetic is inconsistent.
-The chosen 40 Hz normalization is consistent with this game's existing content;
-it is not an independently measured wall-clock match to the original executable
-at every game-speed setting. War1gus is a recreation, not original engine code.
+The shared Fast conversion and its remaining animation uncertainties are above.
+War1gus is a recreation, not original engine code.
 
 ## Acceptance, lifecycle and cancellation
 
@@ -60,8 +162,8 @@ at every game-speed setting. War1gus is a recreation, not original engine code.
 - Only the next tier is requested. The command never supplies a target tier.
 - One active research per building and no duplicate category anywhere for that
   player. Different categories can progress in separate eligible buildings.
-- The producer must have no training queue. Current research producers do not
-  train units, so this imposes no new ordinary unit-training restriction.
+- The producer must have no training queue. Churches train both Orc caster
+  types, so their training and spell research cannot overlap.
 - On the final countdown tick, the target tier becomes player-wide permanent
   state. Units have already advanced that tick; they use the new bonus next tick.
 - `Cancel` on a researching building clears research immediately. Destruction
@@ -87,12 +189,13 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **52**, replay format remains **9**, network protocol remains
+Gameplay version is **69**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
-Spells are a separate follow-up phase. Keep passive modifiers separate from
-future spell unlocks, mana/cooldowns and casting commands; no speculative fields,
-spell opcodes or faction spell trees have been added here.
+Spell unlocks share research completion, payment, cancellation, and replay
+handling. They use `researchMaxLevel(kind) = 1`; all four passive categories have
+two tiers. Casting has its own mana and target validators
+through `ActionCast`.
 
 ## Verification
 
@@ -127,10 +230,10 @@ unchanged. Hover for half a second for affected/excluded units, prerequisites,
 per-tier effects and cancellation rules. Selected single-unit HUD stats read live
 `unitStats` and Q16.16 `unitMoveSpeed`, including worker armor without hiding cargo.
 
-Each category has three separate icons: `keenflight_arrows_1` through `_3`,
-`tempered_edges_1` through `_3`, `runed_plating_1` through `_3`, and
-`windrunner_training_1` through `_3`. Cards show the upcoming tier, retain that
-icon while research runs, and keep tier III after reaching the maximum. The
+Passive research uses `keenflight_arrows_1` and `_2`,
+`tempered_edges_1` and `_2`, `runed_plating_1` and `_2`, and
+`windrunner_training_1` and `_2`. Cards show the upcoming tier, retain that
+icon while research runs, and keep tier II after completion. The
 shared HUD loads these PNGs from `polyworld_art/icons` and includes them in asset
 packaging automatically. If an icon is absent from an older asset set, the HUD
 falls back to `bow`, `attack`, `armor`, or `speed_1x` and labels the tooltip
@@ -139,7 +242,7 @@ falls back to `bow`, `attack`, `armor`, or `speed_1x` and labels the tooltip
 Native checks: `test_research_presentation.nim` (content/state),
 `test_research_render.nim` (actual glyph/contrast/progress FBO), and
 `test_research_ui.nim` (production HUD mouse presses, all four categories and all
-three tiers, ordinary queued network submissions, authoritative acceptance,
+two tiers, ordinary queued network submissions, authoritative acceptance,
 replay/watch/chat and producer locks, full HUD/tooltip/selected-stat FBO captures).
 Use separate scratch `--nimcache`/outputs; set `LVD_RESEARCH_FIXTURE` to a PNG path
 and `LVD_RESEARCH_UI_FIXTURE` to a scratch directory. The UI fixture supplies

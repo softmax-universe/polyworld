@@ -5,7 +5,8 @@ import content, sim, controls, attackorders, orderfeedback
 
 type
   TargetFlashKind* = enum
-    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash
+    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash,
+    RepairEntityFlash
   TargetFeedback* = object
     kind*: TargetFlashKind
     target*, player*: int32
@@ -30,7 +31,8 @@ proc targetFlashVisible*(feedback: TargetFeedback, world: World): bool =
       world.treeWood[target] > 0
   if world.hasUnit(target):
     let unit = world.units[world.unitIndex(target)]
-    return unit.hp > 0 and unit.state notin {UnitDying, UnitInMine} and
+    return unit.hp > 0 and unit.state != UnitDying and
+      not unit.state.isInsideBuilding and
       world.unitVisible(feedback.player, unit)
   if world.hasBuilding(target):
     let structure = world.buildings[world.buildingIndex(target)]
@@ -49,7 +51,7 @@ proc targetOrderUnits(world: World, player: int32, selected: openArray[int32],
     if not world.hasUnit(id): continue
     let unit = world.units[world.unitIndex(id)]
     if unit.owner != player or unit.hp <= 0 or unit.state == UnitDying or
-        (not append and unit.state == UnitInMine) or
+        (not append and unit.state.isInsideBuilding) or
         (append and unit.orderQueue.len >= MaxUnitOrders): continue
     result.add id
 
@@ -87,4 +89,17 @@ proc queueFeedbackDeposit*(world: World, player: int32,
   for id in world.targetOrderUnits(player, selected, append):
     if world.canDeposit(player, id, target):
       queueDeposit(player, id, target, append = append)
+      result = true
+
+proc queueFeedbackRepair*(world: World, player: int32,
+    selected: openArray[int32], target: int32, append = false): bool =
+  ## Assigns selected workers to an owned damaged completed building.
+  if world == nil or not world.hasBuilding(target): return false
+  let structure = world.buildings[world.buildingIndex(target)]
+  if structure.owner != player or structure.state != BuildingComplete or
+      structure.hp <= 0 or structure.hp >= structure.maxHp:
+    return false
+  for id in world.targetOrderUnits(player, selected, append):
+    if world.units[world.unitIndex(id)].kind == PeonUnit:
+      queueRepair(player, id, target, append = append)
       result = true

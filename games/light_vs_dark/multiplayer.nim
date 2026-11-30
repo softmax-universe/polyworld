@@ -56,7 +56,9 @@ proc decodeSubmission*(bytes: string): ReplayAction =
   var reader = PacketReader(data: bytes)
   let kind = reader.get32()
   if kind < uint32(ActionMove) or
-    (kind > uint32(ActionDeposit) and kind != uint32(ActionPing)):
+    (kind > uint32(ActionDeposit) and
+      kind notin [uint32(ActionPing), uint32(ActionRepair), uint32(ActionCast),
+        uint32(ActionUpgradeTower)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())

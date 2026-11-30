@@ -89,8 +89,8 @@ for session in sessions:
   doAssert session.game.recorder.data.actions.len == 2
   for player in 0'i32 .. 1'i32:
     doAssert session.game.world.researchLevel(player, KeenflightArrows) == 1
-    doAssert session.game.world.players[player].gold == StartingGold - 600
-    doAssert session.game.world.players[player].wood == StartingWood - 200
+    doAssert session.game.world.players[player].gold == StartingGold - 750
+    doAssert session.game.world.players[player].wood == StartingWood
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   let playback = Game(world: initial.clone())
   let cursor = initReplayPlayer(data)

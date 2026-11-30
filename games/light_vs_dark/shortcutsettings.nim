@@ -52,7 +52,7 @@ proc shortcutInputConflict*(controls: InputBindings, key: char): string =
 
 proc validateShortcutInput*(action: InputAction, key: Button): string =
   ## Reserves standalone keys while allowing B-menu suffixes to overlap.
-  if key == KeyB: return "B is reserved for Build / train."
+  if key == KeyB: return "B is reserved for the command menu."
   if key == KeyX: return "X is reserved for Cancel."
   let letter = shortcutKey(key)
   if letter == '\0': return
@@ -143,7 +143,7 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
           break
   sk.drawLabel("ACTION KEYS", origin, vec2(720, 36),
     sk.theme.defaultTextColor)
-  sk.drawLabel("B opens Build / train. " & currentShortcuts[IdlePeonShortcut] &
+  sk.drawLabel("B opens commands. " & currentShortcuts[IdlePeonShortcut] &
     " selects the next idle Worker.",
     origin + vec2(0, 36), vec2(720, 36), sk.theme.defaultTextColor)
   let message =
@@ -153,12 +153,15 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
     else: "Choose a key after B. Outside the menu, A attacks, S stops, X cancels."
   sk.drawLabel(message, origin + vec2(0, 72), vec2(720, 36),
     sk.theme.defaultTextColor)
+  var shown = 0
   for action in ShortcutAction:
-    let row = origin + vec2(0, 112 + action.ord.float32 * 38)
+    if action == TrainSummonShortcut: continue
+    let row = origin + vec2(0, 112 + shown.float32 * 38)
+    inc shown
     sk.drawLabel(shortcutLabel(action), row, vec2(410, 36), sk.theme.defaultTextColor)
     sk.at = row + vec2(420, 0)
     if action == CancelSiteShortcut:
-      sk.drawLabel("X (outside Build / train)", sk.at, vec2(280, 36),
+      sk.drawLabel("X (outside the command menu)", sk.at, vec2(280, 36),
         sk.theme.defaultTextColor)
       continue
     let sequence = currentShortcuts[action]
@@ -173,7 +176,7 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
       for held in Button:
         if window.buttonDown[held]: captureHeld.incl held
       bindingCapture = true
-  sk.at = origin + vec2(420, 112 + (ShortcutAction.high.ord + 1).float32 * 38)
+  sk.at = origin + vec2(420, 112 + shown.float32 * 38)
   button "Reset action keys", not bindingCapture:
     currentShortcuts.resetShortcuts()
     shortcutSettingsError = currentShortcuts.reconcileShortcutInputs(inputBindings)

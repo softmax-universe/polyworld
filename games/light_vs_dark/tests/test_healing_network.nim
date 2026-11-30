@@ -1,5 +1,4 @@
-## Real in-process relay: two human Cleric moves + Shift successors, actual
-## heals, no pre-pump mutation and serialized fixture replay hashes.
+## Real relay: caster movement, mana regeneration and serialized replay hashes.
 import jsony, polyworld/[rooms, relays, roomclients, tapes],
   ../[multiplayer, presets, sim, replays, content, controls]
 
@@ -26,20 +25,20 @@ proc exchange() =
           clients[message.connection - 1].error
         sent = true
     if not sent: return
-  doAssert false, "Healing relay exchange did not settle"
+  doAssert false, "Caster relay exchange did not settle"
 
 for i in 0 ..< 2:
-  clients.add RoomClient(identity: lvdIdentity(), name: "Healing human " & $i)
+  clients.add RoomClient(identity: lvdIdentity(), name: "Caster human " & $i)
   clients[i].opened()
   exchange()
 var config = defaultConfig(2)
-# This tests support/movement, not post-arrival combat against nearby bases.
+# This tests mana/movement, not post-arrival combat against nearby bases.
 # Completed moves now restore ordinary acquisition; keep these lanes neutral.
 config.diplomacySettings.enabled = true
 config.diplomacySettings.neutralStart = true
 config.maxTicks = TickRate * 8
 config.mapSettings = MapSettings(layout: RandomLayout, expansions: 0)
-clients[0].send(RoomMessage(kind: CreateRoom, name: "Healing fixture", number: 2,
+clients[0].send(RoomMessage(kind: CreateRoom, name: "Caster fixture", number: 2,
   tickRate: TickRate.uint32, flag: false, payload: config.toJson()))
 exchange()
 clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
@@ -58,7 +57,8 @@ for client in clients:
   var origins, first, last: seq[Tile2]
   for owner in 0'i32 .. 1'i32:
     let origin = tile2(w.map.side div 2 + (owner * 2 - 1) * 10, w.map.side div 2)
-    ids.add w.spawnUnit(owner, ClericUnit, origin)
+    let kind = if owner == 0: ClericUnit else: MageUnit
+    ids.add w.spawnUnit(owner, kind, origin)
     targets.add w.spawnUnit(owner, KnightUnit, tile2(origin.x.int32, origin.y.int32 + 1))
     w.units[w.unitIndex(targets[^1])].hp = 1
     origins.add origin
@@ -92,7 +92,7 @@ for player in 0'i32 .. 1'i32:
   doAssert session.game.world.units[session.game.world.unitIndex(patients[player])].hp == 1
 exchange()
 var visited: array[2, bool]
-var healed = false
+var regenerated = false
 for _ in 0 ..< config.maxTicks + 50:
   now += 1.0 / TickRate.float64
   relay.advance(now)
@@ -106,7 +106,8 @@ for _ in 0 ..< config.maxTicks + 50:
     let cleric = w.units[w.unitIndex(clerics[owner])]
     if cleric.tile == firstGoals[owner]: visited[owner] = true
     if w.tick > 0:
-      healed = healed or w.units[w.unitIndex(patients[owner])].hp > 1
+      doAssert w.units[w.unitIndex(patients[owner])].hp == 1
+      regenerated = regenerated or cleric.mana > CasterStartingMana
   if sessions[0].finished and sessions[1].finished: break
 for session in sessions:
   doAssert session.finished
@@ -116,9 +117,10 @@ for session in sessions:
     let cleric = w.units[w.unitIndex(clerics[player])]
     doAssert visited[player] and cleric.tile == lastGoals[player]
     doAssert cleric.tile != starts[player] and cleric.orderQueue.len == 0
-    doAssert w.units[w.unitIndex(patients[player])].hp > 1
-    doAssert cleric.mana < ClericMaxMana
-  doAssert healed
+    doAssert w.units[w.unitIndex(patients[player])].hp == 1
+    doAssert cleric.mana == CasterStartingMana +
+      w.tick div CasterManaRegenTicks
+  doAssert regenerated
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   let playback = Game(world: initial.clone())
   let cursor = initReplayPlayer(data)
@@ -130,4 +132,4 @@ for session in sessions:
     playback.world.tickWorld(replay)
     doAssert playback.stateHash() == hash
   doAssert playback.stateHash() == session.game.stateHash()
-echo "LvD healing: two humans, no immediate mutation, movement + Shift, heals and replay passed"
+echo "LvD casters: two humans, queued movement, mana and replay passed"

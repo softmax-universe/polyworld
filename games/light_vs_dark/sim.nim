@@ -41,7 +41,8 @@ type
     UnitIdle, UnitMoving, UnitChasing, UnitAttacking,
     UnitToMine, UnitInMine, UnitToDropGold, UnitDepositGold,
     UnitToTree, UnitChopping, UnitToDropWood, UnitDepositWood,
-    UnitToBuild, UnitBuilding, UnitDying
+    UnitToBuild, UnitBuilding, UnitDying, UnitToRepair, UnitRepairing,
+    UnitInHall
 
   Unit* = ref object
     id*, owner*: int32
@@ -59,8 +60,10 @@ type
     stateTicks*: int32
       ## Countdown shared by mining, chopping, building, and depositing.
     cooldown*: int32
-    mana*, manaRegenTicks*, healCooldown*: int32
-      ## Cleric support state; separate from weapon and movement orders.
+    mana*, manaRegenTicks*, castSerial*: int32
+      ## Caster mana or summoned lifetime, separate from movement orders.
+    unholyArmorTicks*: int32
+      ## Remaining invulnerability ticks from Unholy Armor.
     targetId*: int32
       ## Whatever the unit is currently walking to or swinging at.
     constructionSiteId*: int32
@@ -127,6 +130,8 @@ type
     queueLength*, trainTicks*: int32
     researchKind*: ResearchKind
     researchLevel*, researchTicks*, researchTotal*: int32
+    towerUpgrade*, towerUpgradeTarget*: TowerUpgrade
+    towerUpgradeTicks*, towerUpgradeTotal*: int32
     rally*: Tile2
     hasRally*: bool
     rallyKind*: RallyKind
@@ -157,6 +162,11 @@ type
     origin*: Tile2
     footprint*: Footprint
 
+  SpellEffect* = object
+    kind*: SpellKind
+    owner*, expiresTick*, nextTick*: int32
+    origin*: Tile2
+
   World* = ref object
     stats*: CombatStats
     ## One match. A ref so `a = b` aliases and a second world is `clone()`.
@@ -173,6 +183,7 @@ type
     pathQueue*: seq[PathRequest]          # HASH: include
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
+    spellEffects*: seq[SpellEffect]       # HASH: include, insertion order
     pathTerrainRevision*: int32          # HASH: include; partial-route validity
     exploredCount*: seq[int32]  # HASH: include
     map*: MapData                         # HASH: derived, fixed at generation
@@ -228,12 +239,39 @@ type
 ## Identifier ranges make the kind checkable before any array is touched, and
 ## the slot tables turn a valid identifier into an index in constant time.
 
+proc isInsideBuilding*(state: UnitState): bool {.inline.} =
+  ## Interior workers are absent from the outdoor simulation until released.
+  state in {UnitInMine, UnitInHall}
+
+proc isInsideBuilding*(unit: Unit): bool {.inline.} =
+  ## Shares interior visibility, collision, and command rules with the UI.
+  unit.state.isInsideBuilding
+
+proc interiorBuildingId(unit: Unit): int32 =
+  ## Resource assignments survive a hall visit; the current target is its hall.
+  if unit.state == UnitInMine: unit.sourceId
+  elif unit.state == UnitInHall: unit.targetId
+  else: NoEntity
+
 proc unitStats*(w: World, player: int32, kind: UnitKind): UnitStats =
   ## Dynamic stats apply equally to units born before and after completion.
   passiveUnitStats(player, kind, w.players[player].researchLevels)
 
-proc unitMoveSpeed*(w: World, player: int32, kind: UnitKind): Fixed =
-  passiveMoveSpeed(player, kind, w.players[player].researchLevels)
+proc buildingArmor*(w: World, building: Building): int32 =
+  ## Adds completed shields to the base armor of a living owned structure.
+  if w == nil or building.owner < 0 or building.owner >= w.players.len or
+      building.hp <= 0 or building.state == BuildingDying:
+    return 0
+  result = ResearchArmorPerTier * clamp(
+    w.players[building.owner].researchLevels[RunedPlating],
+    0'i32, BuildingArmorLevels)
+  if building.kind == TowerBuilding:
+    result += towerUpgradeStats(building.towerUpgrade).armor
+
+proc unitMoveSpeed*(w: World, player: int32, kind: UnitKind,
+    carrying = false): Fixed =
+  ## Applies research and the worker's cargo movement penalty.
+  passiveMoveSpeed(player, kind, w.players[player].researchLevels, carrying)
 
 proc config*(game: Game): GameConfig =
   ## Reads the match configuration owned by the live or loaded replay.
@@ -422,6 +460,14 @@ proc fillVisionKeys(w: World, dest: var seq[int32]) =
     dest.add reveal.footprint.width
     dest.add reveal.footprint.depth
     dest.add int32(w.tick < reveal.expiresTick)
+  dest.add int32(w.spellEffects.len)
+  for effect in w.spellEffects:
+    if effect.kind != DarkVisionSpell:
+      continue
+    dest.add effect.owner
+    dest.add effect.origin.x.int32
+    dest.add effect.origin.y.int32
+    dest.add int32(w.tick < effect.expiresTick)
   dest.add int32(w.units.len)
   for i in 0 ..< w.units.len:
     let unit = w.units[i]
@@ -481,8 +527,7 @@ proc rebuildVision*(w: World) {.measure.} =
     for unit in w.units:
       if (unit.owner == player or
           w.diplomacy.sharesVision(player, unit.owner)) and
-          unit.state != UnitDying:
-        # Hidden miners retain their entrance tile and normal sight radius.
+          unit.state != UnitDying and not unit.isInsideBuilding:
         visionSources.add VisionSource(x: unit.tile.x, z: unit.tile.y,
           radius: unitOf(unit.owner, unit.kind).sightTiles, eyeHeight: 14)
     for structure in w.buildings:
@@ -514,6 +559,20 @@ proc rebuildVision*(w: World) {.measure.} =
           min(w.map.side, reveal.origin.y.int32 + reveal.footprint.depth + RangedRevealRadius):
         for x in max(0'i32, reveal.origin.x.int32 - RangedRevealRadius) ..<
             min(w.map.side, reveal.origin.x.int32 + reveal.footprint.width + RangedRevealRadius):
+          let index = w.map.tileIndex(x, y)
+          w.visibleStamp[player][index] = w.visionGeneration[player]
+          if w.explored[player][index] == 0:
+            w.explored[player][index] = 1
+            inc w.exploredCount[player]
+    for effect in w.spellEffects:
+      if effect.kind != DarkVisionSpell or w.tick >= effect.expiresTick or
+          (effect.owner != player and
+            not w.diplomacy.sharesVision(player, effect.owner)):
+        continue
+      for y in max(0'i32, effect.origin.y.int32 - DarkVisionRadius) ..
+          min(w.map.side - 1, effect.origin.y.int32 + DarkVisionRadius):
+        for x in max(0'i32, effect.origin.x.int32 - DarkVisionRadius) ..
+            min(w.map.side - 1, effect.origin.x.int32 + DarkVisionRadius):
           let index = w.map.tileIndex(x, y)
           w.visibleStamp[player][index] = w.visionGeneration[player]
           if w.explored[player][index] == 0:
@@ -552,9 +611,11 @@ proc explored*(w: World, player, x, y: int32): bool =
 
 proc unitVisible*(w: World, player: int32, unit: Unit): bool =
   ## Returns whether a player may observe a unit this tick.
+  if unit.isInsideBuilding:
+    return false
   if unit.owner == player:
     return true
-  if unit.state == UnitInMine or unit.state == UnitDying:
+  if unit.state == UnitDying:
     return false
   w.visible(player, unit.tile)
 
@@ -563,9 +624,11 @@ proc unitVisible*(w: World, player: int32, index: int): bool =
   if index < 0 or index >= w.units.len:
     return false
   let unit = w.units[index]
+  if unit.isInsideBuilding:
+    return false
   if unit.owner == player:
     return true
-  if unit.state == UnitInMine or unit.state == UnitDying:
+  if unit.state == UnitDying:
     return false
   w.visible(player, unit.tile)
 
@@ -617,7 +680,7 @@ proc rebuildTrafficGrid(w: World) =
   trafficGrid.reset(w.map.side, w.units.len)
   # Reverse insertion makes each bucket ascend by stable unit ID.
   for i in countdown(w.units.len - 1, 0):
-    if w.units[i].state notin {UnitDying, UnitInMine}:
+    if w.units[i].state notin {UnitDying, UnitInMine, UnitInHall}:
       trafficGrid.insert(int32(i), w.units[i].body.pos, w.units[i].owner)
 
 proc lvdPathWalkable(layer, x, z: int): bool {.nimcall.} =
@@ -927,7 +990,7 @@ proc canDeposit*(w: World, player, unitId, depotId: int32): bool =
   if index < 0: return false
   let unit = w.units[index]
   if unit.owner != player or unit.kind != PeonUnit or unit.hp <= 0 or
-      unit.state in {UnitDying, UnitInMine}:
+      unit.state in {UnitDying, UnitInMine, UnitInHall}:
     return false
   w.acceptsDeposit(unit, depotId, true) or
     w.acceptsDeposit(unit, depotId, false)
@@ -935,7 +998,7 @@ proc canDeposit*(w: World, player, unitId, depotId: int32): bool =
 proc nearestDropOff*(w: World, player: int32, origin: Tile2,
     wantWood: bool): int32 =
   ## Returns the closest completed structure that accepts a resource.
-  ## Wood may go to a hall or a mill. Gold only goes to a town hall.
+  ## Both gold and wood return to the player's living, completed town hall.
   result = NoEntity
   var best = int32.high
   for structure in w.buildings:
@@ -1051,7 +1114,7 @@ proc applyBody(unit: Unit) =
 
 proc place*(w: World, unit: Unit, at: Tile2) =
   ## Teleports a unit and keeps its body on the same cell.
-  if unit.state != UnitInMine and unit.state != UnitDying and
+  if not unit.isInsideBuilding and unit.state != UnitDying and
       w.map.inGrid(unit.tile):
     let old = w.map.tileIndex(unit.tile)
     if w.occupancy[old] == unit.id:
@@ -1061,7 +1124,7 @@ proc place*(w: World, unit: Unit, at: Tile2) =
   if unit.body.radius == FixedZero:
     unit.body.radius = UnitBodyRadius
   unit.body.pos = tileCenter(at)
-  if w.map.inGrid(at) and unit.state != UnitInMine and unit.state != UnitDying:
+  if w.map.inGrid(at) and not unit.isInsideBuilding and unit.state != UnitDying:
     w.occupancy[w.map.tileIndex(at)] = unit.id
 
 proc overlapsFootprint(unit: Unit, structure: Building): bool =
@@ -1092,7 +1155,7 @@ proc bodyLandingFree(w: World, unit: Unit, point: FixedVec2): bool =
   ## Prefers empty escape ground without treating another body as a wall.
   for other in w.units:
     if other.id == unit.id or other.hp <= 0 or
-        other.state in {UnitDying, UnitInMine}: continue
+        other.state in {UnitDying, UnitInMine, UnitInHall}: continue
     let clearance = int64(int32(unit.body.radius + other.body.radius))
     if lengthSquared(point - other.body.pos) < clearance * clearance:
       return false
@@ -1127,7 +1190,7 @@ proc releaseConstructionOccupant(w: World, unit: Unit,
   ## Leaves the shell on legal ground; soft bodies may yield after release.
   let index = w.buildingIndex(
     if siteId != NoEntity: siteId else: unit.constructionSiteId)
-  if index < 0 or unit.state in {UnitDying, UnitInMine}:
+  if index < 0 or unit.state in {UnitDying, UnitInMine, UnitInHall}:
     unit.constructionSiteId = NoEntity
     return true
   let site = w.buildings[index]
@@ -1169,7 +1232,7 @@ proc recoverObstacleOverlaps(w: World) =
   ## Restores legal body clearance before a blocked start can lose its order.
   var moved = false
   for i, unit in w.units:
-    if unit.hp <= 0 or unit.state in {UnitDying, UnitInMine} or
+    if unit.hp <= 0 or unit.state in {UnitDying, UnitInMine, UnitInHall} or
         w.workingConstructionOccupant(unit): continue
     if w.bodyGroundOpen(unit, unit.body.pos): continue
     let overlaps = w.overlappingBuildings(unit)
@@ -1239,7 +1302,7 @@ proc recoverObstacleOverlaps(w: World) =
   if moved:
     for cell in w.occupancy.mitems: cell = 0
     for unit in w.units:
-      if unit.state in {UnitDying, UnitInMine} or not w.map.inGrid(unit.tile):
+      if unit.state in {UnitDying, UnitInMine, UnitInHall} or not w.map.inGrid(unit.tile):
         continue
       let cell = w.map.tileIndex(unit.tile)
       if w.occupancy[cell] == 0: w.occupancy[cell] = unit.id
@@ -1272,7 +1335,8 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     fromTile: tile,
     facingY: 1,
     hp: unitOf(owner, kind).hp,
-    mana: (if kind == ClericUnit: ClericMaxMana else: 0),
+    mana: (if isCaster(kind): CasterStartingMana
+      elif isSummon(kind): CasterMaxMana else: 0),
     state: UnitIdle,
     targetId: NoEntity,
     sourceId: NoEntity,
@@ -1308,7 +1372,8 @@ proc entityAlive*(w: World, id: int32): bool =
   ## Returns whether a target identifier still names something attackable.
   if id.isUnitId:
     let index = w.unitIndex(id)
-    return index >= 0 and w.units[index].state != UnitDying
+    return index >= 0 and w.units[index].state != UnitDying and
+      not w.units[index].isInsideBuilding
   if id.isBuildingId:
     let index = w.buildingIndex(id)
     return index >= 0 and w.buildings[index].state != BuildingDying
@@ -1336,6 +1401,13 @@ proc footprintDistance(w: World, tile: Tile2, structure: Building): int32 =
         int32(structure.origin.x) + structure.footprint.width:
       result = min(result, tileDistance(tile, tile2(x, y)))
 
+proc footprintDistance(w: World, first, second: Building): int32 =
+  ## Measures weapon range between the nearest tiles of two structures.
+  result = int32.high
+  for y in int32(first.origin.y) ..< int32(first.origin.y) + first.footprint.depth:
+    for x in int32(first.origin.x) ..< int32(first.origin.x) + first.footprint.width:
+      result = min(result, w.footprintDistance(tile2(x, y), second))
+
 proc rangeToTarget(w: World, unit: Unit, id: int32): int32 =
   ## Returns the king-move gap between a unit and its target.
   if id.isUnitId:
@@ -1360,7 +1432,7 @@ proc killUnit(w: World, index: int32) =
     let mine = w.buildingIndex(w.units[index].sourceId)
     if mine >= 0 and w.buildings[mine].minersInside > 0:
       dec w.buildings[mine].minersInside
-  else:
+  elif not w.units[index].isInsideBuilding:
     let tile = w.map.tileIndex(w.units[index].tile)
     if w.occupancy[tile] == w.units[index].id:
       w.occupancy[tile] = 0
@@ -1368,7 +1440,11 @@ proc killUnit(w: World, index: int32) =
   w.units[index].state = UnitDying
   w.units[index].hasGoal = false
   w.units[index].clearPath()
-  w.units[index].deathTicks = DeathTicks
+  w.units[index].deathTicks =
+    if w.units[index].kind == CatapultUnit or isSummon(w.units[index].kind):
+      DeathTicks
+    else:
+      CorpseTicks
   w.units[index].animation = DeathAnimation
   w.units[index].animationTicks = 0
   w.players[owner].foodUsed -= unitOf(owner, kind).food
@@ -1379,6 +1455,12 @@ proc clearResearch(building: var Building) =
   building.researchLevel = 0
   building.researchTicks = 0
   building.researchTotal = 0
+
+proc clearTowerUpgrade(building: var Building) =
+  ## Clears pending work without removing a completed weapon upgrade.
+  building.towerUpgradeTarget = NoTowerUpgrade
+  building.towerUpgradeTicks = 0
+  building.towerUpgradeTotal = 0
 
 proc refreshHallDeadline(w: World, player: int32) =
   ## Called at hall mutations, so a loss/build/cancel uses the exact current tick.
@@ -1403,6 +1485,7 @@ proc razeBuilding(w: World, index: int32) =
   w.buildings[index].state = BuildingDying
   w.buildings[index].deathTicks = RubbleTicks
   w.buildings[index].clearResearch()
+  w.buildings[index].clearTowerUpgrade()
   inc w.players[owner].buildingsLost
   ## Give back the food a training queue had reserved.
   for slot in 0 ..< w.buildings[index].queueLength:
@@ -1416,34 +1499,82 @@ proc razeBuilding(w: World, index: int32) =
         w.units[builderIndex].targetId == w.buildings[index].id:
       w.units[builderIndex].clearOrder(true)
   w.buildings[index].builderId = NoEntity
-  ## Anyone still inside a razed mine has to come back out somewhere.
-  for unitIndex in 0 ..< w.units.len:
-    if w.units[unitIndex].state == UnitInMine and
-        w.units[unitIndex].sourceId == w.buildings[index].id:
-      let exit = w.freeTileAround(w.buildings[index].origin,
-        w.buildings[index].footprint)
-      if w.map.inGrid(exit):
-        w.place(w.units[unitIndex], exit)
-        w.units[unitIndex].clearOrder(true)
   w.releaseFootprint(w.buildings[index].origin, w.buildings[index].footprint)
+  ## Interior workers retry safe release on their next tick. Keep the rubble
+  ## metadata until every blocked occupant has left, even after its timer ends.
+  for unit in w.units:
+    if unit.interiorBuildingId == w.buildings[index].id:
+      unit.stateTicks = 0
   w.recomputeFoodCap(owner)
   if w.buildings[index].kind == TownHallBuilding:
     w.refreshHallDeadline(owner)
 
-proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32) =
+proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
+  ## Interrupts a threatened worker's job while preserving its carried goods.
+  let unit = w.units[index]
+  if unit.kind != PeonUnit or unit.state in {UnitDying, UnitInMine, UnitInHall}:
+    return
+  var source = origin
+  if not w.map.inGrid(source):
+    var nearest = int32.high
+    for other in w.units:
+      if other.owner != attacker or other.hp <= 0 or
+          other.state in {UnitDying, UnitInMine, UnitInHall}:
+        continue
+      let distance = tileDistance(unit.tile, other.tile)
+      if distance < nearest:
+        nearest = distance
+        source = other.tile
+    for structure in w.buildings:
+      if structure.owner != attacker or structure.hp <= 0 or
+          structure.state == BuildingDying:
+        continue
+      let distance = w.footprintDistance(unit.tile, structure)
+      if distance < nearest:
+        nearest = distance
+        source = structure.origin
+  if not w.map.inGrid(source):
+    return
+  var
+    destination = NoTile
+    bestDistance = tileDistanceSquared(unit.tile, source)
+  for dy in -4'i32 .. 4'i32:
+    for dx in -4'i32 .. 4'i32:
+      let candidate = tile2(unit.tile.x.int32 + dx, unit.tile.y.int32 + dy)
+      if not w.tileOpen(candidate) or
+          not w.bodyGroundOpen(unit, tileCenter(candidate)):
+        continue
+      let distance = tileDistanceSquared(candidate, source)
+      if distance > bestDistance:
+        bestDistance = distance
+        destination = candidate
+  unit.orderQueue.setLen(0)
+  unit.clearOrder(false)
+  if destination != NoTile:
+    unit.holdPosition = true
+    unit.state = UnitMoving
+    w.setGoal(index, destination)
+
+proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
+    origin = NoTile, friendlyFire = false) =
   ## Applies damage and starts a death when something runs out of health.
-  if attacker >= 0 and not w.entityHostile(attacker, id):
+  if attacker >= 0 and not friendlyFire and not w.entityHostile(attacker, id):
     return
   if id.isUnitId:
     let index = w.unitIndex(id)
-    if index < 0 or w.units[index].state == UnitDying:
+    if index < 0 or w.units[index].state == UnitDying or
+        w.units[index].isInsideBuilding:
+      return
+    if amount > 0 and w.units[index].unholyArmorTicks > 0:
       return
     w.units[index].hp -= amount
     if w.units[index].hp <= 0:
       w.units[index].hp = 0
-      if attacker >= 0 and attacker != w.units[index].owner:
+      if attacker >= 0 and w.atWar(attacker, w.units[index].owner):
         w.stats.add(int(attacker), KillsMetric)
       w.killUnit(index)
+    elif amount > 0 and attacker >= 0:
+      w.fleeWorker(index, attacker, origin)
     return
   let index = w.buildingIndex(id)
   if index < 0 or w.buildings[index].owner < 0 or
@@ -1452,7 +1583,7 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32) =
   w.buildings[index].hp -= amount
   if w.buildings[index].hp <= 0:
     w.buildings[index].hp = 0
-    if attacker >= 0 and attacker != w.buildings[index].owner:
+    if attacker >= 0 and w.atWar(attacker, w.buildings[index].owner):
       w.stats.add(int(attacker), StructuresMetric)
     w.razeBuilding(index)
 
@@ -1468,7 +1599,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
   var defending = false
   for other in w.units:
     if not w.atWar(unit.owner, other.owner) or other.state == UnitDying or
-        other.state == UnitInMine:
+        other.isInsideBuilding:
       continue
     let distance = tileDistance(unit.tile, other.tile)
     if distance > sight or not w.visible(unit.owner, other.tile):
@@ -1515,7 +1646,8 @@ proc routeSegmentOpen(w: World, unit: Unit, finish: FixedVec2): bool =
 
 proc moveSpeed(w: World, unit: Unit): Fixed =
   ## Never round the research bonus to whole step ticks.
-  w.unitMoveSpeed(unit.owner, unit.kind)
+  w.unitMoveSpeed(unit.owner, unit.kind,
+    unit.carryGold > 0 or unit.carryWood > 0)
 
 proc waypointPosition(unit: Unit, tile: Tile2): FixedVec2 =
   ## Returns the exact order destination when this is the active goal tile.
@@ -1590,7 +1722,7 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2) =
       for otherIndex in trafficGrid.neighbors(before):
         let peer = w.units[otherIndex]
         if peer.owner == unit.owner or peer.id == unit.id or
-          peer.state in {UnitDying, UnitInMine}:
+          peer.state in {UnitDying, UnitInMine, UnitInHall}:
             continue
         let
           separation = lengthSquared(before - peer.body.pos)
@@ -1660,7 +1792,7 @@ proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
     for otherIndex in trafficGrid.neighbors(pos):
       let other = w.units[otherIndex]
       if other.owner != unit.owner and other.id != unit.id and
-          other.state notin {UnitDying, UnitInMine} and
+          other.state notin {UnitDying, UnitInMine, UnitInHall} and
           lengthSquared(other.body.pos - pos) <
             int64(int32(other.body.radius + unit.body.radius)) *
             int64(int32(other.body.radius + unit.body.radius)):
@@ -1684,7 +1816,7 @@ proc prepareTraffic(w: World) =
     if unit.hasGoal and not unit.arrivedAt(unit.goal) and
         (unit.tile == unit.goal or
           unit.pathIndex < unit.path.len.int32) and
-        unit.state notin {UnitDying, UnitInMine, UnitBuilding} and
+        unit.state notin {UnitDying, UnitInMine, UnitInHall, UnitBuilding} and
         not (unit.blockedEndpointValid and
           unit.arrivedAt(unit.blockedEndpoint)):
       trafficDirections[i] = unit.movementDirection()
@@ -1770,7 +1902,7 @@ proc crowdedArrival(w: World, unit: Unit, target: FixedVec2): bool =
       return false
   for otherIndex in trafficGrid.neighbors(target):
     let peer = w.units[otherIndex]
-    if peer.id == unit.id or peer.state in {UnitDying, UnitInMine}:
+    if peer.id == unit.id or peer.state in {UnitDying, UnitInMine, UnitInHall}:
       continue
     # Friendly bodies yield, so reach the destination area before settling.
     # Foreign bodies retain their solid core and need a wider arrival margin.
@@ -2006,16 +2138,25 @@ proc followRally(w: World, index: int32, building: Building) =
   if w.units[index].hasGoal:
     w.units[index].state = UnitMoving
 
-proc mineExitTile(w: World, unit: Unit, mine: Building,
+proc interiorExitTile(w: World, unit: Unit, structure: Building,
     toward: Tile2): Tile2 =
   ## Chooses the closest safe exit toward the next destination, preferring
   ## empty slots before soft-friendly slots. Both passes check body clearance.
-  ## Release is a discrete interior transition, not a sweep through the mine.
+  ## A destroyed structure also releases onto its now-open former footprint.
   let before = unit.body.pos
+  var candidates: seq[Tile2]
+  if structure.state == BuildingDying:
+    for y in structure.origin.y.int32 ..<
+        structure.origin.y.int32 + structure.footprint.depth:
+      for x in structure.origin.x.int32 ..<
+          structure.origin.x.int32 + structure.footprint.width:
+        candidates.add tile2(x, y)
+  for tile in footprintPerimeter(structure.origin, structure.footprint):
+    candidates.add tile
   result = NoTile
   for occupiedPass in [false, true]:
     var bestDistance = int64.high
-    for tile in footprintPerimeter(mine.origin, mine.footprint):
+    for tile in candidates:
       if not w.tileOpen(tile) or w.tileFree(tile.x,tile.y) == occupiedPass:
         continue
       let distance = tileDistanceSquared(tile, toward)
@@ -2032,13 +2173,14 @@ proc mineExitTile(w: World, unit: Unit, mine: Building,
       return
 
 proc handleInMine(w: World, index: int32) =
-  ## Counts down a mining shift and pushes the peon back out with its load.
+  ## Finishes mining before releasing the load reserved at entry.
   if w.units[index].stateTicks > 0:
     dec w.units[index].stateTicks
-    return
+    if w.units[index].stateTicks > 0:
+      return
   let mine = w.buildingIndex(w.units[index].sourceId)
   if mine < 0:
-    return  # razeBuilding puts stranded miners back on the map
+    return
   let
     unit = w.units[index]
     depotId = w.nearestDropOff(unit.owner, unit.tile, false)
@@ -2049,23 +2191,24 @@ proc handleInMine(w: World, index: int32) =
       w.buildings[depot].footprint, unit.tile, unit.id)
     if w.map.inGrid(approach):
       toward = approach
-  let exit = w.mineExitTile(unit, w.buildings[mine], toward)
+  let exit = w.interiorExitTile(unit, w.buildings[mine], toward)
   if not w.map.inGrid(exit):
     return  # the ring is full; try again next tick
-  let carried = min(GoldPerTrip, w.buildings[mine].goldLeft)
-  w.buildings[mine].goldLeft -= carried
-  dec w.buildings[mine].minersInside
-  w.place(w.units[index], exit)
-  w.units[index].stepTicks = 0
-  w.units[index].carryGold = carried
+  if w.buildings[mine].minersInside > 0:
+    dec w.buildings[mine].minersInside
+  unit.state = UnitIdle
+  w.place(unit, exit)
+  unit.stepTicks = 0
   w.beginDropOff(index, false, depotId)
+  w.rebuildVision()
 
 proc handleChopping(w: World, index: int32) =
   ## Counts down one chopping session and fells the tree when it runs dry.
   if w.units[index].stateTicks > 0:
     dec w.units[index].stateTicks
-    w.units[index].animation = AttackAnimation
-    return
+    if w.units[index].stateTicks > 0:
+      w.units[index].animation = AttackAnimation
+      return
   let treeIndex = w.map.tileIndex(w.units[index].targetTile)
   if w.treeWood[treeIndex] <= 0:
     w.resumeTreeWork(index)
@@ -2093,10 +2236,10 @@ proc resumeHarvest(w: World, index: int32) =
   w.resumeTreeWork(index)
 
 proc handleDeposit(w: World, index: int32) =
-  ## Credits accepted cargo at a live depot, then resumes assigned work.
+  ## Credits cargo on entry, then hides the worker for the delivery interval.
   let
     unit = w.units[index]
-    wantWood = unit.state == UnitDepositWood
+    wantWood = unit.state in {UnitToDropWood, UnitDepositWood}
   if not w.acceptsDeposit(unit, unit.targetId, wantWood):
     w.beginDropOff(index, wantWood)
     return
@@ -2105,21 +2248,62 @@ proc handleDeposit(w: World, index: int32) =
       int32(unit.tile.x), int32(unit.tile.y)):
     w.beginDropOff(index, wantWood, depot.id)
     return
-  if w.units[index].stateTicks > 0:
-    dec w.units[index].stateTicks
-    return
-  let owner = w.units[index].owner
+  let
+    owner = unit.owner
+    stats = BuildingTable[depot.kind]
   w.trace("unit " & $w.units[index].id & " deposits " &
     $w.units[index].carryGold & " gold and " & $w.units[index].carryWood &
     " wood")
-  if not wantWood:
+  if stats.dropOffGold:
     w.players[owner].gold += w.units[index].carryGold
     w.players[owner].goldGathered += w.units[index].carryGold
     w.units[index].carryGold = 0
-  else:
+  if stats.dropOffWood:
     w.players[owner].wood += w.units[index].carryWood
     w.players[owner].woodGathered += w.units[index].carryWood
     w.units[index].carryWood = 0
+  let entrance = w.map.tileIndex(unit.tile)
+  if w.occupancy[entrance] == unit.id:
+    w.occupancy[entrance] = NoEntity
+  unit.state = UnitInHall
+  unit.stateTicks = DepositTicks
+  unit.hasGoal = false
+  unit.animation = IdleAnimation
+  unit.clearPath()
+  w.rebuildVision()
+
+proc handleInHall(w: World, index: int32) =
+  ## Leaves only when the visit has finished and a safe exit is available.
+  let unit = w.units[index]
+  let depotIndex = w.buildingIndex(unit.targetId)
+  if depotIndex < 0:
+    return
+  let depot = w.buildings[depotIndex]
+  if depot.owner != unit.owner or depot.hp <= 0 or
+      depot.state != BuildingComplete:
+    unit.stateTicks = 0
+  if unit.stateTicks > 0:
+    dec unit.stateTicks
+    if unit.stateTicks > 0:
+      return
+  var toward = unit.tile
+  if unit.orderQueue.len > 0:
+    let next = unit.orderQueue[0]
+    if next.kind in {ActionMove, ActionAttackMove}:
+      toward = tile2(next.first, next.second)
+    elif next.kind == ActionBuild:
+      toward = tile2(next.second, next.third)
+  elif unit.sourceId != NoEntity:
+    let source = w.buildingIndex(unit.sourceId)
+    if source >= 0: toward = w.buildings[source].origin
+  elif w.map.inGrid(unit.targetTile):
+    toward = unit.targetTile
+  let exit = w.interiorExitTile(unit, depot, toward)
+  if not w.map.inGrid(exit):
+    return
+  unit.state = UnitIdle
+  w.place(unit, exit)
+  unit.stepTicks = 0
   if unit.carryGold > 0 or unit.carryWood > 0:
     let remainingWood = unit.carryWood > 0
     let target = if w.acceptsDeposit(unit, depot.id, remainingWood): depot.id
@@ -2132,6 +2316,7 @@ proc handleDeposit(w: World, index: int32) =
     w.resumeHarvest(index)
   else:
     unit.clearOrder(false)
+  w.rebuildVision()
 
 proc handleMineArrival(w: World, index: int32) =
   ## Puts a peon inside a mine when there is room, or leaves it queuing.
@@ -2145,12 +2330,19 @@ proc handleMineArrival(w: World, index: int32) =
     return
   if w.buildings[mine].minersInside >= MinersPerMine:
     return
-  w.occupancy[w.map.tileIndex(w.units[index].tile)] = 0
+  let
+    entrance = w.map.tileIndex(w.units[index].tile)
+    carried = min(GoldPerTrip, w.buildings[mine].goldLeft)
+  if w.occupancy[entrance] == w.units[index].id:
+    w.occupancy[entrance] = NoEntity
+  w.buildings[mine].goldLeft -= carried
+  w.units[index].carryGold = carried
   inc w.buildings[mine].minersInside
   w.units[index].state = UnitInMine
   w.units[index].stateTicks = MineTicks
   w.units[index].hasGoal = false
   w.units[index].clearPath()
+  w.rebuildVision()
 
 ## Units
 
@@ -2158,6 +2350,8 @@ proc tryAcquire(w: World, index: int32, defend = false,
     immediate = false): bool =
   ## Starts a chase if a visible enemy is in sight. Returns whether one was.
   ## Routine scans are staggered; a defeated target allows an immediate scan.
+  if w.units[index].kind == PeonUnit:
+    return false
   if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
   let target = w.acquireTarget(w.units[index], defend)
@@ -2201,20 +2395,55 @@ proc finishCombat(w: World, index: int32, failed: bool) =
   w.units[index].clearOrder(failed)
 
 proc entityArmor(w: World, id: int32): int32 =
-  ## Returns the armor of a living target, or zero for structures.
+  ## Returns live unit armor or structure base armor plus completed shields.
   if id.isUnitId:
     let index = w.unitIndex(id)
     if index >= 0:
       let unit = w.units[index]
       return w.unitStats(unit.owner, unit.kind).armor
+  elif id.isBuildingId:
+    let index = w.buildingIndex(id)
+    if index >= 0:
+      return w.buildingArmor(w.buildings[index])
   0
+
+proc towerAttackDamage(w: World, stats: TowerUpgradeStats, target: int32): int32 =
+  ## WC2 tower damage rolls from ceil(half) through full after basic armor.
+  ## A fully absorbed hit stays zero and does not advance the random stream.
+  let maximum = max(0'i32, stats.basic - w.entityArmor(target)) + stats.piercing
+  if maximum > 0:
+    result = w.rng.between((maximum + 1) div 2, maximum)
+
+proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
+    skipId, attacker: int32) =
+  ## Adjacent hostile victims each roll against their own armor, then divide.
+  ## The one-tile area is LvD's rule; the divisor follows the WC2 recreation.
+  if stats.splashDivisor <= 0:
+    return
+  var hits: seq[int32]
+  for unit in w.units:
+    if unit.id == skipId or unit.hp <= 0 or
+        unit.state in {UnitDying, UnitInMine, UnitInHall} or
+        not w.atWar(attacker, unit.owner):
+      continue
+    if tileDistance(unit.tile, origin) == 1:
+      hits.add unit.id
+  for structure in w.buildings:
+    if structure.id == skipId or structure.hp <= 0 or
+        structure.state == BuildingDying or
+        not w.atWar(attacker, structure.owner):
+      continue
+    if w.footprintDistance(origin, structure) == 1:
+      hits.add structure.id
+  for id in hits:
+    let damage = w.towerAttackDamage(stats, id) div stats.splashDivisor
+    w.damageEntity(id, damage, attacker, origin)
 
 proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =
   ## Deals piercing splash to every neighbour of an impact tile.
   var hits: seq[int32]
   for unit in w.units:
-    if unit.id == skipId or unit.state == UnitDying or
-        unit.state == UnitInMine:
+    if unit.id == skipId or unit.state == UnitDying or unit.isInsideBuilding:
       continue
     if tileDistance(unit.tile, origin) == 1:
       hits.add unit.id
@@ -2225,7 +2454,7 @@ proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =
     if w.footprintDistance(origin, structure) == 1:
       hits.add structure.id
   for id in hits:
-    w.damageEntity(id, amount, attacker)
+    w.damageEntity(id, amount, attacker, origin)
 
 proc strikeTarget(w: World, index: int32, target: int32) =
   ## Rolls miss, then applies piercing plus armor-reduced basic, then splash.
@@ -2235,7 +2464,8 @@ proc strikeTarget(w: World, index: int32, target: int32) =
   if stats.missPercent > 0 and w.rng.chance(stats.missPercent):
     return
   w.damageEntity(
-    target, attackDamage(stats, w.entityArmor(target)), w.units[index].owner
+    target, attackDamage(stats, w.entityArmor(target)), w.units[index].owner,
+    w.units[index].tile
   )
   if stats.splash > 0:
     w.applySplash(
@@ -2245,6 +2475,9 @@ proc strikeTarget(w: World, index: int32, target: int32) =
 proc handleCombat(w: World, index: int32) =
   ## Chases a target until it is in range, then swings on cooldown.
   let unit = w.units[index]
+  if unit.kind == PeonUnit:
+    unit.clearOrder(false)
+    return
   var target = unit.targetId
   if not w.entityAlive(target):
     if (unit.attackMove or unit.orderQueue.len == 0) and
@@ -2284,6 +2517,11 @@ proc handleCombat(w: World, index: int32) =
       turnToward(w.units[index].body.facing, angle(toward), FixedPi)
       w.units[index].applyBody()
     if w.units[index].cooldown <= 0:
+      if isCaster(unit.kind):
+        if unit.mana < CasterAttackManaCost:
+          unit.animation = IdleAnimation
+          return
+        unit.mana -= CasterAttackManaCost
       w.units[index].cooldown = stats.cooldownTicks
       w.units[index].animation =
         if (w.units[index].id + w.tick) mod 2 == 0: AttackAnimation
@@ -2316,48 +2554,102 @@ proc handleCombat(w: World, index: int32) =
 
 proc startNextOrder(w: World, index: int32)
 
-proc advanceHealing(w: World, healer: Unit) =
-  ## Passive support never chases, clears orders, or changes the attack timer.
-  if healer.kind != ClericUnit or healer.hp <= 0 or
-      healer.state in {UnitDying, UnitInMine}: return
-  if healer.healCooldown > 0: dec healer.healCooldown
-  if healer.mana < ClericMaxMana:
-    inc healer.manaRegenTicks
-    if healer.manaRegenTicks >= ClericManaRegenTicks:
-      healer.mana = min(ClericMaxMana, healer.mana + 1)
-      healer.manaRegenTicks = 0
+proc advanceMagic(w: World, unit: Unit) =
+  ## Regenerates caster mana and exhausts summoned magic without healing.
+  if unit.hp <= 0 or unit.state == UnitDying:
+    return
+  if unit.unholyArmorTicks > 0:
+    dec unit.unholyArmorTicks
+  if isCaster(unit.kind):
+    if unit.mana < CasterMaxMana:
+      inc unit.manaRegenTicks
+      if unit.manaRegenTicks >= CasterManaRegenTicks:
+        unit.mana = min(CasterMaxMana, unit.mana + 1)
+        unit.manaRegenTicks = 0
+    else:
+      unit.manaRegenTicks = 0
+  elif isSummon(unit.kind):
+    inc unit.manaRegenTicks
+    if unit.manaRegenTicks >= SummonDecayTicks:
+      unit.manaRegenTicks = 0
+      if unit.mana > 0:
+        dec unit.mana
+      else:
+        unit.hp = max(0'i32, unit.hp - SummonDecayDamage)
+        if unit.hp == 0:
+          w.killUnit(w.unitIndex(unit.id))
+
+proc repairTarget(w: World, unit: Unit, buildingId: int32): int32 =
+  ## Finds a living completed structure this worker owns and can maintain.
+  result = w.buildingIndex(buildingId)
+  if result < 0:
+    return
+  let structure = w.buildings[result]
+  if unit.kind != PeonUnit or unit.hp <= 0 or
+      structure.owner != unit.owner or structure.hp <= 0 or
+      structure.kind == GoldMineBuilding or
+      structure.state != BuildingComplete:
+    result = -1
+
+proc handleRepair(w: World, index: int32) =
+  ## Repairs in paid steps, stopping when complete or resources run out.
+  let
+    unit = w.units[index]
+    target = w.repairTarget(unit, unit.targetId)
+  if target < 0:
+    unit.clearOrder(true)
+    return
+  let
+    structure = w.buildings[target]
+    maximum = structure.maxHp
+  if structure.hp >= maximum:
+    unit.clearOrder(false)
+    return
+  if not adjacentToFootprint(structure.origin, structure.footprint,
+      unit.tile.x.int32, unit.tile.y.int32):
+    if unit.state != UnitToRepair or not unit.hasGoal:
+      if w.footprintGoal(index, structure.origin, structure.footprint):
+        unit.state = UnitToRepair
+        unit.targetId = structure.id
+    return
+  if unit.state == UnitToRepair:
+    unit.state = UnitRepairing
+    unit.stateTicks = WorkerRepairTicks
+    unit.hasGoal = false
+    unit.clearPath()
+    unit.animation = AttackAnimation
+    unit.animationTicks = 0
+    let toward = tileCenter(structure.origin) - unit.body.pos
+    if toward != FixedVec2Zero:
+      turnToward(unit.body.facing, angle(toward), FixedPi)
+      unit.applyBody()
+    return
+  if unit.stateTicks > 0:
+    dec unit.stateTicks
+    if unit.stateTicks > 0:
+      return
+  if w.players[unit.owner].gold < WorkerRepairGold or
+      w.players[unit.owner].wood < WorkerRepairWood:
+    unit.clearOrder(true)
+    return
+  w.players[unit.owner].gold -= WorkerRepairGold
+  w.players[unit.owner].wood -= WorkerRepairWood
+  w.buildings[target].hp = min(maximum, structure.hp + WorkerRepairHp)
+  if w.buildings[target].hp >= maximum:
+    unit.clearOrder(false)
   else:
-    healer.manaRegenTicks = 0
-  if healer.healCooldown > 0 or healer.mana < ClericHealManaCost: return
-  var patient: Unit
-  for candidate in w.units:
-    if candidate.hp <= 0 or candidate.state in {UnitDying, UnitInMine} or
-        candidate.kind == CatapultUnit or
-        (candidate.owner != healer.owner and
-          not w.diplomacy.sharesVision(healer.owner, candidate.owner)) or
-        chebyshev(healer.tile, candidate.tile) > ClericHealRange:
-      continue
-    let maximum = unitOf(candidate.owner, candidate.kind).hp
-    if candidate.hp >= maximum: continue
-    if patient == nil or
-        int64(candidate.hp) * unitOf(patient.owner, patient.kind).hp <
-          int64(patient.hp) * maximum or
-        (int64(candidate.hp) * unitOf(patient.owner, patient.kind).hp ==
-          int64(patient.hp) * maximum and candidate.id < patient.id):
-      patient = candidate
-  if patient != nil:
-    patient.hp = min(unitOf(patient.owner, patient.kind).hp,
-      patient.hp + ClericHealAmount)
-    healer.mana -= ClericHealManaCost
-    healer.healCooldown = ClericHealCooldown
+    unit.stateTicks = WorkerRepairTicks
+    unit.animation = AttackAnimation
+    unit.animationTicks = 0
 
 proc advanceUnit(w: World, index: int32) =
   ## Runs one unit for one tick.
   let unit = w.units[index]
+  w.advanceMagic(unit)
   if unit.constructionSiteId != NoEntity:
     if not w.workingConstructionOccupant(unit) and
         not w.releaseConstructionOccupant(unit): return
-  if unit.state notin {UnitDying, UnitInMine} and
+  if unit.state notin {UnitDying, UnitInMine, UnitInHall} and
       not w.workingConstructionOccupant(unit) and
       not w.bodyGroundOpen(unit, unit.body.pos):
     return
@@ -2366,7 +2658,6 @@ proc advanceUnit(w: World, index: int32) =
     dec w.units[index].deathTicks
     return
 
-  w.advanceHealing(unit)
   inc w.units[index].animationTicks
   if w.units[index].cooldown > 0:
     dec w.units[index].cooldown
@@ -2382,6 +2673,9 @@ proc advanceUnit(w: World, index: int32) =
   of UnitInMine:
     w.handleInMine(index)
     return
+  of UnitInHall:
+    w.handleInHall(index)
+    return
   of UnitChopping:
     w.handleChopping(index)
     return
@@ -2391,6 +2685,9 @@ proc advanceUnit(w: World, index: int32) =
       w.units[index].clearOrder(site < 0)
     else:
       w.units[index].animation = AttackAnimation
+    return
+  of UnitRepairing:
+    w.handleRepair(index)
     return
   of UnitDepositGold, UnitDepositWood:
     w.handleDeposit(index)
@@ -2443,11 +2740,7 @@ proc advanceUnit(w: World, index: int32) =
       return
     if adjacentToFootprint(w.buildings[structure].origin,
         w.buildings[structure].footprint, int32(tile.x), int32(tile.y)):
-      w.units[index].state =
-        if wantWood: UnitDepositWood else: UnitDepositGold
-      w.units[index].stateTicks = DepositTicks
-      w.units[index].hasGoal = false
-      w.units[index].clearPath()
+      w.handleDeposit(index)
       return
   of UnitToBuild:
     let site = w.buildingIndex(w.units[index].targetId)
@@ -2465,10 +2758,20 @@ proc advanceUnit(w: World, index: int32) =
       w.units[index].hasGoal = false
       w.units[index].clearPath()
       return
+  of UnitToRepair:
+    w.handleRepair(index)
+    if unit.state != UnitToRepair:
+      return
 
   w.advanceMovement(index)
 
 ## Structures
+
+proc unitCount*(w: World, player: int32): int32 =
+  ## Counts a player's living units.
+  for unit in w.units:
+    if unit.owner == player and unit.state != UnitDying:
+      inc result
 
 proc activeBuilderFor*(w: World, structure: Building): int32 =
   ## A remembered identifier alone does not own a site: the live assignment does.
@@ -2480,8 +2783,38 @@ proc activeBuilderFor*(w: World, structure: Building): int32 =
     return -1
   index
 
+proc towerTarget*(w: World, tower: Building): int32 =
+  ## Shares visible hostile target selection with projectile presentation.
+  ## Callers check construction, upgrade progress, cooldown, and scan cadence.
+  result = NoEntity
+  if tower.kind != TowerBuilding or tower.towerUpgrade == NoTowerUpgrade:
+    return
+  let stats = towerUpgradeStats(tower.towerUpgrade)
+  var best = int32.high
+  for other in w.units:
+    if other.hp <= 0 or not w.atWar(tower.owner, other.owner) or
+        not w.unitVisible(tower.owner, other):
+      continue
+    let distance = w.footprintDistance(other.tile, tower)
+    if distance < stats.minRangeTiles or distance > stats.rangeTiles:
+      continue
+    if distance < best or (distance == best and other.id < result):
+      best = distance
+      result = other.id
+  for other in w.buildings:
+    if other.hp <= 0 or other.state == BuildingDying or
+        not w.atWar(tower.owner, other.owner) or
+        not w.buildingVisible(tower.owner, other):
+      continue
+    let distance = w.footprintDistance(tower, other)
+    if distance < stats.minRangeTiles or distance > stats.rangeTiles:
+      continue
+    if distance < best or (distance == best and other.id < result):
+      best = distance
+      result = other.id
+
 proc advanceBuilding(w: World, index: int32) =
-  ## Runs one structure for one tick: construction, training, and towers.
+  ## Runs construction, research, training, and a tower's installed weapon.
   if w.buildings[index].state == BuildingDying:
     dec w.buildings[index].deathTicks
     return
@@ -2514,6 +2847,16 @@ proc advanceBuilding(w: World, index: int32) =
       w.recomputeFoodCap(w.buildings[index].owner)
     return
 
+  if w.buildings[index].towerUpgradeTicks > 0:
+    dec w.buildings[index].towerUpgradeTicks
+    if w.buildings[index].towerUpgradeTicks > 0:
+      return
+    w.buildings[index].towerUpgrade = w.buildings[index].towerUpgradeTarget
+    let maximum = towerUpgradeStats(w.buildings[index].towerUpgrade).hp
+    w.buildings[index].hp += maximum - w.buildings[index].maxHp
+    w.buildings[index].maxHp = maximum
+    w.buildings[index].clearTowerUpgrade()
+
   if w.buildings[index].researchTicks > 0:
     dec w.buildings[index].researchTicks
     if w.buildings[index].researchTicks == 0:
@@ -2530,7 +2873,8 @@ proc advanceBuilding(w: World, index: int32) =
         kind = UnitKind(w.buildings[index].queue[0] - 1)
         spawn = w.freeTileAround(w.buildings[index].origin,
           w.buildings[index].footprint)
-      if w.map.inGrid(spawn):
+      if w.map.inGrid(spawn) and
+          w.unitCount(w.buildings[index].owner) < UnitsPerPlayer:
         let
           owner = w.buildings[index].owner
           id = w.spawnUnit(owner, kind, spawn)
@@ -2547,39 +2891,27 @@ proc advanceBuilding(w: World, index: int32) =
         if w.buildings[index].hasRally:
           w.followRally(w.unitIndex(id), w.buildings[index])
 
-  let stats = BuildingTable[w.buildings[index].kind]
-  if stats.damage > 0:
-    if w.buildings[index].cooldown > 0:
-      dec w.buildings[index].cooldown
-    elif (w.tick + w.buildings[index].id) mod TowerStagger == 0:
-      ## Staggered for the same reason units are: a ready tower otherwise
-      ## rescans every enemy on the map on every tick it is not firing.
-      var
-        target = NoEntity
-        best = int32.high
-      for other in w.units:
-        if not w.atWar(w.buildings[index].owner, other.owner) or
-          other.state in {UnitDying, UnitInMine}:
-            continue
-        let distance = w.footprintDistance(other.tile, w.buildings[index])
-        if distance > stats.rangeTiles:
-          continue
-        if distance < best or (distance == best and other.id < target):
-          best = distance
-          target = other.id
-      if target != NoEntity:
-        w.buildings[index].cooldown = stats.cooldownTicks
-        w.revealRangedShot(w.buildings[index].id, target,
-          w.buildings[index].origin, w.buildings[index].footprint)
-        w.damageEntity(target, stats.damage, w.buildings[index].owner)
+  let tower = w.buildings[index]
+  if tower.kind != TowerBuilding or tower.towerUpgrade == NoTowerUpgrade:
+    return
+  let stats = towerUpgradeStats(tower.towerUpgrade)
+  if w.buildings[index].cooldown > 0:
+    dec w.buildings[index].cooldown
+  if w.buildings[index].cooldown > 0 or
+      (w.tick + tower.id) mod TowerStagger != 0:
+    return
+  ## Stagger scans while idle; all weapon cooldowns are whole stagger periods.
+  let target = w.towerTarget(tower)
+  if target != NoEntity:
+    let impact = w.entityTile(target)
+    w.buildings[index].cooldown = stats.cooldownTicks
+    w.revealRangedShot(tower.id, target, tower.origin, tower.footprint)
+    let damage = w.towerAttackDamage(stats, target)
+    w.damageEntity(target, damage, tower.owner, tower.origin)
+    if stats.splashDivisor > 0:
+      w.applyTowerSplash(impact, stats, target, tower.owner)
 
 ## Tech and placement
-
-proc unitCount*(w: World, player: int32): int32 =
-  ## Counts a player's living units.
-  for unit in w.units:
-    if unit.owner == player and unit.state != UnitDying:
-      inc result
 
 proc techMet*(w: World, player: int32, requires: set[BuildingKind]): bool =
   ## Returns whether a player has a completed structure of every kind named.
@@ -2592,6 +2924,41 @@ proc techMet*(w: World, player: int32, requires: set[BuildingKind]): bool =
         break
     if not found:
       return false
+  true
+
+proc canUpgradeTower*(w: World, player, buildingId, upgradeValue: int32): bool =
+  ## Allows one permanent weapon choice on an idle, completed, owned tower.
+  if w == nil or player < 0 or player >= w.players.len or w.over or
+      w.players[player].defeated or
+      upgradeValue notin 1'i32 .. TowerUpgrade.high.ord.int32:
+    return false
+  let index = w.buildingIndex(buildingId)
+  if index < 0: return false
+  let building = w.buildings[index]
+  if building.owner != player or building.hp <= 0 or
+      building.state != BuildingComplete or building.kind != TowerBuilding or
+      building.towerUpgrade != NoTowerUpgrade or
+      building.towerUpgradeTarget != NoTowerUpgrade or
+      building.towerUpgradeTicks > 0 or building.researchTicks > 0 or
+      building.queueLength > 0:
+    return false
+  let stats = towerUpgradeStats(TowerUpgrade(upgradeValue))
+  w.players[player].gold >= stats.gold and w.players[player].wood >= stats.wood and
+    w.techMet(player, stats.requires)
+
+proc applyUpgradeTower*(w: World, player, buildingId, upgradeValue: int32): bool =
+  ## Pays once and starts work; cancellation follows the research no-refund rule.
+  if not w.canUpgradeTower(player, buildingId, upgradeValue): return false
+  let
+    index = w.buildingIndex(buildingId)
+    upgrade = TowerUpgrade(upgradeValue)
+    stats = towerUpgradeStats(upgrade)
+  w.players[player].gold -= stats.gold
+  w.players[player].wood -= stats.wood
+  w.buildings[index].towerUpgradeTarget = upgrade
+  w.buildings[index].towerUpgradeTicks = stats.ticks
+  w.buildings[index].towerUpgradeTotal = stats.ticks
+  w.buildings[index].cooldown = 0
   true
 
 proc researchLevel*(w: World, player: int32, kind: ResearchKind): int32 =
@@ -2614,9 +2981,10 @@ proc canResearch*(w: World, player, buildingId: int32,
   if building.owner != player or building.hp <= 0 or
       building.state != BuildingComplete or
       building.kind != researchBuilding(kind) or building.researchTicks > 0 or
-      building.queueLength > 0: return false
+      building.queueLength > 0 or building.towerUpgradeTicks > 0: return false
   let level = w.researchLevel(player, kind)
-  if level >= MaxResearchLevel or w.researchInProgress(player, kind): return false
+  if level >= researchMaxLevel(kind) or w.researchInProgress(player, kind):
+    return false
   let cost = researchStats(kind, level + 1)
   w.players[player].gold >= cost.gold and w.players[player].wood >= cost.wood and
     w.techMet(player, BuildingTable[building.kind].requires)
@@ -2636,8 +3004,19 @@ proc applyResearch*(w: World, player, buildingId, kindValue: int32): bool =
   w.buildings[index].researchTotal = cost.ticks
   true
 
+proc canFoundTownHall*(w: World, player: int32): bool =
+  ## Allows a replacement only when no living hall or unfinished hall exists.
+  if w == nil or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  for structure in w.buildings:
+    if structure.owner == player and structure.kind == TownHallBuilding and
+        structure.hp > 0 and structure.state != BuildingDying:
+      return false
+  true
+
 proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
-  ## Keeps town halls outside the five-tile buffer around mine footprints.
+  ## Keeps replacement halls outside the existing mine placement buffer.
   if kind != TownHallBuilding: return true
   let size = BuildingTable[kind].footprint
   for mine in w.buildings:
@@ -2665,13 +3044,15 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
     builderId = NoEntity): bool =
   ## Preview and authoritative placement share this narrow occupancy exception.
   ## Omitting the builder retains strict placement; never ignore another unit.
+  if kind == TownHallBuilding and not w.canFoundTownHall(player):
+    return false
   if builderId == NoEntity: return w.canPlace(kind, x, y)
   if not w.mineClearance(kind, x, y): return false
   let index = w.unitIndex(builderId)
   if index < 0: return false
   let builder = w.units[index]
   if builder.owner != player or builder.kind != PeonUnit or builder.hp <= 0 or
-      builder.state in {UnitDying, UnitInMine}: return false
+      builder.state in {UnitDying, UnitInMine, UnitInHall}: return false
   let size = BuildingTable[kind].footprint
   for tileY in y ..< y + size.depth:
     for tileX in x ..< x + size.width:
@@ -2681,7 +3062,7 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
   # Occupancy stores only one ID per tile; overlapping bodies must not hide a
   # second blocker behind the assigned builder's entry.
   for unit in w.units:
-    if unit.id != builderId and unit.state notin {UnitDying, UnitInMine} and
+    if unit.id != builderId and unit.state notin {UnitDying, UnitInMine, UnitInHall} and
         covers(tile2(x, y), size, unit.tile.x.int32, unit.tile.y.int32):
       return false
   true
@@ -2690,6 +3071,8 @@ proc canBuild*(w: World, player: int32, kind: BuildingKind): bool =
   ## Returns whether a player could afford and is teched for a structure.
   if kind > BuildableHigh:
     return false
+  if kind == TownHallBuilding and not w.canFoundTownHall(player):
+    return false
   let stats = BuildingTable[kind]
   w.players[player].gold >= stats.gold and
     w.players[player].wood >= stats.wood and
@@ -2697,11 +3080,14 @@ proc canBuild*(w: World, player: int32, kind: BuildingKind): bool =
 
 proc canTrain*(w: World, buildingId: int32, kind: UnitKind): bool =
   ## Returns whether a structure could start training a unit right now.
+  if isSummon(kind):
+    return false
   let index = w.buildingIndex(buildingId)
   if index < 0:
     return false
   let structure = w.buildings[index]
-  if structure.owner < 0 or structure.state != BuildingComplete:
+  if structure.owner < 0 or structure.state != BuildingComplete or
+      structure.researchTicks > 0 or structure.towerUpgradeTicks > 0:
     return false
   let stats = unitOf(structure.owner, kind)
   if stats.trainedAt != structure.kind:
@@ -2747,7 +3133,7 @@ proc canQueueBuild*(w: World, player, peonId, kindValue, x, y: int32): bool =
   let
     kind = BuildingKind(kindValue)
     size = BuildingTable[kind].footprint
-    builder = if w.units[index].state == UnitInMine: NoEntity else: peonId
+    builder = if w.units[index].isInsideBuilding: NoEntity else: peonId
   if not w.map.inGrid(x, y) or
       not w.map.inGrid(x + size.width - 1, y + size.depth - 1) or
       not w.techMet(player, BuildingTable[kind].requires) or
@@ -2791,7 +3177,7 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionMove,
       first: x, second: y, offset: offset)
     return true
-  if w.units[index].state == UnitInMine:
+  if w.units[index].isInsideBuilding:
     return false
   w.units[index].orderQueue.setLen(0)
   w.units[index].orderFailed = false
@@ -2805,7 +3191,8 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     offset = FixedVec2Zero, append = false): bool =
   ## Walks a unit to a tile, stopping to fight whoever enters its sight.
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or
+  if index < 0 or w.units[index].kind == PeonUnit or
+      not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or
       not offset.validTileOffset:
     return false
   if append and (w.units[index].state != UnitIdle or
@@ -2814,7 +3201,7 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttackMove,
       first: x, second: y, offset: offset)
     return true
-  if w.units[index].state == UnitInMine:
+  if w.units[index].isInsideBuilding:
     return false
   w.units[index].orderQueue.setLen(0)
   let dest = tile2(x, y)
@@ -2831,7 +3218,8 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
     append = false): bool =
   ## Sends a unit after an enemy.
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or (not append and w.units[index].state == UnitInMine):
+  if index < 0 or w.units[index].kind == PeonUnit or
+      (not append and w.units[index].isInsideBuilding):
     return false
   if not w.entityAlive(targetId):
     return false
@@ -2859,7 +3247,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
   ## Puts a peon on a gold mine or a tree.
   let index = w.ownedUnit(player, unitId)
   if index < 0 or w.units[index].kind != PeonUnit or
-      (not append and w.units[index].state == UnitInMine) or
+      (not append and w.units[index].isInsideBuilding) or
       isTree notin 0'i32 .. 1'i32:
     return false
   ## Mine assignments deliver existing cargo first. Tree assignments discard
@@ -2937,6 +3325,154 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
   w.beginDropOff(index, wantWood, depotId)
   true
 
+proc canRepair*(w: World, player, unitId, buildingId: int32): bool =
+  ## Checks an immediate worker repair order without changing simulation state.
+  let index = w.ownedUnit(player, unitId)
+  if index < 0 or w.units[index].isInsideBuilding:
+    return false
+  let target = w.repairTarget(w.units[index], buildingId)
+  target >= 0 and w.buildings[target].hp < w.buildings[target].maxHp
+
+proc applyRepair*(w: World, player, unitId, buildingId: int32,
+    append = false): bool =
+  ## Sends a worker to repair its completed building, retaining carried goods.
+  let index = w.ownedUnit(player, unitId)
+  if index < 0 or
+      (not append and w.units[index].isInsideBuilding):
+    return false
+  let
+    unit = w.units[index]
+    target = w.repairTarget(unit, buildingId)
+  if target < 0 or w.buildings[target].hp >= w.buildings[target].maxHp:
+    return false
+  if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
+    if unit.orderQueue.len >= MaxUnitOrders:
+      return false
+    unit.orderQueue.add UnitOrder(kind: ActionRepair, first: buildingId)
+    return true
+  unit.orderQueue.setLen(0)
+  unit.orderFailed = false
+  unit.clearOrder(false)
+  if w.footprintGoal(index, w.buildings[target].origin,
+      w.buildings[target].footprint):
+    unit.state = UnitToRepair
+    unit.targetId = buildingId
+  true
+
+proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
+  ## Requires a mature organic corpse on a usable tile near the caster.
+  corpse.state == UnitDying and corpse.deathTicks > 0 and
+    corpse.deathTicks <= CorpseTicks - CorpseDelayTicks and
+    corpse.kind != CatapultUnit and not isSummon(corpse.kind) and
+    tileDistanceSquared(caster.tile, corpse.tile) <= 36 and
+    w.tileFree(corpse.tile.x, corpse.tile.y)
+
+proc canCast*(w: World, player, casterId, spellValue: int32,
+    first = 0'i32, second = 0'i32): bool =
+  ## Validates a spell and its target without consuming mana or corpses.
+  if w == nil or player < 0 or player >= w.players.len or w.over or
+      w.players[player].defeated or
+      spellValue notin SpellKind.low.ord.int32 .. SpellKind.high.ord.int32:
+    return false
+  let index = w.ownedUnit(player, casterId)
+  if index < 0:
+    return false
+  let
+    caster = w.units[index]
+    spell = SpellKind(spellValue)
+    stats = spellStats(spell)
+  if caster.hp <= 0 or caster.isInsideBuilding or
+      caster.kind != spellCaster(spell) or
+      caster.mana < spellMana(spell) or
+      w.researchLevel(player, spellResearch(spell)) == 0:
+    return false
+  case spell
+  of DarkVisionSpell:
+    w.map.inGrid(first, second)
+  of PoisonCloudSpell:
+    w.map.inGrid(first, second) and
+      tileDistance(caster.tile, tile2(first, second)) <= stats.rangeTiles and
+      w.explored[player][w.map.tileIndex(first, second)] != 0
+  of UnholyArmorSpell:
+    if second != 0:
+      return false
+    let target = w.unitIndex(first)
+    if target < 0:
+      return false
+    let patient = w.units[target]
+    patient.hp > 0 and patient.state notin {UnitDying, UnitInMine, UnitInHall} and
+      w.unitVisible(player, target) and
+      tileDistance(caster.tile, patient.tile) <= stats.rangeTiles
+  of RaiseDeadSpell:
+    if first != 0 or second != 0 or w.unitCount(player) >= UnitsPerPlayer:
+      return false
+    for corpse in w.units:
+      if w.corpseForSpell(caster, corpse):
+        return true
+    false
+  of SpidersSpell, DaemonSpell:
+    first == 0 and second == 0 and w.unitCount(player) < UnitsPerPlayer and
+      w.freeTileAround(caster.tile, (1'i32, 1'i32)) != NoTile
+
+proc applyCast*(w: World, player, casterId, spellValue: int32,
+    first = 0'i32, second = 0'i32): bool =
+  ## Applies an immediate researched spell, charging only successful effects.
+  if not w.canCast(player, casterId, spellValue, first, second):
+    return false
+  let
+    caster = w.units[w.unitIndex(casterId)]
+    spell = SpellKind(spellValue)
+    cost = spellMana(spell)
+  case spell
+  of DarkVisionSpell:
+    w.spellEffects.add SpellEffect(kind: spell, owner: player,
+      origin: tile2(first, second), expiresTick: w.tick + 1)
+    caster.mana -= cost
+    w.rebuildVision()
+    result = true
+  of PoisonCloudSpell:
+    w.spellEffects.add SpellEffect(kind: spell, owner: player,
+      origin: tile2(first, second),
+      expiresTick: w.tick + PoisonCloudDurationTicks,
+      nextTick: w.tick + PoisonCloudIntervalTicks)
+    caster.mana -= cost
+    result = true
+  of UnholyArmorSpell:
+    let target = w.units[w.unitIndex(first)]
+    target.hp = if target.hp <= 30: 1'i32 else: target.hp div 2
+    target.unholyArmorTicks = UnholyArmorTicks
+    caster.mana -= cost
+    result = true
+  of RaiseDeadSpell:
+    let count = w.units.len
+    for i in 0 ..< count:
+      if caster.mana < cost or w.unitCount(player) >= UnitsPerPlayer:
+        break
+      let corpse = w.units[i]
+      if not w.corpseForSpell(caster, corpse):
+        continue
+      discard w.spawnUnit(player, SkeletonUnit, corpse.tile)
+      corpse.deathTicks = 0
+      caster.mana -= cost
+      result = true
+  of SpidersSpell, DaemonSpell:
+    let kind = if spell == SpidersSpell: SpiderUnit else: SummonUnit
+    for i in 0 ..< 4:
+      if caster.mana < cost or w.unitCount(player) >= UnitsPerPlayer:
+        break
+      let at = w.freeTileAround(caster.tile, (1'i32, 1'i32))
+      if at == NoTile:
+        break
+      discard w.spawnUnit(player, kind, at)
+      caster.mana -= cost
+      result = true
+  if result:
+    inc caster.castSerial
+    caster.orderQueue.setLen(0)
+    caster.clearOrder(false)
+    caster.animation = AttackAnimation
+    caster.animationTicks = 0
+
 proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
     append = false): bool
 
@@ -2950,6 +3486,8 @@ proc queuedBuildWaits(w: World, unit: Unit, order: UnitOrder): bool =
     stats = BuildingTable[kind]
     x = order.second
     y = order.third
+  if kind == TownHallBuilding and not w.canFoundTownHall(unit.owner):
+    return false
   if not w.map.inGrid(x, y) or
       not w.map.inGrid(x + stats.footprint.width - 1,
         y + stats.footprint.depth - 1) or
@@ -2994,6 +3532,8 @@ proc startNextOrder(w: World, index: int32) =
       discard w.applyHarvest(unit.owner, unit.id, order.first, order.second)
     of ActionDeposit:
       discard w.applyDeposit(unit.owner, unit.id, order.first)
+    of ActionRepair:
+      discard w.applyRepair(unit.owner, unit.id, order.first)
     of ActionBuild:
       discard w.applyBuild(unit.owner, unit.id, order.first,
         order.second, order.third)
@@ -3010,7 +3550,7 @@ proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
     return true
   let index = w.ownedUnit(player, peonId)
   if index < 0 or w.units[index].kind != PeonUnit or w.units[index].hp <= 0 or
-      w.units[index].state == UnitInMine:
+      w.units[index].isInsideBuilding:
     return false
   if kindValue < 0 or kindValue > int32(BuildableHigh.ord):
     return false
@@ -3125,10 +3665,10 @@ proc applySetRally*(w: World, player, buildingId, x, y: int32): bool =
   true
 
 proc applyCancel*(w: World, player, entityId: int32): bool =
-  ## Stops a unit, refunds the last queued unit, or abandons a build site.
+  ## Stops a unit or building job; only queued units and build sites refund.
   if entityId.isUnitId:
     let index = w.ownedUnit(player, entityId)
-    if index < 0 or w.units[index].state == UnitInMine:
+    if index < 0 or w.units[index].isInsideBuilding:
       return false
     w.units[index].orderQueue.setLen(0)
     w.units[index].orderFailed = false
@@ -3158,6 +3698,10 @@ proc applyCancel*(w: World, player, entityId: int32): bool =
         unit.constructionSiteId = NoEntity
     if w.buildings[index].kind == TownHallBuilding:
       w.refreshHallDeadline(player)
+    return true
+
+  if w.buildings[index].towerUpgradeTicks > 0:
+    w.buildings[index].clearTowerUpgrade()
     return true
 
   if w.buildings[index].researchTicks > 0:
@@ -3200,10 +3744,19 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   case action.kind
   of ActionChat, ActionPing:
     false
+  of ActionCast:
+    if action.append or action.offset != FixedVec2Zero:
+      return false
+    w.applyCast(player, action.entityId, action.first,
+      action.second, action.third)
   of ActionResearch:
     if action.append or action.offset != FixedVec2Zero or
         action.second != 0 or action.third != 0: return false
     w.applyResearch(player, action.entityId, action.first)
+  of ActionUpgradeTower:
+    if action.append or action.offset != FixedVec2Zero or
+        action.second != 0 or action.third != 0: return false
+    w.applyUpgradeTower(player, action.entityId, action.first)
   of ActionDiplomacy:
     if action.second notin 0'i32 .. int32(DiplomacyCommand.high.ord):
       return false
@@ -3226,6 +3779,11 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
         action.third != 0:
       return false
     w.applyDeposit(player, action.entityId, action.first, action.append)
+  of ActionRepair:
+    if action.offset != FixedVec2Zero or action.second != 0 or
+        action.third != 0:
+      return false
+    w.applyRepair(player, action.entityId, action.first, action.append)
   of ActionBuild:
     w.applyBuild(player, action.entityId, action.first,
       action.second, action.third, action.append)
@@ -3346,6 +3904,29 @@ proc applyDeposit*(
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionDeposit, player, unitId, depotId, append = append)
 
+proc applyRepair*(
+    game: Game, player, unitId, buildingId: int32, append = false
+): bool =
+  ## Records or submits repair through the authoritative command path.
+  if game.networked:
+    return game.queueNetworkAction(ActionRepair, player, unitId, buildingId,
+      append = append)
+  result = game.world.applyRepair(player, unitId, buildingId, append)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionRepair, player, unitId, buildingId, append = append)
+
+proc applyCast*(game: Game, player, casterId, spellValue: int32,
+    first = 0'i32, second = 0'i32): bool =
+  ## Records or submits one spell through the shared authoritative validator.
+  if game.networked:
+    return game.queueNetworkAction(ActionCast, player, casterId, spellValue,
+      first, second)
+  result = game.world.applyCast(player, casterId, spellValue, first, second)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionCast, player, casterId, spellValue, first, second)
+
 proc applyBuild*(
     game: Game, player, peonId, kindValue, x, y: int32, append = false
 ): bool =
@@ -3377,6 +3958,16 @@ proc applyResearch*(game: Game, player, buildingId, kindValue: int32): bool =
   if result:
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionResearch, player, buildingId, kindValue)
+
+proc applyUpgradeTower*(game: Game, player, buildingId, upgradeValue: int32): bool =
+  ## Records accepted upgrades locally; online upgrades wait for relay ticks.
+  if game.networked:
+    return game.queueNetworkAction(ActionUpgradeTower, player, buildingId,
+      upgradeValue)
+  result = game.world.applyUpgradeTower(player, buildingId, upgradeValue)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionUpgradeTower, player, buildingId, upgradeValue)
 
 proc applySetRally*(
     game: Game, player, buildingId, x, y: int32
@@ -3432,6 +4023,13 @@ proc hashWorld(w: World): uint64 =
     hash.mixTile(reveal.origin)
     hash.addHashy(reveal.footprint.width)
     hash.addHashy(reveal.footprint.depth)
+  hash.addHashy(w.spellEffects.len)
+  for effect in w.spellEffects:
+    hash.addHashy(effect.kind.ord.int32)
+    hash.addHashy(effect.owner)
+    hash.addHashy(effect.expiresTick)
+    hash.addHashy(effect.nextTick)
+    hash.mixTile(effect.origin)
   for player in 0 ..< w.players.len:
     let side = w.players[player]
     for level in side.researchLevels:
@@ -3471,6 +4069,10 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(structure.researchLevel)
     hash.addHashy(structure.researchTicks)
     hash.addHashy(structure.researchTotal)
+    hash.addHashy(structure.towerUpgrade.ord.int32)
+    hash.addHashy(structure.towerUpgradeTarget.ord.int32)
+    hash.addHashy(structure.towerUpgradeTicks)
+    hash.addHashy(structure.towerUpgradeTotal)
     hash.mixTile(structure.rally)
     hash.addHashy(structure.hasRally)
     hash.addHashy(structure.rallyKind.ord.int32)
@@ -3495,7 +4097,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.cooldown)
     hash.addHashy(unit.mana)
     hash.addHashy(unit.manaRegenTicks)
-    hash.addHashy(unit.healCooldown)
+    hash.addHashy(unit.castSerial)
+    hash.addHashy(unit.unholyArmorTicks)
     hash.addHashy(unit.targetId)
     hash.addHashy(unit.constructionSiteId)
     hash.addHashy(unit.sourceId)
@@ -3658,7 +4261,13 @@ proc removeDead(w: World) =
     var kept: seq[Building]
     for structure in w.buildings:
       if structure.state == BuildingDying and structure.deathTicks <= 0:
-        continue
+        var occupied = false
+        for unit in w.units:
+          if unit.interiorBuildingId == structure.id:
+            occupied = true
+            break
+        if not occupied:
+          continue
       kept.add structure
     w.buildings = kept
     for slot in 0 ..< w.buildingSlot.len:
@@ -3666,13 +4275,44 @@ proc removeDead(w: World) =
     for index, structure in w.buildings:
       w.buildingSlot[w.buildingKey(structure.id)] = int32(index)
 
+proc advanceSpellEffects(w: World): bool =
+  ## Expires vision flashes and applies persistent poison at fixed intervals.
+  for i in countdown(w.spellEffects.high, 0):
+    let effect = w.spellEffects[i]
+    if w.tick > effect.expiresTick or
+        (w.tick == effect.expiresTick and effect.kind != PoisonCloudSpell):
+      if w.spellEffects[i].kind == DarkVisionSpell:
+        result = true
+      w.spellEffects.delete(i)
+  for i in 0 ..< w.spellEffects.len:
+    let effect = w.spellEffects[i]
+    if effect.kind != PoisonCloudSpell or w.tick < effect.nextTick:
+      continue
+    w.spellEffects[i].nextTick += PoisonCloudIntervalTicks
+    var targets: seq[int32]
+    for unit in w.units:
+      if unit.hp > 0 and unit.state notin {UnitDying, UnitInMine, UnitInHall} and
+          tileDistance(unit.tile, effect.origin) <= PoisonCloudRadius:
+        targets.add unit.id
+    for building in w.buildings:
+      if building.owner >= 0 and building.hp > 0 and
+          building.state != BuildingDying and
+          w.footprintDistance(effect.origin, building) <= PoisonCloudRadius:
+        targets.add building.id
+    for target in targets:
+      w.damageEntity(target, PoisonCloudDamage, effect.owner, effect.origin,
+        friendlyFire = true)
+  for i in countdown(w.spellEffects.high, 0):
+    if w.tick >= w.spellEffects[i].expiresTick:
+      w.spellEffects.delete(i)
+
 proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   ## Advances the simulation by exactly one tick.
   if w.over:
     return
   inc w.tick
   w.diplomacy.advance(w.tick)
-  var expiredReveal = false
+  var expiredReveal = w.advanceSpellEffects()
   for i in countdown(w.rangedReveals.high, 0):
     if w.tick >= w.rangedReveals[i].expiresTick:
       w.rangedReveals.delete(i)
@@ -3707,7 +4347,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
       for push in softPush.mitems: push = FixedVec2Zero
       for i in 0 ..< w.units.len:
         let unit = w.units[i]
-        if unit.state in {UnitDying, UnitInMine, UnitBuilding} or
+        if unit.state in {UnitDying, UnitInMine, UnitInHall, UnitBuilding} or
             unit.constructionSiteId != NoEntity:
           continue
         # Directed, bounded gather from a frozen grid. Even an omitted high ID
@@ -3715,7 +4355,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         for j in trafficGrid.neighbors(unit.body.pos):
           if j == i: continue
           let peer = w.units[j]
-          if peer.state in {UnitDying, UnitInMine}:
+          if peer.state in {UnitDying, UnitInMine, UnitInHall}:
             continue
           let
             offset = unit.body.pos - peer.body.pos
@@ -3776,7 +4416,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     for i in 0 ..< w.occupancy.len:
       w.occupancy[i] = 0
     for i, unit in w.units:
-      if unit.state == UnitDying or unit.state == UnitInMine:
+      if unit.state == UnitDying or unit.isInsideBuilding:
         continue
       if unit.animation == RunAnimation and
         lengthSquared(unit.body.pos - movementStarts[i]) <=

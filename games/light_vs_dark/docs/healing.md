@@ -1,56 +1,77 @@
-# Cleric automatic healing
+# Orc spellcasting
 
-Both factions use identical support balance; their existing attacks are unchanged.
+Both player appearances use the WC1 Orc caster roster: Necrolytes and Warlocks.
+There are six researched spells in the Orc faction: three per caster type.
+Necrolytes cannot cast Warlock spells, and Warlocks cannot cast Necrolyte spells.
+Basic attacks are separate from these six unlocks. There is no automatic healing.
 
-| Setting | Default |
+The Church trains both caster types and researches every spell. Casters cost
+700 gold (Necrolyte) or 900 gold (Warlock), with no wood. Their training
+reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
+[Fast timing calibration](research.md#shared-fast-timing).
+
+Both appearances use identical Orc caster stats: 40 HP, zero armor, six piercing
+damage, range two, sight three, and walking speed 0.874 tiles per second,
+calibrated to original WC1's Fast setting. Necrolyte attacks have a 50-frame
+reference cooldown (1 second); Warlock attacks use 60 frames (29 ticks,
+approximately 1.208 seconds after rounding).
+
+| Mana rule | Value |
 |---|---:|
-| Starting / maximum mana | 100 |
-| Heal | up to 8 HP, capped at missing HP |
-| Mana per successful heal | 5 (even for a partial heal) |
-| Heal cooldown | 1 second / 24 simulation ticks |
-| Mana regeneration | 1 mana per second / 24 simulation ticks |
-| Range | 4 tiles, king-move distance |
+| Starting mana | 85 |
+| Maximum mana | 255 |
+| Regeneration | 1 per 40 reference frames / 20 LvD ticks (about 0.833s) |
+| Basic attack | 5 mana |
 
-At each Cleric's authoritative unit update, mana regenerates and the independent
-heal timer counts down. A ready Cleric automatically heals the eligible unit with
-the lowest current/max HP ratio, breaking ties by lowest entity ID. Ratios use
-integer cross-products, never floating point. Clerics resolve in the simulation's
-ascending unit-ID order, so a later Cleric sees earlier healing and cannot overheal.
+Research is an independent, one-time unlock. Each spell can be researched without
+buying the others. All research costs zero wood. Necrolyte spell research takes
+1200 reference frames (24 LvD seconds); Warlock spell research takes 1400
+(28 LvD seconds), all at the Church.
 
-Eligible targets are living, damaged own or allied mobile units, including the
-Cleric itself and living Elementals. Catapults are machines and cannot be healed.
-Dead units, miners inside mines, enemies, neutral players, buildings, full-health
-units and targets outside range are excluded. An ending alliance remains allied
-until its diplomatic deadline, matching shared vision. Range uses authoritative
-tiles, like combat, and does not add a separate line-of-sight requirement.
+| Caster | Spell | Research gold | Cast mana | Target |
+|---|---|---:|---:|---|
+| Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
+| Necrolyte | Dark Vision | 1500 | 50 | Any map location |
+| Necrolyte | Unholy Armor | 3000 | 125 | Visible living unit within 8 tiles |
+| Warlock | Summon Spiders | 750 | 60 per spider, up to 4 | Near the caster |
+| Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
+| Warlock | Summon Daemon | 3000 | 255 | Near the caster |
 
-Healing is passive support: no chasing, target replacement, animation/order reset,
-movement pause, or consuming a Shift successor. Weapon cooldown remains independent.
-No valid target means no mana spent and no new cooldown. No mana means no heal;
-regeneration can make a Cleric ready again on that tick. Regen progress resets at
-full mana; there is no banked fractional mana while full. Death freezes support.
+Select a Church to research spells. Select a caster to use its spell
+cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around
+the caster. Mana is spent only on successful casts or successful individual
+summon placements. Invalid targets, missing research, insufficient mana and
+blocked summon space do not charge mana. Spell commands use ActionCast in the
+same human/script/network/replay path. Casts are immediate, not queued training.
 
-This gives a short-term 8 HP/second ceiling while mana lasts and a long-term
-1.6 HP/second mana-limited rate. It is deliberately support, not unlimited repair.
+Summons cannot be trained or purchased and consume no food. Their initial magic
+is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;
+after magic runs out, each interval removes five HP. The existing Elemental role
+now uses Daemon rules and is named Daemon. Skeletons and spiders have separate
+unit kinds and procedural models.
 
-All three per-unit fields (`mana`, `manaRegenTicks`, `healCooldown`) are hashed and
-copied by clone/restore. All six tuning constants enter the content fingerprint.
-No spell command or network payload is needed: peers and action-only replay apply
-healing during the ordinary tick. **The parent integration must bump gameplay
-version once alongside siege/reveal; this isolated patch leaves it unchanged.**
+Unholy Armor lasts 1000 reference frames (20 LvD seconds), preventing damage. It
+reduces target HP to one when HP is at most 30, otherwise halves HP, rounding
+down. Dark Vision permanently explores a five-by-five area and briefly makes it
+visible; normal fog resumes afterward. Raise Dead consumes eligible corpses
+within a six-tile radius, so a corpse cannot be raised twice.
 
-The primary selected Cleric has a labeled mana bar (also in multiselect, explicitly
-not a group sum). Cleric training tooltips describe effective capped healing,
-range, interval, mana cost/cap/regen and eligibility; Church/Temple text is updated.
+## Sources and timing limits
 
-## Verification
+- [Original Blizzard manual, Orc Necrolyte and Warlock spellbooks](https://www.bestoldgames.net/download/games/warcraft/warcraft-manual.pdf#page=69).
+- [Original attack range and damage tables](https://github.com/NSArtem/warcraft-i-decompile/blob/main/analysis/symbols/mod_104b0.toml).
+- [WC1 caster cooldown, sight and movement values](https://warcraft.wiki.gg/wiki/Warcraft_1_units).
+- [Orc spell research and mana](https://strategywiki.org/wiki/Warcraft%3A_Orcs_%26_Humans/Orc_units).
+- [Original caster creation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/unit_create_reference.c).
+- [Original mana regeneration and summon decay](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/update_unit_timers_and_resources_reference.c).
+- [Original Unholy Armor](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/spell/spell_unholy_armor_reference.c).
 
-- `test_healing.nim`: actual healing, exact cooldown, exhaustion/recovery, mana cap,
-  lowest ratio/ID, alliances, exclusions, self healing/death, clone/restore/hashes.
-- `test_healing_network.nim`: real in-process binary relay, two humans' ordinary
-  move + Shift submissions without immediate mutation, actual healing, both
-  waypoints reached, same-tick peer hashes and serialized replay hashes. The
-  fixture deliberately seeds Clerics and injuries before readiness; replay starts
-  from that identical cloned fixture, not from an unmodified opening economy.
-- `test_healing_hud.nim` and `test_tooltips.nim`: live labels and content/UI routes.
-- Native rendering fixture: `test_healing_render.nim` (no browser/server required).
+Literal seconds use the shared DOS Fast clock conversion, rounded up to whole
+simulation ticks. Exact original animation scheduling remains unverified.
+Corpse readiness at three seconds
+and expiry at 28 seconds follow approximate strategy-guide observations.
+The exact Dark Vision mask is unavailable, so LvD reveals the full five-by-five
+square. Poison Cloud's 50-mana cost and nine-tile range are verified; its stationary
+three-by-three area, one damage every quarter-second and ten-second duration are
+LvD approximations, not verified original WC1 effect constants.
+The cloud damages friendly and enemy units and buildings inside its area.

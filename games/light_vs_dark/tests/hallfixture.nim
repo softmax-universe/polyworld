@@ -2,6 +2,7 @@
 import ../[sim, content]
 
 proc retainFixtureHalls*(w: World) =
+  ## Restores the missing hall through normal replacement construction.
   for owner in 0'i32 ..< w.players.len.int32:
     var hasHall = false
     for b in w.buildings:

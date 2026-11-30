@@ -14,6 +14,9 @@ proc reconnectAfter(connection: TestConnection, delay: float64) =
   inc connection.reconnects
 proc presentFrame(window: Window, rate: int) = discard
 proc reportReplayFrame(tick, maximum: int) = discard
+proc presentMenu() =
+  ## Avoids native presentation while exercising the production modal branch.
+  discard
 const framePaceHz = 0
 
 macro identityFrame(): untyped =
@@ -49,7 +52,7 @@ macro multiplayerConnected(): untyped =
 
 macro homeMultiplayer(): untyped =
   proc find(node: NimNode): NimNode =
-    if node.kind == nnkOfBranch and node[0].repr == "PlayMultiplayer":
+    if node.kind == nnkOfBranch and node[0].repr == "LvdPlayMultiplayer":
       # Execute the navigation/connection request, omitting roster-only resets.
       result = newStmtList()
       for statement in node[^1]:

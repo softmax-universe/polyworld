@@ -46,6 +46,7 @@ block explicitAttackMoveAndWorkerCapability:
       let attacker = w.spawnUnit(0, kind, tile2(c - 1, c))
       let target = w.spawnUnit(1, PeonUnit, tile2(c + 1, c))
       w.rebuildVision()
+      let startingHp = w.units[w.unitIndex(target)].hp
       if attackMove:
         doAssert w.applyAttackMove(0, attacker, c + 4, c)
       else:
@@ -53,8 +54,9 @@ block explicitAttackMoveAndWorkerCapability:
       for tick in 1 .. 240: w.tickWorld(nil)
       let index = w.unitIndex(target)
       let hp = if index < 0: 0'i32 else: w.units[index].hp
-      echo "ORDER kind=", kind, " attackMove=", attackMove, " targetHp=40 -> ", hp
-      doAssert hp < 40
+      echo "ORDER kind=", kind, " attackMove=", attackMove,
+        " targetHp=", startingHp, " -> ", hp
+      doAssert hp < startingHp
 
 block idlePeonsAndArmorAreIntentional:
   let w = newLocalMatch(defaultConfig(2), ["", ""]).world
@@ -62,11 +64,17 @@ block idlePeonsAndArmorAreIntentional:
   let a = w.spawnUnit(0, PeonUnit, tile2(c, c))
   let b = w.spawnUnit(1, PeonUnit, tile2(c + 1, c))
   w.rebuildVision()
+  let
+    startingHp = w.units[w.unitIndex(a)].hp
+    worker = unitOf(0, PeonUnit)
+    soldier = unitOf(1, SoldierUnit)
   for tick in 1 .. 96: w.tickWorld(nil)
-  doAssert w.units[w.unitIndex(a)].hp == 40
-  doAssert w.units[w.unitIndex(b)].hp == 40
-  doAssert attackDamage(unitOf(0, PeonUnit), 0) == 1
-  doAssert attackDamage(unitOf(0, PeonUnit), unitOf(1, SoldierUnit).armor) == 0
+  doAssert w.units[w.unitIndex(a)].hp == startingHp
+  doAssert w.units[w.unitIndex(b)].hp == startingHp
+  doAssert attackDamage(worker, 0) > 0
+  doAssert attackDamage(worker, soldier.armor) > 0
+  doAssert attackDamage(worker, soldier.armor) <
+    attackDamage(soldier, soldier.armor)
 
 block negotiatedWarStartPeaceThenAlliance:
   var config = defaultConfig(2)

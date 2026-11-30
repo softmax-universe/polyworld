@@ -63,7 +63,7 @@ block plainLinesMatchHumanRowsAndRecordedActions:
   doAssert Game(world: before).stateHash() == game.stateHash()
   doAssert game.world.units[game.world.unitIndex(enemy)].state == UnitIdle
 
-block attackLinesAppendAndKeepPeonsAsMovers:
+block attackLinesAppendForWorkersAndSoldiers:
   let (game, ids, _) = fixture()
   for id in ids: doAssert game.world.applyMove(0, id, 22, 22)
   let source = lineScript(ids) & "print lineMove(1, 1)\n"
@@ -71,7 +71,7 @@ block attackLinesAppendAndKeepPeonsAsMovers:
   for i, id in ids:
     let
       unit = game.world.units[game.world.unitIndex(id)]
-      kind = if unit.kind == PeonUnit: ActionMove else: ActionAttackMove
+      kind = ActionAttackMove
     doAssert unit.goal == tile2(22, 22)
     doAssert unit.orderQueue.len == 1 and unit.orderQueue[0].kind == kind
     doAssert game.recorder.data.actions[i].kind == kind

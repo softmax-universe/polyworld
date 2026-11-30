@@ -321,21 +321,27 @@ proc renderTime(ticks: int32): float32 =
   (float32(ticks) + frameAlpha) / float32(TickRate)
 
 proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
-  ## Reuses one cargo outfit for the world, shadows and selection outline.
-  let pack = carriedPack(unit.kind, unit.hp, unit.carryGold, unit.carryWood)
+  ## Shares cargo outfits and worker axes across world, shadows and outlines.
+  let
+    pack = carriedPack(unit.kind, unit.hp, unit.carryGold, unit.carryWood)
+    axe = unit.woodAxeVisible or (unit.kind == PeonUnit and unit.hp > 0 and
+      unit.state in {UnitChasing, UnitAttacking})
   if pack != NoPack and unit.owner >= 0 and unit.owner < resourceModels.len:
-    let model = resourceModels[unit.owner][pack][unit.woodAxeVisible]
+    let model = resourceModels[unit.owner][pack][axe]
     if model != nil:
       return model
-  if unit.woodAxeVisible and unit.owner >= 0 and
+  if axe and unit.owner >= 0 and
     unit.owner < woodAxeModels.len and woodAxeModels[unit.owner] != nil:
       return woodAxeModels[unit.owner]
   ordinary
 
 proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
-  ## Overrides only the tree-chopping clip, preserving combat and construction.
+  ## Workers swing their axe for combat and chopping, retaining construction.
   if unit.woodAxeVisible and unit.state == UnitChopping:
     model.clipIndex(unit.woodAnimationClip(""))
+  elif unit.kind == PeonUnit and unit.state == UnitAttacking and
+      unit.animation in {AttackAnimation, AttackAlternateAnimation}:
+    model.clipIndex("Sword_Attack")
   else:
     ordinary
 

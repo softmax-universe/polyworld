@@ -337,8 +337,7 @@ proc queueLineTargets*(world: World, player: int32,
   ## Dispatch through ordinary controls; replay/network share the same path.
   for target in targets:
     if world.eligibleLineUnits(player, [target.unitId]).len == 0: continue
-    let unit = world.units[world.unitIndex(target.unitId)]
-    if attackMove and unit.kind != PeonUnit:
+    if attackMove:
       queueAttackMove(player, target.unitId, target.tile.x.int32,
         target.tile.y.int32, append = append)
     else:

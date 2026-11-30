@@ -85,9 +85,8 @@ proc bindLineCommands*(host: var Host, playerId: int32,
       return 0'i32
     var accepted = 0'i32
     for target in targets:
-      let unit = staged.units[staged.unitIndex(target.unitId)]
       let applied =
-        if attack != 0 and unit.kind != PeonUnit:
+        if attack != 0:
           game.applyAttackMove(playerId, target.unitId,
             target.tile.x.int32, target.tile.y.int32, target.offset,
             append = append != 0)

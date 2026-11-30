@@ -166,7 +166,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of PeonUnit:
-      "A worker for mining gold, chopping wood and constructing buildings. Deliver resources to completed drop-off sites."
+      "A fragile worker for mining gold, chopping wood and constructing buildings. Can fight with an axe when ordered to attack. Deliver resources to completed drop-off sites."
     of SoldierUnit:
       "A frontline melee fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of ArcherUnit:

@@ -193,7 +193,7 @@ const
 const LightUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: 450,
-    hp: 40, armor: 0, piercing: 0, basic: 1, splash: 0,
+    hp: 30, armor: 0, piercing: 1, basic: 3, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 24,
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}

@@ -5,7 +5,7 @@ proc woodAxeVisible*(unit: Unit): bool =
   unit != nil and unit.kind == PeonUnit and unit.hp > 0 and
     unit.state in {UnitToTree, UnitChopping, UnitToDropWood, UnitDepositWood}
 proc woodAnimationClip*(unit: Unit, fallback: string): string =
-  ## Construction and combat keep their normal Interact animation.
+  ## Overrides chopping only; the renderer selects combat and construction.
   if unit.woodAxeVisible and unit.state == UnitChopping: "Sword_Attack"
   else: fallback
 proc woodAnimationTime*(unit: Unit, fallback, alpha: float32): float32 =

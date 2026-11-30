@@ -22,8 +22,9 @@ proc main() =
   sk = newSilky(window, atlas.atlasImage, atlas.atlas)
   sk.applyThemePatches()
   defer: window.close()
-  var target = initCaptureTarget(window.size)
-  defer: target.close()
+  var target: ScreenshotTarget
+  discard target.beginScreenshotFrame(window, enabled = true)
+  defer: target.releaseScreenshotTarget()
   glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer)
   doAssert not window.visible
   run = newLocalMatch(defaultConfig(2), ["", ""])
@@ -83,6 +84,8 @@ proc main() =
   currentShortcuts = DefaultShortcuts
   inputBindings = LvdControlProfile.defaults
   shortcutState.resetShortcut()
+  window.onButtonPress(KeyB)
+  window.onButtonRelease(KeyB)
   window.onButtonPress(KeyS)
   window.onButtonRelease(KeyS)
   run.flushPlayerCommands()
@@ -125,8 +128,11 @@ proc main() =
   window.onButtonPress(KeyX)
   window.onButtonRelease(KeyX)
   run.flushPlayerCommands()
-  doAssert run.submissions.len == keyBefore + 1
-  doAssert run.submissions[^1].entityId == site2
+  doAssert run.submissions.len == keyBefore + 2
+  doAssert run.submissions[keyBefore].entityId == site2
+  doAssert run.submissions[^1].entityId == barracks[2]
+  doAssert run.submissions[^1].kind == ActionCancel
+  doAssert not w.applyReplayAction(run.submissions[^1])
   doAssert w.buildings[w.buildingIndex(barracks[2])].state == BuildingComplete
   clearPlayerCommands()
   resetHumanCommunication()
@@ -149,12 +155,14 @@ proc main() =
   primaryId = smith
   shortcutState.resetShortcut()
   let researchBefore = run.submissions.len
-  window.onButtonPress(KeyW)
-  window.onButtonRelease(KeyW)
+  window.onButtonPress(KeyB)
+  window.onButtonRelease(KeyB)
+  window.onButtonPress(KeyD)
+  window.onButtonRelease(KeyD)
   run.flushPlayerCommands()
   doAssert run.submissions.len == researchBefore + 1
   doAssert run.submissions[^1].kind == ActionResearch
   doAssert run.submissions[^1].first == TemperedEdges.ord.int32
   doAssert w.buildings[w.buildingIndex(smith)].researchTicks == 0
-  echo "PASS actual mixed-producer HUD + single S/X/W callbacks, cancel refund and chat, pending rotation and no local mutation"
+  echo "PASS actual mixed-producer HUD + B S/X/B D callbacks, cancel refund and chat, pending rotation and no local mutation"
 main()

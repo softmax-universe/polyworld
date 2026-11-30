@@ -4,13 +4,19 @@ import polyworld/player
 import ../[game, sim, multiplayer]
 
 macro initRenderedTransport(): untyped =
-  let source = parseStmt(staticRead("../graphics.nim"))
-  for node in source:
-    if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
-      for child in node[^1]:
-        if child.kind == nnkAsgn and child[0].repr == "transport":
-          return child
-  error("Missing graphics transport initialization")
+  ## Finds the initializer inside the renderer's match-reset routine.
+  proc findInitialization(node: NimNode): NimNode =
+    ## Selects scheduler creation without matching later transport restores.
+    if node.kind == nnkAsgn and node[0].repr == "transport" and
+        node[1].kind == nnkCall and node[1][0].repr == "initPlayer":
+      return node
+    for child in node:
+      let found = findInitialization(child)
+      if found != nil: return found
+  result = findInitialization(parseStmt(staticRead("../graphics.nim")))
+  if result == nil: error("Missing graphics transport initialization")
+
+var resultsPlayback: bool
 
 suite "LvD end-of-match transport":
   test "local humans stay at the final tick without a checkpoint restore":
@@ -59,3 +65,20 @@ suite "LvD end-of-match transport":
       check transport.automaticSeek
     run = nil
     options.playerSlot = 0
+
+  test "watching a completed result stops at the recorded end":
+    run = Game(maximumTicks: 100, replayMode: true)
+    options.playerSlot = 0
+    resultsPlayback = true
+    defer:
+      resultsPlayback = false
+      run = nil
+    var network: NetworkMatch
+    var transport: player.Player
+    initRenderedTransport()
+    check not transport.repeating
+    transport.sync(100, 100, true)
+    transport.startFrame(0.1, 30)
+    check not transport.shouldTick(epochTime())
+    check transport.takeRestore() == -1
+    check not transport.playing

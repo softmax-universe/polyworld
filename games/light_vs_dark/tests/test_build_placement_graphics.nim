@@ -17,8 +17,9 @@ macro productionRoutine(name: static[string]): untyped =
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
         if child.kind == nnkProcDef and child[0].repr == name: return renameDirector(child)
-        if name == "buttonHandler" and child.kind == nnkAsgn and
-            child[0].repr == "window.onButtonPress" and child[1].kind == nnkLambda:
+        if child.kind == nnkAsgn and child[1].kind == nnkLambda and
+            ((name == "buttonHandler" and child[0].repr == "window.onButtonPress") or
+             (name == "releaseHandler" and child[0].repr == "window.onButtonRelease")):
           return renameDirector(child)
   error("Missing production routine: " & name)
 
@@ -90,6 +91,7 @@ proc main() =
     ghostOrigin = origin
   productionRoutine("drawBuildGhost")
   productionRoutine("buttonHandler")
+  productionRoutine("releaseHandler")
   let viewProjection = perspective(45'f32, 1.6, 0.1, 1000) *
     lookAt(vec3(0, 22, 18), vec3(0), vec3(0, 1, 0))
   var worker: int32
@@ -148,6 +150,8 @@ proc main() =
     test "town hall mine buffer is red and blocks plain and queued placement":
       for append in [false, true]:
         fixture()
+        run.world.players[0].gold = 5000
+        run.world.players[0].wood = 5000
         pendingBuild = TownHallBuilding.ord.int32
         let
           half = run.world.map.side div 2
@@ -273,6 +277,8 @@ proc main() =
       check selectedIds == @[worker, other]
       check not selectionStarted
       check run.stateHash() == before
+      run.world.players[0].gold = 5000
+      run.world.players[0].wood = 5000
       inputFrame(released = {KeyLeftShift})
       inputFrame({MouseLeft})
       inputFrame(released = {MouseLeft})
@@ -599,21 +605,27 @@ proc main() =
       check previousUnitPositions[worker] == unitWorldPoint(unit)
       check run.stateHash() == before
 
-    test "single-key builds and chat isolation":
+    test "B-prefix builds and chat isolation":
       fixture()
       shortcutState.resetShortcut()
       currentShortcuts = DefaultShortcuts
-      window.onButtonPress(KeyE)
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
       check pendingBuild == BarracksBuilding.ord.int32
-      shortcutState.releaseShortcut('E')
       window.onButtonPress(KeyEscape)
       check pendingBuild == -1
       window.onButtonPress(KeyEnter)
+      window.onButtonRelease(KeyEnter)
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
       window.onButtonPress(KeyW)
+      window.onButtonRelease(KeyW)
       check pendingBuild == -1
       resetHumanCommunication()
 
-    test "custom single key trains without navigation":
+    test "custom B-prefix key trains without navigation":
       fixture()
       run.world = newWorld(generateMap(DefaultSeed), TickRate * 60)
       run.world.players[0].gold = 5000
@@ -628,8 +640,10 @@ proc main() =
       shortcutState.resetShortcut()
       currentShortcuts = DefaultShortcuts
       check currentShortcuts.setShortcut(TrainPeonShortcut, "7") == ""
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
       window.onButtonPress(Key7)
-      shortcutState.releaseShortcut('7')
+      window.onButtonRelease(Key7)
       run.flushPlayerCommands()
       require run.submissions.len == 1
       check run.submissions[0].kind == ActionTrain

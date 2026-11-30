@@ -76,7 +76,7 @@ suite "spectator local match warning rendering":
     glClearColor(0,0,0,1)
     glClear(GL_COLOR_BUFFER_BIT)
     sk.beginUi(window, window.size)
-    drawHumanCommunication(sk,window)
+    drawHumanCommunication(sk, window, [])
     sk.endUi()
     let image = newImage(window.size.x,window.size.y)
     glReadPixels(0,0,window.size.x,window.size.y,GL_RGBA,GL_UNSIGNED_BYTE,image.data[0].addr)

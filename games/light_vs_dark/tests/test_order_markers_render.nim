@@ -18,14 +18,15 @@ proc main() =
     visible = false)
   window.makeContextCurrent()
   loadExtensions()
-  var target = initCaptureTarget(window.size)
+  var target: ScreenshotTarget
+  discard target.beginScreenshotFrame(window, enabled = true)
   var
     clickMarks = initClickMarks(orderMarkSettings(false))
     attackClickMarks = initClickMarks(orderMarkSettings(true))
   defer:
     clickMarks.closeClickMarks()
     attackClickMarks.closeClickMarks()
-    target.close()
+    target.releaseScreenshotTarget()
     window.close()
     window = nil
     run = nil

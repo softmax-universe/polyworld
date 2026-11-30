@@ -63,19 +63,36 @@ block plainLinesMatchHumanRowsAndRecordedActions:
   doAssert Game(world: before).stateHash() == game.stateHash()
   doAssert game.world.units[game.world.unitIndex(enemy)].state == UnitIdle
 
-block attackLinesAppendForWorkersAndSoldiers:
-  let (game, ids, _) = fixture()
-  for id in ids: doAssert game.world.applyMove(0, id, 22, 22)
-  let source = lineScript(ids) & "print lineMove(1, 1)\n"
-  doAssert game.execute(source) == @[ids.len.int32]
-  for i, id in ids:
+block attackLinesKeepWorkersAndSoldiersTogether:
+  for append in [false, true]:
+    let (game, ids, _) = fixture()
+    if append:
+      for id in ids: doAssert game.world.applyMove(0, id, 22, 22)
     let
-      unit = game.world.units[game.world.unitIndex(id)]
-      kind = ActionAttackMove
-    doAssert unit.goal == tile2(22, 22)
-    doAssert unit.orderQueue.len == 1 and unit.orderQueue[0].kind == kind
-    doAssert game.recorder.data.actions[i].kind == kind
-    doAssert game.recorder.data.actions[i].append
+      expected = game.world.planLineMove(0, ids,
+        [linePoint(35.75, 35.5), linePoint(37.75, 35.5)])
+      before = game.world.clone()
+      source = lineScript(ids) & "print lineMove(1, " & $ord(append) & ")\n"
+    doAssert game.execute(source) == @[ids.len.int32]
+    doAssert game.recorder.data.actions.len == ids.len
+    for i, target in expected:
+      let
+        unit = game.world.units[game.world.unitIndex(target.unitId)]
+        kind = if unit.kind == PeonUnit: ActionMove else: ActionAttackMove
+        action = game.recorder.data.actions[i]
+      if append:
+        doAssert unit.goal == tile2(22, 22)
+        doAssert unit.orderQueue.len == 1 and unit.orderQueue[0].kind == kind
+      else:
+        doAssert unit.goal == target.tile and unit.goalOffset == target.offset
+        doAssert unit.attackMove == (unit.kind != PeonUnit)
+      doAssert action.kind == kind and action.append == append
+      doAssert action.entityId == target.unitId
+      doAssert action.first == target.tile.x.int32
+      doAssert action.second == target.tile.y.int32
+      doAssert action.offset == target.offset
+      doAssert before.applyReplayAction(action)
+    doAssert Game(world: before).stateHash() == game.stateHash()
 
 block stagingResetAndInvalidStrokeNeverIssuePartialOrders:
   let (game, ids, _) = fixture()

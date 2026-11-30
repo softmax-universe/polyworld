@@ -336,10 +336,11 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
 
 proc queueLineTargets*(world: World, player: int32,
     targets: openArray[LineDestination], attackMove = false, append = false): int =
-  ## Dispatch through ordinary controls; replay/network share the same path.
+  ## Dispatch ordinary orders, with passive Workers following as normal moves.
   for target in targets:
     if world.eligibleLineUnits(player, [target.unitId]).len == 0: continue
-    if attackMove:
+    let unit = world.units[world.unitIndex(target.unitId)]
+    if attackMove and unit.kind != PeonUnit:
       queueAttackMove(player, target.unitId, target.tile.x.int32,
         target.tile.y.int32, append = append)
     else:

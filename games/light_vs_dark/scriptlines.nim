@@ -63,7 +63,7 @@ proc bindLineCommands*(host: var Host, playerId: int32,
 
   let moveProc: ContextHostProc = proc(runtime: Runtime,
       arguments: openArray[Value]): Value =
-    ## Consumes one gesture and records accepted ordinary or attack moves.
+    ## Sends workers normally while combat units retain attack formations.
     let
       game = active()
       selected = move(units)
@@ -85,15 +85,17 @@ proc bindLineCommands*(host: var Host, playerId: int32,
       return 0'i32
     var accepted = 0'i32
     for target in targets:
-      let applied =
-        if attack != 0:
-          game.applyAttackMove(playerId, target.unitId,
-            target.tile.x.int32, target.tile.y.int32, target.offset,
-            append = append != 0)
-        else:
-          game.applyMove(playerId, target.unitId,
-            target.tile.x.int32, target.tile.y.int32, target.offset,
-            append = append != 0)
+      let
+        unit = staged.units[staged.unitIndex(target.unitId)]
+        applied =
+          if attack != 0 and unit.kind != PeonUnit:
+            game.applyAttackMove(playerId, target.unitId,
+              target.tile.x.int32, target.tile.y.int32, target.offset,
+              append = append != 0)
+          else:
+            game.applyMove(playerId, target.unitId,
+              target.tile.x.int32, target.tile.y.int32, target.offset,
+              append = append != 0)
       if applied: inc accepted
     accepted
   discard host.addFunction("lineMove", 2, moveProc, 100000)

@@ -388,8 +388,9 @@ suite "LvD formation release lifecycle":
       check action.first == preview[i].tile.x.int32
       check action.second == preview[i].tile.y.int32
       check action.append
-      check action.kind == ActionAttackMove
-      check game.world.units[game.world.unitIndex(action.entityId)].state == UnitIdle
+      let unit = game.world.units[game.world.unitIndex(action.entityId)]
+      check action.kind == (if unit.kind == PeonUnit: ActionMove else: ActionAttackMove)
+      check unit.state == UnitIdle
       let wire = decodeSubmission(action.encodeSubmission())
       check wire.append
       check wire.entityId == action.entityId
@@ -399,4 +400,4 @@ suite "LvD formation release lifecycle":
     for target in preview:
       let unit = game.world.units[game.world.unitIndex(target.unitId)]
       check unit.goal == target.tile
-      check unit.attackMove
+      check unit.attackMove == (unit.kind != PeonUnit)

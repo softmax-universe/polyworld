@@ -41,6 +41,7 @@ type
     showingResults*: bool
     automatic*, automaticFinal*: bool
     finalTable: StatsTable
+    interactions: Interactor
   StatsOptions* = object
     ## Opt-in presentation; defaults preserve all existing game layouts.
     headline*, headlineSuffix*, statusText*: string
@@ -482,14 +483,19 @@ proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
   if not state.visible(window.tabHeld):
+    state.interactions.resetInteractions()
     return
   let
     scale = sk.uiScale
     mouse = sk.mousePos
+  # The HUD has its own UI pass; retain this overlay's previous hit regions.
+  swap(sk.interactor, state.interactions)
+  defer:
+    swap(sk.interactor, state.interactions)
+    sk.uiScale = scale
+    sk.mousePos = mouse
   sk.uiScale = statsScale(scale)
   sk.beginUi(window, window.size)
   sk.drawStats(window, statsViewport(layout, scale), state, current, history,
     options, drawFooter)
   sk.endUi()
-  sk.uiScale = scale
-  sk.mousePos = mouse

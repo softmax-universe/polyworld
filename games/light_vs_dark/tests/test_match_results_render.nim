@@ -124,10 +124,13 @@ proc resultsFrame(point: Vec2, pressed = false, released = false) =
     window.state.buttonDown = {MouseLeft}
   if released:
     window.state.perFrame.buttonReleased = {MouseLeft}
+  # The production HUD ends its own pass before drawing the results overlay.
+  sk.beginUi(window, window.size)
+  sk.endUi()
   ui.drawStatsOverlay(sk, window, [])
 
 suite "LvD result footer actions":
-  test "all three buttons issue their corresponding result action":
+  test "all three buttons work after a separate HUD pass":
     run.world.over = true
     hudCanRematch = true
     let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),

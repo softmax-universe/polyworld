@@ -44,6 +44,8 @@ harvesting successor waits until the current worker has deposited its load.
 `harvest` and `queueHarvest` take a mine entity ID with `isTree = 0`, or a flat
 tree tile index with `isTree = 1`. `deposit` and `queueDeposit` take a depot entity
 ID. Town halls accept gold and wood; lumber mills accept wood only.
+Starting a tree harvest discards carried gold without crediting it to the player.
+Queued tree orders do this when they start, not when they are appended.
 
 Queued buildings remain plans until activated. Resources are charged at that
 point. Plans wait for resources or temporary unit occupancy, but permanently

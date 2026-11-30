@@ -2829,8 +2829,8 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       (not append and w.units[index].state == UnitInMine) or
       isTree notin 0'i32 .. 1'i32:
     return false
-  ## A peon holding a load delivers it first and takes up the new assignment
-  ## afterwards. Reassigning a loaded peon must never throw the load away.
+  ## Mine assignments deliver existing cargo first. Tree assignments discard
+  ## carried gold when they start so the worker can switch directly to wood.
   let carrying = w.units[index].carryGold > 0 or w.units[index].carryWood > 0
   w.trace("harvest order to unit " & $unitId & " in state " &
     $w.units[index].state & " carrying " & $carrying & " target " & $target)
@@ -2865,11 +2865,12 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       w.beginMineTrip(index, target)
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
-    if carrying:
+    w.units[index].carryGold = 0
+    if w.units[index].carryWood > 0:
       w.units[index].sourceId = NoEntity
       w.units[index].targetTile = center
       w.units[index].harvestCenter = center
-      w.beginDropOff(index, w.units[index].carryWood > 0)
+      w.beginDropOff(index, true)
     else:
       w.units[index].clearOrder(false)
       w.units[index].harvestCenter = center

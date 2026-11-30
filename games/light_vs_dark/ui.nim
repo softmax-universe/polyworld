@@ -4,11 +4,11 @@ import
   std/[strformat, monotimes, unicode, tables],
   chroma, pixie, silky, vmath, windy,
   polyworld/[stats, metrics, actioncam, chrome, configs, gameuis, inputs, pathing, player, rtscameras,
-    stackpanels, networks, rooms, roomclients, sounds],
+    stackpanels, networks, rooms, roomclients, sounds, lobbies],
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
-  mappings, pingpresentation
+  mappings, pingpresentation, resultsactions
 import humancommunication as communications
 
 const
@@ -38,6 +38,9 @@ var
   hudControlGroupRequest* = -1
   hudNetwork*: NetworkMatch
     ## Set for the lifetime of the current graphical network match.
+  hudResultsNetwork*: NetworkMatch
+    ## Retains the lobby context while watching a completed network recording.
+  hudCanRematch*: bool
 
 type
   HudChrome = object
@@ -156,6 +159,10 @@ proc currentLayout*(window: Window): GameUiLayout =
   )
 
 var statsState: StatsState
+
+proc resetMatchStats*() =
+  ## Starts each match and replay with a fresh results overlay.
+  statsState = StatsState()
 
 proc matchResultsVisible*(): bool =
   ## Read the displayed world, including tick-limited and relay-ended matches.
@@ -299,6 +306,7 @@ proc currentStatsOptions*(): StatsOptions =
   for slot in 0 ..< run.world.players.len:
     result.scores.add run.world.score(int32(slot))
   if matchResultsVisible():
+    result.footerHeight = 64
     if run.world.over and run.world.winner >= 0:
       result.headline = winnerLabel()
       result.headlineSuffix = " wins"
@@ -311,7 +319,7 @@ proc resultsLayout*(layout: GameUiLayout, table: StatsTable):
   result.viewport = layout
   let slots = statsLayout(layout, table,
     StatsOptions(headline: "Results", statusText: currentStatsOptions().statusText,
-      individualPlayers: true))
+      individualPlayers: true, footerHeight: 64))
   result.headline = slots.headline
   result.panel = slots.panel
 
@@ -1432,5 +1440,26 @@ proc drawStatsOverlay*(
     statsState,
     currentStats(teamColors),
     run.history,
-    currentStatsOptions()
+    currentStatsOptions(),
+    proc(panel: GameUiPanel) =
+      ## Keeps match actions below the scores and outside their scroll area.
+      if not matchResultsVisible(): return
+      let
+        network = hudResultsNetwork
+        canReturn = network == nil or (network.client != nil and
+          network.client.snapshot.phase in {rooms.Ended, rooms.Desynced, rooms.Lobby})
+        canRematch = hudCanRematch and canReturn and (network == nil or
+          network.client.snapshot.participant == network.client.participant)
+        canReplay = if run.recorder != nil: run.recorder.data.hashes.len > 0
+          else: run.replayPlayer.data.hashes.len > 0
+        width = (panel.size.x - 24) / 3
+        at = panel.origin + vec2(0, 12)
+      if sk.lobbyButton("Return to lobby", at, width, enabled = canReturn):
+        matchExitAction = ReturnToLobby
+      if sk.lobbyButton("Rematch", at + vec2(width + 12, 0), width,
+          enabled = canRematch):
+        matchExitAction = Rematch
+      if sk.lobbyButton("Watch replay", at + vec2((width + 12) * 2, 0), width,
+          enabled = canReplay):
+        matchExitAction = WatchReplay
   )

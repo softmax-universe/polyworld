@@ -46,8 +46,10 @@ type
     headline*, headlineSuffix*, statusText*: string
     individualPlayers*: bool
     scores*: seq[int64] ## Optional game-owned Score values indexed by stable slot.
+    footerHeight*: float32
+      ## Optional game-owned actions below the scrollable statistics rows.
   StatsLayout* = object
-    panel*, headline*, kills*, status*, header*, body*: GameUiPanel
+    panel*, headline*, kills*, status*, header*, body*, footer*: GameUiPanel
     contentHeight*, maxScroll*: float32
   StatsColumn = object
     label: string
@@ -202,11 +204,15 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
     killsHeight = if table.kind == GotaStats: StatsKillsHeight else: 0.0'f
     statusHeight = if options.statusText.len > 0: StatsHeaderHeight else: 0.0'f
     topHeight = headline + killsHeight + statusHeight
+    requestedFooter = max(options.footerHeight, 0.0'f)
     content = table.rows.len.float32 * StatsRowHeight +
       bands.float32 * StatsBandHeight
-    height = min(content + StatsHeaderHeight + topHeight + StatsPadding * 2,
+    height = min(content + StatsHeaderHeight + topHeight + requestedFooter +
+      StatsPadding * 2,
       max(area.y - layout.margin * 2, 0))
     width = min(StatsWidth, max(area.x - layout.margin * 2, 0))
+    footerHeight = min(requestedFooter,
+      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight, 0))
   result.panel = layout.panel(GameUiRegion.Center, vec2(width, height))
   result.headline = GameUiPanel(
     origin: result.panel.origin + vec2(StatsPadding),
@@ -227,7 +233,12 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
   result.body = GameUiPanel(
     origin: result.header.origin + vec2(0, StatsHeaderHeight),
     size: vec2(result.header.size.x,
-      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight, 0))
+      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight -
+        footerHeight, 0))
+  )
+  result.footer = GameUiPanel(
+    origin: result.body.origin + vec2(0, result.body.size.y),
+    size: vec2(result.body.size.x, footerHeight)
   )
   result.contentHeight = content
   result.maxScroll = max(content - result.body.size.y, 0)
@@ -276,7 +287,8 @@ proc fittedStatsHeadline*(sk: Silky, options: StatsOptions, width: float32): str
 
 proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
     state: var StatsState, current: StatsTable, history: MetricHistory,
-    options = StatsOptions()) =
+    options = StatsOptions(),
+    drawFooter: proc(panel: GameUiPanel) {.closure.} = nil) =
   ## Draws the overlay after the normal world, HUD, and transport pass.
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
@@ -452,17 +464,20 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
           else: metricText(value)
         sk.drawLabel(text, cell.origin, cell.size, align = CenterAlign)
   sk.popClipRect()
-  if slots.maxScroll > 0:
+  if slots.maxScroll > 0 and slots.body.size.y > 0:
     let
-      height = max(20.0'f, slots.body.size.y * slots.body.size.y /
-        slots.contentHeight)
+      height = min(slots.body.size.y,
+        max(20.0'f, slots.body.size.y * slots.body.size.y / slots.contentHeight))
       offset = state.scroll / slots.maxScroll * (slots.body.size.y - height)
     sk.drawRect(slots.body.origin + vec2(innerWidth - 4, offset),
       vec2(3, height), MutedColor)
+  if drawFooter != nil and slots.footer.size.y > 0:
+    drawFooter(slots.footer)
 
 proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
     state: var StatsState, current: StatsTable, history: MetricHistory,
-    options = StatsOptions()) =
+    options = StatsOptions(),
+    drawFooter: proc(panel: GameUiPanel) {.closure.} = nil) =
   ## Draws the readable overlay in its own pass after the ordinary HUD.
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
@@ -473,7 +488,8 @@ proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
     mouse = sk.mousePos
   sk.uiScale = statsScale(scale)
   sk.beginUi(window, window.size)
-  sk.drawStats(window, statsViewport(layout, scale), state, current, history, options)
+  sk.drawStats(window, statsViewport(layout, scale), state, current, history,
+    options, drawFooter)
   sk.endUi()
   sk.uiScale = scale
   sk.mousePos = mouse

@@ -25,7 +25,7 @@ import
   controlgroups, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility,
-  harvestpresentation, woodcuttingpresentation, battlesounds
+  harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions
 
 from polyworld/cli import WindowSizeFlag
 
@@ -422,7 +422,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
     hooks = GraphicsHooks(),
     hidden = defined(takeScreenshot),
-    autoSaveReplay = false): bool {.discardable.} =
+    autoSaveReplay = false,
+    resultsNetwork: NetworkMatch = nil,
+    rematchAvailable = false, resultsPlayback = false): bool {.discardable.} =
   ## Owns match resources; the application window survives returning to the main menu.
   let
     captureHidden = hidden or captureActive()
@@ -443,7 +445,10 @@ proc runGraphics*(network: NetworkMatch = nil,
   shortcutFrameButtons = {}
   attackPressedButtons = {}
   endShortcutEditing()
+  matchExitAction = NoMatchExit
   hudNetwork = network
+  hudResultsNetwork = if network != nil: network else: resultsNetwork
+  hudCanRematch = not run.replayMode or rematchAvailable or hudResultsNetwork != nil
   hudControlGroups.clearControlGroups()
   hudControlGroupRequest = -1
   controlGroupHeldButtons = {}
@@ -452,6 +457,8 @@ proc runGraphics*(network: NetworkMatch = nil,
   defer:
     stopSounds()
     hudNetwork = nil
+    hudResultsNetwork = nil
+    hudCanRematch = false
     hudControlGroups.clearControlGroups()
     hudControlGroupRequest = -1
     controlGroupHeldButtons = {}
@@ -525,11 +532,13 @@ proc runGraphics*(network: NetworkMatch = nil,
     framesSinceRebake = 0
     frameAlpha = 0
     clearPlayerCommands()
+    resetMatchStats()
     targetFlash = TargetFeedback()
     transport = initPlayer(live = not run.replayMode,
       durationTicks = run.maximumTicks, playing = not options.pauseOnStart,
       speed = options.speed,
-      repeating = network == nil and (run.replayMode or options.playerSlot == 0))
+      repeating = not resultsPlayback and network == nil and
+        (run.replayMode or options.playerSlot == 0))
 
   resetMatchState()
   if network != nil and (options.pauseOnStart or options.speed != 1):
@@ -2200,7 +2209,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if network != nil:
         connection.stats.tickRate = int(TickRate)
         connection.pump()
-        if network.reopenedLobby():
+        if network.reopenedLobby() or network.client.events.len > 0:
           leaveMatch = true
           return
         if quitToMenu:
@@ -2235,6 +2244,12 @@ proc runGraphics*(network: NetworkMatch = nil,
           cancelGameplayGestures()
         transport.sync(run.world.tick, run.world.tick, run.world.over)
       else:
+        if connection != nil:
+          connection.pump()
+          if resultsNetwork != nil and (resultsNetwork.reopenedLobby() or
+              connection.client.events.len > 0):
+            leaveMatch = true
+            return
         let restoreTick = transport.takeRestore()
         if restoreTick >= 0:
           restoreTo(restoreTick)
@@ -2570,10 +2585,13 @@ proc runGraphics*(network: NetworkMatch = nil,
                 if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
                   enabled = run.recorder != nil and not run.replayMode):
                     saveToLibrary()
-              if network == nil or network.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}:
-                if sk.lobbyButton(if network == nil: "Return to menu" else: "Return to lobby",
+              if hudResultsNetwork == nil or
+                  hudResultsNetwork.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}:
+                if sk.lobbyButton(if hudResultsNetwork == nil: "Return to menu" else: "Return to lobby",
                   origin + vec2(0, exitY), 464):
-                  leaveMatch = returnToMatchLobby(network)
+                  leaveMatch = returnToMatchLobby(hudResultsNetwork)
+                  if leaveMatch and hudResultsNetwork != nil:
+                    matchExitAction = ReturnToLobby
               if network != nil and sk.lobbyButton("Quit to main menu",
                 origin + vec2(0, if activeMatch: exitY else: exitY + 56), 464):
                 quitToMenu = true
@@ -2609,6 +2627,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         sk.endUi()
         if matchMenu == HiddenMatchMenu:
           drawStatsOverlay(sk, window, teamColors)
+          if matchExitAction != NoMatchExit:
+            if matchExitAction == WatchReplay:
+              leaveMatch = true
+            else:
+              leaveMatch = returnToMatchLobby(hudResultsNetwork)
+              if not leaveMatch: matchExitAction = NoMatchExit
           when not defined(emscripten):
             if saveAutomatically and matchResultsVisible():
               sk.beginUi(window, window.size)

@@ -17,7 +17,7 @@ when defined(headless):
 else:
   import windy, polyworld/[menus, pointers, sounds, viewers],
     game, graphics, frontend,
-    lobbies, assets
+    lobbies, assets, resultsactions
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,
@@ -34,8 +34,14 @@ else:
       preferences.savePreferences("Polyworld LvD")
     if options.botGroups.len > 0 or options.replayPath.len > 0 or
         options.playerSlot > 0 or defined(takeScreenshot):
-      initializeMatch()
-      runGraphics()
+      while true:
+        run = nil
+        initializeMatch()
+        runGraphics()
+        if matchExitAction == WatchReplay:
+          playCompletedReplay()
+        if window.closeRequested or matchExitAction != Rematch: break
+      run = nil
     if window == nil or not window.closeRequested:
       runFrontend()
   finally:

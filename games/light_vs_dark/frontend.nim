@@ -4,7 +4,7 @@ import
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
     pointers, sounds, viewers],
   content, controls, game, graphics, homes, lobbies, multiplayer, presets,
-  rosterstate, participantcontext, lobbyreadiness, joiningseats
+  rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
@@ -23,6 +23,31 @@ proc bundledBot(name, file: string): LocalPolicy =
     else:
       currentSourcePath().parentDir / "players" / (file & ".bas")
   LocalPolicy(name: name, bytes: readPolicyBytes(path))
+
+proc playCompletedReplay*(connection: Connection = nil,
+    network: NetworkMatch = nil): bool {.discardable.} =
+  ## Watches the completed recording while retaining its rematch context.
+  let
+    completed = run
+    previousOptions = options
+    data = if completed.replayMode: completed.replayPlayer.data
+      else: recordingData()
+  try:
+    options.playerSlot = 0
+    options.viewMode = 0
+    options.pauseOnStart = false
+    options.speed = 1
+    options.replayPath = ""
+    options.recordPath = ""
+    while not window.closeRequested:
+      initializeReplayMatch(data)
+      result = runGraphics(connection = connection, resultsNetwork = network,
+        rematchAvailable = not completed.replayMode, resultsPlayback = true)
+      if matchExitAction != WatchReplay: break
+  finally:
+    options = previousOptions
+    clearPlayerCommands()
+    run = completed
 
 proc runFrontend*() =
   ## Owns menu, lobby, match and return transitions on the same window.
@@ -43,7 +68,7 @@ proc runFrontend*() =
   let inviteServer = inviteParameter("server")
   var
     preferences = Preferences()
-    page = HomeMenu
+    page = if matchExitAction == ReturnToLobby: SingleMenu else: HomeMenu
     error: string
     roomName: string
     matchName, namedRoom, publishedName: string
@@ -71,6 +96,7 @@ proc runFrontend*() =
     networkPolicies = newSeq[LocalPolicy](config.playerCount)
     chosenPolicy: LocalPolicy
     launchLocal, launchNetwork: bool
+    rematchPending: bool
     homeFocus: int
     playerName: string
     editingPlayer: bool
@@ -159,6 +185,7 @@ proc runFrontend*() =
           roster = RosterState()
           multiplayerHuman = -1
           networkPolicies = newSeq[LocalPolicy](config.playerCount)
+          rematchPending = false
           error = ""
         except CatchableError as problem:
           error = problem.msg
@@ -184,6 +211,7 @@ proc runFrontend*() =
         roster = RosterState()
         multiplayerHuman = -1
         networkPolicies = newSeq[LocalPolicy](config.playerCount)
+        rematchPending = false
       if client.snapshot.room.len > 0:
         if namedRoom != client.snapshot.room:
           namedRoom = client.snapshot.room
@@ -201,6 +229,16 @@ proc runFrontend*() =
             except CatchableError as problem:
               error = problem.msg
           viewedRevision = client.snapshot.revision
+      if rematchPending and client.snapshot.phase == rooms.Lobby:
+        rematchPending = false
+        if client.snapshot.participant == client.participant:
+          try:
+            var sources = newSeq[string](networkPolicies.len)
+            for i, policy in networkPolicies: sources[i] = policy.bytes
+            prepared = client.requestStart(sources)
+            preparedRevision = prepared.revision
+          except CatchableError as problem:
+            error = problem.msg
       if client.events.len > 0:
         let event = client.events[0]
         client.events.delete(0)
@@ -213,12 +251,14 @@ proc runFrontend*() =
             preparedRevision = event.revision
           prepared.start(event)
           launchNetwork = true
+          rematchPending = false
         except CatchableError as problem:
           error = problem.msg
           client.send(RoomMessage(
             kind: AbortMatch, match: event.match, detail: error
           ))
       if client.error.len > 0:
+        rematchPending = false
         error = client.error
         if roster.pending and client.snapshot.room.len > 0:
           roster.rejectSettings(config, matchName, client.snapshot)
@@ -235,6 +275,8 @@ proc runFrontend*() =
       try:
         quitToMenu = runGraphics(prepared, connection,
           autoSaveReplay = automaticReplaySave())
+        if matchExitAction == WatchReplay:
+          quitToMenu = playCompletedReplay(connection, prepared)
       except CatchableError as problem:
         matchError = problem.msg
         quitToMenu = connection.client.snapshot.room.len == 0
@@ -243,6 +285,8 @@ proc runFrontend*() =
       preferences = effectivePreferences(
         readLvdPreferences(), inviteServer, options.serverUrl
       )
+      rematchPending = not quitToMenu and matchError.len == 0 and
+        matchExitAction == Rematch
       if quitToMenu:
         connection.close()
         connection = nil
@@ -867,6 +911,11 @@ proc runFrontend*() =
               options.viewMode = 0
               initializeMatch()
               runGraphics()
+              if matchExitAction == WatchReplay:
+                discard playCompletedReplay()
+              if matchExitAction == ReturnToLobby:
+                browsingReplays = false
+                page = SingleMenu
               preferences = effectivePreferences(
                 readLvdPreferences(), inviteServer, previousOptions.serverUrl
               )
@@ -896,16 +945,23 @@ proc runFrontend*() =
           config.players[i].name = policy.name
       try:
         config.playerSlot = int32(humanSeat + 1)
-        initializeLocalMatch(config, sources)
-        runGraphics(autoSaveReplay = automaticReplaySave())
-        preferences = effectivePreferences(
-          readLvdPreferences(), inviteServer, options.serverUrl
-        )
+        page = HomeMenu
+        while not window.closeRequested:
+          initializeLocalMatch(config, sources)
+          runGraphics(autoSaveReplay = automaticReplaySave())
+          if matchExitAction == WatchReplay:
+            discard playCompletedReplay()
+          preferences = effectivePreferences(
+            readLvdPreferences(), inviteServer, options.serverUrl
+          )
+          if matchExitAction == ReturnToLobby:
+            page = SingleMenu
+          if matchExitAction != Rematch: break
       except CatchableError as problem:
         error = problem.msg
         when not defined(emscripten):
           retainUnsavedReplay(problem)
-      page = HomeMenu
+      clearPlayerCommands()
       run = nil
   window.onFrame = nil
   connection.close()

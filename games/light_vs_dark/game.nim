@@ -199,6 +199,42 @@ proc initializeOptions*() =
         options.maximumTicks, " ticks"
   optionsInitialized = true
 
+proc initializeReplayMatch*(replayData: ReplayData) =
+  ## Rebuilds a read-only match from a recorded timeline without a disk round trip.
+  clearPlayerCommands()
+  startGameProfile()
+  var gameMap: MapData
+  profileBlock "map":
+    gameMap = generateMap(
+      replayData.config.seed,
+      replayData.header.setup.players.len,
+      replayData.header.setup.mapSettings
+    )
+  gameMap.validateMap()
+  let setup = replayData.header.setup
+  if int32(setup.gridTiles) != gameMap.side:
+    raise newException(
+      ReplayError, "Replay map size does not match its setup."
+    )
+  for i, player in setup.players:
+    if tile2(player.startX, player.startY) != gameMap.hallOrigin[i]:
+      raise newException(ReplayError, "Replay spawn does not match its map.")
+  if setup.mapHash != gameMap.hash:
+    raise newException(ReplayError,
+      "this replay was recorded on a different map generator")
+  if replayData.header.setup.contentHash != contentHash():
+    raise newException(ReplayError,
+      "this replay was recorded against different game tuning")
+  if options.viewMode > gameMap.hallOrigin.len:
+    fail("--view names a player outside the replay roster")
+  run = newGame(gameMap, replayData.config.maxTicks, setup.diplomacySettings)
+  run.maximumTicks = int32(replayData.hashes.len)
+  run.replayMode = true
+  run.replayData = replayData
+  run.replayPlayer = initReplayPlayer(replayData)
+  run.replayPlayer.syncCursor(0)
+  run.historyPlayback = true
+
 proc initializeMatch*() =
   ## CLI and replay worlds are allocated only when explicitly requested.
   if run != nil:
@@ -217,39 +253,7 @@ proc initializeMatch*() =
     var replayData: ReplayData
     profileBlock "replay":
       replayData = loadReplay(options.replayPath)
-    mapSeed = replayData.config.seed
-    maximumTicks = replayData.config.maxTicks
-    var gameMap: MapData
-    profileBlock "map":
-      gameMap = generateMap(
-        mapSeed,
-        replayData.header.setup.players.len,
-        replayData.header.setup.mapSettings
-      )
-    gameMap.validateMap()
-    let setup = replayData.header.setup
-    if int32(setup.gridTiles) != gameMap.side:
-      raise newException(
-        ReplayError, "Replay map size does not match its setup."
-      )
-    for i, player in setup.players:
-      if tile2(player.startX, player.startY) != gameMap.hallOrigin[i]:
-        raise newException(ReplayError, "Replay spawn does not match its map.")
-    if setup.mapHash != gameMap.hash:
-      raise newException(ReplayError,
-        "this replay was recorded on a different map generator")
-    if replayData.header.setup.contentHash != contentHash():
-      raise newException(ReplayError,
-        "this replay was recorded against different game tuning")
-    if options.viewMode > gameMap.hallOrigin.len:
-      fail("--view names a player outside the replay roster")
-    run = newGame(gameMap, maximumTicks, setup.diplomacySettings)
-    run.maximumTicks = int32(replayData.hashes.len)
-    run.replayMode = true
-    run.replayData = replayData
-    run.replayPlayer = initReplayPlayer(replayData)
-    run.replayPlayer.syncCursor(0)
-    run.historyPlayback = true
+    initializeReplayMatch(replayData)
   else:
     let playerCount = options.botGroups.botCount + int(options.playerSlot > 0)
     var gameMap: MapData

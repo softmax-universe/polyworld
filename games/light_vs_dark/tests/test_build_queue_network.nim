@@ -2,7 +2,13 @@
 import jsony, polyworld/[rooms, roomclients, tapes]
 import ../[multiplayer, presets, sim, replays, content, controls]
 
-const Duration = TickRate * 120
+const
+  NeededWood = max(0'i32, BuildingTable[FarmBuilding].wood +
+    BuildingTable[LumberMillBuilding].wood - StartingWood)
+  WoodTrips = (NeededWood + WoodPerTrip - 1) div WoodPerTrip
+  Duration = BuildingTable[FarmBuilding].buildTicks +
+    BuildingTable[LumberMillBuilding].buildTicks +
+    WoodTrips * (ChopTicks + TickRate * 30) + TickRate * 30
 
 proc clientFor(id: uint32): RoomClient =
   ## Creates a paired room with the ordinary generated match start.

@@ -10,6 +10,7 @@ suite "LvD training command integration":
     check units.contains("sk.drawTrainPortrait(")
     check units.contains("teamColors[player]")
     check source.contains("run.world.selectedTrainingCount(player, selectedIds, kind)")
-    check source.contains("run.world.performShortcut(options.playerSlot - 1, selectedIds, action)")
+    check source.contains("discard performAudibleShortcut(run.world, options.playerSlot - 1,")
+    check source.contains("result = world.performShortcut(player, selected, action)")
     check units.contains("unitTooltipTarget(kind, player)")
     check units.contains("sk.drawTrainCosts(")

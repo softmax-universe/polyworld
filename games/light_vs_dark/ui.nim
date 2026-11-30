@@ -1316,8 +1316,7 @@ proc drawUi*(
         enabled =
           run.world.selectedProducer(player, selectedIds, kind) != NoEntity
       sk.drawTrainPortrait(slot, unitSymbolKey(kind), teamColors[player],
-        enabled,
-        run.world.selectedTrainingCount(player, selectedIds, kind))
+        enabled, 0)
       sk.hoverSound(slot, hoverCommands and enabled)
       if sk.hovered(slot):
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
@@ -1367,6 +1366,10 @@ proc drawUi*(
     if options.playerSlot > 0 and not run.replayMode and window.hudClicked(sk, slot):
       discard performAudibleShortcut(run.world, options.playerSlot - 1,
         selectedIds, action)
+    if action in {TrainPeonShortcut .. TrainSummonShortcut}:
+      let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
+      sk.drawTrainingCount(slot,
+        run.world.selectedTrainingCount(player, selectedIds, kind))
 
   if playbackControlsVisible():
     transport.drawTransport(

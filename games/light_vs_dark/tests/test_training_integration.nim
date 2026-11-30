@@ -9,7 +9,7 @@ suite "LvD training command integration":
     let units = source[start ..< finish]
     check units.contains("sk.drawTrainPortrait(")
     check units.contains("teamColors[player]")
-    check units.contains("run.world.selectedTrainingCount(player, selectedIds, kind)")
+    check source.contains("run.world.selectedTrainingCount(player, selectedIds, kind)")
     check source.contains("run.world.performShortcut(options.playerSlot - 1, selectedIds, action)")
     check units.contains("unitTooltipTarget(kind, player)")
     check units.contains("sk.drawTrainCosts(")

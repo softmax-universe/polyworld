@@ -32,6 +32,16 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) 
   sk.drawRect(slot.origin + vec2(slot.size.x - thickness, 0),
     vec2(thickness, slot.size.y), edge)
 
+proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
+  ## Keeps queued work prominent even when the purchase button is disabled.
+  if queueCount <= 0: return
+  let
+    badgeSize = vec2(24, 18)
+    origin = slot.origin + slot.size - badgeSize - vec2(2)
+  sk.drawRect(origin, badgeSize, rgbx(255, 219, 117, 255))
+  sk.drawLabel($queueCount, origin, badgeSize, rgbx(18, 20, 25, 255),
+    if queueCount < 100: "Bold" else: "Small", CenterAlign)
+
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
     tint: ColorRGBX, ready: bool, queueCount: int) =
   ## Tint is the runtime player's actual faction color, not its seat ordinal.
@@ -45,12 +55,7 @@ proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
     vec2(iconSize), rgbx(255, 255, 255, 255))
   if not ready:
     sk.drawRect(inner.origin, inner.size, rgbx(3, 4, 5, 170))
-  if queueCount > 0:
-    let badgeSize = vec2(20, 18)
-    let origin = slot.origin + slot.size - badgeSize - vec2(2)
-    sk.drawRect(origin, badgeSize, rgbx(18, 20, 25, 255))
-    sk.drawLabel($queueCount, origin, badgeSize, rgbx(255, 219, 117, 255),
-      "Small", CenterAlign)
+  sk.drawTrainingCount(slot, queueCount)
 
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =
   ## Unit costs occupy the upper two rows, leaving the lower-right count clear.

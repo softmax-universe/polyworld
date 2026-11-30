@@ -57,21 +57,23 @@ suite "LvD native training button pixels":
       check disabled.r < FactionColors[faction].r
       check disabled.g < FactionColors[faction].g
       check disabled.b < FactionColors[faction].b
-  test "badge stays inside bottom right, gold text readable enabled or disabled":
+  test "gold badge stays visible on enabled and disabled buttons":
     for faction in Faction:
       for row in 0 .. 1:
         let x = 12 + faction.ord * 92
         let y = 10 + row * 86
-        var goldPixels = 0
+        var goldPixels, textPixels = 0
         for dy in 52 ..< 70:
           for dx in 50 ..< 70:
             let pixel = image[x+dx,y+dy]
             if pixel.r > 200 and pixel.g > 160 and pixel.b < 160:
               inc goldPixels
-        check goldPixels > 8
-        # Opaque dark backing isolates the count from every faction tint.
-        let backing = image[x+51,y+53]
-        check backing.r < 40 and backing.g < 40 and backing.b < 40
+            if pixel.r < 40 and pixel.g < 40 and pixel.b < 40:
+              inc textPixels
+        check goldPixels > 100
+        check textPixels > 8
+        # Opaque gold backing isolates the count from every faction tint.
+        check image[x+47,y+53] == rgbx(255,219,117,255)
         check image[x+72,y+60] == rgbx(20,24,32,255)
   test "hover costs do not cover the badge or escape the button":
     for faction in Faction:

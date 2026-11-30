@@ -216,6 +216,8 @@ type
     submissions*: seq[ReplayAction]
     chatSubmissions*: seq[ChatSubmission]
     networkActions*: seq[ReplayAction]
+    mapPingActions*: seq[ReplayAction]
+      ## Presentation-only fallback for matches without a replay recorder.
     brains*: seq[OverlordVm]
     inboxes*: seq[Mailbox]
     mapSeed*: int32
@@ -3162,6 +3164,8 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   if player < 0 or player >= w.players.len:
     return false
   case action.kind
+  of ActionChat, ActionPing:
+    false
   of ActionResearch:
     if action.append or action.offset != FixedVec2Zero or
         action.second != 0 or action.third != 0: return false

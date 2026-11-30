@@ -1,8 +1,8 @@
 ## LvD owns gameplay bytes; the universal relay only orders seat commands.
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
-  bots, content, controls, presets, replays, sim
+  bots, content, controls, mappings, presets, replays, sim
 
-const LvdNetworkProtocol* = 5'u32
+const LvdNetworkProtocol* = 6'u32
 
 type NetworkMatch* = ref object
   client*: RoomClient
@@ -55,8 +55,9 @@ proc encodeSubmission*(action: ReplayAction): string =
 proc decodeSubmission*(bytes: string): ReplayAction =
   var reader = PacketReader(data: bytes)
   let kind = reader.get32()
-  if kind < uint32(ActionMove) or kind > uint32(ActionDeposit):
-    reject("Unknown LvD action")
+  if kind < uint32(ActionMove) or
+    (kind > uint32(ActionDeposit) and kind != uint32(ActionPing)):
+      reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())
   result.entityId = cast[int32](reader.get32())
@@ -310,12 +311,15 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
     var action = decodeSubmission(command.payload)
     action.tick = packet.tick
     try:
-      action.validateAction(game.recorder.data.header.setup)
+      if action.kind == ActionPing:
+        action.validatePing(game.recorder.data.header.setup, submission = true)
+      else:
+        action.validateAction(game.recorder.data.header.setup)
     except ReplayError as error:
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind != ActionDiplomacy:
+    if action.kind notin {ActionDiplomacy, ActionPing}:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and
@@ -335,6 +339,9 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       if action.kind == ActionChat:
         discard game.deliverChat(int(action.playerId), int(action.target),
           action.text, int32(packet.tick))
+      elif action.kind == ActionPing:
+        discard game.deliverMapPing(action.playerId, action.first,
+          action.second, int32(packet.tick))
       else:
         if w.applyReplayAction(action):
           game.recorder.record(action)

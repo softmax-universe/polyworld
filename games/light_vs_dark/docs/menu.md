@@ -150,6 +150,11 @@ gameplay.
 Pointer travel below 10 screen pixels is a click; 10 or more is box selection,
 independent of HUD scale.
 
+**Alt + left-click** (Option on Mac) on the battlefield or minimap pings that
+location for you and your allies. A ring in the sender's color pulses for four
+seconds on both views, without revealing fog or issuing unit orders. Pings are
+saved in replays and limited to one per player per second.
+
 Losing the last Town Hall starts a 15-second simulation-tick defeat grace period, shown locally as **No Town Hall — defeat in Ns**. An owned living Town Hall construction site immediately cancels the warning and deadline. Spectators do not see another player's countdown.
 
 Elementals wear a grand laurel crown and their bodies use the owning faction's color.

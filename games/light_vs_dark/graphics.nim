@@ -22,7 +22,7 @@ import
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
-  controlgroups,
+  controlgroups, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility,
   harvestpresentation, woodcuttingpresentation, battlesounds
@@ -120,6 +120,9 @@ var
   attackHoldConsumed = false
   attackLeftStarted = false
   rightOrderFromBuild = false
+  pingClickStarted = false
+  pingClickPending = false
+  pingClickPosition: Vec2
 
 ## Presentation helpers
 
@@ -167,6 +170,8 @@ proc cancelGameplayGestures() =
   rightOrderAppend = false
   rightOrderFromBuild = false
   attackLeftStarted = false
+  pingClickStarted = false
+  pingClickPending = false
   lineGesture.cancelLine()
   cancelAttackModifier()
 
@@ -1151,11 +1156,25 @@ proc runGraphics*(network: NetworkMatch = nil,
       hudControlGroups.pruneControlGroups(run.world, options.playerSlot - 1)
     if window.mousePressed(MouseLeft) or window.mousePressed(MouseRight):
       shortcutState.cancelShortcut()
-    if window.mousePressed(MouseLeft):
+    if playerMode() and not run.historyPlayback and
+        window.buttonPressed[MouseLeft] and
+        (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]):
+      let
+        inside = window.mousePos.x >= 0 and window.mousePos.y >= 0 and
+          window.mousePos.x < window.size.x and
+          window.mousePos.y < window.size.y
+        onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
+          run.world.map.side) != NoTile and not window.buttonDown[KeyTab]
+      if inside and (onMinimap or not mouseOverUi(window, sk.mousePos)):
+        cancelGameplayGestures()
+        pingClickStarted = true
+        pingClickPending = true
+        pingClickPosition = window.mousePos.vec2
+    if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = playerMode() and attackMoveArmed and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
-    if attackLeftStarted:
+    if attackLeftStarted or pingClickStarted:
       selectionStarted = false
       minimapPanning = false
     else:
@@ -1170,7 +1189,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelAttackModifier()
       selectAllUnits()
     elif window.mousePressed(MouseLeft) and not overUi and
-        pendingBuild < 0 and not attackLeftStarted:
+        pendingBuild < 0 and not attackLeftStarted and not pingClickStarted:
       selectionPressPosition = window.mousePos.vec2
       selectionStarted = true
       selectionAdditive =
@@ -1255,7 +1274,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc updateWorldSelection(viewProjection: Mat4) =
     ## Windy raises DoubleClick on the second left press, not its release.
     if refreshPendingBuild(): return
-    if attackLeftStarted:
+    if attackLeftStarted or pingClickStarted:
       selectionStarted = false
       return
     if window.buttonPressed[DoubleClick]:
@@ -1370,6 +1389,8 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
+    if pingClickStarted:
+      return
     if refreshPendingBuild(): return
     checkAttackSelection()
     if not playerMode():
@@ -2246,12 +2267,32 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutHeldButtons + shortcutFrameButtons)
       if matchMenu == HiddenMatchMenu and window.focused and not bindingCapture and
           not humanCommunicationBlocksGameplay():
+        if pingClickPending:
+          pingClickPending = false
+          let mini = attackMinimapTile(currentLayout(window),
+            pingClickPosition / sk.uiScale, run.world.map.side)
+          if mini != NoTile:
+            discard run.sendMapPing(options.playerSlot - 1,
+              mini.x.int32, mini.y.int32)
+          else:
+            let ground = pickGroundPoint(pingClickPosition, window.size.vec2,
+              viewProjection, cameraTarget.y)
+            if ground.x >= -mapHalf() and ground.x < mapHalf() and
+                ground.z >= -mapHalf() and ground.z < mapHalf():
+              let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
+              discard run.sendMapPing(options.playerSlot - 1, x, y)
         updateWorldSelection(viewProjection)
         updatePlayerOrder(viewProjection)
       else:
         cancelGameplayGestures()
       inputBindings = gameplayBindings
       shortcutFrameButtons = {}
+      let
+        pingViewer =
+          if playerMode(): options.playerSlot - 1
+          elif viewMode > 0: viewMode - 1
+          else: -1'i32
+        visiblePings = run.activeMapPings(pingViewer)
       profileBlock "drawWorld":
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
@@ -2399,6 +2440,15 @@ proc runGraphics*(network: NetworkMatch = nil,
           menuOrigin = panel + vec2(24)
         let beforeHud = transport
         if matchMenu == HiddenMatchMenu:
+          for ping in visiblePings:
+            if ping.player < 0 or ping.player >= teamColors.len:
+              continue
+            let point = screenPosition(clickTilePoint(ping.x, ping.y),
+              viewProjection)
+            if insideBox(point, vec2(0), window.size.vec2):
+              sk.drawMapPingMarker(point / sk.uiScale,
+                teamColors[ping.player],
+                (run.world.tick - ping.tick).float32 / TickRate.float32)
           drawUi(
             sk,
             window,
@@ -2412,7 +2462,8 @@ proc runGraphics*(network: NetworkMatch = nil,
             actionCam,
             teamColors,
             if connection != nil: connection.stats else: nil,
-            commandMenuArmed = shortcutState.armed
+            commandMenuArmed = shortcutState.armed,
+            pings = visiblePings
           )
           if hudControlGroupRequest >= 0:
             discard selectControlGroup(hudControlGroupRequest, actionCam)
@@ -2529,6 +2580,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           window.runeInputEnabled = humanCommunicationTyping() and window.focused
         if humanCommunicationBlocksGameplay(): cancelGameplayGestures()
       finishHumanCommunicationFrame()
+      if not window.buttonDown[MouseLeft]:
+        pingClickStarted = false
       if hooks.frame != nil and hooks.frame():
         leaveMatch = true
       when not defined(emscripten):

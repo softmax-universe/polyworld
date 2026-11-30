@@ -305,8 +305,9 @@ proc decide(w: World) =
       run.replayPlayer.data = run.recorder.data
     var action: ReplayAction
     while run.replayPlayer.takeActionAt(uint32(w.tick), action):
-      if action.kind != ActionChat and w.applyReplayAction(action):
-        run.metrics.command(int(action.playerId), w.tick)
+      if action.kind notin {ActionChat, ActionPing} and
+        w.applyReplayAction(action):
+          run.metrics.command(int(action.playerId), w.tick)
   else:
     flushPlayerCommands(run)
     runBotDecisions(run)

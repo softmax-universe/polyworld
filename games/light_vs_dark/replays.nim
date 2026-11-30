@@ -1,6 +1,6 @@
 ## Light vs Dark ordered command replay and playback cursor.
 ##
-## A replay contains the match config, accepted commands, player messages,
+## A replay contains the match config, accepted commands, messages and pings,
 ## and one canonical simulation hash per tick. It never stores bot source.
 
 import
@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 53'u16
+  ReplayGameVersion* = 54'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -30,13 +30,16 @@ const
   ActionResearch* = 10'u8
   ActionDeposit* = 11'u8
   ActionChat* = 12'u8
-  ActionKindHigh* = ActionChat
+  ActionPing* = 13'u8
+  ActionKindHigh* = ActionPing
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
   MaxReplayHashes* = 10_000_000
   MaxReplayChats* = 64 * 1024
     ## Bounds chat actions; the full tape also obeys MaxReplayBytes.
+  MaxReplayPings* = 64 * 1024
+    ## Bounds presentation pings without filling bot mailboxes.
   MaxMatchTicks* = uint32(TickRate) * 60 * 60
     ## One hour, an absolute ceiling well above any configured match.
 
@@ -71,7 +74,7 @@ type
     offset*: FixedVec2
       ## Movement and ground aim offsets from the named tile center.
     entityId*: int32
-      ## The owned acting entity, or zero for diplomacy commands.
+      ## The owned acting entity, or zero for diplomacy and pings.
     first*, second*, third*: int32
       ## Payload interpreted per kind:
       ##   Move      x, y, unused
@@ -84,8 +87,10 @@ type
       ##   SetRally  x, y, unused
       ##   Cancel    unused, unused, unused
       ##   Diplomacy target player, command kind, offer ID
+      ##   Ping      x, y, low 32 bits of the accepted audience
     target*: int32
       ## Chat only: -2 for broadcasts or a zero-based direct recipient.
+      ## Ping only: high 32 bits of the accepted audience.
     text*: string
       ## Chat only: bounded mailbox bytes, filtered as UTF-8 for public display.
 
@@ -101,6 +106,8 @@ type
     data*: ReplayData
     chatCount*: int
       ## Append-only count derived from chat actions, never serialized.
+    pingCount*: int
+      ## Append-only count derived from ping actions, never serialized.
 
   ReplayPlayer* = ref object
     data*: ReplayData
@@ -128,9 +135,9 @@ proc initReplayRecorder*(setup: Setup): ReplayRecorder =
   ReplayRecorder(data: initReplayData(setup))
 
 proc commandCount*(data: ReplayData): int =
-  ## Counts gameplay commands without including presentation chat actions.
+  ## Counts gameplay commands without including chat or map pings.
   for action in data.actions:
-    if action.kind != ActionChat:
+    if action.kind notin {ActionChat, ActionPing}:
       inc result
 
 proc validateChat(action: ReplayAction, setup: Setup) =
@@ -148,6 +155,33 @@ proc validateChat(action: ReplayAction, setup: Setup) =
     action.first != 0 or action.second != 0 or action.third != 0 or
     action.offset != FixedVec2Zero:
       fail("replay chat has an invalid command payload")
+
+proc pingAudience*(action: ReplayAction): uint64 =
+  ## Restores the immutable recipients from a recorded ping's payload.
+  uint64(cast[uint32](action.third)) or
+    (uint64(cast[uint32](action.target)) shl 32)
+
+proc validatePing*(action: ReplayAction, setup: Setup,
+    submission = false) =
+  ## Validates pings independently of decision ticks and owned entities.
+  if action.kind != ActionPing or action.playerId < 0 or
+    int(action.playerId) >= setup.players.len or action.playerId >= 64:
+      fail("replay ping names an unknown sender")
+  if action.tick > setup.maximumTicks:
+    fail("replay ping exceeds the configured duration")
+  if action.first < 0 or action.first >= int32(setup.gridTiles) or
+    action.second < 0 or action.second >= int32(setup.gridTiles):
+      fail("replay ping names a tile outside the map")
+  if action.append or action.entityId != NoEntity or
+    action.offset != FixedVec2Zero or action.text.len > 0:
+      fail("replay ping has an invalid command payload")
+  let audience = action.pingAudience()
+  if submission:
+    if audience != 0:
+      fail("ping submission cannot choose its recipients")
+  elif (audience and (1'u64 shl action.playerId)) == 0 or
+    (setup.players.len < 64 and (audience shr setup.players.len) != 0):
+      fail("replay ping has an invalid audience")
 
 proc record*(recorder: ReplayRecorder, action: ReplayAction) =
   ## Appends one accepted command in deterministic tick order.
@@ -168,11 +202,17 @@ proc record*(recorder: ReplayRecorder, action: ReplayAction) =
     action.validateChat(recorder.data.header.setup)
     if recorder.chatCount >= MaxReplayChats:
       fail("replay chat limit exceeded")
+  elif action.kind == ActionPing:
+    action.validatePing(recorder.data.header.setup)
+    if recorder.pingCount >= MaxReplayPings:
+      fail("replay ping limit exceeded")
   elif action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")
   recorder.data.actions.appendAction(action, MaxReplayActions)
   if action.kind == ActionChat:
     inc recorder.chatCount
+  elif action.kind == ActionPing:
+    inc recorder.pingCount
 
 proc recordAction*(
     recorder: ReplayRecorder,
@@ -260,6 +300,9 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
     fail("replay action exceeds the configured duration")
   if action.kind == ActionChat:
     action.validateChat(setup)
+    return
+  if action.kind == ActionPing:
+    action.validatePing(setup)
     return
   if action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")
@@ -356,6 +399,7 @@ proc validate*(data: ReplayData) =
   var
     lastTick = 0'u32
     chatCount = 0
+    pingCount = 0
   for index, action in data.actions:
     if action.tick > uint32(data.hashes.len):
       fail("replay action exceeds the recorded duration")
@@ -366,6 +410,10 @@ proc validate*(data: ReplayData) =
       inc chatCount
       if chatCount > MaxReplayChats:
         fail("replay chat limit exceeded")
+    elif action.kind == ActionPing:
+      inc pingCount
+      if pingCount > MaxReplayPings:
+        fail("replay ping limit exceeded")
     lastTick = action.tick
   try:
     data.metrics.validate(

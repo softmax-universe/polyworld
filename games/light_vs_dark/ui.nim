@@ -7,7 +7,8 @@ import
     stackpanels, networks, rooms, roomclients, sounds],
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
-  shortcutsettings, shortcutpresentation, teamlooks, controlgroups
+  shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
+  mappings, pingpresentation
 import humancommunication as communications
 
 const
@@ -861,7 +862,8 @@ proc drawUi*(
     actionCam: var ActionCam,
     teamColors: openArray[ColorRGBX],
     networkStats: NetworkStats = nil,
-    commandMenuArmed = false
+    commandMenuArmed = false,
+    pings: openArray[MapPing] = []
 ) =
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
@@ -1032,6 +1034,14 @@ proc drawUi*(
       teamColors[unit.owner]
     )
   sk.drawMinimapCamera(window, area, cameraTarget, cameraDistance)
+  sk.pushClipRect(rect(area.origin, area.size))
+  for ping in pings:
+    if ping.player < 0 or ping.player >= teamColors.len:
+      continue
+    let point = minimapPoint(tile2(ping.x, ping.y), area) + vec2(cell / 2)
+    sk.drawMapPingMarker(point, teamColors[ping.player],
+      (run.world.tick - ping.tick).float32 / TickRate.float32, minimap = true)
+  sk.popClipRect()
   let canSwitchView = options.playerSlot == 0 or run.replayMode
   for i, button in minimap.views:
     sk.drawWellImage(

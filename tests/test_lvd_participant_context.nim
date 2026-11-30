@@ -3,12 +3,13 @@ import ../games/light_vs_dark/participantcontext
 import vmath
 
 proc fixture(): RoomClient =
+  ## Creates a host with explicit human and bot seat identities.
   RoomClient(participant: 11, connected: true, welcomed: true,
     snapshot: RoomMessage(kind: RoomState, room: "room-a", participant: 11,
       phase: Lobby, participants: @[
         Participant(id: 11, name: "Host"), Participant(id: 42, name: "Guest")],
       seats: @[Seat(owner: 11, name: "Human"),
-        Seat(owner: 42, name: "Human"), Seat(owner: 42, name: "Base bot")]))
+        Seat(owner: 42, name: "Human"), Seat(owner: 42, name: "Base bot", kind: BotSeat)]))
 
 block:
   let client = fixture()
@@ -39,6 +40,7 @@ block:
   menu.openSeat(client, 0, vec2(0)) # Self-owned human or bot.
   doAssert not menu.isOpen
   client.snapshot.seats[0].name = "Base bot"
+  client.snapshot.seats[0].kind = BotSeat
   menu.openSeat(client, 0, vec2(0))
   doAssert menu.isOpen # Host can remove their own bot, but never kick themselves.
   client.snapshot.seats.add Seat()
@@ -56,7 +58,8 @@ block:
   for phase in [Playing, Waiting, Ended, Desynced]:
     client.snapshot.phase = phase
     menu.openParticipant(client, 42, vec2(0))
-    doAssert not menu.isOpen
+    doAssert menu.isOpen
+    menu.dismiss()
   client.snapshot.phase = Lobby
   client.connected = false
   menu.openParticipant(client, 42, vec2(0))
@@ -76,7 +79,7 @@ block:
     case reason
     of 0: client.snapshot.participants.setLen(1) # Departed.
     of 1: client.snapshot.participant = 42 # Host changed.
-    of 2: client.snapshot.phase = Playing
+    of 2: client.snapshot.room = ""
     of 3: client.snapshot.room = "another-room"
     of 4: client.connected = false
     of 5: menu.update(client, mouse, vec2(800, 600), escape = true)
@@ -111,7 +114,9 @@ block:
     menu.update(client, vec2(20), vec2(800, 600), leftPressed = true)
     case reason
     of 0: client.snapshot.seats.setLen(2)
-    of 1: client.snapshot.seats[2].name = "Human"
+    of 1:
+      client.snapshot.seats[2].name = "Human"
+      client.snapshot.seats[2].kind = HumanSeat
     of 2: client.snapshot.seats[2].name = "Replacement bot"
     of 3: client.snapshot.seats[2].owner = 0
     else: client.welcomed = false
@@ -136,7 +141,8 @@ block:
   for seat in 0 .. 3:
     relay.receive(if seat == 0: 1 elif seat == 3: 3 else: 2,
       RoomMessage(kind: ClaimSeat, seat: uint32(seat),
-        name: if seat == 2: "Base bot" else: "Human"), 0)
+        name: if seat == 2: "Base bot" else: "Human",
+        seatKind: if seat == 2: BotSeat else: HumanSeat), 0)
   let client = RoomClient(participant: host, connected: true, welcomed: true)
   for output in relay.outgoing:
     let packet = decode(output.bytes)

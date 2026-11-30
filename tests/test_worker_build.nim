@@ -205,7 +205,7 @@ suite "worker-driven farm construction":
         game.step(TickRate * 30)
         check w.buildings[second].state == BuildingComplete
 
-  test "inside builder waits for a legal exit rather than entering blocked ground":
+  test "inside builder waits for open ground then separates from a friendly exit":
     let game = fixture()
     let w = game.world
     let worker = w.units[0]
@@ -228,8 +228,10 @@ suite "worker-driven farm construction":
     w.blocker[w.map.tileIndex(exit)] = NoEntity
     let blockerId = w.spawnUnit(worker.owner, PeonUnit, exit)
     game.step(TickRate)
-    check worker.body.pos == start
-    check w.buildings[site].buildTicks == 1
+    check w.buildings[site].state == BuildingComplete
+    check worker.tile == exit
+    check length(worker.body.pos -
+      w.units[w.unitIndex(blockerId)].body.pos) >= 0.4'fx
     w.place(w.units[w.unitIndex(blockerId)], arena(-10, 6))
     game.step()
     check w.buildings[site].state == BuildingComplete

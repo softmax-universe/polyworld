@@ -18,6 +18,8 @@ suite "LvD finished results":
     check not playbackControlsVisible()
 
   test "winner headline is inside the card above columns, including scrolling rosters":
+    run = Game(world: World(), maximumTicks: 100)
+    defer: run = nil
     when declared(resultsLayout):
       for size in [vec2(640,480), vec2(1000,700), vec2(1920,1080)]:
         for count in [2, 4, 16]:

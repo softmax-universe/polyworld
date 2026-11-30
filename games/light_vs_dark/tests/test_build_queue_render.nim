@@ -19,7 +19,8 @@ proc main() =
   window.makeContextCurrent()
   loadExtensions()
   doAssert not window.visible
-  var target = initCaptureTarget(window.size)
+  var target: ScreenshotTarget
+  discard target.beginScreenshotFrame(window, enabled = true)
   initTerrain(treeStyle = NoTrees, rockStyle = NoRocks,
     terrainStyle = GeneratedTerrain, settings = TerrainAssets(size: 64))
   sunShadowsEnabled = false
@@ -28,7 +29,7 @@ proc main() =
     unitHeight = false, mergeNodes = true))
   defer:
     buildingArt.pack.closePropPack()
-    target.close()
+    target.releaseScreenshotTarget()
     window.close()
     window = nil
     run = nil

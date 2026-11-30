@@ -129,7 +129,7 @@ discard frame(farmAt)
 sleep(550)
 discard frame(farmAt)
 doAssert commandHover.visible
-doAssert commandHover.card.subtitle == "Building / Shortcut: F"
+doAssert commandHover.card.subtitle == "Building / Shortcut: B F"
 resetHudTooltips()
 let oldBindingImage = frame(vec2(300,100))
 doAssert currentShortcuts.setShortcut(BuildFarmShortcut, "Z") == ""
@@ -144,7 +144,7 @@ discard frame(farmAt)
 doAssert not commandHover.visible, "Editing bindings retires any retained stale card"
 sleep(550)
 discard frame(farmAt)
-doAssert commandHover.card.subtitle == "Building / Shortcut: Z"
+doAssert commandHover.card.subtitle == "Building / Shortcut: B Z"
 # Every catalog tooltip carries its own full route, including Summon/Elemental.
 for pane in 0 .. 1:
   selectPane(pane)

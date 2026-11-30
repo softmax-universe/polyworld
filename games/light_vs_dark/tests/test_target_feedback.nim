@@ -161,6 +161,8 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     window.onButtonRelease(KeyA)
     require attackMoveArmed
   window.state.buttonDown = {MouseRight}
+  # Append intent is captured when the order gesture starts.
+  if invalid == "full": window.state.buttonDown.incl KeyLeftShift
   window.state.perFrame = PerFrame(buttonPressed: {MouseRight})
   updatePlayerOrder(vp, focused = invalid != "focus")
   window.state.buttonDown = {}

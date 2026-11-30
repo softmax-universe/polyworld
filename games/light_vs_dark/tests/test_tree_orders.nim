@@ -86,9 +86,16 @@ suite "LvD contextual tree harvesting":
     if tree >= 0:
       queueHarvest(LightPlayer, game.world.units[0].id, tree, 1)
     proc decide(w: World) = game.flushPlayerCommands()
-    let before = game.world.players[LightPlayer].wood
-    for tick in 0 ..< TickRate * 100:
+    let
+      before = game.world.players[LightPlayer].wood
+      loads = (game.world.treeWood[clicked.tile].int32 + WoodPerTrip - 1) div
+        WoodPerTrip
+    # Bound every chop and return trip using the current load size and timing.
+    for tick in 0 ..< loads * (ChopTicks + TickRate * 30):
       game.world.tickWorld(decide)
+      if game.world.treeWood[clicked.tile] == 0 and
+          game.world.players[LightPlayer].wood > before:
+        break
     check tree == clicked.tile.int32
     check game.world.treeWood[clicked.tile] == 0
     check game.world.players[LightPlayer].wood > before

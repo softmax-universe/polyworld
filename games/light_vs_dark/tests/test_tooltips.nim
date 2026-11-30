@@ -171,12 +171,20 @@ suite "LvD tooltip HUD integration":
     check source.contains("if playbackControlsVisible():")
 
   test "menu focus and match lifecycle explicitly clear global hover":
-    let source = readFile(currentSourcePath().parentDir / "../graphics.nim")
-    check source.contains("hudNetwork = network\n  resetHudTooltips()")
-    check source.contains("hudNetwork = nil\n    resetHudTooltips()")
+    let
+      source = readFile(currentSourcePath().parentDir / "../graphics.nim")
+      startup = source.split("hudNetwork = network\n")[1].split("  defer:")[0]
+      cleanup = source.split("hudNetwork = nil\n")[1].split(
+        "    window.onFrame = nil")[0]
+    check startup.contains("resetHudTooltips()")
+    check cleanup.contains("resetHudTooltips()")
     check source.contains("if matchMenu != HiddenMatchMenu:\n          resetHudTooltips()")
     check source.contains("if matchMenu != HiddenMatchMenu:\n        resetHudTooltips()")
-    check source.contains("if not window.focused:\n      resetHudTooltips()")
+    let
+      focus = source.split("  window.onFocusChange = proc() =")[^1]
+      lostFocus = focus.split("    if not window.focused:\n")[1].split(
+        "  while ")[0]
+    check lostFocus.contains("resetHudTooltips()")
 
 when defined(tooltipRenderTest):
   import pixie, silky

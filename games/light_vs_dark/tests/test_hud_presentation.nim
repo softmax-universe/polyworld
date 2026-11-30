@@ -1,6 +1,6 @@
 ## Selection details read the live primary unit, never player stockpiles.
 import std/[os, strutils, unittest]
-import ../[content, maps, sim, hudpresentation]
+import ../[content, controls, maps, sim, shortcuts, hudpresentation]
 
 suite "LvD cargo HUD integration":
   test "primary portrait cargo is drawn every frame with reserved grid space":
@@ -13,14 +13,20 @@ suite "LvD cargo HUD integration":
     check source.contains("sk.drawBuildPortrait(")
     check source.contains("run.world.canBuild(player, kind)")
     check source.contains("sk.drawSlotCosts(slot, stats.gold, stats.wood)")
-    check source.contains("pendingBuild = int32(kind.ord)")
+    check source.contains("discard performAudibleShortcut(run.world, options.playerSlot - 1,")
     check source.contains("buildingTooltipTarget(kind, player)")
     let world = newWorld(generateMap(DefaultSeed), TickRate * 120)
     world.players[0].gold = BuildingTable[FarmBuilding].gold
     world.players[0].wood = BuildingTable[FarmBuilding].wood
     check world.canBuild(0, FarmBuilding)
+    clearPlayerCommands()
+    check world.performShortcut(0, [world.units[0].id], BuildFarmShortcut)
+    check pendingBuild == FarmBuilding.ord.int32
+    pendingBuild = -1
     dec world.players[0].gold
     check not world.canBuild(0, FarmBuilding)
+    check not world.performShortcut(0, [world.units[0].id], BuildFarmShortcut)
+    check pendingBuild == -1
     inc world.players[0].gold
     dec world.players[0].wood
     check not world.canBuild(0, FarmBuilding)

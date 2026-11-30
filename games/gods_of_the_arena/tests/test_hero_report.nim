@@ -1,6 +1,13 @@
 import
   std/[json, strutils],
-  ../tools/heropages
+  ../content, ../tools/heropages
+
+proc catalogAbility(catalog: JsonNode, hero: string, kind: Ability): JsonNode =
+  ## Finds a reported ability by identity instead of its configurable slot.
+  for ability in catalog[hero]["abilities"].elems:
+    if ability["name"].getStr == kind.abilitySpec.name:
+      return ability
+  raise newException(ValueError, "Missing catalog ability: " & $kind)
 
 echo "Testing hero-only report aggregation"
 block:
@@ -68,21 +75,27 @@ block:
         if j > 0:
           doAssert rank["amount"].getInt > ranks[j - 1]["amount"].getInt
   let
-    frost = catalog["Arcanist"]["abilities"][1]
-    meteor = catalog["Arcanist"]["abilities"][3]
-    guard = catalog["Vanguard Knight"]["abilities"][0]
-    crystal = catalog["Arcanist"]["abilities"][0]
+    frost = catalog.catalogAbility("Arcanist", FrostLance)
+    meteor = catalog.catalogAbility("Arcanist", ArcaneMeteor)
+    guard = catalog.catalogAbility("Vanguard Knight", LionGuard)
+    crystal = catalog.catalogAbility("Arcanist", ManaCrystal)
   doAssert frost["effect"].getStr == "Damage"
-  doAssert frost["ranks"][0]["amount"].getInt == 42
-  doAssert frost["ranks"][3]["amount"].getInt == 105
-  doAssert frost["ranks"][3]["mana_cost"].getInt == 28
+  doAssert frost["ranks"][0]["amount"].getInt ==
+    FrostLance.abilitySpec(1).damage
+  doAssert frost["ranks"][3]["amount"].getInt ==
+    FrostLance.abilitySpec(4).damage
+  doAssert frost["ranks"][3]["mana_cost"].getInt ==
+    FrostLance.abilitySpec(4).manaCost
   doAssert frost["charges"].getInt == 3
   doAssert frost["cooldown_seconds"].getFloat == 2.0
   doAssert frost["recharge_seconds"].getFloat == 12.0
-  doAssert meteor["ranks"][2]["amount"].getInt == 240
+  doAssert meteor["ranks"][2]["amount"].getInt ==
+    ArcaneMeteor.abilitySpec(3).damage
   doAssert guard["effect"].getStr == "Healing"
-  doAssert guard["ranks"][3]["amount"].getInt == 70
+  doAssert guard["ranks"][3]["amount"].getInt ==
+    LionGuard.abilitySpec(4).heal
   doAssert crystal["effect"].getStr == "Mana restored"
-  doAssert crystal["ranks"][3]["amount"].getInt == 70
+  doAssert crystal["ranks"][3]["amount"].getInt ==
+    ManaCrystal.abilitySpec(4).restore
 
 echo "Hero report tests passed"

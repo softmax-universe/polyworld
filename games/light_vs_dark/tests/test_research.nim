@@ -218,12 +218,11 @@ block eligibilityAndPlayerWideLocks:
   w.buildings[i].state = BuildingUnderConstruction
   doAssert not w.canResearch(0, id, TemperedEdges)
   w.buildings[i].state = BuildingComplete
-  w.players[0].gold = 599
+  w.players[0].gold = 749
   doAssert not w.canResearch(0, id, TemperedEdges)
   w.players[0].gold = 20000
-  w.players[0].wood = 199
-  doAssert not w.canResearch(0, id, TemperedEdges)
-  w.players[0].wood = 20000
+  w.players[0].wood = 0
+  doAssert w.canResearch(0, id, TemperedEdges)
   # The completed barracks is a normal live prerequisite, never a campaign gate.
   let barracks = w.buildings.high
   w.buildings[barracks].state = BuildingUnderConstruction
@@ -248,19 +247,27 @@ block categoriesUseTheirOwnResearchLimit:
     let w = laboratory()
     let i = w.buildingIndex(w.smith())
     w.buildings[i].kind = researchBuilding(category)
+    doAssert researchMaxLevel(category) ==
+      (if category < RaiseDeadResearch: 2 else: 1)
     for level in 1'i32 .. researchMaxLevel(category):
       let cost = researchStats(category, level)
       if category < RaiseDeadResearch:
-        doAssert cost.gold == 300 + 300 * level
-        doAssert cost.wood == 200 * level
+        doAssert cost.gold == (if level == 1: 750 else: 1500)
+        doAssert cost.wood == 0
       else:
         doAssert cost.gold > 0 and cost.wood == 0
+      w.players[0].gold = cost.gold
+      w.players[0].wood = 0
       let seconds =
         if category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
             DarkVisionResearch, UnholyArmorResearch}: 30'i32
         else: 35'i32
       doAssert cost.ticks == seconds * TickRate
       doAssert w.applyResearch(0, w.buildings[i].id, category.ord.int32)
+      doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+      let paid = Game(world: w).stateHash()
+      doAssert not w.applyResearch(0, w.buildings[i].id, category.ord.int32)
+      doAssert Game(world: w).stateHash() == paid
       doAssert w.buildings[i].researchLevel == level
       w.run(cost.ticks - 1)
       doAssert w.buildings[i].researchTicks == 1
@@ -269,7 +276,12 @@ block categoriesUseTheirOwnResearchLimit:
       doAssert w.researchLevel(0, category) == level
       doAssert w.buildings[i].researchTicks == 0
       doAssert w.researchLevel(1, category) == 0
+    w.players[0].gold = 20000
+    w.players[0].wood = 20000
+    let completed = Game(world: w).stateHash()
     doAssert not w.canResearch(0, w.buildings[i].id, category)
+    doAssert not w.applyResearch(0, w.buildings[i].id, category.ord.int32)
+    doAssert Game(world: w).stateHash() == completed
     doAssert researchStats(category, 0) == ResearchStats()
     doAssert researchStats(category, researchMaxLevel(category) + 1) ==
       ResearchStats()
@@ -311,7 +323,7 @@ block buildingsNeverGainArmor:
     tile2(researchMap.hallOrigin[0].x.int32 - 1, researchMap.hallOrigin[0].y.int32))
   let target = w.smith()
   let baseline = w.clone()
-  w.players[0].researchLevels[RunedPlating] = 3
+  w.players[0].researchLevels[RunedPlating] = 2
   w.rebuildVision()
   baseline.rebuildVision()
   doAssert w.applyAttack(1, attacker, target)

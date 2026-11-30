@@ -23,7 +23,7 @@ const TemporaryResearchIcons*: array[ResearchKind, string] = [
 type ResearchCard* = object
   name*, icon*, reason*: string
   level*: int32
-  maxLevel*: int32 = 3
+  maxLevel*: int32 = MaxResearchLevel
   gold*, wood*, ticks*, ticksRemaining*: int32
   active*, queued*, allowed*: bool
 
@@ -128,11 +128,11 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     else: "Passive research"
   result.description = case kind
     of KeenflightArrows:
-      "Archers gain +2 piercing damage per tier (+6 at III). No other unit types are affected."
+      "Archers gain +2 piercing damage per tier (+4 at II). No other unit types are affected."
     of TemperedEdges:
-      "Soldier, Knight, Necrolyte and Warlock gain +2 basic damage per tier (+6 at III). Worker, Archer, Bomber and Elemental are excluded."
+      "Soldier, Knight, Necrolyte and Warlock gain +2 basic damage per tier (+4 at II). Worker, Archer, Bomber and Elemental are excluded."
     of RunedPlating:
-      "Mobile units gain +2 armor per tier (+6 at III); workers stop at +4 armor after tier II. Buildings are excluded."
+      "Mobile units gain +2 armor per tier (+4 at II), including workers, casters, siege and summons. Buildings are excluded."
     of WindrunnerTraining:
       "Knights use WC1 Fast movement: 1.224 tiles/s before research, 1.379 at tier I and 1.629 at tier II. No other unit types are affected."
     of RaiseDeadResearch:
@@ -157,7 +157,7 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     needs.add ", " & tooltipBuildingName(required, player)
   if card.level > 0 and card.level < card.maxLevel:
     needs.add "; preceding tier " & $card.level
-  result.requirements = needs & "; idle building and sufficient gold/wood. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
+  result.requirements = needs & "; idle building and sufficient gold. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
   result.production = tooltipBuildingName(researchBuilding(kind), player)
 
 proc selectedResearchStats*(w: World, player: int32,

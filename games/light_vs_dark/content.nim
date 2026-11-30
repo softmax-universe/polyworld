@@ -122,14 +122,14 @@ type
     research*: ResearchKind
 
 const
-  MaxResearchLevel* = 3'i32
+  MaxResearchLevel* = 2'i32
   ResearchDamagePerTier* = 2'i32
   ResearchArmorPerTier* = 2'i32
   CavalryResearchLevels* = 2'i32
   ResearchFrames: array[ResearchKind, int32] = [
     1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 1400]
     ## WC1 reference durations at 40 Hz; timing sources are in docs/research.md.
-    ## Its two tiers share durations; LvD's third tier follows the same rule.
+    ## Both equipment tiers share their category's duration.
 
 proc researchBuilding*(kind: ResearchKind): BuildingKind =
   ## Returns the producer for an upgrade or independent spell unlock.
@@ -169,8 +169,7 @@ proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
     const Prices = [750'i32, 1500, 3000, 750, 1500, 3000]
     result.gold = Prices[kind.ord - RaiseDeadResearch.ord]
   else:
-    result.gold = 300 + 300 * level
-    result.wood = 200 * level
+    result.gold = 750 * level
 
 proc isCaster*(kind: UnitKind): bool =
   ## Both factions use the Orc caster spellbooks.

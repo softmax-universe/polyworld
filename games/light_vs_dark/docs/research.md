@@ -10,13 +10,13 @@ They also have six independent Orc spell unlocks described in
 |---|---|---|
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
 | Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
-| Runed Plating | Blacksmith | Mobile units +2 armor per tier; workers stop at +4 after tier II; never buildings |
+| Runed Plating | Blacksmith | Mobile units +2 armor per tier, including workers; never buildings |
 | Windrunner Training | Stables | Knight / Raider walking 1.224 → 1.379 → 1.629 tiles/s |
 
-Windrunner Training has WC1's two sequential cavalry upgrades. The other passive
-categories retain three tiers. Effects apply dynamically to existing and future
+All four passive categories have WC1's two sequential equipment upgrades.
+Effects apply dynamically to existing and future
 units; there is no per-unit upgrade stamp or HP modification.
-Workers follow WC1's two armor upgrades, so tier III does not increase their armor.
+Workers receive the same two armor upgrades as other mobile units.
 Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
 division without rounding to whole
@@ -66,11 +66,13 @@ The same escalating price ladder applies to every category:
 
 | Target tier | Gold | Wood |
 |---|---:|---:|
-| 1 | 600 | 200 |
-| 2 | 900 | 400 |
-| 3 | 1200 | 600 |
+| 1 | 750 | 0 |
+| 2 | 1500 | 0 |
 
-Prices are LvD balance values. Duration follows the Warcraft I category cadence,
+Prices and the two-tier cap match WC1's equipment research, including cavalry
+speed upgrades. The [original research cost implementation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/status/panel_text_reference.c)
+lists 750 and 1500 gold; equipment research consumes no wood. Duration retains
+the Warcraft I category cadence,
 normalized to the same 40 Hz reference used by LvD's unit/building tables:
 
 | Category | Reference frames | Seconds per tier | Simulation duration |
@@ -80,8 +82,8 @@ normalized to the same 40 Hz reference used by LvD's unit/building tables:
 | Keenflight Arrows | 1400 | 35 | `35 * TickRate` |
 | Windrunner Training | 1400 | 35 | `35 * TickRate` |
 
-The original has two upgrade tiers with the same category duration. LvD keeps
-two cavalry tiers and extends the other passive categories to tier III.
+Both upgrade tiers use the same category duration. A third tier cannot be
+purchased, and completed research keeps its tier-II icon and maximum status.
 
 Timing provenance: the [WC1 building reference](https://warcraft.wiki.gg/wiki/Stables_%28WC1_Human%29)
 lists 1200/1400 frame values. Section 3.3.1 of the
@@ -130,12 +132,12 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **64**, replay format remains **9**, network protocol remains
+Gameplay version is **65**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay
-handling. They use `researchMaxLevel(kind) = 1`; cavalry has two tiers and other
-passive categories have three. Casting has its own mana and target validators
+handling. They use `researchMaxLevel(kind) = 1`; all four passive categories have
+two tiers. Casting has its own mana and target validators
 through `ActionCast`.
 
 ## Verification
@@ -171,11 +173,10 @@ unchanged. Hover for half a second for affected/excluded units, prerequisites,
 per-tier effects and cancellation rules. Selected single-unit HUD stats read live
 `unitStats` and Q16.16 `unitMoveSpeed`, including worker armor without hiding cargo.
 
-Passive icon sets include `keenflight_arrows_1` through `_3`,
-`tempered_edges_1` through `_3`, `runed_plating_1` through `_3`, and
-`windrunner_training_1` through `_3`. Cards show the upcoming tier, retain that
-icon while research runs, and keep their maximum tier after completion (II for
-Windrunner Training, III for the other passive upgrades). The
+Passive research uses `keenflight_arrows_1` and `_2`,
+`tempered_edges_1` and `_2`, `runed_plating_1` and `_2`, and
+`windrunner_training_1` and `_2`. Cards show the upcoming tier, retain that
+icon while research runs, and keep tier II after completion. The
 shared HUD loads these PNGs from `polyworld_art/icons` and includes them in asset
 packaging automatically. If an icon is absent from an older asset set, the HUD
 falls back to `bow`, `attack`, `armor`, or `speed_1x` and labels the tooltip
@@ -184,7 +185,7 @@ falls back to `bow`, `attack`, `armor`, or `speed_1x` and labels the tooltip
 Native checks: `test_research_presentation.nim` (content/state),
 `test_research_render.nim` (actual glyph/contrast/progress FBO), and
 `test_research_ui.nim` (production HUD mouse presses, all four categories and all
-three tiers, ordinary queued network submissions, authoritative acceptance,
+two tiers, ordinary queued network submissions, authoritative acceptance,
 replay/watch/chat and producer locks, full HUD/tooltip/selected-stat FBO captures).
 Use separate scratch `--nimcache`/outputs; set `LVD_RESEARCH_FIXTURE` to a PNG path
 and `LVD_RESEARCH_UI_FIXTURE` to a scratch directory. The UI fixture supplies

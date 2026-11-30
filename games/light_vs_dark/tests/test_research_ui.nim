@@ -246,7 +246,7 @@ doAssert trainingImage.queuePixel(1, vec2(8, 2)) != filledPixel
 # current player stats rather than a spawn-time cached value.
 primaryId = run.world.units[0].id
 selectedIds = @[primaryId]
-run.world.players[0].researchLevels[RunedPlating] = 3
+run.world.players[0].researchLevels[RunedPlating] = 2
 doAssert run.world.selectedResearchStats(0, PeonUnit)[1] == "Armor: 4"
 doAssert run.world.units[0].owner == 0
 drawHud(vec2(500,400))

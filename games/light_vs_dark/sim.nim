@@ -242,6 +242,15 @@ proc unitStats*(w: World, player: int32, kind: UnitKind): UnitStats =
   ## Dynamic stats apply equally to units born before and after completion.
   passiveUnitStats(player, kind, w.players[player].researchLevels)
 
+proc buildingArmor*(w: World, building: Building): int32 =
+  ## Applies completed shield upgrades to living owned structures.
+  if w == nil or building.owner < 0 or building.owner >= w.players.len or
+      building.hp <= 0 or building.state == BuildingDying:
+    return 0
+  ResearchArmorPerTier * clamp(
+    w.players[building.owner].researchLevels[RunedPlating],
+    0'i32, BuildingArmorLevels)
+
 proc unitMoveSpeed*(w: World, player: int32, kind: UnitKind,
     carrying = false): Fixed =
   ## Applies research and the worker's cargo movement penalty.
@@ -2310,12 +2319,16 @@ proc finishCombat(w: World, index: int32, failed: bool) =
   w.units[index].clearOrder(failed)
 
 proc entityArmor(w: World, id: int32): int32 =
-  ## Returns the armor of a living target, or zero for structures.
+  ## Returns live unit armor or the target structure's completed shield bonus.
   if id.isUnitId:
     let index = w.unitIndex(id)
     if index >= 0:
       let unit = w.units[index]
       return w.unitStats(unit.owner, unit.kind).armor
+  elif id.isBuildingId:
+    let index = w.buildingIndex(id)
+    if index >= 0:
+      return w.buildingArmor(w.buildings[index])
   0
 
 proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =

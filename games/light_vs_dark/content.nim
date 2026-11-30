@@ -125,6 +125,7 @@ const
   MaxResearchLevel* = 2'i32
   ResearchDamagePerTier* = 2'i32
   ResearchArmorPerTier* = 2'i32
+  BuildingArmorLevels* = 2'i32
   CavalryResearchLevels* = 2'i32
   ResearchFrames: array[ResearchKind, int32] = [
     1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 1400]
@@ -293,9 +294,9 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   ArcherUnit: UnitStats(
     gold: 450, wood: 50, trainTicks: 700 * TickRate div 40,
-    hp: 60, armor: 1, piercing: 4, basic: 0, splash: 0,
+    hp: 60, armor: 1, piercing: 5, basic: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 37,
-    rangeTiles: 5, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
+    rangeTiles: 4, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
@@ -315,7 +316,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   CatapultUnit: UnitStats(
     gold: 900, wood: 200, trainTicks: 1000 * TickRate div 40,
-    hp: 120, armor: 0, piercing: 255, basic: 0, splash: 63,
+    hp: 120, armor: 0, piercing: 0, basic: 255, splash: 63,
     missPercent: 0, cooldownTicks: 192,
     rangeTiles: 8, sightTiles: 10, stepTicks: SlowStepTicks, food: 1,
     trainedAt: BarracksBuilding,
@@ -354,13 +355,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
 const DarkUnits: array[UnitKind, UnitStats] = [
   PeonUnit: LightUnits[PeonUnit],
   SoldierUnit: LightUnits[SoldierUnit],
-  ArcherUnit: UnitStats(
-    gold: 450, wood: 50, trainTicks: 700 * TickRate div 40,
-    hp: 60, armor: 1, piercing: 5, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 37,
-    rangeTiles: 4, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
-  ),
+  ArcherUnit: LightUnits[ArcherUnit],
   MageUnit: LightUnits[MageUnit],
   KnightUnit: LightUnits[KnightUnit],
   CatapultUnit: LightUnits[CatapultUnit],
@@ -594,6 +589,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(MaxResearchLevel)
   hash.addHashy(ResearchDamagePerTier)
   hash.addHashy(ResearchArmorPerTier)
+  hash.addHashy(BuildingArmorLevels)
   hash.addHashy(CavalryResearchLevels)
   hash.addHashy(SpeedStepTicks)
   for kind in UnitKind:

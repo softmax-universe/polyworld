@@ -132,7 +132,7 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of TemperedEdges:
       "Soldier, Knight, Necrolyte and Warlock gain +2 basic damage per tier (+4 at II). Worker, Archer, Bomber and Elemental are excluded."
     of RunedPlating:
-      "Mobile units gain +2 armor per tier (+4 at II), including workers, casters, siege and summons. Buildings are excluded."
+      "Units and owned buildings gain +2 armor per tier, up to +4 at tier II. Includes workers, casters, siege and summons; neutral gold mines receive no bonus."
     of WindrunnerTraining:
       "Knights use WC1 Fast movement: 1.224 tiles/s before research, 1.379 at tier I and 1.629 at tier II. No other unit types are affected."
     of RaiseDeadResearch:
@@ -175,6 +175,10 @@ proc selectedResearchStats*(w: World, player: int32,
     result = ["Basic: " & $stats.basic, "Piercing: " & $stats.piercing,
       "Armor: " & $stats.armor,
       "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
+
+proc selectedBuildingResearchStats*(w: World, building: Building): string =
+  ## Displays the selected structure's current shield research protection.
+  "Armor: " & $w.buildingArmor(building)
 
 proc researchPanels*(panel: GameUiPanel): array[3, GameUiPanel] =
   let width = max(0'f32, (panel.size.x - 12) / 3)

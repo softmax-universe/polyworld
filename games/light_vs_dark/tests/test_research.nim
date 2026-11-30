@@ -317,7 +317,7 @@ block actualCombatExistingAndNewUnits:
           break
       doAssert base.units[base.unitIndex(defender)].hp < unitOf(1, PeonUnit).hp
 
-block buildingsNeverGainArmor:
+block buildingsGainCompletedShieldArmor:
   let w = laboratory()
   let attacker = w.spawnUnit(1, SoldierUnit,
     tile2(researchMap.hallOrigin[0].x.int32 - 1, researchMap.hallOrigin[0].y.int32))
@@ -332,8 +332,10 @@ block buildingsNeverGainArmor:
   for _ in 0 ..< 120:
     w.run(1)
     baseline.run(1)
-    doAssert w.buildings[w.buildingIndex(target)].hp ==
-      baseline.buildings[baseline.buildingIndex(target)].hp
+    let baselineHp = baseline.buildings[baseline.buildingIndex(target)].hp
+    if baselineHp < hp:
+      doAssert w.buildings[w.buildingIndex(target)].hp == baselineHp + 4
+      break
   doAssert w.buildings[w.buildingIndex(target)].hp < hp
 
 block actualKnightMovement:

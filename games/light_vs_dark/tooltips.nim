@@ -225,7 +225,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of KnightUnit:
       "An armored frontline fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A slow siege fighter with long-range piercing attacks. Splash hits hostile units and structures neighbouring the impact tile."
+      "A slow siege fighter with long-range basic damage reduced by armor. Piercing splash hits hostile units and structures neighbouring the impact tile."
     of ClericUnit:
       "Uses the Necrolyte spellbook: Raise Dead, Dark Vision and Unholy Armor. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of SummonUnit:

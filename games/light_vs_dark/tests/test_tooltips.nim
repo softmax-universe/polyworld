@@ -101,6 +101,8 @@ suite "LvD command tooltip content":
       check unitDetails(kind).row("Attack mana") == $CasterAttackManaCost
     check unitDetails(CatapultUnit).description.contains("neighbour")
     check unitDetails(CatapultUnit).description.contains("structures")
+    check unitDetails(CatapultUnit).description.contains("basic damage reduced by armor")
+    check unitDetails(CatapultUnit).description.contains("Piercing splash")
     check unitDetails(PeonUnit).row("Gold per trip") == $GoldPerTrip
     check unitDetails(PeonUnit).row("Wood per trip") == $WoodPerTrip
 

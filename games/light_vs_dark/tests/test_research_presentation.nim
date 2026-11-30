@@ -125,6 +125,20 @@ suite "Authoritative research HUD data":
     else:
       check false # missing effective selected-unit display
 
+  test "selected building armor follows its owner's completed shields":
+    let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
+    var own, enemy: Building
+    for building in w.buildings:
+      if building.kind != TownHallBuilding: continue
+      if building.owner == 0: own = building
+      elif building.owner == 1: enemy = building
+    check w.selectedBuildingResearchStats(own) == "Armor: 0"
+    w.players[0].researchLevels[RunedPlating] = 1
+    check w.selectedBuildingResearchStats(own) == "Armor: 2"
+    check w.selectedBuildingResearchStats(enemy) == "Armor: 0"
+    w.players[0].researchLevels[RunedPlating] = 2
+    check w.selectedBuildingResearchStats(own) == "Armor: 4"
+
 suite "Research command presentation":
   test "next tier uses Roman level and max never offers a third":
     var card = ResearchCard(name: "Runed Plating", level: 0)

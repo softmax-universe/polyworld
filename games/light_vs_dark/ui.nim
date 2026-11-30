@@ -1380,7 +1380,7 @@ proc drawUi*(
         lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
           tooltipSeconds(structure.towerUpgradeTicks) & " left", "Cannot attack",
           "Cancel: no refund"]
-        let progress = GameUiPanel(origin: details.origin + vec2(0, 140),
+        let progress = GameUiPanel(origin: details.origin + vec2(0, 166),
           size: vec2(details.size.x, 8))
         sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
           structure.towerUpgradeTotal)
@@ -1399,10 +1399,15 @@ proc drawUi*(
           lines.add "Adjacent splash: " & $stats.splash
         else:
           lines.add "Single target"
+      lines.add run.world.selectedBuildingResearchStats(structure)
       for i, line in lines:
         sk.drawLabel(line, details.origin + vec2(0, i.float32 * 26),
           vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
     else:
+      sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
+        selection.details.origin + vec2(0, selection.details.size.y - 24),
+        vec2(selection.details.size.x, 24),
+        rgbx(226, 230, 239, 255), "Small")
       let research = run.world.researchQueueCard(structure.id)
       if research.active:
         let

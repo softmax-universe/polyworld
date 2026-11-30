@@ -162,9 +162,9 @@ block wc1TrainSites:
   doAssert BuildingTable[BlacksmithBuilding].requires == {BarracksBuilding}
 
 block wc1SideDifferences:
-  doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 5
+  doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 4
   doAssert UnitTable[DarkPlayer][ArcherUnit].rangeTiles == 4
-  doAssert UnitTable[LightPlayer][ArcherUnit].piercing == 4
+  doAssert UnitTable[LightPlayer][ArcherUnit].piercing == 5
   doAssert UnitTable[DarkPlayer][ArcherUnit].piercing == 5
   for player in 0 ..< FactionCount:
     for kind in [ClericUnit, MageUnit]:

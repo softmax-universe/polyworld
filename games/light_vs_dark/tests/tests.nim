@@ -22,6 +22,7 @@ import
   test_recording_library,
   test_replay_chat,
   test_research,
+  test_wc1_combat,
   test_research_network,
   test_orc_spells,
   test_tower_upgrades,

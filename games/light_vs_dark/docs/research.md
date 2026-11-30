@@ -10,13 +10,17 @@ They also have six independent Orc spell unlocks described in
 |---|---|---|
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
 | Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
-| Runed Plating | Blacksmith | Mobile units +2 armor per tier, including workers; never buildings |
+| Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
 | Windrunner Training | Stables | Knight / Raider walking 1.224 → 1.379 → 1.629 tiles/s |
 
 All four passive categories have WC1's two sequential equipment upgrades.
 Effects apply dynamically to existing and future
 units; there is no per-unit upgrade stamp or HP modification.
 Workers receive the same two armor upgrades as other mobile units.
+Completed shield upgrades also protect existing and future owned buildings,
+including unfinished sites. Neutral gold mines gain no shield bonus. Building
+armor reduces basic damage, including direct catapult hits; piercing attacks
+and splash bypass it. Selected buildings show their current armor.
 Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
 division without rounding to whole
@@ -132,7 +136,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **65**, replay format remains **9**, network protocol remains
+Gameplay version is **66**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

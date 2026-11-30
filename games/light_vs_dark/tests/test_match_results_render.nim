@@ -1,8 +1,10 @@
 ## Native GL fixture of the production endgame overlay with real match history.
-import std/[os, unittest, strutils]
-import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[chrome, gameuis, stats, metrics, viewers]
-import ../[game, sim, ui, presets, symbols, content]
+import std/[os, unittest, strutils, importutils]
+import chroma, pixie, silky, vmath, windy, windy/internal, opengl
+import polyworld/[chrome, gameuis, stats, metrics, viewers, lobbies]
+import ../[game, sim, ui, presets, symbols, content, resultsactions]
+
+privateAccess(Window)
 
 let window = newWindow("LvD finished match", ivec2(1600,1000), visible=false)
 window.makeContextCurrent()
@@ -10,6 +12,7 @@ loadExtensions()
 pollEvents()
 let builder = newHudAtlas(2048)
 builder.addDefaultFonts()
+builder.addLobbyFonts()
 let badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
 let sk = newSilky(window, builder.atlasImage, builder.atlas)
@@ -24,6 +27,7 @@ options.playerSlot = 1
 for i in 0 ..< config.maxTicks:
   if run.world.over: break
   advanceGame()
+let completedRecording = recordingData()
 let table = currentStats()
 echo "Real match: ", matchResultHeadline(), "; tick=", table.tick,
   "; history frames=", run.history.frames.len,
@@ -109,6 +113,60 @@ run.world.winner = -1
 discard captureCase("draw", ivec2(1000,700))
 run.world.over = false
 discard captureCase("time-limit", ivec2(1920,1080))
+
+proc resultsFrame(point: Vec2, pressed = false, released = false) =
+  ## Sends one native pointer frame through the production results overlay.
+  window.state.perFrame = PerFrame()
+  window.state.buttonDown = {}
+  window.state.mousePos = ivec2(point.x.int32, point.y.int32)
+  if pressed:
+    window.state.perFrame.buttonPressed = {MouseLeft}
+    window.state.buttonDown = {MouseLeft}
+  if released:
+    window.state.perFrame.buttonReleased = {MouseLeft}
+  ui.drawStatsOverlay(sk, window, [])
+
+suite "LvD result footer actions":
+  test "all three buttons issue their corresponding result action":
+    run.world.over = true
+    hudCanRematch = true
+    let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),
+      currentStats(), currentStatsOptions())
+    check slots.footer.origin.y >= slots.body.origin.y + slots.body.size.y
+    check slots.footer.origin.y + slots.footer.size.y <=
+      slots.panel.origin.y + slots.panel.size.y
+    let width = (slots.footer.size.x - 24) / 3
+    for index, action in [ReturnToLobby, Rematch, WatchReplay]:
+      let point = (slots.footer.origin +
+        vec2(index.float32 * (width + 12) + width / 2, 34)) * statsScale(sk.uiScale)
+      matchExitAction = NoMatchExit
+      resultsFrame(point)
+      resultsFrame(point, pressed = true)
+      resultsFrame(point, released = true)
+      check matchExitAction == action
+    hudCanRematch = false
+    matchExitAction = NoMatchExit
+
+  test "normal in-game statistics reserve no result buttons":
+    run.world.over = false
+    run.world.tick = 30
+    check currentStatsOptions().footerHeight == 0
+    let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),
+      currentStats(), currentStatsOptions())
+    check slots.footer.size.y == 0
+
+  test "in-memory replay starts at zero and reproduces recorded hashes":
+    initializeReplayMatch(completedRecording)
+    check run.world.tick == 0
+    check run.replayMode
+    check run.historyPlayback
+    check run.maximumTicks == completedRecording.hashes.len.int32
+    check run.recorder == nil
+    while run.world.tick < run.maximumTicks and not run.world.over:
+      advanceGame()
+    check run.world.tick == completedRecording.hashes.len.int32
+    check run.hashCheck.mismatches == 0
+
 # Release GL resources.
 glDeleteTextures(1,colorTexture.addr)
 glDeleteFramebuffers(1,framebuffer.addr)

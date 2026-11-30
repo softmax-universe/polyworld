@@ -62,11 +62,11 @@ implementation, including restoring window drag and resize controls on release.
 
 Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. Ordinary move does not acquire targets while moving. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
 
-Peons are workers, but not noncombatants: explicit attack and attack-move work. Idle peons deliberately do not autoattack. Their attack has only 1 basic damage and no piercing, so armor can reduce it to **zero** (including against a Swordsman); use military units against armored opponents.
+Workers can fight: explicit attack and attack-move work. Idle Workers deliberately do not autoattack. Their attack has only 1 basic damage and no piercing, so armor can reduce it to **zero** (including against a Soldier); use military units against armored opponents.
 
 Normal human gameplay has no bottom time scrubber; playback controls remain for replays and spectator viewing. Use Esc for the match menu, pause controls, and Return to menu / Return to lobby—no persistent return button sits on the battlefield. Finished matches automatically display the winner/outcome headline above the Tab-style statistics and history charts.
 
-Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing peons deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
+Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded. Training buttons use the player's faction-color background and show the selected producer's per-type queue count at bottom-right, including active training; zero counts are hidden.
 
@@ -75,15 +75,15 @@ In a network match, F1 opens shared debug tools. The Network tab includes traffi
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
 - **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
-- **S:** stop selected units and clear queued orders (X remains a cancel alias).
+- **S, outside Build / train:** stop selected units and clear queued orders (X remains a cancel alias).
 - **Right-click:** contextual move, group attack, harvest, or resume an owned unfinished building.
-- **Hold A with right-click:** attack-capable selected units target a clicked hostile unit, or attack-move to a world/minimap ground destination.
+- **A, outside Build / train, then left- or right-click:** attack-capable selected units target a clicked hostile unit, or attack-move to a world/minimap ground destination.
 - **Right-drag a curve:** preview individual formation positions; release to move each selected unit to its position.
 - **Hold A with right-drag:** attack-move formation, shown in red instead of green.
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
 - **Escape:** cancel an armed command or formation drag before opening the match menu.
 
-Construction requires the assigned living owned peon beside or inside that exact site. A new footprint may contain its assigned peon, but not another friendly or enemy unit, terrain obstacle, tree, or building. The inside builder works in place and exits onto free legal perimeter ground on completion or interruption; a completely blocked exit waits rather than pushing the worker into obstacles. Retargeting, stopping, displacement out of range, or losing the worker pauses the old site; right-click its unfinished shell with another worker to resume without paying again.
+Construction requires the assigned living owned worker beside or inside that exact site. A new footprint may contain its assigned worker, but not another friendly or enemy unit, terrain obstacle, tree, or building. The inside builder works in place and exits onto free legal perimeter ground on completion or interruption; a completely blocked exit waits rather than pushing the worker into obstacles. Retargeting, stopping, displacement out of range, or losing the worker pauses the old site; right-click its unfinished shell with another worker to resume without paying again.
 
 Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit; invalid future targets are skipped. The current semantics use LvD gameplay version 28 / network protocol 2 / replay format 6, so all multiplayer clients must reload the current build; older gameplay recordings (including version 27) require their matching archived client.
 
@@ -91,24 +91,51 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 ## Contextual action keys
 
-There are no Build/Units/Upgrades tabs or menu prefixes. Select a peon for build actions, a Town Hall for Peon training, a Barracks for its military units, or research buildings for their upgrades. Mixed selected producers show their combined actions; training chooses the least-loaded eligible producer including pending commands. Unavailable relevant actions remain faded with prerequisite/cost tooltips.
+Select a Worker for construction, a Town Hall for Worker training, a Barracks
+for its military units, or research buildings for their upgrades. Press **B**
+to open Build / train, then press the action key below. The prefix is one-shot:
+**B, A** trains an Archer, and **B, B** places Barracks. Release B between the
+two presses. Clicking an action portrait still executes it directly.
 
-Each action uses one configured key:
+Mixed selected producers show their combined actions; training chooses the
+least-loaded eligible producer including pending commands. Unavailable relevant
+actions remain faded with prerequisite and cost tooltips.
 
-| Build | Key | Train | Key |
+| Build after B | Key | Train after B | Key |
 |---|---|---|---|
-| Town Hall | H | Peon | P |
-| Farm | F | Swordsman | S |
+| Town Hall | Q | Worker | W |
+| Farm | F | Soldier | S |
 | Barracks | B | Archer | A |
-| Lumber Mill | L | Mage | M |
-| Tower | T | Knight | K |
-| Stables | U | Catapult | C |
-| Church | C | Cleric | H |
-| Blacksmith | K | Elemental | E |
+| Lumber Mill | W | Mage | E |
+| Tower | T | Knight | X |
+| Stables | S | Bomber | Z |
+| Church | C | Cleric | C |
+| Blacksmith | E | Elemental | R |
 
-Research: **Q** Keenflight Arrows, **W** Tempered Edges, **R** Runed Plating, **V** Windrunner Training. **X** cancels selected owned unfinished sites and refunds their full paid gold/wood; complete buildings are never demolished by this action. **S** remains Stop for unit selection, so Stables uses **U**. With attack-capable units selected, the configured Attack Move modifier outranks Archer on **A**, but affects only right-click/right-drag orders. Left-click and double-click selection are unaffected. Pointer travel below 10 screen pixels is a click; 10 or more is box selection, independent of HUD scale.
+Research after **B**: **Q** Keenflight Arrows, **D** Tempered Edges,
+**F** Runed Plating, **V** Windrunner Training.
 
-Edit keys under **Settings → Controls → Contextual Action Keys**. Each edit captures one key and saves automatically. Worker and producer palettes may reuse keys; overlapping producer actions cannot. Legacy saved pairs migrate to their second key. On same-palette collisions (including worker S versus Stop), catalog order wins and the conflicting action gets its unclaimed default or first free letter/digit; settings explicitly reports the reassignment. **Reset action keys** restores defaults. Held keys never repeat commands, and chat/menu input suppresses gameplay.
+Outside Build / train, **G** selects and centers on the next idle Worker,
+**A** arms attack-move, **S** stops the selection, and **X** cancels an armed
+command or the selection's current work. X also cancels selected owned
+unfinished sites and refunds their full paid gold and wood; it never demolishes
+completed buildings. Inside Build / train, **X** is the Knight key.
+**Escape** closes Build / train without issuing an order. Changing selection,
+opening chat or a menu, or issuing a pointer command clears the prefix.
+An invalid action key closes the prefix without triggering a global action.
+
+Edit keys under **Settings → Controls → Action Keys**. Each edit captures one
+key and saves automatically. The B prefix and standalone X cancel key are fixed.
+Worker and producer palettes may reuse suffixes; overlapping producer actions
+cannot. Menu suffixes may share global action keys because they require B first.
+The idle Worker shortcut is standalone and must remain clear of global controls.
+Saved default layouts migrate to these keys; valid custom action keys are kept
+as suffixes, with any reassignment explained in Settings. **Reset action keys**
+restores defaults. Held keys never repeat commands, and chat/menu input suppresses
+gameplay.
+
+Pointer travel below 10 screen pixels is a click; 10 or more is box selection,
+independent of HUD scale.
 
 Losing the last Town Hall starts a 15-second simulation-tick defeat grace period, shown locally as **No Town Hall — defeat in Ns**. An owned living Town Hall construction site immediately cancels the warning and deadline. Spectators do not see another player's countdown.
 

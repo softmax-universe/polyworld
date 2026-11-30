@@ -38,7 +38,7 @@ const
     SummonUnit: 1.56'f
   ]
   UnitNames*: array[UnitKind, string] = [
-    "Peon", "Swordsman", "Archer", "Mage", "Armored knight", "Bomber",
+    "Worker", "Soldier", "Archer", "Mage", "Armored knight", "Bomber",
     "Cleric", "Elemental"
   ]
   BuildingModelRoot* = DataRoot & "/terrain/lvd_buildings/models"

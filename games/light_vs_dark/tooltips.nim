@@ -121,7 +121,7 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
     of BlacksmithBuilding:
       "Unlocks advanced Barracks troops together with their other required buildings. Select it and open Upgrades to research Tempered Edges or Runed Plating."
     of GoldMineBuilding:
-      "A neutral source of gold for Peons. Workers must carry mined gold to a completed drop-off building."
+      "A neutral source of gold. Workers must carry mined gold to a completed drop-off building."
   result.rows = @[
     ("Gold", $stats.gold),
     ("Wood", $stats.wood),

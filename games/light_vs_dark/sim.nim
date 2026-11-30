@@ -3850,7 +3850,7 @@ proc newWorld*(
         map.hallOrigin[player], BuildingTable[TownHallBuilding].footprint
       )
       if not map.inGrid(spawn):
-        raise newException(LvdError, "No room for the opening peons.")
+        raise newException(LvdError, "No room for the opening workers.")
       discard result.spawnUnit(player, PeonUnit, spawn)
       result.players[player].foodUsed += unitOf(player, PeonUnit).food
     result.recomputeFoodCap(player)

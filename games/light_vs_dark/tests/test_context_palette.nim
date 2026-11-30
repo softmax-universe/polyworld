@@ -1,15 +1,18 @@
 import std/[unittest, json]
 import ../[shortcuts, content, controls, maps, sim]
 
-suite "single contextual action palette":
-  test "worker F and hall P work immediately without navigation":
+suite "contextual build and train palette":
+  test "Worker BF and town hall BW dispatch the selected command":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 60)
     w.players[0].gold = 10000
     w.players[0].wood = 10000
     w.players[0].foodCap = 100
     var state: ShortcutState
     check DefaultShortcuts[BuildFarmShortcut] == "F"
-    let match = state.pressShortcut(DefaultShortcuts, 'F', 0)
+    let workerActions = w.contextualActions(0, [w.units[0].id])
+    discard state.pressShortcut(DefaultShortcuts, 'B', 0, actions = workerActions)
+    state.releaseShortcut('B')
+    let match = state.pressShortcut(DefaultShortcuts, 'F', 0, actions = workerActions)
     check match.action == BuildFarmShortcut.ord
     check w.performShortcut(0, [w.units[0].id], BuildFarmShortcut)
     check pendingBuild == FarmBuilding.ord
@@ -17,7 +20,11 @@ suite "single contextual action palette":
     var hall = NoEntity
     for b in w.buildings:
       if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
-    check state.pressShortcut(DefaultShortcuts, 'P', 0).action == TrainPeonShortcut.ord
+    let hallActions = w.contextualActions(0, [hall])
+    discard state.pressShortcut(DefaultShortcuts, 'B', 0, actions = hallActions)
+    state.releaseShortcut('B')
+    check state.pressShortcut(DefaultShortcuts, 'W', 0,
+      actions = hallActions).action == TrainPeonShortcut.ord
     check w.performShortcut(0, [hall], TrainPeonShortcut)
     clearPlayerCommands()
 
@@ -38,7 +45,10 @@ suite "single contextual action palette":
       check TrainArcherShortcut in military
       check TrainPeonShortcut notin military
       var state: ShortcutState
-      check state.pressShortcut(DefaultShortcuts, 'S', 0, actions = military).action == TrainSoldierShortcut.ord
+      discard state.pressShortcut(DefaultShortcuts, 'B', 0, actions = military)
+      state.releaseShortcut('B')
+      check state.pressShortcut(DefaultShortcuts, 'S', 0,
+        actions = military).action == TrainSoldierShortcut.ord
     else:
       check false
 
@@ -62,8 +72,8 @@ suite "single contextual action palette":
     when declared(shortcutMigrationReport):
       old["bindings"]["BuildStablesShortcut"] = %"BS"
       let legacyStop = decodeShortcuts($old)
-      check legacyStop[BuildStablesShortcut] == "U"
-      check shortcutMigrationReport.len > 0
+      check legacyStop[BuildStablesShortcut] == "S"
+      check shortcutMigrationReport.len == 0
       old["bindings"].delete("BuildStablesShortcut")
       let b = decodeShortcuts($old)
       check b[BuildFarmShortcut] == "7"

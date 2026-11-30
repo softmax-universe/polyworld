@@ -1,85 +1,146 @@
 import std/[json, unittest]
 import ../games/light_vs_dark/[shortcuts, content, controls, maps, sim]
 
-suite "LvD single contextual shortcuts":
-  test "one key matches with repeat suppression and no hidden menu":
+proc openMenu(state: var ShortcutState, actions: ShortcutActions) =
+  ## Enters a fresh menu prefix and releases it before the next key.
+  let matched = state.pressShortcut(DefaultShortcuts, 'B', 0, actions = actions)
+  doAssert matched.consumed and matched.action == -1 and state.armed
+  state.releaseShortcut('B')
+
+suite "LvD build menu shortcuts":
+  test "a prefix is required and a successful suffix is one shot":
     var state: ShortcutState
-    check state.pressShortcut(DefaultShortcuts, 'E', 0).action == BuildBarracksShortcut.ord
-    check state.pressShortcut(DefaultShortcuts, 'E', 1).action == -1
-    state.releaseShortcut('E')
-    check state.pressShortcut(DefaultShortcuts, 'W', 3600).action == BuildFarmShortcut.ord
-    state.releaseShortcut('W')
-    check not state.pressShortcut(DefaultShortcuts, 'W', 3601, modified = true).consumed
-    state.releaseShortcut('W')
-    check not state.pressShortcut(DefaultShortcuts, 'W', 3602, gameplay = false).consumed
-    state.resetShortcut()
-    check not state.pressShortcut(DefaultShortcuts, 'E', 1, actions = {TrainPeonShortcut}).consumed
-    check state.pressShortcut(DefaultShortcuts, 'Q', 2, actions = {TrainPeonShortcut}).action == TrainPeonShortcut.ord
-  test "all actions match their single key in context":
+    let actions = {BuildFarmShortcut}
+    check not state.pressShortcut(DefaultShortcuts, 'F', 0,
+      actions = actions).consumed
+    state.releaseShortcut('F')
+    state.openMenu(actions)
+    check state.pressShortcut(DefaultShortcuts, 'F', 3600,
+      actions = actions).action == BuildFarmShortcut.ord
+    check not state.armed
+    let repeated = state.pressShortcut(DefaultShortcuts, 'F', 3601,
+      actions = actions)
+    check repeated.action == -1 and repeated.consumed
+    state.releaseShortcut('F')
+    check not state.pressShortcut(DefaultShortcuts, 'F', 3602,
+      actions = actions).consumed
+
+  test "BB requires two distinct presses and queues only one command":
+    var state: ShortcutState
+    let actions = {BuildBarracksShortcut}
+    check state.pressShortcut(DefaultShortcuts, 'B', 0,
+      actions = actions).action == -1
+    check state.armed
+    check state.pressShortcut(DefaultShortcuts, 'B', 1,
+      actions = actions).action == -1
+    check state.armed
+    state.releaseShortcut('B')
+    check state.pressShortcut(DefaultShortcuts, 'B', 2,
+      actions = actions).action == BuildBarracksShortcut.ord
+    check not state.armed
+    check state.pressShortcut(DefaultShortcuts, 'B', 3,
+      actions = actions).action == -1
+
+  test "all configured menu and standalone commands match in context":
     for action in ShortcutAction:
       var state: ShortcutState
       check DefaultShortcuts[action].len == 1
       check shortcutLabel(action).len > 0
-      check state.pressShortcut(DefaultShortcuts, DefaultShortcuts[action][0], 0,
-        actions = {action}).action == action.ord
-  test "edits reject same-context collisions but allow different contexts":
+      if action.isMenuShortcut:
+        state.openMenu({action})
+      check state.pressShortcut(DefaultShortcuts,
+        DefaultShortcuts[action][0], 0, actions = {action}).action == action.ord
+      check not state.armed
+
+  test "unrelated selections cannot open a menu":
+    for actions in [ShortcutActions({}), {IdlePeonShortcut},
+        {CancelSiteShortcut, IdlePeonShortcut}]:
+      var state: ShortcutState
+      check not state.pressShortcut(DefaultShortcuts, 'B', 0,
+        actions = actions).consumed
+      check not state.armed
+
+  test "invalid suffix and Escape close and consume the menu":
+    for key in ['A', 'S', 'X', 'G', '\e']:
+      var state: ShortcutState
+      state.openMenu({BuildFarmShortcut})
+      let matched = state.pressShortcut(DefaultShortcuts, key, 1,
+        actions = {BuildFarmShortcut, IdlePeonShortcut, CancelSiteShortcut})
+      check matched.consumed and matched.action == -1
+      check not state.armed
+
+  test "outside the menu combat keys remain free and X still cancels":
+    for key in ['A', 'S', 'D', 'C']:
+      var state: ShortcutState
+      check not state.pressShortcut(DefaultShortcuts, key, 0).consumed
+    var state: ShortcutState
+    check state.pressShortcut(DefaultShortcuts, 'X', 0).action ==
+      CancelSiteShortcut.ord
+    state.releaseShortcut('X')
+    state.openMenu({TrainKnightShortcut, CancelSiteShortcut})
+    check state.pressShortcut(DefaultShortcuts, 'X', 0,
+      actions = {TrainKnightShortcut, CancelSiteShortcut}).action ==
+      TrainKnightShortcut.ord
+
+  test "cancellation suppresses held prefix and input ownership resets it":
+    var state: ShortcutState
+    discard state.pressShortcut(DefaultShortcuts, 'B', 0)
+    state.cancelShortcut()
+    check not state.armed
+    check state.pressShortcut(DefaultShortcuts, 'B', 1).consumed
+    check not state.armed
+    state.releaseShortcut('B')
+    state.openMenu({TrainArcherShortcut})
+    check not state.pressShortcut(DefaultShortcuts, 'A', 2,
+      gameplay = false).consumed
+    check not state.armed
+    state.resetShortcut()
+    state.openMenu({TrainArcherShortcut})
+    check not state.pressShortcut(DefaultShortcuts, 'A', 3,
+      modified = true).consumed
+    check not state.armed
+
+  test "defaults stay on the left and producer menu commands are unique":
+    for first in ShortcutAction:
+      check DefaultShortcuts[first][0] in "QWERTASDFGZXCVB"
+      for second in ShortcutAction:
+        if first < second and first.isMenuShortcut and second.isMenuShortcut and
+            (first <= BuildBlacksmithShortcut) ==
+            (second <= BuildBlacksmithShortcut):
+          check DefaultShortcuts[first] != DefaultShortcuts[second]
+    check DefaultShortcuts[CancelSiteShortcut] == "X"
+    check DefaultShortcuts[IdlePeonShortcut] == "G"
+
+  test "suffix keys may share global keys and a different palette":
     var bindings = DefaultShortcuts
+    check bindings.setShortcut(BuildTownHallShortcut, "a") == ""
+    check bindings.setShortcut(BuildBlacksmithShortcut, "X") == ""
     check bindings.setShortcut(BuildBarracksShortcut, "f").len > 0
-    for invalid in ["", "BB", "B !", "Ctrl+B"]:
-      check bindings.setShortcut(BuildBarracksShortcut, invalid).len > 0
     check bindings.setShortcut(BuildBarracksShortcut, "7") == ""
     check bindings.setShortcut(TrainPeonShortcut, "7") == ""
+    for invalid in ["", "BB", "B !", "Ctrl+B"]:
+      check bindings.setShortcut(BuildBarracksShortcut, invalid).len > 0
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings
     check decodeShortcuts("") == DefaultShortcuts
     expect ValueError: discard decodeShortcuts("not json")
     bindings.resetShortcuts()
     check bindings == DefaultShortcuts
 
-
-  test "default palettes avoid global actions and mixed producer collisions":
-    for first in ShortcutAction:
-      if first != CancelSiteShortcut:
-        check DefaultShortcuts[first][0] notin ReservedShortcutKeys
-      for second in ShortcutAction:
-        if first < second and
-            (first <= BuildBlacksmithShortcut) ==
-            (second <= BuildBlacksmithShortcut):
-          check DefaultShortcuts[first] != DefaultShortcuts[second]
-    check DefaultShortcuts[CancelSiteShortcut] == "X"
-
-  test "action keys stay reserved and cancel always remains X":
+  test "standalone idle key stays distinct from reserved global commands":
     var bindings = DefaultShortcuts
-    for action in ShortcutAction:
-      for key in ReservedShortcutKeys:
-        if action != CancelSiteShortcut or key != 'X':
-          check bindings.setShortcut(action, $key).len > 0
+    for key in ReservedShortcutKeys:
+      check bindings.setShortcut(IdlePeonShortcut, $key).len > 0
+    check bindings.setShortcut(IdlePeonShortcut, "Q") == ""
+    check bindings.setShortcut(BuildFarmShortcut, "G") == ""
     check bindings.setShortcut(CancelSiteShortcut, "7").len > 0
     check bindings.setShortcut(CancelSiteShortcut, "X") == ""
-    check bindings == DefaultShortcuts
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
     var invalid = bindings
-    invalid[TrainPeonShortcut] = "A"
-    expect ValueError: discard decodeShortcuts(encodeShortcuts(invalid))
-    invalid = bindings
-    invalid[CancelSiteShortcut] = "7"
+    invalid[IdlePeonShortcut] = "B"
     expect ValueError: discard decodeShortcuts(encodeShortcuts(invalid))
     invalid = bindings
     invalid[TrainPeonShortcut] = bindings[ResearchArrowsShortcut]
     expect ValueError: discard decodeShortcuts(encodeShortcuts(invalid))
-
-  test "idle peon key is global rebindable and compatible with saved layouts":
-    var bindings = DefaultShortcuts
-    check bindings[IdlePeonShortcut] == "."
-    check bindings.setShortcut(IdlePeonShortcut, "Q").len > 0
-    check bindings.setShortcut(BuildFarmShortcut, ".").len > 0
-    check bindings.setShortcut(TrainPeonShortcut, ".").len > 0
-    check bindings.setShortcut(IdlePeonShortcut, ",") == ""
-    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
-    var saved = parseJson(encodeShortcuts(bindings))
-    saved["bindings"].delete($IdlePeonShortcut)
-    saved["bindings"][$BuildBarracksShortcut] = %"7"
-    let migrated = decodeShortcuts($saved)
-    check migrated[IdlePeonShortcut] == "."
-    check migrated[BuildBarracksShortcut] == "7"
 
 suite "LvD shortcut migration":
   setup:
@@ -93,7 +154,7 @@ suite "LvD shortcut migration":
     for action in ShortcutAction.low .. CancelSiteShortcut:
       saved["bindings"][$action] = %oldKeys[action.ord]
 
-  test "both older default formats become the current left-hand layout":
+  test "both legacy default formats become the build menu layout":
     check decodeShortcuts($saved) == DefaultShortcuts
     check shortcutMigrationReport.len > 0
     saved["version"] = %1
@@ -101,22 +162,34 @@ suite "LvD shortcut migration":
       saved["bindings"][$action] = %("B " & oldKeys[action.ord])
     check decodeShortcuts($saved) == DefaultShortcuts
 
-  test "valid custom bindings keep priority over new defaults":
-    saved["bindings"][$BuildTownHallShortcut] = %"7"
-    saved["bindings"][$TrainPeonShortcut] = %"W"
+  test "version three defaults migrate including the idle Worker key":
+    let previousKeys = [
+      "Q", "W", "E", "R", "F", "Z", "V", "T",
+      "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", "."
+    ]
+    saved["version"] = %3
+    for action in ShortcutAction:
+      saved["bindings"][$action] = %previousKeys[action.ord]
+    check decodeShortcuts($saved) == DefaultShortcuts
+    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 4
+
+  test "custom bindings keep priority over conflicting new defaults":
+    saved["bindings"][$BuildTownHallShortcut] = %"F"
+    saved["bindings"][$TrainSoldierShortcut] = %"A"
     let migrated = decodeShortcuts($saved)
-    check migrated[BuildTownHallShortcut] == "7"
-    check migrated[TrainPeonShortcut] == "W"
-    check migrated[TrainSoldierShortcut] != "W"
+    check migrated[BuildTownHallShortcut] == "F"
+    check migrated[BuildFarmShortcut] != "F"
+    check migrated[TrainSoldierShortcut] == "A"
+    check migrated[TrainArcherShortcut] != "A"
     check decodeShortcuts(encodeShortcuts(migrated)) == migrated
 
-  test "legacy reserved keys and custom cancel migrate to safe bindings":
+  test "legacy suffix action keys survive while custom cancel is repaired":
     saved["bindings"][$BuildBarracksShortcut] = %"A"
     saved["bindings"][$TrainKnightShortcut] = %"X"
     saved["bindings"][$CancelSiteShortcut] = %"7"
     let migrated = decodeShortcuts($saved)
-    check migrated[BuildBarracksShortcut] == "E"
-    check migrated[TrainKnightShortcut] == "F"
+    check migrated[BuildBarracksShortcut] == "A"
+    check migrated[TrainKnightShortcut] == "X"
     check migrated[CancelSiteShortcut] == "X"
     check shortcutMigrationReport.len > 0
     check decodeShortcuts(encodeShortcuts(migrated)) == migrated
@@ -125,8 +198,9 @@ suite "LvD shortcut migration":
     saved["bindings"] = %*{"BuildBarracksShortcut": "7"}
     let migrated = decodeShortcuts($saved)
     check migrated[BuildBarracksShortcut] == "7"
-    check migrated[TrainPeonShortcut] == "Q"
+    check migrated[TrainPeonShortcut] == "W"
     check migrated[CancelSiteShortcut] == "X"
+    check migrated[IdlePeonShortcut] == "G"
 
 suite "LvD shortcut commands":
   setup:

@@ -156,7 +156,7 @@ proc loadUnitModel*(
 ): CharacterModel =
   ## Reuses an assembled outfit while keeping variant colors and rigs separate.
   if woodAxe and kind != PeonUnit:
-    raise newException(ChargenError, "Wood axe is only available to peons.")
+    raise newException(ChargenError, "Wood axe is only available to workers.")
   var
     variant = entry
     templateModel: CharacterModel

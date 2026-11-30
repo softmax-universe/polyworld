@@ -110,6 +110,7 @@ var
   terrainVisionMode = int32.low
   terrainReady = false
   shortcutState: ShortcutState
+  shortcutSelection: seq[int32]
   shortcutHeldButtons, shortcutFrameButtons: set[Button]
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
@@ -128,7 +129,9 @@ proc cancelAttackModifier() =
   attackSelection.setLen(0)
 
 proc checkAttackSelection() =
-  ## Keeps attack targeting bound to the selection that armed it.
+  ## Keeps keyboard targeting bound to the selection that armed it.
+  if shortcutState.armed and selectedIds != shortcutSelection:
+    shortcutState.cancelShortcut()
   if attackMoveArmed and
       (selectedIds != attackSelection or pendingBuild >= 0):
     cancelAttackModifier()
@@ -1112,6 +1115,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       return
     pruneSelection()
+    if window.mousePressed(MouseLeft) or window.mousePressed(MouseRight):
+      shortcutState.cancelShortcut()
     if window.mousePressed(MouseLeft):
       attackLeftStarted = playerMode() and attackMoveArmed and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
@@ -2372,10 +2377,17 @@ proc runGraphics*(network: NetworkMatch = nil,
             followSelection,
             actionCam,
             teamColors,
-            if connection != nil: connection.stats else: nil
+            if connection != nil: connection.stats else: nil,
+            commandMenuArmed = shortcutState.armed
           )
           checkAttackSelection()
-          if attackMoveArmed:
+          if shortcutState.armed:
+            let at = vec2(max(12.0'f,
+              window.size.x.float32 / sk.uiScale / 2 - 220), 78)
+            sk.drawRect(at, vec2(440, 40), rgbx(15, 35, 25, 225))
+            sk.menuLabel("BUILD / TRAIN: choose a key / Esc cancels",
+              at + vec2(8, 4), 424)
+          elif attackMoveArmed:
             if pendingBuild >= 0:
               attackMoveArmed = false
             else:
@@ -2499,6 +2511,8 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onButtonPress = proc(button: Button) =
     window.captureCursorConfinement(button)
     checkAttackSelection()
+    if button in {MouseLeft, MouseRight}:
+      shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
       shortcutState.resetShortcut()
@@ -2510,8 +2524,46 @@ proc runGraphics*(network: NetworkMatch = nil,
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
       return
+    let key = shortcutKey(button)
+    if key != '\0' and (button != KeyX or shortcutState.armed):
+      let wasArmed = shortcutState.armed
+      let matched = shortcutState.pressShortcut(currentShortcuts, key, epochTime(),
+        gameplay = matchMenu == HiddenMatchMenu and playerMode(),
+        modified = window.scaleModifier or window.actionDown(ControlInput) or
+          window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt],
+        actions = run.world.contextualActions(options.playerSlot - 1, selectedIds) +
+          {IdlePeonShortcut})
+      if matched.consumed:
+        shortcutHeldButtons.incl button
+        shortcutFrameButtons.incl button
+        if not wasArmed and shortcutState.armed:
+          cancelGameplayGestures()
+          pendingBuild = -1
+          shortcutState.armed = true
+          shortcutSelection = @[]
+          for id in selectedIds:
+            shortcutSelection.add id
+        if matched.action == IdlePeonShortcut.ord:
+          let id = run.world.nextIdlePeon(options.playerSlot - 1, primaryId)
+          if id != NoEntity:
+            cancelGameplayGestures()
+            pendingBuild = -1
+            selectedIds = @[id]
+            primaryId = id
+            followSelection = false
+            actionCam.takeManual()
+            cameraTarget = renderPoint(run.world.units[run.world.unitIndex(id)])
+            playSound(SelectSound)
+          return
+        if matched.action >= 0 and performAudibleShortcut(run.world,
+            options.playerSlot - 1, selectedIds, ShortcutAction(matched.action)):
+          selectionStarted = false
+          minimapPanning = false
+          lineGesture.cancelLine()
+          rightOrderStarted = false
+        return
     if button == KeyX:
-      # Text fields own their letters; everywhere else X stays Cancel.
+      # Outside the build menu, X cancels unless a text field owns it.
       if matchMenu != HiddenMatchMenu and window.runeInputEnabled: return
       let matched = shortcutState.pressShortcut(DefaultShortcuts, 'X',
         epochTime(), actions = {CancelSiteShortcut})
@@ -2551,36 +2603,6 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutState.cancelShortcut()
         selectionStarted = false
         minimapPanning = false
-        return
-    let key = shortcutKey(button)
-    if key != '\0':
-      let matched = shortcutState.pressShortcut(currentShortcuts, key, epochTime(),
-        gameplay = matchMenu == HiddenMatchMenu and playerMode(),
-        modified = window.scaleModifier or window.actionDown(ControlInput) or
-          window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt],
-        actions = run.world.contextualActions(options.playerSlot - 1, selectedIds) +
-          {IdlePeonShortcut})
-      if matched.consumed:
-        shortcutHeldButtons.incl button
-        shortcutFrameButtons.incl button
-        if matched.action == IdlePeonShortcut.ord:
-          let id = run.world.nextIdlePeon(options.playerSlot - 1, primaryId)
-          if id != NoEntity:
-            cancelGameplayGestures()
-            pendingBuild = -1
-            selectedIds = @[id]
-            primaryId = id
-            followSelection = false
-            actionCam.takeManual()
-            cameraTarget = renderPoint(run.world.units[run.world.unitIndex(id)])
-            playSound(SelectSound)
-          return
-        if matched.action >= 0 and performAudibleShortcut(run.world,
-            options.playerSlot - 1, selectedIds, ShortcutAction(matched.action)):
-          selectionStarted = false
-          minimapPanning = false
-          lineGesture.cancelLine()
-          rightOrderStarted = false
         return
     if window.scaleKey(button, preferences, sk.uiScale, "Polyworld LvD"): return
     if MenuInput.matches(button):
@@ -2642,6 +2664,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   window.onFocusChange = proc() =
     window.updateCursorConfinement()
+    shortcutState.cancelShortcut()
     if not window.focused:
       stopSounds()
       resetHudTooltips()

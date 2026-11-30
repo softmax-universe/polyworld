@@ -5,15 +5,16 @@ include ../games/light_vs_dark/graphics
 privateAccess(Window)
 
 macro keyHandler(name: static[string]): untyped =
-  ## Extracts production callbacks for invisible-window testing.
+  ## Extracts the final gameplay callback after startup placeholders.
   let source = parseStmt(staticRead("../games/light_vs_dark/graphics.nim"))
   for node in source:
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
         if child.kind == nnkAsgn and child[0].repr == "window." & name and
             child[1].kind == nnkLambda:
-          return child
-  error("missing production key handler")
+          result = child
+  if result.kind == nnkEmpty:
+    error("missing production key handler")
 
 suite "LvD production shortcut routing":
   test "left-hand commands preserve actions, cancellation and text input":
@@ -35,30 +36,76 @@ suite "LvD production shortcut routing":
       network: NetworkMatch
       scene: CharacterScene
       actionCam = initActionCam(subjectMode = true)
-    proc playerMode(): bool = options.playerSlot > 0 and not run.replayMode
+    proc playerMode(): bool =
+      ## Mirrors the client ownership gate for the production callback.
+      options.playerSlot > 0 and not run.replayMode
     let hooks = GraphicsHooks()
     keyHandler("onButtonPress")
     keyHandler("onButtonRelease")
+    keyHandler("onFocusChange")
+    proc buildKey(button: Button) =
+      ## Executes a fresh B prefix followed by one contextual command.
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
+      window.onButtonPress(button)
+      window.onButtonRelease(button)
     inputBindings = LvdControlProfile.defaults
     bindingCapture = false
     currentShortcuts = DefaultShortcuts
     resetHumanCommunication()
-    selectedIds = @[run.world.units[0].id]
-    window.onButtonPress(KeyE)
-    check pendingBuild == BarracksBuilding.ord
     pendingBuild = -1
-    window.onButtonPress(KeyE)
-    check pendingBuild == -1 # repeat suppression
-    shortcutState.releaseShortcut('E')
-    window.onButtonPress(KeyW)
+    cancelGameplayGestures()
+    shortcutState.resetShortcut()
+    selectedIds = @[run.world.units[0].id]
+    window.onButtonPress(KeyB)
+    check shortcutState.armed
+    window.onButtonPress(KeyB)
+    check pendingBuild == -1
+    check shortcutState.armed
+    window.onButtonRelease(KeyB)
+    window.onButtonPress(KeyB)
+    check pendingBuild == BarracksBuilding.ord
+    check not shortcutState.armed
+    pendingBuild = -1
+    window.onButtonPress(KeyB)
+    check pendingBuild == -1
+    check not shortcutState.armed
+    window.onButtonRelease(KeyB)
+    buildKey(KeyF)
     check pendingBuild == FarmBuilding.ord
     pendingBuild = -1
     shortcutState.resetShortcut()
+
+    # An unprefixed letter cannot place a building.
+    window.onButtonPress(KeyF)
+    window.onButtonRelease(KeyF)
+    check pendingBuild == -1
+
+    # Escape dismisses the palette without cancelling existing work.
+    let firstWorker = selectedIds[0]
+    require run.world.applyMove(0, firstWorker, 40, 40)
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    require shortcutState.armed
+    window.onButtonPress(KeyEscape)
+    window.onButtonRelease(KeyEscape)
+    check not shortcutState.armed
+    check matchMenu == HiddenMatchMenu
+    run.flushPlayerCommands()
+    check run.world.units[run.world.unitIndex(firstWorker)].state == UnitMoving
+    for suffix in [KeyX, KeyA]:
+      buildKey(suffix)
+      run.flushPlayerCommands()
+      check not shortcutState.armed
+      check not attackMoveArmed
+      check pendingBuild == -1
+      check run.world.units[run.world.unitIndex(firstWorker)].state == UnitMoving
+
     var hall = NoEntity
     for building in run.world.buildings:
       if building.owner == 0 and building.kind == TownHallBuilding: hall = building.id
     selectedIds = @[hall]
-    window.onButtonPress(KeyQ)
+    buildKey(KeyW)
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(hall)].queueLength == 1
     shortcutState.resetShortcut()
@@ -69,33 +116,31 @@ suite "LvD production shortcut routing":
     attackMoveArmed = false
     shortcutState.resetShortcut()
     matchMenu = MatchSettings
-    window.onButtonPress(KeyE)
-    shortcutState.releaseShortcut('E')
-    window.onButtonPress(KeyE)
+    buildKey(KeyB)
+    buildKey(KeyF)
     check pendingBuild == -1
     matchMenu = HiddenMatchMenu
     shortcutState.resetShortcut()
     let priorSelection = selectedIds
     selectedIds = @[hall]
     window.state.buttonDown = {KeyLeftSuper}
-    window.onButtonPress(KeyQ)
-    window.onButtonRelease(KeyQ)
+    buildKey(KeyW)
     window.state.buttonDown = {}
     selectedIds = priorSelection
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(hall)].queueLength == 1
 
-    # W trains, whereas S stops current and queued moves.
+    # BS trains even with a moving soldier selected; plain S still stops.
     shortcutState.resetShortcut()
     let soldier = selectedIds[0]
     let worker = run.world.units[0].id
     let barracks = hall
     run.world.buildings[run.world.buildingIndex(hall)].kind = BarracksBuilding
-    selectedIds = @[barracks]
+    selectedIds = @[barracks, soldier]
     for id in [soldier, worker]:
       require run.world.applyMove(0, id, 40, 40)
       require run.world.applyMove(0, id, 41, 40, append = true)
-    window.onButtonPress(KeyW)
+    buildKey(KeyS)
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 2
     for id in [soldier, worker]:
@@ -129,24 +174,82 @@ suite "LvD production shortcut routing":
     check not attackMoveArmed
     inputBindings = LvdControlProfile.defaults
 
-    # E trains an Archer without stealing attack move from A.
+    # BA trains with a selected soldier without arming its attack move.
     shortcutState.resetShortcut()
     run.world.buildings.add Building(owner: 0, kind: LumberMillBuilding,
       state: BuildingComplete, hp: 100)
     require run.world.canTrain(barracks, ArcherUnit)
-    selectedIds = @[barracks]
-    window.onButtonPress(KeyE)
+    selectedIds = @[barracks, soldier]
+    buildKey(KeyA)
     run.flushPlayerCommands()
     check not attackMoveArmed
     check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 3
 
+    # BX trains a knight without cancelling units already in the queue.
+    for kind in [StablesBuilding, BlacksmithBuilding]:
+      run.world.buildings.add Building(owner: 0, kind: kind,
+        state: BuildingComplete, hp: 100)
+    require run.world.canTrain(barracks, KnightUnit)
+    require run.world.applyMove(0, soldier, 40, 40)
+    require run.world.applyMove(0, soldier, 41, 40, append = true)
+    let beforeKnight = run.world.buildings[run.world.buildingIndex(barracks)].queue
+    buildKey(KeyX)
+    run.flushPlayerCommands()
+    let producer = run.world.buildings[run.world.buildingIndex(barracks)]
+    check producer.queueLength == 4
+    for slot in 0 ..< 3:
+      check producer.queue[slot] == beforeKnight[slot]
+    check producer.queue[3] == KnightUnit.ord.uint8 + 1
+    check run.world.units[run.world.unitIndex(soldier)].state == UnitMoving
+    check run.world.units[run.world.unitIndex(soldier)].orderQueue.len == 1
+    check not shortcutState.armed
+
+    # Selection, mouse orders and focus changes dismiss the pending prefix.
+    selectedIds = @[worker]
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    require shortcutState.armed
+    selectedIds = @[barracks]
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    require shortcutState.armed
+    window.onButtonPress(KeyEscape)
+    window.onButtonRelease(KeyEscape)
+    check not shortcutState.armed
+    check pendingBuild == -1
+    run.flushPlayerCommands()
+    check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 4
+    selectedIds = @[worker]
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    selectedIds = @[run.world.units[1].id]
+    window.onButtonPress(KeyF)
+    window.onButtonRelease(KeyF)
+    check not shortcutState.armed
+    check pendingBuild == -1
+    selectedIds = @[worker]
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    window.onButtonPress(MouseRight)
+    window.onButtonRelease(MouseRight)
+    check not shortcutState.armed
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    require shortcutState.armed
+    window.onFocusChange()
+    check not shortcutState.armed
+
     # Text and modal owners precede both persistent menu and combat dispatch.
     resetHumanCommunication()
     shortcutState.resetShortcut()
-    selectedIds = @[soldier]
+    selectedIds = @[worker]
+    window.onButtonPress(KeyB)
+    window.onButtonRelease(KeyB)
+    require shortcutState.armed
     window.onButtonPress(KeyEnter)
     require humanCommunicationBlocksGameplay()
-    for key in [KeyE, KeyT, KeyA]:
+    check not shortcutState.armed
+    for key in [KeyB, KeyF, KeyT, KeyA]:
       window.onButtonPress(key)
       window.onButtonRelease(key)
     check not attackMoveArmed
@@ -174,8 +277,7 @@ suite "LvD production shortcut routing":
     for intent in 0 .. 2:
       case intent
       of 0:
-        window.onButtonPress(KeyW)
-        window.onButtonRelease(KeyW)
+        buildKey(KeyF)
         require pendingBuild == FarmBuilding.ord
       of 1:
         window.onButtonPress(KeyA)
@@ -198,17 +300,17 @@ suite "LvD production shortcut routing":
     # Holding X removes one queued unit, even with malformed custom bindings.
     selectedIds = @[barracks]
     let index = run.world.buildingIndex(barracks)
-    require run.world.buildings[index].queueLength == 3
+    require run.world.buildings[index].queueLength == 4
     inputBindings[AttackMoveInput] = [KeyX, ButtonUnknown]
     currentShortcuts[TrainSoldierShortcut] = "X"
     for i in 0 .. 4: window.onButtonPress(KeyX)
     run.flushPlayerCommands()
-    check run.world.buildings[index].queueLength == 2
+    check run.world.buildings[index].queueLength == 3
     window.onButtonRelease(KeyX)
     window.onButtonPress(KeyX)
     window.onButtonRelease(KeyX)
     run.flushPlayerCommands()
-    check run.world.buildings[index].queueLength == 1
+    check run.world.buildings[index].queueLength == 2
     inputBindings = LvdControlProfile.defaults
     currentShortcuts = DefaultShortcuts
 
@@ -240,8 +342,8 @@ suite "LvD production shortcut routing":
     finishHumanCommunicationFrame()
     check not window.visible
 
-  test "idle peon shortcut cycles focuses and respects input owners":
-    window = newWindow("LvD idle peon shortcut", ivec2(1600, 1000),
+  test "idle worker shortcut cycles focuses and respects input owners":
+    window = newWindow("LvD idle worker shortcut", ivec2(1600, 1000),
       visible = false)
     defer:
       window.close()
@@ -280,20 +382,20 @@ suite "LvD production shortcut routing":
     attackMoveArmed = true
     lineGesture = LineGesture(active: true, dragging: true)
     let before = run.stateHash()
-    window.onButtonPress(KeyPeriod)
+    window.onButtonPress(KeyG)
     check selectedIds == @[workers[0]] and primaryId == workers[0]
     check cameraTarget == renderPoint(run.world.units[run.world.unitIndex(primaryId)])
     check pendingBuild == -1 and not attackMoveArmed and not lineGesture.active
     check not followSelection
-    window.onButtonPress(KeyPeriod)
+    window.onButtonPress(KeyG)
     check primaryId == workers[0]
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonRelease(KeyG)
     for id in workers[1 .. ^1]:
-      window.onButtonPress(KeyPeriod)
-      window.onButtonRelease(KeyPeriod)
+      window.onButtonPress(KeyG)
+      window.onButtonRelease(KeyG)
       check selectedIds == @[id] and primaryId == id
-    window.onButtonPress(KeyPeriod)
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonPress(KeyG)
+    window.onButtonRelease(KeyG)
     check primaryId == workers[0]
     run.flushPlayerCommands()
     check run.stateHash() == before
@@ -301,48 +403,48 @@ suite "LvD production shortcut routing":
     for id in workers:
       run.world.units[run.world.unitIndex(id)].state = UnitMoving
     let priorSelection = selectedIds
-    window.onButtonPress(KeyPeriod)
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonPress(KeyG)
+    window.onButtonRelease(KeyG)
     check selectedIds == priorSelection
     for id in workers:
       run.world.units[run.world.unitIndex(id)].state = UnitIdle
 
     for menu in [PauseMenu, MatchSettings]:
       matchMenu = menu
-      window.onButtonPress(KeyPeriod)
-      window.onButtonRelease(KeyPeriod)
+      window.onButtonPress(KeyG)
+      window.onButtonRelease(KeyG)
       check selectedIds == priorSelection
     matchMenu = HiddenMatchMenu
     bindingCapture = true
-    window.onButtonPress(KeyPeriod)
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonPress(KeyG)
+    window.onButtonRelease(KeyG)
     check selectedIds == priorSelection
     bindingCapture = false
     for modifier in [KeyLeftControl, KeyLeftSuper, KeyLeftAlt]:
       window.state.buttonDown = {modifier}
-      window.onButtonPress(KeyPeriod)
-      window.onButtonRelease(KeyPeriod)
+      window.onButtonPress(KeyG)
+      window.onButtonRelease(KeyG)
       check selectedIds == priorSelection
     window.state.buttonDown = {}
     window.onButtonPress(KeyEnter)
     window.onButtonRelease(KeyEnter)
     require humanCommunicationTyping()
-    window.onButtonPress(KeyPeriod)
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonPress(KeyG)
+    window.onButtonRelease(KeyG)
     check humanCommunicationTyping() and selectedIds == priorSelection
     resetHumanCommunication()
     for replay in [false, true]:
       options.playerSlot = if replay: 1 else: 0
       run.replayMode = replay
-      window.onButtonPress(KeyPeriod)
-      window.onButtonRelease(KeyPeriod)
+      window.onButtonPress(KeyG)
+      window.onButtonRelease(KeyG)
       check selectedIds == priorSelection
     options.playerSlot = 1
     run.replayMode = false
 
     check currentShortcuts.setShortcut(IdlePeonShortcut, ",") == ""
-    window.onButtonPress(KeyPeriod)
-    window.onButtonRelease(KeyPeriod)
+    window.onButtonPress(KeyG)
+    window.onButtonRelease(KeyG)
     check selectedIds == priorSelection
     window.onButtonPress(KeyComma)
     window.onButtonRelease(KeyComma)

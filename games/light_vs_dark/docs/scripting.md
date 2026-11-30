@@ -71,9 +71,9 @@ that it was issued, or inspect the unit's queue before changing it.
 ## Resource rallies and research
 
 Set a town hall's rally to a tile within a gold mine's footprint or to a standing
-tree. Newly trained peons start gathering that resource. Wood rallies remember
+tree. Newly trained workers start gathering that resource. Wood rallies remember
 the original tile and use nearby trees after it is depleted. Clicking cleared
-ground replaces the assignment with a move rally. Non-peon units follow an
+ground replaces the assignment with a move rally. Non-worker units follow an
 ordinary movement rally.
 
 ```basic
@@ -138,7 +138,7 @@ same row layout and reachable destinations as human right-drag, then submits
 ordinary movement commands. Short lines gain more rows so the whole group fits.
 
 `lineMove` returns the number of accepted unit commands. Use `attack = 1` for an
-attack formation and `append = 1` to queue it. Peons use ordinary movement even
+attack formation and `append = 1` to queue it. Workers use ordinary movement even
 in an attack formation. It consumes the staged gesture, including on refusal;
 start a new gesture before issuing another formation. The staging functions
 return `1` on success and `0` on refusal. An invalid or excess stroke point

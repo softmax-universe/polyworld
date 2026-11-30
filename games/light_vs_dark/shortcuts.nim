@@ -1,4 +1,4 @@
-## Single-key contextual actions, independent of window/rendering code.
+## Build-menu commands and standalone actions, independent of rendering.
 import std/[json, strutils]
 import content, controls, sim
 
@@ -15,6 +15,7 @@ type
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
+    armed*: bool
     held: set[char]
     consumedKeys: set[char]
   ShortcutMatch* = object
@@ -23,6 +24,10 @@ type
 
 const
   DefaultShortcuts*: ShortcutBindings = [
+    "Q", "F", "B", "W", "T", "S", "C", "E",
+    "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G"
+  ]
+  PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", "."
   ]
@@ -30,15 +35,15 @@ const
     "H", "F", "B", "L", "T", "U", "C", "K",
     "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", "."
   ]
-  ReservedShortcutKeys* = "ASDCX"
+  ReservedShortcutKeys* = "ASDCBX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
   "Build Town Hall", "Build Farm", "Build Barracks", "Build Lumber Mill",
   "Build Tower", "Build Stables", "Build Church", "Build Blacksmith",
-  "Train Peon", "Train Swordsman", "Train Archer", "Train Mage",
-  "Train Knight", "Train Catapult", "Train Cleric", "Train Elemental",
+  "Train Worker", "Train Soldier", "Train Archer", "Train Mage",
+  "Train Knight", "Train Bomber", "Train Cleric", "Train Elemental",
   "Research Keenflight Arrows", "Research Tempered Edges",
   "Research Runed Plating", "Research Windrunner Training", "Cancel construction",
-  "Select next idle peon"
+  "Select next idle Worker"
 ]
 var shortcutMigrationReport*: string
 
@@ -46,11 +51,17 @@ proc shortcutLabel*(action: ShortcutAction): string =
   ## Returns the human-readable name of a contextual command.
   ShortcutLabels[action]
 
+proc isMenuShortcut*(action: ShortcutAction): bool =
+  ## Identifies commands entered after the build/train prefix.
+  action notin {CancelSiteShortcut, IdlePeonShortcut}
+
 proc sharesContext(a, b: ShortcutAction): bool =
-  ## Worker builds and producer actions are separate palettes. All producers
-  ## can coexist in a mixed selection, so their keys must remain distinct.
-  a == IdlePeonShortcut or b == IdlePeonShortcut or
-    (a <= BuildBlacksmithShortcut) == (b <= BuildBlacksmithShortcut)
+  ## Separates standalone controls from worker and producer menu palettes.
+  if a.isMenuShortcut != b.isMenuShortcut:
+    return false
+  if not a.isMenuShortcut:
+    return true
+  (a <= BuildBlacksmithShortcut) == (b <= BuildBlacksmithShortcut)
 
 proc normalizeKey(text: string): string =
   ## Normalizes a single command key without accepting modifiers.
@@ -59,12 +70,12 @@ proc normalizeKey(text: string): string =
     raise newException(ValueError, "Use one letter, digit, period, or comma.")
 
 proc shortcutKeyError(action: ShortcutAction, key: string): string =
-  ## Keeps global action keys and the fixed cancel key out of other commands.
+  ## Reserves standalone actions while allowing contextual suffix reuse.
   if action == CancelSiteShortcut:
     if key != "X":
       return "X is always Cancel and cannot be reassigned."
-  elif key[0] in ReservedShortcutKeys:
-    return key & " is reserved for a game action; X is always Cancel."
+  elif not action.isMenuShortcut and key[0] in ReservedShortcutKeys:
+    return key & " is reserved for a game action; B opens Build and X cancels."
 
 proc setShortcut*(bindings: var ShortcutBindings, action: ShortcutAction,
     text: string): string =
@@ -85,9 +96,9 @@ proc resetShortcuts*(bindings: var ShortcutBindings) =
   bindings = DefaultShortcuts
 
 proc encodeShortcuts*(bindings: ShortcutBindings): string =
-  ## Saves the current single-key layout and its migration version.
+  ## Saves contextual suffixes and standalone keys with their layout version.
   var root = newJObject()
-  root["version"] = %3
+  root["version"] = %4
   var rows = newJObject()
   for action in ShortcutAction: rows[$action] = %bindings[action]
   root["bindings"] = rows
@@ -100,12 +111,13 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
   if bytes.len == 0: return
   try:
     let root = parseJson(bytes)
-    if root.kind != JObject or root["version"].getInt notin [1, 2, 3] or
+    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4] or
         root["bindings"].kind != JObject:
       raise newException(ValueError, "Unsupported shortcut settings format.")
     let
       version = root["version"].getInt
-      migrating = version < 3
+      migrating = version < 4
+      previousDefaults = if version == 3: PreviousShortcuts else: LegacyShortcuts
     var
       custom: ShortcutActions
       defaultsUpdated = false
@@ -118,14 +130,14 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
             raise newException(ValueError, "Invalid legacy shortcut: " & value)
           value = $value[1]
         value = normalizeKey(value)
-        if migrating and value == LegacyShortcuts[action]:
+        if migrating and value == previousDefaults[action]:
           if value != DefaultShortcuts[action]:
             defaultsUpdated = true
         else:
           result[action] = value
           custom.incl action
     if defaultsUpdated:
-      shortcutMigrationReport = "Updated default commands to the left-hand layout. "
+      shortcutMigrationReport = "Updated default commands to the B build/train layout. "
     # Preserve custom keys before assigning migrated defaults. Repairs avoid
     # both accepted keys and keys still needed by later commands.
     var order: seq[ShortcutAction]
@@ -145,7 +157,8 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
         let previous = result[action]
         var candidates = @[DefaultShortcuts[action]]
         if action != CancelSiteShortcut:
-          for c in "QWERFZVTGBHYUIOPJKLNM0123456789": candidates.add $c
+          for c in "QWERTASDFGZXCVBYUIOPHJKLNM0123456789.,":
+            candidates.add $c
         for candidate in candidates:
           var used = shortcutKeyError(action, candidate).len > 0
           if action != CancelSiteShortcut:
@@ -203,6 +216,7 @@ proc selectedResearchProducer*(world: World, player: int32,
 
 proc performShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): bool =
+  ## Applies a selected command through the shared gameplay submission path.
   if action notin world.contextualActions(player, selected): return false
   if action <= BuildBlacksmithShortcut:
     let kind = BuildingKind(action.ord)
@@ -229,28 +243,51 @@ proc performShortcut*(world: World, player: int32,
       return true
 
 proc cancelShortcut*(state: var ShortcutState) =
-  ## No persistent menu state. Held-key suppression ends only at release.
-  discard
+  ## Closes the menu while keeping held keys suppressed until release.
+  state.armed = false
 
-proc resetShortcut*(state: var ShortcutState) = state = ShortcutState()
+proc resetShortcut*(state: var ShortcutState) =
+  ## Clears menu state and held keys when input ownership changes.
+  state = ShortcutState()
+
 proc releaseShortcut*(state: var ShortcutState, key: char) =
+  ## Permits another physical press after the current key is released.
   state.held.excl key.toUpperAscii
   state.consumedKeys.excl key.toUpperAscii
 
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,
     actions: ShortcutActions = {ShortcutAction.low .. ShortcutAction.high}): ShortcutMatch =
+  ## Matches one prefix/suffix sequence without repeats or a timing deadline.
   result.action = -1
   let key = key.toUpperAscii
   if not gameplay or modified:
+    state.cancelShortcut()
     state.held.incl key
     return
   if key in state.held:
     result.consumed = key in state.consumedKeys
     return
   state.held.incl key
+  if state.armed:
+    state.armed = false
+    result.consumed = true
+    state.consumedKeys.incl key
+    for action in actions:
+      if action.isMenuShortcut and bindings[action] == $key:
+        result.action = action.ord
+        return
+    return
+  if key == 'B':
+    for action in actions:
+      if action.isMenuShortcut:
+        state.armed = true
+        result.consumed = true
+        state.consumedKeys.incl key
+        return
+    return
   for action in actions:
-    if bindings[action] == $key:
+    if not action.isMenuShortcut and bindings[action] == $key:
       result.action = action.ord
       result.consumed = true
       state.consumedKeys.incl key

@@ -4,24 +4,32 @@ import chroma, pixie, silky, vmath
 import polyworld/[chrome, gameuis]
 
 proc shortcutAction*(kind: BuildingKind): ShortcutAction =
+  ## Maps a buildable structure to its contextual command.
   doAssert kind <= BuildableHigh
   ShortcutAction(BuildTownHallShortcut.ord + kind.ord)
 
 proc shortcutAction*(kind: UnitKind): ShortcutAction =
+  ## Maps a trainable unit to its contextual command.
   ShortcutAction(TrainPeonShortcut.ord + kind.ord)
 
-proc commandKeyLabel*(bindings: ShortcutBindings, action: ShortcutAction): string =
-  let sequence = bindings[action]
-  if sequence.len == 1: sequence else: "?"
+proc commandKeyLabel*(bindings: ShortcutBindings, action: ShortcutAction,
+    armed = false): string =
+  ## Shows the route, or only its suffix while the build menu is open.
+  let key = bindings[action]
+  if key.len != 1:
+    return "?"
+  if action.isMenuShortcut and not armed: "B " & key else: key
 
-proc shortcutRouteLabel*(bindings: ShortcutBindings, action: ShortcutAction): string =
-  let sequence = bindings[action]
-  if sequence.len == 1: sequence else: "Unbound"
+proc shortcutRouteLabel*(bindings: ShortcutBindings,
+    action: ShortcutAction): string =
+  ## Names the complete key sequence regardless of the active menu state.
+  if bindings[action].len != 1: "Unbound"
+  else: bindings.commandKeyLabel(action)
 
 proc commandKeyPanel*(slot: GameUiPanel, training: bool): GameUiPanel =
   ## Build costs are at the bottom; training costs at the top and queue at right.
   GameUiPanel(origin: slot.origin + vec2(2, if training: slot.size.y - 20 else: 2),
-    size: vec2(22,18))
+    size: vec2(36,18))
 
 proc drawCommandKey*(sk: Silky, panel: GameUiPanel, label: string) =
   ## Draw AFTER unavailable veils and cost overlays. Opaque neutral backing

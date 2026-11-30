@@ -314,7 +314,7 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay harvest has an invalid resource flag")
   of ActionBuild:
     if not action.entityId.isUnitId:
-      fail("replay build does not name a peon")
+      fail("replay build does not name a worker")
     if action.first < 0 or action.first > int32(BuildableHigh.ord):
       fail("replay build names an unbuildable structure")
     if action.offset != FixedVec2Zero:

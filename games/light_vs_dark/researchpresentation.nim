@@ -118,7 +118,7 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of KeenflightArrows:
       "Archers gain +2 piercing damage per tier (+6 at III). No other unit types are affected."
     of TemperedEdges:
-      "Soldier, Knight, Cleric and Mage gain +2 basic damage per tier (+6 at III). Peon, Archer, Catapult and Elemental are excluded."
+      "Soldier, Knight, Cleric and Mage gain +2 basic damage per tier (+6 at III). Worker, Archer, Bomber and Elemental are excluded."
     of RunedPlating:
       "All mobile units gain +2 armor per tier (+6 at III), including workers, casters, siege and elementals; never buildings."
     of WindrunnerTraining:

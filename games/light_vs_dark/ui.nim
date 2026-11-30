@@ -811,7 +811,8 @@ proc drawUi*(
     followSelection: var bool,
     actionCam: var ActionCam,
     teamColors: openArray[ColorRGBX],
-    networkStats: NetworkStats = nil
+    networkStats: NetworkStats = nil,
+    commandMenuArmed = false
 ) =
   ## Draws every Silky HUD panel for the current frame.
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
@@ -1271,7 +1272,7 @@ proc drawUi*(
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
     sk.drawCommandKey(commandKeyPanel(slot, action > BuildBlacksmithShortcut),
-      currentShortcuts.commandKeyLabel(action))
+      currentShortcuts.commandKeyLabel(action, commandMenuArmed))
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts.shortcutRouteLabel(action)

@@ -324,9 +324,33 @@ proc statsContains(window: Window, mouse: Vec2): bool =
   statsState.mouseOverStats(window, currentLayout(window),
     currentStats(), mouse, currentStatsOptions())
 
+proc shortcutResourceReason(world: World, player: int32,
+    selected: openArray[int32], action: ShortcutAction): string =
+  ## Shares purchase costs and pending budgets between mouse and hotkeys.
+  if action notin world.contextualActions(player, selected): return
+  if action <= BuildBlacksmithShortcut:
+    let stats = BuildingTable[BuildingKind(action.ord)]
+    result = world.purchaseResourceReason(player, stats.gold, stats.wood)
+  elif action <= TrainSummonShortcut:
+    let stats = unitOf(player, UnitKind(action.ord - TrainPeonShortcut.ord))
+    result = world.purchaseResourceReason(player, stats.gold, stats.wood,
+      stats.food)
+  elif action >= ResearchArrowsShortcut and action <= ResearchWindrunnerShortcut:
+    let
+      kind = ResearchKind(action.ord - ResearchArrowsShortcut.ord)
+      level = world.researchLevel(player, kind)
+    if level < MaxResearchLevel:
+      let stats = researchStats(kind, level + 1)
+      result = world.purchaseResourceReason(player, stats.gold, stats.wood)
+
 proc performAudibleShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): bool =
   ## Gives mouse and keyboard production the same acceptance feedback.
+  let reason = world.shortcutResourceReason(player, selected, action)
+  if reason.len > 0:
+    world.setPurchaseFeedback(player, reason)
+    playSound(ErrorSound)
+    return false
   result = world.performShortcut(player, selected, action)
   if not result:
     playSound(ErrorSound)
@@ -1378,6 +1402,17 @@ proc drawUi*(
     let at = vec2((chrome.layout.size.x - size.x) / 2, 84)
     sk.drawRect(at, size, rgbx(55, 20, 18, 245))
     sk.drawLabel(warning, at, size, rgbx(255, 213, 143, 255), "Bold", CenterAlign)
+  if options.playerSlot > 0 and not run.replayMode and not run.historyPlayback:
+    let message = run.world.purchaseFeedback(options.playerSlot - 1)
+    if message.len > 0:
+      let
+        size = vec2(min(420.0'f, chrome.layout.size.x - 24), 36)
+        at = vec2((chrome.layout.size.x - size.x) / 2, 124)
+      sk.pushLayer(PopupsLayer)
+      sk.drawRect(at, size, rgbx(65, 24, 16, 240))
+      sk.drawLabel(message, at, size, rgbx(255, 218, 150, 255),
+        "Bold", CenterAlign)
+      sk.popLayer()
   sk.drawHumanCommunication(window, teamColors)
 
 proc drawStatsOverlay*(

@@ -1507,6 +1507,15 @@ proc runGraphics*(network: NetworkMatch = nil,
             run.world.canPlace(player, BuildingKind(pendingBuild), origin[0],
               origin[1], selectedBuildWorker())
       if valid:
+        if not append:
+          let
+            stats = BuildingTable[BuildingKind(pendingBuild)]
+            reason = run.world.purchaseResourceReason(player, stats.gold,
+              stats.wood)
+          if reason.len > 0:
+            run.world.setPurchaseFeedback(player, reason)
+            playSound(ErrorSound)
+            return
         queuePendingBuild(origin[0], origin[1], append)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:

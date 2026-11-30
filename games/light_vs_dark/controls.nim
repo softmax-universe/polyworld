@@ -4,6 +4,7 @@
 ## `apply*` wrappers that also record the tape.
 
 import
+  std/[monotimes, strutils],
   sim, content, replays
 
 type
@@ -36,17 +37,165 @@ var
   pending: seq[PlayerCommand]
   inFlight: seq[ProductionReservation]
   rotationWorld: World
+  feedbackWorld: World
+  feedbackPlayer = -1'i32
+  feedbackMessage: string
+  feedbackExpires: int64
   lastProducer = NoEntity
   pendingBuild*: int32 = -1
     ## Building kind ordinal waiting for a map click, or -1.
   attackMoveArmed*: bool
     ## Next ground click is an attack-move.
 
+proc setPurchaseFeedback*(world: World, player: int32, message: string) =
+  ## Shows a short local notice without changing simulation or replay state.
+  if world == nil or player < 0 or player >= world.players.len or
+      message.len == 0:
+    return
+  feedbackWorld = world
+  feedbackPlayer = player
+  feedbackMessage = message
+  feedbackExpires = getMonoTime().ticks + 3_000_000_000'i64
+
+proc purchaseFeedback*(world: World, player: int32): string =
+  ## Returns this player's unexpired purchase notice for the current match.
+  if world == feedbackWorld and player == feedbackPlayer and
+      getMonoTime().ticks < feedbackExpires:
+    result = feedbackMessage
+
+proc purchaseCosts(world: World, command: PlayerCommand):
+    tuple[gold, wood, food: int32] =
+  ## Resolves bounded purchase kinds; unpaid plans and resumed sites cost zero.
+  if world == nil or command.player < 0 or
+      command.player >= world.players.len:
+    return
+  case command.kind
+  of CommandTrain:
+    if command.first notin 0'i32 .. UnitKind.high.ord.int32: return
+    let stats = unitOf(command.player, UnitKind(command.first))
+    result = (stats.gold, stats.wood, stats.food)
+  of CommandBuild:
+    if command.append or command.first notin 0'i32 .. BuildableHigh.ord.int32:
+      return
+    let kind = BuildingKind(command.first)
+    for building in world.buildings:
+      if building.owner == command.player and building.kind == kind and
+          building.state == BuildingUnderConstruction and
+          building.origin.x.int32 == command.second and
+          building.origin.y.int32 == command.third:
+        return
+    let stats = BuildingTable[kind]
+    result = (stats.gold, stats.wood, 0'i32)
+  of CommandResearch:
+    if command.first notin 0'i32 .. ResearchKind.high.ord.int32: return
+    let
+      kind = ResearchKind(command.first)
+      stats = researchStats(kind, world.researchLevel(command.player, kind) + 1)
+    result = (stats.gold, stats.wood, 0'i32)
+  else: discard
+
+proc purchaseResourceReason*(world: World, player, gold, wood: int32,
+    food = 0'i32, includePending = true): string =
+  ## Explains missing resources, accounting for local pending purchases.
+  if world == nil or player < 0 or player >= world.players.len:
+    return
+  var reservedGold, reservedWood, reservedFood: int64
+  if includePending:
+    for reservation in inFlight:
+      if reservation.world != world or reservation.command.player != player:
+        continue
+      let costs = world.purchaseCosts(reservation.command)
+      reservedGold += costs.gold
+      reservedWood += costs.wood
+      reservedFood += costs.food
+    for command in pending:
+      if command.player != player: continue
+      let costs = world.purchaseCosts(command)
+      reservedGold += costs.gold
+      reservedWood += costs.wood
+      reservedFood += costs.food
+  let side = world.players[player]
+  var missing: seq[string]
+  if gold > 0 and side.gold.int64 - reservedGold < gold:
+    missing.add "gold"
+  if wood > 0 and side.wood.int64 - reservedWood < wood:
+    missing.add "wood"
+  if food > 0 and side.foodUsed.int64 + reservedFood + food > side.foodCap:
+    missing.add "food"
+  if missing.len > 0:
+    result = "Needs more " & missing.join(" and ")
+
+proc reportPurchaseFailure*(world: World, action: ReplayAction) =
+  ## Reports resource failures after authority rejects an otherwise usable purchase.
+  let player = action.playerId
+  if world == nil or player < 0 or player >= world.players.len or
+      world.over or world.players[player].defeated:
+    return
+  var command = PlayerCommand(player: player, entityId: action.entityId,
+    first: action.first, second: action.second, third: action.third,
+    append: action.append)
+  case action.kind
+  of ActionTrain:
+    if action.first notin 0'i32 .. UnitKind.high.ord.int32: return
+    let index = world.buildingIndex(action.entityId)
+    if index < 0: return
+    let
+      building = world.buildings[index]
+      stats = unitOf(player, UnitKind(action.first))
+    if building.owner != player or building.hp <= 0 or
+        building.state != BuildingComplete or building.kind != stats.trainedAt or
+        building.queueLength >= QueueSlots or
+        not world.techMet(player, stats.requires) or
+        world.unitCount(player) >= UnitsPerPlayer:
+      return
+    command.kind = CommandTrain
+  of ActionResearch:
+    if action.first notin 0'i32 .. ResearchKind.high.ord.int32: return
+    let index = world.buildingIndex(action.entityId)
+    if index < 0: return
+    let
+      building = world.buildings[index]
+      kind = ResearchKind(action.first)
+    if building.owner != player or building.hp <= 0 or
+        building.state != BuildingComplete or
+        building.kind != researchBuilding(kind) or building.researchTicks > 0 or
+        building.queueLength > 0 or world.researchLevel(player, kind) >= MaxResearchLevel or
+        world.researchInProgress(player, kind) or
+        not world.techMet(player, BuildingTable[building.kind].requires):
+      return
+    command.kind = CommandResearch
+  of ActionBuild:
+    if action.append or action.first notin 0'i32 .. BuildableHigh.ord.int32:
+      return
+    let index = world.unitIndex(action.entityId)
+    if index < 0: return
+    let
+      unit = world.units[index]
+      kind = BuildingKind(action.first)
+      stats = BuildingTable[kind]
+    if unit.owner != player or unit.hp <= 0 or unit.kind != PeonUnit or
+        unit.state in {UnitDying, UnitInMine} or
+        not world.techMet(player, stats.requires) or
+        action.second < 0 or action.third < 0 or
+        action.second > world.map.side - stats.footprint.width or
+        action.third > world.map.side - stats.footprint.depth or
+        not world.canPlace(player, kind, action.second, action.third, unit.id):
+      return
+    command.kind = CommandBuild
+  else: return
+  let costs = world.purchaseCosts(command)
+  world.setPurchaseFeedback(player, world.purchaseResourceReason(player,
+    costs.gold, costs.wood, costs.food, includePending = false))
+
 proc clearPlayerCommands*() =
   ## Prevent menu transitions from carrying stale orders into another world.
   pending.setLen(0)
   inFlight.setLen(0)
   rotationWorld = nil
+  feedbackWorld = nil
+  feedbackPlayer = -1
+  feedbackMessage.setLen(0)
+  feedbackExpires = 0
   lastProducer = NoEntity
   pendingBuild = -1
   attackMoveArmed = false
@@ -125,34 +274,13 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
   ## Read-only UI routing. Queue slot zero already includes active production.
   result = NoEntity
   if world == nil or player < 0 or player >= world.players.len: return
-  var reservedGold, reservedWood, reservedFood: int32
   var commands: seq[PlayerCommand]
   for reservation in inFlight:
     if reservation.world == world: commands.add reservation.command
   commands.add pending
-  for command in commands:
-    if command.player != player: continue
-    case command.kind
-    of CommandTrain:
-      let stats = unitOf(player, UnitKind(command.first))
-      reservedGold += stats.gold
-      reservedWood += stats.wood
-      reservedFood += stats.food
-    of CommandBuild:
-      if command.append: continue
-      let stats = BuildingTable[BuildingKind(command.first)]
-      reservedGold += stats.gold
-      reservedWood += stats.wood
-    of CommandResearch:
-      let kind = ResearchKind(command.first)
-      let stats = researchStats(kind, world.researchLevel(player, kind) + 1)
-      reservedGold += stats.gold
-      reservedWood += stats.wood
-    else: discard
   let stats = unitOf(player, kind)
-  let side = world.players[player]
-  if side.gold - reservedGold < stats.gold or side.wood - reservedWood < stats.wood or
-      side.foodUsed + reservedFood + stats.food > side.foodCap: return
+  if world.purchaseResourceReason(player, stats.gold, stats.wood,
+      stats.food).len > 0: return
   var start = 0
   if rotationWorld == world:
     for i, id in selected:
@@ -295,10 +423,22 @@ proc flushPlayerCommands*(game: Game) =
   let commands = pending
   pending.setLen(0)
   for command in commands:
-    if game.applyCommand(command) and game.networked and
-        command.kind in {CommandTrain, CommandBuild, CommandResearch} and
-        not (command.kind == CommandBuild and command.append):
-      inFlight.add ProductionReservation(world: game.world, command: command)
+    if game.applyCommand(command):
+      if game.networked and
+          command.kind in {CommandTrain, CommandBuild, CommandResearch} and
+          not (command.kind == CommandBuild and command.append):
+        inFlight.add ProductionReservation(world: game.world, command: command)
+    else:
+      let kind = case command.kind
+        of CommandTrain: ActionTrain
+        of CommandBuild: ActionBuild
+        of CommandResearch: ActionResearch
+        else: 0'u8
+      if kind != 0:
+        game.world.reportPurchaseFailure(ReplayAction(kind: kind,
+          playerId: command.player, entityId: command.entityId,
+          first: command.first, second: command.second, third: command.third,
+          append: command.append))
 
 proc retireProductionReservation*(world: World, action: ReplayAction) =
   ## Release only when authority applies (or rejects) this exact command, not

@@ -346,6 +346,8 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
         if w.applyReplayAction(action):
           game.recorder.record(action)
           game.metrics.command(int(action.playerId), w.tick)
+        elif action.playerId == int32(session.humanPlayerFor(client.participant)):
+          w.reportPurchaseFailure(action)
         w.retireProductionReservation(action)
     game.networkActions.setLen(0)
   game.world.tickWorld(apply)

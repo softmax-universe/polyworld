@@ -25,6 +25,15 @@ proc renderUnitVisible*(world: World, viewMode: int32, unit: Unit): bool =
     (viewMode == 0 or unit.owner == viewMode - 1 or
       world.renderTileVisible(viewMode, unit.tile.x.int32, unit.tile.y.int32))
 
+proc selectedUnitVisible*(world: World, viewMode: int32, unit: Unit): bool =
+  ## Retains owned miners in the selection and HUD while their model is hidden.
+  if unit.hp <= 0 or unit.state == UnitDying or
+      viewMode notin 0 .. world.players.len.int32:
+    return false
+  world.renderUnitVisible(viewMode, unit) or
+    (unit.state == UnitInMine and
+      (viewMode == 0 or unit.owner == viewMode - 1))
+
 proc renderBuildingVisible*(world: World, viewMode: int32,
     building: Building): bool =
   ## Reveals the whole building when any footprint tile is visible.

@@ -100,7 +100,8 @@ Click a number, or press its number key, to recall the surviving members.
 Number keys keep their existing custom controls and B-menu assignments when
 those apply. Recalling a group changes selection without issuing orders or
 moving the camera. Groups last for the current match. Workers inside mines
-remain saved and become selectable again after emerging.
+remain selected, keep their HUD portraits, and can be recalled with their group.
+Their selection persists when they emerge.
 
 ## Contextual action keys
 

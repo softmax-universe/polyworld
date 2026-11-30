@@ -779,10 +779,10 @@ proc runGraphics*(network: NetworkMatch = nil,
   ## Camera and input
 
   proc selectionTarget(id: int32): SelectionTarget =
-    ## Returns the current render position of a selectable entity.
+    ## Keeps selection focus valid while an owned worker is inside a mine.
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
-      if unit.state notin {UnitDying, UnitInMine} and shownUnit(unit):
+      if run.world.selectedUnitVisible(viewMode, unit):
         return SelectionTarget(found: true, position: renderPoint(unit))
     elif id.isBuildingId and run.world.hasBuilding(id):
       let structure = run.world.buildings[run.world.buildingIndex(id)]

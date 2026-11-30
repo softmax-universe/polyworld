@@ -77,14 +77,14 @@ block minersRemainBookmarked:
   world.units[world.unitIndex(miner)].state = UnitInMine
   groups.pruneControlGroups(world, 0)
   doAssert groups[0] == @[miner, guard]
-  doAssert groups.recallControlGroup(0, world, 0) == @[guard]
+  doAssert groups.recallControlGroup(0, world, 0) == @[miner, guard]
   groups.saveControlGroup(1, world, 0, [miner])
   doAssert groups[1] == @[miner]
-  doAssert groups.recallControlGroup(1, world, 0).len == 0
+  doAssert groups.recallControlGroup(1, world, 0) == @[miner]
   world.units[world.unitIndex(miner)].state = UnitToDropGold
   doAssert groups.recallControlGroup(0, world, 0) == @[miner, guard]
   doAssert groups.recallControlGroup(1, world, 0) == @[miner]
-echo "Workers retain their group while inside a mine and return on emergence"
+echo "Workers remain selectable through their group while inside a mine"
 
 block deadRemovedAndTransferredMembers:
   let

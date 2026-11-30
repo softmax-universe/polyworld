@@ -69,12 +69,10 @@ proc pruneControlGroups*(groups: var ControlGroups, world: World,
 
 proc recallControlGroup*(groups: ControlGroups, slot: int,
     world: World, owner: int32): seq[int32] =
-  ## Copies selectable members while preserving the saved membership and order.
+  ## Recalls living owned members, including workers temporarily inside mines.
   if slot notin 0 ..< ControlGroupCount:
     return
   for id in groups[slot]:
     if not world.groupMember(owner, id):
-      continue
-    if id.isUnitId and world.units[world.unitIndex(id)].state == UnitInMine:
       continue
     result.add id

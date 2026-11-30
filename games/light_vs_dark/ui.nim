@@ -1077,7 +1077,8 @@ proc drawUi*(
     portraitWorker: Unit
     portraitCleric: Unit
   if portraitId.isUnitId and run.world.hasUnit(portraitId):
-    if not shownUnit(run.world.units[run.world.unitIndex(portraitId)], viewMode):
+    if not run.world.selectedUnitVisible(viewMode,
+        run.world.units[run.world.unitIndex(portraitId)]):
       portraitId = NoEntity
   elif portraitId.isBuildingId and run.world.hasBuilding(portraitId):
     if not shownBuilding(run.world.buildings[run.world.buildingIndex(portraitId)], viewMode):
@@ -1085,7 +1086,8 @@ proc drawUi*(
   if portraitId == NoEntity:
     for id in selectedIds:
       if (id.isUnitId and run.world.hasUnit(id) and
-          shownUnit(run.world.units[run.world.unitIndex(id)], viewMode)) or
+          run.world.selectedUnitVisible(viewMode,
+            run.world.units[run.world.unitIndex(id)])) or
           (id.isBuildingId and run.world.hasBuilding(id) and
           shownBuilding(run.world.buildings[run.world.buildingIndex(id)], viewMode)):
         portraitId = id
@@ -1167,7 +1169,7 @@ proc drawUi*(
     var owner, hp, maximum: int32
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
-      if not shownUnit(unit, viewMode): continue
+      if not run.world.selectedUnitVisible(viewMode, unit): continue
       key = unitSymbolKey(unit.kind)
       owner = unit.owner
       hp = unit.hp

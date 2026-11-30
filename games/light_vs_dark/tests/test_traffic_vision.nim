@@ -68,7 +68,7 @@ block miningKeepsEntranceVision:
     inc insideTicks
     doAssert insideTicks <= MineTicks + 1
     w.tickWorld(nil)
-  doAssert insideTicks == MineTicks + 1
+  doAssert insideTicks == MineTicks
   doAssert miner.carryGold == GoldPerTrip
   w.rebuildVision()
   checkVision(w)

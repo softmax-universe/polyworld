@@ -88,7 +88,7 @@ proc isUnitId*(id: int32): bool =
 type
   UnitKind* = enum
     PeonUnit, SoldierUnit, ArcherUnit, MageUnit,
-    KnightUnit, CatapultUnit, ClericUnit, SummonUnit
+    KnightUnit, CatapultUnit, ClericUnit, SummonUnit, SkeletonUnit, SpiderUnit
       ## Ordinals 0-3 stay peon/soldier/archer/mage so existing BASIC
       ## scripts keep reading the same `obsSub` values.
 
@@ -99,6 +99,8 @@ type
     GoldMineBuilding
       ## Neutral and never buildable. Listed last so the buildable kinds
       ## form the prefix `TownHallBuilding .. BlacksmithBuilding`.
+  TowerUpgrade* = enum
+    NoTowerUpgrade, GuardTowerUpgrade, CannonTowerUpgrade
 
 const
   BuildableHigh* = BlacksmithBuilding
@@ -106,37 +108,104 @@ const
 
 type
   ResearchKind* = enum
-    KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining
+    KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining,
+    RaiseDeadResearch, DarkVisionResearch, UnholyArmorResearch,
+    SpidersResearch, PoisonCloudResearch, DaemonResearch
   ResearchStats* = object
     gold*, wood*, ticks*: int32
+  SpellKind* = enum
+    RaiseDeadSpell, DarkVisionSpell, UnholyArmorSpell,
+    SpidersSpell, PoisonCloudSpell, DaemonSpell
+  SpellStats* = object
+    mana*, rangeTiles*: int32
+    caster*: UnitKind
+    research*: ResearchKind
 
 const
   MaxResearchLevel* = 3'i32
   ResearchDamagePerTier* = 2'i32
   ResearchArmorPerTier* = 2'i32
-  ResearchSpeedPercentPerTier* = 10'i32
-  ResearchFrames: array[ResearchKind, int32] = [1400'i32, 1200, 1200, 1400]
+  CavalryResearchLevels* = 2'i32
+  ResearchFrames: array[ResearchKind, int32] = [
+    1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 1400]
     ## WC1 reference durations at 40 Hz; timing sources are in docs/research.md.
     ## Its two tiers share durations; LvD's third tier follows the same rule.
 
 proc researchBuilding*(kind: ResearchKind): BuildingKind =
+  ## Returns the producer for an upgrade or independent spell unlock.
   case kind
   of KeenflightArrows: LumberMillBuilding
   of TemperedEdges, RunedPlating: BlacksmithBuilding
   of WindrunnerTraining: StablesBuilding
+  of RaiseDeadResearch, DarkVisionResearch, UnholyArmorResearch,
+      SpidersResearch, PoisonCloudResearch, DaemonResearch:
+    ChurchBuilding
 
 proc researchName*(kind: ResearchKind): string =
+  ## Names the shared passive upgrades and Orc spell research.
   case kind
   of KeenflightArrows: "Keenflight Arrows"
   of TemperedEdges: "Tempered Edges"
   of RunedPlating: "Runed Plating"
   of WindrunnerTraining: "Windrunner Training"
+  of RaiseDeadResearch: "Raise Dead"
+  of DarkVisionResearch: "Dark Vision"
+  of UnholyArmorResearch: "Unholy Armor"
+  of SpidersResearch: "Summon Spiders"
+  of PoisonCloudResearch: "Poison Cloud"
+  of DaemonResearch: "Summon Daemon"
+
+proc researchMaxLevel*(kind: ResearchKind): int32 =
+  ## Cavalry has two speed upgrades; spells are independent one-time unlocks.
+  if kind >= RaiseDeadResearch: 1'i32
+  elif kind == WindrunnerTraining: CavalryResearchLevels
+  else: MaxResearchLevel
 
 proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
   ## Category duration and target-tier prices, without campaign or faction gates.
-  if level notin 1'i32 .. MaxResearchLevel: return
-  ResearchStats(gold: 300 + 300 * level, wood: 200 * level,
-    ticks: ResearchFrames[kind] * TickRate div 40)
+  if level notin 1'i32 .. researchMaxLevel(kind): return
+  result.ticks = ResearchFrames[kind] * TickRate div 40
+  if kind >= RaiseDeadResearch:
+    const Prices = [750'i32, 1500, 3000, 750, 1500, 3000]
+    result.gold = Prices[kind.ord - RaiseDeadResearch.ord]
+  else:
+    result.gold = 300 + 300 * level
+    result.wood = 200 * level
+
+proc isCaster*(kind: UnitKind): bool =
+  ## Both factions use the Orc caster spellbooks.
+  kind in {ClericUnit, MageUnit}
+
+proc isSummon*(kind: UnitKind): bool =
+  ## Conjured units have magic decay and never consume food.
+  kind in {SummonUnit, SkeletonUnit, SpiderUnit}
+
+proc isTrainable*(kind: UnitKind): bool =
+  ## Summons are created by spells instead of production queues.
+  not kind.isSummon
+
+proc spellCaster*(kind: SpellKind): UnitKind =
+  ## Maps Necrolyte spells to Clerics and Warlock spells to Mages.
+  if kind <= UnholyArmorSpell: ClericUnit else: MageUnit
+
+proc spellResearch*(kind: SpellKind): ResearchKind =
+  ## Returns the independent unlock required by a spell.
+  ResearchKind(RaiseDeadResearch.ord + kind.ord)
+
+proc spellName*(kind: SpellKind): string =
+  ## Uses the same player-facing name for research and casting.
+  researchName(kind.spellResearch)
+
+proc spellMana*(kind: SpellKind): int32 =
+  ## Summoning costs are paid separately for each successfully created unit.
+  const Costs: array[SpellKind, int32] = [70'i32, 50, 125, 60, 50, 255]
+  Costs[kind]
+
+proc spellStats*(kind: SpellKind): SpellStats =
+  ## Returns costs, caster, unlock and targeting range without world state.
+  const Ranges: array[SpellKind, int32] = [6'i32, 0, 8, 0, 9, 0]
+  SpellStats(mana: kind.spellMana, rangeTiles: Ranges[kind],
+    caster: kind.spellCaster, research: kind.spellResearch)
 
 type
   Footprint* = tuple[width, depth: int32]
@@ -175,6 +244,10 @@ type
       ## Zero for everything that is not a tower.
     dropOffGold*, dropOffWood*: bool
     requires*: set[BuildingKind]
+  TowerUpgradeStats* = object
+    gold*, wood*, ticks*: int32
+    damage*, splash*, cooldownTicks*, rangeTiles*, minRangeTiles*: int32
+    requires*: set[BuildingKind]
 
 ## Unit table
 ##
@@ -186,41 +259,55 @@ type
 const
   AttackMissPercent* = 20'i32
   SpeedStepTicks* = 10'i32
-    ## Infantry walk: one tile every ten ticks.
+    ## Legacy whole-step metadata; walking uses measured WC1 Fast speeds.
   SlowStepTicks* = 16'i32
-    ## Catapult crawl: one tile every sixteen ticks.
+    ## Legacy whole-step metadata; actual movement uses unitMoveRating.
+  WorkerMoveRating* = 8'i32
+  WorkerLoadedMoveRating* = 7'i32
+  InfantryMoveRating* = 7'i32
+    ## Published WC1 ranking; ratings are not a linear travel-speed scale.
+  ArcherMoveRating* = 8'i32
+  CavalryMoveRating* = 8'i32
+  CatapultMoveRating* = 4'i32
+  WorkerArmorLevels* = 2'i32
+  WorkerRepairHp* = 8'i32
+  WorkerRepairGold* = 1'i32
+  WorkerRepairWood* = 1'i32
+    ## Original WC1 repairs restore up to eight HP for one of each resource.
+  WorkerRepairTicks* = TickRate
+    ## LvD cadence; original WC1's animation-gated interval is unverified.
 
 const LightUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
-    gold: 400, wood: 0, trainTicks: 450,
-    hp: 30, armor: 0, piercing: 1, basic: 3, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 24,
-    rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 1,
+    gold: 400, wood: 0, trainTicks: 750 * TickRate div 40,
+    hp: 40, armor: 0, piercing: 0, basic: 0, splash: 0,
+    missPercent: 0, cooldownTicks: 0,
+    rangeTiles: 0, sightTiles: 2, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}
   ),
   SoldierUnit: UnitStats(
-    gold: 400, wood: 0, trainTicks: 360,
+    gold: 400, wood: 0, trainTicks: 600 * TickRate div 40,
     hp: 60, armor: 2, piercing: 1, basic: 9, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 24,
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {}
   ),
   ArcherUnit: UnitStats(
-    gold: 450, wood: 50, trainTicks: 420,
+    gold: 450, wood: 50, trainTicks: 700 * TickRate div 40,
     hp: 60, armor: 1, piercing: 4, basic: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 37,
     rangeTiles: 5, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
-    gold: 900, wood: 0, trainTicks: 540,
+    gold: 900, wood: 0, trainTicks: 900 * TickRate div 40,
     hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 36,
-    rangeTiles: 3, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: TowerBuilding, requires: {}
+    rangeTiles: 2, sightTiles: 3, stepTicks: SpeedStepTicks, food: 1,
+    trainedAt: ChurchBuilding, requires: {}
   ),
   KnightUnit: UnitStats(
-    gold: 850, wood: 0, trainTicks: 480,
+    gold: 850, wood: 0, trainTicks: 800 * TickRate div 40,
     hp: 90, armor: 5, piercing: 1, basic: 13, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 24,
     rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
@@ -228,7 +315,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
     requires: {StablesBuilding, BlacksmithBuilding}
   ),
   CatapultUnit: UnitStats(
-    gold: 900, wood: 200, trainTicks: 600,
+    gold: 900, wood: 200, trainTicks: 1000 * TickRate div 40,
     hp: 120, armor: 0, piercing: 255, basic: 0, splash: 63,
     missPercent: 0, cooldownTicks: 192,
     rangeTiles: 8, sightTiles: 10, stepTicks: SlowStepTicks, food: 1,
@@ -236,18 +323,32 @@ const LightUnits: array[UnitKind, UnitStats] = [
     requires: {BlacksmithBuilding, LumberMillBuilding}
   ),
   ClericUnit: UnitStats(
-    gold: 700, wood: 0, trainTicks: 480,
+    gold: 700, wood: 0, trainTicks: 800 * TickRate div 40,
     hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 48,
-    rangeTiles: 1, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
+    missPercent: AttackMissPercent, cooldownTicks: 50 * TickRate div 40,
+    rangeTiles: 2, sightTiles: 3, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SummonUnit: UnitStats(
-    gold: 1200, wood: 0, trainTicks: 720,
-    hp: 250, armor: 0, piercing: 40, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 24,
-    rangeTiles: 3, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: TowerBuilding, requires: {}
+    gold: 0, wood: 0, trainTicks: 0,
+    hp: 300, armor: 0, piercing: 0, basic: 65, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: 80 * TickRate div 40,
+    rangeTiles: 1, sightTiles: 3, stepTicks: SpeedStepTicks, food: 0,
+    trainedAt: ChurchBuilding, requires: {}
+  ),
+  SkeletonUnit: UnitStats(
+    gold: 0, wood: 0, trainTicks: 0,
+    hp: 40, armor: 1, piercing: 1, basic: 4, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: 80 * TickRate div 40,
+    rangeTiles: 1, sightTiles: 2, stepTicks: SpeedStepTicks, food: 0,
+    trainedAt: ChurchBuilding, requires: {}
+  ),
+  SpiderUnit: UnitStats(
+    gold: 0, wood: 0, trainTicks: 0,
+    hp: 30, armor: 0, piercing: 1, basic: 3, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: 30 * TickRate div 40,
+    rangeTiles: 1, sightTiles: 2, stepTicks: SpeedStepTicks, food: 0,
+    trainedAt: ChurchBuilding, requires: {}
   )
 ]
 
@@ -255,35 +356,19 @@ const DarkUnits: array[UnitKind, UnitStats] = [
   PeonUnit: LightUnits[PeonUnit],
   SoldierUnit: LightUnits[SoldierUnit],
   ArcherUnit: UnitStats(
-    gold: 450, wood: 50, trainTicks: 420,
+    gold: 450, wood: 50, trainTicks: 700 * TickRate div 40,
     hp: 60, armor: 1, piercing: 5, basic: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: 37,
     rangeTiles: 4, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
-  MageUnit: UnitStats(
-    gold: 900, wood: 0, trainTicks: 540,
-    hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 36,
-    rangeTiles: 2, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: TowerBuilding, requires: {}
-  ),
+  MageUnit: LightUnits[MageUnit],
   KnightUnit: LightUnits[KnightUnit],
   CatapultUnit: LightUnits[CatapultUnit],
-  ClericUnit: UnitStats(
-    gold: 700, wood: 0, trainTicks: 480,
-    hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 48,
-    rangeTiles: 2, sightTiles: 7, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: ChurchBuilding, requires: {}
-  ),
-  SummonUnit: UnitStats(
-    gold: 1200, wood: 0, trainTicks: 720,
-    hp: 300, armor: 0, piercing: 0, basic: 65, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: 24,
-    rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
-    trainedAt: TowerBuilding, requires: {}
-  )
+  ClericUnit: LightUnits[ClericUnit],
+  SummonUnit: LightUnits[SummonUnit],
+  SkeletonUnit: LightUnits[SkeletonUnit],
+  SpiderUnit: LightUnits[SpiderUnit]
 ]
 
 const UnitTable*: array[FactionCount, array[UnitKind, UnitStats]] = [
@@ -302,44 +387,44 @@ proc attackDamage*(stats: UnitStats, armor: int32): int32 =
 ## Building table
 
 const BuildingTable*: array[BuildingKind, BuildingStats] = [
+  # WC1 prices and reference build frames, using LvD's 40 Hz conversion.
   TownHallBuilding: BuildingStats(
-    gold: 1200, wood: 800, buildTicks: 720,
+    gold: 400, wood: 400, buildTicks: 1000 * TickRate div 40,
     hp: 1200, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),
   FarmBuilding: BuildingStats(
-    gold: 400, wood: 200, buildTicks: 240,
+    gold: 500, wood: 300, buildTicks: 1000 * TickRate div 40,
     hp: 400, sightTiles: 3, footprint: (2, 2), foodProvided: 4,
     requires: {}
   ),
   BarracksBuilding: BuildingStats(
-    gold: 600, wood: 400, buildTicks: 480,
+    gold: 600, wood: 500, buildTicks: 1500 * TickRate div 40,
     hp: 800, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
     requires: {}
   ),
   LumberMillBuilding: BuildingStats(
-    gold: 500, wood: 300, buildTicks: 360,
+    gold: 600, wood: 500, buildTicks: 1500 * TickRate div 40,
     hp: 600, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
-    dropOffWood: true, requires: {}
+    requires: {}
   ),
   TowerBuilding: BuildingStats(
-    gold: 500, wood: 300, buildTicks: 360,
+    gold: 1400, wood: 300, buildTicks: 2000 * TickRate div 40,
     hp: 700, sightTiles: 9, footprint: (2, 2), foodProvided: 0,
-    damage: 12, cooldownTicks: 24, rangeTiles: 6,
     requires: {LumberMillBuilding}
   ),
   StablesBuilding: BuildingStats(
-    gold: 600, wood: 400, buildTicks: 480,
+    gold: 1000, wood: 400, buildTicks: 1500 * TickRate div 40,
     hp: 700, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   ChurchBuilding: BuildingStats(
-    gold: 700, wood: 400, buildTicks: 480,
+    gold: 800, wood: 500, buildTicks: 2000 * TickRate div 40,
     hp: 700, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
   BlacksmithBuilding: BuildingStats(
-    gold: 600, wood: 400, buildTicks: 360,
+    gold: 900, wood: 400, buildTicks: 1500 * TickRate div 40,
     hp: 700, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
@@ -350,15 +435,92 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   )
 ]
 
-## Cleric automatic support (same balance for both factions).
+proc towerUpgradeName*(kind: TowerUpgrade): string =
+  ## Names the base tower or its exclusive defensive path.
+  case kind
+  of NoTowerUpgrade: "Tower"
+  of GuardTowerUpgrade: "Guard Tower"
+  of CannonTowerUpgrade: "Cannon Tower"
+
+proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
+  ## Uses WC2-style prices with explicit LvD upgrade and combat timings.
+  case kind
+  of NoTowerUpgrade:
+    discard
+  of GuardTowerUpgrade:
+    result = TowerUpgradeStats(gold: 500, wood: 150, ticks: 30 * TickRate,
+      damage: 12, cooldownTicks: TickRate, rangeTiles: 6,
+      requires: {LumberMillBuilding})
+  of CannonTowerUpgrade:
+    result = TowerUpgradeStats(gold: 1000, wood: 300, ticks: 45 * TickRate,
+      damage: 50, splash: 12, cooldownTicks: 3 * TickRate,
+      rangeTiles: 7, minRangeTiles: 2, requires: {BlacksmithBuilding})
+
+## Caster and summoned magic use the same Orc rules for both factions.
 const
-  ClericMaxMana* = 100'i32
-  ClericHealManaCost* = 5'i32
-  ClericHealAmount* = 8'i32
-  ClericHealRange* = 4'i32
-  ClericHealCooldown* = TickRate
-  ClericManaRegenTicks* = TickRate
-    ## One mana per second; integer remainder is authoritative state.
+  CasterMaxMana* = 255'i32
+  CasterStartingMana* = 85'i32
+  CasterManaRegenTicks* = 40 * TickRate div 40
+  CasterAttackManaCost* = 5'i32
+  CasterMoveRating* = 6'i32
+  SummonDecayTicks* = 45 * TickRate div 40
+  SummonDecayDamage* = 5'i32
+  SkeletonMoveRating* = 5'i32
+  SpiderMoveRating* = 10'i32
+  UnholyArmorTicks* = 1000 * TickRate div 40
+  DarkVisionRadius* = 2'i32
+  CorpseDelayTicks* = TickRate * 3
+  CorpseTicks* = TickRate * 28
+    ## Approximate corpse readiness/window from the original strategy guide.
+  PoisonCloudRadius* = 1'i32
+  PoisonCloudDamage* = 1'i32
+  PoisonCloudIntervalTicks* = TickRate div 4
+  PoisonCloudDurationTicks* = TickRate * 10
+    ## LvD effect tuning; WC1's cloud damage and duration remain unverified.
+
+proc unitMoveRating*(kind: UnitKind, carrying = false): int32 =
+  ## Returns the Orc walking rating shared by both player appearances.
+  case kind
+  of PeonUnit:
+    if carrying: WorkerLoadedMoveRating else: WorkerMoveRating
+  of SoldierUnit, SummonUnit: InfantryMoveRating
+  of ArcherUnit: ArcherMoveRating
+  of KnightUnit: CavalryMoveRating
+  of CatapultUnit: CatapultMoveRating
+  of ClericUnit, MageUnit: CasterMoveRating
+  of SkeletonUnit: SkeletonMoveRating
+  of SpiderUnit: SpiderMoveRating
+
+const
+  Wc1FastMoveMilliTiles*: array[UnitKind, int32] = [
+    PeonUnit: 1224'i32,
+    SoldierUnit: 1046'i32,
+    ArcherUnit: 1224'i32,
+    MageUnit: 874'i32,
+    KnightUnit: 1224'i32,
+    CatapultUnit: 562'i32,
+    ClericUnit: 874'i32,
+    SummonUnit: 1121'i32,
+    SkeletonUnit: 747'i32,
+    SpiderUnit: 1629'i32
+  ]
+    ## WC1 Fast calibration in thousandths of tiles per second.
+    ## Counterpart mapping and remaining estimates are in docs/research.md.
+  CavalryMoveMilliTiles*: array[3, int32] = [1224'i32, 1379, 1629]
+  LoadedWorkerMoveMilliTiles* = 1046'i32
+    ## Loaded workers use the Grunt pace; exact loaded travel is unmeasured.
+
+proc unitMoveMilliTiles*(kind: UnitKind, carrying = false,
+    cavalryLevel = 0'i32): int32 =
+  ## Returns Fast-speed travel with cargo and the two mounted upgrades.
+  if kind == PeonUnit and carrying: LoadedWorkerMoveMilliTiles
+  elif kind == KnightUnit:
+    CavalryMoveMilliTiles[clamp(cavalryLevel, 0'i32, CavalryResearchLevels)]
+  else: Wc1FastMoveMilliTiles[kind]
+
+proc maxMana*(kind: UnitKind): int32 =
+  ## Casters replenish mana; summons spend their initial magic over time.
+  if kind.isCaster or kind.isSummon: CasterMaxMana else: 0'i32
 
 ## Economy
 
@@ -367,16 +529,16 @@ const
   StartingWood* = 400'i32
   StartingPeons* = 5'i32
   GoldPerTrip* = 100'i32
-  MineTicks* = 60'i32
-    ## Ticks a peon spends hidden inside a gold mine.
+  MineTicks* = TickRate * 5 div 4
+    ## 1.25 seconds approximates WC1's reported fastest-speed mining time.
   MinersPerMine* = 4'i32
   TownHallMineGap* = 5'i32
-    ## Clear tiles required between a new town hall and a gold mine footprint.
-  WoodPerTrip* = 25'i32
-    ## Smaller loads keep nearby forests from funding an army with one worker.
-  ChopTicks* = 80'i32
-  WoodPerTree* = 400'i16
-    ## Total wood per tile; a full tree lasts sixteen worker loads.
+    ## Existing placement buffer for replacement halls; not verified WC1 data.
+  WoodPerTrip* = 100'i32
+  ChopTicks* = TickRate * 45 div 2
+    ## 22.5 seconds follows the original WC1 fastest-speed measurement.
+  WoodPerTree* = 100'i16
+    ## A full tree supplies one worker load.
   DepositTicks* = 5'i32
   MainMineGold* = 45_000'i32
   ExpansionMineGold* = 25_000'i32
@@ -433,15 +595,31 @@ proc contentHash*(): uint64 =
   hash.addHashy(MaxResearchLevel)
   hash.addHashy(ResearchDamagePerTier)
   hash.addHashy(ResearchArmorPerTier)
-  hash.addHashy(ResearchSpeedPercentPerTier)
+  hash.addHashy(CavalryResearchLevels)
+  hash.addHashy(SpeedStepTicks)
+  for kind in UnitKind:
+    hash.addHashy(unitMoveRating(kind))
+    hash.addHashy(unitMoveRating(kind, carrying = true))
+    hash.addHashy(unitMoveMilliTiles(kind))
+    hash.addHashy(unitMoveMilliTiles(kind, carrying = true))
+  for level in 1'i32 .. CavalryResearchLevels:
+    hash.addHashy(unitMoveMilliTiles(KnightUnit, cavalryLevel = level))
   for kind in ResearchKind:
     hash.addHashy(kind.ord.int32)
     hash.addHashy(researchBuilding(kind).ord.int32)
-    for level in 1'i32 .. MaxResearchLevel:
+    hash.addHashy(researchMaxLevel(kind))
+    for level in 1'i32 .. researchMaxLevel(kind):
       let stats = researchStats(kind, level)
       hash.addHashy(stats.gold)
       hash.addHashy(stats.wood)
       hash.addHashy(stats.ticks)
+  for spell in SpellKind:
+    let stats = spellStats(spell)
+    hash.addHashy(spell.ord.int32)
+    hash.addHashy(stats.mana)
+    hash.addHashy(stats.rangeTiles)
+    hash.addHashy(stats.caster.ord.int32)
+    hash.addHashy(stats.research.ord.int32)
   for player in 0 ..< FactionCount:
     for kind in UnitKind:
       let stats = UnitTable[player][kind]
@@ -482,6 +660,14 @@ proc contentHash*(): uint64 =
     hash.addHashy(stats.dropOffWood)
     for required in BuildingKind:
       hash.addHashy(required in stats.requires)
+  for kind in TowerUpgrade:
+    let stats = towerUpgradeStats(kind)
+    hash.addHashy(kind.ord.int32)
+    for value in [stats.gold, stats.wood, stats.ticks, stats.damage,
+        stats.splash, stats.cooldownTicks, stats.rangeTiles, stats.minRangeTiles]:
+      hash.addHashy(value)
+    for required in BuildingKind:
+      hash.addHashy(required in stats.requires)
   for value in [
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
     MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, int32(WoodPerTree),
@@ -490,8 +676,14 @@ proc contentHash*(): uint64 =
     RubbleTicks, OrthogonalCost, DiagonalCost, ShoveAfterTicks,
     SwapAfterTicks, RepathAfterTicks, AbandonAfterTicks,
     RepathCooldownTicks, ShortPathCooldownTicks, OccupiedTilePenalty,
-    AttackMissPercent, ClericMaxMana, ClericHealManaCost, ClericHealAmount,
-    ClericHealRange, ClericHealCooldown, ClericManaRegenTicks
+    AttackMissPercent, WorkerMoveRating, WorkerLoadedMoveRating,
+    InfantryMoveRating, WorkerArmorLevels, WorkerRepairHp,
+    WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks,
+    CasterMaxMana, CasterStartingMana, CasterManaRegenTicks,
+    CasterAttackManaCost, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
+    SkeletonMoveRating, SpiderMoveRating, UnholyArmorTicks, DarkVisionRadius,
+    CorpseDelayTicks, CorpseTicks, PoisonCloudRadius, PoisonCloudDamage,
+    PoisonCloudIntervalTicks, PoisonCloudDurationTicks
   ]:
     hash.addHashy(value)
   uint64(hash)

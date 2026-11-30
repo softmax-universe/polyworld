@@ -32,7 +32,7 @@ suite "LvD command tooltip content":
         let stats = BuildingTable[kind]
         for unit in UnitKind:
           let unitStats = unitOf(player, unit)
-          if unitStats.trainedAt == kind:
+          if unit.isTrainable and unitStats.trainedAt == kind:
             check card.production.contains(UnitNames[unit])
           if kind in unitStats.requires:
             check card.unlocks.contains(UnitNames[unit])
@@ -54,7 +54,7 @@ suite "LvD command tooltip content":
     check buildingDetails(StablesBuilding, DarkPlayer).title == "Kennels"
     check buildingDetails(ChurchBuilding, DarkPlayer).title == "Temple"
     check buildingDetails(StablesBuilding).production == "None"
-    check buildingDetails(ChurchBuilding).description.contains("automatically heal")
+    check buildingDetails(ChurchBuilding).description.contains("Necrolyte")
 
   test "all units report side-specific combat, training and prerequisites":
     for player in [LightPlayer, DarkPlayer, 7'i32]:
@@ -63,29 +63,42 @@ suite "LvD command tooltip content":
         let card = unitDetails(kind, player)
         check card.title == UnitNames[kind]
         check card.description.len > 20
-        check card.row("Gold") == $stats.gold
-        check card.row("Wood") == $stats.wood
-        check card.row("Train time") == tooltipSeconds(stats.trainTicks)
+        if kind.isTrainable:
+          check card.row("Gold") == $stats.gold
+          check card.row("Wood") == $stats.wood
+          check card.row("Train time") == tooltipSeconds(stats.trainTicks)
+          check card.production == tooltipBuildingName(stats.trainedAt, player)
+        else:
+          check card.row("Gold") == ""
+          check card.row("Train time") == ""
+          check card.row("Creation").contains("spell")
+          check card.row("Mana per creature").len > 0
+          check card.production.contains("spell")
         check card.row("Health") == $stats.hp & " HP"
         check card.row("Armor") == $stats.armor
-        check card.row("Basic damage") == $stats.basic
-        check card.row("Piercing damage") == $stats.piercing
-        check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
-        check card.row("Attack range") == $stats.rangeTiles & " tiles"
-        check card.row("Miss chance") == $stats.missPercent & "%"
+        if kind == PeonUnit:
+          check card.row("Combat") == "Cannot attack"
+          check card.row("Attack interval") == ""
+        else:
+          check card.row("Basic damage") == $stats.basic
+          check card.row("Piercing damage") == $stats.piercing
+          check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
+          check card.row("Attack range") == $stats.rangeTiles & " tiles"
+          check card.row("Miss chance") == $stats.missPercent & "%"
         check card.row("Food used") == $stats.food
         check card.row("Sight") == $stats.sightTiles & " tiles"
         check card.row("Move speed").endsWith(" tiles/s")
-        check card.production == tooltipBuildingName(stats.trainedAt, player)
         for required in stats.requires:
           check card.requirements.contains(tooltipBuildingName(required, player))
         if stats.splash > 0:
           check card.row("Splash damage") == $stats.splash
-    check unitDetails(ClericUnit).description.contains("automatically heals")
-    check unitDetails(ClericUnit).row("Heal") == $ClericHealAmount & " HP (capped at missing HP)"
-    check unitDetails(ClericUnit).row("Mana cost") == $ClericHealManaCost
-    check unitDetails(ClericUnit).row("Mana") == $ClericMaxMana
-    check unitDetails(ClericUnit).row("Heal interval") == tooltipSeconds(ClericHealCooldown)
+    check unitDetails(ClericUnit).description.contains("Necrolyte")
+    check unitDetails(MageUnit).description.contains("Warlock")
+    for kind in [ClericUnit, MageUnit]:
+      check unitDetails(kind).row("Heal") == ""
+      check unitDetails(kind).row("Mana pool") == $CasterMaxMana
+      check unitDetails(kind).row("Starting mana") == $CasterStartingMana
+      check unitDetails(kind).row("Attack mana") == $CasterAttackManaCost
     check unitDetails(CatapultUnit).description.contains("neighbour")
     check unitDetails(CatapultUnit).description.contains("structures")
     check unitDetails(PeonUnit).row("Gold per trip") == $GoldPerTrip

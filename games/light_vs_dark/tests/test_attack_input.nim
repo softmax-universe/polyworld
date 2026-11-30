@@ -154,7 +154,7 @@ proc main() =
     run.submissions.setLen(0)
 
   proc depotFixture(kind: BuildingKind): int32 =
-    ## Places a visible owned depot and selects one peon for real right clicks.
+    ## Places a visible owned building and selects a peon for real right clicks.
     fixture()
     let half = run.world.map.side div 2
     result = run.world.spawnUnit(0, PeonUnit, tile2(half-5, half))
@@ -286,50 +286,67 @@ proc main() =
         check unit.goal == destination.tile
 
   suite "LvD right-click resource delivery":
-    test "town hall accepts either cargo and mill accepts wood":
+    test "town hall accepts either cargo with plain or Shift clicks":
+      for wood in [false, true]:
+        for append in [false, true]:
+          let peon = depotFixture(TownHallBuilding)
+          let unit = run.world.units[run.world.unitIndex(peon)]
+          if wood: unit.carryWood = 13
+          else: unit.carryGold = 17
+          if append: inputFrame({KeyLeftShift})
+          let before = run.stateHash()
+          rightClick()
+          require run.submissions.len == 1
+          let action = run.submissions[0]
+          check action.kind == ActionDeposit
+          check action.entityId == peon
+          check action.first == FirstBuildingId
+          check action.append == append
+          check selectedIds == @[peon]
+          check run.stateHash() == before
+          check targetFlash.kind == HarvestEntityFlash
+          check targetFlash.target == FirstBuildingId
+
+    test "lumber mill clicks move workers without depositing either cargo":
+      for wood in [false, true]:
+        for append in [false, true]:
+          let peon = depotFixture(LumberMillBuilding)
+          let unit = run.world.units[run.world.unitIndex(peon)]
+          if wood: unit.carryWood = 13
+          else: unit.carryGold = 17
+          if append: inputFrame({KeyLeftShift})
+          let before = run.stateHash()
+          rightClick()
+          require run.submissions.len == 1
+          check run.submissions[0].kind == ActionMove
+          check run.submissions[0].entityId == peon
+          check run.submissions[0].append == append
+          check unit.carryWood == (if wood: 13 else: 0)
+          check unit.carryGold == (if wood: 0 else: 17)
+          check run.stateHash() == before
+
+    test "mixed selections deposit at halls and move at mills":
       for kind in [TownHallBuilding, LumberMillBuilding]:
-        for wood in [false, true]:
-          if kind == LumberMillBuilding and not wood: continue
-          for append in [false, true]:
-            let peon = depotFixture(kind)
-            let unit = run.world.units[run.world.unitIndex(peon)]
-            if wood: unit.carryWood = 13
-            else: unit.carryGold = 17
-            if append: inputFrame({KeyLeftShift})
-            let before = run.stateHash()
-            rightClick()
-            require run.submissions.len == 1
-            let action = run.submissions[0]
+        let woodPeon = depotFixture(kind)
+        run.world.units[run.world.unitIndex(woodPeon)].carryWood = 13
+        let half = run.world.map.side div 2
+        let goldPeon = run.world.spawnUnit(0, PeonUnit, tile2(half-5, half+2))
+        let emptyPeon = run.world.spawnUnit(0, PeonUnit, tile2(half-5, half+3))
+        run.world.units[run.world.unitIndex(goldPeon)].carryGold = 17
+        selectedIds = @[woodPeon, goldPeon, emptyPeon, soldier]
+        rightClick()
+        if kind == TownHallBuilding:
+          require run.submissions.len == 2
+          for action in run.submissions:
             check action.kind == ActionDeposit
-            check action.entityId == peon
-            check action.first == FirstBuildingId
-            check action.append == append
-            check selectedIds == @[peon]
-            check run.stateHash() == before
-            check targetFlash.kind == HarvestEntityFlash
-            check targetFlash.target == FirstBuildingId
-
-    test "gold at a lumber mill stays carried and never queues delivery":
-      let peon = depotFixture(LumberMillBuilding)
-      let unit = run.world.units[run.world.unitIndex(peon)]
-      unit.carryGold = 17
-      rightClick()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
-      check unit.carryGold == 17
-
-    test "mixed selection sends only wood carriers to a mill":
-      let woodPeon = depotFixture(LumberMillBuilding)
-      run.world.units[run.world.unitIndex(woodPeon)].carryWood = 13
-      let half = run.world.map.side div 2
-      let goldPeon = run.world.spawnUnit(0, PeonUnit, tile2(half-5, half+2))
-      let emptyPeon = run.world.spawnUnit(0, PeonUnit, tile2(half-5, half+3))
-      run.world.units[run.world.unitIndex(goldPeon)].carryGold = 17
-      selectedIds = @[woodPeon, goldPeon, emptyPeon, soldier]
-      rightClick()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionDeposit
-      check run.submissions[0].entityId == woodPeon
+            check action.entityId in [woodPeon, goldPeon]
+        else:
+          require run.submissions.len == selectedIds.len
+          for index, action in run.submissions:
+            check action.kind == ActionMove
+            check action.entityId == selectedIds[index]
+        check run.world.units[run.world.unitIndex(woodPeon)].carryWood == 13
+        check run.world.units[run.world.unitIndex(goldPeon)].carryGold == 17
 
     test "cancelling a blueprint at a depot still means movement":
       let peon = depotFixture(TownHallBuilding)

@@ -18,14 +18,17 @@ the next tick starts any Shift successor before considering automatic combat.
 - Threat classification uses existing authoritative `targetId` and combat state;
   no new damage-history state, per-frame renderer state, or client-local timer.
   `damageEntity`'s `attacker` is a player ID, not an entity ID: it is not misused.
-- Active Move and Shift paths are not diverted, including while taking damage.
+- Military Move and Shift paths are not diverted, including while taking damage.
   A successful final arrival resumes ordinary idle combat. Failed direct moves
   retain their hold latch so a failed explicit destination does not resume chase.
 - Explicit `holdPosition` still suppresses idle acquisition. The existing **S/X
   Stop/Cancel** command is **not Hold**: it clears current and queued orders and
   releases the latch, after which military units can acquire again. There is no
   separate player-facing Hold command introduced here.
-- Peons do not idle-autoattack. Passive Cleric healing is unchanged. Towers retain
+- Peons cannot attack, including on explicit orders. Hostile damage makes them
+  flee along a legal route away from its source, cancelling work and queued
+  orders while retaining cargo. Clerics use the Orc spellbook instead of automatic
+  healing. Towers retain
   their fixed-footprint passive firing logic and never acquire movement.
 - Death, diplomacy and lost current sight still end combat. Paths remain ordinary
   bounded terrain paths; visible but unreachable enemies do not grant wall passage.
@@ -49,13 +52,13 @@ training/research cancellation behavior is unchanged. Unit Stop is unchanged.
 
 ## Town Hall defeat countdown
 
-A player with no living Town Hall (completed **or unfinished**) receives exactly
-15 seconds of simulation ticks before defeat. Losing/cancelling the last hall
-sets `Player.hallLossDeadline = world.tick + TownHallDefeatGraceTicks`; accepted
-Town Hall construction resets it immediately. A paused unfinished shell counts,
-while destroyed/cancelled shells do not. Multiple halls prevent a countdown until
-the last disappears. After rebuilding and cancelling again, the full grace starts
-over. Army size, Peons, other structures and connection status do not replace halls.
+Each player may have one living Town Hall, including unfinished construction
+sites. Losing or cancelling the hall sets
+`Player.hallLossDeadline = world.tick + TownHallDefeatGraceTicks`, giving exactly
+15 seconds of simulation ticks before defeat. Founding a replacement resets
+the deadline immediately; a paused unfinished site still counts as a living
+hall. Cancelling or losing that replacement starts the full countdown again.
+Army size, Peons, other structures and connection status do not replace the hall.
 
 All expiries are processed before winner selection: one nondefeated survivor wins,
 simultaneous elimination of everyone draws. Reaching the configured tick cap with
@@ -78,10 +81,9 @@ advance it. The warning renderer is owned by the UI integration writer.
   complete rejection, footprint/interior release and queued/new worker tasks.
 - `tests/test_idle_combat_network.nim`: real in-process binary relay, two human
   control queues, no pre-authority mutation, 482 matching peer observations,
-  exact accepted cancellation count, hall rebuild/cancel/exact defeat and both
+  exact accepted cancellation count, exact Town Hall defeat and both
   serialized fixture replay hash streams.
-- `tests/test_hall_defeat.nim`: exact grace boundary, stopped unfinished rebuild,
-  cancellation restart, multiple halls, simultaneous draw, hashed clone/restore,
+- `tests/test_hall_defeat.nim`: exact grace boundary, simultaneous draw, hashed clone/restore,
   paused warning readback and score-independent capped draws.
 - Full art-free `tests/tests.nim` passes, including siege, healing, economy,
   diplomacy, movement, queues, snapshots and network/replay checks. The healing

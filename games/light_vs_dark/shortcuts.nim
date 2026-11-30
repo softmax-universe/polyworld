@@ -11,7 +11,14 @@ type
     TrainMageShortcut, TrainKnightShortcut, TrainCatapultShortcut,
     TrainClericShortcut, TrainSummonShortcut,
     ResearchArrowsShortcut, ResearchEdgesShortcut, ResearchPlatingShortcut,
-    ResearchWindrunnerShortcut, CancelSiteShortcut, IdlePeonShortcut
+    ResearchWindrunnerShortcut, CancelSiteShortcut, IdlePeonShortcut,
+    RepairShortcut,
+    ResearchRaiseDeadShortcut, ResearchDarkVisionShortcut,
+    ResearchUnholyArmorShortcut, ResearchSpidersShortcut,
+    ResearchPoisonCloudShortcut, ResearchDaemonShortcut,
+    CastRaiseDeadShortcut, CastDarkVisionShortcut, CastUnholyArmorShortcut,
+    CastSpidersShortcut, CastPoisonCloudShortcut, CastDaemonShortcut,
+    TowerGuardShortcut, TowerCannonShortcut
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
@@ -25,25 +32,33 @@ type
 const
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
-    "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G"
+    "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
   ]
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
-    "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", "."
+    "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
   ]
   LegacyShortcuts: ShortcutBindings = [
     "H", "F", "B", "L", "T", "U", "C", "K",
-    "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", "."
+    "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", ".",
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B"
   ]
   ReservedShortcutKeys* = "ASDCBX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
   "Build Town Hall", "Build Farm", "Build Barracks", "Build Lumber Mill",
   "Build Tower", "Build Stables", "Build Church", "Build Blacksmith",
-  "Train Worker", "Train Soldier", "Train Archer", "Train Mage",
-  "Train Knight", "Train Bomber", "Train Cleric", "Train Elemental",
+  "Train Worker", "Train Soldier", "Train Archer", "Train Warlock",
+  "Train Knight", "Train Bomber", "Train Necrolyte", "Train Elemental",
   "Research Keenflight Arrows", "Research Tempered Edges",
-  "Research Runed Plating", "Research Windrunner Training", "Cancel construction",
-  "Select next idle Worker"
+  "Research Runed Plating", "Research Windrunner Training", "Cancel construction or upgrade",
+  "Select next idle Worker", "Repair building",
+  "Research Raise Dead", "Research Dark Vision", "Research Unholy Armor",
+  "Research Spiders", "Research Poison Cloud", "Research Daemon",
+  "Cast Raise Dead", "Cast Dark Vision", "Cast Unholy Armor",
+  "Summon Spiders", "Cast Poison Cloud", "Summon Daemon",
+  "Upgrade to Guard Tower", "Upgrade to Cannon Tower"
 ]
 var shortcutMigrationReport*: string
 
@@ -53,10 +68,71 @@ proc shortcutLabel*(action: ShortcutAction): string =
 
 proc isMenuShortcut*(action: ShortcutAction): bool =
   ## Identifies commands entered after the build/train prefix.
-  action notin {CancelSiteShortcut, IdlePeonShortcut}
+  action notin {CancelSiteShortcut, IdlePeonShortcut, RepairShortcut}
+
+proc isResearchShortcut*(action: ShortcutAction): bool =
+  ## Distinguishes research from commands appended after the original palette.
+  action in {ResearchArrowsShortcut .. ResearchWindrunnerShortcut} or
+    action in {ResearchRaiseDeadShortcut .. ResearchDaemonShortcut}
+
+proc isSpellShortcut*(action: ShortcutAction): bool =
+  ## Identifies spell casts without depending on research enum ordinals.
+  action in {CastRaiseDeadShortcut .. CastDaemonShortcut}
+
+proc isTowerUpgradeShortcut*(action: ShortcutAction): bool =
+  ## Keeps local building upgrades separate from player-wide research.
+  action in {TowerGuardShortcut, TowerCannonShortcut}
+
+proc towerUpgradeShortcut*(kind: TowerUpgrade): ShortcutAction =
+  ## Maps tower paths to appended, stable shortcut identifiers.
+  case kind
+  of GuardTowerUpgrade: TowerGuardShortcut
+  of CannonTowerUpgrade: TowerCannonShortcut
+  of NoTowerUpgrade:
+    raise newException(ValueError, "A base Tower has no upgrade command.")
+
+proc shortcutTowerUpgrade*(action: ShortcutAction): TowerUpgrade =
+  ## Resolves a tower upgrade without depending on other command ordinals.
+  case action
+  of TowerGuardShortcut: GuardTowerUpgrade
+  of TowerCannonShortcut: CannonTowerUpgrade
+  else:
+    raise newException(ValueError, "Not a tower upgrade shortcut.")
+
+proc researchShortcut*(kind: ResearchKind): ShortcutAction =
+  ## Preserves existing saved shortcut identifiers when adding spell research.
+  case kind
+  of KeenflightArrows: ResearchArrowsShortcut
+  of TemperedEdges: ResearchEdgesShortcut
+  of RunedPlating: ResearchPlatingShortcut
+  of WindrunnerTraining: ResearchWindrunnerShortcut
+  of RaiseDeadResearch: ResearchRaiseDeadShortcut
+  of DarkVisionResearch: ResearchDarkVisionShortcut
+  of UnholyArmorResearch: ResearchUnholyArmorShortcut
+  of SpidersResearch: ResearchSpidersShortcut
+  of PoisonCloudResearch: ResearchPoisonCloudShortcut
+  of DaemonResearch: ResearchDaemonShortcut
+
+proc shortcutResearch*(action: ShortcutAction): ResearchKind =
+  ## Resolves a research command through its explicit stable mapping.
+  for kind in ResearchKind:
+    if researchShortcut(kind) == action:
+      return kind
+  raise newException(ValueError, "Not a research shortcut.")
+
+proc spellShortcut*(kind: SpellKind): ShortcutAction =
+  ## Maps the contiguous spell catalog to its appended command identifiers.
+  ShortcutAction(CastRaiseDeadShortcut.ord + kind.ord)
+
+proc shortcutSpell*(action: ShortcutAction): SpellKind =
+  ## Resolves an explicitly identified spell command.
+  doAssert action.isSpellShortcut
+  SpellKind(action.ord - CastRaiseDeadShortcut.ord)
 
 proc sharesContext(a, b: ShortcutAction): bool =
   ## Separates standalone controls from worker and producer menu palettes.
+  if a == TrainSummonShortcut or b == TrainSummonShortcut:
+    return false
   if a.isMenuShortcut != b.isMenuShortcut:
     return false
   if not a.isMenuShortcut:
@@ -98,7 +174,7 @@ proc resetShortcuts*(bindings: var ShortcutBindings) =
 proc encodeShortcuts*(bindings: ShortcutBindings): string =
   ## Saves contextual suffixes and standalone keys with their layout version.
   var root = newJObject()
-  root["version"] = %4
+  root["version"] = %7
   var rows = newJObject()
   for action in ShortcutAction: rows[$action] = %bindings[action]
   root["bindings"] = rows
@@ -111,13 +187,16 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
   if bytes.len == 0: return
   try:
     let root = parseJson(bytes)
-    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4] or
+    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4, 5, 6, 7] or
         root["bindings"].kind != JObject:
       raise newException(ValueError, "Unsupported shortcut settings format.")
     let
       version = root["version"].getInt
-      migrating = version < 4
-      previousDefaults = if version == 3: PreviousShortcuts else: LegacyShortcuts
+      migrating = version < 7
+      previousDefaults =
+        if version in [4, 5, 6]: DefaultShortcuts
+        elif version == 3: PreviousShortcuts
+        else: LegacyShortcuts
     var
       custom: ShortcutActions
       defaultsUpdated = false
@@ -186,7 +265,23 @@ proc contextualActions*(world: World, player: int32,
       let u = world.units[index]
       if u.owner == player and u.hp > 0 and u.kind == PeonUnit and
           u.state notin {UnitDying, UnitInMine}:
-        return {BuildTownHallShortcut .. BuildBlacksmithShortcut}
+        result = {BuildFarmShortcut .. BuildBlacksmithShortcut}
+        result.incl RepairShortcut
+        if world.canFoundTownHall(player):
+          result.incl BuildTownHallShortcut
+        return
+  for id in selected:
+    let index = world.unitIndex(id)
+    if index < 0: continue
+    let unit = world.units[index]
+    if unit.owner != player or unit.hp <= 0 or
+        unit.state in {UnitDying, UnitInMine}:
+      continue
+    for spell in SpellKind:
+      if unit.kind == spellCaster(spell):
+        result.incl spellShortcut(spell)
+  if result != {}:
+    return
   for id in selected:
     let index = world.buildingIndex(id)
     if index < 0: continue
@@ -195,12 +290,38 @@ proc contextualActions*(world: World, player: int32,
     if b.state == BuildingUnderConstruction:
       result.incl CancelSiteShortcut
       continue
+    if b.kind == TowerBuilding and b.state == BuildingComplete and
+        b.towerUpgrade == NoTowerUpgrade:
+      result.incl TowerGuardShortcut
+      result.incl TowerCannonShortcut
+      if b.towerUpgradeTicks > 0:
+        result.incl CancelSiteShortcut
     for kind in UnitKind:
-      if unitOf(player, kind).trainedAt == b.kind:
+      if kind.isTrainable and unitOf(player, kind).trainedAt == b.kind:
         result.incl ShortcutAction(TrainPeonShortcut.ord + kind.ord)
     for kind in ResearchKind:
       if researchBuilding(kind) == b.kind:
-        result.incl ShortcutAction(ResearchArrowsShortcut.ord + kind.ord)
+        result.incl researchShortcut(kind)
+
+proc selectedSpellCaster*(world: World, player: int32,
+    selected: openArray[int32], spell: SpellKind): int32 =
+  ## Chooses one ready caster; target spells validate their destination on click.
+  result = NoEntity
+  if world == nil or player < 0 or player >= world.players.len or
+      world.researchLevel(player, spellResearch(spell)) == 0:
+    return
+  for id in selected:
+    let index = world.unitIndex(id)
+    if index < 0: continue
+    let unit = world.units[index]
+    if unit.owner != player or unit.kind != spellCaster(spell) or
+        unit.hp <= 0 or unit.state in {UnitDying, UnitInMine} or
+        unit.mana < spellMana(spell):
+      continue
+    if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell} and
+        not world.canCast(player, id, spell.ord.int32):
+      continue
+    return id
 
 proc selectedResearchProducer*(world: World, player: int32,
     selected: openArray[int32], kind: ResearchKind): int32 =
@@ -214,6 +335,23 @@ proc selectedResearchProducer*(world: World, player: int32,
     if world.canResearch(player, id, kind): return id
     if result == NoEntity: result = id
 
+proc selectedTowerUpgradeProducer*(world: World, player: int32,
+    selected: openArray[int32], kind: TowerUpgrade): int32 =
+  ## Prefer a ready base Tower; keep its path cards visible while work proceeds.
+  result = NoEntity
+  if world == nil or player < 0 or player >= world.players.len or
+      kind == NoTowerUpgrade:
+    return
+  for id in selected:
+    let index = world.buildingIndex(id)
+    if index < 0: continue
+    let b = world.buildings[index]
+    if b.owner != player or b.hp <= 0 or b.kind != TowerBuilding or
+        b.state != BuildingComplete or b.towerUpgrade != NoTowerUpgrade:
+      continue
+    if world.canUpgradeTower(player, id, kind.ord.int32): return id
+    if result == NoEntity: result = id
+
 proc performShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): bool =
   ## Applies a selected command through the shared gameplay submission path.
@@ -223,20 +361,50 @@ proc performShortcut*(world: World, player: int32,
     if not world.canBuild(player, kind): return false
     pendingBuild = kind.ord.int32
     attackMoveArmed = false
+    repairArmed = false
+    castArmed = -1
     return true
   elif action <= TrainSummonShortcut:
     return world.queueSelectedTrain(player, selected,
       UnitKind(action.ord - TrainPeonShortcut.ord))
+  elif action == RepairShortcut:
+    repairArmed = true
+    pendingBuild = -1
+    attackMoveArmed = false
+    castArmed = -1
+    return true
+  elif action.isSpellShortcut:
+    let
+      spell = action.shortcutSpell
+      caster = world.selectedSpellCaster(player, selected, spell)
+    if caster == NoEntity: return false
+    pendingBuild = -1
+    attackMoveArmed = false
+    repairArmed = false
+    if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell}:
+      castArmed = -1
+      queueCast(player, caster, spell.ord.int32)
+    else:
+      castArmed = spell.ord.int32
+    return true
   elif action == CancelSiteShortcut:
     for id in selected:
       let index = world.buildingIndex(id)
       if index >= 0:
         let b = world.buildings[index]
-        if b.owner == player and b.hp > 0 and b.state == BuildingUnderConstruction:
+        if b.owner == player and b.hp > 0 and
+            (b.state == BuildingUnderConstruction or
+             (b.state == BuildingComplete and b.towerUpgradeTicks > 0)):
           queueCancel(player, id)
           result = true
-  else:
-    let kind = ResearchKind(action.ord - ResearchArrowsShortcut.ord)
+  elif action.isTowerUpgradeShortcut:
+    let kind = action.shortcutTowerUpgrade
+    let id = world.selectedTowerUpgradeProducer(player, selected, kind)
+    if id != NoEntity and world.canUpgradeTower(player, id, kind.ord.int32):
+      queueUpgradeTower(player, id, kind.ord.int32)
+      return true
+  elif action.isResearchShortcut:
+    let kind = action.shortcutResearch
     let id = world.selectedResearchProducer(player, selected, kind)
     if id != NoEntity and world.canResearch(player, id, kind):
       queueResearch(player, id, kind)

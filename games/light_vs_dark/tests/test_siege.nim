@@ -22,6 +22,8 @@ proc structure(w: World, owner: int32, kind: BuildingKind, x, y: int32): int32 =
   doAssert w.applyCancel(owner, builder)
   let i = w.buildingIndex(result)
   w.buildings[i].kind = kind
+  if kind == TowerBuilding:
+    w.buildings[i].towerUpgrade = GuardTowerUpgrade
   w.buildings[i].state = BuildingComplete
   w.buildings[i].hp = BuildingTable[kind].hp
   w.buildings[i].maxHp = BuildingTable[kind].hp
@@ -83,7 +85,7 @@ suite "Attack-move siege":
     let bomber = w.spawnUnit(0, CatapultUnit, tile2(c - 8, c))
     let unit = w.units[w.unitIndex(bomber)]
     check unitOf(0, CatapultUnit).sightTiles > BuildingTable[TowerBuilding].sightTiles
-    check unitOf(0, CatapultUnit).rangeTiles > BuildingTable[TowerBuilding].rangeTiles
+    check unitOf(0, CatapultUnit).rangeTiles > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
     w.rebuildVision()
     check w.buildingVisible(0, w.buildings[w.buildingIndex(first)])
     doAssert w.applyAttackMove(0, bomber, c + 14, c)
@@ -98,14 +100,14 @@ suite "Attack-move siege":
         let b = w.buildings[w.buildingIndex(first)]
         if b.hp < b.maxHp:
           shotFirst = true
-          check tileDistance(unit.tile, b.origin) > BuildingTable[TowerBuilding].rangeTiles
+          check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
         check w.buildings[w.buildingIndex(second)].hp == BuildingTable[TowerBuilding].hp
       else: firstDead = true
       if firstDead and w.entityAlive(second):
         let b = w.buildings[w.buildingIndex(second)]
         if b.hp < b.maxHp:
           shotSecond = true
-          check tileDistance(unit.tile, b.origin) > BuildingTable[TowerBuilding].rangeTiles
+          check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
       elif firstDead: secondDead = true
       if secondDead and unit.tile.x >= c + 12: break
     check shotFirst and shotSecond and firstDead and secondDead
@@ -160,7 +162,9 @@ suite "Ranged retaliation vision":
     check Game(world: snapshot).stateHash() == baseline
     w.restore(snapshot)
     check Game(world: w).stateHash() == baseline
-    w.run(BuildingTable[TowerBuilding].cooldownTicks.int + TowerStagger.int)
+    # Keep the reveal target in range after its worker flee response.
+    doAssert w.applyCancel(0, victim)
+    w.run(towerUpgradeStats(GuardTowerUpgrade).cooldownTicks.int + TowerStagger.int)
     require w.rangedReveals.len == 1
     check w.rangedReveals[0].expiresTick > originalExpiry
     w.diplomacy.pairs[alliance].state = Neutral
@@ -190,7 +194,7 @@ suite "Ranged retaliation vision":
       doAssert w.applyCancel(0, victim)
       w.rebuildVision()
       w.run(40)
-      if gap <= BuildingTable[TowerBuilding].rangeTiles:
+      if gap <= towerUpgradeStats(GuardTowerUpgrade).rangeTiles:
         check w.units[w.unitIndex(victim)].hp < unitOf(0, PeonUnit).hp
         check w.rangedReveals.len == 1
       else:
@@ -210,6 +214,8 @@ suite "Ranged retaliation vision":
     doAssert w.applyAttack(0, attacker, victim)
     var sawMiss = false
     for tick in 0 ..< 1000:
+      # This checks shot visibility; prevent worker flight from ending combat.
+      doAssert w.applyCancel(1, victim)
       let hp = w.units[w.unitIndex(victim)].hp
       w.tickWorld(nil)
       if w.units[w.unitIndex(attacker)].cooldown == unitOf(0, ArcherUnit).cooldownTicks:

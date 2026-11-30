@@ -286,7 +286,7 @@ when defined(nimAllocStats):
       for unit in world.units:
         dec unit.hp
         inc unit.cooldown
-        inc unit.healCooldown
+        inc unit.castSerial
       for building in world.buildings.mitems:
         dec building.hp
         inc building.cooldown

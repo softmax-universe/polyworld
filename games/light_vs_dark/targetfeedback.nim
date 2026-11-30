@@ -5,7 +5,8 @@ import content, sim, controls, attackorders, orderfeedback
 
 type
   TargetFlashKind* = enum
-    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash
+    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash,
+    RepairEntityFlash
   TargetFeedback* = object
     kind*: TargetFlashKind
     target*, player*: int32
@@ -87,4 +88,17 @@ proc queueFeedbackDeposit*(world: World, player: int32,
   for id in world.targetOrderUnits(player, selected, append):
     if world.canDeposit(player, id, target):
       queueDeposit(player, id, target, append = append)
+      result = true
+
+proc queueFeedbackRepair*(world: World, player: int32,
+    selected: openArray[int32], target: int32, append = false): bool =
+  ## Assigns selected workers to an owned damaged completed building.
+  if world == nil or not world.hasBuilding(target): return false
+  let structure = world.buildings[world.buildingIndex(target)]
+  if structure.owner != player or structure.state != BuildingComplete or
+      structure.hp <= 0 or structure.hp >= structure.maxHp:
+    return false
+  for id in world.targetOrderUnits(player, selected, append):
+    if world.units[world.unitIndex(id)].kind == PeonUnit:
+      queueRepair(player, id, target, append = append)
       result = true

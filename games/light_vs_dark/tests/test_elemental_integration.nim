@@ -1,14 +1,15 @@
-## Game-visible Elemental naming and faction-colored character integration.
+## Daemon naming retains the approved faction-colored Elemental appearance.
 import
   std/[os, tables],
   chroma, gltf,
   polyworld/[assets, characters, chargen],
   ../[appearances, assets, content, factions, shortcuts, tooltips]
 
-doAssert UnitNames[SummonUnit] == "Elemental"
-doAssert unitDetails(SummonUnit).title == "Elemental"
-doAssert ShortcutLabels[TrainSummonShortcut] == "Train Elemental"
-echo "Elemental names passed"
+doAssert UnitNames[SummonUnit] == "Daemon"
+doAssert unitDetails(SummonUnit).title == "Daemon"
+doAssert ShortcutLabels[CastDaemonShortcut] == "Summon Daemon"
+doAssert not SummonUnit.isTrainable
+echo "Daemon spell naming passed"
 
 let
   manifest = readManifest(ChargenLibrary)

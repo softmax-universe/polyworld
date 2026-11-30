@@ -12,7 +12,7 @@ const
 
 type
   UnitSoundState = object
-    id, hp, cooldown, healCooldown: int32
+    id, hp, cooldown, castSerial: int32
     state: UnitState
     stateTicks, carryGold, carryWood: int32
   BuildingSoundState = object
@@ -95,12 +95,12 @@ proc attackSound(kind: UnitKind): SoundCue =
   of ArcherUnit: BowSound
   of MageUnit, ClericUnit: MagicSound
   of CatapultUnit, SummonUnit: FireSound
-  of PeonUnit, SoldierUnit, KnightUnit: SwordSound
+  of PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit: SwordSound
 
 proc deathSound(kind: UnitKind): SoundCue =
   ## Gives summoned creatures and siege engines distinct deaths.
   case kind
-  of SummonUnit: CreatureDeathSound
+  of SummonUnit, SkeletonUnit, SpiderUnit: CreatureDeathSound
   of CatapultUnit: BuildingDeathSound
   else: HumanDeathSound
 
@@ -225,8 +225,9 @@ proc observeBattleSounds*(
         if unit.state == UnitAttacking and unit.cooldown > previous.cooldown:
           result.addBattleSound BattleSound(
             cue: attackSound(unit.kind), position: position)
-        if unit.healCooldown > previous.healCooldown:
-          result.addBattleSound BattleSound(cue: HealSound, position: position)
+        if unit.castSerial > previous.castSerial:
+          result.addBattleSound BattleSound(
+            cue: attackSound(MageUnit), position: position)
     var buildingSlot = 0
     for building in world.buildings:
       while buildingSlot < state.buildingCount and
@@ -287,7 +288,7 @@ proc observeBattleSounds*(
       raise newException(LvdError,
         "Unit audio capacity exceeded; prepare custom match capacity first")
     state.units[state.unitCount] = UnitSoundState(id: unit.id, hp: unit.hp,
-      cooldown: unit.cooldown, healCooldown: unit.healCooldown,
+      cooldown: unit.cooldown, castSerial: unit.castSerial,
       state: unit.state, stateTicks: unit.stateTicks,
       carryGold: unit.carryGold, carryWood: unit.carryWood)
     inc state.unitCount

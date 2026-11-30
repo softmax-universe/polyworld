@@ -16,7 +16,10 @@ proc checkModel(manifest: Manifest, entry: UnitPreset, kind: UnitKind) =
   ## Verifies grounding, relative body size and every game animation slot.
   let
     model = loadUnitModel(manifest, entry, kind)
-    inventory = manifest.presetManifest(entry.preset)
+    procedural = kind in {SkeletonUnit, SpiderUnit}
+    inventory =
+      if procedural: Manifest()
+      else: manifest.presetManifest(entry.preset)
     nodes = partNodes(model.file.root)
   var
     bodies: HashSet[string]
@@ -28,7 +31,7 @@ proc checkModel(manifest: Manifest, entry: UnitPreset, kind: UnitKind) =
           bodies.incl name
   for name, node in nodes:
     visibility[name] = node.visible
-    node.visible = name in bodies
+    node.visible = procedural or name in bodies
   model.file.root.updateTransforms(model.baseTransform)
   let bodyBounds = posedBounds(model.file.root, visibleOnly = true)
   doAssert abs(bodyBounds.min.y) < 0.001, entry.preset.name
@@ -69,7 +72,8 @@ for player in 0 ..< FactionCount:
     if kind == KnightUnit:
       doAssert entry.preset.selected("Headgear") == "Vanguard Knight helmet"
     checkModel(manifest, entry, kind)
-    doAssert fileExists(unitPortraitPath(player.int32, kind))
+    if kind notin {SkeletonUnit, SpiderUnit}:
+      doAssert fileExists(unitPortraitPath(player.int32, kind))
     if kind == PeonUnit:
       doAssert entry.preset.selected("Right hand") == "None"
       doAssert entry.preset.selected("Left hand") == "None"

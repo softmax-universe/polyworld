@@ -36,6 +36,18 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
         if key notin seen:
           seen.incl key
           result.add marker
+  template addRepairMarker(id: int32) =
+    block:
+      let buildingIndex = world.buildingIndex(id)
+      if buildingIndex >= 0:
+        let building = world.buildings[buildingIndex]
+        if building.hp > 0 and building.state == BuildingComplete:
+          addMarker(building.origin.x.int32 + building.footprint.width div 2,
+            building.origin.y.int32 + building.footprint.depth div 2,
+            fixedVec2(
+              (if building.footprint.width mod 2 == 0: -FixedHalf else: FixedZero),
+              (if building.footprint.depth mod 2 == 0: -FixedHalf else: FixedZero)),
+            false)
   for id in selected:
     let index = world.unitIndex(id)
     if index < 0 or index >= world.units.len: continue
@@ -48,10 +60,14 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
         unit.attackMoveOffset, true)
     elif unit.state == UnitMoving and unit.hasGoal and not unit.autoAttacking:
       addMarker(unit.goal.x.int32, unit.goal.y.int32, unit.goalOffset, false)
+    elif unit.state in {UnitToRepair, UnitRepairing}:
+      addRepairMarker(unit.targetId)
     for order in unit.orderQueue:
       if order.kind in {ActionMove, ActionAttackMove}:
         addMarker(order.first, order.second, order.offset,
           order.kind == ActionAttackMove)
+      elif order.kind == ActionRepair:
+        addRepairMarker(order.first)
 
 proc selectedBuildMarkers*(world: World, selected: openArray[int32],
     owner: int32): seq[BuildMarker] =

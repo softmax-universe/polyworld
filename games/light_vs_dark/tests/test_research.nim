@@ -15,19 +15,20 @@ proc laboratory(): World =
     if building.owner == 0: building.kind = BlacksmithBuilding
     elif building.owner == 1: building.kind = BarracksBuilding
   result.retainFixtureHalls()
-  # A completed prerequisite owned by player zero, away from combat.
-  var site = NoTile
-  for y in 1'i32 ..< researchMap.side - 4:
-    for x in 1'i32 ..< researchMap.side - 4:
-      if result.canPlace(BarracksBuilding, x, y):
-        site = tile2(x, y)
-        break
-    if site != NoTile: break
-  doAssert result.applyBuild(0, result.units[0].id,
-    BarracksBuilding.ord.int32, site.x.int32, site.y.int32)
-  result.buildings[^1].state = BuildingComplete
-  result.buildings[^1].hp = result.buildings[^1].maxHp
-  doAssert result.applyCancel(0, result.units[0].id)
+  # Completed research prerequisites, keeping the Barracks last for lock tests.
+  for kind in [LumberMillBuilding, BarracksBuilding]:
+    var site = NoTile
+    for y in 1'i32 ..< researchMap.side - 4:
+      for x in 1'i32 ..< researchMap.side - 4:
+        if result.canPlace(kind, x, y):
+          site = tile2(x, y)
+          break
+      if site != NoTile: break
+    doAssert result.applyBuild(0, result.units[0].id,
+      kind.ord.int32, site.x.int32, site.y.int32)
+    result.buildings[^1].state = BuildingComplete
+    result.buildings[^1].hp = result.buildings[^1].maxHp
+    doAssert result.applyCancel(0, result.units[0].id)
 
 proc smith(w: World): int32 =
   for b in w.buildings:
@@ -77,20 +78,31 @@ block passiveCombatAndMovement:
   for player in 0'i32 .. 1'i32:
     for level in 1'i32 .. MaxResearchLevel:
       for category in ResearchKind:
-        w.players[player].researchLevels[category] = level
+        w.players[player].researchLevels[category] =
+          min(level, researchMaxLevel(category))
       for kind in UnitKind:
         let base = unitOf(player, kind)
         let actual = w.unitStats(player, kind)
-        doAssert actual.armor == base.armor + 2 * level
+        let armorLevel = if kind == PeonUnit: min(level, 2'i32) else: level
+        doAssert actual.armor == base.armor + 2 * armorLevel
         doAssert actual.basic == base.basic +
           (if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}: 2 * level else: 0)
         doAssert actual.piercing == base.piercing +
           (if kind == ArcherUnit: 2 * level else: 0)
         doAssert actual.hp == base.hp and actual.stepTicks == base.stepTicks
-        let speed = w.unitMoveSpeed(player, kind)
-        let baseSpeed = FixedOne / fixed(base.stepTicks)
-        doAssert speed == (if kind == KnightUnit:
-          baseSpeed * fixed(100 + 10 * level) / fixed(100) else: baseSpeed)
+        let
+          speed = w.unitMoveSpeed(player, kind)
+          milliTilesPerSecond = case kind
+            of PeonUnit, ArcherUnit: 1224'i32
+            of SoldierUnit: 1046'i32
+            of SummonUnit: 1121'i32
+            of KnightUnit: (if level == 1: 1379'i32 else: 1629'i32)
+            of CatapultUnit: 562'i32
+            of MageUnit, ClericUnit: 874'i32
+            of SkeletonUnit: 747'i32
+            of SpiderUnit: 1629'i32
+        doAssert abs(speed * fixed(TickRate) -
+          fixed(milliTilesPerSecond) / fixed(1000)) <= 0.001'fx
 
 block researchStateIsHashedAndCloned:
   let w = laboratory()
@@ -173,7 +185,7 @@ block controlQueueSubmitsWithoutLocalMutation:
   for field in 0 .. 5:
     var invalid = action
     case field
-    of 0: invalid.first = 4
+    of 0: invalid.first = ResearchKind.high.ord.int32 + 1
     of 1: invalid.second = 1
     of 2: invalid.third = 1
     of 3: invalid.append = true
@@ -198,7 +210,7 @@ block eligibilityAndPlayerWideLocks:
   let baseline = Game(world: w).stateHash()
   for player in [-1'i32, 1, 100]:
     doAssert not w.applyResearch(player, id, TemperedEdges.ord.int32)
-  for value in [-1'i32, 4, int32.high]:
+  for value in [-1'i32, ResearchKind.high.ord.int32 + 1, int32.high]:
     doAssert not w.applyResearch(0, id, value)
   doAssert not w.applyResearch(0, NoEntity, TemperedEdges.ord.int32)
   doAssert not w.applyResearch(0, id, KeenflightArrows.ord.int32)
@@ -231,17 +243,21 @@ block eligibilityAndPlayerWideLocks:
   doAssert not w.researchInProgress(0, TemperedEdges)
   doAssert w.researchInProgress(0, RunedPlating)
 
-block allCategoriesHaveThreeSequentialTiers:
+block categoriesUseTheirOwnResearchLimit:
   for category in ResearchKind:
     let w = laboratory()
     let i = w.buildingIndex(w.smith())
     w.buildings[i].kind = researchBuilding(category)
-    for level in 1'i32 .. MaxResearchLevel:
+    for level in 1'i32 .. researchMaxLevel(category):
       let cost = researchStats(category, level)
-      doAssert cost.gold == 300 + 300 * level
-      doAssert cost.wood == 200 * level
+      if category < RaiseDeadResearch:
+        doAssert cost.gold == 300 + 300 * level
+        doAssert cost.wood == 200 * level
+      else:
+        doAssert cost.gold > 0 and cost.wood == 0
       let seconds =
-        if category in {TemperedEdges, RunedPlating}: 30'i32
+        if category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
+            DarkVisionResearch, UnholyArmorResearch}: 30'i32
         else: 35'i32
       doAssert cost.ticks == seconds * TickRate
       doAssert w.applyResearch(0, w.buildings[i].id, category.ord.int32)
@@ -255,7 +271,8 @@ block allCategoriesHaveThreeSequentialTiers:
       doAssert w.researchLevel(1, category) == 0
     doAssert not w.canResearch(0, w.buildings[i].id, category)
     doAssert researchStats(category, 0) == ResearchStats()
-    doAssert researchStats(category, 4) == ResearchStats()
+    doAssert researchStats(category, researchMaxLevel(category) + 1) ==
+      ResearchStats()
     doAssert researchName(category).len > 0
 
 block actualCombatExistingAndNewUnits:
@@ -312,7 +329,7 @@ block actualKnightMovement:
   let center = researchMap.side div 2
   let knight = w.spawnUnit(0, KnightUnit, tile2(center, center))
   let ordinary = w.clone()
-  w.players[0].researchLevels[WindrunnerTraining] = 3
+  w.players[0].researchLevels[WindrunnerTraining] = 2
   doAssert ordinary.applyMove(0, knight, center + 8, center)
   doAssert w.applyMove(0, knight, center + 8, center)
   ordinary.run(20)

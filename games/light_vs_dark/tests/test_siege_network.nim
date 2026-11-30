@@ -60,6 +60,7 @@ for client in clients:
     doAssert w.applyBuild(1, builder, FarmBuilding.ord.int32, centre + dx, centre)
     doAssert w.applyCancel(1, builder)
     w.buildings[^1].kind = TowerBuilding
+    w.buildings[^1].towerUpgrade = GuardTowerUpgrade
     w.buildings[^1].state = BuildingComplete
     w.buildings[^1].hp = BuildingTable[TowerBuilding].hp
     w.buildings[^1].maxHp = BuildingTable[TowerBuilding].hp

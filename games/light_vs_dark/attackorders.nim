@@ -9,12 +9,13 @@ proc canAttackMove(world: World, player, id: int32): bool =
     return false
   let unit = world.units[index]
   let stats = unitOf(player, unit.kind)
-  unit.owner == player and (stats.basic > 0 or stats.piercing > 0) and unit.hp > 0 and
+  unit.owner == player and unit.kind != PeonUnit and
+    (stats.basic > 0 or stats.piercing > 0) and unit.hp > 0 and
     unit.state notin {UnitDying, UnitInMine}
 
 proc hasSelectedMilitary*(world: World, player: int32,
     selected: openArray[int32]): bool =
-  ## Historical API name: workers with combat stats are eligible too.
+  ## Workers never qualify for attack commands.
   for id in selected:
     if world.canAttackMove(player, id):
       return true
@@ -37,6 +38,8 @@ proc armSelectedAttackMove*(world: World, player: int32,
   attackMoveArmed = world.hasSelectedMilitary(player, selected)
   if attackMoveArmed:
     pendingBuild = -1
+    repairArmed = false
+    castArmed = -1
   attackMoveArmed
 
 proc queueSelectedAttack*(world: World, player: int32,

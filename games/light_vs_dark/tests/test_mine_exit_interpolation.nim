@@ -58,7 +58,7 @@ proc miningCycle(exitDelta: Tile2) =
     doAssert run.stateHash() == before
     step()
 
-  doAssert insideTicks == MineTicks + 1, "Must exercise the entire mining countdown"
+  doAssert insideTicks == MineTicks, "Must exercise the entire mining countdown"
   doAssert miner.state == UnitToDropGold and miner.tile == opening
   doAssert miner.carryGold == GoldPerTrip
   doAssert w.buildings[w.buildingIndex(FirstMineId)].minersInside == 0

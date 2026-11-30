@@ -81,7 +81,8 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   cameraTarget = vec3(0)
   cameraEye = vec3(0, 16, 16)
   let half = run.world.map.side div 2
-  let id = run.world.spawnUnit(0, PeonUnit, tile2(half-4, half))
+  let actorKind = if kind in ["unit", "building"]: SoldierUnit else: PeonUnit
+  let id = run.world.spawnUnit(0, actorKind, tile2(half-4, half))
   selectedIds = @[id]
   primaryId = id
   let tile = (half * run.world.map.side + half+3).int32

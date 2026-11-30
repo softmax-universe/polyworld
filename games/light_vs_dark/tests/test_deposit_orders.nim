@@ -11,7 +11,7 @@ proc arena(w: World, x, y: int32): Tile2 =
   tile2(w.map.side div 2 + x, w.map.side div 2 + y)
 
 proc fixture(): Fixture =
-  ## Creates two owned depots through normal building registration.
+  ## Creates an owned Town Hall and mill through normal registration.
   let w = newWorld(generateMap(DefaultSeed), TickRate * 120)
   result.world = w
   result.unit = w.units[0]
@@ -59,7 +59,7 @@ for wood in [false, true]:
     if wood: f.unit.carryWood = 37
     else: f.unit.carryGold = 37
     let before = Game(world: f.world).stateHash()
-    if mill and not wood:
+    if mill:
       doAssert not f.world.canDeposit(0, f.unit.id, target)
       doAssert not f.world.applyDeposit(0, f.unit.id, target)
       doAssert Game(world: f.world).stateHash() == before
@@ -77,21 +77,22 @@ for wood in [false, true]:
     for tick in 0 ..< TickRate: f.world.tickWorld(nil)
     doAssert (f.world.players[0].gold, f.world.players[0].wood) == after
 
-echo "Town halls accept both resources; mills accept only wood"
+echo "Town halls accept both resources; mills accept neither"
 
-block selectedDepotWins:
+block closerMillIsNeverADepot:
   let f = fixture()
-  f.world.place(f.unit, f.world.arena(-4, 0))
+  f.world.place(f.unit, f.world.arena(4, 0))
   f.unit.carryWood = 19
   doAssert f.world.nearestDropOff(0, f.unit.tile, true) == f.hall
-  doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
-  doAssert f.unit.targetId == f.mill
+  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill)
+  doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
+  doAssert f.unit.targetId == f.hall
   f.finishDelivery()
-  let depot = f.world.buildings[f.world.buildingIndex(f.mill)]
+  let depot = f.world.buildings[f.world.buildingIndex(f.hall)]
   doAssert adjacentToFootprint(depot.origin, depot.footprint,
     f.unit.tile.x.int32, f.unit.tile.y.int32)
 
-echo "Delivery honors the clicked depot instead of the nearest"
+echo "Wood returns to the Town Hall even with a closer mill"
 
 block mixedCargo:
   let f = fixture()
@@ -99,7 +100,8 @@ block mixedCargo:
   f.unit.carryWood = 23
   let gold = f.world.players[0].gold
   let wood = f.world.players[0].wood
-  doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
+  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill)
+  doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
   var unloadedWood = false
   for tick in 0 ..< TickRate * 40:
     f.world.tickWorld(nil)
@@ -114,7 +116,7 @@ block mixedCargo:
   f.finishDelivery()
   doAssert f.world.players[0].gold == gold + 17
 
-echo "Mixed cargo never credits gold to a lumber mill"
+echo "Mixed cargo is credited once at the Town Hall"
 
 block invalidOrdersPreserveState:
   for invalid in 0 .. 7:
@@ -143,20 +145,28 @@ block depotRevalidation:
       let f = fixture()
       f.unit.carryWood = 21
       let wood = f.world.players[0].wood
-      doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
+      doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
       if duringDeposit:
         for tick in 0 ..< TickRate * 40:
           f.world.tickWorld(nil)
           if f.unit.state == UnitDepositWood: break
         doAssert f.unit.state == UnitDepositWood
-      let index = f.world.buildingIndex(f.mill)
+      let index = f.world.buildingIndex(f.hall)
       case invalid
       of 0: f.world.buildings[index].state = BuildingUnderConstruction
-      of 1: f.world.buildings[index].state = BuildingDying
+      of 1:
+        f.world.buildings[index].state = BuildingDying
+        f.world.buildings[index].deathTicks = RubbleTicks
       else: f.world.buildings[index].owner = 1
       f.world.tickWorld(nil)
       doAssert f.world.players[0].wood == wood
       doAssert f.unit.carryWood == 21
+      doAssert f.unit.state == UnitIdle and f.unit.orderFailed
+      doAssert f.world.nearestDropOff(0, f.unit.tile, true) == NoEntity
+      f.world.buildings[index].state = BuildingComplete
+      f.world.buildings[index].owner = 0
+      f.world.buildings[index].deathTicks = 0
+      doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
       f.finishDelivery()
       doAssert f.world.players[0].wood == wood + 21
 
@@ -183,7 +193,8 @@ block queuedDeliveryAndSuccessor:
   let waypoint = f.world.arena(1, 0)
   let destination = f.world.arena(0, 4)
   doAssert f.world.applyMove(0, f.unit.id, waypoint.x.int32, waypoint.y.int32)
-  doAssert f.world.applyDeposit(0, f.unit.id, f.mill, append = true)
+  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill, append = true)
+  doAssert f.world.applyDeposit(0, f.unit.id, f.hall, append = true)
   doAssert f.world.applyMove(0, f.unit.id, destination.x.int32,
     destination.y.int32, append = true)
   doAssert f.unit.orderQueue.len == 2

@@ -49,6 +49,7 @@
 '   buildCostGold(k) buildCostWood(k) buildTicks(k) buildFootprint(k)
 '   buildWidth(k) buildDepth(k)
 '   buildFood(k) canBuild(k) canTrain(buildingId, unitKind)
+'   canUpgradeTower(buildingId, path) towerUpgrade(buildingId)
 ' Building positions are the minimum x/y corner; width runs along x and
 ' depth along y. buildFootprint returns the larger of the two dimensions.
 '
@@ -57,7 +58,9 @@
 '   attackUnit(id, targetId)
 '   harvest(id, target, isTree) build(peonId, kind, x, y)
 '   train(buildingId, kind)     setRally(buildingId, x, y)
+'   upgradeTower(buildingId, path)
 '   cancel(id)                  orderFailed(id)
+' Tower paths are 1 Guard and 2 Cannon; a base Tower cannot attack.
 ' harvest wants a mine id with isTree 0, or a tile index with isTree 1.
 ' attackMove marches to a tile but stops to fight whoever it sees.
 ' moveUnit ignores everyone and walks through.
@@ -165,7 +168,7 @@ MageKind = 3
 KnightKind = 4
 CatapultKind = 5
 ClericKind = 6
-SummonKind = 7
+GuardTowerPath = 1
 HallKind = 0
 FarmKind = 1
 BarracksKind = 2
@@ -352,6 +355,13 @@ if builderPeon <> 0 and busySites = 0 then
   end if
 end if
 
+' Arm the defensive Tower before spending spare gold on more troops.
+if myTower <> 0 then
+  if canUpgradeTower(myTower, GuardTowerPath) <> 0 then
+    discardResult = upgradeTower(myTower, GuardTowerPath)
+  end if
+end if
+
 ' Keep production running.
 if myHall <> 0 then
   if canTrain(myHall, PeonKind) <> 0 and ownUnits < 18 then
@@ -381,16 +391,14 @@ if myBarracks <> 0 then
   end if
 end if
 if myChurch <> 0 then
-  if canTrain(myChurch, ClericKind) <> 0 then
-    discardResult = train(myChurch, ClericKind)
+  ' Alternate Warlocks and Necrolytes through their shared Church queue.
+  casterKind = MageKind
+  if casterTurn mod 2 = 1 then
+    casterKind = ClericKind
   end if
-end if
-if myTower <> 0 then
-  if canTrain(myTower, MageKind) <> 0 then
-    discardResult = train(myTower, MageKind)
-  else
-    if canTrain(myTower, SummonKind) <> 0 then
-      discardResult = train(myTower, SummonKind)
+  if canTrain(myChurch, casterKind) <> 0 then
+    if train(myChurch, casterKind) <> 0 then
+      casterTurn = casterTurn + 1
     end if
   end if
 end if

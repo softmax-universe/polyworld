@@ -25,7 +25,7 @@ let baseline = a.game.stateHash()
 let x = int32(unit.tile.x)
 let y = int32(unit.tile.y)
 queueMove(0, unit.id, x, y)
-queueAttackMove(0, unit.id, x, y, append = true)
+queueMove(0, unit.id, x, y, append = true)
 a.flushSubmissions()
 doAssert a.game.stateHash() == baseline
 var commands: seq[Command]

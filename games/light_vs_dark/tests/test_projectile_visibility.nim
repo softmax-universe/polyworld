@@ -88,6 +88,7 @@ var towerIndex = -1
 for i, b in world.buildings:
   if b.kind == GoldMineBuilding: towerIndex = i
 world.buildings[towerIndex].kind = TowerBuilding
+world.buildings[towerIndex].towerUpgrade = GuardTowerUpgrade
 world.buildings[towerIndex].owner = 1
 world.buildings[towerIndex].origin = tile2(34, 39)
 world.buildings[towerIndex].footprint = BuildingTable[TowerBuilding].footprint
@@ -128,6 +129,8 @@ doAssert omniscient.visible > 10
 particles.clearParticles()
 viewMode = 1
 world.buildings[towerIndex].cooldown = 100
+# Keep the arrow target at the visible strip after the tower made it flee.
+doAssert world.applyCancel(0, victimId)
 let rangedId = world.spawnUnit(1, ArcherUnit, tile2(37, 40))
 let ranged = world.units[world.unitIndex(rangedId)]
 world.rebuildVision()
@@ -188,12 +191,15 @@ world.buildings[towerIndex].cooldown = 0
 let enemyId = world.spawnUnit(1, PeonUnit, tile2(41, 40))
 let enemy = world.units[world.unitIndex(enemyId)]
 let enemyHp = enemy.hp
+world.rebuildVision()
 for tick in 0 ..< 4:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
   let targets = expectedTowerTargets()
   world.tickWorld(nil)
-  for stamp in world.visibleStamp[0].mitems: stamp = 0
+  # Hide the victim for presentation only once the authoritative shot occurs.
+  if enemy.hp < enemyHp:
+    for stamp in world.visibleStamp[0].mitems: stamp = 0
   let hashBeforeEmission = run.stateHash()
   emitTickParticles(old, targets)
   doAssert run.stateHash() == hashBeforeEmission

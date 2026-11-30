@@ -1,0 +1,399 @@
+import trafficfixture,
+  ../[multiplayer, replays]
+
+proc run(world: World, ticks: int32) =
+  ## Advances the authoritative simulation without bots or rendering.
+  for tick in 0 ..< ticks:
+    world.tickWorld(nil)
+
+proc fixture(): World =
+  ## Keeps registered halls while isolating spell subjects on open ground.
+  result = trafficFixture(0, "open").world
+  for player in result.players.mitems:
+    player.gold = 20000
+    player.wood = 20000
+    player.foodUsed = 0
+
+proc addUnit(world: World, player: int32, kind: UnitKind,
+    at: Tile2): Unit =
+  ## Spawns a test subject with normal food bookkeeping and no idle combat.
+  let id = world.spawnUnit(player, kind, at)
+  result = world.units[world.unitIndex(id)]
+  result.holdPosition = true
+  world.players[player].foodUsed += unitOf(player, kind).food
+
+proc complete(world: World, worker: Unit, kind: BuildingKind,
+    x, y: int32): int32 =
+  ## Registers a real producer without waiting through unrelated construction.
+  doAssert world.applyBuild(worker.owner, worker.id, kind.ord.int32, x, y)
+  result = world.buildings[^1].id
+  world.buildings[^1].state = BuildingComplete
+  world.buildings[^1].hp = world.buildings[^1].maxHp
+  world.buildings[^1].buildTicks = 0
+  doAssert world.applyCancel(worker.owner, worker.id)
+
+proc unlock(world: World, player: int32, spell: SpellKind) =
+  ## Sets up a researched spell for effect-focused tests.
+  world.players[player].researchLevels[spellResearch(spell)] = 1
+
+proc count(world: World, player: int32, kind: UnitKind): int =
+  ## Counts living summons without mistaking corpses for successful spawns.
+  for unit in world.units:
+    if unit.owner == player and unit.kind == kind and unit.hp > 0:
+      inc result
+
+block casterManaStartsRegeneratesAndCaps:
+  for player in 0'i32 .. 1'i32:
+    for kind in [ClericUnit, MageUnit]:
+      let
+        world = fixture()
+        caster = world.addUnit(player, kind, tile2(20, 20))
+        patient = world.addUnit(player, SoldierUnit, tile2(22, 20))
+      patient.hp = 10
+      doAssert caster.mana == 85
+      world.run(CasterManaRegenTicks - 1)
+      doAssert caster.mana == 85
+      world.run(1)
+      doAssert caster.mana == 86
+      doAssert patient.hp == 10, "Orc casters must not automatically heal"
+      caster.mana = 254
+      caster.manaRegenTicks = 0
+      world.run(CasterManaRegenTicks * 2)
+      doAssert caster.mana == 255
+
+block bothCastersUseOrcMovement:
+  let world = fixture()
+  for player in 0'i32 .. 1'i32:
+    for kind in [ClericUnit, MageUnit]:
+      doAssert abs(world.unitMoveSpeed(player, kind) * fixed(TickRate) -
+        0.874'fx) < 0.001'fx
+
+block basicAttacksSpendManaAndWaitWhenEmpty:
+  for kind in [ClericUnit, MageUnit]:
+    let
+      world = fixture()
+      caster = world.addUnit(0, kind, tile2(20, 20))
+      enemy = world.addUnit(1, SoldierUnit, tile2(21, 20))
+    world.rebuildVision()
+    caster.mana = CasterAttackManaCost
+    doAssert world.applyAttack(0, caster.id, enemy.id)
+    world.run(1)
+    doAssert caster.mana == 0
+    let health = enemy.hp
+    caster.cooldown = 0
+    world.run(CasterManaRegenTicks - 2)
+    doAssert caster.mana == 0 and enemy.hp == health,
+      "An empty caster must not make free attacks while waiting for mana"
+
+block spellResearchIsPaidIndependentAndOneTime:
+  let
+    world = fixture()
+    worker = world.addUnit(0, PeonUnit, tile2(20, 20))
+  discard world.complete(worker, BarracksBuilding, 24, 20)
+  discard world.complete(worker, LumberMillBuilding, 28, 20)
+  let
+    church = world.complete(worker, ChurchBuilding, 24, 24)
+    tower = world.complete(worker, TowerBuilding, 28, 24)
+  for caster in [ClericUnit, MageUnit]:
+    doAssert not world.canTrain(tower, caster)
+    doAssert not world.applyTrain(0, tower, caster.ord.int32)
+    doAssert world.applyTrain(0, church, caster.ord.int32)
+    doAssert not world.canResearch(0, church, DaemonResearch)
+    doAssert not world.applyResearch(0, church, DaemonResearch.ord.int32)
+    doAssert world.applyCancel(0, church)
+  for spell in [DaemonSpell, UnholyArmorSpell, SpidersSpell,
+      RaiseDeadSpell, PoisonCloudSpell, DarkVisionSpell]:
+    let
+      kind = spellResearch(spell)
+      price = researchStats(kind, 1)
+      gold = world.players[0].gold
+      wood = world.players[0].wood
+    doAssert researchBuilding(kind) == ChurchBuilding
+    doAssert not world.canResearch(0, tower, kind)
+    doAssert not world.applyResearch(0, tower, kind.ord.int32)
+    doAssert world.applyResearch(0, church, kind.ord.int32)
+    doAssert world.players[0].gold == gold - price.gold
+    doAssert world.players[0].wood == wood
+    for trainee in [ClericUnit, MageUnit]:
+      doAssert not world.canTrain(church, trainee)
+      doAssert not world.applyTrain(0, church, trainee.ord.int32),
+        "Training and spell research must not overlap in the same producer"
+    world.run(price.ticks - 1)
+    doAssert world.researchLevel(0, kind) == 0
+    world.run(1)
+    doAssert world.researchLevel(0, kind) == 1
+    doAssert not world.canResearch(0, church, kind)
+  for kind in [SummonUnit, SkeletonUnit, SpiderUnit]:
+    doAssert not world.canTrain(church, kind)
+    doAssert not world.applyTrain(0, church, kind.ord.int32)
+
+block failedSpellsDoNotSpendOrDisturbOrders:
+  let
+    world = fixture()
+    caster = world.addUnit(0, MageUnit, tile2(20, 20))
+  caster.mana = 255
+  doAssert world.applyMove(0, caster.id, 25, 20)
+  let locked = Game(world: world).stateHash()
+  doAssert not world.applyCast(0, caster.id, DaemonSpell.ord.int32)
+  doAssert Game(world: world).stateHash() == locked
+  world.unlock(0, DaemonSpell)
+  caster.mana = 254
+  let shortMana = Game(world: world).stateHash()
+  doAssert not world.applyCast(0, caster.id, DaemonSpell.ord.int32)
+  doAssert Game(world: world).stateHash() == shortMana
+  caster.mana = 255
+  let invalid = Game(world: world).stateHash()
+  doAssert not world.applyCast(1, caster.id, DaemonSpell.ord.int32)
+  doAssert not world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  doAssert not world.applyCast(0, caster.id, SpellKind.high.ord.int32 + 1)
+  doAssert not world.applyCast(0, caster.id, DaemonSpell.ord.int32, 1, 0)
+  doAssert Game(world: world).stateHash() == invalid
+  for y in 19'i32 .. 21'i32:
+    for x in 19'i32 .. 21'i32:
+      if x != 20 or y != 20:
+        world.blocker[world.map.tileIndex(x, y)] = TreeBlocker
+  let blocked = Game(world: world).stateHash()
+  doAssert not world.applyCast(0, caster.id, DaemonSpell.ord.int32)
+  doAssert Game(world: world).stateHash() == blocked
+
+block eachCasterRejectsTheOtherSpellbookEvenWithEveryResearchUnlocked:
+  for player in 0'i32 .. 1'i32:
+    let
+      world = fixture()
+      necrolyte = world.addUnit(player, ClericUnit, tile2(20, 20))
+      warlock = world.addUnit(player, MageUnit, tile2(20, 21))
+      patient = world.addUnit(player, SoldierUnit, tile2(22, 20))
+      corpse = world.addUnit(player, SoldierUnit, tile2(22, 22))
+    for spell in SpellKind: world.unlock(player, spell)
+    world.damageEntity(corpse.id, corpse.hp)
+    world.run(CorpseDelayTicks)
+    world.rebuildVision()
+    necrolyte.mana = 255
+    warlock.mana = 255
+    for spell in SpellKind:
+      var first, second: int32
+      case spell
+      of DarkVisionSpell, PoisonCloudSpell:
+        first = 22
+        second = 20
+      of UnholyArmorSpell:
+        first = patient.id
+      else:
+        discard
+      for caster in [necrolyte, warlock]:
+        let allowed = if caster == necrolyte:
+          spell in {RaiseDeadSpell, DarkVisionSpell, UnholyArmorSpell}
+        else:
+          spell in {PoisonCloudSpell, SpidersSpell, DaemonSpell}
+        doAssert world.canCast(player, caster.id, spell.ord.int32,
+          first, second) == allowed
+        if not allowed:
+          let before = Game(world: world).stateHash()
+          doAssert not world.applyCast(player, caster.id, spell.ord.int32,
+            first, second)
+          doAssert caster.mana == 255
+          doAssert Game(world: world).stateHash() == before
+
+block summonsSpendManaPerSpawnAndIgnoreFood:
+  for player in 0'i32 .. 1'i32:
+    for spell in [SpidersSpell, DaemonSpell]:
+      let
+        world = fixture()
+        caster = world.addUnit(player, MageUnit, tile2(20, 20))
+        gold = world.players[player].gold
+        wood = world.players[player].wood
+      world.unlock(player, spell)
+      caster.mana = 255
+      world.players[player].foodUsed = world.players[player].foodCap
+      let food = world.players[player].foodUsed
+      doAssert world.applyCast(player, caster.id, spell.ord.int32)
+      doAssert world.players[player].gold == gold
+      doAssert world.players[player].wood == wood
+      doAssert world.players[player].foodUsed == food
+      if spell == SpidersSpell:
+        doAssert world.count(player, SpiderUnit) == 4 and caster.mana == 15
+      else:
+        doAssert world.count(player, SummonUnit) == 1 and caster.mana == 0
+
+block raisingDeadConsumesEachCorpseOnce:
+  let
+    world = fixture()
+    caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+  world.unlock(0, RaiseDeadSpell)
+  caster.mana = 255
+  for x in 21'i32 .. 24'i32:
+    let victim = world.addUnit(0, SoldierUnit, tile2(x, 22))
+    world.damageEntity(victim.id, victim.hp)
+  doAssert not world.canCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  world.run(CorpseDelayTicks)
+  let food = world.players[0].foodUsed
+  doAssert world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  doAssert world.count(0, SkeletonUnit) == 3 and caster.mana == 45
+  doAssert world.players[0].foodUsed == food
+  caster.mana = 255
+  doAssert world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  doAssert world.count(0, SkeletonUnit) == 4 and caster.mana == 185
+  doAssert not world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32),
+    "Consumed corpses must not produce another skeleton"
+
+block partialSummoningPaysOnlyForAvailableSpace:
+  let
+    world = fixture()
+    caster = world.addUnit(0, MageUnit, tile2(20, 20))
+  world.unlock(0, SpidersSpell)
+  caster.mana = 255
+  for y in 19'i32 .. 21'i32:
+    for x in 19'i32 .. 21'i32:
+      if (x != 20 or y != 20) and (x != 21 or y != 20):
+        world.blocker[world.map.tileIndex(x, y)] = TreeBlocker
+  doAssert world.applyCast(0, caster.id, SpidersSpell.ord.int32)
+  doAssert world.count(0, SpiderUnit) == 1 and caster.mana == 195,
+    "Unavailable summon positions must not consume mana"
+
+block armorPaysHealthAndExpires:
+  for health in [30'i32, 60'i32]:
+    let
+      world = fixture()
+      caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+      patient = world.addUnit(0, SoldierUnit, tile2(22, 20))
+    world.unlock(0, UnholyArmorSpell)
+    world.rebuildVision()
+    caster.mana = 255
+    patient.hp = health
+    doAssert world.applyCast(0, caster.id,
+      UnholyArmorSpell.ord.int32, patient.id)
+    let protectedHealth = if health <= 30: 1'i32 else: health div 2
+    doAssert patient.hp == protectedHealth and caster.mana == 130
+    world.damageEntity(patient.id, 50, 1, tile2(23, 20))
+    doAssert patient.hp == protectedHealth
+    world.run(UnholyArmorTicks)
+    doAssert patient.unholyArmorTicks == 0
+    world.damageEntity(patient.id, 1, 1, tile2(23, 20))
+    doAssert patient.hp == protectedHealth - 1
+
+block visionKeepsExplorationAfterSightExpires:
+  let
+    world = fixture()
+    caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+  world.unlock(0, DarkVisionSpell)
+  world.rebuildVision()
+  doAssert not world.explored(0, 45, 45)
+  caster.mana = 255
+  doAssert world.applyCast(0, caster.id, DarkVisionSpell.ord.int32, 45, 45)
+  doAssert caster.mana == 205
+  doAssert world.visible(0, 45, 45) and world.explored(0, 45, 45)
+  world.run(2)
+  doAssert not world.visible(0, 45, 45)
+  doAssert world.explored(0, 45, 45)
+
+block cloudDamageAndSnapshotsStayDeterministic:
+  let
+    world = fixture()
+    caster = world.addUnit(0, MageUnit, tile2(20, 20))
+    enemy = world.addUnit(1, SoldierUnit, tile2(24, 20))
+    friendly = world.addUnit(0, SoldierUnit, tile2(24, 21))
+  world.unlock(0, PoisonCloudSpell)
+  world.rebuildVision()
+  caster.mana = 255
+  let before = Game(world: world).stateHash()
+  doAssert world.applyCast(0, caster.id, PoisonCloudSpell.ord.int32, 24, 20)
+  doAssert caster.mana == 205
+  doAssert Game(world: world).stateHash() != before
+  caster.holdPosition = true
+  let
+    snapshot = world.clone()
+    initialHp = enemy.hp
+    friendlyHp = friendly.hp
+  for tick in 0 ..< PoisonCloudDurationTicks + 1:
+    world.run(1)
+    snapshot.run(1)
+    doAssert Game(world: world).stateHash() == Game(world: snapshot).stateHash()
+  doAssert enemy.hp < initialHp
+  doAssert friendly.hp < friendlyHp,
+    "Poison Cloud also harms friendly units in its area"
+  doAssert world.spellEffects.len == 0
+
+block summonedMagicExpiresBeforeHealth:
+  for kind in [SummonUnit, SkeletonUnit, SpiderUnit]:
+    let
+      world = fixture()
+      summoned = world.addUnit(0, kind, tile2(20, 20))
+      health = summoned.hp
+    doAssert summoned.mana == 255
+    summoned.mana = 1
+    world.run(SummonDecayTicks)
+    doAssert summoned.mana == 0 and summoned.hp == health
+    world.run(SummonDecayTicks)
+    doAssert summoned.hp == health - SummonDecayDamage
+
+block completedTrainingWaitsForSummonFilledUnitCap:
+  let
+    world = fixture()
+    worker = world.addUnit(0, PeonUnit, tile2(20, 20))
+    caster = world.addUnit(0, MageUnit, tile2(30, 20))
+  discard world.complete(worker, BarracksBuilding, 24, 24)
+  let
+    church = world.complete(worker, ChurchBuilding, 28, 24)
+    churchIndex = world.buildingIndex(church)
+  world.players[0].foodCap = 100
+  doAssert world.applyTrain(0, church, MageUnit.ord.int32)
+  world.buildings[churchIndex].trainTicks = 1
+  while world.unitCount(0) < UnitsPerPlayer - 1:
+    let index = world.unitCount(0)
+    discard world.addUnit(0, SpiderUnit,
+      tile2(40 + index mod 12, 40 + index div 12))
+  world.unlock(0, DaemonSpell)
+  caster.mana = 255
+  doAssert world.applyCast(0, caster.id, DaemonSpell.ord.int32)
+  doAssert world.unitCount(0) == UnitsPerPlayer
+  let
+    summoned = world.units[^1]
+    gold = world.players[0].gold
+    food = world.players[0].foodUsed
+  world.run(1)
+  doAssert world.buildings[churchIndex].queueLength == 1
+  doAssert world.unitCount(0) == UnitsPerPlayer
+  world.damageEntity(summoned.id, summoned.hp)
+  world.run(1)
+  doAssert world.buildings[churchIndex].queueLength == 0
+  doAssert world.unitCount(0) == UnitsPerPlayer
+  doAssert world.players[0].gold == gold and world.players[0].foodUsed == food
+
+block castingSurvivesNetworkAndReplayCodecs:
+  let game = newGame(generateMap(DefaultSeed), TickRate * 10)
+  var setup = Setup(mapSeed: DefaultSeed, tickRate: TickRate.uint16,
+    gridTiles: game.world.map.side.uint16,
+    decisionTicks: DecisionTicks.uint16,
+    maximumTicks: game.maximumTicks.uint32, mapHash: game.world.map.hash,
+    contentHash: contentHash())
+  for player, origin in game.world.map.hallOrigin:
+    setup.players.add ReplayPlayerSetup(id: player.int32,
+      startX: origin.x.int32, startY: origin.y.int32)
+  game.recorder = initReplayRecorder(setup)
+  for spell in SpellKind:
+    var action = ReplayAction(kind: ActionCast,
+      tick: DecisionTicks.uint32, playerId: 0,
+      entityId: game.world.units[0].id, first: spell.ord.int32)
+    case spell
+    of DarkVisionSpell, PoisonCloudSpell:
+      action.second = 20
+      action.third = 21
+    of UnholyArmorSpell:
+      action.second = game.world.units[1].id
+    else:
+      discard
+    let wire = decodeSubmission(encodeSubmission(action))
+    doAssert wire.kind == ActionCast and wire.playerId == action.playerId
+    doAssert wire.entityId == action.entityId and wire.first == action.first
+    doAssert wire.second == action.second and wire.third == action.third
+    action.validateAction(setup)
+    game.recorder.record(action)
+  for tick in 1 .. DecisionTicks:
+    game.world.tickWorld(nil)
+    game.recorder.recordHash(game.stateHash())
+  let decoded = decodeReplay(encodeReplay(game.recorder.data))
+  doAssert decoded.actions.len == SpellKind.high.ord + 1
+  for index, action in decoded.actions:
+    doAssert action.kind == ActionCast and action.first == index.int32
+
+echo "Orc spell mana, research, effects and replay tests passed"

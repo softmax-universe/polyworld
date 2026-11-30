@@ -111,8 +111,8 @@ block capacityReplacementDeathAndInvalidTargets:
 block deadQueuedAttackIsSkipped:
   let w = newWorld(map, Duration)
   w.diplomacy.pairs[w.diplomacy.pairIndex(0, 1)].state = AtWar
-  let unit = w.units[0]
-  w.place(unit, arena(-5, 0))
+  let id = w.spawnUnit(0, SoldierUnit, arena(-5, 0))
+  let unit = w.units[w.unitIndex(id)]
   let enemy = w.spawnUnit(1, PeonUnit, arena(-2, 0))
   w.rebuildVision()
   doAssert w.move(unit, arena(-4, -3))

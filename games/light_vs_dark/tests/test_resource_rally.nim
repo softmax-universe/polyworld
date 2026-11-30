@@ -101,7 +101,7 @@ block soldiersNeverReceiveHarvestAssignments:
   w.addTree(tree)
   doAssert w.applyBuild(0, worker, BarracksBuilding.ord.int32, 12, 12)
   var barracks = NoEntity
-  for tick in 0 ..< TickRate * 30:
+  for tick in 0 ..< BuildingTable[BarracksBuilding].buildTicks + TickRate * 10:
     w.tickWorld(nil)
     for building in w.buildings:
       if building.kind == BarracksBuilding and

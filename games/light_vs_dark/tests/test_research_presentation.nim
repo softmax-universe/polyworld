@@ -5,18 +5,24 @@ import ../researchpresentation
 import ../[content, sim, maps]
 
 suite "Authoritative research HUD data":
-  test "each research tier selects its own icon and max keeps tier three":
+  test "each passive tier selects its own icon and max keeps its last tier":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
     const Prefixes = [
       "keenflight_arrows", "tempered_edges", "runed_plating",
       "windrunner_training"
     ]
-    for kind in ResearchKind:
-      for level in 0'i32 .. MaxResearchLevel:
+    for kind in KeenflightArrows .. WindrunnerTraining:
+      let cap = researchMaxLevel(kind)
+      for level in 0'i32 .. cap:
         w.players[0].researchLevels[kind] = level
         let card = w.researchCard(0, NoEntity, kind)
-        check card.icon == Prefixes[kind.ord] & "_" & $[1, 2, 3, 3][level]
+        check card.icon == Prefixes[kind.ord] & "_" & $min(level + 1, cap)
         check card.level == level
+        if level == cap:
+          check card.researchStatus == "MAX LEVEL"
+          check not card.researchEnabled
+          if kind == WindrunnerTraining:
+            check card.researchTitle == "Windrunner Training II"
 
   test "active research keeps the icon of the tier being researched":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
@@ -27,7 +33,7 @@ suite "Authoritative research HUD data":
         break
     let index = w.buildingIndex(producer)
     require index >= 0
-    for kind in ResearchKind:
+    for kind in KeenflightArrows .. WindrunnerTraining:
       w.players[0].researchLevels[kind] = 1
       w.buildings[index].kind = researchBuilding(kind)
       w.buildings[index].researchKind = kind
@@ -42,6 +48,20 @@ suite "Authoritative research HUD data":
       check queued.active and queued.icon == card.icon
       check queued.researchTitle == card.researchTitle
       check queued.researchProgress == 0.5'f32
+
+  test "spell unlock cards have one level and retain their identity":
+    let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
+    for kind in RaiseDeadResearch .. DaemonResearch:
+      let before = w.researchCard(0, NoEntity, kind)
+      check before.maxLevel == 1
+      check before.researchTitle == researchName(kind)
+      check before.wood == 0
+      w.players[0].researchLevels[kind] = 1
+      let learned = w.researchCard(0, NoEntity, kind)
+      check learned.researchStatus == "LEARNED"
+      check not learned.researchEnabled
+      check learned.icon == before.icon
+      check learned.researchTitle == before.researchTitle
 
   test "queue follows producer state through inspection, cancellation and removal":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
@@ -78,10 +98,13 @@ suite "Authoritative research HUD data":
     let card = w.researchCard(0, NoEntity, TemperedEdges)
     when declared(researchDetails):
       let detail = researchDetails(TemperedEdges, 0, card, true)
-      check "Soldier, Knight, Cleric and Mage" in detail.description
+      check "Soldier, Knight, Necrolyte and Warlock" in detail.description
       check "Temporary icon" in detail.subtitle
-      check "buildings" in researchDetails(RunedPlating, 0, card, false).description
-      check "base" in researchDetails(WindrunnerTraining, 0, card, false).description
+      check "Buildings are excluded" in
+        researchDetails(RunedPlating, 0, card, false).description
+      let movement = researchDetails(WindrunnerTraining, 0, card, false).description
+      check "1.224 tiles/s before research" in movement
+      check "1.379 at tier I and 1.629 at tier II" in movement
     else:
       check false # missing content-backed research tooltip
   test "selected live stats reflect player research including fixed-point speed":
@@ -90,7 +113,7 @@ suite "Authoritative research HUD data":
       let before = w.selectedResearchStats(0, KnightUnit)
       w.players[0].researchLevels[TemperedEdges] = 2
       w.players[0].researchLevels[RunedPlating] = 3
-      w.players[0].researchLevels[WindrunnerTraining] = 3
+      w.players[0].researchLevels[WindrunnerTraining] = 2
       let after = w.selectedResearchStats(0, KnightUnit)
       check after != before
       check after[0] == "Basic: " & $(unitOf(0, KnightUnit).basic + 4)

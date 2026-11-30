@@ -112,15 +112,18 @@ for kind in UnitKind:
         firstPrimitive = firstNode.mesh.primitives[i]
         freshPrimitive = freshNode.mesh.primitives[i]
       doAssert primitive != firstPrimitive
-      doAssert primitive.data == firstPrimitive.data
-      doAssert primitive.data != nil
+      if kind notin {SkeletonUnit, SpiderUnit}:
+        doAssert primitive.data == firstPrimitive.data
+        doAssert primitive.data != nil
       doAssert primitive.material != firstPrimitive.material
       doAssert primitive.material.baseColorFactor ==
         freshPrimitive.material.baseColorFactor
       doAssert primitive.points == freshPrimitive.points
       doAssert primitive.normals == freshPrimitive.normals
       doAssert primitive.jointWeights == freshPrimitive.jointWeights
-  let inventory = manifest.presetManifest(original.preset)
+  let inventory =
+    if kind in {SkeletonUnit, SpiderUnit}: Manifest()
+    else: manifest.presetManifest(original.preset)
   for name in inventory.skinNodes:
     let tint = firstParts[name].mesh.primitives[0].material.baseColorFactor
     doAssert tint.r == original.skinRgb[0]

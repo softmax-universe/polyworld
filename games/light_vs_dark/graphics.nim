@@ -117,6 +117,8 @@ var
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
   attackSelection: seq[int32]
+  repairSelection: seq[int32]
+  castSelection: seq[int32]
   attackHoldConsumed = false
   attackLeftStarted = false
   rightOrderFromBuild = false
@@ -140,6 +142,21 @@ proc checkAttackSelection() =
   if attackMoveArmed and
       (selectedIds != attackSelection or pendingBuild >= 0):
     cancelAttackModifier()
+  if repairArmed:
+    if repairSelection.len == 0:
+      repairSelection = selectedIds
+    elif selectedIds != repairSelection or pendingBuild >= 0:
+      repairArmed = false
+  if not repairArmed:
+    repairSelection.setLen(0)
+  if castArmed >= 0:
+    if castSelection.len == 0:
+      castSelection = selectedIds
+    elif selectedIds != castSelection or pendingBuild >= 0 or repairArmed or
+        attackMoveArmed:
+      castArmed = -1
+  if castArmed < 0:
+    castSelection.setLen(0)
 
 proc pressAttackModifier(button: Button) =
   ## Captures the selection for a fresh attack key press.
@@ -174,6 +191,10 @@ proc cancelGameplayGestures() =
   pingClickPending = false
   lineGesture.cancelLine()
   cancelAttackModifier()
+  repairArmed = false
+  repairSelection.setLen(0)
+  castArmed = -1
+  castSelection.setLen(0)
 
 proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
   ## Recalls a local selection without issuing orders or moving the camera.
@@ -324,8 +345,7 @@ proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
   ## Shares cargo outfits and worker axes across world, shadows and outlines.
   let
     pack = carriedPack(unit.kind, unit.hp, unit.carryGold, unit.carryWood)
-    axe = unit.woodAxeVisible or (unit.kind == PeonUnit and unit.hp > 0 and
-      unit.state in {UnitChasing, UnitAttacking})
+    axe = unit.woodAxeVisible
   if pack != NoPack and unit.owner >= 0 and unit.owner < resourceModels.len:
     let model = resourceModels[unit.owner][pack][axe]
     if model != nil:
@@ -336,12 +356,9 @@ proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
   ordinary
 
 proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
-  ## Workers swing their axe for combat and chopping, retaining construction.
+  ## Workers use their axe only for chopping, retaining construction clips.
   if unit.woodAxeVisible and unit.state == UnitChopping:
     model.clipIndex(unit.woodAnimationClip(""))
-  elif unit.kind == PeonUnit and unit.state == UnitAttacking and
-      unit.animation in {AttackAnimation, AttackAlternateAnimation}:
-    model.clipIndex("Sword_Attack")
   else:
     ordinary
 
@@ -1188,7 +1205,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         pingClickPending = true
         pingClickPosition = window.mousePos.vec2
     if window.mousePressed(MouseLeft) and not pingClickStarted:
-      attackLeftStarted = playerMode() and attackMoveArmed and pendingBuild < 0
+      attackLeftStarted = playerMode() and
+        (attackMoveArmed or repairArmed or castArmed >= 0) and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
     if attackLeftStarted or pingClickStarted:
@@ -1404,6 +1422,13 @@ proc runGraphics*(network: NetworkMatch = nil,
     if run.world.queueSelectedRally(player, selectedIds, x, y):
       result = true
 
+  proc issueSelectedCast(player, spellValue, first, second: int32): bool =
+    ## One click spends mana from the first selected caster with a valid target.
+    for id in selectedIds:
+      if run.world.canCast(player, id, spellValue, first, second):
+        queueCast(player, id, spellValue, first, second)
+        return true
+
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
     if pingClickStarted:
@@ -1438,7 +1463,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if window.mousePressed(MouseRight):
       rightOrderStarted = inside and (not overUi or onMinimap)
-      if rightOrderStarted and not overUi and not onMinimap and pendingBuild < 0:
+      if rightOrderStarted and not overUi and not onMinimap and
+          pendingBuild < 0 and not repairArmed and castArmed < 0:
         let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
@@ -1448,6 +1474,10 @@ proc runGraphics*(network: NetworkMatch = nil,
       buildClick = pendingBuild >= 0 and window.mousePressed(MouseLeft)
       leftAttack = attackLeftStarted and window.mousePressed(MouseLeft)
       attackClick = pendingBuild < 0 and attackMoveArmed and
+        (rightOrder or leftAttack)
+      repairClick = pendingBuild < 0 and repairArmed and
+        (rightOrder or leftAttack)
+      castClick = pendingBuild < 0 and castArmed >= 0 and
         (rightOrder or leftAttack)
       moveOnly = rightOrderFromBuild
       appendOrder =
@@ -1495,7 +1525,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         elif not window.mouseDown(MouseRight):
           lineGesture.cancelLine()
           rightOrderStarted = false
-    if not rightOrder and not attackClick and not buildClick:
+    if not rightOrder and not attackClick and not repairClick and
+        not castClick and not buildClick:
       return
     if rightOrder:
       if not rightOrderStarted or not inside: return
@@ -1536,6 +1567,16 @@ proc runGraphics*(network: NetworkMatch = nil,
     let mini = attackMinimapTile(currentLayout(window), sk.mousePos,
       run.world.map.side)
     if mini != NoTile and not window.buttonDown[KeyTab]:
+      if repairArmed: return
+      if castArmed >= 0:
+        if SpellKind(castArmed) in {DarkVisionSpell, PoisonCloudSpell} and
+            issueSelectedCast(player, castArmed, mini.x.int32, mini.y.int32):
+          castArmed = -1
+          playSound(AttackOrderSound)
+          clickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
+        else:
+          playSound(ErrorSound)
+        return
       if attackClick:
         selectionStarted = false
         minimapPanning = false
@@ -1550,6 +1591,30 @@ proc runGraphics*(network: NetworkMatch = nil,
         clickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
       return
     if mouseOverUi(window, sk.mousePos):
+      return
+    if castClick:
+      selectionStarted = false
+      let spell = SpellKind(castArmed)
+      var first, second: int32
+      var position: Vec3
+      if spell == UnholyArmorSpell:
+        first = pickEntity(viewProjection)
+        if run.world.hasUnit(first):
+          position = renderPoint(run.world.units[run.world.unitIndex(first)])
+      else:
+        let
+          ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+            viewProjection, cameraTarget.y)
+          tile = groundTile(ground, mapHalf(), run.world.map.side)
+        first = tile[0]
+        second = tile[1]
+        position = clickTilePoint(first, second)
+      if issueSelectedCast(player, castArmed, first, second):
+        castArmed = -1
+        playSound(AttackOrderSound)
+        clickMarks.emitClickMark(position)
+      else:
+        playSound(ErrorSound)
       return
     if attackClick:
       selectionStarted = false
@@ -1595,6 +1660,17 @@ proc runGraphics*(network: NetworkMatch = nil,
           under
         else:
           picked
+    if repairClick:
+      if run.world.queueFeedbackRepair(player, selectedIds, target,
+          append = appendOrder):
+        repairArmed = false
+        targetFlash.flashTarget(RepairEntityFlash, target, player)
+        playSound(MoveOrderSound)
+        clickMarks.emitClickMark(buildingCentre(
+          run.world.buildings[run.world.buildingIndex(target)]))
+      else:
+        playSound(ErrorSound)
+      return
     if not moveOnly and target != NoEntity:
       if run.world.hasBuilding(target):
         let structure = run.world.buildings[run.world.buildingIndex(target)]
@@ -1612,6 +1688,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         if structure.owner == player and run.world.queueFeedbackDeposit(
             player, selectedIds, target, append = appendOrder):
           targetFlash.flashTarget(HarvestEntityFlash, target, player)
+          playSound(MoveOrderSound)
+          clickMarks.emitClickMark(buildingCentre(structure))
+          attackMoveArmed = false
+          return
+        if run.world.queueFeedbackRepair(player, selectedIds, target,
+            append = appendOrder):
+          targetFlash.flashTarget(RepairEntityFlash, target, player)
           playSound(MoveOrderSound)
           clickMarks.emitClickMark(buildingCentre(structure))
           attackMoveArmed = false
@@ -1853,7 +1936,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       cameraUp: Vec3,
       dt: float32
   ) =
-    ## Shows unit health and damage or selection health above visible buildings.
+    ## Shows health, caster mana and each tower's weapon or upgrade progress.
     damageTrails.beginFrame()
     worldBarRenderer.clear()
     for unit in run.world.units:
@@ -1878,34 +1961,72 @@ proc runGraphics*(network: NetworkMatch = nil,
           height: 0.1'f32,
           color: teamColors[unit.owner],
           showDamageTrail: true
+        ), WorldResourceBar(
+          value: unit.mana.float32,
+          maximum: maxMana(unit.kind).float32,
+          height: 0.07'f32,
+          color: rgbx(90, 140, 240, 255)
         )]
-      worldBarRenderer.addResourceBars(anchor, width, bars)
+      if maxMana(unit.kind) > 0:
+        worldBarRenderer.addResourceBars(anchor, width, bars)
+      else:
+        worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, 0))
     for structure in run.world.buildings:
       if not shownBuilding(structure) or structure.state == BuildingDying or
-          structure.hp <= 0 or structure.kind == GoldMineBuilding or
-          (structure.hp >= structure.maxHp and not isSelected(structure.id)):
+          structure.hp <= 0 or structure.kind == GoldMineBuilding:
         continue
       let
-        maximum = max(structure.maxHp, 1'i32).float32
-        health = structure.hp.float32
-        delayed = damageTrails.delayedValue(structure.id, health, maximum, dt)
+        showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
+        showWeapon = structure.kind == TowerBuilding and
+          structure.state == BuildingComplete
         anchor = buildingCentre(structure) +
           vec3(0, buildingArt.heights[structure.kind] + 0.4'f, 0)
         width = clamp(max(structure.footprint.width,
           structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
-        bars = [WorldResourceBar(
-          value: health,
-          maximum: maximum,
-          delayedValue: delayed,
-          height: 0.15'f,
-          color: healthColor(health, maximum),
-          showDamageTrail: true
-        )]
-        label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
-          $structure.hp & " / " & $max(structure.maxHp, 1'i32) & " HP",
-          height = 0.24'f, maximumWidth = width)
-      worldBarRenderer.addResourceBars(anchor, width, bars)
-      worldBarRenderer.addText(label, anchor + cameraUp * 0.12'f)
+      if not showHealth and not showWeapon:
+        continue
+      if showHealth:
+        let
+          maximum = max(structure.maxHp, 1'i32).float32
+          health = structure.hp.float32
+          delayed = damageTrails.delayedValue(structure.id, health, maximum, dt)
+          bars = [WorldResourceBar(
+            value: health,
+            maximum: maximum,
+            delayedValue: delayed,
+            height: 0.15'f,
+            color: healthColor(health, maximum),
+            showDamageTrail: true
+          )]
+          label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
+            $structure.hp & " / " & $max(structure.maxHp, 1'i32) & " HP",
+            height = 0.24'f, maximumWidth = width)
+        worldBarRenderer.addResourceBars(anchor, width, bars)
+        worldBarRenderer.addText(label, anchor + cameraUp * 0.12'f)
+      if showWeapon:
+        let
+          upgrading = structure.towerUpgradeTarget != NoTowerUpgrade
+          upgrade = if upgrading: structure.towerUpgradeTarget
+            else: structure.towerUpgrade
+          color = case upgrade
+            of NoTowerUpgrade: rgbx(179, 188, 202, 255)
+            of GuardTowerUpgrade: rgbx(244, 217, 137, 255)
+            of CannonTowerUpgrade: rgbx(249, 170, 107, 255)
+          statusAnchor = anchor + cameraUp * (if showHealth: 0.53'f else: 0.12'f)
+        var status = if upgrade == NoTowerUpgrade: "Unarmed Tower"
+          else: towerUpgradeName(upgrade)
+        if upgrading:
+          let
+            total = max(structure.towerUpgradeTotal, 1'i32)
+            completed = clamp(total - structure.towerUpgradeTicks, 0'i32, total)
+          status.add " " & $(completed * 100 div total) & "%"
+          worldBarRenderer.addResourceBars(statusAnchor, width,
+            [WorldResourceBar(value: completed.float32, maximum: total.float32,
+              height: 0.08'f, color: color)])
+        let label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
+          status, height = 0.24'f, maximumWidth = width)
+        worldBarRenderer.addText(label,
+          statusAnchor + cameraUp * (if upgrading: 0.08'f else: 0'f), color)
     damageTrails.finishFrame()
     addPlayerNames(cameraUp)
     worldBarRenderer.draw(
@@ -1914,6 +2035,39 @@ proc runGraphics*(network: NetworkMatch = nil,
       cameraUp,
       sk.atlasTextureId()
     )
+
+  proc drawSpellEffects(viewProjection: Mat4) =
+    ## Reads persistent spell state and clips every cloud tile to current sight.
+    worldShapes.clear()
+    for effect in run.world.spellEffects:
+      if effect.kind != PoisonCloudSpell or
+          effect.expiresTick <= run.world.tick:
+        continue
+      for dy in -PoisonCloudRadius .. PoisonCloudRadius:
+        for dx in -PoisonCloudRadius .. PoisonCloudRadius:
+          let
+            tileX = effect.origin.x.int32 + dx
+            tileY = effect.origin.y.int32 + dy
+          if not run.world.map.inGrid(tileX, tileY) or
+              (viewMode > 0 and not run.world.visible(viewMode - 1, tileX, tileY)):
+            continue
+          let
+            x = tileX.float32 + 0.5'f32 - mapHalf()
+            z = tileY.float32 + 0.5'f32 - mapHalf()
+            pulse = sin(run.world.tick.float32 / 8'f32 + dx.float32 + dy.float32)
+          worldShapes.addCircle(vec3(x, surfaceHeight(x, z) + 0.12'f32, z),
+            0.65'f32 + pulse * 0.08'f32, rgbx(85, 176, 42, 105))
+          worldShapes.addCircle(vec3(x, surfaceHeight(x, z) + 0.45'f32, z),
+            0.43'f32 - pulse * 0.07'f32, rgbx(139, 209, 55, 65))
+    for unit in run.world.units:
+      if unit.unholyArmorTicks <= 0 or not shownUnit(unit) or
+          unit.state == UnitDying:
+        continue
+      let position = renderPoint(unit)
+      worldShapes.addHexagon(position + vec3(0, 0.08'f32, 0),
+        0.55'f32, rgbx(170, 91, 241, 105),
+        run.world.tick.float32 / 40'f32)
+    worldShapes.draw(viewProjection)
 
   proc particleTargetPosition(id: int32, requireVisible = false): tuple[
       found: bool,
@@ -1944,34 +2098,15 @@ proc runGraphics*(network: NetworkMatch = nil,
     ## Predicts this tick's tower choices from the pre-tick simulation state.
     let nextTick = run.world.tick + 1
     for structure in run.world.buildings:
-      let stats = BuildingTable[structure.kind]
-      if stats.damage <= 0 or structure.state != BuildingComplete or
-          structure.cooldown > 0 or
+      if structure.kind != TowerBuilding or
+          structure.state != BuildingComplete or
+          structure.towerUpgradeTicks > 1 or structure.cooldown > 1 or
           (nextTick + structure.id) mod TowerStagger != 0:
         continue
-      var
-        target = NoEntity
-        best = int32.high
-      for unit in run.world.units:
-        if not run.world.atWar(structure.owner, unit.owner) or
-            unit.state == UnitDying or
-            unit.state == UnitInMine:
-          continue
-        var distance = int32.high
-        for y in int32(structure.origin.y) ..<
-            int32(structure.origin.y) + structure.footprint.depth:
-          for x in int32(structure.origin.x) ..<
-              int32(structure.origin.x) + structure.footprint.width:
-            distance = min(
-              distance,
-              tileDistance(unit.tile, tile2(x, y))
-            )
-        if distance > stats.rangeTiles:
-          continue
-        if distance < best or
-            (distance == best and unit.id < target):
-          best = distance
-          target = unit.id
+      var ready = structure
+      if ready.towerUpgradeTicks == 1:
+        ready.towerUpgrade = ready.towerUpgradeTarget
+      let target = run.world.towerTarget(ready)
       if target != NoEntity:
         result[structure.id] = target
 
@@ -2032,14 +2167,14 @@ proc runGraphics*(network: NetworkMatch = nil,
           ),
           owner = unit.owner
         )
-      of PeonUnit, SoldierUnit, KnightUnit:
+      of PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit:
         if shownUnit(unit) and particleTargetPosition(unit.targetId, true).found:
           particles.emitParticleBurst(
             CombatSparks, target.position, owner = unit.owner)
     for structure in run.world.buildings:
       if structure.id notin towerTargets:
         continue
-      let stats = BuildingTable[structure.kind]
+      let stats = towerUpgradeStats(structure.towerUpgrade)
       if structure.cooldown != stats.cooldownTicks:
         continue
       let target = particleTargetPosition(towerTargets[structure.id])
@@ -2048,8 +2183,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       let origin = buildingCentre(structure) +
         vec3(0, buildingArt.heights[structure.kind] * 0.7'f32, 0)
       particles.emitParticleProjectile(
-        Fireball,
-        FireBurst,
+        if structure.towerUpgrade == GuardTowerUpgrade: ArrowWake else: Fireball,
+        if structure.towerUpgrade == GuardTowerUpgrade: CombatSparks else: FireBurst,
         origin,
         target.position,
         clamp(
@@ -2418,6 +2553,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           opacity = 0.5'f,
           highlightOpacity = 0.0'f
         )
+        drawSpellEffects(viewProjection)
         particles.drawParticles(
           viewProjection,
           barCameraRight,
@@ -2691,7 +2827,10 @@ proc runGraphics*(network: NetworkMatch = nil,
         shift = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
         saveGroup = window.scaleModifier and alt and not shift
         plain = not window.scaleModifier and not alt and not shift
-      var assignedControl = currentShortcuts[IdlePeonShortcut] == $key
+      var assignedControl = false
+      for action in ShortcutAction:
+        if not action.isMenuShortcut and currentShortcuts[action] == $key:
+          assignedControl = true
       for action in LvdInputActions:
         if action.matches(button):
           assignedControl = true
@@ -2759,7 +2898,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         matchMenu = if matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
         cancelGameplayGestures()
         return
-      let targeting = pendingBuild >= 0 or attackMoveArmed or
+      let targeting = pendingBuild >= 0 or attackMoveArmed or repairArmed or
+        castArmed >= 0 or
         lineGesture.active or rightOrderStarted or selectionStarted
       cancelGameplayGestures()
       pendingBuild = -1
@@ -2797,9 +2937,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         attackMoveArmed = false
         return
       rightOrderStarted = false
-      if matchMenu == HiddenMatchMenu and (pendingBuild >= 0 or attackMoveArmed):
+      if matchMenu == HiddenMatchMenu and
+          (pendingBuild >= 0 or attackMoveArmed or repairArmed or castArmed >= 0):
         pendingBuild = -1
         attackMoveArmed = false
+        repairArmed = false
+        castArmed = -1
         return
       matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
         elif matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu

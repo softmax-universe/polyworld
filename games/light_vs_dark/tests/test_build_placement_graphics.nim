@@ -107,7 +107,6 @@ proc main() =
     run.recorder = initReplayRecorder(Setup(gridTiles: run.world.map.side.uint16,
       maximumTicks: (TickRate*60).uint32, decisionTicks: DecisionTicks.uint16,
       players: @[ReplayPlayerSetup(id: 0), ReplayPlayerSetup(id: 1)]))
-    run.world.buildings.setLen(0)
     clearPlayerCommands()
     cancelGameplayGestures()
     resetHumanCommunication()
@@ -144,15 +143,34 @@ proc main() =
     updateCamera(0)
     productionOrderPass()
 
+  proc moveMine(index: int32, origin: Tile2) =
+    ## Moves the registered fixture mine and its occupied footprint together.
+    let
+      id = run.world.buildings[index].id
+      size = run.world.buildings[index].footprint
+    for blocker in run.world.blocker.mitems:
+      if blocker == id:
+        blocker = 0
+    run.world.buildings[index].origin = origin
+    for y in origin.y.int32 ..< origin.y.int32 + size.depth:
+      for x in origin.x.int32 ..< origin.x.int32 + size.width:
+        run.world.blocker[run.world.map.tileIndex(x, y)] = id
+
   suite "LvD production building placement input":
     test "town hall mine buffer is red and blocks plain and queued placement":
       for append in [false, true]:
         fixture()
+        for structure in run.world.buildings:
+          if structure.owner == 0 and structure.kind == TownHallBuilding:
+            run.world.damageEntity(structure.id, structure.hp)
+        run.world.players[0].gold = 5000
+        run.world.players[0].wood = 5000
         pendingBuild = TownHallBuilding.ord.int32
         let
           half = run.world.map.side div 2
           size = BuildingTable[TownHallBuilding].footprint
-          mineSize = BuildingTable[GoldMineBuilding].footprint
+          mine = run.world.buildingIndex(FirstMineId)
+          mineSize = run.world.buildings[mine].footprint
         var found = false
         for y in half - 6 .. half + 6:
           for x in half - 6 .. half + 6:
@@ -167,11 +185,7 @@ proc main() =
             break
           if found: break
         require found
-        run.world.buildings.add Building(id: FirstMineId, owner: -1,
-          kind: GoldMineBuilding, state: BuildingComplete,
-          origin: tile2(origin[0] - mineSize.width - 4, origin[1]),
-          footprint: mineSize, hp: 2000, maxHp: 2000, goldLeft: MainMineGold)
-        run.world.buildingSlot[0] = 0
+        moveMine(mine, tile2(origin[0] - mineSize.width - 4, origin[1]))
         if append: window.state.buttonDown.incl KeyLeftShift
         let before = run.stateHash()
         drawBuildGhost(viewProjection)
@@ -186,7 +200,7 @@ proc main() =
         check run.stateHash() == before
 
         # Moving the mine one tile away leaves five full tiles between bases.
-        dec run.world.buildings[0].origin.x
+        moveMine(mine, tile2(origin[0] - mineSize.width - 5, origin[1]))
         let outside = run.stateHash()
         drawBuildGhost(viewProjection)
         check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)

@@ -2,20 +2,63 @@
 
 All players and both factions have the same four passive research categories.
 These are multiplayer technology rules, **not campaign-level unlocks**.
+They also have six independent Orc spell unlocks described in
+[Orc spellcasting](healing.md). Spell unlocks have one level, and use their own
+750/1500/3000-gold prices with no wood cost.
 
 | Category | Completed producer | Effect per completed tier |
 |---|---|---|
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
-| Tempered Edges | Blacksmith | Soldier (Footman), Knight, Cleric and Mage (Conjurer) +2 basic damage |
-| Runed Plating | Blacksmith | Every mobile unit kind +2 armor, including workers, casters, elementals and siege; never buildings |
-| Windrunner Training | Stables | Knight movement +10% of base speed |
+| Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
+| Runed Plating | Blacksmith | Mobile units +2 armor per tier; workers stop at +4 after tier II; never buildings |
+| Windrunner Training | Stables | Knight / Raider walking 1.224 → 1.379 → 1.629 tiles/s |
 
-Each category has exactly three sequential tiers. Effects apply dynamically to
-existing and future units; there is no per-unit upgrade stamp or HP modification.
-Speed is additive (110%, 120%, 130%), not compounded. It multiplies the existing
-Q16.16 base tiles-per-tick speed, then divides by 100 using fixed-point arithmetic;
-whole `stepTicks` remain the base content value and must not be used to display the
-effective upgraded speed. Armor reduces basic damage, not piercing or splash.
+Windrunner Training has WC1's two sequential cavalry upgrades. The other passive
+categories retain three tiers. Effects apply dynamically to existing and future
+units; there is no per-unit upgrade stamp or HP modification.
+Workers follow WC1's two armor upgrades, so tier III does not increase their armor.
+Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
+A third speed upgrade cannot be purchased. Unit movement uses fixed-point
+division without rounding to whole
+step ticks. Armor reduces basic damage, not piercing or splash.
+
+## Walking speed
+
+Both player appearances use this calibration to original WC1's **Fast** setting:
+
+| Unit | Speed rating | LvD tiles per second |
+|---|---:|---:|
+| Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* |
+| Soldier / Grunt | 7 | 1.046 |
+| Archer / Spearman | 8 | 1.224 |
+| Knight / Raider, base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 |
+| Catapult | 4 | 0.562 |
+| Necrolyte / Warlock | 6 | 0.874 |
+| Daemon | 7 | 1.121 |
+| Skeleton | 5 | 0.747* |
+| Spider | 10 | 1.629 |
+
+The rates come from [timed original-game movement measurements](https://www.youtube.com/watch?v=xkKdzEUxILE&t=109s):
+six horizontal tiles, a 60-fps recording timer, and an explicit Fast-setting
+results table. These are empirical measurements rounded to three decimals,
+not recovered exact engine constants. The
+[period guide](https://www.blizzardarchive.com/pub/Misc/INSIDE.PDF#page=4)
+states that corresponding Human/Orc units share movement speed, supporting the
+Footman-to-Grunt, Archer-to-Spearman, Knight-to-Raider and caster mappings.
+[Firsthand racing tests](https://warcraft.wiki.gg/wiki/Talk%3AWarcraft%3A_Orcs_%26_Humans_units)
+support mapping Scorpion to Spider and Water Elemental to Daemon.
+
+The starred rates remain estimates: loaded workers use the Grunt's measured
+pace from their shared rating 7; Skeleton uses five-sevenths of that pace because
+its exact travel time is unavailable and reports conflict. Ratings are rankings,
+not a proven linear scale. They must not replace the measured rates for other
+units. This calibration targets **Fast**, not Fastest, and does not convert the
+video timing through the separate 40 Hz convention used by construction/research.
+
+`unitMoveMilliTiles` owns travel rates, cargo penalty and mounted upgrades.
+`passiveMoveSpeed` converts thousandths of tiles per second to Q16.16 per tick.
+`unitMoveSpeed` supplies that value to movement and the selected-unit HUD.
+The old whole-number `stepTicks` metadata is not the movement authority.
 
 ## Prices and duration
 
@@ -37,8 +80,8 @@ normalized to the same 40 Hz reference used by LvD's unit/building tables:
 | Keenflight Arrows | 1400 | 35 | `35 * TickRate` |
 | Windrunner Training | 1400 | 35 | `35 * TickRate` |
 
-The original has two upgrade tiers with the same category duration. LvD extends
-that rule to tier III. The former universal 20/30/40-second ladder is removed.
+The original has two upgrade tiers with the same category duration. LvD keeps
+two cavalry tiers and extends the other passive categories to tier III.
 
 Timing provenance: the [WC1 building reference](https://warcraft.wiki.gg/wiki/Stables_%28WC1_Human%29)
 lists 1200/1400 frame values. Section 3.3.1 of the
@@ -60,8 +103,8 @@ at every game-speed setting. War1gus is a recreation, not original engine code.
 - Only the next tier is requested. The command never supplies a target tier.
 - One active research per building and no duplicate category anywhere for that
   player. Different categories can progress in separate eligible buildings.
-- The producer must have no training queue. Current research producers do not
-  train units, so this imposes no new ordinary unit-training restriction.
+- The producer must have no training queue. Churches train both Orc caster
+  types, so their training and spell research cannot overlap.
 - On the final countdown tick, the target tier becomes player-wide permanent
   state. Units have already advanced that tick; they use the new bonus next tick.
 - `Cancel` on a researching building clears research immediately. Destruction
@@ -87,12 +130,13 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **52**, replay format remains **9**, network protocol remains
+Gameplay version is **64**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
-Spells are a separate follow-up phase. Keep passive modifiers separate from
-future spell unlocks, mana/cooldowns and casting commands; no speculative fields,
-spell opcodes or faction spell trees have been added here.
+Spell unlocks share research completion, payment, cancellation, and replay
+handling. They use `researchMaxLevel(kind) = 1`; cavalry has two tiers and other
+passive categories have three. Casting has its own mana and target validators
+through `ActionCast`.
 
 ## Verification
 
@@ -127,10 +171,11 @@ unchanged. Hover for half a second for affected/excluded units, prerequisites,
 per-tier effects and cancellation rules. Selected single-unit HUD stats read live
 `unitStats` and Q16.16 `unitMoveSpeed`, including worker armor without hiding cargo.
 
-Each category has three separate icons: `keenflight_arrows_1` through `_3`,
+Passive icon sets include `keenflight_arrows_1` through `_3`,
 `tempered_edges_1` through `_3`, `runed_plating_1` through `_3`, and
 `windrunner_training_1` through `_3`. Cards show the upcoming tier, retain that
-icon while research runs, and keep tier III after reaching the maximum. The
+icon while research runs, and keep their maximum tier after completion (II for
+Windrunner Training, III for the other passive upgrades). The
 shared HUD loads these PNGs from `polyworld_art/icons` and includes them in asset
 packaging automatically. If an icon is absent from an older asset set, the HUD
 falls back to `bow`, `attack`, `armor`, or `speed_1x` and labels the tooltip

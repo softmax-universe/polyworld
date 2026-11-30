@@ -352,6 +352,13 @@ proc freeTileAround*(w: World, origin: Tile2, size: Footprint): Tile2 =
     if w.tileFree(tile.x, tile.y): return tile
   NoTile
 
+proc tileDistanceSquared(first, second: Tile2): int64 =
+  ## Ranks tile locations by physical distance without floating point.
+  let
+    dx = int64(first.x) - int64(second.x)
+    dy = int64(first.y) - int64(second.y)
+  dx * dx + dy * dy
+
 proc approachTile*(
     w: World, origin: Tile2, size: Footprint, fromTile: Tile2,
     ignoreId: int32
@@ -359,10 +366,10 @@ proc approachTile*(
   ## Returns a ring tile around a footprint. Prefers empty unclaimed
   ## ground, then empty claimed ground, then any open tile, so peons
   ## do not all queue on the same mine square. Closest to `fromTile`
-  ## wins; equal distances keep the row-major scan order.
+  ## wins; squared distance breaks grid ties before row-major order.
   var
     bestFree, bestClaimed, bestOpen = NoTile
-    bestFreeDist, bestClaimedDist, bestOpenDist = int32.high
+    bestFreeDist, bestClaimedDist, bestOpenDist = (int32.high, int64.high)
   for y in int32(origin.y) - 1 .. int32(origin.y) + size.depth:
     for x in int32(origin.x) - 1 .. int32(origin.x) + size.width:
       if covers(origin, size, x, y) or not w.tileOpen(x, y):
@@ -371,9 +378,9 @@ proc approachTile*(
         tile = tile2(x, y)
         dist =
           if w.map.inGrid(fromTile):
-            chebyshev(fromTile, tile)
+            (chebyshev(fromTile, tile), tileDistanceSquared(fromTile, tile))
           else:
-            0'i32
+            (0'i32, 0'i64)
       if w.tileFree(x, y):
         if w.goalClaimed(tile, ignoreId):
           if dist < bestClaimedDist:
@@ -824,13 +831,6 @@ proc setGoal(w: World, index: int32, goal: Tile2,
   w.units[index].clearPath()
   w.requestPath(index)
 
-proc treeDistanceSquared(first, second: Tile2): int64 =
-  ## Ranks tree locations by physical distance without floating point.
-  let
-    dx = int64(first.x) - int64(second.x)
-    dy = int64(first.y) - int64(second.y)
-  dx * dx + dy * dy
-
 proc recoverTreeApproach(w: World, index: int32): bool =
   ## Flood only reachable ground, bounded like an ordinary path search. A
   ## geometric nearest ring tile can be on the wrong side of a wall/crowd.
@@ -863,7 +863,7 @@ proc recoverTreeApproach(w: World, index: int32): bool =
             continue
           let
             candidate = tile2(x, y)
-            distance = treeDistanceSquared(unit.harvestCenter, candidate)
+            distance = tileDistanceSquared(unit.harvestCenter, candidate)
           if distance < bestDistance or (distance == bestDistance and
               w.map.tileIndex(candidate) < w.map.tileIndex(fallbackTree)):
             bestDistance = distance
@@ -961,7 +961,7 @@ proc nearestTree*(w: World, origin: Tile2): int32 =
     if w.map.inGrid(x, y):
       let candidate = w.map.tileIndex(x, y)
       if w.treeWood[candidate] > 0:
-        let distance = treeDistanceSquared(origin, tile2(x, y))
+        let distance = tileDistanceSquared(origin, tile2(x, y))
         if distance < bestDistance or (distance == bestDistance and
             candidate < result):
           bestDistance = distance
@@ -2001,22 +2001,30 @@ proc followRally(w: World, index: int32, building: Building) =
   if w.units[index].hasGoal:
     w.units[index].state = UnitMoving
 
-proc mineExitTile(w: World, unit: Unit, mine: Building): Tile2 =
-  ## Prefer the first safe unoccupied perimeter slot, then a safe soft-friendly
-  ## slot. Validate BOTH passes: an empty occupancy slot can still overlap a
-  ## foreign circle whose centre is in a neighboring tile. Release is a discrete
-  ## interior transition, never a sweep through the mine's solid footprint.
+proc mineExitTile(w: World, unit: Unit, mine: Building,
+    toward: Tile2): Tile2 =
+  ## Chooses the closest safe exit toward the next destination, preferring
+  ## empty slots before soft-friendly slots. Both passes check body clearance.
+  ## Release is a discrete interior transition, not a sweep through the mine.
   let before = unit.body.pos
+  result = NoTile
   for occupiedPass in [false, true]:
+    var bestDistance = int64.high
     for tile in footprintPerimeter(mine.origin, mine.footprint):
       if not w.tileOpen(tile) or w.tileFree(tile.x,tile.y) == occupiedPass:
+        continue
+      let distance = tileDistanceSquared(tile, toward)
+      if distance >= bestDistance:
         continue
       let point = tileCenter(tile)
       unit.body.pos = point
       let allowed = w.bodySegmentOpen(unit, point)
       unit.body.pos = before
-      if allowed: return tile
-  NoTile
+      if allowed:
+        result = tile
+        bestDistance = distance
+    if result != NoTile:
+      return
 
 proc handleInMine(w: World, index: int32) =
   ## Counts down a mining shift and pushes the peon back out with its load.
@@ -2026,7 +2034,17 @@ proc handleInMine(w: World, index: int32) =
   let mine = w.buildingIndex(w.units[index].sourceId)
   if mine < 0:
     return  # razeBuilding puts stranded miners back on the map
-  let exit = w.mineExitTile(w.units[index], w.buildings[mine])
+  let
+    unit = w.units[index]
+    depotId = w.nearestDropOff(unit.owner, unit.tile, false)
+    depot = w.buildingIndex(depotId)
+  var toward = unit.tile
+  if depot >= 0:
+    let approach = w.approachTile(w.buildings[depot].origin,
+      w.buildings[depot].footprint, unit.tile, unit.id)
+    if w.map.inGrid(approach):
+      toward = approach
+  let exit = w.mineExitTile(unit, w.buildings[mine], toward)
   if not w.map.inGrid(exit):
     return  # the ring is full; try again next tick
   let carried = min(GoldPerTrip, w.buildings[mine].goldLeft)
@@ -2035,7 +2053,7 @@ proc handleInMine(w: World, index: int32) =
   w.place(w.units[index], exit)
   w.units[index].stepTicks = 0
   w.units[index].carryGold = carried
-  w.beginDropOff(index, false)
+  w.beginDropOff(index, false, depotId)
 
 proc handleChopping(w: World, index: int32) =
   ## Counts down one chopping session and fells the tree when it runs dry.

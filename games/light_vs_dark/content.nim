@@ -393,7 +393,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   # WC1 building values, except the WC2-style defensive Tower.
   TownHallBuilding: BuildingStats(
     gold: 400, wood: 400, buildTicks: wc1Ticks(1000),
-    hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 5,
+    hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 1,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),
   FarmBuilding: BuildingStats(

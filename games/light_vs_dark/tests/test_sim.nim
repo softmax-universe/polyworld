@@ -54,14 +54,15 @@ echo "Testing the opening position"
 block openingIsSane:
   var w = newWorld(map, MatchTicks)
   doAssert w.units.len == int(StartingPeons) * DefaultPlayerCount
-  doAssert w.buildings.len == map.mines.len + DefaultPlayerCount
+  doAssert w.buildings.len == map.mines.len + DefaultPlayerCount * 2
   for player in 0'i32 ..< DefaultPlayerCount:
     doAssert w.players[player].gold == StartingGold
     doAssert w.players[player].wood == StartingWood
     doAssert w.players[player].foodUsed == StartingPeons
     doAssert w.players[player].foodCap ==
-      BuildingTable[TownHallBuilding].foodProvided
-    doAssert w.buildingCount(player) == 1
+      BuildingTable[TownHallBuilding].foodProvided +
+        BuildingTable[FarmBuilding].foodProvided
+    doAssert w.buildingCount(player) == 2
     doAssert w.peonCount(player) == StartingPeons
   w.checkOccupancy("opening")
   ## Neither side can see the other at the start, or scouting would be free.
@@ -665,7 +666,8 @@ block basesGrow:
   w.checkOccupancy("building")
   var farmId = NoEntity
   for structure in w.buildings:
-    if structure.owner == LightPlayer and structure.kind == FarmBuilding:
+    if structure.owner == LightPlayer and structure.kind == FarmBuilding and
+        structure.origin == site:
       farmId = structure.id
   doAssert farmId != NoEntity, "the farm vanished"
   let farm = w.buildingIndex(farmId)
@@ -733,31 +735,23 @@ block cancellingRefunds:
   doAssert w.players[LightPlayer].foodUsed == foodBefore,
     "cancelling a queued unit did not release its food"
 
-echo "Testing the reference overlord starts building"
-block openingBuild:
-  ## The BASIC script harvests every idle peon and then issues a build to
-  ## one of them. That second order must replace the queued harvest path,
-  ## or the builder stands on spawn forever and the farm never rises.
+echo "Testing the reference overlord grows its opening economy"
+block openingEconomy:
+  ## Starting food is already supplied; bots first gather and train workers.
   let source = readFile("games/light_vs_dark/players/base.bas")
-  var game = newGame(map, TickRate * 45)
+  var game = newGame(map, TickRate * 90)
   loadBots(game, [source, source])
   proc decide(w: World) =
     runBotDecisions(game)
-  for _ in 1 .. TickRate * 30:
+  for _ in 1 .. TickRate * 90:
     game.world.tickWorld(decide)
   for player in 0'i32 ..< DefaultPlayerCount:
     doAssert game.brains[player] != nil and game.brains[player].ready,
       "player " & $player & " did not load the reference overlord"
     doAssert not game.brains[player].failed,
       "player " & $player & " BASIC error: " & game.brains[player].lastError
-  var raised = 0
-  for structure in game.world.buildings:
-    if structure.kind == FarmBuilding and
-        structure.state == BuildingComplete:
-      inc raised
-  doAssert raised >= 1,
-    "the opening overlords never finished a farm in 30s"
-  echo "  " & $raised & " farm(s) finished in the opening 30s"
+    doAssert game.world.players[player].goldGathered > 0
+    doAssert game.world.players[player].unitsTrained > 0
 
 echo "Testing combat and defeat"
 block unitsFightAndDie:

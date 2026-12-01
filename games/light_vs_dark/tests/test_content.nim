@@ -62,10 +62,11 @@ block baseBuildingsAreUnarmed:
 
 block openingIsPlayable:
   let
-    startingFood = BuildingTable[TownHallBuilding].foodProvided
+    startingFood = BuildingTable[TownHallBuilding].foodProvided +
+      BuildingTable[FarmBuilding].foodProvided
     peonFood = UnitTable[LightPlayer][PeonUnit].food * StartingPeons
   doAssert startingFood >= peonFood,
-    &"the town hall supplies {startingFood} food but {StartingPeons} peons " &
+    &"the opening buildings supply {startingFood} food but {StartingPeons} peons " &
     &"need {peonFood}"
   doAssert StartingGold >= BuildingTable[FarmBuilding].gold,
     "a player cannot afford a first farm"

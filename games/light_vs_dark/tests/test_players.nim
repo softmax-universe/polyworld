@@ -29,9 +29,54 @@ proc defeat(w: World, player: int32) =
     if building.owner == player:
       w.damageEntity(building.id, building.hp)
 
+block startingFarmSuppliesFoodWithoutChargingResources:
+  for layout in MapLayout:
+    for players in [2, 9]:
+      let world = newWorld(generateMap(73, players,
+        MapSettings(layout: layout, size: 90)), TickRate * 10)
+      let snapshot = world.clone()
+      doAssert Game(world: world).stateHash() ==
+        Game(world: snapshot).stateHash()
+      for player in 0'i32 ..< players.int32:
+        var hall, farm = NoEntity
+        var halls, farms = 0
+        for structure in world.buildings:
+          if structure.owner != player: continue
+          case structure.kind
+          of TownHallBuilding:
+            hall = structure.id
+            inc halls
+          of FarmBuilding:
+            farm = structure.id
+            inc farms
+            doAssert structure.state == BuildingComplete
+            doAssert structure.hp == structure.maxHp
+            for y in structure.origin.y.int32 - 1 ..
+                structure.origin.y.int32 + structure.footprint.depth:
+              for x in structure.origin.x.int32 - 1 ..
+                  structure.origin.x.int32 + structure.footprint.width:
+                if structure.origin.covers(structure.footprint, x, y):
+                  doAssert world.blocker[world.map.tileIndex(x, y)] == farm
+                else:
+                  doAssert world.tileOpen(x, y),
+                    "Opening farms must leave a walkable perimeter"
+          else: discard
+        doAssert halls == 1 and farms == 1
+        doAssert world.players[player].gold == 1000
+        doAssert world.players[player].wood == 400
+        doAssert world.peonCount(player) == 2
+        doAssert world.players[player].foodUsed == 2
+        doAssert world.players[player].foodCap == 5
+        doAssert world.canTrain(hall, PeonUnit)
+        world.damageEntity(farm, world.buildings[world.buildingIndex(farm)].hp)
+        doAssert world.players[player].foodCap == 1
+        doAssert world.players[player].foodUsed == 2
+        doAssert world.peonCount(player) == 2
+        doAssert not world.canTrain(hall, PeonUnit)
+
 echo "Testing every supplied bot acts and records deterministic commands"
 block allBots:
-  # Two opening workers need time to train more before founding a farm.
+  # Give two opening workers time to gather and train reinforcements.
   const Ticks = TickRate * 90
   let map = generateMap(73, 9, MapSettings(layout: RandomLayout, size: 192))
   var sources = newSeq[string](map.hallOrigin.len)
@@ -44,7 +89,7 @@ block allBots:
     doAssert game.world.peonCount(player) == StartingPeons
     doAssert game.world.players[player].gold == StartingGold
     doAssert game.world.players[player].wood == StartingWood
-    doAssert game.world.buildingCount(player) == 1
+    doAssert game.world.buildingCount(player) == 2
   proc decide(w: World) =
     ## Supplies commands from every bot's independent VM.
     game.runBotDecisions()
@@ -55,7 +100,7 @@ block allBots:
     doAssert not brain.failed, brain.lastError
     doAssert brain.decisions == Ticks
     doAssert game.world.players[player].goldGathered > 0
-    doAssert game.world.buildingCount(int32(player)) > 1
+    doAssert game.world.players[player].unitsTrained > 0
     doAssert game.metrics.read(player, Ticks).commands > 0
   let
     data = decodeReplay(encodeReplay(game.recorder.data))

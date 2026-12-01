@@ -492,17 +492,23 @@ proc cogentContext(): JsonNode =
       match["player"] = players[seat]
     match["players"] = players
     match["networked"] = %run.networked
+    match["policy"] = cogentPolicyStatus()
   %*{"client": "polyworld-lvd", "light_vs_dark": match}
 
 proc exchangeWithCogent() =
   ## Carries typed asides to the player's cogent and its answers into the
   ## feed, as lines only this player sees.
   for aside in commState.asides:
+    if aside in ["on", "off"]:
+      # The player's switch for the cogent's policy. It is not a message.
+      commState.addLocalLine("Cogent", switchCogentPolicy(aside == "on"))
+      continue
     commState.addLocalLine("You to cogent", aside)
     let undelivered = sayToCogent(aside, cogentContext())
     if undelivered.len > 0:
       commState.addLocalLine("Cogent", undelivered)
   commState.asides.setLen(0)
+  steerWithCogent(run, int(options.playerSlot) - 1)
   for line in takeCogentLines():
     commState.addLocalLine("Cogent", line)
 

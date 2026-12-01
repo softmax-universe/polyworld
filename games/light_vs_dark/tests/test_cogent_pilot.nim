@@ -1,0 +1,107 @@
+## A policy steering the human's own seat in a local match: it is compiled
+## before it is taken, runs beside the player, is replaced by a new version,
+## and stops when it breaks a limit or the player switches it off.
+import std/[json, strutils]
+import ../[bots, cogentpilot, multiplayer, presets, sim]
+
+const
+  Miner = """
+index = 0
+while index < obsCount
+  if obsKind(index) = 2 and obsOwner(index) = selfPlayer then
+    if obsSub(index) = 0 and obsIdle(index) = 1 then
+      mine = nearestMine(obsX(index), obsY(index))
+      if mine <> 0 then
+        taken = harvest(obsId(index), mine, 0)
+      end if
+    end if
+  end if
+  index = index + 1
+wend
+print worldTick
+"""
+  Runaway = "while 1 = 1\nwend\n"
+
+proc newMatch(): Game =
+  var config = defaultConfig(2)
+  config.maxTicks = 4000
+  config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
+  newLocalMatch(config, ["", ""])
+
+proc play(game: Game, ticks: int) =
+  proc decide(w: World) =
+    game.runBotDecisions()
+  for _ in 0 ..< ticks:
+    game.world.tickWorld(decide)
+
+proc told(notices: seq[string], part: string): bool =
+  for notice in notices:
+    if part in notice:
+      return true
+
+resetPilot()
+let game = newMatch()
+
+# Source that does not compile is refused with where it went wrong.
+let problem = checkPolicy("index = \nwhile wend (")
+doAssert "line 1" in problem, problem
+doAssert checkPolicy("") == "The policy is empty."
+doAssert checkPolicy(Miner) == ""
+
+# With no policy the player's seat has no controller but the player.
+doAssert game.steer(0).len == 0 and game.brains[0] == nil
+doAssert pilotStatus() == %*{"state": "none"}
+
+# A policy takes the seat on the next frame and its units go to work.
+setPilot("miner", Miner, 1)
+doAssert game.steer(0).told("miner (version 1) is steering your units")
+doAssert game.steer(0).len == 0, "said once"
+game.play(24 * 60)
+doAssert not game.brains[0].failed, game.brains[0].lastError
+doAssert game.world.players[0].goldGathered > 0
+doAssert game.world.players[1].goldGathered == 0, "the other seat is idle"
+var status = pilotStatus()
+doAssert status["state"].getStr == "running" and status["version"].getInt == 1
+doAssert status["decisions"].getInt == 24 * 60
+doAssert status["prints"].len > 0 and status["prints"][^1].getStr == "1440"
+
+# A new version replaces the old one in the same match.
+setPilot("miner", Miner & "\nmarker = 1\n", 2)
+doAssert game.steer(0).told("miner (version 2)")
+doAssert pilotStatus()["decisions"].getInt == 0
+
+# The player's switch takes the controller off the seat and puts it back.
+doAssert "off" in switchPilot(false)
+doAssert game.steer(0).len == 0 and game.brains[0] == nil
+doAssert pilotStatus()["state"].getStr == "off"
+doAssert "on" in switchPilot(true)
+doAssert game.steer(0).told("is steering your units") and game.brains[0] != nil
+
+# A policy that breaks its budget is stopped by the game, and that is said.
+setPilot("miner", Runaway, 3)
+discard game.steer(0)
+game.play(1)
+let stopped = game.steer(0)
+doAssert stopped.told("Your cogent's policy stopped: "), $stopped
+doAssert game.steer(0).len == 0, "said once"
+status = pilotStatus()
+doAssert status["state"].getStr == "stopped" and "limit" in status["error"].getStr
+
+# The policy carries over to the next match.
+setPilot("miner", Miner, 4)
+let next = newMatch()
+doAssert next.steer(0).told("miner (version 4)") and next.brains[0] != nil
+
+# A networked match and a replay are left alone.
+let networked = newMatch()
+networked.networked = true
+doAssert networked.steer(0).told("local matches only") and networked.brains[0] == nil
+doAssert networked.steer(0).len == 0, "said once"
+let replay = newMatch()
+replay.replayMode = true
+doAssert replay.steer(0).len == 0 and replay.brains[0] == nil
+
+# A policy that had never been sent has nothing to switch.
+resetPilot()
+doAssert switchPilot(false) == "Your cogent has sent no policy yet."
+resetPilot()

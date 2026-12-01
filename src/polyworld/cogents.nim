@@ -11,6 +11,8 @@
 import std/[json, monotimes, strutils]
 import softmax_aide
 
+export AideScope
+
 const
   HistoryPage = 50
   StartingRetrySeconds = 2.0
@@ -29,9 +31,20 @@ type
   Question = object
     id: string
     scope: JsonNode
+  CogentPolicy* = object
+    ## A policy the cogent wrote and submitted to this client: code for the
+    ## game to run on the cogent's behalf, under a name the cogent chose.
+    name*, text*: string
+    version*: int ## 1 when created, one more with each update.
   Cogent* = ref object
     link: AideLink
     clientId, guide: string
+    scope: AideScope
+    policies: seq[CogentPolicy]
+    deploy*: proc(policy: CogentPolicy): string
+      ## The game's: puts a submitted policy to work and returns "", or
+      ## returns why it cannot, which the cogent is told so it can fix it.
+      ## While this is nil the client takes no policies.
     openId, opening, sessionId: string
     lastSequence: int
     unsent: seq[Unsent]
@@ -49,13 +62,25 @@ proc notice(cogent: Cogent, text: string) =
 
 proc connectCogent*(clientId, guide: string,
     token = softmaxCredential(), server = softmaxServer(),
-    workspaceId = ""): Cogent =
+    workspaceId = "", scope = AideScope()): Cogent =
   ## Starts connecting to the cogent of the account `token` belongs to.
   ## `clientId` names this frontend to the cogent, and `guide` tells it what
   ## the frontend is, what it shows and what it sends. The account's
-  ## workspace is looked up unless `workspaceId` names it.
+  ## workspace is looked up unless `workspaceId` names it. `scope` is the
+  ## coworld the conversation is about: the cogent keeps what it learns and
+  ## builds for a coworld apart, and submits policies only within one.
   Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
-    guide: guide, openId: newRequestId())
+    guide: guide, openId: newRequestId(), scope: scope)
+
+proc policies*(cogent: Cogent): seq[CogentPolicy] =
+  ## Every policy the cogent has submitted, oldest first.
+  if cogent != nil:
+    result = cogent.policies
+
+proc hold*(cogent: Cogent, policies: seq[CogentPolicy]) =
+  ## Starts with policies the client kept from an earlier run, so the cogent
+  ## finds what it submitted still held.
+  cogent.policies = policies
 
 proc status*(cogent: Cogent): string =
   ## Where the connection is, in words for the player.
@@ -188,13 +213,61 @@ proc notified(cogent: Cogent, event: AideEvent) =
   else:
     discard
 
+proc held(cogent: Cogent, name: string): int =
+  ## Where the policy `name` is held, or -1.
+  for index, policy in cogent.policies:
+    if policy.name == name:
+      return index
+  -1
+
+proc submitted(cogent: Cogent, event: AideEvent) =
+  ## Takes `policy.create`, `policy.update` and `policy.list`: this client
+  ## holds the cogent's policies under their names and puts each to work.
+  if cogent.deploy == nil:
+    cogent.link.refuse(event.id, "unsupported", "This client takes no policies.")
+    return
+  if event.name == "policy.list":
+    var items = newJArray()
+    for policy in cogent.policies:
+      items.add %*{"name": policy.name, "version": policy.version}
+    cogent.link.reply(event.id, %*{"items": items})
+    return
+  let
+    name = event.data{"name"}.getStr
+    index = cogent.held(name)
+  var policy = CogentPolicy(name: name, version: 1,
+    text: event.data{"blob", "text"}.getStr)
+  if event.name == "policy.create" and index >= 0:
+    cogent.link.refuse(event.id, "conflict",
+      "This client already holds a policy named " & name &
+        ". Update it instead.")
+    return
+  if event.name == "policy.update":
+    if index < 0:
+      cogent.link.refuse(event.id, "not_found",
+        "This client holds no policy named " & name & ". Create it first.")
+      return
+    policy.version = cogent.policies[index].version + 1
+  let problem = cogent.deploy(policy)
+  if problem.len > 0:
+    # Not held: the cogent is told why, and what it holds is unchanged.
+    cogent.link.reject(event.id, problem)
+    return
+  if index >= 0:
+    cogent.policies[index] = policy
+  else:
+    cogent.policies.add policy
+  cogent.link.reply(event.id, %*{"name": name, "version": policy.version})
+  cogent.notice("Your cogent's policy " & name & " is now version " &
+    $policy.version & ".")
+
 proc handle*(cogent: Cogent, event: AideEvent) =
   ## Applies one event from the link. `pump` calls it; tests call it directly.
   case event.kind
   of AideBound:
     discard cogent.link.registerClientGuide(cogent.guide)
     # The same id returns the same session, so a reconnect keeps the chat.
-    cogent.opening = cogent.link.sessionOpen(cogent.openId, AideScope(),
+    cogent.opening = cogent.link.sessionOpen(cogent.openId, cogent.scope,
       cogent.clientId, "game")
   of AideLost:
     cogent.sessionId = ""
@@ -224,6 +297,8 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       cogent.question = Question(id: event.id, scope: event.data{"scope"})
       cogent.lines.add CogentLine(kind: CogentSays,
         text: event.data{"prompt"}.getStr)
+    elif event.name in ["policy.create", "policy.update", "policy.list"]:
+      cogent.submitted(event)
     else:
       cogent.link.refuse(event.id, "unsupported",
         "This client doesn't support " & event.name & ".")

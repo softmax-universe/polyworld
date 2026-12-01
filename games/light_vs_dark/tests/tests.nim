@@ -15,6 +15,7 @@ import
   test_two_human_combat,
   test_human_communication,
   test_cogent_chat,
+  test_cogent_pilot,
   test_groves,
   test_maps,
   test_players,

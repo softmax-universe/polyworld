@@ -13,15 +13,13 @@ Clone that repository beside this one, or point `SOFTMAX_AIDE_PATH` at its
 `nim/src`. It is not in `nimby.lock`; builds without `-d:cogent` do not need it.
 
 The SDK is only the AIDE protocol. Its socket and its requests are windy's,
-the same ones `connections` uses. It needs a windy whose WebSockets take
-subprotocols and request headers and whose TLS checks the host, which is
-[treeform/windy#220](https://github.com/treeform/windy/pull/220). Until the
-lock names a windy that has it, point `WINDY_PATH` at the `src` of a checkout
-of that branch:
+the same ones `connections` uses, at the revision `nimby.lock` names: a plain
+WebSocket with no subprotocol and no request header. The game says who it is
+in the socket's first frame.
 
 ```sh
 softmax login
-WINDY_PATH=../windy-aide/src nim r -d:cogent games/light_vs_dark/lvd.nim \
+nim r -d:cogent games/light_vs_dark/lvd.nim \
   --bot games/light_vs_dark/players/base.bas:2 --player 1
 ```
 

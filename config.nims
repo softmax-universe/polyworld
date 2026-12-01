@@ -32,9 +32,7 @@ when not defined(emscripten):
 
 # The player's cogent, over the Softmax SDK's Nim client. The client lives in
 # the aide-sdk repository's nim directory, beside this checkout or wherever
-# SOFTMAX_AIDE_PATH says. Builds without -d:cogent do not need it. It needs a
-# windy whose WebSockets take subprotocols and request headers
-# (treeform/windy#220); WINDY_PATH can name one until the lock does.
+# SOFTMAX_AIDE_PATH says. Builds without -d:cogent do not need it.
 when defined(cogent):
   when defined(emscripten):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}

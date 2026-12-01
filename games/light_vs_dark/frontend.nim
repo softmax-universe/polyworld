@@ -328,9 +328,8 @@ proc runFrontend*() =
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
       var contextInputBlocked = false
-      if page != LobbyMenu:
-        participantMenu.dismiss()
       if page notin {SingleMenu, LobbyMenu}:
+        participantMenu.dismiss()
         teamPicker.dismiss()
         contextDismissGuard = false
       let needsPlayerName = not confirmedPlayerName(preferences.name)
@@ -582,12 +581,16 @@ proc runFrontend*() =
             snapshot = if online: client.snapshot else: RoomMessage()
             editable = not online or snapshot.phase == rooms.Lobby
             owner = not online or snapshot.participant == client.participant
+            canChangeTeam = owner and editable and not config.diplomacySettings.enabled
             contextBlocked = participantMenu.isOpen or teamPicker.isOpen or
               contextDismissGuard
             modal = lobbyUi.selectedSeat != -1 or contextBlocked
           # Keep the underlying UI inert for the entire dismissal gesture.
           contextInputBlocked = contextBlocked
           contextDismissGuard = contextBlocked and window.buttonDown[MouseLeft]
+          if participantMenu.teamSeat >= 0 and (not canChangeTeam or
+              participantMenu.teamSeat >= config.playerCount):
+            participantMenu.dismiss()
           participantMenu.update(client, sk.mousePos, window.size.vec2 / sk.uiScale,
             leftPressed = window.buttonPressed[MouseLeft],
             leftReleased = window.buttonReleased[MouseLeft],
@@ -595,7 +598,7 @@ proc runFrontend*() =
             escape = window.buttonPressed[KeyEscape])
           if online and not roster.pending and snapshot.seats.len != config.playerCount:
             raise newException(MenusError, "Room roster does not match its settings")
-          if teamPicker.isOpen and (not owner or not editable):
+          if teamPicker.isOpen and not canChangeTeam:
             teamPicker.dismiss()
           var occupiedSeats: seq[int]
           for i in 0 ..< config.playerCount:
@@ -642,13 +645,12 @@ proc runFrontend*() =
                 else: config.playerTeam(i).int):
                 lobbyUi.selectedSeat = i
             if not modal and window.buttonPressed[MouseRight] and
-                not config.diplomacySettings.enabled and
-                teamBadgeHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos):
-              if owner and editable:
-                teamPicker.openTeamPicker(i, sk.mousePos)
-            elif online and not modal and window.buttonPressed[MouseRight] and
                 rosterCardHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos):
-              participantMenu.openSeat(client, i, sk.mousePos)
+              if canChangeTeam and overlaps(sk.mousePos,
+                  teamBadgeRect(layout, i, rosterScroll.scrollPos.y)):
+                teamPicker.openTeamPicker(i, sk.mousePos)
+              else:
+                participantMenu.openSeat(client, i, sk.mousePos, canChangeTeam)
           sk.popClipRect()
           let rosterAt = rosterControlsPosition(layout)
           sk.lobbyLabel($config.playerCount & " players", rosterAt + vec2(454, 0), 180)
@@ -848,13 +850,22 @@ proc runFrontend*() =
             let
               view = window.size.vec2 / sk.uiScale
               panel = participantMenu.bounds(view)
-              item = participantMenu.itemRect(view)
             discard sk.interact(rect(vec2(0), view), true)
             sk.lobbyPanel(panel.xy, panel.wh)
-            discard sk.lobbyButton(participantMenu.label(client), item.xy,
-              item.w, tint = LobbyRed)
-            sk.lobbyLabel(participantMenu.warning(client), panel.xy + vec2(12, 60),
-              panel.w - 24, tint = LobbyMuted)
+            if participantMenu.teamSeat >= 0:
+              let
+                item = participantMenu.teamItemRect(view)
+                team = config.playerTeam(participantMenu.teamSeat).int
+              if sk.lobbyButton("Change team", item.xy, item.w,
+                  "chevron_down", tint = rosterColor(config.seed, team)):
+                teamPicker.openTeamPicker(participantMenu.teamSeat, panel.xy)
+                participantMenu.dismiss()
+            if participantMenu.target != 0:
+              let item = participantMenu.itemRect(view)
+              discard sk.lobbyButton(participantMenu.label(client), item.xy,
+                item.w, tint = LobbyRed)
+              sk.lobbyLabel(participantMenu.warning(client), item.xy + vec2(0, 48),
+                item.w, tint = LobbyMuted)
             sk.popLayer()
         of SettingsMenu:
           let height = max(440.0'f,

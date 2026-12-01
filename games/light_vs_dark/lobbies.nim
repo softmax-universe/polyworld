@@ -142,7 +142,7 @@ when not defined(headless):
     sk.lobbyLabel("PLAYERS", layout.left + vec2(70, 22), 600, "LobbyHeading")
     sk.lobbyLabel(
       if diplomacy: "Each player commands an independent faction."
-      else: "Right-click a team color to reassign that player.",
+      else: "Right-click a player card to change its team.",
       layout.left + vec2(24, 76), layout.leftWidth - 48, tint = LobbyMuted
     )
 

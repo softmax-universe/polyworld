@@ -233,39 +233,33 @@ proc buildSnapshot(w: World, player: int32) =
     if structure.owner == player and structure.kind == TownHallBuilding:
       home = structure.origin
       break
-  var
-    treeIndices: array[MaxObservedTrees, int32]
-    treeCount = 0
-  proc observeTree(x, y: int32) =
-    ## Keeps the first trees in distance order, then row-major tile order.
-    if treeCount == MaxObservedTrees or not w.map.inGrid(x, y):
-      return
-    let index = w.map.tileIndex(x, y)
-    if w.treeWood[index] > 0:
-      treeIndices[treeCount] = index
-      inc treeCount
-  for radius in 0'i32 ..< w.map.side:
-    for y in max(0'i32, int32(home.y) - radius) ..
-      min(w.map.side - 1, int32(home.y) + radius):
-        if abs(y - int32(home.y)) == radius:
-          for x in max(0'i32, int32(home.x) - radius) ..
-            min(w.map.side - 1, int32(home.x) + radius):
-              observeTree(x, y)
+  let side = w.map.side
+  var treeCount = 0
+  block trees:
+    for radius in 0'i32 ..< side:
+      let
+        left = home.x.int32 - radius
+        right = home.x.int32 + radius
+        top = home.y.int32 - radius
+        bottom = home.y.int32 + radius
+      for y in max(0'i32, top) .. min(side - 1, bottom):
+        let row = y * side
+        template observeTree(column: int32) =
+          let
+            index = row + column
+            wood = w.treeWood[index]
+          if wood > 0:
+            snapshot.add Observed(id: index, kind: ObservedTree, owner: -1,
+              x: column, y: y, resource: wood.int32)
+            inc treeCount
+            if treeCount == MaxObservedTrees:
+              break trees
+        if y == top or y == bottom:
+          for x in max(0'i32, left) .. min(side - 1, right):
+            observeTree(x)
         else:
-          observeTree(int32(home.x) - radius, y)
-          observeTree(int32(home.x) + radius, y)
-    if treeCount == MaxObservedTrees:
-      break
-  for slot in 0 ..< treeCount:
-    let index = treeIndices[slot]
-    snapshot.add Observed(
-      id: index,
-      kind: ObservedTree,
-      owner: -1,
-      x: index mod w.map.side,
-      y: index div w.map.side,
-      resource: int32(w.treeWood[index])
-    )
+          if left in 0'i32 ..< side: observeTree(left)
+          if right in 0'i32 ..< side: observeTree(right)
 
 ## Host surface
 
@@ -421,7 +415,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
       neighbors[args[0]]
     else:
       -1
-  discard result.addFunction("neighbor", 1, neighborProc, 3)
+  discard result.addQuery("neighbor", 1, neighborProc, 3)
 
   template relationReader(name: string, value: untyped) =
     ## Binds a cheap reader of one authoritative relationship record.
@@ -429,7 +423,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
       ## Reads the current relationship without consuming an offer.
       let pair {.inject.} = game.diplomacy.relation(playerId, args[0])
       value
-    discard result.addFunction(name, 1, callback, 3)
+    discard result.addQuery(name, 1, callback, 3)
   relationReader("relation", int32(pair.state.ord))
   relationReader("relationTicks", max(0'i32, pair.deadline - game.tick))
   relationReader("relationInitiator", pair.initiator)
@@ -456,11 +450,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   diplomacyCommand("withdrawOffer", WithdrawOffer, true)
   diplomacyCommand("endAlliance", EndAlliance)
 
-  ## Observation readers: one bounds-checked array read each.
+  ## Read-only queries let native BASIC inspect the snapshot directly.
   template reader(readerName: string, field: untyped) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       observedAt(arguments[0]).field
-    discard result.addFunction(readerName, 1, callback, 3)
+    discard result.addQuery(readerName, 1, callback, 3)
 
   reader("obsId", id)
   reader("obsKind", kind)
@@ -477,7 +471,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   template flagReader(readerName: string, bit: int32) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       int32((observedAt(arguments[0]).flags and bit) != 0)
-    discard result.addFunction(readerName, 1, callback, 3)
+    discard result.addQuery(readerName, 1, callback, 3)
 
   flagReader("obsIdle", FlagIdle)
   flagReader("obsUnderConstruction", FlagUnderConstruction)
@@ -490,13 +484,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     for index, entry in snapshot:
       if entry.id == arguments[0] and entry.kind != ObservedTree:
         return int32(index)
-  discard result.addFunction("obsIndexOf", 1, obsIndexOfProc, 4)
+  discard result.addQuery("obsIndexOf", 1, obsIndexOfProc, 4)
 
   ## Derived queries. The host absorbs the scanning so a script does not have
   ## to spend its instruction budget on nested loops.
   let distanceProc: HostProc = proc(arguments: openArray[int32]): int32 =
     max(abs(arguments[0] - arguments[2]), abs(arguments[1] - arguments[3]))
-  discard result.addFunction("distance", 4, distanceProc, 2)
+  discard result.addQuery("distance", 4, distanceProc, 2)
 
   let nearestEnemyProc: HostProc = proc(
       arguments: openArray[int32]): int32 =
@@ -561,15 +555,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
 
   let tilePassableProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.tileOpen(arguments[0], arguments[1]))
-  discard result.addFunction("tilePassable", 2, tilePassableProc, 3)
+  discard result.addQuery("tilePassable", 2, tilePassableProc, 3)
 
   let tileVisibleProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.visible(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("tileVisible", 2, tileVisibleProc, 3)
+  discard result.addQuery("tileVisible", 2, tileVisibleProc, 3)
 
   let tileExploredProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.explored(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("tileExplored", 2, tileExploredProc, 3)
+  discard result.addQuery("tileExplored", 2, tileExploredProc, 3)
 
   let canPlaceProc: HostProc = proc(arguments: openArray[int32]): int32 =
     if arguments[0] < 0 or arguments[0] > int32(BuildableHigh.ord):
@@ -721,13 +715,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       if arguments[0] < 0 or arguments[0] > int32(UnitKind.high.ord): 0
       else: unitOf(playerId, UnitKind(arguments[0])).field
-    discard result.addFunction(statName, 1, callback, 2)
+    discard result.addQuery(statName, 1, callback, 2)
 
   template buildingStat(statName: string, field: untyped) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       if arguments[0] < 0 or arguments[0] > int32(BuildingKind.high.ord): 0
       else: BuildingTable[BuildingKind(arguments[0])].field
-    discard result.addFunction(statName, 1, callback, 2)
+    discard result.addQuery(statName, 1, callback, 2)
 
   unitStat("unitCostGold", gold)
   unitStat("unitCostWood", wood)

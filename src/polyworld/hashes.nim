@@ -17,35 +17,35 @@ const HashySeed* = 538100364'u32
 
 proc addHashy*[T](h: var uint32, x: seq[T])
 proc addHashy*[T](h: var uint32, x: ref T)
-proc addHashy*(h: var uint32, x: SomeInteger|bool|enum)
-proc addHashy*(h: var uint32, x: uint64)
-proc addHashy*(h: var uint32, x: int64)
-proc addHashy*(h: var uint32, x: int)
-proc addHashy*(h: var uint32, x: uint)
+proc addHashy*(h: var uint32, x: SomeInteger|bool|enum) {.inline.}
+proc addHashy*(h: var uint32, x: uint64) {.inline.}
+proc addHashy*(h: var uint32, x: int64) {.inline.}
+proc addHashy*(h: var uint32, x: int) {.inline.}
+proc addHashy*(h: var uint32, x: uint) {.inline.}
 proc addHashy*(h: var uint32, x: string)
 proc addHashy*(h: var uint32, x: object)
 proc addHashy*[T: distinct](h: var uint32, x: T)
 proc addHashy*[N, T](h: var uint32, x: array[N, T])
 proc addHashy*[T: tuple](h: var uint32, x: T)
 
-proc addHashy*(h: var uint32, x: SomeInteger|bool|enum) =
+proc addHashy*(h: var uint32, x: SomeInteger|bool|enum) {.inline.} =
   ## Mixes a machine-independent 32-bit view of a small value.
   h = h * 33 + cast[uint32](x)
 
-proc addHashy*(h: var uint32, x: uint64) =
+proc addHashy*(h: var uint32, x: uint64) {.inline.} =
   ## Mixes both 32-bit halves so a 64-bit value is not truncated.
   h = h * 33 + uint32(x)
   h = h * 33 + uint32(x shr 32)
 
-proc addHashy*(h: var uint32, x: int64) =
+proc addHashy*(h: var uint32, x: int64) {.inline.} =
   ## Mixes a signed 64-bit value as two canonical 32-bit halves.
   h.addHashy(cast[uint64](x))
 
-proc addHashy*(h: var uint32, x: int) =
+proc addHashy*(h: var uint32, x: int) {.inline.} =
   ## Widens to int64 so wasm32 and 64-bit hosts hash the same integer.
   h.addHashy(int64(x))
 
-proc addHashy*(h: var uint32, x: uint) =
+proc addHashy*(h: var uint32, x: uint) {.inline.} =
   ## Widens to uint64 so wasm32 and 64-bit hosts hash the same integer.
   h.addHashy(uint64(x))
 

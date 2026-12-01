@@ -379,7 +379,7 @@ const UnitTable*: array[FactionCount, array[UnitKind, UnitStats]] = [
   DarkUnits
 ]
 
-proc unitOf*(player: int32, kind: UnitKind): UnitStats =
+proc unitOf*(player: int32, kind: UnitKind): UnitStats {.inline.} =
   ## Returns one side's stats for a unit kind.
   UnitTable[player mod FactionCount][kind]
 

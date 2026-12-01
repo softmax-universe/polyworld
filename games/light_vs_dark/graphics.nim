@@ -25,7 +25,8 @@ import
   controlgroups, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
-  harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions
+  harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
+  researchpresentation, trainingportraits
 
 from polyworld/cli import WindowSizeFlag
 
@@ -468,6 +469,7 @@ proc shownBuilding*(structure: Building): bool =
 proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
   result = newHudAtlas(4096)
   addHudIcons(result, factions)
+  result.addResearchIcons()
   result.addDefaultFonts()
   result.addLobbyFonts()
   result.addHomeAssets()
@@ -624,10 +626,6 @@ proc runGraphics*(network: NetworkMatch = nil,
     playerFactions = playerFactions(run.mapSeed,
       run.world.diplomacy.settings, run.world.players.len)
     builder = buildUiAtlas(order)
-  sk.builder = builder
-  sk.image = builder.atlasImage
-  sk.atlas = builder.atlas
-  sk.uploadAtlas()
   if options.playerSlot > 0 and not run.replayMode:
     let player = options.playerSlot - 1
     for unit in run.world.units:
@@ -707,6 +705,12 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   let scene = newCharacterScene(window)
   scene.useToonShading()
+  profileBlock "training portraits":
+    builder.addTrainingPortraits(scene, unitModels)
+    sk.builder = builder
+    sk.image = builder.atlasImage
+    sk.atlas = builder.atlas
+    sk.uploadAtlas()
   setEnvironmentPalette(scene.toon)
   var
     attackClickMarks = initClickMarks(orderMarkSettings(attack = true))

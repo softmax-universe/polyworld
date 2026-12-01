@@ -3,19 +3,8 @@
 import std/strutils
 import chroma, pixie, silky, vmath, fixxy
 import polyworld/[chrome, gameuis]
-import content, sim, tooltips, passiveresearch
+import assets, content, sim, tooltips, passiveresearch
 
-const ResearchIconKeys*: array[ResearchKind, array[3, string]] = [
-  ["keenflight_arrows_1", "keenflight_arrows_2", "keenflight_arrows_3"],
-  ["tempered_edges_1", "tempered_edges_2", "tempered_edges_3"],
-  ["runed_plating_1", "runed_plating_2", "runed_plating_3"],
-  ["windrunner_training_1", "windrunner_training_2", "windrunner_training_3"],
-  ["skull", "skull", "skull"],
-  ["vision", "vision", "vision"],
-  ["armor", "armor", "armor"],
-  ["bow", "bow", "bow"],
-  ["poison", "poison", "poison"],
-  ["fire", "fire", "fire"]]
 const TemporaryResearchIcons*: array[ResearchKind, string] = [
   "bow", "attack", "armor", "speed_1x", "skull", "vision",
   "armor", "bow", "poison", "fire"]
@@ -26,6 +15,40 @@ type ResearchCard* = object
   maxLevel*: int32 = MaxResearchLevel
   gold*, wood*, ticks*, ticksRemaining*: int32
   active*, queued*, allowed*: bool
+
+proc researchIconKey*(kind: ResearchKind, tier: int32): string =
+  ## Keeps colored research art distinct from action glyphs in the same atlas.
+  "lvd_research_" & $kind.ord & "_" & $tier
+
+proc paintSpider(icon: Image) =
+  ## Places a legible eight-legged silhouette in the glowing eclipse.
+  let
+    legs = "M 61 66 L 43 48 L 30 48 L 22 59 M 60 69 L 38 60 L 28 67 L 24 78 " &
+      "M 59 73 L 38 73 L 31 83 L 31 96 M 60 77 L 46 84 L 44 98 L 47 107 " &
+      "M 67 66 L 85 48 L 98 48 L 106 59 M 68 69 L 90 60 L 100 67 L 104 78 " &
+      "M 69 73 L 90 73 L 97 83 L 97 96 M 68 77 L 82 84 L 84 98 L 81 107"
+    shell = newPath()
+    highlight = newPath()
+  shell.ellipse(64, 58, 15, 21)
+  shell.ellipse(64, 77, 11, 10)
+  highlight.ellipse(61, 52, 6, 10)
+  icon.strokePath(legs, color(0.11, 0.02, 0.22), strokeWidth = 7,
+    lineCap = RoundCap, lineJoin = RoundJoin)
+  icon.strokePath(legs, color(0.78, 0.52, 1), strokeWidth = 3,
+    lineCap = RoundCap, lineJoin = RoundJoin)
+  icon.fillPath(shell, color(0.35, 0.14, 0.62))
+  icon.strokePath(shell, color(0.89, 0.71, 1), strokeWidth = 2)
+  icon.fillPath(highlight, color(0.65, 0.35, 0.94))
+
+proc addResearchIcons*(builder: AtlasBuilder) =
+  ## Packs a separate illustrated icon for every available tier.
+  for kind in ResearchKind:
+    for tier in 1'i32 .. researchMaxLevel(kind):
+      let icon = readImage(researchIconPath(kind, tier)).resize(128, 128)
+      if kind == SpidersResearch:
+        icon.paintSpider()
+      if not builder.addImage(researchIconKey(kind, tier), icon):
+        raise newException(ValueError, "The UI atlas is too small for research icons.")
 
 proc researchTitle*(card: ResearchCard): string =
   if card.maxLevel == 1: return card.name
@@ -80,7 +103,7 @@ proc researchCard*(w: World, player, buildingId: int32,
   result.name = researchName(kind)
   result.level = w.researchLevel(player, kind)
   result.maxLevel = researchMaxLevel(kind)
-  result.icon = ResearchIconKeys[kind][clamp(result.level, 0, result.maxLevel - 1)]
+  result.icon = researchIconKey(kind, min(result.level + 1, result.maxLevel))
   let cost = researchStats(kind, min(result.maxLevel, result.level + 1))
   result.gold = cost.gold
   result.wood = cost.wood
@@ -117,7 +140,7 @@ proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
       return
   result = w.researchCard(building.owner, buildingId, building.researchKind)
   result.level = clamp(building.researchLevel - 1, 0, result.maxLevel - 1)
-  result.icon = ResearchIconKeys[building.researchKind][result.level]
+  result.icon = researchIconKey(building.researchKind, result.level + 1)
 
 proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     temporaryIcon: bool): DetailTooltip =

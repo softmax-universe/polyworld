@@ -8,7 +8,7 @@ import
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
-  mappings, pingpresentation, resultsactions, targetfeedback
+  mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits
 import humancommunication as communications
 
 const
@@ -1408,12 +1408,11 @@ proc drawUi*(
           let well = selection.units[slot]
           if slot >= structure.queueLength: continue
           let kind = UnitKind(structure.queue[slot] - 1)
-          sk.drawPortrait(
-            well,
-            unitSymbolKey(kind),
-            SelectionIcon,
-            teamColors[max(structure.owner, 0)]
-          )
+          let
+            owner = max(structure.owner, 0)
+            icon = sk.trainingPortrait(owner, kind)
+          sk.drawTrainPortrait(well, icon, teamColors[owner], true, 0,
+            modelPortrait = icon != unitSymbolKey(kind))
           if slot == 0:
             sk.drawProductionProgress(well, structure.trainTicks,
               unitOf(structure.owner, kind).trainTicks)
@@ -1512,14 +1511,16 @@ proc drawUi*(
         stats = unitOf(player, kind)
         enabled =
           run.world.selectedProducer(player, selectedIds, kind) != NoEntity
-      sk.drawTrainPortrait(slot, unitSymbolKey(kind), teamColors[player],
-        enabled, 0)
+        icon = sk.trainingPortrait(player, kind)
+      sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
+        modelPortrait = icon != unitSymbolKey(kind))
       sk.hoverSound(slot, hoverCommands and enabled)
       if sk.hovered(slot):
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
         hoveredTarget = unitTooltipTarget(kind, player)
-        hoveredIcon = unitSymbolKey(kind)
-        hoveredTint = teamColors[player]
+        hoveredIcon = icon
+        if icon == unitSymbolKey(kind):
+          hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
     elif action.isSpellShortcut:
       let
@@ -1557,7 +1558,8 @@ proc drawUi*(
       if index >= 0 and run.world.buildings[index].towerUpgradeTarget == kind:
         remaining = run.world.buildings[index].towerUpgradeTicks
         total = run.world.buildings[index].towerUpgradeTotal
-      sk.drawBuildPortrait(slot, icon, enabled or remaining > 0)
+      sk.drawBuildPortrait(slot, icon, enabled or remaining > 0,
+        veilAlpha = 145)
       sk.drawSlotCosts(slot, stats.gold, stats.wood)
       if remaining > 0:
         sk.drawProductionProgress(slot, remaining, total)
@@ -1627,7 +1629,8 @@ proc drawUi*(
       var card = run.world.researchCard(player, producer, kind)
       let temporaryIcon = not sk.atlas.entries.hasKey(card.icon)
       if temporaryIcon: card.icon = TemporaryResearchIcons[kind]
-      sk.drawBuildPortrait(slot, card.icon, card.researchEnabled)
+      sk.drawBuildPortrait(slot, card.icon, card.researchEnabled,
+        veilAlpha = 145)
       sk.hoverSound(slot, hoverCommands and card.researchEnabled)
       if sk.hovered(slot):
         sk.drawTrainCosts(slot, card.gold, card.wood)

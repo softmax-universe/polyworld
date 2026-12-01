@@ -14,8 +14,10 @@ builder.addDefaultFonts()
 let badges = loadUnitSymbols()
 for kind in UnitKind:
   doAssert builder.addImage(unitSymbolKey(kind), badges[kind])
-for keys in ResearchIconKeys:
-  for key in keys:
+builder.addResearchIcons()
+for kind in ResearchKind:
+  for tier in 1'i32 .. researchMaxLevel(kind):
+    let key = researchIconKey(kind, tier)
     doAssert builder.atlas.entries.hasKey(key), "Missing research icon: " & key
 let sk = newSilky(window, builder.atlasImage, builder.atlas)
 sk.applyThemePatches()
@@ -40,7 +42,7 @@ for kind in ResearchKind:
       cap = researchMaxLevel(kind)
       cost = researchStats(kind, min(cap, i.int32 + 1))
       card = ResearchCard(
-        name: researchName(kind), icon: ResearchIconKeys[kind][min(i, cap.int - 1)],
+        name: researchName(kind), icon: researchIconKey(kind, min(cap, i.int32 + 1)),
         level: (if i == 2: cap else: min(i.int32, cap - 1)),
         maxLevel: cap,
         allowed: i == 0, active: i == 1,

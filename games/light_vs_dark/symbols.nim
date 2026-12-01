@@ -28,22 +28,24 @@ proc addTowerUpgradePortraits*(builder: AtlasBuilder, slot: int32,
     face = newPath()
     wheel = newPath()
     hub = newPath()
-    ink = color(0.96, 0.92, 0.81)
-    shadow = color(0.08, 0.09, 0.12)
+    cannon = color(1, 0.86, 0.58)
   rim.ellipse(100, 29, 23, 23)
   face.ellipse(100, 29, 21, 21)
   wheel.ellipse(96, 39, 7, 7)
   hub.ellipse(96, 39, 3, 3)
   for kind in GuardTowerUpgrade .. CannonTowerUpgrade:
     let portrait = tower.resize(Side, Side)
-    portrait.fillPath(rim, color(0.65, 0.54, 0.34))
-    portrait.fillPath(face, shadow)
     if kind == GuardTowerUpgrade:
+      portrait.fillPath(rim, color(0.38, 0.91, 0.79))
+      portrait.fillPath(face, color(0.06, 0.37, 0.35))
       portrait.draw(bow, translate(vec2(82, 11)))
     else:
+      let shadow = color(0.44, 0.16, 0.10)
+      portrait.fillPath(rim, color(1, 0.55, 0.35))
+      portrait.fillPath(face, shadow)
       portrait.fillPath("M 83 30 L 109 20 L 109 17 L 113 16 L 118 28 " &
-        "L 113 30 L 111 27 L 88 37 Z", ink)
-      portrait.fillPath(wheel, ink)
+        "L 113 30 L 111 27 L 88 37 Z", cannon)
+      portrait.fillPath(wheel, cannon)
       portrait.fillPath(hub, shadow)
     if not builder.addImage(towerUpgradePortraitSlotKey(slot, kind), portrait):
       raise newException(ValueError, "The UI atlas is too small for tower upgrades.")

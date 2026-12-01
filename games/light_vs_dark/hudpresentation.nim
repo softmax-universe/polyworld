@@ -14,7 +14,8 @@ proc hallDefeatWarning*(world: World, playerSlot: int32): string =
   if ticks > 0:
     result = "No Town Hall — defeat in " & $((ticks + TickRate - 1) div TickRate) & "s"
 
-proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) =
+proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
+    veilAlpha = 200'u8) =
   ## Preserve the authored colors when available. Fade the entire unavailable
   ## well, not just the sprite: the dark atlas art otherwise disappears into
   ## equally bright chrome. Silky uses premultiplied GL_ONE blending, so the
@@ -22,7 +23,7 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) 
   sk.drawWellImage(slot, key,
     iconSize = min(64'f32, min(slot.size.x, slot.size.y)))
   if not ready:
-    sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, 200))
+    sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, veilAlpha))
   let edge = if ready: rgbx(255, 219, 117, 255)
     else: rgbx(54, 60, 70, 255)
   let thickness = if ready: 2'f32 else: 1'f32
@@ -44,18 +45,23 @@ proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
     if queueCount < 100: "Bold" else: "Small", CenterAlign)
 
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
-    tint: ColorRGBX, ready: bool, queueCount: int) =
-  ## Tint is the runtime player's actual faction color, not its seat ordinal.
-  ## Keep symbols pale against a full-strength faction field. Fade unavailable
-  ## commands before drawing the badge: existing queued work stays legible.
+    tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false) =
+  ## Gives the full-color model a dark faction well with an unobscured badge.
   sk.drawSlot(slot)
   let inner = slot.inset(2)
-  sk.drawRect(inner.origin, inner.size, tint)
-  let iconSize = min(64'f32, min(inner.size.x, inner.size.y))
+  let
+    field =
+      if modelPortrait:
+        rgbx(16 + tint.r div 5, 19 + tint.g div 5, 24 + tint.b div 5, 255)
+      else: tint
+    side = min(inner.size.x, inner.size.y)
+    iconSize = if modelPortrait: side else: min(64'f, side)
+  sk.drawRect(inner.origin, inner.size, field)
   sk.drawSprite(key, slot.origin + (slot.size - vec2(iconSize)) * 0.5'f32,
     vec2(iconSize), rgbx(255, 255, 255, 255))
   if not ready:
-    sk.drawRect(inner.origin, inner.size, rgbx(3, 4, 5, 170))
+    sk.drawRect(inner.origin, inner.size,
+      rgbx(3, 4, 5, if modelPortrait: 116 else: 170))
   sk.drawTrainingCount(slot, queueCount)
 
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =

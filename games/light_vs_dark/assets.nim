@@ -43,6 +43,18 @@ const
     "Worker", "Soldier", "Archer", "Warlock", "Armored knight", "Bomber",
     "Necrolyte", "Daemon", "Skeleton", "Spider"
   ]
+  ResearchArt: array[ResearchKind, array[MaxResearchLevel, string]] = [
+    ["verdant_arrow", "hail_of_arrows"],
+    ["sword_attack", "blazing_blade"],
+    ["stone_armor", "inferno_aegis"],
+    ["winged_boot", "gale_slash"],
+    ["bone_marionette", ""],
+    ["dragon_sight", ""],
+    ["turnblade_rune", ""],
+    ["dark_eclipse", ""],
+    ["sporeburst", ""],
+    ["void_portal", ""]
+  ]
   BuildingModelRoot* = DataRoot & "/terrain/lvd_buildings/models"
   FactionTextureRoot* = DataRoot & "/terrain/lvd_buildings/textures/factions"
   ConstructionManifestPath* =
@@ -123,9 +135,13 @@ proc readCharacterRoster*(
           raise newException(ChargenError, "Invalid LvD skin color.")
 
 proc unitPortraitPath*(player: int32, kind: UnitKind): string =
-  ## Returns a runtime-rendered portrait of the approved player and role.
+  ## Returns the output path used by the offline character portrait tool.
   DataRoot / "characters/chargen/portraits/lvd" /
     ($player & "_" & $kind.ord & ".png")
+
+proc researchIconPath*(kind: ResearchKind, tier: int32): string =
+  ## Maps a research tier to the shared painted ability art.
+  DataRoot / "abilities" / (ResearchArt[kind][tier - 1] & ".png")
 
 proc constructionProp*(
   kind: BuildingKind,
@@ -210,6 +226,9 @@ proc browserAssets*(): seq[Asset] =
   result.add fileAsset("music/yearning-of-the-deep-woods.json")
   for name in MenuImages:
     result.add fileAsset(MenuRoot & name & ".png")
+  for kind in ResearchKind:
+    for tier in 1'i32 .. researchMaxLevel(kind):
+      result.add imageAsset(researchIconPath(kind, tier), 128)
   for path in ["LICENSE", "licenses/lvd.md",
       "terrain/lvd_buildings/license.md",
       "fonts/OFL-Rubik.txt", "fonts/OFL-OverpassMono.txt",

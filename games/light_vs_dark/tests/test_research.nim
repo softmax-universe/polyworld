@@ -102,7 +102,7 @@ block passiveCombatAndMovement:
             of SkeletonUnit: 747'i32
             of SpiderUnit: 1629'i32
         doAssert abs(speed * fixed(TickRate) -
-          fixed(milliTilesPerSecond) / fixed(1000)) <= 0.001'fx
+          fixed(milliTilesPerSecond) / fixed(1000) * 1.2'fx) <= 0.001'fx
 
 block researchStateIsHashedAndCloned:
   let w = laboratory()

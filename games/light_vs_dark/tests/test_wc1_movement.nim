@@ -1,4 +1,4 @@
-## Measures WC1 Fast walking through the real pathing and research paths.
+## Measures the 20% boost over WC1 Fast through real pathing and research.
 import std/strformat
 import trafficfixture
 
@@ -49,13 +49,13 @@ proc complete(world: World, worker: Unit, kind: BuildingKind,
   world.buildings[^1].buildTicks = 0
   doAssert world.applyCancel(worker.owner, worker.id)
 
-block allUnitsWalkAtTheirCalibratedSpeeds:
+block allUnitsWalkTwentyPercentFasterThanWc1:
   for player in 0'i32 .. 1'i32:
     for kind in UnitKind:
       let
         world = trafficFixture(0, "open").world
         unit = world.addUnit(player, kind, tile2(20, 20))
-        expected = fixed(OrcMoveMilliTiles[kind]) / fixed(1000) *
+        expected = fixed(OrcMoveMilliTiles[kind]) / fixed(1000) * 1.2'fx *
           fixed(WalkTicks) / fixed(TickRate)
         actual = world.walkDistance(unit)
       doAssert abs(actual - expected) < 0.01'fx,
@@ -67,7 +67,7 @@ block bothCargoKindsApplyTheLoadedWorkerSpeed:
       let
         world = trafficFixture(0, "open").world
         worker = world.addUnit(player, PeonUnit, tile2(20, 20))
-        expected = 1.046'fx * fixed(WalkTicks) / fixed(TickRate)
+        expected = 1.046'fx * 1.2'fx * fixed(WalkTicks) / fixed(TickRate)
       if gold: worker.carryGold = GoldPerTrip
       else: worker.carryWood = WoodPerTrip
       doAssert abs(world.walkDistance(worker) - expected) < 0.01'fx
@@ -96,7 +96,7 @@ block twoMountedUpgradesAffectExistingAndFutureUnits:
       let
         fresh = world.addUnit(player, KnightUnit, tile2(30, 35))
         milliTiles = if level == 1: 1379'i32 else: 1629'i32
-        expected = fixed(milliTiles) / fixed(1000) *
+        expected = fixed(milliTiles) / fixed(1000) * 1.2'fx *
           fixed(WalkTicks) / fixed(TickRate)
       world.place(existing, tile2(30, 30))
       doAssert abs(world.walkDistance(existing) - expected) < 0.01'fx
@@ -113,4 +113,4 @@ block twoMountedUpgradesAffectExistingAndFutureUnits:
       doAssert Game(world: world).stateHash() ==
         Game(world: snapshot).stateHash()
 
-echo "WC1 walking: calibrated speeds, cargo, cavalry research and clone stepping passed"
+echo "WC1 walking +20%: all units, cargo, cavalry research and clone stepping passed"

@@ -1,4 +1,4 @@
-## Passive modifiers and WC1 Fast travel speeds; casting belongs to the simulation.
+## Passive modifiers and scaled WC1 Fast travel speeds.
 import fixxy, content
 
 proc passiveUnitStats*(player: int32, kind: UnitKind,
@@ -16,6 +16,6 @@ proc passiveUnitStats*(player: int32, kind: UnitKind,
 
 proc passiveMoveSpeed*(player: int32, kind: UnitKind,
     levels: array[ResearchKind, int32], carrying = false): Fixed =
-  ## Preserves measured travel speeds without rounding to whole step ticks.
+  ## Applies the shared movement boost to base, cargo and upgraded travel.
   fixed(unitMoveMilliTiles(kind, carrying, levels[WindrunnerTraining])) /
-    1000'i32 / TickRate
+    1000'i32 * UnitMoveSpeedPercent / 100'i32 / TickRate

@@ -46,7 +46,8 @@ increase worker damage. They have 40 HP, two-tile sight, and armor 0/2/4 from
 the first two armor upgrades. Idle and working workers flee when hurt without
 losing carried resources; workers following combat orders stand and fight.
 They do not automatically seek enemies while working or idle. Empty workers
-move at 1.224 tiles/s; carrying either resource lowers their pace to 1.046.
+move at approximately 1.469 tiles/s; carrying either resource lowers their pace
+to 1.255. Both rates include LvD's shared 20% movement boost.
 
 `repair` and `queueRepair` target a damaged, completed building owned by the
 worker's player. Workers approach its perimeter, then restore up to 8 HP for

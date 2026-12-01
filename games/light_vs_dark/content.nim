@@ -497,6 +497,8 @@ proc unitMoveRating*(kind: UnitKind, carrying = false): int32 =
   of SpiderUnit: SpiderMoveRating
 
 const
+  UnitMoveSpeedPercent* = 120'i32
+    ## LvD travel speed relative to the WC1 Fast reference rates below.
   Wc1FastMoveMilliTiles*: array[UnitKind, int32] = [
     PeonUnit: 1224'i32,
     SoldierUnit: 1046'i32,
@@ -517,7 +519,7 @@ const
 
 proc unitMoveMilliTiles*(kind: UnitKind, carrying = false,
     cavalryLevel = 0'i32): int32 =
-  ## Returns Fast-speed travel with cargo and the two mounted upgrades.
+  ## Returns baseline Fast travel before applying LvD's movement multiplier.
   if kind == PeonUnit and carrying: LoadedWorkerMoveMilliTiles
   elif kind == KnightUnit:
     CavalryMoveMilliTiles[clamp(cavalryLevel, 0'i32, CavalryResearchLevels)]
@@ -605,6 +607,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(BuildingArmorLevels)
   hash.addHashy(CavalryResearchLevels)
   hash.addHashy(SpeedStepTicks)
+  hash.addHashy(UnitMoveSpeedPercent)
   for kind in UnitKind:
     hash.addHashy(unitMoveRating(kind))
     hash.addHashy(unitMoveRating(kind, carrying = true))

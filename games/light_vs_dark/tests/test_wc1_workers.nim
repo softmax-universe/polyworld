@@ -35,8 +35,8 @@ block workerStatsAndCargoSpeed:
     let
       empty = passiveMoveSpeed(player, PeonUnit, levels)
       loaded = passiveMoveSpeed(player, PeonUnit, levels, carrying = true)
-    doAssert abs(empty * fixed(TickRate) - 1.224'fx) < 0.001'fx
-    doAssert abs(loaded * fixed(TickRate) - 1.046'fx) < 0.001'fx
+    doAssert abs(empty * fixed(TickRate) - 1.224'fx * 1.2'fx) < 0.001'fx
+    doAssert abs(loaded * fixed(TickRate) - 1.046'fx * 1.2'fx) < 0.001'fx
 
   for gold in [false, true]:
     let

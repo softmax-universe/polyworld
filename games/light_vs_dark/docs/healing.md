@@ -11,9 +11,10 @@ reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
 [Fast timing calibration](research.md#shared-fast-timing).
 
 Both appearances use identical Orc caster stats: 40 HP, zero armor, six piercing
-damage, range two, sight three, and walking speed 0.874 tiles per second,
-calibrated to original WC1's Fast setting. Necrolyte attacks have a 50-frame
-reference cooldown (1 second); Warlock attacks use 60 frames (29 ticks,
+damage, range two, sight three, and walking speed approximately 1.049 tiles per
+second, including LvD's 20% boost over the original WC1 Fast-setting baseline.
+Necrolyte attacks have a 50-frame reference cooldown (1 second); Warlock attacks
+use 60 frames (29 ticks,
 approximately 1.208 seconds after rounding).
 
 | Mana rule | Value |

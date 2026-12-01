@@ -157,7 +157,16 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of RunedPlating:
       "Units and owned buildings gain +2 armor per tier, up to +4 at tier II. Includes workers, casters, siege and summons; neutral gold mines receive no bonus."
     of WindrunnerTraining:
-      "Knights use WC1 Fast movement: 1.224 tiles/s before research, 1.379 at tier I and 1.629 at tier II. No other unit types are affected."
+      var speeds: array[3, string]
+      for level in 0 .. 2:
+        var levels: array[ResearchKind, int32]
+        levels[WindrunnerTraining] = level.int32
+        let speed = toFloat64(passiveMoveSpeed(player, KnightUnit, levels)) *
+          TickRate.float64
+        speeds[level] = formatFloat(speed, ffDecimal, 2)
+      "Knights move at " & speeds[0] & " tiles/s before research, " &
+        speeds[1] & " at tier I and " & speeds[2] &
+        " at tier II. No other unit types are affected."
     of RaiseDeadResearch:
       "Necrolytes learn Raise Dead: animate nearby corpses as Skeletons for 70 mana each."
     of DarkVisionResearch:

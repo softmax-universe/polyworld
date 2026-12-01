@@ -11,7 +11,7 @@ They also have six independent Orc spell unlocks described in
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
 | Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
 | Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
-| Windrunner Training | Stables | Knight / Raider walking 1.224 → 1.379 → 1.629 tiles/s |
+| Windrunner Training | Stables | Knight / Raider walking 1.469 → 1.655 → 1.955 tiles/s |
 
 All four passive categories have WC1's two sequential equipment upgrades.
 Effects apply dynamically to existing and future
@@ -23,28 +23,31 @@ armor reduces basic damage, including direct catapult hits; piercing attacks
 and unit siege splash bypass it. Cannon Tower splash is separately reduced
 by each target's armor. Towers start with 20 base armor, so shields raise them
 to 22 and 24. Selected buildings show their current armor.
-Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds.
+Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds,
+with LvD's shared 20% movement boost.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
 division without rounding to whole
 step ticks. Armor reduces basic damage, not piercing.
 
 ## Walking speed
 
-Both player appearances use this calibration to original WC1's **Fast** setting:
+Both player appearances use original WC1's **Fast** setting as a baseline,
+then apply a **20% movement boost** to every unit. This includes loaded workers,
+summons and every cavalry upgrade tier. Displayed rates are rounded:
 
-| Unit | Speed rating | LvD tiles per second |
-|---|---:|---:|
-| Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* |
-| Soldier / Grunt | 7 | 1.046 |
-| Archer / Spearman | 8 | 1.224 |
-| Knight / Raider, base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 |
-| Catapult | 4 | 0.562 |
-| Necrolyte / Warlock | 6 | 0.874 |
-| Daemon | 7 | 1.121 |
-| Skeleton | 5 | 0.747* |
-| Spider | 10 | 1.629 |
+| Unit | Speed rating | WC1 baseline tiles/s | LvD tiles/s (+20%) |
+|---|---:|---:|---:|
+| Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* | 1.469 / 1.255* |
+| Soldier / Grunt | 7 | 1.046 | 1.255 |
+| Archer / Spearman | 8 | 1.224 | 1.469 |
+| Knight / Raider, base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.469 / 1.655 / 1.955 |
+| Catapult | 4 | 0.562 | 0.674 |
+| Necrolyte / Warlock | 6 | 0.874 | 1.049 |
+| Daemon | 7 | 1.121 | 1.345 |
+| Skeleton | 5 | 0.747* | 0.896* |
+| Spider | 10 | 1.629 | 1.955 |
 
-The rates come from [timed original-game movement measurements](https://www.youtube.com/watch?v=xkKdzEUxILE&t=109s):
+The baseline rates come from [timed original-game movement measurements](https://www.youtube.com/watch?v=xkKdzEUxILE&t=109s):
 six horizontal tiles, a 60-fps recording timer, and an explicit Fast-setting
 results table. These are empirical measurements rounded to three decimals,
 not recovered exact engine constants. The
@@ -58,11 +61,12 @@ The starred rates remain estimates: loaded workers use the Grunt's measured
 pace from their shared rating 7; Skeleton uses five-sevenths of that pace because
 its exact travel time is unavailable and reports conflict. Ratings are rankings,
 not a proven linear scale. They must not replace the measured rates for other
-units. This calibration targets **Fast**, not Fastest. Other WC1 timers now
+units. The baseline calibration targets **Fast**, not Fastest. Other WC1 timers now
 use a shared Fast calibration instead of the previous mixed speed assumptions.
 
-`unitMoveMilliTiles` owns travel rates, cargo penalty and mounted upgrades.
-`passiveMoveSpeed` converts thousandths of tiles per second to Q16.16 per tick.
+`unitMoveMilliTiles` owns baseline travel rates, cargo penalty and mounted upgrades.
+`passiveMoveSpeed` converts thousandths of tiles per second to Q16.16, applies
+`UnitMoveSpeedPercent = 120`, then converts the result to distance per tick.
 `unitMoveSpeed` supplies that value to movement and the selected-unit HUD.
 The old whole-number `stepTicks` metadata is not the movement authority.
 
@@ -71,8 +75,9 @@ The old whole-number `stepTicks` metadata is not the movement authority.
 `wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
 LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
 research, mining, Town Hall delivery, attack cooldowns, mana regeneration,
-summon decay and Unholy Armor all use this conversion. Walking keeps its
-directly measured rates. Prices do not change with this clock correction.
+summon decay and Unholy Armor all use this conversion. Walking applies the 20%
+boost to its measured baseline; other timers are unchanged by that boost.
+Prices do not change with this clock correction.
 
 The [original scheduler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_19470/game_run_active_loop_reference.c)
 uses alternating delays from a speed table and a
@@ -189,7 +194,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **73**, replay format remains **9**, network protocol remains
+Gameplay version is **76**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

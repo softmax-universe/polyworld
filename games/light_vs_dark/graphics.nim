@@ -2011,7 +2011,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
         showWeapon = structure.kind == TowerBuilding and
-          structure.state == BuildingComplete
+          structure.state == BuildingComplete and
+          (structure.towerUpgrade != NoTowerUpgrade or
+            structure.towerUpgradeTarget != NoTowerUpgrade)
         anchor = buildingCentre(structure) +
           vec3(0, buildingArt.heights[structure.kind] + 0.4'f, 0)
         width = clamp(max(structure.footprint.width,
@@ -2046,8 +2048,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             of GuardTowerUpgrade: rgbx(244, 217, 137, 255)
             of CannonTowerUpgrade: rgbx(249, 170, 107, 255)
           statusAnchor = anchor + cameraUp * (if showHealth: 0.53'f else: 0.12'f)
-        var status = if upgrade == NoTowerUpgrade: "Unarmed Tower"
-          else: towerUpgradeName(upgrade)
+        var status = towerUpgradeName(upgrade)
         if upgrading:
           let
             total = max(structure.towerUpgradeTotal, 1'i32)

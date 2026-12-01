@@ -29,7 +29,7 @@ proc defeat(w: World, player: int32) =
     if building.owner == player:
       w.damageEntity(building.id, building.hp)
 
-block startingFarmSuppliesFoodWithoutChargingResources:
+block startingHallSuppliesFoodWithoutChargingResources:
   for layout in MapLayout:
     for players in [2, 9]:
       let world = newWorld(generateMap(73, players,
@@ -38,7 +38,7 @@ block startingFarmSuppliesFoodWithoutChargingResources:
       doAssert Game(world: world).stateHash() ==
         Game(world: snapshot).stateHash()
       for player in 0'i32 ..< players.int32:
-        var hall, farm = NoEntity
+        var hall = NoEntity
         var halls, farms = 0
         for structure in world.buildings:
           if structure.owner != player: continue
@@ -46,33 +46,24 @@ block startingFarmSuppliesFoodWithoutChargingResources:
           of TownHallBuilding:
             hall = structure.id
             inc halls
-          of FarmBuilding:
-            farm = structure.id
-            inc farms
             doAssert structure.state == BuildingComplete
             doAssert structure.hp == structure.maxHp
-            for y in structure.origin.y.int32 - 1 ..
-                structure.origin.y.int32 + structure.footprint.depth:
-              for x in structure.origin.x.int32 - 1 ..
-                  structure.origin.x.int32 + structure.footprint.width:
-                if structure.origin.covers(structure.footprint, x, y):
-                  doAssert world.blocker[world.map.tileIndex(x, y)] == farm
-                else:
-                  doAssert world.tileOpen(x, y),
-                    "Opening farms must leave a walkable perimeter"
+          of FarmBuilding:
+            inc farms
           else: discard
-        doAssert halls == 1 and farms == 1
+        doAssert halls == 1 and farms == 0
+        doAssert world.buildingCount(player) == 1
         doAssert world.players[player].gold == 1000
         doAssert world.players[player].wood == 400
         doAssert world.peonCount(player) == 5
         doAssert world.players[player].foodUsed == 5
-        doAssert world.players[player].foodCap == 14
-        doAssert world.canTrain(hall, PeonUnit)
-        world.damageEntity(farm, world.buildings[world.buildingIndex(farm)].hp)
         doAssert world.players[player].foodCap == 10
+        doAssert world.canTrain(hall, PeonUnit)
+        world.damageEntity(hall, world.buildings[world.buildingIndex(hall)].hp)
+        doAssert world.players[player].foodCap == 0
         doAssert world.players[player].foodUsed == 5
         doAssert world.peonCount(player) == 5
-        doAssert world.canTrain(hall, PeonUnit)
+        doAssert not world.canTrain(hall, PeonUnit)
 
 echo "Testing every supplied bot acts and records deterministic commands"
 block allBots:
@@ -89,7 +80,7 @@ block allBots:
     doAssert game.world.peonCount(player) == StartingPeons
     doAssert game.world.players[player].gold == StartingGold
     doAssert game.world.players[player].wood == StartingWood
-    doAssert game.world.buildingCount(player) == 2
+    doAssert game.world.buildingCount(player) == 1
   proc decide(w: World) =
     ## Supplies commands from every bot's independent VM.
     game.runBotDecisions()

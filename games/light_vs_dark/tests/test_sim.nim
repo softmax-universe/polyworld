@@ -54,15 +54,14 @@ echo "Testing the opening position"
 block openingIsSane:
   var w = newWorld(map, MatchTicks)
   doAssert w.units.len == int(StartingPeons) * DefaultPlayerCount
-  doAssert w.buildings.len == map.mines.len + DefaultPlayerCount * 2
+  doAssert w.buildings.len == map.mines.len + DefaultPlayerCount
   for player in 0'i32 ..< DefaultPlayerCount:
     doAssert w.players[player].gold == StartingGold
     doAssert w.players[player].wood == StartingWood
     doAssert w.players[player].foodUsed == StartingPeons
     doAssert w.players[player].foodCap ==
-      BuildingTable[TownHallBuilding].foodProvided +
-        BuildingTable[FarmBuilding].foodProvided
-    doAssert w.buildingCount(player) == 2
+      BuildingTable[TownHallBuilding].foodProvided
+    doAssert w.buildingCount(player) == 1
     doAssert w.peonCount(player) == StartingPeons
   w.checkOccupancy("opening")
   ## Neither side can see the other at the start, or scouting would be free.

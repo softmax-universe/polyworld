@@ -4495,25 +4495,6 @@ proc restore*(world: World, snapshot: World) =
   world.stats = snapshot.stats.clone()
   world.units = cloneUnits(snapshot.units)
 
-proc startingFarmTile(w: World, hall: Tile2): Tile2 =
-  ## Finds nearby clear ground with a walking lane around the starting farm.
-  let size = BuildingTable[FarmBuilding].footprint
-  for radius in 1'i32 .. 12'i32:
-    for y in hall.y.int32 - radius .. hall.y.int32 + radius:
-      for x in hall.x.int32 - radius .. hall.x.int32 + radius:
-        let origin = tile2(x, y)
-        if chebyshev(origin, hall) != radius or
-            not w.canPlace(FarmBuilding, x, y):
-          continue
-        var clear = true
-        for tile in footprintPerimeter(origin, size):
-          if not w.tileOpen(tile):
-            clear = false
-            break
-        if clear:
-          return origin
-  NoTile
-
 proc newWorld*(
   map: MapData, maximumTicks: int32, settings = DiplomacySettings()
 ): World =
@@ -4579,26 +4560,6 @@ proc newWorld*(
     inc result.nextBuildingId
     result.players[player].gold = StartingGold
     result.players[player].wood = StartingWood
-
-  for player in 0'i32 ..< int32(map.hallOrigin.len):
-    let
-      stats = BuildingTable[FarmBuilding]
-      origin = result.startingFarmTile(map.hallOrigin[player])
-    if not map.inGrid(origin):
-      raise newException(LvdError, "No room for the starting farm.")
-    result.registerBuilding Building(
-      id: result.nextBuildingId,
-      owner: player,
-      kind: FarmBuilding,
-      origin: origin,
-      footprint: stats.footprint,
-      hp: stats.hp,
-      maxHp: stats.hp,
-      state: BuildingComplete,
-      builderId: NoEntity,
-      rally: NoTile
-    )
-    inc result.nextBuildingId
 
   for player in 0'i32 ..< int32(map.hallOrigin.len):
     for _ in 0 ..< StartingPeons:

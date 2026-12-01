@@ -88,10 +88,10 @@ point. Plans wait for resources or temporary unit occupancy, but permanently
 invalid plans are skipped. They obey the same mine clearance, placement, and
 technology rules as ordinary buildings. `build` can resume an existing owned
 unfinished site at the same kind and origin.
-Each player starts with one completed Town Hall and one completed Farm,
-providing ten and four food respectively. The five opening workers use five
-of the fourteen available food. Starting buildings do not deduct gold or wood.
-Destroying the Farm removes its four food. Training pauses if the remaining
+Each player starts with one completed Town Hall and no Farm. The five opening
+workers use five of the ten food supplied by the Town Hall. The starting Hall
+does not deduct gold or wood. Each completed Farm adds four food.
+Destroying a Farm removes its four food. Training pauses if the remaining
 capacity cannot support another unit; existing units survive.
 Each player may have only one living Town Hall, including unfinished sites.
 A replacement may be built after the previous hall is destroyed. Build commands

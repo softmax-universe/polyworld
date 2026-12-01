@@ -1,7 +1,9 @@
 import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
-  chrome, displays, gameuis, inputs, policies, rtscameras, sounds
+  chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds
+
+const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
 
 type
   MenusError* = object of CatchableError
@@ -14,7 +16,8 @@ type
     NetworkingSettings = "Networking"
   Preferences* = object
     name*: string
-    server*: string = "ws://127.0.0.1:8090/ws"
+    server*: string = DefaultMultiplayerServer
+    customServer: bool
     fullscreen*: bool
     windowMode*: WindowMode
     resolution*: WindowResolution
@@ -148,6 +151,8 @@ proc readPreferences*(app: string): Preferences =
   if bytes.len > 0:
     try:
       result = bytes.fromJson(Preferences)
+      if not result.customServer and result.server == PreviousDefaultServer:
+        result.server = DefaultMultiplayerServer
       if bytes.fromJson(LegacySoundPreferences).soundMuted:
         result.mainVolume = 0
     except JsonError as error:
@@ -175,6 +180,7 @@ proc readPreferences*(app: string): Preferences =
 proc savePreferences*(preferences: Preferences, app: string) =
   ## Saves ordinary preferences without bot data or reconnect secrets.
   var saved = preferences
+  saved.customServer = saved.server != DefaultMultiplayerServer
   if soundLaunch.explicit and soundLaunch.applied:
     if preferences.mainVolume == soundLaunch.volume:
       saved.mainVolume = soundLaunch.savedVolume

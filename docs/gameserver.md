@@ -19,9 +19,9 @@ Install the repository's locked Nim dependencies, then run from the checkout:
 nim r tools/gameserver.nim --port 9911 --address 127.0.0.1
 ```
 
-Connect a native or browser game client to `ws://localhost:9911/ws`. Each
-game owns its launch options and menus. An HTTPS game page needs a `wss://`
-relay. `GET /healthz` provides a health check.
+Game clients default to `wss://polyworld.gg/next/ws`. For local testing,
+set the client server to `ws://localhost:9911/ws`. An HTTPS game page needs
+a `wss://` relay. `GET /healthz` provides a health check.
 
 The executable defaults to port 8090 on `127.0.0.1`. `PORT` and `BIND`
 override those defaults; `--port` and `--address` override the environment.

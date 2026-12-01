@@ -71,9 +71,7 @@ const SupportedFlags =
   else:
     AllCommonFlags - {HeadlessTickRateFlag, LlmModeFlag}
 
-var
-  serverAddress* = "ws://127.0.0.1:8090/ws"
-  playerNameOverride*: string
+var playerNameOverride*: string
 
 proc usage() =
   ## Prints the command-line and compile-time configuration surface.
@@ -190,8 +188,6 @@ proc initializeOptions*() =
     options = coworldOptions(0)
   else:
     options = parseGameOptions(mapSettings, diplomacySettings)
-    if options.serverUrl.len > 0:
-      serverAddress = options.serverUrl
     playerNameOverride = options.playerName
     if options.verbose:
       echo "LvD launch: ", options.botGroups.botCount, " bots, human slot ",

@@ -3,6 +3,8 @@ import
   windy,
   rooms, roomclients, networks
 
+const DefaultMultiplayerServer* = "wss://polyworld.gg/next/ws"
+
 type Connection* = ref object
   client*: RoomClient
   address*: string

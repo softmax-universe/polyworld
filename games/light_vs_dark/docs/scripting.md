@@ -39,12 +39,14 @@ indices, building positions, and rally tiles require integers. `moveUnit`,
 `attackMove`, their queued equivalents, and line points accept fractional tile coordinates;
 integers name tile centers.
 
-Peons and Peasants are noncombat workers: attack and attack-move commands are
-refused, including queued commands. They have 40 HP, two-tile sight, and armor
-0/2/4 from the first two armor upgrades. They flee when hurt without losing
-carried resources. Unloaded workers move at WC1's rating 8 versus infantry's 7;
-carrying either resource lowers their rating to 7. These ratios use LvD's
-existing infantry pace, not a verified original-game wall-clock speed.
+Peons and Peasants can perform a weak melee attack when explicitly ordered,
+including attack-move and queued orders. This is a custom LvD rule: one basic
+plus one piercing damage, range one, every 1.5 seconds. Weapon upgrades do not
+increase worker damage. They have 40 HP, two-tile sight, and armor 0/2/4 from
+the first two armor upgrades. Idle and working workers flee when hurt without
+losing carried resources; workers following combat orders stand and fight.
+They do not automatically seek enemies while working or idle. Empty workers
+move at 1.224 tiles/s; carrying either resource lowers their pace to 1.046.
 
 `repair` and `queueRepair` target a damaged, completed building owned by the
 worker's player. Workers approach its perimeter, then restore up to 8 HP for
@@ -239,7 +241,7 @@ same row layout and reachable destinations as human right-drag, then submits
 ordinary movement commands. Short lines gain more rows so the whole group fits.
 
 `lineMove` returns the number of accepted unit commands. Use `attack = 1` for an
-attack formation and `append = 1` to queue it. Workers use ordinary movement even
+attack formation and `append = 1` to queue it. Workers also use attack-move
 in an attack formation. It consumes the staged gesture, including on refusal;
 start a new gesture before issuing another formation. The staging functions
 return `1` on success and `0` on refusal. An invalid or excess stroke point

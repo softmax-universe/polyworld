@@ -63,7 +63,7 @@ proc bindLineCommands*(host: var Host, playerId: int32,
 
   let moveProc: ContextHostProc = proc(runtime: Runtime,
       arguments: openArray[Value]): Value =
-    ## Sends workers normally while combat units retain attack formations.
+    ## Applies movement or attack-move to every eligible formation member.
     let
       game = active()
       selected = move(units)
@@ -86,9 +86,8 @@ proc bindLineCommands*(host: var Host, playerId: int32,
     var accepted = 0'i32
     for target in targets:
       let
-        unit = staged.units[staged.unitIndex(target.unitId)]
         applied =
-          if attack != 0 and unit.kind != PeonUnit:
+          if attack != 0:
             game.applyAttackMove(playerId, target.unitId,
               target.tile.x.int32, target.tile.y.int32, target.offset,
               append = append != 0)

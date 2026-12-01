@@ -7,17 +7,13 @@ import ../[content, sim, maps]
 suite "Authoritative research HUD data":
   test "each passive tier selects its own icon and max keeps its last tier":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 600)
-    const Prefixes = [
-      "keenflight_arrows", "tempered_edges", "runed_plating",
-      "windrunner_training"
-    ]
     for kind in KeenflightArrows .. WindrunnerTraining:
       let cap = researchMaxLevel(kind)
       check cap == 2
       for level in 0'i32 .. cap:
         w.players[0].researchLevels[kind] = level
         let card = w.researchCard(0, NoEntity, kind)
-        check card.icon == Prefixes[kind.ord] & "_" & $min(level + 1, cap)
+        check card.icon == researchIconKey(kind, min(level + 1, cap))
         check card.level == level
         if level == cap:
           check card.researchStatus == "MAX LEVEL"
@@ -82,7 +78,7 @@ suite "Authoritative research HUD data":
     w.buildings[index].researchTotal = 120
     let baseline = Game(world: w).stateHash()
     let queued = w.researchQueueCard(id)
-    check queued.active and queued.icon == "tempered_edges_2"
+    check queued.active and queued.icon == researchIconKey(TemperedEdges, 2)
     check queued.researchTitle == "Tempered Edges II"
     check queued.researchProgress == 0.25'f32
     check Game(world: w).stateHash() == baseline
@@ -103,7 +99,7 @@ suite "Authoritative research HUD data":
       let detail = researchDetails(TemperedEdges, 0, card, true)
       check "Soldier, Knight, Necrolyte and Warlock" in detail.description
       check "Temporary icon" in detail.subtitle
-      check "Buildings are excluded" in
+      check "Units and owned buildings gain +2 armor" in
         researchDetails(RunedPlating, 0, card, false).description
       let movement = researchDetails(WindrunnerTraining, 0, card, false).description
       check "1.224 tiles/s before research" in movement
@@ -122,6 +118,10 @@ suite "Authoritative research HUD data":
       check after[0] == "Basic: " & $(unitOf(0, KnightUnit).basic + 4)
       check after[2] == "Armor: " & $(unitOf(0, KnightUnit).armor + 4)
       check after[3] != before[3]
+      let worker = w.selectedResearchStats(0, PeonUnit)
+      check worker[0] == "Attack: 1 basic, 1 pierce"
+      check worker[1] == "Armor: 4"
+      check worker[3].startsWith("Carrying:")
     else:
       check false # missing effective selected-unit display
 

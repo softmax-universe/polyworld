@@ -77,14 +77,12 @@ suite "LvD command tooltip content":
         check card.row("Health") == $stats.hp & " HP"
         check card.row("Armor") == $stats.armor
         if kind == PeonUnit:
-          check card.row("Combat") == "Cannot attack"
-          check card.row("Attack interval") == ""
-        else:
-          check card.row("Basic damage") == $stats.basic
-          check card.row("Piercing damage") == $stats.piercing
-          check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
-          check card.row("Attack range") == $stats.rangeTiles & " tiles"
-          check card.row("Miss chance") == $stats.missPercent & "%"
+          check card.row("Combat") == "Weak melee; explicit orders only"
+        check card.row("Basic damage") == $stats.basic
+        check card.row("Piercing damage") == $stats.piercing
+        check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
+        check card.row("Attack range") == $stats.rangeTiles & " tiles"
+        check card.row("Miss chance") == $stats.missPercent & "%"
         check card.row("Food used") == $stats.food
         check card.row("Sight") == $stats.sightTiles & " tiles"
         check card.row("Move speed").endsWith(" tiles/s")

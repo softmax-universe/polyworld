@@ -63,7 +63,7 @@ implementation, including restoring window drag and resize controls on release.
 
 Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. Ordinary move does not acquire targets while moving. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
 
-Workers cannot fight or attack-move. They flee when attacked, retaining carried
+Workers can fight or attack-move when ordered. Otherwise they flee when hurt, retaining carried
 resources. Use military units to protect them while they harvest, build, or repair.
 
 Normal human gameplay has no bottom time scrubber; playback controls remain for replays and spectator viewing. Use Esc for the match menu, pause controls, and Return to menu / Return to lobby—no persistent return button sits on the battlefield. Finished matches automatically display the winner/outcome headline above the Tab-style statistics and history charts.
@@ -170,7 +170,7 @@ current work. At a building that trains Knights, **X** trains a Knight and
 **Shift+X** cancels queued work.
 X also cancels selected owned unfinished sites and refunds their full paid gold
 and wood. It never demolishes completed buildings.
-Workers cannot attack. Right-click a damaged owned completed building to repair
+Workers have a weak melee attack. Right-click a damaged owned completed building to repair
 it, or use the Repair card / R and select the target. Loaded workers deliver
 resources first when right-clicking a Town Hall; use explicit Repair to repair
 while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.

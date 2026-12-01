@@ -2,6 +2,7 @@
 import content, controls, maps, sim
 
 proc canAttackMove(world: World, player, id: int32): bool =
+  ## Accepts living owned combat-capable units outside resource buildings.
   if world == nil or player < 0 or player >= world.players.len:
     return false
   let index = world.unitIndex(id)
@@ -9,13 +10,13 @@ proc canAttackMove(world: World, player, id: int32): bool =
     return false
   let unit = world.units[index]
   let stats = unitOf(player, unit.kind)
-  unit.owner == player and unit.kind != PeonUnit and
+  unit.owner == player and
     (stats.basic > 0 or stats.piercing > 0) and unit.hp > 0 and
     unit.state != UnitDying and not unit.state.isInsideBuilding
 
 proc hasSelectedMilitary*(world: World, player: int32,
     selected: openArray[int32]): bool =
-  ## Workers never qualify for attack commands.
+  ## Includes workers with their weak, explicitly ordered melee attack.
   for id in selected:
     if world.canAttackMove(player, id):
       return true

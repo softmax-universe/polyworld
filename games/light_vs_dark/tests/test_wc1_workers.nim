@@ -29,8 +29,8 @@ block workerStatsAndCargoSpeed:
     let stats = passiveUnitStats(player, PeonUnit, levels)
     doAssert stats.hp == 40 and stats.sightTiles == 2
     doAssert stats.armor == 4
-    doAssert stats.basic == 0 and stats.piercing == 0
-    doAssert stats.cooldownTicks == 0 and stats.rangeTiles == 0
+    doAssert stats.basic == 1 and stats.piercing == 1
+    doAssert stats.cooldownTicks == 36 and stats.rangeTiles == 1
     doAssert stats.gold == 400 and stats.wood == 0
     let
       empty = passiveMoveSpeed(player, PeonUnit, levels)
@@ -59,35 +59,59 @@ block workerStatsAndCargoSpeed:
       length(loaded.body.pos - start) + 0.3'fx,
       "Both gold and wood cargo must slow actual worker movement"
 
-block workersRejectCombatWithoutDisturbingWork:
+block workersFightOnlyWhenOrdered:
+  for player in 0'i32 .. 1'i32:
+    let world = trafficFixture(0, "open").world
+    world.diplomacy.pairs[world.diplomacy.pairIndex(0, 1)].state = AtWar
+    let
+      workerId = world.spawnUnit(player, PeonUnit, tile2(40, 40))
+      enemyId = world.spawnUnit(1 - player, SoldierUnit, tile2(41, 40))
+      worker = world.units[world.unitIndex(workerId)]
+      enemy = world.units[world.unitIndex(enemyId)]
+    enemy.holdPosition = true
+    worker.carryWood = 100
+    world.rebuildVision()
+    world.run(TickRate)
+    doAssert worker.state == UnitIdle and enemy.hp == 60,
+      "Idle workers must not automatically start fights"
+    let action = ReplayAction(playerId: player, kind: ActionAttack,
+      entityId: workerId, first: enemyId)
+    doAssert world.applyReplayAction(decodeSubmission(encodeSubmission(action)))
+    world.tickWorld(nil)
+    doAssert enemy.hp == 59, "Worker piercing damage must reach armored targets"
+    doAssert worker.state == UnitAttacking
+    world.damageEntity(workerId, 1, 1 - player, enemy.tile)
+    doAssert worker.state == UnitAttacking and worker.targetId == enemyId,
+      "A worker explicitly ordered to fight must not flee on the first hit"
+    let snapshot = world.clone()
+    for tick in 1 .. 36:
+      world.tickWorld(nil)
+      snapshot.tickWorld(nil)
+      doAssert Game(world: world).stateHash() ==
+        Game(world: snapshot).stateHash()
+      doAssert enemy.hp == (if tick < 36: 59 else: 58)
+    doAssert worker.carryWood == 100
+
+block queuedWorkerAttackMoveFindsTargets:
   let world = trafficFixture(0, "open").world
   world.diplomacy.pairs[world.diplomacy.pairIndex(0, 1)].state = AtWar
-  for player in 0'i32 .. 1'i32:
-    let
-      workerId = world.spawnUnit(player, PeonUnit, tile2(40, 30 + player * 10))
-      enemyId = world.spawnUnit(1 - player, SoldierUnit,
-        tile2(41, 30 + player * 10))
-      worker = world.units[world.unitIndex(workerId)]
-    worker.carryWood = 100
-    doAssert world.applyMove(player, workerId, 35, 30 + player * 10)
-    doAssert world.applyMove(player, workerId, 35, 25, append = true)
-    world.rebuildVision()
-    let before = Game(world: world).stateHash()
-    for append in [false, true]:
-      doAssert not world.applyAttack(player, workerId, enemyId, append)
-      doAssert not world.applyAttackMove(
-        player, workerId, 45, 30, append = append
-      )
-      doAssert not world.applyReplayAction(ReplayAction(
-        playerId: player, kind: ActionAttack, entityId: workerId,
-        first: enemyId, append: append
-      ))
-      doAssert not world.applyReplayAction(ReplayAction(
-        playerId: player, kind: ActionAttackMove, entityId: workerId,
-        first: 45, second: 30, append: append
-      ))
-      doAssert Game(world: world).stateHash() == before,
-        "Rejected combat must preserve cargo, current work and queued orders"
+  let
+    workerId = world.spawnUnit(0, PeonUnit, tile2(40, 40))
+    enemyId = world.spawnUnit(1, SoldierUnit, tile2(41, 40))
+    worker = world.units[world.unitIndex(workerId)]
+    enemy = world.units[world.unitIndex(enemyId)]
+  enemy.holdPosition = true
+  worker.carryGold = 100
+  world.rebuildVision()
+  doAssert world.applyMove(0, workerId, 40, 40)
+  let action = ReplayAction(playerId: 0, kind: ActionAttackMove,
+    entityId: workerId, first: 45, second: 40, append: true)
+  doAssert world.applyReplayAction(decodeSubmission(encodeSubmission(action)))
+  for tick in 0 ..< TickRate * 2:
+    world.tickWorld(nil)
+    if enemy.hp < 60: break
+  doAssert enemy.hp < 60 and worker.attackMove
+  doAssert worker.carryGold == 100
 
 block attackedWorkersFleeAndKeepTheirCargo:
   for player in 0'i32 .. 1'i32:
@@ -230,4 +254,4 @@ block repairCommandsSurviveNetworkAndReplayCodecs:
     doAssert action.kind == ActionRepair and action.first == hall
     doAssert action.append == (index == 1)
 
-echo "WC1 worker behavior tests passed"
+echo "Worker combat, cargo, retreat and repair tests passed"

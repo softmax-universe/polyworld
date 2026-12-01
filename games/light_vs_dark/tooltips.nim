@@ -227,7 +227,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of PeonUnit:
-      "A noncombat worker who mines gold, chops wood, constructs and repairs buildings. Flees when attacked. Carries resources more slowly and delivers them to the Town Hall."
+      "Mines gold, chops wood, constructs and repairs buildings. Can fight with a weak melee attack when ordered; otherwise flees when hurt. Carries resources more slowly and delivers them to the Town Hall."
     of SoldierUnit:
       "A frontline melee fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of ArcherUnit:
@@ -264,7 +264,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
       else: DaemonSpell
     result.rows.insert(("Creation", spellName(spell) & " spell"), 0)
     result.rows.insert(("Mana per creature", $spellMana(spell)), 1)
-  if kind != PeonUnit:
+  if stats.basic > 0 or stats.piercing > 0:
     result.rows.add ("Basic damage", $stats.basic)
     result.rows.add ("Piercing damage", $stats.piercing)
     result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
@@ -277,7 +277,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Mana regen", "1 per " & tooltipSeconds(CasterManaRegenTicks))
   if stats.splash > 0: result.rows.add ("Splash damage", $stats.splash)
   if kind == PeonUnit:
-    result.rows.add ("Combat", "Cannot attack")
+    result.rows.add ("Combat", "Weak melee; explicit orders only")
     result.rows.add ("Carrying speed", number(toFloat32(passiveMoveSpeed(
       player, kind, default(array[ResearchKind, int32]), carrying = true)).float *
       TickRate.float) & " tiles/s")

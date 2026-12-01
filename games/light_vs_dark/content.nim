@@ -288,9 +288,10 @@ const
 const LightUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: wc1Ticks(750),
-    hp: 40, armor: 0, piercing: 0, basic: 0, splash: 0,
-    missPercent: 0, cooldownTicks: 0,
-    rangeTiles: 0, sightTiles: 2, stepTicks: SpeedStepTicks, food: 1,
+    # LvD workers can fight on command with a weak, unupgraded melee attack.
+    hp: 40, armor: 0, piercing: 1, basic: 1, splash: 0,
+    missPercent: 0, cooldownTicks: wc1Ticks(75),
+    rangeTiles: 1, sightTiles: 2, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}
   ),
   SoldierUnit: UnitStats(

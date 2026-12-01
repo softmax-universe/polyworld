@@ -22,16 +22,12 @@ block positiveUnitStats:
       doAssert stats.wood >= 0, &"{player} {kind} has a negative wood cost"
       doAssert stats.hp > 0, &"{player} {kind} spawns dead"
       doAssert stats.armor >= 0, &"{player} {kind} has negative armor"
-      if kind == PeonUnit:
-        doAssert stats.piercing == 0 and stats.basic == 0
-        doAssert stats.cooldownTicks == 0 and stats.rangeTiles == 0
-      else:
-        doAssert stats.piercing + stats.basic > 0,
-          &"{player} {kind} cannot hurt anything"
-        doAssert stats.cooldownTicks > 0,
-          &"{player} {kind} attacks every tick"
-        doAssert stats.rangeTiles > 0,
-          &"{player} {kind} cannot reach anything"
+      doAssert stats.piercing + stats.basic > 0,
+        &"{player} {kind} cannot hurt anything"
+      doAssert stats.cooldownTicks > 0,
+        &"{player} {kind} attacks every tick"
+      doAssert stats.rangeTiles > 0,
+        &"{player} {kind} cannot reach anything"
       doAssert stats.splash >= 0, &"{player} {kind} has negative splash"
       doAssert stats.missPercent >= 0 and stats.missPercent < 100,
         &"{player} {kind} has a broken miss chance"

@@ -25,9 +25,9 @@ the next tick starts any Shift successor before considering automatic combat.
   Stop/Cancel** command is **not Hold**: it clears current and queued orders and
   releases the latch, after which military units can acquire again. There is no
   separate player-facing Hold command introduced here.
-- Peons cannot attack, including on explicit orders. Hostile damage makes them
-  flee along a legal route away from its source, cancelling work and queued
-  orders while retaining cargo. Clerics use the Orc spellbook instead of automatic
+- Peons have a weak melee attack on explicit combat orders. Otherwise hostile
+  damage makes them flee along a legal route away from its source, cancelling
+  work and queued orders while retaining cargo. Clerics use the Orc spellbook instead of automatic
   healing. Towers retain
   their fixed-footprint passive firing logic and never acquire movement.
 - Death, diplomacy and lost current sight still end combat. Paths remain ordinary

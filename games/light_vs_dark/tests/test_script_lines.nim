@@ -78,14 +78,14 @@ block attackLinesKeepWorkersAndSoldiersTogether:
     for i, target in expected:
       let
         unit = game.world.units[game.world.unitIndex(target.unitId)]
-        kind = if unit.kind == PeonUnit: ActionMove else: ActionAttackMove
+        kind = ActionAttackMove
         action = game.recorder.data.actions[i]
       if append:
         doAssert unit.goal == tile2(22, 22)
         doAssert unit.orderQueue.len == 1 and unit.orderQueue[0].kind == kind
       else:
         doAssert unit.goal == target.tile and unit.goalOffset == target.offset
-        doAssert unit.attackMove == (unit.kind != PeonUnit)
+        doAssert unit.attackMove
       doAssert action.kind == kind and action.append == append
       doAssert action.entityId == target.unitId
       doAssert action.first == target.tile.x.int32

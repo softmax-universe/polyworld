@@ -60,6 +60,7 @@ proc main() =
   production("queuePendingBuild")
   production("clickTilePoint")
   production("issueSelectedMove")
+  production("issueSelectedCast")
   production("updatePlayerOrder")
   production("onButtonPress")
   production("onButtonRelease")
@@ -358,6 +359,34 @@ proc main() =
       check run.submissions[0].kind == ActionMove
 
   suite "LvD production attack input contract":
+    test "workers accept A ground and contextual enemy attack orders":
+      fixture()
+      let half = run.world.map.side div 2
+      let worker = run.world.spawnUnit(0, PeonUnit, tile2(half-6, half))
+      selectedIds = @[worker]
+      primaryId = worker
+      inputFrame({KeyA})
+      require attackMoveArmed
+      inputFrame(released = {KeyA})
+      rightClick()
+      require run.submissions.len == 1
+      check run.submissions[0].entityId == worker
+      check run.submissions[0].kind == ActionAttackMove
+      applySubmittedOrders(false)
+      check run.world.units[run.world.unitIndex(worker)].attackMove
+      let enemy = run.world.units[run.world.unitIndex(other)]
+      enemy.owner = 1
+      for stamp in run.world.visibleStamp[0].mitems:
+        stamp = run.world.visionGeneration[0]
+      pointAtUnit(other)
+      rightClick()
+      require run.submissions.len == 1
+      check run.submissions[0].entityId == worker
+      check run.submissions[0].kind == ActionAttack
+      check run.submissions[0].first == other
+      applySubmittedOrders(false)
+      check run.world.units[run.world.unitIndex(worker)].targetId == other
+
     test "tap A then right ground attacks once; following right click moves":
       fixture()
       require run.world.hasSelectedMilitary(0, selectedIds)

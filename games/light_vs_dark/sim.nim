@@ -1514,6 +1514,8 @@ proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
   let unit = w.units[index]
   if unit.kind != PeonUnit or unit.state in {UnitDying, UnitInMine, UnitInHall}:
     return
+  if unit.attackMove or unit.state in {UnitAttacking, UnitChasing}:
+    return # Explicit combat orders take priority over the worker's retreat.
   var source = origin
   if not w.map.inGrid(source):
     var nearest = int32.high
@@ -2350,7 +2352,7 @@ proc tryAcquire(w: World, index: int32, defend = false,
     immediate = false): bool =
   ## Starts a chase if a visible enemy is in sight. Returns whether one was.
   ## Routine scans are staggered; a defeated target allows an immediate scan.
-  if w.units[index].kind == PeonUnit:
+  if w.units[index].kind == PeonUnit and not w.units[index].attackMove:
     return false
   if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
@@ -2475,9 +2477,6 @@ proc strikeTarget(w: World, index: int32, target: int32) =
 proc handleCombat(w: World, index: int32) =
   ## Chases a target until it is in range, then swings on cooldown.
   let unit = w.units[index]
-  if unit.kind == PeonUnit:
-    unit.clearOrder(false)
-    return
   var target = unit.targetId
   if not w.entityAlive(target):
     if (unit.attackMove or unit.orderQueue.len == 0) and
@@ -3191,7 +3190,7 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     offset = FixedVec2Zero, append = false): bool =
   ## Walks a unit to a tile, stopping to fight whoever enters its sight.
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or w.units[index].kind == PeonUnit or
+  if index < 0 or
       not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or
       not offset.validTileOffset:
     return false
@@ -3218,7 +3217,7 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
     append = false): bool =
   ## Sends a unit after an enemy.
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or w.units[index].kind == PeonUnit or
+  if index < 0 or
       (not append and w.units[index].isInsideBuilding):
     return false
   if not w.entityAlive(targetId):

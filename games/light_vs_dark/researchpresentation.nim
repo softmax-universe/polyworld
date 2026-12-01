@@ -191,7 +191,8 @@ proc selectedResearchStats*(w: World, player: int32,
   if kind == PeonUnit:
     let carryingSpeed = toFloat64(passiveMoveSpeed(player, kind,
       w.players[player].researchLevels, carrying = true)) * TickRate.float64
-    result = ["Combat: Cannot attack", "Armor: " & $stats.armor,
+    result = ["Attack: " & $stats.basic & " basic, " & $stats.piercing & " pierce",
+      "Armor: " & $stats.armor,
       "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s",
       "Carrying: " & formatFloat(carryingSpeed, ffDecimal, 2) & " tiles/s"]
   else:

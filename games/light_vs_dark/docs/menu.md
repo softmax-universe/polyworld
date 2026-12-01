@@ -172,6 +172,8 @@ current work. At a building that trains Knights, **X** trains a Knight and
 **Shift+X** cancels queued work.
 X also cancels selected owned unfinished sites and refunds their full paid gold
 and wood. It never demolishes completed buildings.
+Buildings gain health as construction progresses. Damage taken during
+construction remains after the building finishes.
 Workers have a weak melee attack. Right-click a damaged owned completed building to repair
 it, or use the Repair card / R and select the target. Loaded workers deliver
 resources first when right-clicking a Town Hall; use explicit Repair to repair

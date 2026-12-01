@@ -2845,6 +2845,13 @@ proc towerTarget*(w: World, tower: Building): int32 =
       best = distance
       result = other.id
 
+proc constructionHp(building: Building, remaining: int32): int32 =
+  ## Returns the health an undamaged site has earned at this stage.
+  let
+    total = max(1'i32, building.buildTotal)
+    built = total - clamp(remaining, 0'i32, total)
+  max(1'i32, int32(int64(building.maxHp) * int64(built) div int64(total)))
+
 proc advanceBuilding(w: World, index: int32) =
   ## Runs construction, research, training, and a tower's installed weapon.
   if w.buildings[index].state == BuildingDying:
@@ -2864,15 +2871,15 @@ proc advanceBuilding(w: World, index: int32) =
     if w.buildings[index].buildTicks <= 1 and
         not w.releaseConstructionOccupant(w.units[builderIndex],
           w.buildings[index].id): return
-    dec w.buildings[index].buildTicks
     let
-      stats = BuildingTable[w.buildings[index].kind]
-      done = w.buildings[index].buildTotal - w.buildings[index].buildTicks
-    w.buildings[index].hp = max(1'i32, int32(
-      int64(stats.hp) * int64(done) div int64(w.buildings[index].buildTotal)))
+      building = w.buildings[index]
+      remaining = max(0'i32, building.buildTicks - 1)
+      earned = building.constructionHp(remaining) -
+        building.constructionHp(building.buildTicks)
+    w.buildings[index].buildTicks = remaining
+    w.buildings[index].hp += earned
     if w.buildings[index].buildTicks <= 0:
       w.buildings[index].state = BuildingComplete
-      w.buildings[index].hp = stats.hp
       w.buildings[index].builderId = NoEntity
       inc w.players[w.buildings[index].owner].buildingsBuilt
       w.units[builderIndex].clearOrder(false)

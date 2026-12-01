@@ -65,6 +65,31 @@ block wc1DurabilityFollowsStartingAndConstructedBuildings:
     w.damageEntity(id, 1)
     doAssert w.buildings[index].state == BuildingDying
 
+block constructionDamagePersists:
+  let
+    w = buildingWorld()
+    worker = w.peon(40, 30)
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord.int32, 40, 30)
+  let
+    id = worker.targetId
+    index = w.buildingIndex(id)
+    maxHp = w.buildings[index].maxHp
+    total = w.buildings[index].buildTotal
+    undamaged = w.clone()
+  var damage = 0'i32
+  for elapsed in 0 ..< total:
+    if elapsed in [total div 2, total - 1]:
+      doAssert w.buildings[index].state == BuildingUnderConstruction
+      let hit = maxHp div 4
+      w.damageEntity(id, hit, 1)
+      damage += hit
+    w.tickWorld(nil)
+    undamaged.tickWorld(nil)
+    doAssert w.buildings[index].hp == undamaged.buildings[index].hp - damage
+  doAssert w.buildings[index].state == BuildingComplete
+  doAssert w.buildings[index].hp == maxHp div 2
+  doAssert w.canRepair(0, worker.id, id)
+
 block temporaryOccupancyWaitsButStaticObstructionsSkip:
   let
     w = buildingWorld()

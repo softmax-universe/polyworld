@@ -12,9 +12,17 @@ The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
 Clone that repository beside this one, or point `SOFTMAX_AIDE_PATH` at its
 `nim/src`. It is not in `nimby.lock`; builds without `-d:cogent` do not need it.
 
+The SDK is only the AIDE protocol. Its socket and its requests are windy's,
+the same ones `connections` uses. It needs a windy whose WebSockets take
+subprotocols and request headers and whose TLS checks the host, which is
+[treeform/windy#220](https://github.com/treeform/windy/pull/220). Until the
+lock names a windy that has it, point `WINDY_PATH` at the `src` of a checkout
+of that branch:
+
 ```sh
 softmax login
-nim r -d:cogent games/light_vs_dark/lvd.nim --bot games/light_vs_dark/players/base.bas:2 --player 1
+WINDY_PATH=../windy-aide/src nim r -d:cogent games/light_vs_dark/lvd.nim \
+  --bot games/light_vs_dark/players/base.bas:2 --player 1
 ```
 
 There is no sign-in in the game. The credential is the one `softmax login`

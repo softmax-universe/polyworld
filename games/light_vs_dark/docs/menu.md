@@ -100,15 +100,15 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 ## Control groups
 
-Press **Command+Option+1–9 or 0** to save the current selection to that group.
-Control+Alt works too. This replaces the group's previous members; saving an
-empty selection clears it. Units and buildings can share a group.
+Press **Ctrl+1–9 or Ctrl+0** to save the current selection to that group.
+This replaces its members. Saving an empty selection clears it. Units and
+buildings can share a group. Command+Option and Ctrl+Alt also work.
 
 Saved group buttons stack upward beside the bottom-right command panel.
-Click a number, or press its number key, to recall the surviving members.
-Number keys keep their existing custom controls and B-menu assignments when
-those apply. Recalling a group changes selection without issuing orders or
-moving the camera. Groups last for the current match. Workers inside mines
+Click a group button or press its number to recall the surviving members.
+Double-tap the number to center and zoom the camera on the group. A number
+assigned to a building still works inside an open Worker Build menu. Groups
+last for the current match. Workers inside mines
 remain selected, keep their HUD portraits, and can be recalled with their group.
 Their selection persists when they emerge.
 

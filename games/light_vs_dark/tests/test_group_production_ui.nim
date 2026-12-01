@@ -40,8 +40,13 @@ proc main() =
   let hooks = GraphicsHooks()
   production("playerMode")
   production("selectionTarget")
+  production("selectedCount")
   production("clearSelection")
   production("selectAllUnits")
+  production("pruneSelection")
+  production("selectedCenter")
+  production("selectedRadius")
+  production("updateCamera")
   production("onButtonPress")
   production("onButtonRelease")
   let w = run.world
@@ -182,4 +187,46 @@ proc main() =
   doAssert run.submissions[^1].first == TemperedEdges.ord.int32
   doAssert w.buildings[w.buildingIndex(smith)].researchTicks == 0
   echo "PASS producer HUD, Tab cycling, hotkeys, cancel, and pending rotation"
+
+  resetControlGroupInput()
+  let guard = w.spawnUnit(0, SoldierUnit, tile2(30, 30))
+  selectedIds = @[worker, guard]
+  primaryId = worker
+  let
+    centre = selectedCenter()
+    zoom = groupFramingDistance(selectedRadius(centre))
+    stateBefore = run.stateHash()
+  proc tap(button: Button) =
+    window.onButtonPress(button)
+    window.onButtonRelease(button)
+  window.state.buttonDown = {KeyLeftControl}
+  tap(Key1)
+  doAssert hudControlGroups[0] == @[worker, guard]
+  window.state.buttonDown = {KeyRightControl}
+  tap(Key0)
+  doAssert hudControlGroups[9] == @[worker, guard]
+  window.state.buttonDown = {}
+
+  # A saved group takes precedence over a conflicting standalone key.
+  doAssert currentShortcuts.setShortcut(IdlePeonShortcut, "1") == ""
+  selectedIds = @[]
+  primaryId = NoEntity
+  cameraTarget = vec3(32, 0, 32)
+  cameraDistance = 120
+  let oldTarget = cameraTarget
+  window.onButtonPress(Key1)
+  doAssert selectedIds == @[worker, guard] and primaryId == worker
+  window.onButtonPress(Key1)
+  doAssert not controlGroupFocusPending, "Key repeat must not count as a tap"
+  window.onButtonRelease(Key1)
+  updateCamera(0, focused = true)
+  doAssert cameraTarget == oldTarget and cameraDistance == 120
+  lastControlGroupTap.at -= 1.0
+  tap(Key1)
+  doAssert not controlGroupFocusPending, "An old tap cannot focus the camera"
+  tap(Key1)
+  updateCamera(0, focused = true)
+  doAssert cameraTarget == centre and cameraDistance == zoom and not followSelection
+  doAssert run.stateHash() == stateBefore
+  echo "PASS Ctrl+number assignment, number recall, and double-tap framing"
 main()

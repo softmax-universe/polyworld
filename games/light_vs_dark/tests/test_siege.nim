@@ -34,7 +34,7 @@ proc run(w: World, ticks: int) =
   for _ in 0 ..< ticks: w.tickWorld(nil)
 
 suite "Attack-move siege":
-  test "nearer hostile structure beats farther hostile unit":
+  test "a farther Worker takes priority over a nearby farm":
     let w = arena()
     let c = w.map.side div 2
     let farm = w.structure(1, FarmBuilding, c + 2, c)
@@ -46,23 +46,75 @@ suite "Attack-move siege":
     doAssert w.visible(0, w.units[w.unitIndex(decoy)].tile)
     doAssert w.applyAttackMove(0, soldier, c + 7, c)
     w.run(AcquireStagger.int)
-    check w.units[w.unitIndex(soldier)].targetId == farm
+    check w.units[w.unitIndex(soldier)].targetId == decoy
 
-  test "closer unit wins and equal distance resolves by global entity ID":
-    for gap in [1'i32, 2'i32]:
+  test "the nearest tower or military unit wins ahead of other targets":
+    for gap in [3'i32, 5'i32]:
       let w = arena()
       let c = w.map.side div 2
-      let farm = w.structure(1, FarmBuilding, c + 2, c)
+      discard w.structure(1, FarmBuilding, c, c + 2)
+      let tower = w.structure(1, TowerBuilding, c + 4, c)
       let soldier = w.spawnUnit(0, SoldierUnit, tile2(c, c))
-      let enemy = w.spawnUnit(1, PeonUnit, tile2(c - gap, c))
-      doAssert w.applyCancel(1, enemy)
+      let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - gap, c))
+      discard w.spawnUnit(1, PeonUnit, tile2(c, c - 2))
+      w.units[w.unitIndex(enemy)].holdPosition = true
+      w.buildings[w.buildingIndex(tower)].cooldown = 1000
       w.rebuildVision()
       doAssert w.applyAttackMove(0, soldier, c + 7, c)
       # Stop exactly at the acquisition tick, before chasing alters distances.
       while (w.tick + soldier) mod AcquireStagger != AcquireStagger - 1:
         w.tickWorld(nil)
       w.tickWorld(nil)
-      check w.units[w.unitIndex(soldier)].targetId == (if gap == 1: enemy else: farm)
+      check w.units[w.unitIndex(soldier)].targetId ==
+        (if gap == 3: enemy else: tower)
+
+  test "equally close targets use stable entity order":
+    let w = arena()
+    let c = w.map.side div 2
+    let id = w.spawnUnit(0, SoldierUnit, tile2(c, c))
+    let first = w.spawnUnit(1, SoldierUnit, tile2(c + 3, c))
+    let second = w.spawnUnit(1, SoldierUnit, tile2(c - 3, c))
+    for target in [first, second]:
+      w.units[w.unitIndex(target)].holdPosition = true
+    w.rebuildVision()
+    doAssert w.applyAttackMove(0, id, c, c + 7)
+    w.run(AcquireStagger.int)
+    check w.units[w.unitIndex(id)].targetId == first
+
+  test "attack-move promotes new targets and reselects immediately after a kill":
+    let w = arena()
+    let c = w.map.side div 2
+    let farm = w.structure(1, FarmBuilding, c + 2, c)
+    let id = w.spawnUnit(0, ArcherUnit, tile2(c, c))
+    let unit = w.units[w.unitIndex(id)]
+    w.rebuildVision()
+    doAssert w.applyAttackMove(0, id, c + 7, c)
+    w.run(AcquireStagger.int)
+    check unit.targetId == farm and unit.state == UnitAttacking
+    let worker = w.spawnUnit(1, PeonUnit, tile2(c, c - 3))
+    w.rebuildVision()
+    w.run(AcquireStagger.int)
+    check unit.targetId == worker
+    let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - 3, c))
+    w.units[w.unitIndex(enemy)].holdPosition = true
+    w.rebuildVision()
+    w.run(AcquireStagger.int)
+    check unit.targetId == enemy and unit.attackMoveGoal == tile2(c + 7, c)
+    w.damageEntity(enemy, w.units[w.unitIndex(enemy)].hp)
+    w.run(1)
+    check unit.targetId == worker
+
+  test "a direct attack keeps its explicitly ordered target":
+    let w = arena()
+    let c = w.map.side div 2
+    let farm = w.structure(1, FarmBuilding, c + 2, c)
+    let id = w.spawnUnit(0, ArcherUnit, tile2(c, c))
+    let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - 2, c))
+    w.units[w.unitIndex(enemy)].holdPosition = true
+    w.rebuildVision()
+    doAssert w.applyAttack(0, id, farm)
+    w.run(AcquireStagger.int * 2)
+    check w.units[w.unitIndex(id)].targetId == farm
 
   test "hidden and nonhostile buildings are ineligible":
     for allied in [false, true]:

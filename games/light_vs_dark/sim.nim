@@ -1589,16 +1589,20 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
       w.stats.add(int(attacker), StructuresMetric)
     w.razeBuilding(index)
 
+proc targetDistanceSquared(fromPoint, targetPoint: FixedVec2): int64 =
+  ## Compares subtile distances with no rounding to attack range or floating point.
+  let
+    dx = int64(fromPoint.x) - int64(targetPoint.x)
+    dy = int64(fromPoint.y) - int64(targetPoint.y)
+  dx * dx + dy * dy
+
 proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
-  ## Idle defenders prioritize units actively attacking/chasing them; otherwise
-  ## choose the closest visible hostile unit or building, with stable ID ties.
-  ## Threat intent is existing hashed state, not an unbounded damage history.
+  ## Ranks visible enemies by attack-move class or defensive threat, then distance.
   result = NoEntity
   let
     sight = unitOf(unit.owner, unit.kind).sightTiles
     home = tile2(whole(unit.autoAttackOrigin.x), whole(unit.autoAttackOrigin.y))
-  var best = int32.high
-  var defending = false
+  var best = (int.high, int64.high, int32.high)
   for other in w.units:
     if not w.atWar(unit.owner, other.owner) or other.state == UnitDying or
         other.isInsideBuilding:
@@ -1608,14 +1612,20 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       continue
     if unit.autoAttacking and tileDistance(home, other.tile) > sight:
       continue
-    let threat = defend and other.targetId == unit.id and
-      other.state in {UnitChasing, UnitAttacking}
-    if (threat and not defending) or (threat == defending and
-        (distance < best or (distance == best and other.id < result))):
-      defending = threat
-      best = distance
+    let
+      threat = defend and other.targetId == unit.id and
+        other.state in {UnitChasing, UnitAttacking}
+      priority =
+        if unit.attackMove: ord(other.kind == PeonUnit)
+        else: ord(not threat)
+      proximity = if unit.attackMove:
+        targetDistanceSquared(unit.body.pos, other.body.pos)
+        else: distance.int64
+      rank = (priority, proximity, other.id)
+    if rank < best:
+      best = rank
       result = other.id
-  if defending: return
+  if defend and not unit.attackMove and best[0] == 0: return
   for structure in w.buildings:
     if not w.atWar(unit.owner, structure.owner) or
       structure.state == BuildingDying:
@@ -1625,8 +1635,24 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       continue
     if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
       continue
-    if distance < best or (distance == best and structure.id < result):
-      best = distance
+    let priority =
+      if not unit.attackMove: 1
+      elif structure.kind == TowerBuilding: 0
+      else: 2
+    let proximity =
+      if unit.attackMove:
+        let
+          x = structure.origin.x.int32
+          y = structure.origin.y.int32
+          low = fixedVec2(fixed(x), fixed(y))
+          high = fixedVec2(fixed(x + structure.footprint.width),
+            fixed(y + structure.footprint.depth))
+        targetDistanceSquared(unit.body.pos, clamp(unit.body.pos, low, high))
+      else:
+        distance.int64
+    let rank = (priority, proximity, structure.id)
+    if rank < best:
+      best = rank
       result = structure.id
 
 ## Movement
@@ -2357,7 +2383,7 @@ proc tryAcquire(w: World, index: int32, defend = false,
   if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
   let target = w.acquireTarget(w.units[index], defend)
-  if target == NoEntity:
+  if target == NoEntity or target == w.units[index].targetId:
     return false
   w.units[index].hasGoal = false
   w.units[index].blockedEndpointValid = false
@@ -2474,21 +2500,28 @@ proc strikeTarget(w: World, index: int32, target: int32) =
       w.entityTile(target), stats.splash, target, w.units[index].owner
     )
 
-proc handleCombat(w: World, index: int32) =
+proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   ## Chases a target until it is in range, then swings on cooldown.
   let unit = w.units[index]
   var target = unit.targetId
-  if not w.entityAlive(target):
-    if (unit.attackMove or unit.orderQueue.len == 0) and
+  if unit.attackMove and rescanAttackMove:
+    let valid = w.entityAlive(target) and w.entityHostile(unit.owner, target) and
+      w.entityVisible(unit.owner, target)
+    if w.tryAcquire(index, immediate = not valid):
+      target = unit.targetId
+    elif not valid:
+      w.finishCombat(index, false)
+      return
+  elif not unit.attackMove and not w.entityAlive(target):
+    if unit.orderQueue.len == 0 and
         w.tryAcquire(index, defend = unit.autoAttacking, immediate = true):
       target = unit.targetId
     else:
       w.finishCombat(index, false)
       return
-  if not w.entityHostile(w.units[index].owner, target):
-    w.finishCombat(index, false)
-    return
-  if not w.entityVisible(w.units[index].owner, target):
+  if not unit.attackMove and
+      (not w.entityHostile(unit.owner, target) or
+        not w.entityVisible(unit.owner, target)):
     w.finishCombat(index, false)
     return
   let
@@ -2700,7 +2733,7 @@ proc advanceUnit(w: World, index: int32) =
     w.handleCombat(index)
   of UnitMoving:
     if w.units[index].attackMove and w.tryAcquire(index):
-      w.handleCombat(index)
+      w.handleCombat(index, rescanAttackMove = false)
     elif w.units[index].arrivedAt(w.units[index].goal):
       # A completed Move is idle, not a permanent Hold. Queued successors
       # start before idle acquisition on the next tick.
@@ -3188,7 +3221,7 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
 
 proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     offset = FixedVec2Zero, append = false): bool =
-  ## Walks a unit to a tile, stopping to fight whoever enters its sight.
+  ## Walks a unit to a tile, prioritizing military units and towers along the way.
   let index = w.ownedUnit(player, unitId)
   if index < 0 or
       not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or

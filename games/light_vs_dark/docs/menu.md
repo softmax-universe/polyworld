@@ -63,6 +63,8 @@ implementation, including restoring window drag and resize controls on release.
 
 Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. Ordinary move does not acquire targets while moving. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
 
+Attack-move targets the nearest visible military unit or tower first, then the nearest Worker, then the nearest other building. Units reevaluate targets as they fight.
+
 Workers can fight or attack-move when ordered. Otherwise they flee when hurt, retaining carried
 resources. Use military units to protect them while they harvest, build, or repair.
 

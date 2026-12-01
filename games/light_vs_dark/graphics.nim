@@ -2359,6 +2359,9 @@ proc runGraphics*(network: NetworkMatch = nil,
   if hooks.ready != nil:
     hooks.ready(actionCam)
   window.onFrame = proc() =
+    # AppKit can invoke the frame callback while restoring the window frame.
+    if window.desktopFullscreenChanging:
+      return
     profileBlock "frame":
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
@@ -3067,6 +3070,9 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   while not window.closeRequested and not leaveMatch:
     pollEvents()
+    when not defined(emscripten):
+      if not captureHidden:
+        window.updateWindowSettings()
     waitForDisplay()
   window.onFrame = nil
   window.onButtonPress = nil

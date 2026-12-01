@@ -283,11 +283,9 @@ proc beginLobby*(
   ## Fits landscape layouts and stacks panels with scrolling in tall windows.
   result.compact = window.size.x.float32 / window.size.y.float32 < 1.3
   let canvas = if result.compact: vec2(1000, 1722) else: LobbyCanvas
-  sk.uiScale = selectedUiScale(max(0.1'f, min(
-    window.size.x.float32 / canvas.x,
-    if result.compact: window.size.x.float32 / canvas.x
-    else: window.size.y.float32 / canvas.y
-  )), if result.compact: 1920.0'f / canvas.x else: 1080.0'f / canvas.y)
+  let reference = if result.compact: 1920.0'f / canvas.x
+    else: 1080.0'f / canvas.y
+  sk.uiScale = window.menuUiScale(canvas, reference, fitHeight = not result.compact)
   sk.beginUi(window, window.size)
   sk.textStyle = "LobbyBody"
   let

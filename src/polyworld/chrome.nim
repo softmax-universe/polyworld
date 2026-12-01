@@ -322,31 +322,49 @@ proc snapUiScalePercent*(percent: int): int =
     if candidate <= 400 and abs(candidate - value) < abs(result - value):
       result = candidate
 
-proc selectedUiScale*(automatic: float32, reference = 1.0'f): float32 =
-  ## Caps automatic scaling at native size while preserving explicit zoom.
-  uiScaleReference = reference
+proc selectedUiScale*(automatic: float32, reference = 1.0'f,
+    density = 1.0'f): float32 =
+  ## Converts logical UI sizes to framebuffer pixels after applying zoom.
+  uiScaleReference = reference * density
   case uiScaleMode
   of AutoUiScale:
     # Respect both the page's 100% reference and the atlas's native scale.
-    min(automatic, min(reference, 1.0'f))
+    min(automatic, min(reference, 1.0'f)) * density
   of CustomUiScale:
-    reference * clamp(uiScalePercent, 25, 400).float32 / 100
+    uiScaleReference * clamp(uiScalePercent, 25, 400).float32 / 100
 
-proc gameUiScale*(windowSize: Vec2): float32 =
-  ## Uses the same crisp HUD breakpoints for every game window.
+proc uiDensity*(window: Window): float32 =
+  ## Reads the active monitor's framebuffer pixels per logical point.
+  let scale = window.contentScale
+  if scale > 0: scale else: 1.0'f
+
+proc menuUiScale*(window: Window, contentSize: Vec2, reference: float32,
+    minimum = 0.1'f, fitHeight = true): float32 =
+  ## Fits the menu in logical coordinates before converting to pixels.
+  let
+    density = window.uiDensity
+    viewport = window.size.vec2 / density
+    fit = viewport.x / contentSize.x
+    automatic = if fitHeight: min(fit, viewport.y / contentSize.y)
+      else: fit
+  selectedUiScale(max(minimum, automatic), reference, density)
+
+proc gameUiScale*(windowSize: Vec2, density = 1.0'f): float32 =
+  ## Uses the same logical HUD breakpoints on standard and Retina displays.
   result = fitUiScale(
-    windowSize,
+    windowSize / density,
     proc(layoutSize: Vec2): bool =
       ## Checks both dimensions against the shared reference viewport.
       layoutSize.x >= HudReferenceSize.x and
         layoutSize.y >= HudReferenceSize.y,
     UiCrispSteps
   )
-  result = selectedUiScale(result)
+  result = selectedUiScale(result, density = density)
 
 proc gameUiScale*(window: Window): float32 =
   ## Uses the shared HUD breakpoints for the current drawable size.
-  gameUiScale(vec2(window.size.x.float32, window.size.y.float32))
+  let density = window.uiDensity
+  gameUiScale(window.size.vec2, density)
 
 proc inset*(panel: GameUiPanel, margin: float32): GameUiPanel =
   ## Returns the rectangle inside a uniform panel margin.

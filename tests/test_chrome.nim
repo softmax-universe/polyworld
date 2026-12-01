@@ -53,6 +53,20 @@ block:
   doAssert selectedUiScale(0.5'f, 0.72'f) == 0.5'f
   doAssert selectedUiScale(0.25'f) == 0.25'f
 
+echo "Testing UI scaling across display densities"
+block:
+  let viewport = vec2(1280, 800)
+  for density in [1.0'f, 1.5'f, 2.0'f]:
+    uiScaleMode = CustomUiScale
+    uiScalePercent = 125
+    doAssert gameUiScale(viewport * density, density) / density == 1.25'f
+    doAssert uiScaleReference == density
+    doAssert selectedUiScale(0.8'f, 1.25'f, density) / density == 1.5625'f
+    doAssert uiScaleReference == 1.25'f * density
+    uiScaleMode = AutoUiScale
+    doAssert gameUiScale(viewport * density, density) / density == 0.5'f
+  uiScalePercent = 100
+
 echo "Testing tenths and quarter-step UI scale snapping"
 block:
   for (input, expected) in [

@@ -551,7 +551,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     battleAudio: BattleSounds
     audioWasActive = false
     matchMenu = HiddenMatchMenu
-    preferences = readLvdPreferences()
+    preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
   when not defined(emscripten):
     var replaySaving: ReplaySaveState

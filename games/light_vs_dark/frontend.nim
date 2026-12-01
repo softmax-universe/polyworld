@@ -132,7 +132,8 @@ proc runFrontend*() =
     else: replayPreferences.saveReplay and not captureActive()
 
   try:
-    preferences = readLvdPreferences()
+    preferences = readLvdPreferences(
+      if captureActive(): nil else: window)
     when not defined(emscripten):
       replayPreferences = readReplayPreferences()
   except MenusError, IOError, OSError:

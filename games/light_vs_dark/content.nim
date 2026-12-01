@@ -530,9 +530,9 @@ proc maxMana*(kind: UnitKind): int32 =
 ## Economy
 
 const
-  StartingGold* = 800'i32
+  StartingGold* = 1000'i32
   StartingWood* = 400'i32
-  StartingPeons* = 5'i32
+  StartingPeons* = 2'i32
   GoldPerTrip* = 100'i32
   MineTicks* = wc1Ticks(80)
     ## Original entry timer, shared by mines and Town Hall deliveries.

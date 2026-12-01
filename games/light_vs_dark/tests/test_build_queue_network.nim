@@ -100,10 +100,10 @@ var workers: seq[Unit]
 for unit in world.units:
   if unit.owner == 0 and unit.id != builder.id:
     workers.add unit
-doAssert workers.len >= 2
+doAssert workers.len >= 1
 let
   miner = workers[0]
-  woodcutter = workers[1]
+  woodcutter = miner
   tree = world.nearestTree(woodcutter.tile)
 var
   mine = NoEntity
@@ -170,7 +170,8 @@ for tick in 1'u32 .. uint32(Duration):
     if waitingTicks >= DecisionTicks * 2:
       waited = true
       queueHarvest(0, miner.id, mine, 0)
-      queueHarvest(0, woodcutter.id, tree, 1)
+      # The second worker supplies one gold load, then the needed lumber.
+      queueHarvest(0, woodcutter.id, tree, 1, append = true)
       supplied = true
   if mill.id != NoEntity:
     doAssert waited, "The second site must wait for real harvested resources"

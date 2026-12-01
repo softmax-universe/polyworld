@@ -33,7 +33,7 @@ proc occupiedEntranceTrace(): seq[uint64] =
       w.blocker[map.tileIndex(arena(x, y))] = TreeBlocker
   for y in [-1'i32, 1'i32]:
     w.blocker[map.tileIndex(arena(0, y))] = TreeBlocker
-  w.place(w.units[2], arena(-2, 0))
+  let blocker = w.spawnUnit(0, PeonUnit, arena(-2, 0))
   for i in 0 .. 1:
     doAssert w.applyHarvest(0, w.units[i].id, target, 1)
   var deposits: array[2, int]
@@ -51,7 +51,7 @@ proc occupiedEntranceTrace(): seq[uint64] =
   for count in deposits:
     doAssert count >= 2, "Both workers must repeatedly deposit, not retry an unreachable approach forever"
   doAssert w.players[0].woodGathered == int32(deposits[0] + deposits[1]) * WoodPerTrip
-  doAssert w.units[2].tile == arena(-2, 0)
+  doAssert w.units[w.unitIndex(blocker)].tile == arena(-2, 0)
 
 doAssert occupiedEntranceTrace() == occupiedEntranceTrace(),
   "Crowded harvest recovery must produce identical per-tick hashes"
@@ -65,7 +65,7 @@ block sealedTreeRetargetsWithoutErasingQueuedSuccessors:
     for x in -1'i32 .. 1'i32:
       if (x != 0 or y != 0) and (x != -1 or y != 0):
         w.blocker[map.tileIndex(arena(x, y))] = TreeBlocker
-  w.place(w.units[2], arena(-1, 0))
+  discard w.spawnUnit(0, PeonUnit, arena(-1, 0))
   w.rebuildVision()
   doAssert w.explored(0, int32(arena(-3, -4).x), int32(arena(-3, -4).y))
   let destinations = [arena(-6, -5), arena(-6, 5)]

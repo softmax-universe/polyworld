@@ -518,10 +518,10 @@ block goldFlows:
     &"player banked {gained}, peons carry {inFlight}"
   doAssert w.buildings[mine].minersInside <= MinersPerMine,
     "more peons fit inside the mine than the rules allow"
-  ## Five peons on an eight-tile trip should be worth roughly 12 gold each
-  ## per second; allow a wide band, this is a sanity check not a balance one.
-  doAssert gained >= 1500, &"income was implausibly low: {gained} in 60s"
-  echo &"  five peons gathered {gained} gold in 60 seconds"
+  ## Each opening worker must contribute at least one load in a minute.
+  doAssert gained >= StartingPeons * GoldPerTrip,
+    &"income was implausibly low: {gained} in 60s"
+  echo &"  {StartingPeons} peons gathered {gained} gold in 60 seconds"
 
 echo "Testing the wood round trip and tree depletion"
 block woodFlowsAndTreesFall:
@@ -687,7 +687,8 @@ block trainingSpendsAndRespectsFood:
       hallId = structure.id
   doAssert hallId != NoEntity
 
-  ## The opening cap is five food and five peons already use it all.
+  ## Fill the fixture's food cap independently of the opening worker count.
+  w.players[LightPlayer].foodCap = w.players[LightPlayer].foodUsed
   doAssert not w.canTrain(hallId, PeonUnit),
     "a full food cap still allowed training"
   doAssert not w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord))

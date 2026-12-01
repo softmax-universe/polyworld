@@ -59,10 +59,10 @@ doAssert builder != nil
 var workers: seq[Unit]
 for unit in world.units:
   if unit.owner == 0 and unit.id != builder.id: workers.add unit
-doAssert workers.len >= 2
+doAssert workers.len >= 1
 let
-  miner = workers[0]
-  woodcutter = workers[1]
+  miner = builder
+  woodcutter = workers[0]
 var
   mine = NoEntity
   mineDistance = int32.high
@@ -75,15 +75,13 @@ for structure in world.buildings:
       mine = structure.id
       mineDistance = distance
 doAssert hall != NoEntity and mine != NoEntity
-queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
-  origin.x.int32, origin.y.int32, append = true)
 # Gather the extra wood needed by the WC1 mill before its queued plan starts.
 queueHarvest(0, woodcutter.id, world.nearestTree(woodcutter.tile), 1)
 queueHarvest(0, miner.id, mine, 0)
 var
   commands = a.takeCommands()
   mill = NoEntity
-  goldSent, woodSent: bool
+  goldSent, woodSent, buildSent: bool
   goldArrived, woodArrived: bool
   goldTargetSeen, woodTargetSeen: bool
   goldBefore, woodBefore: int64
@@ -115,6 +113,11 @@ for tick in 1'u32 .. uint32(Duration):
       woodArrived = true
       doAssert world.players[0].woodGathered >= woodBefore + woodLoad
   if goldArrived and woodArrived: break
+  if goldArrived and not buildSent:
+    # With two opening workers, the miner builds after delivering its gold.
+    queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
+      origin.x.int32, origin.y.int32, append = true)
+    buildSent = true
   if not goldSent and miner.carryGold > 0 and not miner.isInsideBuilding:
     goldBefore = world.players[0].goldGathered
     goldLoad = miner.carryGold

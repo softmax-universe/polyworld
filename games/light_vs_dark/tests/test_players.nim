@@ -31,7 +31,8 @@ proc defeat(w: World, player: int32) =
 
 echo "Testing every supplied bot acts and records deterministic commands"
 block allBots:
-  const Ticks = 480'i32
+  # Two opening workers need time to train more before founding a farm.
+  const Ticks = TickRate * 90
   let map = generateMap(73, 9, MapSettings(layout: RandomLayout, size: 192))
   var sources = newSeq[string](map.hallOrigin.len)
   for source in sources.mitems:
@@ -41,6 +42,8 @@ block allBots:
   game.loadBots(sources)
   for player in 0'i32 ..< int32(sources.len):
     doAssert game.world.peonCount(player) == StartingPeons
+    doAssert game.world.players[player].gold == StartingGold
+    doAssert game.world.players[player].wood == StartingWood
     doAssert game.world.buildingCount(player) == 1
   proc decide(w: World) =
     ## Supplies commands from every bot's independent VM.

@@ -555,20 +555,20 @@ proc drawHumanCommunication(sk: Silky, window: Window,
   let feedWidth = min(440'f32, layout.size.x - 24)
   let feedOrigin = vec2(12, 238)
   let shown = min(5, commState.feed.len)
+  let inputHeight = if commState.typing: 34 else: 0
   if shown > 0 or commState.typing:
-    sk.drawRect(feedOrigin, vec2(feedWidth, float32(shown * 23 + 34)), rgbx(12, 16, 23, 235))
+    sk.drawRect(feedOrigin, vec2(feedWidth, float32(shown * 23 + inputHeight)),
+      rgbx(12, 16, 23, 235))
   for row in 0 ..< shown:
     let line = commState.feed[commState.feed.len - shown + row]
     sk.drawLabel(sk.fittedLabel(line.name & ": " & line.text, feedWidth - 12, "Small"),
       feedOrigin + vec2(6, float32(row * 23)), vec2(feedWidth - 12, 23),
       (if line.localNotice: rgbx(235,196,95,255) else: ink), "Small")
-  let prompt = if commState.typing: "> " & commState.draft & "|"
-    elif run.replayMode: "Replay"
-    elif run.historyPlayback: "History"
-    elif player >= 0: "Enter: chat to all players"
-    else: "Spectating"
-  sk.drawLabel(sk.fittedLabel(prompt, feedWidth - 12, "Small"),
-    feedOrigin + vec2(6, float32(shown * 23)), vec2(feedWidth - 12, 30), muted, "Small")
+  if commState.typing:
+    let prompt = "> " & commState.draft & "|"
+    sk.drawLabel(sk.fittedLabel(prompt, feedWidth - 12, "Small"),
+      feedOrigin + vec2(6, float32(shown * 23)), vec2(feedWidth - 12, 30),
+      muted, "Small")
   if player < 0 or not commState.diplomacyOpen: return
   let
     width = min(660'f32, layout.size.x - 24)
@@ -957,6 +957,33 @@ proc drawSlotCosts(
       RightAlign
     )
 
+proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
+  ## Draws local feedback and command hints in one centered stack.
+  let
+    playerSlot = if run.replayMode or run.historyPlayback: 0'i32
+      else: options.playerSlot
+    width = currentLayout(window).size.x
+    size = vec2(min(460'f, width - 24), 36)
+    warning = run.world.hallDefeatWarning(playerSlot)
+    feedback = if playerSlot > 0: run.world.purchaseFeedback(playerSlot - 1)
+      else: ""
+    replayWarning =
+      if run.hashCheck.mismatches > 0:
+        &"Replay diverged at tick {run.hashCheck.firstTick}" &
+          &" ({run.hashCheck.mismatches} mismatches)"
+      else: ""
+  var at = vec2((width - size.x) / 2, 84)
+  sk.pushLayer(PopupsLayer)
+  for message in [replayWarning, warning, feedback, commandHint]:
+    if message.len == 0: continue
+    sk.drawRect(at, size, rgbx(25, 31, 43, 245))
+    sk.drawRect(at, vec2(size.x, 1), rgbx(191, 160, 93, 255))
+    sk.drawLabel(sk.fittedLabel(message, size.x - 20, "Hud"),
+      at + vec2(10, 0), size - vec2(20, 0),
+      rgbx(245, 229, 189, 255), "Hud", CenterAlign)
+    at.y += size.y + 4
+  sk.popLayer()
+
 proc drawUi*(
     sk: Silky,
     window: Window,
@@ -1257,14 +1284,12 @@ proc drawUi*(
       else:
         NeutralHealthColor
   sk.drawPortrait(selectPortrait, portraitKey, IconLarge, portraitTint)
-  writeRatio(hudScratch, portraitHp.int, portraitMax.int)
-  sk.drawValueBar(
+  sk.drawBar(
     selectBar.origin,
     selectBar.size,
     portraitHp.float32,
     portraitMax.float32,
-    healthColor,
-    hudScratch
+    healthColor
   )
   sk.drawLabel(
     sk.fittedLabel(portraitName, selectName.size.x, "Small"),
@@ -1361,9 +1386,8 @@ proc drawUi*(
         lines = @["Under construction", "Cannot attack"]
       elif structure.towerUpgradeTicks > 0:
         lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
-          tooltipSeconds(structure.towerUpgradeTicks) & " left", "Cannot attack",
-          "Cancel: no refund"]
-        let progress = GameUiPanel(origin: details.origin + vec2(0, 166),
+          "Cannot attack", "Cancel: no refund"]
+        let progress = GameUiPanel(origin: details.origin + vec2(0, 140),
           size: vec2(details.size.x, 8))
         sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
           structure.towerUpgradeTotal)
@@ -1384,8 +1408,7 @@ proc drawUi*(
           lines.add "Splash: roll / " & $stats.splashDivisor &
             " (max " & $stats.splash & ")"
         else: lines.add "Single target"
-      lines.insert("Max HP: " & $structure.maxHp & " / Armor: " &
-        $run.world.buildingArmor(structure), 0)
+      lines.insert(run.world.selectedBuildingResearchStats(structure), 0)
       for i, line in lines:
         sk.drawLabel(sk.fittedLabel(line, details.size.x, "Small"),
           details.origin + vec2(0, i.float32 * 26),
@@ -1667,12 +1690,6 @@ proc drawUi*(
     )
 
 
-  if run.hashCheck.mismatches > 0:
-    sk.drawError(
-      chrome.layout.size,
-      &"REPLAY DIVERGED - {run.hashCheck.mismatches} mismatches, " &
-        &"first at tick {run.hashCheck.firstTick}"
-    )
   sk.drawDebugMenu(window, network = networkStats)
   statsState.syncDirector(actionCam, table,
     not humanCommunicationBlocksGameplay() and window.tabHeld)
@@ -1683,24 +1700,6 @@ proc drawUi*(
   discard sk.drawCommandTooltip(commandHover, hoveredTarget, hoveredAnchor,
     chrome.layout.size, getMonoTime().ticks.float64 / 1_000_000_000.0,
     hoveredIcon, hoveredTint, hoveredDetails, avoid = chrome.build)
-  let warning = run.world.hallDefeatWarning(if run.replayMode: 0'i32 else: options.playerSlot)
-  if warning.len > 0:
-    # Center below the top HUD row, outside score/minimap/chat columns.
-    let size = vec2(350, 32)
-    let at = vec2((chrome.layout.size.x - size.x) / 2, 84)
-    sk.drawRect(at, size, rgbx(55, 20, 18, 245))
-    sk.drawLabel(warning, at, size, rgbx(255, 213, 143, 255), "Bold", CenterAlign)
-  if options.playerSlot > 0 and not run.replayMode and not run.historyPlayback:
-    let message = run.world.purchaseFeedback(options.playerSlot - 1)
-    if message.len > 0:
-      let
-        size = vec2(min(420.0'f, chrome.layout.size.x - 24), 36)
-        at = vec2((chrome.layout.size.x - size.x) / 2, 124)
-      sk.pushLayer(PopupsLayer)
-      sk.drawRect(at, size, rgbx(65, 24, 16, 240))
-      sk.drawLabel(message, at, size, rgbx(255, 218, 150, 255),
-        "Bold", CenterAlign)
-      sk.popLayer()
   sk.drawHumanCommunication(window, teamColors)
 
 proc drawStatsOverlay*(

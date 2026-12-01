@@ -1020,10 +1020,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         structure.owner < 0 or structure.owner >= run.config.players.len or
         not shownBuilding(structure):
           continue
-      var anchor = buildingCentre(structure) +
-        vec3(0, buildingArt.heights[TownHallBuilding] + 0.4'f, 0)
-      if structure.hp < structure.maxHp or isSelected(structure.id):
-        anchor += cameraUp * 0.65'f
+      let anchor = buildingCentre(structure) +
+        vec3(0, buildingArt.heights[TownHallBuilding] + 0.4'f, 0) +
+        cameraUp * 0.14'f
       worldBarRenderer.addText(
         playerLabels[structure.owner],
         anchor
@@ -1992,7 +1991,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       cameraUp: Vec3,
       dt: float32
   ) =
-    ## Shows health, caster mana and each tower's weapon or upgrade progress.
+    ## Shows unit and building status as bars, plus Town Hall owner names.
     damageTrails.beginFrame()
     worldBarRenderer.clear()
     for unit in run.world.units:
@@ -2033,57 +2032,50 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
-        showWeapon = structure.kind == TowerBuilding and
-          structure.state == BuildingComplete and
-          (structure.towerUpgrade != NoTowerUpgrade or
-            structure.towerUpgradeTarget != NoTowerUpgrade)
+        constructing = structure.state == BuildingUnderConstruction
+        upgrading = structure.towerUpgradeTicks > 0
+      if not (showHealth or constructing or upgrading):
+        continue
+      let
         anchor = buildingCentre(structure) +
           vec3(0, buildingArt.heights[structure.kind] + 0.4'f, 0)
         width = clamp(max(structure.footprint.width,
           structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
-      if not showHealth and not showWeapon:
-        continue
+      var bars: array[2, WorldResourceBar]
+      var count = 0
       if showHealth:
         let
           maximum = max(structure.maxHp, 1'i32).float32
           health = structure.hp.float32
           delayed = damageTrails.delayedValue(structure.id, health, maximum, dt)
-          bars = [WorldResourceBar(
-            value: health,
-            maximum: maximum,
-            delayedValue: delayed,
-            height: 0.15'f,
-            color: healthColor(health, maximum),
-            showDamageTrail: true
-          )]
-          label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
-            $structure.hp & " / " & $max(structure.maxHp, 1'i32) & " HP",
-            height = 0.24'f, maximumWidth = width)
-        worldBarRenderer.addResourceBars(anchor, width, bars)
-        worldBarRenderer.addText(label, anchor + cameraUp * 0.12'f)
-      if showWeapon:
+        bars[count] = WorldResourceBar(
+          value: health,
+          maximum: maximum,
+          delayedValue: delayed,
+          height: 0.15'f,
+          color: healthColor(health, maximum),
+          showDamageTrail: true
+        )
+        inc count
+      if constructing or upgrading:
         let
-          upgrading = structure.towerUpgradeTarget != NoTowerUpgrade
-          upgrade = if upgrading: structure.towerUpgradeTarget
-            else: structure.towerUpgrade
-          color = case upgrade
-            of NoTowerUpgrade: rgbx(179, 188, 202, 255)
-            of GuardTowerUpgrade: rgbx(244, 217, 137, 255)
-            of CannonTowerUpgrade: rgbx(249, 170, 107, 255)
-          statusAnchor = anchor + cameraUp * (if showHealth: 0.53'f else: 0.12'f)
-        var status = towerUpgradeName(upgrade)
-        if upgrading:
-          let
-            total = max(structure.towerUpgradeTotal, 1'i32)
-            completed = clamp(total - structure.towerUpgradeTicks, 0'i32, total)
-          status.add " " & $(completed * 100 div total) & "%"
-          worldBarRenderer.addResourceBars(statusAnchor, width,
-            [WorldResourceBar(value: completed.float32, maximum: total.float32,
-              height: 0.08'f, color: color)])
-        let label = layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size,
-          status, height = 0.24'f, maximumWidth = width)
-        worldBarRenderer.addText(label,
-          statusAnchor + cameraUp * (if upgrading: 0.08'f else: 0'f), color)
+          remaining = if constructing: structure.buildTicks
+            else: structure.towerUpgradeTicks
+          total = if constructing: structure.buildTotal
+            else: structure.towerUpgradeTotal
+          color =
+            if upgrading and structure.towerUpgradeTarget == CannonTowerUpgrade:
+              rgbx(249, 170, 107, 255)
+            else:
+              rgbx(244, 217, 137, 255)
+        bars[count] = WorldResourceBar(
+          value: (total - remaining).float32,
+          maximum: total.float32,
+          height: 0.08'f,
+          color: color
+        )
+        inc count
+      worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
     damageTrails.finishFrame()
     addPlayerNames(cameraUp)
     worldBarRenderer.draw(
@@ -2722,19 +2714,11 @@ proc runGraphics*(network: NetworkMatch = nil,
             discard selectControlGroup(hudControlGroupRequest, actionCam)
             hudControlGroupRequest = -1
           checkAttackSelection()
-          if shortcutState.armed:
-            let at = vec2(max(12.0'f,
-              window.size.x.float32 / sk.uiScale / 2 - 220), 78)
-            sk.drawRect(at, vec2(440, 40), rgbx(15, 35, 25, 225))
-            sk.menuLabel("BUILD: choose a building / Esc cancels",
-              at + vec2(8, 4), 424)
-          elif attackMoveArmed:
-            if pendingBuild >= 0:
-              attackMoveArmed = false
-            else:
-              let at = vec2(max(12.0'f, window.size.x.float32 / sk.uiScale / 2 - 220), 78)
-              sk.drawRect(at, vec2(440, 40), rgbx(40, 8, 8, 225))
-              sk.menuLabel("ATTACK: click or right-drag / Shift queues / X cancels", at + vec2(8, 4), 424)
+          let commandHint =
+            if shortcutState.armed: "Build: choose a building / Esc cancels"
+            elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
+            else: ""
+          sk.drawHudNotices(window, commandHint)
           drawSelectionBox(
             sk,
             window,

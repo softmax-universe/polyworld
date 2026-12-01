@@ -1,4 +1,5 @@
 ## Ownership-checked human attack-move intents, independent of graphics.
+import fixxy
 import content, controls, maps, sim
 
 proc canAttackMove(world: World, player, id: int32): bool =
@@ -22,7 +23,8 @@ proc hasSelectedMilitary*(world: World, player: int32,
       return true
 
 proc queueSelectedAttackMove*(world: World, player: int32,
-    selected: openArray[int32], x, y: int32, append = false): bool =
+    selected: openArray[int32], x, y: int32, append = false,
+    offset = FixedVec2Zero): bool =
   ## Queues combat-capable units without changing selection or immediate sim state.
   ## The normal command flush applies/records them, or submits them online.
   ## Returns false for invalid terrain or a selection without eligible units.
@@ -30,7 +32,7 @@ proc queueSelectedAttackMove*(world: World, player: int32,
     return false
   for id in selected:
     if world.canAttackMove(player, id):
-      queueAttackMove(player, id, x, y, append = append)
+      queueAttackMove(player, id, x, y, append = append, offset = offset)
       result = true
 
 proc armSelectedAttackMove*(world: World, player: int32,
@@ -67,8 +69,10 @@ proc queueSelectedAttack*(world: World, player: int32,
       result = true
 
 proc queueArmedAttackMove*(world: World, player: int32,
-    selected: openArray[int32], x, y: int32, append = false): bool =
+    selected: openArray[int32], x, y: int32, append = false,
+    offset = FixedVec2Zero): bool =
   ## Invalid destinations keep targeting armed; accepted orders consume it.
-  if attackMoveArmed and world.queueSelectedAttackMove(player, selected, x, y, append = append):
+  if attackMoveArmed and world.queueSelectedAttackMove(player, selected, x, y,
+      append = append, offset = offset):
     attackMoveArmed = false
     result = true

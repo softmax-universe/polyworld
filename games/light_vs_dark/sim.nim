@@ -852,7 +852,7 @@ proc requestPath(w: World, index: int32) =
       w.units[droppedIndex].orderFailed = true
   w.pathQueue.add PathRequest(unitId: id, goal: w.units[index].goal)
 
-proc legalGoalOffset(
+proc legalGoalOffset*(
     w: World, unit: Unit, goal: Tile2, offset: FixedVec2
 ): FixedVec2 =
   ## Keeps precise clicks when possible, fitting wall-adjacent goals to the body.

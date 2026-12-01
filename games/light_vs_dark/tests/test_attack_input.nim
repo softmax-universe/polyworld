@@ -171,6 +171,22 @@ proc main() =
     pointAtTile(tile2(half+2+size.width div 2, half-1+size.depth div 2))
 
   suite "LvD right-click queue replacement":
+    test "ground clicks send the fractional destination through the wire":
+      for attack in [false, true]:
+        fixture()
+        pointAt(screenPosition(vec3(4.23, cameraTarget.y, 0.74), vp))
+        if attack: inputFrame({KeyA})
+        let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+          vp, cameraTarget.y)
+        let expected = groundDestination(
+          linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+        rightClick()
+        require run.submissions.len == 1
+        let action = decodeSubmission(run.submissions[0].encodeSubmission())
+        check action.kind == (if attack: ActionAttackMove else: ActionMove)
+        check action.first == expected.tile.x.int32 and action.second == expected.tile.y.int32
+        check action.offset == expected.offset and action.offset != FixedVec2Zero
+
     test "plain ground click replaces Shift waypoints including small mouse drift":
       for shift in [KeyLeftShift, KeyRightShift]:
         for drift in [vec2(0), vec2(3, 2)]:
@@ -285,6 +301,7 @@ proc main() =
         let unit = run.world.units[run.world.unitIndex(destination.unitId)]
         check unit.orderQueue.len == 0
         check unit.goal == destination.tile
+        check unit.goalOffset == destination.offset
 
   suite "LvD right-click resource delivery":
     test "town hall accepts either cargo with plain or Shift clicks":
@@ -349,14 +366,13 @@ proc main() =
         check run.world.units[run.world.unitIndex(woodPeon)].carryWood == 13
         check run.world.units[run.world.unitIndex(goldPeon)].carryGold == 17
 
-    test "cancelling a blueprint at a depot still means movement":
+    test "cancelling a blueprint consumes the click even at a depot":
       let peon = depotFixture(TownHallBuilding)
       run.world.units[run.world.unitIndex(peon)].carryGold = 17
       pendingBuild = FarmBuilding.ord.int32
       rightClick()
       check pendingBuild == -1
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
+      check run.submissions.len == 0
 
   suite "LvD production attack input contract":
     test "workers accept A ground and contextual enemy attack orders":

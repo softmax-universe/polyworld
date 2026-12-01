@@ -426,6 +426,13 @@ proc buildingCentre(structure: Building): Vec3 =
       structure.footprint.depth.float32 * 0.5'f - mapHalf()
   vec3(x, surfaceHeight(x, z), z)
 
+proc movementMarkerPoint(position: FixedVec2): Vec3 =
+  ## Projects the actual movement destination onto the terrain for feedback.
+  let
+    x = toFloat32(position.x) - mapHalf()
+    z = toFloat32(position.y) - mapHalf()
+  vec3(x, surfaceHeight(x, z), z)
+
 proc initialCameraTarget*(world: World, playerSlot, selectedId: int32): Vec3 =
   ## Frames a human's opening selection once, after terrain is available.
   ## Spectators start at the map centre and retain the action camera.
@@ -1464,16 +1471,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       else: -1'i32
     var moves, attacks: seq[Vec3]
     for marker in run.world.selectedOrderMarkers(selectedIds, owner):
-      let
-        x = toFloat32(marker.position.x) - mapHalf()
-        z = toFloat32(marker.position.y) - mapHalf()
-        point = vec3(x, surfaceHeight(x, z), z)
+      let point = movementMarkerPoint(marker.position)
       if marker.attack: attacks.add point
       else: moves.add point
     clickMarks.drawLoopingClickMarks(viewProjection, moves)
     attackClickMarks.drawLoopingClickMarks(viewProjection, attacks)
 
-  proc issueSelectedMove(player, x, y: int32, append = false): bool =
+  proc issueSelectedMove(player, x, y: int32, append = false,
+      offset = FixedVec2Zero): bool =
     ## Moves every selected owned unit, or rallies a selected building.
     if not run.world.map.inGrid(x, y) or not run.world.terrainOpen(x, y):
       return false
@@ -1484,7 +1489,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           if unit.hp <= 0 or unit.state == UnitDying or
               (unit.state.isInsideBuilding and not append):
             continue
-        queueMove(player, id, x, y, append = append)
+        queueMove(player, id, x, y, append = append, offset = offset)
         result = true
     if run.world.queueSelectedRally(player, selectedIds, x, y):
       result = true
@@ -1574,12 +1579,11 @@ proc runGraphics*(network: NetworkMatch = nil,
             rightOrderStarted = false
             if outcome == LineCommitted:
               for target in targets:
+                let point = movementMarkerPoint(target.destinationPosition())
                 if wasAttack:
-                  attackClickMarks.emitClickMark(clickTilePoint(target.tile.x.int32,
-                    target.tile.y.int32))
+                  attackClickMarks.emitClickMark(point)
                 else:
-                  clickMarks.emitClickMark(clickTilePoint(target.tile.x.int32,
-                    target.tile.y.int32))
+                  clickMarks.emitClickMark(point)
               playSound(if wasAttack: AttackOrderSound else: MoveOrderSound)
               if wasAttack: consumeAttackModifier()
             return
@@ -1695,12 +1699,15 @@ proc runGraphics*(network: NetworkMatch = nil,
         return
       let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
         viewProjection, cameraTarget.y)
-      let tile = groundTile(ground, mapHalf(), run.world.map.side)
-      if run.world.queueArmedAttackMove(player, selectedIds, tile[0], tile[1],
-          append = appendOrder):
+      let destination = groundDestination(
+        linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+      if run.world.queueArmedAttackMove(player, selectedIds,
+          destination.tile.x.int32, destination.tile.y.int32,
+          append = appendOrder, offset = destination.offset):
         consumeAttackModifier()
         playSound(AttackOrderSound)
-        attackClickMarks.emitClickMark(clickTilePoint(tile[0], tile[1]))
+        attackClickMarks.emitClickMark(
+          movementMarkerPoint(destination.destinationPosition()))
       return
     let
       picked = pickEntity(viewProjection)
@@ -1795,9 +1802,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         ))
       attackMoveArmed = false
       return
-    if issueSelectedMove(player, tile[0], tile[1], append = appendOrder):
+    let destination = groundDestination(
+      linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+    if issueSelectedMove(player, tile[0], tile[1], append = appendOrder,
+        offset = destination.offset):
       playSound(MoveOrderSound)
-      clickMarks.emitClickMark(clickTilePoint(tile[0], tile[1]))
+      clickMarks.emitClickMark(movementMarkerPoint(destination.destinationPosition()))
     attackMoveArmed = false
 
   proc cameraView(): Mat4 =

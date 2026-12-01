@@ -108,14 +108,14 @@ suite "LvD legal formation plans":
     require plan.len == 1
     check plan[0].tile.x.int32 < wallX
 
-  test "fractional stroke preview is the exact integer-control destination":
+  test "fractional stroke preview preserves its requested position":
     let game = fixture()
     let unit = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4))
     let p = point(4)
     let plan = game.world.planLineMove(0,[unit],[linePoint(p.x+0.17,p.y+0.23)])
     require plan.len == 1
-    check plan[0].offset == FixedVec2Zero
-    check plan[0].destinationPoint() == point(4)
+    check plan[0].offset == fixedVec2(0.17'fx, 0.23'fx)
+    check plan[0].tile == arenaTile(4)
 
   test "eligibility excludes enemies dead hidden buildings invalid and duplicate IDs":
     let game = fixture()
@@ -133,44 +133,47 @@ suite "LvD legal formation plans":
 suite "LvD bounded nearest-slot correctness":
   test "expanding rings match exhaustive distance and row-major ties":
     let world = openWorld(16)
-    var ids: seq[int32]
-    for y in 1'i32 .. 8:
-      ids.add world.spawnUnit(0, SoldierUnit, tile2(1,y))
+    let id = world.spawnUnit(0, SoldierUnit, tile2(1,2))
+    let unit = world.units[world.unitIndex(id)]
     # A wall and one gap exercise unreachable-looking samples and long searches.
     for y in 0 ..< 16:
       if y != 2: world.blocker[y*16+8] = TreeBlocker
     for x in [ -50.0, -0.4, 0.0, 0.5, 1.0, 7.99, 8.1, 15.5, 16.0, 50.0 ]:
       for y in [ -10.0, 0.5, 2.0, 7.1, 8.5, 15.9, 40.0 ]:
         let sample = linePoint(x,y)
-        let plan = world.planLineMove(0, ids, [sample])
-        require plan.len == ids.len
-        check lastLinePlanWork.slotCells <= ids.len*16*16
-        var reserved = initHashSet[int]()
-        for i, target in plan:
-          var best = -1
-          var bestCost = Inf
-          for cell in 0 ..< 16*16:
-            if cell in reserved or world.blocker[cell] != 0: continue
-            let dx = (cell mod 16).float64 + 0.5 - x
-            let dy = (cell div 16).float64 + 0.5 - y
-            let cost = dx*dx + dy*dy
-            if cost < bestCost:
-              best = cell
-              bestCost = cost
-          check target.unitId == ids[i]
-          check target.tile == tile2((best mod 16).int32,(best div 16).int32)
-          reserved.incl best
+        let plan = world.planLineMove(0, [id], [sample])
+        require plan.len == 1
+        check lastLinePlanWork.slotCells <= 16*16
+        var best: LineDestination
+        var bestCost = Inf
+        for cell in 0 ..< 16*16:
+          if world.blocker[cell] != 0: continue
+          let left = (cell mod 16).float64
+          let top = (cell div 16).float64
+          let limit = 1 - 1.0 / FixedScale.float64
+          var target = groundDestination(linePoint(
+            clamp(x, left, left + limit), clamp(y, top, top + limit)), 16)
+          target.offset = world.legalGoalOffset(unit, target.tile, target.offset)
+          let pos = target.destinationPoint()
+          let cost = (pos.x - x) * (pos.x - x) + (pos.y - y) * (pos.y - y)
+          if cost < bestCost:
+            best = target
+            bestCost = cost
+        check plan[0].tile == best.tile
+        check plan[0].offset == best.offset
 
   test "map bound terminates when a component runs out of distinct slots":
     let world = openWorld(16)
-    let a = world.spawnUnit(0, SoldierUnit, tile2(0,0))
-    let b = world.spawnUnit(0, SoldierUnit, tile2(0,0))
+    var ids: seq[int32]
+    for _ in 0 ..< 8:
+      ids.add world.spawnUnit(0, SoldierUnit, tile2(0,0))
     world.blocker[1] = TreeBlocker
     world.blocker[16] = TreeBlocker
-    let plan = world.planLineMove(0, [a,b], [linePoint(1000000,1000000)])
-    require plan.len == 1
-    check plan[0].tile == tile2(0,0)
-    check lastLinePlanWork.slotCells <= 2*16*16
+    let plan = world.planLineMove(0, ids, [linePoint(1000000,1000000)])
+    require plan.len > 0 and plan.len < ids.len
+    for target in plan:
+      check target.tile == tile2(0,0)
+    check lastLinePlanWork.slotCells <= ids.len*16*16
 
 suite "LvD connectivity cache invalidation":
   setup: clearPlayerCommands()
@@ -384,8 +387,12 @@ suite "LvD formation release lifecycle":
     let a = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4,-2))
     let b = game.world.spawnUnit(0,PeonUnit,arenaTile(-4,2))
     var gesture: LineGesture
-    gesture.beginLine(game.world,0,[a,b],point(4,-2),linePoint(0,0),attackMove=true)
-    gesture.updateLine(game.world,[a,b],point(4,2),linePoint(0,100))
+    let start = point(4,-2)
+    let finish = point(4,2)
+    gesture.beginLine(game.world,0,[a,b],linePoint(start.x + 0.25, start.y),
+      linePoint(0,0),attackMove=true)
+    gesture.updateLine(game.world,[a,b],linePoint(finish.x + 0.25, finish.y),
+      linePoint(0,100))
     let preview = gesture.targets
     check gesture.releaseLine(game.world,[a,b],append=true) == LineCommitted
     game.flushPlayerCommands()
@@ -394,17 +401,20 @@ suite "LvD formation release lifecycle":
       check action.entityId == preview[i].unitId
       check action.first == preview[i].tile.x.int32
       check action.second == preview[i].tile.y.int32
+      check action.offset == preview[i].offset and action.offset != FixedVec2Zero
       check action.append
       let unit = game.world.units[game.world.unitIndex(action.entityId)]
-      check action.kind == (if unit.kind == PeonUnit: ActionMove else: ActionAttackMove)
+      check action.kind == ActionAttackMove
       check unit.state == UnitIdle
       let wire = decodeSubmission(action.encodeSubmission())
       check wire.append
       check wire.entityId == action.entityId
       check wire.first == action.first
       check wire.second == action.second
+      check wire.offset == action.offset
       check game.world.applyReplayAction(wire)
     for target in preview:
       let unit = game.world.units[game.world.unitIndex(target.unitId)]
       check unit.goal == target.tile
-      check unit.attackMove == (unit.kind != PeonUnit)
+      check unit.goalOffset == target.offset
+      check unit.attackMove

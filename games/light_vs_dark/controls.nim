@@ -31,6 +31,7 @@ type
     second: int32
     third: int32
     append: bool
+    offset: FixedVec2
 
   ProductionReservation = object
     world: World
@@ -232,7 +233,8 @@ proc clearPlayerCommands*() =
   repairArmed = false
   castArmed = -1
 
-proc queueMove*(player, unitId, x, y: int32, append = false) =
+proc queueMove*(player, unitId, x, y: int32, append = false,
+    offset = FixedVec2Zero) =
   ## Queues a move for one owned unit.
   pending.add PlayerCommand(
     kind: CommandMove,
@@ -240,10 +242,12 @@ proc queueMove*(player, unitId, x, y: int32, append = false) =
     player: player,
     entityId: unitId,
     first: x,
-    second: y
+    second: y,
+    offset: offset
   )
 
-proc queueAttackMove*(player, unitId, x, y: int32, append = false) =
+proc queueAttackMove*(player, unitId, x, y: int32, append = false,
+    offset = FixedVec2Zero) =
   ## Queues an attack-move for one owned unit.
   pending.add PlayerCommand(
     kind: CommandAttackMove,
@@ -251,7 +255,8 @@ proc queueAttackMove*(player, unitId, x, y: int32, append = false) =
     player: player,
     entityId: unitId,
     first: x,
-    second: y
+    second: y,
+    offset: offset
   )
 
 proc queueAttack*(player, unitId, targetId: int32, append = false) =
@@ -425,12 +430,12 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
   of CommandMove:
     game.applyMove(
       command.player, command.entityId, command.first, command.second,
-      append = command.append
+      append = command.append, offset = command.offset
     )
   of CommandAttackMove:
     game.applyAttackMove(
       command.player, command.entityId, command.first, command.second,
-      append = command.append
+      append = command.append, offset = command.offset
     )
   of CommandAttack:
     game.applyAttack(command.player, command.entityId, command.first, command.append)

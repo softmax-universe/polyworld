@@ -1,7 +1,11 @@
 ## Curved formation geometry and input state, independent of graphics.
-import std/[math, algorithm, sets]
+import std/[math, algorithm, sets, tables]
 import fixxy
 import content, controls, maps, sim
+
+const
+  FormationSpacing = 0.85
+  SlotPadding = 0.13'fx
 
 type LineDestination* = object
   unitId*: int32
@@ -36,26 +40,48 @@ proc sampleLine*(stroke: openArray[LinePoint], count: int): seq[LinePoint] =
       result.add linePoint(stroke[segment-1].x + t*(stroke[segment].x-stroke[segment-1].x),
         stroke[segment-1].y + t*(stroke[segment].y-stroke[segment-1].y))
 
+proc destinationPosition*(target: LineDestination): FixedVec2 =
+  ## Returns the exact fixed-point point sent through movement commands.
+  fixedVec2(fixed(target.tile.x.int32) + FixedHalf,
+    fixed(target.tile.y.int32) + FixedHalf) + target.offset
+
 proc destinationPoint*(target: LineDestination): LinePoint =
-  linePoint(target.tile.x.float64 + 0.5 + int32(target.offset.x).float64/65536,
-    target.tile.y.float64 + 0.5 + int32(target.offset.y).float64/65536)
+  ## Converts a committed destination to preview coordinates.
+  let position = target.destinationPosition()
+  linePoint(toFloat64(position.x), toFloat64(position.y))
+
+proc offsetInTile(point: LinePoint, tile: Tile2): FixedVec2 =
+  ## Rounds to fixed point and keeps the point inside its containing tile.
+  let upper = FixedHalf - Fixed(1)
+  fixedVec2(
+    clamp(toFixed(clamp(point.x - tile.x.float64 - 0.5, -0.5, 0.5)),
+      -FixedHalf, upper),
+    clamp(toFixed(clamp(point.y - tile.y.float64 - 0.5, -0.5, 0.5)),
+      -FixedHalf, upper))
+
+proc groundDestination*(point: LinePoint, side: int32): LineDestination =
+  ## Splits an absolute ground click into a tile and a fractional offset.
+  let tile = tile2(floor(clamp(point.x, 0.0, (side - 1).float64)).int32,
+    floor(clamp(point.y, 0.0, (side - 1).float64)).int32)
+  LineDestination(tile: tile, offset: point.offsetInTile(tile))
 
 proc formationSamples(stroke: openArray[LinePoint], count: int): seq[LinePoint] =
-  ## Adds parallel rows when the stroke cannot hold one tile-spaced row.
+  ## Adds parallel rows when the stroke cannot hold one body-spaced row.
   if count <= 0 or stroke.len == 0: return
   var lengths = newSeq[float64](stroke.len)
   for i in 1 ..< stroke.len:
     lengths[i] = lengths[i-1] + sqrt(distanceSquared(stroke[i-1], stroke[i]))
   let length = lengths[^1]
-  if length <= 1e-9 or length >= (count-1).float64:
+  if length <= 1e-9 or length >= (count-1).float64 * FormationSpacing:
     return sampleLine(stroke, count)
-  let columns = max(1, floor(length).int + 1)
+  let columns = max(1, floor(length / FormationSpacing).int + 1)
   var row = 0
   while result.len < count:
     let
       rowCount = min(columns, count - result.len)
       samples = sampleLine(stroke, rowCount)
-      depth = ((row + 1) div 2).float64 * (if row mod 2 == 1: 1.0 else: -1.0)
+      depth = ((row + 1) div 2).float64 * FormationSpacing *
+        (if row mod 2 == 1: 1.0 else: -1.0)
     var segment = 1
     for i, sample in samples:
       let at = length * (if rowCount == 1: 0.5 else: i.float64/(rowCount-1).float64)
@@ -96,12 +122,17 @@ type LinePlanWork* = object
 
 var lastLinePlanWork*: LinePlanWork
 
+type SlotBody = object
+  position: FixedVec2
+  radius: Fixed
+
 type LineConnectivity = object
   ## Gesture-owned: never retains another match or leaks across gestures.
   world: World
   side: int
   open: seq[bool]
-  blocked, solid: HashSet[int]
+  solid: HashSet[int]
+  occupants: seq[SlotBody]
   selected: seq[int32]
   labels, queue: seq[int]
 
@@ -110,8 +141,8 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
   ## the preview even without a simulation tick or pointer movement.
   let side = world.map.side.int
   var
-    blocked = initHashSet[int]()
     solid = initHashSet[int]()
+    occupants: seq[SlotBody]
   let selected = ids.toHashSet()
   let owner = if ids.len > 0: world.units[world.unitIndex(ids[0])].owner else: -1
   for unit in world.units:
@@ -119,11 +150,13 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
         unit.hp > 0 and
         unit.id notin selected and world.map.inGrid(unit.tile):
       let cell = world.map.tileIndex(unit.tile).int
-      blocked.incl cell
-      # Friendlies can yield along a route, but keep their cells out of slots.
+      occupants.add SlotBody(position: unit.body.pos, radius: unit.body.radius)
+      # Friendlies can yield along a route. Foreign bodies block its tile.
       if unit.owner != owner: solid.incl cell
   result = cache.world != world or cache.side != side or
-    cache.blocked != blocked or cache.solid != solid or cache.selected != ids
+    cache.solid != solid or cache.selected != ids
+  let occupantsMoved = cache.occupants != occupants
+  cache.occupants = move(occupants)
   if cache.open.len != side*side:
     cache.open = newSeq[bool](side*side)
     result = true
@@ -133,10 +166,9 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
     if cache.open[cell] != isOpen:
       cache.open[cell] = isOpen
       result = true
-  if not result: return
+  if not result: return occupantsMoved
   cache.world = world
   cache.side = side
-  cache.blocked = move(blocked)
   cache.solid = move(solid)
   cache.selected = ids
   cache.labels.setLen(side*side)
@@ -168,25 +200,55 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
             cache.labels[next] = component
             cache.queue.add next
 
+proc reserve(slots: var Table[int, seq[SlotBody]], side: int, body: SlotBody) =
+  ## Indexes body centers for local clearance checks across tile boundaries.
+  let cell = whole(body.position.y).int * side + whole(body.position.x).int
+  slots.mgetOrPut(cell, @[]).add body
+
+proc slotClear(slots: Table[int, seq[SlotBody]], side: int,
+    target: LineDestination, radius: Fixed): bool =
+  ## Takes the moving body's radius and the neighbor's radius into account.
+  let point = target.destinationPosition()
+  for y in max(0, target.tile.y.int - 1) .. min(side - 1, target.tile.y.int + 1):
+    for x in max(0, target.tile.x.int - 1) .. min(side - 1, target.tile.x.int + 1):
+      for body in slots.getOrDefault(y * side + x):
+        let reach = int64(radius + body.radius + SlotPadding)
+        if lengthSquared(point - body.position) < reach * reach:
+          return false
+  true
+
 proc nearestSlot(cache: LineConnectivity, component: int, sample: LinePoint,
-    reserved: HashSet[int]): int =
-  ## Expand square rings, examining each in-map cell at most once. Once a slot
-  ## is found, finish only rings that could improve its Euclidean distance;
-  ## equal distances keep the original row-major tie break.
+    slots: Table[int, seq[SlotBody]], unit: Unit): LineDestination =
+  ## Searches nearby reachable tiles for a body-sized point along the stroke.
   let side = cache.side
   let cx = floor(clamp(sample.x, 0.0, (side-1).float64)).int
   let cy = floor(clamp(sample.y, 0.0, (side-1).float64)).int
-  result = -1
+  var best = LineDestination(tile: NoTile)
   var bestDistance = Inf
+  var bestCell = int.high
+  proc consider(tile: Tile2, cell: int, offset: FixedVec2): bool =
+    ## Fits the point to static terrain using the simulation's own clearance.
+    let target = LineDestination(unitId: unit.id, tile: tile,
+      offset: cache.world.legalGoalOffset(unit, tile, offset))
+    if not slots.slotClear(side, target, unit.body.radius):
+      return false
+    let cost = distanceSquared(target.destinationPoint(), sample)
+    if cost < bestDistance or (cost == bestDistance and cell < bestCell):
+      best = target
+      bestCell = cell
+      bestDistance = cost
+    true
   template examine(x, y: int) =
     let cell = y*side+x
     inc lastLinePlanWork.slotCells
-    if cache.labels[cell] == component and cell notin cache.blocked and
-        cell notin reserved:
-      let cost = distanceSquared(linePoint(x.float64+0.5, y.float64+0.5), sample)
-      if cost < bestDistance or (cost == bestDistance and cell < result):
-        result = cell
-        bestDistance = cost
+    if cache.labels[cell] == component:
+      let tile = tile2(x.int32, y.int32)
+      if not consider(tile, cell, sample.offsetInTile(tile)):
+        # Try alternatives inside this tile before moving the slot farther out.
+        const Edges = [-0.25'fx, 0'fx, 0.25'fx]
+        for dx in Edges:
+          for dy in Edges:
+            discard consider(tile, cell, fixedVec2(dx, dy))
   for radius in 0 .. max(max(cx, side-1-cx), max(cy, side-1-cy)):
     let left = cx-radius
     let right = cx+radius
@@ -200,16 +262,17 @@ proc nearestSlot(cache: LineConnectivity, component: int, sample: LinePoint,
       if right < side and right != left: examine(right, y)
     # Lower bound for every unvisited cell: it lies beyond one of these edges.
     var outsideDistance = Inf
-    if left > 0: outsideDistance = min(outsideDistance, sample.x-(left.float64-0.5))
-    if right < side-1: outsideDistance = min(outsideDistance, right.float64+1.5-sample.x)
-    if top > 0: outsideDistance = min(outsideDistance, sample.y-(top.float64-0.5))
-    if bottom < side-1: outsideDistance = min(outsideDistance, bottom.float64+1.5-sample.y)
-    if result >= 0 and bestDistance < outsideDistance*outsideDistance: break
+    if left > 0: outsideDistance = min(outsideDistance, sample.x - left.float64)
+    if right < side-1: outsideDistance = min(outsideDistance, right.float64 + 1 - sample.x)
+    if top > 0: outsideDistance = min(outsideDistance, sample.y - top.float64)
+    if bottom < side-1: outsideDistance = min(outsideDistance, bottom.float64 + 1 - sample.y)
+    if best.tile != NoTile and bestDistance < outsideDistance*outsideDistance: break
+  best
 
 proc planLineMove(world: World, player: int32, selected: openArray[int32],
     stroke: openArray[LinePoint], cache: var LineConnectivity,
     refreshed = false): seq[LineDestination] =
-  ## Fits all units in rows, then chooses distinct legal reachable cells.
+  ## Fits all units in rows, then chooses distinct reachable points.
   if not refreshed: lastLinePlanWork = LinePlanWork()
   let ids = world.eligibleLineUnits(player, selected)
   let samples = formationSamples(stroke, ids.len)
@@ -235,21 +298,19 @@ proc planLineMove(world: World, player: int32, selected: openArray[int32],
           swap(assignment[i], assignment[j])
           changed = true
     if not changed: break
-  var reserved = initHashSet[int]()
+  var slots = initTable[int, seq[SlotBody]]()
+  for body in cache.occupants:
+    slots.reserve(side, body)
   for i, id in ids:
     let unit = world.units[world.unitIndex(id)]
     let origin = world.map.tileIndex(unit.tile.x.int32, unit.tile.y.int32).int
     if cache.labels[origin] <= 0: continue
     let sample = samples[assignment[i]]
-    let best = cache.nearestSlot(cache.labels[origin], sample, reserved)
-    if best < 0: continue
-    reserved.incl best
-    let x = best mod side
-    let y = best div side
-    # Controls uses integer destination tiles. Preview those exact cell centres,
-    # not a fractional position that would be discarded on command submission.
-    result.add LineDestination(unitId: id, tile: tile2(x.int32, y.int32),
-      offset: FixedVec2Zero)
+    let target = cache.nearestSlot(cache.labels[origin], sample, slots, unit)
+    if target.tile == NoTile: continue
+    slots.reserve(side, SlotBody(position: target.destinationPosition(),
+      radius: unit.body.radius))
+    result.add target
 
 proc planLineMove*(world: World, player: int32, selected: openArray[int32],
     stroke: openArray[LinePoint]): seq[LineDestination] =
@@ -326,6 +387,10 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
   var assigned = initHashSet[int32]()
   lastLinePlanWork = LinePlanWork()
   discard gesture.connectivity.refresh(world, ids)
+  let side = gesture.connectivity.side
+  var slots = initTable[int, seq[SlotBody]]()
+  for body in gesture.connectivity.occupants:
+    slots.reserve(side, body)
   for target in gesture.targets:
     if target.unitId notin ids: continue # Dispatch already skips ineligible units.
     if target.unitId in assigned: return false
@@ -334,10 +399,13 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
     if not world.map.inGrid(unit.tile) or not world.map.inGrid(target.tile): return false
     let origin = world.map.tileIndex(unit.tile).int
     let destination = world.map.tileIndex(target.tile).int
-    if destination in gesture.connectivity.blocked or
-        gesture.connectivity.labels[origin] <= 0 or
-        gesture.connectivity.labels[origin] != gesture.connectivity.labels[destination]:
+    if gesture.connectivity.labels[origin] <= 0 or
+        gesture.connectivity.labels[origin] != gesture.connectivity.labels[destination] or
+        world.legalGoalOffset(unit, target.tile, target.offset) != target.offset or
+        not slots.slotClear(side, target, unit.body.radius):
       return false
+    slots.reserve(side, SlotBody(position: target.destinationPosition(),
+      radius: unit.body.radius))
   assigned.len == ids.len
 
 proc queueLineTargets*(world: World, player: int32,
@@ -347,10 +415,10 @@ proc queueLineTargets*(world: World, player: int32,
     if world.eligibleLineUnits(player, [target.unitId]).len == 0: continue
     if attackMove:
       queueAttackMove(player, target.unitId, target.tile.x.int32,
-        target.tile.y.int32, append = append)
+        target.tile.y.int32, append = append, offset = target.offset)
     else:
       queueMove(player, target.unitId, target.tile.x.int32,
-        target.tile.y.int32, append = append)
+        target.tile.y.int32, append = append, offset = target.offset)
     inc result
 
 proc releaseLine*(gesture: var LineGesture, world: World,

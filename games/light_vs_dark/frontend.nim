@@ -3,7 +3,7 @@ import
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
     pointers, sounds, viewers],
-  content, controls, game, graphics, homes, lobbies, multiplayer, presets,
+  controls, game, graphics, homes, lobbies, multiplayer, presets,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
@@ -13,7 +13,9 @@ when not defined(emscripten):
   import polyworld/[replaysaves, tapes], replaylibraries, replaymenus, replays,
     replaysettings
 
-const AppName = "Polyworld LvD"
+const
+  AppName = "Polyworld LvD"
+  RoomRefreshSeconds = 3.0
 
 proc bundledBot(name, file: string): LocalPolicy =
   ## Loads the base bot from the native checkout or the web data bundle.
@@ -76,6 +78,7 @@ proc runFrontend*() =
       else: inviteParameter("room")
     joinRequested = invite.len > 0
     connection: Connection
+    nextRoomRefresh: float64
     prepared: NetworkMatch
     preparedRevision = 0'u32
     joiningSeat: JoiningSeat
@@ -195,6 +198,7 @@ proc runFrontend*() =
           viewedPayload = ""
           roster = RosterState()
           multiplayerHuman = -1
+          nextRoomRefresh = networkTime() + RoomRefreshSeconds
           networkPolicies = newSeq[LocalPolicy](config.playerCount)
           rematchPending = false
           error = ""
@@ -204,6 +208,10 @@ proc runFrontend*() =
         confirmedPlayerName(preferences.name):
       connection.pump()
       let client = connection.client
+      if page == MultiplayerMenu and client.welcomed and
+          client.snapshot.room.len == 0 and networkTime() >= nextRoomRefresh:
+        client.send(RoomMessage(kind: ListRooms))
+        nextRoomRefresh = networkTime() + RoomRefreshSeconds
       let joinedSeat = joiningSeat.claimJoiningSeat(client)
       if joinedSeat.updated:
         multiplayerHuman = joinedSeat.seat
@@ -420,6 +428,8 @@ proc runFrontend*() =
             window.closeRequested = true
         if error.len > 0:
           sk.menuLabel(error, vec2(24, 24), color = rgbx(245, 151, 139, 255))
+        sk.menuLabel(LvdVersionLabel,
+          vec2(24, window.size.y.float32 / sk.uiScale - 38), color = MenuMuted)
         when not defined(emscripten):
           drawReplayRetry()
         sk.endUi()
@@ -467,11 +477,12 @@ proc runFrontend*() =
           sk.lobbyIcon("units", list + vec2(0, 8), 38)
           sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
             "LobbyHeading")
-          sk.lobbyLabel("Rooms for this game version", list + vec2(50, 38),
+          sk.lobbyLabel(LvdVersionLabel, list + vec2(50, 38),
             500, tint = LobbyMuted)
           if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
             160, "loop", connected):
               connection.client.send(RoomMessage(kind: ListRooms))
+              nextRoomRefresh = networkTime() + RoomRefreshSeconds
           sk.lobbyIcon("search", list + vec2(4, 94))
           sk.lobbyInput(window, "roomSearch", lobbyUi.search,
             list + vec2(44, 84), layout.leftWidth - 88)

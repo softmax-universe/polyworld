@@ -6,7 +6,7 @@ suite "LvD build menu key presentation":
     for action in ShortcutAction:
       var bindings = DefaultShortcuts
       let route =
-        if action.isMenuShortcut: "B " & bindings[action]
+        if action in BuildMenuActions: "B " & bindings[action]
         else: bindings[action]
       check bindings.commandKeyLabel(action) == bindings[action]
       check bindings.shortcutRouteLabel(action) == route
@@ -16,7 +16,7 @@ suite "LvD build menu key presentation":
         check bindings.commandKeyLabel(action) == "X"
       else:
         check bindings.setShortcut(action, "7") == ""
-        let edited = if action.isMenuShortcut: "B 7" else: "7"
+        let edited = if action in BuildMenuActions: "B 7" else: "7"
         check bindings.commandKeyLabel(action) == "7"
         check decodeShortcuts(encodeShortcuts(bindings)).shortcutRouteLabel(action) == edited
 
@@ -25,9 +25,9 @@ suite "LvD build menu key presentation":
     check bindings.setShortcut(BuildChurchShortcut, "F").len > 0
     check bindings.commandKeyLabel(BuildChurchShortcut) == "C"
 
-  test "farm Worker and Knight show the requested sequences":
+  test "worker construction and building commands show distinct routes":
     check DefaultShortcuts.shortcutRouteLabel(FarmBuilding.shortcutAction) == "B F"
-    check DefaultShortcuts.shortcutRouteLabel(PeonUnit.shortcutAction) == "B W"
+    check DefaultShortcuts.shortcutRouteLabel(PeonUnit.shortcutAction) == "W"
     check DefaultShortcuts.commandKeyLabel(KnightUnit.shortcutAction) == "X"
     check DefaultShortcuts.commandKeyLabel(IdlePeonShortcut) == "G"
     check DefaultShortcuts.commandKeyLabel(CancelSiteShortcut) == "X"

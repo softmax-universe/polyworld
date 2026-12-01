@@ -30,6 +30,11 @@ type
     action*: int
 
 const
+  BuildMenuActions* = {BuildTownHallShortcut .. BuildBlacksmithShortcut,
+    CastRaiseDeadShortcut .. CastDaemonShortcut}
+  ProducerActions* = {TrainPeonShortcut .. ResearchWindrunnerShortcut,
+    ResearchRaiseDeadShortcut .. ResearchDaemonShortcut,
+    TowerGuardShortcut, TowerCannonShortcut}
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
@@ -66,10 +71,9 @@ proc shortcutLabel*(action: ShortcutAction): string =
   ## Returns the human-readable name of a contextual command.
   ShortcutLabels[action]
 
-proc isMenuShortcut*(action: ShortcutAction): bool =
-  ## Identifies commands entered after the build/train prefix.
-  action notin {CancelSiteShortcut, IdlePeonShortcut, RepairShortcut,
-    BuildMenuShortcut}
+proc isContextualShortcut*(action: ShortcutAction): bool =
+  ## Allows command keys to share bindings with controls in other contexts.
+  action in BuildMenuActions + ProducerActions
 
 proc isResearchShortcut*(action: ShortcutAction): bool =
   ## Distinguishes research from commands appended after the original palette.
@@ -131,12 +135,12 @@ proc shortcutSpell*(action: ShortcutAction): SpellKind =
   SpellKind(action.ord - CastRaiseDeadShortcut.ord)
 
 proc sharesContext(a, b: ShortcutAction): bool =
-  ## Separates standalone controls from worker and producer menu palettes.
+  ## Separates standalone controls from worker and producer palettes.
   if a == TrainSummonShortcut or b == TrainSummonShortcut:
     return false
-  if a.isMenuShortcut != b.isMenuShortcut:
+  if a.isContextualShortcut != b.isContextualShortcut:
     return false
-  if not a.isMenuShortcut:
+  if not a.isContextualShortcut:
     return true
   (a <= BuildBlacksmithShortcut) == (b <= BuildBlacksmithShortcut)
 
@@ -147,11 +151,11 @@ proc normalizeKey(text: string): string =
     raise newException(ValueError, "Use one letter, digit, period, or comma.")
 
 proc shortcutKeyError(action: ShortcutAction, key: string): string =
-  ## Reserves standalone actions while allowing contextual suffix reuse.
+  ## Reserves standalone actions while allowing contextual key reuse.
   if action == CancelSiteShortcut:
     if key != "X":
       return "X is always Cancel and cannot be reassigned."
-  elif not action.isMenuShortcut and key[0] in ReservedShortcutKeys:
+  elif not action.isContextualShortcut and key[0] in ReservedShortcutKeys:
     return key & " is reserved for a game action; X cancels."
 
 proc setShortcut*(bindings: var ShortcutBindings, action: ShortcutAction,
@@ -427,7 +431,7 @@ proc releaseShortcut*(state: var ShortcutState, key: char) =
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,
     actions: ShortcutActions = {ShortcutAction.low .. ShortcutAction.high}): ShortcutMatch =
-  ## Matches one prefix/suffix sequence without repeats or a timing deadline.
+  ## Matches direct producer commands or a one-shot Build menu command.
   result.action = -1
   let key = key.toUpperAscii
   if not gameplay or modified:
@@ -442,23 +446,23 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     state.armed = false
     result.consumed = true
     state.consumedKeys.incl key
-    for action in actions:
-      if action.isMenuShortcut and bindings[action] == $key:
+    for action in actions * BuildMenuActions:
+      if bindings[action] == $key:
         result.action = action.ord
         return
     return
-  if $key == bindings[BuildMenuShortcut]:
-    for action in actions:
-      if action.isMenuShortcut:
-        state.armed = true
+  if $key == bindings[BuildMenuShortcut] and
+      actions * BuildMenuActions != {}:
+    state.armed = true
+    result.consumed = true
+    state.consumedKeys.incl key
+    return
+  # Producer commands take priority over shared keys such as G and X.
+  for candidates in [actions * ProducerActions,
+      actions - (BuildMenuActions + ProducerActions + {BuildMenuShortcut})]:
+    for action in candidates:
+      if bindings[action] == $key:
+        result.action = action.ord
         result.consumed = true
         state.consumedKeys.incl key
         return
-    return
-  for action in actions:
-    if action != BuildMenuShortcut and not action.isMenuShortcut and
-        bindings[action] == $key:
-      result.action = action.ord
-      result.consumed = true
-      state.consumedKeys.incl key
-      return

@@ -77,7 +77,7 @@ suite "LvD build menu shortcuts":
       var state: ShortcutState
       check DefaultShortcuts[action].len == 1
       check shortcutLabel(action).len > 0
-      if action.isMenuShortcut:
+      if action in BuildMenuActions:
         state.openMenu({action})
       check state.pressShortcut(DefaultShortcuts,
         DefaultShortcuts[action][0], 0, actions = {action}).action == action.ord
@@ -100,18 +100,32 @@ suite "LvD build menu shortcuts":
       check matched.consumed and matched.action == -1
       check not state.armed
 
-  test "outside the menu combat keys remain free and X still cancels":
+  test "unit selections leave the combat keys and cancel available":
     for key in ['A', 'S', 'D', 'C']:
       var state: ShortcutState
-      check not state.pressShortcut(DefaultShortcuts, key, 0).consumed
+      check not state.pressShortcut(DefaultShortcuts, key, 0,
+        actions = {IdlePeonShortcut, CancelSiteShortcut}).consumed
     var state: ShortcutState
-    check state.pressShortcut(DefaultShortcuts, 'X', 0).action ==
-      CancelSiteShortcut.ord
-    state.releaseShortcut('X')
-    state.openMenu({TrainKnightShortcut, CancelSiteShortcut})
     check state.pressShortcut(DefaultShortcuts, 'X', 0,
-      actions = {TrainKnightShortcut, CancelSiteShortcut}).action ==
-      TrainKnightShortcut.ord
+      actions = {CancelSiteShortcut}).action ==
+      CancelSiteShortcut.ord
+
+  test "producer keys take priority over Build, Cancel and Idle Worker":
+    for action in [TrainKnightShortcut, TowerGuardShortcut, TowerCannonShortcut]:
+      var state: ShortcutState
+      let key = DefaultShortcuts[action][0]
+      let actions = {action, IdlePeonShortcut, CancelSiteShortcut}
+      let matched = state.pressShortcut(DefaultShortcuts, key, 0,
+        actions = actions)
+      check matched.consumed and matched.action == action.ord
+      check not state.armed
+      let repeated = state.pressShortcut(DefaultShortcuts, key, 1,
+        actions = actions)
+      check repeated.consumed and repeated.action == -1
+    var state: ShortcutState
+    check not state.pressShortcut(DefaultShortcuts, 'B', 0,
+      actions = {TrainPeonShortcut}).consumed
+    check not state.armed
 
   test "cancellation suppresses held prefix and input ownership resets it":
     var state: ShortcutState
@@ -121,12 +135,12 @@ suite "LvD build menu shortcuts":
     check state.pressShortcut(DefaultShortcuts, 'B', 1).consumed
     check not state.armed
     state.releaseShortcut('B')
-    state.openMenu({TrainArcherShortcut})
+    state.openMenu({BuildFarmShortcut})
     check not state.pressShortcut(DefaultShortcuts, 'A', 2,
       gameplay = false).consumed
     check not state.armed
     state.resetShortcut()
-    state.openMenu({TrainArcherShortcut})
+    state.openMenu({BuildFarmShortcut})
     check not state.pressShortcut(DefaultShortcuts, 'A', 3,
       modified = true).consumed
     check not state.armed
@@ -137,8 +151,8 @@ suite "LvD build menu shortcuts":
         check DefaultShortcuts[first][0] in "QWERTASDFGZXCVB"
       for second in ShortcutAction:
         if first < second and first != TrainSummonShortcut and
-            second != TrainSummonShortcut and first.isMenuShortcut and
-            second.isMenuShortcut and
+            second != TrainSummonShortcut and first.isContextualShortcut and
+            second.isContextualShortcut and
             (first <= BuildBlacksmithShortcut) ==
             (second <= BuildBlacksmithShortcut):
           check DefaultShortcuts[first] != DefaultShortcuts[second]

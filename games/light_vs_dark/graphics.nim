@@ -2848,6 +2848,13 @@ proc runGraphics*(network: NetworkMatch = nil,
     let
       key = shortcutKey(button)
       groupSlot = controlGroupSlot(key)
+      commandInput = matchMenu == HiddenMatchMenu and playerMode()
+      actions =
+        if key != '\0' and commandInput:
+          run.world.contextualActions(options.playerSlot - 1, selectedIds) +
+            {IdlePeonShortcut}
+        else:
+          ShortcutActions({})
     if groupSlot >= 0 and matchMenu == HiddenMatchMenu and playerMode() and
         not run.historyPlayback:
       let
@@ -2857,7 +2864,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         plain = not window.scaleModifier and not alt and not shift
       var assignedControl = false
       for action in ShortcutAction:
-        if not action.isMenuShortcut and currentShortcuts[action] == $key:
+        if (not action.isContextualShortcut or
+            action in actions * ProducerActions) and
+            currentShortcuts[action] == $key:
           assignedControl = true
       for action in LvdInputActions:
         if action.matches(button):
@@ -2877,14 +2886,26 @@ proc runGraphics*(network: NetworkMatch = nil,
         else:
           discard selectControlGroup(groupSlot, actionCam)
         return
-    if key != '\0' and (button != KeyX or shortcutState.armed):
-      let wasArmed = shortcutState.armed
-      let matched = shortcutState.pressShortcut(currentShortcuts, key, epochTime(),
-        gameplay = matchMenu == HiddenMatchMenu and playerMode(),
+    if key != '\0':
+      if button == KeyX and matchMenu != HiddenMatchMenu and
+          window.runeInputEnabled:
+        return
+      let
+        wasArmed = shortcutState.armed
         modified = window.scaleModifier or window.actionDown(ControlInput) or
-          window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt],
-        actions = run.world.contextualActions(options.playerSlot - 1, selectedIds) +
-          {IdlePeonShortcut})
+          window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
+        targeting = pendingBuild >= 0 or attackMoveArmed or repairArmed or
+          castArmed >= 0 or lineGesture.active or rightOrderStarted or
+          selectionStarted
+        # Shift+X cancels queued work even when X trains a Knight.
+        cancelOnly = button == KeyX and not wasArmed and
+          (not commandInput or modified or targeting or
+            window.actionDown(ShiftInput))
+        matched = shortcutState.pressShortcut(currentShortcuts, key,
+          epochTime(), gameplay = commandInput or cancelOnly,
+          modified = modified and not cancelOnly,
+          actions = if cancelOnly: {CancelSiteShortcut}
+            else: actions + {CancelSiteShortcut})
       if matched.consumed:
         shortcutHeldButtons.incl button
         shortcutFrameButtons.incl button
@@ -2907,6 +2928,23 @@ proc runGraphics*(network: NetworkMatch = nil,
             cameraTarget = renderPoint(run.world.units[run.world.unitIndex(id)])
             playSound(SelectSound)
           return
+        if matched.action == CancelSiteShortcut.ord:
+          if matchMenu != HiddenMatchMenu:
+            matchMenu = if matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
+            cancelGameplayGestures()
+            return
+          cancelGameplayGestures()
+          pendingBuild = -1
+          if not targeting and playerMode():
+            let player = options.playerSlot - 1
+            var cancelled = false
+            for id in selectedIds:
+              if run.world.unitOwner(id) == player or
+                  run.world.buildingOwner(id) == player:
+                queueCancel(player, id)
+                cancelled = true
+            if cancelled: playSound(CancelSound)
+          return
         if matched.action >= 0 and performAudibleShortcut(run.world,
             options.playerSlot - 1, selectedIds, ShortcutAction(matched.action)):
           selectionStarted = false
@@ -2914,33 +2952,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           lineGesture.cancelLine()
           rightOrderStarted = false
         return
-    if button == KeyX:
-      # Outside the build menu, X cancels unless a text field owns it.
-      if matchMenu != HiddenMatchMenu and window.runeInputEnabled: return
-      let matched = shortcutState.pressShortcut(DefaultShortcuts, 'X',
-        epochTime(), actions = {CancelSiteShortcut})
-      shortcutHeldButtons.incl button
-      shortcutFrameButtons.incl button
-      if matched.action < 0: return
-      if matchMenu != HiddenMatchMenu:
-        matchMenu = if matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
-        cancelGameplayGestures()
-        return
-      let targeting = pendingBuild >= 0 or attackMoveArmed or repairArmed or
-        castArmed >= 0 or
-        lineGesture.active or rightOrderStarted or selectionStarted
-      cancelGameplayGestures()
-      pendingBuild = -1
-      if not targeting and playerMode():
-        let player = options.playerSlot - 1
-        var cancelled = false
-        for id in selectedIds:
-          if run.world.unitOwner(id) == player or
-              run.world.buildingOwner(id) == player:
-            queueCancel(player, id)
-            cancelled = true
-        if cancelled: playSound(CancelSound)
-      return
     if matchMenu == HiddenMatchMenu and hooks.key != nil:
       if hooks.key(button, actionCam):
         return

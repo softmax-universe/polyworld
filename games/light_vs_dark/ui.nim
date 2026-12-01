@@ -1566,7 +1566,7 @@ proc drawUi*(
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
-      if action.isMenuShortcut:
+      if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if options.playerSlot > 0 and not run.replayMode and window.hudClicked(sk, slot):
       discard performAudibleShortcut(run.world, options.playerSlot - 1,

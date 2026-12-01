@@ -56,14 +56,14 @@ proc validateShortcutInput*(action: InputAction, key: Button): string =
   let letter = shortcutKey(key)
   if letter == '\0': return
   for shortcut in ShortcutAction:
-    if not shortcut.isMenuShortcut and currentShortcuts[shortcut] == $letter:
+    if not shortcut.isContextualShortcut and currentShortcuts[shortcut] == $letter:
       return $letter & " is assigned to " & shortcutLabel(shortcut) & "."
 
 proc reconcileShortcutInputs*(bindings: var ShortcutBindings,
     controls: InputBindings): string =
   ## Preserves global controls by moving only conflicting standalone keys.
   for action in ShortcutAction:
-    if action.isMenuShortcut or action == CancelSiteShortcut: continue
+    if action.isContextualShortcut or action == CancelSiteShortcut: continue
     let previous = bindings[action]
     if controls.shortcutInputConflict(previous[0]).len == 0: continue
     for key in "GQWERTFVCZ12345.,HYUIOPJKLNM67890":
@@ -98,7 +98,7 @@ proc beginEdit*(editor: var ShortcutEditor, action: ShortcutAction) =
 
 proc editKey*(editor: var ShortcutEditor, bindings: var ShortcutBindings,
     key: char, controls = inputBindings): bool =
-  ## Allows menu suffixes to share global keys and validates standalone keys.
+  ## Allows contextual commands to share global keys.
   if not editor.active: return false
   if key == '\e':
     editor.active = false
@@ -107,7 +107,7 @@ proc editKey*(editor: var ShortcutEditor, bindings: var ShortcutBindings,
   if key notin {'A'..'Z', '0'..'9', '.', ','}: return false
   editor.draft = $key
   editor.error =
-    if editor.action.isMenuShortcut: ""
+    if editor.action.isContextualShortcut: ""
     else: controls.shortcutInputConflict(key)
   if editor.error.len == 0:
     editor.error = bindings.setShortcut(editor.action, editor.draft)
@@ -143,14 +143,14 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
   sk.drawLabel("ACTION KEYS", origin, vec2(720, 36),
     sk.theme.defaultTextColor)
   sk.drawLabel(currentShortcuts[BuildMenuShortcut] &
-    " opens Build. " & currentShortcuts[IdlePeonShortcut] &
+    " opens Build for Workers and spellcasters. " & currentShortcuts[IdlePeonShortcut] &
     " selects the next idle Worker.",
     origin + vec2(0, 36), vec2(720, 36), sk.theme.defaultTextColor)
   let message =
     if shortcutEditor.active: "Type one key for " & shortcutLabel(shortcutEditor.action) & "; Esc cancels."
     elif shortcutSettingsError.len > 0: shortcutSettingsError
     elif shortcutEditor.error.len > 0: shortcutEditor.error
-    else: "Open Build, then press the command key. A attacks, S stops, X cancels."
+    else: "While a building is selected, press its action key directly."
   sk.drawLabel(message, origin + vec2(0, 72), vec2(720, 36),
     sk.theme.defaultTextColor)
   var
@@ -165,7 +165,7 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
     sk.drawLabel(shortcutLabel(action), row, vec2(410, 36), sk.theme.defaultTextColor)
     sk.at = row + vec2(420, 0)
     if action == CancelSiteShortcut:
-      sk.drawLabel("X (outside the command menu)", sk.at, vec2(280, 36),
+      sk.drawLabel("X / Shift+X", sk.at, vec2(280, 36),
         sk.theme.defaultTextColor)
       continue
     let sequence = currentShortcuts[action]

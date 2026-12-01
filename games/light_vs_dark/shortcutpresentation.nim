@@ -19,9 +19,9 @@ proc commandKeyLabel*(bindings: ShortcutBindings, action: ShortcutAction,
 
 proc shortcutRouteLabel*(bindings: ShortcutBindings,
     action: ShortcutAction): string =
-  ## Explains the configurable opener followed by the command's own binding.
+  ## Includes the opener only for commands that require the Build menu.
   if bindings[action].len != 1: return "Unbound"
-  if action.isMenuShortcut:
+  if action in BuildMenuActions:
     bindings[BuildMenuShortcut] & " " & bindings[action]
   else:
     bindings[action]

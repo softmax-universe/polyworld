@@ -43,12 +43,14 @@ suite "LvD production shortcut routing":
     keyHandler("onButtonPress")
     keyHandler("onButtonRelease")
     keyHandler("onFocusChange")
-    proc buildKey(button: Button) =
-      ## Executes a fresh B prefix followed by one contextual command.
-      window.onButtonPress(KeyB)
-      window.onButtonRelease(KeyB)
+    proc tap(button: Button) =
+      ## Sends one physical press and release through the gameplay callback.
       window.onButtonPress(button)
       window.onButtonRelease(button)
+    proc buildKey(button: Button) =
+      ## Opens the Worker menu before entering a construction key.
+      tap(KeyB)
+      tap(button)
     inputBindings = LvdControlProfile.defaults
     bindingCapture = false
     currentShortcuts = DefaultShortcuts
@@ -110,7 +112,7 @@ suite "LvD production shortcut routing":
     for building in run.world.buildings:
       if building.owner == 0 and building.kind == TownHallBuilding: hall = building.id
     selectedIds = @[hall]
-    buildKey(KeyW)
+    tap(KeyW)
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(hall)].queueLength == 1
     shortcutState.resetShortcut()
@@ -129,13 +131,13 @@ suite "LvD production shortcut routing":
     let priorSelection = selectedIds
     selectedIds = @[hall]
     window.state.buttonDown = {KeyLeftSuper}
-    buildKey(KeyW)
+    tap(KeyW)
     window.state.buttonDown = {}
     selectedIds = priorSelection
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(hall)].queueLength == 1
 
-    # BS trains even with a moving soldier selected; plain S still stops.
+    # S trains when a Barracks is selected and stops a unit-only selection.
     shortcutState.resetShortcut()
     let soldier = selectedIds[0]
     let worker = run.world.units[0].id
@@ -149,7 +151,7 @@ suite "LvD production shortcut routing":
     for id in [soldier, worker]:
       require run.world.applyMove(0, id, 40, 40)
       require run.world.applyMove(0, id, 41, 40, append = true)
-    buildKey(KeyS)
+    tap(KeyS)
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 2
     for id in [soldier, worker]:
@@ -163,7 +165,7 @@ suite "LvD production shortcut routing":
       check run.world.units[run.world.unitIndex(id)].state == UnitIdle
       check run.world.units[run.world.unitIndex(id)].orderQueue.len == 0
     shortcutState.resetShortcut()
-    selectedIds = @[worker]
+    selectedIds = @[soldier]
     window.onButtonPress(KeyA)
     check attackMoveArmed
     window.onButtonPress(KeyEscape)
@@ -183,18 +185,18 @@ suite "LvD production shortcut routing":
     check not attackMoveArmed
     inputBindings = LvdControlProfile.defaults
 
-    # BA trains with a selected soldier without arming its attack move.
+    # The Barracks owns A even with a soldier in the same selection.
     shortcutState.resetShortcut()
     run.world.buildings.add Building(owner: 0, kind: LumberMillBuilding,
       state: BuildingComplete, hp: 100)
     require run.world.canTrain(barracks, ArcherUnit)
     selectedIds = @[barracks, soldier]
-    buildKey(KeyA)
+    tap(KeyA)
     run.flushPlayerCommands()
     check not attackMoveArmed
     check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 3
 
-    # BX trains a knight without cancelling units already in the queue.
+    # X trains a knight without cancelling units already in the queue.
     for kind in [StablesBuilding, BlacksmithBuilding]:
       run.world.buildings.add Building(owner: 0, kind: kind,
         state: BuildingComplete, hp: 100)
@@ -202,7 +204,7 @@ suite "LvD production shortcut routing":
     require run.world.applyMove(0, soldier, 40, 40)
     require run.world.applyMove(0, soldier, 41, 40, append = true)
     let beforeKnight = run.world.buildings[run.world.buildingIndex(barracks)].queue
-    buildKey(KeyX)
+    tap(KeyX)
     run.flushPlayerCommands()
     let producer = run.world.buildings[run.world.buildingIndex(barracks)]
     check producer.queueLength == 4
@@ -219,11 +221,7 @@ suite "LvD production shortcut routing":
     window.onButtonRelease(KeyB)
     require shortcutState.armed
     selectedIds = @[barracks]
-    window.onButtonPress(KeyB)
-    window.onButtonRelease(KeyB)
-    require shortcutState.armed
-    window.onButtonPress(KeyEscape)
-    window.onButtonRelease(KeyEscape)
+    tap(KeyB)
     check not shortcutState.armed
     check pendingBuild == -1
     run.flushPlayerCommands()
@@ -286,12 +284,15 @@ suite "LvD production shortcut routing":
     for intent in 0 .. 2:
       case intent
       of 0:
+        selectedIds = @[worker]
         buildKey(KeyF)
         require pendingBuild == FarmBuilding.ord
       of 1:
+        selectedIds = @[soldier]
         window.onButtonPress(KeyA)
         require attackMoveArmed
       else:
+        selectedIds = @[worker]
         lineGesture = LineGesture(active: true, dragging: true)
         rightOrderStarted = true
       window.onButtonPress(KeyX)
@@ -306,12 +307,11 @@ suite "LvD production shortcut routing":
       check run.world.units[run.world.unitIndex(worker)].state == UnitMoving
       window.onButtonRelease(KeyA)
 
-    # Holding X removes one queued unit, even with malformed custom bindings.
+    # Shift+X cancels one queued unit while plain X trains Knights.
     selectedIds = @[barracks]
     let index = run.world.buildingIndex(barracks)
     require run.world.buildings[index].queueLength == 4
-    inputBindings[AttackMoveInput] = [KeyX, ButtonUnknown]
-    currentShortcuts[TrainSoldierShortcut] = "X"
+    window.state.buttonDown = {KeyLeftShift}
     for i in 0 .. 4: window.onButtonPress(KeyX)
     run.flushPlayerCommands()
     check run.world.buildings[index].queueLength == 3
@@ -320,8 +320,7 @@ suite "LvD production shortcut routing":
     window.onButtonRelease(KeyX)
     run.flushPlayerCommands()
     check run.world.buildings[index].queueLength == 2
-    inputBindings = LvdControlProfile.defaults
-    currentShortcuts = DefaultShortcuts
+    window.state.buttonDown = {}
 
     # Mixed selection cancels construction and stops units with the same X.
     run.world.buildings[index].state = BuildingUnderConstruction

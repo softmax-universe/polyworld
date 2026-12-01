@@ -76,9 +76,9 @@ In a network match, F1 opens shared debug tools. The Network tab includes traffi
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
 - **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
-- **S, outside Build / train:** stop selected units and clear queued orders (X remains a cancel alias).
+- **S:** stop selected units and clear queued orders when no selected building uses S.
 - **Right-click:** contextual move, group attack, harvest, or resume an owned unfinished building.
-- **A, outside Build / train, then left- or right-click:** attack-capable selected units target a clicked hostile unit, or attack-move to a world/minimap ground destination.
+- **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
 - **Right-drag a curve:** preview individual formation positions; release to move each selected unit to its position.
 - **Hold A with right-drag:** attack-move formation, shown in red instead of green.
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
@@ -106,17 +106,17 @@ Their selection persists when they emerge.
 
 ## Contextual action keys
 
-Select a Worker for construction, a Town Hall for Worker training, a Barracks
-for its military units, or research buildings for their upgrades. Press **B**
-to open Build / train, then press the action key below. The prefix is one-shot:
-**B, A** trains an Archer, and **B, B** places Barracks. Release B between the
-two presses. Clicking an action portrait still executes it directly.
+Select a Worker and press **B** to open Build, then press one construction key.
+For example, **B, B** places Barracks. Release B between the two presses.
+With a building selected, press the command key directly to train, research,
+or upgrade. **W** trains a Worker at a Town Hall, and **A** trains an Archer
+at a Barracks. Clicking an action portrait also executes it directly.
 
 Mixed selected producers show their combined actions; training chooses the
 least-loaded eligible producer including pending commands. Unavailable relevant
 actions remain faded with prerequisite and cost tooltips.
 
-| Build after B | Key | Train after B | Key |
+| Build after B | Key | Train | Key |
 |---|---|---|---|
 | Rebuild Town Hall | Q | Worker | W |
 | Farm | F | Soldier | S |
@@ -131,12 +131,13 @@ Each player may have one Town Hall, including unfinished construction sites.
 The worker's Town Hall action appears only after the previous hall is destroyed.
 It remains visible but unavailable when the replacement cannot be afforded.
 
-Research after **B**: **Q** Keenflight Arrows, **D** Tempered Edges,
-**F** Runed Plating, **V** Windrunner Training.
+Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
+**F** Runed Plating, **V** Windrunner Training. On an unarmed Tower,
+**G** starts the Guard Tower upgrade and **B** starts the Cannon Tower upgrade.
 
 Church selections show both Necrolyte and Warlock training and all Orc spell research.
-Select a Necrolyte
-or Warlock for its three spell cards and mana bar. Necrolytes use Raise Dead, Dark Vision,
+Select a Necrolyte or Warlock for its three spell cards and mana bar. Press **B**
+then a spell key to cast. Necrolytes use Raise Dead, Dark Vision,
 and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
 with mana after research and are not trained at buildings. Both factions use
 the same Orc rules; Necrolytes do not heal automatically.
@@ -157,30 +158,31 @@ existing damage. Cancel stops unfinished upgrades without refunding their cost.
 The build/upgrade and attack intervals are rounded LvD tuning; prices,
 durability and weapon components follow WC2.
 
-Outside Build / train, **G** selects and centers on the next idle Worker,
-**R** arms Repair for selected Workers, **A** arms attack-move for military units,
-**S** stops the selection, and **X** cancels an armed
-command or the selection's current work. X also cancels selected owned
-unfinished sites and refunds their full paid gold and wood; it never demolishes
-completed buildings. Inside Build / train, **X** is the Knight key.
+When no selected building uses the key, **G** selects and centers on the next
+idle Worker, **R** arms Repair for selected Workers, **A** arms attack-move,
+and **S** stops the selection. **X** cancels an armed command or the selection's
+current work. At a building that trains Knights, **X** trains a Knight and
+**Shift+X** cancels queued work.
+X also cancels selected owned unfinished sites and refunds their full paid gold
+and wood. It never demolishes completed buildings.
 Workers cannot attack. Right-click a damaged owned completed building to repair
 it, or use the Repair card / R and select the target. Loaded workers deliver
 resources first when right-clicking a Town Hall; use explicit Repair to repair
 while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.
-**Escape** closes Build / train without issuing an order. Changing selection,
+**Escape** closes Build without issuing an order. Changing selection,
 opening chat or a menu, or issuing a pointer command clears the prefix.
 An invalid action key closes the prefix without triggering a global action.
 
 Edit keys under **Settings → Controls → Action Keys**. Each edit captures one
 key and saves automatically. **Build** is a separate binding, defaulting to B.
-The individual command bindings show only their own key: Town Hall is Q,
-for example. Press the Build key first, then the command key. Build can be
-rebound; the standalone X cancel key remains fixed.
-Worker and producer palettes may reuse suffixes; overlapping producer actions
-cannot. Menu keys may share global action keys because they require Build first.
+The individual command bindings show only their own key. Town Hall shows Q,
+for example, and a Worker places it with **B, Q**. Build can be rebound.
+The standalone X cancel key remains fixed.
+Worker and producer palettes may reuse keys. Commands for a selected building
+take priority over global actions bound to the same key.
 Idle Worker and Repair shortcuts are standalone and must remain clear of global controls.
 Saved default layouts migrate to these keys; valid custom action keys are kept
-as suffixes, with any reassignment explained in Settings. **Reset action keys**
+with any reassignment explained in Settings. **Reset action keys**
 restores defaults. Held keys never repeat commands, and chat/menu input suppresses
 gameplay.
 

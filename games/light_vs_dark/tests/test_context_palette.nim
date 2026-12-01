@@ -2,7 +2,7 @@ import std/[unittest, json]
 import ../[shortcuts, content, controls, maps, sim]
 
 suite "contextual build and train palette":
-  test "Worker BF and town hall BW dispatch the selected command":
+  test "Worker BF and Town Hall W dispatch the selected command":
     let w = newWorld(generateMap(DefaultSeed), TickRate * 60)
     w.players[0].gold = 10000
     w.players[0].wood = 10000
@@ -21,8 +21,6 @@ suite "contextual build and train palette":
     for b in w.buildings:
       if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
     let hallActions = w.contextualActions(0, [hall])
-    discard state.pressShortcut(DefaultShortcuts, 'B', 0, actions = hallActions)
-    state.releaseShortcut('B')
     check state.pressShortcut(DefaultShortcuts, 'W', 0,
       actions = hallActions).action == TrainPeonShortcut.ord
     check w.performShortcut(0, [hall], TrainPeonShortcut)
@@ -49,8 +47,6 @@ suite "contextual build and train palette":
       check TrainArcherShortcut in military
       check TrainPeonShortcut notin military
       var state: ShortcutState
-      discard state.pressShortcut(DefaultShortcuts, 'B', 0, actions = military)
-      state.releaseShortcut('B')
       check state.pressShortcut(DefaultShortcuts, 'S', 0,
         actions = military).action == TrainSoldierShortcut.ord
     else:

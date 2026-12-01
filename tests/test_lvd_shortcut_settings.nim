@@ -60,7 +60,7 @@ suite "LvD shortcut settings integration":
 
   test "standalone defaults do not conflict with active game controls":
     for action in ShortcutAction:
-      if not action.isMenuShortcut and action != CancelSiteShortcut:
+      if not action.isContextualShortcut and action != CancelSiteShortcut:
         check LvdControlProfile.defaults.shortcutInputConflict(
           DefaultShortcuts[action][0]) == ""
 
@@ -184,6 +184,6 @@ suite "LvD shortcut settings integration":
     check controls.shortcutInputConflict(bindings[IdlePeonShortcut][0]) == ""
     check controls[CameraInput] == [KeyG, ButtonUnknown]
     for action in ShortcutAction:
-      if action.isMenuShortcut:
+      if action.isContextualShortcut:
         check bindings[action] == DefaultShortcuts[action]
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings

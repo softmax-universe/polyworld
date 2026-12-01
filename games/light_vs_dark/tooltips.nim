@@ -330,26 +330,44 @@ type TooltipPlacement* = object
   panel*: GameUiPanel
   scale*: float32
 
-proc placeTooltip*(anchor: GameUiPanel, viewport, naturalSize: Vec2): TooltipPlacement =
+proc placeTooltip*(anchor: GameUiPanel, viewport, naturalSize: Vec2,
+    avoid = GameUiPanel()): TooltipPlacement =
   ## Layout-space inputs: do NOT multiply by uiScale or use framebuffer pixels.
-  ## Uniformly fit unusually small viewports rather than truncating card text.
-  let available = max(viewport - vec2(16), vec2(0))
+  ## Fit the card in the largest space clear of the command panel.
+  const Margin = 8.0'f
+  const Gap = 10.0'f
+  let
+    available = max(viewport - vec2(2 * Margin), vec2(0))
+    low = vec2(Margin)
+    high = low + available
+    obstacle = if avoid.size == vec2(0): anchor else: avoid
+    before = clamp(obstacle.origin - vec2(Gap), low, high)
+    after = clamp(obstacle.origin + obstacle.size + vec2(Gap), low, high)
   if min(available.x, available.y) <= 0 or min(naturalSize.x, naturalSize.y) <= 0:
     return
-  result.scale = min(1'f32, min(available.x / naturalSize.x, available.y / naturalSize.y))
-  result.panel.size = naturalSize * result.scale
-  let size = result.panel.size
-  var at = vec2(anchor.origin.x + anchor.size.x / 2 - size.x / 2,
-    anchor.origin.y - size.y - 10)
-  if at.y < 8:
-    # If the top is crowded, try beside the command panel before overlapping it.
-    if anchor.origin.x - size.x - 10 >= 8:
-      at = vec2(anchor.origin.x - size.x - 10, anchor.origin.y)
-    elif anchor.origin.y + anchor.size.y + size.y + 10 <= viewport.y - 8:
-      at.y = anchor.origin.y + anchor.size.y + 10
-  result.panel.origin = vec2(
-    clamp(at.x, 8'f32, max(8'f32, viewport.x - size.x - 8)),
-    clamp(at.y, 8'f32, max(8'f32, viewport.y - size.y - 8)))
+  let spaces = [
+    (low, vec2(high.x, before.y)),
+    (low, vec2(before.x, high.y)),
+    (vec2(low.x, after.y), high),
+    (vec2(after.x, low.y), high)
+  ]
+  for side, (start, finish) in spaces:
+    let room = finish - start
+    let scale = min(1.0'f, min(room.x / naturalSize.x, room.y / naturalSize.y))
+    if scale <= result.scale:
+      continue
+    let
+      size = naturalSize * scale
+      x = anchor.origin.x + (anchor.size.x - size.x) / 2
+      y = anchor.origin.y
+      at = case side
+        of 0: vec2(x, finish.y - size.y)
+        of 1: vec2(finish.x - size.x, y)
+        of 2: vec2(x, start.y)
+        else: vec2(start.x, y)
+    result = TooltipPlacement(scale: scale,
+      panel: GameUiPanel(origin: clamp(at, start, max(start, finish - size)),
+        size: size))
 
 proc wrapTooltipText*(text: string, width: float32,
     measure: proc(text: string): float32 {.closure.}): seq[string] =
@@ -367,7 +385,7 @@ proc wrapTooltipText*(text: string, width: float32,
 proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     target: TooltipTarget, anchor: GameUiPanel, viewport: Vec2,
     now: float64, icon = "", tint = rgbx(255, 255, 255, 255),
-    details = DetailTooltip()): bool =
+    details = DetailTooltip(), avoid = GameUiPanel()): bool =
   ## Call once after the HUD, even when target == NoTooltipTarget (empty tab,
   ## off-slot, covered by a menu). `now` is wall/monotonic seconds, NOT match
   ## ticks. `anchor`, `viewport` and sk.mousePos are all layout-space values.
@@ -428,7 +446,7 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
       sections.add (line, true)
   let
     naturalSize = vec2(Width, 112 + statsHeight + 18 + sections.len.float32 * lineHeight + 16)
-    placement = placeTooltip(anchor, viewport, naturalSize)
+    placement = placeTooltip(anchor, viewport, naturalSize, avoid)
   if placement.scale <= 0:
     state.clearTooltip()
     return false

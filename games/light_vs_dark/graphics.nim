@@ -256,7 +256,9 @@ proc mapHalf(): float32 =
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
   ## Packs grayscale unit symbols, building portraits, and the theme logo.
   builder.addThemeLogo(LogoPath)
-  let badges = loadUnitSymbols()
+  let
+    badges = loadUnitSymbols()
+    bow = readImage(IconDir & "bow.png").resize(36, 36)
   for kind in UnitKind:
     if not builder.addImage(unitSymbolKey(kind), badges[kind]):
       raise newException(
@@ -267,14 +269,14 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
     for kind in BuildingKind:
       if kind == GoldMineBuilding and player != LightPlayer:
         continue
-      if not builder.addImage(
-          buildingPortraitSlotKey(player, kind),
-          readImage(buildingPortraitPath(factions[player], kind))
-        ):
+      let portrait = readImage(buildingPortraitPath(factions[player], kind))
+      if not builder.addImage(buildingPortraitSlotKey(player, kind), portrait):
         raise newException(
           GraphicsError,
           "the UI atlas is too small for building portraits"
         )
+      if kind == TowerBuilding:
+        builder.addTowerUpgradePortraits(player, portrait, bow)
 
 proc tileCentreXZ(tile: Tile2): Vec2 =
   ## Converts a tile coordinate to the world-space centre of that tile.

@@ -143,7 +143,7 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
   sk.drawLabel("ACTION KEYS", origin, vec2(720, 36),
     sk.theme.defaultTextColor)
   sk.drawLabel(currentShortcuts[BuildMenuShortcut] &
-    " opens Build for Workers and spellcasters. " & currentShortcuts[IdlePeonShortcut] &
+    " opens Build for Workers. " & currentShortcuts[IdlePeonShortcut] &
     " selects the next idle Worker.",
     origin + vec2(0, 36), vec2(720, 36), sk.theme.defaultTextColor)
   let message =

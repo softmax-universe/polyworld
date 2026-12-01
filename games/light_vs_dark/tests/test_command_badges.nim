@@ -55,7 +55,7 @@ proc frame(at: Vec2): Image =
   glClear(GL_COLOR_BUFFER_BIT)
   sk.beginUi(window, window.size)
   drawUi(sk, window, transport, vec3(0), 45, viewMode, primaryId,
-    selectedIds, follow, director, colors)
+    selectedIds, follow, director, colors, commandMenuArmed = true)
   sk.endUi()
   result = newImage(window.size.x, window.size.y)
   glReadPixels(0,0,window.size.x,window.size.y,GL_RGBA,GL_UNSIGNED_BYTE,result.data[0].addr)
@@ -87,7 +87,10 @@ proc selectPane(pane: int) =
   primaryId = selectedIds[0]
 proc paneActions(): seq[ShortcutAction] =
   ## Uses the live catalog rather than assuming every unit is trainable.
-  for action in run.world.contextualActions(0, selectedIds):
+  let
+    actions = run.world.contextualActions(0, selectedIds)
+    construction = actions * BuildMenuActions
+  for action in (if construction == {}: actions else: construction):
     result.add action
 proc paneLayout(sk: Silky): BuildPanels =
   ## Matches the production layout, including dense mixed-producer catalogs.

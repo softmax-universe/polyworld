@@ -107,8 +107,12 @@ Their selection persists when they emerge.
 
 ## Contextual action keys
 
-Select a Worker and press **B** to open Build, then press one construction key.
+Select a Worker and click **Build** or press **B** to open the construction
+submenu. Click a building or press its construction key. **Back**, right-click,
+or **Esc** closes the submenu.
 For example, **B, B** places Barracks. Release B between the two presses.
+The Worker panel's **Wood** and **Gold** buttons send each selected Worker to
+the nearest resource from their own position. Hold **Shift** to queue the order.
 With a building selected, press the command key directly to train, research,
 or upgrade. **W** trains a Worker at a Town Hall, and **A** trains an Archer
 at a Barracks. Clicking an action portrait also executes it directly.
@@ -137,8 +141,8 @@ Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
 **G** starts the Guard Tower upgrade and **B** starts the Cannon Tower upgrade.
 
 Church selections show both Necrolyte and Warlock training and all Orc spell research.
-Select a Necrolyte or Warlock for its three spell cards and mana bar. Press **B**
-then a spell key to cast. Necrolytes use Raise Dead, Dark Vision,
+Select a Necrolyte or Warlock for its three spell cards and mana bar. Click a
+spell or press its key directly. Necrolytes use Raise Dead, Dark Vision,
 and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
 with mana after research and are not trained at buildings. Both factions use
 the same Orc rules; Necrolytes do not heal automatically.

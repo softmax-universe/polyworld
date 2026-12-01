@@ -60,7 +60,7 @@ proc frame(at: Vec2, press: set[Button] = {}) =
   glClear(GL_COLOR_BUFFER_BIT)
   sk.beginUi(window, window.size)
   drawUi(sk, window, transport, vec3(0), 45, viewMode, primaryId,
-    selectedIds, follow, director, colors)
+    selectedIds, follow, director, colors, commandMenuArmed = true)
   sk.endUi()
   window.state.perFrame = PerFrame()
 proc pixels(): Image =
@@ -118,7 +118,7 @@ frame(a)
 doAssert commandHover.visible and commandHover.target.kind == UnitCommandTooltip
 run.world.buildings[producerIndex].kind = BlacksmithBuilding
 selectedIds = @[run.world.buildings[producerIndex].id]
-let researchAt = researchPanels(build.contents)[0].origin + vec2(20)
+let researchAt = build.slots[0].origin + vec2(20)
 frame(researchAt)
 doAssert commandHover.visible and commandHover.target.kind == ResearchCommandTooltip
 let researchPopup = commandHover.panel.origin + commandHover.panel.size / 2

@@ -12,7 +12,8 @@ type
   TooltipTargetKind* = enum
     NoCommandTooltip, BuildingCommandTooltip, UnitCommandTooltip,
     ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
-    SpellCommandTooltip, TowerUpgradeCommandTooltip
+    SpellCommandTooltip, TowerUpgradeCommandTooltip,
+    WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind
@@ -22,6 +23,7 @@ type
     towerUpgrade*: TowerUpgrade
     producer*: int32
     player*: int32
+    gatherWood*: bool
   DetailTooltip* = object
     title*, subtitle*, description*, requirements*, production*, unlocks*: string
     rows*: seq[tuple[label, value: string]]

@@ -1,0 +1,130 @@
+## Worker submenu and gather orders through the production HUD and key callback.
+import std/[macros, importutils]
+import windy/internal
+import ../presets, trafficfixture
+include ../graphics
+privateAccess(Window)
+
+macro productionButtonHandler(): untyped =
+  ## Reuses the actual input before the HUD gets each click.
+  for node in parseStmt(staticRead("../graphics.nim")):
+    if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
+      for child in node[^1]:
+        if child.kind == nnkAsgn and child[0].repr == "window.onButtonPress" and
+            child[1].kind == nnkLambda:
+          result = child
+  if result.kind == nnkEmpty:
+    error("Missing Worker input callback")
+
+proc main() =
+  ## Exercises menu routing plus independent target selection for two workers.
+  var map = trafficFixture(0, "open").world.map
+  map.mines.add MineSpot(id: FirstMineId + 1, origin: tile2(24, 28),
+    gold: 5000)
+  let trees = [map.tileIndex(24, 24), map.tileIndex(62, 44)]
+  for tile in trees:
+    map.treeWood[tile] = 100
+  run = newLocalMatch(defaultConfig(2), ["", ""])
+  run.world = newWorld(map, TickRate * 60)
+  run.networked = true
+  run.world.players[0].gold = 5000
+  run.world.players[0].wood = 5000
+  run.world.players[0].foodCap = 100
+  let
+    workers = [run.world.spawnUnit(0, PeonUnit, tile2(24, 25)),
+      run.world.spawnUnit(0, PeonUnit, tile2(62, 43))]
+    mines = [FirstMineId + 1, FirstMineId]
+  options.playerSlot = 1
+  viewMode = 1
+  selectedIds = @workers
+  primaryId = workers[0]
+  transport = initPlayer(live = true, durationTicks = TickRate * 60)
+  window = newWindow("LvD Worker commands", ivec2(1280, 900), visible = false)
+  defer: window.close()
+  window.makeContextCurrent()
+  loadExtensions()
+  pollEvents()
+  let builder = buildUiAtlas(factionOrder(run.mapSeed.int64))
+  sk = newSilky(window, builder.atlasImage, builder.atlas)
+  sk.applyThemePatches()
+  sk.uiScale = gameUiScale(window)
+  inputBindings = LvdControlProfile.defaults
+  customBindingsEnabled = true
+  var
+    matchMenu = HiddenMatchMenu
+    preferences: Preferences
+    network: NetworkMatch
+    scene: CharacterScene
+    actionCam = initActionCam(subjectMode = true)
+  proc playerMode(): bool =
+    ## Mirrors gameplay ownership for the production callback.
+    options.playerSlot > 0 and not run.replayMode
+  let hooks = GraphicsHooks()
+  productionButtonHandler()
+  let
+    palette = currentLayout(window).buildCommandPanel().buildPanels()
+    colors = @[rgbx(230, 100, 100, 255), rgbx(100, 100, 230, 255)]
+    construction = run.world.contextualActions(0, workers) * BuildMenuActions
+
+  proc click(slot: int) =
+    ## Runs the mouse callback before dispatching the same frame's HUD click.
+    let area = palette.slots[slot]
+    window.state.mousePos = ((area.origin + area.size / 2) * sk.uiScale).ivec2
+    window.state.perFrame = PerFrame(buttonPressed: {MouseLeft})
+    window.onButtonPress(MouseLeft)
+    sk.beginUi(window, window.size)
+    drawUi(sk, window, transport, cameraTarget, cameraDistance, viewMode,
+      primaryId, selectedIds, followSelection, actionCam, colors,
+      commandMenuArmed = shortcutState.armed)
+    sk.endUi()
+    case hudBuildMenuRequest
+    of OpenBuildMenu: openWorkerBuildMenu()
+    of CloseBuildMenu: shortcutState.cancelShortcut()
+    of KeepBuildMenu: discard
+    window.state.perFrame = PerFrame()
+
+  click(0)
+  doAssert shortcutState.armed and pendingBuild == -1
+  click(construction.card)
+  doAssert not shortcutState.armed and pendingBuild == -1
+  click(0)
+  doAssert shortcutState.armed
+  window.onButtonPress(MouseRight)
+  doAssert not shortcutState.armed and pendingBuild == -1
+  click(0)
+  click(0)
+  doAssert not shortcutState.armed and pendingBuild == FarmBuilding.ord
+  doAssert run.submissions.len == 0, "Choosing a blueprint must not place it"
+
+  click(1)
+  run.flushPlayerCommands()
+  doAssert pendingBuild == -1 and run.submissions.len == 2
+  for index, action in run.submissions:
+    doAssert action.kind == ActionHarvest and action.second == 1
+    doAssert action.entityId == workers[index] and action.first == trees[index]
+  run.submissions.setLen(0)
+
+  window.state.buttonDown = {KeyLeftShift}
+  click(2)
+  window.state.buttonDown = {}
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for index, action in run.submissions:
+    doAssert action.kind == ActionHarvest and action.second == 0 and action.append
+    doAssert action.entityId == workers[index] and action.first == mines[index]
+  run.submissions.setLen(0)
+
+  for structure in run.world.buildings:
+    if structure.owner == 0 and structure.kind == TownHallBuilding:
+      selectedIds = @[structure.id]
+      primaryId = structure.id
+      break
+  doAssert run.world.selectedProducer(0, selectedIds, PeonUnit) == primaryId
+  click(0)
+  run.flushPlayerCommands()
+  doAssert not shortcutState.armed and run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionTrain
+  doAssert run.submissions[0].first == PeonUnit.ord
+  echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
+
+main()

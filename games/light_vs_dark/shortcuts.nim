@@ -30,11 +30,12 @@ type
     action*: int
 
 const
-  BuildMenuActions* = {BuildTownHallShortcut .. BuildBlacksmithShortcut,
-    CastRaiseDeadShortcut .. CastDaemonShortcut}
+  BuildMenuActions* = {BuildTownHallShortcut .. BuildBlacksmithShortcut}
+  SpellActions = {CastRaiseDeadShortcut .. CastDaemonShortcut}
   ProducerActions* = {TrainPeonShortcut .. ResearchWindrunnerShortcut,
     ResearchRaiseDeadShortcut .. ResearchDaemonShortcut,
     TowerGuardShortcut, TowerCannonShortcut}
+  DirectCommandActions* = ProducerActions + SpellActions
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
@@ -77,7 +78,7 @@ proc shortcutLabel*(action: ShortcutAction): string =
 
 proc isContextualShortcut*(action: ShortcutAction): bool =
   ## Allows command keys to share bindings with controls in other contexts.
-  action in BuildMenuActions + ProducerActions
+  action in BuildMenuActions + DirectCommandActions
 
 proc isResearchShortcut*(action: ShortcutAction): bool =
   ## Distinguishes research from commands appended after the original palette.
@@ -465,9 +466,9 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     result.consumed = true
     state.consumedKeys.incl key
     return
-  # Producer commands take priority over shared keys such as G and X.
-  for candidates in [actions * ProducerActions,
-      actions - (BuildMenuActions + ProducerActions + {BuildMenuShortcut})]:
+  # Direct commands take priority over shared keys such as G and X.
+  for candidates in [actions * DirectCommandActions,
+      actions - (BuildMenuActions + DirectCommandActions + {BuildMenuShortcut})]:
     for action in candidates:
       if bindings[action] == $key:
         result.action = action.ord

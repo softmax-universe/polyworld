@@ -198,6 +198,14 @@ proc cancelGameplayGestures() =
   castArmed = -1
   castSelection.setLen(0)
 
+proc openWorkerBuildMenu() =
+  ## Opens the same selection-bound menu from either the HUD or the Build key.
+  cancelGameplayGestures()
+  pendingBuild = -1
+  shortcutState.armed = true
+  shortcutSelection = @[]
+  shortcutSelection.add selectedIds
+
 proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
   ## Recalls a local selection without issuing orders or moving the camera.
   if run == nil or options.playerSlot <= 0 or run.replayMode or
@@ -1242,7 +1250,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (playerMode() and window.mousePressed(MouseRight) and
           cancelBuildOnRightClick()):
       return
-    if window.mousePressed(MouseLeft) or window.mousePressed(MouseRight):
+    if window.mousePressed(MouseRight) or
+        (window.mousePressed(MouseLeft) and
+          not window.mouseOverBuildCommands(sk.mousePos)):
       shortcutState.cancelShortcut()
     if playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
@@ -2700,6 +2710,10 @@ proc runGraphics*(network: NetworkMatch = nil,
             commandMenuArmed = shortcutState.armed,
             pings = visiblePings
           )
+          case hudBuildMenuRequest
+          of OpenBuildMenu: openWorkerBuildMenu()
+          of CloseBuildMenu: shortcutState.cancelShortcut()
+          of KeepBuildMenu: discard
           if hudControlGroupRequest >= 0:
             discard selectControlGroup(hudControlGroupRequest, actionCam)
             hudControlGroupRequest = -1
@@ -2708,7 +2722,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             let at = vec2(max(12.0'f,
               window.size.x.float32 / sk.uiScale / 2 - 220), 78)
             sk.drawRect(at, vec2(440, 40), rgbx(15, 35, 25, 225))
-            sk.menuLabel("BUILD / TRAIN: choose a key / Esc cancels",
+            sk.menuLabel("BUILD: choose a building / Esc cancels",
               at + vec2(8, 4), 424)
           elif attackMoveArmed:
             if pendingBuild >= 0:
@@ -2850,7 +2864,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (not customBindingsEnabled or OrderInput.matches(button)) and
         cancelBuildOnRightClick():
       return
-    if button in {MouseLeft, MouseRight}:
+    if button == MouseRight or
+        (button == MouseLeft and not window.mouseOverBuildCommands(
+          window.mousePos.vec2 / max(sk.uiScale, 0.001'f))):
       shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
@@ -2883,7 +2899,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       var assignedControl = false
       for action in ShortcutAction:
         if (not action.isContextualShortcut or
-            action in actions * ProducerActions) and
+            action in actions * DirectCommandActions) and
             currentShortcuts[action] == $key:
           assignedControl = true
       for action in LvdInputActions:
@@ -2928,12 +2944,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutHeldButtons.incl button
         shortcutFrameButtons.incl button
         if not wasArmed and shortcutState.armed:
-          cancelGameplayGestures()
-          pendingBuild = -1
-          shortcutState.armed = true
-          shortcutSelection = @[]
-          for id in selectedIds:
-            shortcutSelection.add id
+          openWorkerBuildMenu()
         if matched.action == IdlePeonShortcut.ord:
           let id = run.world.nextIdlePeon(options.playerSlot - 1, primaryId)
           if id != NoEntity:

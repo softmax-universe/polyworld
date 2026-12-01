@@ -1,7 +1,7 @@
 ## Short-lived, game-owned target feedback. Never changes authoritative state.
 import vmath
 import polyworld/clickmarks
-import content, sim, controls, attackorders, orderfeedback
+import content, sim, maps, controls, attackorders, orderfeedback
 
 type
   TargetFlashKind* = enum
@@ -82,6 +82,42 @@ proc queueFeedbackHarvest*(world: World, player: int32, selected: openArray[int3
       else: world.buildings[building].origin.y.int32
   if world.queueSelectedRally(player, selected, x, y):
     result = true
+
+proc nearestHarvestMine(world: World, unit: Unit): int32 =
+  ## Ranks usable mines by distance to their footprint, with stable ties.
+  var best = int64.high
+  for mine in world.buildings:
+    if mine.kind != GoldMineBuilding or mine.goldLeft <= 0 or
+        mine.hp <= 0 or mine.state != BuildingComplete:
+      continue
+    let
+      x = mine.origin.x.int32
+      y = mine.origin.y.int32
+      dx = unit.tile.x.int64 -
+        clamp(unit.tile.x.int32, x, x + mine.footprint.width - 1).int64
+      dy = unit.tile.y.int64 -
+        clamp(unit.tile.y.int32, y, y + mine.footprint.depth - 1).int64
+      distance = dx * dx + dy * dy
+    if (distance < best or (distance == best and mine.id < result)) and
+        world.map.inGrid(world.approachTile(
+          mine.origin, mine.footprint, unit.tile, unit.id)):
+      best = distance
+      result = mine.id
+
+proc queueNearestHarvest*(world: World, player: int32,
+    selected: openArray[int32], tree: bool, append = false): bool =
+  ## Sends each Worker to a target chosen from its own current position.
+  if world == nil or player < 0 or player >= world.players.len: return false
+  for id in world.targetOrderUnits(player, selected, append):
+    let unit = world.units[world.unitIndex(id)]
+    if unit.kind != PeonUnit:
+      continue
+    let target =
+      if tree: world.nearestTree(unit.tile)
+      else: world.nearestHarvestMine(unit)
+    if (tree and target >= 0) or (not tree and target != NoEntity):
+      queueHarvest(player, id, target, tree.int32, append = append)
+      result = true
 
 proc queueFeedbackDeposit*(world: World, player: int32,
     selected: openArray[int32], target: int32, append = false): bool =

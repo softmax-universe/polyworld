@@ -8,7 +8,7 @@ import
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
-  mappings, pingpresentation, resultsactions
+  mappings, pingpresentation, resultsactions, targetfeedback
 import humancommunication as communications
 
 const
@@ -31,11 +31,15 @@ const
   NeutralHealthColor = rgbx(180, 185, 192, 255)
   CostFill = rgbx(12, 14, 20, 200)
 
+type HudBuildMenuUpdate* = enum
+  KeepBuildMenu, OpenBuildMenu, CloseBuildMenu
+
 var
   commandHover: TooltipHover
   tooltipShortcuts = DefaultShortcuts
   hudControlGroups*: ControlGroups
   hudControlGroupRequest* = -1
+  hudBuildMenuRequest*: HudBuildMenuUpdate
   hudNetwork*: NetworkMatch
     ## Set for the lifetime of the current graphical network match.
   hudResultsNetwork*: NetworkMatch
@@ -446,6 +450,10 @@ proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
 proc currentChrome(window: Window): HudChrome =
   ## Places every textured HUD panel for the current window.
   placeChrome(currentLayout(window))
+
+proc mouseOverBuildCommands*(window: Window, mouse: Vec2): bool =
+  ## Allows clicks on the submenu without dismissing it before HUD dispatch.
+  currentChrome(window).build.contains(mouse)
 
 proc communicationButtonPanel(window: Window): GameUiPanel =
   ## Shares the diplomacy button's drawing and world-input bounds.
@@ -967,11 +975,21 @@ proc drawUi*(
 ) =
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
+  hudBuildMenuRequest = KeepBuildMenu
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
     matchResultsVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
     resetHudTooltips()
-  let palette = run.world.contextualActions(commandPlayer(viewMode), selectedIds)
+  let
+    player = commandPlayer(viewMode)
+    contextual = run.world.contextualActions(player, selectedIds)
+    construction = contextual * BuildMenuActions
+    workerSelected = construction != {}
+    workerBuildMenu = workerSelected and commandMenuArmed
+    palette =
+      if workerBuildMenu: construction
+      elif workerSelected: contextual - construction
+      else: contextual
   # Retire tooltips when their action leaves the selected catalog.
   if commandHover.target.kind != NoCommandTooltip:
     let target = commandHover.target
@@ -989,6 +1007,9 @@ proc drawUi*(
            towerUpgradeProducerVisible(run.world, target.player, target.producer)
        of CancelCommandTooltip: CancelSiteShortcut in palette
        of RepairCommandTooltip: RepairShortcut in palette
+       of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
+         workerSelected and not workerBuildMenu
+       of WorkerBackCommandTooltip: workerBuildMenu
        of NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
@@ -1409,11 +1430,66 @@ proc drawUi*(
     hoveredDetails: DetailTooltip
     hoveredTint = rgbx(255, 255, 255, 255)
   let
-    player = commandPlayer(viewMode)
-    hoverCommands = options.playerSlot > 0 and not run.replayMode and
-      not run.historyPlayback and not tooltipsBlocked and
+    canCommand = options.playerSlot > 0 and not run.replayMode and
+      not run.historyPlayback
+    hoverCommands = canCommand and not tooltipsBlocked and
       not commandHover.tooltipContains(sk.mousePos)
+
+  proc workerButton(slot: GameUiPanel, icon, label, title, description: string,
+      target: TooltipTarget, key = ""): bool =
+    ## Draws a named Worker command in the same grid as building production.
+    sk.drawBuildPortrait(slot, icon, true)
+    sk.hoverSound(slot, hoverCommands)
+    let caption = GameUiPanel(origin: slot.origin + vec2(2, slot.size.y - 20),
+      size: vec2(slot.size.x - 4, 18))
+    sk.drawRect(caption.origin, caption.size, CostFill)
+    sk.drawLabel(label, caption.origin, caption.size, rgbx(245, 247, 250, 255),
+      "Small", CenterAlign)
+    if key.len > 0:
+      sk.drawCommandKey(commandKeyPanel(slot, false), key)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = target
+      hoveredIcon = icon
+      hoveredDetails = DetailTooltip(title: title, subtitle: "Selected Workers",
+        description: description, requirements: "An available Worker")
+    canCommand and window.hudClicked(sk, slot)
+
   var paletteIndex = 0
+  if workerBuildMenu:
+    if workerButton(build.slots[palette.card], "arrow_left", "Back",
+        "Worker commands", "Return to gathering and repair.",
+        TooltipTarget(kind: WorkerBackCommandTooltip, player: player)):
+      hudBuildMenuRequest = CloseBuildMenu
+      playSound(SelectSound)
+  elif workerSelected:
+    if workerButton(build.slots[0], "build", "Build", "Build",
+        "Open the construction menu and choose a building to place.",
+        TooltipTarget(kind: WorkerBuildCommandTooltip, player: player),
+        currentShortcuts[BuildMenuShortcut]):
+      hudBuildMenuRequest = OpenBuildMenu
+      playSound(SelectSound)
+    for (slot, tree, icon, label, title, description) in [
+        (1, true, "wood", "Wood", "Harvest Wood",
+          "Send each selected Worker to chop the nearest standing tree."),
+        (2, false, "gold", "Gold", "Harvest Gold",
+          "Send each selected Worker to gather from the nearest usable gold mine.")]:
+      if workerButton(build.slots[slot], icon, label, title, description,
+          TooltipTarget(kind: WorkerGatherCommandTooltip, player: player,
+            gatherWood: tree)):
+        if run.world.queueNearestHarvest(player, selectedIds, tree,
+            append = window.actionDown(ShiftInput)):
+          pendingBuild = -1
+          attackMoveArmed = false
+          repairArmed = false
+          castArmed = -1
+          playSound(MoveOrderSound)
+        else:
+          run.world.setPurchaseFeedback(player,
+            if tree: "No available wood target" else: "No available gold target")
+          playSound(ErrorSound)
+    paletteIndex = 3
+
   for action in palette:
     let slot = build.slots[paletteIndex]
     inc paletteIndex
@@ -1568,9 +1644,10 @@ proc drawUi*(
       hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
-    if options.playerSlot > 0 and not run.replayMode and window.hudClicked(sk, slot):
-      discard performAudibleShortcut(run.world, options.playerSlot - 1,
-        selectedIds, action)
+    if canCommand and window.hudClicked(sk, slot):
+      if performAudibleShortcut(run.world, player, selectedIds, action) and
+          workerBuildMenu:
+        hudBuildMenuRequest = CloseBuildMenu
     if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,

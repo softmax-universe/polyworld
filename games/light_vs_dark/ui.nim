@@ -8,7 +8,8 @@ import
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
-  mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits
+  mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits,
+  unitselection
 import humancommunication as communications
 
 const
@@ -191,6 +192,10 @@ proc currentLayout*(window: Window): GameUiLayout =
   )
 
 var statsState: StatsState
+var buildingTabHeld*: bool
+
+proc statsTabHeld*(window: Window): bool =
+  window.tabHeld and not buildingTabHeld
 
 proc resetMatchStats*() =
   ## Starts each match and replay with a fresh results overlay.
@@ -329,6 +334,7 @@ proc returnToMatchLobby*(network: NetworkMatch): bool =
 proc currentStatsOptions*(): StatsOptions =
   ## Use the simulation's existing end-score, never a presentation formula.
   result.individualPlayers = true
+  result.suppressHeldTab = buildingTabHeld
   let remaining = max(0'i64, int64(run.maximumTicks) - int64(run.world.tick))
   let seconds = (remaining + int64(TickRate) - 1) div int64(TickRate)
   let minutes = seconds div 60
@@ -359,7 +365,7 @@ proc statsContains(window: Window, mouse: Vec2): bool =
   ## Tests the overlay before allowing input through to the existing HUD.
   if matchResultsVisible(): return true
   if humanCommunicationBlocksGameplay(): return false
-  if not statsState.visible(window.tabHeld):
+  if not statsState.visible(window.statsTabHeld):
     return false
   statsState.mouseOverStats(window, currentLayout(window),
     currentStats(), mouse, currentStatsOptions())
@@ -492,7 +498,7 @@ proc drawHumanCommunication(sk: Silky, window: Window,
   proc button(label: string, panel: GameUiPanel, enabled = true,
       icon = ""): bool =
     ## Keeps action symbols and their labels inside one clickable button.
-    sk.hoverSound(panel, enabled and not statsState.visible(window.tabHeld))
+    sk.hoverSound(panel, enabled and not statsState.visible(window.statsTabHeld))
     sk.drawRect(panel.origin, panel.size,
       if enabled: rgbx(48, 66, 85, 255) else: rgbx(27, 32, 42, 255))
     let labelInset = if icon.len > 0: 28'f32 else: 5'f32
@@ -1009,7 +1015,11 @@ proc drawUi*(
     resetHudTooltips()
   let
     player = commandPlayer(viewMode)
-    contextual = run.world.contextualActions(player, selectedIds)
+    commandGroup = run.world.buildingCommandGroup(
+      if options.playerSlot > 0 and not run.replayMode and not run.historyPlayback:
+        player else: -1'i32, selectedIds, primaryId)
+    commandIds = commandGroup.ids
+    contextual = run.world.contextualActions(player, commandIds)
     construction = contextual * BuildMenuActions
     workerSelected = construction != {}
     workerBuildMenu = workerSelected and commandMenuArmed
@@ -1025,12 +1035,12 @@ proc drawUi*(
        of BuildingCommandTooltip: target.building.shortcutAction in palette
        of UnitCommandTooltip: target.unit.shortcutAction in palette
        of ResearchCommandTooltip:
-         target.producer in selectedIds and
+         target.producer in commandIds and
            target.research in run.world.researchKinds(target.player, target.producer)
        of SpellCommandTooltip: spellShortcut(target.spell) in palette
        of TowerUpgradeCommandTooltip:
          towerUpgradeShortcut(target.towerUpgrade) in palette and
-           target.producer in selectedIds and
+           target.producer in commandIds and
            towerUpgradeProducerVisible(run.world, target.player, target.producer)
        of CancelCommandTooltip: CancelSiteShortcut in palette
        of RepairCommandTooltip: RepairShortcut in palette
@@ -1047,7 +1057,7 @@ proc drawUi*(
         resetHudTooltips()
   let table = currentStats(teamColors)
   statsState.syncDirector(actionCam, table,
-    not humanCommunicationBlocksGameplay() and window.tabHeld)
+    not humanCommunicationBlocksGameplay() and window.statsTabHeld)
   statsState.automatic = statsState.automatic or matchResultsVisible()
   let
     chrome = currentChrome(window)
@@ -1061,6 +1071,12 @@ proc drawUi*(
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
     build = buildPanel.buildPanels(palette.card)
+
+  if commandGroup.next != NoEntity:
+    let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
+    sk.drawLabel(building.kind.buildingName(player) & " | Tab to switch",
+      build.contents.origin + vec2(0, build.contents.size.y - 22),
+      vec2(build.contents.size.x, 22), rgbx(226, 230, 239, 255), "Small")
 
   for i, label in ["TOWERS", "KILLS", "DEATHS"]:
     let pos = scoreSlots.headers[i].origin
@@ -1337,7 +1353,7 @@ proc drawUi*(
     sk.drawPortrait(slot, key, min(SelectionIcon, slot.size.x - WellPad * 2), tint)
     sk.hoverSound(slot, not humanCommunicationBlocksGameplay() and
       not commandHover.tooltipContains(sk.mousePos) and
-      not statsState.visible(window.tabHeld))
+      not statsState.visible(window.statsTabHeld))
     sk.drawBar(
       slot.origin + vec2(WellPad, slot.size.y - GridBarH),
       vec2(min(SelectionIcon, slot.size.x - WellPad * 2), GridBarH),
@@ -1533,7 +1549,7 @@ proc drawUi*(
         kind = UnitKind(action.ord - TrainPeonShortcut.ord)
         stats = unitOf(player, kind)
         enabled =
-          run.world.selectedProducer(player, selectedIds, kind) != NoEntity
+          run.world.selectedProducer(player, commandIds, kind) != NoEntity
         icon = sk.trainingPortrait(player, kind)
       sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
         modelPortrait = icon != unitSymbolKey(kind))
@@ -1562,7 +1578,7 @@ proc drawUi*(
         hoveredTarget = spellTooltipTarget(spell, player)
         hoveredIcon = icon
         hoveredDetails = spellDetails(spell, player)
-        let reason = run.world.shortcutBlockReason(player, selectedIds, action)
+        let reason = run.world.shortcutBlockReason(player, commandIds, action)
         if reason.len > 0:
           hoveredDetails.rows.add ("Status", reason)
         elif not enabled:
@@ -1570,7 +1586,7 @@ proc drawUi*(
     elif action.isTowerUpgradeShortcut:
       let
         kind = action.shortcutTowerUpgrade
-        producer = run.world.selectedTowerUpgradeProducer(player, selectedIds, kind)
+        producer = run.world.selectedTowerUpgradeProducer(player, commandIds, kind)
         index = run.world.buildingIndex(producer)
         reason = run.world.towerUpgradeBlockReason(player, producer, kind)
         enabled = reason.len == 0
@@ -1624,7 +1640,7 @@ proc drawUi*(
         hoveredDetails.description = "Remove your selected unfinished buildings. Completed buildings are never demolished."
         var gold, wood: int32
         var sites, upgrades: int
-        for id in selectedIds:
+        for id in commandIds:
           let index = run.world.buildingIndex(id)
           if index < 0: continue
           let b = run.world.buildings[index]
@@ -1648,7 +1664,7 @@ proc drawUi*(
         hoveredDetails.requirements = "Owned unfinished construction or active Tower upgrades only. Refund is calculated when the command executes."
     elif action.isResearchShortcut:
       let kind = action.shortcutResearch
-      let producer = run.world.selectedResearchProducer(player, selectedIds, kind)
+      let producer = run.world.selectedResearchProducer(player, commandIds, kind)
       var card = run.world.researchCard(player, producer, kind)
       let temporaryIcon = not sk.atlas.entries.hasKey(card.icon)
       if temporaryIcon: card.icon = TemporaryResearchIcons[kind]
@@ -1671,13 +1687,13 @@ proc drawUi*(
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if canCommand and window.hudClicked(sk, slot):
-      if performAudibleShortcut(run.world, player, selectedIds, action) and
+      if performAudibleShortcut(run.world, player, commandIds, action) and
           workerBuildMenu:
         hudBuildMenuRequest = CloseBuildMenu
     if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
-        run.world.selectedTrainingCount(player, selectedIds, kind))
+        run.world.selectedTrainingCount(player, commandIds, kind))
 
   if playbackControlsVisible():
     transport.drawTransport(
@@ -1692,7 +1708,7 @@ proc drawUi*(
 
   sk.drawDebugMenu(window, network = networkStats)
   statsState.syncDirector(actionCam, table,
-    not humanCommunicationBlocksGameplay() and window.tabHeld)
+    not humanCommunicationBlocksGameplay() and window.statsTabHeld)
   statsState.automatic = statsState.automatic or matchResultsVisible()
   if tooltipsBlocked or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos):
     resetHudTooltips()

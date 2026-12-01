@@ -46,6 +46,8 @@ type
     ## Opt-in presentation; defaults preserve all existing game layouts.
     headline*, headlineSuffix*, statusText*: string
     individualPlayers*: bool
+    suppressHeldTab*: bool
+      ## The game consumed the held Tab press for another action.
     scores*: seq[int64] ## Optional game-owned Score values indexed by stable slot.
     footerHeight*: float32
       ## Optional game-owned actions below the scrollable statistics rows.
@@ -261,7 +263,7 @@ proc mouseOverStats*(state: StatsState, window: Window,
   let
     scale = window.size.x.float32 / max(layout.size.x, 1)
     viewport = statsViewport(layout, scale)
-  state.visible(window.tabHeld) and
+  state.visible(not options.suppressHeldTab and window.tabHeld) and
     statsLayout(viewport, table, options).panel.contains(mouse * scale / statsScale(scale))
 
 proc statsColor(kind: StatsKind, team: int): ColorRGBX =
@@ -300,7 +302,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         layout.transportPanel.contains(sk.mousePos)),
     options
   )
-  if not state.visible(window.tabHeld):
+  if not state.visible(not options.suppressHeldTab and window.tabHeld):
     return
   let
     slots = statsLayout(layout, table, options)
@@ -482,7 +484,7 @@ proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
   ## Draws the readable overlay in its own pass after the ordinary HUD.
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
-  if not state.visible(window.tabHeld):
+  if not state.visible(not options.suppressHeldTab and window.tabHeld):
     state.interactions.resetInteractions()
     return
   let

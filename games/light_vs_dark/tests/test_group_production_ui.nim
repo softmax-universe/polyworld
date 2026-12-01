@@ -45,24 +45,26 @@ proc main() =
   production("onButtonPress")
   production("onButtonRelease")
   let w = run.world
-  var hall: int32
-  for b in w.buildings:
-    if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
   w.players[0].gold = 20000
   w.players[0].wood = 20000
   w.players[0].foodCap = 100
-  var barracks: seq[int32]
-  for y in countup(10'i32, w.map.side - 10, 6):
-    for x in countup(10'i32, w.map.side - 10, 6):
-      if barracks.len < 3 and w.canPlace(BarracksBuilding, x, y):
-        doAssert w.applyBuild(0, w.units[0].id, BarracksBuilding.ord.int32, x, y)
-        w.buildings[^1].state = BuildingComplete
-        w.buildings[^1].hp = w.buildings[^1].maxHp
-        barracks.add w.buildings[^1].id
-        discard w.applyCancel(0, w.units[0].id)
-  doAssert barracks.len == 3
-  selectedIds = @[hall] & barracks
-  primaryId = hall
+  let worker = w.spawnUnit(0, PeonUnit, tile2(8, 8))
+  proc placeGroup(kind: BuildingKind, count: int): seq[int32] =
+    for y in countup(10'i32, w.map.side - 10, 6):
+      for x in countup(10'i32, w.map.side - 10, 6):
+        if w.canPlace(kind, x, y):
+          doAssert w.applyBuild(0, worker, kind.ord.int32, x, y)
+          w.buildings[^1].state = BuildingComplete
+          w.buildings[^1].hp = w.buildings[^1].maxHp
+          result.add w.buildings[^1].id
+          discard w.applyCancel(0, worker)
+          if result.len == count: return
+    doAssert false, "Missing space for producer group"
+  let
+    barracks = placeGroup(BarracksBuilding, 3)
+    churches = placeGroup(ChurchBuilding, 2)
+  selectedIds = barracks & churches
+  primaryId = barracks[0]
   let colors = @[rgbx(230,100,100,255), rgbx(100,100,230,255)]
   proc drawHud(at: Vec2, pressed: set[Button] = {}) =
     sk.uiScale = gameUiScale(window)
@@ -77,29 +79,42 @@ proc main() =
   let build = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomRight, PanelBuild)).buildPanels()
   sk.endUi()
   let before = run.stateHash()
-  drawHud(build.slots[SoldierUnit.ord].origin + vec2(12), {MouseLeft})
+  drawHud(build.slots[0].origin + vec2(12), {MouseLeft})
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
-  doAssert run.submissions[0].entityId == barracks[0], "Mixed HUD must route outside primary town hall"
+  doAssert run.submissions[0].entityId == barracks[0]
   currentShortcuts = DefaultShortcuts
   inputBindings = LvdControlProfile.defaults
   shortcutState.resetShortcut()
-  window.onButtonPress(KeyB)
-  window.onButtonRelease(KeyB)
-  window.onButtonPress(KeyS)
-  window.onButtonRelease(KeyS)
+  window.onButtonPress(KeyH)
+  window.onButtonRelease(KeyH)
   run.flushPlayerCommands()
   doAssert run.submissions.len == 2
   doAssert run.submissions[1].entityId == barracks[1], "Keyboard must share HUD pending rotation"
-  drawHud(build.slots[PeonUnit.ord].origin + vec2(12), {MouseLeft})
+  window.onButtonPress(KeyTab)
+  window.onButtonPress(KeyTab)
+  doAssert buildingTabHeld and primaryId == churches[0]
+  doAssert selectedIds == barracks & churches
+  window.onButtonRelease(KeyTab)
+  doAssert not buildingTabHeld
+  drawHud(build.slots[0].origin + vec2(12), {MouseLeft})
+  window.onButtonPress(KeyC)
+  window.onButtonRelease(KeyC)
   run.flushPlayerCommands()
-  doAssert run.submissions.len == 3 and run.submissions[2].entityId == hall
+  doAssert run.submissions.len == 4
+  doAssert run.submissions[2].entityId == churches[0]
+  doAssert run.submissions[2].first == MageUnit.ord.int32
+  doAssert run.submissions[3].entityId == churches[1]
+  doAssert run.submissions[3].first == ClericUnit.ord.int32
+  window.onButtonPress(KeyTab)
+  window.onButtonRelease(KeyTab)
+  doAssert primaryId == barracks[0] and selectedIds == barracks & churches
   doAssert run.stateHash() == before
   sk.beginUi(window, window.size)
   let panel = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomLeft, PanelSelection)).selectionPanels(false)
   sk.endUi()
   drawHud(panel.units[0].origin + vec2(12), {MouseLeft})
-  doAssert selectedIds == @[barracks[0]], "Building group portraits must dispatch selection"
+  doAssert selectedIds == @[barracks[1]], "Building group portraits must dispatch selection"
   # Cancel unfinished sites through the same HUD and X key; no demolition.
   clearPlayerCommands()
   let site = barracks[0]
@@ -125,8 +140,10 @@ proc main() =
   primaryId = site2
   shortcutState.resetShortcut()
   let keyBefore = run.submissions.len
+  window.state.buttonDown.incl KeyLeftShift
   window.onButtonPress(KeyX)
   window.onButtonRelease(KeyX)
+  window.state.buttonDown.excl KeyLeftShift
   run.flushPlayerCommands()
   doAssert run.submissions.len == keyBefore + 2
   doAssert run.submissions[keyBefore].entityId == site2
@@ -164,5 +181,5 @@ proc main() =
   doAssert run.submissions[^1].kind == ActionResearch
   doAssert run.submissions[^1].first == TemperedEdges.ord.int32
   doAssert w.buildings[w.buildingIndex(smith)].researchTicks == 0
-  echo "PASS actual mixed-producer HUD + B S/X/B D callbacks, cancel refund and chat, pending rotation and no local mutation"
+  echo "PASS producer HUD, Tab cycling, hotkeys, cancel, and pending rotation"
 main()

@@ -593,6 +593,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     shortcutHeldButtons = {}
     shortcutFrameButtons = {}
     selectedIds.setLen(0)
+    buildingTabHeld = false
     hudControlGroups.clearControlGroups()
     hudControlGroupRequest = -1
     controlGroupHeldButtons = {}
@@ -919,14 +920,16 @@ proc runGraphics*(network: NetworkMatch = nil,
         if selectedIds[i] == id:
           selectedIds.delete(i)
           break
-      primaryId = selectedIds[0]
+      if primaryId == id or not (primaryId.isBuildingId and id.isBuildingId):
+        primaryId = selectedIds[0]
       if not playerMode():
         followSelection = true
       actionCam.takeManual()
       return
     if not isSelected(id):
       selectedIds.add id
-    primaryId = id
+    if not (additive and primaryId.isBuildingId and id.isBuildingId):
+      primaryId = id
     if not playerMode():
       followSelection = true
     actionCam.takeManual()
@@ -1194,7 +1197,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     for id in ids:
       if not isSelected(id):
         selectedIds.add id
-    primaryId = ids[0]
+    if not (additive and primaryId.isBuildingId and ids[0].isBuildingId):
+      primaryId = ids[0]
     if not playerMode():
       followSelection = true
     actionCam.takeManual()
@@ -1271,7 +1275,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           window.mousePos.x < window.size.x and
           window.mousePos.y < window.size.y
         onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
-          run.world.map.side) != NoTile and not window.buttonDown[KeyTab]
+          run.world.map.side) != NoTile and not window.statsTabHeld
       if inside and (onMinimap or not mouseOverUi(window, sk.mousePos)):
         cancelGameplayGestures()
         pingClickStarted = true
@@ -1521,7 +1525,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.mousePos.x < window.size.x and window.mousePos.y < window.size.y
       overUi = mouseOverUi(window, sk.mousePos)
       onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
-        run.world.map.side) != NoTile and not window.buttonDown[KeyTab]
+        run.world.map.side) != NoTile and not window.statsTabHeld
       pointer = window.mousePos.vec2 / max(window.contentScale, 1.0'f)
     if hudTooltipContains(sk.mousePos):
       lineGesture.cancelLine()
@@ -1631,7 +1635,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     # Minimap orders must precede generic HUD rejection. Tab owns its overlay.
     let mini = attackMinimapTile(currentLayout(window), sk.mousePos,
       run.world.map.side)
-    if mini != NoTile and not window.buttonDown[KeyTab]:
+    if mini != NoTile and not window.statsTabHeld:
       if repairArmed: return
       if castArmed >= 0:
         if SpellKind(castArmed) in {DarkVisionSpell, PoisonCloudSpell} and
@@ -2879,16 +2883,32 @@ proc runGraphics*(network: NetworkMatch = nil,
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
       return
+    if button == KeyTab and buildingTabHeld:
+      return
     let
       key = shortcutKey(button)
       groupSlot = controlGroupSlot(key)
       commandInput = matchMenu == HiddenMatchMenu and playerMode()
+      commandGroup = run.world.buildingCommandGroup(
+        if commandInput and not run.historyPlayback and
+            (key != '\0' or button == KeyTab): options.playerSlot - 1
+        else: -1'i32, selectedIds, primaryId)
+      commandIds = commandGroup.ids
       actions =
         if key != '\0' and commandInput:
-          run.world.contextualActions(options.playerSlot - 1, selectedIds) +
+          run.world.contextualActions(options.playerSlot - 1, commandIds) +
             {IdlePeonShortcut}
         else:
           ShortcutActions({})
+    if button == KeyTab and commandGroup.next != NoEntity and
+        not matchResultsVisible() and not window.scaleModifier and
+        not window.actionDown(ControlInput) and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      primaryId = commandGroup.next
+      buildingTabHeld = true
+      resetHudTooltips()
+      playSound(SelectSound)
+      return
     if groupSlot >= 0 and matchMenu == HiddenMatchMenu and playerMode() and
         not run.historyPlayback:
       let
@@ -2967,7 +2987,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           if not targeting and playerMode():
             let player = options.playerSlot - 1
             var cancelled = false
-            for id in selectedIds:
+            for id in (if cancelOnly: selectedIds else: commandIds):
               if run.world.unitOwner(id) == player or
                   run.world.buildingOwner(id) == player:
                 queueCancel(player, id)
@@ -2975,7 +2995,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             if cancelled: playSound(CancelSound)
           return
         if matched.action >= 0 and performAudibleShortcut(run.world,
-            options.playerSlot - 1, selectedIds, ShortcutAction(matched.action)):
+            options.playerSlot - 1, commandIds, ShortcutAction(matched.action)):
           selectionStarted = false
           minimapPanning = false
           lineGesture.cancelLine()
@@ -3052,6 +3072,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
   window.onButtonRelease = proc(button: Button) =
+    if button == KeyTab: buildingTabHeld = false
     releaseAttackModifier(button)
     humanCommunicationRelease(button)
     shortcutState.releaseShortcut(shortcutKey(button))
@@ -3074,6 +3095,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutFrameButtons = {}
       attackPressedButtons = {}
       controlGroupHeldButtons = {}
+      buildingTabHeld = false
       cancelGameplayGestures()
       window.runeInputEnabled = false
 

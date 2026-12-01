@@ -1,5 +1,33 @@
-## Read-only unit selection, independent of camera position and simulation writes.
+## Read-only selection queries, independent of camera and simulation writes.
 import content, sim
+
+proc buildingCommandGroup*(world: World, player: int32,
+    selected: openArray[int32], primary: int32): tuple[ids: seq[int32], next: int32] =
+  ## A building-only selection uses the primary building's type for commands.
+  ## Cycle distinct types in selection order and retain every member of the active type.
+  result.ids = @selected
+  if selected.len < 2 or world == nil or player < 0: return
+  var
+    members: array[BuildingKind, seq[int32]]
+    kinds: seq[BuildingKind]
+  for id in selected:
+    if id.isUnitId: return
+    let index = world.buildingIndex(id)
+    if index < 0: continue
+    let building = world.buildings[index]
+    if building.owner != player or building.hp <= 0 or
+        building.state == BuildingDying: continue
+    if members[building.kind].len == 0:
+      kinds.add building.kind
+    members[building.kind].add id
+  if kinds.len < 2: return
+  var active = 0
+  for i, kind in kinds:
+    if primary in members[kind]:
+      active = i
+      break
+  result.ids = members[kinds[active]]
+  result.next = members[kinds[(active + 1) mod kinds.len]][0]
 
 proc nextIdlePeon*(world: World, owner, after: int32): int32 =
   ## Cycles owned idle workers by identifier without changing their orders.

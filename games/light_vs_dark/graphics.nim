@@ -1013,16 +1013,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       (0.5'f32 - normalized.y * 0.5'f32) * window.size.y.float32
     )
 
-  proc addPlayerNames(cameraUp: Vec3) =
+  proc addPlayerNames(viewProjection: Mat4, cameraUp: Vec3) =
     ## Labels each visible living town hall with its owner's name.
     for structure in run.world.buildings:
       if structure.kind != TownHallBuilding or structure.hp <= 0 or
         structure.owner < 0 or structure.owner >= run.config.players.len or
         not shownBuilding(structure):
           continue
-      let anchor = buildingCentre(structure) +
-        vec3(0, buildingArt.heights[TownHallBuilding] + 0.4'f, 0) +
-        cameraUp * 0.14'f
+      let anchor = buildingArt.buildingStatusAnchor(structure,
+        buildingCentre(structure), viewProjection, cameraUp) + cameraUp * 0.14'f
       worldBarRenderer.addText(
         playerLabels[structure.owner],
         anchor
@@ -1980,7 +1979,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     if site.kind == MineSparks:
       let index = run.world.buildingIndex(site.id)
       return buildingCentre(run.world.buildings[index]) +
-        vec3(0, 0.30'f32, buildingArt.heights[GoldMineBuilding] / 1.4'f32)
+        vec3(0, 0.30'f32, buildingArt.sizes[GoldMineBuilding].y / 1.4'f32)
     let x = site.tilePoint.x - mapHalf()
     let z = site.tilePoint.y - mapHalf()
     vec3(x, surfaceHeight(x, z) + 1.1'f32, z)
@@ -2037,8 +2036,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       if not (showHealth or constructing or upgrading):
         continue
       let
-        anchor = buildingCentre(structure) +
-          vec3(0, buildingArt.heights[structure.kind] + 0.4'f, 0)
+        anchor = buildingArt.buildingStatusAnchor(structure,
+          buildingCentre(structure), viewProjection, cameraUp)
         width = clamp(max(structure.footprint.width,
           structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
       var bars: array[2, WorldResourceBar]
@@ -2077,7 +2076,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         inc count
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
     damageTrails.finishFrame()
-    addPlayerNames(cameraUp)
+    addPlayerNames(viewProjection, cameraUp)
     worldBarRenderer.draw(
       viewProjection,
       cameraRight,
@@ -2230,7 +2229,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if not target.found:
         continue
       let origin = buildingCentre(structure) +
-        vec3(0, buildingArt.heights[structure.kind] * 0.7'f32, 0)
+        vec3(0, buildingArt.sizes[structure.kind].y * 0.7'f32, 0)
       particles.emitParticleProjectile(
         if structure.towerUpgrade == GuardTowerUpgrade: ArrowWake else: Fireball,
         if structure.towerUpgrade == GuardTowerUpgrade: CombatSparks else: FireBurst,

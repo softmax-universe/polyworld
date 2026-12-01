@@ -13,7 +13,8 @@ type
     pack*, rocks*: PropPack
     factions*: seq[Faction]
     factionPacks*: array[Faction, PropPack]
-    heights*: array[BuildingKind, float32]
+    sizes*: array[BuildingKind, Vec3]
+    constructionSizes: array[BuildingKind, array[ConstructionStage, Vec3]]
     offsets*: array[BuildingKind, array[ConstructionStage, Vec3]]
   BuildingPart* = object
     pack*: PropPack
@@ -73,8 +74,12 @@ proc loadBuildingArt*(
           result.pack
   result.rocks = grove.rocks
   for kind in BuildingKind:
-    result.heights[kind] =
-      result.pack.propSize(BuildingProps[kind]).y * BuildingScale
+    result.sizes[kind] =
+      result.pack.propSize(BuildingProps[kind]) * BuildingScale
+  for kind in TownHallBuilding .. BuildableHigh:
+    for stage in ConstructionStage:
+      result.constructionSizes[kind][stage] =
+        result.pack.propSize(constructionProp(kind, stage)) * BuildingScale
 
 proc buildingPack*(art: BuildingArt, owner: int32): PropPack =
   ## Uses the owner's trim while neutral structures keep their original art.
@@ -90,6 +95,34 @@ proc constructionStage*(structure: Building): ConstructionStage =
       WallsStage
   else:
     FoundationStage
+
+proc buildingStatusAnchor*(art: BuildingArt, structure: Building, centre: Vec3,
+    viewProjection: Mat4, cameraUp: Vec3): Vec3 =
+  ## Places the top of the bar stack above the projected building bounds.
+  var
+    position = centre
+    size = art.sizes[structure.kind]
+  if structure.state == BuildingUnderConstruction:
+    let stage = structure.constructionStage()
+    size = art.constructionSizes[structure.kind][stage]
+    position += art.offsets[structure.kind][stage] * BuildingScale
+  let
+    roof = position + vec3(0, size.y, 0)
+    centreClip = viewProjection * vec4(roof, 1)
+    upClip = viewProjection * vec4(cameraUp, 0)
+  const StackClearance = 0.4'f
+  if centreClip.w <= 0 or upClip.y <= 0:
+    return roof + cameraUp * StackClearance
+  var top = centreClip.y / centreClip.w
+  for x in [-size.x * 0.5'f, size.x * 0.5'f]:
+    for y in [0'f, size.y]:
+      for z in [-size.z * 0.5'f, size.z * 0.5'f]:
+        let corner = viewProjection * vec4(position + vec3(x, y, z), 1)
+        if corner.w > 0:
+          top = max(top, corner.y / corner.w)
+  # Moving camera-up raises the anchor without changing its depth.
+  let lift = (top * centreClip.w - centreClip.y) / upClip.y
+  roof + cameraUp * (lift + StackClearance)
 
 proc buildingParts*(
   art: BuildingArt,
@@ -117,7 +150,7 @@ proc buildingParts*(
     addRock(7, vec3(0.55'f, 0, 0.3'f) * BuildingScale, 0.3'f * BuildingScale)
     return parts
   if kind == GoldMineBuilding:
-    let rockScale = art.heights[kind] / 1.4'f
+    let rockScale = art.sizes[kind].y / 1.4'f
     proc addMineRock(variant: int, offset: Vec3, height: float32) =
       ## Fits the generated rock pile around the scaled mine entrance.
       addRock(variant, offset * rockScale, height * rockScale)

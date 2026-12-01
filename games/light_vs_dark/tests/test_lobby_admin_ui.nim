@@ -18,7 +18,7 @@ proc guarded(text, marker, guard: string): bool =
           if guard in lines[j]: return true
           level = indentation(lines[j])
       return false
-for marker in ["\"Add player\", rosterAt", "\"Remove last\"", "\"Fill empty slots\"", "\"Shuffle players\""]:
+for marker in ["\"Add player\", rosterAt", "\"Remove slot \"", "\"Fill empty slots\"", "\"Shuffle players\""]:
   doAssert frontend.guarded(marker, "if owner:")
 doAssert "Shuffle mine" notin frontend
 doAssert "The host manages all slots" in frontend
@@ -29,7 +29,8 @@ doAssert "showControls = owner" in frontend
 doAssert "if showControls:" in lobbies
 doAssert "participantMenu.openSeat(client, i, sk.mousePos, canChangeTeam)" in frontend
 doAssert "sk.lobbyButton(\"Change team\", item.xy, item.w," in frontend
-doAssert "rosterCardHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos)" in frontend
+doAssert "rosterCardHit(layout, card, scroll, sk.mousePos)" in frontend
+doAssert "i = card.seat" in frontend
 doAssert "leftPressed = window.buttonPressed[MouseLeft]" in frontend
 doAssert "leftReleased = window.buttonReleased[MouseLeft]" in frontend
 doAssert "contextDismissGuard = contextBlocked and window.buttonDown[MouseLeft]" in frontend

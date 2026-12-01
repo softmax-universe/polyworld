@@ -89,7 +89,7 @@ proc runFrontend*() =
     lobbyUi = LobbyUi()
     rosterScroll = FrameState()
     participantMenu: ParticipantContext
-    teamPicker: TeamPicker
+    teamPicker = TeamPicker()
     contextDismissGuard: bool
     rng = initRand(2026)
     publicRoom = true
@@ -436,14 +436,17 @@ proc runFrontend*() =
         presentMenu()
         return
       var layout: LobbyLayout
+      let
+        battleSetup = page in {SingleMenu, LobbyMenu}
+        grid = if battleSetup: config.rosterGrid() else: RosterGrid()
       let origin =
         if page == SettingsMenu:
           sk.textStyle = "Default"
           sk.beginLobbySettings(window)
         else:
           layout =
-            if page in {SingleMenu, LobbyMenu}:
-              sk.beginLvdBattle(window, lobbyUi, config.playerCount,
+            if battleSetup:
+              sk.beginLvdBattle(window, lobbyUi, grid.height,
                 participantMenu.isOpen or teamPicker.isOpen or contextDismissGuard)
             else:
               sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true)
@@ -619,13 +622,16 @@ proc runFrontend*() =
             if occupied:
               occupiedSeats.add i
           sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
-          sk.beginRoster(window, layout, rosterScroll, config.playerCount, not modal)
+          sk.beginRoster(window, layout, rosterScroll, grid.height, not modal)
+          let scroll = rosterScroll.scrollPos.y
+          sk.drawRosterHeadings(layout, grid, scroll, config.seed)
           var
             emptyCount = 0
             ownCount = 0
             selfReady = client.cosmeticReady()
-          for i in 0 ..< config.playerCount:
+          for card in grid.cards:
             let
+              i = card.seat
               seat = if online and i < snapshot.seats.len: snapshot.seats[i] else: Seat()
               empty = if online: seat.owner == 0
                 else: i != humanSeat and localPolicies[i].bytes.len == 0
@@ -649,16 +655,15 @@ proc runFrontend*() =
                 inc ownCount
             if empty:
               inc emptyCount
-            if sk.seatButton(layout, i, rosterScroll.scrollPos.y, name, controller, human, empty,
+            if sk.seatButton(layout, card, scroll, name, controller, human, empty,
               editable and (owner or mine or empty) and not modal and
                 roster.assignmentsEnabled(online), config.seed,
               team = if config.diplomacySettings.enabled: -1
                 else: config.playerTeam(i).int):
                 lobbyUi.selectedSeat = i
             if not modal and window.buttonPressed[MouseRight] and
-                rosterCardHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos):
-              if canChangeTeam and overlaps(sk.mousePos,
-                  teamBadgeRect(layout, i, rosterScroll.scrollPos.y)):
+                rosterCardHit(layout, card, scroll, sk.mousePos):
+              if canChangeTeam and teamBadgeHit(layout, card, scroll, sk.mousePos):
                 teamPicker.openTeamPicker(i, sk.mousePos)
               else:
                 participantMenu.openSeat(client, i, sk.mousePos, canChangeTeam)
@@ -676,7 +681,8 @@ proc runFrontend*() =
                   networkPolicies.setLen(config.playerCount)
                 else:
                   localPolicies.add LocalPolicy()
-            if sk.lobbyButton("Remove last", rosterAt + vec2(222, 0), 210, "minus",
+            if sk.lobbyButton("Remove slot " & $config.playerCount,
+              rosterAt + vec2(222, 0), 210, "minus",
               canResize and config.playerCount > 1):
                 if online: client.error = ""
                 roster.resizeRoster(config, client, config.playerCount - 1,

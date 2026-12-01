@@ -99,10 +99,12 @@ block resourcesCanBeGatheredAndStored:
     "the town hall must accept gold or the opening cannot function"
   doAssert BuildingTable[TownHallBuilding].dropOffWood,
     "the town hall must accept wood"
-  doAssert goldDropOffs == 1 and woodDropOffs == 1,
-    "only the town hall may accept harvested resources"
-  doAssert not BuildingTable[LumberMillBuilding].dropOffWood,
-    "the lumber mill must not accept wood"
+  doAssert goldDropOffs == 1 and woodDropOffs == 2,
+    "town halls accept both resources and lumber mills accept wood"
+  doAssert BuildingTable[LumberMillBuilding].dropOffWood,
+    "the lumber mill must accept wood"
+  doAssert not BuildingTable[LumberMillBuilding].dropOffGold,
+    "the lumber mill must not accept gold"
   doAssert GoldPerTrip > 0 and MineTicks > 0 and MinersPerMine > 0
   doAssert WoodPerTrip > 0 and ChopTicks > 0
   doAssert WoodPerTree > 0 and WoodPerTree.int32 mod WoodPerTrip == 0,

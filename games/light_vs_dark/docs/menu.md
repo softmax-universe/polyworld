@@ -128,7 +128,7 @@ actions remain faded with prerequisite and cost tooltips.
 
 | Build after B | Key | Train | Key |
 |---|---|---|---|
-| Rebuild Town Hall | Q | Worker | W |
+| Town Hall | Q | Worker | W |
 | Farm | F | Soldier | H |
 | Barracks | B | Archer | A |
 | Lumber Mill | W | Warlock | E |
@@ -137,9 +137,9 @@ actions remain faded with prerequisite and cost tooltips.
 | Church | C | Necrolyte | C |
 | Blacksmith | E | | |
 
-Each player may have one Town Hall, including unfinished construction sites.
-The worker's Town Hall action appears only after the previous hall is destroyed.
-It remains visible but unavailable when the replacement cannot be afforded.
+Players may build multiple Town Halls. The worker's Town Hall action remains
+visible when other Halls exist and is unavailable when resources are insufficient.
+Every new Hall must leave at least five clear tiles from gold mines.
 
 Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
 **F** Runed Plating, **V** Windrunner Training. On an unarmed Tower,
@@ -179,7 +179,8 @@ Buildings gain health as construction progresses. Damage taken during
 construction remains after the building finishes.
 Workers have a weak melee attack. Right-click a damaged owned completed building to repair
 it, or use the Repair card / R and select the target. Loaded workers deliver
-resources first when right-clicking a Town Hall; use explicit Repair to repair
+resources first when right-clicking a compatible depot: Town Halls accept both
+resources and Lumber Mills accept wood. Use explicit Repair to repair
 while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.
 **Escape** closes Build without issuing an order. Changing selection,
 opening chat or a menu, or issuing a pointer command clears the prefix.
@@ -206,7 +207,7 @@ location for you and your allies. A ring in the sender's color pulses for four
 seconds on both views, without revealing fog or issuing unit orders. Pings are
 saved in replays and limited to one per player per second.
 
-Losing the Town Hall starts a 15-second simulation-tick defeat grace period,
+Losing the last Town Hall starts a 15-second simulation-tick defeat grace period,
 shown locally as **No Town Hall — defeat in Ns**. Founding a replacement
 construction site cancels the warning and deadline. Spectators do not see
 another player's countdown.

@@ -93,6 +93,13 @@ proc main() =
   doAssert not shortcutState.armed and pendingBuild == -1
   click(0)
   click(0)
+  doAssert not shortcutState.armed and pendingBuild == TownHallBuilding.ord
+  click(0)
+  var farmSlot = 0
+  for action in construction:
+    if action == BuildFarmShortcut: break
+    inc farmSlot
+  click(farmSlot)
   doAssert not shortcutState.armed and pendingBuild == FarmBuilding.ord
   doAssert run.submissions.len == 0, "Choosing a blueprint must not place it"
 

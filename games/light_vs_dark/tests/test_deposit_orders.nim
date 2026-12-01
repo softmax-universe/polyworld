@@ -53,12 +53,12 @@ proc finishDelivery(f: Fixture) =
         not f.unit.isInsideBuilding: return
   doAssert false, "Cargo delivery did not finish"
 
-proc enterHall(f: Fixture) =
+proc enterDepot(f: Fixture) =
   ## Stops on the authoritative transition that credits the arriving cargo.
   for tick in 0 ..< TickRate * 40:
     f.world.tickWorld(nil)
     if f.unit.state == UnitInHall: return
-  doAssert false, "The worker did not enter the Town Hall"
+  doAssert false, "The worker did not enter the depot"
 
 for wood in [false, true]:
   for mill in [false, true]:
@@ -67,7 +67,7 @@ for wood in [false, true]:
     if wood: f.unit.carryWood = 37
     else: f.unit.carryGold = 37
     let before = Game(world: f.world).stateHash()
-    if mill:
+    if mill and not wood:
       doAssert not f.world.canDeposit(0, f.unit.id, target)
       doAssert not f.world.applyDeposit(0, f.unit.id, target)
       doAssert Game(world: f.world).stateHash() == before
@@ -85,22 +85,22 @@ for wood in [false, true]:
     for tick in 0 ..< TickRate: f.world.tickWorld(nil)
     doAssert (f.world.players[0].gold, f.world.players[0].wood) == after
 
-echo "Town halls accept both resources; mills accept neither"
+echo "Town halls accept both resources; mills accept wood only"
 
-block closerMillIsNeverADepot:
+block closerMillReceivesWood:
   let f = fixture()
   f.world.place(f.unit, f.world.arena(4, 0))
   f.unit.carryWood = 19
-  doAssert f.world.nearestDropOff(0, f.unit.tile, true) == f.hall
-  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill)
-  doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
-  doAssert f.unit.targetId == f.hall
+  doAssert f.world.nearestDropOff(0, f.unit.tile, true) == f.mill
+  doAssert f.world.nearestDropOff(0, f.unit.tile, false) == f.hall
+  doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
+  doAssert f.unit.targetId == f.mill
   f.finishDelivery()
-  let depot = f.world.buildings[f.world.buildingIndex(f.hall)]
+  let depot = f.world.buildings[f.world.buildingIndex(f.mill)]
   doAssert adjacentToFootprint(depot.origin, depot.footprint,
     f.unit.tile.x.int32, f.unit.tile.y.int32)
 
-echo "Wood returns to the Town Hall even with a closer mill"
+echo "The closer mill receives wood while gold still goes to a Town Hall"
 
 block mixedCargo:
   let f = fixture()
@@ -108,37 +108,43 @@ block mixedCargo:
   f.unit.carryWood = 23
   let gold = f.world.players[0].gold
   let wood = f.world.players[0].wood
-  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill)
-  doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
-  f.enterHall()
+  doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
+  f.enterDepot()
+  doAssert f.world.players[0].gold == gold
+  doAssert f.world.players[0].wood == wood + 23
+  doAssert f.unit.carryGold == 17 and f.unit.carryWood == 0
+  doAssert f.unit.targetId == f.mill
+  f.finishDelivery()
+  doAssert f.unit.targetId == NoEntity
   doAssert f.world.players[0].gold == gold + 17
   doAssert f.world.players[0].wood == wood + 23
-  doAssert f.unit.carryGold == 0 and f.unit.carryWood == 0
-  doAssert f.unit.targetId == f.hall
-  f.finishDelivery()
-  doAssert f.world.players[0].gold == gold + 17
 
-echo "Mixed cargo is credited once at the Town Hall"
+echo "Mixed cargo delivers wood to the mill then gold to a Town Hall"
 
 block invalidOrdersPreserveState:
-  for invalid in 0 .. 8:
-    let f = fixture()
-    let index = f.world.buildingIndex(f.hall)
-    f.unit.carryGold = 13
-    case invalid
-    of 0: f.world.buildings[index].state = BuildingUnderConstruction
-    of 1: f.world.buildings[index].state = BuildingDying
-    of 2: f.world.buildings[index].owner = 1
-    of 3: f.world.buildings[index].hp = 0
-    of 4: f.unit.owner = 1
-    of 5: f.unit.kind = SoldierUnit
-    of 6: f.unit.state = UnitInMine
-    of 7: f.unit.state = UnitInHall
-    else: f.unit.carryGold = 0
-    let before = Game(world: f.world).stateHash()
-    doAssert not f.world.canDeposit(0, f.unit.id, f.hall)
-    doAssert not f.world.applyDeposit(0, f.unit.id, f.hall)
-    doAssert Game(world: f.world).stateHash() == before
+  for mill in [false, true]:
+    for invalid in 0 .. 8:
+      let f = fixture()
+      let target = if mill: f.mill else: f.hall
+      let index = f.world.buildingIndex(target)
+      if mill: f.unit.carryWood = 13
+      else: f.unit.carryGold = 13
+      case invalid
+      of 0: f.world.buildings[index].state = BuildingUnderConstruction
+      of 1: f.world.buildings[index].state = BuildingDying
+      of 2: f.world.buildings[index].owner = 1
+      of 3: f.world.buildings[index].hp = 0
+      of 4: f.unit.owner = 1
+      of 5: f.unit.kind = SoldierUnit
+      of 6: f.unit.state = UnitInMine
+      of 7: f.unit.state = UnitInHall
+      else:
+        f.unit.carryGold = 0
+        f.unit.carryWood = 0
+      let before = Game(world: f.world).stateHash()
+      doAssert not f.world.canDeposit(0, f.unit.id, target)
+      doAssert not f.world.applyDeposit(0, f.unit.id, target)
+      doAssert Game(world: f.world).stateHash() == before
 
 echo "Invalid deliveries preserve orders, cargo and resources"
 
@@ -148,10 +154,10 @@ block depotRevalidation:
       let f = fixture()
       f.unit.carryWood = 21
       let wood = f.world.players[0].wood
-      doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
+      doAssert f.world.applyDeposit(0, f.unit.id, f.mill)
       if duringDeposit:
-        f.enterHall()
-      let index = f.world.buildingIndex(f.hall)
+        f.enterDepot()
+      let index = f.world.buildingIndex(f.mill)
       case invalid
       of 0: f.world.buildings[index].state = BuildingUnderConstruction
       of 1:
@@ -161,14 +167,12 @@ block depotRevalidation:
       f.world.tickWorld(nil)
       doAssert f.world.players[0].wood == wood + (if duringDeposit: 21 else: 0)
       doAssert f.unit.carryWood == (if duringDeposit: 0 else: 21)
-      doAssert f.unit.state == UnitIdle
-      if not duringDeposit: doAssert f.unit.orderFailed
-      doAssert f.world.nearestDropOff(0, f.unit.tile, true) == NoEntity
-      f.world.buildings[index].state = BuildingComplete
-      f.world.buildings[index].owner = 0
-      f.world.buildings[index].deathTicks = 0
-      if not duringDeposit:
-        doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
+      doAssert f.world.nearestDropOff(0, f.unit.tile, true) == f.hall
+      if duringDeposit:
+        doAssert f.unit.state == UnitIdle
+      else:
+        doAssert f.unit.state == UnitToDropWood
+        doAssert f.unit.targetId == f.hall
         f.finishDelivery()
       doAssert f.world.players[0].wood == wood + 21
 
@@ -179,7 +183,7 @@ block hallVisitorsAreHiddenNonblockingAndUntargetableUntilTheExactExitTick:
   f.unit.carryGold = 100
   let gold = f.world.players[0].gold
   doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
-  f.enterHall()
+  f.enterDepot()
   doAssert f.unit.stateTicks == wc1Ticks(80)
   doAssert f.unit.carryGold == 0
   doAssert f.world.players[0].gold == gold + 100
@@ -216,7 +220,7 @@ block destroyedHallReleasesItsCreditedVisitor:
   f.unit.carryWood = 100
   let wood = f.world.players[0].wood
   doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
-  f.enterHall()
+  f.enterDepot()
   let health = f.unit.hp
   f.world.damageEntity(f.hall, 100000)
   f.world.tickWorld(nil)
@@ -249,7 +253,7 @@ block blockedDestroyedHallKeepsItsVisitorMetadataUntilAnExitOpens:
   f.world.players[0].wood = 10000
   f.unit.carryWood = 100
   doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
-  f.enterHall()
+  f.enterDepot()
   let builder = f.world.spawnUnit(0, PeonUnit, f.world.arena(2, 4))
 
   proc completeFarm(x, y: int32): int32 =
@@ -309,12 +313,11 @@ block queuedDeliveryAndSuccessor:
   let waypoint = f.world.arena(1, 0)
   let destination = f.world.arena(0, 4)
   doAssert f.world.applyMove(0, f.unit.id, waypoint.x.int32, waypoint.y.int32)
-  doAssert not f.world.applyDeposit(0, f.unit.id, f.mill, append = true)
-  doAssert f.world.applyDeposit(0, f.unit.id, f.hall, append = true)
+  doAssert f.world.applyDeposit(0, f.unit.id, f.mill, append = true)
   doAssert f.world.applyMove(0, f.unit.id, destination.x.int32,
     destination.y.int32, append = true)
   doAssert f.unit.orderQueue.len == 2
-  f.enterHall()
+  f.enterDepot()
   doAssert f.unit.orderQueue.len == 1
   for tick in 1 ..< DepositTicks:
     f.world.tickWorld(nil)

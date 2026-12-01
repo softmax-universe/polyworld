@@ -576,8 +576,8 @@ block woodFlowsAndTreesFall:
   } or w.units[index].carryWood > 0,
     "after felling one tree the peon was not assigned another"
 
-echo "Testing wood drop-off ignores closer lumber mills"
-block woodGoesToTownHall:
+echo "Testing wood drop-off uses the closest hall or lumber mill"
+block woodGoesToClosestDepot:
   var w = newWorld(map, MatchTicks)
   let
     peon = w.units[0].id
@@ -597,6 +597,7 @@ block woodGoesToTownHall:
     if map.inGrid(site):
       break
   doAssert map.inGrid(site), "no mill site near the hall"
+  w.players[LightPlayer].wood = BuildingTable[LumberMillBuilding].wood
   doAssert w.applyBuild(
     LightPlayer,
     peon,
@@ -620,8 +621,8 @@ block woodGoesToTownHall:
   doAssert hallId != NoEntity
   doAssert w.nearestDropOff(LightPlayer, hall, true) == hallId,
     "wood from the hall should drop at the hall"
-  doAssert w.nearestDropOff(LightPlayer, site, true) == hallId,
-    "wood beside the mill must still return to the town hall"
+  doAssert w.nearestDropOff(LightPlayer, site, true) == millId,
+    "wood beside the mill should use the mill"
   let goldDrop = w.nearestDropOff(LightPlayer, site, false)
   doAssert goldDrop == hallId,
     "gold must only drop at a town hall"

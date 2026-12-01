@@ -52,12 +52,13 @@ training/research cancellation behavior is unchanged. Unit Stop is unchanged.
 
 ## Town Hall defeat countdown
 
-Each player may have one living Town Hall, including unfinished construction
-sites. Losing or cancelling the hall sets
+Players may have multiple living Town Halls, including unfinished construction
+sites. Losing or cancelling the last hall sets
 `Player.hallLossDeadline = world.tick + TownHallDefeatGraceTicks`, giving exactly
 15 seconds of simulation ticks before defeat. Founding a replacement resets
 the deadline immediately; a paused unfinished site still counts as a living
-hall. Cancelling or losing that replacement starts the full countdown again.
+hall. Cancelling or losing that replacement starts the full countdown again
+only if no other living hall remains.
 Army size, Peons, other structures and connection status do not replace the hall.
 
 All expiries are processed before winner selection: one nondefeated survivor wins,

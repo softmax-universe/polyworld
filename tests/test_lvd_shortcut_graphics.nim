@@ -142,11 +142,11 @@ suite "LvD production shortcut routing":
     let soldier = selectedIds[0]
     let worker = run.world.units[0].id
     let barracks = hall
-    run.world.buildings[run.world.buildingIndex(hall)].kind = BarracksBuilding
     selectedIds = @[worker]
     buildKey(KeyQ)
     check pendingBuild == TownHallBuilding.ord
     pendingBuild = -1
+    run.world.buildings[run.world.buildingIndex(hall)].kind = BarracksBuilding
     selectedIds = @[barracks, soldier]
     for id in [soldier, worker]:
       require run.world.applyMove(0, id, 40, 40)

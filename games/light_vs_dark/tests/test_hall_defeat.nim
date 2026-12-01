@@ -49,18 +49,20 @@ suite "Town Hall defeat grace":
     w.tickWorld(nil)
     check w.players[1].defeated and w.winner == 0
 
-  test "additional halls are rejected and simultaneous losses expire together":
+  test "a second unfinished hall prevents defeat until the last hall is lost":
     let w = trafficFixture(0, "open").world
     let builder = w.spawnUnit(0, PeonUnit, tile2(40, 30))
     w.players[0].gold = 20000
     w.players[0].wood = 20000
-    let before = Game(world: w).stateHash()
-    check not w.canBuild(0, TownHallBuilding)
-    for append in [false, true]:
-      check not w.applyBuild(0, builder, TownHallBuilding.ord.int32,
-        40, 30, append = append)
-      check Game(world: w).stateHash() == before
+    check w.canBuild(0, TownHallBuilding)
+    doAssert w.applyBuild(0, builder, TownHallBuilding.ord.int32, 40, 30)
+    let expansion = w.buildings[^1].id
+    doAssert w.applyCancel(0, builder)
     w.loseHall(0)
+    check w.players[0].hallLossDeadline == 0
+    w.run(15 * TickRate + 1)
+    check not w.players[0].defeated and not w.over
+    doAssert w.applyCancel(0, expansion)
     w.loseHall(1)
     w.run(15 * TickRate - 1)
     check not w.over

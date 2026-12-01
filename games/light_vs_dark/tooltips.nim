@@ -121,13 +121,13 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of TownHallBuilding:
-      "Trains workers and receives gold and wood. You may have only one Town Hall, including construction sites. Rebuild it if it is destroyed."
+      "Trains workers and receives gold and wood. Build additional Town Halls at least " & $TownHallMineGap & " clear tiles from gold mines."
     of FarmBuilding:
       "Adds food capacity so you can field more units. Food is supply capacity, not a harvested resource."
     of BarracksBuilding:
       "Your army's training site. Additional technology buildings unlock more unit types here."
     of LumberMillBuilding:
-      "Unlocks military technology and researches Keenflight Arrows. Workers deliver harvested wood to the Town Hall."
+      "Receives harvested wood, unlocks military technology and researches Keenflight Arrows."
     of TowerBuilding:
       "A defensive foundation that cannot attack until upgraded. Choose one permanent weapon: a fast Guard Tower or a long-range Cannon Tower."
     of StablesBuilding:
@@ -227,7 +227,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of PeonUnit:
-      "Mines gold, chops wood, constructs and repairs buildings. Can fight with a weak melee attack when ordered; otherwise flees when hurt. Carries resources more slowly and delivers them to the Town Hall."
+      "Mines gold, chops wood, constructs and repairs buildings. Can fight with a weak melee attack when ordered; otherwise flees when hurt. Carries resources more slowly. Delivers gold to Town Halls and wood to Town Halls or Lumber Mills."
     of SoldierUnit:
       "A frontline melee fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of ArcherUnit:

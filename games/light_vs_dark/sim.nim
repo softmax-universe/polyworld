@@ -998,7 +998,7 @@ proc canDeposit*(w: World, player, unitId, depotId: int32): bool =
 proc nearestDropOff*(w: World, player: int32, origin: Tile2,
     wantWood: bool): int32 =
   ## Returns the closest completed structure that accepts a resource.
-  ## Both gold and wood return to the player's living, completed town hall.
+  ## Halls accept both resources; mills also accept wood.
   result = NoEntity
   var best = int32.high
   for structure in w.buildings:
@@ -3044,18 +3044,14 @@ proc applyResearch*(w: World, player, buildingId, kindValue: int32): bool =
   true
 
 proc canFoundTownHall*(w: World, player: int32): bool =
-  ## Allows a replacement only when no living hall or unfinished hall exists.
+  ## Allows active players to found additional halls or replace destroyed ones.
   if w == nil or player < 0 or player >= w.players.len or
       w.players[player].defeated:
     return false
-  for structure in w.buildings:
-    if structure.owner == player and structure.kind == TownHallBuilding and
-        structure.hp > 0 and structure.state != BuildingDying:
-      return false
   true
 
 proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
-  ## Keeps replacement halls outside the existing mine placement buffer.
+  ## Keeps new halls outside the mine placement buffer.
   if kind != TownHallBuilding: return true
   let size = BuildingTable[kind].footprint
   for mine in w.buildings:

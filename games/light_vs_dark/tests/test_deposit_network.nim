@@ -106,7 +106,7 @@ for tick in 1'u32 .. uint32(Duration):
       goldArrived = true
       doAssert world.players[0].goldGathered >= goldBefore + goldLoad
   if woodSent:
-    if woodcutter.targetId == hall and
+    if woodcutter.targetId == mill and
         woodcutter.state in {UnitToDropWood, UnitDepositWood, UnitInHall}:
       woodTargetSeen = true
     if woodTargetSeen and woodcutter.carryWood == 0:
@@ -131,13 +131,13 @@ for tick in 1'u32 .. uint32(Duration):
         break
   if mill != NoEntity and not woodSent and woodcutter.carryWood > 0 and
       not woodcutter.isInsideBuilding:
-    doAssert not world.canDeposit(0, woodcutter.id, mill)
+    doAssert world.canDeposit(0, woodcutter.id, mill)
     woodBefore = world.players[0].woodGathered
     woodLoad = woodcutter.carryWood
     # Interrupt automatic harvesting without discarding its actual cargo.
     queueMove(0, woodcutter.id, woodcutter.tile.x.int32,
       woodcutter.tile.y.int32)
-    queueDeposit(0, woodcutter.id, hall, append = true)
+    queueDeposit(0, woodcutter.id, mill, append = true)
     woodSent = true
   commands = a.takeCommands()
   for command in commands:
@@ -148,13 +148,13 @@ doAssert goldArrived and woodArrived,
   "Both explicitly ordered loads must reach their clicked depots"
 doAssert depositWire.len == 2
 doAssert depositWire[0].first == hall and not depositWire[0].append
-doAssert depositWire[1].first == hall and depositWire[1].append
+doAssert depositWire[1].first == mill and depositWire[1].append
 let data = decodeReplay(encodeReplay(a.game.recorder.data))
 var depositCount = 0
 for action in data.actions:
   if action.kind == ActionDeposit:
     inc depositCount
-    doAssert action.first == hall
+    doAssert action.first == (if action.entityId == miner.id: hall else: mill)
 doAssert depositCount == 2
 let
   playback = newGame(world.map, Duration, data.header.setup.diplomacySettings)

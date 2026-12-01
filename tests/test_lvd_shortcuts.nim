@@ -297,6 +297,10 @@ suite "LvD shortcut commands":
     let worker = world.units[0].id
     require world.units[0].kind == PeonUnit
     require world.units[0].owner == LightPlayer
+    check BuildTownHallShortcut in world.contextualActions(LightPlayer, [worker])
+    check world.performShortcut(LightPlayer, [worker], BuildTownHallShortcut)
+    check pendingBuild == TownHallBuilding.ord
+    pendingBuild = -1
     check world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
     check pendingBuild == FarmBuilding.ord
     pendingBuild = -1
@@ -312,6 +316,8 @@ suite "LvD shortcut commands":
     check not world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
     world.units[0].hp = 40
     world.players[LightPlayer].gold = 0
+    check BuildTownHallShortcut in world.contextualActions(LightPlayer, [worker])
+    check not world.performShortcut(LightPlayer, [worker], BuildTownHallShortcut)
     check not world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
     check pendingBuild == -1
 

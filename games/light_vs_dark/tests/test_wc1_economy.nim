@@ -37,16 +37,16 @@ proc finishDelivery(fixture: Fixture) =
     fixture.world.tickWorld(nil)
     if fixture.worker.carryWood == 0 and fixture.worker.carryGold == 0:
       return
-  doAssert false, "The worker did not deliver its cargo to the Town Hall"
+  doAssert false, "The worker did not deliver its cargo"
 
 proc livingHalls(world: World): int =
-  ## Counts completed halls and unfinished living replacements for player zero.
+  ## Counts completed halls and unfinished living sites for player zero.
   for building in world.buildings:
     if building.owner == 0 and building.kind == TownHallBuilding and
         building.hp > 0 and building.state != BuildingDying:
       inc result
 
-block lumberMillRejectsBothResourcesWithoutChangingOrders:
+block lumberMillAcceptsOnlyWood:
   for wood in [false, true]:
     for append in [false, true]:
       let fixture = fixture()
@@ -56,32 +56,35 @@ block lumberMillRejectsBothResourcesWithoutChangingOrders:
         fixture.worker.carryGold = 100
       doAssert fixture.world.applyMove(0, fixture.worker.id, 18, 15)
       let before = Game(world: fixture.world).stateHash()
-      doAssert not fixture.world.canDeposit(
+      doAssert fixture.world.canDeposit(
         0, fixture.worker.id, fixture.mill
-      )
-      doAssert not fixture.world.applyDeposit(
-        0, fixture.worker.id, fixture.mill, append
-      )
-      doAssert Game(world: fixture.world).stateHash() == before,
-        "Rejected mill deliveries must preserve cargo, movement and queues"
+      ) == wood
       doAssert fixture.world.applyDeposit(
-        0, fixture.worker.id, fixture.hall
-      )
+        0, fixture.worker.id, fixture.mill, append
+      ) == wood
+      if not wood:
+        doAssert Game(world: fixture.world).stateHash() == before,
+          "Rejected mill deliveries must preserve cargo, movement and queues"
+        doAssert fixture.world.applyDeposit(
+          0, fixture.worker.id, fixture.hall
+        )
       fixture.finishDelivery()
+      doAssert fixture.worker.targetId ==
+        (if wood: fixture.mill else: fixture.hall)
       doAssert fixture.world.players[0].goldGathered ==
         (if wood: 0 else: 100)
       doAssert fixture.world.players[0].woodGathered ==
         (if wood: 100 else: 0)
 
-block choppingUsesFastReferenceTimingAndReturnsToHall:
+block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
   let
     fixture = fixture()
     world = fixture.world
     worker = fixture.worker
     expectedChopTicks = wc1Ticks(50 * 30)
   doAssert ChopTicks == expectedChopTicks
-  doAssert world.nearestDropOff(0, worker.tile, true) == fixture.hall,
-    "The closer mill must never be selected as a wood depot"
+  doAssert world.nearestDropOff(0, worker.tile, true) == fixture.mill,
+    "Automatic wood trips must prefer the closer mill"
   doAssert world.applyHarvest(0, worker.id, fixture.tree, 1)
   for tick in 0 ..< TickRate * 2:
     world.tickWorld(nil)
@@ -103,7 +106,7 @@ block choppingUsesFastReferenceTimingAndReturnsToHall:
       "Chopping must not credit wood before a delivery"
   doAssert worker.carryWood == 100
   doAssert worker.state == UnitToDropWood
-  doAssert worker.targetId == fixture.hall
+  doAssert worker.targetId == fixture.mill
   doAssert world.treeWood[fixture.tree] == 0
   doAssert world.blocker[fixture.tree] != TreeBlocker
   doAssert world.applyMove(0, worker.id, 10, 10, append = true)
@@ -217,72 +220,81 @@ block minersWaitForExclusiveAccessAndConserveFiniteGold:
   doAssert world.players[0].goldGathered == 250
   doAssert world.buildings[mineIndex].goldLeft == 0
 
-block missingHallDoesNotFallBackToMillOrLoseCargo:
-  let
-    fixture = fixture()
-    world = fixture.world
-    hallIndex = world.buildingIndex(fixture.hall)
-  world.buildings[hallIndex].state = BuildingDying
-  world.buildings[hallIndex].hp = 0
-  fixture.worker.carryWood = 100
-  doAssert world.nearestDropOff(0, fixture.worker.tile, true) == NoEntity
-  doAssert world.applyHarvest(0, fixture.worker.id, fixture.tree, 1)
-  doAssert fixture.worker.carryWood == 100
-  doAssert world.players[0].woodGathered == 0
-  doAssert fixture.worker.state == UnitIdle
-  doAssert fixture.worker.orderFailed
+block missingHallFallsBackToMillForWoodButPreservesGold:
+  for wood in [false, true]:
+    let
+      fixture = fixture()
+      world = fixture.world
+      hallIndex = world.buildingIndex(fixture.hall)
+    world.buildings[hallIndex].state = BuildingDying
+    world.buildings[hallIndex].hp = 0
+    if wood: fixture.worker.carryWood = 100
+    else: fixture.worker.carryGold = 100
+    doAssert world.nearestDropOff(0, fixture.worker.tile, wood) ==
+      (if wood: fixture.mill else: NoEntity)
+    if wood:
+      doAssert world.applyHarvest(0, fixture.worker.id, fixture.tree, 1)
+      doAssert fixture.worker.targetId == fixture.mill
+      fixture.finishDelivery()
+      doAssert world.players[0].woodGathered == 100
+    else:
+      let before = Game(world: world).stateHash()
+      doAssert not world.applyDeposit(0, fixture.worker.id, fixture.mill)
+      doAssert Game(world: world).stateHash() == before
+      doAssert fixture.worker.carryGold == 100
+      doAssert world.players[0].goldGathered == 0
 
-block aLivingHallPreventsAnotherHall:
+block aLivingHallAllowsAnotherHall:
   let
     fixture = fixture()
     world = fixture.world
-    before = Game(world: world).stateHash()
-  doAssert not world.canFoundTownHall(0)
-  doAssert not world.canBuild(0, TownHallBuilding)
-  doAssert not world.canPlace(
-    0, TownHallBuilding, 30, 30, fixture.worker.id
-  )
-  doAssert not world.canQueueBuild(
-    0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
-  )
-  for append in [false, true]:
-    doAssert not world.applyBuild(
-      0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30, append
-    )
-  doAssert Game(world: world).stateHash() == before,
-    "Town Hall refusals must not charge resources or change queued orders"
-
-block aReplacementSitePreventsDuplicatesAndCanChangeBuilders:
-  let
-    fixture = fixture()
-    world = fixture.world
-    secondWorker = world.spawnUnit(0, PeonUnit, tile2(29, 30))
-  world.damageEntity(fixture.hall, 100000)
-  doAssert world.livingHalls() == 0
+    initialGold = world.players[0].gold
+    initialWood = world.players[0].wood
+    price = BuildingTable[TownHallBuilding]
   doAssert world.canFoundTownHall(0)
   doAssert world.canBuild(0, TownHallBuilding)
   doAssert world.canPlace(
     0, TownHallBuilding, 30, 30, fixture.worker.id
   )
+  doAssert world.canQueueBuild(
+    0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
+  )
+  doAssert world.applyBuild(
+    0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
+  )
+  doAssert world.livingHalls() == 2
+  doAssert world.players[0].gold == initialGold - price.gold
+  doAssert world.players[0].wood == initialWood - price.wood
+  doAssert world.canFoundTownHall(0)
+  let hall = world.buildings[^1].id
+  for tick in 0 ..< TickRate * 60:
+    world.tickWorld(nil)
+    if world.buildings[world.buildingIndex(hall)].state == BuildingComplete:
+      break
+  doAssert world.buildings[world.buildingIndex(hall)].state == BuildingComplete
+  doAssert world.players[0].foodCap == 2 * price.foodProvided
+  doAssert world.canTrain(hall, PeonUnit)
+  doAssert world.nearestDropOff(0, tile2(30, 30), false) == hall
+  doAssert world.nearestDropOff(0, tile2(30, 30), true) == hall
+
+block additionalHallSitesAllowMoreConstructionAndBuilderChanges:
+  let
+    fixture = fixture()
+    world = fixture.world
+    secondWorker = world.spawnUnit(0, PeonUnit, tile2(29, 30))
   doAssert world.applyBuild(
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
   )
   let
-    replacement = world.buildings[^1].id
+    site = world.buildings[^1].id
     paidGold = world.players[0].gold
     paidWood = world.players[0].wood
-    before = Game(world: world).stateHash()
-  doAssert world.livingHalls() == 1
-  doAssert not world.canFoundTownHall(0)
-  doAssert not world.canBuild(0, TownHallBuilding)
-  doAssert not world.canQueueBuild(
+  doAssert world.livingHalls() == 2
+  doAssert world.canFoundTownHall(0)
+  doAssert world.canBuild(0, TownHallBuilding)
+  doAssert world.canQueueBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 37, 30
   )
-  for append in [false, true]:
-    doAssert not world.applyBuild(
-      0, secondWorker, TownHallBuilding.ord.int32, 37, 30, append
-    )
-  doAssert Game(world: world).stateHash() == before
   doAssert world.applyCancel(0, fixture.worker.id)
   doAssert world.canQueueBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 30, 30
@@ -290,18 +302,16 @@ block aReplacementSitePreventsDuplicatesAndCanChangeBuilders:
   doAssert world.applyBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 30, 30
   )
-  doAssert world.units[world.unitIndex(secondWorker)].targetId == replacement
-  doAssert world.livingHalls() == 1
+  doAssert world.units[world.unitIndex(secondWorker)].targetId == site
+  doAssert world.livingHalls() == 2
   doAssert world.players[0].gold == paidGold
   doAssert world.players[0].wood == paidWood
 
-block competingQueuedReplacementsAreRevalidatedBeforeStarting:
+block queuedAdditionalHallsBothStartAndChargeTheirOwnCosts:
   let
     fixture = fixture()
     world = fixture.world
     secondWorker = world.spawnUnit(0, PeonUnit, tile2(36, 30))
-  world.damageEntity(fixture.hall, 100000)
-  let
     initialGold = world.players[0].gold
     initialWood = world.players[0].wood
     price = BuildingTable[TownHallBuilding]
@@ -311,13 +321,16 @@ block competingQueuedReplacementsAreRevalidatedBeforeStarting:
   doAssert world.applyBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 37, 30, true
   )
-  doAssert world.livingHalls() == 0
+  doAssert world.livingHalls() == 1
+  doAssert world.players[0].gold == initialGold
+  doAssert world.players[0].wood == initialWood
   for tick in 0 ..< 10:
     world.tickWorld(nil)
-    doAssert world.livingHalls() == 1,
-      "Queued replacement plans must never start two living Town Halls"
+    doAssert world.livingHalls() == 3,
+      "Both queued halls must start while the original Hall remains alive"
+  doAssert fixture.worker.orderQueue.len == 0
   doAssert world.units[world.unitIndex(secondWorker)].orderQueue.len == 0
-  doAssert world.players[0].gold == initialGold - price.gold
-  doAssert world.players[0].wood == initialWood - price.wood
+  doAssert world.players[0].gold == initialGold - 2 * price.gold
+  doAssert world.players[0].wood == initialWood - 2 * price.wood
 
-echo "WC1 loads, harvest timing and Town Hall-only delivery passed"
+echo "WC1 harvest timing, wood depots and additional Town Halls passed"

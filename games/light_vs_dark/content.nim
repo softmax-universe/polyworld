@@ -409,7 +409,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   LumberMillBuilding: BuildingStats(
     gold: 600, wood: 500, buildTicks: wc1Ticks(1500),
     hp: 600, sightTiles: 4, footprint: (2, 2), foodProvided: 0,
-    requires: {}
+    dropOffWood: true, requires: {}
   ),
   TowerBuilding: BuildingStats(
     gold: 550, wood: 200, buildTicks: 15 * TickRate,
@@ -537,11 +537,11 @@ const
   StartingPeons* = 5'i32
   GoldPerTrip* = 100'i32
   MineTicks* = wc1Ticks(80)
-    ## Original entry timer, shared by mines and Town Hall deliveries.
+    ## Original entry timer, shared by mines and resource deliveries.
   MinersPerMine* = 1'i32
     ## One worker mines inside; other workers wait outside until it exits.
   TownHallMineGap* = 5'i32
-    ## Existing placement buffer for replacement halls; not verified WC1 data.
+    ## Minimum clear tiles between a new Town Hall and a gold mine.
   WoodPerTrip* = 100'i32
   ChopTicks* = wc1Ticks(50 * 30)
     ## Fifty work cycles at the reported 30-frame worker chop cadence.

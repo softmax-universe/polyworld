@@ -74,7 +74,7 @@ The old whole-number `stepTicks` metadata is not the movement authority.
 
 `wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
 LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
-research, mining, Town Hall delivery, attack cooldowns, mana regeneration,
+research, mining, depot delivery, attack cooldowns, mana regeneration,
 summon decay and Unholy Armor all use this conversion. Walking applies the 20%
 boost to its measured baseline; other timers are unchanged by that boost.
 Prices do not change with this clock correction.
@@ -94,7 +94,7 @@ This is the scheduled rate; slow original machines can fall behind it.
 
 | Work | Reference count | LvD duration |
 |---|---:|---:|
-| Mine / Town Hall interior | 80 | 39 ticks / 1.625s |
+| Mine / Town Hall / Lumber Mill interior | 80 | 39 ticks / 1.625s |
 | Chop a full 100-wood tree | 1500 (derived) | 720 ticks / 30s |
 | Worker training | 750 | 15s |
 | Soldier / ranged training | 600 / 700 | 12s / 14s |
@@ -121,7 +121,8 @@ Completion boundaries therefore remain calibrated rather than tick-perfect.
 WC2-style Towers retain their selected 15/30/40-second construction/upgrade
 times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
 approximations. Mines admit one worker at a time; others wait outside until the
-occupant exits. Replacement-Hall mine clearance remains an unverified LvD rule.
+occupant exits. Multiple Town Halls and Lumber Mill wood delivery are LvD rules.
+New Halls require five clear tiles from gold mines.
 
 ## Prices and duration
 
@@ -194,7 +195,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **78**, replay format remains **9**, network protocol remains
+Gameplay version is **79**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

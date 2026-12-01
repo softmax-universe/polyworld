@@ -2,14 +2,10 @@
 import trafficfixture
 
 proc fixture(): tuple[world: World, peon: Unit, mine: Building] =
-  ## Supplies a funded builder whose original hall has been destroyed.
+  ## Supplies a funded expansion builder while the original hall still stands.
   result.world = trafficFixture(0, "open").world
   result.world.players[0].gold = 10000
   result.world.players[0].wood = 10000
-  for building in result.world.buildings:
-    if building.owner == 0 and building.kind == TownHallBuilding:
-      result.world.damageEntity(building.id, building.hp + 1)
-      break
   let id = result.world.spawnUnit(0, PeonUnit, tile2(20, 20))
   result.peon = result.world.units[result.world.unitIndex(id)]
   result.mine = result.world.buildings[result.world.buildingIndex(FirstMineId)]

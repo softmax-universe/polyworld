@@ -65,23 +65,24 @@ harvesting successor waits until the current worker has deposited its load.
 
 `harvest` and `queueHarvest` take a mine entity ID with `isTree = 0`, or a flat
 tree tile index with `isTree = 1`. `deposit` and `queueDeposit` take a depot entity
-ID. Only the Town Hall accepts gold and wood; lumber mills accept neither.
+ID. Town Halls accept gold and wood; Lumber Mills accept wood only. Automatic
+deliveries choose the nearest completed, owned depot that accepts the cargo.
 Starting a tree harvest discards carried gold without crediting it to the player.
 Queued tree orders do this when they start, not when they are appended.
 
 Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
-Mining and Town Hall delivery each take 39 simulation ticks (1.625 seconds)
+Mining and depot delivery each take 39 simulation ticks (1.625 seconds)
 inside the building. Chopping takes 720 ticks (30 seconds), excluding travel
 and waiting for access. These use the shared
 [WC1 Fast calibration and its documented limits](research.md#shared-fast-timing).
 Each mine admits only one worker at a time. Others wait outside and enter once
 the previous miner exits. Gold is reserved only when a worker enters.
 Delivery credits cargo
-when the worker enters the Hall, then the worker emerges after its interior
+when the worker enters the depot, then the worker emerges after its interior
 timer and resumes gathering or a pending order. Hidden workers do not block
 movement, provide vision or accept attacks. Destroying their building lets them
-exit safely when an adjacent tile is available. Only the Town Hall accepts
-delivery; there is no additional unloading delay outside it.
+exit safely when an adjacent tile is available. There is no additional
+unloading delay outside the depot.
 
 Queued buildings remain plans until activated. Resources are charged at that
 point. Plans wait for resources or temporary unit occupancy, but permanently
@@ -93,9 +94,10 @@ workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
 Destroying a Farm removes its four food. Training pauses if the remaining
 capacity cannot support another unit; existing units survive.
-Each player may have only one living Town Hall, including unfinished sites.
-A replacement may be built after the previous hall is destroyed. Build commands
-and queued plans recheck this limit before founding a new site.
+Players may build multiple Town Halls, including simultaneous construction
+sites. Every new Hall must leave at least five clear tiles between its footprint
+and each gold mine. Placement previews, build commands and queued plans enforce
+the same clearance. Each completed Hall supplies ten food.
 
 Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).

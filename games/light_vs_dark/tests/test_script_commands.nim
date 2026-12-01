@@ -154,11 +154,11 @@ block queuePayloadsDecimalsAndOwnership:
 print canPlace({FarmBuilding.ord}, 20, 20) = 0
 print canPlaceFor({worker.id}, {FarmBuilding.ord}, 20, 20)
 print canQueueBuild({worker.id}, {FarmBuilding.ord}, 26, 22)
-print canBuild({TownHallBuilding.ord}) = 0
-print canPlace({TownHallBuilding.ord}, 30, 30) = 0
-print canPlaceFor({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
-print canQueueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
-print queueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
+print canBuild({TownHallBuilding.ord})
+print canPlace({TownHallBuilding.ord}, 30, 30)
+print canPlaceFor({worker.id}, {TownHallBuilding.ord}, 30, 30)
+print canQueueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30)
+print queueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30)
 print moveUnit({worker.id}, 21, 20)
 print queueMove({worker.id}, 22.25, 20.25)
 print queueHarvest({worker.id}, {resource}, 1)
@@ -210,22 +210,21 @@ print queuedOrderCount({worker.id}) = 0
   doAssert opponent.orderQueue.len == 1 and opponent.carryGold == 42
   doAssert worker.carryWood == 7 and worker.orderQueue.len == 0
 
-block directAndQueuedDepositsRequireTheTownHall:
+block directAndQueuedWoodDepositsAcceptTheMill:
   let
     (game, worker, hall, enemyHall) = fixture()
     world = game.world
     mill = world.complete(worker, LumberMillBuilding, 16, 15)
   worker.carryWood = WoodPerTrip
   game.execute(&"""
-print deposit({worker.id}, {mill}) = 0
 print deposit({worker.id}, {hall})
+print deposit({worker.id}, {mill})
 print cancel({worker.id})
 print moveUnit({worker.id}, 21, 20)
-print queueDeposit({worker.id}, {hall})
-print queueDeposit({worker.id}, {mill}) = 0
+print queueDeposit({worker.id}, {mill})
 print queuedOrderCount({worker.id}) = 1
 print queuedOrderKind({worker.id}, 0) = {ActionDeposit}
-print queuedOrderFirst({worker.id}, 0) = {hall}
+print queuedOrderFirst({worker.id}, 0) = {mill}
 """).allTrue()
   for tick in 0 ..< TickRate * 30: world.tickWorld(nil)
   doAssert world.players[0].woodGathered == WoodPerTrip

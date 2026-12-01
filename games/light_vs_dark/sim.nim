@@ -5,6 +5,7 @@
 ## This module must not import anything that returns a float.
 
 import
+  std/bitops,
   bassy, fixxy,
   polyworld/[bodies, hashes, metrics, pathing, profiles, rngs, tapes,
     visions, mailboxes],
@@ -197,6 +198,7 @@ type
     explored*: seq[seq[uint8]]        # HASH: derived
     visionCaches: seq[VisionCache]       # HASH: derived, exact ray cache
     visionCachedVisible: seq[seq[uint8]] # HASH: derived
+    visionVisibleWords: seq[seq[uint64]] # HASH: derived, one bit per tile
   OverlordVm* = ref object
     output*: PrintProc
     prepareDecision*: proc(tick: int32) {.closure.}
@@ -505,23 +507,23 @@ proc rebuildVision*(w: World) {.measure.} =
     else:
       inc w.visionGeneration[player]
   visionBlockers.setLen(w.map.passable.len)
-  for i in 0 ..< w.map.passable.len:
-    visionBlockers[i] = 0
   for index, blocker in w.blocker:
-    if blocker == TreeBlocker:
-      visionBlockers[index] = 24
-    elif blocker != NoEntity:
-      visionBlockers[index] = 28
+    visionBlockers[index] =
+      if blocker == TreeBlocker: 24'i16
+      elif blocker != NoEntity: 28'i16
+      else: 0'i16
   # Derived cache is never shared between alternating peer worlds. The
   # existing ray kernel still computes every newly exposed source footprint.
   if w.visionCaches.len != w.players.len:
     w.visionCaches.setLen(0)
     w.visionCachedVisible.setLen(0)
+    w.visionVisibleWords.setLen(0)
     for player in 0 ..< w.players.len:
       # Sparse masks retain only active sources. Dense per-tile profiles would
       # multiply map area by every sight radius and player on large maps.
       w.visionCaches.add initVisionCache([])
       w.visionCachedVisible.add newSeq[uint8](w.map.passable.len)
+      w.visionVisibleWords.add newSeq[uint64]((w.map.passable.len + 63) div 64)
   for player in 0'i32 ..< int32(w.players.len):
     visionSources.setLen(0)
     for unit in w.units:
@@ -543,8 +545,19 @@ proc rebuildVision*(w: World) {.measure.} =
           visionSources.add VisionSource(x: x, z: y, radius: radius, eyeHeight: 24)
     revealVisionCached(w.visionCaches[player], w.visionCachedVisible[player],
       w.map.side, w.map.side, w.map.heights, visionBlockers, visionSources)
-    for index, visible in w.visionCachedVisible[player]:
-      if visible != 0:
+    for index in w.visionCaches[player].changedCells:
+      let mask = 1'u64 shl (index and 63)
+      if w.visionCachedVisible[player][index] != 0:
+        w.visionVisibleWords[player][index shr 6] =
+          w.visionVisibleWords[player][index shr 6] or mask
+      else:
+        w.visionVisibleWords[player][index shr 6] =
+          w.visionVisibleWords[player][index shr 6] and not mask
+    for word, visible in w.visionVisibleWords[player]:
+      var bits = visible
+      while bits != 0:
+        let index = word * 64 + countTrailingZeroBits(bits)
+        bits = bits and (bits - 1)
         w.visibleStamp[player][index] = w.visionGeneration[player]
         if w.explored[player][index] == 0:
           w.explored[player][index] = 1

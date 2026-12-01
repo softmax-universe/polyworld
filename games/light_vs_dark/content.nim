@@ -390,10 +390,10 @@ proc attackDamage*(stats: UnitStats, armor: int32): int32 =
 ## Building table
 
 const BuildingTable*: array[BuildingKind, BuildingStats] = [
-  # WC1 building values, except the WC2-style defensive Tower.
+  # WC1 values, with custom Town Hall food and WC2-style defensive Towers.
   TownHallBuilding: BuildingStats(
     gold: 400, wood: 400, buildTicks: wc1Ticks(1000),
-    hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 1,
+    hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 10,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),
   FarmBuilding: BuildingStats(
@@ -534,7 +534,7 @@ proc maxMana*(kind: UnitKind): int32 =
 const
   StartingGold* = 1000'i32
   StartingWood* = 400'i32
-  StartingPeons* = 2'i32
+  StartingPeons* = 5'i32
   GoldPerTrip* = 100'i32
   MineTicks* = wc1Ticks(80)
     ## Original entry timer, shared by mines and Town Hall deliveries.

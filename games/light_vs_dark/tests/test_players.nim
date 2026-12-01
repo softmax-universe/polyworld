@@ -64,19 +64,19 @@ block startingFarmSuppliesFoodWithoutChargingResources:
         doAssert halls == 1 and farms == 1
         doAssert world.players[player].gold == 1000
         doAssert world.players[player].wood == 400
-        doAssert world.peonCount(player) == 2
-        doAssert world.players[player].foodUsed == 2
-        doAssert world.players[player].foodCap == 5
+        doAssert world.peonCount(player) == 5
+        doAssert world.players[player].foodUsed == 5
+        doAssert world.players[player].foodCap == 14
         doAssert world.canTrain(hall, PeonUnit)
         world.damageEntity(farm, world.buildings[world.buildingIndex(farm)].hp)
-        doAssert world.players[player].foodCap == 1
-        doAssert world.players[player].foodUsed == 2
-        doAssert world.peonCount(player) == 2
-        doAssert not world.canTrain(hall, PeonUnit)
+        doAssert world.players[player].foodCap == 10
+        doAssert world.players[player].foodUsed == 5
+        doAssert world.peonCount(player) == 5
+        doAssert world.canTrain(hall, PeonUnit)
 
 echo "Testing every supplied bot acts and records deterministic commands"
 block allBots:
-  # Give two opening workers time to gather and train reinforcements.
+  # Give the opening workers time to gather and train reinforcements.
   const Ticks = TickRate * 90
   let map = generateMap(73, 9, MapSettings(layout: RandomLayout, size: 192))
   var sources = newSeq[string](map.hallOrigin.len)

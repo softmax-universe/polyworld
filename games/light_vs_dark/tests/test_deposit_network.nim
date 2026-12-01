@@ -114,7 +114,7 @@ for tick in 1'u32 .. uint32(Duration):
       doAssert world.players[0].woodGathered >= woodBefore + woodLoad
   if goldArrived and woodArrived: break
   if goldArrived and not buildSent:
-    # With two opening workers, the miner builds after delivering its gold.
+    # The miner builds after delivering its gold.
     queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
       origin.x.int32, origin.y.int32, append = true)
     buildSent = true

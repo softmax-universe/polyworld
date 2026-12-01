@@ -123,7 +123,7 @@ var
   castSelection: seq[int32]
   attackHoldConsumed = false
   attackLeftStarted = false
-  rightOrderFromBuild = false
+  buildCancelClick = false
   pingClickStarted = false
   pingClickPending = false
   pingClickPosition: Vec2
@@ -187,7 +187,7 @@ proc cancelGameplayGestures() =
   minimapPanning = false
   rightOrderStarted = false
   rightOrderAppend = false
-  rightOrderFromBuild = false
+  buildCancelClick = false
   attackLeftStarted = false
   pingClickStarted = false
   pingClickPending = false
@@ -228,6 +228,16 @@ proc selectedBuildWorker(): int32 =
           unit.hp > 0 and unit.state != UnitDying and not unit.state.isInsideBuilding:
         return id
   NoEntity
+
+proc cancelBuildOnRightClick(): bool =
+  ## Owns the right click that dismisses a Worker menu or placement preview.
+  if pendingBuild < 0 and
+      (not shortcutState.armed or selectedBuildWorker() == NoEntity):
+    return false
+  cancelGameplayGestures()
+  pendingBuild = -1
+  buildCancelClick = true
+  true
 
 proc refreshPendingBuild(): bool =
   ## Cancel only presentation intent, never a site or the worker's orders.
@@ -1228,6 +1238,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     pruneSelection()
     if playerMode():
       hudControlGroups.pruneControlGroups(run.world, options.playerSlot - 1)
+    if buildCancelClick or
+        (playerMode() and window.mousePressed(MouseRight) and
+          cancelBuildOnRightClick()):
+      return
     if window.mousePressed(MouseLeft) or window.mousePressed(MouseRight):
       shortcutState.cancelShortcut()
     if playerMode() and not run.historyPlayback and
@@ -1348,6 +1362,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updateWorldSelection(viewProjection: Mat4) =
     ## Windy raises DoubleClick on the second left press, not its release.
+    if buildCancelClick: return
     if refreshPendingBuild(): return
     if attackLeftStarted or pingClickStarted:
       selectionStarted = false
@@ -1471,6 +1486,9 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
+    if buildCancelClick:
+      buildCancelClick = false
+      return
     if pingClickStarted:
       return
     if refreshPendingBuild(): return
@@ -1487,21 +1505,13 @@ proc runGraphics*(network: NetworkMatch = nil,
       overUi = mouseOverUi(window, sk.mousePos)
       onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
         run.world.map.side) != NoTile and not window.buttonDown[KeyTab]
-    if window.mousePressed(MouseRight):
-      # A click keeps its queue mode even if Shift changes before release.
-      rightOrderAppend = window.actionDown(ShiftInput)
-      rightOrderFromBuild = pendingBuild >= 0 and inside
-      if rightOrderFromBuild:
-        pendingBuild = -1
-        cancelAttackModifier()
-        selectionStarted = false
-        minimapPanning = false
     if hudTooltipContains(sk.mousePos):
       lineGesture.cancelLine()
       rightOrderStarted = false
-      rightOrderFromBuild = false
       return
     if window.mousePressed(MouseRight):
+      # A click keeps its queue mode even if Shift changes before release.
+      rightOrderAppend = window.actionDown(ShiftInput)
       rightOrderStarted = inside and (not overUi or onMinimap)
       if rightOrderStarted and not overUi and not onMinimap and
           pendingBuild < 0 and not repairArmed and castArmed < 0:
@@ -1519,11 +1529,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (rightOrder or leftAttack)
       castClick = pendingBuild < 0 and castArmed >= 0 and
         (rightOrder or leftAttack)
-      moveOnly = rightOrderFromBuild
       appendOrder =
         if rightOrder and not leftAttack: rightOrderAppend
         else: window.actionDown(ShiftInput)
-    if rightOrder: rightOrderFromBuild = false
     if leftAttack:
       lineGesture.cancelLine()
       rightOrderStarted = false
@@ -1711,7 +1719,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       else:
         playSound(ErrorSound)
       return
-    if not moveOnly and target != NoEntity:
+    if target != NoEntity:
       if run.world.hasBuilding(target):
         let structure = run.world.buildings[run.world.buildingIndex(target)]
         if structure.owner == player and structure.state == BuildingUnderConstruction:
@@ -1764,7 +1772,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           attackClickMarks.emitClickMark(renderPoint(run.world.units[run.world.unitIndex(target)]))
         attackMoveArmed = false
         return
-    if not moveOnly and tree >= 0:
+    if tree >= 0:
       if run.world.queueFeedbackHarvest(player, selectedIds, tree, tree = true,
           append = appendOrder):
         targetFlash.flashTarget(HarvestTreeFlash, tree, player)
@@ -2833,6 +2841,11 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onButtonPress = proc(button: Button) =
     window.captureCursorConfinement(button)
     checkAttackSelection()
+    if button == MouseRight and matchMenu == HiddenMatchMenu and playerMode() and
+        not bindingCapture and not humanCommunicationBlocksGameplay() and
+        (not customBindingsEnabled or OrderInput.matches(button)) and
+        cancelBuildOnRightClick():
+      return
     if button in {MouseLeft, MouseRight}:
       shortcutState.cancelShortcut()
     if bindingCapture: return

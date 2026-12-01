@@ -77,7 +77,7 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 
 - **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
 - **S:** stop selected units and cancel queued work at selected buildings.
-- **Right-click:** contextual move, group attack, harvest, or resume an owned unfinished building.
+- **Right-click:** dismiss the Build menu or placement preview. During normal play, right-click to move, attack, harvest, or resume an owned unfinished building.
 - **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
 - **Right-drag a curve:** preview individual formation positions; release to move each selected unit to its position.
 - **Hold A with right-drag:** attack-move formation, shown in red instead of green.

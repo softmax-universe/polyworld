@@ -51,8 +51,8 @@ proc main() =
     preferences: Preferences
     network: NetworkMatch
     scene: CharacterScene
-    buildingArt: BuildingArt
-    grove: Grove
+    grove = generateGrove(DefaultSeed, {LightRock})
+    buildingArt = loadBuildingArt(grove, textured = false)
     scenery: seq[GrovePlacement]
     clickMarks = initClickMarks(orderMarkSettings(false))
     attackClickMarks = initClickMarks(orderMarkSettings(true))
@@ -80,13 +80,14 @@ proc main() =
   productionRoutine("queuePendingBuild")
   productionRoutine("clickTilePoint")
   productionRoutine("issueSelectedMove")
+  productionRoutine("issueSelectedCast")
   productionRoutine("updatePlayerOrder")
   var
     ghostTint: Vec4
     ghostOrigin: Tile2
   proc drawBuildingGhost(kind: BuildingKind, owner: int32, origin: Tile2,
       viewProjection: Mat4, tint: Vec4) =
-    ## Captures production preview output without loading building models.
+    ## Captures the placement preview without drawing the building.
     ghostTint = tint
     ghostOrigin = origin
   productionRoutine("drawBuildGhost")
@@ -392,11 +393,10 @@ proc main() =
         check pendingBuild == FarmBuilding.ord.int32
         check selectedIds == @[worker]
 
-    test "right click cancels blueprint and moves with normal Shift queuing":
+    test "right click cancels the blueprint without changing orders":
       for append in [false, true]:
         fixture()
         let before = run.stateHash()
-        let size = BuildingTable[FarmBuilding].footprint
         attackMoveArmed = true
         if append: window.state.buttonDown.incl KeyLeftShift
         inputFrame({MouseRight})
@@ -406,18 +406,31 @@ proc main() =
         check run.submissions.len == 0
         inputFrame(released = {MouseRight})
         run.flushPlayerCommands()
-        require run.submissions.len == 1
-        let action = run.submissions[0]
-        check action.kind == ActionMove
-        check action.entityId == worker
-        check action.first == origin[0] + size.width div 2
-        check action.second == origin[1] + size.depth div 2
-        check action.append == append
+        check run.submissions.len == 0
         check selectedIds == @[worker]
         check not selectionStarted
         check run.stateHash() == before
 
-    test "right click on an invalid blueprint moves instead of attacking":
+    test "right click in the Build menu cancels and the next click can move":
+      fixture()
+      pendingBuild = -1
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
+      require shortcutState.armed
+      window.onButtonPress(MouseRight)
+      check not shortcutState.armed
+      inputFrame({MouseRight})
+      inputFrame(released = {MouseRight})
+      run.flushPlayerCommands()
+      check run.submissions.len == 0
+      check selectedIds == @[worker]
+      inputFrame({MouseRight})
+      inputFrame(released = {MouseRight})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      check run.submissions[0].kind == ActionMove
+
+    test "right click on an invalid blueprint only dismisses placement":
       fixture()
       let size = BuildingTable[FarmBuilding].footprint
       let destination = tile2(origin[0] + size.width div 2,
@@ -427,23 +440,21 @@ proc main() =
       inputFrame({MouseRight})
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
+      check run.submissions.len == 0
       check pendingBuild == -1
 
-    test "right drag cancels blueprint and retains formation orders":
+    test "right drag cancels the blueprint without starting a formation":
       fixture()
       inputFrame({MouseRight})
       check pendingBuild == -1
       pointAt(targetMouse + vec2(100, 0))
       inputFrame()
-      require lineGesture.dragging
+      check not lineGesture.active
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
+      check run.submissions.len == 0
 
-    test "cancellation over an existing site moves instead of resuming building":
+    test "cancellation over an existing site leaves the builder at work":
       fixture()
       run.world.players[0].gold = 5000
       run.world.players[0].wood = 5000
@@ -455,8 +466,8 @@ proc main() =
       inputFrame({MouseRight})
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
+      check run.submissions.len == 0
+      check unit.state == UnitBuilding
       check pendingBuild == -1
 
     test "simultaneous buttons cancel instead of placing":
@@ -464,8 +475,7 @@ proc main() =
       inputFrame({MouseLeft, MouseRight})
       inputFrame(released = {MouseLeft, MouseRight})
       run.flushPlayerCommands()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
+      check run.submissions.len == 0
       check selectedIds == @[worker]
 
     test "right release outside the window cannot place or order":
@@ -477,7 +487,7 @@ proc main() =
       check pendingBuild == -1
       check run.submissions.len == 0
 
-    test "right minimap click cancels blueprint and moves without placing":
+    test "right minimap click only cancels the blueprint":
       fixture()
       let area = attackMinimapArea(currentLayout(window))
       pointAt((area.origin + area.size * 0.5'f32) * sk.uiScale)
@@ -489,10 +499,7 @@ proc main() =
       check pendingBuild == -1
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()
-      require run.submissions.len == 1
-      check run.submissions[0].kind == ActionMove
-      check run.submissions[0].first == tile.x.int32
-      check run.submissions[0].second == tile.y.int32
+      check run.submissions.len == 0
 
     test "HUD right click cancels without issuing a world order":
       fixture()
@@ -619,6 +626,8 @@ proc main() =
 
     test "B-prefix builds and chat isolation":
       fixture()
+      run.world.players[0].gold = 5000
+      run.world.players[0].wood = 5000
       shortcutState.resetShortcut()
       currentShortcuts = DefaultShortcuts
       window.onButtonPress(KeyB)
@@ -637,7 +646,7 @@ proc main() =
       check pendingBuild == -1
       resetHumanCommunication()
 
-    test "custom B-prefix key trains without navigation":
+    test "custom direct training key works without navigation":
       fixture()
       run.world = newWorld(generateMap(DefaultSeed), TickRate * 60)
       run.world.players[0].gold = 5000
@@ -652,8 +661,6 @@ proc main() =
       shortcutState.resetShortcut()
       currentShortcuts = DefaultShortcuts
       check currentShortcuts.setShortcut(TrainPeonShortcut, "7") == ""
-      window.onButtonPress(KeyB)
-      window.onButtonRelease(KeyB)
       window.onButtonPress(Key7)
       window.onButtonRelease(Key7)
       run.flushPlayerCommands()

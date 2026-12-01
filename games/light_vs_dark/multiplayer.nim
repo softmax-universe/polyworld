@@ -2,11 +2,16 @@
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
   bots, content, controls, mappings, presets, replays, sim
 
-const LvdNetworkProtocol* = 6'u32
+const
+  LvdNetworkProtocol* = 7'u32
+  LiveMatchSpeed* = 1.2'f
+  LvdRelayTickRate* = int32(TickRate.float32 * LiveMatchSpeed + 0.5'f)
+    ## The relay accepts whole ticks per wall-clock second.
 
 type NetworkMatch* = ref object
   client*: RoomClient
   game*: Game
+  relayTickRate*: int
   revision*: uint32
   playerSeats*: seq[int] ## Packed simulation player -> stable lobby seat.
   started*, finished*: bool
@@ -119,9 +124,10 @@ proc prepareNetworkMatch*(client: RoomClient,
     sources: openArray[string]): NetworkMatch =
   let snapshot = client.setupSnapshot()
   var config = parseConfig(snapshot.payload)
-  if client.identity != lvdIdentity() or snapshot.tickRate != uint32(TickRate) or
-    snapshot.seats.len != config.playerCount:
-      reject("LvD identity, roster, or tick rate differs from room setup")
+  if client.identity != lvdIdentity() or
+      snapshot.tickRate notin [TickRate.uint32, LvdRelayTickRate.uint32] or
+      snapshot.seats.len != config.playerCount:
+    reject("LvD identity, roster, or tick rate differs from room setup")
   config.playerSlot = 0
   let
     potentialPlayers = config.players
@@ -153,7 +159,8 @@ proc prepareNetworkMatch*(client: RoomClient,
   let game = newLocalMatch(config, owned)
   game.networked = true
   result = NetworkMatch(client: client, game: game, revision: snapshot.revision,
-    playerSeats: playerSeats, setupDigest: snapshot.setupHash())
+    relayTickRate: snapshot.tickRate.int, playerSeats: playerSeats,
+    setupDigest: snapshot.setupHash())
   for source in sources: result.sources.add source
   for seat in snapshot.seats: result.controllers.add seat
 
@@ -365,7 +372,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
   client.appliedSeats = @[]
   for seat in packet.seats: client.appliedSeats.add seat
   session.syncControllers()
-  if packet.tick mod uint32(TickRate) == 0:
+  if packet.tick mod uint32(session.relayTickRate) == 0:
     client.send(RoomMessage(kind: ReportHash, match: client.match,
       tick: packet.tick, hash: game.networkHash()))
   if session.finished:

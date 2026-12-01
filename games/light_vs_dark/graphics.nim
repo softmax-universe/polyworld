@@ -606,7 +606,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   resetMatchState()
   if network != nil and (options.pauseOnStart or options.speed != 1):
-    echo "LvD multiplayer follows the live relay at 1x; --play and --speed " &
+    echo "LvD multiplayer follows the live relay; --play and --speed " &
       "apply to local games and file replays."
   if network != nil and hooks.reload != nil:
     raise newException(GraphicsError, "Cannot replace a network match in place")
@@ -2385,7 +2385,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         else: int32(run.replayPlayer.data.hashes.len)
       transport.sync(run.world.tick, recorded, run.world.over)
       if network != nil:
-        connection.stats.tickRate = int(TickRate)
+        connection.stats.tickRate = network.relayTickRate
         connection.pump()
         if network.reopenedLobby() or network.client.events.len > 0:
           leaveMatch = true
@@ -2404,7 +2404,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           network.flushSubmissions()
           var packet: RoomMessage
           let started = epochTime()
-          while not network.finished and connection.takeTick(packet, int(TickRate)):
+          while not network.finished and
+              connection.takeTick(packet, network.relayTickRate):
             advanceRenderedMatch(packet)
             inc connection.stats.playedTicks
             networkPresentation.appliedTick()
@@ -2433,7 +2434,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           restoreTo(restoreTick)
           transport.sync(run.world.tick, recorded, run.world.over)
         feedLvdActions(observeTick = true)
-        transport.startFrame(dt, TickRate)
+        transport.startFrame(
+          (if run.replayMode: dt else: dt * LiveMatchSpeed), TickRate)
         let frameStart = epochTime()
         run.historyPlayback = transport.inHistory
         profileBlock "simulate":
@@ -2462,7 +2464,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       frameAlpha =
         if network != nil:
           networkPresentation.frameAlpha(
-            connection.playback, connection.stats, networkTime(), int(TickRate))
+            connection.playback, connection.stats, networkTime(),
+            network.relayTickRate)
         elif active:
           clamp(transport.accumulator / Step, 0.0'f32, 1.0'f32)
         else:

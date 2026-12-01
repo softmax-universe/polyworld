@@ -14,9 +14,10 @@ Native `--server URL` opens Multiplayer and connects; `--room CODE` also joins
 that room. A bare `--record PATH` retains the destination for a match started
 from the menu. Explicit playback speed, pause, and window-size choices also
 survive local menu startup.
-Live multiplayer follows the authoritative relay at normal speed; its pause
-action affects the shared match. `--play` and `--speed` control local games and
-file replays.
+Local matches run at 120% of the simulation clock in real time. New multiplayer
+rooms use the relay's nearest whole rate, 29 ticks per real second. Pausing
+affects the shared match. `--play` and `--speed` control local games and file
+replays.
 `--headless-tick-rate` and `--llm-mode` belong to headless builds; graphical
 clients reject them instead of accepting settings they do not execute.
 
@@ -86,7 +87,7 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 
 Construction requires the assigned living owned worker beside or inside that exact site. A new footprint may contain its assigned worker, but not another friendly or enemy unit, terrain obstacle, tree, or building. The inside builder works in place and exits onto free legal perimeter ground on completion or interruption; a completely blocked exit waits rather than pushing the worker into obstacles. Retargeting, stopping, displacement out of range, or losing the worker pauses the old site; right-click its unfinished shell with another worker to resume without paying again.
 
-Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit; invalid future targets are skipped. The current semantics use LvD gameplay version 28 / network protocol 2 / replay format 6, so all multiplayer clients must reload the current build; older gameplay recordings (including version 27) require their matching archived client.
+Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit. Invalid future targets are skipped. Multiplayer clients need matching network protocol versions. Recordings require a viewer that supports their gameplay version.
 
 `?server=wss://HOST/ws` chooses the relay without skipping the main menu. A `room` query additionally opens multiplayer and joins the invitation. Browser pages served over HTTPS require `wss://`.
 

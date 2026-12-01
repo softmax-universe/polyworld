@@ -339,7 +339,7 @@ suite "LvD reusable same room":
 
   test "renderer routes reopened room back before flushing old match commands":
     const graphics = staticRead("../graphics.nim")
-    let networkFrame = graphics.split("connection.stats.tickRate = int(TickRate)")[1]
+    let networkFrame = graphics.split("connection.stats.tickRate = network.relayTickRate")[1]
     check networkFrame.contains(
       "if network.reopenedLobby() or network.client.events.len > 0:")
     check networkFrame.find("if network.reopenedLobby()") <

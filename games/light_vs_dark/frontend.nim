@@ -543,7 +543,7 @@ proc runFrontend*() =
             "cross", connected and roomName.strip().len > 0):
               connection.client.send(RoomMessage(
                 kind: CreateRoom, name: roomName, number: uint32(config.playerCount),
-                tickRate: uint32(TickRate), flag: publicRoom,
+                tickRate: LvdRelayTickRate.uint32, flag: publicRoom,
                 payload: config.toJson()
               ))
               lobbyUi.scroll = 0

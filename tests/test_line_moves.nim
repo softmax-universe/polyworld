@@ -180,8 +180,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     require gesture.targets.len == 1
     check gesture.targets[0].tile == tile2(12,8)
@@ -207,8 +207,8 @@ suite "LvD connectivity cache invalidation":
     for y in 0 ..< 16:
       if y != 8: world.blocker[y*16+8] = TreeBlocker
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(12,8)
     world.units[world.unitIndex(other)].tile = tile2(8,8)
@@ -222,13 +222,13 @@ suite "LvD connectivity cache invalidation":
     check second.spawnUnit(0, SoldierUnit, tile2(2,8)) == id
     for y in 0 ..< 16: second.blocker[y*16+8] = TreeBlocker
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(first, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(first, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(first, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(12,8)
     gesture.updateLine(second, [id], target, linePoint(100,0))
     check not gesture.active
-    gesture.beginLine(second, 0, [id], target, linePoint(0,0))
+    gesture.beginLine(second, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(second, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(7,8)
 
@@ -236,8 +236,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     let preview = gesture.targets
     world.blocker[0] = TreeBlocker
@@ -250,8 +250,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     for y in 0 ..< 16: world.blocker[y*16+8] = TreeBlocker
     check gesture.releaseLine(world, [id]) == LineCancelled
@@ -319,9 +319,16 @@ suite "LvD formation release lifecycle":
     let game = fixture()
     let a = game.world.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
     var gesture: LineGesture
-    gesture.beginLine(game.world, 0, [a], point(4), linePoint(100,100))
-    gesture.updateLine(game.world, [a], point(4), linePoint(103,102))
-    check gesture.releaseLine(game.world, [a]) == LineClick
+    let start = point(4)
+    for (destination, cursor) in [
+        (start, linePoint(100, 100)),
+        (point(5), linePoint(109, 100)),
+        (linePoint(start.x + 0.75, start.y), linePoint(125, 100))]:
+      gesture.beginLine(game.world, 0, [a], start, linePoint(100, 100))
+      gesture.updateLine(game.world, [a], destination, cursor)
+      check not gesture.dragging
+      check gesture.targets.len == 0
+      check gesture.releaseLine(game.world, [a]) == LineClick
     for cancelKind in 0 .. 3:
       gesture.beginLine(game.world, 0, [a], point(3), linePoint(100,100))
       gesture.updateLine(game.world, [a], point(4), linePoint(140,100))
@@ -334,17 +341,17 @@ suite "LvD formation release lifecycle":
     game.flushPlayerCommands()
     check game.world.units[game.world.unitIndex(a)].state == UnitIdle
 
-  test "empty selection and one-unit zero-world-length drag are safe":
+  test "empty drag cancels and zero-length stroke acts as a point click":
     let game = fixture()
     var gesture: LineGesture
-    gesture.beginLine(game.world,0,[],point(4),linePoint(0,0))
+    gesture.beginLine(game.world,0,[],point(3),linePoint(0,0))
     gesture.updateLine(game.world,[],point(4),linePoint(20,0))
     check gesture.releaseLine(game.world,[]) == LineCancelled
     let a = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4))
     gesture.beginLine(game.world,0,[a],point(4),linePoint(0,0))
     gesture.updateLine(game.world,[a],point(4),linePoint(20,0))
-    require gesture.targets.len == 1
-    check gesture.releaseLine(game.world,[a]) == LineCommitted
+    check gesture.targets.len == 0
+    check gesture.releaseLine(game.world,[a]) == LineClick
 
   test "Shift formation preserves active order and arrives at queued destinations":
     let game = fixture()

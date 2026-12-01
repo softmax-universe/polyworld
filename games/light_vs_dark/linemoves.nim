@@ -269,7 +269,9 @@ type
     world: World
     connectivity: LineConnectivity
 
-const LineDragPixels* = 6.0
+const
+  LineDragPixels* = 12.0
+  LineDragTiles = 1.0
 
 proc cancelLine*(gesture: var LineGesture) =
   gesture = LineGesture()
@@ -292,7 +294,11 @@ proc updateLine*(gesture: var LineGesture, world: World, selected: openArray[int
   if not gesture.validGesture(world, selected):
     gesture.cancelLine()
     return
-  if distanceSquared(gesture.press, screen) >= LineDragPixels*LineDragPixels:
+  # Accidental mouse motion and strokes shorter than one tile are point orders.
+  # Once a line is visible, keep it active while the player draws a curve.
+  if not gesture.dragging and
+      distanceSquared(gesture.press, screen) >= LineDragPixels * LineDragPixels and
+      distanceSquared(gesture.stroke[0], ground) >= LineDragTiles * LineDragTiles:
     gesture.dragging = true
   let moved = distanceSquared(gesture.stroke[^1], ground) > 1e-8
   if moved:

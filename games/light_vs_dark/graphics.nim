@@ -1505,6 +1505,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       overUi = mouseOverUi(window, sk.mousePos)
       onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
         run.world.map.side) != NoTile and not window.buttonDown[KeyTab]
+      pointer = window.mousePos.vec2 / max(window.contentScale, 1.0'f)
     if hudTooltipContains(sk.mousePos):
       lineGesture.cancelLine()
       rightOrderStarted = false
@@ -1519,7 +1520,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
           linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
-          linePoint(window.mousePos.x, window.mousePos.y), attackMoveArmed)
+          linePoint(pointer.x, pointer.y), attackMoveArmed)
     let
       buildClick = pendingBuild >= 0 and window.mousePressed(MouseLeft)
       leftAttack = attackLeftStarted and window.mousePressed(MouseLeft)
@@ -1548,7 +1549,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         if not rightOrder or not lineGesture.dragging:
           lineGesture.updateLine(run.world, selectedIds,
             linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
-            linePoint(window.mousePos.x, window.mousePos.y))
+            linePoint(pointer.x, pointer.y))
         if not lineGesture.active:
           rightOrderStarted = false
         elif rightOrder:

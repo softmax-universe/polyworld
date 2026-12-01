@@ -67,8 +67,8 @@ block startingHallSuppliesFoodWithoutChargingResources:
 
 echo "Testing every supplied bot acts and records deterministic commands"
 block allBots:
-  # Give the opening workers time to gather and train reinforcements.
-  const Ticks = TickRate * 90
+  # Allow time to gather lumber, build a Barracks, and train soldiers.
+  const Ticks = TickRate * 120
   let map = generateMap(73, 9, MapSettings(layout: RandomLayout, size: 192))
   var sources = newSeq[string](map.hallOrigin.len)
   for source in sources.mitems:
@@ -112,6 +112,41 @@ block allBots:
     doAssert playback.stateHash() == data.hashes[tick - 1]
   doAssert cursor.finished
 
+echo "Testing base bots staff the nearest mine and send an opening army"
+block balancedOpening:
+  const
+    Ticks = TickRate * 200
+    Policy = staticRead("../players/base.bas")
+  for expansions in [0'i32, 2'i32]:
+    let
+      map = generateMap(DefaultSeed, 2, MapSettings(expansions: expansions))
+      game = newGame(map, Ticks)
+      home = map.hallOrigin[0]
+    game.loadBots([Policy, ""])
+    proc decide(w: World) =
+      ## Runs the bundled policy against a passive opponent.
+      game.runBotDecisions()
+    var marched = false
+    for tick in 1 .. Ticks:
+      game.world.tickWorld(decide)
+      var miners = 0
+      for unit in game.world.units:
+        if unit.owner != 0 or unit.state == UnitDying:
+          continue
+        if tick == 1 and unit.kind == PeonUnit and unit.sourceId != NoEntity:
+          doAssert unit.sourceId == FirstMineId
+          inc miners
+        if unit.kind == SoldierUnit and unit.attackMove and
+            max(abs(unit.tile.x.int32 - home.x.int32),
+              abs(unit.tile.y.int32 - home.y.int32)) > 16:
+          marched = true
+      if tick == 1:
+        doAssert miners == StartingPeons - 2
+    doAssert not game.brains[0].failed, game.brains[0].lastError
+    doAssert game.world.players[0].goldGathered > 0
+    doAssert game.world.players[0].woodGathered > 0
+    doAssert marched, "the opening army did not march out of the base"
+
 block multipleOpponents:
   let
     map = generateMap(42, 4)
@@ -119,8 +154,8 @@ block multipleOpponents:
       map, 1000, DiplomacySettings(enabled: true, neutralStart: true)
     )
     centre = map.side div 2
-    attacker = game.world.spawnUnit(0, SoldierUnit, tile2(centre, centre))
-    enemy = game.world.spawnUnit(2, PeonUnit, tile2(centre + 1, centre))
+    attacker = game.world.spawnUnit(0, SoldierUnit, tile2(centre - 7, centre))
+    enemy = game.world.spawnUnit(2, PeonUnit, tile2(centre - 6, centre))
   var output = NoEntity
   game.loadBots(["print nearestEnemy(" & $attacker & ")", "", "", ""])
   game.brains[0].output = proc(event: PrintEvent) =

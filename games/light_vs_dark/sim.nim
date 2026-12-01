@@ -714,6 +714,50 @@ proc octileDistance*(ax, ay, bx, by: int32): int32 =
     dy = abs(ay - by)
   DiagonalCost * min(dx, dy) + OrthogonalCost * (max(dx, dy) - min(dx, dy))
 
+proc miningRouteCost*(w: World, depot, mine: Building): int32 =
+  ## Estimates walking distance between the nearest open sides of two sites.
+  var
+    start, finish = NoTile
+    best = int32.high
+  for first in footprintPerimeter(depot.origin, depot.footprint):
+    if not w.tileOpen(first):
+      continue
+    for second in footprintPerimeter(mine.origin, mine.footprint):
+      if not w.tileOpen(second):
+        continue
+      let distance = octileDistance(first.x, first.y, second.x, second.y)
+      if distance < best:
+        best = distance
+        start = first
+        finish = second
+  if start == NoTile:
+    return -1
+  if start == finish:
+    return 0
+  installImmutableLayers(w.map.terrain)
+  pathWorld = w
+  let route = findTilePath(PathQuery(
+    startLayer: 0,
+    startX: int(start.x),
+    startZ: int(start.y),
+    finishLayer: 0,
+    finishX: int(finish.x),
+    finishZ: int(finish.y),
+    neighbors: EightNeighbors,
+    walkable: lvdPathWalkable,
+    maxExpansions: MaxPathExpansions,
+    orthogonalCost: OrthogonalCost,
+    diagonalCost: DiagonalCost
+  ))
+  if not route.complete:
+    return -1
+  for index in 1 ..< route.tiles.len:
+    let
+      first = route.tiles[index - 1]
+      second = route.tiles[index]
+    result += octileDistance(first.x.int32, first.z.int32,
+      second.x.int32, second.z.int32)
+
 proc tileDistance*(first, second: Tile2): int32 =
   ## Returns the king-move distance in whole tiles.
   chebyshev(first, second)

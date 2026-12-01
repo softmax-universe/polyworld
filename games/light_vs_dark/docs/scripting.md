@@ -24,6 +24,11 @@ valid.
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
 | Find idle workers | `nearestOwnIdle(0, x, y)` |
+| Find construction needing a builder | `obsNeedsBuilder(i)` |
+| Find a tower position on a narrow approach | `towerSite(builder, focusX, focusY)` |
+| Find a friendly fight to reinforce | `alliedCombatTarget(x, y)` |
+| Apply local combat tactics | `combatMicro(unitId)` |
+| Balance gold assignments | `nearestUnsaturatedMine(maxDistance)`, `nearestUnassignedMine(x, y, maxDistance)`, `obsMineAssignment(i)` |
 | Diplomacy and player communication | Existing diplomacy, `sendChat`, and mailbox functions |
 
 Selection boxes, control groups, camera movement, menus, settings, and visual
@@ -83,6 +88,43 @@ timer and resumes gathering or a pending order. Hidden workers do not block
 movement, provide vision or accept attacks. Destroying their building lets them
 exit safely when an adjacent tile is available. There is no additional
 unloading delay outside the depot.
+
+`nearestUnassignedMine(x, y, maxDistance)` finds the closest nonempty mine
+within the given tile distance with no worker from your player assigned, or
+returns 0. It counts assignments through delivery and sees direct harvest
+orders issued earlier in the same decision. `obsMineAssignment(i)` returns an
+owned worker's mine ID in the decision snapshot, or 0 if none.
+
+`nearestUnsaturatedMine(maxDistance)` fills the shortest walking routes
+to completed gold depots first. It estimates workers per mine by dividing
+the full cycle time by the mine's service time and rounding up. The cycle
+includes the unloaded walk, mining, the slower loaded walk, and the depot
+visit. The query counts owned workers already assigned for any part of the
+cycle and returns 0 when no nearby route has capacity.
+
+`towerSite(builder, focusX, focusY)` searches near the player's completed Hall
+for a buildable tower position covering a narrow part of the route toward the
+focus. It preserves a lane beside the tower. It returns a flat tile index,
+or -1 when no suitable site is available.
+
+`alliedCombatTarget(x, y)` returns a visible enemy involved in a fight with
+another allied player. It prefers enemies attacking or pursuing the ally,
+then enemies the ally is attacking, with distance to the given tile breaking
+ties. It returns 0 when no eligible fight is visible. It uses normal shared
+vision and hostility rules.
+
+`combatMicro(unitId)` checks an owned military unit for a short retreat
+behind healthier troops when an enemy is targeting it. Otherwise, it looks
+for the lowest-health enemy already in weapon range near the next strike.
+It returns 2 for a retreat, 1 for a target switch, and 0 when it leaves the
+order alone. A temporary order can resume its original attack-move afterward.
+
+`unitFirepower(kind)` estimates base single-target damage per tick against
+unarmored targets, with a Soldier worth 100. It accounts for attack cooldown
+and miss chance. The bundled bot starts at four Soldier equivalents, then
+waits for twice the firepower of the previous wave. A fully assembled army at
+the `unitLimit()` cap can still launch if the next target would exceed its
+available firepower.
 
 Queued buildings remain plans until activated. Resources are charged at that
 point. Plans wait for resources or temporary unit occupancy, but permanently

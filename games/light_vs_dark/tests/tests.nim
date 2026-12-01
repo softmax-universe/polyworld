@@ -17,6 +17,7 @@ import
   test_groves,
   test_maps,
   test_players,
+  test_bot_tactics,
   test_replays,
   test_replay_library,
   test_recording_library,

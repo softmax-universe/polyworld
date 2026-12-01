@@ -4,7 +4,8 @@ import
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
     pointers, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets,
-  rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions
+  rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
+  cogentchat
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
@@ -171,6 +172,7 @@ proc runFrontend*() =
     enterSingleSetup()
 
   while not window.closeRequested:
+    pumpCogent()
     when not defined(emscripten):
       if not captureActive():
         window.updateWindowSettings()

@@ -1,0 +1,258 @@
+## A player's cogent: their own Softmax agent in its hosted workspace, reached
+## over AIDE with the Softmax SDK's Nim client (`softmax_aide`).
+##
+## Like `connections`, a cogent is opened once and pumped every frame. It is
+## presentation only: nothing here reads or writes a simulation, a room or a
+## replay. There is no sign-in: the credential is the one `softmax login`
+## saved, and a player without one is told to run it.
+##
+## Built only with `-d:cogent`, which adds the SDK's Nim client to the path.
+
+import std/[json, monotimes, strutils]
+import softmax_aide
+
+const
+  HistoryPage = 50
+  StartingRetrySeconds = 2.0
+
+type
+  CogentLineKind* = enum
+    CogentSays   ## Something the cogent said or asked.
+    CogentNotice ## Something this client says about the connection.
+  CogentLine* = object
+    kind*: CogentLineKind
+    text*: string
+  Unsent = object
+    id, text: string
+    context: JsonNode
+    inFlight: bool
+  Question = object
+    id: string
+    scope: JsonNode
+  Cogent* = ref object
+    link: AideLink
+    clientId, guide: string
+    openId, opening, sessionId: string
+    lastSequence: int
+    unsent: seq[Unsent]
+    question: Question
+    resendAt: float
+    lines: seq[CogentLine]
+    working*: bool ## The cogent has a message of ours it has not finished.
+    announced, toldSignedOut: bool
+
+proc clock(): float =
+  float(getMonoTime().ticks) / 1_000_000_000
+
+proc notice(cogent: Cogent, text: string) =
+  cogent.lines.add CogentLine(kind: CogentNotice, text: text)
+
+proc connectCogent*(clientId, guide: string,
+    token = softmaxCredential(), server = softmaxServer(),
+    workspaceId = ""): Cogent =
+  ## Starts connecting to the cogent of the account `token` belongs to.
+  ## `clientId` names this frontend to the cogent, and `guide` tells it what
+  ## the frontend is, what it shows and what it sends. The account's
+  ## workspace is looked up unless `workspaceId` names it.
+  Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
+    guide: guide, openId: newRequestId())
+
+proc status*(cogent: Cogent): string =
+  ## Where the connection is, in words for the player.
+  if cogent == nil:
+    return "No cogent."
+  cogent.link.status
+
+proc connected*(cogent: Cogent): bool =
+  ## A message typed now can be sent now.
+  cogent != nil and cogent.link.bound and cogent.sessionId.len > 0
+
+proc close*(cogent: Cogent) =
+  if cogent != nil:
+    cogent.link.close()
+
+proc takeLines*(cogent: Cogent): seq[CogentLine] =
+  ## What there is to show since the last call, oldest first.
+  if cogent == nil:
+    return
+  result = move cogent.lines
+  cogent.lines = @[]
+
+proc contentText(content: JsonNode): string =
+  ## The text of a message's content, which is a string or a list of parts.
+  if content == nil:
+    return
+  case content.kind
+  of JString:
+    result = content.getStr
+  of JArray:
+    for part in content:
+      if part{"type"}.getStr == "text":
+        if result.len > 0:
+          result.add "\n"
+        result.add part{"text"}.getStr
+  else:
+    discard
+  result = result.strip()
+
+proc showRecord(cogent: Cogent, record: JsonNode) =
+  ## Adds one message record to what is shown, once. The player's own
+  ## messages are on screen already, and AIDE's bookkeeping records and tool
+  ## results are not for the player.
+  let sequence = record{"sequence"}.getInt
+  if sequence <= cogent.lastSequence:
+    return
+  cogent.lastSequence = sequence
+  if record{"kind"}.getStr("message") != "message" or
+      record{"message", "role"}.getStr != "assistant":
+    return
+  let text = contentText(record{"message", "content"})
+  if text.len > 0:
+    cogent.lines.add CogentLine(kind: CogentSays, text: text)
+
+proc catchUp(cogent: Cogent) =
+  ## Reads whatever the history holds past what is shown. Notifications are
+  ## only hints, so this is what makes the transcript right.
+  if cogent.connected:
+    discard cogent.link.chatHistory(cogent.sessionId, HistoryPage,
+      afterSequence = cogent.lastSequence)
+
+proc sendUnsent(cogent: Cogent) =
+  ## Sends what the workspace has not accepted yet, each under its first id:
+  ## AIDE answers a repeat with the original result, so nothing arrives twice.
+  if not cogent.connected:
+    return
+  for message in cogent.unsent.mitems:
+    if not message.inFlight:
+      message.inFlight = true
+      discard cogent.link.chatSend(cogent.sessionId, message.text,
+        message.context, message.id)
+
+proc settle(cogent: Cogent, id: string): bool =
+  ## Forgets the message `id`: it was accepted or can never be.
+  for index, message in cogent.unsent:
+    if message.id == id:
+      cogent.unsent.delete(index)
+      return true
+
+proc refused(cogent: Cogent, event: AideEvent) =
+  case event.name
+  of "chat.send":
+    if event.error.kind in ["closed", "timeout", "starting", "unavailable"]:
+      # The outcome is unknown or it was not delivered. Send it again.
+      for message in cogent.unsent.mitems:
+        if message.id == event.id:
+          message.inFlight = false
+      let wait = max(StartingRetrySeconds,
+        event.error.retryAfterMs.float / 1000)
+      cogent.resendAt = clock() + wait
+      if event.error.kind == "starting":
+        cogent.notice("Your cogent is waking up. Your message will be sent.")
+    elif cogent.settle(event.id):
+      cogent.working = cogent.unsent.len > 0
+      cogent.notice("Your cogent did not take that: " & event.error.message)
+  of "session.open":
+    if event.error.kind notin ["closed", "timeout"]:
+      cogent.notice("Could not start a conversation with your cogent: " &
+        event.error.message)
+  of "clarification.response":
+    cogent.notice("Your answer did not reach your cogent: " &
+      event.error.message)
+  else:
+    discard
+
+proc notified(cogent: Cogent, event: AideEvent) =
+  let session = event.data{"session_id"}.getStr
+  if session.len > 0 and session != cogent.sessionId:
+    return
+  case event.name
+  of "chat.message":
+    let sequence = event.data{"sequence"}.getInt
+    if sequence == cogent.lastSequence + 1:
+      cogent.showRecord(event.data)
+    elif sequence > cogent.lastSequence:
+      cogent.catchUp()
+  of "chat.finished":
+    cogent.working = cogent.unsent.len > 0
+    if event.data{"status"}.getStr in ["failed", "interrupted"]:
+      cogent.notice("Your cogent could not finish that: " &
+        event.data{"error", "message"}.getStr("it stopped early."))
+  of "chat.event":
+    if event.data{"event", "kind"}.getStr == "finished":
+      cogent.working = cogent.unsent.len > 0
+  of "aide.presence":
+    # A backend that has just connected holds no guide for this connection.
+    if event.data{"present"}.getBool:
+      discard cogent.link.registerClientGuide(cogent.guide)
+      cogent.catchUp()
+  else:
+    discard
+
+proc handle*(cogent: Cogent, event: AideEvent) =
+  ## Applies one event from the link. `pump` calls it; tests call it directly.
+  case event.kind
+  of AideBound:
+    discard cogent.link.registerClientGuide(cogent.guide)
+    # The same id returns the same session, so a reconnect keeps the chat.
+    cogent.opening = cogent.link.sessionOpen(cogent.openId, AideScope(),
+      cogent.clientId, "game")
+  of AideLost:
+    cogent.sessionId = ""
+    for message in cogent.unsent.mitems:
+      message.inFlight = false
+  of AideResult:
+    if event.id == cogent.opening:
+      cogent.sessionId = event.data{"session", "id"}.getStr
+      if not cogent.announced:
+        cogent.announced = true
+        cogent.notice("Connected to your cogent.")
+      cogent.catchUp()
+      cogent.sendUnsent()
+    elif event.name == "chat.history":
+      for record in event.data{"items"}:
+        cogent.showRecord(record)
+    elif event.name == "chat.send":
+      discard cogent.settle(event.id)
+  of AideRefusal:
+    cogent.refused(event)
+  of AideNotification:
+    cogent.notified(event)
+  of AideRequest:
+    if event.name == "clarification.request":
+      # Taken now, answered by the player's next message.
+      cogent.link.reply(event.id, %*{"accepted": true})
+      cogent.question = Question(id: event.id, scope: event.data{"scope"})
+      cogent.lines.add CogentLine(kind: CogentSays,
+        text: event.data{"prompt"}.getStr)
+    else:
+      cogent.link.refuse(event.id, "unsupported",
+        "This client doesn't support " & event.name & ".")
+
+proc pump*(cogent: Cogent) =
+  ## Moves the connection along. Call it every frame; it never waits.
+  if cogent == nil:
+    return
+  cogent.link.pump()
+  for event in cogent.link.take():
+    cogent.handle(event)
+  if cogent.link.signedOut and not cogent.toldSignedOut:
+    cogent.toldSignedOut = true
+    cogent.notice(cogent.link.status)
+  if cogent.resendAt > 0 and clock() >= cogent.resendAt:
+    cogent.resendAt = 0
+    cogent.sendUnsent()
+
+proc say*(cogent: Cogent, text: string, context = newJObject()) =
+  ## Sends one message from the player, or answers the question the cogent
+  ## last asked. A message typed while the connection is down is kept and
+  ## sent when it is back.
+  if cogent == nil or text.strip().len == 0:
+    return
+  if cogent.question.id.len > 0 and cogent.connected:
+    discard cogent.link.clarificationResponse(cogent.question.id, text,
+      cogent.question.scope)
+    cogent.question = Question()
+    return
+  cogent.unsent.add Unsent(id: newRequestId(), text: text, context: context)
+  cogent.working = true
+  cogent.sendUnsent()

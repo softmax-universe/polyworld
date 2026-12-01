@@ -30,6 +30,15 @@ when not defined(emscripten):
 # Compile BASIC policies to machine code on supported native targets.
 --define:bassyNative
 
+# The player's cogent, over the Softmax SDK's Nim client. The client lives in
+# the aide-sdk repository's nim directory, beside this checkout or wherever
+# SOFTMAX_AIDE_PATH says. Builds without -d:cogent do not need it.
+when defined(cogent):
+  when defined(emscripten):
+    {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
+  switch("path", getEnv("SOFTMAX_AIDE_PATH",
+    dependencyRoot / "aide-sdk" / "nim" / "src"))
+
 when defined(coworld):
   when defined(emscripten):
     error("Coworld servers are native. Build replay viewers without -d:coworld.")

@@ -37,6 +37,8 @@ Menu art lives in the sibling art checkout at `polyworld_art/themes/lvd/menu/`. 
 
 Battle Setup presents compact player cards stacked in two columns, with vertical scrolling for larger rosters and no Previous/Next paging. Add/remove players, choose human or local BASIC/ZIP policies, fill empty slots, and configure the map and diplomacy. A participant controls at most one human player but can own multiple private bot seats.
 
+Entering solo setup or joining an open multiplayer lobby automatically seats you in the first available slot. You can change seats afterward.
+
 Multiplayer connects to the **same universal relay as GotA**. Game identity filters room listings; game commands remain opaque to the server. Create a public/private room, assign seats, ready up, then start. Policies stay on their owners' machines.
 
 Map settings, diplomacy, teams and the game name update automatically as the

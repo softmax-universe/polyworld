@@ -101,6 +101,14 @@ proc runFrontend*() =
     playerName: string
     editingPlayer: bool
     connectRequested: bool
+
+  proc enterSingleSetup() =
+    ## Seats the local player once per entry, leaving later choices editable.
+    localPolicies.setLen(config.playerCount)
+    humanSeat = localPolicies.localHumanSeat(humanSeat)
+    config.playerSlot = 0
+    page = SingleMenu
+
   when not defined(emscripten):
     var
       replayPreferences = ReplayPreferences()
@@ -156,6 +164,8 @@ proc runFrontend*() =
   if opensMultiplayer(invite, options.serverUrl):
     page = MultiplayerMenu
     connectRequested = true
+  elif page == SingleMenu:
+    enterSingleSetup()
 
   while not window.closeRequested:
     when not defined(emscripten):
@@ -388,10 +398,7 @@ proc runFrontend*() =
         of LvdStayHome: discard
         of LvdPlaySingle:
           roster = RosterState()
-          localPolicies.setLen(config.playerCount)
-          if humanSeat >= config.playerCount: humanSeat = -1
-          config.playerSlot = 0
-          page = SingleMenu
+          enterSingleSetup()
           lobbyUi.scroll = 0
           lobbyUi.selectedSeat = -1
           rosterScroll.scrollPos = vec2(0)
@@ -916,7 +923,7 @@ proc runFrontend*() =
                 discard playCompletedReplay()
               if matchExitAction == ReturnToLobby:
                 browsingReplays = false
-                page = SingleMenu
+                enterSingleSetup()
               preferences = effectivePreferences(
                 readLvdPreferences(), inviteServer, previousOptions.serverUrl
               )
@@ -956,7 +963,7 @@ proc runFrontend*() =
             readLvdPreferences(), inviteServer, options.serverUrl
           )
           if matchExitAction == ReturnToLobby:
-            page = SingleMenu
+            enterSingleSetup()
           if matchExitAction != Rematch: break
       except CatchableError as problem:
         error = problem.msg

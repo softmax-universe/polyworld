@@ -60,6 +60,15 @@ when not defined(headless):
     anchor*: Vec2
     fresh: bool
 
+  proc localHumanSeat*(policies: openArray[LocalPolicy], previous: int): int =
+    ## Keeps the existing human seat or chooses the first open slot on entry.
+    if previous in 0 ..< policies.len and policies[previous].bytes.len == 0:
+      return previous
+    for i, policy in policies:
+      if policy.bytes.len == 0:
+        return i
+    return -1
+
   const LvdControlProfile* = block:
     var profile = ControlProfile(defaults: DefaultBindings)
     profile.defaults[SelectInput] = [MouseLeft, ButtonUnknown]

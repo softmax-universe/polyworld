@@ -15,6 +15,21 @@ proc unitSymbolKey*(kind: UnitKind): string =
   ## Returns the shared grayscale badge for one role, independent of team.
   SymbolKeys[kind]
 
+proc unitRoleKey*(kind: UnitKind): string =
+  ## Names the plain symbol used at training-footer sizes.
+  SymbolKeys[kind] & "_role"
+
+proc addUnitRoleIcon*(builder: AtlasBuilder, kind: UnitKind, badge: Image) =
+  ## Keeps the bright glyph and drops the cloth behind it for small cards.
+  const Margin = 14
+  let icon = badge.subImage(Margin, Margin,
+    badge.width - 2 * Margin, badge.height - 2 * Margin)
+  for pixel in icon.data.mitems:
+    let alpha = clamp((pixel.r.int - 152) * 255 div 58, 0, 255).uint8
+    pixel = rgbx(alpha, alpha, alpha, alpha)
+  if not builder.addImage(unitRoleKey(kind), icon.resize(32, 32)):
+    raise newException(ValueError, "The UI atlas is too small for unit role icons.")
+
 proc towerUpgradePortraitSlotKey*(slot: int32, kind: TowerUpgrade): string =
   ## Names a tower upgrade portrait for one appearance slot.
   "lvd_tower_upgrade_" & $slot & "_" & $kind.ord

@@ -1,5 +1,6 @@
 ## Live selection presentation; never caches cargo or reads player stockpiles.
-import content, sim
+import std/tables
+import content, sim, symbols
 import chroma, pixie, silky, vmath
 import polyworld/[chrome, gameuis]
 
@@ -34,15 +35,39 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
   sk.drawRect(slot.origin + vec2(slot.size.x - thickness, 0),
     vec2(thickness, slot.size.y), edge)
 
+proc trainingCountWidth(slot: GameUiPanel, count: int): float32 =
+  ## Leaves room for the type and hotkey on dense mixed-producer cards.
+  if count >= 100: 24'f
+  else: min(24'f, (slot.size.x - 4) * 0.4'f)
+
 proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
   ## Keeps queued work prominent even when the purchase button is disabled.
   if queueCount <= 0: return
   let
-    badgeSize = vec2(24, 18)
+    badgeSize = vec2(slot.trainingCountWidth(queueCount), 18)
     origin = slot.origin + slot.size - badgeSize - vec2(2)
   sk.drawRect(origin, badgeSize, rgbx(255, 219, 117, 255))
   sk.drawLabel($queueCount, origin, badgeSize, rgbx(18, 20, 25, 255),
-    if queueCount < 100: "Bold" else: "Small", CenterAlign)
+    if queueCount < 100 and badgeSize.x >= 22: "Bold" else: "Small", CenterAlign)
+
+proc drawTrainingFooter*(sk: Silky, slot: GameUiPanel, kind: UnitKind,
+    hotkey: string, queueCount: int) =
+  ## Keeps the unit type and shortcut together, clear of the queue count.
+  let
+    width = min(36'f, slot.size.x - 4 - slot.trainingCountWidth(queueCount))
+    origin = slot.origin + vec2(2, slot.size.y - 20)
+    iconSide = min(15'f, width / 2 - 1.5'f)
+    keyOffset = iconSide + 3
+    keyWidth = width - keyOffset
+    role = unitRoleKey(kind)
+    icon = if role in sk.atlas.entries: role else: unitSymbolKey(kind)
+  sk.drawRect(origin, vec2(width, 18), rgbx(18, 20, 25, 255))
+  sk.drawSprite(icon, origin + vec2(2, (18 - iconSide) / 2),
+    vec2(iconSide))
+  sk.drawLabel(hotkey, origin + vec2(keyOffset, 0), vec2(keyWidth, 18),
+    rgbx(245, 247, 250, 255), if keyWidth >= 17: "Bold" else: "Small",
+    CenterAlign)
+  sk.drawTrainingCount(slot, queueCount)
 
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
     tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false) =

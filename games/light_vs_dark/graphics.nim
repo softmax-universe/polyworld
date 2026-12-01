@@ -284,6 +284,8 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
         GraphicsError,
         "The UI atlas is too small for unit symbols."
       )
+    if kind <= SummonUnit:
+      builder.addUnitRoleIcon(kind, badges[kind])
   for player in 0'i32 ..< int32(min(factions.len, FactionFiles.len)):
     for kind in BuildingKind:
       if kind == GoldMineBuilding and player != LightPlayer:

@@ -32,8 +32,8 @@ when not defined(headless):
       of OpenSettings: LvdOpenSettings
       of ExitGame: LvdExitGame
     else:
-      sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y), 1080.0'f / HomeSize.y)
-      sk.beginUi(window, window.size)
+      sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y))
+      sk.beginPixelUi(window)
       sk.mousePos = window.mousePos.vec2 / sk.uiScale
       let
         view = window.size.vec2 / sk.uiScale

@@ -90,6 +90,10 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     render(point, released = true)
 
   discard render()
+  if zoom > 0:
+    doAssert sk.uiScale == zoom.float32 / 100 * window.uiDensity
+    doAssert render(key = KeyEscape).action == BackFromReplays
+    return
   let layout = replayBrowserLayout(window.size.vec2 / sk.uiScale)
   doAssert layout.back.y + layout.back.h < window.size.y.float32 / sk.uiScale
   doAssert layout.folderButton.x + layout.folderButton.w < layout.refresh.x

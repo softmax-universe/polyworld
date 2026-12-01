@@ -171,11 +171,8 @@ proc drawReplayBrowser*(
 ): ReplayBrowserResult =
   ## Draws the library and returns file actions for the frontend to perform.
   doAssert tickRate > 0
-  let requestedScale = window.menuUiScale(vec2(1080, 800), 1.35'f)
-  sk.uiScale = min(requestedScale, max(0.1'f, min(
-    window.size.x.float32 / 720, window.size.y.float32 / 600
-  )))
-  sk.beginUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(720, 600))
+  sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let
     view = window.size.vec2 / sk.uiScale

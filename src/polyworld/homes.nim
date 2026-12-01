@@ -80,8 +80,8 @@ proc drawHomeBackground*(sk: Silky, window: Window) =
 proc drawHome*(sk: Silky, window: Window, focus: var int,
     compact = false): HomeAction =
   ## Draws the centered arena menu with pointer and keyboard navigation.
-  sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y), 1080.0'f / HomeSize.y)
-  sk.beginUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y))
+  sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   let
     size = window.size.vec2 / sk.uiScale

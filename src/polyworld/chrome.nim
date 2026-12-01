@@ -6,6 +6,10 @@ import
   bars, daycycles, gameuis, hovers, inputs, profiles, quadterrain, rtscameras,
   networks, sounds
 
+when not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or
+    defined(useCpu)):
+  import opengl
+
 export daycycles
 
 const
@@ -29,6 +33,7 @@ const
     0.25'f32, 0.5'f32, 1.0'f32, 1.25'f32, 2.0'f32, 2.5'f32, 4.0'f32
   ]
   UiCrispSteps* = [0.25'f32, 0.5'f32, 1.0'f32, 2.0'f32, 4.0'f32]
+  AutoUiSteps = [0.25'f, 0.5'f, 1.0'f, 2.0'f]
   HudReferenceSize* = vec2(1920, 1080)
   DebugWindowTitle* = "Debug"
   DebugWindowOrigin* = vec2(360, 32)
@@ -338,33 +343,46 @@ proc uiDensity*(window: Window): float32 =
   let scale = window.contentScale
   if scale > 0: scale else: 1.0'f
 
-proc menuUiScale*(window: Window, contentSize: Vec2, reference: float32,
-    minimum = 0.1'f, fitHeight = true): float32 =
-  ## Fits the menu in logical coordinates before converting to pixels.
+proc pixelUiScale*(windowSize, contentSize: Vec2, density = 1.0'f): float32 =
+  ## Gives the requested percentage priority and uses exact doubling in Auto.
+  uiScaleReference = density
+  if uiScaleMode == CustomUiScale:
+    return density * clamp(uiScalePercent, 25, 400).float32 / 100
   let
-    density = window.uiDensity
-    viewport = window.size.vec2 / density
-    fit = viewport.x / contentSize.x
-    automatic = if fitHeight: min(fit, viewport.y / contentSize.y)
-      else: fit
-  selectedUiScale(max(minimum, automatic), reference, density)
+    viewport = windowSize / density
+    fit = min(viewport.x / contentSize.x, viewport.y / contentSize.y)
+  result = AutoUiSteps[0] * density
+  for step in AutoUiSteps:
+    if fit >= step:
+      result = step * density
+
+proc menuUiScale*(window: Window, contentSize: Vec2): float32 =
+  ## Fits the menu using the same scale policy as the battlefield HUD.
+  let density = window.uiDensity
+  pixelUiScale(window.size.vec2, contentSize, density)
 
 proc gameUiScale*(windowSize: Vec2, density = 1.0'f): float32 =
   ## Uses the same logical HUD breakpoints on standard and Retina displays.
-  result = fitUiScale(
-    windowSize / density,
-    proc(layoutSize: Vec2): bool =
-      ## Checks both dimensions against the shared reference viewport.
-      layoutSize.x >= HudReferenceSize.x and
-        layoutSize.y >= HudReferenceSize.y,
-    UiCrispSteps
-  )
-  result = selectedUiScale(result, density = density)
+  pixelUiScale(windowSize, HudReferenceSize, density)
 
 proc gameUiScale*(window: Window): float32 =
   ## Uses the shared HUD breakpoints for the current drawable size.
   let density = window.uiDensity
   gameUiScale(window.size.vec2, density)
+
+proc beginPixelUi*(sk: Silky, window: Window) =
+  ## Repeats whole atlas texels at integer zoom to keep magnified edges crisp.
+  sk.beginUi(window, window.size)
+  when declared(atlasTextureId):
+    let
+      scale = sk.uiScale
+      filter = if scale >= 1 and abs(scale - round(scale)) < 0.001'f:
+        GL_NEAREST
+      else:
+        GL_LINEAR
+    glActiveTexture(GL_TEXTURE0)
+    glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter.GLint)
 
 proc inset*(panel: GameUiPanel, margin: float32): GameUiPanel =
   ## Returns the rectangle inside a uniform panel margin.

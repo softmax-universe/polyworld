@@ -2673,7 +2673,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
         var menuOrigin: Vec2
         if matchMenu == HiddenMatchMenu:
-          sk.beginUi(window, window.size)
+          sk.beginPixelUi(window)
         elif matchMenu == MatchSettings:
           menuOrigin = sk.beginOverlay(window, vec2(768, 488)) + vec2(24)
         else:

@@ -61,10 +61,20 @@ block:
     uiScalePercent = 125
     doAssert gameUiScale(viewport * density, density) / density == 1.25'f
     doAssert uiScaleReference == density
-    doAssert selectedUiScale(0.8'f, 1.25'f, density) / density == 1.5625'f
-    doAssert uiScaleReference == 1.25'f * density
+    let
+      settings = vec2(800, 640)
+      undersized = vec2(600, 420)
+    doAssert pixelUiScale(undersized * density, settings, density) /
+      density == 1.25'f
+    doAssert uiScaleReference == density
+    uiScalePercent = 100
+    doAssert pixelUiScale(undersized * density, settings, density) == density
     uiScaleMode = AutoUiScale
     doAssert gameUiScale(viewport * density, density) / density == 0.5'f
+    doAssert pixelUiScale(settings * 1.75'f * density, settings, density) ==
+      density
+    doAssert pixelUiScale(settings * 3 * density, settings, density) ==
+      2 * density
   uiScalePercent = 100
 
 echo "Testing tenths and quarter-step UI scale snapping"
@@ -89,9 +99,9 @@ block:
     (vec2(1920, 1080), 1.0'f),
     (vec2(2560, 1440), 1.0'f),
     (vec2(3072, 1728), 1.0'f),
-    (vec2(3840, 2160), 1.0'f),
-    (vec2(7680, 4320), 1.0'f),
-    (vec2(15360, 8640), 1.0'f),
+    (vec2(3840, 2160), 2.0'f),
+    (vec2(7680, 4320), 2.0'f),
+    (vec2(15360, 8640), 2.0'f),
     (vec2(3440, 1440), 1.0'f),
     (vec2(1080, 1920), 0.5'f),
     (vec2(400, 300), 0.25'f),
@@ -101,7 +111,8 @@ block:
 
   for (size, previous, current) in [
     (vec2(960, 540), 0.25'f, 0.5'f),
-    (vec2(1920, 1080), 0.5'f, 1.0'f)
+    (vec2(1920, 1080), 0.5'f, 1.0'f),
+    (vec2(3840, 2160), 1.0'f, 2.0'f)
   ]:
     doAssert gameUiScale(size - vec2(1, 0)) == previous
     doAssert gameUiScale(size - vec2(0, 1)) == previous

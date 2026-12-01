@@ -349,9 +349,8 @@ proc menuInput*(
 
 proc beginMenu*(sk: Silky, window: Window, title, subtitle: string): Vec2 =
   ## Starts a shared menu frame scaled to fit smaller windows.
-  sk.uiScale = window.menuUiScale(vec2(1150, 880), 1080.0'f / 880,
-    minimum = 0.7'f)
-  sk.beginUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(1150, 880))
+  sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   sk.clearScreen(rgbx(20, 29, 27, 255))
   let size = window.size.vec2 / sk.uiScale
@@ -364,9 +363,8 @@ proc beginSettings*(
     sk: Silky, window: Window, headerHeight = 0.0'f
 ): Vec2 =
   ## Places the shared settings page below its heading at a readable scale.
-  sk.uiScale = window.menuUiScale(vec2(800, 540 + headerHeight),
-    1080.0'f / (540 + headerHeight))
-  sk.beginUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(800, 540 + headerHeight))
+  sk.beginPixelUi(window)
   sk.clearScreen(rgbx(0, 0, 0, 255))
   result = vec2(
     (window.size.x.float32 / sk.uiScale - 720) / 2,
@@ -375,8 +373,8 @@ proc beginSettings*(
 
 proc beginOverlay*(sk: Silky, window: Window, size: Vec2): Vec2 =
   ## Centers a modal over the rendered game without clearing its framebuffer.
-  sk.uiScale = window.menuUiScale(vec2(1000, 800), 1080.0'f / 800)
-  sk.beginUi(window, window.size)
+  sk.uiScale = window.menuUiScale(size + vec2(48))
+  sk.beginPixelUi(window)
   sk.textStyle = "Default"
   let view = window.size.vec2 / sk.uiScale
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
@@ -632,13 +630,13 @@ proc settingsPanel*(
     dropDown preferences.uiScaleMode, [AutoUiScale, CustomUiScale]
     sk.popLayout()
     let percent =
-      if previous.uiScaleMode == AutoUiScale:
-        int(sk.uiScale / uiScaleReference * 100 + 0.5'f)
-      else:
+      if preferences.uiScaleMode == CustomUiScale:
         preferences.uiScalePercent
+      else:
+        int(sk.uiScale / uiScaleReference * 100 + 0.5'f)
     if preferences.uiScaleMode == CustomUiScale and
       previous.uiScaleMode == AutoUiScale:
-        preferences.customScale(percent)
+      preferences.uiScaleInPoints = true
     sk.at = origin + vec2(420, 292)
     soundButton "-", percent > 25:
       preferences.customScale(percent - 10)

@@ -23,6 +23,10 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
 --define:nimTypeNames
 --define:flatty64
 
+# Native networking uses OpenSSL. Browser TLS is managed by the browser.
+when not defined(emscripten):
+  --define:ssl
+
 # Compile BASIC policies to machine code on supported native targets.
 --define:bassyNative
 

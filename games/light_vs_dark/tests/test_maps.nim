@@ -1,12 +1,12 @@
 import
   polyworld/pathing,
-  ../[content, maps]
+  ../[content, maps, sim]
 
 proc checkMap(map: MapData, players: int, expansions: int32) =
   ## Checks connected roads and starts, balanced resources, and dimensions.
   map.validateMap()
   doAssert map.hallOrigin.len == players
-  doAssert map.nodes.len == players * (expansions + 1)
+  doAssert map.nodes.len == players * (expansions + 1) + 1
   doAssert map.mines.len == map.nodes.len
   doAssert map.passable.len == map.side * map.side
   doAssert map.heights.len == map.passable.len
@@ -36,14 +36,27 @@ proc checkMap(map: MapData, players: int, expansions: int32) =
       doAssert parent.player == node.player
       doAssert chebyshev(parent.centre, node.centre) <=
         max(26'i32, expansions * 3) + 1
+    of CentralExpansionNode:
+      doAssert node == map.nodes[^1]
+      doAssert node.player == -1 and node.parent == -1
+      doAssert chebyshev(node.centre, tile2(map.side div 2, map.side div 2)) <= 20
+      for spawn in map.nodes:
+        if spawn.kind == SpawnNode:
+          let
+            dx = int64(node.centre.x) - int64(spawn.centre.x)
+            dy = int64(node.centre.y) - int64(spawn.centre.y)
+          doAssert dx * dx + dy * dy >= 14 * 14
   for player in 0 ..< players:
     doAssert spawns[player] == 1
     doAssert nearby[player] == expansions
   for i, mine in map.mines:
     doAssert mine.id == FirstMineId + int32(i)
     doAssert mine.id.isMineId
-    doAssert mine.gold ==
-      (if map.nodes[i].kind == SpawnNode: MainMineGold else: ExpansionMineGold)
+    let gold = case map.nodes[i].kind
+      of SpawnNode: MainMineGold
+      of ExpansionNode: ExpansionMineGold
+      of CentralExpansionNode: 12_000
+    doAssert mine.gold == gold
   let hub = tile2(map.side div 2, map.side div 2)
   var
     reached = newSeq[bool](map.passable.len)
@@ -81,6 +94,7 @@ for layout in MapLayout:
         doAssert map.hash == repeated.hash
         doAssert map.nodes == repeated.nodes
         doAssert map.hallOrigin == repeated.hallOrigin
+        doAssert map.centralHallOrigin == repeated.centralHallOrigin
         doAssert map.passable == repeated.passable
         doAssert map.kinds == repeated.kinds
         doAssert map.heights == repeated.heights
@@ -108,7 +122,7 @@ for layout in MapLayout:
         shortest = min(shortest, squared)
         longest = max(longest, squared)
         spawns.add tile2(int32(dx), int32(dy))
-      else:
+      elif node.kind == ExpansionNode:
         let parent = map.nodes[node.parent].centre
         expansions.add tile2(
           int32(node.centre.x) - int32(parent.x),
@@ -146,6 +160,20 @@ for layout in MapLayout:
   doAssert largerRoster.side > small.side
   doAssert largerSize.side > small.side
   distant.checkMap(5, 2)
+
+echo "Testing central Town Hall placement through the game rules"
+for layout in MapLayout:
+  for players in [1, 2]:
+    let
+      settings = MapSettings(layout: layout, size: 32, expansions: 0)
+      map = generateMap(42, players, settings)
+      world = newWorld(map, TickRate * 60)
+      mine = world.buildings[world.buildingIndex(map.mines[^1].id)]
+      site = map.centralHallOrigin
+    map.checkMap(players, 0)
+    doAssert generatedMapSide(42, players, settings) == map.side
+    doAssert mine.owner == -1 and mine.goldLeft == 12_000
+    doAssert world.canPlace(0, TownHallBuilding, site.x.int32, site.y.int32)
 
 block compactEdges:
   let map = generateMap(DefaultSeed, 8)

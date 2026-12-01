@@ -12,6 +12,8 @@ const
   ]
   HallFootprint = BuildingTable[TownHallBuilding].footprint
   MineFootprint = BuildingTable[GoldMineBuilding].footprint
+  CentralMineGold = 12_000'i32
+  CentralMineRadius = 20'i32
 
 type
   LvdError* = object of CatchableError
@@ -24,13 +26,13 @@ type
     expansions*: int32 = 2
     minDistance*: int32 = DefaultSpawnDistance
   NodeKind* = enum
-    SpawnNode, ExpansionNode
+    SpawnNode, ExpansionNode, CentralExpansionNode
   MapNode* = object
     kind*: NodeKind
     player*: int32
     centre*: Tile2
     parent*: int32
-      ## Spawn node index for expansions, or -1 for spawns.
+      ## Spawn node index for personal expansions, or -1 for central roads.
   MineSpot* = object
     id*: int32
     origin*: Tile2
@@ -46,6 +48,7 @@ type
     forestRocks*: seq[int32]
     mines*: seq[MineSpot]
     hallOrigin*: seq[Tile2]
+    centralHallOrigin*: Tile2
     hash*: uint64
 
 proc validate*(settings: MapSettings, players: int) =
@@ -55,7 +58,7 @@ proc validate*(settings: MapSettings, players: int) =
   if settings.size < 32 or settings.size > MaximumMapSide:
     raise newException(LvdError, "Map size must be between 32 and 4096.")
   if settings.expansions < 0 or
-    int64(players) * (int64(settings.expansions) + 1) >
+    int64(players) * (int64(settings.expansions) + 1) + 1 >
       LastMineId - FirstMineId + 1:
       raise newException(LvdError, "Invalid expansion count for this roster.")
   if settings.minDistance < 1 or settings.minDistance > MaximumMapSide:
@@ -89,6 +92,51 @@ proc ringPoint(centre: Tile2, radius: int32, angle: Fixed): Tile2 =
   let offset = direction(angle) * fixed(radius)
   tile2(int32(centre.x) + toInt(round(offset.x)),
     int32(centre.y) + toInt(round(offset.y)))
+
+proc mineOrigin(node: MapNode): Tile2 =
+  ## Keeps node placement and mine footprints in the same tile coordinates.
+  tile2(int32(node.centre.x) + (if node.kind == SpawnNode: 7 else: -1),
+    int32(node.centre.y) - 1)
+
+proc footprintsNear(a: Tile2, first: Footprint, b: Tile2, second: Footprint,
+    gap: int32): bool =
+  ## Tests overlap after allowing the requested number of clear tiles.
+  int32(a.x) < int32(b.x) + second.width + gap and
+    int32(a.x) + first.width + gap > int32(b.x) and
+    int32(a.y) < int32(b.y) + second.depth + gap and
+    int32(a.y) + first.depth + gap > int32(b.y)
+
+proc centralHallSite(map: MapData, mine: Tile2): Tile2 =
+  ## Finds an open footprint at the legal mining distance, preferring the hub side.
+  result = tile2(-1, -1)
+  let
+    hub = tile2(map.side div 2, map.side div 2)
+    gap = TownHallMineGap
+    offsets = [(0'i32, -HallFootprint.depth - gap), (MineFootprint.width + gap, 0'i32),
+      (0'i32, MineFootprint.depth + gap), (-HallFootprint.width - gap, 0'i32)]
+  var bestDistance = high(int64)
+  for (dx, dy) in offsets:
+    let
+      x = int32(mine.x) + dx
+      y = int32(mine.y) + dy
+      site = tile2(x, y)
+      distance = distanceSquared(site, hub)
+    if x < 2 or y < 2 or x + HallFootprint.width > map.side - 2 or
+        y + HallFootprint.depth > map.side - 2 or distance >= bestDistance:
+      continue
+    var fits = true
+    for hall in map.hallOrigin:
+      if footprintsNear(site, HallFootprint, hall, HallFootprint, 2):
+        fits = false
+        break
+    if not fits: continue
+    for node in map.nodes:
+      if footprintsNear(site, HallFootprint, node.mineOrigin, MineFootprint, gap):
+        fits = false
+        break
+    if fits:
+      result = site
+      bestDistance = distance
 
 proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
   ## Places spawn clusters with bounded random retries and automatic growth.
@@ -164,31 +212,23 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
           origin = tile2(x - 1, y - 1)
         if x < 6 or y < 6 or x >= side - 6 or y >= side - 6:
           return false
-        proc overlaps(other: Tile2, footprint: Footprint): bool =
-          ## Leaves two walkable tiles between neighboring footprints.
-          int32(origin.x) < int32(other.x) + footprint.width + 2 and
-            int32(origin.x) + MineFootprint.width + 2 > int32(other.x) and
-            int32(origin.y) < int32(other.y) + footprint.depth + 2 and
-            int32(origin.y) + MineFootprint.depth + 2 > int32(other.y)
         for spawn in spawns:
           if distanceSquared(candidate, spawn) < 14 * 14:
             return false
-          if overlaps(
+          if footprintsNear(origin, MineFootprint,
             tile2(
               int32(spawn.x) - HallFootprint.width div 2,
               int32(spawn.y) - HallFootprint.depth div 2
             ),
-            HallFootprint
-          ) or overlaps(
+            HallFootprint, 2
+          ) or footprintsNear(origin, MineFootprint,
             tile2(int32(spawn.x) + 7, int32(spawn.y) - 1),
-            MineFootprint
+            MineFootprint, 2
           ):
             return false
         for node in nodes:
-          if node.kind == ExpansionNode and overlaps(
-            tile2(int32(node.centre.x) - 1, int32(node.centre.y) - 1),
-            MineFootprint
-          ):
+          if node.kind == ExpansionNode and footprintsNear(
+            origin, MineFootprint, node.mineOrigin, MineFootprint, 2):
             return false
         true
       var placed = true
@@ -223,7 +263,21 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
         if not placed:
           break
       if placed:
-        return
+        # Keep the central mine separate from starting clusters and append it
+        # after personal mines so their identifiers stay in the original order.
+        for radius in 0'i32 .. CentralMineRadius:
+          for dy in -radius .. radius:
+            for dx in -radius .. radius:
+              if max(abs(dx), abs(dy)) != radius: continue
+              let candidate = tile2(int32(centre.x) + dx, int32(centre.y) + dy)
+              if not expansionFits(candidate, result.nodes): continue
+              let node = MapNode(kind: CentralExpansionNode, player: -1,
+                centre: candidate, parent: -1)
+              let site = result.centralHallSite(node.mineOrigin)
+              if site.x < 0: continue
+              result.centralHallOrigin = site
+              result.nodes.add node
+              return
     side += max(16'i32, side div 4)
     side += side mod 2
   raise newException(LvdError, "Could not place separated spawn zones.")
@@ -241,9 +295,9 @@ proc mapProblem*(map: MapData): string =
   if map.passable.len != cells or map.kinds.len != cells or
     map.heights.len != cells or map.treeWood.len != cells:
       return "Map grids do not match its dimensions."
-  if map.nodes.len != map.hallOrigin.len * (map.settings.expansions + 1) or
-    map.mines.len != map.nodes.len:
-      return "Map must have one main mine and N expansions per player."
+  if map.nodes.len != map.hallOrigin.len * (map.settings.expansions + 1) + 1 or
+      map.mines.len != map.nodes.len or map.nodes[^1].kind != CentralExpansionNode:
+    return "Map must have one main mine and N expansions per player plus a central mine."
   var occupied = newSeq[bool](cells)
   proc reserve(origin: Tile2, size: Footprint): bool =
     ## Checks and reserves an open, nonoverlapping structure footprint.
@@ -319,6 +373,13 @@ proc mapProblem*(map: MapData): string =
     let tile = approach(mine.origin, MineFootprint)
     if not map.inGrid(tile) or not reached[map.tileIndex(tile)]:
       return "Expansion mine is unreachable."
+    if footprintsNear(map.centralHallOrigin, HallFootprint, mine.origin,
+        MineFootprint, TownHallMineGap):
+      return "Central expansion hall site is too close to a gold mine."
+  for y in int32(map.centralHallOrigin.y) ..< int32(map.centralHallOrigin.y) + HallFootprint.depth:
+    for x in int32(map.centralHallOrigin.x) ..< int32(map.centralHallOrigin.x) + HallFootprint.width:
+      if not open(x, y) or not reached[map.tileIndex(x, y)]:
+        return "Central expansion hall site is blocked or unreachable."
   var spawns: seq[Tile2]
   for node in map.nodes:
     if node.kind == SpawnNode:
@@ -377,21 +438,26 @@ proc generateMap*(
           int32(roundDivision(int64(dx) * bend, divisor))
       clearing(tile2(x, y), 3)
   let centre = tile2(side div 2, side div 2)
-  clearing(centre, 14)
+  # Leave a forest rim on the smallest maps after clearing the new site.
+  clearing(centre, min(14'i32, side div 2 - 4))
   for node in map.nodes:
     clearing(node.centre, if node.kind == SpawnNode: 11 else: 5)
     connect(node.centre,
       if node.parent < 0: centre else: map.nodes[node.parent].centre)
-    let origin =
-      if node.kind == SpawnNode:
-        tile2(int32(node.centre.x) + 7, int32(node.centre.y) - 1)
-      else:
-        tile2(int32(node.centre.x) - 1, int32(node.centre.y) - 1)
     map.mines.add MineSpot(
       id: FirstMineId + int32(map.mines.len),
-      origin: origin,
-      gold: if node.kind == SpawnNode: MainMineGold else: ExpansionMineGold
+      origin: node.mineOrigin,
+      gold: case node.kind
+        of SpawnNode: MainMineGold
+        of ExpansionNode: ExpansionMineGold
+        of CentralExpansionNode: CentralMineGold
     )
+  let expansionCentre = tile2(
+    int32(map.centralHallOrigin.x) + HallFootprint.width div 2,
+    int32(map.centralHallOrigin.y) + HallFootprint.depth div 2
+  )
+  connect(expansionCentre, map.nodes[^1].centre)
+  clearing(expansionCentre, max(HallFootprint.width, HallFootprint.depth) div 2 + 2)
   var groves = newSeq[bool](cells)
   for node in map.nodes:
     if node.kind != SpawnNode:
@@ -467,6 +533,8 @@ proc generateMap*(
   hash.addHashy(settings.size)
   hash.addHashy(settings.expansions)
   hash.addHashy(settings.minDistance)
+  hash.addHashy(map.centralHallOrigin.x)
+  hash.addHashy(map.centralHallOrigin.y)
   for node in map.nodes:
     hash.addHashy(node.kind.ord)
     hash.addHashy(node.player)

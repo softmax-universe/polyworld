@@ -83,7 +83,7 @@ The default match lasts 20 minutes and uses seed 2026.
 
   --map-layout MODE  spoke or random (default spoke).
   --map-size N     Baseline map side for two players (default 90 tiles).
-  --expansions N   Nearby expansions per player (default 2).
+  --expansions N   Nearby expansions per player (default 2), plus one central mine.
   --min-distance N Minimum spawn separation in tiles (default 45).
   --diplomacy      Enable negotiated diplomacy instead of fixed solo teams.
   --war-grace-seconds N  War warning; alliance withdrawal takes 2N (default 10).

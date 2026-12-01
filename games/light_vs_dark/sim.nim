@@ -188,7 +188,8 @@ type
     exploredCount*: seq[int32]  # HASH: include
     map*: MapData                         # HASH: derived, fixed at generation
     blocker*: seq[int32]                  # HASH: derived from buildings/edits
-    treeWood*: seq[int16]                 # HASH: derived from edits
+    treeWood*: seq[int16]                 # HASH: represented by treeStockHash
+    treeStockHash: uint64                 # HASH: include, changes from map
     occupancy*: seq[int32]                # HASH: derived from unit tiles
     unitSlot*: seq[int32]                 # HASH: derived index
     buildingSlot*: seq[int32]             # HASH: derived index
@@ -2219,7 +2220,10 @@ proc resumeTreeWork(w: World, index: int32) =
   if next >= 0:
     w.beginTreeTrip(index, next)
     return
-  w.units[index].clearOrder(true)
+  if w.units[index].carryWood > 0:
+    w.beginDropOff(index, true)
+  else:
+    w.units[index].clearOrder(true)
 
 proc followRally(w: World, index: int32, building: Building) =
   ## Sends new peons to their resource assignment, or follows a ground rally.
@@ -2310,23 +2314,39 @@ proc handleInMine(w: World, index: int32) =
   w.beginDropOff(index, false, depotId)
   w.rebuildVision()
 
+func treeStockKey(index, wood: int32): uint64 =
+  ## Mixes tile and stock into an order-independent map checksum.
+  var key = Rng(state: uint64(index) shl 16 or uint64(wood))
+  key.next()
+
 proc handleChopping(w: World, index: int32) =
-  ## Counts down one chopping session and fells the tree when it runs dry.
-  if w.units[index].stateTicks > 0:
-    dec w.units[index].stateTicks
-    if w.units[index].stateTicks > 0:
-      w.units[index].animation = AttackAnimation
-      return
-  let treeIndex = w.map.tileIndex(w.units[index].targetTile)
-  if w.treeWood[treeIndex] <= 0:
+  ## Transfers wood on each hit and keeps partial loads across trees.
+  let
+    unit = w.units[index]
+    treeIndex = w.map.tileIndex(unit.targetTile)
+    wood = int32(w.treeWood[treeIndex])
+  if wood <= 0:
     w.resumeTreeWork(index)
     return
-  let carried = min(WoodPerTrip, int32(w.treeWood[treeIndex]))
-  w.treeWood[treeIndex] = int16(int32(w.treeWood[treeIndex]) - carried)
-  if w.treeWood[treeIndex] <= 0:
+  dec unit.stateTicks
+  unit.animation = AttackAnimation
+  let elapsed = ChopTicks - unit.stateTicks
+  if elapsed < FirstChopHitTicks or
+      (elapsed - FirstChopHitTicks) mod ChopSwingTicks != 0:
+    return
+  let
+    gathered = min(WoodPerChop, min(WoodPerTrip - unit.carryWood, wood))
+    remaining = wood - gathered
+  unit.carryWood += gathered
+  w.treeStockHash = w.treeStockHash xor treeStockKey(treeIndex, wood) xor
+    treeStockKey(treeIndex, remaining)
+  w.treeWood[treeIndex] = int16(remaining)
+  if remaining == 0:
     w.removeTree(treeIndex)
-  w.units[index].carryWood = carried
-  w.beginDropOff(index, true)
+  if unit.carryWood == WoodPerTrip:
+    w.beginDropOff(index, true)
+  elif remaining == 0:
+    w.resumeTreeWork(index)
 
 template trace(w: World, message: string) =
   ## Opt-in narration of one unit's economy decisions. Compile with
@@ -2840,6 +2860,7 @@ proc advanceUnit(w: World, index: int32) =
     if tileDistance(tile, w.units[index].targetTile) <= 1:
       w.units[index].state = UnitChopping
       w.units[index].stateTicks = ChopTicks
+      w.units[index].animation = AttackAnimation
       w.units[index].hasGoal = false
       w.units[index].clearPath()
       return
@@ -3402,7 +3423,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
     w.units[index].carryGold = 0
-    if w.units[index].carryWood > 0:
+    if w.units[index].carryWood >= WoodPerTrip:
       w.units[index].sourceId = NoEntity
       w.units[index].targetTile = center
       w.units[index].harvestCenter = center
@@ -4259,6 +4280,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.animationTicks)
     hash.addHashy(unit.deathTicks)
   hash.addHashy(w.terrainEdits.len)
+  hash.addHashy(w.treeStockHash)
   hash.addHashy(w.pathTerrainRevision)
   for edit in w.terrainEdits:
     hash.addHashy(edit.tick)

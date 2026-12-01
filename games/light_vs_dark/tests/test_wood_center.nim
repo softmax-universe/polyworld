@@ -93,7 +93,7 @@ block explicitOrdersReplaceOrClearCenter:
       doAssert unit.harvestCenter == tile2(40, 40)
       doAssert unit.targetTile == tile2(40, 40)
       if carrying:
-        doAssert unit.carryWood == 19 and unit.state == UnitToDropWood
+        doAssert unit.carryWood == 19 and unit.state == UnitToTree
       case replacement
       of 0:
         doAssert w.applyCancel(0, unit.id)

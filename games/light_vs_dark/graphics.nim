@@ -406,7 +406,9 @@ proc renderUnitTime(unit: Unit, model: CharacterModel, clip: int): float32 =
     let alpha = if interpolateVisuals: frameAlpha else: 1.0'f
     return unitGaits.getOrDefault(unit.id).gaitTime(
       model.clipDuration(clip), alpha)
-  result = unit.woodAnimationTime(renderTime(unit.animationTicks), frameAlpha)
+  result = renderTime(unit.animationTicks)
+  if unit.state == UnitChopping:
+    result = unit.woodAnimationTime(result, frameAlpha, model.clipDuration(clip))
   if unit.animation in {DeathAnimation, VictoryAnimation}:
     result = min(result, model.clipDuration(clip))
 

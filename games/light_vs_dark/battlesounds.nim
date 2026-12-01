@@ -5,9 +5,6 @@ import
 
 const
   MaxBattleSounds* = 64
-  # Sword_Attack is 1.533 seconds, with its downstroke around 0.4 seconds.
-  ChopSoundTicks = 37'i32
-  ChopSoundLeadTicks = 10'i32
   MineSoundLeadTicks = 6'i32
 
 type
@@ -215,13 +212,9 @@ proc observeBattleSounds*(
         result.addBattleSound BattleSound(
           cue: deathSound(unit.kind), position: position)
       elif unit.hp > 0:
-        if unit.kind == PeonUnit:
-          if unit.state == UnitChopping and
-              unit.workSoundBeat(previous, ChopTicks, ChopSoundTicks,
-                ChopSoundLeadTicks) and
-              world.map.inGrid(unit.targetTile) and
-              world.treeWood[world.map.tileIndex(unit.targetTile)] > 0:
-            result.addBattleSound BattleSound(cue: ChopSound, position: position)
+        if unit.kind == PeonUnit and previous.state == UnitChopping and
+            unit.carryWood > previous.carryWood:
+          result.addBattleSound BattleSound(cue: ChopSound, position: position)
         if unit.hp < previous.hp:
           result.addBattleSound BattleSound(cue: ImpactSound, position: position)
         if unit.state == UnitAttacking and unit.cooldown > previous.cooldown:

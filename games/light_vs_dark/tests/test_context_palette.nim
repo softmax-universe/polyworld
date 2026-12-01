@@ -47,7 +47,7 @@ suite "contextual build and train palette":
       check TrainArcherShortcut in military
       check TrainPeonShortcut notin military
       var state: ShortcutState
-      check state.pressShortcut(DefaultShortcuts, 'S', 0,
+      check state.pressShortcut(DefaultShortcuts, 'H', 0,
         actions = military).action == TrainSoldierShortcut.ord
     else:
       check false

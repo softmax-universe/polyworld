@@ -37,9 +37,13 @@ const
     TowerGuardShortcut, TowerCannonShortcut}
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
-    "W", "S", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
+    "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
     "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
   ]
+  PreviousProducerShortcuts = block:
+    var bindings = DefaultShortcuts
+    bindings[TrainSoldierShortcut] = "S"
+    bindings
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
@@ -142,6 +146,8 @@ proc sharesContext(a, b: ShortcutAction): bool =
     return false
   if not a.isContextualShortcut:
     return true
+  if a in ProducerActions or b in ProducerActions:
+    return a in ProducerActions and b in ProducerActions
   (a <= BuildBlacksmithShortcut) == (b <= BuildBlacksmithShortcut)
 
 proc normalizeKey(text: string): string =
@@ -155,6 +161,8 @@ proc shortcutKeyError(action: ShortcutAction, key: string): string =
   if action == CancelSiteShortcut:
     if key != "X":
       return "X is always Cancel and cannot be reassigned."
+  elif action in ProducerActions and key == "S":
+    return "S is reserved for Stop."
   elif not action.isContextualShortcut and key[0] in ReservedShortcutKeys:
     return key & " is reserved for a game action; X cancels."
 
@@ -179,7 +187,7 @@ proc resetShortcuts*(bindings: var ShortcutBindings) =
 proc encodeShortcuts*(bindings: ShortcutBindings): string =
   ## Saves contextual suffixes and standalone keys with their layout version.
   var root = newJObject()
-  root["version"] = %8
+  root["version"] = %9
   var rows = newJObject()
   for action in ShortcutAction: rows[$action] = %bindings[action]
   root["bindings"] = rows
@@ -192,14 +200,14 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
   if bytes.len == 0: return
   try:
     let root = parseJson(bytes)
-    if root.kind != JObject or root["version"].getInt notin [1, 2, 3, 4, 5, 6, 7, 8] or
+    if root.kind != JObject or root["version"].getInt notin 1 .. 9 or
         root["bindings"].kind != JObject:
       raise newException(ValueError, "Unsupported shortcut settings format.")
     let
       version = root["version"].getInt
-      migrating = version < 8
+      migrating = version < 9
       previousDefaults =
-        if version in [4, 5, 6, 7]: DefaultShortcuts
+        if version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
     var

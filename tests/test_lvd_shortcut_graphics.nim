@@ -137,7 +137,7 @@ suite "LvD production shortcut routing":
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(hall)].queueLength == 1
 
-    # S trains when a Barracks is selected and stops a unit-only selection.
+    # H trains at the Barracks. S stops units and cancels one queued unit.
     shortcutState.resetShortcut()
     let soldier = selectedIds[0]
     let worker = run.world.units[0].id
@@ -151,15 +151,25 @@ suite "LvD production shortcut routing":
     for id in [soldier, worker]:
       require run.world.applyMove(0, id, 40, 40)
       require run.world.applyMove(0, id, 41, 40, append = true)
-    tap(KeyS)
+    tap(KeyH)
     run.flushPlayerCommands()
     check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 2
     for id in [soldier, worker]:
       check run.world.units[run.world.unitIndex(id)].state == UnitMoving
       check run.world.units[run.world.unitIndex(id)].orderQueue.len == 1
+    window.onButtonPress(KeyS)
+    window.onButtonPress(KeyS)
+    window.onButtonRelease(KeyS)
+    run.flushPlayerCommands()
+    check run.world.buildings[run.world.buildingIndex(barracks)].queueLength == 1
+    check run.world.units[run.world.unitIndex(soldier)].state == UnitIdle
+    check run.world.units[run.world.unitIndex(soldier)].orderQueue.len == 0
+    check run.world.units[run.world.unitIndex(worker)].state == UnitMoving
+    tap(KeyH)
+    run.flushPlayerCommands()
     shortcutState.resetShortcut()
     selectedIds = @[soldier, worker]
-    window.onButtonPress(KeyS)
+    tap(KeyS)
     run.flushPlayerCommands()
     for id in [soldier, worker]:
       check run.world.units[run.world.unitIndex(id)].state == UnitIdle

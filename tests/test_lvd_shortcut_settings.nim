@@ -73,13 +73,17 @@ suite "LvD shortcut settings integration":
     check editor.editKey(bindings, 'J', controls)
     check bindings[BuildBarracksShortcut] == "J"
     check controls[CameraInput] == [KeyJ, ButtonUnknown]
-    for item in [(TrainArcherShortcut, 'A'), (TrainSoldierShortcut, 'S'),
+    for item in [(TrainArcherShortcut, 'A'), (TrainSoldierShortcut, 'H'),
         (TrainKnightShortcut, 'X'), (ResearchEdgesShortcut, 'D')]:
       editor.beginEdit(item[0])
       check editor.editKey(bindings, item[1], controls)
       check bindings[item[0]] == $item[1]
     check controls[AttackMoveInput] == [KeyA, ButtonUnknown]
     check controls[StopInput] == [KeyS, ButtonUnknown]
+    editor.beginEdit(TrainSoldierShortcut)
+    check not editor.editKey(bindings, 'S', controls)
+    check editor.error == "S is reserved for Stop."
+    check bindings[TrainSoldierShortcut] == "H"
 
   test "standalone keys and current Build binding stay protected in both editors":
     var editor: ShortcutEditor

@@ -145,16 +145,17 @@ suite "LvD build menu shortcuts":
       modified = true).consumed
     check not state.armed
 
-  test "base command defaults stay on the left and menu keys are unique":
+  test "base command defaults and contextual keys stay distinct":
     for first in ShortcutAction:
       if first <= RepairShortcut or first == BuildMenuShortcut:
-        check DefaultShortcuts[first][0] in "QWERTASDFGZXCVB"
+        check DefaultShortcuts[first][0] in "QWERTASDFGHZXCVB"
       for second in ShortcutAction:
         if first < second and first != TrainSummonShortcut and
-            second != TrainSummonShortcut and first.isContextualShortcut and
-            second.isContextualShortcut and
-            (first <= BuildBlacksmithShortcut) ==
-            (second <= BuildBlacksmithShortcut):
+            second != TrainSummonShortcut and
+            ((first in ProducerActions and second in ProducerActions) or
+              (first in BuildMenuActions and second in BuildMenuActions and
+                (first <= BuildBlacksmithShortcut) ==
+                (second <= BuildBlacksmithShortcut))):
           check DefaultShortcuts[first] != DefaultShortcuts[second]
     check DefaultShortcuts[CancelSiteShortcut] == "X"
     check DefaultShortcuts[IdlePeonShortcut] == "G"
@@ -220,7 +221,26 @@ suite "LvD shortcut migration":
     for action in ShortcutAction.low .. IdlePeonShortcut:
       saved["bindings"][$action] = %previousKeys[action.ord]
     check decodeShortcuts($saved) == DefaultShortcuts
-    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 8
+    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 9
+
+  test "version eight frees S for Stop while keeping valid custom keys":
+    var prior = DefaultShortcuts
+    prior[TrainSoldierShortcut] = "S"
+    prior[TrainKnightShortcut] = "7"
+    var versionEight = parseJson(encodeShortcuts(prior))
+    versionEight["version"] = %8
+    let migrated = decodeShortcuts($versionEight)
+    check migrated[TrainSoldierShortcut] == "H"
+    check migrated[TrainKnightShortcut] == "7"
+    check migrated[BuildStablesShortcut] == "S"
+    check shortcutMigrationReport.len > 0
+    check decodeShortcuts(encodeShortcuts(migrated)) == migrated
+
+    versionEight["bindings"][$TrainSoldierShortcut] = %"5"
+    versionEight["bindings"][$TrainArcherShortcut] = %"S"
+    let repaired = decodeShortcuts($versionEight)
+    check repaired[TrainSoldierShortcut] == "5"
+    check repaired[TrainArcherShortcut] == "A"
 
   test "version seven keeps child edits and adds the separate Build binding":
     var prior = DefaultShortcuts

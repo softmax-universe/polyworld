@@ -3005,6 +3005,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     elif CameraInput.matches(button): actionCam.toggle(followSelection)
     elif ShadingInput.matches(button): scene.toggleShading()
     elif StopInput.matches(button):
+      if button in shortcutHeldButtons: return
+      shortcutHeldButtons.incl button
+      shortcutFrameButtons.incl button
       cancelGameplayGestures()
       if playerMode():
         let player = options.playerSlot - 1

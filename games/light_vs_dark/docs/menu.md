@@ -76,7 +76,7 @@ In a network match, F1 opens shared debug tools. The Network tab includes traffi
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
 - **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
-- **S:** stop selected units and clear queued orders when no selected building uses S.
+- **S:** stop selected units and cancel queued work at selected buildings.
 - **Right-click:** contextual move, group attack, harvest, or resume an owned unfinished building.
 - **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
 - **Right-drag a curve:** preview individual formation positions; release to move each selected unit to its position.
@@ -119,7 +119,7 @@ actions remain faded with prerequisite and cost tooltips.
 | Build after B | Key | Train | Key |
 |---|---|---|---|
 | Rebuild Town Hall | Q | Worker | W |
-| Farm | F | Soldier | S |
+| Farm | F | Soldier | H |
 | Barracks | B | Archer | A |
 | Lumber Mill | W | Warlock | E |
 | Tower | T | Knight | X |
@@ -159,8 +159,8 @@ The build/upgrade and attack intervals are rounded LvD tuning; prices,
 durability and weapon components follow WC2.
 
 When no selected building uses the key, **G** selects and centers on the next
-idle Worker, **R** arms Repair for selected Workers, **A** arms attack-move,
-and **S** stops the selection. **X** cancels an armed command or the selection's
+idle Worker, **R** arms Repair for selected Workers, and **A** arms attack-move.
+**S** stops the selection or cancels queued work. **X** cancels an armed command or the selection's
 current work. At a building that trains Knights, **X** trains a Knight and
 **Shift+X** cancels queued work.
 X also cancels selected owned unfinished sites and refunds their full paid gold

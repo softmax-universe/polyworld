@@ -73,7 +73,9 @@ Mining and Town Hall delivery each take 39 simulation ticks (1.625 seconds)
 inside the building. Chopping takes 720 ticks (30 seconds), excluding travel
 and waiting for access. These use the shared
 [WC1 Fast calibration and its documented limits](research.md#shared-fast-timing).
-Gold is reserved from the mine when the worker enters. Delivery credits cargo
+Each mine admits only one worker at a time. Others wait outside and enter once
+the previous miner exits. Gold is reserved only when a worker enters.
+Delivery credits cargo
 when the worker enters the Hall, then the worker emerges after its interior
 timer and resumes gathering or a pending order. Hidden workers do not block
 movement, provide vision or accept attacks. Destroying their building lets them

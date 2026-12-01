@@ -115,8 +115,8 @@ Completion boundaries therefore remain calibrated rather than tick-perfect.
 
 WC2-style Towers retain their selected 15/30/40-second construction/upgrade
 times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
-approximations. The four-miner access limit and replacement-Hall mine clearance
-also remain LvD rules, not verified original WC1 values.
+approximations. Mines admit one worker at a time; others wait outside until the
+occupant exits. Replacement-Hall mine clearance remains an unverified LvD rule.
 
 ## Prices and duration
 
@@ -189,7 +189,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **72**, replay format remains **9**, network protocol remains
+Gameplay version is **73**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

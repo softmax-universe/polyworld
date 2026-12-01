@@ -536,8 +536,8 @@ const
   GoldPerTrip* = 100'i32
   MineTicks* = wc1Ticks(80)
     ## Original entry timer, shared by mines and Town Hall deliveries.
-  MinersPerMine* = 4'i32
-    ## LvD access limit; original mine capacity remains unverified.
+  MinersPerMine* = 1'i32
+    ## One worker mines inside; other workers wait outside until it exits.
   TownHallMineGap* = 5'i32
     ## Existing placement buffer for replacement halls; not verified WC1 data.
   WoodPerTrip* = 100'i32

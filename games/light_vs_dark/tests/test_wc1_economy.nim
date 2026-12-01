@@ -145,7 +145,7 @@ block miningReservesItsLoadBeforeTheTimedVisit:
   fixture.finishDelivery()
   doAssert world.players[0].goldGathered == 100
 
-block concurrentMinersReserveAFiniteMineWithoutDuplicatingGold:
+block minersWaitForExclusiveAccessAndConserveFiniteGold:
   let
     world = trafficFixture(0, "miners").world
     mineIndex = world.buildingIndex(FirstMineId)
@@ -157,31 +157,62 @@ block concurrentMinersReserveAFiniteMineWithoutDuplicatingGold:
     workers.add world.units[world.unitIndex(id)]
     doAssert world.applyHarvest(0, id, FirstMineId, 0)
   world.tickWorld(nil)
-  doAssert world.buildings[mineIndex].minersInside == 3
-  doAssert world.buildings[mineIndex].goldLeft == 0
-  var reserved = 0'i32
-  for worker in workers:
-    reserved += worker.carryGold
-    doAssert worker.carryGold >= 0 and worker.carryGold <= GoldPerTrip
-  doAssert reserved == 250
+  doAssert MinersPerMine == 1
+  doAssert world.buildings[mineIndex].minersInside == 1
+  doAssert world.buildings[mineIndex].goldLeft == 150
+  doAssert workers[0].state == UnitInMine
+  doAssert workers[0].carryGold == 100
+  for i in 1 ..< workers.len:
+    doAssert workers[i].state == UnitToMine
+    doAssert workers[i].sourceId == FirstMineId
+    doAssert workers[i].carryGold == 0
+    doAssert world.unitVisible(0, workers[i]),
+      "Waiting workers remain outside and visible"
   doAssert world.players[0].goldGathered == 0
-  doAssert workers[^1].carryGold == 0
-  let emptyMine = Game(world: world).stateHash()
-  doAssert not world.applyHarvest(0, workers[^1].id, FirstMineId, 0)
-  doAssert Game(world: world).stateHash() == emptyMine
-  for tick in 0 ..< TickRate * 60:
+  let peer = world.clone()
+  var
+    previousInside = workers[0].id
+    loads = @[100'i32]
+  for elapsed in 1 .. TickRate * 60:
     world.tickWorld(nil)
-    var held = 0'i32
-    for worker in workers: held += worker.carryGold
-    doAssert world.buildings[mineIndex].goldLeft == 0
-    doAssert held + world.players[0].goldGathered == 250,
-      "Reserved gold must remain in worker cargo until credited once"
+    peer.tickWorld(nil)
+    doAssert Game(world: world).stateHash() == Game(world: peer).stateHash(),
+      "Mine admission and waiting must be deterministic"
+    var
+      held = 0'i32
+      insideCount = 0
+      insideId = NoEntity
+    for worker in workers:
+      held += worker.carryGold
+      if worker.state == UnitInMine:
+        inc insideCount
+        insideId = worker.id
+        if insideId != previousInside:
+          loads.add worker.carryGold
+      elif worker.state == UnitToMine:
+        doAssert worker.sourceId == FirstMineId and worker.carryGold == 0
+    doAssert insideCount <= 1
+    doAssert world.buildings[mineIndex].minersInside == insideCount
+    if elapsed < MineTicks:
+      doAssert workers[0].state == UnitInMine
+      for i in 1 ..< workers.len:
+        doAssert workers[i].state == UnitToMine
+        doAssert workers[i].carryGold == 0
+    previousInside = insideId
+    doAssert world.buildings[mineIndex].goldLeft + held +
+      world.players[0].goldGathered == 250,
+      "Gold must remain in the mine, reserved cargo, or credited stockpile"
     if world.players[0].goldGathered == 250:
       break
+  doAssert loads == @[100'i32, 100, 50],
+    "Waiting workers must enter in turn, including the final partial load"
   doAssert world.players[0].goldGathered == 250
   doAssert world.players[0].gold == startingGold + 250
   doAssert world.buildings[mineIndex].minersInside == 0
   for worker in workers: doAssert worker.carryGold == 0
+  let emptyMine = Game(world: world).stateHash()
+  doAssert not world.applyHarvest(0, workers[^1].id, FirstMineId, 0)
+  doAssert Game(world: world).stateHash() == emptyMine
   for tick in 0 ..< MineTicks + DepositTicks: world.tickWorld(nil)
   doAssert world.players[0].goldGathered == 250
   doAssert world.buildings[mineIndex].goldLeft == 0

@@ -1638,13 +1638,10 @@ proc drawUi*(
           research: kind, producer: producer, player: player)
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
-    let
-      training = action in {TrainPeonShortcut .. TrainSummonShortcut}
-      keyLabel = currentShortcuts.commandKeyLabel(action, commandMenuArmed)
-    if not training:
-      let keyAtBottom = action > BuildBlacksmithShortcut and
-        not action.isTowerUpgradeShortcut
-      sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom), keyLabel)
+    let keyAtBottom = action > BuildBlacksmithShortcut and
+      not action.isTowerUpgradeShortcut
+    sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
+      currentShortcuts.commandKeyLabel(action, commandMenuArmed))
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
@@ -1654,9 +1651,9 @@ proc drawUi*(
       if performAudibleShortcut(run.world, player, selectedIds, action) and
           workerBuildMenu:
         hudBuildMenuRequest = CloseBuildMenu
-    if training:
+    if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
-      sk.drawTrainingFooter(slot, kind, keyLabel,
+      sk.drawTrainingCount(slot,
         run.world.selectedTrainingCount(player, selectedIds, kind))
 
   if playbackControlsVisible():

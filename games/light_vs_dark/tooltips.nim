@@ -14,6 +14,7 @@ type
     ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
+    ClearRallyCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind

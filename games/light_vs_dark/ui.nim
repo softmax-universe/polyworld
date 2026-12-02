@@ -1052,10 +1052,11 @@ proc drawUi*(
   if tooltipsBlocked:
     resetHudTooltips()
   let
+    canCommand = options.playerSlot > 0 and not run.replayMode and
+      not run.historyPlayback
     player = commandPlayer(viewMode)
     commandGroup = run.world.buildingCommandGroup(
-      if options.playerSlot > 0 and not run.replayMode and not run.historyPlayback:
-        player else: -1'i32, selectedIds, primaryId)
+      if canCommand: player else: -1'i32, selectedIds, primaryId)
     commandIds = commandGroup.ids
     contextual = run.world.contextualActions(player, commandIds)
     construction = contextual * BuildMenuActions
@@ -1065,6 +1066,16 @@ proc drawUi*(
       if workerBuildMenu: construction
       elif workerSelected: contextual - construction
       else: contextual
+  var
+    showClearRally = false
+    ralliesToClear: seq[int32]
+  if canCommand and not workerSelected:
+    for id in commandIds:
+      let index = run.world.rallyProducerIndex(player, id)
+      if index < 0: continue
+      showClearRally = true
+      if run.world.buildings[index].hasRally:
+        ralliesToClear.add id
   # Retire tooltips when their action leaves the selected catalog.
   if commandHover.target.kind != NoCommandTooltip:
     let target = commandHover.target
@@ -1085,6 +1096,7 @@ proc drawUi*(
        of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
          workerSelected and not workerBuildMenu
        of WorkerBackCommandTooltip: workerBuildMenu
+       of ClearRallyCommandTooltip: showClearRally
        of NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
@@ -1108,7 +1120,7 @@ proc drawUi*(
     light = run.world.players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
-    build = buildPanel.buildPanels(palette.card)
+    build = buildPanel.buildPanels(palette.card + ord(showClearRally))
 
   if commandGroup.next != NoEntity:
     let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
@@ -1508,22 +1520,24 @@ proc drawUi*(
     hoveredIcon = ""
     hoveredDetails: DetailTooltip
     hoveredTint = rgbx(255, 255, 255, 255)
-  let
-    canCommand = options.playerSlot > 0 and not run.replayMode and
-      not run.historyPlayback
-    hoverCommands = canCommand and not tooltipsBlocked and
-      not commandHover.tooltipContains(sk.mousePos)
+  let hoverCommands = canCommand and not tooltipsBlocked and
+    not commandHover.tooltipContains(sk.mousePos)
+
+  proc drawCommandCaption(slot: GameUiPanel, label: string, enabled: bool) =
+    let caption = GameUiPanel(origin: slot.origin + vec2(2, slot.size.y - 20),
+      size: vec2(slot.size.x - 4, 18))
+    sk.drawRect(caption.origin, caption.size, CostFill)
+    sk.drawLabel(sk.fittedLabel(label, caption.size.x, "Small"),
+      caption.origin, caption.size,
+      if enabled: rgbx(245, 247, 250, 255) else: rgbx(155, 165, 180, 255),
+      "Small", CenterAlign)
 
   proc workerButton(slot: GameUiPanel, icon, label, title, description: string,
       target: TooltipTarget, key = ""): bool =
     ## Draws a named Worker command in the same grid as building production.
     sk.drawBuildPortrait(slot, icon, true)
     sk.hoverSound(slot, hoverCommands)
-    let caption = GameUiPanel(origin: slot.origin + vec2(2, slot.size.y - 20),
-      size: vec2(slot.size.x - 4, 18))
-    sk.drawRect(caption.origin, caption.size, CostFill)
-    sk.drawLabel(label, caption.origin, caption.size, rgbx(245, 247, 250, 255),
-      "Small", CenterAlign)
+    drawCommandCaption(slot, label, true)
     if key.len > 0:
       sk.drawCommandKey(commandKeyPanel(slot, false), key)
     if sk.hovered(slot):
@@ -1752,6 +1766,26 @@ proc drawUi*(
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
         run.world.selectedTrainingCount(player, commandIds, kind))
+
+  if showClearRally:
+    let
+      slot = build.slots[paletteIndex]
+      enabled = ralliesToClear.len > 0
+    sk.drawBuildPortrait(slot, "stop", enabled)
+    drawCommandCaption(slot, "Clear rally", enabled)
+    sk.hoverSound(slot, hoverCommands and enabled)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = TooltipTarget(kind: ClearRallyCommandTooltip,
+        player: player)
+      hoveredIcon = "stop"
+      hoveredDetails = DetailTooltip(title: "Clear Rally Point",
+        subtitle: "Selected production buildings",
+        description: "Remove the rally destination for newly trained units.")
+    if enabled and window.hudClicked(sk, slot):
+      for id in ralliesToClear:
+        queueClearRally(player, id)
+      playSound(CancelSound)
 
   if playbackControlsVisible():
     transport.drawTransport(

@@ -115,6 +115,24 @@ proc main() =
   window.onButtonRelease(KeyTab)
   doAssert primaryId == barracks[0] and selectedIds == barracks & churches
   doAssert run.stateHash() == before
+  let
+    rally = w.buildings[w.buildingIndex(barracks[0])].origin
+    rallySlot = build.slots[w.contextualActions(0, barracks).card]
+    rallyButton = rallySlot.origin + vec2(12)
+  drawHud(rallyButton, {MouseLeft})
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 4, "Clear is disabled with no rally"
+  for id in [barracks[0], barracks[2], churches[0]]:
+    doAssert w.applySetRally(0, id, rally.x.int32, rally.y.int32)
+  drawHud(rallyButton, {MouseLeft})
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 6
+  for i, id in [barracks[0], barracks[2]]:
+    let action = run.submissions[4 + i]
+    doAssert action.kind == ActionClearRally and action.entityId == id
+    doAssert w.applyReplayAction(action)
+    doAssert not w.buildings[w.buildingIndex(id)].hasRally
+  doAssert w.buildings[w.buildingIndex(churches[0])].hasRally
   sk.beginUi(window, window.size)
   let panel = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomLeft, PanelSelection)).selectionPanels(false)
   sk.endUi()

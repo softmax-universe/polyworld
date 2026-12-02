@@ -22,6 +22,7 @@ type
     CommandResearch
     CommandCast
     CommandRally
+    CommandClearRally
     CommandCancel
     CommandUpgradeTower
 
@@ -410,6 +411,21 @@ proc queueSetRally*(player, buildingId, x, y: int32) =
     second: y
   )
 
+proc rallyProducerIndex*(world: World, player, id: int32): int32 =
+  ## Only completed, owned training buildings have a rally command.
+  if world == nil or player < 0 or player >= world.players.len:
+    return -1
+  let index = world.buildingIndex(id)
+  if index < 0: return -1
+  let building = world.buildings[index]
+  if building.owner != player or building.hp <= 0 or
+      building.state != BuildingComplete:
+    return -1
+  for kind in UnitKind:
+    if unitOf(player, kind).trainedAt == building.kind:
+      return index
+  -1
+
 proc queueSelectedRally*(world: World, player: int32,
     selected: openArray[int32], x, y: int32): bool =
   ## Rallies selected completed producers through the ordinary command queue.
@@ -417,17 +433,14 @@ proc queueSelectedRally*(world: World, player: int32,
       not world.terrainOpen(x, y):
     return false
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let building = world.buildings[index]
-    if building.owner != player or building.hp <= 0 or
-        building.state != BuildingComplete:
-      continue
-    for kind in UnitKind:
-      if unitOf(player, kind).trainedAt == building.kind:
-        queueSetRally(player, id, x, y)
-        result = true
-        break
+    if world.rallyProducerIndex(player, id) >= 0:
+      queueSetRally(player, id, x, y)
+      result = true
+
+proc queueClearRally*(player, buildingId: int32) =
+  ## Clears a building's rally through the ordinary command queue.
+  pending.add PlayerCommand(kind: CommandClearRally, player: player,
+    entityId: buildingId)
 
 proc queueCancel*(player, entityId: int32) =
   ## Queues a cancel on one owned entity.
@@ -487,6 +500,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applySetRally(
       command.player, command.entityId, command.first, command.second
     )
+  of CommandClearRally:
+    game.applyClearRally(command.player, command.entityId)
   of CommandCancel:
     game.applyCancel(command.player, command.entityId)
 

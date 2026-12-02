@@ -1049,6 +1049,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
       arguments[2]))
   discard result.addFunction("setRally", 3, setRallyProc, 20)
 
+  let clearRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
+    int32(activeGame.applyClearRally(playerId, arguments[0]))
+  discard result.addFunction("clearRally", 1, clearRallyProc, 20)
+
   let cancelProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(activeGame.applyCancel(playerId, arguments[0]))
   discard result.addFunction("cancel", 1, cancelProc, 40)

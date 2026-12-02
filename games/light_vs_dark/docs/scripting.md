@@ -17,7 +17,7 @@ valid.
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
 | Queue training | `train(building, unitKind)` already appends production |
-| Ground, gold, or wood rally | `setRally(building, x, y)` already handles all three |
+| Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
 | Research the next upgrade tier | `research(building, researchKind)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
@@ -213,6 +213,8 @@ tree. Newly trained workers start gathering that resource. Wood rallies remember
 the original tile and use nearby trees after it is depleted. Clicking cleared
 ground replaces the assignment with a move rally. Non-worker units follow an
 ordinary movement rally.
+
+`clearRally(building)` removes the assignment for future spawns.
 
 ```basic
 accepted = setRally(hall, treeIndex mod mapSize, treeIndex \ mapSize)

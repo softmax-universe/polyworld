@@ -3832,6 +3832,16 @@ proc applySetRally*(w: World, player, buildingId, x, y: int32): bool =
       w.buildings[index].rallyKind = RallyGold
   true
 
+proc applyClearRally*(w: World, player, buildingId: int32): bool =
+  ## Clears the assignment for future spawns.
+  let index = w.ownedBuilding(player, buildingId)
+  if index < 0 or not w.buildings[index].hasRally:
+    return false
+  w.buildings[index].hasRally = false
+  w.buildings[index].rally = NoTile
+  w.buildings[index].rallyKind = RallyMove
+  true
+
 proc applyCancel*(w: World, player, entityId: int32): bool =
   ## Stops a unit or building job; only queued units and build sites refund.
   if entityId.isUnitId:
@@ -3960,6 +3970,8 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   of ActionSetRally:
     w.applySetRally(player, action.entityId, action.first,
       action.second)
+  of ActionClearRally:
+    w.applyClearRally(player, action.entityId)
   of ActionCancel:
     w.applyCancel(player, action.entityId)
   else:
@@ -4147,6 +4159,15 @@ proc applySetRally*(
   if result:
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionSetRally, player, buildingId, x, y)
+
+proc applyClearRally*(game: Game, player, buildingId: int32): bool =
+  ## Routes the clear through the same ordered stream as setting a rally.
+  if game.networked:
+    return game.queueNetworkAction(ActionClearRally, player, buildingId)
+  result = game.world.applyClearRally(player, buildingId)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionClearRally, player, buildingId)
 
 proc applyCancel*(
     game: Game, player, entityId: int32

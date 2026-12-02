@@ -59,10 +59,11 @@ block denseMixedOwnersSeparate:
     "Dense recovery left body penetration of " & $deepestOverlap
   echo "PASS dense mixed-owner recovery; maximum overlap: ", deepestOverlap
 
-block defeatedArmySeparatesAfterCombat:
+for settings in [DiplomacySettings(enabled: true),
+    DiplomacySettings(teams: @[0'i32, 1, 1])]:
   var map = trafficFixture(0, "open").world.map
   map.hallOrigin.add tile2(3, 72)
-  let world = newWorld(map, 10000, DiplomacySettings(enabled: true))
+  let world = newWorld(map, 10000, settings)
   world.units.setLen(0)
   for slot in world.unitSlot.mitems:
     slot = -1
@@ -71,9 +72,17 @@ block defeatedArmySeparatesAfterCombat:
   let
     attacker = world.spawnUnit(0, SoldierUnit, tile2(40, 40))
     defender = world.spawnUnit(1, SoldierUnit, tile2(40, 40))
+    worker = world.spawnUnit(1, PeonUnit, tile2(47, 40))
+  world.units[world.unitIndex(defender)].holdPosition = true
+  world.players[1].gold = 10000
+  world.players[1].wood = 10000
+  doAssert world.applyBuild(1, worker, FarmBuilding.ord.int32, 43, 40)
+  let farm = world.buildings[^1].id
+  doAssert world.applyCancel(1, worker)
   world.rebuildVision()
   doAssert world.applyAttack(0, attacker, defender)
-  doAssert world.applyAttack(1, defender, attacker)
+  if settings.enabled:
+    doAssert world.applyDiplomacy(1, 0, OfferPeace)
   var hall = NoEntity
   for building in world.buildings:
     if building.owner == 1 and building.kind == TownHallBuilding:
@@ -85,26 +94,28 @@ block defeatedArmySeparatesAfterCombat:
   let peer = world.clone()
   world.advanceTogether(peer, 1)
   doAssert world.players[1].defeated
-  doAssert not world.atWar(0, 1)
+  doAssert world.atWar(0, 1)
+  doAssert world.diplomacy.relation(0, 1).offer == NoOffer
+  doAssert not world.applyDiplomacy(0, 1, OfferPeace)
+  if not settings.enabled:
+    doAssert not world.atWar(2, 1), "A defeated teammate must remain protected"
   doAssert not world.over, "The third player keeps simulation running"
-  world.advanceTogether(peer, 120)
   let
     first = world.units[world.unitIndex(attacker)]
     second = world.units[world.unitIndex(defender)]
-  doAssert first.hp > 0 and second.hp > 0
-  doAssert first.state == UnitIdle and second.state == UnitIdle
-  doAssert length(first.body.pos - second.body.pos) >=
-    first.body.radius + second.body.radius - 0.002'fx,
-    "Combatants stayed embedded after the defeated army became neutral"
-  doAssert world.applyMove(0, attacker, 45, 40)
-  doAssert peer.applyMove(0, attacker, 45, 40)
-  world.advanceTogether(peer, 240)
-  doAssert first.state == UnitIdle and not first.hasGoal,
-    "Post-defeat mover remained " & $first.state & " at " & $first.body.pos &
-    " with goal " & $first.goal & " and blocked ticks " & $first.blockedTicks
-  doAssert length(first.body.pos - fixedVec2(45.5'fx, 40.5'fx)) < 0.4'fx,
-    "A survivor could not leave its former opponent after elimination"
-  echo "PASS hall defeat releases combatants and permits subsequent movement"
+    defenderHp = second.hp
+  world.advanceTogether(peer, 120)
+  doAssert first.hp > 0 and second.hp < defenderHp,
+    "An ongoing attack must still damage a defeated player's unit"
+  doAssert world.entityAlive(farm)
+  doAssert world.applyAttack(0, attacker, farm)
+  doAssert peer.applyAttack(0, attacker, farm)
+  for tick in 0 ..< 240:
+    if not world.entityAlive(farm): break
+    world.advanceTogether(peer, 1)
+  doAssert not world.entityAlive(farm),
+    "A new attack order must be able to destroy a defeated player's building"
+  echo "PASS attacks on remaining units and buildings after hall defeat"
 
 block opposingForeignBodiesPassWithoutPhasing:
   let

@@ -16,6 +16,8 @@ export AideScope
 const
   HistoryPage = 50
   StartingRetrySeconds = 2.0
+  CallRetrySeconds = 40.0 ## Past the link's own timeout for one call.
+  SlowestReopenSeconds = 60.0
 
 type
   CogentLineKind* = enum
@@ -50,6 +52,8 @@ type
     unsent: seq[Unsent]
     question: Question
     resendAt: float
+    reopenAt: float ## When to ask for the session again after a refusal.
+    reopenDelay: float ## Doubles with each refusal, so a lasting one is not hammered.
     lines: seq[CogentLine]
     working*: bool ## The cogent has a message of ours it has not finished.
     announced, toldSignedOut: bool
@@ -86,6 +90,8 @@ proc status*(cogent: Cogent): string =
   ## Where the connection is, in words for the player.
   if cogent == nil:
     return "No cogent."
+  if cogent.link.bound and cogent.sessionId.len == 0:
+    return "Starting a conversation with your cogent."
   cogent.link.status
 
 proc connected*(cogent: Cogent): bool =
@@ -177,9 +183,18 @@ proc refused(cogent: Cogent, event: AideEvent) =
       cogent.working = cogent.unsent.len > 0
       cogent.notice("Your cogent did not take that: " & event.error.message)
   of "session.open":
-    if event.error.kind notin ["closed", "timeout"]:
-      cogent.notice("Could not start a conversation with your cogent: " &
-        event.error.message)
+    if event.error.kind != "closed" and cogent.sessionId.len == 0:
+      # The connection is still bound and nothing else asks again, so
+      # without this the client stays unable to send or show a message. A
+      # workspace whose backend is reconnecting refuses for a moment.
+      if cogent.reopenAt == 0 and event.error.kind != "timeout":
+        cogent.notice("Could not start a conversation with your cogent: " &
+          event.error.message & ". Trying again.")
+      cogent.reopenDelay =
+        if cogent.reopenDelay == 0: StartingRetrySeconds
+        else: min(cogent.reopenDelay * 2, SlowestReopenSeconds)
+      cogent.reopenAt = clock() + max(cogent.reopenDelay,
+        event.error.retryAfterMs.float / 1000)
   of "clarification.response":
     cogent.notice("Your answer did not reach your cogent: " &
       event.error.message)
@@ -273,6 +288,8 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       cogent.clientId, "game")
   of AideLost:
     cogent.sessionId = ""
+    cogent.reopenAt = 0 # The next connection asks by itself.
+    cogent.reopenDelay = 0
     for message in cogent.unsent.mitems:
       message.inFlight = false
   of AideResult:
@@ -318,6 +335,15 @@ proc pump*(cogent: Cogent) =
   if cogent.resendAt > 0 and clock() >= cogent.resendAt:
     cogent.resendAt = 0
     cogent.sendUnsent()
+  if cogent.reopenAt > 0 and clock() >= cogent.reopenAt:
+    if cogent.sessionId.len > 0:
+      cogent.reopenAt = 0
+      cogent.reopenDelay = 0
+    elif cogent.link.bound:
+      # Kept nonzero until a session opens, so a refusal is told once.
+      cogent.reopenAt = clock() + CallRetrySeconds
+      cogent.opening = cogent.link.sessionOpen(cogent.openId, cogent.scope,
+        cogent.clientId, "game")
 
 proc say*(cogent: Cogent, text: string, context = newJObject()) =
   ## Sends one message from the player, or answers the question the cogent

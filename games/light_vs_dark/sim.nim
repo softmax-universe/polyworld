@@ -448,6 +448,7 @@ var
   visionSkipKeys: seq[int32]
   visionSkipNow: seq[int32]
   visionSources: seq[VisionSource]
+  visionOccupiedMines: seq[int32]
 
 proc fillVisionKeys(w: World, dest: var seq[int32]) =
   ## Records sources, building footprints, and terrain edits.
@@ -480,6 +481,8 @@ proc fillVisionKeys(w: World, dest: var seq[int32]) =
     dest.add int32(unit.state.ord)
     dest.add int32(unit.tile.x)
     dest.add int32(unit.tile.y)
+    if unit.state == UnitInMine:
+      dest.add unit.sourceId
   dest.add int32(w.buildings.len)
   for structure in w.buildings:
     dest.add structure.id
@@ -526,12 +529,21 @@ proc rebuildVision*(w: World) {.measure.} =
       w.visionCachedVisible.add newSeq[uint8](w.map.passable.len)
   for player in 0'i32 ..< int32(w.players.len):
     visionSources.setLen(0)
+    visionOccupiedMines.setLen(0)
     for unit in w.units:
-      if (unit.owner == player or
-          w.diplomacy.sharesVision(player, unit.owner)) and
-          unit.state != UnitDying and not unit.isInsideBuilding:
-        visionSources.add VisionSource(x: unit.tile.x, z: unit.tile.y,
-          radius: unitOf(unit.owner, unit.kind).sightTiles, eyeHeight: 14)
+      if (unit.owner != player and
+          not w.diplomacy.sharesVision(player, unit.owner)) or
+          unit.state in {UnitDying, UnitInHall}:
+        continue
+      if unit.state == UnitInMine:
+        let mine = w.buildingIndex(unit.sourceId)
+        if mine < 0 or w.buildings[mine].kind != GoldMineBuilding or
+            w.buildings[mine].state != BuildingComplete:
+          continue
+        visionOccupiedMines.add mine
+      # The hidden worker stays on its entrance tile, preserving its normal LOS.
+      visionSources.add VisionSource(x: unit.tile.x, z: unit.tile.y,
+        radius: unitOf(unit.owner, unit.kind).sightTiles, eyeHeight: 14)
     for structure in w.buildings:
       if (structure.owner != player and
           not w.diplomacy.sharesVision(player, structure.owner)) or
@@ -557,11 +569,24 @@ proc rebuildVision*(w: World) {.measure.} =
       if w.explored[player][index] == 0:
         w.explored[player][index] = 1
         inc w.exploredCount[player]
+    template revealOverlayTile(tileIndex: int32) =
+      let index = tileIndex
+      if w.visibleStamp[player][index] != stamp:
+        w.visionOverlayTiles[player].add index
+        revealTile(index)
     for index in w.visionCaches[player].changedCells:
       if w.visionCachedVisible[player][index] != 0:
         revealTile(index)
       else:
         w.visibleStamp[player][index] = 0
+    # Light the full mine without expanding sight into the surrounding terrain.
+    for mine in visionOccupiedMines:
+      let structure = w.buildings[mine]
+      for y in structure.origin.y.int32 ..<
+          structure.origin.y.int32 + structure.footprint.depth:
+        for x in structure.origin.x.int32 ..<
+            structure.origin.x.int32 + structure.footprint.width:
+          revealOverlayTile(w.map.tileIndex(x, y))
     # A muzzle flash reveals a small local patch even behind an occluder.
     # Paint after cached LOS, never into its retained coverage counts.
     for reveal in w.rangedReveals:
@@ -572,10 +597,7 @@ proc rebuildVision*(w: World) {.measure.} =
           min(w.map.side, reveal.origin.y.int32 + reveal.footprint.depth + RangedRevealRadius):
         for x in max(0'i32, reveal.origin.x.int32 - RangedRevealRadius) ..<
             min(w.map.side, reveal.origin.x.int32 + reveal.footprint.width + RangedRevealRadius):
-          let index = w.map.tileIndex(x, y)
-          if w.visibleStamp[player][index] != stamp:
-            w.visionOverlayTiles[player].add index
-            revealTile(index)
+          revealOverlayTile(w.map.tileIndex(x, y))
     for effect in w.spellEffects:
       if effect.kind != DarkVisionSpell or w.tick >= effect.expiresTick or
           (effect.owner != player and
@@ -585,10 +607,7 @@ proc rebuildVision*(w: World) {.measure.} =
           min(w.map.side - 1, effect.origin.y.int32 + DarkVisionRadius):
         for x in max(0'i32, effect.origin.x.int32 - DarkVisionRadius) ..
             min(w.map.side - 1, effect.origin.x.int32 + DarkVisionRadius):
-          let index = w.map.tileIndex(x, y)
-          if w.visibleStamp[player][index] != stamp:
-            w.visionOverlayTiles[player].add index
-            revealTile(index)
+          revealOverlayTile(w.map.tileIndex(x, y))
   copyVisionKeys(visionSkipKeys, visionSkipNow)
   visionSkipWorld = cast[pointer](w)
 

@@ -1,3 +1,4 @@
+import gameviews
 import
   std/os,
   pixie, silky, vmath, windy,
@@ -71,7 +72,7 @@ proc addHomeAssets*(
 proc drawHomeBackground*(sk: Silky, window: Window) =
   ## Fills any menu viewport with the same centered arena background.
   let
-    size = window.size.vec2 / sk.uiScale
+    size = window.viewSize.vec2 / sk.uiScale
     backdrop = HomeSize * max(size.x / HomeSize.x, size.y / HomeSize.y)
   sk.clearScreen(rgbx(12, 18, 23, 255))
   sk.drawSprite("home-background", (size - backdrop) * 0.5'f, backdrop)
@@ -84,7 +85,7 @@ proc drawHome*(sk: Silky, window: Window, focus: var int,
   sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   let
-    size = window.size.vec2 / sk.uiScale
+    size = window.viewSize.vec2 / sk.uiScale
     origin = (size - HomeSize) * 0.5'f
     count = when defined(emscripten): 3 else: 4
     logoY = if compact: 105'f else: 30'f

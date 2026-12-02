@@ -1,3 +1,4 @@
+import gameviews
 import
   std/strutils,
   bumpy, chroma, pixie, silky, vmath, windy,
@@ -149,7 +150,7 @@ proc playerButton*(
 ): bool =
   ## Opens the player profile from the top-right corner of a menu.
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     label = if name.len == 0: "Player name" else: name
   sk.lobbyButton(
     sk.fittedLabel(label, 180, "LobbyBody"),
@@ -295,14 +296,14 @@ proc beginLobby*(
     title: string, multiplayer = false, useHudScale = false
 ): LobbyLayout =
   ## Fits landscape layouts and stacks panels with scrolling in tall windows.
-  result.compact = window.size.x.float32 / window.size.y.float32 < 1.3
+  result.compact = window.viewSize.x.float32 / window.viewSize.y.float32 < 1.3
   let canvas = if result.compact: vec2(1000, 1722) else: LobbyCanvas
   let reference = if result.compact: vec2(canvas.x, 1) else: canvas
   sk.uiScale = window.menuUiScale(reference, useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     height = max(canvas.y, view.y)
     top = if multiplayer: 238.0'f else: 150.0'f
     leftWidth = if result.compact: 936.0'f else: 930.0'f
@@ -389,7 +390,7 @@ proc seatPicker*(
     return
   sk.pushLayer(PopupsLayer)
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     at = (view - vec2(520, 480)) * 0.5'f
   discard sk.interact(rect(vec2(0), view), true)
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 180))

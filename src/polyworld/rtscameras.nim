@@ -1,5 +1,6 @@
 ## Shared fixed-north camera and minimap geometry for RTS games.
 
+import gameviews
 import
   std/math,
   vmath, windy,
@@ -235,7 +236,10 @@ proc rtsPanDir*(
       window.mouseCaptured,
       edgeScrolling
     ):
-      rtsEdgePanDir(window.mousePos.vec2, window.size.vec2, edgeMargin)
+      # A pointer over a side panel is not at the edge of the game view.
+      if window.mousePos.x >= window.viewSize.x: vec2(0)
+      else:
+        rtsEdgePanDir(window.mousePos.vec2, window.viewSize.vec2, edgeMargin)
     else:
       vec2(0)
   rtsPanDir(rtsKeyPanDir(window), edge)

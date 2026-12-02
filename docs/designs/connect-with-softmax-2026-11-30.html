@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect with Softmax in Light vs Dark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Merriweather+Sans:wght@400;600;700&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
+<style>
+  /* ============ Ink & Print tokens ============ */
+  :root {
+    --bg: #fffdf4;            /* cream paper */
+    --surface: #fffaf0;
+    --surface-alt: #f8f6ef;
+    --fg: #111827;            /* warm near-black — never pure #000 */
+    --fg-subtle: #555555;
+    --fg-muted: #999999;
+    --ink-navy: #1a3875;
+    --ink-sage: #6e8050;
+    --ink-terracotta: #b36e4e;
+    --ink-gold: #d4a853;
+    --accent: #859ebe;
+    --accent-soft: #eef2f7;
+    --cta: #0e2758;
+    --cta-foreground: #fffdf4;
+    --border: #e4dac8;
+    --border-strong: #d4c9b5;
+    --border-subtle: #f0ebe1;
+    --serif: 'Merriweather', Georgia, serif;
+    --sans: 'Merriweather Sans', 'Helvetica Neue', sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+
+  /* ============ Cozy theme (opt-in: <html data-theme="cozy">) ============
+     Warmer paper, brown-black ink, moss and honey accents, soft serif type,
+     sentence-case headings, rounded corners. Same components, same layout. */
+  :root[data-theme="cozy"] {
+    --bg: #fbf4e6;
+    --surface: #fdf8ee;
+    --surface-alt: #f4ead8;
+    --fg: #2e241c;
+    --fg-subtle: #6b5a4a;
+    --fg-muted: #a08f7c;
+    --ink-navy: #3d5a3a;        /* moss: headings and links */
+    --ink-sage: #6f8a4f;
+    --ink-terracotta: #b0603c;
+    --ink-gold: #d39b3a;        /* honey */
+    --accent: #b9a27a;
+    --accent-soft: #f1e8d3;
+    --cta: #4a3626;
+    --cta-foreground: #fdf8ee;
+    --border: #e6d7bd;
+    --border-strong: #d6c19d;
+    --border-subtle: #efe4cf;
+    --serif: 'Fraunces', Georgia, serif;
+    --sans: 'Literata', Georgia, serif;
+  }
+  :root[data-theme="cozy"] body { font-size: 16px; line-height: 1.75; }
+  :root[data-theme="cozy"] h2 {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 22px;
+    font-weight: 600;
+  }
+  :root[data-theme="cozy"] header.masthead h1 { font-weight: 700; }
+  :root[data-theme="cozy"] .callout,
+  :root[data-theme="cozy"] pre,
+  :root[data-theme="cozy"] code { border-radius: 8px; }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  /* ============ Page grid: reading column + comment rail ============ */
+  .dc-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 0;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+  article#doc {
+    max-width: 72ch;
+    margin: 0 auto;
+    padding: 56px 40px 120px;
+    min-width: 0;
+  }
+
+  /* ============ Typography ============ */
+  .eyebrow {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--fg-subtle);
+  }
+  header.masthead { border-bottom: 2px solid var(--border-strong); padding-bottom: 20px; margin-bottom: 32px; }
+  header.masthead h1 {
+    font-family: var(--serif);
+    font-weight: 900;
+    font-size: 34px;
+    line-height: 1.2;
+    margin: 8px 0 10px;
+  }
+  header.masthead .context { color: var(--fg-subtle); font-size: 13.5px; margin: 0; }
+  h2 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--ink-navy);
+    margin: 48px 0 12px;
+  }
+  h3 { font-family: var(--serif); font-weight: 700; font-size: 16.5px; margin: 32px 0 8px; }
+  p { margin: 0 0 14px; }
+  a { color: var(--ink-navy); text-decoration-color: var(--accent); text-underline-offset: 3px; }
+  a:hover { color: var(--cta); }
+  strong { font-weight: 700; }
+  ul, ol { padding-left: 24px; margin: 0 0 14px; }
+  li { margin-bottom: 4px; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 40px 0; }
+
+  /* Key-points opener: every section starts with scannable bullets */
+  .key-points {
+    list-style: none;
+    padding: 0 0 0 2px;
+    margin: 0 0 18px;
+  }
+  .key-points li { padding-left: 18px; position: relative; margin-bottom: 6px; }
+  .key-points li::before { content: '—'; position: absolute; left: 0; color: var(--ink-gold); font-weight: 700; }
+
+  /* ============ TOC ============ */
+  nav.toc { margin: 28px 0 8px; }
+  nav.toc ol { list-style: none; padding: 0; column-count: 2; column-gap: 40px; margin: 10px 0 0; }
+  nav.toc li { margin-bottom: 5px; break-inside: avoid; }
+  nav.toc a { text-decoration: none; border-bottom: 1px dotted var(--border-strong); }
+  nav.toc .toc-num { font-family: var(--mono); font-size: 12px; color: var(--fg-muted); margin-right: 8px; }
+
+  /* ============ Tables ============ */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 18px 0 22px;
+    font-size: 13.5px;
+  }
+  th {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-subtle);
+    text-align: left;
+    padding: 6px 12px 6px 0;
+    border-bottom: 2px solid var(--border-strong);
+  }
+  td { padding: 7px 12px 7px 0; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+  td.num, th.num { text-align: right; font-family: var(--mono); font-size: 12.5px; font-feature-settings: 'tnum' 1; }
+
+  /* ============ Figures ============ */
+  figure { margin: 24px 0 28px; }
+  figure svg { max-width: 100%; height: auto; display: block; }
+  figcaption {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--fg-subtle);
+  }
+  figcaption .fig-label {
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 10.5px;
+    color: var(--ink-navy);
+    margin-right: 8px;
+  }
+
+  /* ============ Code & citations ============ */
+  code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--surface-alt);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+  pre {
+    background: var(--surface-alt);
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    margin: 16px 0 20px;
+  }
+  pre code { background: none; padding: 0; font-size: 12.5px; line-height: 1.6; }
+  .cite {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--fg-subtle);
+    background: var(--surface-alt);
+    padding: 1px 6px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+  /* Superscript source references — body prose never carries raw file paths.
+     Full citation lives in the title (hover) and in the numbered Sources list. */
+  sup.ref { line-height: 0; }
+  sup.ref a {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-navy);
+    text-decoration: none;
+    padding: 0 1px;
+  }
+  sup.ref a:hover { text-decoration: underline; }
+  ol.sources { margin: 12px 0; padding-left: 30px; }
+  ol.sources li {
+    font-size: 13px;
+    padding: 2px 0;
+  }
+  ol.sources li::marker {
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--ink-navy);
+  }
+  ol.sources li:target { background: var(--accent-soft); }
+
+  /* ============ Callouts ============ */
+  .callout { padding: 12px 16px; margin: 18px 0; font-size: 13.5px; border-radius: 3px; }
+  .callout .callout-label {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 4px;
+  }
+  .callout-info { background: var(--accent-soft); }
+  .callout-info .callout-label { color: var(--ink-navy); }
+  .callout-warn { background: rgba(179, 110, 78, 0.08); border-left: 3px solid var(--ink-terracotta); }
+  .callout-warn .callout-label { color: var(--ink-terracotta); }
+  .callout-open { background: rgba(212, 168, 83, 0.10); }
+  .callout-open .callout-label { color: #8a6a1f; }
+
+  /* ============ Collapsible sections (native <details class="fold">) ============
+     Every h2 section and every appendix is a fold; long h3 subsections may be.
+     The heading sits inside <summary>, so its text stays part of the document
+     for comment anchoring. */
+  details.fold > summary { list-style: none; cursor: pointer; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary > h2,
+  details.fold > summary > h3 { display: flex; align-items: baseline; gap: 10px; }
+  details.fold > summary > h2::before,
+  details.fold > summary > h3::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--fg-muted);
+    border-bottom: 1.5px solid var(--fg-muted);
+    transform: translateY(-2px) rotate(-45deg);
+    transition: transform 120ms ease-out;
+  }
+  details.fold[open] > summary > h2::before,
+  details.fold[open] > summary > h3::before { transform: translateY(-4px) rotate(45deg); }
+  details.fold > summary:hover > h2,
+  details.fold > summary:hover > h3 { color: var(--cta); }
+  details.fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .fold-controls { margin: 10px 0 0; font-size: 12px; color: var(--fg-muted); }
+  .fold-controls button {
+    font: inherit;
+    color: var(--ink-navy);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline dotted var(--border-strong);
+    text-underline-offset: 3px;
+  }
+  .appendix-label { color: var(--fg-muted); }
+
+  /* ============ Open questions: two-way links ============
+     In the body, a gold "Q1" marker sits where a section depends on an
+     unresolved question; the question's entry links back to each marker. */
+  sup.oq-ref { line-height: 0; }
+  sup.oq-ref a {
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: #8a6a1f;
+    background: rgba(212, 168, 83, 0.16);
+    border-radius: 999px;
+    padding: 1px 5px;
+    margin-left: 2px;
+    text-decoration: none;
+  }
+  sup.oq-ref a:hover { background: rgba(212, 168, 83, 0.32); }
+  ol.open-questions { padding-left: 0; list-style: none; counter-reset: oq; }
+  ol.open-questions > li {
+    counter-increment: oq;
+    position: relative;
+    padding: 10px 0 10px 40px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  ol.open-questions > li::before {
+    content: 'Q' counter(oq);
+    position: absolute;
+    left: 0;
+    top: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #8a6a1f;
+  }
+  ol.open-questions p { margin: 0 0 6px; }
+  .oq-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--fg-subtle);
+    margin-right: 6px;
+  }
+  .oq-from { font-size: 12.5px; color: var(--fg-subtle); }
+  ol.open-questions > li:target,
+  sup.oq-ref:target a,
+  .oq-anchor:target { background: rgba(212, 168, 83, 0.28); }
+
+  /* Decision record — Decision Record appendix only. The body states the
+     current design; it never carries labeled decision callouts. */
+  .decision { border-top: 1px solid var(--border); padding: 14px 0 4px; margin: 14px 0; }
+  .decision .decision-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-sage); }
+  .decision p { margin-top: 6px; }
+
+  blockquote {
+    margin: 16px 0 20px;
+    padding: 2px 0 2px 16px;
+    border-left: 2px solid var(--border-strong);
+    color: var(--fg-subtle);
+    font-family: var(--serif);
+    font-size: 14px;
+  }
+  td, .cite, ol.sources li { overflow-wrap: anywhere; }
+  .cite { white-space: normal; }
+
+  @media (max-width: 1100px) {
+    .dc-page { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    article#doc { padding: 32px 16px 96px; }
+    header.masthead h1 { font-size: 26px; }
+    nav.toc ol { column-count: 1; }
+    table { display: block; overflow-x: auto; }
+  }
+  @media print {
+    #dc-sidebar, #dc-fab, #dc-toggle { display: none !important; }
+    .dc-page { grid-template-columns: 1fr; }
+  }
+
+  /* ================================================================
+     DC-COMMENTS BEGIN — styles (copy verbatim; do not modify)
+     ================================================================ */
+  ::highlight(dc-hl) { background: rgba(212, 168, 83, 0.28); }
+  ::highlight(dc-hl-active) { background: rgba(212, 168, 83, 0.6); }
+
+  #dc-fab {
+    position: absolute;
+    z-index: 40;
+    display: none;
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--cta-foreground);
+    background: var(--cta);
+    border: 1px solid #0a1c42;
+    border-radius: 3px;
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  #dc-fab:hover { background: var(--ink-navy); }
+
+  #dc-sidebar {
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+    padding: 24px 20px 60px;
+    font-size: 13px;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+  #dc-sidebar h2.dc-title {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--fg-subtle);
+    margin: 0 0 4px;
+  }
+  .dc-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 18px; }
+  .dc-btn {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 4px 9px;
+    cursor: pointer;
+  }
+  .dc-btn:hover { background: var(--surface-alt); }
+  .dc-btn:focus-visible, #dc-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dc-empty { color: var(--fg-muted); font-style: italic; }
+  .dc-item { border-top: 1px solid var(--border-subtle); padding: 12px 0; cursor: pointer; }
+  .dc-item.dc-resolved { opacity: 0.5; }
+  .dc-quote {
+    border-left: 2px solid var(--ink-gold);
+    padding-left: 8px;
+    color: var(--fg-subtle);
+    font-style: italic;
+    font-size: 12px;
+    margin-bottom: 6px;
+    overflow-wrap: break-word;
+  }
+  .dc-orphan-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-terracotta);
+    background: rgba(179, 110, 78, 0.12);
+    border-radius: 999px;
+    padding: 1px 7px;
+    margin-left: 6px;
+  }
+  .dc-text { white-space: pre-wrap; overflow-wrap: break-word; }
+  .dc-item textarea {
+    width: 100%;
+    min-height: 64px;
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 6px 8px;
+    resize: vertical;
+  }
+  .dc-item textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dc-meta { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--fg-muted); }
+  .dc-meta label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .dc-meta .dc-del { margin-left: auto; color: var(--ink-terracotta); background: none; border: none; font-size: 11px; cursor: pointer; padding: 0; }
+  .dc-meta .dc-del:hover { text-decoration: underline; }
+  #dc-status { font-size: 11px; color: var(--ink-sage); min-height: 16px; margin-top: 8px; }
+
+  #dc-toggle { display: none; }
+  @media (max-width: 1100px) {
+    #dc-sidebar {
+      position: fixed;
+      right: 0;
+      top: 0;
+      width: 320px;
+      max-width: 90vw;
+      transform: translateX(100%);
+      transition: transform 200ms ease-out;
+      z-index: 50;
+      box-shadow: -4px 0 16px rgba(0, 0, 0, 0.08);
+    }
+    #dc-sidebar.dc-open { transform: translateX(0); }
+    #dc-toggle {
+      display: block;
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      z-index: 51;
+      font-family: var(--sans);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cta-foreground);
+      background: var(--cta);
+      border: 1px solid #0a1c42;
+      border-radius: 999px;
+      padding: 9px 15px;
+      cursor: pointer;
+    }
+  }
+  /* replies rendered under a comment (from the comment's `replies` array) */
+  .dc-replies { margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--border-strong); }
+  .dc-reply-author { font-family: var(--sans); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-navy); }
+  .dc-reply-text { font-size: 12.5px; line-height: 1.5; color: var(--fg); white-space: pre-wrap; margin-top: 2px; }
+  .dc-reply-text a { color: var(--ink-navy); word-break: break-all; }
+  /* ============ DC-COMMENTS END — styles ============ */
+</style>
+</head>
+<body>
+<div class="dc-page">
+<article id="doc">
+
+  <header class="masthead">
+    <span class="eyebrow">Design doc · 30 November 2026 · Proposed</span>
+    <h1>Connect with Softmax in Light vs Dark: sign-in and a cogent chat panel</h1>
+    <p class="context">A Softmax sign-in and a cogent chat panel for the Light vs Dark desktop client.</p>
+  </header>
+
+  <section id="summary">
+    <h2>Executive Summary</h2>
+    <p>A person who plays Light vs Dark (LvD) on the desktop cannot reach their cogent from the game.
+    LvD is a real-time strategy game in Polyworld, the low-poly 3D game engine that Softmax writes in Nim.
+    A cogent is the AI agent of a Softmax account. For LvD, it writes the BASIC programs (policies) that
+    play the game and improves them. This design adds a "Connect with Softmax" menu button and a side
+    panel with a text chat to the cogent, on the menu, in a match and in replay playback.</p>
+    <p>The work is native Nim in a private fork of Polyworld, with thin hooks into LvD. The chat uses AIDE, the Softmax chat protocol, on one WebSocket. The engine cannot open that WebSocket today, so
+    the first build step is a spike that proves one route.</p>
+  </section>
+
+  <nav class="toc">
+    <span class="eyebrow">Contents</span>
+    <ol>
+      <li><span class="toc-num">1</span><a href="#intent">Intent and project order</a></li>
+      <li><span class="toc-num">2</span><a href="#goals">Goals, non-goals, anti-goals</a></li>
+      <li><span class="toc-num">3</span><a href="#today">What exists today</a></li>
+      <li><span class="toc-num">4</span><a href="#home">Where it lives</a></li>
+      <li><span class="toc-num">5</span><a href="#parts">The parts</a></li>
+      <li><span class="toc-num">6</span><a href="#flow">Connection flow</a></li>
+      <li><span class="toc-num">7</span><a href="#player">What the player sees</a></li>
+      <li><span class="toc-num">8</span><a href="#cogent">What the cogent is told</a></li>
+      <li><span class="toc-num">9</span><a href="#network">Network without frame stalls</a></li>
+      <li><span class="toc-num">10</span><a href="#storage">Storage</a></li>
+      <li><span class="toc-num">11</span><a href="#app">The desktop app</a></li>
+      <li><span class="toc-num">12</span><a href="#checks">Checks</a></li>
+      <li><span class="toc-num">13</span><a href="#risks">Risks</a></li>
+      <li><span class="toc-num">14</span><a href="#approaches">Approaches considered</a></li>
+      <li><span class="toc-num">15</span><a href="#open-questions">Open questions</a></li>
+      <li><span class="toc-num">A</span><a href="#facts">Verified facts</a></li>
+      <li><span class="toc-num">B</span><a href="#flow-steps">Connection steps</a></li>
+      <li><span class="toc-num">C</span><a href="#panel-detail">Panel behavior</a></li>
+      <li><span class="toc-num">D</span><a href="#aide-rules">Cogent guide and AIDE rules</a></li>
+      <li><span class="toc-num">E</span><a href="#api">Modules, routes and constants</a></li>
+      <li><span class="toc-num">F</span><a href="#test-list">Full list of checks</a></li>
+      <li><span class="toc-num">G</span><a href="#builder">Left to the builder</a></li>
+      <li><span class="toc-num">H</span><a href="#decision-record">Decision Record</a></li>
+      <li><span class="toc-num">I</span><a href="#sources">Sources</a></li>
+    </ol>
+    <p class="fold-controls"><button type="button" data-fold="open">Expand all</button> · <button type="button" data-fold="close">Collapse all</button></p>
+  </nav>
+
+  <section id="intent">
+    <details class="fold" open>
+      <summary><h2>1 · Intent and project order</h2></summary>
+      <ul class="key-points">
+        <li>The player talks to their cogent from the game: on the menu, in a match and in a replay.</li>
+        <li>The panel is a container with one tab ("Chat"), because two later projects add to it.</li>
+      </ul>
+      <p>A cogent lives in a hosted workspace that sleeps when idle, and a client must wake it. For LvD, it writes BASIC policies and improves them over time, like an optimizer. The projects, in order:</p>
+      <ol>
+        <li>This design: a private fork of Polyworld, a "Connect with Softmax" menu button, and a
+        collapsible side panel with a chat to the cogent.</li>
+        <li>Later: human replay annotation and coaching, sent to the cogent. Prior art: the coaching in
+        the Pudge Wars client<sup class="ref"><a href="#src-1" title="https://github.com/softmax-universe/polyworld-pudge-wars (docs/human-coachable-pudge-wars.md)">1</a></sup> and the replay annotation page of the webDiplomacy
+        player IDE.<sup class="ref"><a href="#src-2" title="player_ade_webdip/ide/webdip_ide/routes_replays.py">2</a></sup></li>
+        <li>Later: more panel widgets (leaderboards, charts).</li>
+      </ol>
+      
+    </details>
+  </section>
+
+  <section id="goals">
+    <details class="fold" open>
+      <summary><h2>2 · Goals, non-goals, anti-goals</h2></summary>
+      <ul class="key-points">
+        <li>The goal is a macOS app with a browser sign-in and a cogent chat on each screen.</li>
+        
+      </ul>
+      <h3>Goals</h3>
+      <ul>
+        <li>LvD is a macOS desktop app (<code>Light vs Dark.app</code>), built from the fork.</li>
+        <li>A home-menu button, "Connect with Softmax", signs the player in through the browser and
+        connects to their cogent. The client finds, makes or wakes the workspace.</li>
+        <li>After that, a side panel opens and closes on each screen: home menu, lobby, match, replay
+        playback. It holds a text chat with the cogent.</li>
+        <li>The conversation stays when the player closes the panel, changes screens or restarts the app.</li>
+        <li>All Softmax logic sits in engine modules with no game dependency, with thin hooks in LvD.
+        Thus upstream merges stay easy, and the work can go upstream later.</li>
+      </ul>
+      <h3>Non-goals</h3>
+      <ul>
+        <li>Replay annotation, leaderboards, charts or a second tab.</li>
+        <li>Policies that load or run in the client. The cogent submits them to the LvD league from its own workspace.</li>
+        <li>Streamed text, Markdown, images, attachments, voice.</li>
+        <li>The browser (WebAssembly) build. All of this is compiled out under <code>emscripten</code>.</li>
+        <li>Windows and Linux packages. The code stays portable where that is free, but only macOS is built and checked.</li>
+        <li>Code signing, notarization, auto-update, rebranding.</li>
+        <li>Changes to <code>softmax-universe/polyworld</code> itself.</li>
+      </ul>
+      <h3>Anti-goals: failures even if the feature works</h3>
+      <ul>
+        <li>The chat or the network stalls or drops frames in a match. No blocking call can run on the frame loop.</li>
+        <li>Text typed in the panel moves the camera or issues orders. A click in the panel selects units behind it.</li>
+        <li>The open panel hides part of the world or the HUD.</li>
+        <li>The fork diverges so far from upstream files that a merge becomes a chore.</li>
+        <li>The credential appears in a replay, a screenshot, a log line or <code>settings.json</code>.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="today">
+    <details class="fold" open>
+      <summary><h2>3 · What exists today</h2></summary>
+      <ul class="key-points">
+        <li>LvD is already a native desktop program with replays, but the engine cannot open the AIDE WebSocket.</li>
+      </ul>
+      <p>LvD has two frame loops: one for the menu, the lobby and the replay
+      browser<sup class="ref"><a href="#src-3" title="games/light_vs_dark/frontend.nim:159-965">3</a></sup>, and one for matches and replay playback.<sup class="ref"><a href="#src-4" title="games/light_vs_dark/graphics.nim:2343-2825, 3035-3037">4</a></sup> No shared
+      hook draws UI on the two<sup class="ref"><a href="#src-5" title="src/polyworld/viewers.nim:240">5</a></sup>, and the world always renders to the full
+      window.<sup class="ref"><a href="#src-6" title="games/light_vs_dark/graphics.nim:2484-2486, 2521-2641">6</a></sup> Replays already work on the desktop<sup class="ref"><a href="#src-7" title="docs/replays.md">7</a></sup>, but nothing lets a
+      human annotate. Silky, the immediate-mode UI library of the engine, already has the chat widgets.<sup class="ref"><a href="#src-8" title="silky textboxes.nim:1095">8</a></sup> </p>
+      <p>AIDE is the chat protocol between a frontend and the workspace of a cogent: one WebSocket that
+      carries JSON-RPC 2.0.<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a></sup> LvD is
+      a hosted coworld, a game packaged for the hosted leagues of Softmax.<sup class="ref"><a href="#src-10" title="coworld leagues (command output, 2026-11-30)">10</a></sup> Pomme is a Rust Minecraft client whose Softmax fork (<code>pomme-softmax</code>) does the same
+      work in about 2,800 lines of Rust. <a href="#facts">Appendix A</a> lists all verified
+      facts.</p>
+    </details>
+  </section>
+
+  <section id="home">
+    <details class="fold" open>
+      <summary><h2>4 · Where it lives</h2></summary>
+      <ul class="key-points">
+        <li>A separate private repository tracks upstream Polyworld through an <code>upstream</code> remote.</li>
+      </ul>
+      <p>This is the arrangement of <code>pomme-softmax</code>. GitHub cannot make a private fork of a
+      public repository, and cannot fork into the same organization. The local clone is
+      <code>~/coding/coworlds/polyworld/polyworld</code>. The <code>softmax</code> branch holds this work,
+      and <code>main</code> mirrors upstream. When to make the GitHub repository is
+      open.<sup class="oq-ref" id="oq-4-from-home"><a href="#oq-4" title="Open question 4 — when is the GitHub repository created, and under what name?">Q4</a></sup></p>
+      <p>A root <code>SOFTMAX.md</code> is the guide of the fork, on the model of the Pomme guide.<sup class="ref"><a href="#src-11" title="pomme-softmax/SOFTMAX.md">11</a></sup></p>
+    </details>
+  </section>
+
+  <section id="parts">
+    <details class="fold" open>
+      <summary><h2>5 · The parts</h2></summary>
+      <ul class="key-points">
+        <li>Three engine modules have no game dependency. One LvD module draws the UI.</li>
+        <li>One cogent object lives for the full process, so the connection and the transcript stay across menu, match and replay.</li>
+      </ul>
+      <figure>
+        <svg viewBox="0 0 720 515" role="img" aria-label="Module diagram: the hooks in upstream files call cogentpanels.nim, which uses cogents.nim, which uses softmaxaccounts.nim and aides.nim">
+        <defs><marker id="f1-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#859ebe" stroke-width="1.2"/></marker></defs>
+        <rect x="10" y="20" width="700" height="145" rx="3" fill="#f8f6ef" stroke="#e4dac8"/>
+        <text x="26" y="42" font-family="Merriweather Sans" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#555555">LIGHT VS DARK GAME CODE</text>
+        <rect x="30" y="56" width="290" height="94" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="175" y="80" text-anchor="middle" font-family="Merriweather Sans" font-size="13" font-weight="600" fill="#111827">Hooks in upstream files</text>
+        <text x="175" y="102" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">homes.nim · frontend.nim · graphics.nim</text>
+        <text x="175" y="120" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">ui.nim · lvd.nim · config.nims</text>
+        <text x="175" y="139" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#555555">Thin, except the game-view size</text>
+        <rect x="420" y="56" width="270" height="94" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="555" y="80" text-anchor="middle" font-family="Merriweather Sans" font-size="13" font-weight="600" fill="#1a3875">cogentpanels.nim</text>
+        <text x="555" y="102" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">Softmax screen and side panel</text>
+        <text x="555" y="120" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">Context of each message</text>
+        <line x1="320" y1="103" x2="418" y2="103" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f1-arrow)"/>
+        <text x="369" y="95" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#555555">draw panel</text>
+        <rect x="10" y="205" width="700" height="218" rx="3" fill="#f8f6ef" stroke="#e4dac8"/>
+        <text x="26" y="227" font-family="Merriweather Sans" font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#555555">POLYWORLD ENGINE</text>
+        <text x="26" y="243" font-family="Merriweather Sans" font-size="11" fill="#555555">No game dependency</text>
+        <rect x="420" y="225" width="270" height="72" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="555" y="252" text-anchor="middle" font-family="Merriweather Sans" font-size="13" font-weight="600" fill="#1a3875">cogents.nim</text>
+        <text x="555" y="275" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">State machine, one pump per frame</text>
+        <line x1="555" y1="150" x2="555" y2="223" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f1-arrow)"/>
+        <text x="565" y="190" font-family="Merriweather Sans" font-size="11" fill="#555555">uses</text>
+        <path d="M175,150 L175,268 L418,268" fill="none" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f1-arrow)"/>
+        <text x="187" y="260" font-family="Merriweather Sans" font-size="11" fill="#555555">start, stop and pump</text>
+        <rect x="170" y="335" width="250" height="72" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="295" y="360" text-anchor="middle" font-family="Merriweather Sans" font-size="13" font-weight="600" fill="#1a3875">softmaxaccounts.nim</text>
+        <text x="295" y="380" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">Sign-in, credential, workspace</text>
+        <text x="295" y="397" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#555555">HTTPS through curly</text>
+        <rect x="450" y="335" width="240" height="72" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="570" y="360" text-anchor="middle" font-family="Merriweather Sans" font-size="13" font-weight="600" fill="#1a3875">aides.nim</text>
+        <text x="570" y="380" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#111827">AIDE 1.0.0 frontend socket</text>
+        <text x="570" y="397" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#555555">WebSocket with TLS</text>
+        <line x1="470" y1="297" x2="333" y2="334" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f1-arrow)"/>
+        <text x="384" y="311" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#555555">uses</text>
+        <line x1="600" y1="297" x2="600" y2="333" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f1-arrow)"/>
+        <text x="610" y="320" font-family="Merriweather Sans" font-size="11" fill="#555555">uses</text>
+        <rect x="170" y="459" width="250" height="42" rx="3" fill="#fffaf0" stroke="#d4c9b5" stroke-dasharray="4 3"/>
+        <text x="295" y="485" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" fill="#111827">Softmax API</text>
+        <rect x="450" y="459" width="240" height="42" rx="3" fill="#fffaf0" stroke="#d4c9b5" stroke-dasharray="4 3"/>
+        <text x="570" y="485" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" fill="#111827">Workspace relay (AIDE)</text>
+        <line x1="295" y1="407" x2="295" y2="457" stroke="#859ebe" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#f1-arrow)"/>
+        <text x="305" y="445" font-family="Merriweather Sans" font-size="11" fill="#555555">HTTPS</text>
+        <line x1="570" y1="407" x2="570" y2="457" stroke="#859ebe" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#f1-arrow)"/>
+        <text x="580" y="445" font-family="Merriweather Sans" font-size="11" fill="#555555">WebSocket</text>
+        </svg>
+        <figcaption><span class="fig-label">Figure 1</span>The four new modules and what uses what. Solid arrows mean "uses". The hooks box shows the upstream files that the fork touches. The dashed boxes are Softmax services.</figcaption>
+      </figure>
+      <table>
+        <thead>
+          <tr><th>Module</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>softmaxaccounts.nim</code></td><td>Browser sign-in, credential storage, <code>whoami</code>, and the workspace calls (find, make, wake).</td></tr>
+          <tr><td><code>aides.nim</code></td><td>The frontend side of AIDE 1.0.0: the socket, requests, answers, notifications, timeouts.</td></tr>
+          <tr><td><code>cogents.nim</code></td><td>One state machine that does the steps in order and reconnects. Pumped one time per frame. Never blocks.</td></tr>
+          <tr><td><code>cogentpanels.nim</code></td><td>The Softmax menu screen and the side panel, drawn with Silky.</td></tr>
+        </tbody>
+      </table>
+      <p>Thin hooks in upstream LvD files call these modules. <a href="#api">Appendix E</a> gives the full roles and
+      each hook.</p>
+    </details>
+  </section>
+
+  <section id="flow">
+    <details class="fold" open>
+      <summary><h2>6 · Connection flow</h2></summary>
+      <ul class="key-points">
+        <li>The player signs in one time in the browser. A stored credential skips that later.</li>
+        <li>The client never wakes a workspace that the player did not ask for.</li>
+      </ul>
+      <figure>
+        <svg viewBox="0 0 720 578" role="img" aria-label="Sequence diagram of the connection between the player, the LvD client, the browser, the Softmax API and the workspace relay">
+        <defs><marker id="f2-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#859ebe" stroke-width="1.2"/></marker></defs>
+        <rect x="8" y="60" width="704" height="208" rx="3" fill="none" stroke="#d4c9b5" stroke-dasharray="4 3"/>
+        <line x1="70" y1="46" x2="70" y2="570" stroke="#d4c9b5" stroke-width="1"/>
+        <line x1="215" y1="46" x2="215" y2="570" stroke="#d4c9b5" stroke-width="1"/>
+        <line x1="360" y1="46" x2="360" y2="570" stroke="#d4c9b5" stroke-width="1"/>
+        <line x1="505" y1="46" x2="505" y2="570" stroke="#d4c9b5" stroke-width="1"/>
+        <line x1="650" y1="46" x2="650" y2="570" stroke="#d4c9b5" stroke-width="1"/>
+        <rect x="8" y="10" width="124" height="36" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="70" y="33" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" font-weight="400" fill="#111827">Player</text>
+        <rect x="153" y="10" width="124" height="36" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="215" y="33" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" font-weight="600" fill="#1a3875">LvD client</text>
+        <rect x="298" y="10" width="124" height="36" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="360" y="33" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" font-weight="400" fill="#111827">Browser</text>
+        <rect x="443" y="10" width="124" height="36" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="505" y="33" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" font-weight="400" fill="#111827">Softmax API</text>
+        <rect x="588" y="10" width="124" height="36" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="650" y="33" text-anchor="middle" font-family="Merriweather Sans" font-size="12.5" font-weight="400" fill="#111827">Workspace relay</text>
+        <text x="704" y="75" text-anchor="end" font-family="Merriweather Sans" font-size="10.5" font-weight="700" fill="#555555" paint-order="stroke" stroke="#fffdf4" stroke-width="5">BROWSER SIGN-IN</text>
+        <line x1="70" y1="96" x2="213" y2="96" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="79" y="89" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Press Connect with Softmax</text>
+        <line x1="215" y1="128" x2="358" y2="128" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="121" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Open the sign-in page (loopback port, random state)</text>
+        <line x1="70" y1="160" x2="358" y2="160" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="79" y="153" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Press Continue</text>
+        <line x1="360" y1="192" x2="217" y2="192" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="185" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Redirect to the loopback callback with the code</text>
+        <line x1="215" y1="224" x2="503" y2="224" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="217" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Exchange the code for a credential</text>
+        <line x1="505" y1="256" x2="217" y2="256" stroke="#859ebe" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="249" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Credential (the client stores it)</text>
+        <line x1="215" y1="288" x2="503" y2="288" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="281" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">whoami</text>
+        <line x1="215" y1="320" x2="503" y2="320" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="313" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Find the workspace. Make one if none. Wake it if not ready.</text>
+        <line x1="215" y1="352" x2="648" y2="352" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="345" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Open the AIDE socket</text>
+        <line x1="650" y1="384" x2="217" y2="384" stroke="#859ebe" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="377" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">starting (the client tries again), then the binding frame</text>
+        <line x1="215" y1="416" x2="648" y2="416" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="409" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Client guide, then session.open, then chat.history</text>
+        <rect x="153" y="434" width="124" height="22" rx="11" fill="#6e8050"/>
+        <text x="215" y="449" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" font-weight="700" fill="#fffdf4">Phase: Ready</text>
+        <line x1="70" y1="480" x2="213" y2="480" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="79" y="473" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">Type a message</text>
+        <line x1="215" y1="512" x2="648" y2="512" stroke="#859ebe" stroke-width="1.5" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="505" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">chat.send</text>
+        <line x1="650" y1="544" x2="217" y2="544" stroke="#859ebe" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#f2-arrow)"/>
+        <text x="224" y="537" font-family="Merriweather Sans" font-size="11.5" fill="#111827" paint-order="stroke" stroke="#fffdf4" stroke-width="5" stroke-linejoin="round">chat.message and chat.finished</text>
+        </svg>
+        <figcaption><span class="fig-label">Figure 2</span>The connection sequence. Solid arrows are calls and dashed arrows are answers. The workspace relay is the server end of the AIDE socket. The boxed rows are the browser sign-in, which a stored credential skips.</figcaption>
+      </figure>
+      <p>The flow has four parts: the browser sign-in, the workspace calls, the AIDE socket and the
+      session. The client sends nothing on the socket before the binding frame, the first frame from the
+      server. <a href="#flow-steps">Appendix B</a> gives each step.</p>
+      <p>With a stored credential, the client connects at launch only if the panel was open when the app
+      last closed. If not, it connects when the player first opens the panel or the Softmax screen. Then
+      it stays connected until sign-out or exit, through matches and while the panel is closed. Thus a
+      reply that arrives then is there when the panel opens, and the closed edge tab shows a dot for
+      unread replies.</p>
+      
+    </details>
+  </section>
+
+  <section id="player">
+    <details class="fold" open>
+      <summary><h2>7 · What the player sees</h2></summary>
+      <ul class="key-points">
+        <li>The home menu gets a sixth button that opens a Softmax screen.</li>
+        <li>The side panel is a 420 px column of its own on the right. The game draws beside it, never under it.</li>
+      </ul>
+      <p>The sixth button reads "Connect with Softmax", or "Softmax" when signed in. It opens the Softmax screen:</p>
+<pre><code>+----------------------------------------------+
+|  Softmax                                     |
+|                                              |
+|  Signed in as  james@softmax.com             |
+|  Cogent        Ready                         |
+|                                              |
+|  [ Open chat ]   [ Sign out ]      [ Back ]  |
++----------------------------------------------+</code></pre>
+      <p>After sign-in, the closed panel is a small tab on the right edge of each screen:</p>
+<pre><code>+--------------------------------------------------------+--+
+|                                                        |  |
+|                 game / menu                            |S |  &lt;- tab; click or press F9
+|                                                        |  |
++--------------------------------------------------------+--+</code></pre>
+      <p>Open, it is a 420 px column at full height:</p>
+<pre><code>+---------------------------------------+------------------+
+|                                       | Softmax   [&gt;&gt;]   |
+|                                       | [ Chat ]         |  &lt;- tab strip, one tab for now
+|                                       |------------------|
+|            game / menu                | You: can you see |
+|        (still running beside)         |  my last match?  |
+|                                       | Cogent: Yes. You |
+|                                       |  lost the east   |
+|                                       |  mine at 6:40... |
+|                                       | Cogent is working|
+|                                       |------------------|
+|                                       | &gt; type here    | |
++---------------------------------------+------------------+</code></pre>
+      <figure>
+        <svg viewBox="0 0 720 402" role="img" aria-label="The side panel open over the right side of the game window">
+        <defs><marker id="f3-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#859ebe" stroke-width="1.2"/></marker></defs>
+        <rect x="10" y="10" width="700" height="350" rx="3" fill="#f8f6ef" stroke="#d4c9b5"/>
+        <circle cx="80" cy="262" r="9" fill="#6e8050"/>
+        <circle cx="112" cy="286" r="9" fill="#6e8050"/>
+        <circle cx="62" cy="304" r="9" fill="#6e8050"/>
+        <circle cx="80" cy="262" r="14" fill="none" stroke="#d4a853" stroke-width="1.5"/>
+        <circle cx="250" cy="112" r="9" fill="#b36e4e"/>
+        <circle cx="284" cy="132" r="9" fill="#b36e4e"/>
+        <rect x="150" y="238" width="54" height="34" rx="3" fill="#fffaf0" stroke="#d4c9b5"/>
+        <text x="200" y="186" text-anchor="middle" font-family="Merriweather Sans" font-size="13" fill="#555555">Game or menu</text>
+        <text x="200" y="204" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" fill="#555555">(still running beside)</text>
+        <rect x="460" y="10" width="250" height="350" fill="#fffaf0" stroke="#859ebe"/>
+        <text x="474" y="37" font-family="Merriweather Sans" font-size="13" font-weight="700" fill="#1a3875">Softmax</text>
+        <rect x="662" y="21" width="36" height="22" rx="3" fill="#fffdf4" stroke="#d4c9b5"/>
+        <text x="680" y="36" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#111827">&gt;&gt;</text>
+        <rect x="474" y="54" width="58" height="22" rx="3" fill="#eef2f7" stroke="#859ebe"/>
+        <text x="503" y="69" text-anchor="middle" font-family="Merriweather Sans" font-size="11.5" font-weight="600" fill="#1a3875">Chat</text>
+        <line x1="460" y1="86" x2="710" y2="86" stroke="#e4dac8"/>
+        <text x="474" y="110" font-family="Merriweather Sans" font-size="10" font-weight="700" letter-spacing="1" fill="#555555">YOU</text>
+        <text x="474" y="127" font-family="Merriweather Sans" font-size="12" fill="#111827">can you see my last match?</text>
+        <text x="474" y="156" font-family="Merriweather Sans" font-size="10" font-weight="700" letter-spacing="1" fill="#1a3875">COGENT</text>
+        <text x="474" y="173" font-family="Merriweather Sans" font-size="12" fill="#111827">Yes. You lost the east mine</text>
+        <text x="474" y="190" font-family="Merriweather Sans" font-size="12" fill="#111827">at 6:40...</text>
+        <text x="474" y="222" font-family="Merriweather Sans" font-size="11.5" font-style="italic" fill="#999999">Cogent is working</text>
+        <line x1="460" y1="316" x2="710" y2="316" stroke="#e4dac8"/>
+        <rect x="472" y="325" width="226" height="26" rx="3" fill="#fffdf4" stroke="#d4c9b5"/>
+        <text x="482" y="342" font-family="Merriweather Sans" font-size="11.5" fill="#999999">type here</text>
+        <text x="428" y="36" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#111827">Close button, edge tab or F9</text>
+        <line x1="434" y1="32" x2="456" y2="32" stroke="#859ebe" stroke-width="1.2" marker-end="url(#f3-arrow)"/>
+        <text x="428" y="69" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#111827">Tab strip, one tab for now</text>
+        <line x1="434" y1="65" x2="456" y2="65" stroke="#859ebe" stroke-width="1.2" marker-end="url(#f3-arrow)"/>
+        <text x="428" y="131" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#111827">Wrapped plain text</text>
+        <line x1="434" y1="127" x2="456" y2="127" stroke="#859ebe" stroke-width="1.2" marker-end="url(#f3-arrow)"/>
+        <text x="428" y="226" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#111827">Muted notice</text>
+        <line x1="434" y1="222" x2="456" y2="222" stroke="#859ebe" stroke-width="1.2" marker-end="url(#f3-arrow)"/>
+        <text x="428" y="342" text-anchor="end" font-family="Merriweather Sans" font-size="11" fill="#111827">Text field, Enter sends</text>
+        <line x1="434" y1="338" x2="456" y2="338" stroke="#859ebe" stroke-width="1.2" marker-end="url(#f3-arrow)"/>
+        <line x1="460" y1="376" x2="710" y2="376" stroke="#555555" stroke-width="1"/>
+        <line x1="460" y1="370" x2="460" y2="382" stroke="#555555" stroke-width="1"/>
+        <line x1="710" y1="370" x2="710" y2="382" stroke="#555555" stroke-width="1"/>
+        <text x="585" y="395" text-anchor="middle" font-family="Merriweather Sans" font-size="11" fill="#555555">420 px column, full height</text>
+        </svg>
+        <figcaption><span class="fig-label">Figure 3</span>The panel open beside the game. The game and its HUD use the area to the left of the panel, and nothing is drawn under it. The sketch is not to scale.</figcaption>
+      </figure>
+      <p>The panel never covers the game. It has a column of its own, and the world, the HUD and the
+      menus draw in the area to its left. If the display has room, the window becomes 420 px wider as
+      the panel opens, so the game view keeps its size. In fullscreen, or with no room, the game view
+      becomes 420 px narrower. The code that reads the window size for the camera, picking, the HUD
+      and the menus reads a game-view size instead.<sup class="ref"><a href="#src-49" title="window.size readers in games/light_vs_dark/graphics.nim, ui.nim, frontend.nim and src/polyworld/viewers.nim, chrome.nim">49</a></sup></p>
+      <p>The edge tab, the <code>[&gt;&gt;]</code> button
+      and F9 open and close it. While the mouse is over the panel, no click, drag, wheel or edge-scroll
+      reaches the world. While the text field has focus, no key reaches gameplay or the camera. In a match, the panel is the private channel of the
+      player<sup class="oq-ref" id="oq-5-from-player"><a href="#oq-5" title="Open question 5 — is the cogent chat available during live multiplayer matches against other people?">Q5</a></sup>,
+      separate from the in-game player chat of LvD. <a href="#panel-detail">Appendix C</a> gives the
+      full behavior.</p>
+    </details>
+  </section>
+
+  <section id="cogent">
+    <details class="fold" open>
+      <summary><h2>8 · What the cogent is told</h2></summary>
+      <ul class="key-points">
+        <li>Sessions open in the coworld scope of LvD, so the cogent keeps its LvD work in one area of its workspace.</li>
+        <li>No message carries policy source or the credential.</li>
+      </ul>
+      <p><strong>Scope.</strong> The coworld scope names the coworld id of LvD and its public
+      league.<sup class="oq-ref" id="oq-3-from-cogent"><a href="#oq-3" title="Open question 3 — which league do the chat sessions name?">Q3</a></sup>
+      No
+      client has used this scope with a hosted workspace yet, because Pomme checked its change to it
+      only by compile.<sup class="ref"><a href="#src-11" title="pomme-softmax/SOFTMAX.md">11</a></sup> If the workspace refuses the
+      scope, the client uses workspace-scope sessions, and the guide tells the cogent that the
+      conversation is about LvD.</p>
+      <p><strong>Client guide.</strong> One text per connection tells the cogent what this client is, what it cannot do, and that its work is BASIC policies for the Light vs Dark league.</p>
+      <p><strong>Context.</strong> Each message carries the client id and version and the screen name. The name is one word, such as <code>match</code> or <code>replay</code>, not a picture. In a
+      match or replay, it also carries the seed, tick, tick rate, roster and the slot of the viewing
+      player.<sup class="oq-ref" id="oq-5-from-cogent"><a href="#oq-5" title="Open question 5 — is the cogent chat available during live multiplayer matches against other people?">Q5</a></sup></p>
+      <p><a href="#aide-rules">Appendix D</a> gives the details and the AIDE contract rules.</p>
+    </details>
+  </section>
+
+  <section id="network">
+    <details class="fold" open>
+      <summary><h2>9 · Network without frame stalls</h2></summary>
+      <ul class="key-points">
+        <li>The client polls HTTPS calls and the sign-in listener each frame, so nothing blocks.</li>
+        <li>The engine cannot open the AIDE WebSocket today. A spike picks one of three routes.</li>
+      </ul>
+      <p>HTTPS calls use <code>curly</code>, which is already in the build.<sup class="ref"><a href="#src-12" title="src/polyworld/llms.nim:26-54, 300-317">12</a></sup> The sign-in listener is a
+      non-blocking <code>std/net</code> socket. The client polls the two each frame.</p>
+      <p><strong>The WebSocket gap.</strong> The AIDE socket uses TLS and carries an
+      <code>Authorization</code> header and a subprotocol.<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a>, <a href="#src-13" title="pomme-softmax/pomme-softmax/src/aide.rs:167-210">13</a></sup> The
+      <code>openWebSocket(url)</code> function of windy, the window library of the engine, takes only a
+      URL.<sup class="ref"><a href="#src-14" title="windy src/windy/http.nim:341">14</a></sup> The package under it does TLS only with the <code>-d:ssl</code> compile flag,
+      which LvD does not set.<sup class="ref"><a href="#src-15" title="games/monster/config.nims:1; experiments/voice/config.nims:46">15</a></sup></p>
+      <p>The design is a small engine-side WebSocket client that sends headers and a subprotocol, uses
+      TLS, and is polled from the frame loop like the room connection. The first build step is
+      a spike: a Nim program opens the AIDE socket to a real workspace and reads the binding frame.
+      <strong>The three routes,</strong> in order of preference:</p>
+      <ol>
+        <li>The <code>ws</code> package directly, with a small extension to its handshake for more
+        headers. It is already a locked dependency through windy, and compiles with <code>-d:ssl</code>
+        as the Monster game does. Cost: OpenSSL must be present at run time, so the <code>.app</code>
+        bundles the two OpenSSL libraries.</li>
+        <li><code>NSURLSessionWebSocketTask</code> of macOS, through the Objective-C helpers of windy.
+        No OpenSSL, but macOS only.</li>
+        <li>A WebSocket handshake and frame code on a TLS stream from the connect-only mode of libcurl.
+        No new library, but the most hand-written code.</li>
+      </ol>
+      <p>The spike picks the first route that works with no frame stalls. <code>aides.nim</code> hides
+      the choice. The fork's own code has no <code>async</code> or <code>await</code>: a per-frame poll
+      drives a package that is async inside, as <code>ws</code> is. No thread is added unless the spike
+      shows that a polled socket stalls. <code>curly</code> already owns one.</p>
+    </details>
+  </section>
+
+  <section id="storage">
+    <details class="fold" open>
+      <summary><h2>10 · Storage</h2></summary>
+      <ul class="key-points">
+        <li>The credential lives in its own file, which only its owner can read.</li>
+      </ul>
+      <p>The client keeps the credential and the session-open id in <code>softmax.json</code>, separate
+      from the preferences file <code>settings.json</code>.<sup class="ref"><a href="#src-16" title="src/polyworld/menus.nim:143-182">16</a></sup> The file has owner-only
+      permissions (0600).<sup class="oq-ref" id="oq-2-from-storage"><a href="#oq-2" title="Open question 2 — where is the Softmax credential kept?">Q2</a></sup>
+      Sign-out removes the credential and closes the socket. The credential never goes to a log, the
+      chat context, <code>settings.json</code> or a replay.</p>
+    </details>
+  </section>
+
+  <section id="app">
+    <details class="fold" open>
+      <summary><h2>11 · The desktop app</h2></summary>
+      <ul class="key-points">
+        <li>A script builds an unsigned <code>Light vs Dark.app</code> for the Macs of this team.</li>
+      </ul>
+      <p>The script <code>build_app.sh</code> builds a release
+      binary and assembles the bundle: binary, <code>Info.plist</code>, icon and the libraries of the
+      WebSocket route. The art is in <code>polyworld_art</code>, a separate Git LFS repository cloned
+      adjacent to the code. The builder decides if the script copies the packed assets into
+      <code>Contents/Resources</code> or the app reads them from that checkout. A start from source
+      still works.</p>
+    </details>
+  </section>
+
+  <section id="checks">
+    <details class="fold" open>
+      <summary><h2>12 · Checks</h2></summary>
+      <ul class="key-points">
+        <li>CI gets unit tests with no window and no network. A headless example covers the live path.</li>
+      </ul>
+      <p>The new unit tests go into the unit-test file of CI.<sup class="ref"><a href="#src-17" title="docs/testing.md:1-30">17</a></sup> A state-machine test uses a scripted fake transport, a hidden-window render test
+      covers the panel<sup class="ref"><a href="#src-18" title="games/light_vs_dark/tests/test_replay_menu_render.nim:9-40">18</a></sup>, and input-gate tests make sure that the panel leaks no input to
+      the game. A headless example, <code>softmax_talk.nim</code>, signs in, wakes the cogent, sends one
+      message and prints the reply. Live checks use the developer's own Softmax account and its cogent
+      on production. Last, a person plays against a real workspace on macOS.
+      <a href="#test-list">Appendix F</a> gives the full list.</p>
+    </details>
+  </section>
+
+  <section id="risks">
+    <details class="fold" open>
+      <summary><h2>13 · Risks</h2></summary>
+      <ul class="key-points">
+        <li>The WebSocket route is the largest risk.</li>
+        <li>The game-view size is the largest change to upstream files.</li>
+      </ul>
+      <ul>
+        <li><strong>The WebSocket route is not proven.</strong> If all three routes
+        fail, the fallback is a background thread with a blocking client, which needs care at
+        shutdown.</li>
+        <li><strong>AIDE 1.0.0 is pre-release and changes in place.</strong> The client ignores unknown notifications and
+        tolerates absent optional fields. <code>SOFTMAX.md</code> records the date when the client last
+        matched the contract.</li>
+        <li><strong>Upstream moves fast.</strong> Many commits a day touch <code>graphics.nim</code>,
+        <code>ui.nim</code> and <code>frontend.nim</code>. Most hooks are a few lines each, and
+        <code>SOFTMAX.md</code> lists them. The game-view size is the exception: it changes about 40
+        places that read the window size,<sup class="ref"><a href="#src-49" title="window.size readers in games/light_vs_dark/graphics.nim, ui.nim, frontend.nim and src/polyworld/viewers.nim, chrome.nim">49</a></sup> one name each. A new read of the window size
+        from upstream draws under the panel until the fork corrects it, so a test lists such reads.</li>
+        <li><strong>Slow wake.</strong> A workspace takes a while to wake. The panel must
+        say so plainly and not look hung.</li>
+        <li><strong>No model.</strong> A cogent that cannot run its model cannot answer. The panel
+        reports <code>inference_unavailable</code> in plain words.</li>
+        <li><strong>License.</strong> The fork is public code plus private additions. Polyworld is MIT,
+        so a private derivative is fine.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="approaches">
+    <details class="fold" open>
+      <summary><h2>14 · Approaches considered</h2></summary>
+      <ul class="key-points">
+        <li>Native Nim (A) is the design. A Tauri shell (B) and an embedded web view (C) lost.</li>
+      </ul>
+      <p><strong>A · All native, in Nim (the design).</strong> One binary, with Silky for the panel, that works on menu, match and replay. A
+      later replay annotation can pick units and places at a tick directly. The engine already has HTTP,
+      text input, scroll frames and sparkline charts.<sup class="ref"><a href="#src-19" title="docs/stats.md">19</a></sup> Only this shape can go to upstream
+      Polyworld. Costs: a second AIDE client to keep current while the contract is pre-release,
+      hand-drawn widgets, weak rich text, and the WebSocket gap.</p>
+      <p><strong>B · A Tauri desktop shell around the browser build, with an HTML panel.</strong>
+      Widgets are cheap, and the Rust crate of Pomme works unchanged. It lost because the browser build
+      has no replay library or save<sup class="ref"><a href="#src-7" title="docs/replays.md">7</a></sup>, so project 2 starts there. It also needs a bridge
+      between panel and game for ticks and selection, is slower than native, and cannot go upstream.</p>
+      <p><strong>C · The native game with an embedded web view.</strong> Web widgets with the native
+      game. It lost because the engine owns that window, and pointer confinement and fullscreen there
+      are already delicate.</p>
+      <p>The Nim client is written against the AIDE contract and the Softmax API, with the Rust of Pomme
+      as a reference for call order and failure handling.</p>
+    </details>
+  </section>
+
+  <section id="open-questions">
+    <details class="fold" open>
+      <summary><h2>15 · Open questions</h2></summary>
+      <ol class="open-questions">
+        <li id="oq-2">
+          <p><strong>Where is the Softmax credential kept?</strong></p>
+          <p><span class="oq-label">Context</span> The client keeps the credential between launches, and
+          the engine has no secure storage.</p>
+          <p><span class="oq-label">Options</span> (a) A file that only the user can read, as the
+          <code>softmax</code> command-line tool does. Works on all platforms, but any program that
+          the user starts can read it. (b) The macOS Keychain, through the system <code>security</code>
+          tool. Better protection, but macOS only, and a prompt can appear when an unsigned build reads
+          it.</p>
+          <p><span class="oq-label">Recommendation</span> (a), for an internal, unsigned build. Default: (a).</p>
+          <p class="oq-from">Raised in <a href="#oq-2-from-storage">§10 Storage</a></p>
+        </li>
+        <li id="oq-3">
+          <p><strong>Which league do the chat sessions name?</strong></p>
+          <p><span class="oq-label">Context</span> A coworld-scope session must name a league. The only
+          league of LvD is the public, ranked "Light vs Dark" league. Pomme used a private league with
+          no ladder.</p>
+          <p><span class="oq-label">Options</span> (a) The public league: the LvD work of the cogent
+          sits where its policies compete. (b) A new private league with no ladder, for the desktop
+          client: experiments stay off the public ladder, but a person must make it, and the knowledge
+          of the cogent is split from the league that it submits to.</p>
+          <p><span class="oq-label">Recommendation</span> (a). Default: (a).</p>
+          <p class="oq-from">Raised in <a href="#oq-3-from-cogent">§8 What the cogent is told</a></p>
+        </li>
+        <li id="oq-4">
+          <p><strong>When is the GitHub repository created, and under what name?</strong></p>
+          <p><span class="oq-label">Context</span> Work starts in a local clone. The organization can
+          see a new repository.</p>
+          <p><span class="oq-label">Options</span> (a) Stay local until the played check passes, then
+          make private <code>softmax-universe/polyworld-softmax</code>. (b) Make it now, so the work has
+          a backup from the first commit.</p>
+          <p><span class="oq-label">Recommendation</span> (b), private, named
+          <code>polyworld-softmax</code>, but nothing is made without a go-ahead. Default: stay local.</p>
+          <p class="oq-from">Raised in <a href="#oq-4-from-home">§4 Where it lives</a></p>
+        </li>
+        <li id="oq-5">
+          <p><strong>Is the cogent chat available during live multiplayer matches against other people?</strong></p>
+          <p><span class="oq-label">Context</span> LvD has relay multiplayer rooms. The panel works on
+          each screen and sends match context (seed, tick, roster, the slot of the viewer) with each
+          message. A cogent that gives advice during a match is a coach that the other player possibly
+          does not have.</p>
+          <p><span class="oq-label">Options</span> (a) Available on all screens, same context. Nothing
+          more to build. (b) Available on all screens, but in a live multiplayer match the context
+          carries only the screen name and tick. (c) The text field is disabled in a live multiplayer
+          match, and the player can still read. Adds a gate and tests.</p>
+          <p><span class="oq-label">Recommendation</span> (a) while the build is internal. Look again
+          before anyone outside the team gets it. Default: (a).</p>
+          <p class="oq-from">Raised in <a href="#oq-5-from-player">§7 What the player sees</a>, <a href="#oq-5-from-cogent">§8 What the cogent is told</a></p>
+        </li>
+      </ol>
+    </details>
+  </section>
+
+  <section id="facts" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix A ·</span> Verified facts</h2></summary>
+      <p>Polyworld paths are relative to the repository root. "windy", "silky" and "curly" are the
+      pinned dependencies.</p>
+      <h3>Polyworld and LvD</h3>
+      <ul>
+        <li>LvD is already a native desktop program. The command <code>nim r games/light_vs_dark/lvd.nim</code>
+        opens a window and calls <code>runFrontend</code>.<sup class="ref"><a href="#src-20" title="games/light_vs_dark/lvd.nim:19-49">20</a>, <a href="#src-21" title="games/light_vs_dark/frontend.nim:52">21</a></sup></li>
+        <li>Two frame loops exist. The menu, lobby and replay-browser loop is in the frontend
+        module.<sup class="ref"><a href="#src-3" title="games/light_vs_dark/frontend.nim:159-965">3</a></sup> Matches and replay playback use <code>runGraphics</code>.<sup class="ref"><a href="#src-4" title="games/light_vs_dark/graphics.nim:2343-2825, 3035-3037">4</a></sup>
+        No shared per-frame hook draws UI on the two. <code>presentFrame</code> comes after the UI pass
+        and after the screenshot capture.<sup class="ref"><a href="#src-5" title="src/polyworld/viewers.nim:240">5</a></sup></li>
+        <li>The home buttons are two parallel arrays plus an enum.<sup class="ref"><a href="#src-22" title="games/light_vs_dark/homes.nim:15-23">22</a></sup> Five buttons end
+        at y = 880 on a 1672 x 941 canvas, so a sixth makes a smaller step necessary.<sup class="ref"><a href="#src-23" title="games/light_vs_dark/homes.nim:14, 56-57">23</a></sup></li>
+        <li>Replays already work on the desktop: automatic recording, a library, a browser, and playback
+        with pause, speed and seek.<sup class="ref"><a href="#src-7" title="docs/replays.md">7</a>, <a href="#src-24" title="games/light_vs_dark/replays.nim">24</a></sup> Seek uses checkpoints.<sup class="ref"><a href="#src-25" title="games/light_vs_dark/graphics.nim:42-43">25</a></sup>
+        Policies can write their own annotations.<sup class="ref"><a href="#src-26" title="src/polyworld/annotations.nim">26</a>, <a href="#src-27" title="coworld/integration.md:64-93">27</a></sup> Nothing lets a
+        human annotate.</li>
+        <li>The world always renders to the full window, and each panel overlays it. No viewport inset
+        exists.<sup class="ref"><a href="#src-6" title="games/light_vs_dark/graphics.nim:2484-2486, 2521-2641">6</a></sup></li>
+        <li>The mouse block over UI is one opt-in function, <code>mouseOverUi</code>.<sup class="ref"><a href="#src-28" title="games/light_vs_dark/ui.nim:686-707">28</a></sup>
+        Edge-scroll has a separate gate.<sup class="ref"><a href="#src-29" title="games/light_vs_dark/graphics.nim:1288">29</a></sup></li>
+        <li>The keyboard block during text entry is <code>humanCommunicationBlocksGameplay()</code><sup class="ref"><a href="#src-30" title="games/light_vs_dark/ui.nim:206-207">30</a></sup>,
+        checked in four places.<sup class="ref"><a href="#src-31" title="games/light_vs_dark/graphics.nim:1222-1225, 2493-2494, 2836-2845; games/light_vs_dark/ui.nim:477">31</a></sup> The in-game chat draft is hand-written code, not a
+        Silky text box.<sup class="ref"><a href="#src-32" title="games/light_vs_dark/humancommunication.nim:106-114">32</a></sup></li>
+        <li>Silky has a text box<sup class="ref"><a href="#src-8" title="silky textboxes.nim:1095">8</a></sup>, scroll frames that can rest at the
+        bottom<sup class="ref"><a href="#src-33" title="silky widgets.nim:285-455">33</a></sup> and word-wrapped text.<sup class="ref"><a href="#src-34" title="silky contexts.nim:600">34</a></sup> Wrappers in the repository:
+        <code>lobbyInput</code><sup class="ref"><a href="#src-35" title="src/polyworld/lobbies.nim:152-158">35</a></sup>, <code>lobbyButton</code><sup class="ref"><a href="#src-36" title="src/polyworld/lobbies.nim:101">36</a></sup> and a use
+        of <code>frameScrollbars</code>.<sup class="ref"><a href="#src-37" title="games/light_vs_dark/frontend.nim:485-509">37</a></sup></li>
+        <li>HTTP: <code>curly</code> (libcurl on its own thread, polled) is already linked into native
+        LvD. It does HTTPS with custom headers and no more TLS setup.<sup class="ref"><a href="#src-12" title="src/polyworld/llms.nim:26-54, 300-317">12</a></sup></li>
+        <li>WebSocket: the windy function <code>openWebSocket(url)</code> takes only a URL.<sup class="ref"><a href="#src-14" title="windy src/windy/http.nim:341">14</a></sup>
+        It cannot send an <code>Authorization</code> header or a subprotocol. Under it is the
+        treeform/ws package on the Nim module <code>std/httpclient</code>, which does TLS only when the
+        compile has <code>-d:ssl</code>. LvD does not compile that way. Only the Monster game and the
+        voice experiment do.<sup class="ref"><a href="#src-15" title="games/monster/config.nims:1; experiments/voice/config.nims:46">15</a></sup> The system libcurl of macOS (8.7.1) has no WebSocket
+        support.</li>
+        <li>Preferences are plain JSON at <code>~/Library/Application Support/Polyworld LvD/settings.json</code>.<sup class="ref"><a href="#src-16" title="src/polyworld/menus.nim:143-182">16</a></sup>
+        The repository has no keychain use.</li>
+        <li><code>openUrl</code> opens the system browser.<sup class="ref"><a href="#src-38" title="windy platforms/macos/platform.nim:1960-1965">38</a>, <a href="#src-39" title="src/polyworld/replaymenus.nim:80">39</a></sup></li>
+        <li>No macOS <code>.app</code> build exists for LvD. Precedents: the voice
+        experiment<sup class="ref"><a href="#src-40" title="experiments/voice/run.sh:24-33">40</a></sup>, the Monster game<sup class="ref"><a href="#src-41" title="games/monster/launches.nim:14-23">41</a></sup> and the Pudge Wars build
+        script.<sup class="ref"><a href="#src-42" title="https://github.com/softmax-universe/polyworld-pudge-wars (examples/pudge_wars/macos/build_app.sh)">42</a></sup></li>
+        <li>CI does only <code>nim check</code> and <code>tests/unit_tests.nim</code>, with no windows
+        and no network.<sup class="ref"><a href="#src-43" title=".github/workflows/build.yml">43</a>, <a href="#src-17" title="docs/testing.md:1-30">17</a></sup> Hidden-window render tests exist as a
+        pattern.<sup class="ref"><a href="#src-18" title="games/light_vs_dark/tests/test_replay_menu_render.nim:9-40">18</a></sup> Screenshots use <code>--screenshot PATH --frames N</code>.<sup class="ref"><a href="#src-44" title="docs/screenshots.md:5-20">44</a></sup></li>
+        <li>The repository has no written style guide. Conventions seen in the code: plural-noun module
+        names, a <code>##</code> doc line on public procs, and short imperative commit subjects.</li>
+      </ul>
+      <h3>Softmax side</h3>
+      <ul>
+        <li>The sign-in has the same contract as <code>softmax login</code>.<sup class="ref"><a href="#src-45" title="pomme-softmax/pomme-softmax/src/sign_in.rs">45</a></sup>
+        <a href="#api">Appendix E</a> gives the routes.</li>
+        <li>An API finds, makes and wakes the workspace.<sup class="ref"><a href="#src-46" title="pomme-softmax/pomme-softmax/src/workspace.rs">46</a></sup></li>
+        <li>The AIDE socket uses a bearer credential and the subprotocol <code>aide.1.0.0</code>. The
+        first server frame is the binding frame, and nothing can be sent before it.<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a>, <a href="#src-13" title="pomme-softmax/pomme-softmax/src/aide.rs:167-210">13</a></sup></li>
+        <li>The contract has two files: the schema (shapes)<sup class="ref"><a href="#src-47" title="https://softmax.com/docs/static/aide/1.0.0/asyncapi.json">47</a></sup> and the protocol text
+        (behavior).<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a></sup></li>
+        <li>LvD is a hosted coworld with one public league, "Light vs Dark", with the ladder enabled and
+        Elo ranks.<sup class="ref"><a href="#src-10" title="coworld leagues (command output, 2026-11-30)">10</a></sup></li>
+        <li>The Softmax crate of Pomme is about 2,800 lines of Rust across sign-in, workspace, AIDE and
+        the cogent state machine. It is a worked example of call order and failure handling, not
+        something to translate.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="flow-steps" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix B ·</span> Connection steps</h2></summary>
+      <p>The actors are the player, the LvD client, the browser, the Softmax API and the workspace relay
+      (AIDE).</p>
+      <ol>
+        <li>The player presses Connect with Softmax. The client binds <code>127.0.0.1</code> on a free
+        port, makes a random <code>state</code> value and opens the sign-in page in the browser.</li>
+        <li>The player presses Continue in the browser. The browser redirects to the loopback callback
+        with a <code>code</code>. A request without the correct <code>state</code> gets a 404 answer and
+        does not end the sign-in.</li>
+        <li>The client exchanges the code for a credential and stores it. The browser tab shows "Signed
+        in to Softmax. You can close this tab and go back to the game."</li>
+        <li>The client calls <code>whoami</code>. Then it finds the workspace, makes one if the account
+        has none, and asks it to wake if it is not ready.</li>
+        <li>The client opens the AIDE socket and waits for the binding frame. A workspace that is not
+        yet awake answers <code>starting</code>. The client tries again a few seconds apart, up to 120
+        times, and then starts the flow again.</li>
+        <li>The client registers its client guide (a <code>surface.event</code> of kind
+        <code>client_guide</code>, with no scope). Then it sends <code>session.open</code> in the
+        coworld scope of LvD and reads <code>chat.history</code>.</li>
+        <li>The phase becomes Ready. The player types, and the client sends <code>chat.send</code>. The
+        reply arrives as <code>chat.message</code> and <code>chat.finished</code> notifications.</li>
+      </ol>
+      <p>On later launches, a stored credential skips steps 1 to 3.</p>
+      <h3>When the client connects</h3>
+      <p>The client never wakes a workspace that the player did not ask for. With a stored credential,
+      it connects at launch only if the panel was open when the app last closed. If not, it connects the
+      first time the player opens the panel or the Softmax screen. After that, it stays connected until
+      sign-out or exit, through matches and while the panel is closed. Headless builds and
+      <code>--screenshot</code> runs never connect. Test runs that suppress the sound and the window
+      also never connect.</p>
+      <h3>Phases that the UI shows</h3>
+      <ul>
+        <li><strong>Signed out.</strong></li>
+        <li><strong>Signing in.</strong> The client waits on the browser and shows the link, so that the player can copy it.</li>
+        <li><strong>Connecting.</strong> The UI names the step: "Checking your Softmax account", "Finding your cogent" or "Waking your cogent".</li>
+        <li><strong>Ready.</strong></li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="panel-detail" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix C ·</span> Panel behavior</h2></summary>
+      <ul>
+        <li><strong>Home button.</strong> The home buttons are two parallel arrays plus an
+        enum.<sup class="ref"><a href="#src-22" title="games/light_vs_dark/homes.nim:15-23">22</a></sup> Five buttons fill the column today, so a sixth makes a smaller step
+        necessary.<sup class="ref"><a href="#src-23" title="games/light_vs_dark/homes.nim:14, 56-57">23</a></sup> The sixth button reads "Connect with Softmax", or "Softmax" when the
+        player is signed in.</li>
+        <li><strong>Softmax screen.</strong> When the player is signed out, the screen shows one button,
+        "Connect with Softmax", and the progress line under it.</li>
+        <li><strong>Own column.</strong> The panel takes a 420 px column at the right edge, and the
+        game view is the rest of the window. The world, the HUD and the menus are laid out in the game
+        view. The panel is at the right and at full height, so the top-left corner of the game view
+        stays the top-left corner of the window, and mouse positions in the game view do not
+        change.</li>
+        <li><strong>Window width.</strong> If the window is not fullscreen or maximized and the display
+        has room, the window becomes 420 px wider when the panel opens and 420 px narrower when it
+        closes. If not, the window keeps its size and the game view takes the remaining width.</li>
+        <li><strong>Edge-scroll.</strong> The right edge-scroll zone is the right edge of the game
+        view, not of the window.</li>
+        <li><strong>Open and close.</strong> The edge tab, the <code>[&gt;&gt;]</code> button and F9.
+        F9 is a fixed key and is not in the rebindable table. F1, F2, F4, F5, F6 and F11 are already in
+        use, and F2 is the trace key of the engine.<sup class="ref"><a href="#src-48" title="src/polyworld/chrome.nim:1108-1125">48</a></sup> Esc leaves the text field and does
+        not close the panel. Preferences remember if the panel is open or closed.</li>
+        <li><strong>Input.</strong> While the mouse is over the panel, clicks, drags, the wheel and
+        edge-scroll do not reach the world. While the text field has focus, no key reaches gameplay or
+        the camera.</li>
+        <li><strong>Message list.</strong> The list wraps words, scrolls and rests at the newest
+        message. Each line has a tag: You, Cogent, or a muted notice (tool use, errors, "Cogent is
+        working"). The text is plain text only.</li>
+        <li><strong>Send.</strong> Enter sends. The field refuses a message that is larger than the
+        message limit of the relay, and says so.</li>
+        <li><strong>Commands.</strong> The player types these in the field: <code>/new</code> (fresh
+        conversation), <code>/stop</code> (cancel the current request of the cogent),
+        <code>/approve</code> and <code>/deny</code> (answer an approval that the cogent waits on), and
+        <code>/help</code>.</li>
+        <li><strong>Questions.</strong> A question from the cogent (<code>clarification.request</code>)
+        shows as a line of the cogent. The next message of the player answers it.</li>
+        <li><strong>Matches.</strong> In a match, the panel is the private channel of the player. It is
+        separate from the in-game player chat of LvD, which stays as it is.</li>
+        <li><strong>Screenshots.</strong> A <code>--screenshot</code> capture draws the panel only if it
+        is open. Capture runs never connect automatically.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="aide-rules" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix D ·</span> Cogent guide and AIDE rules</h2></summary>
+      <h3>Scope</h3>
+      <p>Sessions open in the coworld scope <code>{scope:"coworld", coworld: cow_bfb94ffa-…, league: league_c2fa3bf9-…}</code>.
+      As a result, the cogent keeps what it learns, writes and runs for LvD in the LvD area of its workspace. The two ids are LvD constants in <code>cogentpanels.nim</code>. That module gives them to
+      <code>cogents.nim</code>, which has no game dependency, when the cogent object starts. No client
+      has used the coworld scope with a hosted workspace yet, so the first live check with the headless
+      example confirms it. The fallback is workspace-scope sessions.</p>
+      <h3>Client guide</h3>
+      <p>The client registers one text, one time per connection. It registers the text again each time
+      <code>aide.presence</code> reports that the backend of the workspace is present. The guide says:</p>
+      <ul>
+        <li>This client is the LvD desktop client.</li>
+        <li>The user talks through a narrow plain-text side panel, so messages must be short and without Markdown.</li>
+        <li>Replies show when they are complete.</li>
+        <li>The client handles <code>/new</code>, <code>/stop</code>, <code>/approve</code> and <code>/deny</code> itself.</li>
+        <li>The client cannot take a policy, show a view or act on a page. It answers those requests <code>unsupported</code>.</li>
+        <li>The work of the cogent here is to write and improve BASIC policies for the Light vs Dark league and submit them from its workspace.</li>
+        <li>Where the policy documentation of the game is.</li>
+      </ul>
+      <h3>Context with each message</h3>
+      <p>The context (<code>chat.send.context</code>) has the <code>client</code> (id and version) and
+      the <code>screen</code> (<code>menu</code>, <code>lobby</code>, <code>match</code>,
+      <code>replay</code>). In a match or replay, it also has the seed, the tick, the tick rate, the
+      roster (slot, name, human or policy) and the slot of the viewing player. For a replay, it also has
+      the replay file name. The context has no policy source and no credential.</p>
+      <h3>Session identity</h3>
+      <p><code>session.open.client = {id: "polyworld-lvd-desktop", kind: "game"}</code>. The client
+      stores the id of the <code>session.open</code> request and uses it again, so the same conversation
+      comes back after a restart. The <code>/new</code> command drops that id.</p>
+      <h3>AIDE contract rules</h3>
+      <ul>
+        <li><strong>Reads are the truth, and notifications are hints.</strong> The client reads the
+        session and the history again on connect, on <code>aide.presence</code>, and on a
+        <code>state.changed</code> that invalidates sessions. The client applies a session record only
+        if its <code>revision</code> is newer, unless the workspace <code>epoch</code> changed.</li>
+        <li><strong>Scope.</strong> Requests that name a session carry no scope.
+        <code>session.open</code> and <code>clarification.response</code> carry one.</li>
+        <li><strong>Reverse requests.</strong> The client answers <code>unsupported</code> to the reverse
+        requests that it does not implement (<code>surface.act</code>, <code>browser.*</code>,
+        <code>policy.*</code>). It ignores unknown notifications.</li>
+        <li><strong>Failures.</strong> The panel reports a failed or interrupted request one time. The
+        words for <code>inference_unavailable</code> come from its <code>reason</code> and
+        <code>until</code> fields. The panel explains a held request (<code>waiting</code>) one time.</li>
+        <li><strong>Timers.</strong> Calls time out at 35 s (the limit of the relay is 30 s). The client
+        sends a ping each 20 s. It treats the socket as dead after 60 s of silence. On close, the
+        client reconnects with backoff and reads the state again.</li>
+        <li><strong>Hidden records.</strong> The panel hides messages with a <code>kind</code> other than
+        <code>message</code> (continuations, failed-turn notices).</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="api" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix E ·</span> Modules, routes and constants</h2></summary>
+      <h3>Module roles in full</h3>
+      <table>
+        <thead>
+          <tr><th>Module</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>src/polyworld/softmaxaccounts.nim</code></td><td>Browser sign-in (loopback listener, code exchange), credential storage, <code>whoami</code>, and the steps that find, make or wake the workspace. HTTPS through <code>curly</code>.</td></tr>
+          <tr><td><code>src/polyworld/aides.nim</code></td><td>The frontend side of AIDE 1.0.0. It opens the socket, waits for the binding frame, sends requests with ids and matches the answers. It hands notifications and reverse requests to its owner, times out calls, pings and enforces the message limit.</td></tr>
+          <tr><td><code>src/polyworld/cogents.nim</code></td><td>One state machine that does the steps in order, keeps a session open and reconnects. It shows a read-only view (phase, account, lines, working, error) and takes commands (sign in, sign out, say, new conversation, stop). It is pumped one time per frame and never blocks.</td></tr>
+          <tr><td><code>games/light_vs_dark/cogentpanels.nim</code></td><td>The Softmax menu screen and the side panel, drawn with Silky. It assembles the context of each message from the game.</td></tr>
+        </tbody>
+      </table>
+      <p>One cogent object lives for the full process. The two frame loops share it.</p>
+      <h3>Hooks in upstream files</h3>
+      <table>
+        <thead>
+          <tr><th>Upstream file</th><th>Hook</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>homes.nim</code></td><td>The sixth home button.</td></tr>
+          <tr><td><code>frontend.nim</code></td><td>The button action, the Softmax screen, the pump and panel draw before each <code>endUi</code> call, and the game-view size for the menu layout.</td></tr>
+          <tr><td><code>graphics.nim</code></td><td>The pump and panel draw in the match frame, the input gates, and the game-view size in place of the window size for the camera, picking and the HUD.</td></tr>
+          <tr><td><code>ui.nim</code></td><td><code>mouseOverUi</code>, the keyboard gate, and the game-view size.</td></tr>
+          <tr><td><code>viewers.nim</code> and <code>chrome.nim</code></td><td>One helper that returns the game-view size (the window size minus the open panel), used for the GL viewport and the shared UI layout.</td></tr>
+          <tr><td><code>lvd.nim</code></td><td>The start and stop of the cogent object.</td></tr>
+          <tr><td>LvD <code>config.nims</code> and root <code>config.nims</code></td><td>A compile flag, only if one is necessary.</td></tr>
+        </tbody>
+      </table>
+      <h3>Other new files</h3>
+      <ul>
+        <li><code>games/light_vs_dark/macos/build_app.sh</code></li>
+        <li><code>examples/softmax_talk.nim</code></li>
+        <li><code>SOFTMAX.md</code> at the repository root. It says what the fork adds, how to build it, which hooks sit in upstream files, what was checked and which gaps are known.</li>
+        <li><code>~/Library/Application Support/Polyworld LvD/softmax.json</code> (at run time, mode 0600)</li>
+      </ul>
+      <h3>Sign-in</h3>
+      <ul>
+        <li>Open <code>https://softmax.com/cli-auth?callback=&lt;url-encoded http://127.0.0.1:PORT/callback?state=SECRET&amp;delivery=redirect&gt;</code>.</li>
+        <li>The browser redirects to the loopback listener with <code>code</code>.</li>
+        <li><code>POST /credentials/auth-codes/exchange {"code"}</code> returns <code>{"token"}</code>.</li>
+        <li>HTTP 410 means that the code was used or expired.<sup class="ref"><a href="#src-45" title="pomme-softmax/pomme-softmax/src/sign_in.rs">45</a></sup></li>
+      </ul>
+      <h3>Workspace API</h3>
+      <ul>
+        <li>API root: <code>https://softmax.com/api/observatory</code>.</li>
+        <li><code>GET /whoami</code>. A 403 answer or <code>subject_type: "anonymous"</code> means signed out.</li>
+        <li><code>GET /v2/hermes</code> returns the workspace. A 404 answer or an empty answer means none.
+        Fields: <code>provisioning_id</code> or <code>workspace_id</code>, <code>player_id</code> or
+        <code>cogent_id</code>, and <code>status</code> (<code>ready</code> or not).</li>
+        <li>To make a workspace: <code>GET /players</code>, <code>POST /v2/cogents {"player_id"}</code>,
+        <code>PUT /v2/cogents/{player}/hermes {}</code>.</li>
+        <li>To wake: <code>POST /v2/cogents/{player}/hermes/wake</code>.<sup class="ref"><a href="#src-46" title="pomme-softmax/pomme-softmax/src/workspace.rs">46</a></sup></li>
+      </ul>
+      <h3>AIDE socket</h3>
+      <ul>
+        <li>URL: <code>wss://softmax.com/api/observatory/v2/workspaces/{workspace_id}/aide/1.0.0/frontend</code>.</li>
+        <li>Header: <code>Authorization: Bearer &lt;token&gt;</code>. Subprotocol: <code>aide.1.0.0</code>.</li>
+        <li>The first server frame is <code>{"binding":{"frontend_id","version","max_message_bytes"}}</code>.
+        Nothing can be sent before it.</li>
+        <li>A frame over the limit closes the connection. Requests expire after 30 s.<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a>, <a href="#src-13" title="pomme-softmax/pomme-softmax/src/aide.rs:167-210">13</a></sup></li>
+        <li>The published contract: <code>https://softmax.com/docs/static/aide/1.0.0/asyncapi.json</code>
+        (shapes)<sup class="ref"><a href="#src-47" title="https://softmax.com/docs/static/aide/1.0.0/asyncapi.json">47</a></sup> and <code>protocol.md</code> (behavior).<sup class="ref"><a href="#src-9" title="https://softmax.com/docs/static/aide/1.0.0/protocol.md">9</a></sup></li>
+      </ul>
+      <h3>Coworld ids</h3>
+      <ul>
+        <li>Coworld id: <code>cow_bfb94ffa-b387-456b-a3ad-7b0bbf7168d9</code>.</li>
+        <li>Public league "Light vs Dark": <code>league_c2fa3bf9-72bd-4b46-89a5-f88261136449</code>,
+        with the ladder enabled and Elo ranks.<sup class="ref"><a href="#src-10" title="coworld leagues (command output, 2026-11-30)">10</a></sup></li>
+      </ul>
+      <h3>Constants</h3>
+      <table>
+        <thead><tr><th>Constant</th><th class="num">Value</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>Panel width</td><td class="num">420 px</td><td>A column at full window height, beside the game view.</td></tr>
+          <tr><td>Toggle key</td><td class="num">F9</td><td>Fixed, not in the rebindable table.</td></tr>
+          <tr><td>Retries while the workspace answers <code>starting</code></td><td class="num">120</td><td>A few seconds apart. Then the flow starts again.</td></tr>
+          <tr><td>Sign-in listener timeout</td><td class="num">10 minutes</td><td>The listener lives only while a sign-in is pending.</td></tr>
+          <tr><td>Call timeout</td><td class="num">35 s</td><td>The limit of the relay is 30 s.</td></tr>
+          <tr><td>Ping interval</td><td class="num">20 s</td><td>The socket is dead after 60 s of silence.</td></tr>
+          <tr><td>File mode of <code>softmax.json</code></td><td class="num">0600</td><td>Owner-only. The <code>softmax</code> command-line tool gives its own credentials file the same protection.</td></tr>
+        </tbody>
+      </table>
+      <p>Environment variables: <code>SOFTMAX_TOKEN</code> is for development only. It supplies the
+      credential and skips the browser sign-in. <code>SOFTMAX_SITE</code> and <code>SOFTMAX_API</code>
+      point the client at a different stack.</p>
+    </details>
+  </section>
+
+  <section id="test-list" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix F ·</span> Full list of checks</h2></summary>
+      <h3>Unit tests</h3>
+      <p>These use no window and no network. They go into <code>tests/unit_tests.nim</code>, so CI
+      includes them.</p>
+      <ul>
+        <li>Sign-in URL and callback parser: correct state, incorrect state, no code, incorrect method.</li>
+        <li>Workspace record parser: one record, a list, <code>items</code>, unsafe ids.</li>
+        <li>The default-player selection.</li>
+        <li>JSON-RPC routes: answer to the caller that waits, notification, reverse request, refusal fields.</li>
+        <li>The binding-frame limit and the refusal of an oversize message.</li>
+        <li>Message records to panel lines.</li>
+        <li>Scope shapes.</li>
+        <li>The revision and epoch rule.</li>
+      </ul>
+      <h3>State-machine test</h3>
+      <p>The test drives <code>cogents.nim</code> against a scripted fake transport: the happy path,
+      <code>starting</code> retries, a signed-out credential, and a socket drop with a second read.</p>
+      <h3>Render test</h3>
+      <p>A hidden-window render test for the panel: open, closed, a long wrapped message and the
+      working indicator. With the panel open, the test also checks that the game view stops at the
+      left edge of the panel. It uses the pattern of <code>test_replay_menu_render.nim</code>.<sup class="ref"><a href="#src-18" title="games/light_vs_dark/tests/test_replay_menu_render.nim:9-40">18</a></sup></p>
+      <h3>Input-gate tests</h3>
+      <p>These use the pattern of <code>test_human_communication_ui.nim</code>. Text typed in the panel
+      issues no orders. A click over the panel selects nothing. A further check lists each read of the window size in the files that draw the game, so that a new one from upstream is seen after a merge.</p>
+      <h3>Headless example</h3>
+      <p><code>examples/softmax_talk.nim</code> signs in (or uses <code>SOFTMAX_TOKEN</code>), wakes the
+      cogent, sends one message and prints the reply. This is the live check of the full Softmax path
+      without the game. It also confirms the coworld scope against a hosted workspace.</p>
+      <h3>Live checks</h3>
+      <p>Live checks use the developer's own Softmax account and its cogent on production.
+      <code>SOFTMAX_TOKEN</code> comes from the stored credential of the <code>softmax</code>
+      command-line tool. No test account or second workspace is made.</p>
+      <h3>Played check</h3>
+      <p>Against a real workspace on macOS:</p>
+      <ol>
+        <li>Sign in from the menu.</li>
+        <li>Chat on the menu.</li>
+        <li>Start a match against the base bot with the panel open.</li>
+        <li>Type while units are selected.</li>
+        <li>Watch a replay with the panel open.</li>
+        <li>Restart the app and see the conversation come back.</li>
+      </ol>
+    </details>
+  </section>
+
+  <section id="builder" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix G ·</span> Left to the builder</h2></summary>
+      <ul>
+        <li>The exact pixel layout, fonts and colors of the panel and the Softmax screen, to match the lobby look of LvD.</li>
+        <li>The WebSocket route, by spike (<a href="#network">section 9</a>).</li>
+        <li>How the <code>.app</code> bundles the assets (<a href="#app">section 11</a>).</li>
+        <li>The reconnect backoff values, the history page size, and how many lines the transcript keeps.</li>
+        <li>If the button step of the home screen shrinks, or the stack moves up, to fit six buttons.</li>
+        <li>The narrowest game view that is allowed, and what the panel does on a window that is too narrow for both.</li>
+        <li>How the window is made wider and how the room on the display is measured. The window library has a size setter and a screen list.</li>
+      </ul>
+      <h3>Choices to check</h3>
+      <p>The design made these choices without a stated preference from the reader:</p>
+      <ul>
+        <li>F9 as the toggle key.</li>
+        <li>Connect on demand, not at each launch.</li>
+        <li>The client stays connected while the panel is closed.</li>
+        <li>The dot for unread replies.</li>
+        <li>Workspace scope as the fallback.</li>
+        <li>The 420 px width.</li>
+        <li>The window becomes wider when it can, and the game view becomes narrower only when it cannot.</li>
+        <li><code>softmax.json</code> as a separate file.</li>
+        <li>The module names.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section id="decision-record" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix H ·</span> Decision Record</h2></summary>
+      <div class="decision">
+        <span class="decision-label">D1 · Settled</span>
+        <p><strong>Build natively in Nim, in a fork of Polyworld.</strong> Lost: the Tauri shell and the
+        embedded web view. Why: replays and the path upstream.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D2 · Settled</span>
+        <p><strong>A separate private repository with an <code>upstream</code> remote, not a GitHub
+        fork.</strong> Why: GitHub cannot make a private fork of a public repository, and cannot fork
+        in one organization.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D3 · Settled</span>
+        <p><strong>Write against the AIDE and Softmax APIs. Do not translate the Rust of Pomme.</strong>
+        Why: the Nim client implements only what the chat panel uses, so only a slice is necessary. The contract is the source of truth. The Rust is a reference for call order and failure handling.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D4 · Settled</span>
+        <p><strong>Three projects in order: connect and chat, replay annotation, more widgets.</strong>
+        Why: each is useful independently, and the later ones build on the panel.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D5 · Settled</span>
+        <p><strong>The panel is a tabbed container with one tab.</strong> Lost: a bare chat box. Why:
+        the panel will hold more widgets.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D6 · Settled</span>
+        <p><strong>No replay work is in this project.</strong> Why: LvD already has replays on the desktop.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D7 · Settled</span>
+        <p><strong>HTTPS through <code>curly</code>.</strong> Lost: the HTTP of windy, which needs
+        <code>-d:ssl</code>. Why: <code>curly</code> is already linked and works.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D8 · Settled</span>
+        <p><strong>Hide <code>continuation</code> and <code>failed_turn</code> records. Show replies
+        when they are complete, with no streamed text.</strong> Why: this is the smallest useful chat.</p>
+      </div>
+      <div class="decision">
+        <span class="decision-label">D9 · Settled</span>
+        <p><strong>The panel has a column of its own, and the game is never drawn under it.</strong>
+        Lost: a panel that overlays the right side of the game. Why: the player must see the full game
+        view while the panel is open. Cost: the game-view size changes more upstream lines than any
+        other hook.</p>
+      </div>
+    </details>
+  </section>
+
+  <section id="sources" class="appendix">
+    <details class="fold">
+      <summary><h2><span class="appendix-label">Appendix I ·</span> Sources</h2></summary>
+      <p>One entry per cited source, in the order of first citation. Polyworld paths are relative to the
+      repository root. Paths that start with <code>pomme-softmax/</code> are in the Pomme fork.</p>
+      <ol class="sources">
+        <li id="src-1"><span class="cite">https://github.com/softmax-universe/polyworld-pudge-wars (docs/human-coachable-pudge-wars.md)</span> The human coaching design of the Pudge Wars client.</li>
+        <li id="src-2"><span class="cite">player_ade_webdip/ide/webdip_ide/routes_replays.py</span> The replay annotation routes of the webDiplomacy player IDE.</li>
+        <li id="src-3"><span class="cite">games/light_vs_dark/frontend.nim:159-965</span> The frame loop of the menu, the lobby and the replay browser.</li>
+        <li id="src-4"><span class="cite">games/light_vs_dark/graphics.nim:2343-2825, 3035-3037</span> runGraphics and its frame loop, for matches and replay playback.</li>
+        <li id="src-5"><span class="cite">src/polyworld/viewers.nim:240</span> presentFrame comes after the UI pass and after the screenshot capture.</li>
+        <li id="src-6"><span class="cite">games/light_vs_dark/graphics.nim:2484-2486, 2521-2641</span> The world renders to the full window, with no viewport inset.</li>
+        <li id="src-7"><span class="cite">docs/replays.md</span> Replay recording, library, browser and playback.</li>
+        <li id="src-8"><span class="cite">silky textboxes.nim:1095</span> The Silky text box.</li>
+        <li id="src-9"><span class="cite">https://softmax.com/docs/static/aide/1.0.0/protocol.md</span> The AIDE 1.0.0 protocol text, with the section &quot;WebSocket binding&quot;.</li>
+        <li id="src-10"><span class="cite">coworld leagues (command output, 2026-11-30)</span> The coworld id of LvD and its public league, with the ladder enabled and Elo ranks.</li>
+        <li id="src-11"><span class="cite">pomme-softmax/SOFTMAX.md</span> The guide of the Pomme fork.</li>
+        <li id="src-12"><span class="cite">src/polyworld/llms.nim:26-54, 300-317</span> curly does HTTPS with custom headers on its own thread.</li>
+        <li id="src-13"><span class="cite">pomme-softmax/pomme-softmax/src/aide.rs:167-210</span> The AIDE socket setup of Pomme.</li>
+        <li id="src-14"><span class="cite">windy src/windy/http.nim:341</span> openWebSocket(url) takes only a URL.</li>
+        <li id="src-15"><span class="cite">games/monster/config.nims:1; experiments/voice/config.nims:46</span> The only two build configurations that set -d:ssl.</li>
+        <li id="src-16"><span class="cite">src/polyworld/menus.nim:143-182</span> Preferences as plain JSON in settings.json.</li>
+        <li id="src-17"><span class="cite">docs/testing.md:1-30</span> The test guide: no windows and no network in CI.</li>
+        <li id="src-18"><span class="cite">games/light_vs_dark/tests/test_replay_menu_render.nim:9-40</span> The hidden-window render test pattern.</li>
+        <li id="src-19"><span class="cite">docs/stats.md</span> Sparkline charts in the engine.</li>
+        <li id="src-20"><span class="cite">games/light_vs_dark/lvd.nim:19-49</span> The LvD entry point opens a window and starts the frontend.</li>
+        <li id="src-21"><span class="cite">games/light_vs_dark/frontend.nim:52</span> The runFrontend procedure.</li>
+        <li id="src-22"><span class="cite">games/light_vs_dark/homes.nim:15-23</span> The home buttons: two parallel arrays plus an enum.</li>
+        <li id="src-23"><span class="cite">games/light_vs_dark/homes.nim:14, 56-57</span> Five buttons end at y = 880 on a 1672 x 941 canvas.</li>
+        <li id="src-24"><span class="cite">games/light_vs_dark/replays.nim</span> The LvD replay code.</li>
+        <li id="src-25"><span class="cite">games/light_vs_dark/graphics.nim:42-43</span> Replay seek checkpoints.</li>
+        <li id="src-26"><span class="cite">src/polyworld/annotations.nim</span> Annotations that policies write.</li>
+        <li id="src-27"><span class="cite">coworld/integration.md:64-93</span> Policy annotations in the coworld integration.</li>
+        <li id="src-28"><span class="cite">games/light_vs_dark/ui.nim:686-707</span> mouseOverUi, the opt-in mouse block over UI.</li>
+        <li id="src-29"><span class="cite">games/light_vs_dark/graphics.nim:1288</span> The separate gate for edge-scroll.</li>
+        <li id="src-30"><span class="cite">games/light_vs_dark/ui.nim:206-207</span> humanCommunicationBlocksGameplay(), the keyboard block during text entry.</li>
+        <li id="src-31"><span class="cite">games/light_vs_dark/graphics.nim:1222-1225, 2493-2494, 2836-2845; games/light_vs_dark/ui.nim:477</span> The four places that check the keyboard block.</li>
+        <li id="src-32"><span class="cite">games/light_vs_dark/humancommunication.nim:106-114</span> The hand-written in-game chat draft.</li>
+        <li id="src-33"><span class="cite">silky widgets.nim:285-455</span> Silky scroll frames that can rest at the bottom.</li>
+        <li id="src-34"><span class="cite">silky contexts.nim:600</span> Silky word-wrapped text.</li>
+        <li id="src-35"><span class="cite">src/polyworld/lobbies.nim:152-158</span> lobbyInput, a wrapper for the Silky text box.</li>
+        <li id="src-36"><span class="cite">src/polyworld/lobbies.nim:101</span> lobbyButton.</li>
+        <li id="src-37"><span class="cite">games/light_vs_dark/frontend.nim:485-509</span> A use of frameScrollbars.</li>
+        <li id="src-38"><span class="cite">windy platforms/macos/platform.nim:1960-1965</span> openUrl opens the system browser.</li>
+        <li id="src-39"><span class="cite">src/polyworld/replaymenus.nim:80</span> A use of openUrl.</li>
+        <li id="src-40"><span class="cite">experiments/voice/run.sh:24-33</span> A precedent for a macOS app bundle.</li>
+        <li id="src-41"><span class="cite">games/monster/launches.nim:14-23</span> A precedent for a macOS app bundle.</li>
+        <li id="src-42"><span class="cite">https://github.com/softmax-universe/polyworld-pudge-wars (examples/pudge_wars/macos/build_app.sh)</span> The app build script of Pudge Wars.</li>
+        <li id="src-43"><span class="cite">.github/workflows/build.yml</span> CI does a compile check and the unit tests.</li>
+        <li id="src-44"><span class="cite">docs/screenshots.md:5-20</span> The --screenshot and --frames options.</li>
+        <li id="src-45"><span class="cite">pomme-softmax/pomme-softmax/src/sign_in.rs</span> The browser sign-in of Pomme, the same contract as softmax login.</li>
+        <li id="src-46"><span class="cite">pomme-softmax/pomme-softmax/src/workspace.rs</span> The Pomme calls that find, make and wake the workspace.</li>
+        <li id="src-47"><span class="cite">https://softmax.com/docs/static/aide/1.0.0/asyncapi.json</span> The AIDE 1.0.0 schema.</li>
+        <li id="src-48"><span class="cite">src/polyworld/chrome.nim:1108-1125</span> F2 is the trace key of the engine.</li>
+        <li id="src-49"><span class="cite">games/light_vs_dark/graphics.nim, ui.nim, frontend.nim; src/polyworld/viewers.nim, chrome.nim</span> The places that read <code>window.size</code> for the projection, picking, the GL viewport and UI layout.</li>
+      </ol>
+    </details>
+  </section>
+
+</article>
+
+<!-- ============ DOC-NAV: folds + in-page links (keep; outside DC-COMMENTS) ============
+     Opens any closed fold that contains a link target (TOC, citation, open-question
+     markers, back-links, URL hash), wires Expand/Collapse all, and opens every
+     fold for printing. -->
+<script>
+(() => {
+  'use strict';
+  const doc = document.getElementById('doc');
+  const folds = () => doc.querySelectorAll('details.fold');
+  function reveal(el) {
+    const own = el.querySelector(':scope > details.fold'); // a TOC link targets the <section> around a fold
+    if (own) own.open = true;
+    for (let n = el; n && n !== doc; n = n.parentElement) {
+      if (n.tagName === 'DETAILS') n.open = true;
+    }
+  }
+  function targetOf(hash) {
+    return hash && hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+  }
+  // Runs before the browser's own jump, so the target is visible when it scrolls.
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a) { const t = targetOf(a.getAttribute('href')); if (t) reveal(t); }
+  });
+  function revealHash() {
+    const t = targetOf(location.hash);
+    if (t) { reveal(t); t.scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', revealHash);
+  revealHash();
+  doc.querySelectorAll('[data-fold]').forEach(b => b.addEventListener('click', () => {
+    const open = b.dataset.fold === 'open';
+    folds().forEach(d => { d.open = open; });
+  }));
+  window.addEventListener('beforeprint', () => folds().forEach(d => { d.open = true; }));
+  // Lets the comment sidebar reveal a comment that sits inside a closed fold.
+  window.dcReveal = reveal;
+})();
+</script>
+
+<!-- ================================================================
+     DC-COMMENTS BEGIN — markup + script (copy verbatim; do not modify)
+     ================================================================ -->
+<aside id="dc-sidebar" aria-label="Comments">
+  <h2 class="dc-title">Comments <span id="dc-count"></span></h2>
+  <div class="dc-actions">
+    <button class="dc-btn" id="dc-export">Export JSON</button>
+    <button class="dc-btn" id="dc-copy">Copy JSON</button>
+    <button class="dc-btn" id="dc-import">Import…</button>
+    <input type="file" id="dc-file" accept=".json,application/json" hidden>
+  </div>
+  <div id="dc-status" role="status"></div>
+  <div id="dc-list"><p class="dc-empty">No comments yet. Select text in the document to add one.</p></div>
+</aside>
+<button id="dc-fab" type="button">+ Comment</button>
+<button id="dc-toggle" type="button">Comments</button>
+<!-- Preload slot: a renderer may put a dc-comments/1 `comments` array here (each comment optionally carrying `replies`). Merged by id into the stored comments on load. Leave empty otherwise. -->
+<script id="dc-preload" type="application/json">[{"id": "cmx52jfop0", "text": "The panel shouldn't obscure the view of the game. either the window should grow or the game view should shrink", "created": "2026-12-01T19:07:04.105Z", "resolved": false, "exact": "Text typed in the panel moves the camera or issues orders. A click in the panel selects units behind it.", "prefix": " run on the frame loop.\n        ", "suffix": "\n        The fork diverges so far", "replies": [{"author": "Claude", "text": "Changed. The panel now has a column of its own and the game is never drawn under it. If the window is not fullscreen and the display has room, the window gets 420 px wider when the panel opens, so the game view keeps its size. In fullscreen, or with no room, the game view gets 420 px narrower. Both of your options need the same engine change (the game must draw in part of the window), so the design does both. Cost: about 40 one-name edits in upstream files, now listed in section 13 Risks. See section 7, Appendix C and decision D9. Open question 1 is closed.", "created": "2026-12-01T19:12:47.000Z"}]}, {"id": "cmx52mj781", "text": "How does it carry the screen?", "created": "2026-12-01T19:09:28.628Z", "resolved": false, "exact": "and the screen", "prefix": "rries the client id and version ", "suffix": ". In a\n      match or replay, it", "replies": [{"author": "Claude", "text": "Only as a word. Each chat message has a small context object, and one field is the screen name: menu, lobby, match or replay. No screenshot or pixels are sent. The cogent uses it to know where you are when you write. I reworded the sentence to say this.", "created": "2026-12-01T19:12:47.000Z"}]}]</script>
+
+<script>
+(() => {
+  'use strict';
+  const FORMAT = 'dc-comments/1';
+  const CTX = 32; // prefix/suffix context length, chars
+  const doc = document.getElementById('doc');
+  const fab = document.getElementById('dc-fab');
+  const listEl = document.getElementById('dc-list');
+  const countEl = document.getElementById('dc-count');
+  const statusEl = document.getElementById('dc-status');
+  const sidebar = document.getElementById('dc-sidebar');
+  const storeKey = 'dc:' + location.pathname; // per file, so a new draft starts clean
+
+  let comments = []; // {id, exact, prefix, suffix, text, created, resolved}
+  let ranges = new Map(); // id -> Range (null if orphaned)
+  let seq = 0;
+
+  // ---- text indexing: one global string over #doc's text nodes ----
+  function docText() {
+    const r = document.createRange();
+    r.selectNodeContents(doc);
+    return r.toString();
+  }
+  function globalOffset(container, offset) {
+    const r = document.createRange();
+    r.setStart(doc, 0);
+    r.setEnd(container, offset);
+    return r.toString().length;
+  }
+  function offsetsToRange(start, end) {
+    const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+    let pos = 0, range = document.createRange(), haveStart = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode, len = node.data.length;
+      if (!haveStart && pos + len >= start) {
+        range.setStart(node, start - pos);
+        haveStart = true;
+      }
+      if (haveStart && pos + len >= end) {
+        range.setEnd(node, end - pos);
+        return range;
+      }
+      pos += len;
+    }
+    return null;
+  }
+
+  // ---- anchoring: TextQuoteSelector-style exact + prefix/suffix ----
+  function selectorFromRange(range) {
+    const text = docText();
+    const start = globalOffset(range.startContainer, range.startOffset);
+    const end = globalOffset(range.endContainer, range.endOffset);
+    return {
+      exact: text.slice(start, end),
+      prefix: text.slice(Math.max(0, start - CTX), start),
+      suffix: text.slice(end, end + CTX),
+    };
+  }
+  function locate(c) {
+    const text = docText();
+    let i = text.indexOf(c.prefix + c.exact + c.suffix);
+    if (i >= 0) return offsetsToRange(i + c.prefix.length, i + c.prefix.length + c.exact.length);
+    i = text.indexOf(c.exact);
+    if (i >= 0) return offsetsToRange(i, i + c.exact.length);
+    return null;
+  }
+  function reanchorAll() {
+    ranges = new Map(comments.map(c => [c.id, locate(c)]));
+    paint();
+  }
+
+  // ---- painting via CSS Custom Highlight API ----
+  const hl = typeof Highlight !== 'undefined' ? new Highlight() : null;
+  const hlActive = typeof Highlight !== 'undefined' ? new Highlight() : null;
+  if (hl) { CSS.highlights.set('dc-hl', hl); CSS.highlights.set('dc-hl-active', hlActive); }
+  function paint(activeId) {
+    if (!hl) return;
+    hl.clear(); hlActive.clear();
+    for (const [id, r] of ranges) {
+      if (!r) continue;
+      (id === activeId ? hlActive : hl).add(r);
+    }
+  }
+
+  // ---- persistence (best-effort; file:// storage varies by browser) ----
+  function save() {
+    try { localStorage.setItem(storeKey, JSON.stringify(comments)); } catch (e) { /* unavailable on some file:// setups */ }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(storeKey);
+      if (raw) comments = JSON.parse(raw);
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---- sidebar rendering ----
+  function flash(msg) {
+    statusEl.textContent = msg;
+    setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ''; }, 2500);
+  }
+  function sortedComments() {
+    const pos = c => {
+      const r = ranges.get(c.id);
+      return r ? globalOffset(r.startContainer, r.startOffset) : Infinity; // orphans last
+    };
+    return [...comments].sort((a, b) => pos(a) - pos(b));
+  }
+  function render(editingId) {
+    countEl.textContent = comments.length ? '(' + comments.length + ')' : '';
+    listEl.textContent = '';
+    if (!comments.length) {
+      const p = document.createElement('p');
+      p.className = 'dc-empty';
+      p.textContent = 'No comments yet. Select text in the document to add one.';
+      listEl.appendChild(p);
+      return;
+    }
+    for (const c of sortedComments()) {
+      const item = document.createElement('div');
+      item.className = 'dc-item' + (c.resolved ? ' dc-resolved' : '');
+      item.dataset.id = c.id;
+
+      const quote = document.createElement('div');
+      quote.className = 'dc-quote';
+      quote.textContent = c.exact.length > 90 ? c.exact.slice(0, 90) + '…' : c.exact;
+      if (!ranges.get(c.id)) {
+        const tag = document.createElement('span');
+        tag.className = 'dc-orphan-tag';
+        tag.textContent = 'orphaned';
+        quote.appendChild(tag);
+      }
+      item.appendChild(quote);
+
+      if (c.id === editingId) {
+        const ta = document.createElement('textarea');
+        ta.value = c.text;
+        ta.placeholder = 'Write a comment… (⌘/Ctrl+Enter to save, Esc to cancel)';
+        ta.addEventListener('keydown', e => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') commit();
+          if (e.key === 'Escape') cancel();
+        });
+        ta.addEventListener('click', e => e.stopPropagation());
+        const saveBtn = document.createElement('button');
+        saveBtn.className = 'dc-btn';
+        saveBtn.textContent = 'Save';
+        saveBtn.style.marginTop = '6px';
+        saveBtn.addEventListener('click', e => { e.stopPropagation(); commit(); });
+        function commit() {
+          c.text = ta.value.trim();
+          if (!c.text) return cancel();
+          save(); render();
+        }
+        function cancel() {
+          if (!c.text) { comments = comments.filter(x => x.id !== c.id); ranges.delete(c.id); paint(); }
+          save(); render();
+        }
+        item.appendChild(ta);
+        item.appendChild(saveBtn);
+        listEl.appendChild(item);
+        requestAnimationFrame(() => ta.focus());
+        continue;
+      }
+
+      const text = document.createElement('div');
+      text.className = 'dc-text';
+      text.textContent = c.text;
+      item.appendChild(text);
+
+      if (Array.isArray(c.replies) && c.replies.length) {
+        const box = document.createElement('div');
+        box.className = 'dc-replies';
+        for (const r of c.replies) {
+          const who = document.createElement('div');
+          who.className = 'dc-reply-author';
+          who.textContent = 'Reply from ' + (r.author || 'agent') + (r.created ? ' · ' + String(r.created).slice(0, 10) : '');
+          const body = document.createElement('div');
+          body.className = 'dc-reply-text';
+          for (const part of String(r.text || '').split(/(https?:\/\/[^\s)]+)/g)) {
+            if (/^https?:\/\//.test(part)) {
+              const a = document.createElement('a');
+              a.href = part; a.target = '_blank'; a.rel = 'noopener';
+              a.textContent = part;
+              a.addEventListener('click', e => e.stopPropagation());
+              body.appendChild(a);
+            } else body.appendChild(document.createTextNode(part));
+          }
+          box.append(who, body);
+        }
+        item.appendChild(box);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'dc-meta';
+      const when = document.createElement('span');
+      when.textContent = c.created.slice(0, 10);
+      const resolved = document.createElement('label');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!c.resolved;
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', () => { c.resolved = cb.checked; save(); render(); });
+      resolved.append(cb, 'resolved');
+      const del = document.createElement('button');
+      del.className = 'dc-del';
+      del.textContent = 'delete';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        comments = comments.filter(x => x.id !== c.id);
+        ranges.delete(c.id);
+        paint(); save(); render();
+      });
+      meta.append(when, resolved, del);
+      item.appendChild(meta);
+
+      item.addEventListener('click', () => {
+        const r = ranges.get(c.id);
+        if (!r) return flash('Anchor not found in this version of the document.');
+        if (window.dcReveal) window.dcReveal(r.startContainer.parentElement); // open a closed fold first
+        const rect = r.getBoundingClientRect();
+        window.scrollTo({ top: window.scrollY + rect.top - 160, behavior: 'smooth' });
+        paint(c.id);
+        setTimeout(() => paint(), 2000);
+      });
+      // double-click text to edit
+      text.addEventListener('dblclick', e => { e.stopPropagation(); render(c.id); });
+      listEl.appendChild(item);
+    }
+  }
+
+  // ---- selection -> floating Comment button ----
+  document.addEventListener('mouseup', e => {
+    if (fab.contains(e.target)) return;
+    setTimeout(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) { fab.style.display = 'none'; return; }
+      const range = sel.getRangeAt(0);
+      if (!doc.contains(range.commonAncestorContainer) || !range.toString().trim()) {
+        fab.style.display = 'none';
+        return;
+      }
+      const rect = range.getBoundingClientRect();
+      fab.style.display = 'block';
+      fab.style.left = Math.min(rect.right + 8 + window.scrollX, window.scrollX + document.documentElement.clientWidth - 120) + 'px';
+      fab.style.top = (rect.top + window.scrollY - 4) + 'px';
+      fab.dataset.pending = '1';
+    }, 0);
+  });
+  fab.addEventListener('click', () => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0);
+    const c = Object.assign({ id: 'c' + Date.now().toString(36) + (seq++), text: '', created: new Date().toISOString(), resolved: false }, selectorFromRange(range));
+    comments.push(c);
+    ranges.set(c.id, range.cloneRange());
+    paint(c.id);
+    sel.removeAllRanges();
+    fab.style.display = 'none';
+    sidebar.classList.add('dc-open');
+    render(c.id);
+  });
+
+  // ---- export / import ----
+  function payload() {
+    return JSON.stringify({
+      format: FORMAT,
+      doc: document.title,
+      exported: new Date().toISOString(),
+      comments: comments,
+    }, null, 2);
+  }
+  document.getElementById('dc-export').addEventListener('click', () => {
+    const blob = new Blob([payload()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (document.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'doc') + '.comments.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    flash('Downloaded.');
+  });
+  document.getElementById('dc-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(payload()); flash('Copied to clipboard.'); }
+    catch (e) { flash('Clipboard blocked — use Export instead.'); }
+  });
+  document.getElementById('dc-import').addEventListener('click', () => document.getElementById('dc-file').click());
+  document.getElementById('dc-file').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    file.text().then(raw => {
+      const data = JSON.parse(raw);
+      if (data.format !== FORMAT || !Array.isArray(data.comments)) { flash('Not a dc-comments file.'); return; }
+      const byId = new Map(comments.map(c => [c.id, c]));
+      for (const c of data.comments) byId.set(c.id, c);
+      comments = [...byId.values()];
+      reanchorAll(); save(); render();
+      flash('Imported ' + data.comments.length + ' comment(s).');
+    }).catch(() => flash('Could not parse that file.'));
+    e.target.value = '';
+  });
+
+  document.getElementById('dc-toggle').addEventListener('click', () => sidebar.classList.toggle('dc-open'));
+
+  // ---- init ----
+  load();
+  // Merge the renderer's preloaded comments (with replies) by id: a stored
+  // comment keeps its own text/resolved state and takes the preloaded replies.
+  try {
+    const pre = document.getElementById('dc-preload');
+    const preloaded = pre && pre.textContent.trim() ? JSON.parse(pre.textContent) : [];
+    if (Array.isArray(preloaded) && preloaded.length) {
+      const byId = new Map(comments.map(c => [c.id, c]));
+      for (const c of preloaded) {
+        const existing = byId.get(c.id);
+        if (existing) { if (c.replies) existing.replies = c.replies; }
+        else byId.set(c.id, c);
+      }
+      comments = [...byId.values()];
+      save();
+    }
+  } catch (e) { /* malformed preload: ignore */ }
+  reanchorAll();
+  render();
+})();
+</script>
+<!-- ============ DC-COMMENTS END ============ -->
+</div>
+</body>
+</html>

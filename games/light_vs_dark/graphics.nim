@@ -7,6 +7,7 @@
 ## Fog is presentation too. All three view modes read the same world; only
 ## what gets drawn changes.
 
+import polyworld/gameviews, cogentpanels, cogentcontexts, cogentreplays
 import
   std/[math, sets, strformat, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
@@ -626,7 +627,9 @@ proc runGraphics*(network: NetworkMatch = nil,
   resetControlGroupInput()
   resetHudTooltips()
   resetHumanCommunication()
+  cogentContext = lvdCogentContext
   defer:
+    cogentContext = nil
     stopSounds()
     clearTrainingQueueTargets()
     hudNetwork = nil
@@ -1153,8 +1156,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       return vec2(-10000)
     let normalized = vec2(clip.x / clip.w, clip.y / clip.w)
     vec2(
-      (normalized.x * 0.5'f32 + 0.5'f32) * window.size.x.float32,
-      (0.5'f32 - normalized.y * 0.5'f32) * window.size.y.float32
+      (normalized.x * 0.5'f32 + 0.5'f32) * window.viewSize.x.float32,
+      (0.5'f32 - normalized.y * 0.5'f32) * window.viewSize.y.float32
     )
 
   proc addPlayerNames(viewProjection: Mat4, cameraUp: Vec3) =
@@ -1190,7 +1193,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       consider(unit.id, renderPoint(unit), UnitHeights[unit.kind] * 0.5'f32)
     if result == NoEntity:
       let (origin, direction) = mouseRay(
-        window.mousePos.vec2, window.size.vec2, viewProjection
+        window.mousePos.vec2, window.viewSize.vec2, viewProjection
       )
       var nearest = float32.high
       for structure in run.world.buildings:
@@ -1234,7 +1237,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       elif run.world.hasBuilding(result):
         if run.world.buildings[run.world.buildingIndex(result)].hp > 0: return
       result = NoEntity
-    let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+    let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
       viewProjection, cameraTarget.y)
     var bestDistance = SelectionReach * SelectionReach
     template consider(id: int32, candidateX, candidateZ: float32) =
@@ -1414,8 +1417,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]):
       let
         inside = window.mousePos.x >= 0 and window.mousePos.y >= 0 and
-          window.mousePos.x < window.size.x and
-          window.mousePos.y < window.size.y
+          window.mousePos.x < window.viewSize.x and
+          window.mousePos.y < window.viewSize.y
         onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
           run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
       if inside and (onMinimap or not mouseOverUi(window, sk.mousePos)):
@@ -1552,7 +1555,7 @@ proc runGraphics*(network: NetworkMatch = nil,
                 structure.hp <= 0 or structure.state == BuildingDying or
                 not shownBuilding(structure): continue
             let point = screenPosition(buildingCentre(structure) + vec3(0, 1.4, 0), viewProjection)
-            if insideBox(point, vec2(0), window.size.vec2): ids.add structure.id
+            if insideBox(point, vec2(0), window.viewSize.vec2): ids.add structure.id
       if ids.len > 0:
         selectBox(ids, window.actionDown(ShiftInput))
         # The consumed press must not collapse back to a single selection.
@@ -1587,7 +1590,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       size = BuildingTable[kind].footprint
       ground = pickGroundPoint(
         window.mousePos.vec2,
-        window.size.vec2,
+        window.viewSize.vec2,
         viewProjection,
         cameraTarget.y
       )
@@ -1775,7 +1778,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       rightOrder = window.mouseReleased(MouseRight)
       player = options.playerSlot - 1
       inside = window.mousePos.x >= 0 and window.mousePos.y >= 0 and
-        window.mousePos.x < window.size.x and window.mousePos.y < window.size.y
+        window.mousePos.x < window.viewSize.x and window.mousePos.y < window.viewSize.y
       overUi = mouseOverUi(window, sk.mousePos)
       onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
         run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
@@ -1790,7 +1793,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       rightOrderStarted = inside and (not overUi or onMinimap)
       if rightOrderStarted and not overUi and not onMinimap and
           pendingBuild < 0 and not repairArmed and castArmed < 0:
-        let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+        let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
           linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
@@ -1816,7 +1819,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         lineGesture.cancelLine()
         rightOrderStarted = false
       else:
-        let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+        let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
           viewProjection, cameraTarget.y)
         # A drawn preview is a promise: release commits its exact snapshot,
         # rather than reallocating slots after the simulation advanced.
@@ -1925,7 +1928,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           position = renderPoint(run.world.units[run.world.unitIndex(first)])
       else:
         let
-          ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+          ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
             viewProjection, cameraTarget.y)
           tile = groundTile(ground, mapHalf(), run.world.map.side)
         first = tile[0]
@@ -1954,7 +1957,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             attackClickMarks.emitClickMark(buildingCentre(run.world.buildings[run.world.buildingIndex(picked)]))
         # Friendly/neutral/invalid entity clicks never become ground orders.
         return
-      let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+      let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
         viewProjection, cameraTarget.y)
       let destination = groundDestination(
         linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
@@ -1970,13 +1973,13 @@ proc runGraphics*(network: NetworkMatch = nil,
       picked = pickEntity(viewProjection)
       ground = pickGroundPoint(
         window.mousePos.vec2,
-        window.size.vec2,
+        window.viewSize.vec2,
         viewProjection,
         cameraTarget.y
       )
       tile = groundTile(ground, mapHalf(), run.world.map.side)
       tree = grove.pickHarvestTree(
-        scenery, run.world.treeWood, window.mousePos.vec2, window.size.vec2,
+        scenery, run.world.treeWood, window.mousePos.vec2, window.viewSize.vec2,
         viewProjection, cameraTarget.y
       )
       under = structureAtTile(tile[0], tile[1])
@@ -2109,7 +2112,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           anyBuilding = true
     if not anyUnit and not anyBuilding:
       return
-    selectionOutline.beginMask(window.size)
+    selectionOutline.beginMask(window.viewSize)
     if anyUnit:
       beginCharacters(scene, window, view, projection, cameraEye)
       for id in selectedIds:
@@ -2141,7 +2144,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc drawTargetOutline(view, projection, viewProjection: Mat4) =
     ## Separate mask/composite keeps the ordinary selected silhouette intact.
     if not targetFlash.targetFlashVisible(run.world): return
-    selectionOutline.beginMask(window.size)
+    selectionOutline.beginMask(window.viewSize)
     let target = targetFlash.target
     if targetFlash.kind == HarvestTreeFlash:
       for placement in scenery:
@@ -2689,11 +2692,96 @@ proc runGraphics*(network: NetworkMatch = nil,
     holdSplash(sk, window, splash)
   if hooks.ready != nil:
     hooks.ready(actionCam)
+  proc serveCogentReplay() =
+    ## Applies what the player's cogent asked of the replay on screen, then
+    ## reports what is showing, so the cogent is told when each change is
+    ## done. A live match reports itself and takes nothing.
+    var applied: seq[tuple[kind, tag, problem: string]]
+    if run.replayMode:
+      for command in takeReplayCommands():
+        case command.kind
+        of ControlReplay:
+          if command.playing.isSome:
+            if command.playing.get: transport.play()
+            else: transport.pause()
+          if command.speed.isSome:
+            transport.setPlaybackSpeed(int32(command.speed.get))
+          if command.loop.isSome:
+            transport.repeating = command.loop.get
+          if command.seekTick.isSome or command.stepTicks != 0:
+            let wanted =
+              if command.seekTick.isSome: command.seekTick.get
+              else: int(transport.tick) + command.stepTicks
+            # A seek keeps playing or stays paused, as playback was.
+            transport.seekTo(
+              int32(clamp(wanted, 0, int(transport.timelineEnd))),
+              play = false
+            )
+          applied.add ("replay.control_applied", command.tag, "")
+        of MoveCamera:
+          var problem = ""
+          if command.automatic.isSome and command.automatic.get:
+            if not actionCam.enabled:
+              actionCam.toggle(followSelection)
+          else:
+            # A camera the cogent placed stays where it was put.
+            actionCam.takeManual()
+            followSelection = false
+          if command.unit.isSome:
+            let index = run.world.unitIndex(int32(command.unit.get))
+            if index >= 0:
+              cameraTarget = renderPoint(run.world.units[index])
+            else:
+              problem = "No unit " & $command.unit.get & " is alive now."
+          if command.x.isSome:
+            cameraTarget.x = clamp(float32(command.x.get) - mapHalf(),
+              -mapHalf(), mapHalf())
+            cameraTarget.z = clamp(float32(command.y.get) - mapHalf(),
+              -mapHalf(), mapHalf())
+          if command.zoom.isSome:
+            cameraDistance = clamp(float32(command.zoom.get), MinZoom, MaxZoom)
+          if command.view.isSome:
+            viewMode = int32(command.view.get)
+          applied.add ("replay.camera_moved", command.tag, problem)
+        of CloseReplay:
+          leaveMatch = true
+    let
+      moving = transport.targetTick >= 0 or transport.restoreTick >= 0
+      # A looping replay seeks to its start by itself when it ends.
+      restarting = moving and transport.automaticSeek
+    reportPlayback(Playback(
+      replay: run.replayMode,
+      live: not run.replayMode,
+      name: replayName(options.replayPath),
+      tick: int(transport.tick),
+      endTick: int(transport.timelineEnd),
+      tickRate: TickRate,
+      playing: transport.playing,
+      seeking: moving and not restarting,
+      ended: restarting or (transport.timelineEnd > 0 and
+        transport.tick >= transport.timelineEnd),
+      loop: transport.repeating,
+      speed: int(transport.speed),
+      cameraX: cameraTarget.x + mapHalf(),
+      cameraY: cameraTarget.z + mapHalf(),
+      zoom: cameraDistance,
+      automatic: actionCam.enabled,
+      view: int(viewMode),
+      players: run.config.players.len,
+      mapSize: int(mapHalf() * 2)
+    ))
+    for change in applied:
+      postReplayChange(change.kind, change.tag, change.problem)
+    if run.replayMode and replayRequested():
+      # The cogent asked for another replay: the menu loop opens it.
+      leaveMatch = true
+
   window.onFrame = proc() =
     pumpCogent()
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
       return
+    window.updateCogentPanel()
     profileBlock "frame":
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
@@ -2727,6 +2815,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         if run.recorder != nil: int32(run.recorder.data.hashes.len)
         else: int32(run.replayPlayer.data.hashes.len)
       transport.sync(run.world.tick, recorded, run.world.over)
+      # After the sync, so the cogent's seeks are held to the real length
+      # and it is told where playback truly is.
+      serveCogentReplay()
       if network != nil:
         connection.stats.tickRate = network.relayTickRate
         connection.pump()
@@ -2839,11 +2930,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         cameraTarget, cameraDistance, viewingDt,
         run.world.over or transport.tick >= transport.timelineEnd,
         transport.repeating,
-        window.size.x.float32 / max(window.size.y.float32, 1),
+        window.viewSize.x.float32 / max(window.viewSize.y.float32, 1),
         RtsFollowLift
       )
       let
-        aspect = window.size.x.float32 / max(window.size.y.float32, 1)
+        aspect = window.viewSize.x.float32 / max(window.viewSize.y.float32, 1)
         view = cameraView()
         projection = perspective(45.0'f32, aspect, 0.1'f32, 1000.0'f32)
         viewProjection = projection * view
@@ -2862,7 +2953,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             discard run.sendMapPing(options.playerSlot - 1,
               mini.x.int32, mini.y.int32)
           else:
-            let ground = pickGroundPoint(pingClickPosition, window.size.vec2,
+            let ground = pickGroundPoint(pingClickPosition, window.viewSize.vec2,
               viewProjection, cameraTarget.y)
             if ground.x >= -mapHalf() and ground.x < mapHalf() and
                 ground.z >= -mapHalf() and ground.z < mapHalf():
@@ -2909,7 +3000,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           for pose in unitPoses.mitems:
             scene.drawCharacter(pose)
 
-        sunDepthPasses(window.size):
+        sunDepthPasses(window.viewSize):
           drawTerrainSunDepth()
           scene.sunDepthPass = true
           drawWorldUnits()
@@ -3014,7 +3105,7 @@ proc runGraphics*(network: NetworkMatch = nil,
               continue
             let point = screenPosition(clickTilePoint(ping.x, ping.y),
               viewProjection)
-            if insideBox(point, vec2(0), window.size.vec2):
+            if insideBox(point, vec2(0), window.viewSize.vec2):
               sk.drawMapPingMarker(point / sk.uiScale,
                 teamColors[ping.player],
                 (run.world.tick - ping.tick).float32 / TickRate.float32)
@@ -3132,6 +3223,7 @@ proc runGraphics*(network: NetworkMatch = nil,
               sk.menuLabel(saveError, origin + vec2(0, 340), 464)
         if matchMenu == HiddenMatchMenu and hooks.overlay != nil:
           hooks.overlay()
+        sk.drawCogentPanel(window)
         sk.endUi()
         if matchMenu == HiddenMatchMenu:
           drawStatsOverlay(sk, window, teamColors)
@@ -3152,7 +3244,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         # Silky ends rune capture when no editable field was submitted. Restore
         # chat capture after ALL UI passes, without interfering with Settings.
         if matchMenu == HiddenMatchMenu:
-          window.runeInputEnabled = humanCommunicationTyping() and window.focused
+          window.runeInputEnabled = window.focused and
+            (humanCommunicationTyping() or cogentPanelTyping())
         if humanCommunicationBlocksGameplay(): cancelGameplayGestures()
       finishHumanCommunicationFrame()
       if not window.buttonDown[MouseLeft]:

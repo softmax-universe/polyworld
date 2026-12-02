@@ -1,3 +1,4 @@
+import polyworld/gameviews
 import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
@@ -5,7 +6,7 @@ import
     pointers, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
-  cogentchat
+  cogentchat, cogentpanels, cogentreplays
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
@@ -105,6 +106,7 @@ proc runFrontend*() =
     playerName: string
     editingPlayer: bool
     connectRequested: bool
+    softmaxScreen: bool
 
   proc enterSingleSetup() =
     ## Seats the local player once per entry, leaving later choices editable.
@@ -335,6 +337,9 @@ proc runFrontend*() =
       )
     window.onFrame = proc() =
       ## Draws this lifecycle state without constructing a hidden match.
+      cogentScreen = if page == HomeMenu: "menu" else: "lobby"
+      reportPlayback(Playback(menu: page == HomeMenu))
+      window.updateCogentPanel()
       discard beginScreenshotFrame(captureTarget, window)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
@@ -349,7 +354,7 @@ proc runFrontend*() =
           discard sk.beginSettings(window, useHudScale = true)
           sk.drawHomeBackground(window)
           let
-            view = window.size.vec2 / sk.uiScale
+            view = window.viewSize.vec2 / sk.uiScale
             at = (view - vec2(620, 260)) * 0.5'f
           sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
           sk.lobbyPanel(at, vec2(620, 260))
@@ -394,17 +399,25 @@ proc runFrontend*() =
                 error = getCurrentExceptionMsg()
           if error.len > 0:
             sk.menuLabel(error, at + vec2(0, 272), color = LobbyRed)
+          sk.drawCogentPanel(window)
           sk.endUi()
           presentMenu()
           return
       when not defined(emscripten):
         if browsingReplays:
           replayAction = sk.drawReplayBrowser(window, replayBrowser)
+          sk.drawCogentPanel(window)
+          sk.endUi()
+          presentMenu()
+          return
+        if softmaxScreen:
+          softmaxScreen = sk.drawSoftmaxScreen(window)
+          sk.drawCogentPanel(window)
           sk.endUi()
           presentMenu()
           return
       if page == HomeMenu:
-        case sk.drawLvdHome(window, homeFocus)
+        case sk.drawLvdHome(window, homeFocus, cogentSignedIn())
         of LvdStayHome: discard
         of LvdPlaySingle:
           roster = RosterState()
@@ -425,6 +438,9 @@ proc runFrontend*() =
             browsingReplays = true
             replayBrowser.refreshRequested = true
             replayBrowser.message = ""
+        of LvdOpenSoftmax:
+          when not defined(emscripten):
+            softmaxScreen = true
         of LvdOpenSettings: page = SettingsMenu
         of LvdExitGame:
           when not defined(emscripten):
@@ -435,6 +451,7 @@ proc runFrontend*() =
           vec2(24, window.size.y.float32 / sk.uiScale - 38), color = MenuMuted)
         when not defined(emscripten):
           drawReplayRetry()
+        sk.drawCogentPanel(window)
         sk.endUi()
         presentMenu()
         return
@@ -609,7 +626,7 @@ proc runFrontend*() =
           if participantMenu.teamSeat >= 0 and (not canChangeTeam or
               participantMenu.teamSeat >= config.playerCount):
             participantMenu.dismiss()
-          participantMenu.update(client, sk.mousePos, window.size.vec2 / sk.uiScale,
+          participantMenu.update(client, sk.mousePos, window.viewSize.vec2 / sk.uiScale,
             leftPressed = window.buttonPressed[MouseLeft],
             leftReleased = window.buttonReleased[MouseLeft],
             rightPressed = window.buttonPressed[MouseRight],
@@ -875,7 +892,7 @@ proc runFrontend*() =
           if participantMenu.isOpen:
             sk.pushLayer(PopupsLayer)
             let
-              view = window.size.vec2 / sk.uiScale
+              view = window.viewSize.vec2 / sk.uiScale
               panel = participantMenu.bounds(view)
             discard sk.interact(rect(vec2(0), view), true)
             sk.lobbyPanel(panel.xy, panel.wh)
@@ -894,7 +911,7 @@ proc runFrontend*() =
             sk.popLayer()
         of SettingsMenu:
           let height = max(440.0'f,
-            window.size.y.float32 / sk.uiScale - origin.y - 50)
+            window.viewSize.y.float32 / sk.uiScale - origin.y - 50)
           if sk.lvdSettingsPanel(
             window, preferences, AppName, origin, "", height
           ):
@@ -916,6 +933,7 @@ proc runFrontend*() =
       when not defined(emscripten):
         drawReplayRetry()
       sk.textStyle = "Default"
+      sk.drawCogentPanel(window)
       sk.endUi()
       presentMenu()
     pollEvents()
@@ -932,6 +950,45 @@ proc runFrontend*() =
           replayBrowser.refreshRequested = true
         except CatchableError as problem:
           error = "Cannot save replay: " & problem.msg
+      template watchReplay(path: string) =
+        ## Plays one library replay and comes back to this menu.
+        let previousOptions = options
+        try:
+          window.onFrame = nil
+          options.replayPath = path
+          options.recordPath = ""
+          options.botGroups.setLen(0)
+          options.playerSlot = 0
+          options.serverUrl = ""
+          options.roomCode = ""
+          options.specifiedFlags = options.specifiedFlags -
+            {BotFlag, PlayerFlag, RecordFlag, SeedFlag, ServerFlag, RoomFlag} -
+            DurationFlags
+          options.viewMode = 0
+          initializeMatch()
+          runGraphics()
+          if matchExitAction == WatchReplay:
+            discard playCompletedReplay()
+          if matchExitAction == ReturnToLobby:
+            browsingReplays = false
+            enterSingleSetup()
+          preferences = effectivePreferences(
+            readLvdPreferences(), inviteServer, previousOptions.serverUrl
+          )
+          replayBrowser.message = ""
+        finally:
+          options = previousOptions
+          clearPlayerCommands()
+          run = nil
+          replayBrowser.refreshRequested = true
+      let asked = takeReplayRequest()
+      if asked.path.len > 0:
+        # The player's cogent asked to open a replay.
+        try:
+          watchReplay(asked.path)
+        except CatchableError as problem:
+          replayOpenFailed(asked, problem.msg)
+        continue
       if browsingReplays:
         try:
           let selected = replayBrowser.updateReplayBrowser(Library, replayAction)
@@ -940,35 +997,7 @@ proc runFrontend*() =
             browsingReplays = false
             sk.resetInteractions()
           of PlayReplay:
-            let previousOptions = options
-            try:
-              window.onFrame = nil
-              options.replayPath = selected.path
-              options.recordPath = ""
-              options.botGroups.setLen(0)
-              options.playerSlot = 0
-              options.serverUrl = ""
-              options.roomCode = ""
-              options.specifiedFlags = options.specifiedFlags -
-                {BotFlag, PlayerFlag, RecordFlag, SeedFlag, ServerFlag, RoomFlag} -
-                DurationFlags
-              options.viewMode = 0
-              initializeMatch()
-              runGraphics()
-              if matchExitAction == WatchReplay:
-                discard playCompletedReplay()
-              if matchExitAction == ReturnToLobby:
-                browsingReplays = false
-                enterSingleSetup()
-              preferences = effectivePreferences(
-                readLvdPreferences(), inviteServer, previousOptions.serverUrl
-              )
-              replayBrowser.message = ""
-            finally:
-              options = previousOptions
-              clearPlayerCommands()
-              run = nil
-              replayBrowser.refreshRequested = true
+            watchReplay(selected.path)
           else:
             discard
         except CatchableError as problem:

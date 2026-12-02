@@ -1,0 +1,204 @@
+## Draws the Softmax panel in a hidden window with a scripted conversation
+## and checks that it takes its own column and leaks no input to the game.
+## The panel exists only in builds with a cogent, so run it with `-d:cogent`:
+##
+##   nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim [out.png]
+
+import
+  std/[importutils, os],
+  opengl, pixie, silky, vmath, windy/internal,
+  polyworld/[chrome, gameviews, lobbies, viewers],
+  ../[cogentchat, cogentpanels, homes]
+
+when not defined(cogent):
+  quit("Build with -d:cogent: this build has no cogent panel.", 0)
+
+privateAccess(Window)
+
+let
+  size = ivec2(2400, 1350)
+  screenshot = if paramCount() > 0: paramStr(1) else: ""
+  window = newWindow("LvD cogent panel test", size, visible = false)
+window.makeContextCurrent()
+loadExtensions()
+let builder = newHudAtlas(4096)
+builder.addDefaultFonts()
+builder.addLobbyFonts()
+builder.addHomeAssets()
+let sk = newSilky(window, builder.atlasImage, builder.atlas)
+sk.applyThemePatches()
+
+var framebuffer, texture: GLuint
+glGenFramebuffers(1, framebuffer.addr)
+glGenTextures(1, texture.addr)
+glBindTexture(GL_TEXTURE_2D, texture)
+glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, size.x.GLsizei, size.y.GLsizei,
+  0, GL_RGBA, GL_UNSIGNED_BYTE, nil)
+glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
+glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+  GL_TEXTURE_2D, texture, 0)
+doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
+
+proc input(point = vec2(-100), pressed = false, released = false,
+    key = ButtonUnknown) =
+  ## Sets only the transient events the real widgets consume.
+  window.state.perFrame = PerFrame()
+  window.state.buttonDown = {}
+  window.state.mousePos = point.ivec2
+  window.state.mousePrevPos = window.state.mousePos
+  if pressed:
+    window.state.perFrame.buttonPressed.incl MouseLeft
+    window.state.buttonDown.incl MouseLeft
+  if released:
+    window.state.perFrame.buttonReleased.incl MouseLeft
+  if key != ButtonUnknown:
+    window.state.perFrame.buttonPressed.incl key
+
+proc frame(point = vec2(-100), pressed = false, released = false,
+    key = ButtonUnknown) =
+  ## Draws the home menu with the panel, as the menu loop does.
+  input(point, pressed, released, key)
+  window.updateCogentPanel()
+  var focus = 0
+  discard sk.drawLvdHome(window, focus, cogentSignedIn())
+  sk.mousePos = window.mousePos.vec2 / sk.uiScale
+  sk.drawCogentPanel(window)
+  sk.endUi()
+
+proc click(point: Vec2) =
+  frame(point, pressed = true)
+  frame(point, released = true)
+
+scriptCogentChat(@[
+  ChatLine(kind: LineYou, text: "can you show me my last league match?"),
+  ChatLine(kind: LineCogent, text:
+    "Yes. I downloaded it and opened it at 6:40, where you lost the east " &
+    "mine: your third worker went to wood instead of gold, so the second " &
+    "barracks came a minute late. I changed the opening in the policy to " &
+    "hold three workers on gold until the barracks is down."),
+  ChatLine(kind: LineNotice,
+    text: "Your cogent's policy opener is now version 4."),
+  ChatLine(kind: LineYou, text: "ok, also scout earlier")
+])
+
+echo "Testing the closed panel"
+frame()
+doAssert viewInset == 0 and not cogentPanelOpen()
+doAssert not window.cogentPanelContains()
+
+echo "Testing that the edge tab opens the panel in its own column"
+click(vec2(size.x.float32 - 10, size.y.float32 * 0.5'f))
+frame()
+doAssert cogentPanelOpen()
+doAssert viewInset == int32(420 * window.uiDensity)
+doAssert window.viewSize == ivec2(size.x - viewInset, size.y)
+doAssert window.size == size
+
+echo "Testing that the pointer over the panel is not over the game"
+input(vec2(size.x.float32 - 50, 300))
+doAssert window.cogentPanelContains()
+input(vec2(200, 300))
+doAssert not window.cogentPanelContains()
+
+echo "Testing that the chat field takes the keyboard only when focused"
+frame()
+doAssert cogentPanelTyping()  # Opening the panel puts the keyboard in it.
+click(vec2(200, 300))
+frame()
+doAssert not cogentPanelTyping()
+let fieldPoint = vec2(
+  size.x.float32 - viewInset.float32 * 0.6'f,
+  size.y.float32 - 60 * window.uiDensity
+)
+click(fieldPoint)
+frame()
+doAssert cogentPanelTyping()
+click(vec2(200, 300))
+frame()
+doAssert not cogentPanelTyping()
+
+proc save(path: string) =
+  ## Writes the frame that was just drawn.
+  if path.len == 0:
+    return
+  let image = newImage(size.x, size.y)
+  glReadPixels(0, 0, size.x.GLsizei, size.y.GLsizei,
+    GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr)
+  image.flipVertical()
+  createDir(path.parentDir)
+  image.writeFile(path)
+
+frame()
+save(screenshot)
+
+echo "Testing the Softmax menu screen"
+proc softmaxScreen(key = ButtonUnknown): bool =
+  ## Draws the Softmax screen with the panel, as the menu loop does.
+  input(key = key)
+  window.updateCogentPanel()
+  result = sk.drawSoftmaxScreen(window)
+  sk.drawCogentPanel(window)
+  sk.endUi()
+doAssert softmaxScreen()
+save(if paramCount() > 1: paramStr(2) else: "")
+doAssert not softmaxScreen(key = KeyEscape)
+
+echo "Testing that input for the panel does not reach the menu"
+block:
+  click(fieldPoint)
+  frame()
+  doAssert cogentPanelTyping()
+  # Enter sends the chat line. It must not also press the focused button.
+  input(key = KeyEnter)
+  window.updateCogentPanel()
+  doAssert not window.buttonPressed[KeyEnter]
+  var focus = 0
+  doAssert sk.drawLvdHome(window, focus, true) == LvdStayHome
+  sk.drawCogentPanel(window)
+  doAssert window.buttonPressed[KeyEnter]
+  sk.endUi()
+  # A press over the panel is the panel's.
+  input(vec2(size.x.float32 - 50, 300), pressed = true)
+  window.updateCogentPanel()
+  doAssert not window.buttonPressed[MouseLeft]
+  discard sk.drawLvdHome(window, focus, true)
+  sk.drawCogentPanel(window)
+  doAssert window.buttonPressed[MouseLeft]
+  sk.endUi()
+  click(vec2(200, 300))
+
+echo "Testing that the panel keeps its size when the screen's scale changes"
+block:
+  var edges: seq[float32]
+  for scale in [0.5'f, 1, 2]:
+    input()
+    window.updateCogentPanel()
+    sk.uiScale = scale * window.uiDensity
+    sk.beginPixelUi(window)
+    let mark = sk.drawer.layers[0].len
+    sk.drawCogentPanel(window)
+    var left = float32.high
+    for index in mark ..< sk.drawer.layers[0].len:
+      left = min(left, sk.drawer.layers[0][index].pos.x * sk.uiScale)
+    edges.add left
+    sk.endUi()
+  doAssert abs(edges[0] - edges[1]) < 1 and abs(edges[1] - edges[2]) < 1
+  doAssert abs(edges[0] - window.viewSize.x.float32) < 1
+
+echo "Testing that F9 closes the panel and gives the column back"
+frame(key = KeyF9)
+frame()
+doAssert not cogentPanelOpen() and viewInset == 0
+doAssert window.viewSize == size
+
+echo "Testing that a signed-out player sees no panel"
+signOutOfCogent()
+pumpCogent()
+frame(key = KeyF9)
+doAssert not cogentPanelOpen() and viewInset == 0
+
+glBindFramebuffer(GL_FRAMEBUFFER, 0)
+glDeleteTextures(1, texture.addr)
+glDeleteFramebuffers(1, framebuffer.addr)
+window.close()
+echo "The cogent panel test passed"

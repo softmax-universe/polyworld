@@ -1,0 +1,525 @@
+## What the player's cogent may do with replays in this client: fetch league
+## replays from Softmax into the replay library, list the library, open a
+## replay, and drive its playback and camera. `docs/cogent-replays.md` is the
+## reference for every action and event.
+##
+## The cogent asks with `surface.act` objects, which `actOnReplays` answers
+## at once. Whatever takes time (a download, opening a replay, a seek) ends
+## with an event the cogent is sent as a `surface.event`.
+##
+## This module is a mailbox between the connection and the game's two frame
+## loops. It imports neither loop: an action leaves a request here, the loop
+## on screen takes it, and each loop reports what it is showing with
+## `reportPlayback`. Downloads need the network and exist only in builds
+## made with `-d:cogent`.
+
+import std/[json, options, os, strutils, times]
+import replaylibraries
+
+# The frame loops read a command's optional fields. They cannot import
+# `std/options` themselves: the game's settings are a variable of that name.
+export options.Option, options.isSome, options.get
+
+const
+  DownloadPrefix* = "Softmax-"
+    ## A downloaded replay is `Softmax-<episode id>.replay` in the library.
+  PlayerSpeeds = [1, 2, 4, 16]
+  MinZoom* = 8.0'f32
+  MaxZoom* = 400.0'f32
+  MaxListed = 200
+  MaxEpisodesPerAct = 50
+  DefaultRoundLimit = 20
+
+type
+  ReplayCommandKind* = enum
+    ControlReplay
+    MoveCamera
+    CloseReplay
+
+  ReplayCommand* = object
+    ## One change for the match loop to apply to the replay on screen.
+    kind*: ReplayCommandKind
+    tag*: string
+    playing*: Option[bool]
+    speed*: Option[int]
+    loop*: Option[bool]
+    seekTick*: Option[int]
+    stepTicks*: int
+      ## A seek relative to the current tick. Negative rewinds.
+    x*, y*: Option[float]
+      ## A point on the map, in tiles.
+    zoom*: Option[float]
+    unit*: Option[int]
+    automatic*: Option[bool]
+    view*: Option[int]
+
+  PlayRequest* = object
+    ## A replay the menu loop is asked to open.
+    path*, name*, tag*: string
+
+  Playback* = object
+    ## What a frame loop is showing. The match loop fills all of it, the
+    ## menu loop only `menu`.
+    menu*: bool
+      ## The home menu is on screen: a replay can be opened from here.
+    replay*: bool
+      ## A replay is on screen.
+    live*: bool
+      ## A live match is on screen.
+    name*: string
+    tick*, endTick*, tickRate*: int
+    playing*, seeking*, ended*, loop*: bool
+    speed*: int
+    cameraX*, cameraY*, zoom*: float
+    automatic*: bool
+    view*, players*, mapSize*: int
+
+var
+  replayFolder* = ""
+    ## Where replays are kept. "" is the player's library; tests name
+    ## another folder.
+  playback: Playback
+  commands: seq[ReplayCommand]
+  request: PlayRequest
+  openingTag, startTag, seekTag, closeTag: string
+  events: seq[JsonNode]
+
+proc toJson(state: Playback): JsonNode =
+  ## The playback state as the cogent reads it.
+  if not state.replay:
+    return %*{
+      "screen": (if state.live: "match" elif state.menu: "menu" else: "other")
+    }
+  %*{
+    "screen": "replay",
+    "name": state.name,
+    "tick": state.tick,
+    "end_tick": state.endTick,
+    "tick_rate": state.tickRate,
+    "playing": state.playing,
+    "seeking": state.seeking,
+    "ended": state.ended,
+    "speed": state.speed,
+    "loop": state.loop,
+    "camera": {
+      "x": state.cameraX, "y": state.cameraY, "zoom": state.zoom,
+      "automatic": state.automatic, "view": state.view
+    },
+    "players": state.players,
+    "map_size": state.mapSize
+  }
+
+proc postReplayEvent*(kind, tag: string, extra: JsonNode = nil) =
+  ## Queues one event for the cogent. It carries the tag of the action that
+  ## caused it, when there was one, and the playback state as it is now.
+  var event = %*{"kind": kind, "playback": playback.toJson()}
+  if tag.len > 0:
+    event["tag"] = %tag
+  if extra != nil:
+    for key, value in extra:
+      event[key] = value
+  events.add event
+
+proc postReplayChange*(kind, tag, problem: string) =
+  ## Queues the event for one change the match loop applied. `problem` says
+  ## what part of it could not be done, or is "".
+  postReplayEvent(kind, tag,
+    if problem.len > 0: %*{"error": problem} else: nil)
+
+proc takeReplayEvents*(): seq[JsonNode] =
+  ## The events since the last call, oldest first.
+  result = move events
+  events = @[]
+
+proc takeReplayCommands*(): seq[ReplayCommand] =
+  ## The changes asked for since the last call. The match loop takes them
+  ## while a replay is on screen.
+  result = move commands
+  commands = @[]
+
+proc replayRequested*(): bool =
+  ## A replay waits to be opened: a replay on screen should close for it.
+  request.path.len > 0
+
+proc takeReplayRequest*(): PlayRequest =
+  ## The replay to open, or an empty request. The menu loop takes it.
+  result = request
+  request = PlayRequest()
+  openingTag = result.tag
+
+proc replayOpenFailed*(opening: PlayRequest, problem: string) =
+  ## The menu loop could not open the replay it took.
+  openingTag = ""
+  postReplayEvent("replay.open_failed", opening.tag,
+    %*{"name": opening.name, "error": problem})
+
+proc reportPlayback*(state: Playback) =
+  ## A frame loop says what it is showing. The changes worth telling the
+  ## cogent become events: a replay opened, closed, finished a seek or
+  ## reached its end.
+  let before = playback
+  playback = state
+  if before.replay and (not state.replay or state.name != before.name):
+    postReplayEvent("replay.closed", closeTag, %*{"name": before.name})
+    closeTag = ""
+  if state.replay and (not before.replay or state.name != before.name):
+    postReplayEvent("replay.opened", openingTag)
+    openingTag = ""
+    # The seek to where the cogent asked the replay to start comes next.
+    seekTag = startTag
+    startTag = ""
+  elif state.replay:
+    if before.seeking and not state.seeking:
+      postReplayEvent("replay.seek_finished", seekTag)
+      seekTag = ""
+    if state.ended and not before.ended:
+      postReplayEvent("replay.ended", "")
+
+proc replayName*(path: string): string =
+  ## The name a replay file goes by: its file name without the extension. A
+  ## recording with no file, as after a match, is `match`.
+  if path.len > 0: path.splitFile().name else: "match"
+
+proc currentPlayback*(): JsonNode =
+  ## The playback state, for the context of a message to the cogent.
+  playback.toJson()
+
+# The library.
+
+proc safeId(id: string): bool =
+  ## True for an id that can go into a file name and a request path.
+  id.len in 1 .. 80 and id.allCharsInSet(Letters + Digits + {'-', '_'})
+
+proc downloadName*(episode: string): string =
+  ## The library name of the replay downloaded for `episode`.
+  DownloadPrefix & episode
+
+proc folder(): string =
+  if replayFolder.len > 0: replayFolder else: replayDirectory()
+
+proc downloadPath(episode: string): string =
+  folder() / downloadName(episode) & ".replay"
+
+proc describe(entry: ReplayEntry): JsonNode =
+  result = %*{
+    "name": entry.name,
+    "playable": entry.playable,
+    "ticks": entry.ticks,
+    "bytes": entry.size,
+    "modified": entry.modified.utc.format("yyyy-MM-dd'T'HH:mm:ss'Z'")
+  }
+  if entry.name.startsWith(DownloadPrefix):
+    result["episode"] = %entry.name[DownloadPrefix.len .. ^1]
+  if entry.problem.len > 0:
+    result["problem"] = %entry.problem
+
+proc listLibrary(): JsonNode =
+  var items = newJArray()
+  let entries = listReplays(folder())
+  for entry in entries:
+    if items.len == MaxListed:
+      break
+    items.add describe(entry)
+  %*{"ok": true, "replays": items, "total": entries.len}
+
+proc refusal(problem: string): JsonNode =
+  %*{"ok": false, "error": problem}
+
+# Downloads.
+
+when defined(cogent):
+  import zippy
+  import polyworld/softmaxaccounts
+
+  type Download = object
+    episode, tag: string
+    started: bool
+
+  var
+    http: SoftmaxHttp
+    downloads: seq[Download]
+    listings: seq[string]
+      ## Rounds whose episodes are still to be asked for, as request tags.
+    downloaded, failed: int
+
+  const
+    MaxAtOnce = 2
+    DownloadSeconds = 120
+
+  proc unpacked*(bytes: string): string =
+    ## The replay inside what the platform stored. A replay copied to the
+    ## public bucket is gzip under a plain `.replay` name, and older ones
+    ## are zlib, so the first bytes decide, not the name.
+    let
+      gzip = bytes.len > 2 and bytes[0] == '\x1f' and bytes[1] == '\x8b'
+      zlib = bytes.len > 2 and (bytes[0].ord and 0x0F) == 8 and
+        (bytes[0].ord * 256 + bytes[1].ord) mod 31 == 0
+    if gzip or zlib:
+      uncompress(bytes, dfDetect)
+    else:
+      bytes
+
+  proc store(episode, bytes: string): ReplayEntry =
+    ## Puts a downloaded replay into the library under the episode's name,
+    ## whole or not at all, and describes it.
+    let
+      path = downloadPath(episode)
+      partial = path & ".partial"
+    discard ensureReplayDirectory(folder())
+    writeFile(partial, bytes)
+    moveFile(partial, path)
+    inspectReplay(path)
+
+  proc startReplayLibrary*(api: string) =
+    ## Makes the client that downloads replays from the Softmax API at `api`.
+    http = newSoftmaxHttp(SoftmaxEndpoints(api: api))
+
+  proc finished(download: Download, problem: string, entry = ReplayEntry()) =
+    var extra = %*{"episode": download.episode, "ok": problem.len == 0}
+    if problem.len > 0:
+      inc failed
+      extra["error"] = %problem
+    else:
+      inc downloaded
+      extra["replay"] = describe(entry)
+    postReplayEvent("replay.downloaded", download.tag, extra)
+
+  proc settle(reply: HttpReply) =
+    ## Applies one finished request: a round's episode list or a replay.
+    let
+      colon = reply.tag.find(':')
+      what = reply.tag[0 ..< colon]
+      id = reply.tag[colon + 1 .. ^1]
+    if what == "round":
+      # The tag is `round:<limit>:<round id>:<the action's tag>`.
+      let parts = id.split(':', 2)
+      var queued = newJArray()
+      if reply.failure.len == 0 and reply.status == 200:
+        for row in reply.jsonBody(){"entries"}:
+          let episode = row{"id"}.getStr
+          if queued.len < parts[0].parseInt and safeId(episode) and
+              row{"replay_url"}.getStr.len > 0:
+            queued.add %episode
+            downloads.add Download(episode: episode, tag: parts[2])
+      var extra = %*{"round": parts[1], "episodes": queued,
+        "ok": reply.failure.len == 0 and reply.status == 200}
+      if not extra["ok"].getBool:
+        extra["error"] = %(if reply.failure.len > 0: reply.failure
+          else: "Softmax answered " & $reply.status)
+      postReplayEvent("replay.round_listed", parts[2], extra)
+      return
+    for index, download in downloads:
+      if download.started and download.episode == id:
+        downloads.delete(index)
+        if reply.failure.len > 0:
+          download.finished("Could not reach Softmax: " & reply.failure)
+        elif reply.status in [401, 403]:
+          download.finished("Softmax does not let this account read " &
+            "that replay.")
+        elif reply.status == 404:
+          download.finished("Softmax has no replay for that episode.")
+        elif reply.status != 200:
+          download.finished("Softmax answered " & $reply.status & ".")
+        else:
+          try:
+            download.finished("", store(id, unpacked(reply.body)))
+          except CatchableError as problem:
+            download.finished("Could not save the replay: " & problem.msg)
+        break
+    if downloads.len == 0:
+      postReplayEvent("replay.downloads_finished", "",
+        %*{"downloaded": downloaded, "failed": failed})
+      downloaded = 0
+      failed = 0
+
+  proc pumpReplays*(token: string) =
+    ## Starts waiting downloads and takes finished ones. Call every frame.
+    if http == nil:
+      return
+    for listing in listings:
+      http.start(listing, "GET", "/v2/rounds/" & listing.split(':', 3)[2] &
+        "/episode-requests?limit=100", token)
+    listings.setLen(0)
+    var running = 0
+    for download in downloads:
+      if download.started:
+        inc running
+    for download in downloads.mitems:
+      if running == MaxAtOnce:
+        break
+      if not download.started:
+        download.started = true
+        inc running
+        http.start("replay:" & download.episode, "GET",
+          "/v2/episode-requests/" & download.episode & "/artifacts/replay",
+          token, timeout = DownloadSeconds)
+    while true:
+      let reply = http.poll()
+      if reply.isNone:
+        break
+      settle(reply.get())
+
+  proc download(data: JsonNode, tag: string): JsonNode =
+    if http == nil:
+      return refusal("This client is not downloading replays right now.")
+    var
+      queued = newJArray()
+      present = newJArray()
+    let force = data{"force"}.getBool
+    if data{"episodes"} != nil and data["episodes"].kind == JArray:
+      if data["episodes"].len > MaxEpisodesPerAct:
+        return refusal("Name at most " & $MaxEpisodesPerAct &
+          " episodes in one action.")
+      for item in data["episodes"]:
+        let episode = item.getStr
+        if not safeId(episode):
+          return refusal("Not an episode id: " & $item)
+        if fileExists(downloadPath(episode)) and not force:
+          present.add %downloadName(episode)
+          continue
+        var waiting = false
+        for download in downloads:
+          waiting = waiting or download.episode == episode
+        if not waiting:
+          downloads.add Download(episode: episode, tag: tag)
+        queued.add %episode
+    let round = data{"round"}.getStr
+    if round.len > 0:
+      if not safeId(round):
+        return refusal("Not a round id: " & round)
+      let limit = clamp(data{"limit"}.getInt(DefaultRoundLimit), 1,
+        MaxEpisodesPerAct)
+      listings.add "round:" & $limit & ":" & round & ":" & tag
+    elif queued.len == 0 and present.len == 0:
+      return refusal("Name the replays to download: `episodes`, a list " &
+        "of episode request ids, or `round`, a round id.")
+    result = %*{"ok": true, "queued": queued, "already_downloaded": present}
+    if round.len > 0:
+      result["listing_round"] = %round
+
+else:
+  proc startReplayLibrary*(api: string) = discard
+  proc pumpReplays*(token: string) = discard
+  proc download(data: JsonNode, tag: string): JsonNode =
+    refusal("This build cannot download replays.")
+
+# Actions.
+
+proc number(node: JsonNode): Option[float] =
+  if node != nil and node.kind in {JInt, JFloat}:
+    result = some(node.getFloat)
+
+proc whole(node: JsonNode): Option[int] =
+  if node != nil and node.kind == JInt:
+    result = some(node.getInt)
+
+proc open(data: JsonNode, tag: string): JsonNode =
+  var name = data{"name"}.getStr
+  let episode = data{"episode"}.getStr
+  if name.len == 0 and episode.len > 0:
+    name = downloadName(episode)
+  if name.len == 0:
+    return refusal("Name the replay: `name` from replay.list, or `episode`.")
+  if playback.live:
+    return refusal("The player is in a live match. A replay can be opened " &
+      "from the home menu or from another replay.")
+  if not (playback.menu or playback.replay):
+    return refusal("The player is not on the home menu. A replay can be " &
+      "opened from the home menu or from another replay.")
+  for entry in listReplays(folder()):
+    if entry.name == name:
+      if not entry.playable:
+        return refusal("This client cannot play that replay: " &
+          entry.problem)
+      request = PlayRequest(path: entry.path, name: name, tag: tag)
+      commands.setLen(0)
+      let
+        tick = whole(data{"tick"})
+        paused = data{"paused"}.getBool
+      startTag = ""
+      if tick.isSome or paused:
+        # Applied once the replay is on screen.
+        commands.add ReplayCommand(kind: ControlReplay, tag: tag,
+          seekTick: tick, playing: some(not paused))
+        if tick.isSome:
+          startTag = tag
+      return %*{"ok": true, "opening": name}
+  refusal("The replay library has no replay named " & name & ".")
+
+proc control(data: JsonNode, tag: string): JsonNode =
+  if not playback.replay:
+    return refusal("No replay is on screen. Open one with replay.open.")
+  var command = ReplayCommand(kind: ControlReplay, tag: tag)
+  if data{"playing"} != nil and data["playing"].kind == JBool:
+    command.playing = some(data["playing"].getBool)
+  if data{"loop"} != nil and data["loop"].kind == JBool:
+    command.loop = some(data["loop"].getBool)
+  command.speed = whole(data{"speed"})
+  if command.speed.isSome and command.speed.get notin PlayerSpeeds:
+    return refusal("`speed` is one of 1, 2, 4 and 16.")
+  command.seekTick = whole(data{"tick"})
+  let seconds = number(data{"seconds"})
+  if seconds.isSome:
+    command.seekTick = some(int(seconds.get * playback.tickRate.float))
+  command.stepTicks = data{"step_ticks"}.getInt
+  let stepSeconds = number(data{"step_seconds"})
+  if stepSeconds.isSome:
+    command.stepTicks = int(stepSeconds.get * playback.tickRate.float)
+  if command.seekTick.isSome and command.stepTicks != 0:
+    return refusal("Give a place to seek to or a step, not both.")
+  if command.playing.isNone and command.speed.isNone and
+      command.loop.isNone and command.seekTick.isNone and
+      command.stepTicks == 0:
+    return refusal("Give at least one of `playing`, `speed`, `loop`, " &
+      "`tick`, `seconds`, `step_ticks` and `step_seconds`.")
+  if command.seekTick.isSome or command.stepTicks != 0:
+    seekTag = tag
+  commands.add command
+  %*{"ok": true}
+
+proc camera(data: JsonNode, tag: string): JsonNode =
+  if not playback.replay:
+    return refusal("No replay is on screen. Open one with replay.open.")
+  var command = ReplayCommand(kind: MoveCamera, tag: tag,
+    x: number(data{"x"}), y: number(data{"y"}), zoom: number(data{"zoom"}),
+    unit: whole(data{"unit"}), view: whole(data{"view"}))
+  if data{"automatic"} != nil and data["automatic"].kind == JBool:
+    command.automatic = some(data["automatic"].getBool)
+  if command.x.isSome != command.y.isSome:
+    return refusal("Give both `x` and `y`, in tiles.")
+  if command.view.isSome and command.view.get notin 0 .. playback.players:
+    return refusal("`view` is 0 for everything, or a player from 1 to " &
+      $playback.players & ".")
+  if command.x.isNone and command.zoom.isNone and command.unit.isNone and
+      command.automatic.isNone and command.view.isNone:
+    return refusal("Give at least one of `x` and `y`, `zoom`, `unit`, " &
+      "`automatic` and `view`.")
+  commands.add command
+  %*{"ok": true}
+
+proc actOnReplays*(data: JsonNode): JsonNode =
+  ## Answers one `surface.act` object. The answer says at once whether the
+  ## action was taken (`ok`) and, when it was not, why (`error`). Returns
+  ## nil for an object that is not one of this module's actions.
+  if data == nil or data.kind != JObject:
+    return nil
+  let tag = data{"tag"}.getStr
+  if tag.len > 80:
+    return refusal("`tag` is at most 80 characters.")
+  try:
+    case data{"kind"}.getStr
+    of "replay.download": download(data, tag)
+    of "replay.list": listLibrary()
+    of "replay.status": %*{"ok": true, "playback": playback.toJson()}
+    of "replay.open": open(data, tag)
+    of "replay.control": control(data, tag)
+    of "replay.camera": camera(data, tag)
+    of "replay.close":
+      if not playback.replay:
+        return refusal("No replay is on screen.")
+      closeTag = tag
+      commands.add ReplayCommand(kind: CloseReplay, tag: tag)
+      %*{"ok": true}
+    else: nil
+  except CatchableError as problem:
+    refusal(problem.msg)

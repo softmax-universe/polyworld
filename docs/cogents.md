@@ -2,8 +2,10 @@
 
 A player's cogent is their own Softmax agent, running in its hosted workspace.
 A native client built with `-d:cogent` connects to it over
-[AIDE](https://softmax.com/docs/aide) and lets the player talk to it beside a
-match. Light vs Dark is the first game hooked up.
+[AIDE](https://softmax.com/docs/aide) and lets the player talk to it in a panel
+beside the game. Light vs Dark is the first game hooked up. There the cogent
+can also play for the player with a policy, and fetch and show replays
+([cogent-replays.md](cogent-replays.md)).
 
 ## Build and run
 
@@ -20,27 +22,62 @@ socket's first frame. Subprotocols need a windy with
 `nimby.lock` names one, point `WINDY_PATH` at the `src` of a checkout of it.
 
 ```sh
-softmax login
-nim r -d:cogent games/light_vs_dark/lvd.nim \
-  --bot games/light_vs_dark/players/base.bas:2 --player 1
+WINDY_PATH=../windy-protocols/src nim r -d:cogent games/light_vs_dark/lvd.nim
+games/light_vs_dark/macos/build_app.sh   # an unsigned "Light vs Dark.app"
 ```
 
-There is no sign-in in the game. The credential is the one `softmax login`
-saved in `~/.softmax/credentials.yaml` for the server in `SOFTMAX_API_URL`
-(default `https://softmax.com/api`); `SOFTMAX_TOKEN` overrides it. Without one,
-the game says to run `softmax login` and connects to nothing. With one, the game
-looks up the account's workspace when it starts and wakes it if it is stopped.
+The app is a launcher for this checkout, not a package to hand out.
 
-## In a match
+## Signing in
 
-Open the chat with Enter and type `/cogent` and a message. The cogent's reply
-appears in the chat feed tagged `Cogent`, in the colour of local notices. A
-question the cogent asks is shown the same way, and the next `/cogent` message
-answers it.
+The home menu of a `-d:cogent` build has a **Connect with Softmax** button
+(it reads **Softmax** once signed in). Its screen signs in through the
+browser, opens or closes the chat, and signs out.
 
-This is a side channel. A `/cogent` line never reaches `sendChat`, so it is in
-no bot mailbox, room message or replay, and no other player sees it or the
-reply. It is available to a seated player in a live match, as chat is.
+The game uses the first credential it finds:
+
+1. `SOFTMAX_TOKEN`, for development.
+2. The one its own sign-in stored: `softmax.json` in the game's config folder
+   (`~/Library/Application Support/Polyworld LvD/` on macOS), mode 0600. It
+   is kept apart from `settings.json` so it is never in the ordinary settings.
+3. The one `softmax login` saved in `~/.softmax/credentials.yaml` for the
+   server in `SOFTMAX_API_URL` (default `https://softmax.com/api`).
+
+So a player who has run `softmax login` is signed in already. **Sign out**
+forgets the game's own credential and stops using the command's until the
+player signs in again; it does not touch the command's file. `SOFTMAX_SITE`
+overrides the website that hosts the sign-in page.
+
+With a credential, the game looks up the account's workspace when it starts
+and wakes it if it is stopped. An account with no cogent is told to start one
+at softmax.com: the game does not make one.
+
+## The chat panel
+
+`F9`, or the tab on the right edge, opens a side panel with the conversation.
+It is there on the menu, in a match and while a replay plays.
+
+- The panel takes its own column: the window grows by 420 points when the
+  display has room, otherwise the game view narrows. The game never draws
+  under it.
+- It has one size on every screen. Each screen picks its own UI scale, so the
+  panel draws at its own (display density times the UI scale setting) and
+  converts its quads to the pass's units.
+- Input for the panel never reaches the screen beside it. `updateCogentPanel`
+  hides it at frame start and `drawCogentPanel` gives it back. Never resize
+  the window inside a draw: on macOS a resize draws a frame at once.
+- A message typed while the connection is down is kept and sent when it is
+  back. While the cogent works, the panel shows the tool it is using.
+- Commands: `/policy on` and `/policy off`, `/stop`, `/approve` and `/deny`
+  for an approval the cogent waits for, `/new` for a fresh conversation, and
+  `/help`.
+- Each message carries a context: the screen, and in a match or replay the
+  tick, the players, the player's seat and how the policy is doing.
+
+In a live match, `/cogent` and a message in the match chat (Enter) sends the
+same message and opens the panel, and `/cogent on` and `/cogent off` switch
+the policy. A `/cogent` line never reaches `sendChat`, so it is in no bot
+mailbox, room message or replay, and no other player sees it or the reply.
 
 ## The cogent's policy
 
@@ -61,7 +98,8 @@ file of BASIC, the same language and host functions as the game's bots.
   of the match. The feed says so, and the next message to the cogent carries
   the error, since each message's context has the policy's state, its budget
   use and its last `PRINT` lines.
-- `/cogent off` and `/cogent on` are the player's switch.
+- `/policy off` and `/policy on` in the panel, or `/cogent off` and
+  `/cogent on` in the match chat, are the player's switch.
 - The game keeps submitted policies, and the switch, in its settings folder as
   `cogent_policies.json`, so a policy is still in force after a restart.
 
@@ -74,11 +112,25 @@ policy written for a newer one may call functions an older game lacks.
 
 | File | Role |
 | --- | --- |
-| `src/polyworld/cogents.nim` | Game-independent. Opens the link, keeps one session, sends messages and shows replies. Pumped every frame, like `connections`. |
-| `games/light_vs_dark/cogentchat.nim` | The one cogent for Light vs Dark, its guide to the cogent, and procs that do nothing in builds without `-d:cogent`. |
+| `src/polyworld/cogents.nim` | Game-independent. Opens the link, keeps one session, sends messages and shows replies, takes policies and `surface.act` objects, and tracks approvals. Pumped every frame, like `connections`. |
+| `src/polyworld/softmaxaccounts.nim` | Game-independent. Browser sign-in, the stored credential and who is signed in. |
+| `src/polyworld/gameviews.nim` | `viewInset` and `window.viewSize`: the part of the window the game draws in. |
+| `games/light_vs_dark/cogentchat.nim` | The one account, cogent and conversation for Light vs Dark, and procs that do nothing in builds without `-d:cogent`. |
+| `games/light_vs_dark/cogentguide.md` | The client guide: what the cogent is told about this client. Compiled into the game. |
+| `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
+| `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `games/light_vs_dark/cogentpilot.nim` | Checks a policy and runs it on the player's seat. It knows nothing of the cogent. |
+| `games/light_vs_dark/cogentreplays.nim` | The replay actions and events. See [cogent-replays.md](cogent-replays.md). |
 | `games/light_vs_dark/humancommunication.nim` | Takes `/cogent` drafts out of the chat path into `asides`. |
-| `games/light_vs_dark/ui.nim` | Carries asides to the cogent and its lines into the feed, with the match context. |
+| `games/light_vs_dark/ui.nim` | Carries asides to the conversation and keeps the policy steering. |
+
+New game-drawing code must read `window.viewSize` where it would read
+`window.size`, or it will draw under the panel. `beginUi` still gets the full
+window, so the panel draws in the same pass.
+
+Nothing here uses threads or `async`. `pumpCogent` runs every frame, in menus
+and in matches, and moves the sign-in, the connection and replay downloads
+along.
 
 The connection reconnects by itself. A message typed while it is down, or
 whose answer was lost, is sent again under the same request id, which AIDE
@@ -89,13 +141,23 @@ answers with the first result, so nothing arrives twice.
 ```sh
 nim r games/light_vs_dark/tests/test_cogent_chat.nim
 nim r games/light_vs_dark/tests/test_cogent_pilot.nim
+nim r games/light_vs_dark/tests/test_cogent_replays.nim
+nim r -d:cogent tests/test_cogent_surface.nim
+nim r -d:cogent tests/test_softmaxaccounts.nim
+nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png screen.png
 AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 ```
 
-The first two are in the Light vs Dark suite. The third runs the connection
-against the scripted relay the SDK's own tests use, which validates every
-frame against the published AIDE contract; it needs an aide-sdk checkout that
-has had `npm ci`, Node 24 and the network, so it is run by hand.
+The first three are in the Light vs Dark suite and need no SDK. The `-d:cogent`
+ones need the SDK and the windy above (`WINDY_PATH`), so they are run by hand.
+`test_cogent_surface` and `test_softmaxaccounts` use no network. The render
+test draws the menu, the panel and the Softmax screen in a hidden window. The
+last runs the connection against the scripted relay the SDK's own tests use,
+which validates every frame against the published AIDE contract; it needs an
+aide-sdk checkout that has had `npm ci`, Node 24 and the network.
+
+[cogent-replays.md](cogent-replays.md) has an end-to-end check of the real
+game against a scripted workspace.
 
 ## Not done yet
 
@@ -103,11 +165,14 @@ has had `npm ci`, Node 24 and the network, so it is run by hand.
   would go through the SDK's TypeScript client instead.
 - A new conversation starts each time the game does. The session is kept
   across reconnects, not across restarts.
-- Streaming, tool activity and approvals are not shown. Views and browser
-  requests from the cogent are refused as unsupported.
+- Chat text is plain: no Markdown, and no streaming of partial replies. Views
+  and browser requests from the cogent are refused as unsupported.
 - The policy runs in local matches only. A networked match keeps each seat's
   controller in step with the room's roster, where the player's seat is a
   human's.
 - The cogent learns that its policy stopped only from the context of the
   player's next message.
-- No menu shows the connection. Its state appears in the match's chat feed.
+- Typed text in the panel is checked by hand only. The render test covers
+  clicks, focus, Escape and window sizing; it cannot type.
+- Windows needs a `libcurl.dll` beside the game for the sign-in and replay
+  downloads, which use `curly`.

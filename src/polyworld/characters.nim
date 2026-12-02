@@ -12,7 +12,7 @@
 import
   std/[tables, json, strutils, sets, os, options],
   chroma, gltf, vmath, windy,
-  animblend, charactermeshes, picking, shadows, toon
+  animblend, charactermeshes, gameviews, picking, shadows, toon
 
 type
   CharacterShading* = enum
@@ -205,7 +205,7 @@ proc beginCharacters*(
   ## enables depth test and back-face culling). Never clears the screen —
   ## the caller owns the frame's single clear.
   let context = scene.context
-  context.size = window.size
+  context.size = window.viewSize
   context.view = view
   context.proj = projection
   context.useTrs = true
@@ -226,7 +226,7 @@ proc beginCharacters*(
   toon.view = view
   toon.proj = projection
   toon.cameraPosition = cameraEye
-  scene.renderer.beginFrame(window, window.size)
+  scene.renderer.beginFrame(window, window.viewSize)
 
 proc prepareCharacterParts(model: CharacterModel) =
   if model.partNodes.len > 0:

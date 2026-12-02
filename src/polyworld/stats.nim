@@ -1,3 +1,4 @@
+import gameviews
 import
   std/[algorithm, os],
   chroma, pixie, silky, vmath, windy,
@@ -263,7 +264,7 @@ proc mouseOverStats*(state: StatsState, window: Window,
     options = StatsOptions()): bool =
   ## Blocks underlying input only within the visible statistics window.
   let
-    scale = window.size.x.float32 / max(layout.size.x, 1)
+    scale = window.viewSize.x.float32 / max(layout.size.x, 1)
     viewport = statsViewport(layout, scale, options)
   state.visible(not options.suppressHeldTab and window.tabHeld) and
     statsLayout(viewport, table, options).panel.contains(

@@ -47,6 +47,11 @@ type
       ## The game's: puts a submitted policy to work and returns "", or
       ## returns why it cannot, which the cogent is told so it can fix it.
       ## While this is nil the client takes no policies.
+    act*: proc(data: JsonNode): JsonNode
+      ## The game's: applies one `surface.act` object to the client and
+      ## returns the object to answer with, which says what happened. It
+      ## returns nil for an object it does not understand. While this is nil
+      ## the client takes no actions.
     openId, opening, sessionId: string
     lastSequence: int
     unsent: seq[Unsent]
@@ -56,6 +61,10 @@ type
     reopenDelay: float ## Doubles with each refusal, so a lasting one is not hammered.
     lines: seq[CogentLine]
     working*: bool ## The cogent has a message of ours it has not finished.
+    activity*: string ## The tool the cogent is using now, in words, or "".
+    approval*: string ## What the cogent waits for the player to allow, or "".
+    approvalId: string
+    active: seq[string] ## The requests the cogent is still working on.
     announced, toldSignedOut: bool
 
 proc clock(): float =
@@ -66,15 +75,17 @@ proc notice(cogent: Cogent, text: string) =
 
 proc connectCogent*(clientId, guide: string,
     token = softmaxCredential(), server = softmaxServer(),
-    workspaceId = "", scope = AideScope()): Cogent =
+    workspaceId = "", scope = AideScope(),
+    openId = newRequestId()): Cogent =
   ## Starts connecting to the cogent of the account `token` belongs to.
   ## `clientId` names this frontend to the cogent, and `guide` tells it what
   ## the frontend is, what it shows and what it sends. The account's
   ## workspace is looked up unless `workspaceId` names it. `scope` is the
   ## coworld the conversation is about: the cogent keeps what it learns and
   ## builds for a coworld apart, and submits policies only within one.
+  ## `openId` names the conversation: the same one opens the same session.
   Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
-    guide: guide, openId: newRequestId(), scope: scope)
+    guide: guide, openId: openId, scope: scope)
 
 proc policies*(cogent: Cogent): seq[CogentPolicy] =
   ## Every policy the cogent has submitted, oldest first.
@@ -201,11 +212,34 @@ proc refused(cogent: Cogent, event: AideEvent) =
   else:
     discard
 
+proc sessionChanged(cogent: Cogent, session: JsonNode) =
+  ## Reads what the session's record says the cogent is working on and
+  ## waiting for. The record is authoritative; notifications only hint.
+  if session{"id"}.getStr != cogent.sessionId:
+    return
+  cogent.active.setLen(0)
+  for id in session{"active_request_ids"}:
+    cogent.active.add id.getStr
+  cogent.approval = ""
+  cogent.approvalId = ""
+  for pending in session{"pending"}:
+    if pending{"kind"}.getStr == "approval":
+      cogent.approvalId = pending{"request_id"}.getStr
+      cogent.approval = pending{"prompt"}.getStr
+      let command = pending{"command"}.getStr
+      if command.len > 0:
+        cogent.approval.add " [" & command & "]"
+      break
+
 proc notified(cogent: Cogent, event: AideEvent) =
   let session = event.data{"session_id"}.getStr
   if session.len > 0 and session != cogent.sessionId:
     return
   case event.name
+  of "state.changed":
+    if event.data{"resource"}.getStr == "sessions" and
+        event.data{"change"}.getStr == "upsert":
+      cogent.sessionChanged(event.data{"item"})
   of "chat.message":
     let sequence = event.data{"sequence"}.getInt
     if sequence == cogent.lastSequence + 1:
@@ -214,12 +248,21 @@ proc notified(cogent: Cogent, event: AideEvent) =
       cogent.catchUp()
   of "chat.finished":
     cogent.working = cogent.unsent.len > 0
+    cogent.activity = ""
     if event.data{"status"}.getStr in ["failed", "interrupted"]:
       cogent.notice("Your cogent could not finish that: " &
         event.data{"error", "message"}.getStr("it stopped early."))
   of "chat.event":
-    if event.data{"event", "kind"}.getStr == "finished":
+    case event.data{"event", "kind"}.getStr
+    of "finished":
       cogent.working = cogent.unsent.len > 0
+      cogent.activity = ""
+    of "tool.started":
+      cogent.activity = "using " & event.data{"event", "name"}.getStr
+    of "tool.completed", "text.interim":
+      cogent.activity = ""
+    else:
+      discard
   of "aide.presence":
     # A backend that has just connected holds no guide for this connection.
     if event.data{"present"}.getBool:
@@ -299,10 +342,13 @@ proc handle*(cogent: Cogent, event: AideEvent) =
         cogent.announced = true
         cogent.notice("Connected to your cogent.")
       cogent.catchUp()
+      discard cogent.link.stateGet("sessions", cogent.sessionId)
       cogent.sendUnsent()
     elif event.name == "chat.history":
       for record in event.data{"items"}:
         cogent.showRecord(record)
+    elif event.name == "state.get":
+      cogent.sessionChanged(event.data{"item"})
     elif event.name == "chat.send":
       discard cogent.settle(event.id)
   of AideRefusal:
@@ -318,6 +364,14 @@ proc handle*(cogent: Cogent, event: AideEvent) =
         text: event.data{"prompt"}.getStr)
     elif event.name in ["policy.create", "policy.update", "policy.list"]:
       cogent.submitted(event)
+    elif event.name == "surface.act" and cogent.act != nil:
+      # Applied to this connection only: AIDE never replays one.
+      let answer = cogent.act(event.data{"data"})
+      if answer == nil:
+        cogent.link.refuse(event.id, "unsupported",
+          "This client does not know that action.")
+      else:
+        cogent.link.reply(event.id, %*{"data": answer})
     else:
       cogent.link.refuse(event.id, "unsupported",
         "This client doesn't support " & event.name & ".")
@@ -359,3 +413,28 @@ proc say*(cogent: Cogent, text: string, context = newJObject()) =
   cogent.unsent.add Unsent(id: newRequestId(), text: text, context: context)
   cogent.working = true
   cogent.sendUnsent()
+
+proc report*(cogent: Cogent, data: JsonNode) =
+  ## Tells the cogent that the client's own state changed, as one
+  ## `surface.event` object. Sent only while connected: an observation of a
+  ## connection the cogent cannot reach is of no use to it later.
+  if cogent.connected:
+    discard cogent.link.surfaceEvent(cogent.scope, data)
+
+proc answerApproval*(cogent: Cogent, allow: bool): bool =
+  ## Allows once, or denies, what the cogent waits for. False when it waits
+  ## for nothing.
+  if cogent == nil or cogent.approvalId.len == 0 or not cogent.connected:
+    return false
+  discard cogent.link.approve(cogent.sessionId, cogent.approvalId, allow)
+  cogent.approval = ""
+  cogent.approvalId = ""
+  true
+
+proc stop*(cogent: Cogent): bool =
+  ## Asks the cogent to stop what it is working on. False when it is idle.
+  if cogent == nil or cogent.active.len == 0 or not cogent.connected:
+    return false
+  for id in cogent.active:
+    discard cogent.link.chatCancel(cogent.sessionId, id)
+  true

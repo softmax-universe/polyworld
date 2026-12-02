@@ -1,3 +1,4 @@
+import gameviews
 import
   std/[strutils, times],
   bumpy, chroma, pixie, silky, vmath, windy,
@@ -175,7 +176,7 @@ proc drawReplayBrowser*(
   sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     layout = replayBrowserLayout(view,
       sk.getTextSize("LobbyBody", folderButtonLabel()).x + 20)
     rowWidth = layout.rows.w - 16

@@ -16,6 +16,7 @@ import
   test_human_communication,
   test_cogent_chat,
   test_cogent_pilot,
+  test_cogent_replays,
   test_groves,
   test_maps,
   test_players,

@@ -217,3 +217,5 @@ proc summonModel*(kind: UnitKind, rgb: array[3, float32],
     root.animations.add clip
   result = loadCharacterModel(GltfFile(root: root), height)
   discard result.mergeCharacterParts()
+  # These meshes face -Z in their authored pose. Unit yaw zero faces +Z.
+  result.baseTransform = rotateY(PI.float32) * result.baseTransform

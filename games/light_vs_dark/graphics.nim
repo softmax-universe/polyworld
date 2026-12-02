@@ -27,7 +27,7 @@ import
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, buildingdamage
+  siegestonerenderer, buildingdamage, attackranges
 
 from polyworld/cli import WindowSizeFlag
 
@@ -1591,6 +1591,19 @@ proc runGraphics*(network: NetworkMatch = nil,
     clickMarks.drawLoopingClickMarks(viewProjection, moves)
     attackClickMarks.drawLoopingClickMarks(viewProjection, attacks)
 
+  proc drawSelectedAttackRange(viewProjection: Mat4) =
+    ## Ground dots stay depth-tested against terrain and scenery.
+    let dots = run.world.selectedAttackRangeDots(selectedIds, viewMode)
+    if dots.len == 0: return
+    worldShapes.clear()
+    for dot in dots:
+      let
+        x = dot.x - mapHalf()
+        z = dot.y - mapHalf()
+        at = vec3(x, surfaceHeight(x, z) + 0.10'f32, z)
+      worldShapes.addCircle(at, 0.09'f32, rgbx(255, 224, 137, 230), sides = 10)
+    worldShapes.draw(viewProjection)
+
   proc drawSelectedOrderTrails(viewProjection: Mat4) =
     ## Spacing is measured back from each destination so the prints stay put
     ## as the unit walks past them. Cull off-camera and overlapping prints.
@@ -2868,6 +2881,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         harvestBars.draw(viewProjection, barCameraRight, barCameraUp)
         clickMarks.drawClickMarks(viewProjection)
         attackClickMarks.drawClickMarks(viewProjection)
+        drawSelectedAttackRange(viewProjection)
         drawSelectedOrderTrails(viewProjection)
         drawSelectedOrderMarkers(viewProjection)
         if lineGesture.active and lineGesture.dragging:

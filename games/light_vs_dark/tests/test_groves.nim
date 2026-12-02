@@ -9,12 +9,14 @@ doAssert sceneryGroup(0, 100) == sceneryGroup(31, 100)
 doAssert sceneryGroup(0, 100) != sceneryGroup(32, 100)
 doAssert sceneryGroup(0, 100) != sceneryGroup(32 * 100, 100)
 doAssert sceneryGroup(99 * 100 + 99, 100) < 0
-for seed in [2026, 42, 73]:
+for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
+    (73, SpokeLayout), (2026, NvnLayout)]:
   let
-    map = generateMap(seed.int32)
+    map = generateMap(seed.int32, (if layout == NvnLayout: 6 else: 2),
+      MapSettings(layout: layout))
     tiles = layers[0].tiles
-    placements = grovePlacements(map.treeWood, seed, map.forestRocks)
-  doAssert placements == grovePlacements(map.treeWood, seed, map.forestRocks)
+    placements = grovePlacements(map.treeWood, seed, map.forestRocks, map.boulders)
+  doAssert placements == grovePlacements(map.treeWood, seed, map.forestRocks, map.boulders)
   doAssert layers[0].tiles == tiles
   var
     treeTiles, rockTiles: HashSet[int]
@@ -47,29 +49,32 @@ for seed in [2026, 42, 73]:
       doAssert placement.kind == LightRock
       doAssert placement.tile notin rockTiles
       rockTiles.incl placement.tile
-      doAssert tiles[placement.tile].kind == RockTile
-      doAssert tiles[placement.tile].impassable ==
-        (placement.tile.int32 in map.forestRocks)
-      doAssert tiles[placement.tile].impassable,
-        "Every rendered boulder must identify blocked terrain"
-      doAssert map.treeWood[placement.tile] == 0
       let
+        span = if placement.tile.int32 in map.boulders: BoulderSide else: 1'i32
+        halfSpan = span.float32 * 0.5'f
         cosine = cos(placement.rotation)
         sine = sin(placement.rotation)
+      for dy in 0 ..< span:
+        for dx in 0 ..< span:
+          let cell = placement.tile + dy * map.side + dx
+          doAssert tiles[cell].kind == RockTile and tiles[cell].impassable
+          doAssert map.passable[cell] == 0 and wood[cell] == 0
       for vertex in rockGeometry[placement.variant].mesh.vertices:
         let
           x = (vertex.position.x * cosine + vertex.position.z * sine) *
             placement.scale
           z = (vertex.position.z * cosine - vertex.position.x * sine) *
             placement.scale
-        doAssert abs(x) < 0.5'f and abs(z) < 0.5'f,
+        doAssert abs(x) < halfSpan and abs(z) < halfSpan,
           "Rotated boulders must not extend into adjacent walkable tiles"
   for index, amount in map.treeWood:
     doAssert (index in treeTiles) == (amount > 0)
   doAssert treeTiles.len > 0
-  doAssert rockTiles.len == map.forestRocks.len
-  doAssert map.forestRocks.len ==
-    (treeTiles.len + map.forestRocks.len) div 10
+  doAssert rockTiles.len == map.forestRocks.len + map.boulders.len
+  if layout == NvnLayout:
+    doAssert map.boulders.len > 0
+  else:
+    doAssert map.forestRocks.len == (treeTiles.len + map.forestRocks.len) div 10
   doAssert wood == map.treeWood
   echo seed, ": ", treeTiles.len, " trees, ", rockTiles.len, " rocks"
 

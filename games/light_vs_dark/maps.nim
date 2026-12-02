@@ -6,6 +6,7 @@ import
 
 const
   MaximumMapSide* = 4096'i32
+  BoulderSide* = 2'i32
   StepOffsets* = [
     (0'i32, -1'i32), (1'i32, -1'i32), (1'i32, 0'i32), (1'i32, 1'i32),
     (0'i32, 1'i32), (-1'i32, 1'i32), (-1'i32, 0'i32), (-1'i32, -1'i32)
@@ -49,6 +50,8 @@ type
     passable*, kinds*: seq[uint8]
     heights*, treeWood*: seq[int16]
     forestRocks*: seq[int32]
+    boulders*: seq[int32]
+      ## Northwest tile of each solid BoulderSide-square footprint.
     mines*: seq[MineSpot]
     hallOrigin*: seq[Tile2]
     centralHallOrigin*: Tile2
@@ -531,6 +534,32 @@ proc validateMap*(map: MapData) =
   if problem.len > 0:
     raise newException(LvdError, &"Seed {map.seed}: {problem}")
 
+proc scatterBoulders(map: var MapData, ground: var QuadLayer, roads: openArray[bool]) =
+  ## Replaces existing brush with solid rocks, favoring forest along roads.
+  var rng = initRng(map.seed, 0x424F554C44455253'u64)
+  for y in map.topRow + 1 ..< map.topRow + map.height - BoulderSide:
+    for x in 1'i32 ..< map.side - BoulderSide:
+      let anchor = map.tileIndex(x, y)
+      let footprint = [anchor, anchor + 1, anchor + map.side, anchor + map.side + 1]
+      if map.treeWood[footprint[0]] == 0 or map.treeWood[footprint[1]] == 0 or
+          map.treeWood[footprint[2]] == 0 or map.treeWood[footprint[3]] == 0:
+        continue
+      var besideRoad, besideRock: bool
+      for row in y - 1 .. y + BoulderSide:
+        for col in x - 1 .. x + BoulderSide:
+          let index = map.tileIndex(col, row)
+          besideRoad = besideRoad or roads[index]
+          besideRock = besideRock or map.kinds[index] == uint8(RockTile)
+      if besideRock or rng.below(if besideRoad: 26 else: 128) != 0:
+        continue
+      map.boulders.add anchor
+      for index in footprint:
+        map.treeWood[index] = 0
+        map.passable[index] = 0
+        map.kinds[index] = uint8(RockTile)
+        ground.tiles[index].kind = RockTile
+        ground.tiles[index].impassable = true
+
 proc generateMap*(
   seed: int32, players = DefaultPlayerCount, settings = MapSettings(),
   teams: openArray[int32] = []
@@ -713,6 +742,8 @@ proc generateMap*(
     elif not clear[index] and map.passable[index] == 1:
       ground.tiles[index].kind = RockTile
     map.kinds[index] = uint8(ground.tiles[index].kind)
+  if nvn:
+    map.scatterBoulders(ground, paths)
   map.terrain = @[ground]
   installImmutableLayers(map.terrain)
   var hash = HashySeed

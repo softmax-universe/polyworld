@@ -243,6 +243,21 @@ block nvnForestLanes:
             inc crossRoadTiles
         doAssert crossRoadTiles >= 5
     let world = newWorld(map, TickRate * 60)
+    var roadsideRocks = 0
+    for anchor in map.boulders:
+      let
+        x = anchor mod map.side
+        y = anchor div map.side
+      for dy in 0 ..< BoulderSide:
+        for dx in 0 ..< BoulderSide:
+          doAssert not world.terrainOpen(x + dx, y + dy)
+      var besideRoad = false
+      for dy in -1'i32 .. BoulderSide:
+        for dx in -1'i32 .. BoulderSide:
+          if map.kinds[map.tileIndex(x + dx, y + dy)] == uint8(RoadTile):
+            besideRoad = true
+      if besideRoad: inc roadsideRocks
+    doAssert roadsideRocks > 0 and roadsideRocks < map.boulders.len
     doAssert world.diplomacy.teamFor(0) == world.diplomacy.teamFor(3)
     doAssert world.diplomacy.teamFor(0) != world.diplomacy.teamFor(1)
     doAssert world.canPlace(0, TownHallBuilding, map.centralHallOrigin.x.int32,

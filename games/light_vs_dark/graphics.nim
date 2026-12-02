@@ -762,7 +762,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     grove: Grove
     buildingArt: BuildingArt
   var scenery = grovePlacements(
-    run.world.treeWood, run.mapSeed, run.world.map.forestRocks
+    run.world.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
   )
   profileBlock "props":
     profileBlock "grove models":
@@ -2382,7 +2382,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     playerLabels = layoutNames(sk.atlas.fonts["WorldName"],
       sk.atlas.size, run.config.players)
     scenery = grovePlacements(
-      run.world.treeWood, run.mapSeed, run.world.map.forestRocks
+      run.world.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
     )
     rebakeScene(initial = true)
     actionCam.resetDirector()

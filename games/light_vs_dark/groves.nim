@@ -1,7 +1,8 @@
 import
   std/[math, random],
   vmath,
-  polyworld/[groves, pathing, quadterrain]
+  polyworld/[groves, pathing, quadterrain],
+  maps
 
 export groves
 
@@ -14,14 +15,15 @@ type GrovePlacement* = object
   position*: Vec3
   rotation*, scale*: float32
 
-proc placement(kind: BrushKind, tile, seed: int): GrovePlacement =
+proc placement(kind: BrushKind, tile, seed: int, span = 1'i32): GrovePlacement =
   ## Seeds a stable variant and anchors it to the local ground surface.
   let
     ground = layers[0]
     x = tile mod ground.width
     z = tile div ground.width
-    worldX = (ground.originX + x).float32 - HalfGrid + 0.5'f
-    worldZ = (ground.originZ + z).float32 - HalfGrid + 0.5'f
+    halfSpan = span.float32 * 0.5'f
+    worldX = (ground.originX + x).float32 - HalfGrid + halfSpan
+    worldZ = (ground.originZ + z).float32 - HalfGrid + halfSpan
   var rng = initRand(
     x.int64 * 73_856_093 + z.int64 * 19_349_663 +
       seed.int64 * 83_492_791 + 1
@@ -46,8 +48,9 @@ proc placement(kind: BrushKind, tile, seed: int): GrovePlacement =
   var base = groundHeight(worldX, worldZ) + groundOffset(worldX, worldZ)
   if kind == LightRock:
     # Keep the open underside beneath the lowest nearby ground corner.
-    for dx in [-0.45'f, 0.45'f]:
-      for dz in [-0.45'f, 0.45'f]:
+    let edge = halfSpan * 0.9'f
+    for dx in [-edge, edge]:
+      for dz in [-edge, edge]:
         base = min(
           base,
           groundHeight(worldX + dx, worldZ + dz) +
@@ -56,19 +59,20 @@ proc placement(kind: BrushKind, tile, seed: int): GrovePlacement =
   result.position = vec3(worldX, base - 0.04'f, worldZ)
   result.rotation = rng.rand(2 * PI).float32
   if kind == LightRock:
-    # Fit the rotated mesh inside the solid tile, including its widest corners.
+    # Fit the rotated mesh inside the solid footprint, including its widest corners.
     let
       settings = rockSettings(false, result.variant, seed)
       cosine = abs(cos(result.rotation))
       sine = abs(sin(result.rotation))
       width = settings.width * cosine + settings.depth * sine
       depth = settings.width * sine + settings.depth * cosine
-    result.scale = 0.9'f / max(width, depth)
+    result.scale = span.float32 * 0.9'f / max(width, depth)
 
 proc grovePlacements*(
   treeWood: openArray[int16],
   seed: int,
-  forestRocks: openArray[int32] = []
+  forestRocks: openArray[int32] = [],
+  boulders: openArray[int32] = []
 ): seq[GrovePlacement] =
   ## Records trees and solid boulders without decorating walkable ground.
   let ground = layers[0]
@@ -80,6 +84,8 @@ proc grovePlacements*(
       result.add placement(LightTree, index, seed)
   for index in forestRocks:
     result.add placement(LightRock, index.int, seed)
+  for index in boulders:
+    result.add placement(LightRock, index.int, seed, BoulderSide)
 
 proc visible*(placement: GrovePlacement, treeWood: openArray[int16]): bool =
   ## Follows authoritative wood state for harvesting and replay restoration.

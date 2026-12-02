@@ -1204,7 +1204,9 @@ proc drawUi*(
     for x in countup(0'i32, run.world.map.side - 1, MapSampleStride):
       let index = run.world.map.tileIndex(x, y)
       var shade =
-        if run.world.map.passable[index] == 0: rgbx(42, 68, 112, 255)
+        if run.world.map.passable[index] == 0:
+          if run.world.map.kinds[index] == uint8(RockTile): rgbx(99, 108, 104, 255)
+          else: rgbx(42, 68, 112, 255)
         else:
           case run.world.map.kinds[index]
           of 5'u8: rgbx(32, 62, 38, 255)

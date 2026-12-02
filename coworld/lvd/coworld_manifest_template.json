@@ -6,7 +6,7 @@
   ],
   "game": {
     "name": "Light vs Dark",
-    "description": "BASIC overlords gather resources, build armies, and fight on maps that grow with the roster. The winner scores one win.",
+    "description": "BASIC overlords gather resources, build armies, and compete in teams of three. Every agent on the winning team scores one win.",
     "owner": "treeform",
     "player_runtime": "game-hosted",
     "runnable": {
@@ -192,35 +192,6 @@
     {
       "id": "competition",
       "name": "Competition",
-      "game_config": {
-        "players": [
-          {
-            "name": "Baseline 0"
-          },
-          {
-            "name": "Baseline 1"
-          },
-          {
-            "name": "Baseline 2"
-          },
-          {
-            "name": "Baseline 3"
-          },
-          {
-            "name": "Baseline 4"
-          },
-          {
-            "name": "Baseline 5"
-          }
-        ],
-        "seed": 2026,
-        "max_ticks": 28800
-      },
-      "description": "Full-length deterministic six-player free-for-all match."
-    },
-    {
-      "id": "team-3v3",
-      "name": "3v3 Teams",
       "game_config": {
         "players": [
           {

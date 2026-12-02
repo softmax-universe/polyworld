@@ -10,7 +10,8 @@ proc placeTower(world: World, worker, x, y: int32): int32 =
 let
   world = trafficFixture(0, "open").world
   worker = world.spawnUnit(0, PeonUnit, tile2(29, 30))
-  bomber = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
+  catapult = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
+  archer = world.spawnUnit(0, ArcherUnit, tile2(39, 35))
 world.players[0].gold = 10000
 world.players[0].wood = 10000
 let
@@ -30,17 +31,23 @@ for (upgrade, radius) in [(GuardTowerUpgrade, 7'f32), (CannonTowerUpgrade, 8'f32
     doAssert abs(length(dot - center) - radius) < 0.001
 world.buildings[index].towerUpgrade = GuardTowerUpgrade
 
-let mixed = world.selectedAttackRangeDots([tower, bomber], 1)
+let
+  catapultCenter = vec2(38.5, 34.5)
+  mixed = world.selectedAttackRangeDots([tower, catapult], 1)
 doAssert mixed.len == AttackRangeDotCount
-var circleDots, boxDots = 0
+var towerDots, catapultDots = 0
 for dot in mixed:
-  doAssert length(dot - center) >= guardRadius - 0.001
-  doAssert not (dot.x > 30 and dot.x < 47 and dot.y > 26 and dot.y < 43)
-  if abs(length(dot - center) - guardRadius) < 0.001: inc circleDots
+  let
+    a = length(dot - center)
+    b = length(dot - catapultCenter)
+  doAssert a >= guardRadius - 0.001 and b >= 8.5 - 0.001
+  if abs(a - guardRadius) < 0.001: inc towerDots
   else:
-    doAssert dot.x in [30'f32, 47'f32] or dot.y in [26'f32, 43'f32]
-    inc boxDots
-doAssert circleDots > 0 and boxDots > 0
+    doAssert abs(b - 8.5) < 0.001
+    inc catapultDots
+doAssert towerDots > 0 and catapultDots > 0
+doAssert world.selectedAttackRangeDots([catapult, archer], 1) ==
+  world.selectedAttackRangeDots([catapult], 1)
 
 let
   otherIndex = world.placeTower(worker, 36, 29)
@@ -56,15 +63,10 @@ for dot in overlapping:
   doAssert a >= guardRadius - 0.001 and b >= 8 - 0.001
   doAssert abs(a - guardRadius) < 0.001 or abs(b - 8) < 0.001
 
-let touching = world.spawnUnit(0, CatapultUnit, tile2(55, 34))
-let rectangles = world.selectedAttackRangeDots([bomber, touching], 1)
-doAssert rectangles.len == AttackRangeDotCount
-for dot in rectangles:
-  doAssert not (dot.x == 47 and dot.y > 26 and dot.y < 43)
 let duplicate = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
-doAssert world.selectedAttackRangeDots([bomber], 1) ==
-  world.selectedAttackRangeDots([bomber, duplicate], 1)
-doAssert world.selectedAttackRangeDots([bomber, tower], 2).len == 0
+doAssert world.selectedAttackRangeDots([catapult], 1) ==
+  world.selectedAttackRangeDots([catapult, duplicate], 1)
+doAssert world.selectedAttackRangeDots([catapult, tower], 2).len == 0
 doAssert world.selectedAttackRangeDots([], 1).len == 0
 
 let diagonal = world.spawnUnit(1, SoldierUnit, tile2(37, 37))
@@ -81,4 +83,35 @@ doAssert world.towerTarget(world.buildings[index]) == straight
 doAssert world.towerTarget(world.buildings[index]) != close
 doAssert world.towerTarget(world.buildings[index]) != diagonal
 
-echo "Tower targeting and 64-dot merged attack outlines use circular reach"
+for kind in [ArcherUnit, CatapultUnit, MageUnit, ClericUnit]:
+  let
+    arena = trafficFixture(0, "open").world
+    rangeTiles = unitOf(0, kind).rangeTiles
+    shooter = arena.spawnUnit(0, kind, tile2(30, 30))
+    unit = arena.units[arena.unitIndex(shooter)]
+    diagonal = arena.spawnUnit(1, SoldierUnit, tile2(30 + rangeTiles, 30 + rangeTiles))
+    weak = arena.units[arena.unitIndex(diagonal)]
+    spotter = arena.spawnUnit(0, KnightUnit, tile2(30 + rangeTiles, 32 + rangeTiles))
+  arena.units[arena.unitIndex(spotter)].holdPosition = true
+  weak.hp = 1
+  weak.holdPosition = true
+  arena.rebuildVision()
+  doAssert arena.visible(0, weak.tile)
+  doAssert arena.applyAttack(0, shooter, diagonal)
+  arena.tickWorld(nil)
+  doAssert unit.state == UnitChasing and unit.cooldown == 0
+
+  let straight = arena.spawnUnit(1, KnightUnit, tile2(30 + rangeTiles, 30))
+  arena.units[arena.unitIndex(straight)].holdPosition = true
+  arena.rebuildVision()
+  doAssert arena.applyAttackMove(0, shooter, 40, 30)
+  for tick in 0 ..< AcquireStagger:
+    arena.tickWorld(nil)
+  doAssert unit.targetId == straight and unit.cooldown > 0
+  let dots = arena.selectedAttackRangeDots([shooter], 1)
+  doAssert dots.len == AttackRangeDotCount
+  let at = vec2(unit.body.pos.x.toFloat32, unit.body.pos.y.toFloat32)
+  for dot in dots:
+    doAssert abs(length(dot - at) - (rangeTiles.float32 + 0.5)) < 0.001
+
+echo "Ranged fire and 64-dot merged outlines use circular reach"

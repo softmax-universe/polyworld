@@ -35,7 +35,7 @@ const
     KnightUnit: 1.50'f,
     CatapultUnit: 1.20'f,
     ClericUnit: 1.20'f,
-    SummonUnit: 1.56'f,
+    SummonUnit: 2.34'f,
     SkeletonUnit: 1.15'f,
     SpiderUnit: 0.62'f
   ]

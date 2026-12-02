@@ -1,7 +1,7 @@
 import
   std/strutils,
   bumpy, chroma, pixie, silky, vmath, windy,
-  assets, chrome, homes, menus, sounds
+  assets, chrome, homes, menus, rooms, sounds
 
 const
   LobbyCanvas = vec2(1514, 970)
@@ -40,6 +40,11 @@ type
 proc readinessColor*(ready: bool): ColorRGBX =
   ## Keeps the ready button's status pip explicit in either readiness state.
   if ready: LobbyGreen else: LobbyRed
+
+func roomVersionLabel*(identity: GameIdentity, replayFormat: uint16): string =
+  ## Shows the room compatibility versions and the replay file format.
+  "Game v" & $identity.gameplay & " / Replay format v" & $replayFormat &
+    " / Net v" & $identity.protocol
 
 proc addLobbyFonts*(builder: AtlasBuilder) =
   ## Uses the mockup's three sizes with the existing Rubik typefaces.

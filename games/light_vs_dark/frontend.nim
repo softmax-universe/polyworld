@@ -3,7 +3,7 @@ import
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
     pointers, sounds, viewers],
-  controls, game, graphics, homes, lobbies, multiplayer, presets,
+  controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat
 
@@ -11,7 +11,7 @@ from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
 
 when not defined(emscripten):
-  import polyworld/[replaysaves, tapes], replaylibraries, replaymenus, replays,
+  import polyworld/[replaysaves, tapes], replaylibraries, replaymenus,
     replaysettings
 
 const
@@ -482,7 +482,8 @@ proc runFrontend*() =
           sk.lobbyIcon("units", list + vec2(0, 8), 38)
           sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
             "LobbyHeading")
-          sk.lobbyLabel(LvdVersionLabel, list + vec2(50, 38),
+          const versionLabel = roomVersionLabel(lvdIdentity(), ReplayFormatVersion)
+          sk.lobbyLabel(versionLabel, list + vec2(50, 38),
             500, tint = LobbyMuted)
           if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
             160, "loop", connected):

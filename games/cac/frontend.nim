@@ -4,7 +4,7 @@ import
   bumpy, chroma, opengl, pixie, silky, vmath, windy,
   polyworld/[chrome, connections, homes, lobbies, menus, policies,
     roomclients, rooms, sounds, viewers],
-  app, core/[battlesetup, sessions, sim], net/[multiplayer, web], ui/controls,
+  app, core/[battlesetup, replays, sessions, sim], net/[multiplayer, web], ui/controls,
   homes as cacHomes
 
 when not defined(emscripten):
@@ -502,7 +502,8 @@ proc runFrontend*(app: App, connection: var Connection,
           sk.lobbyIcon("units", list + vec2(0, 8), 38)
           sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
             "LobbyHeading")
-          sk.lobbyLabel("Rooms for this game version", list + vec2(50, 38),
+          const versionLabel = roomVersionLabel(cacIdentity(), ReplayFormatVersion)
+          sk.lobbyLabel(versionLabel, list + vec2(50, 38),
             500, tint = LobbyMuted)
           if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
             160, "loop", connected):

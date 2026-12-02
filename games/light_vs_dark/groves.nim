@@ -87,9 +87,15 @@ proc grovePlacements*(
   for index in boulders:
     result.add placement(LightRock, index.int, seed, BoulderSide)
 
-proc visible*(placement: GrovePlacement, treeWood: openArray[int16]): bool =
-  ## Follows authoritative wood state for harvesting and replay restoration.
-  placement.kind == LightRock or treeWood[placement.tile] > 0
+proc standingTree*(placement: GrovePlacement, treeWood: openArray[int16]): bool =
+  placement.kind == LightTree and treeWood[placement.tile] > 0
+
+proc sceneryModel*(placement: GrovePlacement, treeWood: openArray[int16]): string =
+  ## The stump inherits the tree's variant and full placement transform.
+  if placement.kind == LightTree and not placement.standingTree(treeWood):
+    stumpName(placement.kind, placement.variant)
+  else:
+    modelName(placement.kind, placement.variant)
 
 proc sceneryGroup*(tile, width: int): int32 =
   ## Uses negative chunk IDs so scenery never shares a building's batch.
@@ -106,15 +112,13 @@ proc plantGrove*(
 ) =
   ## Groups generated scenery by location for independent cached updates.
   for placement in placements:
-    if not placement.visible(treeWood):
-      continue
     let pack =
       if placement.kind == LightTree:
         grove.trees
       else:
         grove.rocks
     pack.placeProp(
-      modelName(placement.kind, placement.variant),
+      placement.sceneryModel(treeWood),
       placement.position,
       placement.rotation,
       placement.scale,

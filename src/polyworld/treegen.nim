@@ -424,14 +424,17 @@ proc stumpCap(mesh: var TreeMesh, bark: TreeMesh, center: Vec3,
   const
     RingCenter = vec2(0.61, 0.5)
     RingScale = 0.24'f
-  let start = mesh.vertex(center, Up, RingCenter)
+  let
+    normal = normalize(cross(bark.vertices[ring].position - center,
+      bark.vertices[ring + 1].position - center))
+    start = mesh.vertex(center, normal, RingCenter)
   for j in 0 ..< sides:
     let
       position = bark.vertices[ring + j].position
       offset = position - center
       # Fixed ring spacing keeps even the widest stump inside opaque wood.
       uv = RingCenter + vec2(offset.x, -offset.z) * RingScale
-    discard mesh.vertex(position, Up, uv)
+    discard mesh.vertex(position, normal, uv)
   for j in 0 ..< sides:
     mesh.indices.add [start, start + 1 + j.uint32,
       start + 1 + ((j + 1) mod sides).uint32]
@@ -1284,7 +1287,7 @@ proc patchGeometry(settings: TreeSettings): TreeGeometry =
         0.5, 0.1, 0, size, 7, 1, 0.015)
       inc result.cards
 
-proc treeGeometry(settings: TreeSettings): TreeGeometry =
+proc treeGeometry(settings: TreeSettings, stump: ptr TreeGeometry = nil): TreeGeometry =
   ## Builds deterministic bark and foliage without touching GPU state.
   settings.validate()
   var
@@ -1319,6 +1322,9 @@ proc treeGeometry(settings: TreeSettings): TreeGeometry =
       settings.trunkSegments * (settings.radialSides + 1),
       settings.radialSides
     )
+  let
+    trunkVertices = result.bark.vertices.len
+    trunkIndices = result.bark.indices.len
   for i in 0 ..< settings.roots:
     let
       angle = phase + Tau * i.float32 / settings.roots.float32
@@ -1352,6 +1358,18 @@ proc treeGeometry(settings: TreeSettings): TreeGeometry =
       angle,
       settings.barkDensity
     )
+  if stump != nil:
+    # Keep the first trunk segment and the exact roots from the standing mesh.
+    # Reusing the vertices preserves bark UVs, taper, bend and root shape.
+    let ringSize = settings.radialSides + 1
+    stump.bark.vertices = result.bark.vertices[0 ..< 2 * ringSize]
+    stump.bark.indices = result.bark.indices[0 ..< settings.radialSides * 6]
+    for i in trunkVertices ..< result.bark.vertices.len:
+      stump.bark.vertices.add result.bark.vertices[i]
+    for i in trunkIndices ..< result.bark.indices.len:
+      stump.bark.indices.add result.bark.indices[i] - trunkVertices.uint32 +
+        (2 * ringSize).uint32
+    stump.cut.stumpCap(result.bark, trunk[1], ringSize, settings.radialSides)
   for i in 0 ..< settings.branches:
     if settings.kind == Stump:
       break
@@ -1386,6 +1404,20 @@ proc treeGeometry(settings: TreeSettings): TreeGeometry =
   result.canopy(settings, trunk)
   result.flowerCanopy(settings)
 
+proc updateBounds(geometry: var TreeGeometry) =
+  geometry.minimum = vec3(Inf.float32)
+  geometry.maximum = vec3(-Inf.float32)
+  template includeMesh(mesh: TreeMesh) =
+    for vertex in mesh.vertices:
+      geometry.minimum = min(geometry.minimum, vertex.position)
+      geometry.maximum = max(geometry.maximum, vertex.position)
+  includeMesh(geometry.bark)
+  includeMesh(geometry.foliage)
+  includeMesh(geometry.cut)
+  includeMesh(geometry.flowers)
+  includeMesh(geometry.stems)
+  includeMesh(geometry.crown)
+
 proc generateGeometry*(settings: TreeSettings): TreeGeometry =
   ## Builds deterministic trees, shrubs, hedges, or patches on the CPU.
   settings.validate()
@@ -1396,26 +1428,17 @@ proc generateGeometry*(settings: TreeSettings): TreeGeometry =
     result = patchGeometry(settings)
   else:
     result = treeGeometry(settings)
-  result.minimum = vec3(Inf.float32)
-  result.maximum = vec3(-Inf.float32)
-  for vertex in result.bark.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
-  for vertex in result.foliage.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
-  for vertex in result.cut.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
-  for vertex in result.flowers.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
-  for vertex in result.stems.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
-  for vertex in result.crown.vertices:
-    result.minimum = min(result.minimum, vertex.position)
-    result.maximum = max(result.maximum, vertex.position)
+  result.updateBounds()
+
+proc generateTreeWithStump*(settings: TreeSettings,
+    stump: var TreeGeometry): TreeGeometry =
+  ## Produces matching standing and cut meshes in the same local space.
+  if settings.kind notin {Leafless, Evergreen, Broadleaf}:
+    raise newException(TreegenError, "A stump companion needs a standing tree")
+  stump = TreeGeometry()
+  result = treeGeometry(settings, stump.addr)
+  result.updateBounds()
+  stump.updateBounds()
 
 proc loadMaterials*(textureStrength: float32,
     withFlowers = false): TreeMaterials =

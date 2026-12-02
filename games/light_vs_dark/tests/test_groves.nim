@@ -3,6 +3,21 @@ import
   vmath,
   polyworld/[pathing, rockgen],
   ../[assets, groves, maps]
+import polyworld/treegen as trees
+
+for variant in 0 ..< BrushVariants:
+  let settings = treeSettings(false, variant, 2026 + variant)
+  var stump: trees.TreeGeometry
+  let tree = trees.generateTreeWithStump(settings, stump)
+  let ringSize = settings.radialSides + 1
+  doAssert tree == trees.generateGeometry(settings)
+  doAssert stump.bark.vertices[0 ..< 2 * ringSize] == tree.bark.vertices[0 ..< 2 * ringSize]
+  for root in stump.bark.vertices[2 * ringSize .. ^1]:
+    doAssert root in tree.bark.vertices
+  doAssert stump.cut.indices.len == settings.radialSides * 3
+  for i in 0 ..< settings.radialSides:
+    doAssert stump.cut.vertices[i + 1].position == tree.bark.vertices[ringSize + i].position
+  doAssert stump.foliage.vertices.len == 0
 
 echo "Checking generated scenery placement, harvesting, and restoration"
 doAssert sceneryGroup(0, 100) == sceneryGroup(31, 100)
@@ -36,15 +51,17 @@ for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
   for placement in placements:
     doAssert placement.variant in 0 ..< BrushVariants
     doAssert placement.scale > 0
-    doAssert placement.visible(wood)
+    let original = modelName(placement.kind, placement.variant)
+    doAssert placement.sceneryModel(wood) == original
     if placement.kind == LightTree:
       doAssert placement.tile notin treeTiles
       treeTiles.incl placement.tile
       let amount = wood[placement.tile]
       wood[placement.tile] = 0
-      doAssert not placement.visible(wood)
+      doAssert not placement.standingTree(wood)
+      doAssert placement.sceneryModel(wood) == stumpName(placement.kind, placement.variant)
       wood[placement.tile] = amount
-      doAssert placement.visible(wood)
+      doAssert placement.sceneryModel(wood) == original
     else:
       doAssert placement.kind == LightRock
       doAssert placement.tile notin rockTiles

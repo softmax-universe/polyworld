@@ -28,6 +28,9 @@ proc modelName*(kind: BrushKind, variant: int): string =
   ## Names one of the forty reusable generated brush models.
   $kind & $variant
 
+proc stumpName*(kind: BrushKind, variant: int): string =
+  modelName(kind, variant) & "Stump"
+
 proc material(source: Material, tint: Vec3): Material =
   ## Shares the texture while giving each variant its own material tint.
   new(result)
@@ -80,7 +83,8 @@ proc rockSettings*(dark: bool, variant, seed: int): rocks.RockSettings =
 
 proc generateGrove*(
   seed: int,
-  kinds: set[BrushKind] = {LightTree, DarkTree, LightRock, DarkRock}
+  kinds: set[BrushKind] = {LightTree, DarkTree, LightRock, DarkRock},
+  withStumps = false
 ): Grove =
   ## Generates reusable model variants with shared project textures.
   let
@@ -97,9 +101,11 @@ proc generateGrove*(
       )
       case kind
       of LightTree, DarkTree:
+        var stump: trees.TreeGeometry
         let
           settings = treeSettings(kind == DarkTree, variant, modelSeed)
-          geometry = trees.generateGeometry(settings)
+          geometry = if withStumps: trees.generateTreeWithStump(settings, stump)
+            else: trees.generateGeometry(settings)
           materials = trees.TreeMaterials(
             bark: material(treeMaterials.bark, settings.barkColor),
             foliage: material(treeMaterials.foliage, settings.leafColor),
@@ -113,6 +119,11 @@ proc generateGrove*(
         node.name = modelName(kind, variant)
         node.scale = vec3(width, scale, width)
         treeNodes.add node
+        if withStumps:
+          let cut = trees.treeNode(stump, materials)
+          cut.name = stumpName(kind, variant)
+          cut.scale = node.scale
+          treeNodes.add cut
       of LightRock, DarkRock:
         let
           settings = rockSettings(kind == DarkRock, variant, modelSeed)

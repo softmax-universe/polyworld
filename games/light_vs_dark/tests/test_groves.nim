@@ -37,6 +37,7 @@ for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
     treeTiles, rockTiles: HashSet[int]
     wood = newSeq[int16](map.treeWood.len)
     rockGeometry: array[BrushVariants, RockGeometry]
+    minOffset, maxOffset: Vec2
   for variant in 0 ..< BrushVariants:
     # Match the mesh seed used by polyworld/groves.generateGrove.
     let modelSeed = int(
@@ -56,6 +57,14 @@ for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
     if placement.kind == LightTree:
       doAssert placement.tile notin treeTiles
       treeTiles.incl placement.tile
+      let
+        ground = layers[0]
+        center = vec2((ground.originX + placement.tile mod ground.width).float32,
+          (ground.originZ + placement.tile div ground.width).float32) - vec2(HalfGrid - 0.5'f)
+        offset = vec2(placement.position.x, placement.position.z) - center
+      doAssert abs(offset.x) <= 0.25001'f and abs(offset.y) <= 0.25001'f
+      minOffset = min(minOffset, offset)
+      maxOffset = max(maxOffset, offset)
       let amount = wood[placement.tile]
       wood[placement.tile] = 0
       doAssert not placement.standingTree(wood)
@@ -87,6 +96,8 @@ for (seed, layout) in [(2026, SpokeLayout), (42, SpokeLayout),
   for index, amount in map.treeWood:
     doAssert (index in treeTiles) == (amount > 0)
   doAssert treeTiles.len > 0
+  doAssert minOffset.x < -0.15'f and minOffset.y < -0.15'f
+  doAssert maxOffset.x > 0.15'f and maxOffset.y > 0.15'f
   doAssert rockTiles.len == map.forestRocks.len + map.boulders.len
   if layout == NvnLayout:
     doAssert map.boulders.len > 0

@@ -8,6 +8,7 @@ export groves
 
 const
   SceneryChunkSize = 32
+  TreeOffset = 0.25'f32
 
 type GrovePlacement* = object
   kind*: BrushKind
@@ -22,8 +23,6 @@ proc placement(kind: BrushKind, tile, seed: int, span = 1'i32): GrovePlacement =
     x = tile mod ground.width
     z = tile div ground.width
     halfSpan = span.float32 * 0.5'f
-    worldX = (ground.originX + x).float32 - HalfGrid + halfSpan
-    worldZ = (ground.originZ + z).float32 - HalfGrid + halfSpan
   var rng = initRand(
     x.int64 * 73_856_093 + z.int64 * 19_349_663 +
       seed.int64 * 83_492_791 + 1
@@ -45,6 +44,14 @@ proc placement(kind: BrushKind, tile, seed: int, span = 1'i32): GrovePlacement =
       0.85'f + rng.rand(0.45).float32
     else:
       0.5'f + rng.rand(1.0).float32
+  result.rotation = rng.rand(2 * PI).float32
+  var
+    worldX = (ground.originX + x).float32 - HalfGrid + halfSpan
+    worldZ = (ground.originZ + z).float32 - HalfGrid + halfSpan
+  if kind == LightTree:
+    # Vary the trunk position inside its tile and sample the ground there.
+    worldX += (rng.rand(2.0).float32 - 1) * TreeOffset
+    worldZ += (rng.rand(2.0).float32 - 1) * TreeOffset
   var base = groundHeight(worldX, worldZ) + groundOffset(worldX, worldZ)
   if kind == LightRock:
     # Keep the open underside beneath the lowest nearby ground corner.
@@ -57,7 +64,6 @@ proc placement(kind: BrushKind, tile, seed: int, span = 1'i32): GrovePlacement =
             groundOffset(worldX + dx, worldZ + dz)
         )
   result.position = vec3(worldX, base - 0.04'f, worldZ)
-  result.rotation = rng.rand(2 * PI).float32
   if kind == LightRock:
     # Fit the rotated mesh inside the solid footprint, including its widest corners.
     let

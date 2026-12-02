@@ -30,7 +30,8 @@ proc sync(job: SyncJob): string =
   var dependency = job.dependency
   let
     path = job.cache / dependency.name
-    created = not dirExists(path / ".git")
+    gitEntry = path / ".git"
+    created = not (dirExists(gitEntry) or fileExists(gitEntry))
   if created:
     createDir(path.parentDir)
     discard command([
@@ -92,7 +93,9 @@ proc worker(job: SyncJob) {.thread.} =
 proc syncDependencies*(latest = false) =
   ## Synchronizes dependencies and optionally updates the shared lock.
   let
-    cache = normalizedPath(absolutePath(getEnv("POLYWORLD_DEPS", Root.parentDir)))
+    localCache = Root / "tmp" / "coworld" / "deps"
+    cache = normalizedPath(absolutePath(getEnv("POLYWORLD_DEPS",
+      if dirExists(localCache): localCache else: Root.parentDir)))
     local = cache == Root.parentDir
   createDir(cache)
   when defined(posix):

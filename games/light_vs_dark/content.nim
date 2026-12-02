@@ -390,9 +390,9 @@ proc attackDamage*(stats: UnitStats, armor: int32): int32 =
 ## Building table
 
 const BuildingTable*: array[BuildingKind, BuildingStats] = [
-  # WC1 values, with custom Town Hall food and WC2-style defensive Towers.
+  # WC1 values, with custom Town Hall cost/food and WC2-style defensive Towers.
   TownHallBuilding: BuildingStats(
-    gold: 400, wood: 400, buildTicks: wc1Ticks(1000),
+    gold: 2000, wood: 1200, buildTicks: wc1Ticks(1000),
     hp: 2500, sightTiles: 6, footprint: (4, 3), foodProvided: 10,
     dropOffGold: true, dropOffWood: true, requires: {}
   ),

@@ -1,10 +1,13 @@
 ## Presentation-only human communication. Never drains simulation mailboxes.
 import std/unicode
+from std/strutils import startsWith
 import polyworld/[mailboxes, rooms, tapes, configs]
 import bots, content, sim, multiplayer, diplomacies, replays
 export diplomacies
 
-const MaxHumanChatLines* = 100
+const
+  MaxHumanChatLines* = 100
+  CogentCommand* = "/cogent"
 
 type
   HumanChatLine* = object
@@ -15,6 +18,7 @@ type
     typing*, diplomacyOpen*, blockedFrame*: bool
     draft*, status*: string
     feed*: seq[HumanChatLine]
+    asides*: seq[string] ## Typed for the player's own cogent, not for the match.
     chatGame: Game
     chatTick: uint32
     chatIndex: int
@@ -34,6 +38,24 @@ proc addLine(state: var HumanCommunication, game: Game, sender: int32, text: str
   if state.feed.len >= MaxHumanChatLines: state.feed.delete(0)
   state.feed.add HumanChatLine(player: sender,
     name: game.config.players[sender].displayName(int(sender)), text: text)
+
+proc addLocalLine*(state: var HumanCommunication, name, text: string) =
+  ## Shows a line only this player sees. It is in no mailbox and no replay.
+  if state.feed.len >= MaxHumanChatLines: state.feed.delete(0)
+  state.feed.add HumanChatLine(player: -1, name: name, text: text,
+    localNotice: true)
+
+proc cogentAside*(draft: string, aside: var string): bool =
+  ## True for a draft addressed to the player's cogent: `/cogent`, alone or
+  ## followed by the message, which `aside` receives.
+  let line = unicode.strip(draft)
+  if not line.startsWith(CogentCommand):
+    return false
+  let rest = line[CogentCommand.len .. ^1]
+  if rest.len > 0 and rest[0] != ' ':
+    return false
+  aside = unicode.strip(rest)
+  true
 
 proc addMatchNotice(state: var HumanCommunication, game: Game, tick: uint32) =
   ## Derives the local warning from applied game time, including replay seeks.
@@ -127,6 +149,16 @@ proc chatEnter*(state: var HumanCommunication, game: Game, player: int32): bool 
   if unicode.strip(state.draft).len == 0:
     state.typing = false
     state.draft = ""
+    return true
+  var aside: string
+  if cogentAside(state.draft, aside):
+    # A side channel: it never reaches sendChat, so no bot mailbox, room
+    # message or replay action carries it.
+    if aside.len > 0:
+      state.asides.add aside
+    state.typing = false
+    state.draft = ""
+    state.status = ""
     return true
   if game.sendChat(int(player), -2, state.draft) > 0:
     if not game.networked:

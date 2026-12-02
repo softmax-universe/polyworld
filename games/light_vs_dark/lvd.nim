@@ -17,7 +17,7 @@ when defined(headless):
 else:
   import windy, polyworld/[menus, pointers, sounds, viewers],
     game, graphics, frontend,
-    lobbies, assets, resultsactions
+    lobbies, assets, resultsactions, cogentchat
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,
@@ -29,6 +29,7 @@ else:
       preferences.fxVolume, preferences.uiVolume, preferences.musicVolume
     )
     initSounds(MusicPath)
+    startCogent()
     if playerNameOverride.len > 0:
       preferences.name = playerNameOverride
       preferences.savePreferences("Polyworld LvD")
@@ -45,5 +46,6 @@ else:
     if window == nil or not window.closeRequested:
       runFrontend()
   finally:
+    closeCogent()
     releaseCursorConfinement()
     closeSounds()

@@ -18,7 +18,7 @@ import
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
   resourcepacks, symbols, treeorders,
   sim, maps,
-  game,
+  game, cogentchat,
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
@@ -2392,6 +2392,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   if hooks.ready != nil:
     hooks.ready(actionCam)
   window.onFrame = proc() =
+    pumpCogent()
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
       return

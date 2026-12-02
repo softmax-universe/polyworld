@@ -562,7 +562,7 @@ proc scatterBoulders(map: var MapData, ground: var QuadLayer, roads: openArray[b
           let index = map.tileIndex(col, row)
           besideRoad = besideRoad or roads[index]
           besideRock = besideRock or map.kinds[index] == uint8(RockTile)
-      if besideRock or rng.below(if besideRoad: 26 else: 128) != 0:
+      if besideRock or rng.below(if besideRoad: 4 else: 19) != 0:
         continue
       map.placeBoulder(ground, anchor)
 
@@ -593,9 +593,13 @@ proc scatterFrontClumps(map: var MapData, ground: var QuadLayer, plan: NvnTerrai
     firstRow = plan.fronts[0].row - 11
     lastRow = plan.fronts[^1].row + 11
     firstKind = rng.below(2)
+    initialGroups = 3 * plan.fronts.len
+    treeGroups = (initialGroups + 1 - firstKind.int) div 2
+    # Keep the original tree clumps and add four more batches of rock clumps.
+    extraRockGroups = 4 * (initialGroups - treeGroups)
   const RockSpan = 2 * BoulderSide
-  for group in 0 ..< 3 * plan.fronts.len:
-    let trees = (group.int32 + firstKind) mod 2 == 0
+  for group in 0 ..< initialGroups + extraRockGroups:
+    let trees = group < initialGroups and (group.int32 + firstKind) mod 2 == 0
     for attempt in 0 ..< 80:
       let
         x = rng.between(left + 6, right - 6)

@@ -208,6 +208,8 @@ block nvnForestLanes:
     let map = generateMap(seed, teams.len, settings, teams)
     map.validateMap()
     doAssert map.side == 180 and map.height == 138 and map.mines.len == 33
+    if seed == DefaultSeed:
+      doAssert map.boulders.len in 390 .. 450
     doAssert map.hash == generateMap(seed, teams.len, settings, teams).hash
     var contested, trees, paths: int
     for i, node in map.nodes:

@@ -110,7 +110,8 @@ proc checkRig(model: CharacterModel, kind: UnitKind) =
     expected =
       if kind == KnightUnit: 1.25'f * 0.8'f * scale
       else: 2 * PI.float32 * 0.44'f * scale
-  doAssert abs(scale - 0.5'f) < 0.00001
+  let expectedScale = if kind == KnightUnit: 0.7'f else: 0.5'f
+  doAssert abs(scale - expectedScale) < 0.00001
   doAssert abs(model.unitRunStride(kind) - expected) < 0.0001
   for slot in AnimationSlot:
     let clip = model.clipIndex(kind.unitClip(slot))

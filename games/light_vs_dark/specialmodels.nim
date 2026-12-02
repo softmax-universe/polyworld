@@ -26,7 +26,8 @@ proc specialUnit*(kind: UnitKind): bool =
 proc specialScale*(kind: UnitKind): float32 =
   ## Keeps authored dimensions independent of weapons and flying projectiles.
   doAssert kind.specialUnit()
-  SpecialUnitScale
+  if kind == KnightUnit: SpecialUnitScale * MountedKnightSizeMultiplier
+  else: SpecialUnitScale
 
 proc specialModelPath*(kind: UnitKind): string =
   ## Selects the portable model shared by desktop and browser asset packs.

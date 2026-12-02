@@ -25,6 +25,7 @@ const
   MountedKnightPath* = DataRoot & "/characters/mounts/horseman-lancer.glb"
   CatapultModelPath* = DataRoot & "/vehicles/catapult-game.glb"
   SpecialUnitScale* = 0.5'f
+  MountedKnightSizeMultiplier* = 1.4'f
   SpecialTextureSize* = 512
   CharacterClips* = [
     "Idle_Loop", "Jog_Fwd_Loop", "Death01", "Dance_Loop", "Interact",
@@ -36,7 +37,7 @@ const
     SoldierUnit: 1.20'f,
     ArcherUnit: 1.20'f,
     MageUnit: 1.20'f,
-    KnightUnit: 1.65'f,
+    KnightUnit: 1.65'f * MountedKnightSizeMultiplier,
     CatapultUnit: 1.65'f,
     ClericUnit: 1.20'f,
     SummonUnit: 2.34'f,

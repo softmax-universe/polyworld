@@ -1317,8 +1317,13 @@ proc drawUi*(
         break
   if portraitId.isUnitId and run.world.hasUnit(portraitId):
     let unit = run.world.units[run.world.unitIndex(portraitId)]
-    portraitKey = unitSymbolKey(unit.kind)
-    portraitTint = teamColors[unit.owner]
+    portraitKey =
+      if unit.kind in {KnightUnit, CatapultUnit}:
+        sk.trainingPortrait(unit.owner, unit.kind)
+      else:
+        unitSymbolKey(unit.kind)
+    if portraitKey == unitSymbolKey(unit.kind):
+      portraitTint = teamColors[unit.owner]
     portraitHp = unit.hp
     portraitMax = unitOf(unit.owner, unit.kind).hp
     portraitName = unit.kind.unitName()
@@ -1385,12 +1390,19 @@ proc drawUi*(
       break
     if id == portraitId: continue
     let slot = selection.units[shown]
-    var key: string
-    var owner, hp, maximum: int32
+    var
+      key: string
+      modelPortrait = false
+      owner, hp, maximum: int32
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
       if not run.world.selectedUnitVisible(viewMode, unit): continue
-      key = unitSymbolKey(unit.kind)
+      key =
+        if unit.kind in {KnightUnit, CatapultUnit}:
+          sk.trainingPortrait(unit.owner, unit.kind)
+        else:
+          unitSymbolKey(unit.kind)
+      modelPortrait = key != unitSymbolKey(unit.kind)
       owner = unit.owner
       hp = unit.hp
       maximum = unitOf(owner, unit.kind).hp
@@ -1402,8 +1414,13 @@ proc drawUi*(
       hp = structure.hp
       maximum = max(structure.maxHp, 1)
     else: continue
-    let tint = if owner >= 0: teamColors[owner] else: NeutralHealthColor
-    sk.drawPortrait(slot, key, min(SelectionIcon, slot.size.x - WellPad * 2), tint)
+    let
+      tint = if owner >= 0: teamColors[owner] else: NeutralHealthColor
+      portraitTint =
+        if modelPortrait: rgbx(255, 255, 255, 255)
+        else: tint
+    sk.drawPortrait(slot, key,
+      min(SelectionIcon, slot.size.x - WellPad * 2), portraitTint)
     sk.hoverSound(slot, not humanCommunicationBlocksGameplay() and
       not commandHover.tooltipContains(sk.mousePos) and
       not statsState.visible(window.statsTabHeld))

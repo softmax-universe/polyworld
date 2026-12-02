@@ -238,12 +238,16 @@ proc prepareCharacterParts(model: CharacterModel) =
       node.baseVisible = true
       node.visible = true
 
-proc mergeCharacterParts*(model: CharacterModel): int =
+proc mergeCharacterParts*(model: CharacterModel, atlasSize = 512): int =
   ## Compiles a shared toon mesh for the current immutable outfit and face.
   model.prepareCharacterParts()
   model.file.root.updateAnimation(0)
   result = model.mergedMeshes.len
-  model.mergedMeshes.add mergeCharacterMesh(model.file.root, model.unlitParts)
+  model.mergedMeshes.add mergeCharacterMesh(
+    model.file.root,
+    model.unlitParts,
+    atlasSize
+  )
 
 proc setCharacterPose(
     model: CharacterModel, clip: int, animTime: float32

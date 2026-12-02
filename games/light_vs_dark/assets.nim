@@ -22,6 +22,10 @@ const
     when defined(emscripten): LvdWebTerrainAssets
     else: TerrainAssets(size: 1024)
   RosterPath* = ChargenLibrary & "/lvd.json"
+  MountedKnightPath* = DataRoot & "/characters/mounts/horseman-lancer.glb"
+  CatapultModelPath* = DataRoot & "/vehicles/catapult-game.glb"
+  SpecialUnitScale* = 0.5'f
+  SpecialTextureSize* = 512
   CharacterClips* = [
     "Idle_Loop", "Jog_Fwd_Loop", "Death01", "Dance_Loop", "Interact",
     "Sword_Idle", "Sword_Attack", "Pistol_Idle_Loop", "Pistol_Shoot",
@@ -32,15 +36,15 @@ const
     SoldierUnit: 1.20'f,
     ArcherUnit: 1.20'f,
     MageUnit: 1.20'f,
-    KnightUnit: 1.50'f,
-    CatapultUnit: 1.20'f,
+    KnightUnit: 1.65'f,
+    CatapultUnit: 1.65'f,
     ClericUnit: 1.20'f,
     SummonUnit: 1.56'f,
     SkeletonUnit: 1.15'f,
     SpiderUnit: 0.62'f
   ]
   UnitNames*: array[UnitKind, string] = [
-    "Worker", "Soldier", "Archer", "Warlock", "Armored knight", "Bomber",
+    "Worker", "Soldier", "Archer", "Warlock", "Mounted knight", "Catapult",
     "Necrolyte", "Daemon", "Skeleton", "Spider"
   ]
   ResearchArt: array[ResearchKind, array[MaxResearchLevel, string]] = [
@@ -200,12 +204,16 @@ proc towerUpgradePortraitPath*(faction: Faction,
     (TowerProps[upgrade] & ".png")
 
 proc generatedCharacterAssets*(): seq[Asset] =
-  ## Packs approved parts and CC0 clips without the former unit models.
+  ## Packs selected humanoids and self-contained mounted and siege units.
   let
     directory = DataRoot / "characters/chargen"
     manifest = readManifest(directory)
     roster = readCharacterRoster()
   result.add fileAsset("characters/chargen/lvd.json")
+  result.add modelAsset(MountedKnightPath, textureSize = SpecialTextureSize)
+  result.add modelAsset(CatapultModelPath, textureSize = SpecialTextureSize)
+  result.add fileAsset("characters/mounts/source/horseman-lancer/license.md")
+  result.add fileAsset("vehicles/source/catapult-game/license.md")
   for path in ["manifest.json", manifest.skinPalette, manifest.hairPalette,
       manifest.pupilPalette, manifest.hatPalette]:
     result.add fileAsset(directory / path)
@@ -217,7 +225,7 @@ proc generatedCharacterAssets*(): seq[Asset] =
     result.add modelAsset(directory / "clothing/backs" / (name & ".glb"))
   for units in roster.players:
     for entry in units:
-      if entry.kind in [$SkeletonUnit, $SpiderUnit]:
+      if entry.kind in [$SkeletonUnit, $SpiderUnit, $KnightUnit, $CatapultUnit]:
         continue
       var presets = @[entry.preset]
       if entry.kind == $PeonUnit:

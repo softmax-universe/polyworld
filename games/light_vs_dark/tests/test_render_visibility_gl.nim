@@ -27,7 +27,7 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 initTerrain(treeStyle = NoTrees, rockStyle = NoRocks,
   terrainStyle = GeneratedTerrain, settings = TerrainAssets(size: 256))
 initSunShadows(lightRadius = 60)
-let grove = generateGrove(73021, {LightTree, LightRock})
+let grove = generateGrove(73021, {LightTree, LightRock}, withStumps = true)
 let art = loadBuildingArt(grove, factions = [Emerald, Emerald])
 let world = trafficFixture(0, "open").world
 var enemyIndex = -1
@@ -175,9 +175,11 @@ let treeTile = world.map.tileIndex(40, 40)
 scenery = @[GrovePlacement(kind: LightTree, tile: treeTile, variant: 0,
   position: center, scale: 1.0'f)]
 world.treeWood[treeTile] = 100
-doAssert draw(0) > 10
+let treePixels = draw(0)
+doAssert treePixels > 10
 world.treeWood[treeTile] = 0
-doAssert draw(0) == 0
+let stumpPixels = draw(0)
+doAssert stumpPixels > 0 and stumpPixels < treePixels
 echo "Whole buildings, resources, and owner-aware combat effects passed"
 
 effects.closeParticles()

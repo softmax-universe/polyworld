@@ -2,8 +2,18 @@ import
   std/[math, os, sets, strutils, tables],
   gltf, vmath,
   polyworld/[assets, characters, chargen, common],
-  ../[appearances, assets, content, factions],
+  ../[appearances, assets, content, factions, specialmodels],
   ../../../tools/posedbounds
+
+proc meshNodes(root: Node, kind: UnitKind): Table[string, Node] =
+  ## Disambiguates repeated procedural details by their stable traversal order.
+  if kind notin {SkeletonUnit, SpiderUnit}:
+    return partNodes(root)
+  var index = 0
+  for node in root.walkNodes:
+    if node.mesh != nil:
+      result[node.name & "#" & $index] = node
+      inc index
 
 proc selected(preset: Preset, category: string): string =
   ## Returns a selected part so missing equipment is checked explicitly.
@@ -17,10 +27,11 @@ proc checkModel(manifest: Manifest, entry: UnitPreset, kind: UnitKind) =
   let
     model = loadUnitModel(manifest, entry, kind)
     procedural = kind in {SkeletonUnit, SpiderUnit}
+    special = kind.specialUnit()
     inventory =
-      if procedural: Manifest()
+      if procedural or special: Manifest()
       else: manifest.presetManifest(entry.preset)
-    nodes = partNodes(model.file.root)
+    nodes = meshNodes(model.file.root, kind)
   var
     bodies: HashSet[string]
     visibility: Table[string, bool]
@@ -31,11 +42,28 @@ proc checkModel(manifest: Manifest, entry: UnitPreset, kind: UnitKind) =
           bodies.incl name
   for name, node in nodes:
     visibility[name] = node.visible
-    node.visible = procedural or name in bodies
+    node.visible = procedural or special or name in bodies
+  if special:
+    model.file.root.activeClips = @[model.clipIndex(kind.unitClip(IdleAnimation))]
+    model.file.root.animTime = 0
+    model.file.root.updateAnimation(0)
   model.file.root.updateTransforms(model.baseTransform)
-  let bodyBounds = posedBounds(model.file.root, visibleOnly = true)
-  doAssert abs(bodyBounds.min.y) < 0.001, entry.preset.name
-  doAssert abs(bodyBounds.max.y - UnitHeights[kind]) < 0.001
+  let
+    rawBounds = posedBounds(model.file.root, visibleOnly = true)
+    bodyBounds =
+      if procedural:
+        AABounds(min: model.baseTransform * rawBounds.min,
+          max: model.baseTransform * rawBounds.max)
+      else:
+        rawBounds
+  if special:
+    doAssert abs(bodyBounds.min.y) < 0.02, $kind
+    doAssert bodyBounds.max.y > 1, $kind
+    doAssert abs(length(model.baseTransform * vec3(1, 0, 0) -
+      model.baseTransform * vec3(0)) - kind.specialScale()) < 0.00001
+  else:
+    doAssert abs(bodyBounds.min.y) < 0.001, entry.preset.name
+    doAssert abs(bodyBounds.max.y - UnitHeights[kind]) < 0.001
   for name, node in nodes:
     node.visible = visibility[name]
   for slot in AnimationSlot:
@@ -78,7 +106,6 @@ for player in 0 ..< FactionCount:
       doAssert entry.preset.selected("Right hand") == "None"
       doAssert entry.preset.selected("Left hand") == "None"
     if kind == CatapultUnit:
-      doAssert entry.preset.selected("Right hand") == "Medieval crossbow"
       doAssert UnitTable[player][kind].splash > 0
     if kind == SummonUnit:
       doAssert entry.preset.selected("Headgear") == "Elemental grand laurel crown"

@@ -249,9 +249,9 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of MageUnit:
       "Uses the Warlock spellbook: Spiders, Poison Cloud and Daemon. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of KnightUnit:
-      "An armored frontline fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
+      "An armored knight on horseback who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A slow siege fighter with long-range basic damage reduced by armor. Piercing splash hits hostile units and structures neighbouring the impact tile."
+      "A wheeled catapult that launches stones with long-range basic damage reduced by armor. Piercing splash hits hostile units and structures neighbouring the impact tile."
     of ClericUnit:
       "Uses the Necrolyte spellbook: Raise Dead, Dark Vision and Unholy Armor. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of SummonUnit:

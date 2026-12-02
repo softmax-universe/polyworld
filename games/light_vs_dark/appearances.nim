@@ -2,7 +2,7 @@ import
   std/[math, sets, tables],
   chroma, gltf, vmath,
   polyworld/[characters, chargen, profiles],
-  assets, content, summonedmodels
+  assets, content, specialmodels, summonedmodels
 
 const
   RunToeBones = ["LeftToeBase", "RightToeBase"]
@@ -20,7 +20,17 @@ type
     appearances: seq[UnitAppearance]
 
 proc unitClip*(kind: UnitKind, slot: AnimationSlot): string =
-  ## Selects an existing CC0 clip, including explicit ranged placeholders.
+  ## Selects authored clips for the actual humanoid, mount or siege rig.
+  if kind.specialUnit():
+    case slot
+    of RunAnimation:
+      return if kind == KnightUnit: "Trot_Loop" else: "Move_Loop"
+    of AttackAnimation, AttackAlternateAnimation:
+      return if kind == KnightUnit: "Thrust" else: "Fire"
+    of DeathAnimation:
+      return "Death"
+    of IdleAnimation, VictoryAnimation:
+      return "Idle_Loop"
   case slot
   of RunAnimation:
     "Jog_Fwd_Loop"
@@ -51,6 +61,8 @@ proc unitClip*(kind: UnitKind, slot: AnimationSlot): string =
 
 proc unitRunStride*(model: CharacterModel, kind: UnitKind): float32 =
   ## Measures world distance per run loop from the scaled planted-foot slide.
+  if kind.specialUnit():
+    return model.specialStride(kind)
   if kind in {SkeletonUnit, SpiderUnit}:
     let
       scale = length(model.baseTransform * vec3(1, 0, 0) -
@@ -117,6 +129,8 @@ proc loadUnitModel*(
   kind: UnitKind
 ): CharacterModel =
   ## Loads the approved outfit and sizes its body independently of gear.
+  if kind.specialUnit():
+    return specialModel(kind, entry.skinRgb)
   if kind in {SkeletonUnit, SpiderUnit}:
     return summonModel(kind, entry.skinRgb, UnitHeights[kind], CharacterClips)
   let
@@ -234,8 +248,9 @@ proc loadUnitModel*(
   var preset = variant.preset
   preset.name = ""
   for appearance in cache.appearances:
-    if appearance.kind != kind or appearance.preset != preset:
-      continue
+    if appearance.kind != kind or
+      (not kind.specialUnit() and appearance.preset != preset):
+        continue
     if appearance.skin == variant.skinRgb:
       return appearance.model
     templateModel = appearance.model
@@ -244,13 +259,18 @@ proc loadUnitModel*(
       result = loadUnitModel(manifest, variant, kind)
   else:
     result = copyUnitModel(templateModel)
-    let
-      rgb = entry.skinRgb
-      inventory = manifest.presetManifest(variant.preset)
-    partNodes(result.file.root).applySkin(
-      inventory, color(rgb[0], rgb[1], rgb[2], 1)
-    )
-    discard result.mergeCharacterParts()
+    if kind.specialUnit():
+      result.tintSpecialModel(kind, entry.skinRgb)
+      if kind == KnightUnit:
+        discard result.mergeCharacterParts(MountedAtlasSize)
+    else:
+      let
+        rgb = entry.skinRgb
+        inventory = manifest.presetManifest(variant.preset)
+      partNodes(result.file.root).applySkin(
+        inventory, color(rgb[0], rgb[1], rgb[2], 1)
+      )
+      discard result.mergeCharacterParts()
   cache.appearances.add UnitAppearance(
     preset: preset, kind: kind, skin: variant.skinRgb, model: result
   )

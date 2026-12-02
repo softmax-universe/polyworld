@@ -2,9 +2,10 @@
 ## Force recompilation: the graphics procedures are extracted with staticRead.
 import std/[macros, tables, math]
 import opengl, vmath, windy
+import polyworld/characters
 import polyworld/particles as particlefx
 import polyworld/particleshaders
-import ../[rendervisibility, assets, buildings]
+import ../[rendervisibility, assets, buildings, mountedcombat]
 import trafficfixture
 
 const Size = 256
@@ -26,9 +27,21 @@ let run = Game(world: world)
 var viewMode = 1'i32
 var particles = initParticleSystem()
 var currentSight: seq[uint8]
+# These scenarios exercise towers and archers; mounted state keeps the full
+# production emitter type-checked without loading unrelated character art.
+var
+  mountedBattles: MountedCombat
+  unitModels = newSeq[array[UnitKind, CharacterModel]](world.players.len)
+  unitClips = newSeq[array[UnitKind, array[AnimationSlot, int]]](
+    world.players.len
+  )
+let catapultRelease = vec3(0)
 proc mapHalf(): float32 = world.map.side.float32 / 2
 proc renderPoint(u: Unit): Vec3 =
   vec3(toFloat32(u.body.pos.x) - mapHalf(), 0, toFloat32(u.body.pos.y) - mapHalf())
+proc unitWorldPoint(u: Unit): Vec3 =
+  ## This flat fixture has no terrain displacement or interpolated positions.
+  renderPoint(u)
 proc buildingCentre(b: Building): Vec3 =
   vec3(b.origin.x.float32 + b.footprint.width.float32 / 2 - mapHalf(), 0,
     b.origin.y.float32 + b.footprint.depth.float32 / 2 - mapHalf())
@@ -46,6 +59,8 @@ let cameraForward = vec3(0, -1, 0)
 macro productionCombat(): untyped =
   result = newStmtList()
   for node in parseStmt(staticRead("../graphics.nim")):
+    if node.kind == nnkProcDef and node[0].repr == "unitYaw":
+      result.add node
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
         if child.kind == nnkProcDef and child[0].repr in

@@ -9,7 +9,7 @@
 
 import
   std/[math, sets, strformat, tables, times, unicode],
-  chroma, fixxy, opengl, pixie, vmath, windy, silky,
+  chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, lighting, particles, particleshaders, pathing, player, pointers,
     profiles, gameuis,
@@ -26,7 +26,8 @@ import
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
-  researchpresentation, trainingportraits
+  researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
+  siegestonerenderer, buildingdamage
 
 from polyworld/cli import WindowSizeFlag
 
@@ -106,6 +107,10 @@ var
   previousUnitPositions: Table[int32, Vec3]
   previousUnitFacings: Table[int32, float32]
   unitGaits: Table[int32, Gait]
+  mountedBattles: MountedCombat
+  buildingDamageTracker: BuildingDamage
+  buildingFireIds: HashSet[int32]
+  buildingFireTime: float32
   unitRunStrides: seq[array[UnitKind, float32]]
   unitPoses: seq[CharacterPose]
   woodAxeModels: seq[CharacterModel]
@@ -347,16 +352,39 @@ proc renderPoint(unit: Unit): Vec3 =
     frameAlpha
   )
 
+proc renderMountedSample(unit: Unit): MountedSample =
+  ## Keeps a captured attack coherent even when its victim dies or retargets.
+  if unit.kind notin {KnightUnit, CatapultUnit} or
+      unit.animation in {DeathAnimation, VictoryAnimation}:
+    return
+  let index = mountedBattles.findMountedAttack(unit.id)
+  if index >= 0:
+    let attack = mountedBattles.attacks[index]
+    result = attack.mountedSample(attack.mountedAge(run.world.tick, frameAlpha))
+    if result.active:
+      return
+  if unit.animation in {AttackAnimation, AttackAlternateAnimation}:
+    # A restored replay has no captured cosmetic event; never invent a shot.
+    result = MountedSample(active: true, clip: "Idle_Loop",
+      time: float32(unit.animationTicks) / float32(TickRate))
+
 proc renderFacing(unit: Unit): float32 =
-  ## Interpolates yaw the short way so a +pi / -pi flip is not a spin.
+  ## Holds committed aim until release, then blends back to the moving heading.
   let work = run.world.constructionPresentation(unit)
-  if work.active: return work.yaw
-  if not interpolateVisuals:
-    return unitYaw(unit)
-  let
-    current = unitYaw(unit)
-    previous = previousUnitFacings.getOrDefault(unit.id, current)
-  previous + shortestTurn(previous, current) * frameAlpha
+  if work.active:
+    return work.yaw
+  let current = unitYaw(unit)
+  result = current
+  if interpolateVisuals:
+    let previous = previousUnitFacings.getOrDefault(unit.id, current)
+    result = previous + shortestTurn(previous, current) * frameAlpha
+  let attackIndex = mountedBattles.findMountedAttack(unit.id)
+  if attackIndex >= 0 and unit.hp > 0:
+    let
+      attack = mountedBattles.attacks[attackIndex]
+      age = attack.mountedAge(run.world.tick, frameAlpha)
+    if attack.mountedSample(age).active:
+      result = attack.mountedFacing(age, result, unit.animation == RunAnimation)
 
 proc renderAnimation(unit: Unit): AnimationSlot =
   ## Stops running at match end while preserving work and combat poses.
@@ -405,6 +433,9 @@ proc renderTime(ticks: int32): float32 =
 
 proc renderUnitTime(unit: Unit, model: CharacterModel, clip: int): float32 =
   ## Keeps locomotion on its ground distance and actions on their own clocks.
+  let mounted = renderMountedSample(unit)
+  if mounted.active:
+    return mounted.time
   if renderAnimation(unit) == RunAnimation:
     let alpha = if interpolateVisuals: frameAlpha else: 1.0'f
     return unitGaits.getOrDefault(unit.id).gaitTime(
@@ -430,11 +461,32 @@ proc renderUnitModel(unit: Unit, ordinary: CharacterModel): CharacterModel =
   ordinary
 
 proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
-  ## Workers use their axe only for chopping, retaining construction clips.
+  ## Selects mounted one-shots and preserves the worker's construction clips.
+  let mounted = renderMountedSample(unit)
+  if mounted.active:
+    return model.clipIndex(mounted.clip)
   if unit.woodAxeVisible and unit.state == UnitChopping:
     model.clipIndex(unit.woodAnimationClip(""))
   else:
     ordinary
+
+proc prepareUnitCharacter(scene: CharacterScene, pose: var CharacterPose,
+    unit: Unit, model: CharacterModel, clip: int, time: float32) =
+  ## Retains committed attacks while autochasing or moving after a target dies.
+  let
+    sample = renderMountedSample(unit)
+    movingAttack = unit.kind in {KnightUnit, CatapultUnit} and
+      renderAnimation(unit) == RunAnimation and sample.active and
+      sample.clip != "Idle_Loop"
+  var runTime = 0.0'f
+  if movingAttack:
+    let
+      runClip = model.clipIndex(unit.kind.unitClip(RunAnimation))
+      alpha = if interpolateVisuals: frameAlpha else: 1.0'f
+    runTime = unitGaits.getOrDefault(unit.id).gaitTime(
+      model.clipDuration(runClip), alpha)
+  scene.prepareMountedCharacter(pose, model, unit.kind,
+    renderPoint(unit), renderFacing(unit), clip, time, movingAttack, runTime)
 
 proc buildingCentre(structure: Building): Vec3 =
   ## Returns the world centre of a structure's footprint.
@@ -620,6 +672,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     previousUnitPositions.clear()
     previousUnitFacings.clear()
     unitGaits.clear()
+    mountedBattles.clearMountedCombat()
+    buildingDamageTracker.resetBuildingDamage(run.world)
+    buildingFireIds.clear()
+    buildingFireTime = run.world.tick.float32 / TickRate.float32
     unitPoses.setLen(0)
     terrainVisionTick = int32.low
     terrainVisionMode = int32.low
@@ -740,6 +796,26 @@ proc runGraphics*(network: NetworkMatch = nil,
     sk.atlas = builder.atlas
     sk.uploadAtlas()
   setEnvironmentPalette(scene.toon)
+  let stone = loadSiegeStone(CatapultModelPath, SpecialUnitScale)
+  var stoneRenderer = initSiegeStoneRenderer(stone)
+  let catapultRelease = block:
+    let
+      model = unitModels[0][CatapultUnit]
+      root = model.file.root
+    root.resetToBase()
+    applyClipAt(root.animations[model.clipIndex("Fire")], CatapultReleaseTime)
+    root.updateTransforms(model.baseTransform)
+    var offset: Vec3
+    var found = false
+    for node in root.walkNodes:
+      if node.name == "Projectile":
+        offset = node.mat.pos
+        found = true
+        break
+    doAssert found, "Catapult needs its authored projectile release socket."
+    root.resetToBase()
+    root.updateTransforms()
+    offset
   var
     attackClickMarks = initClickMarks(orderMarkSettings(attack = true))
     particles = initParticleSystem()
@@ -891,6 +967,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     previousUnitPositions.clear()
     previousUnitFacings.clear()
     unitGaits.clear()
+    mountedBattles.clearMountedCombat()
     sceneDirty = true
     particles.clearParticles()
     harvesting.clearHarvest()
@@ -899,6 +976,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     while run.world.tick < wanted:
       advanceGame()
       if network == nil: captureCheckpoint()
+    buildingDamageTracker.resetBuildingDamage(run.world)
+    buildingFireIds.clear()
+    buildingFireTime = run.world.tick.float32 / TickRate.float32
     discard battleAudio.observeBattleSounds(run.world, viewMode, enabled = false)
 
   ## Camera and input
@@ -1946,14 +2026,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
           )
         let animTime = renderUnitTime(unit, model, clip)
-        scene.prepareCharacter(
-          outlinePose,
-          model,
-          renderPoint(unit),
-          renderFacing(unit),
-          clip,
-          animTime
-        )
+        scene.prepareUnitCharacter(outlinePose, unit, model, clip, animTime)
         scene.drawCharacter(outlinePose)
       finishCharacters(scene)
     if anyBuilding:
@@ -1987,8 +2060,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         unitClips[unit.owner][unit.kind][renderAnimation(unit)])
       let animTime = renderUnitTime(unit, model, clip)
       beginCharacters(scene, window, view, projection, cameraEye)
-      scene.prepareCharacter(outlinePose, model, renderPoint(unit),
-        renderFacing(unit), clip, animTime)
+      scene.prepareUnitCharacter(outlinePose, unit, model, clip, animTime)
       scene.drawCharacter(outlinePose)
       finishCharacters(scene)
     selectionOutline.drawOutline(targetFlash.targetFlashColor())
@@ -2231,6 +2303,72 @@ proc runGraphics*(network: NetworkMatch = nil,
           buildingCentre(run.world.buildings[index]) + vec3(0, 0.8'f32, 0)
         )
 
+  proc interruptMountedCombatAtTick() =
+    ## Retains the actual interruption tick during replay/network catch-up.
+    for attack in mountedBattles.attacks.mitems:
+      let index = run.world.unitIndex(attack.unitId)
+      if index < 0 or run.world.units[index].hp <= 0:
+        attack.interruptMountedAttack(attack.mountedAge(run.world.tick))
+      elif attack.kind == CatapultUnit:
+        let position = previousUnitPositions.getOrDefault(attack.unitId,
+          unitWorldPoint(run.world.units[index]))
+        attack.followMountedSource(position, attack.mountedAge(run.world.tick))
+
+  proc updateMountedCombat() =
+    ## Shows delayed impacts once on the interpolated authoritative clock.
+    for attack in mountedBattles.attacks.mitems:
+      let age = attack.mountedAge(run.world.tick, frameAlpha)
+      let index = run.world.unitIndex(attack.unitId)
+      if index >= 0:
+        attack.followMountedSource(renderPoint(run.world.units[index]), age)
+      if attack.takeMountedImpact(age):
+        particles.emitParticleBurst(
+          if attack.kind == CatapultUnit: CatapultImpact else: CombatSparks,
+          attack.target,
+          owner = attack.owner
+        )
+    mountedBattles.expireMountedAttacks(run.world.tick)
+
+  proc updateBuildingFires() =
+    ## Keeps recent damage visible while intact low-health buildings go quiet.
+    buildingFireTime = buildingFireClock(
+      buildingFireTime, run.world.tick, frameAlpha)
+    particles.setBuildingFireTime(buildingFireTime)
+    var retained: HashSet[int32]
+    for structure in run.world.buildings:
+      let remaining = buildingDamageTracker.buildingFireRemaining(
+        structure.id, buildingFireTime)
+      if remaining <= 0 or not shownBuilding(structure):
+        continue
+      var origin = buildingCentre(structure)
+      if structure.state == BuildingUnderConstruction:
+        origin += buildingArt.offsets[structure.kind][
+          structure.constructionStage()] * BuildingScale
+      particles.refreshBuildingFire(structure.id, origin,
+        buildingArt.buildingSize(structure), remaining,
+        owner = structure.owner)
+      retained.incl structure.id
+    for id in buildingFireIds:
+      if id in retained:
+        continue
+      let index = run.world.buildingIndex(id)
+      let gone = index < 0 or run.world.buildings[index].hp <= 0 or
+        run.world.buildings[index].state == BuildingDying
+      particles.stopBuildingFire(id, immediate = gone)
+      if particles.hasBuildingFire(id):
+        retained.incl id
+    buildingFireIds = retained
+
+  proc drawSiegeStones(viewProjection: Mat4) =
+    ## Draws the original gray stone once, following the captured target arc.
+    for attack in mountedBattles.attacks:
+      let age = attack.mountedAge(run.world.tick, frameAlpha)
+      if not attack.mountedStoneVisible(age):
+        continue
+      let position = attack.mountedStonePosition(age)
+      stoneRenderer.drawStone(position, age * 5, viewProjection,
+        clipToSight = viewMode > 0 and attack.owner != viewMode - 1)
+
   proc expectedTowerTargets(): Table[int32, int32] =
     ## Predicts this tick's tower choices from the pre-tick simulation state.
     let nextTick = run.world.tick + 1
@@ -2291,7 +2429,23 @@ proc runGraphics*(network: NetworkMatch = nil,
           ),
           owner = unit.owner
         )
-      of CatapultUnit, SummonUnit:
+      of CatapultUnit, KnightUnit:
+        let
+          model = unitModels[unit.owner][unit.kind]
+          position = unitWorldPoint(unit)
+          facing = unitYaw(unit)
+          release = position + rotateY(facing) * catapultRelease
+          attackDuration = model.clipDuration(
+            unitClips[unit.owner][unit.kind][AttackAnimation])
+          reloadDuration =
+            if unit.kind == CatapultUnit:
+              model.clipDuration(model.clipIndex("Reload"))
+            else:
+              0.0'f
+        mountedBattles.recordMountedAttack(unit.id, unit.owner, run.world.tick,
+          unit.kind, position, release, target.position, facing,
+          attackDuration, reloadDuration)
+      of SummonUnit:
         particles.emitParticleProjectile(
           Fireball,
           FireBurst,
@@ -2304,7 +2458,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           ),
           owner = unit.owner
         )
-      of PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit:
+      of PeonUnit, SoldierUnit, SkeletonUnit, SpiderUnit:
         if shownUnit(unit) and particleTargetPosition(unit.targetId, true).found:
           particles.emitParticleBurst(
             CombatSparks, target.position, owner = unit.owner)
@@ -2355,6 +2509,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     else:
       network.applyPacket(packet)
       observeHumanCommunication(network, packet)
+    buildingDamageTracker.observeBuildingDamage(run.world)
+    interruptMountedCombatAtTick()
     advanceUnitGaits()
     feedLvdActions(observeTick = true)
     emitTickParticles(oldUnitCooldowns, towerTargets)
@@ -2565,6 +2721,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       let active = simulationActive(transport)
       harvesting.updateHarvest(run.world, dt, viewer = -1, paused = not active)
       currentSight = run.world.renderVisibilityValues(viewMode, CurrentSightMask)
+      stoneRenderer.updateSight(currentSight, run.world.map.side.int,
+        vec2(-mapHalf()))
       pruneSelection()
       frameAlpha =
         if network != nil:
@@ -2575,6 +2733,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           clamp(transport.accumulator / Step, 0.0'f32, 1.0'f32)
         else:
           0.0'f32
+      updateMountedCombat()
+      updateBuildingFires()
       targetFlash.advanceTargetFeedback(dt)
       if active:
         particles.advanceParticles(dt)
@@ -2656,14 +2816,8 @@ proc runGraphics*(network: NetworkMatch = nil,
             let animTime = renderUnitTime(unit, model, clip)
             if count == unitPoses.len:
               unitPoses.add CharacterPose()
-            scene.prepareCharacter(
-              unitPoses[count],
-              model,
-              renderPoint(unit),
-              renderFacing(unit),
-              clip,
-              animTime
-            )
+            scene.prepareUnitCharacter(
+              unitPoses[count], unit, model, clip, animTime)
             inc count
           unitPoses.setLen(count)
 
@@ -2688,6 +2842,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         beginCharacters(scene, window, view, projection, cameraEye)
         drawWorldUnits()
         finishCharacters(scene)
+        drawSiegeStones(viewProjection)
         drawSelectedOutline(view, projection, viewProjection)
         drawTargetOutline(view, projection, viewProjection)
         drawQueuedBuildGhosts(viewProjection)
@@ -3219,6 +3374,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   worldBarRenderer.closeWorldBarRenderer()
   selectionOutline.closeSelectionOutline()
   particles.closeParticles()
+  stoneRenderer.close()
   harvestBars.closeWorldBarRenderer()
   finishGameProfile()
   when not defined(emscripten):

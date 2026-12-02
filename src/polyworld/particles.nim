@@ -7,6 +7,7 @@ import
 
 const
   MaximumParticleEffects = 192
+  BuildingFireTail* = 2.2'f
   ParticleUniformNames = [
     "uParticleViewProjection",
     "uParticleCameraRight",
@@ -82,6 +83,7 @@ type
     vertexArray: GLuint
     effects: seq[ParticleEffect]
     time: float32
+    buildingTime: float32
     nextSeed: uint32
     sightTexture: GLuint
 
@@ -217,6 +219,10 @@ proc effectParticleCount(kind: ParticleEffectKind): int =
     220
   of LightningBolt:
     LightningParticleCount
+  of BuildingFire:
+    80
+  of CatapultImpact:
+    72
 
 proc effectLifetime(
     kind: ParticleEffectKind,
@@ -268,6 +274,10 @@ proc effectLifetime(
     travelTime + 0.1'f32
   of LightningBolt:
     0.45'f32
+  of BuildingFire:
+    max(travelTime, 0.0'f) + BuildingFireTail
+  of CatapultImpact:
+    1.2'f
 
 proc addParticleEffect(
     system: var ParticleSystem,
@@ -371,7 +381,7 @@ proc followParticleAnchors*(
   ## it travels with whatever it was emitted on. An anchor `place` no
   ## longer finds leaves its effects where they last were.
   for effect in system.effects.mitems:
-    if effect.anchor == 0:
+    if effect.anchor == 0 or effect.kind == BuildingFire:
       continue
     var position = effect.origin
     if place(effect.anchor, position):
@@ -383,8 +393,81 @@ proc advanceParticles*(system: var ParticleSystem, delta: float32) =
   system.time += max(delta, 0.0'f32)
   var index = system.effects.high
   while index >= 0:
-    if system.effects[index].endTime <= system.time:
-      system.effects.delete(index)
+    if system.effects[index].kind != BuildingFire and
+      system.effects[index].endTime <= system.time:
+        system.effects.delete(index)
+    dec index
+
+proc setBuildingFireTime*(system: var ParticleSystem, now: float32) =
+  ## Advances building fire on the game clock, clearing stale replay effects.
+  let rewound = now < system.buildingTime
+  system.buildingTime = now
+  var index = system.effects.high
+  while index >= 0:
+    let effect = system.effects[index]
+    if effect.kind == BuildingFire and
+      (rewound or effect.endTime <= now):
+        system.effects.delete(index)
+    dec index
+
+proc refreshBuildingFire*(
+    system: var ParticleSystem,
+    id: int32,
+    origin, size: Vec3,
+    remaining: float32,
+    owner = -1'i32
+) =
+  ## Keeps one phased emitter over width, height and depth until grace ends.
+  if remaining <= 0:
+    return
+  let stopTime = system.buildingTime + remaining
+  for effect in system.effects.mitems:
+    if effect.kind == BuildingFire and effect.anchor == id:
+      effect.origin = origin
+      effect.target = size
+      effect.owner = owner
+      effect.travelTime = max(stopTime - effect.startTime, 0.0'f)
+      effect.endTime = stopTime + BuildingFireTail
+      return
+  if system.effects.len >= MaximumParticleEffects:
+    system.effects.delete(0)
+  system.effects.add ParticleEffect(
+    kind: BuildingFire,
+    origin: origin,
+    target: size,
+    startTime: system.buildingTime,
+    travelTime: remaining,
+    endTime: stopTime + BuildingFireTail,
+    seed: system.nextSeed,
+    anchor: id,
+    owner: owner
+  )
+  inc system.nextSeed
+
+proc hasBuildingFire*(system: ParticleSystem, id: int32): bool =
+  ## Reports whether a building still has active flames or a fading smoke tail.
+  for effect in system.effects:
+    if effect.kind == BuildingFire and effect.anchor == id:
+      return true
+
+proc stopBuildingFire*(
+    system: var ParticleSystem,
+    id: int32,
+    immediate = false
+) =
+  ## Ends new flames and smoke, or removes a destroyed building's whole effect.
+  var index = system.effects.high
+  while index >= 0:
+    if system.effects[index].kind == BuildingFire and
+      system.effects[index].anchor == id:
+        if immediate:
+          system.effects.delete(index)
+        else:
+          let stopTime = min(system.buildingTime,
+            system.effects[index].startTime + system.effects[index].travelTime)
+          system.effects[index].travelTime = max(0.0'f,
+            stopTime - system.effects[index].startTime)
+          system.effects[index].endTime = stopTime + BuildingFireTail
     dec index
 
 proc clearParticles*(system: var ParticleSystem) =
@@ -426,7 +509,8 @@ proc uploadParticleEffect(
     cameraForward.y,
     cameraForward.z
   )
-  glUniform1f(location(TimeUniform), system.time)
+  glUniform1f(location(TimeUniform),
+    if effect.kind == BuildingFire: system.buildingTime else: system.time)
   glUniform1f(location(StartTimeUniform), effect.startTime)
   glUniform1f(location(TravelTimeUniform), effect.travelTime)
   glUniform1f(
@@ -525,7 +609,9 @@ proc drawParticles*(
       visibilityWidth.float32)
   glBindVertexArray(system.vertexArray)
   for effect in system.effects:
-    if effect.startTime > system.time:
+    let now =
+      if effect.kind == BuildingFire: system.buildingTime else: system.time
+    if effect.startTime > now:
       continue
     let owned = viewer >= 0 and effect.owner == viewer
     glUniform1i(clipLocation, (clip and not owned).GLint)
@@ -541,7 +627,8 @@ proc drawParticles*(
         continue
     if effect.kind in
         {ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
-         IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall}:
+         IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
+         BuildingFire, CatapultImpact}:
       glBlendFuncSeparate(
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,

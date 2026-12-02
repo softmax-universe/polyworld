@@ -2,7 +2,7 @@
 import std/tables
 import opengl, pixie, silky, vmath
 import polyworld/[characters, shadows, toon]
-import appearances, assets, content, symbols
+import appearances, content, symbols
 
 const
   RenderSize = 256
@@ -17,6 +17,27 @@ proc trainingPortrait*(sk: Silky, player: int32, kind: UnitKind): string =
   result = trainingPortraitKey(player, kind)
   if result notin sk.atlas.entries:
     result = unitSymbolKey(kind)
+
+proc trainingPortraitCamera*(pose: CharacterPose):
+    tuple[view, projection: Mat4, eye: Vec3] =
+  ## Fits all posed geometry, including long weapons, before rasterization.
+  let bounds = pose.toon.bounds
+  if not pose.toon.boundsValid or bounds.max.y <= bounds.min.y:
+    raise newException(ValueError, "The training portrait has no posed bounds.")
+  let
+    center = (bounds.min + bounds.max) * 0.5'f
+    distance = max(6'f, (bounds.max - bounds.min).length * 2)
+  result.eye = center + normalize(vec3(2, 1.1, 4)) * distance
+  result.view = lookAt(result.eye, center, vec3(0, 1, 0))
+  var extent = 0.05'f
+  for x in [bounds.min.x, bounds.max.x]:
+    for y in [bounds.min.y, bounds.max.y]:
+      for z in [bounds.min.z, bounds.max.z]:
+        let point = result.view * vec4(x, y, z, 1)
+        extent = max(extent, max(abs(point.x), abs(point.y)))
+  extent *= 1.08'f
+  result.projection = ortho(-extent, extent, -extent, extent,
+    0.02'f, distance * 3)
 
 proc centerModel(image: Image): Image =
   ## Fits the rendered silhouette and its equipment inside the icon.
@@ -111,18 +132,16 @@ proc addTrainingPortraits*(builder: AtlasBuilder, scene: CharacterScene,
       if identity in cached:
         builder.atlas.entries[key] = builder.atlas.entries[cached[identity]]
         continue
-      let
-        height = UnitHeights[kind]
-        center = vec3(0, height * 0.5'f, 0)
-        eye = center + vec3(2, 1.1, 4)
-        extent = height * 1.05'f
-      scene.toon.view = lookAt(eye, center, vec3(0, 1, 0))
-      scene.toon.proj = ortho(-extent, extent, -extent, extent, 0.1'f, 16'f)
-      scene.toon.cameraPosition = eye
+      var pose: CharacterPose
+      scene.prepareCharacter(pose, model, vec3(0), 1.25'f,
+        model.clipIndex(kind.unitClip(IdleAnimation)), 0)
+      let camera = pose.trainingPortraitCamera()
+      scene.toon.view = camera.view
+      scene.toon.proj = camera.projection
+      scene.toon.cameraPosition = camera.eye
       glDepthMask(GL_TRUE)
       glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-      scene.drawCharacter(model, vec3(0), 1.25'f,
-        model.clipIndex(kind.unitClip(IdleAnimation)), 0)
+      scene.drawCharacter(pose)
       glReadPixels(0, 0, RenderSize, RenderSize, GL_RGBA, GL_UNSIGNED_BYTE,
         image.data[0].addr)
       image.flipVertical()

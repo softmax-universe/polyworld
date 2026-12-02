@@ -188,7 +188,8 @@ type
     exploredCount*: seq[int32]  # HASH: include
     map*: MapData                         # HASH: derived, fixed at generation
     blocker*: seq[int32]                  # HASH: derived from buildings/edits
-    treeWood*: seq[int16]                 # HASH: derived from edits
+    treeWood*: seq[int16]                 # HASH: represented by treeStockHash
+    treeStockHash: uint64                 # HASH: include, changes from map
     occupancy*: seq[int32]                # HASH: derived from unit tiles
     unitSlot*: seq[int32]                 # HASH: derived index
     buildingSlot*: seq[int32]             # HASH: derived index
@@ -197,6 +198,7 @@ type
     explored*: seq[seq[uint8]]        # HASH: derived
     visionCaches: seq[VisionCache]       # HASH: derived, exact ray cache
     visionCachedVisible: seq[seq[uint8]] # HASH: derived
+    visionOverlayTiles: seq[seq[int32]] # HASH: derived, temporary reveals
   OverlordVm* = ref object
     output*: PrintProc
     prepareDecision*: proc(tick: int32) {.closure.}
@@ -441,6 +443,7 @@ proc approachTile*(
 
 var
   visionBlockers: seq[int16]
+  visionBlockerIds: seq[int32]
   visionSkipWorld: pointer
   visionSkipKeys: seq[int32]
   visionSkipNow: seq[int32]
@@ -498,25 +501,24 @@ proc rebuildVision*(w: World) {.measure.} =
   if visionSkipWorld == cast[pointer](w) and
       sameVisionKeys(visionSkipNow, visionSkipKeys):
     return
-  for player in 0 ..< w.players.len:
-    if w.visionGeneration[player] == uint32.high:
-      w.visibleStamp[player] = newSeq[uint32](w.map.passable.len)
-      w.visionGeneration[player] = 1
-    else:
-      inc w.visionGeneration[player]
-  visionBlockers.setLen(w.map.passable.len)
-  for i in 0 ..< w.map.passable.len:
-    visionBlockers[i] = 0
-  for index, blocker in w.blocker:
-    if blocker == TreeBlocker:
-      visionBlockers[index] = 24
-    elif blocker != NoEntity:
-      visionBlockers[index] = 28
+  let cells = w.blocker.len
+  if visionBlockerIds.len != cells or (cells > 0 and not equalMem(
+      visionBlockerIds[0].unsafeAddr, w.blocker[0].unsafeAddr,
+      cells * sizeof(int32))):
+    # Recode whole blockers only when a structure or tree actually changes.
+    visionBlockerIds = w.blocker
+    visionBlockers.setLen(cells)
+    for index, blocker in w.blocker:
+      visionBlockers[index] =
+        if blocker == TreeBlocker: 24'i16
+        elif blocker != NoEntity: 28'i16
+        else: 0'i16
   # Derived cache is never shared between alternating peer worlds. The
   # existing ray kernel still computes every newly exposed source footprint.
   if w.visionCaches.len != w.players.len:
     w.visionCaches.setLen(0)
     w.visionCachedVisible.setLen(0)
+    w.visionOverlayTiles.setLen(w.players.len)
     for player in 0 ..< w.players.len:
       # Sparse masks retain only active sources. Dense per-tile profiles would
       # multiply map area by every sight radius and player on large maps.
@@ -543,12 +545,23 @@ proc rebuildVision*(w: World) {.measure.} =
           visionSources.add VisionSource(x: x, z: y, radius: radius, eyeHeight: 24)
     revealVisionCached(w.visionCaches[player], w.visionCachedVisible[player],
       w.map.side, w.map.side, w.map.heights, visionBlockers, visionSources)
-    for index, visible in w.visionCachedVisible[player]:
-      if visible != 0:
-        w.visibleStamp[player][index] = w.visionGeneration[player]
-        if w.explored[player][index] == 0:
-          w.explored[player][index] = 1
-          inc w.exploredCount[player]
+    if w.visionGeneration[player] == 0:
+      w.visionGeneration[player] = 1
+    let stamp = w.visionGeneration[player]
+    for index in w.visionOverlayTiles[player]:
+      if w.visionCachedVisible[player][index] == 0:
+        w.visibleStamp[player][index] = 0
+    w.visionOverlayTiles[player].setLen(0)
+    template revealTile(index: int32) =
+      w.visibleStamp[player][index] = stamp
+      if w.explored[player][index] == 0:
+        w.explored[player][index] = 1
+        inc w.exploredCount[player]
+    for index in w.visionCaches[player].changedCells:
+      if w.visionCachedVisible[player][index] != 0:
+        revealTile(index)
+      else:
+        w.visibleStamp[player][index] = 0
     # A muzzle flash reveals a small local patch even behind an occluder.
     # Paint after cached LOS, never into its retained coverage counts.
     for reveal in w.rangedReveals:
@@ -560,10 +573,9 @@ proc rebuildVision*(w: World) {.measure.} =
         for x in max(0'i32, reveal.origin.x.int32 - RangedRevealRadius) ..<
             min(w.map.side, reveal.origin.x.int32 + reveal.footprint.width + RangedRevealRadius):
           let index = w.map.tileIndex(x, y)
-          w.visibleStamp[player][index] = w.visionGeneration[player]
-          if w.explored[player][index] == 0:
-            w.explored[player][index] = 1
-            inc w.exploredCount[player]
+          if w.visibleStamp[player][index] != stamp:
+            w.visionOverlayTiles[player].add index
+            revealTile(index)
     for effect in w.spellEffects:
       if effect.kind != DarkVisionSpell or w.tick >= effect.expiresTick or
           (effect.owner != player and
@@ -574,10 +586,9 @@ proc rebuildVision*(w: World) {.measure.} =
         for x in max(0'i32, effect.origin.x.int32 - DarkVisionRadius) ..
             min(w.map.side - 1, effect.origin.x.int32 + DarkVisionRadius):
           let index = w.map.tileIndex(x, y)
-          w.visibleStamp[player][index] = w.visionGeneration[player]
-          if w.explored[player][index] == 0:
-            w.explored[player][index] = 1
-            inc w.exploredCount[player]
+          if w.visibleStamp[player][index] != stamp:
+            w.visionOverlayTiles[player].add index
+            revealTile(index)
   copyVisionKeys(visionSkipKeys, visionSkipNow)
   visionSkipWorld = cast[pointer](w)
 
@@ -704,6 +715,50 @@ proc octileDistance*(ax, ay, bx, by: int32): int32 =
     dy = abs(ay - by)
   DiagonalCost * min(dx, dy) + OrthogonalCost * (max(dx, dy) - min(dx, dy))
 
+proc miningRouteCost*(w: World, depot, mine: Building): int32 =
+  ## Estimates walking distance between the nearest open sides of two sites.
+  var
+    start, finish = NoTile
+    best = int32.high
+  for first in footprintPerimeter(depot.origin, depot.footprint):
+    if not w.tileOpen(first):
+      continue
+    for second in footprintPerimeter(mine.origin, mine.footprint):
+      if not w.tileOpen(second):
+        continue
+      let distance = octileDistance(first.x, first.y, second.x, second.y)
+      if distance < best:
+        best = distance
+        start = first
+        finish = second
+  if start == NoTile:
+    return -1
+  if start == finish:
+    return 0
+  installImmutableLayers(w.map.terrain)
+  pathWorld = w
+  let route = findTilePath(PathQuery(
+    startLayer: 0,
+    startX: int(start.x),
+    startZ: int(start.y),
+    finishLayer: 0,
+    finishX: int(finish.x),
+    finishZ: int(finish.y),
+    neighbors: EightNeighbors,
+    walkable: lvdPathWalkable,
+    maxExpansions: MaxPathExpansions,
+    orthogonalCost: OrthogonalCost,
+    diagonalCost: DiagonalCost
+  ))
+  if not route.complete:
+    return -1
+  for index in 1 ..< route.tiles.len:
+    let
+      first = route.tiles[index - 1]
+      second = route.tiles[index]
+    result += octileDistance(first.x.int32, first.z.int32,
+      second.x.int32, second.z.int32)
+
 proc tileDistance*(first, second: Tile2): int32 =
   ## Returns the king-move distance in whole tiles.
   chebyshev(first, second)
@@ -780,7 +835,7 @@ proc findPath(
   installImmutableLayers(w.map.terrain)
   pathWorld = w
   pathIgnoreId = ignoreId
-  let found = fillTilePath(PathQuery(
+  var query = PathQuery(
     startLayer: 0,
     startX: int(start.x),
     startZ: int(start.y),
@@ -788,13 +843,20 @@ proc findPath(
     finishX: int(goal.x),
     finishZ: int(goal.y),
     neighbors: EightNeighbors,
-    walkable: lvdPathWalkable,
-    enterCost: lvdPathEnterCost,
     maxExpansions: MaxPathExpansions,
     orthogonalCost: OrthogonalCost,
     diagonalCost: DiagonalCost,
     partial: true
-  ), pathTiles)
+  )
+  let found =
+    if w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
+        w.map.terrain[0].depth == w.map.side:
+      fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
+        ignoreId, OccupiedTilePenalty, pathTiles)
+    else:
+      query.walkable = lvdPathWalkable
+      query.enterCost = lvdPathEnterCost
+      fillTilePath(query, pathTiles)
   pathExpansions += found.expansions
   let pulled = lvdSmoothPath(pathTiles, w.units[w.unitIndex(ignoreId)].body.radius)
   path.setLen(pulled.len)
@@ -1143,12 +1205,27 @@ proc bodyGroundOpen(w: World, unit: Unit, point: FixedVec2,
     allowed: openArray[int32] = [],
     allowedTiles: openArray[Tile2] = []): bool =
   ## Allows only named initial overlaps during a corrective sweep.
-  for y in whole(point.y - unit.body.radius) .. whole(point.y + unit.body.radius):
-    for x in whole(point.x - unit.body.radius) .. whole(point.x + unit.body.radius):
-      if tile2(x, y) in allowedTiles: continue
-      if not w.terrainOpen(x, y): return false
-      let blocker = w.blocker[w.map.tileIndex(x, y)]
-      if blocker != 0 and blocker notin allowed: return false
+  let
+    left = whole(point.x - unit.body.radius)
+    right = whole(point.x + unit.body.radius)
+    top = whole(point.y - unit.body.radius)
+    bottom = whole(point.y + unit.body.radius)
+  if allowed.len == 0 and allowedTiles.len == 0:
+    let side = w.map.side
+    if left < 0 or top < 0 or right >= side or bottom >= side: return false
+    for y in top .. bottom:
+      let row = y * side
+      for x in left .. right:
+        let index = row + x
+        if w.map.passable[index] != 1'u8 or w.blocker[index] != NoEntity:
+          return false
+  else:
+    for y in top .. bottom:
+      for x in left .. right:
+        if tile2(x, y) in allowedTiles: continue
+        if not w.terrainOpen(x, y): return false
+        let blocker = w.blocker[w.map.tileIndex(x, y)]
+        if blocker != NoEntity and blocker notin allowed: return false
   true
 
 proc bodyLandingFree(w: World, unit: Unit, point: FixedVec2): bool =
@@ -1809,10 +1886,14 @@ proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
         (not w.tileOpen(at.x, previous.z) or not w.tileOpen(previous.x, at.z)):
       return false
     previous = at
-    for dx in [-unit.body.radius, unit.body.radius]:
-      for dy in [-unit.body.radius, unit.body.radius]:
-        let corner = cell(pos + fixedVec2(dx, dy))
-        if not w.tileOpen(corner.x, corner.z): return false
+    let
+      low = cell(pos - fixedVec2(unit.body.radius, unit.body.radius))
+      high = cell(pos + fixedVec2(unit.body.radius, unit.body.radius))
+    if not w.tileOpen(low.x, low.z) or
+        (high.x != low.x and not w.tileOpen(high.x, low.z)) or
+        (high.z != low.z and not w.tileOpen(low.x, high.z)) or
+        (high.x != low.x and high.z != low.z and not w.tileOpen(high.x, high.z)):
+      return false
     if not checkBodies or trafficGrid.onlyOwner(unit.owner): continue
     if trafficGrid.crowdedForeign(pos, unit.body.radius * 2, unit.owner) and
       not trafficGrid.crowdedForeign(start, unit.body.radius * 2, unit.owner):
@@ -2139,7 +2220,10 @@ proc resumeTreeWork(w: World, index: int32) =
   if next >= 0:
     w.beginTreeTrip(index, next)
     return
-  w.units[index].clearOrder(true)
+  if w.units[index].carryWood > 0:
+    w.beginDropOff(index, true)
+  else:
+    w.units[index].clearOrder(true)
 
 proc followRally(w: World, index: int32, building: Building) =
   ## Sends new peons to their resource assignment, or follows a ground rally.
@@ -2230,23 +2314,39 @@ proc handleInMine(w: World, index: int32) =
   w.beginDropOff(index, false, depotId)
   w.rebuildVision()
 
+func treeStockKey(index, wood: int32): uint64 =
+  ## Mixes tile and stock into an order-independent map checksum.
+  var key = Rng(state: uint64(index) shl 16 or uint64(wood))
+  key.next()
+
 proc handleChopping(w: World, index: int32) =
-  ## Counts down one chopping session and fells the tree when it runs dry.
-  if w.units[index].stateTicks > 0:
-    dec w.units[index].stateTicks
-    if w.units[index].stateTicks > 0:
-      w.units[index].animation = AttackAnimation
-      return
-  let treeIndex = w.map.tileIndex(w.units[index].targetTile)
-  if w.treeWood[treeIndex] <= 0:
+  ## Transfers wood on each hit and keeps partial loads across trees.
+  let
+    unit = w.units[index]
+    treeIndex = w.map.tileIndex(unit.targetTile)
+    wood = int32(w.treeWood[treeIndex])
+  if wood <= 0:
     w.resumeTreeWork(index)
     return
-  let carried = min(WoodPerTrip, int32(w.treeWood[treeIndex]))
-  w.treeWood[treeIndex] = int16(int32(w.treeWood[treeIndex]) - carried)
-  if w.treeWood[treeIndex] <= 0:
+  dec unit.stateTicks
+  unit.animation = AttackAnimation
+  let elapsed = ChopTicks - unit.stateTicks
+  if elapsed < FirstChopHitTicks or
+      (elapsed - FirstChopHitTicks) mod ChopSwingTicks != 0:
+    return
+  let
+    gathered = min(WoodPerChop, min(WoodPerTrip - unit.carryWood, wood))
+    remaining = wood - gathered
+  unit.carryWood += gathered
+  w.treeStockHash = w.treeStockHash xor treeStockKey(treeIndex, wood) xor
+    treeStockKey(treeIndex, remaining)
+  w.treeWood[treeIndex] = int16(remaining)
+  if remaining == 0:
     w.removeTree(treeIndex)
-  w.units[index].carryWood = carried
-  w.beginDropOff(index, true)
+  if unit.carryWood == WoodPerTrip:
+    w.beginDropOff(index, true)
+  elif remaining == 0:
+    w.resumeTreeWork(index)
 
 template trace(w: World, message: string) =
   ## Opt-in narration of one unit's economy decisions. Compile with
@@ -2760,6 +2860,7 @@ proc advanceUnit(w: World, index: int32) =
     if tileDistance(tile, w.units[index].targetTile) <= 1:
       w.units[index].state = UnitChopping
       w.units[index].stateTicks = ChopTicks
+      w.units[index].animation = AttackAnimation
       w.units[index].hasGoal = false
       w.units[index].clearPath()
       return
@@ -3322,7 +3423,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
     w.units[index].carryGold = 0
-    if w.units[index].carryWood > 0:
+    if w.units[index].carryWood >= WoodPerTrip:
       w.units[index].sourceId = NoEntity
       w.units[index].targetTile = center
       w.units[index].harvestCenter = center
@@ -4032,7 +4133,7 @@ proc applyCancel*(
 ## order. Anything derivable is left out and named in the `World` comments,
 ## so adding a field and forgetting it here is a one-file review.
 
-proc mixTile(hash: var uint32, tile: Tile2) =
+proc mixTile(hash: var uint32, tile: Tile2) {.inline.} =
   ## Mixes one tile by its two integer axes.
   hash.addHashy(tile.x)
   hash.addHashy(tile.y)
@@ -4179,6 +4280,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.animationTicks)
     hash.addHashy(unit.deathTicks)
   hash.addHashy(w.terrainEdits.len)
+  hash.addHashy(w.treeStockHash)
   hash.addHashy(w.pathTerrainRevision)
   for edit in w.terrainEdits:
     hash.addHashy(edit.tick)

@@ -38,6 +38,7 @@ when not defined(emscripten):
 
 const
   DefaultCameraDistance = 17.0'f
+  ControlGroupDoubleTapSeconds = 0.35
   WindowTitle = "Light vs Dark"
   AtlasPath = TmpRoot & "/lvd.atlas.png"
   SeekCheckpointTicks = TickRate * 10
@@ -116,6 +117,8 @@ var
   shortcutState: ShortcutState
   shortcutSelection: seq[int32]
   controlGroupHeldButtons: set[Button]
+  lastControlGroupTap = (slot: -1, at: 0.0)
+  controlGroupFocusPending: bool
   shortcutHeldButtons, shortcutFrameButtons: set[Button]
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
@@ -207,8 +210,14 @@ proc openWorkerBuildMenu() =
   shortcutSelection = @[]
   shortcutSelection.add selectedIds
 
+proc resetControlGroupInput() =
+  ## Clears the pending focus gesture when input ownership changes.
+  controlGroupHeldButtons = {}
+  lastControlGroupTap.slot = -1
+  controlGroupFocusPending = false
+
 proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
-  ## Recalls a local selection without issuing orders or moving the camera.
+  ## Recalls a local selection without issuing orders or changing the view.
   if run == nil or options.playerSlot <= 0 or run.replayMode or
       run.historyPlayback:
     return false
@@ -222,10 +231,15 @@ proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
   selectedIds = members
   primaryId = members[0]
   followSelection = false
+  controlGroupFocusPending = false
   groupCameraScale = 1
   actionCam.takeManual()
   playSound(SelectSound)
   true
+
+proc groupFramingDistance(radius: float32): float32 =
+  ## Frames a spread-out selection while keeping close groups readable.
+  clamp(14.0'f32 + radius * 2.8'f32, 24.0'f32, 400.0'f32)
 
 proc selectedBuildWorker(): int32 =
   ## Use the same first eligible selected worker for preview and submission.
@@ -392,7 +406,9 @@ proc renderUnitTime(unit: Unit, model: CharacterModel, clip: int): float32 =
     let alpha = if interpolateVisuals: frameAlpha else: 1.0'f
     return unitGaits.getOrDefault(unit.id).gaitTime(
       model.clipDuration(clip), alpha)
-  result = unit.woodAnimationTime(renderTime(unit.animationTicks), frameAlpha)
+  result = renderTime(unit.animationTicks)
+  if unit.state == UnitChopping:
+    result = unit.woodAnimationTime(result, frameAlpha, model.clipDuration(clip))
   if unit.animation in {DeathAnimation, VictoryAnimation}:
     result = min(result, model.clipDuration(clip))
 
@@ -531,7 +547,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   hudCanRematch = not run.replayMode or rematchAvailable or hudResultsNetwork != nil
   hudControlGroups.clearControlGroups()
   hudControlGroupRequest = -1
-  controlGroupHeldButtons = {}
+  resetControlGroupInput()
   resetHudTooltips()
   resetHumanCommunication()
   defer:
@@ -541,7 +557,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     hudCanRematch = false
     hudControlGroups.clearControlGroups()
     hudControlGroupRequest = -1
-    controlGroupHeldButtons = {}
+    resetControlGroupInput()
     resetHudTooltips()
     resetHumanCommunication()
     window.onFrame = nil
@@ -596,7 +612,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingTabHeld = false
     hudControlGroups.clearControlGroups()
     hudControlGroupRequest = -1
-    controlGroupHeldButtons = {}
+    resetControlGroupInput()
     seekCheckpoints.setLen(0)
     previousUnitPositions.clear()
     previousUnitFacings.clear()
@@ -1249,14 +1265,22 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutHeldButtons = {}
       shortcutFrameButtons = {}
       attackPressedButtons = {}
-      controlGroupHeldButtons = {}
+      resetControlGroupInput()
       cancelHumanCommunicationInput()
       window.runeInputEnabled = false
     if not focused or matchMenu != HiddenMatchMenu or bindingCapture or
         humanCommunicationBlocksGameplay():
+      controlGroupFocusPending = false
       cancelGameplayGestures()
       return
     pruneSelection()
+    if controlGroupFocusPending:
+      controlGroupFocusPending = false
+      let count = selectedCount()
+      if count > 0:
+        cameraTarget = selectedCenter()
+        cameraDistance = if count == 1: DefaultCameraDistance
+          else: groupFramingDistance(selectedRadius(cameraTarget))
     if playerMode():
       hudControlGroups.pruneControlGroups(run.world, options.playerSlot - 1)
     if buildCancelClick or
@@ -1365,11 +1389,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     elif followSelection and count > 1:
       let
         center = selectedCenter()
-        distance = clamp(
-          14.0'f32 + selectedRadius(center) * 2.8'f32,
-          24.0'f32,
-          400.0'f32
-        ) * groupCameraScale
+        distance = groupFramingDistance(selectedRadius(center)) * groupCameraScale
       cameraTarget = mix(
         cameraTarget,
         center,
@@ -2728,6 +2748,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           of CloseBuildMenu: shortcutState.cancelShortcut()
           of KeepBuildMenu: discard
           if hudControlGroupRequest >= 0:
+            lastControlGroupTap.slot = -1
             discard selectControlGroup(hudControlGroupRequest, actionCam)
             hudControlGroupRequest = -1
           checkAttackSelection()
@@ -2875,6 +2896,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
+      lastControlGroupTap.slot = -1
+      controlGroupFocusPending = false
       shortcutState.resetShortcut()
       cancelGameplayGestures()
       pendingBuild = -1
@@ -2910,37 +2933,45 @@ proc runGraphics*(network: NetworkMatch = nil,
       resetHudTooltips()
       playSound(SelectSound)
       return
-    if groupSlot >= 0 and matchMenu == HiddenMatchMenu and playerMode() and
-        not run.historyPlayback:
+    if groupSlot >= 0 and commandInput and not run.historyPlayback and
+        not matchResultsVisible():
       let
+        control = window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl]
         alt = window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
         shift = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
-        saveGroup = window.scaleModifier and alt and not shift
+        saveGroup = not shift and (control or (window.scaleModifier and alt))
         plain = not window.scaleModifier and not alt and not shift
-      var assignedControl = false
-      for action in ShortcutAction:
-        if (not action.isContextualShortcut or
-            action in actions * DirectCommandActions) and
-            currentShortcuts[action] == $key:
-          assignedControl = true
-      for action in LvdInputActions:
-        if action.matches(button):
-          assignedControl = true
-      if saveGroup or (plain and not shortcutState.armed and
-          not assignedControl and hudControlGroups[groupSlot].len > 0):
+      var buildNumber = false
+      if shortcutState.armed:
+        for action in actions * BuildMenuActions:
+          if currentShortcuts[action] == $key:
+            buildNumber = true
+            break
+      if saveGroup or (plain and not buildNumber and
+          hudControlGroups[groupSlot].len > 0):
         if button in controlGroupHeldButtons:
           return
         controlGroupHeldButtons.incl button
         shortcutHeldButtons.incl button
         shortcutFrameButtons.incl button
         if saveGroup:
+          lastControlGroupTap.slot = -1
+          controlGroupFocusPending = false
           shortcutState.cancelShortcut()
           hudControlGroups.saveControlGroup(groupSlot, run.world,
             options.playerSlot - 1, selectedIds, primaryId)
           playSound(SelectSound)
         else:
-          discard selectControlGroup(groupSlot, actionCam)
+          if selectControlGroup(groupSlot, actionCam):
+            let now = networkTime()
+            if lastControlGroupTap.slot == groupSlot and
+                now - lastControlGroupTap.at <= ControlGroupDoubleTapSeconds:
+              lastControlGroupTap.slot = -1
+              controlGroupFocusPending = true
+            else:
+              lastControlGroupTap = (slot: groupSlot, at: now)
         return
+    lastControlGroupTap.slot = -1
     if key != '\0':
       if button == KeyX and matchMenu != HiddenMatchMenu and
           window.runeInputEnabled:
@@ -3095,7 +3126,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       shortcutHeldButtons = {}
       shortcutFrameButtons = {}
       attackPressedButtons = {}
-      controlGroupHeldButtons = {}
+      resetControlGroupInput()
       buildingTabHeld = false
       cancelGameplayGestures()
       window.runeInputEnabled = false

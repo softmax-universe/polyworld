@@ -3,7 +3,20 @@ import std/strutils
 import presets
 import polyworld/[rooms, roomclients]
 
-const RosterColumns* = 2
+const
+  RosterColumns* = 2
+  RosterCardHeight = 78.0'f
+  RosterGap = 10.0'f
+  RosterRowStep = RosterCardHeight + RosterGap
+
+type
+  RosterCard* = object
+    seat*, column*: int
+    offsetY*: float32
+  RosterGrid* = object
+    cards*: seq[RosterCard]
+    headings*: seq[tuple[team: int, offsetY: float32]]
+    height*: float32
 
 proc confirmedPlayerName*(name: string): bool =
   ## Legacy placeholder settings are not a chosen identity. Inspect a trimmed
@@ -41,6 +54,28 @@ proc previewMap*(config: LvdConfig): MapData =
   generateMap(config.seed, config.playerCount, config.mapSettings)
 
 proc rosterColumn*(index: int): int = index mod RosterColumns
+
+proc rosterContentHeight*(count: int): float32 =
+  max(0'f, ((count + RosterColumns - 1) div RosterColumns).float32 *
+    RosterRowStep - RosterGap)
+
+proc rosterGrid*(config: LvdConfig): RosterGrid =
+  ## Groups the visible cards by team while keeping their actual seat numbers.
+  let diplomacy = config.diplomacySettings.enabled
+  var teams: array[MaxSeats, seq[int]]
+  for seat in 0 ..< config.playerCount:
+    let team = if diplomacy: 0 else: config.playerTeam(seat).int
+    teams[team].add seat
+  for team, seats in teams:
+    if seats.len == 0: continue
+    if result.cards.len > 0: result.height += RosterGap
+    if not diplomacy:
+      result.headings.add (team, result.height)
+      result.height += 32
+    for i, seat in seats:
+      result.cards.add RosterCard(seat: seat, column: rosterColumn(i),
+        offsetY: result.height + (i div RosterColumns).float32 * RosterRowStep)
+    result.height += rosterContentHeight(seats.len)
 
 proc humanAfterRemoval*(human, removed: int): int =
   if human == removed: -1
@@ -148,12 +183,16 @@ when not defined(headless):
 
   proc rosterCardSize*(layout: LobbyLayout): Vec2 =
     ## Match GotA's compact two-line seat dimensions.
-    vec2((layout.leftWidth - 60) / RosterColumns.float32, 78)
+    vec2((layout.leftWidth - 60) / RosterColumns.float32, RosterCardHeight)
+
+  proc rosterCardPosition*(layout: LobbyLayout, card: RosterCard,
+      scroll = 0.0'f): Vec2 =
+    layout.left + vec2(20 + card.column.float32 * (rosterCardSize(layout).x + 20),
+      132 + card.offsetY - scroll)
 
   proc rosterCardPosition*(layout: LobbyLayout, index: int, scroll = 0.0'f): Vec2 =
-    layout.left + vec2(20 + rosterColumn(index).float32 *
-      (rosterCardSize(layout).x + 20),
-      132 + (index div RosterColumns).float32 * 88 - scroll)
+    rosterCardPosition(layout, RosterCard(column: rosterColumn(index),
+      offsetY: (index div RosterColumns).float32 * RosterRowStep), scroll)
 
   proc rosterControlsPosition*(layout: LobbyLayout): Vec2 =
     layout.left + vec2(24, layout.panelHeight - 220)
@@ -163,22 +202,19 @@ when not defined(headless):
     rect(rosterCardPosition(layout, 0),
       vec2(layout.leftWidth - 24, layout.panelHeight - 364))
 
-  proc rosterCardHit*(layout: LobbyLayout, index: int, scroll: float32,
+  proc rosterCardHit*(layout: LobbyLayout, card: RosterCard, scroll: float32,
       mouse: Vec2): bool =
     ## Right-click picking uses exactly the visible roster clip, not hidden rows.
     let viewport = rosterViewport(layout)
     overlaps(mouse, rect(viewport.xy, viewport.wh - vec2(16, 0))) and
-      overlaps(mouse, rect(rosterCardPosition(layout, index, scroll),
+      overlaps(mouse, rect(rosterCardPosition(layout, card, scroll),
         rosterCardSize(layout)))
 
-  proc rosterContentHeight*(count: int): float32 =
-    max(0, ((count + RosterColumns - 1) div RosterColumns) * 88 - 10).float32
+  proc rosterScrollPosition*(layout: LobbyLayout, height, scroll: float32): float32 =
+    clamp(scroll, 0.0'f, max(0.0'f, height - rosterViewport(layout).h))
 
-  proc rosterScrollPosition*(layout: LobbyLayout, count: int, scroll: float32): float32 =
-    clamp(scroll, 0.0'f, max(0.0'f, rosterContentHeight(count) - rosterViewport(layout).h))
-
-  proc rosterOwnsScroll*(layout: LobbyLayout, count: int, mouse: Vec2): bool =
-    rosterContentHeight(count) > rosterViewport(layout).h and
+  proc rosterOwnsScroll*(layout: LobbyLayout, height: float32, mouse: Vec2): bool =
+    height > rosterViewport(layout).h and
       overlaps(mouse, rosterViewport(layout))
 
   proc pushRosterClip*(sk: Silky, layout: LobbyLayout) =
@@ -186,7 +222,7 @@ when not defined(headless):
     sk.pushClipRect(rect(viewport.xy, viewport.wh - vec2(16, 0)))
 
   proc beginLvdBattle*(sk: Silky, window: Window, ui: var LobbyUi,
-    count: int, contextOpen = false): LobbyLayout =
+    rosterHeight: float32, contextOpen = false): LobbyLayout =
     ## The nested roster consumes its wheel gesture, not the portrait page.
     let previousScroll = ui.scroll
     result = sk.beginLobby(window, ui, "BATTLE SETUP")
@@ -194,7 +230,7 @@ when not defined(headless):
     var previousLayout = result
     previousLayout.left += correction
     if window.scrollDelta.y != 0 and (contextOpen or ui.selectedSeat != -1 or
-      rosterOwnsScroll(previousLayout, count, sk.mousePos)):
+      rosterOwnsScroll(previousLayout, rosterHeight, sk.mousePos)):
       ui.scroll = previousScroll
       result.origin += correction
       result.left += correction
@@ -203,18 +239,26 @@ when not defined(headless):
       result.primary += correction
 
   proc beginRoster*(sk: Silky, window: Window, layout: LobbyLayout,
-    state: FrameState, count: int, enabled: bool) =
+    state: FrameState, height: float32, enabled: bool) =
     let viewport = rosterViewport(layout)
-    state.scrollPos = vec2(0, rosterScrollPosition(layout, count, state.scrollPos.y))
+    state.scrollPos = vec2(0, rosterScrollPosition(layout, height, state.scrollPos.y))
     if enabled:
       sk.frameScrollbars(window, state, viewport,
-        vec2(viewport.w, rosterContentHeight(count)), vec2(1))
+        vec2(viewport.w, height), vec2(1))
     sk.pushRosterClip(layout)
 
   proc rosterColor*(seed: int32, player: int): ColorRGBX =
     ## Use the exact seeded faction assignment used by runGraphics.
     let order = factionOrder(seed.int64)
     FactionColors[order[Faction(player mod FactionFiles.len)]]
+
+  proc drawRosterHeadings*(sk: Silky, layout: LobbyLayout,
+      grid: RosterGrid, scroll: float32, seed: int32) =
+    ## Labels the start of each team in the same color as its cards.
+    for (team, offsetY) in grid.headings:
+      let at = rosterViewport(layout).xy + vec2(0, offsetY - scroll)
+      sk.drawLabel("Team " & $(team + 1), at, vec2(layout.leftWidth - 60, 28),
+        rosterColor(seed, team), "LobbyBold")
 
   proc seatWellTint*(empty: bool, faction: ColorRGBX): ColorRGBX =
     if empty: rgbx(65, 65, 65, 255) else: faction
@@ -277,16 +321,16 @@ when not defined(headless):
         slider.xy + vec2(fraction * (slider.w - 24), 0), vec2(24, slider.h),
         LobbyMuted)
 
-  proc teamBadgeRect*(layout: LobbyLayout, index: int, scroll: float32): Rect =
+  proc teamBadgeRect*(layout: LobbyLayout, card: RosterCard, scroll: float32): Rect =
     ## Keeps the numbered team badge separate from the player chooser.
-    rect(rosterCardPosition(layout, index, scroll) +
+    rect(rosterCardPosition(layout, card, scroll) +
       vec2(rosterCardSize(layout).x - 120, 18), vec2(84, 42))
 
-  proc teamBadgeHit*(layout: LobbyLayout, index: int, scroll: float32,
+  proc teamBadgeHit*(layout: LobbyLayout, card: RosterCard, scroll: float32,
       mouse: Vec2): bool =
     ## Rejects clipped or scrolled-away team badges.
-    rosterCardHit(layout, index, scroll, mouse) and
-      overlaps(mouse, teamBadgeRect(layout, index, scroll))
+    rosterCardHit(layout, card, scroll, mouse) and
+      overlaps(mouse, teamBadgeRect(layout, card, scroll))
 
   proc drawTeamBadge(sk: Silky, area: Rect, team: int, tint: ColorRGBX) =
     ## Pairs the team color with a readable number on a dark inset.
@@ -295,13 +339,13 @@ when not defined(headless):
     sk.drawLabel("Team " & $(team + 1), area.xy, area.wh,
       rgbx(245, 245, 245, 255), "LobbyBold", CenterAlign)
 
-  proc seatButton*(sk: Silky, layout: LobbyLayout, index: int, scroll: float32,
+  proc seatButton*(sk: Silky, layout: LobbyLayout, card: RosterCard, scroll: float32,
     name, owner: string, human, empty, editable: bool, seed: int32,
     team = -1): bool =
     let
       size = rosterCardSize(layout)
-      at = rosterCardPosition(layout, index, scroll)
-      tint = rosterColor(seed, if team >= 0: team else: index)
+      at = rosterCardPosition(layout, card, scroll)
+      tint = rosterColor(seed, if team >= 0: team else: card.seat)
       edge = if empty: rgbx(tint.r div 3, tint.g div 3, tint.b div 3, 255) else: tint
       ink = if empty: LobbyMuted else: tint
     result = sk.lobbyButton("", at, size.x, enabled = editable,
@@ -311,7 +355,7 @@ when not defined(headless):
     sk.drawRect(at + vec2(0, size.y - 2), vec2(size.x, 2), edge)
     sk.drawRect(at, vec2(2, size.y), edge)
     sk.drawRect(at + vec2(size.x - 2, 0), vec2(2, size.y), edge)
-    sk.lobbyLabel($(index + 1), at + vec2(10, 19), 30, "LobbyBold", ink)
+    sk.lobbyLabel($(card.seat + 1), at + vec2(10, 19), 30, "LobbyBold", ink)
     sk.lobbyIcon(if empty: "cross" elif human: "character" else: "settings",
       at + vec2(44, 22), 32, ink)
     let nameWidth = size.x - (if team >= 0: 218 else: 130)
@@ -319,7 +363,7 @@ when not defined(headless):
       if empty: LobbyMuted else: rgbx(240, 237, 225, 255))
     sk.lobbyLabel(owner, at + vec2(88, 37), nameWidth, tint = LobbyMuted)
     if team >= 0:
-      sk.drawTeamBadge(teamBadgeRect(layout, index, scroll), team, tint)
+      sk.drawTeamBadge(teamBadgeRect(layout, card, scroll), team, tint)
     sk.lobbyIcon("chevron_down", at + vec2(size.x - 34, 25), 22)
 
   proc isOpen*(picker: TeamPicker): bool =

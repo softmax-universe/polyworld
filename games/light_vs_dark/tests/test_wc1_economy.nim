@@ -39,6 +39,15 @@ proc finishDelivery(fixture: Fixture) =
       return
   doAssert false, "The worker did not deliver its cargo"
 
+proc startChopping(fixture: Fixture) =
+  ## Uses the normal harvest order from a tile beside the tree.
+  doAssert fixture.world.applyHarvest(0, fixture.worker.id, fixture.tree, 1)
+  for tick in 0 ..< TickRate * 2:
+    fixture.world.tickWorld(nil)
+    if fixture.worker.state == UnitChopping:
+      return
+  doAssert false, "The worker did not start chopping"
+
 proc livingHalls(world: World): int =
   ## Counts completed halls and unfinished living sites for player zero.
   for building in world.buildings:
@@ -85,12 +94,7 @@ block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
   doAssert ChopTicks == expectedChopTicks
   doAssert world.nearestDropOff(0, worker.tile, true) == fixture.mill,
     "Automatic wood trips must prefer the closer mill"
-  doAssert world.applyHarvest(0, worker.id, fixture.tree, 1)
-  for tick in 0 ..< TickRate * 2:
-    world.tickWorld(nil)
-    if worker.state == UnitChopping:
-      break
-  doAssert worker.state == UnitChopping
+  fixture.startChopping()
   let control = world.clone()
   for elapsed in 1 .. expectedChopTicks:
     world.tickWorld(nil)
@@ -98,10 +102,12 @@ block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
     doAssert Game(world: world).stateHash() ==
       Game(world: control).stateHash(),
       "Harvest timing must remain deterministic through a cloned state"
+    let gathered = if elapsed < FirstChopHitTicks: 0'i32
+      else: (1 + (elapsed - FirstChopHitTicks) div ChopSwingTicks) * WoodPerChop
+    doAssert worker.carryWood == gathered
+    doAssert world.treeWood[fixture.tree].int32 == WoodPerTree.int32 - gathered
     if elapsed < expectedChopTicks:
       doAssert worker.state == UnitChopping
-      doAssert worker.carryWood == 0
-      doAssert world.treeWood[fixture.tree] == 100
     doAssert world.players[0].woodGathered == 0,
       "Chopping must not credit wood before a delivery"
   doAssert worker.carryWood == 100
@@ -118,6 +124,60 @@ block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
       break
   doAssert worker.tile == tile2(10, 10)
   doAssert world.players[0].woodGathered == 100
+
+block workerKeepsWoodWhenAnotherWorkerFellsTheTree:
+  let
+    fixture = fixture()
+    world = fixture.world
+    worker = fixture.worker
+    nextTree = tile2(21, 15)
+    nextIndex = world.map.tileIndex(nextTree)
+    partialLoad = WoodPerTrip - 2 * WoodPerChop
+  world.treeWood[fixture.tree] = int16(partialLoad + WoodPerChop)
+  world.treeWood[nextIndex] = WoodPerTree
+  world.blocker[nextIndex] = TreeBlocker
+  fixture.startChopping()
+  for tick in 0 ..< ChopTicks:
+    world.tickWorld(nil)
+    if worker.carryWood == partialLoad: break
+  doAssert worker.carryWood == partialLoad
+
+  let
+    otherId = world.spawnUnit(0, PeonUnit, tile2(20, 14))
+    other = world.units[world.unitIndex(otherId)]
+  other.carryWood = WoodPerTrip - WoodPerChop
+  doAssert world.applyHarvest(0, otherId, fixture.tree, 1)
+  for tick in 0 ..< ChopSwingTicks:
+    world.tickWorld(nil)
+    if worker.targetTile == nextTree: break
+  doAssert other.carryWood == WoodPerTrip and world.treeWood[fixture.tree] == 0
+  doAssert worker.targetTile == nextTree and worker.carryWood == partialLoad
+  doAssert worker.harvestCenter == tile2(20, 15)
+
+  for tick in 0 ..< TickRate * 5:
+    world.tickWorld(nil)
+    if worker.state == UnitChopping: break
+  doAssert worker.state == UnitChopping
+  for tick in 1 .. FirstChopHitTicks + ChopSwingTicks:
+    world.tickWorld(nil)
+    if tick == FirstChopHitTicks:
+      doAssert worker.carryWood == WoodPerTrip - WoodPerChop
+  doAssert worker.state == UnitToDropWood and worker.carryWood == WoodPerTrip
+  doAssert world.treeWood[nextIndex].int32 == WoodPerTree.int32 - 2 * WoodPerChop
+  fixture.finishDelivery()
+  doAssert world.players[0].woodGathered == 2 * WoodPerTrip
+
+block lastTreeDeliversAResidualLoad:
+  let fixture = fixture()
+  let remainder = WoodPerChop - 1
+  fixture.world.treeWood[fixture.tree] = remainder.int16
+  fixture.startChopping()
+  for tick in 0 ..< FirstChopHitTicks:
+    fixture.world.tickWorld(nil)
+  doAssert fixture.worker.carryWood == remainder
+  doAssert fixture.worker.state == UnitToDropWood
+  fixture.finishDelivery()
+  doAssert fixture.world.players[0].woodGathered == remainder
 
 block miningReservesItsLoadBeforeTheTimedVisit:
   let

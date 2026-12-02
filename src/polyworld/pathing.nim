@@ -467,6 +467,15 @@ proc fillTilePath*(
   ## Searches Pathy with caller-owned output and persistent scratch buffers.
   terrainSpace.fillTilePath(query, tiles)
 
+proc fillFlatTilePath*(
+    query: PathQuery,
+    passable: openArray[uint8], blockers, occupants: openArray[int32],
+    ignoreOccupant, occupiedCost: int32, tiles: var seq[PathTile]
+): PathSearch {.measure.} =
+  ## Routes on one floor with direct reads of the simulation's tile grids.
+  terrainSpace.fillFlatTilePath(query, passable, blockers, occupants,
+    ignoreOccupant, occupiedCost, tiles)
+
 proc findTilePath*(query: PathQuery): PathSearch =
   ## Finds a route with the requested costs, occupancy, and expansion budget.
   terrainSpace.findTilePath(query)

@@ -379,7 +379,7 @@ const UnitTable*: array[FactionCount, array[UnitKind, UnitStats]] = [
   DarkUnits
 ]
 
-proc unitOf*(player: int32, kind: UnitKind): UnitStats =
+proc unitOf*(player: int32, kind: UnitKind): UnitStats {.inline.} =
   ## Returns one side's stats for a unit kind.
   UnitTable[player mod FactionCount][kind]
 
@@ -546,6 +546,12 @@ const
   ChopTicks* = wc1Ticks(50 * 30)
     ## Fifty work cycles at the reported 30-frame worker chop cadence.
     ## This is a derived Fast calibration; animation timing is not recovered.
+  WoodPerChop* = 5'i32
+  ChopSwingTicks* = 37'i32
+    ## The worker's 1.53-second axe animation, in simulation ticks.
+  FirstChopHitTicks* = ChopTicks - ((WoodPerTrip - 1) div WoodPerChop) *
+    ChopSwingTicks
+    ## Sets the first downstroke so an uninterrupted load takes ChopTicks.
   WoodPerTree* = 100'i16
     ## A full tree supplies one worker load.
   DepositTicks* = wc1Ticks(80)
@@ -683,7 +689,8 @@ proc contentHash*(): uint64 =
   for value in [
     Wc1FastTicksPerSecond,
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
-    MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, int32(WoodPerTree),
+    MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, WoodPerChop,
+    ChopSwingTicks, FirstChopHitTicks, int32(WoodPerTree),
     DepositTicks,
     MainMineGold, ExpansionMineGold, FoodCapMax, UnitsPerPlayer, DeathTicks,
     RubbleTicks, OrthogonalCost, DiagonalCost, ShoveAfterTicks,

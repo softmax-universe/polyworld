@@ -3,6 +3,8 @@
 The main **Match Settings** panel has team setup directly below **Max ticks**.
 **Diplomacy mode** starts unchecked. Every player initially
 has a separate fixed team, shown by a numbered color badge.
+Battle Setup groups slots under their team headings, including empty slots.
+Each slot keeps its original number when it moves to a different team.
 
 Change the **Teams** slider to split the roster into that many teams. Players
 are shuffled into groups whose sizes differ by at most one. Right-click a

@@ -11,11 +11,11 @@
 ## kill things, and it is where fog of war is applied.
 
 import
-  std/algorithm,
+  std/[algorithm, tables],
   bassy,
   polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
   content, maps,
-  sim, replays, scriptlines
+  sim, replays, scriptlines, fortifications, tactics
 
 when defined(coworld):
   import polyworld/coworld
@@ -33,6 +33,7 @@ const
     ## The unit's last order was abandoned. Own units only.
   FlagDropOff* = 8'i32
   FlagCarrying* = 16'i32
+  FlagNeedsBuilder* = 32'i32
 
   MaxObservedTrees* = 64
     ## A forested map has thousands of tree tiles. Reporting them all would
@@ -55,6 +56,8 @@ type
     flags*: int32
     resource*: int32
       ## Gold left in a mine, or wood left on a tree.
+    mineAssignment*: int32
+      ## The worker's mine throughout its round trip. Own units only.
   OverlordDataSlot = enum
     DataSelfPlayer,
     DataEnemyPlayer,
@@ -150,7 +153,8 @@ proc observeUnit(w: World, index: int, own: bool): Observed =
     maxHp: unitOf(unit.owner, unit.kind).hp,
     state: int32(unit.state.ord),
     flags: unitFlags(unit, own),
-    resource: unit.carryGold + unit.carryWood
+    resource: unit.carryGold + unit.carryWood,
+    mineAssignment: if own: unit.sourceId else: NoEntity
   )
 
 proc observeBuilding(structure: Building): Observed =
@@ -200,7 +204,11 @@ proc buildSnapshot(w: World, player: int32) =
 
   for structure in w.buildings:
     if structure.owner == player and structure.state != BuildingDying:
-      snapshot.add observeBuilding(structure)
+      var entry = observeBuilding(structure)
+      if structure.state == BuildingUnderConstruction and
+          w.activeBuilderFor(structure) < 0:
+        entry.flags = entry.flags or FlagNeedsBuilder
+      snapshot.add entry
       inc ownBuildingCount
   for i in 0 ..< w.units.len:
     let unit = w.units[i]
@@ -233,39 +241,33 @@ proc buildSnapshot(w: World, player: int32) =
     if structure.owner == player and structure.kind == TownHallBuilding:
       home = structure.origin
       break
-  var
-    treeIndices: array[MaxObservedTrees, int32]
-    treeCount = 0
-  proc observeTree(x, y: int32) =
-    ## Keeps the first trees in distance order, then row-major tile order.
-    if treeCount == MaxObservedTrees or not w.map.inGrid(x, y):
-      return
-    let index = w.map.tileIndex(x, y)
-    if w.treeWood[index] > 0:
-      treeIndices[treeCount] = index
-      inc treeCount
-  for radius in 0'i32 ..< w.map.side:
-    for y in max(0'i32, int32(home.y) - radius) ..
-      min(w.map.side - 1, int32(home.y) + radius):
-        if abs(y - int32(home.y)) == radius:
-          for x in max(0'i32, int32(home.x) - radius) ..
-            min(w.map.side - 1, int32(home.x) + radius):
-              observeTree(x, y)
+  let side = w.map.side
+  var treeCount = 0
+  block trees:
+    for radius in 0'i32 ..< side:
+      let
+        left = home.x.int32 - radius
+        right = home.x.int32 + radius
+        top = home.y.int32 - radius
+        bottom = home.y.int32 + radius
+      for y in max(0'i32, top) .. min(side - 1, bottom):
+        let row = y * side
+        template observeTree(column: int32) =
+          let
+            index = row + column
+            wood = w.treeWood[index]
+          if wood > 0:
+            snapshot.add Observed(id: index, kind: ObservedTree, owner: -1,
+              x: column, y: y, resource: wood.int32)
+            inc treeCount
+            if treeCount == MaxObservedTrees:
+              break trees
+        if y == top or y == bottom:
+          for x in max(0'i32, left) .. min(side - 1, right):
+            observeTree(x)
         else:
-          observeTree(int32(home.x) - radius, y)
-          observeTree(int32(home.x) + radius, y)
-    if treeCount == MaxObservedTrees:
-      break
-  for slot in 0 ..< treeCount:
-    let index = treeIndices[slot]
-    snapshot.add Observed(
-      id: index,
-      kind: ObservedTree,
-      owner: -1,
-      x: index mod w.map.side,
-      y: index div w.map.side,
-      resource: int32(w.treeWood[index])
-    )
+          if left in 0'i32 ..< side: observeTree(left)
+          if right in 0'i32 ..< side: observeTree(right)
 
 ## Host surface
 
@@ -322,6 +324,82 @@ proc scriptBuilding(w: World, player, id: int32): int32 =
       building.state == BuildingDying:
     return -1
   index
+
+proc miningAssignments(game: Game, player: int32): CountTable[int32] =
+  ## Counts owned workers throughout their round trip, including relay orders.
+  for slot in ownBuildingCount ..< ownBuildingCount + ownUnitCount:
+    let index = game.world.unitIndex(snapshot[slot].id)
+    if index >= 0:
+      let unit = game.world.units[index]
+      if unit.hp > 0 and unit.sourceId.isMineId:
+        result.inc unit.sourceId
+  for action in game.submissions:
+    if action.playerId == player and action.kind == ActionHarvest and
+        action.second == 0 and not action.append:
+      result.inc action.first
+
+proc miningCapacity*(w: World, player, routeCost: int32): int32 =
+  ## Estimates the workers needed to occupy every mining slot continuously.
+  if routeCost < 0:
+    return 0
+  let distance = int64(routeCost) * FixedScale
+  var cycle = int64(MineTicks + DepositTicks)
+  for carrying in [false, true]:
+    let speed = int64(int32(w.unitMoveSpeed(player, PeonUnit, carrying)))
+    let costPerTick = speed * OrthogonalCost
+    cycle += (distance + costPerTick - 1) div costPerTick
+  int32((cycle * MinersPerMine + MineTicks - 1) div MineTicks)
+
+proc alliedCombatTarget(w: World, player: int32, origin: Tile2): int32 =
+  ## Finds a visible enemy to engage in support of another allied player.
+  var
+    target = NoEntity
+    bestPriority = 0
+    bestDistance = int32.high
+  proc consider(id: int32, tile: Tile2, priority: int) =
+    ## Chooses the most urgent fight, then the closest visible threat.
+    let distance = chebyshev(origin, tile)
+    if priority > bestPriority or (priority == bestPriority and
+        (distance < bestDistance or (distance == bestDistance and id < target))):
+      bestPriority = priority
+      bestDistance = distance
+      target = id
+  for entry in snapshot:
+    if entry.kind != ObservedUnit or entry.owner == player or
+        UnitState(entry.state) notin {UnitChasing, UnitAttacking}:
+      continue
+    let isAlly = w.diplomacy.relation(player, entry.owner).state == Allied
+    if not isAlly and not w.atWar(player, entry.owner):
+      continue
+    let attacker = w.units[w.unitIndex(entry.id)]
+    let victim = attacker.targetId
+    var owner = -1'i32
+    if victim.isUnitId:
+      let index = w.unitIndex(victim)
+      if w.unitVisible(player, index):
+        owner = w.units[index].owner
+    elif victim.isBuildingId:
+      let index = w.buildingIndex(victim)
+      if index >= 0 and w.buildings[index].state != BuildingDying and
+          w.buildingVisible(player, w.buildings[index]):
+        owner = w.buildings[index].owner
+    if not w.atWar(entry.owner, owner):
+      continue
+    if isAlly and w.atWar(player, owner):
+      consider(victim, w.entityTile(victim), 1)
+    elif not isAlly and w.diplomacy.relation(player, owner).state == Allied:
+      let priority = if attacker.state == UnitAttacking: 3 else: 2
+      consider(entry.id, attacker.tile, priority)
+  for reveal in w.rangedReveals:
+    if w.diplomacy.relation(player, reveal.recipient).state != Allied:
+      continue
+    let index = w.buildingIndex(reveal.sourceId)
+    if index >= 0:
+      let tower = w.buildings[index]
+      if tower.state == BuildingComplete and w.atWar(player, tower.owner) and
+          w.buildingVisible(player, tower):
+        consider(tower.id, tower.origin, 3)
+  target
 
 proc deliverChat*(
   game: Game, sender, target: int, text: openArray[char], tick = -1'i32
@@ -421,7 +499,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
       neighbors[args[0]]
     else:
       -1
-  discard result.addFunction("neighbor", 1, neighborProc, 3)
+  discard result.addQuery("neighbor", 1, neighborProc, 3)
 
   template relationReader(name: string, value: untyped) =
     ## Binds a cheap reader of one authoritative relationship record.
@@ -429,7 +507,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
       ## Reads the current relationship without consuming an offer.
       let pair {.inject.} = game.diplomacy.relation(playerId, args[0])
       value
-    discard result.addFunction(name, 1, callback, 3)
+    discard result.addQuery(name, 1, callback, 3)
   relationReader("relation", int32(pair.state.ord))
   relationReader("relationTicks", max(0'i32, pair.deadline - game.tick))
   relationReader("relationInitiator", pair.initiator)
@@ -456,11 +534,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   diplomacyCommand("withdrawOffer", WithdrawOffer, true)
   diplomacyCommand("endAlliance", EndAlliance)
 
-  ## Observation readers: one bounds-checked array read each.
+  ## Read-only queries let native BASIC inspect the snapshot directly.
   template reader(readerName: string, field: untyped) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       observedAt(arguments[0]).field
-    discard result.addFunction(readerName, 1, callback, 3)
+    discard result.addQuery(readerName, 1, callback, 3)
 
   reader("obsId", id)
   reader("obsKind", kind)
@@ -471,32 +549,34 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   reader("obsHp", hp)
   reader("obsMaxHp", maxHp)
   reader("obsState", state)
+  reader("obsMineAssignment", mineAssignment)
   reader("obsResource", resource)
 
   ## Exposes each observed condition as an integer 1 or 0.
   template flagReader(readerName: string, bit: int32) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       int32((observedAt(arguments[0]).flags and bit) != 0)
-    discard result.addFunction(readerName, 1, callback, 3)
+    discard result.addQuery(readerName, 1, callback, 3)
 
   flagReader("obsIdle", FlagIdle)
   flagReader("obsUnderConstruction", FlagUnderConstruction)
   flagReader("obsFailed", FlagOrderFailed)
   flagReader("obsDropOff", FlagDropOff)
   flagReader("obsCarrying", FlagCarrying)
+  flagReader("obsNeedsBuilder", FlagNeedsBuilder)
 
   let obsIndexOfProc: HostProc = proc(arguments: openArray[int32]): int32 =
     result = -1
     for index, entry in snapshot:
       if entry.id == arguments[0] and entry.kind != ObservedTree:
         return int32(index)
-  discard result.addFunction("obsIndexOf", 1, obsIndexOfProc, 4)
+  discard result.addQuery("obsIndexOf", 1, obsIndexOfProc, 4)
 
   ## Derived queries. The host absorbs the scanning so a script does not have
   ## to spend its instruction budget on nested loops.
   let distanceProc: HostProc = proc(arguments: openArray[int32]): int32 =
     max(abs(arguments[0] - arguments[2]), abs(arguments[1] - arguments[3]))
-  discard result.addFunction("distance", 4, distanceProc, 2)
+  discard result.addQuery("distance", 4, distanceProc, 2)
 
   let nearestEnemyProc: HostProc = proc(
       arguments: openArray[int32]): int32 =
@@ -517,6 +597,27 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
         best = distance
         result = entry.id
   discard result.addFunction("nearestEnemy", 1, nearestEnemyProc, 120)
+
+  let combatMicroProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Issues a local combat order for a single owned troop when useful.
+    activeGame.combatMicro(playerId, args[0])
+  discard result.addFunction("combatMicro", 1, combatMicroProc, 400)
+
+  let alliedCombatProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reports a visible hostile combat target for allied reinforcements.
+    if not game.map.inGrid(args[0], args[1]):
+      return NoEntity
+    game.alliedCombatTarget(playerId, tile2(args[0], args[1]))
+  discard result.addFunction("alliedCombatTarget", 2, alliedCombatProc, 180)
+
+  let towerSiteProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Scores tower positions through the existing terrain and build rules.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0 or game.units[index].kind != PeonUnit or
+        not game.map.inGrid(args[1], args[2]):
+      return -1
+    game.towerSite(playerId, args[0], tile2(args[1], args[2]))
+  discard result.addFunction("towerSite", 3, towerSiteProc, 16000)
 
   let nearestOwnIdleProc: HostProc = proc(
       arguments: openArray[int32]): int32 =
@@ -547,6 +648,71 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
         result = entry.id
   discard result.addFunction("nearestMine", 2, nearestMineProc, 40)
 
+  let nearestUnassignedMineProc: HostProc = proc(
+      args: openArray[int32]): int32 =
+    ## Finds the closest live mine with no worker assigned by this player.
+    let w = game()
+    if not w.map.inGrid(args[0], args[1]) or args[2] < 0:
+      return NoEntity
+    let assigned = activeGame.miningAssignments(playerId)
+    var best = int32.high
+    for entry in snapshot:
+      if entry.kind != ObservedMine or entry.resource <= 0 or entry.hp <= 0 or
+          assigned[entry.id] > 0:
+        continue
+      let distance = max(abs(entry.x - args[0]), abs(entry.y - args[1]))
+      if distance <= args[2] and
+          (distance < best or (distance == best and entry.id < result)):
+        best = distance
+        result = entry.id
+  discard result.addFunction("nearestUnassignedMine", 3,
+    nearestUnassignedMineProc, 160)
+
+  var
+    routeWorld: World
+    routeRevision = -1'i32
+    mineRoutes: Table[(int32, int32), int32]
+  let nearestUnsaturatedMineProc: HostProc = proc(
+      args: openArray[int32]): int32 =
+    ## Fills close gold routes before assigning anyone to a longer trip.
+    let w = game()
+    if args[0] < 0:
+      return NoEntity
+    if routeWorld != w or routeRevision != w.pathTerrainRevision:
+      routeWorld = w
+      routeRevision = w.pathTerrainRevision
+      mineRoutes.clear()
+    let assigned = activeGame.miningAssignments(playerId)
+    var best = int32.high
+    for entry in snapshot:
+      if entry.kind != ObservedMine or entry.resource <= 0 or entry.hp <= 0:
+        continue
+      let
+        mine = w.buildings[w.buildingIndex(entry.id)]
+        depotId = w.nearestDropOff(playerId, mine.origin, false)
+        depotIndex = w.buildingIndex(depotId)
+      if depotIndex < 0:
+        continue
+      let depot = w.buildings[depotIndex]
+      # Allow for walking from the facing sides rather than the origins.
+      if int64(chebyshev(depot.origin, mine.origin)) > int64(args[0]) +
+          max(depot.footprint.width, depot.footprint.depth) +
+          max(mine.footprint.width, mine.footprint.depth):
+        continue
+      let key = (depotId, mine.id)
+      if key notin mineRoutes:
+        mineRoutes[key] = w.miningRouteCost(depot, mine)
+      let route = mineRoutes[key]
+      if route < 0 or int64(route) > int64(args[0]) * OrthogonalCost or
+          route > best or (route == best and entry.id >= result):
+        continue
+      let loads = (entry.resource - 1) div GoldPerTrip + 1
+      if assigned[mine.id] < min(loads, w.miningCapacity(playerId, route)):
+        best = route
+        result = entry.id
+  discard result.addFunction("nearestUnsaturatedMine", 1,
+    nearestUnsaturatedMineProc, 8000)
+
   let nearestTreeProc: HostProc = proc(arguments: openArray[int32]): int32 =
     ## Uses the same distance ranking and stable ties as human woodcutters.
     if not game.map.inGrid(arguments[0], arguments[1]): return -1
@@ -561,15 +727,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
 
   let tilePassableProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.tileOpen(arguments[0], arguments[1]))
-  discard result.addFunction("tilePassable", 2, tilePassableProc, 3)
+  discard result.addQuery("tilePassable", 2, tilePassableProc, 3)
 
   let tileVisibleProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.visible(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("tileVisible", 2, tileVisibleProc, 3)
+  discard result.addQuery("tileVisible", 2, tileVisibleProc, 3)
 
   let tileExploredProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.explored(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("tileExplored", 2, tileExploredProc, 3)
+  discard result.addQuery("tileExplored", 2, tileExploredProc, 3)
 
   let canPlaceProc: HostProc = proc(arguments: openArray[int32]): int32 =
     if arguments[0] < 0 or arguments[0] > int32(BuildableHigh.ord):
@@ -721,13 +887,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       if arguments[0] < 0 or arguments[0] > int32(UnitKind.high.ord): 0
       else: unitOf(playerId, UnitKind(arguments[0])).field
-    discard result.addFunction(statName, 1, callback, 2)
+    discard result.addQuery(statName, 1, callback, 2)
 
   template buildingStat(statName: string, field: untyped) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       if arguments[0] < 0 or arguments[0] > int32(BuildingKind.high.ord): 0
       else: BuildingTable[BuildingKind(arguments[0])].field
-    discard result.addFunction(statName, 1, callback, 2)
+    discard result.addQuery(statName, 1, callback, 2)
 
   unitStat("unitCostGold", gold)
   unitStat("unitCostWood", wood)
@@ -735,6 +901,22 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   unitStat("unitTrainTicks", trainTicks)
   unitStat("unitRange", rangeTiles)
   unitStat("unitHp", hp)
+  let unitFirepowerProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Measures base single-target damage per tick in hundredths of a soldier.
+    if args[0] notin PeonUnit.ord.int32 .. UnitKind.high.ord.int32:
+      return 0
+    let
+      stats = unitOf(playerId, UnitKind(args[0]))
+      soldier = unitOf(playerId, SoldierUnit)
+      damage = attackDamage(stats, 0) * (100 - stats.missPercent)
+      soldierDamage = attackDamage(soldier, 0) * (100 - soldier.missPercent)
+    (100 * damage * soldier.cooldownTicks) div
+      (max(1'i32, stats.cooldownTicks) * soldierDamage)
+  discard result.addFunction("unitFirepower", 1, unitFirepowerProc, 4)
+  let unitLimitProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Exposes the roster cap so a full army can launch at maximum strength.
+    UnitsPerPlayer
+  discard result.addFunction("unitLimit", 0, unitLimitProc, 1)
   buildingStat("buildCostGold", gold)
   buildingStat("buildCostWood", wood)
   buildingStat("buildTicks", buildTicks)

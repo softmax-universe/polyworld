@@ -95,6 +95,18 @@ for session in sessions:
   doAssert session.client.snapshot.phase == Ended
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   doAssert data.actions.len > 0
+  for player in 1'i32 .. 2'i32:
+    var goldOrders, woodOrders: int
+    for action in data.actions:
+      if action.tick == 1 and action.playerId == player and
+          action.kind == ActionHarvest:
+        if action.second == 0:
+          doAssert action.first == FirstMineId + player
+          inc goldOrders
+        else:
+          inc woodOrders
+    doAssert goldOrders == StartingPeons - 2
+    doAssert woodOrders == 2
   let playback = newGame(session.game.world.map, 48)
   let cursor = initReplayPlayer(data)
   proc replay(w: World) =

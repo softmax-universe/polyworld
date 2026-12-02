@@ -648,8 +648,9 @@ proc runGraphics*(network: NetworkMatch = nil,
   if network != nil and hooks.reload != nil:
     raise newException(GraphicsError, "Cannot replace a network match in place")
   let assetSeed = run.mapSeed
-  let order = factionOrder(run.mapSeed.int64)
   let
+    order = appearanceOrder(run.mapSeed,
+      run.world.diplomacy.settings, run.world.players.len)
     playerFactions = playerFactions(run.mapSeed,
       run.world.diplomacy.settings, run.world.players.len)
     builder = buildUiAtlas(order)

@@ -70,13 +70,15 @@ proc frame(point: Vec2, pressed = false, released = false,
   layout = sk.beginLvdBattle(window, ui, grid.height, picker.isOpen)
   sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
   sk.beginRoster(window, layout, rosterScroll, grid.height, not picker.isOpen)
-  let scroll = rosterScroll.scrollPos.y
-  sk.drawRosterHeadings(layout, grid, scroll, config.seed)
+  let
+    scroll = rosterScroll.scrollPos.y
+    colors = config.rosterColors()
+  sk.drawRosterHeadings(layout, grid, scroll, config, colors)
   for card in grid.cards:
     let i = card.seat
     discard sk.seatButton(layout, card, scroll, config.players[i].name,
       if i == 0: "HUMAN" else: "BOT", i == 0, false,
-      editable and not picker.isOpen, config.seed,
+      editable and not picker.isOpen, colors[i],
       if config.diplomacySettings.enabled: -1 else: config.playerTeam(i).int)
     if right and editable and not picker.isOpen and
         not config.diplomacySettings.enabled and
@@ -287,11 +289,12 @@ let
   output = getEnv("LVD_TEAM_SETUP_FIXTURE",
     getCurrentDir() / "output/lvd-team-setup.png")
   fixedImage = capture(output)
+  fixedColors = config.rosterColors()
 for card in config.rosterGrid().cards:
   let area = teamBadgeRect(layout, card, 0)
   if teamBadgeHit(layout, card, 0, area.xy + area.wh / 2):
     doAssert fixedImage[area.x.int, (area.y + area.h / 2).int] ==
-      rosterColor(config.seed, config.playerTeam(card.seat).int)
+      fixedColors[card.seat]
 
 discard click(modePoint)
 doAssert config.diplomacySettings.enabled

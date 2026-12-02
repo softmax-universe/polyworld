@@ -99,12 +99,11 @@ proc hudTooltipContains*(mouse: Vec2): bool =
   commandHover.tooltipContains(mouse)
 
 proc buildingPortraitSlotKey*(slot: int32, kind: BuildingKind): string =
-  ## Names one of the eight seeded appearance slots packed into the atlas.
-  buildingPortraitKeys[max(slot, 0) mod FactionFiles.len][kind]
+  ## Names one of the eight seat-indexed appearance slots packed into the atlas.
+  buildingPortraitKeys[appearanceSlot(slot)][kind]
 
 proc portraitSlot(player: int32): int32 =
-  ## Resolves the owner's appearance across team layouts and player seats.
-  if run != nil and run.world != nil:
+  if player >= FactionFiles.len and run != nil and run.world != nil:
     run.world.diplomacy.settings.appearanceSlot(player).int32
   else:
     player

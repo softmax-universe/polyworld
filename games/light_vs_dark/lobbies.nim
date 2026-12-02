@@ -92,7 +92,7 @@ when not defined(headless):
   import bumpy, chroma, pixie, silky, vmath, windy
   import polyworld/[chrome, menus, inputs]
   import polyworld/lobbies as sharedLobbies
-  import content, factions, shortcutsettings
+  import content, factions, shortcutsettings, teamlooks
   export sharedLobbies
 
   type TeamPicker* = object
@@ -253,18 +253,30 @@ when not defined(headless):
         vec2(viewport.w, height), vec2(1))
     sk.pushRosterClip(layout)
 
-  proc rosterColor*(seed: int32, player: int): ColorRGBX =
-    ## Use the exact seeded faction assignment used by runGraphics.
-    let order = factionOrder(seed.int64)
-    FactionColors[order[Faction(player mod FactionFiles.len)]]
+  proc rosterColors*(config: LvdConfig): seq[ColorRGBX] =
+    ## Resolve default teams before previewing the match's exact seat colors.
+    var settings = config.diplomacySettings
+    if settings.teams.len == 0:
+      for player in 0 ..< config.playerCount:
+        settings.teams.add config.playerTeam(player)
+    for faction in playerFactions(config.seed, settings, config.playerCount):
+      result.add FactionColors[faction]
+
+  proc rosterTeamColor(config: LvdConfig, colors: openArray[ColorRGBX],
+      team: int): ColorRGBX =
+    for player, color in colors:
+      if config.playerTeam(player) == team.int32: return color
+    let order = factionOrder(config.seed.int64)
+    FactionColors[order[Faction(appearanceSlot(team.int32))]]
 
   proc drawRosterHeadings*(sk: Silky, layout: LobbyLayout,
-      grid: RosterGrid, scroll: float32, seed: int32) =
-    ## Labels the start of each team in the same color as its cards.
+      grid: RosterGrid, scroll: float32, config: LvdConfig,
+      colors: openArray[ColorRGBX]) =
+    ## Labels each team with its lead seat's shade.
     for (team, offsetY) in grid.headings:
       let at = rosterViewport(layout).xy + vec2(0, offsetY - scroll)
       sk.drawLabel("Team " & $(team + 1), at, vec2(layout.leftWidth - 60, 28),
-        rosterColor(seed, team), "LobbyBold")
+        config.rosterTeamColor(colors, team), "LobbyBold")
 
   proc seatWellTint*(empty: bool, faction: ColorRGBX): ColorRGBX =
     if empty: rgbx(65, 65, 65, 255) else: faction
@@ -351,12 +363,11 @@ when not defined(headless):
       rgbx(245, 245, 245, 255), "LobbyBold", CenterAlign)
 
   proc seatButton*(sk: Silky, layout: LobbyLayout, card: RosterCard, scroll: float32,
-    name, owner: string, human, empty, editable: bool, seed: int32,
+    name, owner: string, human, empty, editable: bool, tint: ColorRGBX,
     team = -1): bool =
     let
       size = rosterCardSize(layout)
       at = rosterCardPosition(layout, card, scroll)
-      tint = rosterColor(seed, if team >= 0: team else: card.seat)
       edge = if empty: rgbx(tint.r div 3, tint.g div 3, tint.b div 3, 255) else: tint
       ink = if empty: LobbyMuted else: tint
     result = sk.lobbyButton("", at, size.x, enabled = editable,
@@ -434,6 +445,7 @@ when not defined(headless):
       pageSize = teamPickerPageSize(view, count)
       pages = max(1, (count + pageSize - 1) div pageSize)
       panel = picker.teamPickerBounds(view, count)
+      colors = config.rosterColors()
     picker.page = clamp(picker.page, 0, pages - 1)
     if not picker.fresh and (window.buttonPressed[KeyEscape] or
       window.buttonPressed[MouseRight] or
@@ -454,7 +466,7 @@ when not defined(headless):
     for team in picker.page * pageSize ..< min(count, (picker.page + 1) * pageSize):
       let
         item = picker.teamPickerItemRect(view, count, team)
-        tint = rosterColor(config.seed, team)
+        tint = config.rosterTeamColor(colors, team)
         selected = config.playerTeam(picker.seat) == team.int32
       if sk.lobbyButton("Team " & $(team + 1), item.xy, item.w,
           selected = selected, height = item.h, tint = tint):
@@ -518,12 +530,10 @@ when not defined(headless):
         let point = origin + vec2(mine.origin.x.float32,
           (mine.origin.y.int32 - top).float32) * cell
         sk.drawRect(point, vec2(2), rgbx(235, 188, 70, 255))
+    let colors = config.rosterColors()
     for i, origin in cachedPreview.hallOrigin:
       let point = at + vec2(origin.x.float32, origin.y.float32) * cell
-      let colorIndex =
-        if config.diplomacySettings.enabled: i
-        else: config.playerTeam(i).int
-      sk.drawRect(point - vec2(2), vec2(5), rosterColor(config.seed, colorIndex))
+      sk.drawRect(point - vec2(2), vec2(5), colors[i])
     sk.lobbyLabel(config.mapSettings.layout.layoutLabel(), at + vec2(142, 8),
       width - 142, "LobbyBold")
     sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)

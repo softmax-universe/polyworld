@@ -90,5 +90,17 @@ suite "LvD roster card layout and faction colors":
   test "card colors match the seeded in-game faction order":
     for seed in [0'i32, 47, 2026]:
       let order = factionOrder(seed.int64)
+      var config = LvdConfig(playerCount: 64)
+      config.seed = seed
+      config.diplomacySettings.enabled = true
+      let colors = config.rosterColors()
       for player in 0 ..< 64:
-        check rosterColor(seed, player) == FactionColors[order[Faction(player mod FactionFiles.len)]]
+        check colors[player] == FactionColors[order[Faction(player mod FactionFiles.len)]]
+
+  test "a two-team setup previews the warm and cool seat colors":
+    var config = defaultConfig(6)
+    config.teamCount = 2
+    config.diplomacySettings.teams = @[]
+    check config.rosterColors() == @[FactionColors[Alizarin], FactionColors[PeterRiver],
+      FactionColors[Carrot], FactionColors[Amethyst], FactionColors[SunFlower],
+      FactionColors[WetAsphalt]]

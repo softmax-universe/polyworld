@@ -626,8 +626,10 @@ proc runFrontend*() =
               occupiedSeats.add i
           sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
           sk.beginRoster(window, layout, rosterScroll, grid.height, not modal)
-          let scroll = rosterScroll.scrollPos.y
-          sk.drawRosterHeadings(layout, grid, scroll, config.seed)
+          let
+            scroll = rosterScroll.scrollPos.y
+            colors = config.rosterColors()
+          sk.drawRosterHeadings(layout, grid, scroll, config, colors)
           var
             emptyCount = 0
             ownCount = 0
@@ -660,7 +662,7 @@ proc runFrontend*() =
               inc emptyCount
             if sk.seatButton(layout, card, scroll, name, controller, human, empty,
               editable and (owner or mine or empty) and not modal and
-                roster.assignmentsEnabled(online), config.seed,
+                roster.assignmentsEnabled(online), colors[i],
               team = if config.diplomacySettings.enabled: -1
                 else: config.playerTeam(i).int):
                 lobbyUi.selectedSeat = i
@@ -876,12 +878,10 @@ proc runFrontend*() =
               panel = participantMenu.bounds(view)
             discard sk.interact(rect(vec2(0), view), true)
             sk.lobbyPanel(panel.xy, panel.wh)
-            if participantMenu.teamSeat >= 0:
-              let
-                item = participantMenu.teamItemRect(view)
-                team = config.playerTeam(participantMenu.teamSeat).int
+            if participantMenu.teamSeat in 0 ..< colors.len:
+              let item = participantMenu.teamItemRect(view)
               if sk.lobbyButton("Change team", item.xy, item.w,
-                  "chevron_down", tint = rosterColor(config.seed, team)):
+                  "chevron_down", tint = colors[participantMenu.teamSeat]):
                 teamPicker.openTeamPicker(participantMenu.teamSeat, panel.xy)
                 participantMenu.dismiss()
             if participantMenu.target != 0:

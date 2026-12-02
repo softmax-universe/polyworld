@@ -530,7 +530,7 @@ when not defined(headless):
     sk.lobbyLabel(
       if config.mapSettings.layout == NvnLayout:
         let lanes = config.playerCount div 2
-        $lanes & "v" & $lanes & "  ·  " & $lanes & (if lanes == 1: " lane" else: " lanes")
+        $lanes & "v" & $lanes & ", " & $lanes & (if lanes == 1: " lane" else: " lanes")
       elif config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142

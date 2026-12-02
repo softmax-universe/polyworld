@@ -1522,13 +1522,6 @@ proc footprintDistance(w: World, tile: Tile2, structure: Building): int32 =
         int32(structure.origin.x) + structure.footprint.width:
       result = min(result, tileDistance(tile, tile2(x, y)))
 
-proc footprintDistance(w: World, first, second: Building): int32 =
-  ## Measures weapon range between the nearest tiles of two structures.
-  result = int32.high
-  for y in int32(first.origin.y) ..< int32(first.origin.y) + first.footprint.depth:
-    for x in int32(first.origin.x) ..< int32(first.origin.x) + first.footprint.width:
-      result = min(result, w.footprintDistance(tile2(x, y), second))
-
 proc rangeToTarget(w: World, unit: Unit, id: int32): int32 =
   ## Returns the king-move gap between a unit and its target.
   if id.isUnitId:
@@ -3034,20 +3027,30 @@ proc activeBuilderFor*(w: World, structure: Building): int32 =
     return -1
   index
 
+proc towerAttackCircle*(tower: Building): tuple[center: FixedVec2, radius: Fixed] =
+  ## Measure from the tower's center, preserving straight-line reach past its walls.
+  let half = fixedVec2(fixed(tower.footprint.width), fixed(tower.footprint.depth)) / fixed(2)
+  (fixedVec2(fixed(tower.origin.x.int32), fixed(tower.origin.y.int32)) + half,
+    fixed(towerUpgradeStats(tower.towerUpgrade).rangeTiles) + half.x)
+
 proc towerTarget*(w: World, tower: Building): int32 =
   ## Shares visible hostile target selection with projectile presentation.
   ## Callers check construction, upgrade progress, cooldown, and scan cadence.
   result = NoEntity
   if tower.kind != TowerBuilding or tower.towerUpgrade == NoTowerUpgrade:
     return
-  let stats = towerUpgradeStats(tower.towerUpgrade)
-  var best = int32.high
+  let
+    (center, radius) = towerAttackCircle(tower)
+    minimum = int64(fixed(towerUpgradeStats(tower.towerUpgrade).minRangeTiles))
+    minimumSquared = minimum * minimum
+    maximumSquared = int64(radius) * int64(radius)
+  var best = int64.high
   for other in w.units:
     if other.hp <= 0 or not w.atWar(tower.owner, other.owner) or
         not w.unitVisible(tower.owner, other):
       continue
-    let distance = w.footprintDistance(other.tile, tower)
-    if distance < stats.minRangeTiles or distance > stats.rangeTiles:
+    let distance = targetDistanceSquared(center, other.body.pos)
+    if distance < minimumSquared or distance > maximumSquared:
       continue
     if distance < best or (distance == best and other.id < result):
       best = distance
@@ -3057,8 +3060,11 @@ proc towerTarget*(w: World, tower: Building): int32 =
         not w.atWar(tower.owner, other.owner) or
         not w.buildingVisible(tower.owner, other):
       continue
-    let distance = w.footprintDistance(tower, other)
-    if distance < stats.minRangeTiles or distance > stats.rangeTiles:
+    let
+      lower = fixedVec2(fixed(other.origin.x.int32), fixed(other.origin.y.int32))
+      upper = lower + fixedVec2(fixed(other.footprint.width), fixed(other.footprint.depth))
+      distance = targetDistanceSquared(center, clamp(center, lower, upper))
+    if distance < minimumSquared or distance > maximumSquared:
       continue
     if distance < best or (distance == best and other.id < result):
       best = distance

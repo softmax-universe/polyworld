@@ -1,6 +1,7 @@
 ## Default-config combat: real registered buildings, no forced war or vision.
 import std/unittest
 import ../[content, multiplayer, presets, sim]
+import trafficfixture
 
 proc arena(players = 2): World =
   result = newLocalMatch(defaultConfig(players), newSeq[string](players)).world
@@ -81,9 +82,12 @@ suite "Attack-move siege":
     w.run(AcquireStagger.int)
     check w.units[w.unitIndex(id)].targetId == first
 
-  test "attack-move promotes new targets and reselects immediately after a kill":
-    let w = arena()
+  test "attack-move checks in-range health and reselects immediately after a kill":
+    let w = trafficFixture(0, "open").world
     let c = w.map.side div 2
+    discard w.spawnUnit(1, PeonUnit, tile2(68, 68))
+    w.players[1].gold = 20000
+    w.players[1].wood = 20000
     let farm = w.structure(1, FarmBuilding, c + 2, c)
     let id = w.spawnUnit(0, ArcherUnit, tile2(c, c))
     let unit = w.units[w.unitIndex(id)]
@@ -99,10 +103,109 @@ suite "Attack-move siege":
     w.units[w.unitIndex(enemy)].holdPosition = true
     w.rebuildVision()
     w.run(AcquireStagger.int)
-    check unit.targetId == enemy and unit.attackMoveGoal == tile2(c + 7, c)
-    w.damageEntity(enemy, w.units[w.unitIndex(enemy)].hp)
+    check unit.targetId == worker and unit.attackMoveGoal == tile2(c + 7, c)
+    w.damageEntity(worker, w.units[w.unitIndex(worker)].hp)
     w.run(1)
-    check unit.targetId == worker
+    check unit.targetId == enemy
+
+  test "a three-unit melee or ranged group focuses the weakest enemy in range":
+    for kind in [SoldierUnit, ArcherUnit]:
+      let
+        w = trafficFixture(0, "open").world
+        allies = [w.spawnUnit(0, kind, tile2(30, 30)),
+          w.spawnUnit(0, kind, tile2(31, 30)),
+          w.spawnUnit(0, kind, tile2(30, 31))]
+        enemies = [w.spawnUnit(1, SoldierUnit, tile2(31, 31)),
+          w.spawnUnit(1, SoldierUnit, tile2(32, 30)),
+          w.spawnUnit(1, SoldierUnit, tile2(30, 32))]
+      for id in enemies: w.units[w.unitIndex(id)].holdPosition = true
+      let weak = w.units[w.unitIndex(enemies[0])]
+      weak.hp = 30
+      w.rebuildVision()
+      for id in allies:
+        w.units[w.unitIndex(id)].cooldown = 100
+        doAssert w.applyAttackMove(0, id, 38, 30)
+      w.run(AcquireStagger.int)
+      for id in allies:
+        let ally = w.units[w.unitIndex(id)]
+        check ally.targetId == weak.id
+        ally.cooldown = 1
+      w.run(1)
+      for id in allies:
+        let ally = w.units[w.unitIndex(id)]
+        check ally.targetId == weak.id and ally.cooldown > 0
+      check weak.hp < 30
+      for id in enemies[1 .. 2]:
+        check w.units[w.unitIndex(id)].hp == unitOf(1, SoldierUnit).hp
+
+  test "a ready attack-move shot uses fresh health between staggered scans":
+    let
+      w = trafficFixture(0, "open").world
+      archer = w.spawnUnit(0, ArcherUnit, tile2(30, 30))
+      first = w.spawnUnit(1, SoldierUnit, tile2(32, 30))
+      second = w.spawnUnit(1, SoldierUnit, tile2(33, 30))
+      unit = w.units[w.unitIndex(archer)]
+    for id in [first, second]: w.units[w.unitIndex(id)].holdPosition = true
+    w.rebuildVision()
+    unit.cooldown = 100
+    doAssert w.applyAttackMove(0, archer, 38, 30)
+    while (w.tick + archer) mod AcquireStagger != AcquireStagger - 1:
+      w.run(1)
+    w.run(1)
+    check unit.targetId == first
+    w.units[w.unitIndex(second)].hp = 20
+    unit.cooldown = 1
+    w.run(1)
+    check unit.targetId == second and unit.cooldown > 0
+
+  test "wounded melee retreats with cover and resumes with its queue":
+    let
+      w = trafficFixture(0, "open").world
+      soldier = w.spawnUnit(0, SoldierUnit, tile2(30, 30))
+      archer = w.spawnUnit(0, ArcherUnit, tile2(30, 31))
+      enemy = w.spawnUnit(1, SoldierUnit, tile2(31, 30))
+      unit = w.units[w.unitIndex(soldier)]
+      ally = w.units[w.unitIndex(archer)]
+    unit.hp = unitOf(0, SoldierUnit).hp div 5
+    ally.hp = 1
+    unit.cooldown = 1000
+    ally.cooldown = 1000
+    w.units[w.unitIndex(enemy)].holdPosition = true
+    w.rebuildVision()
+    doAssert w.applyAttackMove(0, soldier, 38, 30)
+    doAssert w.applyMove(0, soldier, 39, 30, append = true)
+    doAssert w.applyAttackMove(0, archer, 38, 31)
+    w.run(AcquireStagger.int)
+    check unit.state == UnitAttacking and not unit.attackMoveFallingBack
+    dec unit.hp
+    w.run(1)
+    check unit.attackMoveFallingBack and unit.goal.x < 30
+    check ally.state == UnitAttacking and ally.targetId == enemy
+    let replica = w.clone()
+    for _ in 0 ..< TickRate * 3:
+      w.run(1)
+      replica.run(1)
+      check Game(world: w).stateHash() == Game(world: replica).stateHash()
+    check unit.attackMoveFallingBack and not unit.hasGoal
+    check unit.tile.x < 30 and unit.animation == IdleAnimation
+    w.damageEntity(enemy, w.units[w.unitIndex(enemy)].hp)
+    w.run(AcquireStagger.int)
+    check not unit.attackMoveFallingBack and unit.goal == tile2(38, 30)
+    check unit.attackMove and unit.orderQueue.len == 1
+
+  test "a lone wounded melee unit keeps fighting":
+    let
+      w = trafficFixture(0, "open").world
+      soldier = w.spawnUnit(0, SoldierUnit, tile2(30, 30))
+      enemy = w.spawnUnit(1, SoldierUnit, tile2(31, 30))
+      unit = w.units[w.unitIndex(soldier)]
+    unit.hp = 1
+    w.units[w.unitIndex(enemy)].holdPosition = true
+    w.rebuildVision()
+    doAssert w.applyAttackMove(0, soldier, 38, 30)
+    w.run(AcquireStagger.int)
+    check unit.state == UnitAttacking and unit.targetId == enemy
+    check not unit.attackMoveFallingBack
 
   test "a direct attack keeps its explicitly ordered target":
     let w = arena()

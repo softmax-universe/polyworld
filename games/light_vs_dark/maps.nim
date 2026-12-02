@@ -301,10 +301,10 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
 proc nvnDimensions(players: int, settings: MapSettings): tuple[side, height: int32] =
   ## Leaves room for mine clusters, forest bands, and paths between lanes.
   let
-    pitch = max(52'i64, int64(settings.minDistance) + 6)
+    pitch = max(46'i64, int64(settings.minDistance) + 1)
     height = pitch * ((int64(players) + 1) div 2)
-    side = max(max(200'i64, int64(settings.size)),
-      max(height + 28, int64(settings.minDistance) + 42))
+    side = max(max(180'i64, int64(settings.size)),
+      max(height + 24, int64(settings.minDistance) + 46))
     evenSide = side + side mod 2
     evenHeight = height + height mod 2
   if evenSide > MaximumMapSide:
@@ -314,6 +314,7 @@ proc nvnDimensions(players: int, settings: MapSettings): tuple[side, height: int
 type NvnTerrainPlan = object
   clearings: seq[tuple[centre: Tile2, radius: int32]]
   paths: seq[tuple[first, second: Tile2]]
+  fronts: seq[tuple[row, left, right: int32]]
 
 proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
     teams: openArray[int32], plan: var NvnTerrainPlan): MapData =
@@ -340,9 +341,10 @@ proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
     side = map.side
     middle = side div 2
     lanePitch = map.height div int32(sides[0].len)
+    homeJitter = min(5'i32, (lanePitch - settings.minDistance) div 2)
   var
     rng = initRng(seed, 0x713AC3E5744B80FF'u64)
-    previous: array[2, Tile2]
+    previous: array[2, tuple[home, outer: Tile2]]
 
   proc addMine(kind: NodeKind, player: int32, centre, origin: Tile2, parent: int32) =
     map.nodes.add MapNode(kind: kind, player: player, centre: centre, parent: parent)
@@ -354,53 +356,53 @@ proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
 
   for lane in 0 ..< sides[0].len:
     let
-      y = map.topRow + lanePitch * int32(lane) + lanePitch div 2 + rng.between(-2, 2)
-      home = 17 + rng.between(-2, 2)
-      outer = 43 + (side - 200) div 9 + rng.between(-2, 2)
-      natural = 72 + (side - 200) div 3 + rng.between(-2, 2)
-      outerY = y + rng.between(-3, 3)
-      naturalY = y + rng.between(-3, 3)
-      shared = tile2(middle, y + rng.between(-2, 2))
-      leftHome = tile2(home, y)
-      leftOuter = tile2(outer, outerY)
-      leftNatural = tile2(natural, naturalY)
-    plan.paths.add (leftHome, leftOuter)
-    plan.paths.add (leftOuter, leftNatural)
-    plan.paths.add (leftNatural, shared)
+      row = map.topRow + lanePitch * int32(lane) + lanePitch div 2
+      home = 17 + rng.between(-3, 4)
+      outer = 43 + (side - 180) div 9 + rng.between(-4, 5)
+      natural = max(outer + 22, 66 + (side - 180) div 3 + rng.between(-4, 5))
+      shared = tile2(middle + rng.between(-5, 5), row + rng.between(-7, 7))
+      left = [tile2(home, row + rng.between(-homeJitter, homeJitter)),
+        tile2(outer, row + rng.between(-8, 8)), tile2(natural, row + rng.between(-9, 9))]
+      mineTilt = rng.between(-3, 3)
+    plan.fronts.add (row, natural - 7, side - 1 - natural + 7)
     for flank in 0 .. 1:
+      var zones = left
+      if flank == 1:
+        for zone in zones.mitems:
+          zone = tile2(side - 1 - zone.x.int32, 2 * row - zone.y.int32)
       let
         player = sides[flank][lane]
-        homeCentre = tile2(if flank == 0: home else: side - home - 1, y)
-        outerCentre = tile2(if flank == 0: outer else: side - outer - 1, outerY)
-        naturalCentre = tile2(if flank == 0: natural else: side - natural - 1, naturalY)
+        homeCentre = zones[0]
         hallX = home - HallFootprint.width div 2
         mainMineX = home + HallFootprint.width div 2 + TownHallMineGap
         parent = int32(map.nodes.len)
       map.hallOrigin[player] = tile2(
         if flank == 0: hallX else: side - hallX - HallFootprint.width,
-        y - HallFootprint.depth div 2)
+        homeCentre.y.int32 - HallFootprint.depth div 2)
       addMine(SpawnNode, int32(player), homeCentre,
         tile2(if flank == 0: mainMineX else: side - mainMineX - MineFootprint.width,
-          y - 1), -1)
-      for zone in [outerCentre, naturalCentre]:
-        for dy in [-6'i32, 6'i32]:
-          let centre = tile2(zone.x.int32, zone.y.int32 + dy)
+          homeCentre.y.int32 - 1), -1)
+      for zone in [zones[1], zones[2]]:
+        for direction in [-1'i32, 1'i32]:
+          let centre = tile2(zone.x.int32 + direction * mineTilt,
+            zone.y.int32 + direction * 6)
           addMine(ExpansionNode, int32(player), centre,
             tile2(centre.x.int32 - 1, centre.y.int32 - 1), parent)
       plan.clearings.add (homeCentre, 13'i32)
-      plan.clearings.add (outerCentre, 10'i32)
-      plan.clearings.add (naturalCentre, 11'i32)
+      plan.clearings.add (zones[1], 10'i32)
+      plan.clearings.add (zones[2], 11'i32)
+      plan.paths.add (zones[0], zones[1])
+      plan.paths.add (zones[1], zones[2])
+      if lane > 0:
+        plan.paths.add (previous[flank].home, zones[1])
+        plan.paths.add (previous[flank].outer, zones[0])
+      previous[flank] = (zones[0], zones[1])
     addMine(CentralExpansionNode, -1, shared,
       tile2(shared.x.int32 - 1, shared.y.int32 - 1), -1)
     plan.clearings.add (shared, 13'i32)
     if lane == sides[0].len div 2:
       map.centralHallOrigin = tile2(shared.x.int32 - HallFootprint.width div 2,
         shared.y.int32 - 1 + MineFootprint.depth + TownHallMineGap)
-    let crossings = [leftNatural, shared]
-    if lane > 0:
-      for index, point in crossings:
-        plan.paths.add (previous[index], point)
-    previous = crossings
   map
 
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
@@ -578,8 +580,9 @@ proc generateMap*(
       dy = int32(second.y) - int32(first.y)
       steps = chebyshev(first, second)
       length = int32(integerSqrt(distanceSquared(first, second)))
-      amplitude = clamp(length div 8, 3'i32, 8'i32)
-      wavelength = roadRng.between(32, 56)
+      amplitude = if nvn: clamp(length div 5, 4'i32, 9'i32)
+        else: clamp(length div 8, 3'i32, 8'i32)
+      wavelength = if nvn: roadRng.between(22, 40) else: roadRng.between(32, 56)
       stream = roadRng.next()
       taper = max(1'i32, min(16'i32, steps div 2))
       divisor = int64(length) * MapBlendScale * MapBlendScale
@@ -593,12 +596,32 @@ proc generateMap*(
         y = int32(first.y) + int32(roundDivision(int64(dy) * i, steps)) +
           int32(roundDivision(int64(dx) * bend, divisor))
       clearing(tile2(x, y), if nvn: 2 else: 3, path = nvn)
-      if nvn:
-        clearing(tile2(side - 1 - x, y), 2, path = true)
+  proc clearFront() =
+    ## Opens one continuous field through the forward expansion clearings.
+    let
+      firstRow = plan.fronts[0].row
+      lastRow = plan.fronts[^1].row
+    var section = 0
+    for y in max(top + 1, firstRow - 13) .. min(bottom - 1, lastRow + 13):
+      while section < plan.fronts.high and y > plan.fronts[section + 1].row:
+        inc section
+      let
+        first = plan.fronts[section]
+        next = plan.fronts[min(section + 1, plan.fronts.high)]
+        span = max(1'i32, next.row - first.row)
+        progress = clamp(y - first.row, 0'i32, span)
+        overhang = abs(y - clamp(y, firstRow, lastRow))
+        taper = overhang * overhang div 9
+        curve = valueNoise(seed, 0x589965CC75374CC3'u64, 0, y.int, 12) * 4 div MapBlendScale
+        left = first.left + int32(roundDivision(int64(next.left - first.left) * progress, span))
+        right = first.right + int32(roundDivision(int64(next.right - first.right) * progress, span))
+      for x in left + taper + curve .. right - taper + curve:
+        clear[map.tileIndex(x, y)] = true
   var groves: seq[bool]
   if nvn:
     for zone in plan.clearings:
       clearing(zone.centre, zone.radius)
+    clearFront()
     for path in plan.paths:
       connect(path.first, path.second)
   else:

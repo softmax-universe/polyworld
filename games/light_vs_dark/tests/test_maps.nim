@@ -207,13 +207,13 @@ block nvnForestLanes:
   for seed in [1'i32, 42, DefaultSeed, -117]:
     let map = generateMap(seed, teams.len, settings, teams)
     map.validateMap()
-    doAssert map.side > map.height and map.mines.len == 33
+    doAssert map.side == 180 and map.height == 138 and map.mines.len == 33
     doAssert map.hash == generateMap(seed, teams.len, settings, teams).hash
     var contested, trees, paths: int
     for i, node in map.nodes:
       if node.kind == CentralExpansionNode:
         inc contested
-        doAssert node.centre.x.int32 == map.side div 2
+        doAssert abs(node.centre.x.int32 - map.side div 2) <= 5
       elif node.kind == SpawnNode:
         let left = teams[node.player] == 0
         let hall = map.hallOrigin[node.player]
@@ -230,7 +230,18 @@ block nvnForestLanes:
         if map.treeWood[cell] > 0: inc trees
         if map.kinds[cell] == uint8(RoadTile): inc paths
     doAssert contested == 3 and paths > 0
-    doAssert trees > map.side * map.height div 2
+    doAssert trees > map.side * map.height div 3
+    for y in map.topRow + 23 .. map.topRow + map.height - 23:
+      for x in map.side div 2 - 20 .. map.side div 2 + 20:
+        let cell = map.tileIndex(x, y)
+        doAssert map.passable[cell] == 1 and map.treeWood[cell] == 0
+    for row in [map.topRow + 46, map.topRow + 92]:
+      for baseEdge in [12'i32, map.side - 54]:
+        var crossRoadTiles = 0
+        for x in baseEdge ..< baseEdge + 42:
+          if map.kinds[map.tileIndex(x, row)] == uint8(RoadTile):
+            inc crossRoadTiles
+        doAssert crossRoadTiles >= 5
     let world = newWorld(map, TickRate * 60)
     doAssert world.diplomacy.teamFor(0) == world.diplomacy.teamFor(3)
     doAssert world.diplomacy.teamFor(0) != world.diplomacy.teamFor(1)

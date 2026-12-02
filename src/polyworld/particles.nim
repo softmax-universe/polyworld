@@ -78,6 +78,14 @@ type
     anchor: int32
       ## What the effect travels with, or 0; see `followParticleAnchors`.
 
+  ParticleFlight* = object
+    ## A single frame sampled from an external simulation clock.
+    kind*: ParticleEffectKind
+    origin*, target*: Vec3
+    elapsed*, duration*: float32
+    seed*: uint32
+    owner*: int32
+
   ParticleSystem* = object
     program: ParticleProgram
     vertexArray: GLuint
@@ -561,6 +569,15 @@ proc particlePathVisible*(
               visibility[row * width + col] == 0: return false
   true
 
+iterator sampledEffects(system: ParticleSystem,
+    flights: openArray[ParticleFlight]): ParticleEffect =
+  for effect in system.effects:
+    yield effect
+  for flight in flights:
+    yield ParticleEffect(kind: flight.kind, origin: flight.origin,
+      target: flight.target, startTime: system.time - flight.elapsed,
+      travelTime: flight.duration, seed: flight.seed, owner: flight.owner)
+
 proc drawParticles*(
     system: ParticleSystem,
     viewProjection: Mat4,
@@ -572,10 +589,11 @@ proc drawParticles*(
     visibilityOrigin = vec2(0),
     visibilityPadding = 0,
     viewer = -1'i32,
-    clipToSight = false
+    clipToSight = false,
+    flights: openArray[ParticleFlight] = []
 ) =
   ## Draws every visible active effect with instanced, depth-tested billboards.
-  if system.program.id == 0 or system.effects.len == 0:
+  if system.program.id == 0 or (system.effects.len == 0 and flights.len == 0):
     return
   # Opt-in exact fragment clipping preserves the default path policy for other
   # games, without suppressing a whole incoming shot at a sight boundary.
@@ -608,7 +626,7 @@ proc drawParticles*(
     glUniform1f(system.program.locations[SightWidthUniform],
       visibilityWidth.float32)
   glBindVertexArray(system.vertexArray)
-  for effect in system.effects:
+  for effect in system.sampledEffects(flights):
     let now =
       if effect.kind == BuildingFire: system.buildingTime else: system.time
     if effect.startTime > now:

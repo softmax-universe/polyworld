@@ -2317,29 +2317,16 @@ proc runGraphics*(network: NetworkMatch = nil,
         )
 
   proc interruptMountedCombatAtTick() =
-    ## Retains the actual interruption tick during replay/network catch-up.
     for attack in mountedBattles.attacks.mitems:
       let index = run.world.unitIndex(attack.unitId)
       if index < 0 or run.world.units[index].hp <= 0:
         attack.interruptMountedAttack(attack.mountedAge(run.world.tick))
-      elif attack.kind == CatapultUnit:
-        let position = previousUnitPositions.getOrDefault(attack.unitId,
-          unitWorldPoint(run.world.units[index]))
-        attack.followMountedSource(position, attack.mountedAge(run.world.tick))
 
   proc updateMountedCombat() =
-    ## Shows delayed impacts once on the interpolated authoritative clock.
     for attack in mountedBattles.attacks.mitems:
       let age = attack.mountedAge(run.world.tick, frameAlpha)
-      let index = run.world.unitIndex(attack.unitId)
-      if index >= 0:
-        attack.followMountedSource(renderPoint(run.world.units[index]), age)
       if attack.takeMountedImpact(age):
-        particles.emitParticleBurst(
-          if attack.kind == CatapultUnit: CatapultImpact else: CombatSparks,
-          attack.target,
-          owner = attack.owner
-        )
+        particles.emitParticleBurst(CombatSparks, attack.target, owner = attack.owner)
     mountedBattles.expireMountedAttacks(run.world.tick)
 
   proc updateBuildingFires() =
@@ -2372,138 +2359,107 @@ proc runGraphics*(network: NetworkMatch = nil,
         retained.incl id
     buildingFireIds = retained
 
+  proc projectileDestination(shot: Projectile): Vec3 =
+    result = movementMarkerPoint(shot.destination)
+    let target = particleTargetPosition(shot.targetId)
+    if target.found:
+      result.y = target.position.y
+    else:
+      result.y += 0.5'f
+
+  proc projectileOrigin(shot: Projectile): Vec3 =
+    result = movementMarkerPoint(shot.origin)
+    if shot.sourceId.isUnitId:
+      let index = run.world.unitIndex(shot.sourceId)
+      if index >= 0:
+        result.y += UnitHeights[run.world.units[index].kind] * 0.62'f
+      else:
+        result.y += 0.8'f
+    else:
+      let index = run.world.buildingIndex(shot.sourceId)
+      if index >= 0:
+        let height = if shot.kind == CannonShell: 0.926'f else: 0.7'f
+        result.y += buildingArt.buildingSize(run.world.buildings[index]).y * height
+      else:
+        result.y += 1.5'f
+
+  proc shotYaw(shot: Projectile): float32 =
+    let dir = direction(shot.facing)
+    arctan2(toFloat32(dir.x), toFloat32(dir.y))
+
   proc drawSiegeStones(viewProjection: Mat4) =
-    ## Draws the original gray stone once, following the captured target arc.
-    for attack in mountedBattles.attacks:
-      let age = attack.mountedAge(run.world.tick, frameAlpha)
-      if not attack.mountedStoneVisible(age):
+    for shot in run.world.projectiles:
+      if shot.kind != SiegeStone or shot.impactTick == 0:
         continue
-      let position = attack.mountedStonePosition(age)
-      stoneRenderer.drawStone(position, age * 5, viewProjection,
-        clipToSight = viewMode > 0 and attack.owner != viewMode - 1)
+      let
+        elapsed = float32(run.world.tick - shot.launchTick) + frameAlpha
+        phase = clamp(elapsed / float32(shot.impactTick - shot.launchTick), 0'f, 1'f)
+        origin = movementMarkerPoint(shot.origin) + rotateY(shotYaw(shot)) * catapultRelease
+        target = projectileDestination(shot)
+        lift = clamp(length(target - origin) * 0.22'f, 0.3'f, 2.2'f)
+        position = mix(origin, target, phase) + vec3(0, 4 * lift * phase * (1 - phase), 0)
+      stoneRenderer.drawStone(position, elapsed * 5 / TickRate.float32,
+        viewProjection, clipToSight = viewMode > 0 and shot.owner != viewMode - 1)
 
-  proc expectedTowerTargets(): Table[int32, int32] =
-    ## Predicts this tick's tower choices from the pre-tick simulation state.
-    let nextTick = run.world.tick + 1
-    for structure in run.world.buildings:
-      if structure.kind != TowerBuilding or
-          structure.state != BuildingComplete or
-          structure.towerUpgradeTicks > 1 or structure.cooldown > 1 or
-          (nextTick + structure.id) mod TowerStagger != 0:
+  proc observeCatapultAttacks() =
+    ## Reconstructs the fire pose from an in-flight or winding-up replay shot.
+    for shot in run.world.projectiles:
+      if shot.kind != SiegeStone:
         continue
-      var ready = structure
-      if ready.towerUpgradeTicks == 1:
-        ready.towerUpgrade = ready.towerUpgradeTarget
-      let target = run.world.towerTarget(ready)
-      if target != NoEntity:
-        result[structure.id] = target
+      let index = run.world.unitIndex(shot.sourceId)
+      if index < 0 or run.world.units[index].hp <= 0:
+        continue
+      let model = unitModels[shot.owner][CatapultUnit]
+      mountedBattles.recordMountedAttack(shot.sourceId, shot.owner, shot.startTick,
+        CatapultUnit, projectileDestination(shot), shotYaw(shot),
+        model.clipDuration(model.clipIndex("Fire")),
+        model.clipDuration(model.clipIndex("Reload")))
 
-  proc emitTickParticles(
-      oldUnitCooldowns: Table[int32, int32],
-      towerTargets: Table[int32, int32]
-  ) =
-    ## Emits each unit and tower attack exactly once after its simulation tick.
+  proc projectileFlights(): seq[ParticleFlight] =
+    for shot in run.world.projectiles:
+      if shot.impactTick == 0 or shot.kind == SiegeStone:
+        continue
+      let kind =
+        case shot.kind
+        of UnitArrow, TowerArrow: ArrowWake
+        of MagicShot: MagicBolt
+        of FireShot, SiegeStone, CannonShell: Fireball
+      result.add ParticleFlight(kind: kind, owner: shot.owner,
+        origin: projectileOrigin(shot), target: projectileDestination(shot),
+        elapsed: (float32(run.world.tick - shot.launchTick) + frameAlpha) /
+          TickRate.float32,
+        duration: (shot.impactTick - shot.launchTick).float32 / TickRate.float32,
+        seed: cast[uint32](shot.sourceId xor shot.startTick))
+
+  proc emitTickParticles(oldUnitCooldowns: Table[int32, int32]) =
+    ## Ranged impact effects come from resolved shots. Melee still hits on strike.
+    for shot in run.world.projectileImpacts:
+      let kind =
+        case shot.kind
+        of UnitArrow, TowerArrow: CombatSparks
+        of MagicShot: MagicBurst
+        of FireShot, CannonShell: FireBurst
+        of SiegeStone: CatapultImpact
+      particles.emitParticleBurst(kind, projectileDestination(shot), owner = shot.owner)
     for unit in run.world.units:
-      if unit.state != UnitAttacking:
+      if unit.state != UnitAttacking or
+          unit.kind notin {PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit}:
         continue
       let stats = unitOf(unit.owner, unit.kind)
       if unit.cooldown != stats.cooldownTicks or
           oldUnitCooldowns.getOrDefault(unit.id, -1) == unit.cooldown:
         continue
-      let target = particleTargetPosition(unit.targetId)
-      if not target.found:
-        continue
-      let origin = renderPoint(unit) +
-        vec3(0, UnitHeights[unit.kind] * 0.62'f32, 0)
-      case unit.kind
-      of ArcherUnit:
-        particles.emitParticleProjectile(
-          ArrowWake,
-          CombatSparks,
-          origin,
-          target.position,
-          clamp(
-            (target.position - origin).length / 17.0'f32,
-            0.08'f32,
-            0.42'f32
-          ),
-          owner = unit.owner
-        )
-      of MageUnit, ClericUnit:
-        particles.emitParticleProjectile(
-          MagicBolt,
-          MagicBurst,
-          origin,
-          target.position,
-          clamp(
-            (target.position - origin).length / 12.0'f32,
-            0.12'f32,
-            0.5'f32
-          ),
-          owner = unit.owner
-        )
-      of CatapultUnit, KnightUnit:
-        let
-          model = unitModels[unit.owner][unit.kind]
-          position = unitWorldPoint(unit)
-          facing = unitYaw(unit)
-          release = position + rotateY(facing) * catapultRelease
-          attackDuration = model.clipDuration(
-            unitClips[unit.owner][unit.kind][AttackAnimation])
-          reloadDuration =
-            if unit.kind == CatapultUnit:
-              model.clipDuration(model.clipIndex("Reload"))
-            else:
-              0.0'f
-        mountedBattles.recordMountedAttack(unit.id, unit.owner, run.world.tick,
-          unit.kind, position, release, target.position, facing,
-          attackDuration, reloadDuration)
-      of SummonUnit:
-        particles.emitParticleProjectile(
-          Fireball,
-          FireBurst,
-          origin,
-          target.position,
-          clamp(
-            (target.position - origin).length / 13.0'f32,
-            0.14'f32,
-            0.52'f32
-          ),
-          owner = unit.owner
-        )
-      of PeonUnit, SoldierUnit, SkeletonUnit, SpiderUnit:
-        if shownUnit(unit) and particleTargetPosition(unit.targetId, true).found:
-          particles.emitParticleBurst(
-            CombatSparks, target.position, owner = unit.owner)
-    for structure in run.world.buildings:
-      if structure.id notin towerTargets:
-        continue
-      let stats = towerUpgradeStats(structure.towerUpgrade)
-      if structure.cooldown != stats.cooldownTicks:
-        continue
-      let target = particleTargetPosition(towerTargets[structure.id])
-      if not target.found:
-        continue
-      let
-        heightFraction =
-          if structure.towerUpgrade == CannonTowerUpgrade:
-            0.926'f
-          else:
-            0.7'f
-        origin = buildingCentre(structure) +
-          vec3(0, buildingArt.buildingSize(structure).y * heightFraction, 0)
-      particles.emitParticleProjectile(
-        if structure.towerUpgrade == GuardTowerUpgrade: ArrowWake else: Fireball,
-        if structure.towerUpgrade == GuardTowerUpgrade: CombatSparks else: FireBurst,
-        origin,
-        target.position,
-        clamp(
-          (target.position - origin).length / 13.0'f32,
-          0.14'f32,
-          0.52'f32
-        ),
-        owner = structure.owner
-      )
+      if unit.kind == KnightUnit:
+        let target = particleTargetPosition(unit.targetId)
+        if target.found:
+          let model = unitModels[unit.owner][unit.kind]
+          mountedBattles.recordMountedAttack(unit.id, unit.owner, run.world.tick,
+            unit.kind, target.position, unitYaw(unit),
+            model.clipDuration(unitClips[unit.owner][unit.kind][AttackAnimation]), 0)
+      elif shownUnit(unit):
+        let target = particleTargetPosition(unit.targetId, true)
+        if target.found:
+          particles.emitParticleBurst(CombatSparks, target.position, owner = unit.owner)
 
   ## Frame
 
@@ -2516,7 +2472,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     var oldUnitCooldowns: Table[int32, int32]
     for unit in run.world.units:
       oldUnitCooldowns[unit.id] = unit.cooldown
-    let towerTargets = expectedTowerTargets()
+    let previousTick = run.world.tick
     captureUnitPoses()
     if network == nil: advanceGame()
     else:
@@ -2526,7 +2482,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     interruptMountedCombatAtTick()
     advanceUnitGaits()
     feedLvdActions(observeTick = true)
-    emitTickParticles(oldUnitCooldowns, towerTargets)
+    if run.world.tick > previousTick:
+      observeCatapultAttacks()
+      emitTickParticles(oldUnitCooldowns)
     let audible = not captureHidden and window.focused and transport.playing and
       transport.speed == 1 and transport.targetTick < 0 and
       transport.restoreTick < 0 and matchMenu == HiddenMatchMenu
@@ -2746,6 +2704,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           clamp(transport.accumulator / Step, 0.0'f32, 1.0'f32)
         else:
           0.0'f32
+      observeCatapultAttacks()
       updateMountedCombat()
       updateBuildingFires()
       targetFlash.advanceTargetFeedback(dt)
@@ -2874,7 +2833,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           cameraForward,
           (if viewMode == 0: @[] else: currentSight),
           run.world.map.side.int, vec2(-mapHalf()),
-          viewer = viewMode - 1, clipToSight = true
+          viewer = viewMode - 1, clipToSight = true,
+          flights = projectileFlights()
         )
         harvestBars.clear()
         harvestBars.addHarvestBillboards(harvesting, run.world, -1, harvestAnchor)

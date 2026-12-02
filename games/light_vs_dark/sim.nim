@@ -31,6 +31,8 @@ const
   CombatSupportTiles = 7'i32
   RangedRevealTicks* = TickRate * 2
   RangedRevealRadius* = 2'i32
+  CatapultWindupTicks* = (4 * TickRate + 4) div 5
+    ## The Fire animation releases at 0.8 seconds, rounded up to a tick.
   TownHallDefeatGraceTicks* = 15'i32 * TickRate
 
 type
@@ -171,6 +173,20 @@ type
     owner*, expiresTick*, nextTick*: int32
     origin*: Tile2
 
+  ProjectileKind* = enum
+    UnitArrow, MagicShot, FireShot, SiegeStone, TowerArrow, CannonShell
+
+  Projectile* = object
+    kind*: ProjectileKind
+    sourceId*, targetId*, owner*: int32
+    startTick*, launchTick*, impactTick*: int32
+      ## impactTick stays zero until the projectile leaves the weapon.
+    origin*, destination*: FixedVec2
+    facing*: Fixed
+    impactTile: Tile2
+    basic, piercing, splash: int32
+    missed: bool
+
   World* = ref object
     stats*: CombatStats
     ## One match. A ref so `a = b` aliases and a second world is `clone()`.
@@ -187,6 +203,8 @@ type
     pathQueue*: seq[PathRequest]          # HASH: include
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
+    projectiles*: seq[Projectile]       # HASH: include, queued order
+    projectileImpacts*: seq[Projectile] # HASH: presentation events for this tick
     spellEffects*: seq[SpellEffect]       # HASH: include, insertion order
     pathTerrainRevision*: int32          # HASH: include; partial-route validity
     exploredCount*: seq[int32]  # HASH: include
@@ -2661,21 +2679,110 @@ proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =
   for id in hits:
     w.damageEntity(id, amount, attacker, origin)
 
+proc projectileTarget(w: World, target: int32): FixedVec2 =
+  if target.isUnitId:
+    return w.units[w.unitIndex(target)].body.pos
+  let building = w.buildings[w.buildingIndex(target)]
+  fixedVec2(fixed(building.origin.x.int32) + fixed(building.footprint.width) * 0.5'fx,
+    fixed(building.origin.y.int32) + fixed(building.footprint.depth) * 0.5'fx)
+
+proc launchProjectile(w: World, shot: var Projectile) =
+  ## Flight uses planar tile distance at release and integer tick deadlines.
+  let (speed, minTicks, maxTicks) =
+    case shot.kind
+    of UnitArrow: (17'i32, 2'i32, 11'i32)
+    of MagicShot: (12'i32, 3'i32, 12'i32)
+    of FireShot, TowerArrow, CannonShell: (13'i32, 4'i32, 13'i32)
+    of SiegeStone: (6'i32, 9'i32, 34'i32)
+  let
+    distance = int64(length(shot.destination - shot.origin))
+    rate = int64(fixed(speed))
+  shot.impactTick = w.tick +
+    clamp(int32((distance * TickRate + rate - 1) div rate), minTicks, maxTicks)
+  if shot.sourceId.isBuildingId:
+    let tower = w.buildings[w.buildingIndex(shot.sourceId)]
+    w.revealRangedShot(shot.sourceId, shot.targetId, tower.origin, tower.footprint)
+  elif shot.kind != FireShot:
+    w.revealRangedShot(shot.sourceId, shot.targetId,
+      w.entityTile(shot.sourceId), (1'i32, 1'i32))
+
+proc advanceProjectiles(w: World) =
+  ## Resolve impacts in shot order after movement. Airborne shots survive the
+  ## shooter, and retain the last aim point if their target dies or takes cover.
+  w.projectileImpacts.setLen(0)
+  var kept = 0
+  for pending in w.projectiles:
+    var shot = pending
+    if shot.launchTick > w.tick:
+      w.projectiles[kept] = shot
+      inc kept
+      continue
+    if shot.impactTick == 0:
+      if not w.entityAlive(shot.sourceId):
+        continue
+      shot.origin = w.projectileTarget(shot.sourceId)
+    let targetAlive = w.entityAlive(shot.targetId)
+    if targetAlive:
+      shot.destination = w.projectileTarget(shot.targetId)
+      shot.impactTile = w.entityTile(shot.targetId)
+    if shot.impactTick == 0:
+      w.launchProjectile(shot)
+    if not targetAlive:
+      shot.targetId = NoEntity
+    if shot.impactTick > w.tick:
+      w.projectiles[kept] = shot
+      inc kept
+      continue
+
+    w.projectileImpacts.add shot
+    if shot.missed:
+      continue
+    let
+      sourceTile = tile2(whole(shot.origin.x), whole(shot.origin.y))
+      target = shot.targetId
+    case shot.kind
+    of TowerArrow, CannonShell:
+      let towerKind =
+        if shot.kind == TowerArrow: GuardTowerUpgrade else: CannonTowerUpgrade
+      let stats = towerUpgradeStats(towerKind)
+      if w.entityAlive(target) and w.entityHostile(shot.owner, target):
+        w.damageEntity(target, w.towerAttackDamage(stats, target), shot.owner,
+          sourceTile)
+      w.applyTowerSplash(shot.impactTile, stats, target, shot.owner)
+    else:
+      if w.entityAlive(target):
+        let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(target))
+        w.damageEntity(target, damage, shot.owner, sourceTile)
+      if shot.splash > 0:
+        w.applySplash(shot.impactTile, shot.splash, target, shot.owner)
+  w.projectiles.setLen(kept)
+
 proc strikeTarget(w: World, index: int32, target: int32) =
-  ## Rolls miss, then applies piercing plus armor-reduced basic, then splash.
-  let stats = w.unitStats(w.units[index].owner, w.units[index].kind)
-  if stats.rangeTiles > 1:
-    w.revealRangedShot(w.units[index].id, target, w.units[index].tile, (1'i32, 1'i32))
-  if stats.missPercent > 0 and w.rng.chance(stats.missPercent):
-    return
-  w.damageEntity(
-    target, attackDamage(stats, w.entityArmor(target)), w.units[index].owner,
-    w.units[index].tile
-  )
-  if stats.splash > 0:
-    w.applySplash(
-      w.entityTile(target), stats.splash, target, w.units[index].owner
-    )
+  let
+    unit = w.units[index]
+    stats = w.unitStats(unit.owner, unit.kind)
+    missed = stats.missPercent > 0 and w.rng.chance(stats.missPercent)
+  if unit.kind in {ArcherUnit, MageUnit, ClericUnit, SummonUnit, CatapultUnit}:
+    let kind =
+      case unit.kind
+      of ArcherUnit: UnitArrow
+      of MageUnit, ClericUnit: MagicShot
+      of SummonUnit: FireShot
+      else: SiegeStone
+    var shot = Projectile(kind: kind, owner: unit.owner, sourceId: unit.id,
+      targetId: target, startTick: w.tick, launchTick: w.tick,
+      origin: unit.body.pos, destination: w.projectileTarget(target),
+      facing: unit.body.facing,
+      impactTile: w.entityTile(target), basic: stats.basic,
+      piercing: stats.piercing, splash: stats.splash, missed: missed)
+    if kind == SiegeStone:
+      shot.launchTick += CatapultWindupTicks
+    else:
+      w.launchProjectile(shot)
+    w.projectiles.add shot
+  elif not missed:
+    w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
+      unit.owner, unit.tile)
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
   unit.attackMove and stats.rangeTiles == 1 and unit.hp * 5 < stats.hp
@@ -3189,13 +3296,15 @@ proc advanceBuilding(w: World, index: int32) =
   ## Stagger scans while idle; all weapon cooldowns are whole stagger periods.
   let target = w.towerTarget(tower)
   if target != NoEntity:
-    let impact = w.entityTile(target)
     w.buildings[index].cooldown = stats.cooldownTicks
-    w.revealRangedShot(tower.id, target, tower.origin, tower.footprint)
-    let damage = w.towerAttackDamage(stats, target)
-    w.damageEntity(target, damage, tower.owner, tower.origin)
-    if stats.splashDivisor > 0:
-      w.applyTowerSplash(impact, stats, target, tower.owner)
+    let kind =
+      if tower.towerUpgrade == GuardTowerUpgrade: TowerArrow else: CannonShell
+    var shot = Projectile(kind: kind, owner: tower.owner, sourceId: tower.id,
+      targetId: target, startTick: w.tick, launchTick: w.tick,
+      origin: w.projectileTarget(tower.id), destination: w.projectileTarget(target),
+      impactTile: w.entityTile(target))
+    w.launchProjectile(shot)
+    w.projectiles.add shot
 
 ## Tech and placement
 
@@ -4326,6 +4435,25 @@ proc hashWorld(w: World): uint64 =
     hash.mixTile(reveal.origin)
     hash.addHashy(reveal.footprint.width)
     hash.addHashy(reveal.footprint.depth)
+  hash.addHashy(w.projectiles.len)
+  for shot in w.projectiles:
+    hash.addHashy(shot.kind.ord.int32)
+    hash.addHashy(shot.sourceId)
+    hash.addHashy(shot.targetId)
+    hash.addHashy(shot.owner)
+    hash.addHashy(shot.startTick)
+    hash.addHashy(shot.launchTick)
+    hash.addHashy(shot.impactTick)
+    hash.addHashy(int32(shot.origin.x))
+    hash.addHashy(int32(shot.origin.y))
+    hash.addHashy(int32(shot.destination.x))
+    hash.addHashy(int32(shot.destination.y))
+    hash.addHashy(int32(shot.facing))
+    hash.mixTile(shot.impactTile)
+    hash.addHashy(shot.basic)
+    hash.addHashy(shot.piercing)
+    hash.addHashy(shot.splash)
+    hash.addHashy(shot.missed)
   hash.addHashy(w.spellEffects.len)
   for effect in w.spellEffects:
     hash.addHashy(effect.kind.ord.int32)
@@ -4735,6 +4863,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   profileBlock "buildings":
     for index in 0 ..< w.buildings.len:
       w.advanceBuilding(int32(index))
+  w.advanceProjectiles()
   profileBlock "cleanup":
     w.removeDead()
     w.checkVictory()

@@ -49,11 +49,19 @@ proc hash(world: World): uint64 =
   Game(world: world).stateHash()
 
 proc waitForShot(world: World, target: Unit) =
-  ## Stops on the first hit, allowing the normal staggered targeting schedule.
+  ## Stops at the impact tick and verifies that launch alone does no damage.
   let before = target.hp
   for tick in 0 .. TowerStagger:
     world.tickWorld(nil)
-    if target.hp != before: return
+    doAssert target.hp == before
+    for shot in world.projectiles:
+      if shot.targetId == target.id and shot.kind in {TowerArrow, CannonShell}:
+        doAssert shot.impactTick > world.tick
+        world.run(shot.impactTick - world.tick - 1)
+        doAssert target.hp == before
+        world.tickWorld(nil)
+        doAssert target.hp < before
+        return
   doAssert false, "An armed ready tower must fire within its targeting stagger"
 
 proc assertRolledDamage(damage, maximum: int32) =
@@ -314,7 +322,7 @@ block armedTowersCanTargetHostileBuildings:
       targetIndex = world.buildingIndex(target)
       health = world.buildings[targetIndex].hp
     world.buildings[index].towerUpgrade = kind
-    world.run(TowerStagger + 1)
+    world.run(TowerStagger + TickRate)
     assertRolledDamage(health - world.buildings[targetIndex].hp,
       towerUpgradeStats(kind).damage)
 
@@ -446,3 +454,66 @@ block upgradeSurvivesNetworkAndReplayCodecs:
     doAssert decoded.actions[0].first == kind.ord.int32
 
 echo "Tower upgrade lifecycle, weapons, determinism and replay tests passed"
+
+block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
+  let
+    world = fixture().world
+    catapult = world.addUnit(0, CatapultUnit, tile2(48, 55))
+    enemy = world.addUnit(1, KnightUnit, tile2(53, 55))
+    neighbor = world.addUnit(1, KnightUnit, tile2(53, 56))
+    neighborHealth = neighbor.hp
+  enemy.hp = 1
+  world.rebuildVision()
+  doAssert world.applyAttack(0, catapult.id, enemy.id)
+  world.tickWorld(nil)
+  doAssert world.projectiles.len == 1
+  let planned = world.projectiles[0]
+  doAssert planned.kind == SiegeStone and planned.impactTick == 0
+  doAssert planned.launchTick - world.tick == CatapultWindupTicks
+  let cancelled = world.clone()
+  cancelled.damageEntity(catapult.id, catapult.hp)
+  cancelled.run(CatapultWindupTicks + 2 * TickRate)
+  doAssert cancelled.units[cancelled.unitIndex(enemy.id)].hp == 1
+  doAssert cancelled.projectiles.len == 0
+
+  world.run(CatapultWindupTicks - 1)
+  doAssert enemy.hp == 1 and world.projectiles[0].impactTick == 0
+  world.tickWorld(nil)
+  let impact = world.projectiles[0].impactTick
+  doAssert impact > world.tick and enemy.hp == 1 and neighbor.hp == neighborHealth
+  world.damageEntity(catapult.id, catapult.hp)
+  let identical = world.clone()
+  let noFlight = world.clone()
+  noFlight.projectiles.setLen(0)
+  doAssert world.hash() != noFlight.hash()
+  world.run(impact - world.tick - 1)
+  doAssert enemy.hp == 1 and neighbor.hp == neighborHealth
+  world.tickWorld(nil)
+  identical.run(impact - identical.tick)
+  doAssert world.hash() == identical.hash()
+  doAssert enemy.state == UnitDying and neighbor.hp < neighborHealth
+  doAssert world.projectileImpacts.len == 1 and world.projectiles.len == 0
+
+block archerHitsMovingTargetWhenArrowArrives:
+  let
+    world = fixture().world
+    archer = world.addUnit(0, ArcherUnit, tile2(48, 55))
+    enemy = world.addUnit(1, KnightUnit, tile2(52, 55))
+  enemy.hp = 1
+  world.rebuildVision()
+  doAssert world.applyAttack(0, archer.id, enemy.id)
+  var resolved = 0
+  for _ in 0 ..< 8:
+    while world.projectiles.len == 0:
+      doAssert world.tick < TickRate * 50
+      world.tickWorld(nil)
+    let shot = world.projectiles[0]
+    doAssert shot.kind == UnitArrow and shot.impactTick > world.tick
+    world.place(enemy, tile2(52, 56))
+    world.run(shot.impactTick - world.tick - 1)
+    doAssert enemy.hp == 1
+    world.tickWorld(nil)
+    doAssert world.projectileImpacts[0].destination == enemy.body.pos
+    inc resolved
+    if enemy.state == UnitDying: break
+  doAssert resolved > 0 and enemy.state == UnitDying

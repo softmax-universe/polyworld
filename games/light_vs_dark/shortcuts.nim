@@ -351,11 +351,12 @@ proc selectedResearchProducer*(world: World, player: int32,
 
 proc selectedTowerUpgradeProducer*(world: World, player: int32,
     selected: openArray[int32], kind: TowerUpgrade): int32 =
-  ## Prefer a ready base Tower; keep its path cards visible while work proceeds.
+  ## Prefer a ready base Tower, then the first one doing this upgrade.
   result = NoEntity
   if world == nil or player < 0 or player >= world.players.len or
       kind == NoTowerUpgrade:
     return
+  var upgrading = NoEntity
   for id in selected:
     let index = world.buildingIndex(id)
     if index < 0: continue
@@ -364,7 +365,10 @@ proc selectedTowerUpgradeProducer*(world: World, player: int32,
         b.state != BuildingComplete or b.towerUpgrade != NoTowerUpgrade:
       continue
     if world.canUpgradeTower(player, id, kind.ord.int32): return id
+    if upgrading == NoEntity and b.towerUpgradeTarget == kind and b.towerUpgradeTicks > 0:
+      upgrading = id
     if result == NoEntity: result = id
+  if upgrading != NoEntity: result = upgrading
 
 proc performShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): bool =

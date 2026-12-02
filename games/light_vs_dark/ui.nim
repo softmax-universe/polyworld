@@ -1638,9 +1638,9 @@ proc drawUi*(
       if index >= 0 and run.world.buildings[index].towerUpgradeTarget == kind:
         remaining = run.world.buildings[index].towerUpgradeTicks
         total = run.world.buildings[index].towerUpgradeTotal
+      # Costs are in the tooltip so hovering leaves the portrait visible.
       sk.drawBuildPortrait(slot, icon, enabled or remaining > 0,
         veilAlpha = 145)
-      sk.drawSlotCosts(slot, stats.gold, stats.wood)
       if remaining > 0:
         sk.drawProductionProgress(slot, remaining, total)
       sk.hoverSound(slot, hoverCommands and enabled)

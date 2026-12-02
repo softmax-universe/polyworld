@@ -78,6 +78,22 @@ proc frame(at: Vec2, press: set[Button] = {}) =
   sk.endUi()
   window.state.perFrame = PerFrame()
 
+proc portraitPixels(slot: GameUiPanel): seq[uint8] =
+  ## Samples inside the border and progress bar, where the portrait is drawn.
+  let
+    origin = (slot.origin + vec2(6)) * sk.uiScale
+    size = (slot.size - vec2(12)) * sk.uiScale
+    width = size.x.int32
+    height = size.y.int32
+  result.setLen(width * height * 4)
+  glReadPixels(origin.x.int32, window.size.y - origin.y.int32 - height,
+    width, height, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+
+proc portraitBrightness(pixels: openArray[uint8]): int =
+  ## Compares different slots despite fractional pixel alignment at this scale.
+  for i, value in pixels:
+    if i mod 4 != 3: result += value.int
+
 sk.beginUi(window, window.size)
 let build = sk.beginFrame(currentLayout(window).buildCommandPanel()).buildPanels(2)
 sk.endUi()
@@ -92,8 +108,12 @@ doAssert run.world.buildings[index].towerUpgradeTicks == 0
 
 discard run.world.completeFixtureBuilding(worker, LumberMillBuilding, 18, 24)
 for (kind, at) in [(GuardTowerUpgrade, guard), (CannonTowerUpgrade, cannon)]:
+  let slot = build.slots[kind.ord - GuardTowerUpgrade.ord]
   resetHudTooltips()
+  frame(vec2(0))
+  let readyPortrait = portraitPixels(slot)
   frame(at)
+  doAssert portraitPixels(slot) == readyPortrait
   sleep(550)
   frame(at)
   doAssert commandHover.visible and commandHover.target.towerUpgrade == kind
@@ -105,7 +125,21 @@ for (kind, at) in [(GuardTowerUpgrade, guard), (CannonTowerUpgrade, cannon)]:
   flushPlayerCommands(run)
   doAssert run.world.buildings[index].towerUpgradeTarget == kind
   doAssert run.world.buildings[index].towerUpgradeTicks > 0
+  # The active palette adds Cancel before the two upgrade cards.
+  let activeSlot = build.slots[kind.ord]
+  frame(vec2(0))
+  let activePortrait = portraitPixels(activeSlot)
+  doAssert activePortrait.portraitBrightness >= readyPortrait.portraitBrightness * 9 div 10
+  frame(activeSlot.origin + vec2(32))
+  doAssert portraitPixels(activeSlot) == activePortrait
   doAssert run.world.applyCancel(0, tower)
+
+let second = run.world.completeFixtureBuilding(worker, TowerBuilding, 24, 20)
+doAssert run.world.applyUpgradeTower(0, tower, GuardTowerUpgrade.ord.int32)
+doAssert run.world.selectedTowerUpgradeProducer(0, [second, tower], GuardTowerUpgrade) == second
+run.world.players[0].gold = 0
+doAssert run.world.selectedTowerUpgradeProducer(0, [second, tower], GuardTowerUpgrade) == tower
+doAssert run.world.applyCancel(0, tower)
 
 if existsEnv("LVD_TOWER_PREVIEW"):
   resetHudTooltips()

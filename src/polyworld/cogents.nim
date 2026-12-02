@@ -252,6 +252,8 @@ proc submitted(cogent: Cogent, event: AideEvent) =
   if problem.len > 0:
     # Not held: the cogent is told why, and what it holds is unchanged.
     cogent.link.reject(event.id, problem)
+    cogent.notice("Your cogent sent a policy this game cannot run. It has " &
+      "been told why: " & problem)
     return
   if index >= 0:
     cogent.policies[index] = policy

@@ -8,11 +8,12 @@
 
 import std/json
 import bassy
-import bots, sim
+import bots, maps, sim
 
 const
   MaxPrintLines = 12
   MaxPrintLength = 200
+  TrialTicks = 48 ## Two seconds of a match.
 
 type Pilot = object
   name, source: string
@@ -29,14 +30,29 @@ type Pilot = object
 var pilot: Pilot
 
 proc checkPolicy*(source: string): string =
-  ## "" when `source` compiles as a Light vs Dark policy, else why not, with
-  ## the line and column where the compiler has them.
+  ## "" when `source` can steer a Light vs Dark player, else why not. It must
+  ## compile, which reports the line and column, and then play the opening of
+  ## a match of its own without the game stopping it.
   if source.len == 0:
     return "The policy is empty."
   try:
     discard compile(source, buildOverlordHost(0), overlordLimits())
   except BasicError as error:
     return error.msg
+  # The compiler reads a call to a function this game does not have as an
+  # array, which only fails when it runs. So run it, where nothing is at stake.
+  let trial = newGame(generateMap(1, 2,
+    MapSettings(layout: RandomLayout, size: 90, expansions: 0)), TrialTicks)
+  trial.loadBots([source, ""])
+  proc decide(w: World) =
+    trial.runBotDecisions()
+  for tick in 1 .. TrialTicks:
+    trial.world.tickWorld(decide)
+    if trial.brains[0].failed:
+      return "The policy stopped on tick " & $tick & " of a trial match: " &
+        trial.brains[0].lastError & ". The message has no line number. " &
+        "A function this version of the game does not have is read as an " &
+        "array, so check each function name against players/base.bas."
 
 proc setPilot*(name, source: string, version: int) =
   ## Makes this policy the one that steers, from the next frame on.

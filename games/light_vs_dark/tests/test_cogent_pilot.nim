@@ -47,6 +47,12 @@ let problem = checkPolicy("index = \nwhile wend (")
 doAssert "line 1" in problem, problem
 doAssert checkPolicy("") == "The policy is empty."
 doAssert checkPolicy(Miner) == ""
+# A function the game does not have compiles, as an array read, and fails
+# only when it runs: the trial match finds it before the policy is taken.
+let unknown = checkPolicy("mine = nearestGoldVein(12)\n")
+doAssert "stopped on tick 1 of a trial match" in unknown and
+  "returned array" in unknown, unknown
+doAssert "trial match" in checkPolicy(Runaway)
 
 # With no policy the player's seat has no controller but the player.
 doAssert game.steer(0).len == 0 and game.brains[0] == nil

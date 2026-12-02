@@ -52,6 +52,7 @@ proc createTestMatch*(): Game =
   for player in w.players.mitems: player.foodUsed = 0
   var worker = NoEntity
   for kind in UnitKind:
+    if kind == SpiderUnit: continue
     let tile = tile2(22 + 3 * (kind.ord.int32 mod 5), 24 + 4 * (kind.ord.int32 div 5))
     let id = w.spawnUnit(0, kind, tile)
     w.units[w.unitIndex(id)].holdPosition = true

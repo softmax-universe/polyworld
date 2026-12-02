@@ -137,8 +137,37 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
         team = candidate
     config.diplomacySettings.teams[player] = int32(team)
     inc populations[team]
+  if config.mapSettings.layout == NvnLayout and abs(populations[0] - populations[1]) > 1:
+    let majority = ord(populations[1] > populations[0])
+    var transfers = abs(populations[0] - populations[1]) div 2
+    for player in countdown(count - 1, 0):
+      if transfers == 0: break
+      if config.playerTeam(player) == majority:
+        config.diplomacySettings.teams[player] = int32(1 - majority)
+        dec transfers
   if config.playerSlot > count:
     config.playerSlot = 0
+
+proc useBattleMap*(config: var LvdConfig, occupied: openArray[int] = []) =
+  ## Selects fixed teams while preserving an already balanced assignment.
+  let previousTeams = config.resolvedTeamCount()
+  config.mapSettings.layout = NvnLayout
+  config.diplomacySettings.enabled = false
+  if config.playerCount < 2:
+    config.teamCount = 2
+    config.diplomacySettings.teams = @[0'i32]
+    return
+  var teamOne = 0
+  if previousTeams == 2:
+    for player in 0 ..< config.playerCount:
+      if config.playerTeam(player) == 0: inc teamOne
+  if previousTeams != 2 or abs(2 * teamOne - config.playerCount) > 1:
+    config.setTeamCount(2, occupied)
+
+proc rosterStep*(config: LvdConfig): int =
+  ## Adds or removes an entire lane when the current battle roster is even.
+  if config.mapSettings.layout == NvnLayout and config.playerCount mod 2 == 0: 2
+  else: 1
 
 proc validate*(config: LvdConfig) =
   if config.playerCount notin 1 .. MaxSeats:

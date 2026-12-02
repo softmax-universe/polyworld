@@ -57,6 +57,13 @@ type
     centralHallOrigin*: Tile2
     hash*: uint64
 
+proc layoutLabel*(layout: MapLayout): string =
+  ## Keeps the lobby name independent of serialized layout identifiers.
+  case layout
+  of SpokeLayout: "Spokes"
+  of RandomLayout: "Random"
+  of NvnLayout: "Battle Map"
+
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
 
@@ -210,7 +217,7 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1)
             )
           of NvnLayout:
-            raise newException(LvdError, "NvN has separate spawn placement.")
+            raise newException(LvdError, "Battle Map has separate spawn placement.")
         var separated = true
         for other in spawns:
           if distanceSquared(candidate, other) < int64(spacing) * spacing:
@@ -311,7 +318,7 @@ proc nvnDimensions(players: int, settings: MapSettings): tuple[side, height: int
     evenSide = side + side mod 2
     evenHeight = height + height mod 2
   if evenSide > MaximumMapSide:
-    raise newException(LvdError, "NvN lanes and spacing require a map wider than 4096 tiles.")
+    raise newException(LvdError, "Battle Map lanes and spacing require a map wider than 4096 tiles.")
   (int32(evenSide), int32(evenHeight))
 
 type NvnTerrainPlan = object
@@ -322,7 +329,7 @@ type NvnTerrainPlan = object
 proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
     teams: openArray[int32], plan: var NvnTerrainPlan): MapData =
   ## Uses one lane per opposing pair. Seats retain their simulation IDs.
-  let teamError = "NvN needs two teams with the same number of players."
+  let teamError = "Battle Map needs two teams with the same number of players."
   if players mod 2 != 0 or teams.len notin [0, players]:
     raise newException(LvdError, teamError)
   var sides: array[2, seq[int]]
@@ -430,7 +437,7 @@ proc mapProblem*(map: MapData): string =
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
       map.nodes[^1].kind != CentralExpansionNode:
     if nvn:
-      return "Each NvN lane must have ten personal mines and one contested mine."
+      return "Each Battle Map lane must have ten personal mines and one contested mine."
     return "Map must have one main mine and N expansions per player plus a central mine."
   var occupied = newSeq[bool](cells)
   proc reserve(origin: Tile2, size: Footprint): bool =
@@ -487,7 +494,7 @@ proc mapProblem*(map: MapData): string =
     for y in map.topRow ..< map.topRow + map.height:
       for x in 0 ..< map.side:
         if open(x, y) and not reached[map.tileIndex(x, y)]:
-          return "An NvN clearing is disconnected from the path network."
+          return "A Battle Map clearing is disconnected from the path network."
   for player, hall in map.hallOrigin:
     let tile = approach(hall, HallFootprint)
     if not map.inGrid(tile) or not reached[map.tileIndex(tile)]:

@@ -674,28 +674,32 @@ proc runFrontend*() =
           let rosterAt = rosterControlsPosition(layout)
           sk.lobbyLabel($config.playerCount & " players", rosterAt + vec2(454, 0), 180)
           if owner:
-            let canResize = owner and editable and not modal and not roster.pending
-            if sk.lobbyButton("Add player", rosterAt, 210, "cross",
-              canResize and config.playerCount < MaxSeats):
+            let
+              canResize = owner and editable and not modal and not roster.pending
+              step = config.rosterStep()
+              minimum = if config.mapSettings.layout == NvnLayout: 2 else: 1
+            if sk.lobbyButton(if step == 2: "Add 2 players" else: "Add player",
+              rosterAt, 210, "cross", canResize and config.playerCount + step <= MaxSeats):
                 if online: client.error = ""
-                roster.resizeRoster(config, client, config.playerCount + 1,
+                roster.resizeRoster(config, client, config.playerCount + step,
                   if online: snapshot.flag else: publicRoom)
                 if online:
                   networkPolicies.setLen(config.playerCount)
-                else:
-                  localPolicies.add LocalPolicy()
-            if sk.lobbyButton("Remove slot " & $config.playerCount,
-              rosterAt + vec2(222, 0), 210, "minus",
-              canResize and config.playerCount > 1):
-                if online: client.error = ""
-                roster.resizeRoster(config, client, config.playerCount - 1,
-                  if online: snapshot.flag else: publicRoom)
-                if online:
-                  networkPolicies.setLen(config.playerCount)
-                  multiplayerHuman = humanAfterRemoval(multiplayerHuman, config.playerCount)
                 else:
                   localPolicies.setLen(config.playerCount)
-                  humanSeat = humanAfterRemoval(humanSeat, config.playerCount)
+            if sk.lobbyButton(if step == 2: "Remove 2 slots"
+              else: "Remove slot " & $config.playerCount,
+              rosterAt + vec2(222, 0), 210, "minus",
+              canResize and config.playerCount - step >= minimum):
+                if online: client.error = ""
+                roster.resizeRoster(config, client, config.playerCount - step,
+                  if online: snapshot.flag else: publicRoom)
+                if online:
+                  networkPolicies.setLen(config.playerCount)
+                  multiplayerHuman = humanAfterRemoval(multiplayerHuman, config.playerCount, step)
+                else:
+                  localPolicies.setLen(config.playerCount)
+                  humanSeat = humanAfterRemoval(humanSeat, config.playerCount, step)
             let
               fill = layout.left + vec2(22, layout.panelHeight - 164)
               botWidth = 216.0'f

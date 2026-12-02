@@ -1,8 +1,8 @@
 # Teams and diplomacy
 
 The main **Match Settings** panel has team setup directly below **Max ticks**.
-**Diplomacy mode** starts unchecked. Every player initially
-has a separate fixed team, shown by a numbered color badge.
+**Diplomacy mode** starts unchecked. Battle Map starts with two fixed teams.
+In other layouts, each player initially has a separate team.
 Battle Setup groups slots under their team headings, including empty slots.
 Each slot keeps its original number when it moves to a different team.
 
@@ -24,10 +24,11 @@ In multiplayer, the host edits teams and changes take effect automatically.
 Team numbers survive empty seats, replay recording, and replay loading.
 Players retain separate armies and controls even when they share a team.
 
-## NvN forest map
+## Battle Map
 
-Select **NvN** under **Map generation → Layout** and put the same number of
-players on both teams. One team starts on the left and the other on the right.
+Battle Map is the default for new battles. It is also available under
+**Map generation → Layout**. **Add 2 players** adds one slot to each team and
+grows the map by one lane. One team starts on the left and the other on the right.
 Each horizontal lane has two Town Halls, a nearby mine at each home, four
 expansion mines per player, and one contested mine in the middle. The two
 closer expansion mines share a separate clearing. The forward mines and
@@ -36,5 +37,5 @@ Winding roads connect each Town Hall to the nearer expansions in its lane and
 in adjacent lanes. Large, immovable boulders also occupy forest tiles along
 road edges.
 
-Use `--map-layout nvn` for an even number of seats on the command line.
+Use `--map-layout battle` for an even number of seats on the command line.
 Without explicit team assignments, seats alternate between the two sides.

@@ -43,6 +43,19 @@ block:
     rejected = true
   doAssert rejected
 
+block battleMapLaunch:
+  var
+    settings = MapSettings()
+    diplomacy = DiplomacySettings()
+  discard parseGameOptions(settings, diplomacy, @[], battleMapInMenu = true)
+  doAssert settings.layout == NvnLayout
+  discard parseGameOptions(settings, diplomacy, @["--map-layout", "spoke"],
+    battleMapInMenu = true)
+  doAssert settings.layout == SpokeLayout
+  for name in ["battle", "nvn"]:
+    discard parseGameOptions(settings, diplomacy, @["--map-layout", name])
+    doAssert settings.layout == NvnLayout
+
 when defined(headless):
   echo "Testing LvD headless pacing and LLM barriers"
   block:

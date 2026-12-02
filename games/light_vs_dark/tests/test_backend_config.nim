@@ -91,7 +91,8 @@ block previewValidatesBeforeTerrainAllocation:
     rejected = error.msg == "Map and roster exceed browser cell budget; reduce map size, spacing, expansions or players"
   doAssert rejected, "Preview must share the config budget before generation"
 
-block nvnSettingsRoundTrip:
+block battleMapSettingsRoundTripAndGrowth:
+  doAssert NvnLayout.layoutLabel() == "Battle Map"
   var config = LvdConfig(playerCount: 6, mapSettings: MapSettings(layout: NvnLayout))
   config.normalizeTeams()
   config.players = unnamedPlayers(6)
@@ -100,5 +101,20 @@ block nvnSettingsRoundTrip:
   let map = previewMap(decoded)
   doAssert map.mines.len == 33
   doAssert map.teams == @[0'i32, 1, 0, 1, 0, 1]
+  let firstTeams = config.diplomacySettings.teams
+  doAssert config.rosterStep() == 2
+  config.resizePlayers(config.playerCount + config.rosterStep())
+  doAssert config.diplomacySettings.teams == firstTeams & @[0'i32, 1]
+  let grown = previewMap(config)
+  doAssert grown.height > map.height and grown.mines.len == 44
+  doAssert grown.hallOrigin.len == 8
+  config.diplomacySettings.teams = @[0'i32, 0, 0, 0, 1, 1, 1, 1]
+  config.resizePlayers(6)
+  doAssert previewMap(config).mines.len == 33
+  doAssert config.diplomacySettings.teams == @[0'i32, 0, 0, 1, 1, 1]
+  var converted = defaultConfig(4)
+  converted.useBattleMap()
+  doAssert converted.resolvedTeamCount() == 2
+  doAssert previewMap(converted).mines.len == 22
 
 echo "LvD config passed"

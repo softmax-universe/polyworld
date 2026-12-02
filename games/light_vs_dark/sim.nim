@@ -4600,7 +4600,7 @@ proc newWorld*(
   var diplomacy = settings
   if map.settings.layout == NvnLayout:
     if settings.enabled or (settings.teams.len > 0 and settings.teams != map.teams):
-      raise newException(LvdError, "NvN requires the same two fixed teams used to generate the map.")
+      raise newException(LvdError, "Battle Map requires the same two fixed teams used to generate it.")
     diplomacy.teams = map.teams
   visionSkipWorld = nil
   installImmutableLayers(map.terrain)

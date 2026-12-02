@@ -53,9 +53,9 @@ when defined(coworld):
     case options.mapLayout.toLowerAscii()
     of "spoke", "spokes": result.layout = SpokeLayout
     of "random": result.layout = RandomLayout
-    of "nvn": result.layout = NvnLayout
+    of "battle", "battle map", "nvn": result.layout = NvnLayout
     else:
-      raise newException(LvdError, "map_layout must be spoke, random, or nvn.")
+      raise newException(LvdError, "map_layout must be spoke, random, or battle.")
     result.size = options.mapSize
     result.expansions = options.expansions
     result.minDistance = options.minDistance
@@ -84,7 +84,7 @@ proc usage() =
 Bots fill the roster in order around the optional human slot.
 The default match lasts 20 minutes and uses seed 2026.
 
-  --map-layout MODE  spoke, random, or nvn (default spoke).
+  --map-layout MODE  battle, spoke, or random.
   --map-size N     Baseline map side for two players (default 90 tiles).
   --expansions N   Nearby expansions per player in spoke and random maps (default 2).
   --min-distance N Minimum spawn separation in tiles (default 45).
@@ -100,7 +100,7 @@ Screenshots work in ordinary graphical builds."""
 
 proc parseGameOptions*(
   settings: var MapSettings, diplomacy: var DiplomacySettings,
-  arguments = commandLineParams()
+  arguments = commandLineParams(), battleMapInMenu = false
 ): GameOptions =
   ## Reads the command line into a validated match description.
   result = GameOptions(
@@ -109,7 +109,9 @@ proc parseGameOptions*(
     seed: DefaultSeed,
     speed: 1
   )
-  var index = 0
+  var
+    index = 0
+    layoutSpecified = false
   while index < arguments.len:
     let argument = arguments[index]
     if result.takeCommonFlag(arguments, index, argument):
@@ -128,11 +130,12 @@ proc parseGameOptions*(
           arguments.argumentValue(index, argument), argument
         )
       of "--map-layout":
+        layoutSpecified = true
         case arguments.argumentValue(index, argument).toLowerAscii
         of "spoke", "spokes": settings.layout = SpokeLayout
         of "random": settings.layout = RandomLayout
-        of "nvn": settings.layout = NvnLayout
-        else: fail("--map-layout must be spoke, random, or nvn")
+        of "battle", "battle map", "nvn": settings.layout = NvnLayout
+        else: fail("--map-layout must be spoke, random, or battle")
       of "--map-size":
         settings.size = parsePositiveInt32(
           arguments.argumentValue(index, argument), argument
@@ -163,6 +166,9 @@ proc parseGameOptions*(
   result.resolveGamePaths()
   let count = result.botGroups.botCount + int(result.playerSlot > 0)
   result.validateGameOptions(count, "supply at least one --bot or --player")
+  if battleMapInMenu and count == 0 and result.replayPath.len == 0 and not layoutSpecified and
+      not diplomacy.enabled:
+    settings.layout = NvnLayout
   if result.serverUrl.len > 0 or result.roomCode.len > 0:
     when defined(headless):
       fail("--server and --room require the graphical client")
@@ -191,7 +197,10 @@ proc initializeOptions*() =
     mapSettings = hostedMapSettings(diplomacySettings)
     options = coworldOptions(0)
   else:
-    options = parseGameOptions(mapSettings, diplomacySettings)
+    when defined(headless):
+      options = parseGameOptions(mapSettings, diplomacySettings)
+    else:
+      options = parseGameOptions(mapSettings, diplomacySettings, battleMapInMenu = true)
     playerNameOverride = options.playerName
     if options.verbose:
       echo "LvD launch: ", options.botGroups.botCount, " bots, human slot ",

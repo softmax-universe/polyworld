@@ -52,7 +52,7 @@ proc renameGame*(client: RoomClient, name: string): bool =
 proc previewMap*(config: LvdConfig): MapData =
   config.validate()
   if config.mapSettings.layout == NvnLayout and config.diplomacySettings.enabled:
-    raise newException(LvdError, "NvN requires two fixed teams.")
+    raise newException(LvdError, "Battle Map requires two fixed teams.")
   var teams: seq[int32]
   if config.mapSettings.layout == NvnLayout:
     for player in 0 ..< config.playerCount:
@@ -83,9 +83,9 @@ proc rosterGrid*(config: LvdConfig): RosterGrid =
         offsetY: result.height + (i div RosterColumns).float32 * RosterRowStep)
     result.height += rosterContentHeight(seats.len)
 
-proc humanAfterRemoval*(human, removed: int): int =
-  if human == removed: -1
-  elif human > removed: human - 1
+proc humanAfterRemoval*(human, removed: int, count = 1): int =
+  if human in removed ..< removed + count: -1
+  elif human >= removed + count: human - count
   else: human
 
 when not defined(headless):
@@ -287,7 +287,7 @@ when not defined(headless):
     ## Edits the match mode and balances teams only when the count changes.
     if config.mapSettings.layout == NvnLayout:
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
-      sk.lobbyLabel("Put the same number of players on each team.",
+      sk.lobbyLabel("Each pair of opposing players adds a lane.",
         at + vec2(0, 48), width, "Hud", LobbyMuted)
       return
     let
@@ -524,10 +524,14 @@ when not defined(headless):
         if config.diplomacySettings.enabled: i
         else: config.playerTeam(i).int
       sk.drawRect(point - vec2(2), vec2(5), rosterColor(config.seed, colorIndex))
-    sk.lobbyLabel("Generated map", at + vec2(142, 8), width - 142, "LobbyBold")
+    sk.lobbyLabel(config.mapSettings.layout.layoutLabel(), at + vec2(142, 8),
+      width - 142, "LobbyBold")
     sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)
     sk.lobbyLabel(
-      if config.diplomacySettings.enabled: $config.playerCount & " factions"
+      if config.mapSettings.layout == NvnLayout:
+        let lanes = config.playerCount div 2
+        $lanes & "v" & $lanes & "  ·  " & $lanes & (if lanes == 1: " lane" else: " lanes")
+      elif config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142
     )
@@ -562,19 +566,22 @@ when not defined(headless):
       else:
         sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 214), w)
         sk.lobbyLabel("Max ticks: " & $config.maxTicks, p + vec2(0, 266), w)
-        sk.lobbyLabel("Layout: " & $config.mapSettings.layout,
+        sk.lobbyLabel("Layout: " & config.mapSettings.layout.layoutLabel(),
           p + vec2(0, 418), w)
       discard sk.teamControls(window, config,
         teamControlsOrigin(at, gameName != nil), w, enabled, occupied)
     elif page == 1:
       sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
-      sk.lobbySelect(window, config.mapSettings.layout,
-        [SpokeLayout, RandomLayout, NvnLayout],
-        p + vec2(196, 64), w - 196, enabled)
-      if config.mapSettings.layout == NvnLayout and before.mapSettings.layout != NvnLayout:
-        config.diplomacySettings.enabled = false
-        if config.playerCount >= 2 and before.resolvedTeamCount() != 2:
-          config.setTeamCount(2, occupied)
+      var selected = config.mapSettings.layout.layoutLabel()
+      var labels: array[MapLayout, string]
+      for layout in MapLayout:
+        labels[layout] = layout.layoutLabel()
+      sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
+      if selected != config.mapSettings.layout.layoutLabel():
+        for layout in MapLayout:
+          if labels[layout] == selected:
+            if layout == NvnLayout: config.useBattleMap(occupied)
+            else: config.mapSettings.layout = layout
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
       if config.mapSettings.layout == NvnLayout:

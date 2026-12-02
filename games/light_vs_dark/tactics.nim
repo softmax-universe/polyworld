@@ -28,7 +28,7 @@ proc combatMicro*(game: Game, player, id: int32): int32 =
       continue
     let distance = chebyshev(unit.tile, other.tile)
     if world.atWar(player, other.owner):
-      if distance > max(4'i32, stats.rangeTiles) or
+      if distance > max(4'i32, stats.rangeTiles + int32(stats.rangeTiles > 1)) or
           not world.unitVisible(player, other):
         continue
       enemies.add other
@@ -102,8 +102,7 @@ proc combatMicro*(game: Game, player, id: int32): int32 =
       target: Unit
       best = (int.high, int32.high, int32.high)
     for enemy in enemies:
-      let distance = chebyshev(unit.tile, enemy.tile)
-      if distance > stats.rangeTiles:
+      if not unit.targetInAttackRange(enemy, stats.rangeTiles):
         continue
       let rank = (ord(enemy.kind == PeonUnit), enemy.hp, enemy.id)
       if rank < best:

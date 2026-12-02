@@ -5,7 +5,9 @@ switch("hint", "[CC]:off")
 --path:"src"
 let
   projectRoot = currentSourcePath().parentDir
-  dependencyRoot = getEnv("POLYWORLD_DEPS", projectRoot.parentDir)
+  localCache = projectRoot / "tmp" / "coworld" / "deps"
+  dependencyRoot = getEnv("POLYWORLD_DEPS",
+    if dirExists(localCache): localCache else: projectRoot.parentDir)
 for line in readFile(projectRoot / "nimby.lock").splitLines():
   let fields = line.splitWhitespace()
   if fields.len == 0:
@@ -37,7 +39,7 @@ when defined(cogent):
   when defined(emscripten):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
   switch("path", getEnv("SOFTMAX_AIDE_PATH",
-    dependencyRoot / "aide-sdk" / "nim" / "src"))
+    getEnv("POLYWORLD_DEPS", projectRoot.parentDir) / "aide-sdk" / "nim" / "src"))
 
 when defined(coworld):
   when defined(emscripten):

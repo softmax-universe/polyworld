@@ -1704,11 +1704,44 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
     w.razeBuilding(index)
 
 proc targetDistanceSquared(fromPoint, targetPoint: FixedVec2): int64 =
-  ## Compares subtile distances with no rounding to attack range or floating point.
+  ## Compares subtile distances without rounding or floating point.
   let
     dx = int64(fromPoint.x) - int64(targetPoint.x)
     dy = int64(fromPoint.y) - int64(targetPoint.y)
   dx * dx + dy * dy
+
+proc footprintDistanceSquared(point: FixedVec2, structure: Building): int64 =
+  let
+    lower = fixedVec2(fixed(structure.origin.x.int32), fixed(structure.origin.y.int32))
+    upper = lower + fixedVec2(fixed(structure.footprint.width), fixed(structure.footprint.depth))
+  targetDistanceSquared(point, clamp(point, lower, upper))
+
+proc rangedUnitRadius*(rangeTiles: int32): Fixed =
+  ## Preserve the straight-line extent of the old range measured from a tile.
+  fixed(rangeTiles) + 0.5'fx
+
+proc squaredRadius(radius: Fixed): int64 {.inline.} =
+  int64(radius) * int64(radius)
+
+proc targetInAttackRange*(unit, target: Unit, rangeTiles: int32): bool =
+  ## Ranged attacks measure center-to-center reach. Melee uses adjacent tiles.
+  if rangeTiles <= 1:
+    tileDistance(unit.tile, target.tile) <= rangeTiles
+  else:
+    targetDistanceSquared(unit.body.pos, target.body.pos) <=
+      squaredRadius(rangedUnitRadius(rangeTiles))
+
+proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
+  if id.isUnitId:
+    let index = w.unitIndex(id)
+    return index >= 0 and unit.targetInAttackRange(w.units[index], rangeTiles)
+  let index = w.buildingIndex(id)
+  if index < 0: return false
+  if rangeTiles <= 1:
+    w.footprintDistance(unit.tile, w.buildings[index]) <= rangeTiles
+  else:
+    footprintDistanceSquared(unit.body.pos, w.buildings[index]) <=
+      squaredRadius(rangedUnitRadius(rangeTiles))
 
 proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
   ## Attack-move focuses in-range units by HP before using pursuit priorities.
@@ -1730,7 +1763,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
     let
       threat = defend and other.targetId == unit.id and
         other.state in {UnitChasing, UnitAttacking}
-      inRange = unit.attackMove and distance <= stats.rangeTiles
+      inRange = unit.attackMove and unit.targetInAttackRange(other, stats.rangeTiles)
       priority =
         if inRange: other.hp
         elif unit.attackMove: int32(other.kind == PeonUnit)
@@ -1760,13 +1793,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       else: 2
     let proximity =
       if unit.attackMove:
-        let
-          x = structure.origin.x.int32
-          y = structure.origin.y.int32
-          low = fixedVec2(fixed(x), fixed(y))
-          high = fixedVec2(fixed(x + structure.footprint.width),
-            fixed(y + structure.footprint.depth))
-        targetDistanceSquared(unit.body.pos, clamp(unit.body.pos, low, high))
+        footprintDistanceSquared(unit.body.pos, structure)
       else:
         distance.int64
     let rank = (1, priority, proximity, structure.id)
@@ -2707,7 +2734,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
       w.entityVisible(unit.owner, target)
     let readyToStrike = valid and unit.cooldown <= 0 and
       (not isCaster(unit.kind) or unit.mana >= CasterAttackManaCost) and
-      w.rangeToTarget(unit, target) <= stats.rangeTiles
+      w.targetInAttackRange(unit, target, stats.rangeTiles)
     if w.tryAcquire(index, immediate = not valid or readyToStrike):
       target = unit.targetId
     elif not valid:
@@ -2725,7 +2752,6 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
         not w.entityVisible(unit.owner, target)):
     w.finishCombat(index, false)
     return
-  let distance = w.rangeToTarget(unit, target)
   if w.units[index].autoAttacking:
     let
       origin = w.units[index].autoAttackOrigin
@@ -2738,7 +2764,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
     if distanceFromHome > stats.sightTiles:
       w.finishCombat(index, false)
       return
-  if distance <= stats.rangeTiles:
+  if w.targetInAttackRange(unit, target, stats.rangeTiles):
     if unit.needsAttackMoveFallback(stats) and w.hasCombatSupport(unit) and
         w.startAttackMoveFallback(index, target):
       return
@@ -3041,9 +3067,8 @@ proc towerTarget*(w: World, tower: Building): int32 =
     return
   let
     (center, radius) = towerAttackCircle(tower)
-    minimum = int64(fixed(towerUpgradeStats(tower.towerUpgrade).minRangeTiles))
-    minimumSquared = minimum * minimum
-    maximumSquared = int64(radius) * int64(radius)
+    minimumSquared = squaredRadius(fixed(towerUpgradeStats(tower.towerUpgrade).minRangeTiles))
+    maximumSquared = squaredRadius(radius)
   var best = int64.high
   for other in w.units:
     if other.hp <= 0 or not w.atWar(tower.owner, other.owner) or
@@ -3060,10 +3085,7 @@ proc towerTarget*(w: World, tower: Building): int32 =
         not w.atWar(tower.owner, other.owner) or
         not w.buildingVisible(tower.owner, other):
       continue
-    let
-      lower = fixedVec2(fixed(other.origin.x.int32), fixed(other.origin.y.int32))
-      upper = lower + fixedVec2(fixed(other.footprint.width), fixed(other.footprint.depth))
-      distance = targetDistanceSquared(center, clamp(center, lower, upper))
+    let distance = footprintDistanceSquared(center, other)
     if distance < minimumSquared or distance > maximumSquared:
       continue
     if distance < best or (distance == best and other.id < result):

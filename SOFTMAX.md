@@ -27,6 +27,11 @@ upstream's SDK-based `cogents.nim` replaced.
 - **Replay actions.** The cogent can download league replays, list the
   library, open a replay, and drive playback and the camera, and is told when
   each of these is done.
+- **League opponents.** The cogent, or the player with `/opponents` and
+  `/download`, can download policies entered in the league. The single-player
+  setup offers them as bots.
+- **A cogent for every account.** An account with no cogent is given one.
+- **A conversation that lasts.** The chat is the same one after a restart.
 
 The documentation is with upstream's:
 
@@ -34,6 +39,8 @@ The documentation is with upstream's:
   the files and the checks.
 - [docs/cogent-replays.md](docs/cogent-replays.md): the replay actions and
   events.
+- [docs/cogent-opponents.md](docs/cogent-opponents.md): downloading league
+  policies and playing against them.
 - `games/light_vs_dark/cogentguide.md`: what the cogent itself is told.
 
 `docs/designs/connect-with-softmax-2026-11-30.html` is the design of the first
@@ -60,7 +67,8 @@ without `-d:cogent` is upstream's game: no button, no panel, no SDK needed.
 
 - `src/polyworld/cogents.nim`: `connectCogent` takes an `openId`; `act` and
   `report` for `surface.act` and `surface.event`; approvals, `stop` and
-  `activity` from the session record and chat events.
+  `activity` from the session record and chat events; the first read of a
+  session's history shows the player's earlier lines too.
 - `games/light_vs_dark/cogentchat.nim`: holds the account and the panel's
   conversation instead of feeding lines to the match chat. The guide moved to
   `cogentguide.md`.
@@ -69,18 +77,18 @@ without `-d:cogent` is upstream's game: no button, no panel, no SDK needed.
 - `games/light_vs_dark/homes.nim`: the extra button, in `-d:cogent` builds.
 - `games/light_vs_dark/frontend.nim`, `graphics.nim`: the panel hooks
   (`updateCogentPanel` at frame start, `drawCogentPanel` before each `endUi`)
-  and the replay hooks (`takeReplayRequest`, `serveCogentReplay`).
+  and the replay hooks (`takeReplayRequest`, `serveCogentReplay`). The
+  setup's bot list is a variable that `readOpponents` refills.
 - Layout, projection and picking read `window.viewSize` where they read
   `window.size`, so the game never draws under the panel.
 - `rtscameras.nim`: no edge pan while the pointer is over the panel.
 
 ## Known gaps
 
-- **The replay actions have not been tried with a hosted cogent or a real
-  league replay.** See "Limits" in docs/cogent-replays.md.
-- **Lost from the first version of this branch:** the conversation no longer
-  survives a restart of the game, and the game no longer makes a cogent for
-  an account that has none. Both follow upstream's connection.
+- **The replay and opponent actions have not been tried with a hosted
+  cogent, a real league replay or softmax.com.** See "Limits" in
+  docs/cogent-replays.md and docs/cogent-opponents.md.
+- **Only Softmax team members can download other people's policies.**
 - **The web build is not checked.** `-d:cogent` is refused for it, so the
   browser client has no panel.
 - Fourteen upstream Light vs Dark tests fail on untouched `3dee4661` on this

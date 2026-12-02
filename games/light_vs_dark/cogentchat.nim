@@ -19,7 +19,8 @@ const
   MaxLines = 400
   Help = "/policy on and /policy off switch your cogent's policy. " &
     "/stop stops the cogent. /approve and /deny answer a request from it. " &
-    "/new starts a fresh conversation."
+    "/new starts a fresh conversation. /opponents lists the league's " &
+    "policies and /download with a number fetches one to play against."
 
 type
   ChatLineKind* = enum
@@ -37,15 +38,16 @@ var
   unread: bool
   viewing: bool
 
-proc addLine(kind: ChatLineKind, text: string) =
-  ## Appends a line to the conversation and keeps it bounded.
+proc addLine(kind: ChatLineKind, text: string, old = false) =
+  ## Appends a line to the conversation and keeps it bounded. An `old` line
+  ## is from an earlier run, so it is not news to the player.
   let clean = text.strip()
   if clean.len == 0:
     return
   transcript.add ChatLine(kind: kind, text: clean)
   if transcript.len > MaxLines:
     transcript = transcript[transcript.len - MaxLines .. ^1]
-  if kind == LineCogent and not viewing:
+  if kind == LineCogent and not viewing and not old:
     unread = true
   inc revision
 
@@ -70,7 +72,7 @@ proc viewCogentChat*(visible: bool) =
 when defined(cogent):
   import windy, jsony
   import polyworld/[cogents, softmaxaccounts]
-  import cogentreplays
+  import cogentopponents, cogentreplays
 
   const
     AppName = "Polyworld LvD"
@@ -122,16 +124,20 @@ when defined(cogent):
   proc connect() =
     ## Opens the connection for the signed-in account, in place of any other.
     disconnect()
-    if offline or not account.signedIn:
+    if offline or not account.signedIn or not account.hasCogent:
       return
     cogent = connectCogent(CogentClientId, Guide, token = account.token,
-      scope = AideScope(coworld: Coworld, league: League))
+      scope = AideScope(coworld: Coworld, league: League),
+      openId = account.conversation)
     cogent.deploy = proc(policy: CogentPolicy): string =
       result = deploy(policy)
       if result.len == 0:
         # Held from here on: the store has it once this returns.
         notices.add ""
-    cogent.act = actOnReplays
+    cogent.act = proc(data: JsonNode): JsonNode =
+      result = actOnReplays(data)
+      if result == nil:
+        result = actOnOpponents(data)
     cogent.hold(held)
 
 proc cogentAvailable*(): bool =
@@ -161,7 +167,7 @@ proc startCogent*(live = true) =
     if saved.off:
       discard switchPilot(false)
     startReplayLibrary(softmaxEndpoints().api)
-    connect()
+    startOpponentLibrary(softmaxEndpoints().api, League)
 
 proc scriptCogentChat*(lines: seq[ChatLine]) =
   ## For tests that draw the panel: a signed-in account that touches no disk
@@ -187,11 +193,20 @@ proc pumpCogent*() =
       connect()
     cogent.pump()
     pumpReplays(account.token)
+    pumpOpponents(account.token)
+    for notice in takeOpponentNotices():
+      addLine(LineNotice, notice)
     if cogent != nil:
       for line in cogent.takeLines():
-        addLine(if line.kind == CogentSays: LineCogent else: LineNotice,
-          line.text)
-      for event in takeReplayEvents():
+        addLine(
+          case line.kind
+          of CogentSays, CogentSaid: LineCogent
+          of PlayerSaid: LineYou
+          of CogentNotice: LineNotice,
+          line.text, old = line.kind in {CogentSaid, PlayerSaid})
+    # An event that happens while the cogent is not connected is dropped.
+    for event in takeReplayEvents():
+      if cogent != nil:
         cogent.report(event)
     var changed = false
     for notice in notices:
@@ -294,7 +309,24 @@ proc sayToCogent*(text: string, context: JsonNode) =
   ## Sends what the player typed in the panel, or runs it as a command.
   when defined(cogent):
     let typed = text.strip()
-    if typed.len == 0 or cogent == nil:
+    if typed.len == 0:
+      return
+    let words = strutils.splitWhitespace(typed.toLowerAscii())
+    if words[0] == "/opponents" and account.signedIn:
+      findOpponents()
+      addLine(LineNotice, "Asking Softmax who is in the league.")
+      return
+    if words[0] == "/download" and account.signedIn:
+      var number = 0
+      try:
+        number = words[^1].parseInt
+      except ValueError:
+        discard
+      addLine(LineNotice, downloadListed(number))
+      return
+    if cogent == nil:
+      # Signed out, or the account's cogent is still being found or made.
+      addLine(LineNotice, account.status)
       return
     if typed.startsWith("/"):
       case typed.toLowerAscii()
@@ -314,6 +346,7 @@ proc sayToCogent*(text: string, context: JsonNode) =
           else: "Denied.")
       of "/new":
         transcript.setLen(0)
+        account.newConversation()
         connect()
         addLine(LineNotice, "Started a fresh conversation.")
       else:

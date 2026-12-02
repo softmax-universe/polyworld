@@ -4,8 +4,9 @@ A player's cogent is their own Softmax agent, running in its hosted workspace.
 A native client built with `-d:cogent` connects to it over
 [AIDE](https://softmax.com/docs/aide) and lets the player talk to it in a panel
 beside the game. Light vs Dark is the first game hooked up. There the cogent
-can also play for the player with a policy, and fetch and show replays
-([cogent-replays.md](cogent-replays.md)).
+can also play for the player with a policy, fetch and show replays
+([cogent-replays.md](cogent-replays.md)), and fetch league policies for the
+player to fight ([cogent-opponents.md](cogent-opponents.md)).
 
 ## Build and run
 
@@ -48,9 +49,12 @@ forgets the game's own credential and stops using the command's until the
 player signs in again; it does not touch the command's file. `SOFTMAX_SITE`
 overrides the website that hosts the sign-in page.
 
-With a credential, the game looks up the account's workspace when it starts
-and wakes it if it is stopped. An account with no cogent is told to start one
-at softmax.com: the game does not make one.
+With a credential, the game asks Softmax for the account's workspace when it
+starts (`GET /v2/hermes`). An account that has none is given one: the game
+makes the account's default player a cogent (`POST /v2/cogents`) and starts
+its workspace (`PUT /v2/cogents/<player>/hermes`), and the status line
+says "Making your cogent" meanwhile. An account with no player is told so.
+The connection then finds the workspace and wakes it if it is stopped.
 
 ## The chat panel
 
@@ -68,9 +72,14 @@ It is there on the menu, in a match and while a replay plays.
   the window inside a draw: on macOS a resize draws a frame at once.
 - A message typed while the connection is down is kept and sent when it is
   back. While the cogent works, the panel shows the tool it is using.
+- The conversation is the same one after the game restarts. The game keeps
+  the id it opened the session with in `softmax.json` and opens with it
+  again, then reads back the newest page of the session's history, the
+  player's own lines included. `/new`, signing out and signing in start a
+  fresh one.
 - Commands: `/policy on` and `/policy off`, `/stop`, `/approve` and `/deny`
-  for an approval the cogent waits for, `/new` for a fresh conversation, and
-  `/help`.
+  for an approval the cogent waits for, `/new` for a fresh conversation,
+  `/opponents` and `/download` for league policies, and `/help`.
 - Each message carries a context: the screen, and in a match or replay the
   tick, the players, the player's seat and how the policy is doing.
 
@@ -113,7 +122,7 @@ policy written for a newer one may call functions an older game lacks.
 | File | Role |
 | --- | --- |
 | `src/polyworld/cogents.nim` | Game-independent. Opens the link, keeps one session, sends messages and shows replies, takes policies and `surface.act` objects, and tracks approvals. Pumped every frame, like `connections`. |
-| `src/polyworld/softmaxaccounts.nim` | Game-independent. Browser sign-in, the stored credential and who is signed in. |
+| `src/polyworld/softmaxaccounts.nim` | Game-independent. Browser sign-in, the stored credential and conversation id, who is signed in, and making a cogent for an account without one. |
 | `src/polyworld/gameviews.nim` | `viewInset` and `window.viewSize`: the part of the window the game draws in. |
 | `games/light_vs_dark/cogentchat.nim` | The one account, cogent and conversation for Light vs Dark, and procs that do nothing in builds without `-d:cogent`. |
 | `games/light_vs_dark/cogentguide.md` | The client guide: what the cogent is told about this client. Compiled into the game. |
@@ -121,6 +130,7 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `games/light_vs_dark/cogentpilot.nim` | Checks a policy and runs it on the player's seat. It knows nothing of the cogent. |
 | `games/light_vs_dark/cogentreplays.nim` | The replay actions and events. See [cogent-replays.md](cogent-replays.md). |
+| `games/light_vs_dark/cogentopponents.nim` | League policies to play against. See [cogent-opponents.md](cogent-opponents.md). |
 | `games/light_vs_dark/humancommunication.nim` | Takes `/cogent` drafts out of the chat path into `asides`. |
 | `games/light_vs_dark/ui.nim` | Carries asides to the conversation and keeps the policy steering. |
 
@@ -142,13 +152,14 @@ answers with the first result, so nothing arrives twice.
 nim r games/light_vs_dark/tests/test_cogent_chat.nim
 nim r games/light_vs_dark/tests/test_cogent_pilot.nim
 nim r games/light_vs_dark/tests/test_cogent_replays.nim
+nim r games/light_vs_dark/tests/test_cogent_opponents.nim
 nim r -d:cogent tests/test_cogent_surface.nim
 nim r -d:cogent tests/test_softmaxaccounts.nim
 nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png screen.png
 AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 ```
 
-The first three are in the Light vs Dark suite and need no SDK. The `-d:cogent`
+The first four are in the Light vs Dark suite and need no SDK. The `-d:cogent`
 ones need the SDK and the windy above (`WINDY_PATH`), so they are run by hand.
 `test_cogent_surface` and `test_softmaxaccounts` use no network. The render
 test draws the menu, the panel and the Softmax screen in a hidden window. The
@@ -163,8 +174,8 @@ game against a scripted workspace.
 
 - The browser client. A browser cannot send the credential on a WebSocket; it
   would go through the SDK's TypeScript client instead.
-- A new conversation starts each time the game does. The session is kept
-  across reconnects, not across restarts.
+- Only the newest 50 records of an earlier conversation are read back, and
+  how they look in the panel was not checked on screen.
 - Chat text is plain: no Markdown, and no streaming of partial replies. Views
   and browser requests from the cogent are refused as unsupported.
 - The policy runs in local matches only. A networked match keeps each seat's

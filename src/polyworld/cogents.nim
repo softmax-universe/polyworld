@@ -3,12 +3,12 @@
 ##
 ## Like `connections`, a cogent is opened once and pumped every frame. It is
 ## presentation only: nothing here reads or writes a simulation, a room or a
-## replay. There is no sign-in: the credential is the one `softmax login`
-## saved, and a player without one is told to run it.
+## replay. The caller brings the credential (`softmaxaccounts` signs in);
+## without one it is the one `softmax login` saved.
 ##
 ## Built only with `-d:cogent`, which adds the SDK's Nim client to the path.
 
-import std/[json, monotimes, strutils]
+import std/[algorithm, json, monotimes, strutils]
 import softmax_aide
 
 export AideScope
@@ -23,6 +23,8 @@ type
   CogentLineKind* = enum
     CogentSays   ## Something the cogent said or asked.
     CogentNotice ## Something this client says about the connection.
+    PlayerSaid   ## Something the player said in an earlier run of the game.
+    CogentSaid   ## Something the cogent said in an earlier run of the game.
   CogentLine* = object
     kind*: CogentLineKind
     text*: string
@@ -54,6 +56,9 @@ type
       ## the client takes no actions.
     openId, opening, sessionId: string
     lastSequence: int
+    restoring: string ## The read of the conversation as it was left, if out.
+    restored: bool    ## That read was answered, so only news is read now.
+    mine: seq[string] ## The ids of the messages the player sent in this run.
     unsent: seq[Unsent]
     question: Question
     resendAt: float
@@ -137,25 +142,47 @@ proc contentText(content: JsonNode): string =
     discard
   result = result.strip()
 
-proc showRecord(cogent: Cogent, record: JsonNode) =
-  ## Adds one message record to what is shown, once. The player's own
-  ## messages are on screen already, and AIDE's bookkeeping records and tool
-  ## results are not for the player.
+proc showRecord(cogent: Cogent, record: JsonNode, earlier = false) =
+  ## Adds one message record to what is shown, once. AIDE's bookkeeping
+  ## records and tool results are not for the player. The player's own
+  ## messages are on screen already, except the ones from an `earlier` run.
   let sequence = record{"sequence"}.getInt
   if sequence <= cogent.lastSequence:
     return
   cogent.lastSequence = sequence
-  if record{"kind"}.getStr("message") != "message" or
-      record{"message", "role"}.getStr != "assistant":
+  if record{"kind"}.getStr("message") != "message":
     return
-  let text = contentText(record{"message", "content"})
-  if text.len > 0:
-    cogent.lines.add CogentLine(kind: CogentSays, text: text)
+  let
+    role = record{"message", "role"}.getStr
+    text = contentText(record{"message", "content"})
+  if text.len == 0:
+    return
+  if role == "assistant":
+    cogent.lines.add CogentLine(
+      kind: if earlier: CogentSaid else: CogentSays, text: text)
+  elif role == "user" and earlier and
+      record{"request_id"}.getStr notin cogent.mine:
+    cogent.lines.add CogentLine(kind: PlayerSaid, text: text)
+
+proc showEarlier(cogent: Cogent, items: JsonNode) =
+  ## Shows the conversation as an earlier run left it: the newest page of
+  ## its history, which arrives newest first.
+  var records = items.getElems
+  records.sort(proc(a, b: JsonNode): int =
+    cmp(a{"sequence"}.getInt, b{"sequence"}.getInt))
+  for record in records:
+    cogent.showRecord(record, earlier = true)
 
 proc catchUp(cogent: Cogent) =
   ## Reads whatever the history holds past what is shown. Notifications are
   ## only hints, so this is what makes the transcript right.
-  if cogent.connected:
+  if not cogent.connected or cogent.restoring.len > 0:
+    return
+  if not cogent.restored:
+    # The same open id as an earlier run opens the same session, so there
+    # may be a conversation to show. A new session answers with nothing.
+    cogent.restoring = cogent.link.chatHistory(cogent.sessionId, HistoryPage)
+  else:
     discard cogent.link.chatHistory(cogent.sessionId, HistoryPage,
       afterSequence = cogent.lastSequence)
 
@@ -206,6 +233,10 @@ proc refused(cogent: Cogent, event: AideEvent) =
         else: min(cogent.reopenDelay * 2, SlowestReopenSeconds)
       cogent.reopenAt = clock() + max(cogent.reopenDelay,
         event.error.retryAfterMs.float / 1000)
+  of "chat.history":
+    if event.id == cogent.restoring:
+      # Asked again by the next thing that reads the history.
+      cogent.restoring = ""
   of "clarification.response":
     cogent.notice("Your answer did not reach your cogent: " &
       event.error.message)
@@ -331,6 +362,7 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       cogent.clientId, "game")
   of AideLost:
     cogent.sessionId = ""
+    cogent.restoring = ""
     cogent.reopenAt = 0 # The next connection asks by itself.
     cogent.reopenDelay = 0
     for message in cogent.unsent.mitems:
@@ -344,6 +376,11 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       cogent.catchUp()
       discard cogent.link.stateGet("sessions", cogent.sessionId)
       cogent.sendUnsent()
+    elif cogent.restoring.len > 0 and event.id == cogent.restoring:
+      cogent.restoring = ""
+      cogent.restored = true
+      cogent.showEarlier(event.data{"items"})
+      cogent.catchUp()
     elif event.name == "chat.history":
       for record in event.data{"items"}:
         cogent.showRecord(record)
@@ -411,6 +448,7 @@ proc say*(cogent: Cogent, text: string, context = newJObject()) =
     cogent.question = Question()
     return
   cogent.unsent.add Unsent(id: newRequestId(), text: text, context: context)
+  cogent.mine.add cogent.unsent[^1].id
   cogent.working = true
   cogent.sendUnsent()
 

@@ -3,8 +3,9 @@
 ## started and then polled, so call `pump` once per frame.
 ##
 ## The credential is, in order: `SOFTMAX_TOKEN`, the one this client's own
-## sign-in stored, and the one the `softmax login` command saved. Finding and
-## waking the workspace and the AIDE connection are the SDK's (`softmax_aide`).
+## sign-in stored, and the one the `softmax login` command saved. An account
+## with no cogent is given one here. Finding and waking a workspace that
+## exists, and the AIDE connection, are the SDK's (`softmax_aide`).
 ##
 ## Built only with `-d:cogent`, like `cogents`.
 
@@ -35,6 +36,9 @@ type
       ## The player signed out here, so the `softmax login` credential is
       ## not used until they sign in again.
     panelOpen*: bool
+    conversation*: string
+      ## The open id of the chat session. Opening with it again returns the
+      ## same session, so the conversation is there after a restart.
 
   HttpReply* = object
     tag*: string
@@ -79,6 +83,10 @@ type
     signIn: SignIn
     signInDeadline: float
     exchanging, changed: bool
+    hasCogent*: bool
+      ## There is a workspace to connect to, as far as the account can tell.
+    player: string
+      ## The player that is being made a cogent.
     live: bool
       ## False for an account that must never touch disk or network (tests).
 
@@ -100,6 +108,7 @@ proc readSoftmaxStore*(app: string): SoftmaxStore =
       result.token = node{"token"}.getStr()
       result.signedOut = node{"signedOut"}.getBool()
       result.panelOpen = node{"panelOpen"}.getBool()
+      result.conversation = node{"conversation"}.getStr()
     except JsonParsingError:
       discard
 
@@ -108,7 +117,8 @@ proc saveSoftmaxStore*(store: SoftmaxStore, app: string) =
   setConfig(app, StoreFile, $(%*{
     "token": store.token,
     "signedOut": store.signedOut,
-    "panelOpen": store.panelOpen
+    "panelOpen": store.panelOpen,
+    "conversation": store.conversation
   }))
   when not defined(windows) and not defined(emscripten):
     setFilePermissions(
@@ -132,6 +142,19 @@ proc signedInAs*(status: int, body: JsonNode): string =
     if value.len > 0:
       return value
 
+proc defaultPlayer*(players: JsonNode): string =
+  ## The player that is given the cogent: the account's default one, or its
+  ## first that is not disabled. Returns "" when the account has none.
+  for player in players.getElems:
+    let id = player{"id"}.getStr()
+    if player{"disabled_at"}.isA(JString) or id.len == 0 or
+        not id.allCharsInSet(Letters + Digits + {'-', '_'}):
+      continue
+    if player{"is_default"}.getBool():
+      return id
+    if result.len == 0:
+      result = id
+
 # HTTPS.
 
 proc newSoftmaxHttp*(endpoints: SoftmaxEndpoints): SoftmaxHttp =
@@ -145,9 +168,13 @@ proc newOfflineSoftmaxHttp*(): SoftmaxHttp =
 
 proc start*(
   http: SoftmaxHttp, tag, verb, route: string, token = "", body = "",
-  timeout = 35
+  timeout = 35, elevated = false
 ) =
   ## Starts a request to an API route. `poll` returns its reply later.
+  ## A `route` that is a whole address is asked as it is, which is how a
+  ## download link Softmax handed out is fetched: give it no `token`.
+  ## `elevated` asks with a Softmax team member's privileges, which Softmax
+  ## grants only to an account that has them.
   if http.transport == nil:
     http.started.add HttpStart(tag: tag, verb: verb, route: route, body: body)
     return
@@ -156,8 +183,13 @@ proc start*(
     headers["Authorization"] = "Bearer " & token
   if body.len > 0:
     headers["Content-Type"] = "application/json"
+  if elevated:
+    headers["X-Use-Elevated-Privileges"] = "true"
+  let url =
+    if route.startsWith("http://") or route.startsWith("https://"): route
+    else: http.endpoints.api & route
   http.transport.startRequest(
-    verb, http.endpoints.api & route, headers, body, timeout = timeout, tag = tag
+    verb, url, headers, body, timeout = timeout, tag = tag
   )
 
 proc poll*(http: SoftmaxHttp): Option[HttpReply] =
@@ -324,8 +356,23 @@ proc rememberPanel*(account: SoftmaxAccount, open: bool) =
     account.save()
 
 proc check(account: SoftmaxAccount) =
-  ## Asks Softmax who the credential belongs to.
+  ## Asks Softmax who the credential belongs to and whether they have a
+  ## cogent. The game connects once the second is answered.
+  account.hasCogent = false
+  account.status = "Finding your cogent"
   account.http.start("whoami", "GET", "/whoami", account.token)
+  account.http.start("find", "GET", "/v2/hermes", account.token)
+
+proc conversation*(account: SoftmaxAccount): string =
+  ## The open id of the player's conversation, made on first use.
+  if account.store.conversation.len == 0:
+    account.store.conversation = newRequestId()
+    account.save()
+  account.store.conversation
+
+proc newConversation*(account: SoftmaxAccount) =
+  ## Leaves the conversation for a fresh one.
+  account.store.conversation = ""
 
 proc newSoftmaxAccount*(app: string, live = true): SoftmaxAccount =
   ## Loads the stored account. `live = false` makes one for tests that
@@ -338,7 +385,6 @@ proc newSoftmaxAccount*(app: string, live = true): SoftmaxAccount =
     result.http = newOfflineSoftmaxHttp()
   if result.signedIn:
     result.phase = AccountSignedIn
-    result.status = "Signed in"
     result.check()
   else:
     result.status = "Not signed in"
@@ -381,8 +427,10 @@ proc signOut*(account: SoftmaxAccount, status = "Signed out") =
   ## stays in its own file and is not used again until the player signs in.
   account.store.token = ""
   account.store.signedOut = true
+  account.store.conversation = ""
   account.save()
   account.name = ""
+  account.hasCogent = false
   account.phase = AccountSignedOut
   account.status = status
   account.changed = true
@@ -391,11 +439,55 @@ proc accept*(account: SoftmaxAccount, token: string) =
   ## Takes the credential a finished sign-in returned.
   account.store.token = token
   account.store.signedOut = false
+  # Another account's conversation is not this one's.
+  account.store.conversation = ""
   account.save()
   account.phase = AccountSignedIn
-  account.status = "Signed in"
   account.changed = true
   account.check()
+
+proc foundCogent(account: SoftmaxAccount) =
+  account.hasCogent = true
+  account.status = "Signed in"
+  account.changed = true
+
+proc makeCogent(account: SoftmaxAccount, reply: HttpReply, body: JsonNode) =
+  ## One step of giving an account its cogent: find out whether it has a
+  ## workspace, pick a player, make the player a cogent, start its workspace.
+  if account.phase != AccountSignedIn or account.hasCogent:
+    return
+  let answered = reply.failure.len == 0 and reply.status in 200 .. 299
+  case reply.tag
+  of "find":
+    if body.isA(JObject):
+      account.foundCogent()
+    elif answered or reply.status == 404:
+      account.status = "Making your cogent"
+      account.http.start("players", "GET", "/players", account.token)
+    else:
+      # Softmax did not say. The connection finds out and says why.
+      account.foundCogent()
+  of "players":
+    account.player = defaultPlayer(body)
+    if not answered:
+      account.status = "Softmax could not list your players to make a cogent."
+    elif account.player.len == 0:
+      account.status = "This Softmax account has no player to give a cogent."
+    else:
+      account.http.start("create", "POST", "/v2/cogents", account.token,
+        $(%*{"player_id": account.player}))
+  of "create":
+    if not answered:
+      account.status = "Softmax could not make your cogent."
+    else:
+      account.status = "Starting your cogent's workspace"
+      account.http.start("workspace", "PUT",
+        "/v2/cogents/" & account.player & "/hermes", account.token, "{}")
+  else:
+    if answered and body.isA(JObject):
+      account.foundCogent()
+    else:
+      account.status = "Softmax could not start your cogent's workspace."
 
 proc handle*(account: SoftmaxAccount, reply: HttpReply) =
   ## Applies one finished request. `pump` calls it; tests call it directly.
@@ -431,6 +523,8 @@ proc handle*(account: SoftmaxAccount, reply: HttpReply) =
     if account.name.len == 0 and (reply.status in [401, 403] or
         body{"subject_type"}.getStr() == "anonymous"):
       account.signOut("Your sign-in has expired. Sign in again.")
+  of "find", "players", "create", "workspace":
+    account.makeCogent(reply, body)
   else:
     discard
 

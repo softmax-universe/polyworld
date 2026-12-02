@@ -141,16 +141,20 @@ nim c -d:headless -d:release -o:/tmp/lvd_headless games/light_vs_dark/lvd.nim
 
 # In `aide-sdk`, `npm ci` once. Then:
 node games/light_vs_dark/tools/fake_cogent_workspace.mjs /tmp/demo.replay \
-  ../aide-sdk/node_modules/ws           # prints ["port", N] first
+  ../aide-sdk/node_modules/ws games/light_vs_dark/players/base.bas
+                                        # prints ["port", N] first
 
 mkdir -p /tmp/lvd-home
 HOME=/tmp/lvd-home SOFTMAX_TOKEN=test SOFTMAX_API_URL=http://127.0.0.1:N/api \
   ./build/lvd --mute                    # a -d:cogent build
 ```
 
-The script downloads two replays, opens one, seeks, moves the camera, rewinds,
-opens the second, runs it to the end and closes it. It prints every answer
-and event and ends with `["script","done"]`. A second run needs a fresh home
+The account the script serves has no cogent, so the game first makes one,
+and its session has an earlier conversation, which the game reads back. The
+script then downloads two replays, opens one, seeks, moves the camera,
+rewinds, opens the second, runs it to the end and closes it, and lists the
+league and downloads two policies. It prints every request, answer and event
+and ends with `["script","done"]`. A second run needs a fresh home
 folder, because a replay already in the library is not downloaded again.
 
 ## Limits

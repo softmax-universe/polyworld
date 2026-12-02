@@ -6,7 +6,7 @@ import
     pointers, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
-  cogentchat, cogentpanels, cogentreplays
+  cogentchat, cogentopponents, cogentpanels, cogentreplays
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
@@ -157,11 +157,27 @@ proc runFrontend*() =
     not captureActive() and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
   roomName = defaultGameName(preferences.name)
-  let bots = @[
-    bundledBot("Base bot", "base"),
-    bundledBot("Beliy", "beliy")
-  ]
-  let base = bots[0]
+  let
+    base = bundledBot("Base bot", "base")
+    bundled = @[base, bundledBot("Beliy", "beliy")]
+  var
+    bots = bundled
+    opponentsSeen = -1
+
+  proc readOpponents() =
+    ## Offers the league policies the player downloaded beside the bundled bots.
+    if opponentsSeen == opponentRevision():
+      return
+    opponentsSeen = opponentRevision()
+    bots = bundled
+    when not defined(emscripten):
+      for opponent in listOpponents():
+        if opponent.problem.len == 0:
+          try:
+            bots.add LocalPolicy(name: opponent.title,
+              bytes: opponent.opponentSource)
+          except IOError:
+            discard
 
   chosenPolicy = base
   config.seed = options.seed
@@ -176,6 +192,7 @@ proc runFrontend*() =
 
   while not window.closeRequested:
     pumpCogent()
+    readOpponents()
     when not defined(emscripten):
       if not captureActive():
         window.updateWindowSettings()

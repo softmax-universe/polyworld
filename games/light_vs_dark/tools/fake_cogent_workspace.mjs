@@ -1,12 +1,16 @@
 // A scripted stand-in for Softmax and a cogent's workspace, for driving the
 // real game end to end on one machine. It serves the account, workspace and
 // replay routes over HTTP and plays the cogent on the AIDE socket: it sends
-// the surface.act requests of docs/cogent-replays.md in turn and prints each
-// answer and every surface.event the game sends back, one JSON line each.
-// It exits 0 when the whole script ran and 1 after two minutes without.
+// the surface.act requests of docs/cogent-replays.md and
+// docs/cogent-opponents.md in turn and prints each answer and every
+// surface.event the game sends back, one JSON line each. The account starts
+// with no cogent, so the game has to make one, and the session it opens has
+// an earlier conversation to show. It exits 0 when the whole script ran and
+// 1 after two minutes without.
 //
 //   node games/light_vs_dark/tools/fake_cogent_workspace.mjs \
-//     <a replay file this build can play> <aide-sdk>/node_modules/ws
+//     <a replay file this build can play> <aide-sdk>/node_modules/ws \
+//     <a policy this build can run, such as players/base.bas>
 //
 // See "Checks" in docs/cogent-replays.md for how to start the game against it.
 import http from 'node:http'
@@ -15,9 +19,15 @@ import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 
-const [replayPath, wsPath] = process.argv.slice(2)
+const [replayPath, wsPath, policyPath] = process.argv.slice(2)
 const { WebSocketServer } = createRequire(import.meta.url)(wsPath)
 const replay = fs.readFileSync(replayPath)
+const policy = fs.readFileSync(policyPath)
+const workspace = { provisioning_id: '58bda2da-38b3-4d5e-9f3a-0c1d2e3f4a5b',
+  player_id: 'ply_1', status: 'ready' }
+const mine = '11111111-1111-4111-8111-111111111111'
+const theirs = '22222222-2222-4222-8222-222222222222'
+let hasCogent = false
 const log = (...parts) => console.log(JSON.stringify(parts))
 
 const server = http.createServer((request, response) => {
@@ -31,8 +41,33 @@ const server = http.createServer((request, response) => {
   if (path === '/api/observatory/whoami') {
     json({ subject_type: 'user', user_email: 'player@example.com' })
   } else if (path === '/api/observatory/v2/hermes') {
-    json({ provisioning_id: '58bda2da-38b3-4d5e-9f3a-0c1d2e3f4a5b',
-      player_id: 'ply_1', status: 'ready' })
+    json(hasCogent ? workspace : null)
+  } else if (path === '/api/observatory/players') {
+    json([{ id: 'ply_0', disabled_at: '2026-01-01T00:00:00Z' },
+      { id: 'ply_1', is_default: true }])
+  } else if (path === '/api/observatory/v2/cogents') {
+    json({ cogent_id: 'ply_1', name: 'Player' })
+  } else if (path === '/api/observatory/v2/cogents/ply_1/hermes') {
+    hasCogent = request.method === 'PUT'
+    json(workspace)
+  } else if (path === '/api/observatory/v2/league-policy-memberships') {
+    json([
+      { is_champion: true, player: { name: 'Ada', owner_name: 'Ada L.' },
+        policy_version: { id: mine, version: 3, label: 'rusher:v3',
+          policy: { name: 'rusher' } } },
+      { is_champion: false, player: { name: 'Bo', owner_name: null },
+        policy_version: { id: theirs, version: 1, label: 'turtle:v1',
+          policy: { name: 'turtle' } } },
+    ])
+  } else if (path === `/api/observatory/v2/policy-files/${mine}/download` ||
+      (path === '/api/observatory/v2/policy-files/download' &&
+        request.headers['x-use-elevated-privileges'] === 'true')) {
+    // The owner's route for the account's own policy, the staff route for
+    // anyone's. The link is fetched with no credential, like a signed one.
+    json({ download_url: `http://${request.headers.host}/files/policy` })
+  } else if (path === '/files/policy') {
+    response.writeHead(request.headers.authorization ? 400 : 200)
+    response.end(policy)
   } else if (path === '/api/observatory/v2/rounds/round_demo/episode-requests') {
     json({ entries: [
       { id: 'ereq_round_a', replay_url: 's3://bucket/jobs/a/replay.replay' },
@@ -107,6 +142,13 @@ sockets.on('connection', (socket) => {
     await act({ kind: 'replay.close', tag: 'bye' })
     await seen('replay.closed', 'bye')
     await act({ kind: 'replay.status' })
+    // League opponents: the account's own policy and someone else's.
+    await act({ kind: 'opponent.find', tag: 'find' })
+    await seen('opponent.found', 'find')
+    await act({ kind: 'opponent.download', policy_versions: [mine, theirs],
+      tag: 'get' })
+    await seen('opponent.downloads_finished')
+    await act({ kind: 'opponent.list' })
     log('script', 'done')
     process.exit(0)
   }
@@ -139,12 +181,24 @@ sockets.on('connection', (socket) => {
         }
         break
       case 'session.open':
+        log('session.open', frame.id)
         reply({ session: { id: 'sess-1' } })
         setTimeout(script, 1500)
         break
-      case 'chat.history':
-        reply({ items: [], next_cursor: null })
+      case 'chat.history': {
+        // Without a cursor: the conversation an earlier run left, newest
+        // first. With one: nothing new.
+        log('history', frame.params.after_sequence ?? 'newest page')
+        const said = (sequence, role, text, request_id) => ({ sequence,
+          kind: 'message', request_id, message: { role,
+            content: [{ type: 'text', text }] } })
+        reply({ items: frame.params.after_sequence === undefined ? [
+          said(4, 'assistant', 'Open with two workers on gold.', 'r2'),
+          said(3, 'user', 'What should I build first?', 'r2'),
+          said(2, 'assistant', 'Hello again.', 'r1'),
+          said(1, 'user', 'Hello', 'r1')] : [], next_cursor: null })
         break
+      }
       case 'state.get':
         reply({ item: { id: 'sess-1', active_request_ids: [], pending: [] } })
         break

@@ -46,6 +46,7 @@ proc createTestMatch*(): Game =
   result.replayData.config = config.gameConfig()
   result.replayPlayer = ReplayPlayer(data: result.replayData)
   let w = result.world
+  w.instantTraining = true
   w.units.setLen(0)
   for slot in w.unitSlot.mitems: slot = -1
   for occupant in w.occupancy.mitems: occupant = NoEntity

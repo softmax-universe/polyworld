@@ -179,6 +179,8 @@ type
     over*: bool
     winner*: int32                        # HASH: include, -1 is undecided
     maximumTicks*: int32                  # HASH: include
+    instantTraining*: bool                # HASH: include when enabled
+      ## Sandbox matches skip unit training time.
     players*: seq[Player]  # HASH: include
     diplomacy*: Diplomacy                 # HASH: include
     units*: seq[Unit]                     # HASH: include, id ascending; refs
@@ -3169,7 +3171,7 @@ proc advanceBuilding(w: World, index: int32) =
           w.buildings[index].queue[slot] = w.buildings[index].queue[slot + 1]
         dec w.buildings[index].queueLength
         w.buildings[index].queue[w.buildings[index].queueLength] = 0
-        if w.buildings[index].queueLength > 0:
+        if w.buildings[index].queueLength > 0 and not w.instantTraining:
           w.buildings[index].trainTicks =
             unitOf(owner, UnitKind(
               w.buildings[index].queue[0] - 1
@@ -3921,7 +3923,7 @@ proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
   w.players[player].wood -= stats.wood
   w.players[player].foodUsed += stats.food
   if w.buildings[index].queueLength == 0:
-    w.buildings[index].trainTicks = stats.trainTicks
+    w.buildings[index].trainTicks = if w.instantTraining: 0'i32 else: stats.trainTicks
   w.buildings[index].queue[w.buildings[index].queueLength] =
     uint8(kindValue + 1)
   inc w.buildings[index].queueLength
@@ -4311,6 +4313,8 @@ proc hashWorld(w: World): uint64 =
   hash.addHashy(w.map.hash)
   hash.addHashy(int32(w.players.len))
   hash.addHashy(w.maximumTicks)
+  if w.instantTraining:
+    hash.addHashy(w.instantTraining)
   hash.addHashy(w.tick)
   hash.addHashy(w.rng)
   hash.addHashy(w.over)

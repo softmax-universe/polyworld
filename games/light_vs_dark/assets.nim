@@ -61,8 +61,11 @@ const
     DataRoot & "/terrain/lvd_buildings/construction-manifest.json"
   ConstructionNames* = ["foundation", "walls"]
   BuildingScale* = 0.5'f
+  TowerProps*: array[TowerUpgrade, string] = [
+    "tower_observation", "tower", "tower_cannon"
+  ]
   BuildingProps*: array[BuildingKind, string] = [
-    "town_hall", "farm", "barracks", "lumber_mill", "tower",
+    "town_hall", "farm", "barracks", "lumber_mill", TowerProps[NoTowerUpgrade],
     "stables", "church", "blacksmith", "gold_mine"
   ]
 
@@ -150,10 +153,20 @@ proc constructionProp*(
   ## Names one authored construction stage for a buildable structure.
   BuildingProps[kind] & "_" & ConstructionNames[stage.ord]
 
+proc buildingProp*(kind: BuildingKind,
+    towerUpgrade = NoTowerUpgrade): string =
+  ## Selects the completed mesh without changing the simulation building kind.
+  if kind == TowerBuilding:
+    TowerProps[towerUpgrade]
+  else:
+    BuildingProps[kind]
+
 proc buildingModelPaths*(): seq[string] =
   ## Lists completed buildings and both stages of each buildable structure.
   for name in BuildingProps:
     result.add BuildingModelRoot / (name & ".glb")
+  for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+    result.add BuildingModelRoot / (TowerProps[upgrade] & ".glb")
   for kind in TownHallBuilding .. BuildableHigh:
     for stage in ConstructionStage:
       result.add BuildingModelRoot / "construction" /
@@ -174,6 +187,17 @@ proc buildingPortraitPath*(faction: Faction, kind: BuildingKind): string =
   else:
     DataRoot / "terrain/lvd_buildings/portraits" / FactionFiles[faction] /
       (BuildingProps[kind] & ".png")
+
+proc towerUpgradePortraitPath*(upgrade: TowerUpgrade): string =
+  ## Returns the neutral portrait for a tower's actual completed model.
+  DataRoot / "terrain/lvd_buildings/portraits" /
+    (TowerProps[upgrade] & ".png")
+
+proc towerUpgradePortraitPath*(faction: Faction,
+    upgrade: TowerUpgrade): string =
+  ## Returns the faction portrait for a tower's actual completed model.
+  DataRoot / "terrain/lvd_buildings/portraits" / FactionFiles[faction] /
+    (TowerProps[upgrade] & ".png")
 
 proc generatedCharacterAssets*(): seq[Asset] =
   ## Packs approved parts and CC0 clips without the former unit models.
@@ -248,7 +272,11 @@ proc browserAssets*(): seq[Asset] =
     result.add imageAsset(factionTexturePath(faction), 512)
     for kind in TownHallBuilding .. BuildableHigh:
       result.add fileAsset(buildingPortraitPath(faction, kind))
+    for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+      result.add fileAsset(towerUpgradePortraitPath(faction, upgrade))
   result.add generatedCharacterAssets()
   result.add fileAsset(UnitSymbolsPath)
   for kind in BuildingKind:
     result.add fileAsset(buildingPortraitPath(0, kind))
+  for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+    result.add fileAsset(towerUpgradePortraitPath(upgrade))

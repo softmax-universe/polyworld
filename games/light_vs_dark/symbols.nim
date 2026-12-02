@@ -1,6 +1,6 @@
 import
-  chroma, pixie, silky, vmath,
-  assets, content
+  chroma, pixie, silky,
+  assets, content, factions
 
 const
   SymbolSize = 256
@@ -20,33 +20,11 @@ proc towerUpgradePortraitSlotKey*(slot: int32, kind: TowerUpgrade): string =
   "lvd_tower_upgrade_" & $slot & "_" & $kind.ord
 
 proc addTowerUpgradePortraits*(builder: AtlasBuilder, slot: int32,
-    tower: Image, bow: Image) =
-  ## Uses the same faction tower render as Build Tower, with a weapon badge.
-  const Side = 128
-  let
-    rim = newPath()
-    face = newPath()
-    wheel = newPath()
-    hub = newPath()
-    cannon = color(1, 0.86, 0.58)
-  rim.ellipse(100, 29, 23, 23)
-  face.ellipse(100, 29, 21, 21)
-  wheel.ellipse(96, 39, 7, 7)
-  hub.ellipse(96, 39, 3, 3)
+    faction: Faction) =
+  ## Packs the actual stone archer and cannon renders for this faction.
   for kind in GuardTowerUpgrade .. CannonTowerUpgrade:
-    let portrait = tower.resize(Side, Side)
-    if kind == GuardTowerUpgrade:
-      portrait.fillPath(rim, color(0.38, 0.91, 0.79))
-      portrait.fillPath(face, color(0.06, 0.37, 0.35))
-      portrait.draw(bow, translate(vec2(82, 11)))
-    else:
-      let shadow = color(0.44, 0.16, 0.10)
-      portrait.fillPath(rim, color(1, 0.55, 0.35))
-      portrait.fillPath(face, shadow)
-      portrait.fillPath("M 83 30 L 109 20 L 109 17 L 113 16 L 118 28 " &
-        "L 113 30 L 111 27 L 88 37 Z", cannon)
-      portrait.fillPath(wheel, cannon)
-      portrait.fillPath(hub, shadow)
+    let portrait = readImage(towerUpgradePortraitPath(faction, kind))
+      .resize(128, 128)
     if not builder.addImage(towerUpgradePortraitSlotKey(slot, kind), portrait):
       raise newException(ValueError, "The UI atlas is too small for tower upgrades.")
 

@@ -169,6 +169,19 @@ proc main() =
           path = buildingPortraitPath(faction, kind)
         createDir(path.parentDir)
         portrait.resize(256, 256).writeFile(path)
+        if kind == TowerBuilding:
+          for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+            let
+              upgradedParts = art.buildingParts(
+                kind, vec3(0), owner = faction.ord.int32,
+                towerUpgrade = upgrade
+              )
+              upgradedPortrait = capture(
+                window, output, upgradedParts, bounds(upgradedParts)
+              )
+            upgradedPortrait.resize(256, 256).writeFile(
+              towerUpgradePortraitPath(faction, upgrade)
+            )
         if kind == TownHallBuilding:
           let
             x = (faction.ord mod 4) * 384
@@ -210,6 +223,18 @@ proc main() =
       $kind & " extends beyond its footprint depth"
     createDir(path.parentDir)
     portrait.resize(256, 256).writeFile(path)
+    if kind == TowerBuilding:
+      for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+        let
+          upgradedParts = art.buildingParts(
+            kind, vec3(0), towerUpgrade = upgrade
+          )
+          upgradedPortrait = capture(
+            window, output, upgradedParts, bounds(upgradedParts)
+          )
+        upgradedPortrait.resize(256, 256).writeFile(
+          towerUpgradePortraitPath(upgrade)
+        )
     sheet.draw(portrait.resize(384, 384), translate(vec2(x.float32, y.float32)))
     sheet.label(
       font, Names[kind.ord], x + 16, y + 384, 352, 24,

@@ -14,6 +14,7 @@ type
     factions*: seq[Faction]
     factionPacks*: array[Faction, PropPack]
     sizes*: array[BuildingKind, Vec3]
+    towerSizes*: array[TowerUpgrade, Vec3]
     constructionSizes: array[BuildingKind, array[ConstructionStage, Vec3]]
     offsets*: array[BuildingKind, array[ConstructionStage, Vec3]]
   BuildingPart* = object
@@ -76,6 +77,9 @@ proc loadBuildingArt*(
   for kind in BuildingKind:
     result.sizes[kind] =
       result.pack.propSize(BuildingProps[kind]) * BuildingScale
+  for upgrade in TowerUpgrade:
+    result.towerSizes[upgrade] =
+      result.pack.propSize(TowerProps[upgrade]) * BuildingScale
   for kind in TownHallBuilding .. BuildableHigh:
     for stage in ConstructionStage:
       result.constructionSizes[kind][stage] =
@@ -96,15 +100,22 @@ proc constructionStage*(structure: Building): ConstructionStage =
   else:
     FoundationStage
 
+proc buildingSize*(art: BuildingArt, structure: Building): Vec3 =
+  ## Uses the completed upgrade's bounds for bars and attack origins.
+  if structure.state == BuildingUnderConstruction:
+    art.constructionSizes[structure.kind][structure.constructionStage()]
+  elif structure.kind == TowerBuilding:
+    art.towerSizes[structure.towerUpgrade]
+  else:
+    art.sizes[structure.kind]
+
 proc buildingStatusAnchor*(art: BuildingArt, structure: Building, centre: Vec3,
     viewProjection: Mat4, cameraUp: Vec3): Vec3 =
   ## Places the top of the bar stack above the projected building bounds.
-  var
-    position = centre
-    size = art.sizes[structure.kind]
+  let size = art.buildingSize(structure)
+  var position = centre
   if structure.state == BuildingUnderConstruction:
     let stage = structure.constructionStage()
-    size = art.constructionSizes[structure.kind][stage]
     position += art.offsets[structure.kind][stage] * BuildingScale
   let
     roof = position + vec3(0, size.y, 0)
@@ -130,7 +141,8 @@ proc buildingParts*(
   centre: Vec3,
   state = BuildingComplete,
   stage = FoundationStage,
-  owner = -1'i32
+  owner = -1'i32,
+  towerUpgrade = NoTowerUpgrade
 ): seq[BuildingPart] =
   ## Shares the same assembly between terrain, selection, and UI portraits.
   var parts: seq[BuildingPart]
@@ -177,7 +189,7 @@ proc buildingParts*(
     return parts
   parts.add BuildingPart(
     pack: art.buildingPack(owner),
-    name: BuildingProps[kind],
+    name: buildingProp(kind, towerUpgrade),
     position: centre,
     scale: BuildingScale
   )
@@ -191,5 +203,5 @@ proc buildingParts*(
   ## Uses the same progress stage for terrain, picking, and selection masks.
   art.buildingParts(
     structure.kind, centre, structure.state, structure.constructionStage(),
-    structure.owner
+    structure.owner, structure.towerUpgrade
   )

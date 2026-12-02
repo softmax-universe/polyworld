@@ -4,7 +4,7 @@ import std/[macros, tables, math]
 import opengl, vmath, windy
 import polyworld/particles as particlefx
 import polyworld/particleshaders
-import ../[rendervisibility, assets]
+import ../[rendervisibility, assets, buildings]
 import trafficfixture
 
 const Size = 256
@@ -34,8 +34,9 @@ proc buildingCentre(b: Building): Vec3 =
     b.origin.y.float32 + b.footprint.depth.float32 / 2 - mapHalf())
 proc shownUnit(u: Unit): bool = world.renderUnitVisible(viewMode, u)
 proc shownBuilding(b: Building): bool = world.renderBuildingVisible(viewMode, b)
-var buildingArt: tuple[sizes: array[BuildingKind, Vec3]]
-buildingArt.sizes[TowerBuilding].y = 3
+var buildingArt: BuildingArt
+for upgrade in TowerUpgrade:
+  buildingArt.towerSizes[upgrade].y = 3
 # Top-down orthographic view makes each pixel's fog tile unambiguous.
 let viewProjection = ortho(-8'f32, 8'f32, -8'f32, 8'f32, 0.1'f32, 100'f32) *
   lookAt(vec3(0, 30, 0), vec3(0, 0, 0), vec3(0, 0, -1))

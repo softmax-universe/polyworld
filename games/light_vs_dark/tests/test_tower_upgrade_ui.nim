@@ -1,8 +1,7 @@
 ## Tests the real HUD mouse path on a layout too short for the full tooltip.
-import std/[importutils, os]
+import std/[importutils, math, os]
 import opengl
 import windy/internal
-import polyworld/assets as sharedassets
 import polyworld/viewers
 import ../presets, trafficfixture
 include ../ui
@@ -41,15 +40,16 @@ let window = newWindow("Tower upgrade UI", ivec2(1280, 900), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
+# Keep the same cramped framebuffer layout on standard and Retina displays.
+uiScalePercent = round(175'f / window.uiDensity).int
 let
   atlas = newHudAtlas(4096)
   factionList = factionOrder(run.mapSeed.int64)
   towerPortrait = readImage(buildingPortraitPath(factionList[Faction.low],
     TowerBuilding))
-  bow = readImage(sharedassets.IconDir & "bow.png").resize(36, 36)
 atlas.addDefaultFonts()
 doAssert atlas.addImage(buildingPortraitKey(0, TowerBuilding), towerPortrait)
-atlas.addTowerUpgradePortraits(0, towerPortrait, bow)
+atlas.addTowerUpgradePortraits(0, factionList[Faction.low])
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
 sk.uiScale = gameUiScale(window)

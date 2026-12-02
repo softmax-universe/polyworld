@@ -294,9 +294,7 @@ proc mapHalf(): float32 =
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
   ## Packs grayscale unit symbols, building portraits, and the theme logo.
   builder.addThemeLogo(LogoPath)
-  let
-    badges = loadUnitSymbols()
-    bow = readImage(IconDir & "bow.png").resize(36, 36)
+  let badges = loadUnitSymbols()
   for kind in UnitKind:
     if not builder.addImage(unitSymbolKey(kind), badges[kind]):
       raise newException(
@@ -314,7 +312,7 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
           "the UI atlas is too small for building portraits"
         )
       if kind == TowerBuilding:
-        builder.addTowerUpgradePortraits(player, portrait, bow)
+        builder.addTowerUpgradePortraits(player, factions[player])
 
 proc tileCentreXZ(tile: Tile2): Vec2 =
   ## Converts a tile coordinate to the world-space centre of that tile.
@@ -771,12 +769,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       buildingArt = loadBuildingArt(grove, factions = playerFactions)
 
   proc buildingKey(): string =
-    ## Detects changes to displayed construction stages and building lifetimes.
+    ## Detects changes to displayed construction, upgrades, and lifetimes.
     result = $run.world.terrainEdits.len & ":view=" & $viewMode
     for structure in run.world.buildings:
       result.add &"|{structure.id}:{structure.state.ord}:{shownBuilding(structure)}"
       if structure.state == BuildingUnderConstruction:
         result.add &":{structure.constructionStage().ord}"
+      elif structure.kind == TowerBuilding:
+        result.add &":{structure.towerUpgrade.ord}"
 
   proc placeSceneProps() {.measure.} =
     ## Submits desired placements while the renderer retains unchanged groups.
@@ -2270,8 +2270,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       let target = particleTargetPosition(towerTargets[structure.id])
       if not target.found:
         continue
-      let origin = buildingCentre(structure) +
-        vec3(0, buildingArt.sizes[structure.kind].y * 0.7'f32, 0)
+      let
+        heightFraction =
+          if structure.towerUpgrade == CannonTowerUpgrade:
+            0.926'f
+          else:
+            0.7'f
+        origin = buildingCentre(structure) +
+          vec3(0, buildingArt.buildingSize(structure).y * heightFraction, 0)
       particles.emitParticleProjectile(
         if structure.towerUpgrade == GuardTowerUpgrade: ArrowWake else: Fireball,
         if structure.towerUpgrade == GuardTowerUpgrade: CombatSparks else: FireBurst,

@@ -8,6 +8,8 @@ import
   sim, content, replays
 
 type
+  PurchaseShortfall* = tuple[gold, wood, food: int64]
+
   PlayerCommandKind = enum
     CommandMove
     CommandAttackMove
@@ -107,9 +109,9 @@ proc purchaseCosts(world: World, command: PlayerCommand):
     result = (stats.gold, stats.wood, 0'i32)
   else: discard
 
-proc purchaseResourceReason*(world: World, player, gold, wood: int32,
-    food = 0'i32, includePending = true): string =
-  ## Explains missing resources, accounting for local pending purchases.
+proc purchaseShortfall*(world: World, player, gold, wood: int32,
+    food = 0'i32, includePending = true): PurchaseShortfall =
+  ## Counts how much more each resource needs after local pending purchases.
   if world == nil or player < 0 or player >= world.players.len:
     return
   var reservedGold, reservedWood, reservedFood: int64
@@ -128,12 +130,23 @@ proc purchaseResourceReason*(world: World, player, gold, wood: int32,
       reservedWood += costs.wood
       reservedFood += costs.food
   let side = world.players[player]
+  if gold > 0:
+    result.gold = max(0'i64, gold.int64 + reservedGold - side.gold.int64)
+  if wood > 0:
+    result.wood = max(0'i64, wood.int64 + reservedWood - side.wood.int64)
+  if food > 0:
+    result.food = max(0'i64, side.foodUsed.int64 + reservedFood + food - side.foodCap)
+
+proc purchaseResourceReason*(world: World, player, gold, wood: int32,
+    food = 0'i32, includePending = true): string =
+  ## Explains missing resources, accounting for local pending purchases.
+  let shortfall = world.purchaseShortfall(player, gold, wood, food, includePending)
   var missing: seq[string]
-  if gold > 0 and side.gold.int64 - reservedGold < gold:
+  if shortfall.gold > 0:
     missing.add "gold"
-  if wood > 0 and side.wood.int64 - reservedWood < wood:
+  if shortfall.wood > 0:
     missing.add "wood"
-  if food > 0 and side.foodUsed.int64 + reservedFood + food > side.foodCap:
+  if shortfall.food > 0:
     missing.add "food"
   if missing.len > 0:
     result = "Needs more " & missing.join(" and ")

@@ -1572,16 +1572,20 @@ proc drawUi*(
   for action in palette:
     let slot = build.slots[paletteIndex]
     inc paletteIndex
+    let hovered = sk.hovered(slot)
+    var shortfall: PurchaseShortfall
     if action <= BuildBlacksmithShortcut:
       let
         kind = BuildingKind(action.ord)
         stats = BuildingTable[kind]
-        enabled = run.world.canBuild(player, kind)
+      shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
+      let enabled = shortfall == default(PurchaseShortfall) and
+        run.world.canBuild(player, kind)
       sk.drawBuildPortrait(slot, buildingPortraitKey(player, kind),
         enabled)
       sk.hoverSound(slot, hoverCommands and enabled)
       sk.drawSlotCosts(slot, stats.gold, stats.wood)
-      if sk.hovered(slot):
+      if hovered:
         hoveredTarget = buildingTooltipTarget(kind, player)
         hoveredIcon = buildingPortraitKey(player, kind)
         hoveredDetails = buildingDetails(kind, player)
@@ -1595,7 +1599,9 @@ proc drawUi*(
       sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
         modelPortrait = icon != unitSymbolKey(kind))
       sk.hoverSound(slot, hoverCommands and enabled)
-      if sk.hovered(slot):
+      if hovered:
+        shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood,
+          stats.food)
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
         hoveredTarget = unitTooltipTarget(kind, player)
         hoveredIcon = icon
@@ -1615,7 +1621,7 @@ proc drawUi*(
       sk.drawLabel($spellMana(spell) & " mana", slot.origin + vec2(3, 1),
         vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),
         "Small", CenterAlign)
-      if sk.hovered(slot):
+      if hovered:
         hoveredTarget = spellTooltipTarget(spell, player)
         hoveredIcon = icon
         hoveredDetails = spellDetails(spell, player)
@@ -1644,7 +1650,9 @@ proc drawUi*(
       if remaining > 0:
         sk.drawProductionProgress(slot, remaining, total)
       sk.hoverSound(slot, hoverCommands and enabled)
-      if sk.hovered(slot):
+      if hovered:
+        if index >= 0 and run.world.buildings[index].towerUpgradeTicks == 0:
+          shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
         hoveredTarget = towerUpgradeTooltipTarget(kind, player, producer)
         hoveredIcon = icon
         hoveredDetails = towerUpgradeDetails(kind, player)
@@ -1655,7 +1663,7 @@ proc drawUi*(
       let icon = unitSymbolKey(PeonUnit)
       sk.drawTrainPortrait(slot, icon, teamColors[player], true, 0)
       sk.hoverSound(slot, hoverCommands)
-      if sk.hovered(slot):
+      if hovered:
         hoveredTarget = TooltipTarget(kind: RepairCommandTooltip, player: player)
         hoveredIcon = icon
         hoveredTint = teamColors[player]
@@ -1673,7 +1681,7 @@ proc drawUi*(
     elif action == CancelSiteShortcut:
       sk.drawBuildPortrait(slot, "stop", true)
       sk.hoverSound(slot, hoverCommands)
-      if sk.hovered(slot):
+      if hovered:
         hoveredTarget = TooltipTarget(kind: CancelCommandTooltip, player: player)
         hoveredIcon = "stop"
         hoveredDetails.title = "Cancel construction"
@@ -1709,10 +1717,17 @@ proc drawUi*(
       var card = run.world.researchCard(player, producer, kind)
       let temporaryIcon = not sk.atlas.entries.hasKey(card.icon)
       if temporaryIcon: card.icon = TemporaryResearchIcons[kind]
+      if card.researchEnabled or (hovered and card.level < card.maxLevel and
+          not card.active and not card.queued and
+          not run.world.researchInProgress(player, kind)):
+        shortfall = run.world.purchaseShortfall(player, card.gold, card.wood)
+        if card.researchEnabled and shortfall != default(PurchaseShortfall):
+          card.allowed = false
+          card.reason = "Need resources"
       sk.drawBuildPortrait(slot, card.icon, card.researchEnabled,
         veilAlpha = 145)
       sk.hoverSound(slot, hoverCommands and card.researchEnabled)
-      if sk.hovered(slot):
+      if hovered:
         sk.drawTrainCosts(slot, card.gold, card.wood)
         hoveredTarget = TooltipTarget(kind: ResearchCommandTooltip,
           research: kind, producer: producer, player: player)
@@ -1722,8 +1737,10 @@ proc drawUi*(
       not action.isTowerUpgradeShortcut
     sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
       currentShortcuts.commandKeyLabel(action, commandMenuArmed))
-    if sk.hovered(slot):
+    if hovered:
       hoveredAnchor = slot
+      hoveredDetails.showCostShortfalls(shortfall.gold, shortfall.wood,
+        shortfall.food)
       hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])

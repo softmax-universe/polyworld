@@ -27,6 +27,7 @@ type
   DetailTooltip* = object
     title*, subtitle*, description*, requirements*, production*, unlocks*: string
     rows*: seq[tuple[label, value: string]]
+    warningRows*: seq[int]
   TooltipHover* = object
     target*: TooltipTarget
     anchor: GameUiPanel
@@ -39,6 +40,18 @@ type
     visible*: bool
 
 const NoTooltipTarget* = TooltipTarget(kind: NoCommandTooltip)
+
+proc showCostShortfalls*(card: var DetailTooltip, gold, wood, food: int64) =
+  ## Marks only costs the player cannot currently cover.
+  for i, row in card.rows.mpairs:
+    let shortfall = case row.label
+      of "Gold": gold
+      of "Wood": wood
+      of "Food used": food
+      else: 0'i64
+    if shortfall > 0:
+      row.value.add " (need " & $shortfall & " more)"
+      card.warningRows.add i
 
 proc buildingTooltipTarget*(kind: BuildingKind, player = LightPlayer): TooltipTarget =
   TooltipTarget(kind: BuildingCommandTooltip, building: kind, player: player)
@@ -247,8 +260,8 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of SpiderUnit:
       "A Spider summoned by a Warlock. It consumes no food and cannot be trained. Its magic decays, followed by its health."
   result.rows = @[
-    ("Health", $stats.hp & " HP"), ("Armor", $stats.armor),
-    ("Food used", $stats.food),
+    ("Food used", $stats.food), ("Health", $stats.hp & " HP"),
+    ("Armor", $stats.armor),
     ("Sight", $stats.sightTiles & " tiles"),
     ("Move speed", number(toFloat32(passiveMoveSpeed(player, kind,
       default(array[ResearchKind, int32]))).float * TickRate.float) & " tiles/s")
@@ -424,6 +437,7 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     Gold = rgbx(247, 221, 143, 255)
     White = rgbx(236, 238, 244, 255)
     Muted = rgbx(166, 174, 190, 255)
+    Warning = rgbx(255, 119, 109, 255)
   let
     lineHeight = max(16'f32, sk.getTextSize("Small", "Ag").y)
     rowHeight = lineHeight * 2 + 6
@@ -470,9 +484,11 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
   for i, row in card.rows:
     let at = body + vec2((i mod 2).float32 * (TextWidth / 2),
       96 + (i div 2).float32 * rowHeight)
-    sk.drawLabel(row.label, at, vec2(TextWidth / 2 - 8, lineHeight), Muted, "Small")
+    let warning = i in card.warningRows
+    sk.drawLabel(row.label, at, vec2(TextWidth / 2 - 8, lineHeight),
+      if warning: Warning else: Muted, "Small")
     sk.drawLabel(row.value, at + vec2(0, lineHeight),
-      vec2(TextWidth / 2 - 8, lineHeight), White, "Small")
+      vec2(TextWidth / 2 - 8, lineHeight), if warning: Warning else: White, "Small")
   let sectionTop = body + vec2(0, 96 + statsHeight + 8)
   sk.drawRect(sectionTop, vec2(TextWidth, 1), rgbx(96, 90, 68, 255))
   for i, line in sections:

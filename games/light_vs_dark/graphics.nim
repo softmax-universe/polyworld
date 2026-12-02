@@ -8,7 +8,7 @@
 ## what gets drawn changes.
 
 import
-  std/[math, strformat, tables, times, unicode],
+  std/[math, sets, strformat, tables, times, unicode],
   chroma, fixxy, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, lighting, particles, particleshaders, pathing, player, pointers,
@@ -745,6 +745,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     harvesting: HarvestPresentation
     harvestBars = initWorldBarRenderer()
     currentSight: seq[uint8]
+    orderTrailCache: OrderTrailCache
     clickMarks = initClickMarks(orderMarkSettings(attack = false))
     worldShapes = initShapeRenderer()
     worldBarRenderer = initWorldBarRenderer()
@@ -1508,6 +1509,51 @@ proc runGraphics*(network: NetworkMatch = nil,
       else: moves.add point
     clickMarks.drawLoopingClickMarks(viewProjection, moves)
     attackClickMarks.drawLoopingClickMarks(viewProjection, attacks)
+
+  proc drawSelectedOrderTrails(viewProjection: Mat4) =
+    ## Spacing is measured back from each destination so the prints stay put
+    ## as the unit walks past them. Cull off-camera and overlapping prints.
+    let owner =
+      if playerMode(): options.playerSlot - 1
+      elif viewMode > 0: viewMode - 1
+      else: -1'i32
+    const Stride = 0.65'f32
+    var ink: HashSet[tuple[x, z: int, kind: OrderTrailKind]]
+    worldShapes.clear()
+    for trail in orderTrailCache.selectedOrderTrails(run.world, selectedIds, owner):
+      var color = case trail.kind
+        of MoveTrail: orderFeedbackColor(false)
+        of AttackTrail: orderFeedbackColor(true)
+        of RallyTrail: rgbx(255, 211, 112, 210)
+      color.a = 183
+      var
+        distance = 0.25'f32
+        left = false
+      for i in countdown(trail.points.high, 1):
+        let
+          first = trail.points[i - 1]
+          last = trail.points[i]
+          ending = vec2(last.x.toFloat32 - mapHalf(), last.y.toFloat32 - mapHalf())
+          segment = vec2((last.x - first.x).toFloat32, (last.y - first.y).toFloat32)
+          span = length(segment)
+        if span <= 0.001'f: continue
+        let forward = segment / span
+        if trail.points.len == 2 and span < distance: distance = span * 0.5'f
+        while distance < span:
+          let
+            side = if left: -0.105'f else: 0.105'f
+            point = ending - forward * distance + vec2(-forward.y, forward.x) * side
+            key = (int(round(point.x * 6)), int(round(point.y * 6)), trail.kind)
+            at = vec3(point.x, surfaceHeight(point.x, point.y) + 0.10'f, point.y)
+            clip = viewProjection * vec4(at, 1)
+          if clip.w > 0 and abs(clip.x) < 1.08'f * clip.w and
+              abs(clip.y) < 1.08'f * clip.w and key notin ink:
+            ink.incl key
+            worldShapes.addOrderFootprint(at, forward, left, color)
+          left = not left
+          distance += Stride
+        distance -= span
+    worldShapes.draw(viewProjection)
 
   proc issueSelectedMove(player, x, y: int32, append = false,
       offset = FixedVec2Zero): bool =
@@ -2666,6 +2712,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         harvestBars.draw(viewProjection, barCameraRight, barCameraUp)
         clickMarks.drawClickMarks(viewProjection)
         attackClickMarks.drawClickMarks(viewProjection)
+        drawSelectedOrderTrails(viewProjection)
         drawSelectedOrderMarkers(viewProjection)
         if lineGesture.active and lineGesture.dragging:
           worldShapes.clear()

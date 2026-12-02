@@ -128,3 +128,47 @@ block selectionScopeAndInvalidDestinations:
   owned.autoAttacking = true
   doAssert world.selectedOrderMarkers(@[owned.id], 0).len == 0
 echo "Selection markers hide foreign, dead, mining and non-movement orders"
+
+block trailsFollowObstaclesAndTheQueue:
+  let
+    world = trafficFixture(0, "open").world
+    unit = world.worker()
+    offset = fixedVec2(0.2'fx, -0.1'fx)
+  for y in 25'i32 .. 35'i32:
+    world.blocker[world.map.tileIndex(34, y)] = TreeBlocker
+  doAssert world.applyMove(0, unit.id, 39, 30)
+  doAssert world.applyAttackMove(0, unit.id, 43, 33, offset, append = true)
+  var cache: OrderTrailCache
+  let
+    before = Game(world: world).stateHash()
+    trails = cache.selectedOrderTrails(world, @[unit.id], 0)
+  doAssert trails.len == 2 and trails[0].points.len > 2
+  doAssert trails[0].points[0] == unit.body.pos
+  doAssert trails[0].points[^1] == marker(39, 30).position
+  doAssert trails[1].points[0] == trails[0].points[^1]
+  doAssert trails[1].points[^1] == marker(43, 33, offset = offset).position
+  doAssert trails[1].kind == AttackTrail
+  doAssert Game(world: world).stateHash() == before
+  world.tickWorld(nil)
+  let active = cache.selectedOrderTrails(world, @[unit.id], 0)[0]
+  doAssert active.points.len == unit.path.len - unit.pathIndex + 1
+  doAssert active.points[0] == unit.body.pos
+  doAssert world.applyCancel(0, unit.id)
+  doAssert cache.selectedOrderTrails(world, @[unit.id], 0).len == 0
+
+block rallyUsesSpawnAndMineApproach:
+  let
+    world = trafficFixture(0, "miners").world
+    hall = world.buildings[world.buildingIndex(FirstBuildingId)]
+    mine = world.buildings[world.buildingIndex(FirstMineId)]
+    spawn = world.freeTileAround(hall.origin, hall.footprint)
+    approach = world.approachTile(mine.origin, mine.footprint, spawn, NoEntity)
+  doAssert world.applySetRally(0, hall.id, mine.origin.x, mine.origin.y)
+  var cache: OrderTrailCache
+  let trails = cache.selectedOrderTrails(world, @[hall.id], 0)
+  doAssert trails.len == 1 and trails[0].kind == RallyTrail
+  doAssert trails[0].points[0] == marker(spawn.x, spawn.y).position
+  doAssert trails[0].points[^1] == marker(approach.x, approach.y).position
+  doAssert cache.selectedOrderTrails(world, @[hall.id], 1).len == 0
+
+echo "Selected trails follow terrain, chain fractional targets, and show resource rallies"

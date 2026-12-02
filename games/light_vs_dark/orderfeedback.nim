@@ -1,6 +1,6 @@
 ## Game-owned order colors; never change the shared games' gold click effect.
 import chroma, vmath
-import polyworld/[clickmarks, fxmeshes]
+import polyworld/[clickmarks, fxmeshes, shapes]
 
 proc orderFeedbackColor*(attack: bool): ColorRGBX =
   ## Same semantic tint for the curve, its destination slots and committed marks.
@@ -16,3 +16,23 @@ proc orderMarkSettings*(attack: bool): FxSettings =
   result.startColor = vec4(tint, 0.95)
   result.endColor = vec4(tint * 0.85'f32, 0)
   result.edgeColor = vec4(tint, 1)
+
+proc addOrderFootprint*(renderer: var ShapeRenderer, at: Vec3, forward: Vec2,
+    left: bool, color: ColorRGBX) =
+  ## A boot's broad toe and separate heel, mirrored for the other foot.
+  let across = vec2(-forward.y, forward.x) * (if left: -1'f else: 1'f)
+  template point(lateral, ahead: float32): Vec3 =
+    block:
+      let offset = across * lateral + forward * ahead
+      at + vec3(offset.x, 0, offset.y)
+  let
+    a = point(-0.062, -0.04)
+    b = point(0.060, -0.04)
+    c = point(0.094, 0.077)
+    d = point(0.063, 0.157)
+    e = point(-0.040, 0.172)
+    f = point(-0.081, 0.103)
+  renderer.addQuad(a, b, c, d, color)
+  renderer.addQuad(a, d, e, f, color)
+  renderer.addQuad(point(-0.049, -0.083), point(0.053, -0.083),
+    point(0.045, -0.166), point(-0.035, -0.173), color)

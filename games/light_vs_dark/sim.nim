@@ -838,7 +838,8 @@ proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed): seq[PathTile] =
     anchor = reach
 
 proc findPath(
-    w: World, start, goal: Tile2, ignoreId: int32, path: var seq[Tile2]
+    w: World, start, goal: Tile2, ignoreId: int32, path: var seq[Tile2],
+    preview = false
 ): bool {.measure.} =
   ## Asks the library for a route and stores string-pulled waypoints in
   ## walk order. Returns whether the goal was reached; on failure `path`
@@ -850,7 +851,7 @@ proc findPath(
     return false
   if start == goal:
     return true
-  inc pathSearches
+  if not preview: inc pathSearches
   installImmutableLayers(w.map.terrain)
   pathWorld = w
   pathIgnoreId = ignoreId
@@ -871,13 +872,14 @@ proc findPath(
     if w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
         w.map.terrain[0].depth == w.map.side:
       fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
-        ignoreId, OccupiedTilePenalty, pathTiles)
+        ignoreId, (if preview: 0'i32 else: OccupiedTilePenalty), pathTiles)
     else:
       query.walkable = lvdPathWalkable
-      query.enterCost = lvdPathEnterCost
+      if not preview: query.enterCost = lvdPathEnterCost
       fillTilePath(query, pathTiles)
-  pathExpansions += found.expansions
-  let pulled = lvdSmoothPath(pathTiles, w.units[w.unitIndex(ignoreId)].body.radius)
+  if not preview: pathExpansions += found.expansions
+  let radius = if preview: UnitBodyRadius else: w.units[w.unitIndex(ignoreId)].body.radius
+  let pulled = lvdSmoothPath(pathTiles, radius)
   path.setLen(pulled.len)
   for i, tile in pulled:
     path[i] = tile2(tile.x, tile.z)
@@ -1159,6 +1161,17 @@ proc tileCenter(tile: Tile2): FixedVec2 =
     fixed(int32(tile.x)) + 0.5'fx,
     fixed(int32(tile.y)) + 0.5'fx
   )
+
+proc previewPath*(w: World, start, goal: Tile2): seq[Tile2] =
+  ## Uses the normal terrain and smoothing rules without predicting future traffic.
+  if start == goal: return
+  if w.tileOpen(start) and w.tileOpen(goal):
+    installImmutableLayers(w.map.terrain)
+    pathWorld = w
+    if footprintLineClear(tileCenter(start), tileCenter(goal),
+        UnitBodyRadius, lvdPathWalkable):
+      return @[start, goal]
+  discard w.findPath(start, goal, NoEntity, result, preview = true)
 
 proc returnFromAutoAttack(w: World, index: int32): bool =
   ## Ends automatic combat with ordinary movement back to the saved position.

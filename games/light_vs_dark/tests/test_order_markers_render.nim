@@ -23,9 +23,12 @@ proc main() =
   var
     clickMarks = initClickMarks(orderMarkSettings(false))
     attackClickMarks = initClickMarks(orderMarkSettings(true))
+    worldShapes = initShapeRenderer()
+    orderTrailCache: OrderTrailCache
   defer:
     clickMarks.closeClickMarks()
     attackClickMarks.closeClickMarks()
+    worldShapes.closeShapeRenderer()
     target.releaseScreenshotTarget()
     window.close()
     window = nil
@@ -33,6 +36,7 @@ proc main() =
   markerRoutine("playerMode")
   markerRoutine("screenPosition")
   markerRoutine("drawSelectedOrderMarkers")
+  markerRoutine("drawSelectedOrderTrails")
   run = Game(world: trafficFixture(0, "open").world)
   options.playerSlot = 1
   viewMode = 0
@@ -56,7 +60,7 @@ proc main() =
     vec3(tile.x.float32 + 0.5'f - mapHalf(), 0,
       tile.y.float32 + 0.5'f - mapHalf())
 
-  proc frame(delta = 0.0'f): Image =
+  proc frame(delta = 0.0'f, trailsOnly = false): Image =
     ## Draws all real feedback into the offscreen color and depth buffers.
     clickMarks.advanceClickMarks(delta)
     attackClickMarks.advanceClickMarks(delta)
@@ -65,9 +69,12 @@ proc main() =
     glDepthMask(GL_TRUE)
     glClearColor(0, 0, 0, 1)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-    clickMarks.drawClickMarks(vp)
-    attackClickMarks.drawClickMarks(vp)
-    drawSelectedOrderMarkers(vp)
+    if trailsOnly:
+      drawSelectedOrderTrails(vp)
+    else:
+      clickMarks.drawClickMarks(vp)
+      attackClickMarks.drawClickMarks(vp)
+      drawSelectedOrderMarkers(vp)
     result = newImage(window.size.x, window.size.y)
     glReadPixels(0, 0, window.size.x, window.size.y, GL_RGBA,
       GL_UNSIGNED_BYTE, result.data[0].addr)
@@ -129,6 +136,23 @@ proc main() =
   doAssert mixed.at(destinations[0]) > 4
   doAssert mixed.at(destinations[1], attack = true) > 4
   doAssert mixed.at(destinations[2]) == 0
+  let trails = frame(trailsOnly = true)
+  doAssert trails.at(tile2(half - 6, half - 1)) > 4, "Active prints did not render"
+  doAssert trails.at(tile2(half - 2, half - 1), attack = true) > 4,
+    "Queued attack leg needs red prints between destinations"
+  selectedIds = @[]
+  let hidden = frame(trailsOnly = true)
+  doAssert hidden.count() == 0 and hidden.count(attack = true) == 0
+  let hall = FirstBuildingId
+  doAssert run.world.applySetRally(0, hall, half + 4, half + 4)
+  selectedIds = @[hall]
+  let rally = frame(trailsOnly = true)
+  var gold = 0
+  for pixel in rally.data:
+    if pixel.r > 80 and pixel.r > pixel.g and pixel.b.int < pixel.g.int * 3 div 4:
+      inc gold
+  doAssert gold > 10, "Rally path needs visible gold prints"
+  selectedIds = @[unit]
   doAssert run.world.applyCancel(0, unit)
   var many: seq[Tile2]
   for y in 0 .. 3:

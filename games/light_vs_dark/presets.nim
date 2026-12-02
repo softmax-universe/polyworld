@@ -29,7 +29,9 @@ proc newHook*(config: var LvdConfig) = config = LvdConfig()
 
 proc resolvedTeamCount*(config: LvdConfig): int =
   ## An omitted team count gives every player an independent team.
-  if config.teamCount == 0: config.playerCount else: config.teamCount
+  if config.teamCount != 0: config.teamCount
+  elif config.mapSettings.layout == NvnLayout: 2
+  else: config.playerCount
 
 proc playerTeam*(config: LvdConfig, player: int): int32 =
   ## Reads a stable zero-based team number before or after normalization.
@@ -112,7 +114,8 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
   for population in populations:
     independent = independent and population == 1
   config.teamCount =
-    if independent: count
+    if config.mapSettings.layout == NvnLayout: 2
+    elif independent: count
     else: min(config.teamCount, count)
   config.playerCount = count
   config.players.setLen(count)

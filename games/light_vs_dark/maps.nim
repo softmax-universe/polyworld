@@ -18,7 +18,7 @@ const
 type
   LvdError* = object of CatchableError
   MapLayout* = enum
-    SpokeLayout, RandomLayout
+    SpokeLayout, RandomLayout, NvnLayout = "NvN"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -39,7 +39,10 @@ type
     gold*: int32
   MapData* = object
     seed*, side*: int32
+    playableHeight: int32
+      ## A rectangular battlefield can use the existing square grid stride.
     settings*: MapSettings
+    teams*: seq[int32]
     nodes*: seq[MapNode]
     terrain*: seq[QuadLayer]
       ## Terrain geometry used by pathing and the renderer.
@@ -50,6 +53,12 @@ type
     hallOrigin*: seq[Tile2]
     centralHallOrigin*: Tile2
     hash*: uint64
+
+proc height*(map: MapData): int32 {.inline.} =
+  if map.playableHeight > 0: map.playableHeight else: map.side
+
+proc topRow*(map: MapData): int32 {.inline.} =
+  (map.side - map.height) div 2
 
 proc validate*(settings: MapSettings, players: int) =
   ## Rejects invalid settings before sizing or allocating terrain.
@@ -64,9 +73,14 @@ proc validate*(settings: MapSettings, players: int) =
   if settings.minDistance < 1 or settings.minDistance > MaximumMapSide:
     raise newException(LvdError, "Minimum spawn distance must be 1 .. 4096.")
 
-proc inGrid*(map: MapData, x, y: int32): bool =
+proc inGrid*(map: MapData, x, y: int32): bool {.inline.} =
   ## Checks coordinates against this map's actual dimensions.
-  x >= 0 and y >= 0 and x < map.side and y < map.side
+  if x < 0 or x >= map.side or y < 0 or y >= map.side:
+    return false
+  if map.playableHeight == 0:
+    return true
+  let top = map.topRow
+  y >= top and y < top + map.playableHeight
 
 proc inGrid*(map: MapData, tile: Tile2): bool =
   ## Checks a tile against this map's actual dimensions.
@@ -192,6 +206,8 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1),
               rng.between(margin, side - margin - 1)
             )
+          of NvnLayout:
+            raise newException(LvdError, "NvN has separate spawn placement.")
         var separated = true
         for other in spawns:
           if distanceSquared(candidate, other) < int64(spacing) * spacing:
@@ -282,9 +298,117 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
     side += side mod 2
   raise newException(LvdError, "Could not place separated spawn zones.")
 
+proc nvnDimensions(players: int, settings: MapSettings): tuple[side, height: int32] =
+  ## Leaves room for mine clusters, forest bands, and paths between lanes.
+  let
+    pitch = max(52'i64, int64(settings.minDistance) + 6)
+    height = pitch * ((int64(players) + 1) div 2)
+    side = max(max(200'i64, int64(settings.size)),
+      max(height + 28, int64(settings.minDistance) + 42))
+    evenSide = side + side mod 2
+    evenHeight = height + height mod 2
+  if evenSide > MaximumMapSide:
+    raise newException(LvdError, "NvN lanes and spacing require a map wider than 4096 tiles.")
+  (int32(evenSide), int32(evenHeight))
+
+type NvnTerrainPlan = object
+  clearings: seq[tuple[centre: Tile2, radius: int32]]
+  paths: seq[tuple[first, second: Tile2]]
+
+proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
+    teams: openArray[int32], plan: var NvnTerrainPlan): MapData =
+  ## Uses one lane per opposing pair. Seats retain their simulation IDs.
+  let teamError = "NvN needs two teams with the same number of players."
+  if players mod 2 != 0 or teams.len notin [0, players]:
+    raise newException(LvdError, teamError)
+  var sides: array[2, seq[int]]
+  var map = MapData(seed: seed, settings: settings,
+    hallOrigin: newSeq[Tile2](players))
+  for player in 0 ..< players:
+    let team = if teams.len == 0: int32(player mod 2) else: teams[player]
+    map.teams.add team
+    sides[ord(team != map.teams[0])].add player
+  if sides[0].len != sides[1].len:
+    raise newException(LvdError, teamError)
+  let opposingTeam = map.teams[sides[1][0]]
+  for player in sides[1]:
+    if map.teams[player] != opposingTeam:
+      raise newException(LvdError, teamError)
+
+  (map.side, map.playableHeight) = nvnDimensions(players, settings)
+  let
+    side = map.side
+    middle = side div 2
+    lanePitch = map.height div int32(sides[0].len)
+  var
+    rng = initRng(seed, 0x713AC3E5744B80FF'u64)
+    previous: array[2, Tile2]
+
+  proc addMine(kind: NodeKind, player: int32, centre, origin: Tile2, parent: int32) =
+    map.nodes.add MapNode(kind: kind, player: player, centre: centre, parent: parent)
+    map.mines.add MineSpot(id: FirstMineId + int32(map.mines.len), origin: origin,
+      gold: case kind
+        of SpawnNode: MainMineGold
+        of ExpansionNode: ExpansionMineGold
+        of CentralExpansionNode: CentralMineGold)
+
+  for lane in 0 ..< sides[0].len:
+    let
+      y = map.topRow + lanePitch * int32(lane) + lanePitch div 2 + rng.between(-2, 2)
+      home = 17 + rng.between(-2, 2)
+      outer = 43 + (side - 200) div 9 + rng.between(-2, 2)
+      natural = 72 + (side - 200) div 3 + rng.between(-2, 2)
+      outerY = y + rng.between(-3, 3)
+      naturalY = y + rng.between(-3, 3)
+      shared = tile2(middle, y + rng.between(-2, 2))
+      leftHome = tile2(home, y)
+      leftOuter = tile2(outer, outerY)
+      leftNatural = tile2(natural, naturalY)
+    plan.paths.add (leftHome, leftOuter)
+    plan.paths.add (leftOuter, leftNatural)
+    plan.paths.add (leftNatural, shared)
+    for flank in 0 .. 1:
+      let
+        player = sides[flank][lane]
+        homeCentre = tile2(if flank == 0: home else: side - home - 1, y)
+        outerCentre = tile2(if flank == 0: outer else: side - outer - 1, outerY)
+        naturalCentre = tile2(if flank == 0: natural else: side - natural - 1, naturalY)
+        hallX = home - HallFootprint.width div 2
+        mainMineX = home + HallFootprint.width div 2 + TownHallMineGap
+        parent = int32(map.nodes.len)
+      map.hallOrigin[player] = tile2(
+        if flank == 0: hallX else: side - hallX - HallFootprint.width,
+        y - HallFootprint.depth div 2)
+      addMine(SpawnNode, int32(player), homeCentre,
+        tile2(if flank == 0: mainMineX else: side - mainMineX - MineFootprint.width,
+          y - 1), -1)
+      for zone in [outerCentre, naturalCentre]:
+        for dy in [-6'i32, 6'i32]:
+          let centre = tile2(zone.x.int32, zone.y.int32 + dy)
+          addMine(ExpansionNode, int32(player), centre,
+            tile2(centre.x.int32 - 1, centre.y.int32 - 1), parent)
+      plan.clearings.add (homeCentre, 13'i32)
+      plan.clearings.add (outerCentre, 10'i32)
+      plan.clearings.add (naturalCentre, 11'i32)
+    addMine(CentralExpansionNode, -1, shared,
+      tile2(shared.x.int32 - 1, shared.y.int32 - 1), -1)
+    plan.clearings.add (shared, 13'i32)
+    if lane == sides[0].len div 2:
+      map.centralHallOrigin = tile2(shared.x.int32 - HallFootprint.width div 2,
+        shared.y.int32 - 1 + MineFootprint.depth + TownHallMineGap)
+    let crossings = [leftNatural, shared]
+    if lane > 0:
+      for index, point in crossings:
+        plan.paths.add (previous[index], point)
+    previous = crossings
+  map
+
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
   ## Runs the exact seeded placement/growth pass without allocating cell grids.
   ## Keep sizing shared with generateMap, including expansion placement retries.
+  if settings.layout == NvnLayout:
+    settings.validate(players)
+    return nvnDimensions(players, settings).side
   placeNodes(seed, players, settings).side
 
 proc mapProblem*(map: MapData): string =
@@ -295,8 +419,13 @@ proc mapProblem*(map: MapData): string =
   if map.passable.len != cells or map.kinds.len != cells or
     map.heights.len != cells or map.treeWood.len != cells:
       return "Map grids do not match its dimensions."
-  if map.nodes.len != map.hallOrigin.len * (map.settings.expansions + 1) + 1 or
-      map.mines.len != map.nodes.len or map.nodes[^1].kind != CentralExpansionNode:
+  let nvn = map.settings.layout == NvnLayout
+  let expectedMines = if nvn: map.hallOrigin.len div 2 * 11
+    else: map.hallOrigin.len * (map.settings.expansions + 1) + 1
+  if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
+      map.nodes[^1].kind != CentralExpansionNode:
+    if nvn:
+      return "Each NvN lane must have ten personal mines and one contested mine."
     return "Map must have one main mine and N expansions per player plus a central mine."
   var occupied = newSeq[bool](cells)
   proc reserve(origin: Tile2, size: Footprint): bool =
@@ -349,6 +478,11 @@ proc mapProblem*(map: MapData): string =
         if open(x, y) and not reached[map.tileIndex(x, y)]:
           reached[map.tileIndex(x, y)] = true
           frontier.add tile2(x, y)
+  if nvn:
+    for y in map.topRow ..< map.topRow + map.height:
+      for x in 0 ..< map.side:
+        if open(x, y) and not reached[map.tileIndex(x, y)]:
+          return "An NvN clearing is disconnected from the path network."
   for player, hall in map.hallOrigin:
     let tile = approach(hall, HallFootprint)
     if not map.inGrid(tile) or not reached[map.tileIndex(tile)]:
@@ -396,23 +530,45 @@ proc validateMap*(map: MapData) =
     raise newException(LvdError, &"Seed {map.seed}: {problem}")
 
 proc generateMap*(
-  seed: int32, players = DefaultPlayerCount, settings = MapSettings()
+  seed: int32, players = DefaultPlayerCount, settings = MapSettings(),
+  teams: openArray[int32] = []
 ): MapData =
   ## Builds terrain around a connected graph of spawn and expansion nodes.
-  var map = placeNodes(seed, players, settings)
+  let nvn = settings.layout == NvnLayout
+  var plan: NvnTerrainPlan
+  if nvn: settings.validate(players)
+  var map = if nvn: placeNvnNodes(seed, players, settings, teams, plan)
+    else: placeNodes(seed, players, settings)
   let
     side = map.side
     cells = int(side * side)
+    top = map.topRow
+    bottom = top + map.height - 1
   var
     clear = newSeq[bool](cells)
+    paths = if nvn: newSeq[bool](cells) else: @[]
     roadRng = initRng(seed, 0xC6BC279692B5CC83'u64)
-  proc clearing(centre: Tile2, radius: int32) =
-    ## Reserves a square clearing for a zone or corridor.
-    for y in max(1'i32, int32(centre.y) - radius) ..
-      min(side - 2, int32(centre.y) + radius):
+  proc clearing(centre: Tile2, radius: int32, path = false) =
+    ## Opens a zone or corridor. NvN clearings have irregular forest edges.
+    for y in max(top + 1, int32(centre.y) - radius) ..
+      min(bottom - 1, int32(centre.y) + radius):
+        let
+          dy = abs(y - int32(centre.y))
+          # Every row reaches the clearing's spine, including the rough edges.
+          variation = if nvn and not path:
+            abs(valueNoise(seed, 0x85E6D15C1F042BB9'u64,
+              int(min(centre.x.int32, side - 1 - centre.x.int32)), int(y), 5)) div
+              (MapBlendScale div 2)
+            else: 0
         for x in max(1'i32, int32(centre.x) - radius) ..
           min(side - 2, int32(centre.x) + radius):
-            clear[map.tileIndex(x, y)] = true
+            if nvn and not path:
+              let dx = abs(x - int32(centre.x))
+              if max(dx, dy) + min(dx, dy) div 2 > radius + variation:
+                continue
+            let index = map.tileIndex(x, y)
+            if nvn and path and not clear[index]: paths[index] = true
+            clear[index] = true
   proc connect(first, second: Tile2) =
     ## Carves a gently winding road that meets both nodes without a kink.
     if first == second:
@@ -436,43 +592,53 @@ proc generateMap*(
           int32(roundDivision(int64(dy) * bend, divisor))
         y = int32(first.y) + int32(roundDivision(int64(dy) * i, steps)) +
           int32(roundDivision(int64(dx) * bend, divisor))
-      clearing(tile2(x, y), 3)
-  let centre = tile2(side div 2, side div 2)
-  # Leave a forest rim on the smallest maps after clearing the new site.
-  clearing(centre, min(14'i32, side div 2 - 4))
-  for node in map.nodes:
-    clearing(node.centre, if node.kind == SpawnNode: 11 else: 5)
-    connect(node.centre,
-      if node.parent < 0: centre else: map.nodes[node.parent].centre)
-    map.mines.add MineSpot(
-      id: FirstMineId + int32(map.mines.len),
-      origin: node.mineOrigin,
-      gold: case node.kind
-        of SpawnNode: MainMineGold
-        of ExpansionNode: ExpansionMineGold
-        of CentralExpansionNode: CentralMineGold
+      clearing(tile2(x, y), if nvn: 2 else: 3, path = nvn)
+      if nvn:
+        clearing(tile2(side - 1 - x, y), 2, path = true)
+  var groves: seq[bool]
+  if nvn:
+    for zone in plan.clearings:
+      clearing(zone.centre, zone.radius)
+    for path in plan.paths:
+      connect(path.first, path.second)
+  else:
+    let centre = tile2(side div 2, side div 2)
+    # Leave a forest rim on the smallest maps after clearing the new site.
+    clearing(centre, min(14'i32, side div 2 - 4))
+    for node in map.nodes:
+      clearing(node.centre, if node.kind == SpawnNode: 11 else: 5)
+      connect(node.centre,
+        if node.parent < 0: centre else: map.nodes[node.parent].centre)
+      map.mines.add MineSpot(
+        id: FirstMineId + int32(map.mines.len),
+        origin: node.mineOrigin,
+        gold: case node.kind
+          of SpawnNode: MainMineGold
+          of ExpansionNode: ExpansionMineGold
+          of CentralExpansionNode: CentralMineGold
+      )
+    let expansionCentre = tile2(
+      int32(map.centralHallOrigin.x) + HallFootprint.width div 2,
+      int32(map.centralHallOrigin.y) + HallFootprint.depth div 2
     )
-  let expansionCentre = tile2(
-    int32(map.centralHallOrigin.x) + HallFootprint.width div 2,
-    int32(map.centralHallOrigin.y) + HallFootprint.depth div 2
-  )
-  connect(expansionCentre, map.nodes[^1].centre)
-  clearing(expansionCentre, max(HallFootprint.width, HallFootprint.depth) div 2 + 2)
-  var groves = newSeq[bool](cells)
-  for node in map.nodes:
-    if node.kind != SpawnNode:
-      continue
-    for y in max(1'i32, int32(node.centre.y) - 19) ..
-      min(side - 2, int32(node.centre.y) + 19):
-        for x in max(1'i32, int32(node.centre.x) - 19) ..
-          min(side - 2, int32(node.centre.x) + 19):
-            if chebyshev(tile2(x, y), node.centre) >= 14:
-              groves[map.tileIndex(x, y)] = true
+    connect(expansionCentre, map.nodes[^1].centre)
+    clearing(expansionCentre, max(HallFootprint.width, HallFootprint.depth) div 2 + 2)
+    groves = newSeq[bool](cells)
+    for node in map.nodes:
+      if node.kind != SpawnNode:
+        continue
+      for y in max(1'i32, int32(node.centre.y) - 19) ..
+        min(side - 2, int32(node.centre.y) + 19):
+          for x in max(1'i32, int32(node.centre.x) - 19) ..
+            min(side - 2, int32(node.centre.x) + 19):
+              if chebyshev(tile2(x, y), node.centre) >= 14:
+                groves[map.tileIndex(x, y)] = true
   var corners = newSeq[int16](int((side + 1) * (side + 1)))
   for y in 0 .. side:
     for x in 0 .. side:
       corners[y * (side + 1) + x] = int16(
-        valueNoise(seed, 0xA0761D6478BD642F'u64, int(x), int(y), 16) *
+        valueNoise(seed, 0xA0761D6478BD642F'u64,
+          int(if nvn: min(x, side - x) else: x), int(y), 16) *
           4 div MapBlendScale
       )
   var ground = QuadLayer(
@@ -484,14 +650,14 @@ proc generateMap*(
   map.kinds = newSeq[uint8](cells)
   map.heights = newSeq[int16](cells)
   map.treeWood = newSeq[int16](cells)
-  for y in 0 ..< side:
+  for y in top .. bottom:
     for x in 0 ..< side:
       let
         index = map.tileIndex(x, y)
         corner = y * (side + 1) + x
         tops = [corners[corner], corners[corner + 1],
           corners[corner + side + 1], corners[corner + side + 2]]
-        edge = x == 0 or y == 0 or x == side - 1 or y == side - 1
+        edge = x == 0 or y == top or x == side - 1 or y == bottom
       ground.tiles[index] = Tile(
         flags: TileExists or TileConnectedEast or TileConnectedSouth,
         kind: GrassTile,
@@ -502,11 +668,11 @@ proc generateMap*(
       map.heights[index] = int16(
         (int32(tops[0]) + tops[1] + tops[2] + tops[3]) div 4
       )
-      let wooded = groves[index] or valueNoise(
+      let wooded = nvn or groves[index] or valueNoise(
         seed, 0xD1B54A32D192ED03'u64, int(x), int(y), 7
       ) > 160
       if clear[index]:
-        ground.tiles[index].kind = RoadTile
+        if not nvn or paths[index]: ground.tiles[index].kind = RoadTile
       elif wooded and not edge:
         map.treeWood[index] = WoodPerTree
         ground.tiles[index].kind = TreeTile
@@ -515,7 +681,7 @@ proc generateMap*(
   for index in 0 ..< cells:
     if map.treeWood[index] > 0:
       inc forestTiles
-      if forestTiles mod 10 == 0:
+      if not nvn and forestTiles mod 10 == 0:
         map.treeWood[index] = 0
         map.passable[index] = 0
         map.forestRocks.add int32(index)
@@ -529,6 +695,7 @@ proc generateMap*(
   var hash = HashySeed
   hash.addHashy(seed)
   hash.addHashy(side)
+  if nvn: hash.addHashy(map.height)
   hash.addHashy(settings.layout.ord)
   hash.addHashy(settings.size)
   hash.addHashy(settings.expansions)

@@ -867,13 +867,13 @@ proc shownBuilding(structure: Building, viewMode: int32): bool =
 
 proc minimapMap(panel: GameUiPanel): GameUiPanel =
   ## Returns the same stacked map rectangle used for rendering and input.
-  panel.minimapPanels().map
+  panel.minimapPanels().map.fitMinimap(run.world.map.side, run.world.map.height)
 
 proc minimapPoint(tile: Tile2, area: GameUiPanel): Vec2 =
   ## Converts one map tile into a point on the minimap.
   area.origin + vec2(
     float32(tile.x) / float32(run.world.map.side) * area.size.x,
-    float32(tile.y) / float32(run.world.map.side) * area.size.y
+    float32(tile.y.int32 - run.world.map.topRow) / float32(run.world.map.height) * area.size.y
   )
 
 proc minimapCell(
@@ -883,7 +883,7 @@ proc minimapCell(
   ## next sample so cells tessellate with no gap or overlap.
   let
     x1 = min(x + stride, run.world.map.side)
-    y1 = min(y + stride, run.world.map.side)
+    y1 = min(y + stride, run.world.map.topRow + run.world.map.height)
     origin = minimapPoint(tile2(x, y), area)
     far = minimapPoint(tile2(x1, y1), area)
   (origin, far - origin)
@@ -915,8 +915,8 @@ proc updateMinimapCamera*(
       (run.world.map.side.float32 / 2)
     )
     cameraTarget.x = point.x
-    cameraTarget.z = point.y
-    cameraTarget.y = surfaceHeight(point.x, point.y)
+    cameraTarget.z = point.y * run.world.map.height.float32 / run.world.map.side.float32
+    cameraTarget.y = surfaceHeight(cameraTarget.x, cameraTarget.z)
 
 proc drawMinimapCamera(
     sk: Silky,
@@ -934,7 +934,8 @@ proc drawMinimapCamera(
       aspect,
       area.origin,
       area.size,
-      (run.world.map.side.float32 / 2)
+      (run.world.map.side.float32 / 2),
+      worldHalfHeight = run.world.map.height.float32 / 2
     )
   )
 
@@ -1198,7 +1199,8 @@ proc drawUi*(
   const MapSampleStride = 2'i32
   let cell = area.size.x / float32(run.world.map.side)
   sk.drawFrame(area)
-  for y in countup(0'i32, run.world.map.side - 1, MapSampleStride):
+  let top = run.world.map.topRow
+  for y in countup(top, top + run.world.map.height - 1, MapSampleStride):
     for x in countup(0'i32, run.world.map.side - 1, MapSampleStride):
       let index = run.world.map.tileIndex(x, y)
       var shade =

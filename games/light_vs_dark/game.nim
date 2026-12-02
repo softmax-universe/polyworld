@@ -53,8 +53,9 @@ when defined(coworld):
     case options.mapLayout.toLowerAscii()
     of "spoke", "spokes": result.layout = SpokeLayout
     of "random": result.layout = RandomLayout
+    of "nvn": result.layout = NvnLayout
     else:
-      raise newException(LvdError, "map_layout must be spoke or random.")
+      raise newException(LvdError, "map_layout must be spoke, random, or nvn.")
     result.size = options.mapSize
     result.expansions = options.expansions
     result.minDistance = options.minDistance
@@ -83,9 +84,9 @@ proc usage() =
 Bots fill the roster in order around the optional human slot.
 The default match lasts 20 minutes and uses seed 2026.
 
-  --map-layout MODE  spoke or random (default spoke).
+  --map-layout MODE  spoke, random, or nvn (default spoke).
   --map-size N     Baseline map side for two players (default 90 tiles).
-  --expansions N   Nearby expansions per player (default 2), plus one central mine.
+  --expansions N   Nearby expansions per player in spoke and random maps (default 2).
   --min-distance N Minimum spawn separation in tiles (default 45).
   --diplomacy      Enable negotiated diplomacy instead of fixed solo teams.
   --war-grace-seconds N  War warning; alliance withdrawal takes 2N (default 10).
@@ -130,7 +131,8 @@ proc parseGameOptions*(
         case arguments.argumentValue(index, argument).toLowerAscii
         of "spoke", "spokes": settings.layout = SpokeLayout
         of "random": settings.layout = RandomLayout
-        else: fail("--map-layout must be spoke or random")
+        of "nvn": settings.layout = NvnLayout
+        else: fail("--map-layout must be spoke, random, or nvn")
       of "--map-size":
         settings.size = parsePositiveInt32(
           arguments.argumentValue(index, argument), argument
@@ -206,7 +208,8 @@ proc initializeReplayMatch*(replayData: ReplayData) =
     gameMap = generateMap(
       replayData.config.seed,
       replayData.header.setup.players.len,
-      replayData.header.setup.mapSettings
+      replayData.header.setup.mapSettings,
+      replayData.header.setup.diplomacySettings.teams
     )
   gameMap.validateMap()
   let setup = replayData.header.setup
@@ -256,7 +259,7 @@ proc initializeMatch*() =
     let playerCount = options.botGroups.botCount + int(options.playerSlot > 0)
     var gameMap: MapData
     profileBlock "map":
-      gameMap = generateMap(mapSeed, playerCount, mapSettings)
+      gameMap = generateMap(mapSeed, playerCount, mapSettings, diplomacySettings.teams)
     gameMap.validateMap()
     run = newGame(gameMap, maximumTicks, diplomacySettings)
     let
@@ -278,7 +281,8 @@ proc initializeMatch*() =
       contentHash: contentHash(),
       players: players,
       mapSettings: mapSettings,
-      diplomacySettings: diplomacySettings
+      diplomacySettings: (if mapSettings.layout == NvnLayout:
+        run.world.diplomacy.settings else: diplomacySettings)
     ))
     run.recorder.data.config =
       when defined(coworld):

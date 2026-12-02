@@ -62,7 +62,7 @@ block budgetBoundaries:
   except LvdError: rejected = true
   doAssert rejected
 
-for layout in MapLayout:
+for layout in [SpokeLayout, RandomLayout]:
   let settings = MapSettings(layout: layout, size: 32, expansions: 2,
     minDistance: 180)
   # Both spoke geometry and random placement retries grow well past size=32.
@@ -71,7 +71,7 @@ for layout in MapLayout:
   LvdConfig(playerCount: 5, mapSettings: settings).validate()
 
 block automaticGrowthCannotBypassBudget:
-  for layout in MapLayout:
+  for layout in [SpokeLayout, RandomLayout]:
     let grown = LvdConfig(playerCount: 5,
       mapSettings: MapSettings(layout: layout, size: 32,
         expansions: 2, minDistance: 300))
@@ -90,5 +90,15 @@ block previewValidatesBeforeTerrainAllocation:
   except LvdError as error:
     rejected = error.msg == "Map and roster exceed browser cell budget; reduce map size, spacing, expansions or players"
   doAssert rejected, "Preview must share the config budget before generation"
+
+block nvnSettingsRoundTrip:
+  var config = LvdConfig(playerCount: 6, mapSettings: MapSettings(layout: NvnLayout))
+  config.normalizeTeams()
+  config.players = unnamedPlayers(6)
+  let decoded = parseConfig(config.toJson())
+  doAssert decoded == config
+  let map = previewMap(decoded)
+  doAssert map.mines.len == 33
+  doAssert map.teams == @[0'i32, 1, 0, 1, 0, 1]
 
 echo "LvD config passed"

@@ -51,7 +51,13 @@ proc renameGame*(client: RoomClient, name: string): bool =
 
 proc previewMap*(config: LvdConfig): MapData =
   config.validate()
-  generateMap(config.seed, config.playerCount, config.mapSettings)
+  if config.mapSettings.layout == NvnLayout and config.diplomacySettings.enabled:
+    raise newException(LvdError, "NvN requires two fixed teams.")
+  var teams: seq[int32]
+  if config.mapSettings.layout == NvnLayout:
+    for player in 0 ..< config.playerCount:
+      teams.add config.playerTeam(player)
+  generateMap(config.seed, config.playerCount, config.mapSettings, teams)
 
 proc rosterColumn*(index: int): int = index mod RosterColumns
 
@@ -279,6 +285,11 @@ when not defined(headless):
       at: Vec2, width: float32, enabled: bool,
       occupied: openArray[int] = []): bool =
     ## Edits the match mode and balances teams only when the count changes.
+    if config.mapSettings.layout == NvnLayout:
+      sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
+      sk.lobbyLabel("Put the same number of players on each team.",
+        at + vec2(0, 48), width, "Hud", LobbyMuted)
+      return
     let
       mode = diplomacyControlRect(at, width)
       ink = if enabled: rgbx(240, 237, 225, 255) else: LobbyMuted
@@ -465,14 +476,19 @@ when not defined(headless):
     previewSeed: int32
     previewPlayers: int
     previewSettings: MapSettings
+    previewDiplomacy: DiplomacySettings
     previewError: string
 
   proc drawMapPreview(sk: Silky, config: LvdConfig, at: Vec2, width: float32) =
-    if cachedPreview.side == 0 or previewSeed != config.seed or
-      previewPlayers != config.playerCount or previewSettings != config.mapSettings:
+    if (cachedPreview.side == 0 and previewError.len == 0) or
+      previewSeed != config.seed or previewPlayers != config.playerCount or
+      previewSettings != config.mapSettings or
+      (config.mapSettings.layout == NvnLayout and
+        previewDiplomacy != config.diplomacySettings):
       previewSeed = config.seed
       previewPlayers = config.playerCount
       previewSettings = config.mapSettings
+      previewDiplomacy = config.diplomacySettings
       try:
         cachedPreview = previewMap(config)
         previewError = ""
@@ -481,17 +497,27 @@ when not defined(headless):
     if previewError.len > 0:
       sk.lobbyLabel(previewError, at, width, tint = LobbyRed)
       return
-    let side = cachedPreview.side
-    let step = max(1'i32, side div 64)
-    let cell = 126.0'f / side.float32
-    for y in countup(0'i32, side - 1, step):
+    let
+      side = cachedPreview.side
+      height = cachedPreview.height
+      top = cachedPreview.topRow
+      step = max(1'i32, side div 64)
+      cell = 126.0'f / side.float32
+      origin = at + vec2(0, (side - height).float32 * cell / 2)
+    for y in countup(top, top + height - 1, step):
       for x in countup(0'i32, side - 1, step):
         let i = int(y * side + x)
         let tint = if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
           elif cachedPreview.passable[i] == 0: rgbx(77, 75, 83, 255)
           else: rgbx(123, 150, 82, 255)
-        sk.drawRect(at + vec2(x.float32, y.float32) * cell,
-          vec2(step.float32 * cell + 0.2'f), tint)
+        sk.drawRect(origin + vec2(x.float32, (y - top).float32) * cell,
+          vec2(min(step, side - x).float32, min(step, top + height - y).float32) * cell,
+          tint)
+    if config.mapSettings.layout == NvnLayout:
+      for mine in cachedPreview.mines:
+        let point = origin + vec2(mine.origin.x.float32,
+          (mine.origin.y.int32 - top).float32) * cell
+        sk.drawRect(point, vec2(2), rgbx(235, 188, 70, 255))
     for i, origin in cachedPreview.hallOrigin:
       let point = at + vec2(origin.x.float32, origin.y.float32) * cell
       let colorIndex =
@@ -499,7 +525,7 @@ when not defined(headless):
         else: config.playerTeam(i).int
       sk.drawRect(point - vec2(2), vec2(5), rosterColor(config.seed, colorIndex))
     sk.lobbyLabel("Generated map", at + vec2(142, 8), width - 142, "LobbyBold")
-    sk.lobbyLabel($side & " x " & $side & " tiles", at + vec2(142, 48), width - 142)
+    sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)
     sk.lobbyLabel(
       if config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
@@ -542,12 +568,21 @@ when not defined(headless):
         teamControlsOrigin(at, gameName != nil), w, enabled, occupied)
     elif page == 1:
       sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
-      sk.lobbySelect(window, config.mapSettings.layout, [SpokeLayout, RandomLayout],
+      sk.lobbySelect(window, config.mapSettings.layout,
+        [SpokeLayout, RandomLayout, NvnLayout],
         p + vec2(196, 64), w - 196, enabled)
+      if config.mapSettings.layout == NvnLayout and before.mapSettings.layout != NvnLayout:
+        config.diplomacySettings.enabled = false
+        if config.playerCount >= 2 and before.resolvedTeamCount() != 2:
+          config.setTeamCount(2, occupied)
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
-      sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,
-        0'i32, 8'i32, 1'i32, enabled)
+      if config.mapSettings.layout == NvnLayout:
+        sk.lobbyLabel("Four expansion mines per player, one contested mine per lane",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      else:
+        sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,
+          0'i32, 8'i32, 1'i32, enabled)
       sk.lobbyNumber("Spawn distance", config.mapSettings.minDistance,
         p + vec2(0, 220), w, 1'i32, 4096'i32, 1'i32, enabled)
     else:

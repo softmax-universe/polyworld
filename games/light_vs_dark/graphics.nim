@@ -274,13 +274,18 @@ proc attackMinimapArea*(layout: GameUiLayout): GameUiPanel =
   ## Use the same stacked map rectangle as the HUD, not its clock/buttons.
   layout.panel(GameUiRegion.TopRight, PanelMinimap).minimapPanels().map
 
-proc attackMinimapTile*(layout: GameUiLayout, mouse: Vec2, side: int32): Tile2 =
-  let area = attackMinimapArea(layout)
-  if not area.contains(mouse) or side <= 0:
+proc attackMinimapTile*(layout: GameUiLayout, mouse: Vec2, side: int32,
+    playableHeight = 0'i32): Tile2 =
+  if side <= 0:
+    return NoTile
+  let
+    height = if playableHeight > 0: playableHeight else: side
+    area = attackMinimapArea(layout).fitMinimap(side, height)
+  if not area.contains(mouse):
     return NoTile
   let relative = (mouse - area.origin) / area.size
   tile2(clamp(int32(relative.x * side.float32), 0, side - 1),
-    clamp(int32(relative.y * side.float32), 0, side - 1))
+    (side - height) div 2 + clamp(int32(relative.y * height.float32), 0, height - 1))
 
 proc mapHalf(): float32 =
   ## Returns the map's world-space radius for drawing and camera bounds.
@@ -1299,7 +1304,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           window.mousePos.x < window.size.x and
           window.mousePos.y < window.size.y
         onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
-          run.world.map.side) != NoTile and not window.statsTabHeld
+          run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
       if inside and (onMinimap or not mouseOverUi(window, sk.mousePos)):
         cancelGameplayGestures()
         pingClickStarted = true
@@ -1344,7 +1349,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       cameraTarget.x -= delta.x * speed
       cameraTarget.z -= delta.y * speed
       cameraTarget.x = clamp(cameraTarget.x, -mapHalf(), mapHalf())
-      cameraTarget.z = clamp(cameraTarget.z, -mapHalf(), mapHalf())
+      let halfHeight = run.world.map.height.float32 / 2
+      cameraTarget.z = clamp(cameraTarget.z, -halfHeight, halfHeight)
     if not minimapPanning and
         applyRtsPan(
           cameraTarget,
@@ -1354,6 +1360,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           cameraDistance,
           mapHalf()
         ):
+      let halfHeight = run.world.map.height.float32 / 2
+      cameraTarget.z = clamp(cameraTarget.z, -halfHeight, halfHeight)
       followSelection = false
       actionCam.takeManual()
     if not overUi and window.scrollDelta.y != 0:
@@ -1545,7 +1553,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.mousePos.x < window.size.x and window.mousePos.y < window.size.y
       overUi = mouseOverUi(window, sk.mousePos)
       onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
-        run.world.map.side) != NoTile and not window.statsTabHeld
+        run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
       pointer = window.mousePos.vec2 / max(window.contentScale, 1.0'f)
     if hudTooltipContains(sk.mousePos):
       lineGesture.cancelLine()
@@ -1654,7 +1662,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     # Minimap orders must precede generic HUD rejection. Tab owns its overlay.
     let mini = attackMinimapTile(currentLayout(window), sk.mousePos,
-      run.world.map.side)
+      run.world.map.side, run.world.map.height)
     if mini != NoTile and not window.statsTabHeld:
       if repairArmed: return
       if castArmed >= 0:
@@ -2553,7 +2561,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         if pingClickPending:
           pingClickPending = false
           let mini = attackMinimapTile(currentLayout(window),
-            pingClickPosition / sk.uiScale, run.world.map.side)
+            pingClickPosition / sk.uiScale, run.world.map.side, run.world.map.height)
           if mini != NoTile:
             discard run.sendMapPing(options.playerSlot - 1,
               mini.x.int32, mini.y.int32)

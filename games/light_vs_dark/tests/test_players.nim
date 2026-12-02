@@ -30,7 +30,7 @@ proc defeat(w: World, player: int32) =
       w.damageEntity(building.id, building.hp)
 
 block startingHallSuppliesFoodWithoutChargingResources:
-  for layout in MapLayout:
+  for layout in [SpokeLayout, RandomLayout]:
     for players in [2, 9]:
       let world = newWorld(generateMap(73, players,
         MapSettings(layout: layout, size: 90)), TickRate * 10)

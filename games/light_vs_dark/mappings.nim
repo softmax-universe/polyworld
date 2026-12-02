@@ -1,5 +1,5 @@
 ## Allied map pings travel through the ordered replay tape, outside the world.
-import content, replays, sim
+import content, maps, replays, sim
 
 const
   MapPingTicks* = TickRate * 4
@@ -25,7 +25,7 @@ proc canPing(game: Game, player, x, y, tick: int32): bool =
     game.historyPlayback or game.world.over or tick < 0 or
     tick > game.maximumTicks or player < 0 or player >= 64 or
     player >= game.world.players.len or game.world.players[player].defeated or
-    x < 0 or y < 0 or x >= game.world.map.side or y >= game.world.map.side:
+    not game.world.map.inGrid(x, y):
       return false
   if game.recorder != nil:
     if game.recorder.pingCount >= MaxReplayPings or

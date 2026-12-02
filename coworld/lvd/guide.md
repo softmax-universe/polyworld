@@ -48,7 +48,8 @@ positions with room for their mines and paths, avoiding edges and buildings.
 Roads have gentle random bends that smooth out at each node. The same seed
 and settings reproduce the same map. Use these local settings:
 
-- `--map-layout spoke|random` selects ring spokes or seeded random starts.
+- `--map-layout spoke|random|nvn` selects ring spokes, seeded random starts,
+  or the wide two-team forest map.
 - `--map-size N` sets the baseline side length for two players (default 90).
 - `--expansions N` sets nearby expansion mines per player, including zero.
 - `--min-distance N` sets minimum spawn separation in tiles (default 45).
@@ -57,6 +58,12 @@ Map size grows with the roster and grows further when spacing or expansion
 clusters need more room. The current tile and memory limit is 4096 per side;
 impossible settings fail with a descriptive error. Hosted configurations
 accept `map_layout`, `map_size`, `expansions`, and `min_distance`.
+
+NvN places teammates on the same side and creates one lane per opposing
+pair. Each player starts with their own mine and has four expansion mines.
+Each lane has one contested center mine. Forest paths connect all lanes.
+Provide two equal fixed teams, or omit `teams` to alternate seats between
+them. The `expansions` setting applies to spoke and random maps.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

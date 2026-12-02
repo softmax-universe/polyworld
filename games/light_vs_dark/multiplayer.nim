@@ -104,7 +104,8 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
     diplomacy.teams = newSeq[int32](config.playerCount)
     for player in 0 ..< config.playerCount:
       diplomacy.teams[player] = config.playerTeam(player)
-  let map = generateMap(config.seed, config.playerCount, config.mapSettings)
+  let map = generateMap(config.seed, config.playerCount, config.mapSettings,
+    diplomacy.teams)
   map.validateMap()
   result = newGame(map, config.maxTicks, diplomacy)
   var setup = Setup(mapSeed: config.seed, tickRate: uint16(TickRate),

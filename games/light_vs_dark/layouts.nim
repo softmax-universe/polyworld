@@ -60,6 +60,12 @@ proc minimapPanels*(panel: GameUiPanel): MinimapPanels =
   for i in countdown(result.views.high, 0):
     result.views[i] = buttons.take(vec2(32), 11)
 
+proc fitMinimap*(panel: GameUiPanel, width, height: int32): GameUiPanel =
+  ## Fits a wide battlefield in the standard map well without stretching it.
+  result = panel
+  result.size.y *= height.float32 / width.float32
+  result.origin.y += (panel.size.y - result.size.y) / 2
+
 proc diplomacyButtonPanel*(layout: GameUiLayout): GameUiPanel =
   ## Anchors the diplomacy shortcut just below the minimap's right edge.
   let minimap = layout.panel(GameUiRegion.TopRight, PanelMinimap)

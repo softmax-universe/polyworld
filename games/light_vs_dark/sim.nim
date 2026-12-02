@@ -4597,11 +4597,16 @@ proc newWorld*(
   map: MapData, maximumTicks: int32, settings = DiplomacySettings()
 ): World =
   ## Builds the opening position for one match.
+  var diplomacy = settings
+  if map.settings.layout == NvnLayout:
+    if settings.enabled or (settings.teams.len > 0 and settings.teams != map.teams):
+      raise newException(LvdError, "NvN requires the same two fixed teams used to generate the map.")
+    diplomacy.teams = map.teams
   visionSkipWorld = nil
   installImmutableLayers(map.terrain)
   result = World(
     players: newSeq[Player](map.hallOrigin.len),
-    diplomacy: initDiplomacy(map.hallOrigin.len, settings),
+    diplomacy: initDiplomacy(map.hallOrigin.len, diplomacy),
     exploredCount: newSeq[int32](map.hallOrigin.len),
     visibleStamp: newSeq[seq[uint32]](map.hallOrigin.len),
     visionGeneration: newSeq[uint32](map.hallOrigin.len),

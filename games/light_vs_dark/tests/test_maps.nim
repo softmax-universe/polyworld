@@ -82,7 +82,7 @@ proc checkMap(map: MapData, players: int, expansions: int32) =
         doAssert reached[map.tileIndex(x, y)], "Road has a disconnected gap."
 
 echo "Testing node layouts across seeds, rosters, and expansion counts"
-for layout in MapLayout:
+for layout in [SpokeLayout, RandomLayout]:
   for players in [1, 2, 3, 5, 9, 16]:
     for expansions in [0'i32, 2'i32, 5'i32]:
       for seed in [1'i32, 42'i32, DefaultSeed]:
@@ -102,7 +102,7 @@ for layout in MapLayout:
         doAssert map.mines == repeated.mines
 
 echo "Testing seeded variation in spokes and expansion angles"
-for layout in MapLayout:
+for layout in [SpokeLayout, RandomLayout]:
   var
     previousSpawns, previousExpansions: seq[Tile2]
     unevenLengths, unevenAngles, unevenExpansions: bool
@@ -150,7 +150,7 @@ for layout in MapLayout:
   doAssert unevenExpansions, "Expansions should not stay opposite each other."
 
 echo "Testing map size and spacing settings"
-for layout in MapLayout:
+for layout in [SpokeLayout, RandomLayout]:
   let
     small = generateMap(42, 2, MapSettings(layout: layout))
     largerRoster = generateMap(42, 8, MapSettings(layout: layout))
@@ -162,7 +162,7 @@ for layout in MapLayout:
   distant.checkMap(5, 2)
 
 echo "Testing central Town Hall placement through the game rules"
-for layout in MapLayout:
+for layout in [SpokeLayout, RandomLayout]:
   for players in [1, 2]:
     let
       settings = MapSettings(layout: layout, size: 32, expansions: 0)
@@ -200,6 +200,50 @@ block manyMines:
 block manyExpansions:
   let map = generateMap(19, 3, MapSettings(expansions: 12))
   map.checkMap(3, 12)
+
+block nvnForestLanes:
+  let settings = MapSettings(layout: NvnLayout)
+  let teams = [0'i32, 1, 1, 0, 0, 1]
+  for seed in [1'i32, 42, DefaultSeed, -117]:
+    let map = generateMap(seed, teams.len, settings, teams)
+    map.validateMap()
+    doAssert map.side > map.height and map.mines.len == 33
+    doAssert map.hash == generateMap(seed, teams.len, settings, teams).hash
+    var contested, trees, paths: int
+    for i, node in map.nodes:
+      if node.kind == CentralExpansionNode:
+        inc contested
+        doAssert node.centre.x.int32 == map.side div 2
+      elif node.kind == SpawnNode:
+        let left = teams[node.player] == 0
+        let hall = map.hallOrigin[node.player]
+        doAssert (hall.x.int32 < map.side div 2) == left
+        doAssert (map.mines[i].origin.x > hall.x) == left
+        for offset in 1 .. 4:
+          doAssert map.nodes[i + offset].player == node.player
+          doAssert map.nodes[i + offset].parent == int32(i)
+    for y in 0'i32 ..< map.side:
+      for x in 0'i32 ..< map.side:
+        let cell = map.tileIndex(x, y)
+        doAssert (map.passable[cell] != 0) == isWalkable(0, x, y)
+        if not map.inGrid(x, y): doAssert map.passable[cell] == 0
+        if map.treeWood[cell] > 0: inc trees
+        if map.kinds[cell] == uint8(RoadTile): inc paths
+    doAssert contested == 3 and paths > 0
+    doAssert trees > map.side * map.height div 2
+    let world = newWorld(map, TickRate * 60)
+    doAssert world.diplomacy.teamFor(0) == world.diplomacy.teamFor(3)
+    doAssert world.diplomacy.teamFor(0) != world.diplomacy.teamFor(1)
+    doAssert world.canPlace(0, TownHallBuilding, map.centralHallOrigin.x.int32,
+      map.centralHallOrigin.y.int32)
+  for players in [2, 4, 8, 16]:
+    let map = generateMap(DefaultSeed, players, settings)
+    doAssert map.mines.len == 11 * (players div 2)
+  for invalid in [[0'i32, 0, 0, 0], [0'i32, 0, 1, 2], [0'i32, 0, 0, 1]]:
+    var rejected = false
+    try: discard generateMap(DefaultSeed, invalid.len, settings, invalid)
+    except LvdError: rejected = true
+    doAssert rejected
 
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),

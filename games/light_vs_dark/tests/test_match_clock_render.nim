@@ -47,9 +47,9 @@ suite "native production Tab countdown rendering":
       let image = newImage(size.x,size.y)
       glReadPixels(0,0,size.x,size.y,GL_RGBA,GL_UNSIGNED_BYTE,image.data[0].addr)
       image.flipVertical()
-      let scale = statsScale(sk.uiScale)
-      let slots = statsLayout(statsViewport(currentLayout(window),sk.uiScale),
-        currentStats(),currentStatsOptions())
+      let scale = statsScale(sk.uiScale, currentStatsOptions())
+      check scale == gameUiScale(window)
+      let slots = statsLayout(currentLayout(window), currentStats(), currentStatsOptions())
       check currentStatsOptions().statusText == "Time remaining: 03:00"
       check sk.getTextSize("Default", currentStatsOptions().statusText).x <= slots.status.size.x
       var ink = 0
@@ -62,7 +62,7 @@ suite "native production Tab countdown rendering":
           if not GameUiPanel(origin: slots.panel.origin - vec2(3),
               size: slots.panel.size + vec2(6)).contains(point):
             doAssert pixel == rgbx(28,38,34,255), "Unexpected ink outside stats card"
-      check ink > 40
+      check ink > max(1, int(40 * scale * scale))
       let output = getEnv("LVD_CLOCK_FIXTURE_DIR")
       if output.len > 0: image.writeFile(output / ("lvd-clock-" & $size.x & ".png"))
       echo "Countdown FBO ", size, ": gold glyph pixels=", ink

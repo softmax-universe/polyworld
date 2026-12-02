@@ -59,11 +59,11 @@ suite "LvD automatic native results":
     check table.rows.len == 2
     check table.rows[0].metrics.values[GoldMetric] > 0
     check run.history.frames.len > 1
-    let presentation = resultsLayout(statsViewport(currentLayout(window),sk.uiScale),table)
+    let presentation = resultsLayout(currentLayout(window), table)
     let panel = presentation.panel
     check presentation.headline.origin.y >= panel.origin.y
     check presentation.headline.origin.y + presentation.headline.size.y <= panel.origin.y + panel.size.y
-    let scale = statsScale(sk.uiScale)
+    let scale = sk.uiScale
     let sample = (panel.origin+vec2(4))*scale
     check image[int(sample.x),int(sample.y)] != rgbx(28,38,34,255)
 proc captureCase(name: string, size: IVec2): Image =
@@ -80,9 +80,8 @@ proc captureCase(name: string, size: IVec2): Image =
   result = newImage(size.x, size.y)
   glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, result.data[0].addr)
   result.flipVertical()
-  let scale = statsScale(sk.uiScale)
-  let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),
-    currentStats(), currentStatsOptions())
+  let scale = sk.uiScale
+  let slots = statsLayout(currentLayout(window), currentStats(), currentStatsOptions())
   when declared(fittedStatsHeadline):
     if run.world.over and run.world.winner >= 0:
       doAssert sk.fittedStatsHeadline(currentStatsOptions(), slots.headline.size.x).endsWith(" wins"),
@@ -99,7 +98,8 @@ proc captureCase(name: string, size: IVec2): Image =
       if not GameUiPanel(origin: slots.panel.origin - vec2(3),
           size: slots.panel.size + vec2(6)).contains(point):
         doAssert pixel == rgbx(28,38,34,255), "Stats escaped the panel: " & name
-  doAssert ink > 40, "Headline must be visible within its reserved panel: " & name
+  doAssert ink > max(1, int(40 * scale * scale)),
+    "Headline must be visible within its reserved panel: " & name
   let path = output.parentDir / ("lvd-score-" & name & ".png")
   result.writeFile(path)
   echo "FBO ", name, ": ", size, "; headline ink=", ink, "; ", path
@@ -133,15 +133,14 @@ suite "LvD result footer actions":
   test "all three buttons work after a separate HUD pass":
     run.world.over = true
     hudCanRematch = true
-    let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),
-      currentStats(), currentStatsOptions())
+    let slots = statsLayout(currentLayout(window), currentStats(), currentStatsOptions())
     check slots.footer.origin.y >= slots.body.origin.y + slots.body.size.y
     check slots.footer.origin.y + slots.footer.size.y <=
       slots.panel.origin.y + slots.panel.size.y
     let width = (slots.footer.size.x - 24) / 3
     for index, action in [ReturnToLobby, Rematch, WatchReplay]:
       let point = (slots.footer.origin +
-        vec2(index.float32 * (width + 12) + width / 2, 34)) * statsScale(sk.uiScale)
+        vec2(index.float32 * (width + 12) + width / 2, 34)) * sk.uiScale
       matchExitAction = NoMatchExit
       resultsFrame(point)
       resultsFrame(point, pressed = true)
@@ -154,8 +153,7 @@ suite "LvD result footer actions":
     run.world.over = false
     run.world.tick = 30
     check currentStatsOptions().footerHeight == 0
-    let slots = statsLayout(statsViewport(currentLayout(window), sk.uiScale),
-      currentStats(), currentStatsOptions())
+    let slots = statsLayout(currentLayout(window), currentStats(), currentStatsOptions())
     check slots.footer.size.y == 0
 
   test "in-memory replay starts at zero and reproduces recorded hashes":

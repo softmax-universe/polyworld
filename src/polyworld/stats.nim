@@ -46,6 +46,7 @@ type
     ## Opt-in presentation; defaults preserve all existing game layouts.
     headline*, headlineSuffix*, statusText*: string
     individualPlayers*: bool
+    useHudScale*: bool
     suppressHeldTab*: bool
       ## The game consumed the held Tab press for another action.
     scores*: seq[int64] ## Optional game-owned Score values indexed by stable slot.
@@ -246,13 +247,14 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
   result.contentHeight = content
   result.maxScroll = max(content - result.body.size.y, 0)
 
-proc statsScale*(hudScale: float32): float32 =
-  ## Keeps overview type readable independently of narrow-window HUD chrome.
-  max(hudScale, 0.75'f)
+proc statsScale*(hudScale: float32, options = StatsOptions()): float32 =
+  ## Games can follow the HUD scale or keep the default readability floor.
+  if options.useHudScale: hudScale else: max(hudScale, 0.75'f)
 
-proc statsViewport*(layout: GameUiLayout, hudScale: float32): GameUiLayout =
-  ## Preserves physical panel placement at the readable statistics scale.
-  let ratio = hudScale / statsScale(hudScale)
+proc statsViewport*(layout: GameUiLayout, hudScale: float32,
+    options = StatsOptions()): GameUiLayout =
+  ## Preserves physical panel placement at the chosen statistics scale.
+  let ratio = hudScale / statsScale(hudScale, options)
   initGameUiLayout(layout.size * ratio, layout.transportHeight * ratio,
     layout.margin * ratio)
 
@@ -262,9 +264,10 @@ proc mouseOverStats*(state: StatsState, window: Window,
   ## Blocks underlying input only within the visible statistics window.
   let
     scale = window.size.x.float32 / max(layout.size.x, 1)
-    viewport = statsViewport(layout, scale)
+    viewport = statsViewport(layout, scale, options)
   state.visible(not options.suppressHeldTab and window.tabHeld) and
-    statsLayout(viewport, table, options).panel.contains(mouse * scale / statsScale(scale))
+    statsLayout(viewport, table, options).panel.contains(
+      mouse * scale / statsScale(scale, options))
 
 proc statsColor(kind: StatsKind, team: int): ColorRGBX =
   ## Selects familiar faction accents for bands and trends.
@@ -496,8 +499,11 @@ proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
     swap(sk.interactor, state.interactions)
     sk.uiScale = scale
     sk.mousePos = mouse
-  sk.uiScale = statsScale(scale)
-  sk.beginUi(window, window.size)
-  sk.drawStats(window, statsViewport(layout, scale), state, current, history,
+  sk.uiScale = statsScale(scale, options)
+  if options.useHudScale:
+    sk.beginPixelUi(window)
+  else:
+    sk.beginUi(window, window.size)
+  sk.drawStats(window, statsViewport(layout, scale, options), state, current, history,
     options, drawFooter)
   sk.endUi()

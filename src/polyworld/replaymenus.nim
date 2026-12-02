@@ -167,11 +167,11 @@ proc drawReplayBrowser*(
   sk: Silky, window: Window, ui: var ReplayBrowserUi,
   entries: openArray[ReplayEntry], folder: string,
   gameVersion: uint16, tickRate: int, message = "",
-  lengthDisplay = ReplayDuration, style = ReplayBrowserStyle()
+  lengthDisplay = ReplayDuration, style = ReplayBrowserStyle(), useHudScale = false
 ): ReplayBrowserResult =
   ## Draws the library and returns file actions for the frontend to perform.
   doAssert tickRate > 0
-  sk.uiScale = window.menuUiScale(vec2(720, 600))
+  sk.uiScale = window.menuUiScale(vec2(720, 600), useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let
@@ -272,8 +272,8 @@ proc drawReplayBrowser*(
 proc drawReplayBrowser*(
   sk: Silky, window: Window, browser: var ReplayBrowserState,
   gameVersion: uint16, tickRate: int, lengthDisplay = ReplayDuration,
-  style = ReplayBrowserStyle()
+  style = ReplayBrowserStyle(), useHudScale = false
 ): ReplayBrowserResult =
   ## Renders the same controller state for every desktop replay library.
   sk.drawReplayBrowser(window, browser.ui, browser.entries, browser.folder,
-    gameVersion, tickRate, browser.message, lengthDisplay, style)
+    gameVersion, tickRate, browser.message, lengthDisplay, style, useHudScale)

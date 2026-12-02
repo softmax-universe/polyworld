@@ -1,8 +1,8 @@
 import
   std/[importutils, os, times],
   opengl, pixie, silky, vmath, windy/internal,
-  polyworld/[chrome, lobbies, viewers],
-  ../[content, homes, replaylibraries, replaymenus, replays]
+  polyworld/[chrome, viewers],
+  ../[content, homes, lobbies, replaylibraries, replaymenus, replays]
 
 privateAccess(Window)
 
@@ -90,6 +90,20 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     render(point, released = true)
 
   discard render()
+  let hudScale = gameUiScale(window)
+  doAssert sk.uiScale == hudScale
+  for settings in [false, true]:
+    discard sk.beginLvdMatchMenu(window, settings)
+    doAssert sk.uiScale == hudScale
+    sk.endUi()
+  discard sk.beginLobbySettings(window, useHudScale = true)
+  doAssert sk.uiScale == hudScale
+  sk.endUi()
+  var lobby = LobbyUi()
+  discard sk.beginLvdBattle(window, lobby, 264)
+  doAssert sk.uiScale == hudScale
+  sk.endUi()
+  discard render()
   if zoom > 0:
     doAssert sk.uiScale == zoom.float32 / 100 * window.uiDensity
     doAssert render(key = KeyEscape).action == BackFromReplays
@@ -111,7 +125,8 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   for index in 0 ..< 10:
     discard render(key = KeyDown)
   doAssert browser.selectedPath == entries[^1].path
-  doAssert browser.scroll.scrollPos.y > 0
+  if entries.len.float32 * ReplayRowHeight > layout.rows.h:
+    doAssert browser.scroll.scrollPos.y > 0
   doAssert render(key = KeyEnter).path == entries[^1].path
   doAssert click(layout.importButton.xy + vec2(60, 20)).action == ImportReplayFile
   doAssert click(layout.folderButton.xy + vec2(70, 20)).action == OpenReplayFolder
@@ -135,6 +150,7 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   var focus = 2
   input(key = KeyEnter)
   doAssert sk.drawLvdHome(window, focus) == LvdOpenReplays
+  doAssert sk.uiScale == hudScale
   sk.endUi()
   input(key = KeyDown)
   doAssert sk.drawLvdHome(window, focus) == LvdStayHome

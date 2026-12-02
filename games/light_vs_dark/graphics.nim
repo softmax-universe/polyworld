@@ -2770,14 +2770,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         var menuOrigin: Vec2
         if matchMenu == HiddenMatchMenu:
           sk.beginPixelUi(window)
-        elif matchMenu == MatchSettings:
-          menuOrigin = sk.beginOverlay(window, vec2(768, 488)) + vec2(24)
         else:
-          let
-            panelHeight = when defined(emscripten): 488.0'f else: 572.0'f
-            panel = sk.beginOverlay(window, vec2(512, panelHeight))
-          sk.lobbyPanel(panel, vec2(512, panelHeight))
-          menuOrigin = panel + vec2(24)
+          menuOrigin = sk.beginLvdMatchMenu(window, matchMenu == MatchSettings)
         let beforeHud = transport
         if matchMenu == HiddenMatchMenu:
           for ping in visiblePings:
@@ -2914,7 +2908,7 @@ proc runGraphics*(network: NetworkMatch = nil,
               if not leaveMatch: matchExitAction = NoMatchExit
           when not defined(emscripten):
             if saveAutomatically and matchResultsVisible():
-              sk.beginUi(window, window.size)
+              sk.beginPixelUi(window)
               sk.menuLabel(if saveError.len > 0: saveError
                 elif replaySaving.savedPath.len > 0:
                   "Replay saved to your library." else: "",

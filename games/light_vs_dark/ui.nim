@@ -335,6 +335,7 @@ proc returnToMatchLobby*(network: NetworkMatch): bool =
 proc currentStatsOptions*(): StatsOptions =
   ## Use the simulation's existing end-score, never a presentation formula.
   result.individualPlayers = true
+  result.useHudScale = true
   result.suppressHeldTab = buildingTabHeld
   let remaining = max(0'i64, int64(run.maximumTicks) - int64(run.world.tick))
   let seconds = (remaining + int64(TickRate) - 1) div int64(TickRate)

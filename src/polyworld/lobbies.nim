@@ -88,9 +88,9 @@ proc lobbyTitle*(sk: Silky, title, icon: string, center: Vec2) =
     "LobbyTitle"
   )
 
-proc beginLobbySettings*(sk: Silky, window: Window): Vec2 =
+proc beginLobbySettings*(sk: Silky, window: Window, useHudScale = false): Vec2 =
   ## Places the matching settings heading above the standard Silky panel.
-  result = sk.beginSettings(window, 100)
+  result = sk.beginSettings(window, 100, useHudScale)
   sk.drawHomeBackground(window)
   sk.lobbyTitle("SETTINGS", "settings", result + vec2(360, -74))
 
@@ -283,13 +283,13 @@ proc lobbyNumber*[T: SomeNumber](
 
 proc beginLobby*(
     sk: Silky, window: Window, ui: var LobbyUi,
-    title: string, multiplayer = false
+    title: string, multiplayer = false, useHudScale = false
 ): LobbyLayout =
   ## Fits landscape layouts and stacks panels with scrolling in tall windows.
   result.compact = window.size.x.float32 / window.size.y.float32 < 1.3
   let canvas = if result.compact: vec2(1000, 1722) else: LobbyCanvas
-  sk.uiScale = window.menuUiScale(if result.compact: vec2(canvas.x, 1)
-    else: canvas)
+  let reference = if result.compact: vec2(canvas.x, 1) else: canvas
+  sk.uiScale = window.menuUiScale(reference, useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let

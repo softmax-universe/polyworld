@@ -356,11 +356,6 @@ proc pixelUiScale*(windowSize, contentSize: Vec2, density = 1.0'f): float32 =
     if fit >= step:
       result = step * density
 
-proc menuUiScale*(window: Window, contentSize: Vec2): float32 =
-  ## Fits the menu using the same scale policy as the battlefield HUD.
-  let density = window.uiDensity
-  pixelUiScale(window.size.vec2, contentSize, density)
-
 proc gameUiScale*(windowSize: Vec2, density = 1.0'f): float32 =
   ## Uses the same logical HUD breakpoints on standard and Retina displays.
   pixelUiScale(windowSize, HudReferenceSize, density)
@@ -369,6 +364,12 @@ proc gameUiScale*(window: Window): float32 =
   ## Uses the shared HUD breakpoints for the current drawable size.
   let density = window.uiDensity
   gameUiScale(window.size.vec2, density)
+
+proc menuUiScale*(window: Window, contentSize: Vec2,
+    useHudScale = false): float32 =
+  ## Games can share the HUD's breakpoints across menus and overlays.
+  if useHudScale: gameUiScale(window)
+  else: pixelUiScale(window.size.vec2, contentSize, window.uiDensity)
 
 proc beginPixelUi*(sk: Silky, window: Window) =
   ## Repeats whole atlas texels at integer zoom to keep magnified edges crisp.

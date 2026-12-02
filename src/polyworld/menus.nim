@@ -366,10 +366,10 @@ proc beginMenu*(sk: Silky, window: Window, title, subtitle: string): Vec2 =
   result.y += 92
 
 proc beginSettings*(
-    sk: Silky, window: Window, headerHeight = 0.0'f
+    sk: Silky, window: Window, headerHeight = 0.0'f, useHudScale = false
 ): Vec2 =
   ## Places the shared settings page below its heading at a readable scale.
-  sk.uiScale = window.menuUiScale(vec2(800, 540 + headerHeight))
+  sk.uiScale = window.menuUiScale(vec2(800, 540 + headerHeight), useHudScale)
   sk.beginPixelUi(window)
   sk.clearScreen(rgbx(0, 0, 0, 255))
   result = vec2(
@@ -377,9 +377,10 @@ proc beginSettings*(
     50 + headerHeight
   )
 
-proc beginOverlay*(sk: Silky, window: Window, size: Vec2): Vec2 =
+proc beginOverlay*(sk: Silky, window: Window, size: Vec2,
+    useHudScale = false): Vec2 =
   ## Centers a modal over the rendered game without clearing its framebuffer.
-  sk.uiScale = window.menuUiScale(size + vec2(48))
+  sk.uiScale = window.menuUiScale(size + vec2(48), useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "Default"
   let view = window.size.vec2 / sk.uiScale

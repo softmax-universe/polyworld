@@ -11,7 +11,8 @@ proc drawReplayBrowser*(
 ): ReplayBrowserResult =
   ## Supplies LvD's replay version and clock to the shared desktop browser.
   sharedReplayMenus.drawReplayBrowser(
-    sk, window, ui, entries, folder, ReplayGameVersion, TickRate, message
+    sk, window, ui, entries, folder, ReplayGameVersion, TickRate, message,
+    useHudScale = true
   )
 
 proc drawReplayBrowser*(
@@ -19,5 +20,5 @@ proc drawReplayBrowser*(
 ): ReplayBrowserResult =
   ## Supplies LvD's replay metadata to the shared library controller.
   sharedReplayMenus.drawReplayBrowser(
-    sk, window, browser, ReplayGameVersion, TickRate
+    sk, window, browser, ReplayGameVersion, TickRate, useHudScale = true
   )

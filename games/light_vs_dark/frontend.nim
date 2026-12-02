@@ -346,7 +346,7 @@ proc runFrontend*() =
       let needsPlayerName = not confirmedPlayerName(preferences.name)
       if editingPlayer or (page == MultiplayerMenu and needsPlayerName):
           sk.textStyle = "Default"
-          discard sk.beginSettings(window)
+          discard sk.beginSettings(window, useHudScale = true)
           sk.drawHomeBackground(window)
           let
             view = window.size.vec2 / sk.uiScale
@@ -445,14 +445,14 @@ proc runFrontend*() =
       let origin =
         if page == SettingsMenu:
           sk.textStyle = "Default"
-          sk.beginLobbySettings(window)
+          sk.beginLobbySettings(window, useHudScale = true)
         else:
           layout =
             if battleSetup:
               sk.beginLvdBattle(window, lobbyUi, grid.height,
                 participantMenu.isOpen or teamPicker.isOpen or contextDismissGuard)
             else:
-              sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true)
+              sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true, useHudScale = true)
           layout.origin
       try:
         case page

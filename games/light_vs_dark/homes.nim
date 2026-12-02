@@ -25,14 +25,14 @@ when not defined(headless):
   proc drawLvdHome*(sk: Silky, window: Window, focus: var int): LvdHomeAction =
     ## Keeps LvD's compact branding and exposes the replay library on desktop.
     when defined(emscripten):
-      case sharedHomes.drawHome(sk, window, focus, compact = true)
+      case sharedHomes.drawHome(sk, window, focus, compact = true, useHudScale = true)
       of StayHome: LvdStayHome
       of PlaySingle: LvdPlaySingle
       of PlayMultiplayer: LvdPlayMultiplayer
       of OpenSettings: LvdOpenSettings
       of ExitGame: LvdExitGame
     else:
-      sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y))
+      sk.uiScale = gameUiScale(window)
       sk.beginPixelUi(window)
       sk.mousePos = window.mousePos.vec2 / sk.uiScale
       let

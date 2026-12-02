@@ -177,6 +177,17 @@ when not defined(headless):
     sk.settingsPanel(window, preferences, app, origin, title, height,
       LvdControlProfile, lvdShortcutExtension())
 
+  proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =
+    ## The in-match menu uses the same scale as the HUD and lobby screens.
+    if settings:
+      return sk.beginOverlay(window, vec2(768, 488), useHudScale = true) + vec2(24)
+    let
+      height = when defined(emscripten): 488.0'f else: 572.0'f
+      size = vec2(512, height)
+      panel = sk.beginOverlay(window, size, useHudScale = true)
+    sk.lobbyPanel(panel, size)
+    panel + vec2(24)
+
   proc lvdRosterPanel*(sk: Silky, layout: LobbyLayout, diplomacy = false) =
     sk.lobbyPanel(layout.left, vec2(layout.leftWidth, layout.panelHeight))
     sk.lobbyIcon("units", layout.left + vec2(24, 24), 36)
@@ -231,7 +242,7 @@ when not defined(headless):
     rosterHeight: float32, contextOpen = false): LobbyLayout =
     ## The nested roster consumes its wheel gesture, not the portrait page.
     let previousScroll = ui.scroll
-    result = sk.beginLobby(window, ui, "BATTLE SETUP")
+    result = sk.beginLobby(window, ui, "BATTLE SETUP", useHudScale = true)
     let correction = vec2(0, ui.scroll - previousScroll)
     var previousLayout = result
     previousLayout.left += correction

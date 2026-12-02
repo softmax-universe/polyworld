@@ -19,7 +19,7 @@ const
   RoomRefreshSeconds = 3.0
 
 proc bundledBot(name, file: string): LocalPolicy =
-  ## Loads the base bot from the native checkout or the web data bundle.
+  ## Loads a built-in bot from the native checkout or the web data bundle.
   let path =
     when defined(emscripten):
       "/policies/lvd/" & file & ".bas"
@@ -156,7 +156,8 @@ proc runFrontend*() =
   window.updateCursorConfinement(preferences.edgeScrolling)
   roomName = defaultGameName(preferences.name)
   let bots = @[
-    bundledBot("Base bot", "base")
+    bundledBot("Base bot", "base"),
+    bundledBot("Beliy", "beliy")
   ]
   let base = bots[0]
 

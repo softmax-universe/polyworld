@@ -231,10 +231,15 @@ block nvnForestLanes:
         if map.kinds[cell] == uint8(RoadTile): inc paths
     doAssert contested == 3 and paths > 0
     doAssert trees > map.side * map.height div 3
-    for y in map.topRow + 23 .. map.topRow + map.height - 23:
+    var frontTrees, frontRocks, frontOpen: int
+    for y in map.topRow + 13 .. map.topRow + map.height - 13:
       for x in map.side div 2 - 20 .. map.side div 2 + 20:
         let cell = map.tileIndex(x, y)
-        doAssert map.passable[cell] == 1 and map.treeWood[cell] == 0
+        if map.treeWood[cell] > 0: inc frontTrees
+        elif map.kinds[cell] == uint8(RockTile): inc frontRocks
+        else: inc frontOpen
+    doAssert frontTrees > 0 and frontRocks > 0
+    doAssert frontOpen > 5 * (frontTrees + frontRocks)
     for row in [map.topRow + 46, map.topRow + 92]:
       for baseEdge in [12'i32, map.side - 54]:
         var crossRoadTiles = 0

@@ -31,9 +31,10 @@ players on both teams. One team starts on the left and the other on the right.
 Each horizontal lane has two Town Halls, a nearby mine at each home, four
 expansion mines per player, and one contested mine in the middle. The two
 closer expansion mines share a separate clearing. The forward mines and
-contested mines open onto one wide, treeless field. Winding roads connect
-each Town Hall to the nearer expansions in its lane and in adjacent lanes.
-Large, immovable boulders occupy forest tiles, including along road edges.
+contested mines open onto a wide field with scattered tree and boulder clumps.
+Winding roads connect each Town Hall to the nearer expansions in its lane and
+in adjacent lanes. Large, immovable boulders also occupy forest tiles along
+road edges.
 
 Use `--map-layout nvn` for an even number of seats on the command line.
 Without explicit team assignments, seats alternate between the two sides.

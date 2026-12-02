@@ -534,6 +534,18 @@ proc validateMap*(map: MapData) =
   if problem.len > 0:
     raise newException(LvdError, &"Seed {map.seed}: {problem}")
 
+proc placeBoulder(map: var MapData, ground: var QuadLayer, anchor: int32) =
+  ## Marks every tile beneath a single immovable RockGen model.
+  map.boulders.add anchor
+  for dy in 0'i32 ..< BoulderSide:
+    for dx in 0'i32 ..< BoulderSide:
+      let index = anchor + dy * map.side + dx
+      map.treeWood[index] = 0
+      map.passable[index] = 0
+      map.kinds[index] = uint8(RockTile)
+      ground.tiles[index].kind = RockTile
+      ground.tiles[index].impassable = true
+
 proc scatterBoulders(map: var MapData, ground: var QuadLayer, roads: openArray[bool]) =
   ## Replaces existing brush with solid rocks, favoring forest along roads.
   var rng = initRng(map.seed, 0x424F554C44455253'u64)
@@ -552,13 +564,72 @@ proc scatterBoulders(map: var MapData, ground: var QuadLayer, roads: openArray[b
           besideRock = besideRock or map.kinds[index] == uint8(RockTile)
       if besideRock or rng.below(if besideRoad: 26 else: 128) != 0:
         continue
-      map.boulders.add anchor
-      for index in footprint:
-        map.treeWood[index] = 0
-        map.passable[index] = 0
-        map.kinds[index] = uint8(RockTile)
-        ground.tiles[index].kind = RockTile
-        ground.tiles[index].impassable = true
+      map.placeBoulder(ground, anchor)
+
+proc frontClumpFits(map: MapData, origin: Tile2, size: Footprint): bool =
+  ## Keeps clumps apart and leaves a clear route around each footprint.
+  const WalkGap = 3'i32
+  for y in origin.y.int32 - WalkGap ..< origin.y.int32 + size.depth + WalkGap:
+    for x in origin.x.int32 - WalkGap ..< origin.x.int32 + size.width + WalkGap:
+      if not map.inGrid(x, y): return false
+      let index = map.tileIndex(x, y)
+      if map.kinds[index] != uint8(GrassTile) or map.passable[index] == 0:
+        return false
+  for mine in map.mines:
+    if footprintsNear(origin, size, mine.origin, MineFootprint, TownHallMineGap):
+      return false
+  not footprintsNear(origin, size, map.centralHallOrigin, HallFootprint, WalkGap)
+
+proc scatterFrontClumps(map: var MapData, ground: var QuadLayer, plan: NvnTerrainPlan) =
+  ## Adds small, separate obstacles across the otherwise open forward field.
+  var
+    rng = initRng(map.seed, 0x46524F4E54434C55'u64)
+    left = plan.fronts[0].left
+    right = plan.fronts[0].right
+  for front in plan.fronts:
+    left = min(left, front.left)
+    right = max(right, front.right)
+  let
+    firstRow = plan.fronts[0].row - 11
+    lastRow = plan.fronts[^1].row + 11
+    firstKind = rng.below(2)
+  const RockSpan = 2 * BoulderSide
+  for group in 0 ..< 3 * plan.fronts.len:
+    let trees = (group.int32 + firstKind) mod 2 == 0
+    for attempt in 0 ..< 80:
+      let
+        x = rng.between(left + 6, right - 6)
+        y = rng.between(firstRow, lastRow)
+      if trees:
+        let
+          radiusX = rng.between(2, 3)
+          radiusY = rng.between(2, 4)
+          drift = rng.between(-1, 1)
+          reach = radiusX + abs(drift) * (radiusY div 2)
+          origin = tile2(x - reach, y - radiusY)
+        if not map.frontClumpFits(origin, (2 * reach + 1, 2 * radiusY + 1)):
+          continue
+        for dy in -radiusY .. radiusY:
+          let
+            halfWidth = radiusX - abs(dy) * radiusX div radiusY
+            middle = x + drift * dy div 2
+          for col in middle - halfWidth .. middle + halfWidth:
+            let index = map.tileIndex(col, y + dy)
+            map.treeWood[index] = WoodPerTree
+            map.kinds[index] = uint8(TreeTile)
+            ground.tiles[index].kind = TreeTile
+      else:
+        let origin = tile2(x - BoulderSide, y - BoulderSide)
+        if not map.frontClumpFits(origin, (RockSpan, RockSpan)):
+          continue
+        # Three boulders make a compact cluster with a different open corner.
+        let missing = rng.below(4)
+        for corner in 0'i32 ..< 4:
+          if corner != missing:
+            let anchor = map.tileIndex(origin.x.int32 + (corner mod 2) * BoulderSide,
+              origin.y.int32 + (corner div 2) * BoulderSide)
+            map.placeBoulder(ground, anchor)
+      break
 
 proc generateMap*(
   seed: int32, players = DefaultPlayerCount, settings = MapSettings(),
@@ -744,6 +815,7 @@ proc generateMap*(
     map.kinds[index] = uint8(ground.tiles[index].kind)
   if nvn:
     map.scatterBoulders(ground, paths)
+    map.scatterFrontClumps(ground, plan)
   map.terrain = @[ground]
   installImmutableLayers(map.terrain)
   var hash = HashySeed

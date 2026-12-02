@@ -85,8 +85,9 @@ type
     exchanging, changed: bool
     hasCogent*: bool
       ## There is a workspace to connect to, as far as the account can tell.
-    player: string
-      ## The player that is being made a cogent.
+    player*: string
+      ## The player that is the cogent, or is being made one. "" until
+      ## Softmax has said.
     live: bool
       ## False for an account that must never touch disk or network (tests).
 
@@ -168,26 +169,28 @@ proc newOfflineSoftmaxHttp*(): SoftmaxHttp =
 
 proc start*(
   http: SoftmaxHttp, tag, verb, route: string, token = "", body = "",
-  timeout = 35, elevated = false
+  timeout = 35, elevated = false, extra: seq[(string, string)] = @[]
 ) =
   ## Starts a request to an API route. `poll` returns its reply later.
   ## A `route` that is a whole address is asked as it is, which is how a
   ## download link Softmax handed out is fetched: give it no `token`.
   ## `elevated` asks with a Softmax team member's privileges, which Softmax
-  ## grants only to an account that has them.
+  ## grants only to an account that has them. `extra` is headers a storage
+  ## link must be sent with; a body sent to a whole address is not JSON.
   if http.transport == nil:
     http.started.add HttpStart(tag: tag, verb: verb, route: route, body: body)
     return
   var headers: HttpHeaders
   if token.len > 0:
     headers["Authorization"] = "Bearer " & token
-  if body.len > 0:
+  let whole = route.startsWith("http://") or route.startsWith("https://")
+  if body.len > 0 and not whole:
     headers["Content-Type"] = "application/json"
   if elevated:
     headers["X-Use-Elevated-Privileges"] = "true"
-  let url =
-    if route.startsWith("http://") or route.startsWith("https://"): route
-    else: http.endpoints.api & route
+  for (name, value) in extra:
+    headers[name] = value
+  let url = if whole: route else: http.endpoints.api & route
   http.transport.startRequest(
     verb, url, headers, body, timeout = timeout, tag = tag
   )
@@ -460,6 +463,7 @@ proc makeCogent(account: SoftmaxAccount, reply: HttpReply, body: JsonNode) =
   case reply.tag
   of "find":
     if body.isA(JObject):
+      account.player = body{"player_id"}.getStr()
       account.foundCogent()
     elif answered or reply.status == 404:
       account.status = "Making your cogent"

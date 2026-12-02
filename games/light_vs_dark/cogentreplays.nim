@@ -1,6 +1,7 @@
 ## What the player's cogent may do with replays in this client: fetch league
-## replays from Softmax into the replay library, list the library, open a
-## replay, and drive its playback and camera. `docs/cogent-replays.md` is the
+## replays from Softmax into the replay library, list the library, upload a
+## replay from it to the cogent's own storage on Softmax, open a replay, and
+## drive its playback and camera. `docs/cogent-replays.md` is the
 ## reference for every action and event.
 ##
 ## The cogent asks with `surface.act` objects, which `actOnReplays` answers
@@ -10,8 +11,8 @@
 ## This module is a mailbox between the connection and the game's two frame
 ## loops. It imports neither loop: an action leaves a request here, the loop
 ## on screen takes it, and each loop reports what it is showing with
-## `reportPlayback`. Downloads need the network and exist only in builds
-## made with `-d:cogent`.
+## `reportPlayback`. Downloads and uploads need the network and exist only
+## in builds made with `-d:cogent`.
 
 import std/[json, options, os, strutils, times]
 import replaylibraries
@@ -29,6 +30,12 @@ const
   MaxListed = 200
   MaxEpisodesPerAct = 50
   DefaultRoundLimit = 20
+  MaxUploadsPerAct = 10
+  MaxUploadBytes = 32 * 1024 * 1024
+    ## The largest replay an upload reads into memory.
+  InlineUploadBytes = 262144
+    ## Softmax takes an artifact up to this size in the request that names
+    ## it. A larger one is put to a storage link it hands back.
 
 type
   ReplayCommandKind* = enum
@@ -228,7 +235,8 @@ proc refusal(problem: string): JsonNode =
 # Downloads.
 
 when defined(cogent):
-  import zippy
+  import std/base64
+  import crunchy, zippy
   import polyworld/softmaxaccounts
 
   type Download = object
@@ -241,6 +249,17 @@ when defined(cogent):
     listings: seq[string]
       ## Rounds whose episodes are still to be asked for, as request tags.
     downloaded, failed: int
+    credential: string
+
+  type Upload = object
+    name, tag, sha256, bytes: string
+    started: bool
+
+  var
+    uploads: seq[Upload]
+    cogentId: string
+      ## The player's cogent, whose storage an upload goes to.
+    uploaded, unsent: int
 
   const
     MaxAtOnce = 2
@@ -271,8 +290,15 @@ when defined(cogent):
     inspectReplay(path)
 
   proc startReplayLibrary*(api: string) =
-    ## Makes the client that downloads replays from the Softmax API at `api`.
-    http = newSoftmaxHttp(SoftmaxEndpoints(api: api))
+    ## Makes the client that downloads and uploads replays through the
+    ## Softmax API at `api`. With no address it sends nothing, for tests.
+    http =
+      if api.len > 0: newSoftmaxHttp(SoftmaxEndpoints(api: api))
+      else: newOfflineSoftmaxHttp()
+
+  proc replayRequests*(): seq[HttpStart] =
+    ## The requests an offline library would have sent, for tests.
+    http.started
 
   proc finished(download: Download, problem: string, entry = ReplayEntry()) =
     var extra = %*{"episode": download.episode, "ok": problem.len == 0}
@@ -284,12 +310,90 @@ when defined(cogent):
       extra["replay"] = describe(entry)
     postReplayEvent("replay.downloaded", download.tag, extra)
 
-  proc settle(reply: HttpReply) =
-    ## Applies one finished request: a round's episode list or a replay.
+  proc artifactRoute(sha256: string): string =
+    "/v2/cogents/" & cogentId & "/artifacts/" & sha256
+
+  proc describe(upload: Upload): JsonNode =
+    ## What the cogent needs to fetch an uploaded replay.
+    %*{
+      "name": upload.name,
+      "sha256": upload.sha256,
+      "bytes": upload.bytes.len,
+      "kind": "replay",
+      "cogent": cogentId,
+      "fetch": http.endpoints.api & artifactRoute(upload.sha256)
+    }
+
+  proc finished(upload: Upload, problem: string) =
+    var extra = %*{"name": upload.name, "ok": problem.len == 0}
+    if problem.len > 0:
+      inc unsent
+      extra["error"] = %problem
+    else:
+      inc uploaded
+      extra["artifact"] = describe(upload)
+    postReplayEvent("replay.uploaded", upload.tag, extra)
+
+  proc settleUpload(step, sha256: string, reply: HttpReply) =
+    ## Applies one finished step of an upload: Softmax was told of the
+    ## replay (`declare`), its bytes were put to storage (`send`), or
+    ## Softmax checked what was put (`finish`).
+    for index, upload in uploads:
+      if not upload.started or upload.sha256 != sha256:
+        continue
+      let
+        body = reply.jsonBody()
+        link = body{"upload"}
+      var problem = ""
+      if reply.failure.len > 0:
+        problem = "Could not reach Softmax: " & reply.failure
+      elif reply.status in [401, 403, 404] and step != "send":
+        problem = "Softmax does not let this account add to that cogent's " &
+          "storage."
+      elif reply.status notin 200 .. 299:
+        problem = (if step == "send": "The storage" else: "Softmax") &
+          " answered " & $reply.status & "."
+      elif step == "send":
+        http.start("finish:" & sha256, "POST",
+          artifactRoute(sha256) & "/finish", credential, "{}")
+        return
+      elif body{"stored"}.getBool:
+        discard
+      elif step == "declare" and link{"url"}.getStr.len > 0:
+        var headers: seq[(string, string)]
+        if link{"headers"} != nil and link["headers"].kind == JObject:
+          for name, value in link["headers"]:
+            headers.add (name, value.getStr)
+        http.start("send:" & sha256, "PUT", link["url"].getStr,
+          body = upload.bytes, timeout = DownloadSeconds, extra = headers)
+        return
+      else:
+        problem = "Softmax did not store the replay."
+      # Replays with the same bytes are one artifact: each is answered.
+      var left: seq[Upload]
+      for other in uploads:
+        if other.sha256 == sha256:
+          other.finished(problem)
+        else:
+          left.add other
+      uploads = left
+      break
+    if uploads.len == 0:
+      postReplayEvent("replay.uploads_finished", "",
+        %*{"uploaded": uploaded, "failed": unsent})
+      uploaded = 0
+      unsent = 0
+
+  proc settleReplay*(reply: HttpReply) =
+    ## Applies one finished request: a round's episode list, a replay, or a
+    ## step of an upload.
     let
       colon = reply.tag.find(':')
       what = reply.tag[0 ..< colon]
       id = reply.tag[colon + 1 .. ^1]
+    if what in ["declare", "send", "finish"]:
+      settleUpload(what, id, reply)
+      return
     if what == "round":
       # The tag is `round:<limit>:<round id>:<the action's tag>`.
       let parts = id.split(':', 2)
@@ -332,10 +436,13 @@ when defined(cogent):
       downloaded = 0
       failed = 0
 
-  proc pumpReplays*(token: string) =
-    ## Starts waiting downloads and takes finished ones. Call every frame.
+  proc pumpReplays*(token: string, cogent = "") =
+    ## Starts waiting downloads and uploads and takes finished ones. Call
+    ## every frame. `cogent` is the id of the player's cogent, when known.
     if http == nil:
       return
+    credential = token
+    cogentId = cogent
     for listing in listings:
       http.start(listing, "GET", "/v2/rounds/" & listing.split(':', 3)[2] &
         "/episode-requests?limit=100", token)
@@ -353,11 +460,33 @@ when defined(cogent):
         http.start("replay:" & download.episode, "GET",
           "/v2/episode-requests/" & download.episode & "/artifacts/replay",
           token, timeout = DownloadSeconds)
+    running = 0
+    for upload in uploads:
+      if upload.started:
+        inc running
+    for index in 0 ..< uploads.len:
+      if running == MaxAtOnce:
+        break
+      var sending = false
+      for other in uploads:
+        sending = sending or (other.started and
+          other.sha256 == uploads[index].sha256)
+      if not sending:
+        uploads[index].started = true
+        let upload = uploads[index]
+        inc running
+        var declared = %*{"sha256": upload.sha256, "kind": "replay",
+          "size_bytes": upload.bytes.len}
+        if upload.bytes.len <= InlineUploadBytes:
+          declared["content_base64"] = %encode(upload.bytes)
+        http.start("declare:" & upload.sha256, "POST",
+          "/v2/cogents/" & cogentId & "/artifacts", token, $declared,
+          timeout = DownloadSeconds)
     while true:
       let reply = http.poll()
       if reply.isNone:
         break
-      settle(reply.get())
+      settleReplay(reply.get())
 
   proc download(data: JsonNode, tag: string): JsonNode =
     if http == nil:
@@ -397,11 +526,60 @@ when defined(cogent):
     if round.len > 0:
       result["listing_round"] = %round
 
+  proc upload(data: JsonNode, tag: string): JsonNode =
+    if http == nil:
+      return refusal("This client is not uploading replays right now.")
+    if cogentId.len == 0:
+      return refusal("The client does not know the cogent's id yet. Try " &
+        "again in a moment.")
+    var names: seq[string]
+    if data{"names"} != nil and data["names"].kind == JArray:
+      for item in data["names"]:
+        names.add item.getStr
+    elif data{"name"}.getStr.len > 0:
+      names.add data["name"].getStr
+    if names.len == 0:
+      return refusal("Name the replays to upload: `names`, a list of " &
+        "names from `replay.list`.")
+    if names.len > MaxUploadsPerAct:
+      return refusal("Name at most " & $MaxUploadsPerAct &
+        " replays in one action.")
+    # Every name is checked and read before any is queued, so an action is
+    # taken whole or refused whole.
+    let entries = listReplays(folder())
+    var taken: seq[Upload]
+    for name in names:
+      var path = ""
+      for entry in entries:
+        if entry.name == name:
+          path = entry.path
+      if path.len == 0:
+        return refusal("No replay named " & escapeJson(name) &
+          " is in the library.")
+      if getFileSize(path) > MaxUploadBytes:
+        return refusal(escapeJson(name) & " is larger than the " &
+          $(MaxUploadBytes div (1024 * 1024)) & " MiB an upload takes.")
+      let bytes = readFile(path)
+      taken.add Upload(name: name, tag: tag, bytes: bytes,
+        sha256: sha256(bytes).toHex().toLowerAscii())
+    var queued = newJArray()
+    for item in taken:
+      var waiting = false
+      for upload in uploads:
+        waiting = waiting or (upload.sha256 == item.sha256 and
+          upload.name == item.name)
+      if not waiting:
+        uploads.add item
+      queued.add describe(item)
+    %*{"ok": true, "queued": queued}
+
 else:
   proc startReplayLibrary*(api: string) = discard
-  proc pumpReplays*(token: string) = discard
+  proc pumpReplays*(token: string, cogent = "") = discard
   proc download(data: JsonNode, tag: string): JsonNode =
     refusal("This build cannot download replays.")
+  proc upload(data: JsonNode, tag: string): JsonNode =
+    refusal("This build cannot upload replays.")
 
 # Actions.
 
@@ -509,6 +687,7 @@ proc actOnReplays*(data: JsonNode): JsonNode =
   try:
     case data{"kind"}.getStr
     of "replay.download": download(data, tag)
+    of "replay.upload": upload(data, tag)
     of "replay.list": listLibrary()
     of "replay.status": %*{"ok": true, "playback": playback.toJson()}
     of "replay.open": open(data, tag)

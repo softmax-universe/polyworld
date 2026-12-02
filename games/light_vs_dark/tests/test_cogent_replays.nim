@@ -4,7 +4,8 @@
 import std/[json, options, os, strutils, tempfiles]
 import ../[content, cogentreplays, replays, replaylibraries]
 when defined(cogent):
-  import zippy
+  import crunchy, zippy
+  import polyworld/softmaxaccounts
 
 proc sampleReplay(): ReplayData =
   ## A tiny valid tape.
@@ -189,9 +190,69 @@ try:
     doAssert unpacked(bytes) == bytes
     doAssert unpacked(compress(bytes, dataFormat = dfGzip)) == bytes
     doAssert unpacked(compress(bytes, dataFormat = dfZlib)) == bytes
+
+    # Uploads go to the cogent's storage on Softmax, by the bytes' SHA-256.
+    discard takeReplayEvents()
+    startReplayLibrary("")
+    doAssert "cogent's id" in act(%*{"kind": "replay.upload",
+      "name": "Softmax-ereq_1"})["error"].getStr
+    pumpReplays("credential", "ply_1")
+    doAssert not act(%*{"kind": "replay.upload"})["ok"].getBool
+    doAssert "No replay named" in act(%*{"kind": "replay.upload",
+      "names": ["Softmax-ereq_1", "../etc"]})["error"].getStr
+    let
+      sha = sha256(bytes).toHex()
+      route = "/v2/cogents/ply_1/artifacts"
+      queued = act(%*{"kind": "replay.upload", "name": "Softmax-ereq_1",
+        "tag": "up"})
+    doAssert queued["ok"].getBool and queued["queued"].len == 1
+    doAssert queued["queued"][0]["sha256"].getStr == sha
+    doAssert queued["queued"][0]["fetch"].getStr.endsWith(route & "/" & sha)
+    # A small replay goes in the request that names it.
+    pumpReplays("credential", "ply_1")
+    var sent = replayRequests()
+    doAssert sent.len == 1 and sent[0].verb == "POST" and sent[0].route == route
+    let declared = parseJson(sent[0].body)
+    doAssert declared["kind"].getStr == "replay"
+    doAssert declared["size_bytes"].getInt == bytes.len
+    doAssert (bytes.len <= 262144) == declared.hasKey("content_base64")
+    # A larger one is put to the link Softmax hands back, then finished.
+    settleReplay(HttpReply(tag: "declare:" & sha, status: 200, body: $(%*{
+      "stored": false, "upload": {"url": "https://storage.example/put",
+        "headers": {"x-amz-checksum-sha256": "abc"}}})))
+    sent = replayRequests()
+    doAssert sent[^1].verb == "PUT" and sent[^1].body == bytes
+    doAssert sent[^1].route == "https://storage.example/put"
+    doAssert takeReplayEvents().len == 0
+    settleReplay(HttpReply(tag: "send:" & sha, status: 200))
+    sent = replayRequests()
+    doAssert sent[^1].route == route & "/" & sha & "/finish"
+    settleReplay(HttpReply(tag: "finish:" & sha, status: 200,
+      body: $(%*{"stored": true, "upload": nil})))
+    var told = takeReplayEvents()
+    doAssert told.len == 2 and told[0]["kind"].getStr == "replay.uploaded"
+    doAssert told[0]["ok"].getBool and told[0]["tag"].getStr == "up"
+    doAssert told[0]["artifact"]["sha256"].getStr == sha
+    doAssert told[1]["kind"].getStr == "replay.uploads_finished"
+    doAssert told[1]["uploaded"].getInt == 1 and told[1]["failed"].getInt == 0
+    # A refusal is reported, and nothing more is sent. Two replays with
+    # the same bytes are sent once and each is answered.
+    copyFile(saved, replayFolder / "Copy.replay")
+    discard act(%*{"kind": "replay.upload",
+      "names": ["Softmax-ereq_1", "Copy"]})
+    let before = replayRequests().len
+    pumpReplays("credential", "ply_1")
+    doAssert replayRequests().len == before + 1
+    settleReplay(HttpReply(tag: "declare:" & sha, status: 403))
+    told = takeReplayEvents()
+    doAssert told.len == 3 and told[1]["name"].getStr == "Copy"
+    doAssert not told[0]["ok"].getBool and "storage" in told[0]["error"].getStr
+    doAssert told[2]["failed"].getInt == 2
   else:
     doAssert not act(%*{"kind": "replay.download",
       "episodes": ["ereq_1"]})["ok"].getBool
+    doAssert not act(%*{"kind": "replay.upload",
+      "name": "Softmax-ereq_1"})["ok"].getBool
 finally:
   removeDir(replayFolder)
   replayFolder = ""

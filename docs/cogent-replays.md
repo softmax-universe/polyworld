@@ -1,8 +1,9 @@
 # Replays for the cogent
 
 In a Light vs Dark client built with `-d:cogent`, the player's cogent can fetch
-league replays from Softmax, list the replay library, open a replay on the
-player's screen and drive its playback and camera. This is how a cogent shows
+league replays from Softmax, list the replay library, have a replay from it
+uploaded to its own storage, open a replay on the player's screen and drive
+its playback and camera. This is how a cogent shows
 the player the moment it is talking about. [cogents.md](cogents.md) covers the
 connection, the chat panel and the cogent's policy.
 
@@ -36,6 +37,7 @@ carry a `tag` (at most 80 characters); the events it causes carry the same
 | `kind` | Fields | Answer | Events that follow |
 | --- | --- | --- | --- |
 | `replay.download` | `episodes` (list of `ereq_…` ids, at most 50), or `round` (a `round_…` id) with `limit` (default 20, at most 50); `force` | `queued`, `already_downloaded`, `listing_round` | `replay.round_listed`, `replay.downloaded` for each episode, `replay.downloads_finished` |
+| `replay.upload` | `names` (list of library names, at most 10), or `name` | `queued`: for each, `name`, `sha256`, `bytes`, `kind`, `cogent`, `fetch` | `replay.uploaded` for each replay, `replay.uploads_finished` |
 | `replay.list` | none | `replays` (at most 200, newest first), `total` | none |
 | `replay.open` | `name` or `episode`; `tick`, `paused` | `opening` | `replay.opened`, then `replay.seek_finished` when `tick` was given; or `replay.open_failed` |
 | `replay.control` | one or more of `playing`, `speed` (1, 2, 4, 16), `loop`, `tick` or `seconds`, `step_ticks` or `step_seconds` | | `replay.control_applied`; `replay.seek_finished` after a seek; `replay.ended` |
@@ -60,6 +62,8 @@ menu) or `other`. With a replay on screen it also has `name`, `tick`,
 | `replay.round_listed` | Softmax answered with a round's episodes | `round`, `ok`, `episodes` or `error` |
 | `replay.downloaded` | One episode's download ended | `episode`, `ok`, `replay` or `error` |
 | `replay.downloads_finished` | Nothing is left to fetch | `downloaded`, `failed` |
+| `replay.uploaded` | One replay reached the cogent's storage, or failed | `name`, `ok`, `artifact` or `error` |
+| `replay.uploads_finished` | Nothing is left to send | `uploaded`, `failed` |
 | `replay.opened` | A replay is on screen | |
 | `replay.open_failed` | The client could not open the replay | `name`, `error` |
 | `replay.control_applied` | The frame after a `replay.control` | |
@@ -106,11 +110,37 @@ under a plain `.replay` name, so the client decides by the first bytes, not
 the name. The cogent finds episode and round ids with its own Softmax tools:
 the client has no action that searches for them.
 
+## Uploads
+
+`replay.upload` gives the cogent a replay from the player's library, such as
+a match the player just played. AIDE has no way to send a file, so the client
+puts the replay in the cogent's artifact storage on Softmax and tells the
+cogent its id.
+
+- The id is the SHA-256 of the file. The client reads and hashes the file
+  when the action arrives, so the answer already carries the id and the
+  address to fetch it from (`fetch`). The cogent can therefore find the
+  replay even if no event reaches it.
+- A replay of up to 262,144 bytes goes in one request:
+  `POST /v2/cogents/<cogent>/artifacts` with `sha256`, `kind` (`replay`),
+  `size_bytes` and `content_base64`. A larger one is declared without the
+  content, sent with `PUT` to the storage link Softmax answers with (and the
+  headers it names), then confirmed with
+  `POST /v2/cogents/<cogent>/artifacts/<sha256>/finish`.
+- The cogent reads it with `GET /v2/cogents/<cogent>/artifacts/<sha256>` and
+  its own Softmax credential. The answer has `content_base64` or `url`.
+- The cogent's id is the `player_id` of the account's workspace, which the
+  client learns at sign-in. Until then the action is refused.
+- Only the account that owns the cogent may add to its storage.
+- Two uploads run at once. An action names at most 10 replays, each at most
+  32 MiB. The file is sent as it is on disk, not compressed.
+- An action is taken whole or refused whole: one unknown name refuses it.
+
 ## Where the code is
 
 | File | Role |
 | --- | --- |
-| `games/light_vs_dark/cogentreplays.nim` | Answers each action, runs downloads, and holds the requests and the playback state between the connection and the frame loops. It imports neither loop. |
+| `games/light_vs_dark/cogentreplays.nim` | Answers each action, runs downloads and uploads, and holds the requests and the playback state between the connection and the frame loops. It imports neither loop. |
 | `games/light_vs_dark/cogentguide.md` | The client guide, with the replay section the cogent reads. |
 | `games/light_vs_dark/cogentchat.nim` | Hands `surface.act` objects to `actOnReplays` and sends queued events with `Cogent.report`. |
 | `src/polyworld/cogents.nim` | Game-independent: `act` takes a `surface.act`, `report` sends a `surface.event`. |
@@ -141,7 +171,8 @@ nim c -d:headless -d:release -o:/tmp/lvd_headless games/light_vs_dark/lvd.nim
 
 # In `aide-sdk`, `npm ci` once. Then:
 node games/light_vs_dark/tools/fake_cogent_workspace.mjs /tmp/demo.replay \
-  ../aide-sdk/node_modules/ws games/light_vs_dark/players/base.bas
+  "$(cd ../aide-sdk && pwd)/node_modules/ws" \
+  games/light_vs_dark/players/base.bas  # the ws path must be absolute
                                         # prints ["port", N] first
 
 mkdir -p /tmp/lvd-home
@@ -152,8 +183,9 @@ HOME=/tmp/lvd-home SOFTMAX_TOKEN=test SOFTMAX_API_URL=http://127.0.0.1:N/api \
 The account the script serves has no cogent, so the game first makes one,
 and its session has an earlier conversation, which the game reads back. The
 script then downloads two replays, opens one, seeks, moves the camera,
-rewinds, opens the second, runs it to the end and closes it, and lists the
-league and downloads two policies. It prints every request, answer and event
+rewinds, opens the second, runs it to the end and closes it, uploads every
+replay in the library and reads each back from the cogent's storage, and
+lists the league and downloads two policies. It prints every request, answer and event
 and ends with `["script","done"]`. A second run needs a fresh home
 folder, because a replay already in the library is not downloaded again.
 
@@ -162,12 +194,23 @@ folder, because a replay already in the library is not downloaded again.
 - **Not checked against a hosted cogent.** The client's side follows the
   AIDE 1.0.0 contract and is checked against the scripted workspace above.
   Whether a hosted cogent has a tool that sends `surface.act` with an object
-  of its own, and how it is given a `surface.event`, is the workspace's part
-  and has not been tried.
+  of its own is the workspace's part and has not been tried.
 - **Not checked against a real league replay.** A replay plays only in a game
   of the version that recorded it (`ReplayGameVersion` and
   `ReplayFormatVersion` in `replays.nim`). If the league's game server is an
   older or newer build than the client, its replays download but do not play.
+- **Uploads have not been tried against softmax.com.** The artifact routes
+  were read from the platform's code and checked against the scripted
+  workspace, which keeps the same rules (inline up to 262,144 bytes, a
+  checksum header on the storage link, a size and hash check on finish).
+- **The cogent has no reader for an uploaded replay.** The workspace has no
+  tool that parses a Light vs Dark replay, and none that fetches an artifact:
+  the cogent has to call the address itself and work on the bytes with its
+  own code.
+- **An event may not reach the cogent.** The hosted workspace passes a
+  `surface.event` of a kind of the game's own to a policy the cogent set up
+  to take surface events, and refuses it when there is none. So an answer
+  carries everything the cogent needs, and an event only confirms.
 - **No search.** The client lists a round's episodes but cannot look up a
   league's rounds or a player's matches.
 - **The cogent cannot see the match.** It gets ticks, the camera and names,

@@ -16,7 +16,7 @@
 import http from 'node:http'
 import zlib from 'node:zlib'
 import fs from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 
 const [replayPath, wsPath, policyPath] = process.argv.slice(2)
@@ -28,6 +28,9 @@ const workspace = { provisioning_id: '58bda2da-38b3-4d5e-9f3a-0c1d2e3f4a5b',
 const mine = '11111111-1111-4111-8111-111111111111'
 const theirs = '22222222-2222-4222-8222-222222222222'
 let hasCogent = false
+// The cogent's artifact storage, by SHA-256: what was declared and the bytes.
+const artifacts = new Map()
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const log = (...parts) => console.log(JSON.stringify(parts))
 
 const server = http.createServer((request, response) => {
@@ -81,11 +84,69 @@ const server = http.createServer((request, response) => {
   } else if (path.endsWith('/ereq_round_a/artifacts/replay')) {
     response.writeHead(200, { 'Content-Type': 'application/octet-stream' })
     response.end(replay)
+  } else if (path.includes('/v2/cogents/ply_1/artifacts') ||
+      path.startsWith('/storage/')) {
+    const chunks = []
+    request.on('data', (chunk) => chunks.push(chunk))
+    request.on('end', () => storage(request, path, Buffer.concat(chunks), json,
+      (status) => { response.writeHead(status); response.end('{}') }))
   } else {
     response.writeHead(404)
     response.end('{}')
   }
 })
+
+// The artifact routes as Softmax has them: small bytes inline, larger ones
+// put to a storage link and then finished.
+function storage(request, path, body, json, refuse) {
+  const id = path.split('/').filter((part) => /^[0-9a-f]{64}$/.test(part))[0]
+  const held = artifacts.get(id)
+  const answer = (artifact, upload) => json({ sha256: artifact.sha256,
+    kind: artifact.kind, size_bytes: artifact.size_bytes,
+    stored: artifact.stored, upload })
+  if (path.startsWith('/storage/')) {
+    // A storage link carries no credential and needs its checksum header.
+    if (!held || request.headers.authorization ||
+        request.headers['x-amz-checksum-sha256'] !== held.checksum) {
+      return refuse(403)
+    }
+    held.bytes = body
+    return json({})
+  }
+  if (!request.headers.authorization) return refuse(401)
+  if (request.method === 'POST' && path.endsWith('/artifacts')) {
+    const declared = JSON.parse(body.toString())
+    const artifact = { sha256: declared.sha256, kind: declared.kind,
+      size_bytes: declared.size_bytes, stored: false,
+      checksum: Buffer.from(declared.sha256, 'hex').toString('base64') }
+    if (declared.content_base64 !== undefined) {
+      artifact.bytes = Buffer.from(declared.content_base64, 'base64')
+      if (artifact.bytes.length > 262144 ||
+          artifact.bytes.length !== declared.size_bytes ||
+          sha256(artifact.bytes) !== declared.sha256) return refuse(422)
+      artifact.stored = true
+    }
+    artifacts.set(artifact.sha256, artifact)
+    log('artifact', 'declared', artifact.kind, artifact.size_bytes,
+      artifact.stored ? 'inline' : 'to storage')
+    return answer(artifact, artifact.stored ? null : {
+      url: `http://127.0.0.1:${server.address().port}/storage/${artifact.sha256}`,
+      headers: { 'x-amz-checksum-sha256': artifact.checksum },
+      expires_at: '2099-01-01T00:00:00Z' })
+  }
+  if (!held) return refuse(404)
+  if (request.method === 'POST' && path.endsWith('/finish')) {
+    if (!held.bytes || held.bytes.length !== held.size_bytes ||
+        sha256(held.bytes) !== held.sha256) return refuse(409)
+    held.stored = true
+    log('artifact', 'finished', held.sha256)
+    return answer(held, null)
+  }
+  if (!held.stored) return refuse(404)
+  // What the cogent reads back.
+  json({ sha256: held.sha256, kind: held.kind, size_bytes: held.size_bytes,
+    content_base64: held.bytes.toString('base64'), url: null })
+}
 
 const sockets = new WebSocketServer({ server })
 sockets.on('connection', (socket) => {
@@ -142,6 +203,21 @@ sockets.on('connection', (socket) => {
     await act({ kind: 'replay.close', tag: 'bye' })
     await seen('replay.closed', 'bye')
     await act({ kind: 'replay.status' })
+    // Every replay in the library is uploaded to the cogent's storage, then
+    // read back the way the cogent would and compared with what was named.
+    const library = await act({ kind: 'replay.list' })
+    const upload = await act({ kind: 'replay.upload', tag: 'up',
+      names: library.data.replays.map((entry) => entry.name) })
+    await seen('replay.uploads_finished')
+    for (const entry of upload.data.queued) {
+      const read = await fetch(entry.fetch,
+        { headers: { Authorization: 'Bearer cogent' } }).then((r) => r.json())
+      const bytes = Buffer.from(read.content_base64, 'base64')
+      log('artifact', 'read back', entry.name, bytes.length,
+        sha256(bytes) === entry.sha256 && bytes.length === entry.bytes
+          ? 'matches' : 'DIFFERS')
+    }
+    await act({ kind: 'replay.upload', name: 'no-such-replay' })
     // League opponents: the account's own policy and someone else's.
     await act({ kind: 'opponent.find', tag: 'find' })
     await seen('opponent.found', 'find')

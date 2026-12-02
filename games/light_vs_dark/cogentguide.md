@@ -22,7 +22,7 @@ You command the user's units by submitting a policy to this client (`policy_crea
 - It runs in local matches. In a networked match the client holds it but does not run it.
 
 ## Replays: this client fetches and shows them for you
-You can download league replays into the user's replay library, open one on the user's screen, and drive its playback and camera, so you can show the user the moment you are talking about. You do each of these with a `surface.act` whose `data` is one of the objects below. You cannot see the screen: you learn what is showing from the answers, the events and the context.
+You can download league replays into the user's replay library, have a replay from that library uploaded to you, open one on the user's screen, and drive its playback and camera, so you can show the user the moment you are talking about. You do each of these with a `surface.act` whose `data` is one of the objects below. You cannot see the screen: you learn what is showing from the answers, the events and the context.
 
 Every action is answered at once with `{"ok": true, ...}` when the client took it, or `{"ok": false, "error": "..."}` with the reason when it did not. Taking an action is not finishing it. Whatever takes time ends with a `surface.event` from the client, listed under each action. Put a short `tag` string (at most 80 characters) on an action and the events it causes carry the same `tag`. Every event also carries `playback`, the state described under `replay.status`.
 
@@ -36,6 +36,15 @@ Every action is answered at once with `{"ok": true, ...}` when the client took i
 
 ### replay.list
 `{"kind": "replay.list"}` lists the library, newest first: the user's own matches and what you downloaded. The answer has `replays` (at most 200) and `total`. Each entry has `name`, `playable`, `ticks` (its length), `bytes`, `modified`, `episode` for one you downloaded, and `problem` when it cannot be played. A replay recorded by another version of the game is listed but cannot be played: `problem` names the version it needs. Nothing finishes later, so there is no event.
+
+### replay.upload
+`{"kind": "replay.upload", "names": ["LvD-2026-12-02_14-35-52-D9qWPw6k"], "tag": "..."}` uploads those replays from the user's library to your own artifact storage on Softmax, so you can read a match the user played on this machine. Name them with `name` from `replay.list` (at most 10 in one action, each at most 32 MiB). The file is uploaded as it is on disk: the game's binary recording, the same format as a league episode's replay.
+- Answer: `queued`, one entry for each replay: `name`, `sha256` (the artifact's id), `bytes`, `kind` (`replay`), `cogent` (your cogent id) and `fetch`. The upload is not done yet.
+- Event `replay.uploaded`, once for each: `name`, `ok`, and either `artifact` (the same entry) or `error`.
+- Event `replay.uploads_finished`, when nothing is left to send: `uploaded` and `failed`.
+- To read one, GET its `fetch` address with your Softmax credential as a bearer token, for example with `curl`. The answer has either `content_base64`, the bytes themselves for a small replay, or `url`, a link to download them from that works for a few minutes. Until the upload is done the address answers 404, so if no event reaches you, ask again after a few seconds.
+- The same bytes always have the same `sha256`, so uploading a replay again is harmless and costs nothing.
+- This sends a file from the user's machine to Softmax. Do it when the user asked you to look at a match, or say that you are about to.
 
 ### replay.open
 `{"kind": "replay.open", "name": "Softmax-ereq_...", "tick": 0, "paused": false}` opens a replay on the user's screen. Name it with `name` from `replay.list`, or with `episode`. `tick` and `paused` are optional: where to start, and whether to hold there.

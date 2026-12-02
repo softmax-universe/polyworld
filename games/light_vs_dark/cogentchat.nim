@@ -192,7 +192,7 @@ proc pumpCogent*() =
       unread = false
       connect()
     cogent.pump()
-    pumpReplays(account.token)
+    pumpReplays(account.token, account.player)
     pumpOpponents(account.token)
     for notice in takeOpponentNotices():
       addLine(LineNotice, notice)

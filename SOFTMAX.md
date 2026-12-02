@@ -25,8 +25,9 @@ upstream's SDK-based `cogents.nim` replaced.
   waits for (`/approve`, `/deny`), can stop the cogent (`/stop`), and shows
   the tool the cogent is using.
 - **Replay actions.** The cogent can download league replays, list the
-  library, open a replay, and drive playback and the camera, and is told when
-  each of these is done.
+  library, have a local replay uploaded to its own storage on Softmax, open a
+  replay, and drive playback and the camera, and is told when each of these
+  is done.
 - **League opponents.** The cogent, or the player with `/opponents` and
   `/download`, can download policies entered in the league. The single-player
   setup offers them as bots.

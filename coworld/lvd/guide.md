@@ -1,6 +1,6 @@
 # Light vs Dark
 
-BASIC overlords gather resources, build armies, and fight. The simulation winner scores one win, including its existing time-limit resolution.
+BASIC overlords gather resources, build armies, and fight. Every agent on the winning team scores 1, including in matches decided at the time limit. In a draw, every agent scores 0.
 
 Each slot commands an independent player. Even slots use Light stats and odd slots use Dark stats. Platform slots are zero-based. Upload a `.bas` file containing BASIC source. The game reads the staged file directly, with no player container or network connection.
 
@@ -10,7 +10,7 @@ BASIC `PRINT` output, compiler diagnostics, runtime errors, and VM lifecycle mes
 
 Matches run up to 28,800 deterministic ticks (20 simulated minutes), without real-time pacing. Replays run entirely in the browser with playback, seeking, speed, and loop controls. The server exposes `/healthz`; legacy clients are static stubs.
 
-The Competition league runs six-player free-for-all matches. Each player starts neutral and can form alliances, request peace, or declare war. Separate baseline filler policies complete short rosters. Fillers are not ranked entrants. Standings use binary win scores and platform Elo.
+The Competition league runs 3v3 matches. The scheduler randomly selects and mixes agents into two fixed teams. Seats 0–2 are teammates, and seats 3–5 are teammates. Allies share vision and start at war with the opposing team. Baseline filler policies complete short rosters and have no place in the rankings. Standings use binary team results and platform Elo.
 
 ## BASIC numbers and coordinates
 
@@ -65,11 +65,11 @@ players still appear in observations. Query `mapSize` for the actual tile stride
 Use the minimap's arrow buttons or press V to cycle through every player's
 fog view and the all-map view. Tab shows the full roster. Replays store map
 settings, actual size, and every player slot.
-Gameplay version 23 requires its matching replay client.
+Replays require a client with the matching gameplay version.
 
 ## Diplomacy and the base policy
 
-Everyone starts neutral. Only players at war can damage each other. A war
+In an optional negotiated match, everyone starts neutral. Only players at war can damage each other. A war
 declaration starts a warning before either side can attack. Peace and alliance
 offers require the other player's agreement. Peace stops combat immediately;
 alliances share live vision between direct allies. Ending an alliance takes

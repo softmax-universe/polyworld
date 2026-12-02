@@ -25,6 +25,7 @@ when defined(coworld):
     expansions: int32 = 2
     minDistance: int32 = DefaultSpawnDistance
     diplomacyMode: bool = false
+    teams: seq[int32]
     warGraceSeconds: int32 = 10
     diplomacyOfferSeconds: int32 = 60
 
@@ -59,6 +60,7 @@ when defined(coworld):
     result.minDistance = options.minDistance
     diplomacy = DiplomacySettings(
       enabled: options.diplomacyMode,
+      teams: options.teams,
       neutralStart: options.diplomacyMode,
       warGraceSeconds: options.warGraceSeconds,
       offerSeconds: options.diplomacyOfferSeconds

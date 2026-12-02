@@ -45,7 +45,7 @@ The runner supplies local `file://` URIs through `COGAME_CONFIG_URI`,
 `COGAME_PLAYER_SEATS_URI`, `COGAME_RESULTS_URI`, `COGAME_SAVE_REPLAY_URI`, and
 `COGAME_PLAYER_FAILURE_URI`. Configurations require matching tokens and players
 arrays. GotA has ten seats, CTA has four, and LvD supports variable rosters with
-six-player FFA in Competition. Cards and Casters takes two to seven seats: two play a duel,
+two teams of three in its Ladder variant. Cards and Casters takes two to seven seats: two play a duel,
 more a free-for-all; its turn-based tick is one game action. Staged policy filenames may have no extension.
 Raw BASIC source is read with bounded reads and compiled with the game limits.
 

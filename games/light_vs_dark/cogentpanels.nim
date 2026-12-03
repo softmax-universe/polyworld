@@ -22,7 +22,7 @@ import
   windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
     sounds],
-  cogentchat
+  cogentchat, cogentviews
 
 privateAccess(Window)
 
@@ -59,10 +59,45 @@ const
   NoticeInk = rgbx(150, 170, 162, 255)
   HintInk = rgbx(120, 126, 136, 255)
   UnreadInk = rgbx(244, 108, 104, 255)
+  GoodInk = rgbx(150, 214, 132, 255)
+  CodeFill = rgbx(10, 13, 18, 255)
+  RuleInk = rgbx(52, 58, 70, 255)
+  CodeFont = "Mono"
+  HeadingFont = "Bold"
+  CodeLine = 22.0'f
+  ButtonHeight = 40.0'f
   MouseButtons = {MouseLeft, MouseRight, MouseMiddle, MouseButton4,
     MouseButton5, DoubleClick, TripleClick, QuadrupleClick}
 
 type
+  PanelTab = enum
+    TabChat
+    TabPlan
+    TabView
+
+  PieceKind = enum
+    PieceTitle
+    PieceHeading
+    PieceText
+    PieceBullet
+    PieceCheck
+    PieceStat
+    PieceRow
+    PieceBar
+    PieceCode
+    PieceRule
+    PieceButton
+
+  Piece = object
+    ## One drawn part of a view, wrapped to the panel's width.
+    kind: PieceKind
+    lines: seq[string]
+    ink: ColorRGBX
+    mark, value, message: string
+    cells: seq[string]
+    header: bool
+    amount: float32
+
   ChatBlock = object
     ## One message, wrapped to the panel's width.
     kind: ChatLineKind
@@ -99,6 +134,12 @@ var
   blocks: seq[ChatBlock]
   wrappedRevision = -1
   wrappedWidth: float32
+  tab: PanelTab
+  pieces: seq[Piece]
+  laidOut: string
+    ## What `pieces` was made from: the tab, the width and the content.
+  pageScroll: float32
+    ## How far the plan or the view is scrolled down from its top.
 
 proc restoreCogentPanel*() =
   ## Opens the panel if it was open when the game last ended. Call it once,
@@ -246,7 +287,7 @@ proc updateCogentPanel*(window: Window) =
       window.shrinkWindow()
     elif not captureActive():
       resizePending = not window.growWindow()
-  viewCogentChat(cogentPanelOpen())
+  viewCogentChat(cogentPanelOpen() and tab == TabChat)
   viewInset = if cogentPanelOpen(): window.panelPixels() else: 0
   window.holdInput()
 
@@ -376,6 +417,202 @@ proc drawMessages(sk: Silky, window: Window, area: Rect) =
       vec2(area.x + Margin, area.y + area.h - 18), HintInk
     )
 
+proc wrapCode(sk: Silky, text: string, width: float32): seq[string] =
+  ## Breaks fixed-width text between characters, keeping its indentation.
+  for source in text.splitLines():
+    var line = ""
+    for rune in source.runes:
+      if line.len > 0 and sk.getTextSize(CodeFont, line & $rune).x > width:
+        result.add line
+        line = ""
+      line.add $rune
+    result.add line
+
+proc toneInk(tone: string): ColorRGBX =
+  case tone
+  of "muted": HintInk
+  of "good": GoodInk
+  of "bad": UnreadInk
+  else: MenuInk
+
+proc layOut(sk: Silky, view: JsonNode, width: float32): seq[Piece] =
+  ## Turns a view into the pieces the panel draws, wrapped to `width`.
+  if view{"title"}.getStr.len > 0:
+    result.add Piece(kind: PieceTitle,
+      lines: @[sk.fittedLabel(view["title"].getStr, width, "LobbyHeading")])
+  for node in view{"body"}:
+    case node{"type"}.getStr
+    of "heading":
+      result.add Piece(kind: PieceHeading,
+        lines: sk.wrapText(node{"text"}.getStr, width, HeadingFont))
+    of "text":
+      result.add Piece(kind: PieceText, ink: toneInk(node{"tone"}.getStr),
+        lines: sk.wrapText(node{"text"}.getStr, width, BodyFont))
+    of "list":
+      for item in node{"items"}:
+        result.add Piece(kind: PieceBullet, mark: "-", ink: MenuInk,
+          lines: sk.wrapText(item.getStr, width - 20, BodyFont))
+    of "checklist":
+      for item in node{"items"}:
+        let state = item{"state"}.getStr("todo")
+        result.add Piece(kind: PieceCheck, mark: state,
+          ink: if state == "done": HintInk else: MenuInk,
+          lines: sk.wrapText(item{"text"}.getStr, width - 28, BodyFont))
+    of "stats":
+      for item in node{"items"}:
+        result.add Piece(kind: PieceStat,
+          lines: @[sk.fittedLabel(item{"label"}.getStr, width * 0.6'f,
+            BodyFont)],
+          value: sk.fittedLabel(item{"value"}.getStr, width * 0.38'f,
+            HeadingFont))
+    of "table":
+      let columns = node{"columns"}.len
+      if columns == 0:
+        continue
+      # The first column holds the names, so it is the widest.
+      let
+        first = if columns == 1: width else: width * 0.4'f
+        other = if columns == 1: 0'f else: (width - first) / (columns - 1).float32
+      proc row(cells: JsonNode, header: bool): Piece =
+        result = Piece(kind: PieceRow, header: header, amount: first)
+        for index, cell in cells.getElems:
+          result.cells.add sk.fittedLabel(cell.getStr,
+            (if index == 0: first else: other) - 8,
+            if header: TagFont else: BodyFont)
+      result.add row(node["columns"], true)
+      for cells in node{"rows"}:
+        result.add row(cells, false)
+    of "progress":
+      result.add Piece(kind: PieceBar,
+        lines: @[sk.fittedLabel(node{"label"}.getStr, width, BodyFont)],
+        amount: clamp(node{"value"}.getFloat, 0, 1).float32)
+    of "code":
+      result.add Piece(kind: PieceCode,
+        lines: sk.wrapCode(node{"text"}.getStr, width - 20))
+    of "divider":
+      result.add Piece(kind: PieceRule)
+    of "button":
+      result.add Piece(kind: PieceButton, message: node{"message"}.getStr,
+        lines: @[sk.fittedLabel(node{"label"}.getStr, width - 24, BodyFont)])
+    else:
+      discard
+
+proc height(piece: Piece): float32 =
+  ## The height a piece takes, with the gap below it.
+  let text = piece.lines.len.float32 * LineHeight
+  case piece.kind
+  of PieceTitle: 44
+  of PieceHeading: text + 6
+  of PieceText: text + 10
+  of PieceBullet, PieceCheck: text + 4
+  of PieceStat, PieceRow: LineHeight + 4
+  of PieceBar: LineHeight + 22
+  of PieceCode: piece.lines.len.float32 * CodeLine + 26
+  of PieceRule: 18
+  of PieceButton: ButtonHeight + 10
+
+proc drawCheck(sk: Silky, at: Vec2, state: string) =
+  ## Draws the mark of one checklist item.
+  let ink =
+    case state
+    of "done": GoodInk
+    of "failed": UnreadInk
+    of "doing": CogentInk
+    else: HintInk
+  sk.drawRect(at, vec2(14, 14), ink)
+  if state in ["todo", "doing"]:
+    sk.drawRect(at + vec2(2, 2), vec2(10, 10), PanelFill)
+  if state == "doing":
+    sk.drawRect(at + vec2(4, 4), vec2(6, 6), ink)
+
+proc drawPage(
+  sk: Silky, window: Window, area: Rect, view: JsonNode, key: string
+): string =
+  ## Draws a view, scrolled from its top, and returns the message of a
+  ## button the player pressed in it, or "".
+  let
+    mouse = window.mousePos.vec2 / sk.uiScale
+    width = area.w - 2 * Margin
+    left = area.x + Margin
+    made = key & ":" & $width
+  if laidOut != made:
+    if laidOut.split(':')[0] != key.split(':')[0]:
+      pageScroll = 0
+    laidOut = made
+    pieces = sk.layOut(view, width)
+  var contentHeight = 0.0'f
+  for piece in pieces:
+    contentHeight += piece.height
+  if area.overlaps(mouse) and window.scrollDelta.y != 0:
+    let limit = area.h * ScrollLimit
+    pageScroll -= clamp(window.scrollDelta.y * ScrollSpeed, -limit, limit)
+  pageScroll = clamp(pageScroll, 0, max(contentHeight - area.h, 0))
+
+  sk.pushRawClipRect(area)
+  var y = area.y - pageScroll
+  for piece in pieces:
+    let height = piece.height
+    if y + height >= area.y and y <= area.y + area.h:
+      case piece.kind
+      of PieceTitle:
+        discard sk.drawText("LobbyHeading", piece.lines[0], vec2(left, y),
+          sk.theme.defaultTextColor)
+      of PieceHeading:
+        for index, text in piece.lines:
+          discard sk.drawText(HeadingFont, text,
+            vec2(left, y + index.float32 * LineHeight), CogentInk)
+      of PieceText:
+        for index, text in piece.lines:
+          discard sk.drawText(BodyFont, text,
+            vec2(left, y + index.float32 * LineHeight), piece.ink)
+      of PieceBullet, PieceCheck:
+        let inset = if piece.kind == PieceCheck: 28'f else: 20'f
+        if piece.kind == PieceCheck:
+          sk.drawCheck(vec2(left + 2, y + 5), piece.mark)
+        else:
+          sk.drawRect(vec2(left + 4, y + 10), vec2(6, 6), HintInk)
+        for index, text in piece.lines:
+          discard sk.drawText(BodyFont, text,
+            vec2(left + inset, y + index.float32 * LineHeight),
+            # The line under an item says what it waits for or how it went.
+            if index == 0: piece.ink else: HintInk)
+      of PieceStat:
+        discard sk.drawText(BodyFont, piece.lines[0], vec2(left, y), HintInk)
+        discard sk.drawText(HeadingFont, piece.value,
+          vec2(left + width - sk.getTextSize(HeadingFont, piece.value).x, y),
+          MenuInk)
+      of PieceRow:
+        if piece.header:
+          sk.drawRect(vec2(left, y + LineHeight), vec2(width, 1), RuleInk)
+        var x = left
+        for index, cell in piece.cells:
+          discard sk.drawText(
+            if piece.header: TagFont else: BodyFont, cell,
+            vec2(x, y + (if piece.header: 4 else: 0)),
+            if piece.header: HintInk else: MenuInk)
+          x += (if index == 0: piece.amount
+            else: (width - piece.amount) / max(piece.cells.len - 1, 1).float32)
+      of PieceBar:
+        discard sk.drawText(BodyFont, piece.lines[0], vec2(left, y), MenuInk)
+        sk.drawRect(vec2(left, y + LineHeight + 4), vec2(width, 8), RuleInk)
+        sk.drawRect(vec2(left, y + LineHeight + 4),
+          vec2(width * piece.amount, 8), CogentInk)
+      of PieceCode:
+        sk.drawRect(vec2(left, y), vec2(width, height - 10), CodeFill)
+        for index, text in piece.lines:
+          discard sk.drawText(CodeFont, text,
+            vec2(left + 10, y + 8 + index.float32 * CodeLine), MenuInk)
+      of PieceRule:
+        sk.drawRect(vec2(left, y + 6), vec2(width, 1), RuleInk)
+      of PieceButton:
+        # Pressed only where it is wholly in view, not through the clip.
+        let whole = y >= area.y and y + ButtonHeight <= area.y + area.h
+        if sk.lobbyButton(piece.lines[0], vec2(left, y), width,
+            enabled = whole and cogentSignedIn(), height = ButtonHeight):
+          result = piece.message
+    y += height
+  sk.popClipRect()
+
 proc send(text: string) =
   ## Sends the draft and returns the list to the newest message.
   if text.strip().len == 0:
@@ -457,14 +694,32 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
     window.setCogentPanelOpen(false)
     playSound(ClickSound)
     return
-  # The tab strip. Later widgets add tabs here.
-  discard sk.lobbyButton(
-    "Chat", origin + vec2(Margin, 60), 96, selected = true, height = 36
-  )
+  # A view the cogent shows is brought to the front once, when it arrives.
+  let shown = cogentView()
+  if takeCogentViewNews():
+    tab = TabView
+    pageScroll = 0
+  elif shown == nil and tab == TabView:
+    tab = TabChat
+  var tabAt = origin + vec2(Margin, 60)
+  for each in PanelTab:
+    let label =
+      case each
+      of TabChat: "Chat"
+      of TabPlan: "Plan"
+      of TabView: "View"
+    if sk.lobbyButton(label, tabAt, 76, selected = tab == each, height = 36,
+        enabled = each != TabView or shown != nil):
+      tab = each
+      playSound(ClickSound)
+    if each == TabChat and tab != TabChat and cogentUnread():
+      sk.drawRect(tabAt + vec2(62, 4), vec2(8, 8), UnreadInk)
+    tabAt.x += 82
   let ready = cogentConnected()
   discard sk.drawText(
     TagFont, if ready: "Connected" else: "Not connected",
-    origin + vec2(Margin + 110, 70), if ready: CogentInk else: HintInk
+    vec2(tabAt.x + 8, origin.y + 70),
+    if ready: CogentInk else: HintInk
   )
   var top = HeaderHeight
   if not ready:
@@ -477,9 +732,20 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
   let
     inputHeight = composerHeight()
     composerTop = full.y - inputHeight - HintHeight - Margin
-  sk.drawMessages(
-    window, rect(origin.x, top, width, composerTop - top - Margin)
-  )
+  let body = rect(origin.x, top, width, composerTop - top - Margin)
+  case tab
+  of TabChat:
+    sk.drawMessages(window, body)
+  of TabPlan:
+    discard sk.drawPage(window, body, cogentPlan(),
+      "plan:" & $cogentBoardRevision() & cogentActivity())
+  of TabView:
+    let pressed = sk.drawPage(window, body, shown,
+      "view:" & $cogentBoardRevision())
+    if pressed.len > 0:
+      # A button says its message for the player, in the conversation.
+      send(pressed)
+      tab = TabChat
   sk.drawComposer(
     window, rect(origin.x, composerTop, width, inputHeight + HintHeight)
   )

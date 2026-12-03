@@ -219,6 +219,13 @@ sockets.on('connection', (socket) => {
           ? 'matches' : 'DIFFERS')
     }
     await act({ kind: 'replay.upload', name: 'no-such-replay' })
+    // A view: one the client cannot draw is refused with the reason, and
+    // one it can is shown.
+    const view = (body) => ({ kind: 'display_view', session_id: 'sess-1',
+      revision: 1, view: { version: 1, title: 'Last match', body } })
+    await act(view([{ type: 'chart', points: [1, 2] }]))
+    await act(view([{ type: 'text', text: 'You lost the east mine.' },
+      { type: 'button', label: 'Show me', message: 'Open that replay.' }]))
     // League opponents: the account's own policy and someone else's.
     await act({ kind: 'opponent.find', tag: 'find' })
     await seen('opponent.found', 'find')
@@ -251,6 +258,13 @@ sockets.on('connection', (socket) => {
         if (frame.params.data.kind === 'client_guide') {
           log('guide', frame.params.data.guide.length, 'characters')
           reply({ data: { registered: true } })
+        } else if (frame.params.data.kind === 'component_catalog') {
+          log('components', frame.params.data.surface_id,
+            frame.params.data.guide.length, 'characters')
+          reply({ data: { registered: true } })
+        } else if (frame.params.data.kind === 'current_view') {
+          log('current_view', frame.params.data.session_id)
+          reply({ data: { current: null } })
         } else if (!surface) {
           // As the hosted workspace does: an event belongs to a surface
           // session, and the user's chat session is not one.
@@ -275,6 +289,18 @@ sockets.on('connection', (socket) => {
         } else {
           reply({ session: { id: 'sess-1' } })
         }
+        break
+      case 'state.list':
+        // The cogent's plan for the coworld, as the board shows it.
+        log('state.list', frame.params.resource)
+        reply({ resource: frame.params.resource, epoch: 'e1', revision: 1,
+          next_cursor: null, items: frame.params.resource === 'goals'
+            ? [{ id: 'lvd:A-1', title: 'Reach the top three',
+              status: 'active', summary: 'Rank 7 now.', revision: 1 }]
+            : frame.params.resource === 'tasks'
+              ? [{ id: 'lvd:T-1', goal_id: 'lvd:A-1', revision: 1,
+                title: 'Fix the opening', status: 'in_progress' }]
+              : [] })
         break
       case 'chat.history': {
         // Without a cursor: the conversation an earlier run left, newest

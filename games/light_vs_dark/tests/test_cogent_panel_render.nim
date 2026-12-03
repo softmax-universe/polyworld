@@ -5,7 +5,7 @@
 ##   nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim [out.png]
 
 import
-  std/[importutils, os],
+  std/[importutils, json, os],
   opengl, pixie, silky, silky/internal/inputs, vmath, windy/internal,
   polyworld/[chrome, gameviews, lobbies, viewers],
   ../[cogentchat, cogentpanels, homes]
@@ -154,6 +154,54 @@ frame()
 if screenshot.len > 0:
   save(screenshot.changeFileExt("") & "-lines.png")
 field.setText("")
+frame()
+
+echo "Testing the plan and a view the cogent shows"
+proc tabPoint(index: int): Vec2 =
+  ## The middle of one of the panel's tabs, in window pixels.
+  vec2(size.x.float32 - viewInset.float32, 0) +
+    vec2(16'f + 82 * index.float32 + 38, 78) * window.uiDensity
+
+scriptCogentBoard(
+  %*{"version": 1, "title": "Your last match", "body": [
+    {"type": "text", "text": "You lost the east mine at 6:40 and never " &
+      "took it back.", "tone": "bad"},
+    {"type": "stats", "items": [
+      {"label": "Gold per minute", "value": "412"},
+      {"label": "Army value at 8:00", "value": "1,950"}]},
+    {"type": "heading", "text": "Units"},
+    {"type": "table", "columns": ["Unit", "Built", "Lost"], "rows": [
+      ["Footman", "12", "9"], ["Archer", "6", "1"], ["Knight", "2", "2"]]},
+    {"type": "progress", "label": "Policy opener, version 4", "value": 0.6},
+    {"type": "code", "text": "IF obsIdle(i) = 1 THEN\n  cmdMine(i, gold)"},
+    {"type": "divider"},
+    {"type": "button", "label": "Show me 6:40",
+      "message": "Open that replay at 6:40."}]},
+  %*{"version": 1, "title": "Plan", "body": [
+    {"type": "heading", "text": "Now"},
+    {"type": "text", "text": "Cogent is using bash"},
+    {"type": "divider"},
+    {"type": "heading", "text": "Reach the top three of the league"},
+    {"type": "text", "text": "Rank 7 now.", "tone": "muted"},
+    {"type": "checklist", "items": [
+      {"text": "Fix the opening (urgent)", "state": "doing"},
+      {"text": "Scout earlier\nWaiting for the next round", "state": "todo"},
+      {"text": "Old opener\nLost to rushes.", "state": "failed"},
+      {"text": "Read the league's replays", "state": "done"}]}]})
+frame()
+frame()
+if screenshot.len > 0:
+  save(screenshot.changeFileExt("") & "-view.png")
+# The button says its message for the player and returns to the chat.
+let before = cogentTranscript().len
+click(tabPoint(1))
+frame()
+if screenshot.len > 0:
+  save(screenshot.changeFileExt("") & "-plan.png")
+click(tabPoint(0))
+frame()
+doAssert cogentTranscript().len == before
+scriptCogentBoard(nil, nil)
 frame()
 click(vec2(200, 300))
 frame()

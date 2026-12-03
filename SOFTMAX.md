@@ -24,6 +24,10 @@ upstream's SDK-based `cogents.nim` replaced.
 - **Approvals, stop and activity.** The panel shows an approval the cogent
   waits for (`/approve`, `/deny`), can stop the cogent (`/stop`), and shows
   the tool the cogent is using.
+- **Plan and views.** The panel's Plan tab shows the cogent's goals and
+  tasks and what it is doing now. Its View tab shows a view the cogent
+  writes from the client's own components, with buttons that send a message
+  back.
 - **Replay actions.** The cogent can download league replays, list the
   library, have a local replay uploaded to its own storage on Softmax, open a
   replay, and drive playback and the camera, and is told when each of these

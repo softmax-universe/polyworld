@@ -75,6 +75,23 @@ type
     approvalId: string
     active: seq[string] ## The requests the cogent is still working on.
     announced, toldSignedOut: bool
+    components: string
+      ## The guide to the components this client draws a view from, or "".
+    checkView*: proc(view: JsonNode): string
+      ## The game's: returns "" for a view it can draw, or what is wrong
+      ## with it, which the view's writer is told so it can write it again.
+    view*: JsonNode
+      ## The view the cogent last showed in this conversation, or nil.
+    goals*, tasks*: seq[JsonNode]
+      ## The cogent's plan for this coworld, as the contract's Goal and Task
+      ## records, in the order the workspace listed them.
+    viewNews*: bool
+      ## The cogent has shown a view since this was last set to false. A
+      ## view read back when the conversation opens is not news.
+    boardRevision*: int
+      ## One more with each change to `view`, `goals` or `tasks`.
+    listing: array[2, string] ## The reads of the goals and of the tasks.
+    viewing: string           ## The read of the current view.
 
 proc clock(): float =
   float(getMonoTime().ticks) / 1_000_000_000
@@ -85,7 +102,7 @@ proc notice(cogent: Cogent, text: string) =
 proc connectCogent*(clientId, guide: string,
     token = softmaxCredential(), server = softmaxServer(),
     workspaceId = "", scope = AideScope(),
-    openId = newRequestId()): Cogent =
+    openId = newRequestId(), components = ""): Cogent =
   ## Starts connecting to the cogent of the account `token` belongs to.
   ## `clientId` names this frontend to the cogent, and `guide` tells it what
   ## the frontend is, what it shows and what it sends. The account's
@@ -93,8 +110,11 @@ proc connectCogent*(clientId, guide: string,
   ## coworld the conversation is about: the cogent keeps what it learns and
   ## builds for a coworld apart, and submits policies only within one.
   ## `openId` names the conversation: the same one opens the same session.
+  ## `components` is the guide to what this frontend can draw in a view: with
+  ## one, the cogent can show views here (`view`, `checkView`).
   Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
-    guide: guide, openId: openId, surfaceId: newRequestId(), scope: scope)
+    guide: guide, openId: openId, surfaceId: newRequestId(), scope: scope,
+    components: components)
 
 proc policies*(cogent: Cogent): seq[CogentPolicy] =
   ## Every policy the cogent has submitted, oldest first.
@@ -247,6 +267,73 @@ proc refused(cogent: Cogent, event: AideEvent) =
   else:
     discard
 
+const BoardResources = ["goals", "tasks"]
+
+proc register(cogent: Cogent) =
+  ## Tells a backend that has just connected what this frontend is and what
+  ## it can draw. It holds neither for a new connection.
+  discard cogent.link.registerClientGuide(cogent.guide)
+  if cogent.components.len > 0:
+    discard cogent.link.call("surface.event", %*{"data": {
+      "kind": "component_catalog", "surface_id": cogent.clientId,
+      "guide": cogent.components}})
+
+proc readBoard(cogent: Cogent) =
+  ## Reads the plan of the coworld and the conversation's view. The read is
+  ## also what makes the workspace send their later changes here.
+  if cogent.sessionId.len == 0:
+    return
+  for index, resource in BoardResources:
+    cogent.listing[index] = cogent.link.call("state.list", %*{
+      "resource": resource, "scope": cogent.scope.toJson, "limit": 100})
+  if cogent.components.len > 0:
+    cogent.viewing = cogent.link.call("surface.event", %*{
+      "scope": cogent.scope.toJson,
+      "data": {"kind": "current_view", "session_id": cogent.sessionId}})
+
+proc boardChanged(cogent: Cogent, data: JsonNode) =
+  ## Applies one pushed change to a goal or a task: a whole record that
+  ## replaces the one held, or the id of one that is gone.
+  let index = BoardResources.find(data{"resource"}.getStr)
+  if index < 0:
+    return
+  let
+    item = data{"item"}
+    id = if item != nil: item{"id"}.getStr else: data{"id"}.getStr
+  var kept: seq[JsonNode]
+  var replaced = false
+  for held in (if index == 0: cogent.goals else: cogent.tasks):
+    if held{"id"}.getStr != id:
+      kept.add held
+    elif data{"change"}.getStr == "upsert":
+      # An older record that arrives late does not undo a newer one.
+      kept.add (if item{"revision"}.getInt >= held{"revision"}.getInt: item
+        else: held)
+      replaced = true
+  if data{"change"}.getStr == "upsert" and not replaced and item != nil:
+    kept.add item
+  if index == 0: cogent.goals = kept else: cogent.tasks = kept
+  inc cogent.boardRevision
+
+proc showView(cogent: Cogent, event: AideEvent) =
+  ## Takes a view the cogent asks this client to draw, or refuses it with
+  ## what is wrong, which its writer is given to write it once more.
+  let
+    data = event.data{"data"}
+    view = data{"view"}
+    problem =
+      if cogent.checkView == nil: "This client draws no views."
+      elif data{"session_id"}.getStr != cogent.sessionId:
+        "This client is not showing that conversation."
+      else: cogent.checkView(view)
+  if problem.len > 0:
+    cogent.link.refuse(event.id, "unsupported", problem)
+    return
+  cogent.view = view
+  cogent.viewNews = true
+  inc cogent.boardRevision
+  cogent.link.reply(event.id, %*{"data": {"shown": true}})
+
 proc sessionChanged(cogent: Cogent, session: JsonNode) =
   ## Reads what the session's record says the cogent is working on and
   ## waiting for. The record is authoritative; notifications only hint.
@@ -272,6 +359,7 @@ proc notified(cogent: Cogent, event: AideEvent) =
     return
   case event.name
   of "state.changed":
+    cogent.boardChanged(event.data)
     if event.data{"resource"}.getStr == "sessions" and
         event.data{"change"}.getStr == "upsert":
       cogent.sessionChanged(event.data{"item"})
@@ -301,8 +389,9 @@ proc notified(cogent: Cogent, event: AideEvent) =
   of "aide.presence":
     # A backend that has just connected holds no guide for this connection.
     if event.data{"present"}.getBool:
-      discard cogent.link.registerClientGuide(cogent.guide)
+      cogent.register()
       cogent.catchUp()
+      cogent.readBoard()
   else:
     discard
 
@@ -360,7 +449,7 @@ proc handle*(cogent: Cogent, event: AideEvent) =
   ## Applies one event from the link. `pump` calls it; tests call it directly.
   case event.kind
   of AideBound:
-    discard cogent.link.registerClientGuide(cogent.guide)
+    cogent.register()
     # The same id returns the same session, so a reconnect keeps the chat.
     cogent.opening = cogent.link.sessionOpen(cogent.openId, cogent.scope,
       cogent.clientId, "game")
@@ -385,6 +474,19 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       discard cogent.link.call("session.open", %*{
         "scope": cogent.scope.toJson, "source": "surface",
         "client": {"id": cogent.clientId, "kind": "game"}}, cogent.surfaceId)
+      cogent.readBoard()
+    elif event.id in cogent.listing:
+      let items = event.data{"items"}.getElems
+      if event.id == cogent.listing[0]: cogent.goals = items
+      else: cogent.tasks = items
+      inc cogent.boardRevision
+    elif event.id == cogent.viewing:
+      let current = event.data{"data", "current"}
+      if current != nil and current.kind == JObject and
+          cogent.checkView != nil and
+          cogent.checkView(current{"view"}).len == 0:
+        cogent.view = current["view"]
+        inc cogent.boardRevision
     elif cogent.restoring.len > 0 and event.id == cogent.restoring:
       cogent.restoring = ""
       cogent.restored = true
@@ -410,6 +512,9 @@ proc handle*(cogent: Cogent, event: AideEvent) =
         text: event.data{"prompt"}.getStr)
     elif event.name in ["policy.create", "policy.update", "policy.list"]:
       cogent.submitted(event)
+    elif event.name == "surface.act" and
+        event.data{"data", "kind"}.getStr == "display_view":
+      cogent.showView(event)
     elif event.name == "surface.act" and cogent.act != nil:
       # Applied to this connection only: AIDE never replays one.
       let answer = cogent.act(event.data{"data"})

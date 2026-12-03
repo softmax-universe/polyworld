@@ -6,13 +6,15 @@
 ##
 ## The cogent can play: it submits a policy, a BASIC program like the game's
 ## own bots, and `cogentpilot` runs it on the player's seat. It can also
-## fetch and show replays: see `cogentreplays`.
+## fetch and show replays: see `cogentreplays`. The panel also shows its
+## plan and a view it writes from this client's components: see
+## `cogentviews`.
 ##
 ## The connection exists only in builds made with `-d:cogent`. In any other
 ## build these procs do nothing, so their callers need no conditions.
 
 import std/[json, strutils]
-import sim, cogentpilot
+import sim, cogentpilot, cogentviews
 
 const
   CogentClientId* = "polyworld-lvd"
@@ -37,6 +39,10 @@ var
   revision: int
   unread: bool
   viewing: bool
+  scriptedView, scriptedPlan: JsonNode
+    ## For tests that draw the panel with no connection.
+  scriptedBoard: int
+  scriptedNews: bool
 
 proc addLine(kind: ChatLineKind, text: string, old = false) =
   ## Appends a line to the conversation and keeps it bounded. An `old` line
@@ -83,6 +89,7 @@ when defined(cogent):
     Coworld = "cow_df328753-1c28-4c60-a0ce-de4f490f0dd0"
     League = "league_c2fa3bf9-72bd-4b46-89a5-f88261136449"
     Guide = staticRead("cogentguide.md")
+    Components = staticRead("cogentcomponents.md")
 
   type Saved = object
     off: bool
@@ -128,7 +135,8 @@ when defined(cogent):
       return
     cogent = connectCogent(CogentClientId, Guide, token = account.token,
       scope = AideScope(coworld: Coworld, league: League),
-      openId = account.conversation)
+      openId = account.conversation, components = Components)
+    cogent.checkView = checkView
     cogent.deploy = proc(policy: CogentPolicy): string =
       result = deploy(policy)
       if result.len == 0:
@@ -268,6 +276,37 @@ proc rememberCogentPanel*(open: bool) =
 
 # The connection, for the panel.
 
+proc cogentBoardRevision*(): int =
+  ## Grows when the cogent's plan or its view changes.
+  result = scriptedBoard
+  when defined(cogent):
+    if cogent != nil:
+      result += cogent.boardRevision
+
+proc cogentView*(): JsonNode =
+  ## The view the cogent last showed in this conversation, or nil.
+  result = scriptedView
+  when defined(cogent):
+    if cogent != nil and cogent.view != nil:
+      result = cogent.view
+
+proc takeCogentViewNews*(): bool =
+  ## True once after the cogent shows a new view, so the panel can bring it
+  ## to the front.
+  result = scriptedNews
+  scriptedNews = false
+  when defined(cogent):
+    if cogent != nil and cogent.viewNews:
+      cogent.viewNews = false
+      result = true
+
+proc scriptCogentBoard*(view, plan: JsonNode) =
+  ## For tests that draw the panel: the view and the plan to show.
+  scriptedView = view
+  scriptedPlan = plan
+  scriptedNews = view != nil
+  inc scriptedBoard
+
 proc cogentConnected*(): bool =
   ## A message typed now can be sent now.
   when defined(cogent):
@@ -367,3 +406,13 @@ proc steerWithCogent*(game: Game, seat: int) =
 proc cogentPolicyStatus*(): JsonNode =
   ## How the cogent's policy is doing, for the context of a message to it.
   pilotStatus()
+
+proc cogentPlan*(): JsonNode =
+  ## The cogent's goals and tasks for this game, and what it is doing now,
+  ## as a view the panel draws.
+  if scriptedPlan != nil:
+    return scriptedPlan
+  when defined(cogent):
+    if cogent != nil:
+      return planView(cogent.goals, cogent.tasks, cogentActivity())
+  planView(@[], @[], "")

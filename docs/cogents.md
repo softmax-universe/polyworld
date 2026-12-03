@@ -61,6 +61,28 @@ The connection then finds the workspace and wakes it if it is stopped.
 `F9`, or the tab on the right edge, opens a side panel with the conversation.
 It is there on the menu, in a match and while a replay plays.
 
+- It has three tabs, and the message field is under all of them:
+  - **Chat** is the conversation.
+  - **Plan** is what the cogent is working on: what it is doing now, then
+    each goal it pursues with its tasks, what a task waits for and how it
+    went. These are the contract's `goals` and `tasks`, read with
+    `state.list` in the coworld's scope and kept current from
+    `state.changed`. The workspace fills them from the cogent's own plan.
+  - **View** is a view the cogent shows: a document made of this client's
+    own components (headings, text, lists, checklists, figures, tables,
+    progress bars, code, buttons). The client registers the guide to them,
+    [`cogentcomponents.md`](../games/light_vs_dark/cogentcomponents.md), as
+    a `component_catalog` surface event. When the cogent calls
+    `display_view`, the workspace has a small model write the view from
+    that guide and sends it as a `surface.act` of kind `display_view`.
+    `checkView` in `cogentviews.nim` refuses one that breaks the guide, with
+    the reason, and the workspace has it written once more. A new view comes
+    to the front. A button in a view sends its message to the cogent as the
+    player's. The conversation's view is read back when it opens.
+  - To add a component: draw it in `layOut` and `drawPage`
+    (`cogentpanels.nim`), check it in `checkNode` (`cogentviews.nim`),
+    describe it in `cogentcomponents.md`, and add it to
+    `test_cogent_views.nim`.
 - The message field takes several lines. Enter sends; Shift+Enter,
   Control+Enter and Command+Enter start a new line. The field grows with the
   text up to eight lines, then scrolls.
@@ -132,6 +154,8 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `games/light_vs_dark/cogentpilot.nim` | Checks a policy and runs it on the player's seat. It knows nothing of the cogent. |
+| `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the plan as a view (`planView`). It draws nothing. |
+| `games/light_vs_dark/cogentcomponents.md` | The guide to the components, as the cogent's view writer reads it. |
 | `games/light_vs_dark/cogentreplays.nim` | The replay actions and events. See [cogent-replays.md](cogent-replays.md). |
 | `games/light_vs_dark/cogentopponents.nim` | League policies to play against. See [cogent-opponents.md](cogent-opponents.md). |
 | `games/light_vs_dark/humancommunication.nim` | Takes `/cogent` drafts out of the chat path into `asides`. |
@@ -156,6 +180,7 @@ nim r games/light_vs_dark/tests/test_cogent_chat.nim
 nim r games/light_vs_dark/tests/test_cogent_pilot.nim
 nim r games/light_vs_dark/tests/test_cogent_replays.nim
 nim r games/light_vs_dark/tests/test_cogent_opponents.nim
+nim r games/light_vs_dark/tests/test_cogent_views.nim
 nim r -d:cogent tests/test_cogent_surface.nim
 nim r -d:cogent tests/test_softmaxaccounts.nim
 nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png screen.png
@@ -179,8 +204,12 @@ game against a scripted workspace.
   would go through the SDK's TypeScript client instead.
 - Only the newest 50 records of an earlier conversation are read back, and
   how they look in the panel was not checked on screen.
-- Chat text is plain: no Markdown, and no streaming of partial replies. Views
-  and browser requests from the cogent are refused as unsupported.
+- Chat text is plain: no Markdown, and no streaming of partial replies.
+  Browser requests from the cogent are refused as unsupported.
+- The Plan and View tabs were checked against the scripted workspace and in
+  screenshots of the panel test, not yet with a hosted cogent. Only the first
+  100 goals and 100 tasks are read. A view has no charts or images, and a
+  button can only send a message.
 - The policy runs in local matches only. A networked match keeps each seat's
   controller in step with the room's roster, where the player's seat is a
   human's.

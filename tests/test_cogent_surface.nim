@@ -45,6 +45,43 @@ cogent.handle(AideEvent(kind: AideNotification, name: "state.changed",
     "pending": []}}))
 doAssert not cogent.stop(), "the surface session's work is not the chat's"
 
+# The plan: a pushed goal or task replaces the one held, by its revision,
+# and a delete removes it.
+proc pushed(resource, change: string, item: JsonNode) =
+  var data = %*{"resource": resource, "change": change}
+  if change == "upsert": data["item"] = item else: data["id"] = item
+  cogent.handle(AideEvent(kind: AideNotification, name: "state.changed",
+    data: data))
+
+pushed("goals", "upsert", %*{"id": "g1", "title": "Win", "revision": 2})
+pushed("tasks", "upsert", %*{"id": "t1", "title": "Scout", "revision": 5})
+pushed("tasks", "upsert", %*{"id": "t1", "title": "Stale", "revision": 4})
+doAssert cogent.goals.len == 1 and cogent.tasks.len == 1
+doAssert cogent.tasks[0]["title"].getStr == "Scout", "an older record lost"
+pushed("tasks", "upsert", %*{"id": "t1", "title": "Scout early",
+  "revision": 6})
+doAssert cogent.tasks[0]["title"].getStr == "Scout early"
+pushed("tasks", "delete", %"t1")
+doAssert cogent.tasks.len == 0 and cogent.goals.len == 1
+
+# A view is taken only when the game can draw it, and only for this chat.
+proc show(view: JsonNode, session = "sess-1") =
+  request("surface.act", %*{"data": {"kind": "display_view",
+    "session_id": session, "revision": 1, "view": view}})
+
+show(%*{"version": 1, "body": []})
+doAssert cogent.view == nil, "no game to check it"
+cogent.checkView = proc(view: JsonNode): string =
+  if view{"body"}.len == 0: "empty" else: ""
+show(%*{"version": 1, "body": []})
+show(%*{"version": 1, "body": [{"type": "text", "text": "x"}]}, "other")
+doAssert cogent.view == nil and not cogent.viewNews
+let before = cogent.boardRevision
+show(%*{"version": 1, "body": [{"type": "text", "text": "x"}]})
+doAssert cogent.view != nil and cogent.viewNews
+doAssert cogent.boardRevision == before + 1
+doAssert asked.len == 2, "a view is not handed to the game as an action"
+
 # Nothing is waited for, and nothing is running, until the record says so.
 doAssert cogent.approval.len == 0
 doAssert not cogent.answerApproval(true) and not cogent.stop()

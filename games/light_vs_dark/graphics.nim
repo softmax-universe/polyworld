@@ -3243,9 +3243,14 @@ proc runGraphics*(network: NetworkMatch = nil,
               sk.endUi()
         # Silky ends rune capture when no editable field was submitted. Restore
         # chat capture after ALL UI passes, without interfering with Settings.
+        # Assign only on a change: windy restarts the system's text input
+        # each time this is set to false, and doing that every frame makes
+        # macOS's cursor helper (CursorUIViewService) grow without bound.
         if matchMenu == HiddenMatchMenu:
-          window.runeInputEnabled = window.focused and
+          let typing = window.focused and
             (humanCommunicationTyping() or cogentPanelTyping())
+          if window.runeInputEnabled != typing:
+            window.runeInputEnabled = typing
         if humanCommunicationBlocksGameplay(): cancelGameplayGestures()
       finishHumanCommunicationFrame()
       if not window.buttonDown[MouseLeft]:

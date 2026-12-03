@@ -26,6 +26,9 @@ const
   ContactPasses = 2
   ContactPushPerPass = 0.04'fx
   BodyTurnRate = 0.35'fx
+  CatapultTurnRate = 0.10'fx
+  CatapultMovementAngle = 0.26'fx
+  CatapultAimAngle = 0.03'fx
   PathArrive = 0.35'fx
   FallbackTiles = 3'i32
   CombatSupportTiles = 7'i32
@@ -1887,7 +1890,15 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2) =
   if distance > 0.75'fx and index < trafficSteering.len.int32:
     direction = normalize(direction + trafficSteering[index])
   if direction != FixedVec2Zero:
-    turnToward(unit.body.facing, angle(direction), BodyTurnRate)
+    let heading = angle(direction)
+    if unit.kind == CatapultUnit:
+      turnToward(unit.body.facing, heading, CatapultTurnRate)
+      if abs(shortestTurn(unit.body.facing, heading)) > CatapultMovementAngle:
+        unit.applyBody()
+        unit.animation = IdleAnimation
+        return
+    else:
+      turnToward(unit.body.facing, heading, BodyTurnRate)
   let delta =
     if distance <= speed: toward
     else: direction * speed
@@ -1938,7 +1949,8 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2) =
             let candidate = before + normalize(turn + outward * margin) * speed
             if candidate != before and w.bodySegmentOpen(unit, candidate):
               unit.body.pos = candidate
-              turnToward(unit.body.facing, angle(candidate - before), BodyTurnRate)
+              if unit.kind != CatapultUnit:
+                turnToward(unit.body.facing, angle(candidate - before), BodyTurnRate)
               break
           if unit.body.pos != before:
             break
@@ -2223,7 +2235,8 @@ proc servePathQueue(w: World) {.measure.} =
     while w.units[index].pathIndex < int32(w.units[index].path.len) and
         w.canAdvanceWaypoint(w.units[index]):
       inc w.units[index].pathIndex
-    if w.units[index].pathIndex < int32(w.units[index].path.len):
+    if w.units[index].kind != CatapultUnit and
+        w.units[index].pathIndex < int32(w.units[index].path.len):
       let toward = tileCenter(
         w.units[index].path[w.units[index].pathIndex]
       ) - w.units[index].body.pos
@@ -2880,11 +2893,20 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
     w.units[index].state = UnitAttacking
     w.units[index].hasGoal = false
     w.units[index].clearPath()
-    let targetTile = w.entityTile(target)
-    let toward = tileCenter(targetTile) - w.units[index].body.pos
+    let aim =
+      if unit.kind == CatapultUnit: w.projectileTarget(target)
+      else: tileCenter(w.entityTile(target))
+    let toward = aim - unit.body.pos
     if toward != FixedVec2Zero:
-      turnToward(w.units[index].body.facing, angle(toward), FixedPi)
-      w.units[index].applyBody()
+      let
+        heading = angle(toward)
+        rate = if unit.kind == CatapultUnit: CatapultTurnRate else: FixedPi
+      turnToward(unit.body.facing, heading, rate)
+      unit.applyBody()
+      if unit.kind == CatapultUnit and
+          abs(shortestTurn(unit.body.facing, heading)) > CatapultAimAngle:
+        unit.animation = IdleAnimation
+        return
     if w.units[index].cooldown <= 0:
       if isCaster(unit.kind):
         if unit.mana < CasterAttackManaCost:
@@ -3028,8 +3050,14 @@ proc advanceUnit(w: World, index: int32) =
     return
 
   inc w.units[index].animationTicks
-  if w.units[index].cooldown > 0:
-    dec w.units[index].cooldown
+  if unit.cooldown > 0:
+    dec unit.cooldown
+    # The stone leaves at the end of the tick. Keep the chassis aimed until
+    # then, even if a new order arrives during the Fire animation.
+    if unit.kind == CatapultUnit and
+        unit.cooldown >= unitOf(unit.owner, unit.kind).cooldownTicks -
+          CatapultWindupTicks:
+      return
   if w.units[index].state == UnitIdle:
     w.startNextOrder(index)
   if w.units[index].repathCooldown > 0:

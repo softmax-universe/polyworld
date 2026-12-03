@@ -1,5 +1,5 @@
 ## Per-building defensive paths through authoritative actions and replay.
-import polyworld/rngs, trafficfixture, ../[multiplayer, replays]
+import fixxy, polyworld/[bodies, rngs], trafficfixture, ../[multiplayer, replays]
 
 type TowerFixture = object
   world: World
@@ -453,7 +453,22 @@ block upgradeSurvivesNetworkAndReplayCodecs:
     doAssert decoded.actions[0].kind == ActionUpgradeTower
     doAssert decoded.actions[0].first == kind.ord.int32
 
-echo "Tower upgrade lifecycle, weapons, determinism and replay tests passed"
+block catapultTurnsBeforeMovingAndDoesNotSnapOnRepath:
+  let
+    world = fixture().world
+    catapult = world.addUnit(0, CatapultUnit, tile2(48, 55))
+    start = catapult.body.pos
+  doAssert world.applyMove(0, catapult.id, 48, 51)
+  for tick in 1 .. 240:
+    let heading = catapult.body.facing
+    world.tickWorld(nil)
+    doAssert abs(shortestTurn(heading, catapult.body.facing)) <= 0.10'fx
+    if tick == 1:
+      doAssert catapult.body.pos == start
+      doAssert catapult.body.facing != heading
+    if catapult.state == UnitIdle:
+      break
+  doAssert catapult.tile == tile2(48, 51) and catapult.state == UnitIdle
 
 block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
   let
@@ -466,6 +481,9 @@ block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
   world.rebuildVision()
   doAssert world.applyAttack(0, catapult.id, enemy.id)
   world.tickWorld(nil)
+  doAssert world.projectiles.len == 0, "A catapult must aim before firing"
+  while world.projectiles.len == 0 and world.tick < TickRate * 2:
+    world.tickWorld(nil)
   doAssert world.projectiles.len == 1
   let planned = world.projectiles[0]
   doAssert planned.kind == SiegeStone and planned.impactTick == 0
@@ -517,3 +535,5 @@ block archerHitsMovingTargetWhenArrowArrives:
     inc resolved
     if enemy.state == UnitDying: break
   doAssert resolved > 0 and enemy.state == UnitDying
+
+echo "Tower and catapult timing, weapon, determinism and replay tests passed"

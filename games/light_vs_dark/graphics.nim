@@ -27,7 +27,7 @@ import
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, buildingdamage, attackranges
+  siegestonerenderer, buildingdamage, attackranges, traveltracks
 
 from polyworld/cli import WindowSizeFlag
 
@@ -107,6 +107,7 @@ var
   previousUnitPositions: Table[int32, Vec3]
   previousUnitFacings: Table[int32, float32]
   unitGaits: Table[int32, Gait]
+  groundTracks: TravelTracks
   mountedBattles: MountedCombat
   buildingDamageTracker: BuildingDamage
   buildingFireIds: HashSet[int32]
@@ -379,7 +380,7 @@ proc renderFacing(unit: Unit): float32 =
     let previous = previousUnitFacings.getOrDefault(unit.id, current)
     result = previous + shortestTurn(previous, current) * frameAlpha
   let attackIndex = mountedBattles.findMountedAttack(unit.id)
-  if attackIndex >= 0 and unit.hp > 0:
+  if attackIndex >= 0 and unit.hp > 0 and unit.kind == KnightUnit:
     let
       attack = mountedBattles.attacks[attackIndex]
       age = attack.mountedAge(run.world.tick, frameAlpha)
@@ -404,6 +405,24 @@ proc captureUnitPoses() =
     if unit.state.isInsideBuilding: continue
     previousUnitPositions[unit.id] = unitWorldPoint(unit)
     previousUnitFacings[unit.id] = unitYaw(unit)
+
+proc recordUnitTracks() =
+  groundTracks.expire(run.world.tick)
+  for id in previousUnitPositions.keys:
+    if not run.world.hasUnit(id):
+      groundTracks.forget(id)
+  for unit in run.world.units:
+    if unit.state.isInsideBuilding:
+      groundTracks.forget(unit.id)
+      continue
+    if unit.animation != RunAnimation or unit.id notin previousUnitPositions:
+      continue
+    let
+      first = previousUnitPositions[unit.id]
+      last = unitWorldPoint(unit)
+      stride = unitRunStrides[unit.owner][unit.kind]
+    groundTracks.recordTravel(unit.id, unit.kind, vec2(first.x, first.z),
+      vec2(last.x, last.z), stride, run.world.tick)
 
 proc advanceUnitGaits() =
   ## Records actual travel once per tick, shared by every render pass.
@@ -672,6 +691,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     previousUnitPositions.clear()
     previousUnitFacings.clear()
     unitGaits.clear()
+    groundTracks.clear()
     mountedBattles.clearMountedCombat()
     buildingDamageTracker.resetBuildingDamage(run.world)
     buildingFireIds.clear()
@@ -952,11 +972,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     stopSounds()
     battleAudio.resetBattleSounds()
     let wanted = clamp(target, 0'i32, transport.timelineEnd)
+    let trackStart = max(0'i32, wanted - TrackLifetimeTicks - 1)
     var slot = min(
-      int(wanted) div SeekCheckpointTicks,
+      int(trackStart) div SeekCheckpointTicks,
       seekCheckpoints.len - 1
     )
-    while slot > 0 and seekCheckpoints[slot].world.tick > wanted:
+    while slot > 0 and seekCheckpoints[slot].world.tick > trackStart:
       dec slot
     run.world.restore(seekCheckpoints[slot].world)
     if run.recorder != nil:
@@ -967,6 +988,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     previousUnitPositions.clear()
     previousUnitFacings.clear()
     unitGaits.clear()
+    groundTracks.clear()
     mountedBattles.clearMountedCombat()
     sceneDirty = true
     particles.clearParticles()
@@ -974,7 +996,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     terrainVisionTick = -1
     terrainVisionMode = -1
     while run.world.tick < wanted:
+      let track = run.world.tick >= trackStart
+      if track: captureUnitPoses()
       advanceGame()
+      if track: recordUnitTracks()
       if network == nil: captureCheckpoint()
     buildingDamageTracker.resetBuildingDamage(run.world)
     buildingFireIds.clear()
@@ -1602,6 +1627,23 @@ proc runGraphics*(network: NetworkMatch = nil,
         z = dot.y - mapHalf()
         at = vec3(x, surfaceHeight(x, z) + 0.10'f32, z)
       worldShapes.addCircle(at, 0.09'f32, rgbx(255, 224, 137, 230), sides = 10)
+    worldShapes.draw(viewProjection)
+
+  proc drawUnitTracks(viewProjection: Mat4) =
+    let
+      half = mapHalf()
+      now = run.world.tick.float32 +
+        (if interpolateVisuals: frameAlpha - 1'f else: 0'f)
+    worldShapes.clear()
+    for mark in groundTracks.marks:
+      let
+        point = mark.position
+        height = surfaceHeight(point.x, point.y)
+        clip = viewProjection * vec4(point.x, height, point.y, 1)
+      if clip.w > 0 and abs(clip.x) <= 1.12'f * clip.w and
+          abs(clip.y) <= 1.12'f * clip.w and
+          run.world.renderAreaVisible(viewMode, point.x + half, point.y + half, 0.7'f):
+        worldShapes.addTravelMark(mark, now)
     worldShapes.draw(viewProjection)
 
   proc drawSelectedOrderTrails(viewProjection: Mat4) =
@@ -2483,6 +2525,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     advanceUnitGaits()
     feedLvdActions(observeTick = true)
     if run.world.tick > previousTick:
+      recordUnitTracks()
       observeCatapultAttacks()
       emitTickParticles(oldUnitCooldowns)
     let audible = not captureHidden and window.focused and transport.playing and
@@ -2811,6 +2854,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         scene.toon.drawBackground()
         updateTerrainVision()
         drawTerrain(viewProjection, showTiles)
+        drawUnitTracks(viewProjection)
         beginCharacters(scene, window, view, projection, cameraEye)
         drawWorldUnits()
         finishCharacters(scene)

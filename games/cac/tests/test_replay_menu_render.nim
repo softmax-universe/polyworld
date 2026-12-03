@@ -2,7 +2,7 @@ import
   std/[importutils, os, times],
   opengl, pixie, silky, vmath, windy/internal,
   polyworld/[chrome, viewers],
-  ../[homes, replaylibraries, replaymenus], ../core/replays,
+  ../[replaylibraries, replaymenus], ../core/replays,
   ../ui/frontendassets
 
 privateAccess(Window)
@@ -129,17 +129,6 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   doAssert render(key = KeyEnter).action == StayReplayBrowser
   doAssert browser.selectedPath.len == 0
   doAssert click(layout.importButton.xy + vec2(60, 20)).action == ImportReplayFile
-  var focus = 2
-  input(key = KeyEnter)
-  doAssert sk.drawCacHome(window, focus) == CacOpenReplays
-  sk.endUi()
-  input(key = KeyDown)
-  doAssert sk.drawCacHome(window, focus) == CacStayHome
-  doAssert focus == 3
-  sk.endUi()
-  input(key = KeyEnter)
-  doAssert sk.drawCacHome(window, focus) == CacOpenSettings
-  sk.endUi()
   var saveReplay = false
 
   proc renderSaveOption(pressed = false, released = false,

@@ -1,7 +1,8 @@
 ## Screen-space labels and picking for the animated 3D hero selection terrace.
 import std/[options, strutils]
 import chroma, pixie, silky, vmath, windy
-import ../core/core, ../scene/heroes, ../scene/heroselectstage, ../scene/table, hud
+import ../core/core, ../scene/heroes, ../scene/heroselectstage, ../scene/table, hud,
+  uiscale
 import polyworld/chrome
 
 const
@@ -16,14 +17,11 @@ proc heroSelectScale*(size: Vec2, density = 1.0'f): float32 =
   let
     portrait = size.x < size.y * 0.9'f32
     reference = if portrait: vec2(1000, 1500) else: vec2(2400, 1500)
-    automatic = max(0.01'f,
-      min(density, min(size.x / reference.x, size.y / reference.y)))
-  selectedUiScale(automatic, 1080.0'f / 1500)
+  cacUiScale(size, reference, density)
 
 proc heroSelectScale*(window: Window): float32 =
   ## Uses the same layout and display density for rendering and picking.
-  let density = when defined(emscripten): window.contentScale else: 1.0'f
-  heroSelectScale(window.size.vec2, density)
+  heroSelectScale(window.size.vec2, window.uiDensity)
 
 proc heroCharacterRect*(window: Window, viewProjection: Mat4,
     heroClass: HeroClass): UiRect =

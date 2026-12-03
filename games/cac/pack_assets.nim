@@ -62,7 +62,6 @@ proc main() =
   for name in ["tavern-dance.ogg", "tavern-dance.json"]:
     stageFile(data / "music/cac" / name, stage / "music/cac" / name)
   stageFiles(data / "icons", stage / "icons", "*.png")
-  stageFiles(GameDir / "assets/menu", stage / "cac/ui/menu", "button-*.png")
   stageFile(GameDir / "assets/menu/binder-leather.png",
     stage / "cac/ui/menu/binder-leather.png")
   discard stageCardArt(data / "cac/cards/art", stage / "cac/cards/art")

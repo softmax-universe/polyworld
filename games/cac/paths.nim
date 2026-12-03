@@ -24,4 +24,4 @@ proc menuArtworkRoot*(): string =
     const SourceMenu =
       currentSourcePath().parentDir / "assets/menu"
     let bundled = getAppDir() / "assets/menu"
-    if fileExists(bundled / "button-primary.png"): bundled else: SourceMenu
+    if fileExists(bundled / "binder-leather.png"): bundled else: SourceMenu

@@ -3,42 +3,66 @@ import
   std/[os, tables],
   pixie, silky, vmath,
   polyworld/[assets, common, lobbies, menus],
-  ../baseset, ../paths, binderart
+  ../baseset, ../paths, binderart, cardfaces, silkyfaces
 
 const
   FrontendBackgroundPath* =
     DataRoot & "/cac/loading/source/moonlit-table.png"
   FrontendBackgroundWidth = 1672
 
-proc addHomeButton(builder: AtlasBuilder, name: string) =
-  ## Trims transparent margins while preserving the generated button face.
-  var picture = readImage(menuArtworkRoot() / (name & ".png"))
-  var
-    left = picture.width
-    top = picture.height
-    right, bottom: int
-  for y in 0 ..< picture.height:
-    for x in 0 ..< picture.width:
-      if picture[x, y].a > 200:
-        left = min(left, x)
-        top = min(top, y)
-        right = max(right, x)
-        bottom = max(bottom, y)
-  if left > right or top > bottom:
-    raise newException(MenusError, "Empty CaC menu button: " & name)
-  let padding = max(1, picture.width div 200)
-  left = max(0, left - padding)
-  top = max(0, top - padding)
-  right = min(picture.width - 1, right + padding)
-  bottom = min(picture.height - 1, bottom + padding)
-  picture = picture.subImage(left, top, right - left + 1, bottom - top + 1)
-  let ratio = min(1.0, 768.0 / picture.width.float)
-  picture = picture.resize(
-    max(1, int(picture.width.float * ratio)),
-    max(1, int(picture.height.float * ratio))
-  )
-  if not builder.addImage("home-" & name, picture):
-    raise newException(MenusError, "The UI atlas is too small for menu buttons")
+const HomeTileCards* = ["Commander", "Rally", "Study"]
+  ## The cards whose art the Home screen's tiles show, in the tiles' order:
+  ## Single Player, Multiplayer and Decks.
+
+proc homeTileKey*(name: string): string =
+  ## A Home tile's art in the UI atlas: its card's illustration, under the
+  ## key the card's face draws it from.
+  for card in baseCards:
+    if card.name == name:
+      return card.artKey
+  raise newException(MenusError, "No card for a Home tile: " & name)
+
+proc homeIconSvg(paths: string): string =
+  ## A white outline icon on a 24-unit grid, drawn as the Decks screen's
+  ## trash icon is.
+  """<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"
+    viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round">""" & paths & "</svg>"
+
+const HomeIcons = [
+  ("home-replays", """<path d="M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2
+    0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M16 10.5l5.25-3.06a.5.5 0 0 1
+    .75.43v8.26a.5.5 0 0 1-.78.42L16 13"/>"""),
+  ("home-settings", """<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0
+    1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0
+    0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0
+    0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2
+    0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1
+    1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0
+    0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0
+    0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2
+    2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>"""),
+  ("home-exit", """<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+    <path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>"""),
+  ("home-player", """<circle cx="12" cy="8" r="5"/>
+    <path d="M20 21a8 8 0 0 0-16 0"/>""")]
+  ## The Home screen's corner icons: a video camera for Replays, a gear for
+  ## Settings, a way out for Exit, and the player beside their name.
+
+proc addHomeTiles(builder: AtlasBuilder) =
+  ## Packs the tiles' art now, so the UI atlas has it even where card faces
+  ## aren't added; addFaceAssets then finds it already packed. Then the
+  ## corner icons.
+  for name in HomeTileCards:
+    for card in baseCards:
+      if card.name == name and card.artKey notin builder.atlas.entries and
+          not builder.addImage(card.artKey, card.cardArtImage()):
+        raise newException(MenusError,
+          "The UI atlas is too small for the Home screen's tiles")
+  for (name, paths) in HomeIcons:
+    if not builder.addImage(name, decodeImage(homeIconSvg(paths))):
+      raise newException(MenusError,
+        "The UI atlas is too small for the Home screen's icons")
 
 const
   DeckPocketSize* = vec2(300, 425)
@@ -142,7 +166,8 @@ proc addDeckAssets(builder: AtlasBuilder) =
   add("deck-glow", glow)
 
 proc addFrontendAssets*(builder: AtlasBuilder) =
-  ## Adds CaC button artwork, display type, lobby fonts and the table backdrop.
+  ## Adds the Home tiles' art, display type, lobby fonts and the table
+  ## backdrop.
   builder.addLobbyFonts()
   builder.addFont(DefaultFontPath, "MenuDefault", 18)
   builder.addFont(BoldFontPath, "MenuHeading", 32)
@@ -150,10 +175,8 @@ proc addFrontendAssets*(builder: AtlasBuilder) =
   builder.addFont(DefaultFontPath, "MenuSmall", 12)
   let displayFont = artworkRoot() / "cards/fonts/Grenze-SemiBold.ttf"
   builder.addFont(displayFont, "HomeTitle", 60)
-  builder.addFont(displayFont, "HomeButton", 32)
   builder.addFont(displayFont, "MenuDisplay", 34)
-  builder.addHomeButton("button-primary")
-  builder.addHomeButton("button-secondary")
+  builder.addHomeTiles()
   let
     original = readImage(FrontendBackgroundPath)
     ratio = min(1.0, FrontendBackgroundWidth.float / original.width.float)

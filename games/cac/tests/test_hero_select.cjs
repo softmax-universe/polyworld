@@ -33,7 +33,8 @@ function projectHeroPoint(viewport, index, height) {
 function choicePoint(viewport, index, target = 'hero') {
   if (target === 'hero') return projectHeroPoint(viewport, index, 1.95 * 1.5 * 0.5);
   const portrait = viewport.width < viewport.height * 0.9;
-  const scale = Math.min(1, viewport.width / (portrait ? 1000 : 2400), viewport.height / 1500);
+  // CSS pixels per UI unit: heroSelectScale (cacUiScale) over the display density.
+  const scale = Math.min(0.72, viewport.width / (portrait ? 1000 : 2400), viewport.height / 1500);
   const width = viewport.width / scale;
   const height = viewport.height / scale;
   const feet = projectHeroPoint(viewport, index, 0);

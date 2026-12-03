@@ -6,6 +6,7 @@ import chroma, pixie, silky, vmath, windy
 import ../core/[explanations, sim], cardfaces, ../scene/cardrenderer, ../play,
   ../scene/table, ../vfx/vfxrenderer
 import polyworld/chrome
+import uiscale
 
 const
   PlayerPanelWidth* = 680.0'f32
@@ -31,11 +32,12 @@ proc classUiColor*(heroClass: HeroClass): ColorRGBX =
   of Mage:
     rgbx(76, 121, 236, 255)
 
+const HudCanvas* = vec2(2400, 1500)
+  ## The view the match HUD is laid out in.
+
 proc hudScale*(window: Window): float32 =
   ## Applies the shared UI size preference to the card table's reference HUD.
-  let density = when defined(emscripten): window.contentScale else: 1.0'f32
-  selectedUiScale(min(density, min(window.size.x.float32 / 2400.0'f32,
-    window.size.y.float32 / 1500.0'f32)), 1080.0'f / 1500)
+  cacUiScale(window, HudCanvas)
 
 proc hudSize*(window: Window): Vec2 =
   window.size.vec2 / max(hudScale(window), 0.01'f32)

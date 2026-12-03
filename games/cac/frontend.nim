@@ -595,7 +595,11 @@ proc runFrontend*(app: App, connection: var Connection,
         presentMenuFrame()
         return
       if page == HomeMenu:
-        case sk.drawCacHome(window, homeFocus)
+        let retryPending =
+          when defined(emscripten): false
+          else: app.unsavedReplays.len > 0
+        case sk.drawCacHome(window, homeFocus, preferences.name, error,
+          retryPending)
         of CacStayHome: discard
         of CacPlaySingle:
           page = SingleMenu
@@ -626,13 +630,12 @@ proc runFrontend*(app: App, connection: var Connection,
         of CacExitGame:
           when not defined(emscripten):
             window.closeRequested = true
-        if sk.playerButton(window, preferences.name):
+        of CacEditName:
           playerName = preferences.name
           editingPlayer = true
-        if error.len > 0:
-          sk.menuLabel(error, vec2(24, 24), color = LobbyRed)
-        when not defined(emscripten):
-          drawReplayRetry()
+        of CacRetryReplaySave:
+          when not defined(emscripten):
+            retryReplaySave = true
         sk.endUi()
         presentMenuFrame()
         return

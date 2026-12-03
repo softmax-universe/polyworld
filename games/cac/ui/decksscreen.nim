@@ -9,7 +9,7 @@ import
   bumpy, chroma, opengl, pixie, silky, vmath, windy,
   polyworld/[chrome, sounds],
   ../app, ../core/[core, decks], ../scene/[cardrenderer, courtyard,
-    heroselectstage], cardfaces, frontendassets, hud
+    heroselectstage], cardfaces, frontendassets, hud, uiscale
 
 when defined(takeScreenshot):
   import std/[os, strutils], ../core/cardset
@@ -165,8 +165,7 @@ proc beginDeckMenu*(app: App, time: float32): Vec2 =
     size = window.size.vec2
     canvas = if size.x < size.y * 1.1'f32: PortraitCanvas else: MenuCanvas
   app.drawNightSky(time)
-  sk.uiScale = selectedUiScale(max(0.1'f32,
-    min(size.x / canvas.x, size.y / canvas.y)), 1080'f32 / canvas.y)
+  sk.uiScale = cacUiScale(window, canvas)
   sk.beginUi(window, window.size)
   size / sk.uiScale
 

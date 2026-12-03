@@ -300,6 +300,9 @@ proc runFrontend*(app: App, connection: var Connection,
     deckMenu: DeckMenu
     deckBuilder: DeckBuilder
     menuStart = epochTime()  ## The sky's clock on the deck screens.
+    menuFrames: int  ## Menu frames drawn, to tell when Home reappears.
+    homeFrame = -2  ## The last menu frame that drew Home.
+    homeShownAt: float  ## When Home last appeared: its logo fades in.
     playerName = preferences.name
     editingPlayer, localLaunchRequested: bool
     launchLocal, launchNetwork: bool
@@ -509,6 +512,7 @@ proc runFrontend*(app: App, connection: var Connection,
       discard window.scaleKey(button, preferences, sk.uiScale, AppName)
     window.onFrame = proc() =
       ## Render one menu state while the outer loop owns network pumping.
+      inc menuFrames
       app.beginCaptureFrame()
       # The arena's initialization and last battle leave 3D depth state active.
       glDisable(GL_DEPTH_TEST)
@@ -598,8 +602,15 @@ proc runFrontend*(app: App, connection: var Connection,
         let retryPending =
           when defined(emscripten): false
           else: app.unsavedReplays.len > 0
+        if homeFrame != menuFrames - 1:
+          homeShownAt = epochTime()
+        homeFrame = menuFrames
+        let shownFor =
+          when defined(takeScreenshot):
+            parseFloat(getEnv("CAC_HOME_TIME", "10")).float32
+          else: float32(epochTime() - homeShownAt)
         case sk.drawCacHome(window, homeFocus, preferences.name, error,
-          retryPending)
+          retryPending, shownFor)
         of CacStayHome: discard
         of CacPlaySingle:
           page = SingleMenu

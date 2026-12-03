@@ -1,6 +1,6 @@
 ## The Home screen's tiles, corner buttons and name answer clicks, taps and
-## the keyboard, and stay on screen, apart, in landscape and portrait
-## windows and at a large UI zoom. Needs a window and the art checkout:
+## the keyboard, and stay on screen, apart, with the logo clear of them and
+## fading in, in landscape and portrait windows and at a large UI zoom. Needs a window and the art checkout:
 ## nim c -r games/cac/tests/test_home_render.nim
 import
   std/[importutils, os],
@@ -52,7 +52,8 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
 
   var focus = 0
   proc frame(point = vec2(-100), pressed = false, released = false,
-      key = ButtonUnknown, notice = "", retry = false): CacHomeAction =
+      key = ButtonUnknown, notice = "", retry = false,
+      shownFor = 10'f32): CacHomeAction =
     ## One Home frame after the given input, as the menu loop draws it.
     window.state.perFrame = PerFrame()
     window.state.buttonDown = {}
@@ -65,7 +66,8 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
       window.state.perFrame.buttonReleased.incl MouseLeft
     if key != ButtonUnknown:
       window.state.perFrame.buttonPressed.incl key
-    result = sk.drawCacHome(window, focus, "Player One", notice, retry)
+    result = sk.drawCacHome(window, focus, "Player One", notice, retry,
+      shownFor)
     sk.endUi()
 
   proc click(area: Rect, retry = false): CacHomeAction =
@@ -83,11 +85,21 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
     view = window.size.vec2 / sk.uiScale
     layout = sk.homeLayout(view)
   block:
-    let titleEnd = layout.title.x +
-      sk.getTextSize(layout.titleFont, "CARDS AND CASTERS").x
-    doAssert titleEnd <= layout.chip.x or
-      layout.title.y >= layout.chip.y + layout.chip.h
-    doAssert layout.tiles[0].y >= layout.title.y + layout.title.h
+    # The logo shows, on screen and clear of the rest: beside the tiles,
+    # which then start level with the corner buttons (or under them if
+    # they'd reach under the name), or above them.
+    let logo = layout.logo
+    doAssert logo.w > 0 and logo.inside(view)
+    doAssert not logo.overlaps(layout.chip)
+    for area in layout.corner:
+      doAssert not logo.overlaps(area)
+    for tile in layout.tiles:
+      doAssert not logo.overlaps(tile)
+    if logo.x >= layout.tiles[0].x + layout.tiles[0].w:
+      doAssert abs(layout.tiles[0].y - layout.corner[0].y) < 0.5'f32 or
+        layout.tiles[0].y >= layout.chip.y + layout.chip.h
+    else:
+      doAssert logo.y + logo.h <= layout.tiles[0].y
     for index, tile in layout.tiles:
       doAssert tile.inside(view)
       doAssert tile.w >= tile.h * 1.95'f32 and tile.w >= 280
@@ -109,6 +121,13 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
       doAssert tile.inside(view)
       doAssert tile.x + tile.w + 20 <= view.x - 34 - busy.noticeRoom or
         tile.y + tile.h <= busy.retry.y - 52 - 10
+    # They don't move the logo, or reach it.
+    let noticeArea = rect(view.x - 34 - busy.noticeRoom,
+      busy.retry.y - 10 - 52, busy.noticeRoom, 52)
+    doAssert busy.logo.w == 0 or not busy.logo.overlaps(noticeArea)
+    doAssert busy.logo.w == 0 or not busy.logo.overlaps(busy.retry)
+    if busy.logo.x >= busy.tiles[0].x + busy.tiles[0].w:
+      doAssert busy.logo == layout.logo
 
   doAssert click(layout.tiles[0]) == CacPlaySingle
   doAssert click(layout.tiles[1]) == CacPlayMultiplayer
@@ -140,6 +159,20 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
       CacOpenSettings]:
     discard frame(key = KeyDown)
     doAssert frame(key = KeyEnter) == expected
+
+  # The logo fades in: not drawn as the screen appears, drawn later.
+  proc logoPixel(shownFor: float32): ColorRGBX =
+    focus = 0
+    discard frame(shownFor = shownFor)
+    let at = ((layout.logo.xy + layout.logo.wh * vec2(0.5'f32, 0.45'f32)) *
+      sk.uiScale).ivec2
+    glReadPixels(at.x.GLint, (size.y - 1 - at.y).GLint, 1, 1, GL_RGBA,
+      GL_UNSIGNED_BYTE, result.addr)
+  let
+    hidden = logoPixel(0)
+    shown = logoPixel(10)
+  doAssert hidden != shown
+  doAssert logoPixel(0.1) == hidden
 
   if screenshot.len > 0:
     focus = 4

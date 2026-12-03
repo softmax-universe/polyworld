@@ -1,7 +1,7 @@
 ## Shared menu chrome with the Cards and Casters moonlit table backdrop.
 import
-  std/[os, tables],
-  pixie, silky, vmath,
+  std/[os, strutils, tables],
+  pixie, pixie/fileformats/svg, silky, vmath,
   polyworld/[assets, common, lobbies, menus],
   ../baseset, ../paths, binderart, cardfaces, silkyfaces
 
@@ -49,10 +49,82 @@ const HomeIcons = [
   ## The Home screen's corner icons: a video camera for Replays, a gear for
   ## Settings, a way out for Exit, and the player beside their name.
 
+const
+  WordmarkSvg = staticRead("../web/loading/cnc-wordmark.svg")
+    ## The game's logo, as the browser's loading screen shows it.
+  HomeLogoPixels = 1000
+    ## How wide the Home screen's logo is rendered, before it is cropped:
+    ## about as wide as it draws on a Retina display, and nearly all the
+    ## room the UI atlas has left (1100 doesn't fit).
+
+proc wordmarkImage*(width: int): Image =
+  ## The logo, rendered `width` pixels wide and cropped to what it draws.
+  ## Pixie skips the SVG's gold gradient and drop shadow, so they are
+  ## painted here.
+  const
+    GoldGroup = """<g fill="url(#gold)" filter="url(#shadow)">"""
+    Gold = [("#fff1ce", 0'f32), ("#eed49c", 0.6'f32), ("#c39a56", 1'f32)]
+  let start = WordmarkSvg.find(GoldGroup)
+  if start < 0:
+    raise newException(MenusError, "The logo's lettering has changed")
+  let
+    finish = WordmarkSvg.find("</g>", start) + "</g>".len
+    header = WordmarkSvg[0 .. WordmarkSvg.find('>')]
+    lettering = header & "<g fill=\"#fff\">" &
+      WordmarkSvg[start + GoldGroup.len ..< finish] & "</svg>"
+    rest = WordmarkSvg[0 ..< start] & WordmarkSvg[finish .. ^1]
+    natural = parseSvg(rest)
+    scale = width.float32 / natural.width.float32
+    height = int(natural.height.float32 * scale + 0.5'f32)
+    mask = parseSvg(lettering, width, height).newImage()
+  # The gradient spans the lettering's height, as the SVG's bounding-box
+  # units do.
+  var
+    top = height
+    bottom = 0
+  for y in 0 ..< height:
+    for x in 0 ..< width:
+      if mask.unsafe[x, y].a > 0:
+        top = min(top, y)
+        bottom = max(bottom, y)
+        break
+  let paint = newPaint(LinearGradientPaint)
+  paint.gradientHandlePositions = @[vec2(0, top.float32),
+    vec2(0, bottom.float32 + 1)]
+  for (color, position) in Gold:
+    paint.gradientStops.add ColorStop(color: parseHtmlColor(color),
+      position: position)
+  let gold = newImage(width, height)
+  gold.fill(paint)
+  gold.draw(mask, blendMode = MaskBlend)
+  let whole = parseSvg(rest, width, height).newImage()
+  whole.draw(gold.shadow(vec2(0, 3 * scale), 0, 2 * scale,
+    rgba(5, 11, 18, 204)))
+  whole.draw(gold)
+  # Cropped to what's drawn, with room for the shadow's soft edge.
+  var
+    left = width
+    right = 0
+    upper = height
+    lower = 0
+  for y in 0 ..< height:
+    for x in 0 ..< width:
+      if whole.unsafe[x, y].a > 8:
+        left = min(left, x)
+        right = max(right, x)
+        upper = min(upper, y)
+        lower = max(lower, y)
+  let pad = int(2 * scale)
+  left = max(0, left - pad)
+  upper = max(0, upper - pad)
+  right = min(width - 1, right + pad)
+  lower = min(height - 1, lower + pad)
+  whole.subImage(left, upper, right - left + 1, lower - upper + 1)
+
 proc addHomeTiles(builder: AtlasBuilder) =
   ## Packs the tiles' art now, so the UI atlas has it even where card faces
   ## aren't added; addFaceAssets then finds it already packed. Then the
-  ## corner icons.
+  ## corner icons and the logo.
   for name in HomeTileCards:
     for card in baseCards:
       if card.name == name and card.artKey notin builder.atlas.entries and
@@ -63,6 +135,9 @@ proc addHomeTiles(builder: AtlasBuilder) =
     if not builder.addImage(name, decodeImage(homeIconSvg(paths))):
       raise newException(MenusError,
         "The UI atlas is too small for the Home screen's icons")
+  if not builder.addImage("home-wordmark", wordmarkImage(HomeLogoPixels)):
+    raise newException(MenusError,
+      "The UI atlas is too small for the Home screen's logo")
 
 const
   DeckPocketSize* = vec2(300, 425)

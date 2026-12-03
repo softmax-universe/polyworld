@@ -1,7 +1,7 @@
-## The Home screen: the game's title over the moonlit table, three large
-## illustrated tiles on the left (Single Player, Multiplayer, Decks) and
-## round icon buttons in the top-right corner (Replays, Settings, Exit)
-## beside the player's name.
+## The Home screen: over the moonlit table, three large illustrated tiles
+## on the left (Single Player, Multiplayer, Decks), the game's logo fading
+## in beside them, and round icon buttons in the top-right corner
+## (Replays, Settings, Exit) beside the player's name.
 import
   std/tables,
   bumpy, chroma, pixie, silky, vmath, windy,
@@ -26,12 +26,19 @@ const
   PortraitCanvas = vec2(1200, 1500)
   SmallestView = vec2(800, 760)
     ## The fewest UI units the screen fits in: the name and the corner
-    ## buttons side by side, the title under them, and tiles 300 across.
+    ## buttons side by side, and tiles 300 across under them.
   Margin = 34'f32  ## Between the screen's edges and what is drawn.
   BarTop = 20'f32
   BarHeight = 86'f32  ## The row of the corner buttons.
-  TitleHeight = 84'f32
   TileGap = 20'f32
+  LogoWidth = 680'f32  ## The logo at its largest.
+  SideLogo = 360'f32
+    ## The narrowest the logo goes beside the tiles; narrower screens show
+    ## it above them.
+  SmallestTile = 300'f32
+    ## A tile's narrowest under the logo; narrower, the logo isn't shown.
+  LogoDelay = 0.15'f32  ## Seconds after the screen appears.
+  LogoFade = 0.9'f32  ## Seconds the logo takes to fade in.
   TileAspect = 2'f32  ## A tile's width over its height.
   ArtFocus = 0.3'f32
     ## Where a tile crops its card art from, between its top (0) and its
@@ -63,7 +70,6 @@ const
         HomeEntry(label: "Settings", action: CacOpenSettings,
           image: "home-settings"),
         HomeEntry(label: "Exit", action: CacExitGame, image: "home-exit")]
-  Title = "CARDS AND CASTERS"
 
 proc dimmed(color: ColorRGBX, opacity: float32): ColorRGBX =
   ## The colour at `opacity` of its alpha, premultiplied as silky draws it.
@@ -151,8 +157,7 @@ proc drawDisc(sk: Silky, center: Vec2, entry: HomeEntry,
 
 type HomeLayout* = object
   ## Where the Home screen draws what it draws, in UI units.
-  title*: Rect
-  titleFont*: string
+  logo*: Rect  ## Right of the tiles, or above them; empty if not shown.
   tiles*: array[Tiles.len, Rect]
   corner*: array[Corner.len, Rect]  ## Replays, Settings, Exit on desktop.
   chip*: Rect  ## The player's name.
@@ -181,29 +186,18 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
       BarTop + (BarHeight - DiscSize) * 0.5'f32, DiscSize, DiscSize)
   result.chip = rect(cornerLeft - DiscGap - ChipWidth,
     BarTop + (BarHeight - ChipHeight) * 0.5'f32, ChipWidth, ChipHeight)
-  # When the title doesn't fit beside the corner buttons, it takes a row of
-  # its own under them, smaller only if it must be.
-  let
-    beside = sk.getTextSize("HomeTitle", Title).x <=
-      result.chip.x - Margin * 2
-    # Beside the buttons, level with their tops; else under them.
-    titleTop =
-      if beside: BarTop + (BarHeight - DiscSize) * 0.5'f32
-      else: BarTop + BarHeight
-  result.titleFont =
-    if beside or sk.getTextSize("HomeTitle", Title).x <= view.x - Margin * 2:
-      "HomeTitle"
-    else: "Action"
-  # The tiles share the height under the title, as wide as their shape
-  # allows; a narrow screen makes them narrower, and shorter to keep it.
-  # They start under the title, or under the buttons if they'd reach under
-  # those.
+  # The tiles share the height under the corner buttons' top, as wide as
+  # their shape allows; a narrow screen makes them narrower, and shorter to
+  # keep it. They start under the buttons if they'd reach under those.
   let
     right = view.x - Margin
+    barBottom = BarTop + BarHeight
     footer =
       (if retry: RetrySize.y + FooterGap else: 0'f32) +
       (if notice: NoticeHeight + FooterGap else: 0'f32)
-  var tilesTop = titleTop + TitleHeight + TileGap * 0.5'f32
+    art = sk.atlas.entries["home-wordmark"]
+    aspect = art.width.float32 / art.height.float32
+  var tilesTop = BarTop + (BarHeight - DiscSize) * 0.5'f32
   proc tileSize(bottom: float32): Vec2 =
     let
       tall = max(64'f32, (bottom - tilesTop - TileGap * 2) / 3)
@@ -211,15 +205,42 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
     vec2(width, min(tall, width / TileAspect))
   var tile = tileSize(view.y - Margin)
   if Margin + tile.x + TileGap > result.chip.x:
-    tilesTop = max(tilesTop, BarTop + BarHeight + TileGap * 0.5'f32)
+    tilesTop = max(tilesTop, barBottom + TileGap * 0.5'f32)
     tile = tileSize(view.y - Margin)
+  # The logo, centred right of the tiles and above where an error and the
+  # replay retry show, so they don't move it. Without room there, it goes
+  # above the tiles, if they stay big enough under it.
+  let
+    sideLeft = Margin + tile.x + TileGap
+    sideTop = barBottom + TileGap * 0.5'f32
+    sideBottom = view.y - Margin -
+      (RetrySize.y + NoticeHeight + FooterGap * 2)
+    sideWidth = min(LogoWidth, min((right - sideLeft) * 0.85'f32,
+      (sideBottom - sideTop) * aspect))
+  if sideWidth >= SideLogo:
+    let size = vec2(sideWidth, sideWidth / aspect)
+    result.logo = rect((sideLeft + right - size.x) * 0.5'f32,
+      (sideTop + sideBottom - size.y) * 0.5'f32, size.x, size.y)
+  else:
+    let
+      width = min(LogoWidth, min(view.x - Margin * 2,
+        view.y * 0.22'f32 * aspect))
+      above = rect((view.x - width) * 0.5'f32, sideTop, width,
+        width / aspect)
+      besideTop = tilesTop
+    tilesTop = above.y + above.h + TileGap
+    let under = tileSize(view.y - Margin)
+    if under.x >= SmallestTile:
+      result.logo = above
+      tile = under
+    else:
+      tilesTop = besideTop
   if footer > 0 and right - (Margin + tile.x + TileGap) < BesideTiles:
     # Too narrow beside the tiles: a strip under them.
     tile = tileSize(view.y - Margin - footer)
     result.noticeRoom = view.x - Margin * 2
   else:
     result.noticeRoom = right - (Margin + tile.x + TileGap * 2)
-  result.title = rect(Margin, titleTop, view.x - Margin * 2, TitleHeight)
   for index in 0 ..< Tiles.len:
     result.tiles[index] = rect(Margin,
       tilesTop + index.float32 * (tile.y + TileGap), tile.x, tile.y)
@@ -227,11 +248,13 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
     RetrySize.x, RetrySize.y)
 
 proc drawCacHome*(sk: Silky, window: Window, focus: var int,
-    playerName = "", notice = "", retryPending = false): CacHomeAction =
+    playerName = "", notice = "", retryPending = false,
+    shownFor = LogoDelay + LogoFade): CacHomeAction =
   ## Draws the Home screen and returns what the player chose: a tile, a
   ## corner button (also reached with Up, Down, Tab and Enter, in that
   ## order), their name, or retrying failed replay saves. `notice` is an
-  ## error to show; `retryPending` offers the retry.
+  ## error to show; `retryPending` offers the retry. `shownFor` is how many
+  ## seconds the screen has been showing: the logo fades in.
   let
     size = window.size.vec2
     canvas = if size.x < size.y * 1.1'f32: PortraitCanvas else: MenuCanvas
@@ -246,8 +269,13 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
     view = size / sk.uiScale
     layout = sk.homeLayout(view, notice.len > 0, retryPending)
     count = Tiles.len + Corner.len
-  sk.shadowedLabel(Title, layout.title, rgbx(245, 225, 181, 255),
-    layout.titleFont)
+  if layout.logo.w > 0:
+    let
+      fade = clamp((shownFor - LogoDelay) / LogoFade, 0, 1)
+      opacity = fade * fade * (3 - 2 * fade)
+    if opacity > 0:
+      sk.drawSprite("home-wordmark", layout.logo.xy, layout.logo.wh,
+        dimmed(rgbx(255, 255, 255, 255), opacity))
 
   focus = clamp(focus, 0, count - 1)
   if window.buttonPressed[KeyUp]:

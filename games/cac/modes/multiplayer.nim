@@ -215,7 +215,8 @@ when not defined(headless):
           hand.pitch
         else: MultiplayerHandPitch + hand.pitch
     for fanned in fanPoses(count, vec3(hand.lateral, hand.height,
-        hand.distance), pitch, 1, hand.yaw, view.handRoll, HandSpread):
+        hand.distance), pitch, 1, hand.yaw, view.handRoll,
+        HandSpread * (if near: view.handFit else: 1)):
       var pose = fanned
       if not near:
         # Same place, other side up, so the table sees only backs. Written
@@ -420,7 +421,13 @@ when not defined(headless):
       app.replay.transport.playing = not sessionOptions.common.pauseOnStart
       app.replay.transport.setPlaybackSpeed(max(sessionOptions.common.speed, 1))
       openingDraw = true
-    var previewScreenshotFrame = 0
+    var
+      previewScreenshotFrame = 0
+      handLifts: seq[float32]
+        ## The viewed hand as last drawn, for the next frame's hit test.
+      handFit = 1'f32
+        ## How wide the viewed hand fans (see fitHand), fitted to the last
+        ## frame's camera.
     when defined(cacLayoutTuning):
       # The duel's layout keys: the viewed seat's hand is the player's one
       # and every other balcony's is an opponent's. Enter prints a row.
@@ -438,7 +445,7 @@ when not defined(headless):
           tuningTarget("opponent's hand", previewView.farHand),
           tuningTarget("camera", previewView.camera)])
     else:
-      let towerView = DefaultTowerArenaView
+      var towerView = DefaultTowerArenaView
     window.onButtonPress = proc(button: Button) =
       ## Keep the shared UI size shortcuts available during a battle.
       discard window.scaleKey(button, app.preferences, sk.uiScale, AppName)
@@ -497,7 +504,9 @@ when not defined(headless):
         if not towerArena and window.buttonPressed[KeyEnter]:
           echo previewView.tunedRow(layout.playerCount)
       else:
-        let previewView = layout.multiplayerView(aspect)
+        var previewView = layout.multiplayerView(aspect)
+      towerView.handFit = handFit
+      previewView.handFit = handFit
       if choosingClasses:
         if not sessionOptions.human:
           botClassWait -= previewDt
@@ -542,6 +551,7 @@ when not defined(headless):
           play.stopTargeting()
           play.tossPicking = false
           play.selectedAttackers.setLen(0)
+          play.stoppedAttackers.setLen(0)
         # A minion or trinket being played shows in play from the click:
         # while it is aimed, and until the relay applies the play.
         play.dropUnconfirmedPreview(app.network.pendingAction)
@@ -737,6 +747,23 @@ when not defined(headless):
           when defined(takeScreenshot):
             parseFloat(getEnv("CAC_SCENE_TIME", $previewTime)).float32
           else: previewTime
+      if not choosingClasses and match.viewedSeat >= 0:
+        # The viewed hand fans only as wide as fits on screen, clear of
+        # END TURN: on a narrow screen, its cards overlap more.
+        let
+          viewed = match.viewedSeat
+          count = play.presentedHand(match.game, viewed).len
+        handFit = fitHand(stageVp, HandMargin, endTurnCorner(window),
+          proc(fit: float32): seq[CardPose] =
+            if towerArena:
+              var view = towerView
+              view.handFit = fit
+              view.handPoses(viewed, count, viewed)
+            else:
+              var view = previewView
+              view.handFit = fit
+              handPoses(layout, view, viewed, viewed, count),
+          leftButton = menuCorner(window))
       var
         hoverIndex = -1
         chooseHover = -1
@@ -750,12 +777,14 @@ when not defined(headless):
         if play.choosing:
           discard
         elif play.tossPicking:
+          let owner = game.pendingToss.player
           hoverIndex = hoveredCard(window, stageVp, game, table,
-            handOwner = game.pendingToss.player)
+            handOwner = owner,
+            lifts = if owner == match.viewedSeat: handLifts else: @[])
         elif not online or match.humanSeat >= 0:
           # Only the local human can inspect their hand during online play.
           hoverIndex = hoveredCard(window, stageVp, game, table,
-            handOwner = match.viewedSeat)
+            handOwner = match.viewedSeat, lifts = handLifts)
         if hoverIndex < 0 and not play.choosing:
           var boardChoices: seq[Choice]
           for owner in 0 ..< game.playerCount:
@@ -767,7 +796,8 @@ when not defined(headless):
             table, boardChoices)
         let pick = gamePressed(MouseLeft) and
           not (match.humanSeat >= 0 and
-            finishRect(window).contains(sk.mousePos))
+            finishRect(window).contains(sk.mousePos)) and
+          not menuButtonRect(window).contains(sk.mousePos)
         let cancel = gamePressed(KeyEscape) or gamePressed(MouseRight)
         if play.tossPicking and match.humanActs and
             play.presentationIdle(game) and not game.gameOver:
@@ -843,7 +873,8 @@ when not defined(headless):
         attackHoverTarget = hoveredWorldTarget(window, stageVp, match.game,
           play, table, attackChoices)
       let inspected =
-        if not battleInputEnabled or choosingClasses or play.choosing:
+        if not battleInputEnabled or choosingClasses or play.choosing or
+            previewHidden():
           InspectedCard(power: -1, toughness: -1)
         else: inspectedCard(window, stageVp, match.game, play, table,
           hoverIndex,
@@ -874,6 +905,7 @@ when not defined(headless):
         courtyard.draw(vp, eye, environmentTime, cameraSide, stageYaw = stageYaw)
         courtyard.drawSky(vp, eye, environmentTime)
         benchStart(CardsBuild)
+        handLifts = play.handLifts(match.game, match.viewedSeat, hoverIndex)
         addTableCards(solid, cardSurfaces, vfx, sk, play, match.game, table,
           previewTime, match.viewedSeat, hoverIndex, hoveredBoard,
           match.humanTurn, attackChoices, play.selectedAttackers,
@@ -1003,7 +1035,8 @@ when not defined(headless):
           sk.drawTossPrompt(window, play, match.game, centerX)
           sk.drawTargetPrompt(window, play, match.game, centerX)
           sk.drawCombatPrompt(window, play, match.game, centerX)
-          if battleInputEnabled and not play.choosing and not uiCapturesMouse:
+          if battleInputEnabled and not play.choosing and not uiCapturesMouse and
+              not previewHidden():
             sk.drawPileTooltip(window, hoveredPile(window, stageVp, match.game,
               play, table, viewer = match.viewedSeat, hoverIndex = hoverIndex,
               hoveredBoard = hoveredBoard, attackChoices = attackChoices),
@@ -1016,6 +1049,8 @@ when not defined(headless):
             sk.drawLabel(play.playHelp(match.humanSeat >= 0) & " " & menuShortcut() & ": menu.",
               vec2(32, hudSize(window).y - 66), vec2(820, 42), HudMuted,
               "Small")
+            if sk.drawMenuButton(window, enabled = not menu.visible):
+              menu.open()
         if not choosingClasses and match.humanSeat >= 0:
           let
             yourTurn = match.humanTurn
@@ -1024,24 +1059,32 @@ when not defined(headless):
               not play.pendingTargeting and not play.attackActive and
               not match.game.gameOver and play.presentationIdle(match.game) and
               not openingDraw
+            # Once it is over, the button leaves: as the menu's last one does.
+            canLeave = match.game.gameOver and not menu.visible and
+              play.presentationIdle(match.game)
           if drawEndTurnButton(sk, window,
-              (if match.game.gameOver: "MATCH ENDED"
-               elif yourTurn: "END TURN" else: "WAITING"), canFinish):
+              (if match.game.gameOver:
+                 (if online: "LEAVE MATCH" else: "MAIN MENU")
+               elif yourTurn: "END TURN" else: "WAITING"),
+              canFinish or canLeave):
             play.audio.queueSound(ClickSound)
-            play.stopTargeting()
-            play.selectedAttackers.setLen(0)
-            if online:
-              discard app.network.submitAction(ReplayAction(
-                kind: ActionEndTurn, playerId: match.humanSeat.int32))
+            if canLeave:
+              menu.leave(app)
             else:
-              when not defined(emscripten):
-                let player = match.current
-              let passed = match.endTurn()
-              when not defined(emscripten):
-                play.recordAccepted(match.game, ReplayAction(
-                  kind: ActionEndTurn, playerId: player.int32))
-              if passed:
-                turnPassed()
+              play.stopTargeting()
+              play.selectedAttackers.setLen(0)
+              if online:
+                discard app.network.submitAction(ReplayAction(
+                  kind: ActionEndTurn, playerId: match.humanSeat.int32))
+              else:
+                when not defined(emscripten):
+                  let player = match.current
+                let passed = match.endTurn()
+                when not defined(emscripten):
+                  play.recordAccepted(match.game, ReplayAction(
+                    kind: ActionEndTurn, playerId: player.int32))
+                if passed:
+                  turnPassed()
       when defined(emscripten):
         # The same summary as the duel's, one line per seat.
         var summary = &"Multiplayer match: {layout.playerCount} players. " &

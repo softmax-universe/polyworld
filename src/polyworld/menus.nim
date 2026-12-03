@@ -1,7 +1,8 @@
 import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
-  chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds
+  chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds,
+  webfields
 
 const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
 
@@ -348,6 +349,7 @@ proc menuInput*(
 ) =
   ## Draws an editable field using Silky's native text selection behavior.
   sk.at = position
+  sk.webField(window, id, value, vec2(width, height))
   sk.textBox(
     window, id, value, width, height,
     wrapWords = multiline, singleLine = not multiline
@@ -516,7 +518,7 @@ proc settingsPanel*(
       interaction = sk.interact(
         rect(tab.origin, tab.size), not bindingCapture, false
       )
-    if interaction == Released:
+    if interaction.isReleased(window):
       settingsTab = page
       playSound(ClickSound)
     sk.hoverSound(tab, not bindingCapture)

@@ -10,6 +10,9 @@ type
   TowerArenaView* = object
     camera*, nearHand*, farHand*, spell*: Placement
     handRoll*: float32
+    handFit*: float32 = 1
+      ## The share of its full width the camera's hand fans to: less where
+      ## it wouldn't fit on screen, clear of END TURN (see fitHand).
 
 const
   BoardWidth = 18.0'f
@@ -38,19 +41,21 @@ proc heroPosition(seat: int): Vec3 =
   vec3(if seat == 0: -7.0'f else: 7.0'f, 0.02,
     seat.towerSide * 1.65'f)
 
-proc handPoses(view: TowerArenaView, seat, count, viewedSeat: int):
+proc handPoses*(view: TowerArenaView, seat, count, viewedSeat: int):
     seq[CardPose] =
   ## Fans either hand toward the current camera without changing its owner.
   let
     side = seat.towerSide
     cameraSide = viewedSeat.towerSide
-    hand = (if seat == viewedSeat: view.nearHand
+    near = seat == viewedSeat
+    hand = (if near: view.nearHand
       else: view.farHand).mirrored(side)
     camera = view.camera.mirrored(cameraSide)
     pitch = arctan2(camera.distance - hand.distance,
       camera.height - hand.height) + hand.pitch
   fanPoses(count, vec3(hand.lateral, hand.height, hand.distance), pitch,
-    cameraSide, viewedSeat.ownerYaw + cameraSide * hand.yaw, view.handRoll)
+    cameraSide, viewedSeat.ownerYaw + cameraSide * hand.yaw, view.handRoll,
+    HandFanSpread * (if near: view.handFit else: 1))
 
 proc boardPoses(seat, count: int): seq[CardPose] =
   ## Fits a creature row on its half, lifting overlapping cards in order.

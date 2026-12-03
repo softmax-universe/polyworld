@@ -44,6 +44,30 @@ proc handleEscape*(menu: var MatchMenu, window: Window,
     if not cancelingAction:
       menu.page = MenuBattle
 
+proc open*(menu: var MatchMenu) =
+  ## Opens the battle menu, as Escape does: the on-screen MENU button.
+  if not menu.waitingToLeave and menu.page == MenuHidden:
+    playSound(ClickSound)
+    menu.page = MenuBattle
+
+proc leave*(menu: var MatchMenu, app: App) =
+  ## Leaves the match, as the battle menu's last button says: offline, for
+  ## the main menu. Online, a spectator leaves the room, and a player ends
+  ## a match still running for everyone, once the server confirms it.
+  let network = app.network
+  if network != nil:
+    if network.isSpectator:
+      network.client.send(RoomMessage(kind: LeaveRoom))
+    elif network.client.snapshot.phase in {Playing, Waiting}:
+      network.abort("Ended the match from the battle menu.")
+      menu.waitingToLeave = network.client.connected
+    app.connection.pump()
+  if menu.waitingToLeave:
+    # The menu says it is waiting, and leaves once the server confirms.
+    menu.page = MenuBattle
+  else:
+    app.returnToMenu = true
+
 proc beginFrame*(menu: var MatchMenu, app: App) =
   ## Starts one UI input frame for the battle or its active modal.
   let
@@ -161,15 +185,7 @@ proc draw*(menu: var MatchMenu, app: App) =
   if sk.lobbyButton(leaveText, origin + vec2(32, 338 + replayRow), BattleMenuWidth,
       "arrow_left", enabled = not menu.waitingToLeave, height = 48,
       tint = rgbx(218, 220, 220, 255)):
-    if online:
-      if spectator:
-        network.client.send(RoomMessage(kind: LeaveRoom))
-      elif active:
-        network.abort("Ended the match from the battle menu.")
-        menu.waitingToLeave = network.client.connected
-      app.connection.pump()
-    if not menu.waitingToLeave:
-      app.returnToMenu = true
+    menu.leave(app)
   sk.drawLabel(
     if menu.waitingToLeave:
       "Waiting for the server to confirm."

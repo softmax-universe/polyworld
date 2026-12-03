@@ -240,7 +240,7 @@ proc drawReplayBrowser*(
     if index == selected:
       sk.drawRect(at + vec2(0, 2), vec2(4, size.y - 4), style.accentColor)
     if sk.interact(rect(at, vec2(labelWidth + 20, size.y)),
-      entry.playable) == Released:
+      entry.playable).isReleased(window):
         ui.selectedPath = entry.path
         selected = index
     sk.lobbyLabel(sk.fittedLabel(entry.name, labelWidth, "LobbyBold"),

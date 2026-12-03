@@ -59,7 +59,8 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int): CacHomeAction =
     sk.drawLabel(labels[index], point + vec2(0, 2), size,
       rgbx(6, 15, 20, 235), "HomeButton", CenterAlign)
     sk.drawLabel(labels[index], point, size, ink, "HomeButton", CenterAlign)
-    if interaction == Released or
+    # isReleased also takes a tap: iPad Safari presses and releases in one frame.
+    if interaction.isReleased(window) or
       (focus == index and window.buttonPressed[KeyEnter]):
         when defined(emscripten):
           result = [CacPlaySingle, CacPlayMultiplayer, CacOpenDecks,

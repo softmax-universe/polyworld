@@ -103,6 +103,46 @@ proc claimHumanSeat*(client: RoomClient, seat: int, previous = -1,
   client.send(RoomMessage(kind: ClaimSeat, seat: seat.uint32,
     seatKind: HumanSeat, name: name))
 
+type SeatClaim* = object
+  ## A player's claim of a free seat as they create or join a room. It holds
+  ## until they have a human seat: when another player's claim lands on the
+  ## same seat first, it claims the next free one, and a full room leaves
+  ## them watching.
+  wanted*: bool
+  attempts: int
+  revision: uint32  ## The room's revision when the last claim was sent.
+
+proc freeSeat*(snapshot: RoomMessage): int =
+  ## The first seat nobody owns, or -1.
+  result = -1
+  for index, seat in snapshot.seats:
+    if seat.owner == 0:
+      return index
+
+proc claimFreeSeat*(claim: var SeatClaim, client: RoomClient,
+    name: proc(seat: int): string): bool =
+  ## Claims a free seat while `claim` wants one, as `name(seat)`. True once
+  ## a seat lands after a lost claim, whose failure it clears from `client`.
+  let snapshot = client.snapshot
+  if not claim.wanted or snapshot.room.len == 0 or snapshot.phase != Lobby:
+    return
+  if snapshot.humanSeatFor(client.participant) >= 0:
+    if claim.attempts > 1 and client.error.len > 0:
+      client.error = ""
+      result = true
+    claim = SeatClaim()
+    return
+  if claim.attempts > 0 and snapshot.revision == claim.revision:
+    # Every claim revises the room, a lost one too: the other player's.
+    return
+  let seat = snapshot.freeSeat
+  if seat < 0:
+    claim = SeatClaim()
+    return
+  client.claimHumanSeat(seat, name = name(seat))
+  inc claim.attempts
+  claim.revision = snapshot.revision
+
 proc controllersConnected*(snapshot: RoomMessage): bool =
   ## Require two players and connected owners, independent of ready indicators.
   var occupied = 0

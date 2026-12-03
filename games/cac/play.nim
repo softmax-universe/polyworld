@@ -153,6 +153,9 @@ type
       ## Attackers a waiting choice held back. Once it's made they attack
       ## `resumeTarget`, unless it's gone by then.
     resumeTarget*: Choice
+    stoppedAttackers*: seq[int]
+      ## The human's attackers left out when their target died. Once the
+      ## chain is done they are picked again, to attack a new target.
     statusMessage*: string
     visualRng*: Rand
       ## Visual seeds never advance the game's RNG.
@@ -331,26 +334,42 @@ proc selectableTargetCount*(choices: openArray[Choice]): int =
     if not choice.isNoTarget:
       inc result
 
+proc handCardUnder*(
+    ray: tuple[origin, direction: Vec3],
+    poses: openArray[CardPose],
+    lifts: openArray[float32] = []
+): int =
+  ## The card in hand under `ray`, as drawn: a card raised by `lifts`
+  ## (see handLifts) covers its neighbours, so it is tested first, where it
+  ## is drawn. Then every card at its place, the last one on top, so a card
+  ## that rose stays hit where it was. Lifts for another hand size are
+  ## stale and ignored.
+  result = -1
+  let raised = lifts.len == poses.len
+  if raised:
+    for i in countdown(poses.high, 0):
+      if lifts[i] > 0:
+        var pose = poses[i]
+        pose.position.y += lifts[i]
+        if rayCardOffset(ray, pose) >= 0:
+          return i
+  for i in countdown(poses.high, 0):
+    if rayCardOffset(ray, poses[i]) >= 0:
+      return i
+
 proc hoveredCard*(
     window: Window,
     viewProjection: Mat4,
     game: GameState,
     layout: TableLayout,
-    handOwner = -1
+    handOwner = -1,
+    lifts: openArray[float32] = []
 ): int =
-  ## The hovered card in `handOwner`'s hand (default: the current player).
-  result = -1
-  let
-    playerIndex = if handOwner >= 0: handOwner else: game.currentPlayer
-    poses = layout.handPoses(
-      playerIndex,
-      game.players[playerIndex].hand.len
-    )
-  if poses.len == 0:
-    return
-  for i in countdown(poses.high, 0):
-    if mouseHitsCard(window, viewProjection, poses[i]):
-      return i
+  ## The hovered card in `handOwner`'s hand (default: the current player),
+  ## with its cards raised by `lifts`, as last drawn (see handCardUnder).
+  let playerIndex = if handOwner >= 0: handOwner else: game.currentPlayer
+  handCardUnder(mouseRay(window, viewProjection),
+    layout.handPoses(playerIndex, game.players[playerIndex].hand.len), lifts)
 
 proc hoveredHeroTarget*(
     window: Window,
@@ -829,8 +848,8 @@ proc addCardGlow*(renderer: var VfxRenderer, pose: CardPose,
     hovered, targetable, targeting: bool, time: float32) =
   if not hovered and not targetable: return
   let
-    lift = (if hovered: 0.16'f32 else: 0.0'f32) +
-      (if targetable: 0.08'f32 else: 0.0'f32)
+    lift = (if hovered: HoverLift else: 0.0'f32) +
+      (if targetable: TargetLift else: 0.0'f32)
     center = pose.position + vec3(0, lift, 0) +
       pose.cardNormal() * (CardHeight * 0.5'f32 + 0.01'f32)
     pulse = 0.88'f32 + 0.12'f32 * sin(time * 5)
@@ -1438,12 +1457,29 @@ proc beginChain(play: var TablePlay, game: GameState, layout: TableLayout,
   play.attackPoint = play.attackPointFor(game, layout, target)
   play.attackShown = false
   play.attackResumes = false
+  play.stoppedAttackers.setLen(0)
 
 proc holdAttackers(play: var TablePlay, attackers: openArray[int],
     target: Choice) =
   ## A choice stopped the human's chain: these attack once it's made.
   play.resumeAttackers = @attackers
   play.resumeTarget = target
+
+const TargetGoneHint* = "The target is gone: click a new one for the rest."
+
+proc canRetarget(game: GameState): bool =
+  ## A chain stopped by its target's death, not by the end of the game or
+  ## of its attacker's hero: the rest can still attack something else.
+  not game.gameOver and not game.dead(game.currentPlayer)
+
+proc pickStoppedAttackers(play: var TablePlay) =
+  ## Once the chain is done, picks again the human's attackers its
+  ## target's death left out, for a new target.
+  if play.attackChain.len > 0 or play.stoppedAttackers.len == 0:
+    return
+  play.selectedAttackers = play.stoppedAttackers
+  play.stoppedAttackers.setLen(0)
+  play.statusMessage = TargetGoneHint
 
 proc launchNext(play: var TablePlay, game: GameState) =
   ## Starts the chain's next attacker once its turn comes: when the one
@@ -1467,6 +1503,9 @@ proc launchNext(play: var TablePlay, game: GameState) =
       of SkipAttacker:
         play.attackChain.delete(next)
       of StopAttacks:
+        if play.attackResumes and game.canRetarget:
+          for lunge in play.attackChain[next .. ^1]:
+            play.stoppedAttackers.add lunge.minion
         play.attackChain.setLen(next)
       of AwaitChoice:
         if play.attackResumes:
@@ -1492,6 +1531,7 @@ proc startAttack*(play: var TablePlay, game: GameState, layout: TableLayout,
   for minionId in attackers:
     play.attackChain.add game.newLunge(minionId)
   play.launchNext(game)
+  play.pickStoppedAttackers()
 
 proc showAttack*(play: var TablePlay, before: GameState, layout: TableLayout,
     attackers: openArray[int], target: Choice, resumable = false) =
@@ -1512,12 +1552,15 @@ proc showAttack*(play: var TablePlay, before: GameState, layout: TableLayout,
     of SkipAttacker:
       discard
     of StopAttacks:
+      if resumable and game.canRetarget:
+        play.stoppedAttackers = attackers[i .. ^1]
       break
     of AwaitChoice:
       if resumable:
         play.holdAttackers(attackers[i .. ^1], target)
       break
   play.launchNext(game)
+  play.pickStoppedAttackers()
 
 proc advanceAttack*(play: var TablePlay, game: var GameState,
     dt: float32): bool =
@@ -1550,6 +1593,7 @@ proc advanceAttack*(play: var TablePlay, game: var GameState,
     else:
       inc i
   play.launchNext(game)
+  play.pickStoppedAttackers()
   play.attackChain.len == 0
 
 proc beatReleased(play: TablePlay, beat: int): bool =
@@ -1588,6 +1632,8 @@ proc sendAttack(play: var TablePlay, game: GameState, layout: TableLayout,
     play.statusMessage =
       if result: "Attack submitted."
       else: "The attack could not be submitted."
+    if result:
+      play.selectedAttackers.setLen(0)
   else:
     play.startAttack(game, layout, attackers, target, resumable = true)
     play.statusMessage = "Attacking!"
@@ -1596,8 +1642,9 @@ proc sendAttack(play: var TablePlay, game: GameState, layout: TableLayout,
 proc resumeAttack*(play: var TablePlay, game: GameState,
     layout: TableLayout): bool =
   ## Once the choice that stopped the human's chain is made, sends the
-  ## attackers it held back at the same target, unless it's gone. True
-  ## while that takes the human's input.
+  ## attackers it held back at the same target. If it's gone by then, they
+  ## are picked again for a new one. True while that takes the human's
+  ## input.
   if play.resumeAttackers.len == 0 or play.attackActive:
     return false
   var
@@ -1611,11 +1658,15 @@ proc resumeAttack*(play: var TablePlay, game: GameState,
     of StopAttacks:
       gone = true
       break
-  let target = play.resumeTarget
+  let
+    target = play.resumeTarget
+    held = play.resumeAttackers
   play.resumeAttackers.setLen(0)
   play.resumeTarget = Canceled
   if gone:
-    play.statusMessage = "The target is gone: the other attacks are off."
+    if game.canRetarget:
+      play.selectedAttackers = held
+      play.statusMessage = TargetGoneHint
   elif ready.len > 0 and not play.sendAttack(game, layout, ready, target):
     # The relay is busy: try again next frame.
     play.holdAttackers(ready, target)
@@ -1644,8 +1695,7 @@ proc attackInput*(
     if not clicked.isCanceled:
       # A copy: starting the chain clears the selection it is read from.
       let attackers = play.selectedAttackers
-      if play.sendAttack(game, layout, attackers, clicked):
-        play.selectedAttackers.setLen(0)
+      discard play.sendAttack(game, layout, attackers, clicked)
     elif hoveredBoard.kind == CreatureChoice:
       if hoveredBoard.owner != game.currentPlayer:
         return  # Not a target now: ignored.
@@ -1970,6 +2020,23 @@ proc addLevelUps(faces: var CardRenderer, vfx: var VfxRenderer, sk: Silky,
     vfx.addLevelUpArrow(centre + right * 1.9'f32 - up * 0.5'f32, eye,
       0.45'f32, fade, ink)
 
+proc handCardRaised(play: TablePlay, game: GameState, viewer, index,
+    hoverIndex: int): tuple[hovered, picked: bool] =
+  ## How a card in the viewer's hand is drawn raised: hovered, or the spell
+  ## being aimed, and picked to discard.
+  (index == hoverIndex or play.aimingFromHand(index),
+    play.tossPicking and viewer == game.pendingToss.player and
+      index in play.tossPicks)
+
+proc handLifts*(play: TablePlay, game: GameState, viewer,
+    hoverIndex: int): seq[float32] =
+  ## How far addTableCards raises each card in the viewer's hand. The next
+  ## frame's hit test takes the cards where they are drawn (handCardUnder).
+  for index in 0 ..< play.presentedHand(game, viewer).len:
+    let raised = play.handCardRaised(game, viewer, index, hoverIndex)
+    result.add (if raised.hovered: HoverLift else: 0'f32) +
+      (if raised.picked: TargetLift else: 0'f32)
+
 proc addTableCards*(
     solid: var SolidRenderer,
     faces: var CardRenderer,
@@ -2080,7 +2147,7 @@ proc addTableCards*(
     let
       card = viewerHand[i]
       tossingHere = play.tossPicking and viewer == game.pendingToss.player
-      picked = tossingHere and i in play.tossPicks
+      raised = play.handCardRaised(game, viewer, i, hoverIndex)
     solid.addCard(
       faces, sk,
       pose,
@@ -2091,14 +2158,14 @@ proc addTableCards*(
       (viewerActs and play.handOpen and
         game.playCost(viewer, card) <= game.players[viewer].energy) or
         tossingHere,
-      i == hoverIndex or play.aimingFromHand(i),
-      targetable = picked,
+      raised.hovered,
+      targetable = raised.picked,
       card = card,
       # What this hero pays on top for a card of another class.
       extraCost = game.extraCost(viewer, card)
     )
-    vfx.addCardGlow(pose, i == hoverIndex or play.aimingFromHand(i),
-        picked, play.pendingTargeting or tossingHere, time)
+    vfx.addCardGlow(pose, raised.hovered,
+        raised.picked, play.pendingTargeting or tossingHere, time)
 
   for offset in 1 ..< game.playerCount:
     let

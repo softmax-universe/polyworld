@@ -12,7 +12,7 @@
 import
   std/[options, unicode],
   bumpy, pixie, silky, vmath, windy,
-  polyworld/[chrome, sounds],
+  polyworld/[chrome, sounds, webfields],
   ../app, ../core/[core, cardset, decks], ../scene/cardrenderer, binder,
   deckpanel, decksscreen, hud
 
@@ -195,6 +195,14 @@ proc drawNamePlate(builder: var DeckBuilder, sk: Silky, window: Window,
       plaque.y + PlaquePanelMiddle - height * 0.5'f32, plaque.w * 0.56'f32,
       height)
     pointed = interactive and sk.mousePos.overlaps(field)
+  if not builder.naming and interactive:
+    # On a touchscreen the name is also a real text box, so the tap that
+    # renames it opens the keyboard (see webField).
+    var shown = builder.binder.deck.name
+    sk.at = field.xy
+    if sk.webField(window, NameField, shown, field.wh):
+      builder.naming = true
+      builder.draft = builder.binder.deck.name
   if not builder.naming and pointed and sk.buttonPressed[MouseLeft]:
     builder.naming = true
     builder.draft = builder.binder.deck.name
@@ -209,6 +217,7 @@ proc drawNamePlate(builder: var DeckBuilder, sk: Silky, window: Window,
     plaque.y + plaque.h), vec2(plaque.w, 36), HudMuted, "Prompt", CenterAlign)
   sk.textStyle = NameFont
   sk.at = field.xy
+  sk.webField(window, NameField, builder.draft, field.wh)
   sk.textBox(window, NameField, builder.draft, field.w, field.h,
     wrapWords = false, singleLine = true, submitOnEnter = true)
   sk.textStyle = style

@@ -13,9 +13,11 @@
     @font-face { font-family: Grenze; src: url("loading/Grenze-SemiBold.ttf") format("truetype"); font-style: normal; font-weight: 600; font-display: swap; }
     :root { color-scheme: dark; --ink: #0b1420; --parchment: #f1e5c9; --gold: #d6b775; --muted: #adb6c4; }
     * { box-sizing: border-box; }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--ink); color: var(--parchment); }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--ink); color: var(--parchment); }
     body { font: 14px/1.5 system-ui, sans-serif; }
-    #canvas { display: block; width: 100%; height: 100%; outline: none; }
+    /* On a touchscreen the game takes every touch: the page never pans,
+       zooms, selects or opens a callout under a finger. */
+    #canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     #game-status, .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     #loading { position: fixed; z-index: 1; inset: 0; overflow-y: auto; display: flex; isolation: isolate; padding: 48px 4.5vw 64px; background: var(--ink); opacity: 1; transition: opacity .35s ease; }
     #loading::before { content: ""; position: fixed; pointer-events: none; z-index: -1; inset: 0; background: linear-gradient(90deg, #07101d77, #07101d22 32%, transparent 52%), linear-gradient(0deg, #060e1b77, transparent 25%, transparent 85%, #060e1b33); }
@@ -159,6 +161,86 @@
     var readyObserver = new MutationObserver(revealGame);
     readyObserver.observe(gameStatus, { childList: true, characterData: true, subtree: true });
     retry.addEventListener("click", function () { window.location.reload(); });
+    // A touchscreen turns a tap into mouse events, but a hold or a drag
+    // into none, and the game reads no touches. So, for one finger:
+    // - A tap stays a click: it plays a card, presses a button.
+    // - A hold points the game at the finger, which shows the card under
+    //   it (and follows the finger), and its release clicks nothing. The
+    //   game shows card previews only while one is held (window.cacTouch).
+    // - A drag scrolls the list under the finger, as wheel events. The
+    //   game's wheel reading flips a Mac's deltas and shrinks the others' to
+    //   a fifth (iPadOS Safari reports a Mac), so the delta undoes that.
+    //   Lists move 10 UI units per unit read, and menus draw about one UI
+    //   unit per CSS pixel, so a list follows the finger.
+    // A real mouse or trackpad moving the pointer brings hover back.
+    window.cacTouch = { active: false, holding: false };
+    (function touchInput() {
+      var TapSlop = 8, HoldMs = 300, MouseAfterTouchMs = 800;
+      var mac = /Mac/.test(navigator.platform || "");
+      var touch = window.cacTouch;
+      var start = null, last = 0, dragging = false, holdTimer = 0, touchedAt = 0;
+      function pointAt(type, x, y) {
+        canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: type !== "mouseenter" }));
+      }
+      function release() {
+        window.clearTimeout(holdTimer);
+        touchedAt = performance.now();
+        start = null;
+      }
+      canvas.addEventListener("touchstart", function (event) {
+        var first = event.touches[0];
+        touch.active = true;
+        touch.holding = false;
+        release();
+        if (event.touches.length !== 1) return;
+        start = { x: first.clientX, y: first.clientY };
+        last = start.y;
+        dragging = false;
+        holdTimer = window.setTimeout(function () {
+          if (!start || dragging) return;
+          touch.holding = true;
+          pointAt("mouseenter", start.x, start.y);
+          pointAt("mousemove", start.x, start.y);
+        }, HoldMs);
+      }, { passive: true });
+      canvas.addEventListener("touchmove", function (event) {
+        if (!start || event.touches.length !== 1) return;
+        var x = event.touches[0].clientX, y = event.touches[0].clientY;
+        if (touch.holding) {
+          pointAt("mousemove", x, y);
+          return;
+        }
+        if (!dragging) {
+          // A finger that barely moves is still a tap, or a hold.
+          if (Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) < TapSlop) return;
+          dragging = true;
+          window.clearTimeout(holdTimer);
+          // The list under the finger scrolls, not the one last tapped.
+          pointAt("mouseenter", start.x, start.y);
+          pointAt("mousemove", start.x, start.y);
+        }
+        var units = (y - last) / 10;
+        last = y;
+        canvas.dispatchEvent(new WheelEvent("wheel", {
+          clientX: start.x, clientY: start.y, deltaMode: 0,
+          deltaY: mac ? -units : units * 5, bubbles: true, cancelable: true
+        }));
+      }, { passive: true });
+      canvas.addEventListener("touchend", function (event) {
+        // After a hold, no click: the release does nothing.
+        if (touch.holding) event.preventDefault();
+        touch.holding = false;
+        release();
+      }, { passive: false });
+      canvas.addEventListener("touchcancel", function () {
+        touch.holding = false;
+        release();
+      }, { passive: true });
+      document.addEventListener("mousemove", function (event) {
+        // A tap's own mouse events follow its touch closely; ours aren't trusted.
+        if (event.isTrusted && performance.now() - touchedAt > MouseAfterTouchMs) touch.active = false;
+      }, true);
+    })();
     canvas.addEventListener("webglcontextlost", function (event) {
       event.preventDefault();
       reportError("The graphics context was lost. Reload the page to reconnect.");

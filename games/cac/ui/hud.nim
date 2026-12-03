@@ -77,9 +77,60 @@ proc hudSprite*(sk: Silky, name: string, origin, size: Vec2,
   sk.drawQuad(origin, size, vec2(uvX.float32, entry.y.float32),
     vec2(uvWidth.float32, entry.height.float32), tint)
 
+when defined(emscripten):
+  {.emit: """
+  #include <emscripten.h>
+  EM_JS(int, cacTouchHidesPreview, (), {
+    var touch = window.cacTouch;
+    return touch && touch.active && !touch.holding ? 1 : 0;
+  });
+  """.}
+  proc cacTouchHidesPreview(): cint {.importc, nodecl.}
+
+proc previewHidden*(): bool =
+  ## On a touchscreen, a card's large preview shows only while a finger is
+  ## held on it: a tap plays the card instead (see web/shell.html). With a
+  ## mouse, hovering shows it.
+  when defined(emscripten):
+    cacTouchHidesPreview() != 0
+  else:
+    false
+
 proc finishRect*(window: Window): UiRect =
   UiRect(origin: vec2(hudSize(window).x - 496, hudSize(window).y - 194),
     size: vec2(460, 126))
+
+proc menuButtonRect*(window: Window): UiRect =
+  ## The MENU button: END TURN's mirror in the bottom left, smaller. It
+  ## opens the battle menu where there is no Escape key.
+  const Size = vec2(322, 88)  ## END TURN's art at 70%.
+  let finish = finishRect(window)
+  UiRect(origin: vec2(hudSize(window).x - finish.origin.x - finish.size.x,
+    finish.origin.y + finish.size.y - Size.y), size: Size)
+
+proc overHudButton*(window: Window, point: Vec2, endTurn = true): bool =
+  ## Whether `point` is on MENU or, when shown, END TURN: a click there
+  ## presses the button, never the table under it.
+  menuButtonRect(window).contains(point) or
+    (endTurn and finishRect(window).contains(point))
+
+const
+  HandMargin* = 0.01'f32
+    ## The share of the screen's width a hand stays in from either side.
+  ButtonGap = 16'f32 ## How far a hand stays from a corner button.
+
+proc endTurnCorner*(window: Window): Vec2 =
+  ## Where END TURN and the hint under it start, with a gap, as a share of
+  ## the screen: the hand stays clear of the corner from there (fitHand).
+  (finishRect(window).origin - vec2(ButtonGap)) / hudSize(window)
+
+proc menuCorner*(window: Window): Vec2 =
+  ## Where the MENU button ends on the right and starts on top, with a gap,
+  ## as a share of the screen: the hand stays clear of the bottom left
+  ## corner up to there (fitHand).
+  let menu = menuButtonRect(window)
+  (vec2(menu.origin.x + menu.size.x + ButtonGap, menu.origin.y - ButtonGap)) /
+    hudSize(window)
 
 proc drawButton*(sk: Silky, window: Window, rect: UiRect, label: string,
     enabled = true): bool =
@@ -89,6 +140,10 @@ proc drawButton*(sk: Silky, window: Window, rect: UiRect, label: string,
   sk.drawLabel(label, rect.origin + vec2(18, 0), rect.size - vec2(36, 0),
     if enabled: HudIvory else: HudMuted, "Action", CenterAlign)
   enabled and hovered and window.buttonPressed[MouseLeft]
+
+proc drawMenuButton*(sk: Silky, window: Window, enabled = true): bool =
+  ## The MENU button. True when it is pressed.
+  drawButton(sk, window, menuButtonRect(window), "MENU", enabled)
 
 proc drawEndTurnButton*(sk: Silky, window: Window, label: string,
     enabled: bool): bool =

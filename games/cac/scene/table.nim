@@ -18,6 +18,10 @@ const
     ## Height between neighbouring cards of a board row crowded enough to
     ## overlap, so each covers the one before it whole instead of fighting
     ## it for depth, at any seat.
+  HoverLift* = 0.16'f32
+    ## How far a hovered card, or one in hand being aimed, rises off its place.
+  TargetLift* = 0.08'f32
+    ## How far a card that can be picked, or has been, rises off its place.
   # The art's opaque silhouette: 590 x 840 of 600 x 850, 31 px corners.
   CardBodyWidth* = CardWidth * 590.0'f32 / 600.0'f32
   CardBodyDepth* = CardDepth * 840.0'f32 / 850.0'f32
@@ -25,6 +29,7 @@ const
   CardCornerSegments* = 6
   CardBackSteel* = vec4(0.212, 0.263, 0.29, 1) ## back.svg's lightest steel.
   HandFanAngle* = 0.24'f32
+  HandFanSpread* = 7.8'f32 ## How wide a hand fans by default.
   CardMoveDuration* = 0.46'f32
   DrawMoveDuration* = 0.72'f32
   DrawStagger* = 0.16'f32
@@ -467,9 +472,9 @@ proc addCard*(
   ## turn: a green edge, unless it is hovered or a target.
   var raised = pose.position
   if targetable:
-    raised.y += 0.08'f32
+    raised.y += TargetLift
   if hovered:
-    raised.y += 0.16'f32
+    raised.y += HoverLift
   let
     edgeColor =
       if targetable: vec4(0.9, 0.04, 0.07, 1)
@@ -540,7 +545,7 @@ proc addCardStack*(
     )
 
 proc fanPoses*(count: int, center: Vec3, pitch, facing, yaw,
-    roll: float32, spread = 7.8'f32): seq[CardPose] =
+    roll: float32, spread = HandFanSpread): seq[CardPose] =
   ## A hand of `count` cards fanned around `center` and tilted by `pitch`
   ## toward a viewer on the `facing` side (1 or -1 along Z). `yaw` turns
   ## every card toward that viewer; `spread` caps the fan's width.
@@ -741,6 +746,73 @@ proc screenPosition*(
     (0.5'f32 - normalized.y * 0.5'f32) * window.size.y.float32
   )
 
+proc screenShare*(position: Vec3, viewProjection: Mat4): Vec2 =
+  ## Where `position` lands on screen, as a share of its size: (0, 0) at
+  ## the top left, (1, 1) at the bottom right. Behind the camera, (-1, -1).
+  let clip = viewProjection * vec4(position, 1)
+  if clip.w <= 0:
+    return vec2(-1)
+  vec2(clip.x / clip.w * 0.5'f32 + 0.5'f32,
+    0.5'f32 - clip.y / clip.w * 0.5'f32)
+
+proc cardCorners*(pose: CardPose): array[4, Vec3] =
+  ## The card's corners, around its edge.
+  const Sides = [(-1'f32, -1'f32), (1'f32, -1'f32), (1'f32, 1'f32),
+    (-1'f32, 1'f32)]
+  for i, (x, z) in Sides:
+    result[i] = pose.position + pose.transformCardVector(
+      vec3(x * CardWidth * 0.5'f32, 0, z * CardDepth * 0.5'f32))
+
+proc reachesCorner(a, b, corner: Vec2): bool =
+  ## Whether the segment from `a` to `b` reaches right of and below
+  ## `corner`. How far it reaches, the lesser of the two, peaks at an end
+  ## or where the two are equal.
+  proc reach(point: Vec2): float32 =
+    min(point.x - corner.x, point.y - corner.y)
+  if reach(a) > 0 or reach(b) > 0:
+    return true
+  let
+    atA = (a.x - corner.x) - (a.y - corner.y)
+    atB = (b.x - corner.x) - (b.y - corner.y)
+  atA * atB < 0 and reach(a + (b - a) * (atA / (atA - atB))) > 0
+
+proc mirrored(point: Vec2): Vec2 = vec2(-point.x, point.y)
+
+proc handClear*(poses: openArray[CardPose], viewProjection: Mat4,
+    margin: float32, button: Vec2, leftButton = vec2(-1, 2)): bool =
+  ## Whether a hand lies on screen, `margin` in from either side, and clear
+  ## of the button filling the bottom right corner from `button`, and of
+  ## the one filling the bottom left corner up to `leftButton` (by default,
+  ## none). All are shares of the screen (see screenShare).
+  for pose in poses:
+    var corners: array[4, Vec2]
+    for i, corner in pose.cardCorners:
+      corners[i] = corner.screenShare(viewProjection)
+    for i, point in corners:
+      let next = corners[(i + 1) mod corners.len]
+      if point.x < margin or point.x > 1 - margin or
+          reachesCorner(point, next, button) or
+          reachesCorner(point.mirrored, next.mirrored, leftButton.mirrored):
+        return false
+  true
+
+proc fitHand*(viewProjection: Mat4, margin: float32, button: Vec2,
+    hand: proc(fit: float32): seq[CardPose],
+    leftButton = vec2(-1, 2)): float32 =
+  ## The largest share of its full width, from 0 to 1, that `hand` may fan
+  ## to and stay clear (see handClear). 0 when none does.
+  proc clear(fit: float32): bool =
+    hand(fit).handClear(viewProjection, margin, button, leftButton)
+  if clear(1):
+    return 1
+  var wider = 1'f32
+  for _ in 0 ..< 10:
+    let middle = (result + wider) * 0.5'f32
+    if clear(middle):
+      result = middle
+    else:
+      wider = middle
+
 proc mouseRay*(
     window: Window,
     viewProjection: Mat4
@@ -759,17 +831,14 @@ proc mouseRay*(
   result.direction = normalize(farPosition - result.origin)
 
 
-proc mouseCardOffset*(
-    window: Window,
-    viewProjection: Mat4,
+proc rayCardOffset*(
+    ray: tuple[origin, direction: Vec3],
     pose: CardPose
 ): float32 =
-  ## How far the mouse's point on the card is from the card's centre, or
-  ## -1 when the mouse isn't over the card. Crowded boards overlap, so the
-  ## closest card is the one under the mouse.
+  ## How far the ray's point on the card is from the card's centre, or -1
+  ## when the ray misses the card.
   result = -1
   let
-    ray = mouseRay(window, viewProjection)
     normal = pose.cardNormal()
     denominator = dot(ray.direction, normal)
   if abs(denominator) < 1e-5'f32:
@@ -783,6 +852,16 @@ proc mouseCardOffset*(
   if abs(local.x) <= CardWidth * 0.5'f32 and
       abs(local.z) <= CardDepth * 0.5'f32:
     result = sqrt(local.x * local.x + local.z * local.z)
+
+proc mouseCardOffset*(
+    window: Window,
+    viewProjection: Mat4,
+    pose: CardPose
+): float32 =
+  ## How far the mouse's point on the card is from the card's centre, or
+  ## -1 when the mouse isn't over the card. Crowded boards overlap, so the
+  ## closest card is the one under the mouse.
+  rayCardOffset(mouseRay(window, viewProjection), pose)
 
 proc mouseHitsCard*(
     window: Window,

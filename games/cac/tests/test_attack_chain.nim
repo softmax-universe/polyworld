@@ -237,6 +237,7 @@ suite "picking the attackers":
     check sent.len == 1
     check sent[0].kind == ActionMultiAttack
     check sent[0].attackers == @[2, 3]
+    check play.selectedAttackers.len == 0
     # The relay applies it; the table waits for that.
     check not play.attackActive
     check game.players[enemy].life == life
@@ -301,6 +302,63 @@ suite "the table's chain":
     check not game.attacked(2) and not game.attacked(3)
     check play.resumeAttackers.len == 0
 
+  test "the rest stay picked once the chain is done, for a new target":
+    var (game, me, enemy) = attackTurn()
+    game.players[enemy].board = @[MinionState(id: 10, owner: enemy,
+      card: baseCardNamed("Bear"), currentToughness: 2)]
+    game.nextMinionId = 11
+    var
+      play = newTable()
+      time = 0'f32
+    let life = game.players[enemy].life
+    play.startAttack(game, flatTable(), [1, 2, 3],
+      creatureChoice(enemy, 10), resumable = true)
+    # The first hit kills the target; its attacker is still on its way
+    # back, so nothing is picked yet.
+    play.runUntil(game, time, AttackLungeDuration + 0.05'f32)
+    check not game.minionLocation(10).found
+    check play.attackActive
+    check play.selectedAttackers.len == 0
+    play.runUntil(game, time, 2)
+    check not play.attackActive
+    check play.selectedAttackers == @[2, 3]
+    check play.statusMessage == TargetGoneHint
+    check heroChoice(enemy) in play.attackChoices(game)
+    play.attackInput(game, flatTable(), heroChoice(enemy), Canceled,
+      false, true, false)
+    check play.selectedAttackers.len == 0
+    check play.attackActive
+    play.runUntil(game, time, 4)
+    check game.attacked(2) and game.attacked(3)
+    check game.players[enemy].life == life - 6
+
+  test "a bot's chain leaves nothing picked when its target dies":
+    var (game, me, enemy) = attackTurn()
+    game.players[enemy].board = @[MinionState(id: 10, owner: enemy,
+      card: baseCardNamed("Bear"), currentToughness: 2)]
+    game.nextMinionId = 11
+    var
+      play = newTable()
+      time = 0'f32
+    play.startAttack(game, flatTable(), [1, 2, 3],
+      creatureChoice(enemy, 10))
+    play.runUntil(game, time, 2)
+    check not play.attackActive
+    check play.selectedAttackers.len == 0
+
+  test "a chain that wins the game leaves nothing picked":
+    var (game, me, enemy) = attackTurn()
+    game.players[enemy].life = 3
+    var
+      play = newTable()
+      time = 0'f32
+    play.startAttack(game, flatTable(), [1, 2, 3], heroChoice(enemy),
+      resumable = true)
+    play.runUntil(game, time, 2)
+    check game.gameOver
+    check not play.attackActive
+    check play.selectedAttackers.len == 0
+
   test "a choice holds the rest back; they attack once it's made":
     var (game, me, enemy) = attackTurn()
     game.players[enemy].board = @[MinionState(id: 10, owner: enemy,
@@ -329,7 +387,7 @@ suite "the table's chain":
     check game.attacked(2) and game.attacked(3)
     check game.players[enemy].life == life - 9
 
-  test "a held chain whose target is gone by then is dropped":
+  test "a held chain whose target is gone by then is picked again":
     var (game, me, enemy) = attackTurn()
     var play = newTable()
     play.resumeAttackers = @[2, 3]
@@ -339,6 +397,8 @@ suite "the table's chain":
     check not play.attackActive
     check play.resumeAttackers.len == 0
     check not game.attacked(2)
+    check play.selectedAttackers == @[2, 3]
+    check play.statusMessage == TargetGoneHint
 
   test "a relayed chain shows each hit as its lunge lands":
     var (game, me, enemy) = attackTurn()
@@ -377,3 +437,28 @@ suite "the table's chain":
     var watcher = newTable()
     watcher.showAttack(before, flatTable(), [1, 2, 3], heroChoice(enemy))
     check watcher.resumeAttackers.len == 0
+
+  test "a relayed chain whose target died picks the rest for its sender":
+    var (game, me, enemy) = attackTurn()
+    game.players[enemy].board = @[MinionState(id: 10, owner: enemy,
+      card: baseCardNamed("Bear"), currentToughness: 2)]
+    game.nextMinionId = 11
+    let before = game.copyGameState()
+    check game.multiAttack([1, 2, 3], creatureChoice(enemy, 10))
+    var
+      play = newTable()
+      watcher = newTable()
+      time = 0'f32
+      watcherTime = 0'f32
+    play.showAttack(before, flatTable(), [1, 2, 3],
+      creatureChoice(enemy, 10), resumable = true)
+    watcher.showAttack(before, flatTable(), [1, 2, 3],
+      creatureChoice(enemy, 10))
+    check play.attackChain.len == 1
+    check play.selectedAttackers.len == 0
+    var shown = game.copyGameState()
+    play.runUntil(game, time, 2)
+    watcher.runUntil(shown, watcherTime, 2)
+    check not play.attackActive
+    check play.selectedAttackers == @[2, 3]
+    check watcher.selectedAttackers.len == 0

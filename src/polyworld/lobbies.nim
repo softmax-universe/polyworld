@@ -1,7 +1,7 @@
 import
   std/strutils,
   bumpy, chroma, pixie, silky, vmath, windy,
-  assets, chrome, homes, menus, rooms, sounds
+  assets, chrome, homes, menus, rooms, sounds, webfields
 
 const
   LobbyCanvas = vec2(1514, 970)
@@ -135,7 +135,12 @@ proc lobbyButton*(
     "LobbyBody",
     CenterAlign
   )
-  result = interaction == Released
+  # Like Silky's isReleased: a touchscreen tap presses and releases in one
+  # frame, which interact reports as Pressed.
+  result = case interaction
+    of Released: true
+    of Pressed: sk.buttonReleased[MouseLeft]
+    else: false
   if result:
     playSound(ClickSound)
 
@@ -160,6 +165,7 @@ proc lobbyInput*(
 ) =
   ## Reuses Silky's themed text field and editing behavior.
   sk.at = at
+  sk.webField(window, id, value, vec2(width, 44))
   sk.textBox(window, id, value, width, 44, wrapWords = false, singleLine = true)
 
 proc lobbySelect*[T](
@@ -203,10 +209,12 @@ proc lobbyBotSelect*(
       sk.theme.padding.float32 * 2
     bounds = rect(at, vec2(width, height))
     interaction = sk.interact(bounds, true)
+    # A tap that opens the popup must not also pick a row under the finger.
+    wasOpen = menu.open
   if interaction == Pressed:
     menu.pressed = true
   if window.buttonReleased[MouseLeft]:
-    if menu.pressed and interaction == Released:
+    if menu.pressed and interaction.isReleased(window):
       menu.open = not menu.open
       menu.scroll = 0
       playSound(ClickSound)
@@ -226,6 +234,7 @@ proc lobbyBotSelect*(
     (height - arrowSize.y) / 2
   ))
   if menu.open:
+    popupOpen()
     let popup = lobbyBotPopup(at, bounds.wh, sk.rootSize, options.len)
     sk.pushLayer(PopupsLayer)
     sk.pushRawClipRect(popup)
@@ -240,9 +249,9 @@ proc lobbyBotSelect*(
         row = rect(popup.xy + vec2(0, i.float32 * height - menu.scroll),
           vec2(popup.w, height))
         interaction = sk.interact(row, true)
-      if interaction == Pressed:
+      if interaction == Pressed and wasOpen:
         menu.pressedOption = i
-      if interaction == Released and menu.pressedOption == i:
+      if interaction.isReleased(window) and menu.pressedOption == i:
         value = option
         menu.open = false
         playSound(SelectSound)

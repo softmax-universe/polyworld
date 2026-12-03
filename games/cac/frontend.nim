@@ -295,7 +295,7 @@ proc runFrontend*(app: App, connection: var Connection,
     invite = inviteParameter("room")
     joinRequested: bool
     connectRequested: bool
-    autoClaim: bool
+    seatClaim: SeatClaim  ## Takes a free seat on creating or joining a room.
     homeFocus: int
     deckMenu: DeckMenu
     deckBuilder: DeckBuilder
@@ -466,13 +466,8 @@ proc runFrontend*(app: App, connection: var Connection,
             viewedRevision = client.snapshot.revision
           except CatchableError as problem:
             error = problem.msg
-        if autoClaim and client.snapshot.phase == rooms.Lobby:
-          autoClaim = false
-          if client.snapshot.humanSeatFor(client.participant) < 0:
-            for index, seat in client.snapshot.seats:
-              if seat.owner == 0:
-                client.claimHumanSeat(index, name = onlineSeatName(index))
-                break
+        if seatClaim.claimFreeSeat(client, onlineSeatName):
+          error = ""  # The lost claim's failure: a seat has landed since.
       if client.events.len > 0:
         let event = client.events[0]
         client.events.delete(0)
@@ -617,7 +612,7 @@ proc runFrontend*(app: App, connection: var Connection,
           if frontendState.pendingInvite.len > 0:
             invite = frontendState.pendingInvite
             joinRequested = true
-            autoClaim = true
+            seatClaim = SeatClaim(wanted: true)
           lobbyUi = LobbyUi()
         of CacOpenDecks:
           deckBuilder.openDecks()
@@ -724,7 +719,7 @@ proc runFrontend*(app: App, connection: var Connection,
             if sk.lobbyButton(if watching: "Watch" else: "Join",
               point + vec2(rowsSize.x - 156, 8), 128, "arrow_right"):
                 activeConnection.client.send(RoomMessage(kind: JoinRoom, room: room.id))
-                autoClaim = not watching
+                seatClaim = SeatClaim(wanted: not watching)
                 lobbyUi.scroll = 0
           sk.popClipRect()
           if matches.len == 0:
@@ -766,7 +761,7 @@ proc runFrontend*(app: App, connection: var Connection,
                 tickRate: uint32(CacNetworkTickRate), flag: frontendState.publicRoom,
                 payload: frontendState.setup.encodeBattleSetup()
               ))
-              autoClaim = true
+              seatClaim = SeatClaim(wanted: true)
               lobbyUi.scroll = 0
           sk.lobbyIcon("link", create + vec2(0, 368))
           sk.lobbyLabel("JOIN BY INVITE", create + vec2(44, 360), width - 44,
@@ -782,7 +777,7 @@ proc runFrontend*(app: App, connection: var Connection,
                   if key == "room":
                     invite = value
               joinRequested = true
-              autoClaim = true
+              seatClaim = SeatClaim(wanted: true)
               lobbyUi.scroll = 0
           if sk.lobbyButton("Back", layout.footer, 190, "arrow_left"):
             activeConnection.close()

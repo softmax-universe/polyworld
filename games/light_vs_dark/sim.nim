@@ -1852,6 +1852,16 @@ proc waypointPosition(unit: Unit, tile: Tile2): FixedVec2 =
   if unit.hasGoal and tile == unit.goal:
     result += unit.goalOffset
 
+proc routeWaypoint(w: World, unit: Unit, tile: Tile2): FixedVec2 =
+  ## A catapult can aim for the exact goal early. If a corner blocks that
+  ## approach, retain the tile centre as a waypoint before the final turn.
+  result = tileCenter(tile)
+  if unit.kind == CatapultUnit and tile == unit.goal and
+      unit.goalOffset != FixedVec2Zero:
+    let goal = result + unit.goalOffset
+    if w.routeSegmentOpen(unit, goal):
+      result = goal
+
 proc arrivedAt(unit: Unit, tile: Tile2): bool =
   ## Keeps fractional destinations precise while allowing broad path turns.
   let radius =
@@ -1971,7 +1981,9 @@ proc movementDirection(unit: Unit): FixedVec2 =
   if not unit.hasGoal: return FixedVec2Zero
   let target =
     if unit.tile != unit.goal and unit.pathIndex < int32(unit.path.len):
-      tileCenter(unit.path[unit.pathIndex])
+      let waypoint = unit.path[unit.pathIndex]
+      if unit.kind == CatapultUnit: unit.waypointPosition(waypoint)
+      else: tileCenter(waypoint)
     else:
       unit.waypointPosition(unit.goal)
   normalize(target - unit.body.pos)
@@ -2166,7 +2178,7 @@ proc advanceMovement(w: World, index: int32) =
       continue
     let
       unit = w.units[index]
-      toward = tileCenter(waypoint) - unit.body.pos
+      toward = w.routeWaypoint(unit, waypoint) - unit.body.pos
       direct = unit.body.pos + desiredStep(
         FixedVec2Zero, toward, w.moveSpeed(unit), FixedZero
       )
@@ -2231,7 +2243,15 @@ proc servePathQueue(w: World) {.measure.} =
         w.units[index].blockedEndpoint = endpoint
         w.units[index].blockedEndpointValid = true
         w.units[index].blockedEndpointRevision = w.pathTerrainRevision
-    w.units[index].pathIndex = 0
+    let unit = w.units[index]
+    unit.pathIndex = 0
+    if unit.kind == CatapultUnit:
+      # The grid route starts at its first tile's centre. Enter the furthest
+      # clear waypoint directly from the body before pivoting toward it.
+      for waypoint in countdown(unit.path.high, 1):
+        if w.routeSegmentOpen(unit, w.routeWaypoint(unit, unit.path[waypoint])):
+          unit.pathIndex = waypoint.int32
+          break
     while w.units[index].pathIndex < int32(w.units[index].path.len) and
         w.canAdvanceWaypoint(w.units[index]):
       inc w.units[index].pathIndex

@@ -113,12 +113,23 @@ for frame in 0 ..< config.maxTicks + 80:
           let b = session.game.world.buildings[session.game.world.buildingIndex(id)]
           doAssert b.queueLength == 3
           doAssert b.hasRally and b.rally == tile2(40, 40)
+    let world = sessions[0].game.world
+    let building = world.buildings[world.buildingIndex(groups[0][0])]
+    queueCancelTraining(0, building.id, building.queueTickets[1])
+    sessions[0].flushSubmissions()
+    exchange()
   if sessions[0].finished and sessions[1].finished: break
 
 doAssert checkedApplied
 for session in sessions:
   doAssert session.finished
-  doAssert session.game.recorder.data.actions.len == 14
+  doAssert session.game.recorder.data.actions.len == 15
+  let cancellation = session.game.recorder.data.actions[^1]
+  doAssert cancellation.kind == ActionCancelTraining and
+    cancellation.entityId == groups[0][0]
+  let producer = session.game.world.buildings[
+    session.game.world.buildingIndex(cancellation.entityId)]
+  doAssert producer.queueLength == 2 and cancellation.first notin producer.queueTickets
   for player in 0'i32 .. 1:
     var trainIds: seq[int32]
     for action in session.game.recorder.data.actions:
@@ -137,5 +148,5 @@ for session in sessions:
     doAssert playback.stateHash() == hash
   doAssert playback.stateHash() == session.game.stateHash()
 doAssert sessions[0].game.recorder.data.hashes == sessions[1].game.recorder.data.hashes
-echo "PASS group production: 8 accepted trains balanced 3/3/3 per human, 6 rallies, ",
+echo "PASS group production: 8 accepted trains balanced 3/3/3 per human, 6 rallies, 1 cancellation, ",
   sessions[0].game.world.tick, " peer ticks, reservation retirement and both serialized replays"

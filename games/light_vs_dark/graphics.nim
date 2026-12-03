@@ -93,6 +93,7 @@ var
   selectionAdditive = false
   lineGesture: LineGesture
   rightOrderStarted = false
+  trainingQueueClick = false
   rightOrderAppend = false
   targetFlash: TargetFeedback
   groupCameraScale = 1.0'f32
@@ -196,6 +197,7 @@ proc cancelGameplayGestures() =
   panning = false
   minimapPanning = false
   rightOrderStarted = false
+  trainingQueueClick = false
   rightOrderAppend = false
   buildCancelClick = false
   attackLeftStarted = false
@@ -626,6 +628,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   resetHumanCommunication()
   defer:
     stopSounds()
+    clearTrainingQueueTargets()
     hudNetwork = nil
     hudResultsNetwork = nil
     hudCanRematch = false
@@ -1717,6 +1720,10 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
+    if trainingQueueClick:
+      if not window.buttonDown[MouseRight]:
+        trainingQueueClick = false
+      return
     if buildCancelClick:
       buildCancelClick = false
       return
@@ -3111,6 +3118,12 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onButtonPress = proc(button: Button) =
     window.captureCursorConfinement(button)
     checkAttackSelection()
+    if button == MouseRight and matchMenu == HiddenMatchMenu and
+        not bindingCapture and window.cancelTrainingAt(
+          window.mousePos.vec2 / max(sk.uiScale, 0.001'f)):
+      cancelGameplayGestures()
+      trainingQueueClick = true
+      return
     if button == MouseRight and matchMenu == HiddenMatchMenu and playerMode() and
         not bindingCapture and not humanCommunicationBlocksGameplay() and
         (not customBindingsEnabled or OrderInput.matches(button)) and

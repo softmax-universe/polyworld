@@ -138,6 +138,8 @@ type
     buildTicks*, buildTotal*, builderId*: int32
     queue*: array[QueueSlots, uint8]
       ## `UnitKind.ord + 1`, or zero for an empty slot.
+    queueTickets*: array[QueueSlots, int32]
+      ## Stable identifiers for clicking a queued unit as other slots shift.
     queueLength*, trainTicks*: int32
     researchKind*: ResearchKind
     researchLevel*, researchTicks*, researchTotal*: int32
@@ -207,6 +209,7 @@ type
     units*: seq[Unit]                     # HASH: include, id ascending; refs
     buildings*: seq[Building]             # HASH: include, id ascending
     nextUnitId*, nextBuildingId*: int32   # HASH: include
+    lastTrainingTicket: int32             # HASH: include
     pathQueue*: seq[PathRequest]          # HASH: include
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
@@ -1632,6 +1635,9 @@ proc razeBuilding(w: World, index: int32) =
     let kind = UnitKind(w.buildings[index].queue[slot] - 1)
     w.players[owner].foodUsed -= unitOf(owner, kind).food
   w.buildings[index].queueLength = 0
+  w.buildings[index].queue = default(array[QueueSlots, uint8])
+  w.buildings[index].queueTickets = default(array[QueueSlots, int32])
+  w.buildings[index].trainTicks = 0
   let builder = w.buildings[index].builderId
   if builder != NoEntity:
     let builderIndex = w.unitIndex(builder)
@@ -3275,6 +3281,21 @@ proc constructionHp(building: Building, remaining: int32): int32 =
     built = total - clamp(remaining, 0'i32, total)
   max(1'i32, int32(int64(building.maxHp) * int64(built) div int64(total)))
 
+proc removeTrainingSlot(w: World, index, slot: int32) =
+  let building = addr w.buildings[index]
+  for next in slot ..< building.queueLength - 1:
+    building.queue[next] = building.queue[next + 1]
+    building.queueTickets[next] = building.queueTickets[next + 1]
+  dec building.queueLength
+  building.queue[building.queueLength] = 0
+  building.queueTickets[building.queueLength] = 0
+  if slot == 0:
+    building.trainTicks =
+      if building.queueLength > 0 and not w.instantTraining:
+        unitOf(building.owner, UnitKind(building.queue[0] - 1)).trainTicks
+      else:
+        0
+
 proc advanceBuilding(w: World, index: int32) =
   ## Runs construction, research, training, and a tower's installed weapon.
   if w.buildings[index].state == BuildingDying:
@@ -3341,15 +3362,7 @@ proc advanceBuilding(w: World, index: int32) =
           owner = w.buildings[index].owner
           id = w.spawnUnit(owner, kind, spawn)
         inc w.players[owner].unitsTrained
-        for slot in 0 ..< w.buildings[index].queueLength - 1:
-          w.buildings[index].queue[slot] = w.buildings[index].queue[slot + 1]
-        dec w.buildings[index].queueLength
-        w.buildings[index].queue[w.buildings[index].queueLength] = 0
-        if w.buildings[index].queueLength > 0 and not w.instantTraining:
-          w.buildings[index].trainTicks =
-            unitOf(owner, UnitKind(
-              w.buildings[index].queue[0] - 1
-            )).trainTicks
+        w.removeTrainingSlot(index, 0)
         if w.buildings[index].hasRally:
           w.followRally(w.unitIndex(id), w.buildings[index])
 
@@ -4100,8 +4113,10 @@ proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
   w.players[player].foodUsed += stats.food
   if w.buildings[index].queueLength == 0:
     w.buildings[index].trainTicks = if w.instantTraining: 0'i32 else: stats.trainTicks
-  w.buildings[index].queue[w.buildings[index].queueLength] =
-    uint8(kindValue + 1)
+  let slot = w.buildings[index].queueLength
+  inc w.lastTrainingTicket
+  w.buildings[index].queue[slot] = uint8(kindValue + 1)
+  w.buildings[index].queueTickets[slot] = w.lastTrainingTicket
   inc w.buildings[index].queueLength
   true
 
@@ -4133,6 +4148,23 @@ proc applyClearRally*(w: World, player, buildingId: int32): bool =
   w.buildings[index].rally = NoTile
   w.buildings[index].rallyKind = RallyMove
   true
+
+proc cancelTrainingSlot(w: World, player, index, slot: int32) =
+  let stats = unitOf(player, UnitKind(w.buildings[index].queue[slot] - 1))
+  w.players[player].gold += stats.gold
+  w.players[player].wood += stats.wood
+  w.players[player].foodUsed -= stats.food
+  w.removeTrainingSlot(index, slot)
+
+proc applyCancelTraining*(w: World, player, buildingId, ticket: int32): bool =
+  ## Cancels only the entry that was clicked, even if it has moved up the queue.
+  let index = w.ownedBuilding(player, buildingId)
+  if index < 0 or ticket <= 0:
+    return false
+  for slot in 0 ..< w.buildings[index].queueLength:
+    if w.buildings[index].queueTickets[slot] == ticket:
+      w.cancelTrainingSlot(player, index, slot)
+      return true
 
 proc applyCancel*(w: World, player, entityId: int32): bool =
   ## Stops a unit or building job; only queued units and build sites refund.
@@ -4180,17 +4212,7 @@ proc applyCancel*(w: World, player, entityId: int32): bool =
 
   if w.buildings[index].queueLength <= 0:
     return false
-  let
-    slot = w.buildings[index].queueLength - 1
-    kind = UnitKind(w.buildings[index].queue[slot] - 1)
-    stats = unitOf(player, kind)
-  w.players[player].gold += stats.gold
-  w.players[player].wood += stats.wood
-  w.players[player].foodUsed -= stats.food
-  w.buildings[index].queue[slot] = 0
-  dec w.buildings[index].queueLength
-  if w.buildings[index].queueLength == 0:
-    w.buildings[index].trainTicks = 0
+  w.cancelTrainingSlot(player, index, w.buildings[index].queueLength - 1)
   true
 
 proc applyDiplomacy*(
@@ -4266,6 +4288,11 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
     w.applyClearRally(player, action.entityId)
   of ActionCancel:
     w.applyCancel(player, action.entityId)
+  of ActionCancelTraining:
+    if action.append or action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      return false
+    w.applyCancelTraining(player, action.entityId, action.first)
   else:
     raise newException(ReplayError, "replay action kind is invalid")
 
@@ -4472,6 +4499,14 @@ proc applyCancel*(
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionCancel, player, entityId)
 
+proc applyCancelTraining*(game: Game, player, buildingId, ticket: int32): bool =
+  if game.networked:
+    return game.queueNetworkAction(ActionCancelTraining, player, buildingId, ticket)
+  result = game.world.applyCancelTraining(player, buildingId, ticket)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionCancelTraining, player, buildingId, ticket)
+
 ## Canonical state hash
 ##
 ## Everything that can influence a later tick is mixed in, in exactly this
@@ -4498,6 +4533,7 @@ proc hashWorld(w: World): uint64 =
   hash.addHashy(w.diplomacy)
   hash.addHashy(w.nextUnitId)
   hash.addHashy(w.nextBuildingId)
+  hash.addHashy(w.lastTrainingTicket)
   hash.addHashy(w.rangedReveals.len)
   for reveal in w.rangedReveals:
     hash.addHashy(reveal.sourceId)
@@ -4566,6 +4602,8 @@ proc hashWorld(w: World): uint64 =
     for slot in structure.queue:
       hash.addHashy(slot)
     hash.addHashy(structure.queueLength)
+    for slot in 0 ..< structure.queueLength:
+      hash.addHashy(structure.queueTickets[slot])
     hash.addHashy(structure.trainTicks)
     hash.addHashy(structure.researchKind.ord.int32)
     hash.addHashy(structure.researchLevel)

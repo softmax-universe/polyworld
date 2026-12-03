@@ -86,3 +86,32 @@ suite "LvD training queue badge counts":
     world.buildings[index].queueLength = 1
     check world.trainingQueueCount(0, producer, SoldierUnit) == 1
     check world.trainingQueueCount(0, producer, ArcherUnit) == 0
+
+  test "cancel any slot, refund its cost, and reset progress only for the lead":
+    let (world, producer) = fixture()
+    let index = world.buildingIndex(producer)
+    world.buildings[index].kind = ChurchBuilding
+    for kind in [MageUnit, ClericUnit, MageUnit]:
+      check world.applyTrain(0, producer, kind.ord.int32)
+    let
+      tickets = world.buildings[index].queueTickets
+      spent = world.players[0]
+      cleric = unitOf(0, ClericUnit)
+    world.buildings[index].trainTicks = 9
+    check not world.applyCancelTraining(1, producer, tickets[1])
+    check world.applyCancelTraining(0, producer, tickets[1])
+    check not world.applyCancelTraining(0, producer, tickets[1])
+    check world.buildings[index].queueLength == 2
+    check world.buildings[index].queueTickets[1] == tickets[2]
+    check world.buildings[index].trainTicks == 9
+    check world.players[0].gold == spent.gold + cleric.gold
+    check world.players[0].wood == spent.wood + cleric.wood
+    check world.players[0].foodUsed == spent.foodUsed - cleric.food
+    check world.applyCancelTraining(0, producer, tickets[0])
+    check world.buildings[index].queueTickets[0] == tickets[2]
+    check world.buildings[index].trainTicks == unitOf(0, MageUnit).trainTicks
+    world.buildings[index].trainTicks = 1
+    world.tickWorld(nil)
+    check not world.applyCancelTraining(0, producer, tickets[2])
+    check world.buildings[index].queueLength == 0
+    check world.players[0].unitsTrained == 1

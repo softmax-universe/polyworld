@@ -24,6 +24,7 @@ type
     CommandRally
     CommandClearRally
     CommandCancel
+    CommandCancelTraining
     CommandUpgradeTower
 
   PlayerCommand = object
@@ -450,6 +451,10 @@ proc queueCancel*(player, entityId: int32) =
     entityId: entityId
   )
 
+proc queueCancelTraining*(player, buildingId, ticket: int32) =
+  pending.add PlayerCommand(kind: CommandCancelTraining, player: player,
+    entityId: buildingId, first: ticket)
+
 proc applyCommand(game: Game, command: PlayerCommand): bool =
   ## Applies one queued command through the recording wrappers.
   case command.kind
@@ -504,6 +509,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applyClearRally(command.player, command.entityId)
   of CommandCancel:
     game.applyCancel(command.player, command.entityId)
+  of CommandCancelTraining:
+    game.applyCancelTraining(command.player, command.entityId, command.first)
 
 proc flushPlayerCommands*(game: Game) =
   ## Drains the human queue on a decision tick.

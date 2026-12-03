@@ -11,7 +11,7 @@ import
   std/[math, sets, strformat, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
-    inputs, lighting, particles, particleshaders, pathing, player, pointers,
+    inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
@@ -848,6 +848,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     orderTrailCache: OrderTrailCache
     clickMarks = initClickMarks(orderMarkSettings(attack = false))
     worldShapes = initShapeRenderer()
+    rangeGlow = initFxRenderer()
+    rangeGlowTime: float32
+    displayedRanges: seq[AttackRangeCircle]
     worldBarRenderer = initWorldBarRenderer()
     playerLabels = layoutNames(
       sk.atlas.fonts["WorldName"],
@@ -1620,17 +1623,50 @@ proc runGraphics*(network: NetworkMatch = nil,
     attackClickMarks.drawLoopingClickMarks(viewProjection, attacks)
 
   proc drawSelectedAttackRange(viewProjection: Mat4) =
-    ## Ground dots stay depth-tested against terrain and scenery.
-    let dots = run.world.selectedAttackRangeDots(selectedIds, viewMode)
-    if dots.len == 0: return
-    worldShapes.clear()
-    for dot in dots:
+    ## Draw the union as a softly animated ribbon standing on the terrain.
+    let ranges = run.world.selectedAttackRangeCircles(selectedIds, viewMode)
+    if ranges.len == 0: return
+    if displayedRanges != ranges:
+      displayedRanges = ranges
       let
-        x = dot.x - mapHalf()
-        z = dot.y - mapHalf()
-        at = vec3(x, surfaceHeight(x, z) + 0.10'f32, z)
-      worldShapes.addCircle(at, 0.09'f32, rgbx(255, 224, 137, 230), sides = 10)
-    worldShapes.draw(viewProjection)
+        map = run.world.map
+        low = vec2(0, map.topRow.float32)
+        high = vec2(map.side.float32, (map.topRow + map.height).float32)
+        half = mapHalf()
+      var mesh: tuple[vertices: seq[float32], indices: seq[uint32]]
+      for arc in ranges.attackRangeOutlines(low, high):
+        for i, point in arc:
+          let
+            # Shared intersection points get the same wobble and texture phase.
+            across = sin(dot(point, vec2(2.8, 1.9)))
+            along = cos(dot(point, vec2(-1.7, 2.5)))
+            x = point.x - half + 0.025'f32 * across
+            z = point.y - half + 0.025'f32 * along
+            y = surfaceHeight(x, z) + 0.055'f32
+            base = mesh.vertices.len.uint32 div 12
+          for level in [0'f32, 1'f32]:
+            mesh.vertices.add [
+              x, y + level * (0.34'f32 + 0.045'f32 * across), z,
+              across * level, along * level, along * level,
+              point.x * 0.26'f32, point.y * 0.26'f32 + level * 0.20'f32,
+              level, 0'f32, 0'f32, 0'f32
+            ]
+          if i > 0:
+            mesh.indices.add [base - 2, base, base - 1, base - 1, base, base + 1]
+      rangeGlow.uploadFxMesh(mesh)
+
+    var glow = defaultFxSettings()
+    glow.shape = HelixShape # Use world-space texture coordinates without UV edge fade.
+    glow.texture = NoiseTexture
+    glow.blendMode = AdditiveBlend
+    glow.gradientSource = AxisGradient
+    glow.startColor = vec4(1.0, 0.84, 0.54, 0.425)
+    glow.endColor = vec4(glow.startColor.xyz, 0)
+    glow.scroll = vec2(0.11, -0.18)
+    glow.pulseAmp = 0.045
+    glow.pulseSpeed = 3.5
+    rangeGlow.drawFxMesh(glow, viewProjection, mat4(), rangeGlowTime, 0.5,
+      sizeScale = 1)
 
   proc drawUnitTracks(viewProjection: Mat4) =
     let
@@ -2627,6 +2663,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
     currentSight.setLen(0)
+    displayedRanges.setLen(0)
     particles.clearParticles()
     harvesting.clearHarvest()
     clickMarks.advanceClickMarks(ClickMarkDuration)
@@ -2664,6 +2701,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
+      rangeGlowTime += dt
       let audioActive = not captureHidden and window.focused and transport.playing and
         transport.speed == 1 and transport.targetTick < 0 and
         transport.restoreTick < 0 and matchMenu == HiddenMatchMenu
@@ -3419,6 +3457,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   clickMarks.closeClickMarks()
   attackClickMarks.closeClickMarks()
   worldShapes.closeShapeRenderer()
+  rangeGlow.closeFxRenderer()
   worldBarRenderer.closeWorldBarRenderer()
   selectionOutline.closeSelectionOutline()
   particles.closeParticles()

@@ -78,13 +78,13 @@ Select workers, then right-click a tree's visible canopy or trunk to harvest woo
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded. Training buttons use the player's faction-color background and show the selected producer's per-type queue count at bottom-right, including active training; zero counts are hidden.
 
-In a network match, F1 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
+In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
 - **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
 - **S:** stop selected units and cancel queued work at selected buildings.
-- **Right-click:** dismiss the Build menu or placement preview. During normal play, right-click to move, attack, harvest, or resume an owned unfinished building.
+- **Right-click:** dismiss a placement preview, leaving an open Build menu open. Otherwise, right-click to move, attack, harvest, or resume an owned unfinished building.
 - **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
 - **Right-drag a curve:** preview individual formation positions, then release to move units into formation. Small drags work as point clicks.
 - Battlefield move clicks and formation slots use fractional positions. Nearby units can share a tile when their bodies have clearance. Building placement uses whole tiles.
@@ -104,6 +104,9 @@ Press **Ctrl+1–9 or Ctrl+0** to save the current selection to that group.
 This replaces its members. Saving an empty selection clears it. Units and
 buildings can share a group. Command+Option and Ctrl+Alt also work.
 
+Press **Shift+1–9 or Shift+0** to add the current selection to that group.
+Its saved members stay first, and an empty group starts from the selection.
+
 Saved group buttons stack upward beside the bottom-right command panel.
 Click a group button or press its number to recall the surviving members.
 Double-tap the number to center and zoom the camera on the group. A number
@@ -112,11 +115,24 @@ last for the current match. Workers inside mines
 remain selected, keep their HUD portraits, and can be recalled with their group.
 Their selection persists when they emerge.
 
+## Camera locations
+
+Press **Shift+F1–F8** to save the current camera position to that key, then
+press the key alone to jump back to it. Locations last for the current match
+and work for players and spectators. A function key bound under
+**Settings → Controls** keeps its binding instead. The debug tools, performance
+trace and shading toggle default to **F9**, **F10** and **F12**; saved settings
+still on the old F1, F2 and F5 defaults move with them.
+
 ## Contextual action keys
 
 Select a Worker and click **Build** or press **B** to open the construction
-submenu. Click a building or press its construction key. **Back**, right-click,
-or **Esc** closes the submenu.
+submenu. Click a building or press its construction key. The submenu stays
+open while the building is placed, and closes once a placement is accepted.
+A building you cannot pay for is refused with the submenu still open, so its
+key can be pressed again as soon as the resources arrive. Right-click or
+**Esc** drops the placement preview and returns to the submenu; **Back** or a
+second **Esc** closes it.
 For example, **B, B** places Barracks. Release B between the two presses.
 The Worker panel's **Wood** and **Gold** buttons send each selected Worker to
 the nearest resource from their own position. Hold **Shift** to queue the order.
@@ -184,9 +200,10 @@ it, or use the Repair card / R and select the target. Loaded workers deliver
 resources first when right-clicking a compatible depot: Town Halls accept both
 resources and Lumber Mills accept wood. Use explicit Repair to repair
 while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.
-**Escape** closes Build without issuing an order. Changing selection,
-opening chat or a menu, or issuing a pointer command clears the prefix.
-An invalid action key closes the prefix without triggering a global action.
+**Escape** closes Build without issuing an order. Changing selection or
+opening chat or a menu also closes it; a right-click order does not.
+An invalid action key closes Build without triggering a global action, or
+only drops the placement preview when one is showing.
 
 Edit keys under **Settings → Controls → Action Keys**. Each edit captures one
 key and saves automatically. **Build** is a separate binding, defaulting to B.

@@ -118,7 +118,10 @@ when not defined(headless):
     profile.defaults[PanInput] = [MouseMiddle, ButtonUnknown]
     profile.defaults[CameraInput] = [KeyC, ButtonUnknown]
     profile.defaults[StopInput] = [KeyS, ButtonUnknown]
-    profile.defaults[ShadingInput] = [KeyF5, ButtonUnknown]
+    # F1 through F8 recall camera locations, so debug keys start at F9.
+    profile.defaults[DebugInput] = [KeyF9, ButtonUnknown]
+    profile.defaults[TraceInput] = [KeyF10, ButtonUnknown]
+    profile.defaults[ShadingInput] = [KeyF12, ButtonUnknown]
     for action in LvdInputActions:
       if action in {AttackMoveInput, StopInput}: continue
       profile.actions.add ControlBinding(action: action, label: $action)
@@ -130,8 +133,10 @@ when not defined(headless):
     ## Upgrades old defaults without reclaiming a rebound Build key.
     if bindings[StopInput] in [[KeyX, ButtonUnknown], [KeyS, KeyX]]:
       bindings[StopInput] = LvdControlProfile.defaults[StopInput]
-    if bindings[ShadingInput] == [KeyT, ButtonUnknown]:
-      bindings[ShadingInput] = LvdControlProfile.defaults[ShadingInput]
+    for (action, previous) in [(ShadingInput, KeyT), (ShadingInput, KeyF5),
+        (DebugInput, KeyF1), (TraceInput, KeyF2)]:
+      if bindings[action] == [previous, ButtonUnknown]:
+        bindings[action] = LvdControlProfile.defaults[action]
     if bindings[PanInput] == [MouseMiddle, KeyS]:
       bindings[PanInput] = LvdControlProfile.defaults[PanInput]
     if bindings[SelectInput] == [MouseLeft, KeyA] and

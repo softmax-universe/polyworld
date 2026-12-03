@@ -1815,9 +1815,8 @@ proc drawUi*(
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if canCommand and window.hudClicked(sk, slot):
-      if performAudibleShortcut(run.world, player, commandIds, action) and
-          workerBuildMenu:
-        hudBuildMenuRequest = CloseBuildMenu
+      # The Worker menu stays open through placement and refused choices.
+      discard performAudibleShortcut(run.world, player, commandIds, action)
     if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,

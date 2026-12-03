@@ -79,7 +79,9 @@ proc main() =
     sk.endUi()
     case hudBuildMenuRequest
     of OpenBuildMenu: openWorkerBuildMenu()
-    of CloseBuildMenu: shortcutState.cancelShortcut()
+    of CloseBuildMenu:
+      shortcutState.cancelShortcut()
+      pendingBuild = -1
     of KeepBuildMenu: discard
     window.state.perFrame = PerFrame()
 
@@ -89,19 +91,30 @@ proc main() =
   doAssert not shortcutState.armed and pendingBuild == -1
   click(0)
   doAssert shortcutState.armed
+  # A right click leaves the menu open, with or without a blueprint.
   window.onButtonPress(MouseRight)
-  doAssert not shortcutState.armed and pendingBuild == -1
+  doAssert shortcutState.armed and pendingBuild == -1
   click(0)
-  click(0)
-  doAssert not shortcutState.armed and pendingBuild == TownHallBuilding.ord
-  click(0)
+  doAssert shortcutState.armed and pendingBuild == TownHallBuilding.ord
+  window.onButtonPress(MouseRight)
+  doAssert shortcutState.armed and pendingBuild == -1
+  buildCancelClick = false
   var farmSlot = 0
   for action in construction:
     if action == BuildFarmShortcut: break
     inc farmSlot
   click(farmSlot)
-  doAssert not shortcutState.armed and pendingBuild == FarmBuilding.ord
+  doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
   doAssert run.submissions.len == 0, "Choosing a blueprint must not place it"
+  # A refused choice keeps both the menu and the blueprint already chosen.
+  let savedGold = run.world.players[0].gold
+  run.world.players[0].gold = 0
+  click(0)
+  doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
+  run.world.players[0].gold = savedGold
+  # Back leaves the blueprint with the menu.
+  click(construction.card)
+  doAssert not shortcutState.armed and pendingBuild == -1
 
   click(1)
   run.flushPlayerCommands()

@@ -67,21 +67,37 @@ suite "LvD production shortcut routing":
     window.onButtonRelease(KeyB)
     window.onButtonPress(KeyB)
     check pendingBuild == BarracksBuilding.ord
-    check not shortcutState.armed
+    check shortcutState.armed
     pendingBuild = -1
     window.onButtonPress(KeyB)
     check pendingBuild == -1
-    check not shortcutState.armed
+    check shortcutState.armed
     window.onButtonRelease(KeyB)
-    buildKey(KeyF)
+    # The open menu takes another choice without a second prefix.
+    tap(KeyF)
     check pendingBuild == FarmBuilding.ord
+    check shortcutState.armed
     pendingBuild = -1
     shortcutState.resetShortcut()
 
-    # An existing Town Hall keeps its replacement command unavailable.
-    buildKey(KeyQ)
+    # A building the player cannot pay for is refused with the menu left
+    # open, so repeating its key works as soon as the gold arrives.
+    let savedGold = run.world.players[0].gold
+    run.world.players[0].gold = 0
+    buildKey(KeyF)
     check pendingBuild == -1
-    check not shortcutState.armed
+    check shortcutState.armed
+    check run.world.purchaseFeedback(0).len > 0
+    tap(KeyF)
+    check pendingBuild == -1
+    check shortcutState.armed
+    run.world.players[0].gold = savedGold
+    for press in 0 ..< 2:
+      tap(KeyF)
+      check pendingBuild == FarmBuilding.ord
+      check shortcutState.armed
+    pendingBuild = -1
+    shortcutState.resetShortcut()
 
     # An unprefixed letter cannot place a building.
     window.onButtonPress(KeyF)
@@ -225,7 +241,7 @@ suite "LvD production shortcut routing":
     check run.world.units[run.world.unitIndex(soldier)].orderQueue.len == 1
     check not shortcutState.armed
 
-    # Selection, mouse orders and focus changes dismiss the pending prefix.
+    # Selection and focus changes dismiss the open menu; a mouse order does not.
     selectedIds = @[worker]
     window.onButtonPress(KeyB)
     window.onButtonRelease(KeyB)
@@ -249,9 +265,8 @@ suite "LvD production shortcut routing":
     window.onButtonRelease(KeyB)
     window.onButtonPress(MouseRight)
     window.onButtonRelease(MouseRight)
-    check not shortcutState.armed
-    window.onButtonPress(KeyB)
-    window.onButtonRelease(KeyB)
+    check pendingBuild == -1
+    check not buildCancelClick
     require shortcutState.armed
     window.onFocusChange()
     check not shortcutState.armed
@@ -467,4 +482,175 @@ suite "LvD production shortcut routing":
     window.onButtonPress(KeyComma)
     window.onButtonRelease(KeyComma)
     check selectedIds == @[workers[1]]
+    check not window.visible
+
+  test "open Build menu, added control groups and camera locations":
+    window = newWindow("LvD interface shortcuts", ivec2(1600, 1000),
+      visible = false)
+    let previousBindings = customBindingsEnabled
+    defer:
+      window.close()
+      window = nil
+      run = nil
+      clearPlayerCommands()
+      currentShortcuts = DefaultShortcuts
+      inputBindings = LvdControlProfile.defaults
+      customBindingsEnabled = previousBindings
+      hudControlGroups.clearControlGroups()
+      cameraBookmarks.clearCameraLocations()
+      debugMenuOpen = false
+      resetHumanCommunication()
+    sk = Silky(uiScale: 1)
+    options.playerSlot = 1
+    run = newGame(generateMap(DefaultSeed), TickRate * 60)
+    run.world.players[0].gold = 10000
+    run.world.players[0].wood = 10000
+    var
+      matchMenu = HiddenMatchMenu
+      preferences = Preferences()
+      network: NetworkMatch
+      scene: CharacterScene
+      actionCam = initActionCam(subjectMode = true)
+    proc playerMode(): bool =
+      ## Mirrors the ordinary client ownership gate for the real callback.
+      options.playerSlot > 0 and not run.replayMode
+    let hooks = GraphicsHooks()
+    keyHandler("onButtonPress")
+    keyHandler("onButtonRelease")
+    proc tap(button: Button, held: set[Button] = {}) =
+      ## Sends one physical press and release, optionally under modifiers.
+      window.state.buttonDown = held
+      window.onButtonPress(button)
+      window.onButtonRelease(button)
+      window.state.buttonDown = {}
+    inputBindings = LvdControlProfile.defaults
+    customBindingsEnabled = true
+    currentShortcuts = DefaultShortcuts
+    bindingCapture = false
+    resetHumanCommunication()
+    shortcutState.resetShortcut()
+    pendingBuild = -1
+    cancelGameplayGestures()
+    hudControlGroups.clearControlGroups()
+    cameraBookmarks.clearCameraLocations()
+    var workers: seq[int32]
+    for unit in run.world.units:
+      if unit.owner == 0 and unit.kind == PeonUnit: workers.add unit.id
+    require workers.len >= 3
+    selectedIds = @[workers[0]]
+    primaryId = workers[0]
+    let before = run.stateHash()
+
+    # Escape and Cancel leave a blueprint for the menu; Escape then closes it.
+    tap(KeyB)
+    tap(KeyF)
+    require pendingBuild == FarmBuilding.ord and shortcutState.armed
+    window.onButtonPress(KeyEscape)
+    check pendingBuild == -1
+    check shortcutState.armed
+    window.onButtonPress(KeyEscape)
+    check shortcutState.armed
+    check matchMenu == HiddenMatchMenu
+    window.onButtonRelease(KeyEscape)
+    tap(KeyT)
+    check pendingBuild == TowerBuilding.ord
+    tap(KeyF)
+    check pendingBuild == FarmBuilding.ord
+    tap(KeyX)
+    check pendingBuild == -1
+    check shortcutState.armed
+    tap(KeyF)
+    require pendingBuild == FarmBuilding.ord
+
+    # A right click drops only the blueprint, then is an ordinary order.
+    tap(MouseRight)
+    check pendingBuild == -1
+    check shortcutState.armed
+    check buildCancelClick
+    buildCancelClick = false
+    tap(MouseRight)
+    check shortcutState.armed
+    check not buildCancelClick
+    tap(KeyEscape)
+    check not shortcutState.armed
+    check matchMenu == HiddenMatchMenu
+
+    # Shift+number adds the selection; Ctrl+number still replaces the group.
+    tap(Key3, {KeyLeftControl})
+    check hudControlGroups[2] == @[workers[0]]
+    selectedIds = @[workers[1], workers[0]]
+    primaryId = workers[1]
+    tap(Key3, {KeyLeftShift})
+    check hudControlGroups[2] == @[workers[0], workers[1]]
+    check selectedIds == @[workers[1], workers[0]]
+    selectedIds = @[workers[2]]
+    primaryId = workers[2]
+    tap(Key3, {KeyRightShift})
+    tap(Key4, {KeyLeftShift})
+    check hudControlGroups[2] == @[workers[0], workers[1], workers[2]]
+    check hudControlGroups[3] == @[workers[2]]
+    check selectedIds == @[workers[2]]
+    tap(Key3)
+    check selectedIds == @[workers[0], workers[1], workers[2]]
+    tap(Key3, {KeyLeftControl, KeyLeftShift})
+    check hudControlGroups[2] == @[workers[0], workers[1], workers[2]]
+    selectedIds = @[workers[1]]
+    tap(Key3, {KeyLeftControl})
+    check hudControlGroups[2] == @[workers[1]]
+
+    # Shift+F key saves the camera target and the bare key jumps back to it.
+    let
+      home = vec3(12, 0, -7)
+      away = vec3(-30, 0, 40)
+    cameraTarget = home
+    followSelection = true
+    tap(KeyF2)
+    check cameraTarget == home
+    check followSelection
+    tap(KeyF2, {KeyLeftShift})
+    check run.world.purchaseFeedback(0) == "Camera location F2 saved"
+    cameraTarget = away
+    tap(KeyF8, {KeyRightShift})
+    check cameraTarget == away
+    tap(KeyF2)
+    check cameraTarget == home
+    check not followSelection
+    tap(KeyF8)
+    check cameraTarget == away
+    tap(KeyF5)
+    check cameraTarget == away
+
+    # Other modifiers, menus and replays' saved slots stay out of the way.
+    for modifier in [KeyLeftControl, KeyLeftAlt, KeyLeftSuper]:
+      tap(KeyF2, {modifier})
+      tap(KeyF8, {modifier, KeyLeftShift})
+      check cameraTarget == away
+    matchMenu = PauseMenu
+    tap(KeyF2)
+    tap(KeyF8, {KeyLeftShift})
+    check cameraTarget == away
+    matchMenu = HiddenMatchMenu
+    cameraTarget = vec3(1, 0, 1)
+    tap(KeyF8)
+    check cameraTarget == away
+    options.playerSlot = 0
+    tap(KeyF2)
+    check cameraTarget == home
+    options.playerSlot = 1
+
+    # The debug menu moved to F9, and a key the player bound wins its slot.
+    debugMenuOpen = false
+    tap(KeyF1)
+    check not debugMenuOpen
+    tap(KeyF9)
+    check debugMenuOpen
+    debugMenuOpen = false
+    inputBindings[DebugInput] = [KeyF3, ButtonUnknown]
+    check KeyF3.lvdInputBound
+    tap(KeyF3, {KeyLeftShift})
+    check not cameraBookmarks[2].saved
+    check debugMenuOpen
+
+    run.flushPlayerCommands()
+    check run.stateHash() == before
     check not window.visible

@@ -31,6 +31,8 @@ const
   CatapultAimAngle = 0.03'fx
   PathArrive = 0.35'fx
   FallbackTiles = 3'i32
+  RangedRetreatTicks = 3 * TickRate
+  RangedRetreatBlockedTicks = TickRate div 4
   CombatSupportTiles = 7'i32
   RangedRevealTicks* = TickRate * 2
   RangedRevealRadius* = 2'i32
@@ -97,6 +99,8 @@ type
       ## The destination to resume after a fight, or off-map when unset.
     attackMoveFallingBack*: bool
       ## A wounded melee unit is taking cover during its saved attack-move.
+    rangedRetreatUntil, rangedRetreatReadyTick: int32
+      ## A temporary move under melee pressure, followed by a chance to fire.
     autoAttacking*: bool
       ## Automatic engagement remains active until the return trip finishes.
     autoAttackOrigin*: FixedVec2
@@ -943,6 +947,7 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.attackMoveGoal = NoTile
   unit.attackMoveOffset = FixedVec2Zero
   unit.attackMoveFallingBack = false
+  unit.rangedRetreatUntil = 0
   unit.autoAttacking = false
   unit.autoAttackOrigin = FixedVec2Zero
   unit.targetId = NoEntity
@@ -1007,8 +1012,8 @@ proc legalGoalOffset*(
         result = candidate
 
 proc setGoal(w: World, index: int32, goal: Tile2,
-    offset = FixedVec2Zero) =
-  ## Points a unit at a destination tile and asks for a route.
+    offset = FixedVec2Zero, search = true) =
+  ## Points a unit at a destination and queues a search if its route is unknown.
   w.units[index].goal = goal
   w.units[index].blockedEndpointValid = false
   w.units[index].goalOffset = w.legalGoalOffset(w.units[index], goal, offset)
@@ -1016,7 +1021,8 @@ proc setGoal(w: World, index: int32, goal: Tile2,
   w.units[index].blockedTicks = 0
   w.units[index].repathCooldown = 0
   w.units[index].clearPath()
-  w.requestPath(index)
+  if search:
+    w.requestPath(index)
 
 proc recoverTreeApproach(w: World, index: int32): bool =
   ## Flood only reachable ground, bounded like an ordinary path search. A
@@ -1581,6 +1587,7 @@ proc killUnit(w: World, index: int32) =
       w.occupancy[tile] = 0
   w.units[index].orderQueue.setLen(0)
   w.units[index].state = UnitDying
+  w.units[index].rangedRetreatUntil = 0
   w.units[index].hasGoal = false
   w.units[index].clearPath()
   w.units[index].deathTicks =
@@ -2070,7 +2077,7 @@ proc prepareTraffic(w: World) =
     trafficDirections[i] = FixedVec2Zero
     trafficSteering[i] = FixedVec2Zero
     if unit.hasGoal and not unit.arrivedAt(unit.goal) and
-        (unit.tile == unit.goal or
+        (unit.tile == unit.goal or unit.rangedRetreatUntil != 0 or
           unit.pathIndex < unit.path.len.int32) and
         unit.state notin {UnitDying, UnitInMine, UnitInHall, UnitBuilding} and
         not (unit.blockedEndpointValid and
@@ -2246,7 +2253,7 @@ proc servePathQueue(w: World) {.measure.} =
     inc served
     let index = w.unitIndex(request.unitId)
     if index < 0 or not w.units[index].hasGoal or
-        w.units[index].goal != request.goal:
+        w.units[index].rangedRetreatUntil != 0 or w.units[index].goal != request.goal:
       continue
     # Replacement orders may start inside the old shell. Release before path
     # search; otherwise a blocked start can reject the new order as unreachable.
@@ -2817,6 +2824,78 @@ proc advanceProjectiles(w: World) =
         w.damageEntity(target, damage, shot.owner, sourceTile)
   w.projectiles.setLen(kept)
 
+proc retreatTile(w: World, unit: Unit, threat: FixedVec2, radius: int32,
+    awayOnly = false): Tile2 =
+  ## Picks clear ground behind the unit that increases separation.
+  let
+    separation = targetDistanceSquared(unit.body.pos, threat)
+    away = unit.body.pos - threat
+    rear = unit.body.pos + normalize(away) * fixed(radius)
+  result = NoTile
+  var best = int64.high
+  for dy in -radius .. radius:
+    for dx in -radius .. radius:
+      let
+        tile = tile2(unit.tile.x.int32 + dx, unit.tile.y.int32 + dy)
+        center = tileCenter(tile)
+        distance = targetDistanceSquared(center, rear)
+      if distance >= best or targetDistanceSquared(center, threat) <= separation or
+          (awayOnly and dot(center - unit.body.pos, away) < FixedZero) or
+          not w.tileFree(tile.x.int32, tile.y.int32) or
+          w.goalClaimed(tile, unit.id) or not w.routeSegmentOpen(unit, center):
+        continue
+      result = tile
+      best = distance
+
+proc startRangedRetreat(w: World, target: int32, attacker: Unit) =
+  let index = w.unitIndex(target)
+  if index < 0:
+    return
+  let
+    unit = w.units[index]
+    reach = unitOf(unit.owner, unit.kind).rangeTiles
+  if reach <= 1 or unit.hp <= 0 or unit.holdPosition or
+      unit.rangedRetreatUntil != 0 or w.tick < unit.rangedRetreatReadyTick:
+    return
+  if unit.state notin {UnitIdle, UnitAttacking, UnitChasing} and
+      (unit.state != UnitMoving or not unit.attackMove):
+    return
+  if unit.state == UnitIdle and unit.orderQueue.len > 0:
+    return
+  let
+    threat =
+      if attacker.body.pos != unit.body.pos: attacker.body.pos
+      else: unit.body.pos - direction(attacker.body.facing) * FixedHalf
+    destination = w.retreatTile(unit, threat, min(2'i32, reach - 1), awayOnly = true)
+  if destination == NoTile:
+    return
+
+  if unit.state == UnitIdle:
+    unit.autoAttacking = true
+    unit.autoAttackOrigin = unit.body.pos
+  if unit.targetId == NoEntity:
+    unit.targetId = attacker.id
+  unit.state = UnitChasing
+  unit.animation = IdleAnimation
+  unit.rangedRetreatUntil = w.tick + RangedRetreatTicks
+  w.setGoal(index, destination, search = false)
+
+proc advanceRangedRetreat(w: World, index: int32): bool =
+  let unit = w.units[index]
+  if unit.rangedRetreatUntil == 0:
+    return false
+  if w.tick < unit.rangedRetreatUntil and
+      unit.blockedTicks < RangedRetreatBlockedTicks and
+      not unit.arrivedAt(unit.goal):
+    w.steerUnit(index, unit.waypointPosition(unit.goal) - unit.body.pos)
+    return true
+  unit.rangedRetreatUntil = 0
+  unit.rangedRetreatReadyTick = w.tick + unit.cooldown + 1
+  unit.hasGoal = false
+  unit.blockedTicks = 0
+  unit.animation = IdleAnimation
+  unit.clearPath()
+
 proc strikeTarget(w: World, index: int32, target: int32) =
   let
     unit = w.units[index]
@@ -2840,9 +2919,12 @@ proc strikeTarget(w: World, index: int32, target: int32) =
     else:
       w.launchProjectile(shot)
     w.projectiles.add shot
-  elif not missed:
-    w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
-      unit.owner, unit.tile)
+  else:
+    if not missed:
+      w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
+        unit.owner, unit.tile)
+    if target.isUnitId:
+      w.startRangedRetreat(target, unit)
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
   unit.attackMove and stats.rangeTiles == 1 and unit.hp * 5 < stats.hp
@@ -2861,27 +2943,9 @@ proc hasCombatSupport(w: World, unit: Unit): bool =
       return true
 
 proc startAttackMoveFallback(w: World, index, target: int32): bool =
-  ## Find a clear route toward a point a few tiles behind the front.
   let
     unit = w.units[index]
-    threat = tileCenter(w.entityTile(target))
-    separation = targetDistanceSquared(unit.body.pos, threat)
-    rear = unit.body.pos + normalize(unit.body.pos - threat) * fixed(FallbackTiles)
-  var
-    dest = NoTile
-    best = int64.high
-  for dy in -FallbackTiles .. FallbackTiles:
-    for dx in -FallbackTiles .. FallbackTiles:
-      let
-        tile = tile2(unit.tile.x.int32 + dx, unit.tile.y.int32 + dy)
-        center = tileCenter(tile)
-        distance = targetDistanceSquared(center, rear)
-      if distance >= best or targetDistanceSquared(center, threat) <= separation or
-          not w.tileFree(tile.x.int32, tile.y.int32) or
-          w.goalClaimed(tile, unit.id) or not w.routeSegmentOpen(unit, center):
-        continue
-      dest = tile
-      best = distance
+    dest = w.retreatTile(unit, tileCenter(w.entityTile(target)), FallbackTiles)
   if dest == NoTile: return false
   unit.attackMoveFallingBack = true
   unit.targetId = NoEntity
@@ -3103,6 +3167,8 @@ proc advanceUnit(w: World, index: int32) =
         unit.cooldown >= unitOf(unit.owner, unit.kind).cooldownTicks -
           CatapultWindupTicks:
       return
+  if w.advanceRangedRetreat(index):
+    return
   if w.units[index].state == UnitIdle:
     w.startNextOrder(index)
   if w.units[index].repathCooldown > 0:
@@ -4657,6 +4723,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.attackMoveOffset.x))
     hash.addHashy(int32(unit.attackMoveOffset.y))
     hash.addHashy(unit.attackMoveFallingBack)
+    hash.addHashy(unit.rangedRetreatUntil)
+    hash.addHashy(unit.rangedRetreatReadyTick)
     hash.addHashy(unit.autoAttacking)
     hash.addHashy(int32(unit.autoAttackOrigin.x))
     hash.addHashy(int32(unit.autoAttackOrigin.y))

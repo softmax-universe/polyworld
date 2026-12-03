@@ -175,3 +175,79 @@ suite "Idle military combat":
     w.run(TickRate.int * 5)
     check w.units[w.unitIndex(first)].hp == unitOf(1, SoldierUnit).hp
     check w.tileOpen(w.units[w.unitIndex(id)].tile)
+
+  test "ranged attack-move retreats from melee then shoots and resumes its queue":
+    for kind in [ArcherUnit, MageUnit]:
+      let
+        w = trafficFixture(0, "open").world
+        id = w.spawnUnit(0, kind, tile2(40, 30))
+        enemyId = w.spawnUnit(1, SoldierUnit, tile2(41, 30))
+        unit = w.units[w.unitIndex(id)]
+        enemy = w.units[w.unitIndex(enemyId)]
+        start = unit.body.pos
+      w.rebuildVision()
+      unit.cooldown = 8
+      doAssert w.applyAttackMove(0, id, 45, 30)
+      doAssert w.applyMove(0, id, 45, 32, append = true)
+      doAssert w.applyAttack(1, enemyId, id)
+      w.tickWorld(nil)
+      check unit.hasGoal and unit.goal.x < 40 and unit.targetId == enemyId
+      check unit.attackMoveGoal == tile2(45, 30) and unit.orderQueue.len == 1
+      doAssert w.applyCancel(1, enemyId)
+      enemy.holdPosition = true
+      let replica = w.clone()
+      var fired = false
+      for _ in 0 ..< (4 * TickRate).int:
+        w.tickWorld(nil)
+        replica.tickWorld(nil)
+        check Game(world: w).stateHash() == Game(world: replica).stateHash()
+        for shot in w.projectiles:
+          if shot.sourceId == id:
+            fired = true
+            check shot.targetId == enemyId
+            check unit.body.pos.x < start.x - 0.75'fx
+        if fired: break
+      require fired
+      w.damageEntity(enemyId, enemy.hp)
+      w.run((3 * TickRate).int)
+      check unit.goal == tile2(45, 30) and unit.orderQueue.len == 1
+
+  test "ranged fire never starts a retreat and a new move cancels melee retreat":
+    let
+      w = trafficFixture(0, "open").world
+      id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+      shooter = w.spawnUnit(1, ArcherUnit, tile2(42, 30))
+      soldier = w.spawnUnit(1, SoldierUnit, tile2(41, 30))
+      unit = w.units[w.unitIndex(id)]
+      start = unit.body.pos
+    w.units[w.unitIndex(soldier)].holdPosition = true
+    w.rebuildVision()
+    doAssert w.applyAttack(0, id, shooter)
+    doAssert w.applyAttack(1, shooter, id)
+    w.run((3 * TickRate).int)
+    check unit.body.pos == start
+    doAssert w.applyAttack(1, soldier, id)
+    w.tickWorld(nil)
+    require unit.hasGoal and unit.goal.x < 40
+    doAssert w.applyMove(0, id, 40, 33)
+    w.run((3 * TickRate).int)
+    check unit.tile == tile2(40, 33)
+
+  test "boxed-in archer keeps firing instead of running through the attacker":
+    let
+      w = trafficFixture(0, "open").world
+      id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+      enemy = w.spawnUnit(1, SoldierUnit, tile2(41, 30))
+      unit = w.units[w.unitIndex(id)]
+      start = unit.body.pos
+    for y in 29'i32 .. 31'i32:
+      for x in 39'i32 .. 41'i32:
+        if (x, y) notin [(40'i32, 30'i32), (41'i32, 30'i32)]:
+          w.blocker[w.map.tileIndex(x, y)] = TreeBlocker
+    w.rebuildVision()
+    doAssert w.applyAttack(0, id, enemy)
+    doAssert w.applyAttack(1, enemy, id)
+    w.tickWorld(nil)
+    check unit.state == UnitAttacking and not unit.hasGoal
+    check unit.body.pos == start
+    check w.projectiles.len == 1

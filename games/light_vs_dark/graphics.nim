@@ -73,6 +73,9 @@ type
   SelectionTarget = object
     found: bool
     position: Vec3
+  SelectionGesture = object
+    first, last: Vec2
+    additive, doubleClick: bool
 
 var
   window*: Window
@@ -91,6 +94,13 @@ var
   selectionPressPosition = vec2(0)
   selectionStarted = false
   selectionAdditive = false
+  selectionButton = ButtonUnknown
+  selectionDoubleClick = false
+  selectionGestures: seq[SelectionGesture]
+  worldSelectionButtons: set[Button]
+  lastSelectRelease = false
+  hasPrimaryPress = false
+  primaryPressPoint: Vec2
   lineGesture: LineGesture
   rightOrderStarted = false
   trainingQueueClick = false
@@ -189,11 +199,75 @@ proc releaseAttackModifier(button: Button) =
   if attackHeldButtons == {} and attackHoldConsumed:
     attackMoveArmed = false
 
+proc cancelSelectionGesture() =
+  selectionStarted = false
+  selectionAdditive = false
+  selectionGestures.setLen(0)
+  worldSelectionButtons = {}
+  lastSelectRelease = false
+  hasPrimaryPress = false
+
+when defined(windows) and not defined(emscripten):
+  proc GetMessagePos(): uint32 {.stdcall, dynlib: "user32.dll", importc.}
+
+proc selectionEventPoint(window: Window, button: Button): Vec2 =
+  ## Win32 Windy keeps the last motion position during button callbacks.
+  when defined(windows) and not defined(emscripten):
+    if button in {MouseLeft, MouseMiddle, MouseRight, MouseButton4, MouseButton5}:
+      let packed = GetMessagePos()
+      let screen = ivec2(cast[int16](uint16(packed and 0xffff)).int32,
+        cast[int16](uint16(packed shr 16)).int32)
+      return (screen - window.pos).vec2
+  window.mousePos.vec2
+
+proc captureSelectionPress(button: Button, point: Vec2, commandMode: bool) =
+  ## Own the drag by its initial button and UI hit, sampled at the callback.
+  if button == DoubleClick:
+    if selectionStarted and selectionButton == MouseLeft:
+      selectionDoubleClick = true
+    elif lastSelectRelease and selectionGestures.len > 0:
+      # X11 delivers its double-click notification after the second release.
+      selectionGestures[^1].doubleClick = true
+    return
+  let selects =
+    if customBindingsEnabled: SelectInput.matches(button)
+    else: button == MouseLeft or (mouseKeyAliasesEnabled and button == MouseLeftKey)
+  if not selects: return
+
+  lastSelectRelease = false
+  primaryPressPoint = point
+  hasPrimaryPress = true
+  if selectionStarted: return
+  if pendingBuild >= 0 or (button == KeyA and window.actionDown(ControlInput)):
+    return
+  if commandMode and (attackMoveArmed or repairArmed or castArmed >= 0 or
+      (button == MouseLeft and not run.historyPlayback and
+        (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]))):
+    return
+  if point.x < 0 or point.y < 0 or point.x >= window.size.x.float32 or
+      point.y >= window.size.y.float32 or mouseOverUi(window, point / gameUiScale(window)):
+    return
+
+  selectionButton = button
+  selectionPressPosition = point
+  selectionAdditive = window.actionDown(ShiftInput)
+  selectionDoubleClick = false
+  selectionStarted = true
+  worldSelectionButtons.incl button
+
+proc captureSelectionRelease(button: Button, point: Vec2) =
+  if button == MouseLeft: lastSelectRelease = false
+  if not selectionStarted or button != selectionButton: return
+  selectionGestures.add SelectionGesture(first: selectionPressPosition,
+    last: point, additive: selectionAdditive,
+    doubleClick: selectionDoubleClick)
+  selectionStarted = false
+  lastSelectRelease = button == MouseLeft
+
 proc cancelGameplayGestures() =
   ## Menu input must not leave a half-finished battlefield gesture behind.
   shortcutState.cancelShortcut()
-  selectionStarted = false
-  selectionAdditive = false
+  cancelSelectionGesture()
   panning = false
   minimapPanning = false
   rightOrderStarted = false
@@ -1171,14 +1245,14 @@ proc runGraphics*(network: NetworkMatch = nil,
         anchor
       )
 
-  proc pickEntity(viewProjection: Mat4): int32 =
+  proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
     ## Finds the nearest visible unit or structure under the pointer.
     var bestDistance = 28.0'f32
     template consider(id: int32, position: Vec3, height: float32) =
       block:
         let distance = (
           screenPosition(position + vec3(0, height, 0), viewProjection) -
-          window.mousePos.vec2
+          point
         ).length
         if distance < bestDistance:
           bestDistance = distance
@@ -1190,7 +1264,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       consider(unit.id, renderPoint(unit), UnitHeights[unit.kind] * 0.5'f32)
     if result == NoEntity:
       let (origin, direction) = mouseRay(
-        window.mousePos.vec2, window.size.vec2, viewProjection
+        point, window.size.vec2, viewProjection
       )
       var nearest = float32.high
       for structure in run.world.buildings:
@@ -1225,16 +1299,16 @@ proc runGraphics*(network: NetworkMatch = nil,
             0.6'f32
           )
 
-  proc pickSelectionEntity(viewProjection: Mat4): int32 =
+  proc pickSelectionEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
     ## Keeps direct hits, then finds the closest visible entity within two tiles.
-    result = pickEntity(viewProjection)
+    result = pickEntity(viewProjection, point)
     if result != NoEntity:
       if run.world.hasUnit(result):
         if run.world.units[run.world.unitIndex(result)].hp > 0: return
       elif run.world.hasBuilding(result):
         if run.world.buildings[run.world.buildingIndex(result)].hp > 0: return
       result = NoEntity
-    let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+    let ground = pickGroundPoint(point, window.size.vec2,
       viewProjection, cameraTarget.y)
     var bestDistance = SelectionReach * SelectionReach
     template consider(id: int32, candidateX, candidateZ: float32) =
@@ -1283,11 +1357,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       point.x <= origin.x + size.x and
       point.y <= origin.y + size.y
 
-  proc boxedUnits(viewProjection: Mat4): seq[int32] =
+  proc boxedUnits(viewProjection: Mat4, press, current: Vec2): seq[int32] =
     ## Returns boxed units, or boxed buildings when no selectable units are inside.
     let
-      press = selectionPressPosition
-      current = window.mousePos.vec2
       origin = vec2(min(press.x, current.x), min(press.y, current.y))
       size = vec2(abs(current.x - press.x), abs(current.y - press.y))
       ownerFilter =
@@ -1377,6 +1449,10 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updateCamera(dt: float32, focused = window.focused) =
     ## Applies fixed-north RTS pan, zoom, and selection following.
+    let
+      pressPoint = if hasPrimaryPress: primaryPressPoint else: window.mousePos.vec2
+      pressUi = pressPoint / max(sk.uiScale, 0.001'f)
+    hasPrimaryPress = false
     if refreshPendingBuild(): return
     if not focused:
       shortcutState.resetShortcut()
@@ -1407,22 +1483,21 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if window.mousePressed(MouseRight) or
         (window.mousePressed(MouseLeft) and
-          not window.mouseOverBuildCommands(sk.mousePos)):
+          not window.mouseOverBuildCommands(pressUi)):
       shortcutState.cancelShortcut()
     if playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]):
       let
-        inside = window.mousePos.x >= 0 and window.mousePos.y >= 0 and
-          window.mousePos.x < window.size.x and
-          window.mousePos.y < window.size.y
-        onMinimap = attackMinimapTile(currentLayout(window), sk.mousePos,
+        inside = pressPoint.x >= 0 and pressPoint.y >= 0 and
+          pressPoint.x < window.size.x.float32 and pressPoint.y < window.size.y.float32
+        onMinimap = attackMinimapTile(currentLayout(window), pressUi,
           run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
-      if inside and (onMinimap or not mouseOverUi(window, sk.mousePos)):
+      if inside and (onMinimap or not mouseOverUi(window, pressUi)):
         cancelGameplayGestures()
         pingClickStarted = true
         pingClickPending = true
-        pingClickPosition = window.mousePos.vec2
+        pingClickPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = playerMode() and
         (attackMoveArmed or repairArmed or castArmed >= 0) and pendingBuild < 0
@@ -1432,8 +1507,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       selectionStarted = false
       minimapPanning = false
     else:
+      let minimapMouse = if window.mousePressed(MouseLeft): pressUi else: sk.mousePos
       updateMinimapCamera(
-        window, sk.mousePos, cameraTarget, minimapPanning, followSelection
+        window, minimapMouse, cameraTarget, minimapPanning, followSelection
       )
     if minimapPanning:
       actionCam.takeManual()
@@ -1442,12 +1518,6 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.actionDown(ControlInput):
       cancelAttackModifier()
       selectAllUnits()
-    elif window.mousePressed(MouseLeft) and not overUi and
-        pendingBuild < 0 and not attackLeftStarted and not pingClickStarted:
-      selectionPressPosition = window.mousePos.vec2
-      selectionStarted = true
-      selectionAdditive =
-        window.actionDown(ShiftInput)
     if window.mousePressed(MouseMiddle) and
         (not overUi or window.keyboardPanPressed()):
       panning = true
@@ -1525,60 +1595,42 @@ proc runGraphics*(network: NetworkMatch = nil,
       clearSelection()
 
   proc updateWorldSelection(viewProjection: Mat4) =
-    ## Windy raises DoubleClick on the second left press, not its release.
-    if buildCancelClick: return
-    if refreshPendingBuild(): return
-    if attackLeftStarted or pingClickStarted:
-      selectionStarted = false
+    ## Commit complete gestures in event order. Live motion only draws the box.
+    if buildCancelClick or refreshPendingBuild() or attackLeftStarted or
+        pingClickStarted:
+      cancelSelectionGesture()
       return
-    if window.buttonPressed[DoubleClick]:
-      # Consume the second release even when a modal/HUD/command owns input.
-      selectionStarted = false
-      if matchMenu != HiddenMatchMenu or not transport.playing or
-          mouseOverUi(window, sk.mousePos) or pendingBuild >= 0 or
-          bindingCapture:
-        return
-      let owner =
-        if playerMode(): options.playerSlot - 1
-        elif viewMode > 0: viewMode - 1
-        else: -1'i32
-      let clicked = pickSelectionEntity(viewProjection)
-      var ids = run.world.matchingUnitIds(clicked, owner)
-      if clicked.isBuildingId and run.world.hasBuilding(clicked):
-        let source = run.world.buildings[run.world.buildingIndex(clicked)]
-        if owner < 0 or source.owner == owner:
-          for structure in run.world.buildings:
-            if structure.kind != source.kind or structure.owner != source.owner or
-                structure.hp <= 0 or structure.state == BuildingDying or
-                not shownBuilding(structure): continue
-            let point = screenPosition(buildingCentre(structure) + vec3(0, 1.4, 0), viewProjection)
-            if insideBox(point, vec2(0), window.size.vec2): ids.add structure.id
-      if ids.len > 0:
-        selectBox(ids, window.actionDown(ShiftInput))
-        # The consumed press must not collapse back to a single selection.
-        return
-    if not window.mouseReleased(MouseLeft):
-      return
-    if not selectionStarted:
-      return
-    let
-      drag = (
-        window.mousePos.vec2 - selectionPressPosition
-      ).length
-      overUi = mouseOverUi(window, sk.mousePos)
-    if drag >= SelectionDragPixels:
-      selectBox(
-        boxedUnits(viewProjection),
-        selectionAdditive
-      )
-    elif not overUi:
-      if not (playerMode() and pendingBuild >= 0):
-        let picked = pickSelectionEntity(viewProjection)
-        if picked != NoEntity:
-          selectEntity(picked, selectionAdditive)
-        elif not selectionAdditive:
-          clearSelection()
-    selectionStarted = false
+    for gesture in selectionGestures:
+      if length(gesture.last - gesture.first) >= SelectionDragPixels:
+        selectBox(boxedUnits(viewProjection, gesture.first, gesture.last),
+          gesture.additive)
+        continue
+
+      let clicked = pickSelectionEntity(viewProjection, gesture.first)
+      if gesture.doubleClick:
+        if not transport.playing: continue
+        let owner =
+          if playerMode(): options.playerSlot - 1
+          elif viewMode > 0: viewMode - 1
+          else: -1'i32
+        var ids = run.world.matchingUnitIds(clicked, owner)
+        if clicked.isBuildingId and run.world.hasBuilding(clicked):
+          let source = run.world.buildings[run.world.buildingIndex(clicked)]
+          if owner < 0 or source.owner == owner:
+            for structure in run.world.buildings:
+              if structure.kind != source.kind or structure.owner != source.owner or
+                  structure.hp <= 0 or structure.state == BuildingDying or
+                  not shownBuilding(structure): continue
+              let point = screenPosition(buildingCentre(structure) +
+                vec3(0, 1.4, 0), viewProjection)
+              if insideBox(point, vec2(0), window.size.vec2): ids.add structure.id
+        if ids.len > 0: selectBox(ids, gesture.additive)
+      elif clicked != NoEntity:
+        selectEntity(clicked, gesture.additive)
+      elif not gesture.additive:
+        clearSelection()
+    selectionGestures.setLen(0)
+    lastSelectRelease = false
 
   proc buildGhostOrigin(viewProjection: Mat4): (int32, int32) =
     ## Snaps the pending footprint so the cursor sits on its centre tile.
@@ -2690,6 +2742,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   if hooks.ready != nil:
     hooks.ready(actionCam)
   window.onFrame = proc() =
+    defer: worldSelectionButtons = {}
     pumpCogent()
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
@@ -3018,22 +3071,27 @@ proc runGraphics*(network: NetworkMatch = nil,
               sk.drawMapPingMarker(point / sk.uiScale,
                 teamColors[ping.player],
                 (run.world.tick - ping.tick).float32 / TickRate.float32)
-          drawUi(
-            sk,
-            window,
-            transport,
-            cameraTarget,
-            cameraDistance,
-            viewMode,
-            primaryId,
-            selectedIds,
-            followSelection,
-            actionCam,
-            teamColors,
-            if connection != nil: connection.stats else: nil,
-            commandMenuArmed = shortcutState.armed,
-            pings = visiblePings
-          )
+          block:
+            let bindings = inputBindings
+            defer: inputBindings = bindings
+            if worldSelectionButtons != {}:
+              inputBindings = maskShortcutBindings(bindings, worldSelectionButtons)
+            drawUi(
+              sk,
+              window,
+              transport,
+              cameraTarget,
+              cameraDistance,
+              viewMode,
+              primaryId,
+              selectedIds,
+              followSelection,
+              actionCam,
+              teamColors,
+              if connection != nil: connection.stats else: nil,
+              commandMenuArmed = shortcutState.armed,
+              pings = visiblePings
+            )
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()
           of CloseBuildMenu: shortcutState.cancelShortcut()
@@ -3174,6 +3232,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.closeRequested = true
 
   window.onButtonPress = proc(button: Button) =
+    let eventPoint = window.selectionEventPoint(button)
     window.captureCursorConfinement(button)
     checkAttackSelection()
     if button == MouseRight and matchMenu == HiddenMatchMenu and
@@ -3189,7 +3248,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if button == MouseRight or
         (button == MouseLeft and not window.mouseOverBuildCommands(
-          window.mousePos.vec2 / max(sk.uiScale, 0.001'f))):
+          eventPoint / max(sk.uiScale, 0.001'f))):
       shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
@@ -3378,6 +3437,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
+    captureSelectionPress(button, eventPoint, playerMode())
     if window.scaleModifier or window.actionDown(ControlInput) or
         window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]:
       return
@@ -3407,6 +3467,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
   window.onButtonRelease = proc(button: Button) =
+    captureSelectionRelease(button, window.selectionEventPoint(button))
     if button == KeyTab: buildingTabHeld = false
     releaseAttackModifier(button)
     humanCommunicationRelease(button)

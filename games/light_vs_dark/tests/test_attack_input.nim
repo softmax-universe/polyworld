@@ -16,8 +16,6 @@ macro production(name: static[string]): untyped =
 proc main() =
   let hooks = GraphicsHooks()
   window = newWindow("LvD attack input contract", ivec2(1600, 1000), visible = false)
-  window.makeContextCurrent()
-  loadExtensions()
   sk = Silky(uiScale: gameUiScale(window))
   defer:
     window.close()
@@ -33,11 +31,12 @@ proc main() =
     buildingArt: BuildingArt
     grove: Grove
     scenery: seq[GrovePlacement]
-    clickMarks = initClickMarks(orderMarkSettings(false))
-    attackClickMarks = initClickMarks(orderMarkSettings(true))
-  defer:
-    clickMarks.closeClickMarks()
-    attackClickMarks.closeClickMarks()
+    # Input can enqueue marks without uploading or drawing their meshes.
+    clickMarks, attackClickMarks: ClickMarkSystem
+  when defined(windows):
+    proc selectionEventPoint(current: Window, button: Button): Vec2 =
+      ## The fixture calls callbacks directly, without a Win32 mouse message.
+      current.mousePos.vec2
   production("playerMode")
   production("selectionTarget")
   production("selectedCount")
@@ -112,16 +111,19 @@ proc main() =
     target = tile2(half+4, half)
     pointAtTile(target)
 
-  proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}, focused = true) =
-    window.state.buttonDown = (window.state.buttonDown + pressed) - released
-    window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
-    for button in pressed: window.onButtonPress(button)
-    for button in released: window.onButtonRelease(button)
+  proc processInputFrame(focused = true) =
     updateCamera(0, focused = focused)
     if focused and matchMenu == HiddenMatchMenu and not humanCommunicationBlocksGameplay() and
         not bindingCapture:
       updateWorldSelection(vp)
       updatePlayerOrder(vp, focused = focused)
+
+  proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}, focused = true) =
+    window.state.buttonDown = (window.state.buttonDown + pressed) - released
+    window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
+    for button in pressed: window.onButtonPress(button)
+    for button in released: window.onButtonRelease(button)
+    processInputFrame(focused)
 
   proc pointAtUnit(id: int32) =
     ## Places the cursor on the rendered body used by production picking.
@@ -643,6 +645,55 @@ proc main() =
       selectEntity(other)
       inputFrame({KeyA})
       check not attackMoveArmed
+
+  suite "LvD selection event positions":
+    test "a click picks the unit at the press even if the cursor moves before the frame":
+      fixture()
+      pointAtUnit(other)
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      let minimap = attackMinimapArea(currentLayout(window))
+      pointAt((minimap.origin + minimap.size * 0.5'f) * sk.uiScale)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds == @[other]
+      check not minimapPanning
+
+    test "a drag completed between frames uses both event positions":
+      fixture()
+      let start = vec2(450, 250)
+      pointAt(start)
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      pointAt(vec2(850, 650))
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAt(start)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds.len == 2
+      check soldier in selectedIds
+      check other in selectedIds
+
+    test "a double click uses the event position for matching units":
+      fixture()
+      pointAtUnit(other)
+      leftClick()
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      window.onButtonPress(DoubleClick)
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAtTile(target)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft, DoubleClick},
+        buttonReleased: {MouseLeft, DoubleClick})
+      processInputFrame()
+      check selectedIds.len == 2
+      check primaryId == other
 
   suite "LvD nearby selection":
     test "nearby ground single and double clicks use the same unit":

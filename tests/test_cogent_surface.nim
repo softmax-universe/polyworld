@@ -64,6 +64,18 @@ doAssert cogent.tasks[0]["title"].getStr == "Scout early"
 pushed("tasks", "delete", %"t1")
 doAssert cogent.tasks.len == 0 and cogent.goals.len == 1
 
+# The plan shown is the game's that this conversation worked on, with what
+# other conversations did for the same game, and no other game's.
+doAssert cogent.plan.goals.len == 0, "this conversation touched no plan yet"
+pushed("goals", "upsert", %*{"id": "lvd:A-1", "scope_id": "lvd",
+  "session_ids": ["sess-1"], "revision": 7})
+pushed("tasks", "upsert", %*{"id": "lvd:T-1", "scope_id": "lvd",
+  "session_ids": ["a-website-chat"], "revision": 8})
+pushed("tasks", "upsert", %*{"id": "chess:T-1", "scope_id": "chess",
+  "session_ids": ["a-website-chat"], "revision": 9})
+doAssert cogent.plan.goals.len == 1 and cogent.plan.tasks.len == 1
+doAssert cogent.plan.tasks[0]["id"].getStr == "lvd:T-1"
+
 # A view is taken only when the game can draw it, and only for this chat.
 proc show(view: JsonNode, session = "sess-1") =
   request("surface.act", %*{"data": {"kind": "display_view",

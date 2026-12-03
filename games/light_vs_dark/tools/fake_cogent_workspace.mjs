@@ -290,18 +290,27 @@ sockets.on('connection', (socket) => {
           reply({ session: { id: 'sess-1' } })
         }
         break
-      case 'state.list':
-        // The cogent's plan for the coworld, as the board shows it.
-        log('state.list', frame.params.resource)
+      case 'state.list': {
+        // The board, selected as the hosted workspace selects it: an item
+        // belongs to a game, which is not the upload a scope names.
+        log('state.list', frame.params.resource, frame.params.scope
+          ? 'by scope' : frame.params.session_id ? 'by session' : 'whole')
+        const board = { goals: [{ id: 'lvd:A-1', scope_id: 'lvd',
+          session_ids: ['sess-1'], title: 'Reach the top three',
+          status: 'active', summary: 'Rank 7 now.', revision: 1 }],
+        tasks: [{ id: 'lvd:T-1', scope_id: 'lvd', goal_id: 'lvd:A-1',
+          session_ids: ['a-website-chat'], revision: 1,
+          title: 'Fix the opening', status: 'in_progress' }] }
+        const { scope, scope_id, session_id } = frame.params
+        const items = (board[frame.params.resource] ?? []).filter((item) =>
+          (session_id === undefined || item.session_ids.includes(session_id)) &&
+          (scope_id === undefined || item.scope_id === scope_id) &&
+          (!scope || item.scope_id === (scope.coworld ?? 'general')))
+        log('state.list', frame.params.resource, items.length, 'items')
         reply({ resource: frame.params.resource, epoch: 'e1', revision: 1,
-          next_cursor: null, items: frame.params.resource === 'goals'
-            ? [{ id: 'lvd:A-1', title: 'Reach the top three',
-              status: 'active', summary: 'Rank 7 now.', revision: 1 }]
-            : frame.params.resource === 'tasks'
-              ? [{ id: 'lvd:T-1', goal_id: 'lvd:A-1', revision: 1,
-                title: 'Fix the opening', status: 'in_progress' }]
-              : [] })
+          next_cursor: null, items })
         break
+      }
       case 'chat.history': {
         // Without a cursor: the conversation an earlier run left, newest
         // first. With one: nothing new.

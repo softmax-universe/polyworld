@@ -414,5 +414,6 @@ proc cogentPlan*(): JsonNode =
     return scriptedPlan
   when defined(cogent):
     if cogent != nil:
-      return planView(cogent.goals, cogent.tasks, cogentActivity())
+      let plan = cogent.plan
+      return planView(plan.goals, plan.tasks, cogentActivity())
   planView(@[], @[], "")

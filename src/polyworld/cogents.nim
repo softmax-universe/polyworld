@@ -83,8 +83,8 @@ type
     view*: JsonNode
       ## The view the cogent last showed in this conversation, or nil.
     goals*, tasks*: seq[JsonNode]
-      ## The cogent's plan for this coworld, as the contract's Goal and Task
-      ## records, in the order the workspace listed them.
+      ## Every goal and task the workspace listed, as the contract's Goal
+      ## and Task records, newest first. `plan` picks this game's.
     viewNews*: bool
       ## The cogent has shown a view since this was last set to false. A
       ## view read back when the conversation opens is not news.
@@ -283,9 +283,12 @@ proc readBoard(cogent: Cogent) =
   ## also what makes the workspace send their later changes here.
   if cogent.sessionId.len == 0:
     return
+  # Read whole. A goal or task belongs to a game, which the workspace names
+  # by an id of its own, not by the upload a scope names, so a read
+  # filtered by this client's scope would select nothing.
   for index, resource in BoardResources:
     cogent.listing[index] = cogent.link.call("state.list", %*{
-      "resource": resource, "scope": cogent.scope.toJson, "limit": 100})
+      "resource": resource, "limit": 100})
   if cogent.components.len > 0:
     cogent.viewing = cogent.link.call("surface.event", %*{
       "scope": cogent.scope.toJson,
@@ -314,6 +317,25 @@ proc boardChanged(cogent: Cogent, data: JsonNode) =
     kept.add item
   if index == 0: cogent.goals = kept else: cogent.tasks = kept
   inc cogent.boardRevision
+
+proc plan*(cogent: Cogent): tuple[goals, tasks: seq[JsonNode]] =
+  ## The goals and tasks of the game this conversation is about. The game is
+  ## the one whose plan holds something this conversation worked on, so the
+  ## plan shows what the cogent does for the game from any conversation.
+  ## Before this conversation has touched a plan, there is none to show.
+  var game = ""
+  for item in cogent.goals & cogent.tasks:
+    for session in item{"session_ids"}.getElems:
+      if session.getStr == cogent.sessionId and game.len == 0:
+        game = item{"scope_id"}.getStr
+  if game.len == 0:
+    return
+  for goal in cogent.goals:
+    if goal{"scope_id"}.getStr == game:
+      result.goals.add goal
+  for task in cogent.tasks:
+    if task{"scope_id"}.getStr == game:
+      result.tasks.add task
 
 proc showView(cogent: Cogent, event: AideEvent) =
   ## Takes a view the cogent asks this client to draw, or refuses it with

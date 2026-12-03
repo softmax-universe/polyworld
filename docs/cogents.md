@@ -65,9 +65,14 @@ It is there on the menu, in a match and while a replay plays.
   - **Chat** is the conversation.
   - **Plan** is what the cogent is working on: what it is doing now, then
     each goal it pursues with its tasks, what a task waits for and how it
-    went. These are the contract's `goals` and `tasks`, read with
-    `state.list` in the coworld's scope and kept current from
+    went. These are the contract's `goals` and `tasks`, the same records
+    the Softmax website shows, read with `state.list` and kept current from
     `state.changed`. The workspace fills them from the cogent's own plan.
+    The read is unfiltered, because the workspace files a goal under the
+    id of its game and a scope names an upload, so a read filtered by the
+    client's scope selects nothing. `Cogent.plan` then keeps the game whose
+    plan this conversation worked on. Until the conversation has touched a
+    plan, the tab is empty.
   - **View** is a view the cogent shows: a document made of this client's
     own components (headings, text, lists, checklists, figures, tables,
     progress bars, code, buttons). The client registers the guide to them,

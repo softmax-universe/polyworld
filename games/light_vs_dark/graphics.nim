@@ -3218,7 +3218,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       actions =
         if key != '\0' and commandInput:
           run.world.contextualActions(options.playerSlot - 1, commandIds) +
-            {IdlePeonShortcut}
+            {IdlePeonShortcut, TownHallCycleShortcut}
         else:
           ShortcutActions({})
     if button == KeyTab and commandGroup.next != NoEntity and
@@ -3294,8 +3294,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutFrameButtons.incl button
         if not wasArmed and shortcutState.armed:
           openWorkerBuildMenu()
-        if matched.action == IdlePeonShortcut.ord:
-          let id = run.world.nextIdlePeon(options.playerSlot - 1, primaryId)
+        if matched.action in [IdlePeonShortcut.ord, TownHallCycleShortcut.ord]:
+          let
+            owner = options.playerSlot - 1
+            hall = matched.action == TownHallCycleShortcut.ord
+            id = if hall: run.world.nextTownHall(owner, primaryId)
+              else: run.world.nextIdlePeon(owner, primaryId)
           if id != NoEntity:
             cancelGameplayGestures()
             pendingBuild = -1
@@ -3303,7 +3307,9 @@ proc runGraphics*(network: NetworkMatch = nil,
             primaryId = id
             followSelection = false
             actionCam.takeManual()
-            cameraTarget = renderPoint(run.world.units[run.world.unitIndex(id)])
+            cameraTarget =
+              if hall: buildingCentre(run.world.buildings[run.world.buildingIndex(id)])
+              else: renderPoint(run.world.units[run.world.unitIndex(id)])
             playSound(SelectSound)
           return
         if matched.action == CancelSiteShortcut.ord:

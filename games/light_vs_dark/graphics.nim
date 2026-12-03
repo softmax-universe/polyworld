@@ -1700,7 +1700,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         of MoveTrail: orderFeedbackColor(false)
         of AttackTrail: orderFeedbackColor(true)
         of RallyTrail: rgbx(255, 211, 112, 210)
-      color.a = 183
+      color.a = 64 # About 25% opacity for planned footprints.
       var
         distance = 0.25'f32
         left = false

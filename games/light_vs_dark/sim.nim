@@ -105,6 +105,8 @@ type
       ## String-pulled waypoints in walk order.
     pathIndex*: int32
     pathGoal*: Tile2
+    pathEndsAtOffset: bool
+      ## The final approach has clearance to the exact sub-tile goal.
     blockedEndpoint*: Tile2
       ## Proven nearest legal endpoint for a still-solid exact order goal.
     blockedEndpointValid*: bool
@@ -918,6 +920,7 @@ proc clearPath(unit: Unit) =
   unit.path.setLen(0)
   unit.pathIndex = 0
   unit.pathGoal = NoTile
+  unit.pathEndsAtOffset = false
 
 proc holdAttackMoveFallback(unit: Unit) =
   ## Stops retreat movement while preserving the original order and queue.
@@ -1833,13 +1836,14 @@ proc lvdTerrainWalkable(layer, x, z: int): bool {.nimcall.} =
   ## Checks static movement obstacles without turning crowds into walls.
   layer == 0 and walkWorld.tileOpen(int32(x), int32(z))
 
-proc routeSegmentOpen(w: World, unit: Unit, finish: FixedVec2): bool =
-  ## Validates a route shortcut from the body's actual, possibly pushed position.
+proc routeSegmentOpen(w: World, start, finish: FixedVec2, radius: Fixed): bool =
+  ## Validates a shortcut against the same footprint used for movement.
   installImmutableLayers(w.map.terrain)
   walkWorld = w
-  footprintLineClear(
-    unit.body.pos, finish, unit.body.radius, lvdTerrainWalkable
-  )
+  footprintLineClear(start, finish, radius, lvdTerrainWalkable)
+
+proc routeSegmentOpen(w: World, unit: Unit, finish: FixedVec2): bool =
+  w.routeSegmentOpen(unit.body.pos, finish, unit.body.radius)
 
 proc moveSpeed(w: World, unit: Unit): Fixed =
   ## Never round the research bonus to whole step ticks.
@@ -1852,15 +1856,39 @@ proc waypointPosition(unit: Unit, tile: Tile2): FixedVec2 =
   if unit.hasGoal and tile == unit.goal:
     result += unit.goalOffset
 
-proc routeWaypoint(w: World, unit: Unit, tile: Tile2): FixedVec2 =
-  ## A catapult can aim for the exact goal early. If a corner blocks that
-  ## approach, retain the tile centre as a waypoint before the final turn.
-  result = tileCenter(tile)
-  if unit.kind == CatapultUnit and tile == unit.goal and
-      unit.goalOffset != FixedVec2Zero:
-    let goal = result + unit.goalOffset
+proc routeWaypoint*(unit: Unit, index: int): FixedVec2 =
+  ## Returns the position the unit is actually steering toward on this route.
+  if unit.pathEndsAtOffset and index == unit.path.high:
+    unit.waypointPosition(unit.path[index])
+  else:
+    tileCenter(unit.path[index])
+
+proc startRoute(w: World, unit: Unit) =
+  ## Fit the route to the body's position before following any grid waypoints.
+  unit.pathIndex = 0
+  unit.pathEndsAtOffset = false
+  let last = unit.path.high
+  if last < 1:
+    return
+  let start = tileCenter(unit.path[0])
+  if unit.path[last] == unit.goal and unit.goalOffset != FixedVec2Zero:
+    let goal = unit.waypointPosition(unit.goal)
     if w.routeSegmentOpen(unit, goal):
-      result = goal
+      unit.pathIndex = last.int32
+      unit.pathEndsAtOffset = true
+      return
+    let approach = tileCenter(unit.path[last - 1])
+    if approach != unit.body.pos:
+      unit.pathEndsAtOffset =
+        w.routeSegmentOpen(approach, goal, unit.body.radius)
+
+  # The grid search already checked centre-to-centre paths. Retest only
+  # when the body is off-centre, and retain the first corner if needed.
+  if unit.body.pos != start:
+    for index in countdown(last, 1):
+      if w.routeSegmentOpen(unit, unit.routeWaypoint(index)):
+        unit.pathIndex = index.int32
+        return
 
 proc arrivedAt(unit: Unit, tile: Tile2): bool =
   ## Keeps fractional destinations precise while allowing broad path turns.
@@ -1874,15 +1902,14 @@ proc arrivedAt(unit: Unit, tile: Tile2): bool =
   length(unit.waypointPosition(tile) - unit.body.pos) <= radius
 
 proc canAdvanceWaypoint(w: World, unit: Unit): bool =
-  ## Turns early only when the next segment clears the whole body.
-  let waypoint = unit.path[unit.pathIndex]
-  if length(tileCenter(waypoint) - unit.body.pos) > PathArrive:
+  ## Turns early when the next segment clears the whole body.
+  let index = unit.pathIndex.int
+  if index == unit.path.high and unit.pathEndsAtOffset:
     return false
-  if unit.pathIndex + 1 < int32(unit.path.len):
-    return w.routeSegmentOpen(
-      unit, tileCenter(unit.path[unit.pathIndex + 1])
-    )
-  true
+  if length(unit.routeWaypoint(index) - unit.body.pos) > PathArrive:
+    return false
+  index == unit.path.high or
+    w.routeSegmentOpen(unit, unit.routeWaypoint(index + 1))
 
 proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
     checkBodies = true): bool
@@ -1981,9 +2008,7 @@ proc movementDirection(unit: Unit): FixedVec2 =
   if not unit.hasGoal: return FixedVec2Zero
   let target =
     if unit.tile != unit.goal and unit.pathIndex < int32(unit.path.len):
-      let waypoint = unit.path[unit.pathIndex]
-      if unit.kind == CatapultUnit: unit.waypointPosition(waypoint)
-      else: tileCenter(waypoint)
+      unit.routeWaypoint(unit.pathIndex.int)
     else:
       unit.waypointPosition(unit.goal)
   normalize(target - unit.body.pos)
@@ -2172,13 +2197,12 @@ proc advanceMovement(w: World, index: int32) =
     w.requestPath(index)
     return
   while w.units[index].pathIndex < int32(w.units[index].path.len):
-    let waypoint = w.units[index].path[w.units[index].pathIndex]
     if w.canAdvanceWaypoint(w.units[index]):
       inc w.units[index].pathIndex
       continue
     let
       unit = w.units[index]
-      toward = w.routeWaypoint(unit, waypoint) - unit.body.pos
+      toward = unit.routeWaypoint(unit.pathIndex.int) - unit.body.pos
       direct = unit.body.pos + desiredStep(
         FixedVec2Zero, toward, w.moveSpeed(unit), FixedZero
       )
@@ -2244,25 +2268,9 @@ proc servePathQueue(w: World) {.measure.} =
         w.units[index].blockedEndpointValid = true
         w.units[index].blockedEndpointRevision = w.pathTerrainRevision
     let unit = w.units[index]
-    unit.pathIndex = 0
-    if unit.kind == CatapultUnit:
-      # The grid route starts at its first tile's centre. Enter the furthest
-      # clear waypoint directly from the body before pivoting toward it.
-      for waypoint in countdown(unit.path.high, 1):
-        if w.routeSegmentOpen(unit, w.routeWaypoint(unit, unit.path[waypoint])):
-          unit.pathIndex = waypoint.int32
-          break
-    while w.units[index].pathIndex < int32(w.units[index].path.len) and
-        w.canAdvanceWaypoint(w.units[index]):
-      inc w.units[index].pathIndex
-    if w.units[index].kind != CatapultUnit and
-        w.units[index].pathIndex < int32(w.units[index].path.len):
-      let toward = tileCenter(
-        w.units[index].path[w.units[index].pathIndex]
-      ) - w.units[index].body.pos
-      if toward != FixedVec2Zero:
-        w.units[index].body.facing = angle(toward)
-        w.units[index].applyBody()
+    w.startRoute(unit)
+    while unit.pathIndex < unit.path.len.int32 and w.canAdvanceWaypoint(unit):
+      inc unit.pathIndex
     if not complete:
       if w.units[index].state == UnitToTree and
           w.recoverTreeApproach(index):
@@ -4627,6 +4635,7 @@ proc hashWorld(w: World): uint64 =
     for step in unit.path:
       hash.mixTile(step)
     hash.mixTile(unit.pathGoal)
+    hash.addHashy(unit.pathEndsAtOffset)
     hash.mixTile(unit.blockedEndpoint)
     hash.addHashy(unit.blockedEndpointValid)
     hash.addHashy(unit.blockedEndpointRevision)

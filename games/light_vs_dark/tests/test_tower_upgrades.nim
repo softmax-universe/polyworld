@@ -470,35 +470,36 @@ block catapultTurnsBeforeMovingAndDoesNotSnapOnRepath:
       break
   doAssert catapult.tile == tile2(48, 51) and catapult.state == UnitIdle
 
-block catapultStartsOnRouteFromItsActualPosition:
-  for obstructed in [false, true]:
-    let
-      world = fixture().world
-      catapult = world.addUnit(0, CatapultUnit, tile2(48, 55))
-      offset = fixedVec2(0.41'fx, 0.15'fx)
-      obstacle = tile2(48, 57)
-    doAssert world.applyMove(0, catapult.id, 48, 55, offset)
-    world.run(50)
-    doAssert catapult.state == UnitIdle
-    let start = catapult.body.pos
-    doAssert start.x > 48.85'fx
-    if obstructed:
-      world.blocker[world.map.tileIndex(obstacle)] = TreeBlocker
-    doAssert world.applyMove(0, catapult.id, 48, 59, offset)
-    var moved = false
-    for _ in 0 ..< 360:
-      world.tickWorld(nil)
-      if catapult.body.pos != start and not moved:
-        moved = true
-        if not obstructed:
-          doAssert catapult.body.pos.y > start.y
-          doAssert catapult.body.pos.x == start.x,
-            "The first step must follow the clear route instead of recentering"
-      doAssert catapult.tile != obstacle or not obstructed
-      if catapult.state == UnitIdle:
-        break
-    doAssert moved and catapult.state == UnitIdle
-    doAssert catapult.body.pos == start + fixedVec2(FixedZero, 4'fx)
+block unitsStartOnRouteFromTheirActualPositions:
+  for kind in [PeonUnit, ArcherUnit, KnightUnit, CatapultUnit]:
+    for obstructed in [false, true]:
+      let
+        world = fixture().world
+        unit = world.addUnit(0, kind, tile2(48, 55))
+        offset = fixedVec2(0.41'fx, 0.15'fx)
+        obstacle = tile2(48, 57)
+      doAssert world.applyMove(0, unit.id, 48, 55, offset)
+      world.run(50)
+      doAssert unit.state == UnitIdle
+      let start = unit.body.pos
+      doAssert start.x > 48.85'fx
+      if obstructed:
+        world.blocker[world.map.tileIndex(obstacle)] = TreeBlocker
+      doAssert world.applyMove(0, unit.id, 48, 59, offset)
+      var moved = false
+      for _ in 0 ..< 360:
+        world.tickWorld(nil)
+        if unit.body.pos != start and not moved:
+          moved = true
+          if not obstructed:
+            doAssert unit.body.pos.y > start.y
+            doAssert unit.body.pos.x == start.x,
+              "The first step must follow the clear route instead of recentering"
+        doAssert unit.tile != obstacle or not obstructed
+        if unit.state == UnitIdle:
+          break
+      doAssert moved and unit.state == UnitIdle
+      doAssert unit.body.pos == start + fixedVec2(FixedZero, 4'fx)
 
 block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
   let

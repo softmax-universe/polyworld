@@ -2919,13 +2919,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             let now = renderPoint(unit)
             points.add vec3(now.x, now.y + 0.2'f32, now.z)
             for i in int(unit.pathIndex) ..< unit.path.len:
-              let tile = unit.path[i]
-              let xz = tileCentreXZ(tile)
-              points.add vec3(
-                xz.x,
-                surfaceHeight(xz.x, xz.y) + 0.2'f32,
-                xz.y
-              )
+              points.add movementMarkerPoint(unit.routeWaypoint(i)) + vec3(0, 0.2'f, 0)
             if points.len >= 2:
               worldShapes.addPolyline(points, color)
           worldShapes.draw(viewProjection)

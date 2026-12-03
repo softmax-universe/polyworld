@@ -161,9 +161,7 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
       if unit.pathGoal == unit.goal and unit.path.len > 0:
         var trail = OrderTrail(kind: kind, points: @[at])
         for i in unit.pathIndex.int ..< unit.path.len:
-          let tile = unit.path[i]
-          trail.addPoint(orderPoint(tile) +
-            (if tile == unit.goal: unit.goalOffset else: FixedVec2Zero))
+          trail.addPoint(unit.routeWaypoint(i))
         if unit.path[^1] == unit.goal:
           trail.addPoint(orderPoint(unit.goal) + unit.goalOffset)
         if trail.points.len > 1:

@@ -1,4 +1,5 @@
 ## Coverage dots follow weapon reach and stay off internal seams.
+import std/math
 import vmath, trafficfixture
 import ../attackranges
 
@@ -6,6 +7,12 @@ proc placeTower(world: World, worker, x, y: int32): int32 =
   doAssert world.applyBuild(0, worker, TowerBuilding.ord.int32, x, y)
   doAssert world.applyCancel(0, worker)
   world.buildings.high.int32
+
+proc checkCircle(dots: openArray[Vec2], center: Vec2, radius: float32) =
+  doAssert dots.len == round(TAU.float32 * radius).int
+  for i, dot in dots:
+    doAssert abs(length(dot - center) - radius) < 0.001
+    doAssert abs(length(dot - dots[(i + 1) mod dots.len]) - 1) < 0.05
 
 let
   world = trafficFixture(0, "open").world
@@ -26,15 +33,14 @@ doAssert world.selectedAttackRangeDots([tower], 1).len == 0
 for (upgrade, radius) in [(GuardTowerUpgrade, 7'f32), (CannonTowerUpgrade, 8'f32)]:
   world.buildings[index].towerUpgrade = upgrade
   let dots = world.selectedAttackRangeDots([tower], 1)
-  doAssert dots.len == AttackRangeDotCount
-  for dot in dots:
-    doAssert abs(length(dot - center) - radius) < 0.001
+  checkCircle(dots, center, radius)
 world.buildings[index].towerUpgrade = GuardTowerUpgrade
 
 let
   catapultCenter = vec2(38.5, 34.5)
   mixed = world.selectedAttackRangeDots([tower, catapult], 1)
-doAssert mixed.len == AttackRangeDotCount
+doAssert mixed.len < world.selectedAttackRangeDots([tower], 1).len +
+  world.selectedAttackRangeDots([catapult], 1).len
 var towerDots, catapultDots = 0
 for dot in mixed:
   let
@@ -56,12 +62,20 @@ let
 world.buildings[otherIndex].state = BuildingComplete
 world.buildings[otherIndex].towerUpgrade = CannonTowerUpgrade
 let overlapping = world.selectedAttackRangeDots([tower, otherTower], 1)
-doAssert overlapping.len == AttackRangeDotCount
+doAssert overlapping.len > 0
 for dot in overlapping:
   let a = length(dot - center)
   let b = length(dot - otherCenter)
   doAssert a >= guardRadius - 0.001 and b >= 8 - 0.001
   doAssert abs(a - guardRadius) < 0.001 or abs(b - 8) < 0.001
+
+let farArcher = world.spawnUnit(0, ArcherUnit, tile2(60, 55))
+let
+  farDots = world.selectedAttackRangeDots([farArcher], 1)
+  siegeDots = world.selectedAttackRangeDots([catapult], 1)
+doAssert farDots.len < siegeDots.len
+doAssert world.selectedAttackRangeDots([farArcher, catapult], 1) ==
+  farDots & siegeDots
 
 let duplicate = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
 doAssert world.selectedAttackRangeDots([catapult], 1) ==
@@ -107,11 +121,14 @@ for kind in [ArcherUnit, CatapultUnit, MageUnit, ClericUnit]:
   doAssert arena.applyAttackMove(0, shooter, 40, 30)
   for tick in 0 ..< AcquireStagger:
     arena.tickWorld(nil)
+  doAssert unit.targetId == straight
+  # Catapults acquire the target before turning to fire.
+  for _ in 0 ..< TickRate * 2:
+    if unit.cooldown > 0: break
+    arena.tickWorld(nil)
   doAssert unit.targetId == straight and unit.cooldown > 0
   let dots = arena.selectedAttackRangeDots([shooter], 1)
-  doAssert dots.len == AttackRangeDotCount
   let at = vec2(unit.body.pos.x.toFloat32, unit.body.pos.y.toFloat32)
-  for dot in dots:
-    doAssert abs(length(dot - at) - (rangeTiles.float32 + 0.5)) < 0.001
+  checkCircle(dots, at, rangeTiles.float32 + 0.5)
 
-echo "Ranged fire and 64-dot merged outlines use circular reach"
+echo "Ranged fire and one-tile dot spacing use circular reach"

@@ -2403,6 +2403,9 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc projectileDestination(shot: Projectile): Vec3 =
     result = movementMarkerPoint(shot.destination)
+    if shot.kind == SiegeStone:
+      result.y += (if shot.targetId.isBuildingId: 0.8'f else: 0.2'f)
+      return
     let target = particleTargetPosition(shot.targetId)
     if target.found:
       result.y = target.position.y

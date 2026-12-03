@@ -2677,22 +2677,29 @@ proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
     let damage = w.towerAttackDamage(stats, id) div stats.splashDivisor
     w.damageEntity(id, damage, attacker, origin)
 
-proc applySplash(w: World, origin: Tile2, amount, skipId, attacker: int32) =
-  ## Deals piercing splash to every neighbour of an impact tile.
-  var hits: seq[int32]
+proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
+  ## The stone hits what occupies its landing point. Everything nearby takes
+  ## the usual piercing splash, even if the original target escaped.
+  var hits: seq[tuple[id: int32, direct: bool]]
   for unit in w.units:
-    if unit.id == skipId or unit.state == UnitDying or unit.isInsideBuilding:
+    if unit.state == UnitDying or unit.isInsideBuilding or
+        tileDistance(unit.tile, shot.impactTile) > 1 or
+        not w.atWar(shot.owner, unit.owner):
       continue
-    if tileDistance(unit.tile, origin) == 1:
-      hits.add unit.id
+    hits.add (unit.id, targetDistanceSquared(unit.body.pos, shot.destination) <=
+      squaredRadius(unit.body.radius))
   for structure in w.buildings:
-    if structure.id == skipId or structure.owner < 0 or
-        structure.state == BuildingDying:
+    if structure.state == BuildingDying or not w.atWar(shot.owner, structure.owner):
       continue
-    if w.footprintDistance(origin, structure) == 1:
-      hits.add structure.id
-  for id in hits:
-    w.damageEntity(id, amount, attacker, origin)
+    let distance = w.footprintDistance(shot.impactTile, structure)
+    if distance <= 1:
+      hits.add (structure.id, distance == 0)
+  for (id, direct) in hits:
+    if direct:
+      let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(id))
+      w.damageEntity(id, damage, shot.owner, sourceTile)
+    else:
+      w.damageEntity(id, shot.splash, shot.owner, shot.impactTile)
 
 proc projectileTarget(w: World, target: int32): FixedVec2 =
   if target.isUnitId:
@@ -2714,6 +2721,8 @@ proc launchProjectile(w: World, shot: var Projectile) =
     rate = int64(fixed(speed))
   shot.impactTick = w.tick +
     clamp(int32((distance * TickRate + rate - 1) div rate), minTicks, maxTicks)
+  if shot.kind == SiegeStone:
+    shot.impactTile = tile2(whole(shot.destination.x), whole(shot.destination.y))
   if shot.sourceId.isBuildingId:
     let tower = w.buildings[w.buildingIndex(shot.sourceId)]
     w.revealRangedShot(shot.sourceId, shot.targetId, tower.origin, tower.footprint)
@@ -2722,8 +2731,8 @@ proc launchProjectile(w: World, shot: var Projectile) =
       w.entityTile(shot.sourceId), (1'i32, 1'i32))
 
 proc advanceProjectiles(w: World) =
-  ## Resolve impacts in shot order after movement. Airborne shots survive the
-  ## shooter, and retain the last aim point if their target dies or takes cover.
+  ## Resolve impacts in shot order after movement. Stones lock their landing
+  ## point at launch. Other shots track until their victim dies or takes cover.
   w.projectileImpacts.setLen(0)
   var kept = 0
   for pending in w.projectiles:
@@ -2732,18 +2741,20 @@ proc advanceProjectiles(w: World) =
       w.projectiles[kept] = shot
       inc kept
       continue
-    if shot.impactTick == 0:
+    let launching = shot.impactTick == 0
+    if launching:
       if not w.entityAlive(shot.sourceId):
         continue
       shot.origin = w.projectileTarget(shot.sourceId)
-    let targetAlive = w.entityAlive(shot.targetId)
-    if targetAlive:
-      shot.destination = w.projectileTarget(shot.targetId)
-      shot.impactTile = w.entityTile(shot.targetId)
-    if shot.impactTick == 0:
-      w.launchProjectile(shot)
-    if not targetAlive:
-      shot.targetId = NoEntity
+    if launching or shot.kind != SiegeStone:
+      let targetAlive = w.entityAlive(shot.targetId)
+      if targetAlive:
+        shot.destination = w.projectileTarget(shot.targetId)
+        shot.impactTile = w.entityTile(shot.targetId)
+      if launching:
+        w.launchProjectile(shot)
+      if not targetAlive and shot.kind != SiegeStone:
+        shot.targetId = NoEntity
     if shot.impactTick > w.tick:
       w.projectiles[kept] = shot
       inc kept
@@ -2764,12 +2775,12 @@ proc advanceProjectiles(w: World) =
         w.damageEntity(target, w.towerAttackDamage(stats, target), shot.owner,
           sourceTile)
       w.applyTowerSplash(shot.impactTile, stats, target, shot.owner)
+    of SiegeStone:
+      w.applyStoneImpact(shot, sourceTile)
     else:
       if w.entityAlive(target):
         let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(target))
         w.damageEntity(target, damage, shot.owner, sourceTile)
-      if shot.splash > 0:
-        w.applySplash(shot.impactTile, shot.splash, target, shot.owner)
   w.projectiles.setLen(kept)
 
 proc strikeTarget(w: World, index: int32, target: int32) =

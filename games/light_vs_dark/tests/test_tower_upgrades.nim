@@ -512,28 +512,57 @@ block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
   doAssert enemy.state == UnitDying and neighbor.hp < neighborHealth
   doAssert world.projectileImpacts.len == 1 and world.projectiles.len == 0
 
-block archerHitsMovingTargetWhenArrowArrives:
+block stoneLandsAtLaunchPointAndMovingTargetCanEscape:
   let
     world = fixture().world
-    archer = world.addUnit(0, ArcherUnit, tile2(48, 55))
-    enemy = world.addUnit(1, KnightUnit, tile2(52, 55))
-  enemy.hp = 1
+    catapult = world.addUnit(0, CatapultUnit, tile2(48, 49))
+    enemy = world.addUnit(1, KnightUnit, tile2(48, 57))
+    neighbor = world.addUnit(1, KnightUnit, tile2(47, 57))
+    launchTarget = enemy.tile
+    enemyHealth = enemy.hp
+    neighborHealth = neighbor.hp
   world.rebuildVision()
-  doAssert world.applyAttack(0, archer.id, enemy.id)
-  var resolved = 0
-  for _ in 0 ..< 8:
-    while world.projectiles.len == 0:
-      doAssert world.tick < TickRate * 50
-      world.tickWorld(nil)
-    let shot = world.projectiles[0]
-    doAssert shot.kind == UnitArrow and shot.impactTick > world.tick
-    world.place(enemy, tile2(52, 56))
-    world.run(shot.impactTick - world.tick - 1)
-    doAssert enemy.hp == 1
+  doAssert world.applyAttack(0, catapult.id, enemy.id)
+  while world.projectiles.len == 0 or world.projectiles[0].impactTick == 0:
+    doAssert world.tick < TickRate * 3
     world.tickWorld(nil)
-    doAssert world.projectileImpacts[0].destination == enemy.body.pos
-    inc resolved
-    if enemy.state == UnitDying: break
-  doAssert resolved > 0 and enemy.state == UnitDying
+  let shot = world.projectiles[0]
+  doAssert shot.destination == enemy.body.pos
+  doAssert world.applyMove(1, enemy.id, 48, 64)
+  world.run(shot.impactTick - world.tick - 1)
+  doAssert tileDistance(enemy.tile, launchTarget) > 1
+  doAssert world.projectiles[0].destination == shot.destination
+  doAssert enemy.hp == enemyHealth and neighbor.hp == neighborHealth
+  let replacement = world.addUnit(1, KnightUnit, launchTarget)
+  world.tickWorld(nil)
+  doAssert world.projectileImpacts[0].destination == shot.destination
+  doAssert enemy.hp == enemyHealth
+  doAssert replacement.state == UnitDying
+  doAssert neighbor.hp == neighborHealth - unitOf(0, CatapultUnit).splash
+
+block arrowsAndMagicTrackMovingTargetsUntilArrival:
+  for (kind, shotKind, distance) in
+      [(ArcherUnit, UnitArrow, 4'i32), (MageUnit, MagicShot, 2'i32)]:
+    let
+      world = fixture().world
+      attacker = world.addUnit(0, kind, tile2(48, 55))
+      x = 48 + distance
+      enemy = world.addUnit(1, KnightUnit, tile2(x, 55))
+    enemy.hp = 1
+    world.rebuildVision()
+    doAssert world.applyAttack(0, attacker.id, enemy.id)
+    for attempt in 0'i32 ..< 8:
+      while world.projectiles.len == 0:
+        doAssert world.tick < TickRate * 50
+        world.tickWorld(nil)
+      let shot = world.projectiles[0]
+      doAssert shot.kind == shotKind and shot.impactTick > world.tick
+      world.place(enemy, tile2(x, 56 - attempt mod 2))
+      world.run(shot.impactTick - world.tick - 1)
+      doAssert enemy.hp == 1
+      world.tickWorld(nil)
+      doAssert world.projectileImpacts[0].destination == enemy.body.pos
+      if enemy.state == UnitDying: break
+    doAssert enemy.state == UnitDying
 
 echo "Tower and catapult timing, weapon, determinism and replay tests passed"

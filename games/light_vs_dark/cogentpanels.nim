@@ -18,7 +18,8 @@
 
 import
   std/[importutils, json, strutils, tables, unicode],
-  bumpy, chroma, pixie, silky, vmath, windy, windy/internal,
+  bumpy, chroma, pixie, silky, silky/internal/inputs, vmath, windy,
+  windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
     sounds],
   cogentchat
@@ -38,6 +39,8 @@ const
   BlockGap = 14.0'f
   BlockPad = 10.0'f
   InputHeight = 46.0'f
+    ## The chat field with one line of text. It grows with what is typed.
+  MaxInputLines = 8
   HintHeight = 26.0'f
   SendWidth = 84.0'f
   ScrollSpeed = 2.0'f
@@ -382,20 +385,40 @@ proc send(text: string) =
   textBoxStates[ChatField].setText("")
   scrollBack = 0
 
+proc composerHeight(): float32 =
+  ## The chat field's height for what is typed in it: one line, and one more
+  ## for each further line up to `MaxInputLines`. Past that the field scrolls.
+  result = InputHeight
+  if ChatField in textBoxStates:
+    let
+      field = textBoxStates[ChatField]
+      extra = field.innerHeight - field.lineHeight
+    if field.lineHeight > 0:
+      result += clamp(extra, 0, field.lineHeight * (MaxInputLines - 1))
+
 proc drawComposer(sk: Silky, window: Window, area: Rect) =
   ## Draws the text field, the send button and the hint under them.
   let
+    inputHeight = area.h - HintHeight
     # A message typed while the connection is down is kept and sent later.
     ready = cogentSignedIn()
     fieldWidth = area.w - 2 * Margin - SendWidth - 8
     fieldAt = vec2(area.x + Margin, area.y)
   sk.at = fieldAt
   sk.textBox(
-    window, ChatField, draft, fieldWidth, InputHeight,
-    wrapWords = false, singleLine = true, enabled = ready,
+    window, ChatField, draft, fieldWidth, inputHeight,
+    wrapWords = true, singleLine = false, enabled = ready,
     submitOnEnter = true
   )
   let field = textBoxStates[ChatField]
+  if field.onInput == nil:
+    # The field itself takes Shift+Enter as a new line. Control and Command
+    # do the same here, where it would send.
+    field.onInput = proc(state: TextBoxState, event: InputEvent): bool =
+      result = event.kind == InputKind.KeyDown and
+        event.button == KeyEnter and (event.control or event.super)
+      if result:
+        state.typeCharacter(Rune(10))
   if focusPending:
     focusPending = false
     field.focused = ready
@@ -406,7 +429,8 @@ proc drawComposer(sk: Silky, window: Window, area: Rect) =
     )
   let submitted = field.submitted
   if sk.lobbyButton(
-    "Send", vec2(fieldAt.x + fieldWidth + 8, area.y), SendWidth,
+    "Send", vec2(fieldAt.x + fieldWidth + 8,
+      area.y + inputHeight - InputHeight), SendWidth,
     enabled = ready and draft.strip().len > 0, height = InputHeight
   ) or submitted:
     send(draft)
@@ -414,9 +438,9 @@ proc drawComposer(sk: Silky, window: Window, area: Rect) =
     field.focused = false
   discard sk.drawText(
     TagFont,
-    if field.focused: "Enter sends  -  Esc returns to the game  -  /help"
+    if field.focused: "Enter sends  -  Shift+Enter new line  -  Esc game"
     else: "F9 hides this panel  -  /help lists commands",
-    vec2(area.x + Margin, area.y + InputHeight + 6), HintInk
+    vec2(area.x + Margin, area.y + inputHeight + 6), HintInk
   )
 
 proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
@@ -450,12 +474,14 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
       )
       top += LineHeight
     top += 8
-  let composerTop = full.y - InputHeight - HintHeight - Margin
+  let
+    inputHeight = composerHeight()
+    composerTop = full.y - inputHeight - HintHeight - Margin
   sk.drawMessages(
     window, rect(origin.x, top, width, composerTop - top - Margin)
   )
   sk.drawComposer(
-    window, rect(origin.x, composerTop, width, InputHeight + HintHeight)
+    window, rect(origin.x, composerTop, width, inputHeight + HintHeight)
   )
 
 proc drawEdgeTab(sk: Silky, window: Window, full: Vec2) =

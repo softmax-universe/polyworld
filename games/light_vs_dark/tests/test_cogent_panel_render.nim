@@ -6,7 +6,7 @@
 
 import
   std/[importutils, os],
-  opengl, pixie, silky, vmath, windy/internal,
+  opengl, pixie, silky, silky/internal/inputs, vmath, windy/internal,
   polyworld/[chrome, gameviews, lobbies, viewers],
   ../[cogentchat, cogentpanels, homes]
 
@@ -130,6 +130,33 @@ proc save(path: string) =
 
 frame()
 save(screenshot)
+
+echo "Testing that the chat field takes several lines and grows with them"
+click(fieldPoint)
+frame()
+let
+  field = textBoxStates["cogent-chat"]
+  said = cogentTranscript().len
+field.typeCharacters("first line\nsecond line\nthird")
+frame()
+frame()
+doAssert field.innerHeight >= field.lineHeight * 3
+# Control with Enter is a new line, not a send.
+doAssert field.onInput(field, InputEvent(kind: InputKind.KeyDown,
+  button: KeyEnter, control: true))
+doAssert not field.onInput(field, InputEvent(kind: InputKind.KeyDown,
+  button: KeyEnter))
+frame()
+doAssert field.getText() == "first line\nsecond line\nthird\n"
+doAssert field.innerHeight >= field.lineHeight * 4
+doAssert cogentTranscript().len == said, "nothing was sent"
+frame()
+if screenshot.len > 0:
+  save(screenshot.changeFileExt("") & "-lines.png")
+field.setText("")
+frame()
+click(vec2(200, 300))
+frame()
 
 echo "Testing the Softmax menu screen"
 proc softmaxScreen(key = ButtonUnknown): bool =

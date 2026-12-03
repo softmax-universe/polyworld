@@ -61,6 +61,9 @@ The connection then finds the workspace and wakes it if it is stopped.
 `F9`, or the tab on the right edge, opens a side panel with the conversation.
 It is there on the menu, in a match and while a replay plays.
 
+- The message field takes several lines. Enter sends; Shift+Enter,
+  Control+Enter and Command+Enter start a new line. The field grows with the
+  text up to eight lines, then scrolls.
 - The panel takes its own column: the window grows by 420 points when the
   display has room, otherwise the game view narrows. The game never draws
   under it.

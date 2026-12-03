@@ -603,6 +603,7 @@ suite "LvD production shortcut routing":
       home = vec3(12, 0, -7)
       away = vec3(-30, 0, 40)
     cameraTarget = home
+    cameraDistance = 12
     followSelection = true
     tap(KeyF2)
     check cameraTarget == home
@@ -610,15 +611,21 @@ suite "LvD production shortcut routing":
     tap(KeyF2, {KeyLeftShift})
     check run.world.purchaseFeedback(0) == "Camera location F2 saved"
     cameraTarget = away
+    cameraDistance = 60
     tap(KeyF8, {KeyRightShift})
     check cameraTarget == away
+    # Each location brings back the zoom it was saved at.
+    cameraDistance = 30
     tap(KeyF2)
     check cameraTarget == home
+    check cameraDistance == 12
     check not followSelection
     tap(KeyF8)
     check cameraTarget == away
+    check cameraDistance == 60
     tap(KeyF5)
     check cameraTarget == away
+    check cameraDistance == 60
 
     # Other modifiers, menus and replays' saved slots stay out of the way.
     for modifier in [KeyLeftControl, KeyLeftAlt, KeyLeftSuper]:

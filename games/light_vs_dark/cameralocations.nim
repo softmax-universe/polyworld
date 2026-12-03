@@ -7,6 +7,7 @@ type
   CameraLocation* = object
     saved*: bool
     target*: Vec3
+    distance*: float32
   CameraLocations* = array[CameraLocationCount, CameraLocation]
 
 proc cameraLocationSlot*(button: Button): int =
@@ -35,14 +36,16 @@ proc clearCameraLocations*(locations: var CameraLocations) =
   locations = default(CameraLocations)
 
 proc saveCameraLocation*(locations: var CameraLocations, slot: int,
-    target: Vec3) =
-  ## Replaces one bookmark with the current camera target.
+    target: Vec3, distance: float32) =
+  ## Replaces one bookmark with the current camera target and zoom distance.
   if slot in 0 ..< CameraLocationCount:
-    locations[slot] = CameraLocation(saved: true, target: target)
+    locations[slot] = CameraLocation(saved: true, target: target,
+      distance: distance)
 
 proc recallCameraLocation*(locations: CameraLocations, slot: int,
-    target: var Vec3): bool =
-  ## Writes a saved target; an unset or invalid slot leaves the camera alone.
+    target: var Vec3, distance: var float32): bool =
+  ## Writes a saved view; an unset or invalid slot leaves the camera alone.
   if slot in 0 ..< CameraLocationCount and locations[slot].saved:
     target = locations[slot].target
+    distance = locations[slot].distance
     result = true

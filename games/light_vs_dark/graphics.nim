@@ -12,7 +12,7 @@ import
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
-    profiles, gameuis,
+    keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
@@ -22,7 +22,7 @@ import
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
-  controlgroups, cameralocations, mappings, pingpresentation,
+  controlgroups, cameralocations, buildingprogress, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
@@ -259,7 +259,8 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   selectionPressPosition = point
   selectionPressTime = pressedAt
   selectionAdditive = window.actionDown(ShiftInput)
-  selectionDoubleClick = false
+  # Ctrl+click is the one-click form of the double-click selection.
+  selectionDoubleClick = window.actionDown(ControlInput)
   selectionStarted = true
   worldSelectionButtons.incl button
 
@@ -672,9 +673,11 @@ proc initializeGraphics*(visible = true) =
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.onCloseRequest = proc() =
     ## Restores the pointer before closing the game window.
     releaseCursorConfinement()
+    releaseKeyboardGrab()
 
 proc syncRuneInput(window: Window, enabled: bool) =
   ## Changes native text capture when chat gains or releases it.
@@ -702,6 +705,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onFocusChange = proc() =
     ## Keeps pointer release active while match resources load.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.syncRuneInput(false)
   shortcutState.resetShortcut()
   shortcutHeldButtons = {}
@@ -737,6 +741,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     window.onFocusChange = proc() =
       ## Preserves focus-based release when returning to the main menu.
       window.updateCursorConfinement()
+      window.updateKeyboardGrab()
     window.syncRuneInput(false)
   startGameProfile()
   var
@@ -763,6 +768,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   preferences.applyPreferences(window, configureDisplay =
     not captureHidden and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   let previousBindings = customBindingsEnabled
   customBindingsEnabled = true
   bindingCapture = false
@@ -2384,9 +2390,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
-        constructing = structure.state == BuildingUnderConstruction
-        upgrading = structure.towerUpgradeTicks > 0
-      if not (showHealth or constructing or upgrading):
+        job = structure.buildingProgress()
+      if not showHealth and job.work == NoBuildingWork:
         continue
       let
         anchor = buildingArt.buildingStatusAnchor(structure,
@@ -2409,22 +2414,14 @@ proc runGraphics*(network: NetworkMatch = nil,
           showDamageTrail: true
         )
         inc count
-      if constructing or upgrading:
-        let
-          remaining = if constructing: structure.buildTicks
-            else: structure.towerUpgradeTicks
-          total = if constructing: structure.buildTotal
-            else: structure.towerUpgradeTotal
-          color =
-            if upgrading and structure.towerUpgradeTarget == CannonTowerUpgrade:
-              rgbx(249, 170, 107, 255)
-            else:
-              rgbx(244, 217, 137, 255)
+      if job.work != NoBuildingWork:
+        # Training and research are thicker so production reads at a glance.
         bars[count] = WorldResourceBar(
-          value: (total - remaining).float32,
-          maximum: total.float32,
-          height: 0.08'f,
-          color: color
+          value: job.done.float32,
+          maximum: job.total.float32,
+          height: if job.work in {TrainingWork, ResearchWork}: 0.12'f
+            else: 0.08'f,
+          color: structure.progressBarColor(job.work)
         )
         inc count
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
@@ -2794,6 +2791,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
@@ -3325,12 +3323,14 @@ proc runGraphics*(network: NetworkMatch = nil,
         return
       cameraLocationHeldButtons.incl button
       if window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]:
-        cameraBookmarks.saveCameraLocation(locationSlot, cameraTarget)
+        cameraBookmarks.saveCameraLocation(locationSlot, cameraTarget,
+          cameraDistance)
         if playerMode():
           run.world.setPurchaseFeedback(options.playerSlot - 1,
             "Camera location " & cameraLocationLabel(locationSlot) & " saved")
         playSound(SelectSound)
-      elif cameraBookmarks.recallCameraLocation(locationSlot, cameraTarget):
+      elif cameraBookmarks.recallCameraLocation(locationSlot, cameraTarget,
+          cameraDistance):
         followSelection = false
         controlGroupFocusPending = false
         actionCam.takeManual()
@@ -3579,6 +3579,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   window.onFocusChange = proc() =
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
     shortcutState.cancelShortcut()
     if not window.focused:
       stopSounds()

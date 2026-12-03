@@ -18,35 +18,43 @@ block saveRecallAndReplace:
   var
     locations: CameraLocations
     camera = vec3(1, 2, 3)
+    zoom = 17'f32
   for slot in 0 ..< CameraLocationCount:
-    doAssert not locations.recallCameraLocation(slot, camera)
+    doAssert not locations.recallCameraLocation(slot, camera, zoom)
   doAssert camera == vec3(1, 2, 3)
-  locations.saveCameraLocation(0, vec3(10, 0, -4))
-  locations.saveCameraLocation(7, vec3(-20, 1, 30))
-  doAssert locations.recallCameraLocation(0, camera)
+  doAssert zoom == 17
+  locations.saveCameraLocation(0, vec3(10, 0, -4), 9)
+  locations.saveCameraLocation(7, vec3(-20, 1, 30), 120)
+  doAssert locations.recallCameraLocation(0, camera, zoom)
   doAssert camera == vec3(10, 0, -4)
-  doAssert locations.recallCameraLocation(7, camera)
+  doAssert zoom == 9
+  doAssert locations.recallCameraLocation(7, camera, zoom)
   doAssert camera == vec3(-20, 1, 30)
-  doAssert not locations.recallCameraLocation(3, camera)
+  doAssert zoom == 120
+  doAssert not locations.recallCameraLocation(3, camera, zoom)
   doAssert camera == vec3(-20, 1, 30)
+  doAssert zoom == 120
   # The map origin is a real location, not an unset slot.
-  locations.saveCameraLocation(0, vec3(0))
-  doAssert locations.recallCameraLocation(0, camera)
+  locations.saveCameraLocation(0, vec3(0), 40)
+  doAssert locations.recallCameraLocation(0, camera, zoom)
   doAssert camera == vec3(0)
-echo "Each key recalls its own saved target and unset keys leave the camera alone"
+  doAssert zoom == 40
+echo "Each key recalls its own saved target and zoom; unset keys leave the camera alone"
 
 block invalidSlotsAndClearing:
   var
     locations: CameraLocations
     camera = vec3(5, 5, 5)
-  locations.saveCameraLocation(-1, vec3(9))
-  locations.saveCameraLocation(CameraLocationCount, vec3(9))
+    zoom = 17'f32
+  locations.saveCameraLocation(-1, vec3(9), 30)
+  locations.saveCameraLocation(CameraLocationCount, vec3(9), 30)
   for location in locations:
     doAssert not location.saved
-  doAssert not locations.recallCameraLocation(-1, camera)
-  doAssert not locations.recallCameraLocation(CameraLocationCount, camera)
-  locations.saveCameraLocation(2, vec3(9))
+  doAssert not locations.recallCameraLocation(-1, camera, zoom)
+  doAssert not locations.recallCameraLocation(CameraLocationCount, camera, zoom)
+  locations.saveCameraLocation(2, vec3(9), 30)
   locations.clearCameraLocations()
-  doAssert not locations.recallCameraLocation(2, camera)
+  doAssert not locations.recallCameraLocation(2, camera, zoom)
   doAssert camera == vec3(5, 5, 5)
+  doAssert zoom == 17
 echo "Invalid slots are ignored and a new match starts without bookmarks"

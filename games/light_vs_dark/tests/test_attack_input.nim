@@ -779,6 +779,33 @@ proc main() =
       check primaryId == soldier
       check run.submissions.len == 0
 
+    test "Ctrl+click selects the clicked type in one click":
+      fixture()
+      let
+        half = run.world.map.side div 2
+        archer = run.world.spawnUnit(0, ArcherUnit, tile2(half - 6, half + 4))
+        enemy = run.world.spawnUnit(1, SoldierUnit, tile2(half - 6, half - 4))
+      pointAtUnit(soldier)
+      selectedIds = @[archer]
+      primaryId = archer
+      inputFrame({KeyLeftControl})
+      leftClick()
+      check selectedIds == @[soldier, other]
+      check primaryId == soldier
+      check enemy notin selectedIds
+      # Ctrl+Shift unions like a Shift double click.
+      selectedIds = @[archer]
+      primaryId = archer
+      inputFrame({KeyLeftShift})
+      leftClick()
+      check selectedIds == @[archer, soldier, other]
+      check primaryId == soldier
+      # Without Ctrl the next click is an ordinary single selection.
+      inputFrame(released = {KeyLeftControl, KeyLeftShift})
+      leftClick()
+      check selectedIds == @[soldier]
+      check run.submissions.len == 0
+
     test "nearest eligible unit wins and ground beyond two tiles clears selection":
       fixture()
       pointNearUnit(soldier, vec2(1.4, 1.4))

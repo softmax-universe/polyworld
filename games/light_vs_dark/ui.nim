@@ -8,6 +8,7 @@ import
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
+  buildingprogress,
   mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits,
   unitselection
 import humancommunication as communications
@@ -141,7 +142,7 @@ proc drawPortrait(
   sk.drawWellImage(well, key, color, iconSize = iconSize)
 
 proc drawProductionProgress(sk: Silky, well: GameUiPanel,
-    remaining, total: int32) =
+    remaining, total: int32, color = rgbx(238, 216, 120, 255)) =
   ## Active production fills a top-edge bar using authoritative tick counts.
   let
     origin = well.origin + vec2(1)
@@ -150,8 +151,7 @@ proc drawProductionProgress(sk: Silky, well: GameUiPanel,
       clamp(1'f32 - remaining.float32 / total.float32, 0'f32, 1'f32)
       else: 0'f32
   sk.drawRect(origin, size, rgbx(42, 44, 49, 255))
-  sk.drawRect(origin, vec2(size.x * progress, size.y),
-    rgbx(238, 216, 120, 255))
+  sk.drawRect(origin, vec2(size.x * progress, size.y), color)
 
 proc commandPlayer(viewMode: int32): int32 =
   ## Returns the side whose build and train locks the HUD should show.
@@ -1538,7 +1538,8 @@ proc drawUi*(
           icon = if sk.atlas.entries.hasKey(research.icon): research.icon
             else: TemporaryResearchIcons[structure.researchKind]
         sk.drawPortrait(well, icon, SelectionIcon)
-        sk.drawProductionProgress(well, research.ticksRemaining, research.ticks)
+        sk.drawProductionProgress(well, research.ticksRemaining, research.ticks,
+          ResearchBarColor)
       else:
         for slot in 0 ..< min(QueueSlots, selection.units.len):
           let well = selection.units[slot]
@@ -1555,7 +1556,7 @@ proc drawUi*(
             modelPortrait = icon != unitSymbolKey(kind))
           if slot == 0:
             sk.drawProductionProgress(well, structure.trainTicks,
-              unitOf(structure.owner, kind).trainTicks)
+              unitOf(structure.owner, kind).trainTicks, TrainingBarColor)
 
   hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
 

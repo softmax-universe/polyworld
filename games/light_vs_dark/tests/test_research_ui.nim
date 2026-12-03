@@ -182,10 +182,14 @@ proc queuePixel(image: Image, slot: int, offset: Vec2): ColorRGBX =
   let point = (selection.units[slot].origin + offset) * gameUiScale(window)
   image[point.x.int, point.y.int]
 
-proc assertHalfProgress(image: Image) =
-  ## The selected producer's first queue slot has half a gold bar on top.
-  doAssert image.queuePixel(0, vec2(8, 2)).r > 180
-  doAssert image.queuePixel(0, vec2(48, 2)).r < 100
+proc assertHalfProgress(image: Image, color: ColorRGBX) =
+  ## The first queue slot has half a bar on top, in its job's own colour.
+  let
+    filled = image.queuePixel(0, vec2(8, 2))
+    empty = image.queuePixel(0, vec2(48, 2))
+  doAssert abs(filled.r.int - color.r.int) < 8 and
+    abs(filled.g.int - color.g.int) < 8 and abs(filled.b.int - color.b.int) < 8
+  doAssert max(empty.r, max(empty.g, empty.b)) < 100
 
 proc snapshot(name: string) =
   ## Saves the current production HUD as a visual review artifact.
@@ -210,7 +214,7 @@ sleep(550)
 drawHud(click)
 snapshot("lvd-research-ui.png")
 let baseline = run.stateHash()
-captureHud().assertHalfProgress()
+captureHud().assertHalfProgress(ResearchBarColor)
 let filledPixel = captureHud().queuePixel(0, vec2(8, 2))
 primaryId = NoEntity
 selectedIds = @[]
@@ -219,7 +223,7 @@ doAssert captureHud().queuePixel(0, vec2(8, 2)) != filledPixel
 primaryId = producerId
 selectedIds = @[primaryId]
 drawHud(vec2(500,400))
-captureHud().assertHalfProgress()
+captureHud().assertHalfProgress(ResearchBarColor)
 doAssert run.stateHash() == baseline,
   "Queue presentation and reselection must not mutate authoritative state"
 doAssert run.world.applyCancel(0, primaryId)
@@ -240,7 +244,7 @@ doAssert run.world.applyTrain(0, primaryId, SoldierUnit.ord.int32)
 producer.trainTicks = unitOf(0, SoldierUnit).trainTicks div 2
 drawHud(vec2(500,400))
 let trainingImage = captureHud()
-trainingImage.assertHalfProgress()
+trainingImage.assertHalfProgress(TrainingBarColor)
 doAssert trainingImage.queuePixel(1, vec2(8, 2)) != filledPixel
 # Selected worker retains cargo and displays armor; newly selected Knight uses
 # current player stats rather than a spawn-time cached value.

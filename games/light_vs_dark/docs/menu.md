@@ -82,7 +82,8 @@ In a network match, F9 opens shared debug tools. The Network tab includes traffi
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
-- **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
+- **Double-click or Ctrl+click a unit:** select all available owned units of that type; Shift adds them to the selection. On a building, both select every building of that kind on screen.
+- **Bars over buildings:** a building at work shows a progress bar under its health: gold for construction and Tower upgrades, cyan while training a unit, violet while researching an upgrade. The selected building's HUD queue uses the same colours.
 - **S:** stop selected units and cancel queued work at selected buildings.
 - **Right-click:** dismiss a placement preview, leaving an open Build menu open. Otherwise, right-click to move, attack, harvest, or resume an owned unfinished building.
 - **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
@@ -117,8 +118,8 @@ Their selection persists when they emerge.
 
 ## Camera locations
 
-Press **Shift+F1–F8** to save the current camera position to that key, then
-press the key alone to jump back to it. Locations last for the current match
+Press **Shift+F1–F8** to save the current camera position and zoom to that
+key, then press the key alone to jump back to both. Locations last for the current match
 and work for players and spectators. A function key bound under
 **Settings → Controls** keeps its binding instead. The debug tools, performance
 trace and shading toggle default to **F9**, **F10** and **F12**; saved settings

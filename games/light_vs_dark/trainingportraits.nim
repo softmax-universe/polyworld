@@ -1,4 +1,4 @@
-## Builds full-body training thumbnails from the match's loaded unit models.
+## Builds full-body production and summoning portraits from match models.
 import std/tables
 import opengl, pixie, silky, vmath
 import polyworld/[characters, shadows, toon]
@@ -18,7 +18,18 @@ proc trainingPortrait*(sk: Silky, player: int32, kind: UnitKind): string =
   if result notin sk.atlas.entries:
     result = unitSymbolKey(kind)
 
-proc trainingPortraitCamera*(pose: CharacterPose):
+proc summonPortrait*(sk: Silky, player: int32, spell: SpellKind): string =
+  ## Summoning cards share the production portrait of their actual unit.
+  let kind = case spell
+    of RaiseDeadSpell: SkeletonUnit
+    of SpidersSpell: SpiderUnit
+    of DaemonSpell: SummonUnit
+    else: return ""
+  result = trainingPortraitKey(player, kind)
+  if result notin sk.atlas.entries:
+    result = ""
+
+proc trainingPortraitCamera*(pose: CharacterPose, elevation = 1.1'f32):
     tuple[view, projection: Mat4, eye: Vec3] =
   ## Fits all posed geometry, including long weapons, before rasterization.
   let bounds = pose.toon.bounds
@@ -27,7 +38,7 @@ proc trainingPortraitCamera*(pose: CharacterPose):
   let
     center = (bounds.min + bounds.max) * 0.5'f
     distance = max(6'f, (bounds.max - bounds.min).length * 2)
-  result.eye = center + normalize(vec3(2, 1.1, 4)) * distance
+  result.eye = center + normalize(vec3(2, elevation, 4)) * distance
   result.view = lookAt(result.eye, center, vec3(0, 1, 0))
   var extent = 0.05'f
   for x in [bounds.min.x, bounds.max.x]:
@@ -124,7 +135,7 @@ proc addTrainingPortraits*(builder: AtlasBuilder, scene: CharacterScene,
   let image = newImage(RenderSize, RenderSize)
   var cached: Table[pointer, string]
   for player, roster in models:
-    for kind in PeonUnit .. SummonUnit:
+    for kind in UnitKind:
       let
         model = roster[kind]
         key = trainingPortraitKey(player.int32, kind)
@@ -135,7 +146,8 @@ proc addTrainingPortraits*(builder: AtlasBuilder, scene: CharacterScene,
       var pose: CharacterPose
       scene.prepareCharacter(pose, model, vec3(0), 1.25'f,
         model.clipIndex(kind.unitClip(IdleAnimation)), 0)
-      let camera = pose.trainingPortraitCamera()
+      let camera = pose.trainingPortraitCamera(
+        elevation = (if kind == SpiderUnit: 3.8'f32 else: 1.1'f32))
       scene.toon.view = camera.view
       scene.toon.proj = camera.projection
       scene.toon.cameraPosition = camera.eye

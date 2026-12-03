@@ -1671,14 +1671,22 @@ proc drawUi*(
           hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
     elif action.isSpellShortcut:
+      const ManaHeaderHeight = 19'f32
       let
         spell = action.shortcutSpell
-        icon = TemporaryResearchIcons[spellResearch(spell)]
+        portrait = sk.summonPortrait(player, spell)
+        icon = if portrait.len > 0: portrait
+          else: TemporaryResearchIcons[spellResearch(spell)]
         enabled = run.world.selectedSpellCaster(player, selectedIds, spell) !=
           NoEntity
-      sk.drawBuildPortrait(slot, icon, enabled)
+      if portrait.len > 0:
+        sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
+          modelPortrait = true, portraitTopPadding = ManaHeaderHeight)
+        sk.drawCommandBorder(slot, enabled)
+      else:
+        sk.drawBuildPortrait(slot, icon, enabled)
       sk.hoverSound(slot, hoverCommands and enabled)
-      sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 19),
+      sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, ManaHeaderHeight),
         rgbx(12, 14, 20, 230))
       sk.drawLabel($spellMana(spell) & " mana", slot.origin + vec2(3, 1),
         vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),

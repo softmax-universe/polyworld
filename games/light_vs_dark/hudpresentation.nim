@@ -14,6 +14,18 @@ proc hallDefeatWarning*(world: World, playerSlot: int32): string =
   if ticks > 0:
     result = "No Town Hall — defeat in " & $((ticks + TickRate - 1) div TickRate) & "s"
 
+proc drawCommandBorder*(sk: Silky, slot: GameUiPanel, ready: bool) =
+  ## Uses the action card border to signal when a command is available.
+  let edge = if ready: rgbx(255, 219, 117, 255)
+    else: rgbx(54, 60, 70, 255)
+  let thickness = if ready: 2'f32 else: 1'f32
+  sk.drawRect(slot.origin, vec2(slot.size.x, thickness), edge)
+  sk.drawRect(slot.origin, vec2(thickness, slot.size.y), edge)
+  sk.drawRect(slot.origin + vec2(0, slot.size.y - thickness),
+    vec2(slot.size.x, thickness), edge)
+  sk.drawRect(slot.origin + vec2(slot.size.x - thickness, 0),
+    vec2(thickness, slot.size.y), edge)
+
 proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
     veilAlpha = 200'u8) =
   ## Preserve the authored colors when available. Fade the entire unavailable
@@ -24,15 +36,7 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
     iconSize = min(64'f32, min(slot.size.x, slot.size.y)))
   if not ready:
     sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, veilAlpha))
-  let edge = if ready: rgbx(255, 219, 117, 255)
-    else: rgbx(54, 60, 70, 255)
-  let thickness = if ready: 2'f32 else: 1'f32
-  sk.drawRect(slot.origin, vec2(slot.size.x, thickness), edge)
-  sk.drawRect(slot.origin, vec2(thickness, slot.size.y), edge)
-  sk.drawRect(slot.origin + vec2(0, slot.size.y - thickness),
-    vec2(slot.size.x, thickness), edge)
-  sk.drawRect(slot.origin + vec2(slot.size.x - thickness, 0),
-    vec2(thickness, slot.size.y), edge)
+  sk.drawCommandBorder(slot, ready)
 
 proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
   ## Keeps queued work prominent even when the purchase button is disabled.
@@ -45,7 +49,8 @@ proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
     if queueCount < 100: "Bold" else: "Small", CenterAlign)
 
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
-    tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false) =
+    tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false,
+    portraitTopPadding = 0'f32) =
   ## Gives the full-color model a dark faction well with an unobscured badge.
   sk.drawSlot(slot)
   let inner = slot.inset(2)
@@ -54,10 +59,12 @@ proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
       if modelPortrait:
         rgbx(16 + tint.r div 5, 19 + tint.g div 5, 24 + tint.b div 5, 255)
       else: tint
-    side = min(inner.size.x, inner.size.y)
+    padding = vec2(0, portraitTopPadding)
+    artSize = inner.size - padding
+    side = min(artSize.x, artSize.y)
     iconSize = if modelPortrait: side else: min(64'f, side)
   sk.drawRect(inner.origin, inner.size, field)
-  sk.drawSprite(key, slot.origin + (slot.size - vec2(iconSize)) * 0.5'f32,
+  sk.drawSprite(key, inner.origin + padding + (artSize - vec2(iconSize)) * 0.5'f32,
     vec2(iconSize), rgbx(255, 255, 255, 255))
   if not ready:
     sk.drawRect(inner.origin, inner.size,

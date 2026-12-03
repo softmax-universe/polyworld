@@ -2307,7 +2307,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       sk.atlasTextureId()
     )
 
-  proc drawSpellEffects(viewProjection: Mat4) =
+  proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3) =
     ## Reads persistent spell state and clips every cloud tile to current sight.
     worldShapes.clear()
     for effect in run.world.spellEffects:
@@ -2338,6 +2338,26 @@ proc runGraphics*(network: NetworkMatch = nil,
       worldShapes.addHexagon(position + vec3(0, 0.08'f32, 0),
         0.55'f32, rgbx(170, 91, 241, 105),
         run.world.tick.float32 / 40'f32)
+    let markerOwner =
+      if playerMode(): options.playerSlot - 1
+      elif viewMode > 0: viewMode - 1
+      else: -1'i32
+    for (corpse, inRange) in run.world.raiseDeadMarkers(
+        viewMode, markerOwner, selectedIds):
+      const Sides = 12
+      let
+        centre = renderPoint(corpse) + cameraRight * 0.24'f32 +
+          vec3(0, 0.34'f32, 0)
+        core = rgbx(182, 255, 219, (if inRange: 224'u8 else: 112'u8))
+        edge = rgbx(182, 255, 219, 0)
+      var previous = centre + cameraRight * 0.18'f32
+      for side in 1 .. Sides:
+        let
+          angle = (2 * PI / Sides.float32) * side.float32
+          point = centre + (cameraRight * cos(angle) + cameraUp * sin(angle)) *
+            0.18'f32
+        worldShapes.addTriangle([centre, previous, point], [core, edge, edge])
+        previous = point
     worldShapes.draw(viewProjection)
 
   proc particleTargetPosition(id: int32, requireVisible = false): tuple[
@@ -2879,7 +2899,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           opacity = 0.5'f,
           highlightOpacity = 0.0'f
         )
-        drawSpellEffects(viewProjection)
+        drawSpellEffects(viewProjection, barCameraRight, barCameraUp)
         particles.drawParticles(
           viewProjection,
           barCameraRight,

@@ -55,7 +55,9 @@ Unholy Armor lasts 1000 reference frames (20 LvD seconds), preventing damage. It
 reduces target HP to one when HP is at most 30, otherwise halves HP, rounding
 down. Dark Vision permanently explores a five-by-five area and briefly makes it
 visible; normal fog resumes afterward. Raise Dead consumes eligible corpses
-within a six-tile radius, so a corpse cannot be raised twice.
+within a six-tile radius, so a corpse cannot be raised twice. Selecting a
+Necrolyte with Raise Dead researched shows an orb beside each visible corpse
+that is ready to raise. Orbs glow twice as brightly inside casting range.
 
 ## Sources and timing limits
 
@@ -69,8 +71,11 @@ within a six-tile radius, so a corpse cannot be raised twice.
 
 Literal seconds use the shared DOS Fast clock conversion, rounded up to whole
 simulation ticks. Exact original animation scheduling remains unverified.
-Corpse readiness at three seconds
-and expiry at 28 seconds follow approximate strategy-guide observations.
+At normal live speed, a corpse becomes raisable about three seconds after
+death and remains raisable for another 25 seconds. The
+[Warcraft I Insider's Guide](https://www.blizzardarchive.com/pub/Misc/INSIDE.PDF#page=22)
+reports those timings for its normal-speed setup. Replay playback can run at
+a different speed.
 The exact Dark Vision mask is unavailable, so LvD reveals the full five-by-five
 square. Poison Cloud's 50-mana cost and nine-tile range are verified; its stationary
 three-by-three area, one damage every quarter-second and ten-second duration are

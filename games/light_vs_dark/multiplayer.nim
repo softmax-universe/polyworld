@@ -5,7 +5,8 @@ import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mai
 const
   LvdNetworkProtocol* = 7'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
-  LiveMatchSpeed* = 1.2'f
+  LiveMatchSpeed* =
+    LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
   LvdRelayTickRate* = int32(TickRate.float32 * LiveMatchSpeed + 0.5'f)
     ## The relay accepts whole ticks per wall-clock second.
 

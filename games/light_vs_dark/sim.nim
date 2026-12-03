@@ -3898,13 +3898,23 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
     unit.targetId = buildingId
   true
 
-proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
-  ## Requires a mature organic corpse on a usable tile near the caster.
+proc isRaisableRemains*(corpse: Unit): bool =
+  ## Organic remains that can become eligible for Raise Dead.
   corpse.state == UnitDying and corpse.deathTicks > 0 and
+    corpse.kind != CatapultUnit and not corpse.kind.isSummon
+
+proc corpseReadyToRaise*(w: World, corpse: Unit): bool =
+  ## Requires mature remains with room for the skeleton to spawn.
+  corpse.isRaisableRemains and
     corpse.deathTicks <= CorpseTicks - CorpseDelayTicks and
-    corpse.kind != CatapultUnit and not isSummon(corpse.kind) and
-    tileDistanceSquared(caster.tile, corpse.tile) <= 36 and
     w.tileFree(corpse.tile.x, corpse.tile.y)
+
+proc inRaiseDeadRange*(caster, corpse: Unit): bool =
+  let radius = spellStats(RaiseDeadSpell).rangeTiles
+  tileDistanceSquared(caster.tile, corpse.tile) <= radius * radius
+
+proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
+  caster.inRaiseDeadRange(corpse) and w.corpseReadyToRaise(corpse)
 
 proc canCast*(w: World, player, casterId, spellValue: int32,
     first = 0'i32, second = 0'i32): bool =

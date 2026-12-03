@@ -22,20 +22,21 @@
 '
 ' OBSERVATIONS, index 0 to obsCount - 1. The list is ordered: your buildings
 ' first, then your units, then whatever of the enemy's you can currently see,
-' then gold mines, then the nearest tree tiles. Fog of war is real; anything
-' you cannot see is simply absent.
+' then gold mines, the nearest tree tiles, and visible organic corpses.
 '   obsId(i) obsKind(i) obsOwner(i) obsSub(i) obsX(i) obsY(i)
 '   obsHp(i) obsMaxHp(i) obsState(i) obsResource(i) obsIndexOf(id)
 '   obsIdle(i) obsUnderConstruction(i) obsFailed(i) obsDropOff(i)
 '   obsCarrying(i) obsMineAssignment(i)
-'   obsNeedsBuilder(i)
-' obsKind: 1 building, 2 unit, 3 gold mine, 4 tree.
+'   obsNeedsBuilder(i) obsRaisable(i)
+' obsKind: 1 building, 2 unit, 3 gold mine, 4 tree, 5 corpse.
 ' obsSub for units: 0 peon, 1 soldier, 2 archer, 3 mage,
 '   4 knight, 5 catapult, 6 cleric, 7 summon.
 ' obsSub for buildings: 0 hall, 1 farm, 2 barracks, 3 lumber mill,
 '   4 tower, 5 stables, 6 church, 7 blacksmith.
 ' obsIdle is true for a unit taking no orders or a finished building.
 ' For a tree, obsId is a tile index and obsResource is the wood left.
+' For a corpse, obsResource is the ticks until decay. obsRaisable is 1 once
+' the corpse has finished dying and its tile has room for a skeleton.
 '
 ' Bassy `and`, `or`, and `not` are bitwise. Comparisons return -1 or 0.
 ' Host condition readers return 1 or 0; use reader(i) = 0 to negate one.

@@ -12,7 +12,7 @@ import
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
-    profiles, gameuis,
+    keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
@@ -22,7 +22,7 @@ import
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
-  controlgroups, mappings, pingpresentation,
+  controlgroups, cameralocations, buildingprogress, mappings, pingpresentation,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
@@ -139,6 +139,8 @@ var
   controlGroupHeldButtons: set[Button]
   lastControlGroupTap = (slot: -1, at: 0.0)
   controlGroupFocusPending: bool
+  cameraBookmarks: CameraLocations
+  cameraLocationHeldButtons: set[Button]
   shortcutHeldButtons, shortcutFrameButtons: set[Button]
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
@@ -257,7 +259,8 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   selectionPressPosition = point
   selectionPressTime = pressedAt
   selectionAdditive = window.actionDown(ShiftInput)
-  selectionDoubleClick = false
+  # Ctrl+click is the one-click form of the double-click selection.
+  selectionDoubleClick = window.actionDown(ControlInput)
   selectionStarted = true
   worldSelectionButtons.incl button
 
@@ -302,6 +305,7 @@ proc openWorkerBuildMenu() =
 proc resetControlGroupInput() =
   ## Clears the pending focus gesture when input ownership changes.
   controlGroupHeldButtons = {}
+  cameraLocationHeldButtons = {}
   lastControlGroupTap.slot = -1
   controlGroupFocusPending = false
 
@@ -342,11 +346,13 @@ proc selectedBuildWorker(): int32 =
   NoEntity
 
 proc cancelBuildOnRightClick(): bool =
-  ## Owns the right click that dismisses a Worker menu or placement preview.
-  if pendingBuild < 0 and
-      (not shortcutState.armed or selectedBuildWorker() == NoEntity):
+  ## Owns the right click that dismisses a placement preview. The Worker menu
+  ## stays open, and without a preview the click is an ordinary order.
+  if pendingBuild < 0:
     return false
+  let menuOpen = shortcutState.armed
   cancelGameplayGestures()
+  shortcutState.armed = menuOpen
   pendingBuild = -1
   buildCancelClick = true
   true
@@ -667,9 +673,11 @@ proc initializeGraphics*(visible = true) =
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.onCloseRequest = proc() =
     ## Restores the pointer before closing the game window.
     releaseCursorConfinement()
+    releaseKeyboardGrab()
 
 proc syncRuneInput(window: Window, enabled: bool) =
   ## Changes native text capture when chat gains or releases it.
@@ -697,6 +705,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onFocusChange = proc() =
     ## Keeps pointer release active while match resources load.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.syncRuneInput(false)
   shortcutState.resetShortcut()
   shortcutHeldButtons = {}
@@ -708,6 +717,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   hudResultsNetwork = if network != nil: network else: resultsNetwork
   hudCanRematch = not run.replayMode or rematchAvailable or hudResultsNetwork != nil
   hudControlGroups.clearControlGroups()
+  cameraBookmarks.clearCameraLocations()
   hudControlGroupRequest = -1
   resetControlGroupInput()
   resetHudTooltips()
@@ -719,6 +729,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     hudResultsNetwork = nil
     hudCanRematch = false
     hudControlGroups.clearControlGroups()
+    cameraBookmarks.clearCameraLocations()
     hudControlGroupRequest = -1
     resetControlGroupInput()
     resetHudTooltips()
@@ -730,6 +741,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     window.onFocusChange = proc() =
       ## Preserves focus-based release when returning to the main menu.
       window.updateCursorConfinement()
+      window.updateKeyboardGrab()
     window.syncRuneInput(false)
   startGameProfile()
   var
@@ -756,6 +768,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   preferences.applyPreferences(window, configureDisplay =
     not captureHidden and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   let previousBindings = customBindingsEnabled
   customBindingsEnabled = true
   bindingCapture = false
@@ -777,6 +790,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     selectedIds.setLen(0)
     buildingTabHeld = false
     hudControlGroups.clearControlGroups()
+    cameraBookmarks.clearCameraLocations()
     hudControlGroupRequest = -1
     resetControlGroupInput()
     seekCheckpoints.setLen(0)
@@ -1498,9 +1512,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (playerMode() and window.mousePressed(MouseRight) and
           cancelBuildOnRightClick()):
       return
-    if window.mousePressed(MouseRight) or
-        (window.mousePressed(MouseLeft) and
-          not window.mouseOverBuildCommands(pressUi)):
+    # A placement click keeps the menu until the building is accepted.
+    if window.mousePressed(MouseLeft) and pendingBuild < 0 and
+        not window.mouseOverBuildCommands(pressUi):
       shortcutState.cancelShortcut()
     if not worldSelectionPress and playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
@@ -1682,7 +1696,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     let id = selectedBuildWorker()
     if id != NoEntity:
       queueBuild(options.playerSlot - 1, id, pendingBuild, x, y, append)
-      if not append: pendingBuild = -1
+      if not append:
+        pendingBuild = -1
+        shortcutState.cancelShortcut()
     else:
       discard refreshPendingBuild()
 
@@ -2374,9 +2390,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
-        constructing = structure.state == BuildingUnderConstruction
-        upgrading = structure.towerUpgradeTicks > 0
-      if not (showHealth or constructing or upgrading):
+        job = structure.buildingProgress()
+      if not showHealth and job.work == NoBuildingWork:
         continue
       let
         anchor = buildingArt.buildingStatusAnchor(structure,
@@ -2399,22 +2414,14 @@ proc runGraphics*(network: NetworkMatch = nil,
           showDamageTrail: true
         )
         inc count
-      if constructing or upgrading:
-        let
-          remaining = if constructing: structure.buildTicks
-            else: structure.towerUpgradeTicks
-          total = if constructing: structure.buildTotal
-            else: structure.towerUpgradeTotal
-          color =
-            if upgrading and structure.towerUpgradeTarget == CannonTowerUpgrade:
-              rgbx(249, 170, 107, 255)
-            else:
-              rgbx(244, 217, 137, 255)
+      if job.work != NoBuildingWork:
+        # Training and research are thicker so production reads at a glance.
         bars[count] = WorldResourceBar(
-          value: (total - remaining).float32,
-          maximum: total.float32,
-          height: 0.08'f,
-          color: color
+          value: job.done.float32,
+          maximum: job.total.float32,
+          height: if job.work in {TrainingWork, ResearchWork}: 0.12'f
+            else: 0.08'f,
+          color: structure.progressBarColor(job.work)
         )
         inc count
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
@@ -2784,6 +2791,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
@@ -3128,7 +3136,9 @@ proc runGraphics*(network: NetworkMatch = nil,
             )
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()
-          of CloseBuildMenu: shortcutState.cancelShortcut()
+          of CloseBuildMenu:
+            shortcutState.cancelShortcut()
+            pendingBuild = -1
           of KeepBuildMenu: discard
           if hudControlGroupRequest >= 0:
             lastControlGroupTap.slot = -1
@@ -3284,9 +3294,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (not customBindingsEnabled or OrderInput.matches(button)) and
         cancelBuildOnRightClick():
       return
-    if button == MouseRight or
-        (button == MouseLeft and not window.mouseOverBuildCommands(
-          eventPoint / max(sk.uiScale, 0.001'f))):
+    if button == MouseLeft and pendingBuild < 0 and
+        not window.mouseOverBuildCommands(
+          eventPoint / max(sk.uiScale, 0.001'f)):
       shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
@@ -3302,6 +3312,28 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       return
     if button == KeyTab and buildingTabHeld:
+      return
+    let locationSlot = cameraLocationSlot(button)
+    if locationSlot >= 0 and matchMenu == HiddenMatchMenu and
+        not button.lvdInputBound and not window.scaleModifier and
+        not window.buttonDown[KeyLeftControl] and
+        not window.buttonDown[KeyRightControl] and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      if button in cameraLocationHeldButtons:
+        return
+      cameraLocationHeldButtons.incl button
+      if window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]:
+        cameraBookmarks.saveCameraLocation(locationSlot, cameraTarget,
+          cameraDistance)
+        if playerMode():
+          run.world.setPurchaseFeedback(options.playerSlot - 1,
+            "Camera location " & cameraLocationLabel(locationSlot) & " saved")
+        playSound(SelectSound)
+      elif cameraBookmarks.recallCameraLocation(locationSlot, cameraTarget,
+          cameraDistance):
+        followSelection = false
+        controlGroupFocusPending = false
+        actionCam.takeManual()
       return
     let
       key = shortcutKey(button)
@@ -3334,15 +3366,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         alt = window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
         shift = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
         saveGroup = not shift and (control or (window.scaleModifier and alt))
+        addGroup = shift and not control and not alt and
+          not window.scaleModifier
         plain = not window.scaleModifier and not alt and not shift
-      var buildNumber = false
-      if shortcutState.armed:
-        for action in actions * BuildMenuActions:
-          if currentShortcuts[action] == $key:
-            buildNumber = true
-            break
-      if saveGroup or (plain and not buildNumber and
-          hudControlGroups[groupSlot].len > 0):
+        buildNumber = shortcutState.armed and
+          currentShortcuts.buildMenuAction(key, actions) >= 0
+      if saveGroup or (not buildNumber and
+          (addGroup or (plain and hudControlGroups[groupSlot].len > 0))):
         if button in controlGroupHeldButtons:
           return
         controlGroupHeldButtons.incl button
@@ -3355,6 +3385,13 @@ proc runGraphics*(network: NetworkMatch = nil,
           hudControlGroups.saveControlGroup(groupSlot, run.world,
             options.playerSlot - 1, selectedIds, primaryId)
           playSound(SelectSound)
+        elif addGroup:
+          lastControlGroupTap.slot = -1
+          controlGroupFocusPending = false
+          shortcutState.cancelShortcut()
+          if hudControlGroups.addToControlGroup(groupSlot, run.world,
+              options.playerSlot - 1, selectedIds):
+            playSound(SelectSound)
         else:
           if selectControlGroup(groupSlot, actionCam):
             let now = networkTime()
@@ -3381,6 +3418,15 @@ proc runGraphics*(network: NetworkMatch = nil,
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
             window.actionDown(ShiftInput))
+      if wasArmed and pendingBuild >= 0 and commandInput and not modified and
+          currentShortcuts.buildMenuAction(key, actions) < 0:
+        # Escape, Cancel or a stray key leaves placement for the open menu.
+        shortcutState.consumeShortcut(key)
+        shortcutHeldButtons.incl button
+        shortcutFrameButtons.incl button
+        pendingBuild = -1
+        return
+      let
         matched = shortcutState.pressShortcut(currentShortcuts, key,
           epochTime(), gameplay = commandInput or cancelOnly,
           modified = modified and not cancelOnly,
@@ -3473,6 +3519,13 @@ proc runGraphics*(network: NetworkMatch = nil,
     if FullscreenInput.matches(button):
       window.setFullscreen(not window.isFullscreen)
       return
+    # F1 through F8 are camera locations, so the tile overlay moved off F6.
+    if button == KeyF9 and matchMenu == HiddenMatchMenu and
+        window.actionDown(ShiftInput) and not window.scaleModifier and
+        not window.actionDown(ControlInput) and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      showTiles = not showTiles
+      return
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
     captureSelectionPress(button, eventPoint, pressedAt, playerMode())
@@ -3502,7 +3555,6 @@ proc runGraphics*(network: NetworkMatch = nil,
             playSound(CancelSound)
         pendingBuild = -1
         attackMoveArmed = false
-    elif button == KeyF6: showTiles = not showTiles
     elif button == KeyV and not playerMode():
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
@@ -3519,6 +3571,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     shortcutState.releaseShortcut(shortcutKey(button))
     shortcutHeldButtons.excl button
     controlGroupHeldButtons.excl button
+    cameraLocationHeldButtons.excl button
 
   window.onRune = proc(rune: Rune) =
     if matchMenu == HiddenMatchMenu:
@@ -3526,6 +3579,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   window.onFocusChange = proc() =
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
     shortcutState.cancelShortcut()
     if not window.focused:
       stopSounds()

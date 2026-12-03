@@ -445,10 +445,23 @@ proc releaseShortcut*(state: var ShortcutState, key: char) =
   state.held.excl key.toUpperAscii
   state.consumedKeys.excl key.toUpperAscii
 
+proc consumeShortcut*(state: var ShortcutState, key: char) =
+  ## Suppresses repeats of a key its caller handled, until it is released.
+  state.held.incl key.toUpperAscii
+  state.consumedKeys.incl key.toUpperAscii
+
+proc buildMenuAction*(bindings: ShortcutBindings, key: char,
+    actions: ShortcutActions): int =
+  ## Finds the available construction command on a key, or -1.
+  result = -1
+  for action in actions * BuildMenuActions:
+    if bindings[action] == $key.toUpperAscii:
+      return action.ord
+
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,
     actions: ShortcutActions = {ShortcutAction.low .. ShortcutAction.high}): ShortcutMatch =
-  ## Matches direct producer commands or a one-shot Build menu command.
+  ## Matches direct producer commands or a command in the open Build menu.
   result.action = -1
   let key = key.toUpperAscii
   if not gameplay or modified:
@@ -460,13 +473,12 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     return
   state.held.incl key
   if state.armed:
-    state.armed = false
     result.consumed = true
     state.consumedKeys.incl key
-    for action in actions * BuildMenuActions:
-      if bindings[action] == $key:
-        result.action = action.ord
-        return
+    # A choice keeps the menu open, so a refused building can be retried.
+    result.action = bindings.buildMenuAction(key, actions)
+    if result.action < 0:
+      state.armed = false
     return
   if $key == bindings[BuildMenuShortcut] and
       actions * BuildMenuActions != {}:

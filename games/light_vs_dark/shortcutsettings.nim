@@ -11,6 +11,12 @@ const LvdInputActions* = [
   TraceInput, ZoomInInput, ZoomOutInput, AttackMoveInput, StopInput
 ]
 
+proc lvdInputBound*(button: Button): bool =
+  ## Reports a key the player's current bindings give to a gameplay action.
+  for action in LvdInputActions:
+    if inputBindings.matches(action, button):
+      return true
+
 type ShortcutEditor* = object
   active*: bool
   action*: ShortcutAction

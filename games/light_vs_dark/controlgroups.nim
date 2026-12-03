@@ -56,6 +56,16 @@ proc saveControlGroup*(groups: var ControlGroups, slot: int,
       members.add id
   groups[slot] = members
 
+proc addToControlGroup*(groups: var ControlGroups, slot: int,
+    world: World, owner: int32, selected: openArray[int32]): bool =
+  ## Appends unique owned members after the saved ones; reports any addition.
+  if slot notin 0 ..< ControlGroupCount:
+    return false
+  for id in selected:
+    if id notin groups[slot] and world.groupMember(owner, id):
+      groups[slot].add id
+      result = true
+
 proc pruneControlGroups*(groups: var ControlGroups, world: World,
     owner: int32) =
   ## Removes dead, missing, or no-longer-owned members without losing workers.

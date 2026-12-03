@@ -2,7 +2,7 @@ import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
-    pointers, sounds, viewers],
+    pointers, keygrabs, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat
@@ -154,6 +154,7 @@ proc runFrontend*() =
   preferences.applyPreferences(window, configureDisplay =
     not captureActive() and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   roomName = defaultGameName(preferences.name)
   let bots = @[
     bundledBot("Base bot", "base"),
@@ -338,6 +339,7 @@ proc runFrontend*() =
       discard beginScreenshotFrame(captureTarget, window)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       var contextInputBlocked = false
       if page notin {SingleMenu, LobbyMenu}:
         participantMenu.dismiss()

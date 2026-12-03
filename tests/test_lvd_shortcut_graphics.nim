@@ -40,6 +40,7 @@ suite "LvD production shortcut routing":
       ## Mirrors the client ownership gate for the production callback.
       options.playerSlot > 0 and not run.replayMode
     let hooks = GraphicsHooks()
+    proc applyPresentedSelection() = discard
     keyHandler("onButtonPress")
     keyHandler("onButtonRelease")
     keyHandler("onFocusChange")
@@ -398,6 +399,7 @@ suite "LvD production shortcut routing":
       ## Mirrors the ordinary client ownership gate for the real callback.
       options.playerSlot > 0 and not run.replayMode
     let hooks = GraphicsHooks()
+    proc applyPresentedSelection() = discard
     keyHandler("onButtonPress")
     keyHandler("onButtonRelease")
     inputBindings = LvdControlProfile.defaults
@@ -515,6 +517,7 @@ suite "LvD production shortcut routing":
       ## Mirrors the ordinary client ownership gate for the real callback.
       options.playerSlot > 0 and not run.replayMode
     let hooks = GraphicsHooks()
+    proc applyPresentedSelection() = discard
     keyHandler("onButtonPress")
     keyHandler("onButtonRelease")
     proc tap(button: Button, held: set[Button] = {}) =

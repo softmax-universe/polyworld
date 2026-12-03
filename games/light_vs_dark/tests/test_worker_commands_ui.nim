@@ -60,6 +60,7 @@ proc main() =
     ## Mirrors gameplay ownership for the production callback.
     options.playerSlot > 0 and not run.replayMode
   let hooks = GraphicsHooks()
+  proc applyPresentedSelection() = discard
   productionButtonHandler()
   let
     palette = currentLayout(window).buildCommandPanel().buildPanels()

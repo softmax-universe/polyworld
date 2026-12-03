@@ -138,6 +138,25 @@ proc main() =
   sk.endUi()
   drawHud(panel.units[0].origin + vec2(12), {MouseLeft})
   doAssert selectedIds == @[barracks[1]], "Building group portraits must dispatch selection"
+  # Capture the displayed entry before the first identical unit completes.
+  let queueIndex = w.buildingIndex(barracks[1])
+  for _ in 0 ..< 3:
+    doAssert w.applyTrain(0, barracks[1], SoldierUnit.ord.int32)
+  let tickets = w.buildings[queueIndex].queueTickets
+  drawHud(panel.units[1].origin + vec2(12))
+  w.buildings[queueIndex].trainTicks = 1
+  w.tickWorld(nil)
+  let beforeQueueCancel = run.submissions.len
+  window.onButtonPress(MouseRight)
+  window.onButtonRelease(MouseRight)
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == beforeQueueCancel + 1
+  let cancellation = run.submissions[^1]
+  doAssert cancellation.kind == ActionCancelTraining
+  doAssert cancellation.entityId == barracks[1] and cancellation.first == tickets[1]
+  doAssert w.applyReplayAction(cancellation)
+  doAssert w.buildings[queueIndex].queueLength == 1
+  doAssert w.buildings[queueIndex].queueTickets[0] == tickets[2]
   # Cancel unfinished sites through the same HUD and X key; no demolition.
   clearPlayerCommands()
   let site = barracks[0]

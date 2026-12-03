@@ -1,83 +1,22 @@
-## Selection-only attack coverage in map tile coordinates.
+## Exposed circular weapon coverage in map coordinates.
 import std/[algorithm, math]
-import fixxy, vmath, content, maps, rendervisibility, sim
+import fixxy, vmath, content, rendervisibility, sim
 
 const
-  AttackRangeDotCount* = 64
   FullTurn = TAU.float32
+  MaxSegmentLength = 0.25'f32
 
 type
-  RangeCircle = object
-    center: Vec2
-    radius: float32
-  RangeArc = object
-    circle: RangeCircle
-    first, last: float32
+  AttackRangeCircle* = object
+    center*: Vec2
+    radius*: float32
+  ArcCut = tuple[angle: float32, point: Vec2]
 
-proc pointAt(circle: RangeCircle, angle: float32): Vec2 =
-  circle.center + vec2(cos(angle), sin(angle)) * circle.radius
-
-proc addAngle(cuts: var seq[float32], angle: float32) =
-  cuts.add if angle < 0: angle + FullTurn
-    elif angle >= FullTurn: angle - FullTurn
-    else: angle
-
-proc exposedArcs(arcs: var seq[RangeArc], ranges: openArray[RangeCircle], i: int,
-    low, high: Vec2) =
-  ## Split at map boundaries and circle intersections, then keep exposed arcs.
-  let circle = ranges[i]
-  var
-    cuts = @[0'f32, FullTurn]
-    neighbors: seq[RangeCircle]
-  for axis in 0 .. 1:
-    let direction = axis.float32 * PI.float32 / 2
-    for coordinate in [low[axis], high[axis]]:
-      let along = (coordinate - circle.center[axis]) / circle.radius
-      if abs(along) > 1: continue
-      let angle = arccos(along)
-      cuts.addAngle(direction - angle)
-      cuts.addAngle(direction + angle)
-  for j, other in ranges:
-    if j == i: continue
-    let
-      delta = other.center - circle.center
-      gap = length(delta)
-    if gap > circle.radius + other.radius: continue
-    if gap + circle.radius <= other.radius: return
-    if gap + other.radius <= circle.radius: continue
-    neighbors.add other
-    let
-      along = (circle.radius * circle.radius + gap * gap - other.radius * other.radius) /
-        (2 * circle.radius * gap)
-      facing = arctan2(delta.y, delta.x)
-      angle = arccos(clamp(along, -1'f32, 1'f32))
-    cuts.addAngle(facing - angle)
-    cuts.addAngle(facing + angle)
-  cuts.sort()
-  for s in 1 ..< cuts.len:
-    let
-      (first, last) = (cuts[s - 1], cuts[s])
-      point = circle.pointAt((first + last) / 2)
-    if first == last or point.x < low.x or point.x > high.x or
-        point.y < low.y or point.y > high.y:
-      continue
-    var covered = false
-    for other in neighbors:
-      if lengthSq(point - other.center) < other.radius * other.radius - 0.0001'f32:
-        covered = true
-        break
-    if not covered:
-      arcs.add RangeArc(circle: circle, first: first, last: last)
-
-proc arcLength(arc: RangeArc): float32 =
-  (arc.last - arc.first) * arc.circle.radius
-
-proc selectedAttackRangeDots*(world: World, selected: openArray[int32],
-    viewMode: int32): seq[Vec2] =
-  ## Share one dot budget across all visible selected ranged weapons.
-  var ranges: seq[RangeCircle]
+proc selectedAttackRangeCircles*(world: World, selected: openArray[int32],
+    viewMode: int32): seq[AttackRangeCircle] =
+  ## Collect the actual ranges of visible, selected ranged weapons.
   for id in selected:
-    var circle: RangeCircle
+    var circle: AttackRangeCircle
     if id.isUnitId:
       let index = world.unitIndex(id)
       if index < 0: continue
@@ -86,7 +25,7 @@ proc selectedAttackRangeDots*(world: World, selected: openArray[int32],
           not world.renderUnitVisible(viewMode, unit): continue
       let reach = unitOf(unit.owner, unit.kind).rangeTiles
       if reach <= 1: continue
-      circle = RangeCircle(
+      circle = AttackRangeCircle(
         center: vec2(unit.body.pos.x.toFloat32, unit.body.pos.y.toFloat32),
         radius: rangedUnitRadius(reach).toFloat32)
     elif id.isBuildingId:
@@ -97,29 +36,95 @@ proc selectedAttackRangeDots*(world: World, selected: openArray[int32],
           tower.state != BuildingComplete or tower.towerUpgrade == NoTowerUpgrade or
           not world.renderBuildingVisible(viewMode, tower): continue
       let (center, radius) = tower.towerAttackCircle
-      circle = RangeCircle(center: vec2(center.x.toFloat32, center.y.toFloat32),
+      circle = AttackRangeCircle(center: vec2(center.x.toFloat32, center.y.toFloat32),
         radius: radius.toFloat32)
     else:
       continue
-    if circle notin ranges: ranges.add circle
+    if circle notin result: result.add circle
 
-  let
-    low = vec2(0, world.map.topRow.float32)
-    high = vec2(world.map.side.float32, (world.map.topRow + world.map.height).float32)
-  var arcs: seq[RangeArc]
-  for i in 0 ..< ranges.len:
-    arcs.exposedArcs(ranges, i, low, high)
-  if arcs.len == 0: return
-  var perimeter = 0'f32
-  for arc in arcs: perimeter += arc.arcLength
-  let step = perimeter / AttackRangeDotCount.float32
+proc pointAt(circle: AttackRangeCircle, angle: float32): Vec2 =
+  circle.center + vec2(cos(angle), sin(angle)) * circle.radius
+
+proc addCut(cuts: var seq[ArcCut], angle: float32, point: Vec2) =
+  let normalized =
+    if angle < 0: angle + FullTurn
+    elif angle >= FullTurn: angle - FullTurn
+    else: angle
+  cuts.add (normalized, point)
+
+proc attackRangeOutlines*(circles: openArray[AttackRangeCircle],
+    low, high: Vec2): seq[seq[Vec2]] =
+  ## Cut at intersections and keep the arcs on the union boundary. Both
+  ## sides of an intersection get the same endpoint for a seamless join.
   var
-    index = 0
-    walked = 0'f32
-  for dot in 0 ..< AttackRangeDotCount:
-    let distance = (dot.float32 + 0.5'f32) * step
-    while distance >= walked + arcs[index].arcLength:
-      walked += arcs[index].arcLength
-      inc index
-    let arc = arcs[index]
-    result.add arc.circle.pointAt(arc.first + (distance - walked) / arc.circle.radius)
+    cuts = newSeq[seq[ArcCut]](circles.len)
+    neighbors = newSeq[seq[int]](circles.len)
+    covered = newSeq[bool](circles.len)
+  for i, circle in circles:
+    let start = circle.center + vec2(circle.radius, 0)
+    cuts[i] = @[(0'f32, start), (FullTurn, start)]
+    for axis in 0 .. 1:
+      let direction = axis.float32 * PI.float32 / 2
+      for edge in [low[axis], high[axis]]:
+        let along = (edge - circle.center[axis]) / circle.radius
+        if abs(along) >= 1: continue
+        let delta = arccos(along)
+        for angle in [direction - delta, direction + delta]:
+          var point = circle.pointAt(angle)
+          point[axis] = edge
+          cuts[i].addCut(angle, point)
+
+  for i, a in circles:
+    for j in i + 1 ..< circles.len:
+      let
+        b = circles[j]
+        offset = b.center - a.center
+        gap = length(offset)
+      if gap + b.radius <= a.radius:
+        covered[j] = true
+      elif gap + a.radius <= b.radius:
+        covered[i] = true
+      elif gap < a.radius + b.radius:
+        neighbors[i].add j
+        neighbors[j].add i
+        let
+          direction = offset / gap
+          along = (a.radius * a.radius - b.radius * b.radius + gap * gap) /
+            (2 * gap)
+          middle = a.center + direction * along
+          side = vec2(-direction.y, direction.x) *
+            sqrt(max(0'f32, a.radius * a.radius - along * along))
+        for point in [middle + side, middle - side]:
+          let
+            fromA = point - a.center
+            fromB = point - b.center
+          cuts[i].addCut(arctan2(fromA.y, fromA.x), point)
+          cuts[j].addCut(arctan2(fromB.y, fromB.x), point)
+
+  for i, circle in circles:
+    if covered[i]: continue
+    cuts[i].sort(proc(a, b: ArcCut): int = cmp(a.angle, b.angle))
+    for j in 1 ..< cuts[i].len:
+      let
+        first = cuts[i][j - 1]
+        last = cuts[i][j]
+        span = last.angle - first.angle
+      if span <= 0.000001'f32: continue
+      let point = circle.pointAt(first.angle + span * 0.5'f32)
+      if point.x < low.x or point.x > high.x or point.y < low.y or
+          point.y > high.y:
+        continue
+      var hidden = false
+      for other in neighbors[i]:
+        if lengthSq(point - circles[other].center) <
+            circles[other].radius * circles[other].radius:
+          hidden = true
+          break
+      if hidden: continue
+      let steps = max(1, ceil(span * circle.radius / MaxSegmentLength).int)
+      var arc = newSeqOfCap[Vec2](steps + 1)
+      arc.add first.point
+      for step in 1 ..< steps:
+        arc.add circle.pointAt(first.angle + span * step.float32 / steps.float32)
+      arc.add last.point
+      result.add arc

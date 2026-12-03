@@ -5,7 +5,8 @@ import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mai
 const
   LvdNetworkProtocol* = 7'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
-  LiveMatchSpeed* = 1.2'f
+  LiveMatchSpeed* =
+    LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
   LvdRelayTickRate* = int32(TickRate.float32 * LiveMatchSpeed + 0.5'f)
     ## The relay accepts whole ticks per wall-clock second.
 
@@ -64,7 +65,8 @@ proc decodeSubmission*(bytes: string): ReplayAction =
   if kind < uint32(ActionMove) or
     (kind > uint32(ActionDeposit) and
       kind notin [uint32(ActionPing), uint32(ActionRepair), uint32(ActionCast),
-        uint32(ActionUpgradeTower), uint32(ActionClearRally)]):
+        uint32(ActionUpgradeTower), uint32(ActionClearRally),
+        uint32(ActionCancelTraining)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())

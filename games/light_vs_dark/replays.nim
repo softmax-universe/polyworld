@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 98'u16
+  ReplayGameVersion* = 101'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -35,7 +35,8 @@ const
   ActionCast* = 15'u8
   ActionUpgradeTower* = 16'u8
   ActionClearRally* = 17'u8
-  ActionKindHigh* = ActionClearRally
+  ActionCancelTraining* = 18'u8
+  ActionKindHigh* = ActionCancelTraining
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -409,6 +410,11 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         action.first != 0 or action.second != 0 or action.third != 0 or
         action.offset != FixedVec2Zero:
       fail("replay clear rally command is invalid")
+  of ActionCancelTraining:
+    if not action.entityId.isPlayerBuildingId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay training cancellation is invalid")
   of ActionCancel:
     if not (action.entityId.isUnitId or action.entityId.isPlayerBuildingId):
       fail("replay cancel does not name an owned entity")

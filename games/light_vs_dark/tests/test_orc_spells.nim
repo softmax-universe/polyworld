@@ -1,5 +1,6 @@
+import std/strformat, bassy
 import trafficfixture,
-  ../[multiplayer, replays]
+  ../[bots, multiplayer, rendervisibility, replays]
 
 proc run(world: World, ticks: int32) =
   ## Advances the authoritative simulation without bots or rendering.
@@ -235,6 +236,89 @@ block raisingDeadConsumesEachCorpseOnce:
   doAssert world.count(0, SkeletonUnit) == 4 and caster.mana == 185
   doAssert not world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32),
     "Consumed corpses must not produce another skeleton"
+
+block corpseTimingAndMarkersFollowRaiseDead:
+  let
+    world = fixture()
+    caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+    outside = world.addUnit(1, SoldierUnit, tile2(26, 21))
+    edge = world.addUnit(1, SoldierUnit, tile2(26, 20))
+    blocked = world.addUnit(1, PeonUnit, tile2(25, 22))
+    hidden = world.addUnit(0, SoldierUnit, tile2(50, 50))
+  for corpse in [outside, edge, blocked, hidden]:
+    world.damageEntity(corpse.id, corpse.hp)
+  let spotter = world.addUnit(0, SoldierUnit, blocked.tile)
+  world.run(CorpseDelayTicks - 1)
+  doAssert not world.corpseReadyToRaise(edge)
+  world.run(1)
+  doAssert world.corpseReadyToRaise(edge)
+  doAssert world.visible(0, edge.tile)
+  doAssert not world.corpseReadyToRaise(blocked)
+  for _ in world.raiseDeadMarkers(1, 0, [caster.id]):
+    doAssert false, "Unresearched Raise Dead must not show markers"
+  world.unlock(0, RaiseDeadSpell)
+  caster.mana = 0
+  var markers: seq[tuple[id: int32, bright: bool]]
+  for (corpse, bright) in world.raiseDeadMarkers(1, 0, [caster.id]):
+    markers.add (corpse.id, bright)
+  doAssert markers == @[(outside.id, false), (edge.id, true)]
+  for _ in world.raiseDeadMarkers(1, 0, [spotter.id]):
+    doAssert false, "Selection without a caster must hide markers"
+  world.run(CorpseTicks - CorpseDelayTicks - 1)
+  doAssert world.corpseReadyToRaise(edge)
+  world.run(1)
+  doAssert not world.corpseReadyToRaise(edge)
+
+block basicPolicyCanObserveAndRaiseACorpse:
+  let
+    world = fixture()
+    game = newGame(world.map, 100000)
+    caster = world.addUnit(0, ClericUnit, tile2(30, 30)).id
+    ready = world.addUnit(1, SoldierUnit, tile2(32, 30))
+    hidden = world.addUnit(0, SoldierUnit, tile2(50, 50))
+  game.world = world
+  world.unlock(0, RaiseDeadSpell)
+  for dead in [ready, hidden]:
+    world.damageEntity(dead.id, dead.hp)
+  world.run(CorpseDelayTicks)
+  let
+    fresh = world.addUnit(1, PeonUnit, tile2(31, 30))
+    machine = world.addUnit(1, CatapultUnit, tile2(30, 31))
+  for dead in [fresh, machine]:
+    world.damageEntity(dead.id, dead.hp)
+  world.rebuildVision()
+  let source = &"""
+candidate = 0
+i = 0
+while i < obsCount
+  if obsKind(i) = 5 and obsRaisable(i) = 1 then
+    candidate = obsId(i)
+  end if
+  i = i + 1
+wend
+print candidate = {ready.id}
+i = obsIndexOf(candidate)
+print obsOwner(i) = 1
+print obsSub(i) = {SoldierUnit.ord}
+print obsX(i) = 32 and obsY(i) = 30
+print obsResource(i) = {CorpseTicks - CorpseDelayTicks}
+i = obsIndexOf({fresh.id})
+print obsKind(i) = 5 and obsRaisable(i) = 0
+print obsIndexOf({hidden.id}) = -1
+print obsIndexOf({machine.id}) = -1
+print canCast({caster}, {RaiseDeadSpell.ord}, 0, 0)
+print castSpell({caster}, {RaiseDeadSpell.ord}, 0, 0)
+"""
+  game.loadBots([source, ""])
+  var results: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: results.add event.value
+  game.runBotDecisions()
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert results.len == 10
+  for index, value in results:
+    doAssert value != 0, &"BASIC corpse assertion {index} failed"
+  doAssert world.count(0, SkeletonUnit) == 1
 
 block partialSummoningPaysOnlyForAvailableSpace:
   let

@@ -16,6 +16,8 @@ const
     ## Minimum distance between starting bases with compact map defaults.
   TickRate* = SharedTickRate
     ## Simulation ticks per second.
+  LiveMatchSpeedNumerator* = 6'i32
+  LiveMatchSpeedDenominator* = 5'i32
   DecisionTicks* = 1'i32
     ## Ticks between overlord decisions. One decision per simulation tick.
   VisionTicks* = 1'i32
@@ -474,9 +476,13 @@ const
   SpiderMoveRating* = 10'i32
   UnholyArmorTicks* = wc1Ticks(1000)
   DarkVisionRadius* = 2'i32
-  CorpseDelayTicks* = TickRate * 3
-  CorpseTicks* = TickRate * 28
-    ## Approximate corpse readiness/window from the original strategy guide.
+  CorpseDelayTicks* =
+    (3 * TickRate * LiveMatchSpeedNumerator + LiveMatchSpeedDenominator - 1) div
+      LiveMatchSpeedDenominator
+  CorpseTicks* =
+    (28 * TickRate * LiveMatchSpeedNumerator + LiveMatchSpeedDenominator - 1) div
+      LiveMatchSpeedDenominator
+    ## Matches the strategy guide's approximate seconds at normal live speed.
   PoisonCloudRadius* = 1'i32
   PoisonCloudDamage* = 1'i32
   PoisonCloudIntervalTicks* = TickRate div 4

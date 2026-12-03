@@ -31,6 +31,8 @@ const
   CatapultAimAngle = 0.03'fx
   PathArrive = 0.35'fx
   FallbackTiles = 3'i32
+  RangedRetreatTicks = 3 * TickRate
+  RangedRetreatBlockedTicks = TickRate div 4
   CombatSupportTiles = 7'i32
   RangedRevealTicks* = TickRate * 2
   RangedRevealRadius* = 2'i32
@@ -97,6 +99,8 @@ type
       ## The destination to resume after a fight, or off-map when unset.
     attackMoveFallingBack*: bool
       ## A wounded melee unit is taking cover during its saved attack-move.
+    rangedRetreatUntil, rangedRetreatReadyTick: int32
+      ## A temporary move under melee pressure, followed by a chance to fire.
     autoAttacking*: bool
       ## Automatic engagement remains active until the return trip finishes.
     autoAttackOrigin*: FixedVec2
@@ -138,6 +142,8 @@ type
     buildTicks*, buildTotal*, builderId*: int32
     queue*: array[QueueSlots, uint8]
       ## `UnitKind.ord + 1`, or zero for an empty slot.
+    queueTickets*: array[QueueSlots, int32]
+      ## Stable identifiers for clicking a queued unit as other slots shift.
     queueLength*, trainTicks*: int32
     researchKind*: ResearchKind
     researchLevel*, researchTicks*, researchTotal*: int32
@@ -207,6 +213,7 @@ type
     units*: seq[Unit]                     # HASH: include, id ascending; refs
     buildings*: seq[Building]             # HASH: include, id ascending
     nextUnitId*, nextBuildingId*: int32   # HASH: include
+    lastTrainingTicket: int32             # HASH: include
     pathQueue*: seq[PathRequest]          # HASH: include
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
@@ -940,6 +947,7 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.attackMoveGoal = NoTile
   unit.attackMoveOffset = FixedVec2Zero
   unit.attackMoveFallingBack = false
+  unit.rangedRetreatUntil = 0
   unit.autoAttacking = false
   unit.autoAttackOrigin = FixedVec2Zero
   unit.targetId = NoEntity
@@ -1004,8 +1012,8 @@ proc legalGoalOffset*(
         result = candidate
 
 proc setGoal(w: World, index: int32, goal: Tile2,
-    offset = FixedVec2Zero) =
-  ## Points a unit at a destination tile and asks for a route.
+    offset = FixedVec2Zero, search = true) =
+  ## Points a unit at a destination and queues a search if its route is unknown.
   w.units[index].goal = goal
   w.units[index].blockedEndpointValid = false
   w.units[index].goalOffset = w.legalGoalOffset(w.units[index], goal, offset)
@@ -1013,7 +1021,8 @@ proc setGoal(w: World, index: int32, goal: Tile2,
   w.units[index].blockedTicks = 0
   w.units[index].repathCooldown = 0
   w.units[index].clearPath()
-  w.requestPath(index)
+  if search:
+    w.requestPath(index)
 
 proc recoverTreeApproach(w: World, index: int32): bool =
   ## Flood only reachable ground, bounded like an ordinary path search. A
@@ -1578,6 +1587,7 @@ proc killUnit(w: World, index: int32) =
       w.occupancy[tile] = 0
   w.units[index].orderQueue.setLen(0)
   w.units[index].state = UnitDying
+  w.units[index].rangedRetreatUntil = 0
   w.units[index].hasGoal = false
   w.units[index].clearPath()
   w.units[index].deathTicks =
@@ -1632,6 +1642,9 @@ proc razeBuilding(w: World, index: int32) =
     let kind = UnitKind(w.buildings[index].queue[slot] - 1)
     w.players[owner].foodUsed -= unitOf(owner, kind).food
   w.buildings[index].queueLength = 0
+  w.buildings[index].queue = default(array[QueueSlots, uint8])
+  w.buildings[index].queueTickets = default(array[QueueSlots, int32])
+  w.buildings[index].trainTicks = 0
   let builder = w.buildings[index].builderId
   if builder != NoEntity:
     let builderIndex = w.unitIndex(builder)
@@ -2064,7 +2077,7 @@ proc prepareTraffic(w: World) =
     trafficDirections[i] = FixedVec2Zero
     trafficSteering[i] = FixedVec2Zero
     if unit.hasGoal and not unit.arrivedAt(unit.goal) and
-        (unit.tile == unit.goal or
+        (unit.tile == unit.goal or unit.rangedRetreatUntil != 0 or
           unit.pathIndex < unit.path.len.int32) and
         unit.state notin {UnitDying, UnitInMine, UnitInHall, UnitBuilding} and
         not (unit.blockedEndpointValid and
@@ -2240,7 +2253,7 @@ proc servePathQueue(w: World) {.measure.} =
     inc served
     let index = w.unitIndex(request.unitId)
     if index < 0 or not w.units[index].hasGoal or
-        w.units[index].goal != request.goal:
+        w.units[index].rangedRetreatUntil != 0 or w.units[index].goal != request.goal:
       continue
     # Replacement orders may start inside the old shell. Release before path
     # search; otherwise a blocked start can reject the new order as unreachable.
@@ -2811,6 +2824,78 @@ proc advanceProjectiles(w: World) =
         w.damageEntity(target, damage, shot.owner, sourceTile)
   w.projectiles.setLen(kept)
 
+proc retreatTile(w: World, unit: Unit, threat: FixedVec2, radius: int32,
+    awayOnly = false): Tile2 =
+  ## Picks clear ground behind the unit that increases separation.
+  let
+    separation = targetDistanceSquared(unit.body.pos, threat)
+    away = unit.body.pos - threat
+    rear = unit.body.pos + normalize(away) * fixed(radius)
+  result = NoTile
+  var best = int64.high
+  for dy in -radius .. radius:
+    for dx in -radius .. radius:
+      let
+        tile = tile2(unit.tile.x.int32 + dx, unit.tile.y.int32 + dy)
+        center = tileCenter(tile)
+        distance = targetDistanceSquared(center, rear)
+      if distance >= best or targetDistanceSquared(center, threat) <= separation or
+          (awayOnly and dot(center - unit.body.pos, away) < FixedZero) or
+          not w.tileFree(tile.x.int32, tile.y.int32) or
+          w.goalClaimed(tile, unit.id) or not w.routeSegmentOpen(unit, center):
+        continue
+      result = tile
+      best = distance
+
+proc startRangedRetreat(w: World, target: int32, attacker: Unit) =
+  let index = w.unitIndex(target)
+  if index < 0:
+    return
+  let
+    unit = w.units[index]
+    reach = unitOf(unit.owner, unit.kind).rangeTiles
+  if reach <= 1 or unit.hp <= 0 or unit.holdPosition or
+      unit.rangedRetreatUntil != 0 or w.tick < unit.rangedRetreatReadyTick:
+    return
+  if unit.state notin {UnitIdle, UnitAttacking, UnitChasing} and
+      (unit.state != UnitMoving or not unit.attackMove):
+    return
+  if unit.state == UnitIdle and unit.orderQueue.len > 0:
+    return
+  let
+    threat =
+      if attacker.body.pos != unit.body.pos: attacker.body.pos
+      else: unit.body.pos - direction(attacker.body.facing) * FixedHalf
+    destination = w.retreatTile(unit, threat, min(2'i32, reach - 1), awayOnly = true)
+  if destination == NoTile:
+    return
+
+  if unit.state == UnitIdle:
+    unit.autoAttacking = true
+    unit.autoAttackOrigin = unit.body.pos
+  if unit.targetId == NoEntity:
+    unit.targetId = attacker.id
+  unit.state = UnitChasing
+  unit.animation = IdleAnimation
+  unit.rangedRetreatUntil = w.tick + RangedRetreatTicks
+  w.setGoal(index, destination, search = false)
+
+proc advanceRangedRetreat(w: World, index: int32): bool =
+  let unit = w.units[index]
+  if unit.rangedRetreatUntil == 0:
+    return false
+  if w.tick < unit.rangedRetreatUntil and
+      unit.blockedTicks < RangedRetreatBlockedTicks and
+      not unit.arrivedAt(unit.goal):
+    w.steerUnit(index, unit.waypointPosition(unit.goal) - unit.body.pos)
+    return true
+  unit.rangedRetreatUntil = 0
+  unit.rangedRetreatReadyTick = w.tick + unit.cooldown + 1
+  unit.hasGoal = false
+  unit.blockedTicks = 0
+  unit.animation = IdleAnimation
+  unit.clearPath()
+
 proc strikeTarget(w: World, index: int32, target: int32) =
   let
     unit = w.units[index]
@@ -2834,9 +2919,12 @@ proc strikeTarget(w: World, index: int32, target: int32) =
     else:
       w.launchProjectile(shot)
     w.projectiles.add shot
-  elif not missed:
-    w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
-      unit.owner, unit.tile)
+  else:
+    if not missed:
+      w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
+        unit.owner, unit.tile)
+    if target.isUnitId:
+      w.startRangedRetreat(target, unit)
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
   unit.attackMove and stats.rangeTiles == 1 and unit.hp * 5 < stats.hp
@@ -2855,27 +2943,9 @@ proc hasCombatSupport(w: World, unit: Unit): bool =
       return true
 
 proc startAttackMoveFallback(w: World, index, target: int32): bool =
-  ## Find a clear route toward a point a few tiles behind the front.
   let
     unit = w.units[index]
-    threat = tileCenter(w.entityTile(target))
-    separation = targetDistanceSquared(unit.body.pos, threat)
-    rear = unit.body.pos + normalize(unit.body.pos - threat) * fixed(FallbackTiles)
-  var
-    dest = NoTile
-    best = int64.high
-  for dy in -FallbackTiles .. FallbackTiles:
-    for dx in -FallbackTiles .. FallbackTiles:
-      let
-        tile = tile2(unit.tile.x.int32 + dx, unit.tile.y.int32 + dy)
-        center = tileCenter(tile)
-        distance = targetDistanceSquared(center, rear)
-      if distance >= best or targetDistanceSquared(center, threat) <= separation or
-          not w.tileFree(tile.x.int32, tile.y.int32) or
-          w.goalClaimed(tile, unit.id) or not w.routeSegmentOpen(unit, center):
-        continue
-      dest = tile
-      best = distance
+    dest = w.retreatTile(unit, tileCenter(w.entityTile(target)), FallbackTiles)
   if dest == NoTile: return false
   unit.attackMoveFallingBack = true
   unit.targetId = NoEntity
@@ -3097,6 +3167,8 @@ proc advanceUnit(w: World, index: int32) =
         unit.cooldown >= unitOf(unit.owner, unit.kind).cooldownTicks -
           CatapultWindupTicks:
       return
+  if w.advanceRangedRetreat(index):
+    return
   if w.units[index].state == UnitIdle:
     w.startNextOrder(index)
   if w.units[index].repathCooldown > 0:
@@ -3275,6 +3347,21 @@ proc constructionHp(building: Building, remaining: int32): int32 =
     built = total - clamp(remaining, 0'i32, total)
   max(1'i32, int32(int64(building.maxHp) * int64(built) div int64(total)))
 
+proc removeTrainingSlot(w: World, index, slot: int32) =
+  let building = addr w.buildings[index]
+  for next in slot ..< building.queueLength - 1:
+    building.queue[next] = building.queue[next + 1]
+    building.queueTickets[next] = building.queueTickets[next + 1]
+  dec building.queueLength
+  building.queue[building.queueLength] = 0
+  building.queueTickets[building.queueLength] = 0
+  if slot == 0:
+    building.trainTicks =
+      if building.queueLength > 0 and not w.instantTraining:
+        unitOf(building.owner, UnitKind(building.queue[0] - 1)).trainTicks
+      else:
+        0
+
 proc advanceBuilding(w: World, index: int32) =
   ## Runs construction, research, training, and a tower's installed weapon.
   if w.buildings[index].state == BuildingDying:
@@ -3341,15 +3428,7 @@ proc advanceBuilding(w: World, index: int32) =
           owner = w.buildings[index].owner
           id = w.spawnUnit(owner, kind, spawn)
         inc w.players[owner].unitsTrained
-        for slot in 0 ..< w.buildings[index].queueLength - 1:
-          w.buildings[index].queue[slot] = w.buildings[index].queue[slot + 1]
-        dec w.buildings[index].queueLength
-        w.buildings[index].queue[w.buildings[index].queueLength] = 0
-        if w.buildings[index].queueLength > 0 and not w.instantTraining:
-          w.buildings[index].trainTicks =
-            unitOf(owner, UnitKind(
-              w.buildings[index].queue[0] - 1
-            )).trainTicks
+        w.removeTrainingSlot(index, 0)
         if w.buildings[index].hasRally:
           w.followRally(w.unitIndex(id), w.buildings[index])
 
@@ -3819,13 +3898,23 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
     unit.targetId = buildingId
   true
 
-proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
-  ## Requires a mature organic corpse on a usable tile near the caster.
+proc isRaisableRemains*(corpse: Unit): bool =
+  ## Organic remains that can become eligible for Raise Dead.
   corpse.state == UnitDying and corpse.deathTicks > 0 and
+    corpse.kind != CatapultUnit and not corpse.kind.isSummon
+
+proc corpseReadyToRaise*(w: World, corpse: Unit): bool =
+  ## Requires mature remains with room for the skeleton to spawn.
+  corpse.isRaisableRemains and
     corpse.deathTicks <= CorpseTicks - CorpseDelayTicks and
-    corpse.kind != CatapultUnit and not isSummon(corpse.kind) and
-    tileDistanceSquared(caster.tile, corpse.tile) <= 36 and
     w.tileFree(corpse.tile.x, corpse.tile.y)
+
+proc inRaiseDeadRange*(caster, corpse: Unit): bool =
+  let radius = spellStats(RaiseDeadSpell).rangeTiles
+  tileDistanceSquared(caster.tile, corpse.tile) <= radius * radius
+
+proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
+  caster.inRaiseDeadRange(corpse) and w.corpseReadyToRaise(corpse)
 
 proc canCast*(w: World, player, casterId, spellValue: int32,
     first = 0'i32, second = 0'i32): bool =
@@ -4100,8 +4189,10 @@ proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
   w.players[player].foodUsed += stats.food
   if w.buildings[index].queueLength == 0:
     w.buildings[index].trainTicks = if w.instantTraining: 0'i32 else: stats.trainTicks
-  w.buildings[index].queue[w.buildings[index].queueLength] =
-    uint8(kindValue + 1)
+  let slot = w.buildings[index].queueLength
+  inc w.lastTrainingTicket
+  w.buildings[index].queue[slot] = uint8(kindValue + 1)
+  w.buildings[index].queueTickets[slot] = w.lastTrainingTicket
   inc w.buildings[index].queueLength
   true
 
@@ -4133,6 +4224,23 @@ proc applyClearRally*(w: World, player, buildingId: int32): bool =
   w.buildings[index].rally = NoTile
   w.buildings[index].rallyKind = RallyMove
   true
+
+proc cancelTrainingSlot(w: World, player, index, slot: int32) =
+  let stats = unitOf(player, UnitKind(w.buildings[index].queue[slot] - 1))
+  w.players[player].gold += stats.gold
+  w.players[player].wood += stats.wood
+  w.players[player].foodUsed -= stats.food
+  w.removeTrainingSlot(index, slot)
+
+proc applyCancelTraining*(w: World, player, buildingId, ticket: int32): bool =
+  ## Cancels only the entry that was clicked, even if it has moved up the queue.
+  let index = w.ownedBuilding(player, buildingId)
+  if index < 0 or ticket <= 0:
+    return false
+  for slot in 0 ..< w.buildings[index].queueLength:
+    if w.buildings[index].queueTickets[slot] == ticket:
+      w.cancelTrainingSlot(player, index, slot)
+      return true
 
 proc applyCancel*(w: World, player, entityId: int32): bool =
   ## Stops a unit or building job; only queued units and build sites refund.
@@ -4180,17 +4288,7 @@ proc applyCancel*(w: World, player, entityId: int32): bool =
 
   if w.buildings[index].queueLength <= 0:
     return false
-  let
-    slot = w.buildings[index].queueLength - 1
-    kind = UnitKind(w.buildings[index].queue[slot] - 1)
-    stats = unitOf(player, kind)
-  w.players[player].gold += stats.gold
-  w.players[player].wood += stats.wood
-  w.players[player].foodUsed -= stats.food
-  w.buildings[index].queue[slot] = 0
-  dec w.buildings[index].queueLength
-  if w.buildings[index].queueLength == 0:
-    w.buildings[index].trainTicks = 0
+  w.cancelTrainingSlot(player, index, w.buildings[index].queueLength - 1)
   true
 
 proc applyDiplomacy*(
@@ -4266,6 +4364,11 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
     w.applyClearRally(player, action.entityId)
   of ActionCancel:
     w.applyCancel(player, action.entityId)
+  of ActionCancelTraining:
+    if action.append or action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      return false
+    w.applyCancelTraining(player, action.entityId, action.first)
   else:
     raise newException(ReplayError, "replay action kind is invalid")
 
@@ -4472,6 +4575,14 @@ proc applyCancel*(
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionCancel, player, entityId)
 
+proc applyCancelTraining*(game: Game, player, buildingId, ticket: int32): bool =
+  if game.networked:
+    return game.queueNetworkAction(ActionCancelTraining, player, buildingId, ticket)
+  result = game.world.applyCancelTraining(player, buildingId, ticket)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionCancelTraining, player, buildingId, ticket)
+
 ## Canonical state hash
 ##
 ## Everything that can influence a later tick is mixed in, in exactly this
@@ -4498,6 +4609,7 @@ proc hashWorld(w: World): uint64 =
   hash.addHashy(w.diplomacy)
   hash.addHashy(w.nextUnitId)
   hash.addHashy(w.nextBuildingId)
+  hash.addHashy(w.lastTrainingTicket)
   hash.addHashy(w.rangedReveals.len)
   for reveal in w.rangedReveals:
     hash.addHashy(reveal.sourceId)
@@ -4566,6 +4678,8 @@ proc hashWorld(w: World): uint64 =
     for slot in structure.queue:
       hash.addHashy(slot)
     hash.addHashy(structure.queueLength)
+    for slot in 0 ..< structure.queueLength:
+      hash.addHashy(structure.queueTickets[slot])
     hash.addHashy(structure.trainTicks)
     hash.addHashy(structure.researchKind.ord.int32)
     hash.addHashy(structure.researchLevel)
@@ -4619,6 +4733,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.attackMoveOffset.x))
     hash.addHashy(int32(unit.attackMoveOffset.y))
     hash.addHashy(unit.attackMoveFallingBack)
+    hash.addHashy(unit.rangedRetreatUntil)
+    hash.addHashy(unit.rangedRetreatReadyTick)
     hash.addHashy(unit.autoAttacking)
     hash.addHashy(int32(unit.autoAttackOrigin.x))
     hash.addHashy(int32(unit.autoAttackOrigin.y))

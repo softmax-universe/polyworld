@@ -11,7 +11,7 @@ import
   std/[math, sets, strformat, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
-    inputs, lighting, particles, particleshaders, pathing, player, pointers,
+    inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
@@ -93,6 +93,7 @@ var
   selectionAdditive = false
   lineGesture: LineGesture
   rightOrderStarted = false
+  trainingQueueClick = false
   rightOrderAppend = false
   targetFlash: TargetFeedback
   groupCameraScale = 1.0'f32
@@ -196,6 +197,7 @@ proc cancelGameplayGestures() =
   panning = false
   minimapPanning = false
   rightOrderStarted = false
+  trainingQueueClick = false
   rightOrderAppend = false
   buildCancelClick = false
   attackLeftStarted = false
@@ -626,6 +628,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   resetHumanCommunication()
   defer:
     stopSounds()
+    clearTrainingQueueTargets()
     hudNetwork = nil
     hudResultsNetwork = nil
     hudCanRematch = false
@@ -845,6 +848,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     orderTrailCache: OrderTrailCache
     clickMarks = initClickMarks(orderMarkSettings(attack = false))
     worldShapes = initShapeRenderer()
+    rangeGlow = initFxRenderer()
+    rangeGlowTime: float32
+    displayedRanges: seq[AttackRangeCircle]
     worldBarRenderer = initWorldBarRenderer()
     playerLabels = layoutNames(
       sk.atlas.fonts["WorldName"],
@@ -1617,17 +1623,50 @@ proc runGraphics*(network: NetworkMatch = nil,
     attackClickMarks.drawLoopingClickMarks(viewProjection, attacks)
 
   proc drawSelectedAttackRange(viewProjection: Mat4) =
-    ## Ground dots stay depth-tested against terrain and scenery.
-    let dots = run.world.selectedAttackRangeDots(selectedIds, viewMode)
-    if dots.len == 0: return
-    worldShapes.clear()
-    for dot in dots:
+    ## Draw the union as a softly animated ribbon standing on the terrain.
+    let ranges = run.world.selectedAttackRangeCircles(selectedIds, viewMode)
+    if ranges.len == 0: return
+    if displayedRanges != ranges:
+      displayedRanges = ranges
       let
-        x = dot.x - mapHalf()
-        z = dot.y - mapHalf()
-        at = vec3(x, surfaceHeight(x, z) + 0.10'f32, z)
-      worldShapes.addCircle(at, 0.09'f32, rgbx(255, 224, 137, 230), sides = 10)
-    worldShapes.draw(viewProjection)
+        map = run.world.map
+        low = vec2(0, map.topRow.float32)
+        high = vec2(map.side.float32, (map.topRow + map.height).float32)
+        half = mapHalf()
+      var mesh: tuple[vertices: seq[float32], indices: seq[uint32]]
+      for arc in ranges.attackRangeOutlines(low, high):
+        for i, point in arc:
+          let
+            # Shared intersection points get the same wobble and texture phase.
+            across = sin(dot(point, vec2(2.8, 1.9)))
+            along = cos(dot(point, vec2(-1.7, 2.5)))
+            x = point.x - half + 0.025'f32 * across
+            z = point.y - half + 0.025'f32 * along
+            y = surfaceHeight(x, z) + 0.055'f32
+            base = mesh.vertices.len.uint32 div 12
+          for level in [0'f32, 1'f32]:
+            mesh.vertices.add [
+              x, y + level * (0.34'f32 + 0.045'f32 * across), z,
+              across * level, along * level, along * level,
+              point.x * 0.26'f32, point.y * 0.26'f32 + level * 0.20'f32,
+              level, 0'f32, 0'f32, 0'f32
+            ]
+          if i > 0:
+            mesh.indices.add [base - 2, base, base - 1, base - 1, base, base + 1]
+      rangeGlow.uploadFxMesh(mesh)
+
+    var glow = defaultFxSettings()
+    glow.shape = HelixShape # Use world-space texture coordinates without UV edge fade.
+    glow.texture = NoiseTexture
+    glow.blendMode = AdditiveBlend
+    glow.gradientSource = AxisGradient
+    glow.startColor = vec4(1.0, 0.84, 0.54, 0.425)
+    glow.endColor = vec4(glow.startColor.xyz, 0)
+    glow.scroll = vec2(0.11, -0.18)
+    glow.pulseAmp = 0.045
+    glow.pulseSpeed = 3.5
+    rangeGlow.drawFxMesh(glow, viewProjection, mat4(), rangeGlowTime, 0.5,
+      sizeScale = 1)
 
   proc drawUnitTracks(viewProjection: Mat4) =
     let
@@ -1661,7 +1700,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         of MoveTrail: orderFeedbackColor(false)
         of AttackTrail: orderFeedbackColor(true)
         of RallyTrail: rgbx(255, 211, 112, 210)
-      color.a = 183
+      color.a = 64 # About 25% opacity for planned footprints.
       var
         distance = 0.25'f32
         left = false
@@ -1717,6 +1756,10 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
+    if trainingQueueClick:
+      if not window.buttonDown[MouseRight]:
+        trainingQueueClick = false
+      return
     if buildCancelClick:
       buildCancelClick = false
       return
@@ -2300,7 +2343,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       sk.atlasTextureId()
     )
 
-  proc drawSpellEffects(viewProjection: Mat4) =
+  proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3) =
     ## Reads persistent spell state and clips every cloud tile to current sight.
     worldShapes.clear()
     for effect in run.world.spellEffects:
@@ -2331,6 +2374,26 @@ proc runGraphics*(network: NetworkMatch = nil,
       worldShapes.addHexagon(position + vec3(0, 0.08'f32, 0),
         0.55'f32, rgbx(170, 91, 241, 105),
         run.world.tick.float32 / 40'f32)
+    let markerOwner =
+      if playerMode(): options.playerSlot - 1
+      elif viewMode > 0: viewMode - 1
+      else: -1'i32
+    for (corpse, inRange) in run.world.raiseDeadMarkers(
+        viewMode, markerOwner, selectedIds):
+      const Sides = 12
+      let
+        centre = renderPoint(corpse) + cameraRight * 0.24'f32 +
+          vec3(0, 0.34'f32, 0)
+        core = rgbx(182, 255, 219, (if inRange: 224'u8 else: 112'u8))
+        edge = rgbx(182, 255, 219, 0)
+      var previous = centre + cameraRight * 0.18'f32
+      for side in 1 .. Sides:
+        let
+          angle = (2 * PI / Sides.float32) * side.float32
+          point = centre + (cameraRight * cos(angle) + cameraUp * sin(angle)) *
+            0.18'f32
+        worldShapes.addTriangle([centre, previous, point], [core, edge, edge])
+        previous = point
     worldShapes.draw(viewProjection)
 
   proc particleTargetPosition(id: int32, requireVisible = false): tuple[
@@ -2600,6 +2663,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
     currentSight.setLen(0)
+    displayedRanges.setLen(0)
     particles.clearParticles()
     harvesting.clearHarvest()
     clickMarks.advanceClickMarks(ClickMarkDuration)
@@ -2637,6 +2701,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
+      rangeGlowTime += dt
       let audioActive = not captureHidden and window.focused and transport.playing and
         transport.speed == 1 and transport.targetTick < 0 and
         transport.restoreTick < 0 and matchMenu == HiddenMatchMenu
@@ -2872,7 +2937,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           opacity = 0.5'f,
           highlightOpacity = 0.0'f
         )
-        drawSpellEffects(viewProjection)
+        drawSpellEffects(viewProjection, barCameraRight, barCameraUp)
         particles.drawParticles(
           viewProjection,
           barCameraRight,
@@ -3111,6 +3176,12 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onButtonPress = proc(button: Button) =
     window.captureCursorConfinement(button)
     checkAttackSelection()
+    if button == MouseRight and matchMenu == HiddenMatchMenu and
+        not bindingCapture and window.cancelTrainingAt(
+          window.mousePos.vec2 / max(sk.uiScale, 0.001'f)):
+      cancelGameplayGestures()
+      trainingQueueClick = true
+      return
     if button == MouseRight and matchMenu == HiddenMatchMenu and playerMode() and
         not bindingCapture and not humanCommunicationBlocksGameplay() and
         (not customBindingsEnabled or OrderInput.matches(button)) and
@@ -3386,6 +3457,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   clickMarks.closeClickMarks()
   attackClickMarks.closeClickMarks()
   worldShapes.closeShapeRenderer()
+  rangeGlow.closeFxRenderer()
   worldBarRenderer.closeWorldBarRenderer()
   selectionOutline.closeSelectionOutline()
   particles.closeParticles()

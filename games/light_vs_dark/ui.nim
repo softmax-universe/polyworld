@@ -34,8 +34,13 @@ const
   NeutralHealthColor = rgbx(180, 185, 192, 255)
   CostFill = rgbx(12, 14, 20, 200)
 
-type HudBuildMenuUpdate* = enum
-  KeepBuildMenu, OpenBuildMenu, CloseBuildMenu
+type
+  HudBuildMenuUpdate* = enum
+    KeepBuildMenu, OpenBuildMenu, CloseBuildMenu
+
+  TrainingQueueTarget = object
+    panel: GameUiPanel
+    buildingId, ticket: int32
 
 var
   commandHover: TooltipHover
@@ -43,6 +48,8 @@ var
   hudControlGroups*: ControlGroups
   hudControlGroupRequest* = -1
   hudBuildMenuRequest*: HudBuildMenuUpdate
+  trainingQueueWorld: World
+  trainingQueueTargets: seq[TrainingQueueTarget]
   hudNetwork*: NetworkMatch
     ## Set for the lifetime of the current graphical network match.
   hudResultsNetwork*: NetworkMatch
@@ -454,6 +461,24 @@ proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
   result = not humanCommunicationBlocksGameplay() and
     not hudTooltipContains(sk.mousePos) and
     not window.statsContains(sk.mousePos) and chrome.clicked(window, sk, panel)
+
+proc clearTrainingQueueTargets*() =
+  trainingQueueWorld = nil
+  trainingQueueTargets.setLen(0)
+
+proc cancelTrainingAt*(window: Window, mouse: Vec2): bool =
+  ## Uses the cards from the displayed frame, before the next sim tick can
+  ## finish a unit and move the visible slots.
+  if run == nil or run.world != trainingQueueWorld or options.playerSlot <= 0 or
+      run.replayMode or run.historyPlayback or matchResultsVisible() or
+      humanCommunicationBlocksGameplay() or hudTooltipContains(mouse) or
+      window.statsContains(mouse) or mouseOverDebugMenu(mouse):
+    return false
+  for target in trainingQueueTargets:
+    if target.panel.contains(mouse):
+      queueCancelTraining(options.playerSlot - 1, target.buildingId, target.ticket)
+      playSound(CancelSound)
+      return true
 
 proc currentChrome(window: Window): HudChrome =
   ## Places every textured HUD panel for the current window.
@@ -1047,6 +1072,8 @@ proc drawUi*(
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
   hudBuildMenuRequest = KeepBuildMenu
+  trainingQueueWorld = run.world
+  trainingQueueTargets.setLen(0)
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
     matchResultsVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
@@ -1516,6 +1543,10 @@ proc drawUi*(
         for slot in 0 ..< min(QueueSlots, selection.units.len):
           let well = selection.units[slot]
           if slot >= structure.queueLength: continue
+          if canCommand and structure.owner == player and
+              structure.queueTickets[slot] > 0:
+            trainingQueueTargets.add TrainingQueueTarget(panel: well,
+              buildingId: structure.id, ticket: structure.queueTickets[slot])
           let kind = UnitKind(structure.queue[slot] - 1)
           let
             owner = max(structure.owner, 0)
@@ -1640,14 +1671,22 @@ proc drawUi*(
           hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
     elif action.isSpellShortcut:
+      const ManaHeaderHeight = 19'f32
       let
         spell = action.shortcutSpell
-        icon = TemporaryResearchIcons[spellResearch(spell)]
+        portrait = sk.summonPortrait(player, spell)
+        icon = if portrait.len > 0: portrait
+          else: TemporaryResearchIcons[spellResearch(spell)]
         enabled = run.world.selectedSpellCaster(player, selectedIds, spell) !=
           NoEntity
-      sk.drawBuildPortrait(slot, icon, enabled)
+      if portrait.len > 0:
+        sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
+          modelPortrait = true, portraitTopPadding = ManaHeaderHeight)
+        sk.drawCommandBorder(slot, enabled)
+      else:
+        sk.drawBuildPortrait(slot, icon, enabled)
       sk.hoverSound(slot, hoverCommands and enabled)
-      sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 19),
+      sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, ManaHeaderHeight),
         rgbx(12, 14, 20, 230))
       sk.drawLabel($spellMana(spell) & " mana", slot.origin + vec2(3, 1),
         vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),

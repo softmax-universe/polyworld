@@ -25,6 +25,7 @@ const
   ObservedUnit* = 2'i32
   ObservedMine* = 3'i32
   ObservedTree* = 4'i32
+  ObservedCorpse* = 5'i32
 
   FlagIdle* = 1'i32
     ## The unit is taking no orders, or the structure is finished.
@@ -34,6 +35,7 @@ const
   FlagDropOff* = 8'i32
   FlagCarrying* = 16'i32
   FlagNeedsBuilder* = 32'i32
+  FlagRaisableCorpse = 64'i32
 
   MaxObservedTrees* = 64
     ## A forested map has thousands of tree tiles. Reporting them all would
@@ -45,7 +47,7 @@ type
     id*: int32
       ## Entity identifier, or the flat tile index for a tree.
     kind*: int32
-      ## 1 structure, 2 unit, 3 gold mine, 4 tree.
+      ## 1 structure, 2 unit, 3 gold mine, 4 tree, 5 corpse.
     owner*: int32
       ## Zero-based player slot, or -1 for neutral resources.
     sub*: int32
@@ -55,7 +57,7 @@ type
     state*: int32
     flags*: int32
     resource*: int32
-      ## Gold left in a mine, or wood left on a tree.
+      ## Gold in a mine, carried resources, wood on a tree, or corpse ticks left.
     mineAssignment*: int32
       ## The worker's mine throughout its round trip. Own units only.
   OverlordDataSlot = enum
@@ -195,8 +197,7 @@ proc rankedNeighbors*(w: World, player: int32): seq[int32] =
 proc buildSnapshot(w: World, player: int32) =
   ## Rebuilds this decision's view of the world in a canonical order: own
   ## structures, own units, then whatever of the enemy's is visible, then
-  ## neutral mines and the nearest trees. Everything is identifier-ascending
-  ## within its group, so the same world always produces the same snapshot.
+  ## neutral mines, the nearest trees, and visible organic remains.
   snapshot.setLen(0)
   neighbors = w.rankedNeighbors(player)
   ownBuildingCount = 0
@@ -268,6 +269,16 @@ proc buildSnapshot(w: World, player: int32) =
         else:
           if left in 0'i32 ..< side: observeTree(left)
           if right in 0'i32 ..< side: observeTree(right)
+
+  for corpse in w.units:
+    if corpse.isRaisableRemains and w.visible(player, corpse.tile):
+      snapshot.add Observed(
+        id: corpse.id, kind: ObservedCorpse, owner: corpse.owner,
+        sub: corpse.kind.ord.int32, x: corpse.tile.x.int32,
+        y: corpse.tile.y.int32, maxHp: unitOf(corpse.owner, corpse.kind).hp,
+        state: UnitDying.ord.int32, resource: corpse.deathTicks,
+        flags: if w.corpseReadyToRaise(corpse): FlagRaisableCorpse else: 0
+      )
 
 ## Host surface
 
@@ -564,6 +575,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   flagReader("obsDropOff", FlagDropOff)
   flagReader("obsCarrying", FlagCarrying)
   flagReader("obsNeedsBuilder", FlagNeedsBuilder)
+  flagReader("obsRaisable", FlagRaisableCorpse)
 
   let obsIndexOfProc: HostProc = proc(arguments: openArray[int32]): int32 =
     result = -1

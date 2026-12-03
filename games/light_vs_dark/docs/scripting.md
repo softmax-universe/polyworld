@@ -21,6 +21,7 @@ valid.
 | Research the next upgrade tier | `research(building, researchKind)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
+| Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
 | Find idle workers | `nearestOwnIdle(0, x, y)` |
@@ -34,6 +35,16 @@ valid.
 Selection boxes, control groups, camera movement, menus, settings, and visual
 previews are UI conveniences. Scripts work with entity IDs and query their own
 orders directly; they do not need to move the human cursor or change selection.
+
+## Corpse observations
+
+Visible organic remains appear after the normal unit, building, and resource
+observations with `obsKind(i) = 5`. They use the fallen unit's ID, owner, unit
+kind, and tile coordinates. `obsResource(i)` gives the number of simulation
+ticks before decay. `obsRaisable(i)` returns 1 when the corpse has finished
+dying and its tile has room for a skeleton. Use
+`canCast(caster, 0, 0, 0)` to check the Necrolyte's range, mana, and research
+before issuing Raise Dead. Corpse observations use current shared vision.
 
 ## Orders and queues
 

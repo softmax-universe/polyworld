@@ -42,7 +42,7 @@ const
     ClericUnit: 1.20'f,
     SummonUnit: 2.34'f,
     SkeletonUnit: 1.15'f,
-    SpiderUnit: 0.62'f
+    SpiderUnit: 0.465'f
   ]
   UnitNames*: array[UnitKind, string] = [
     "Worker", "Soldier", "Archer", "Warlock", "Mounted knight", "Catapult",

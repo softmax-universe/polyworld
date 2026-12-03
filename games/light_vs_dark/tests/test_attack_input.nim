@@ -3,6 +3,7 @@ import std/[unittest, macros, importutils]
 import windy/internal
 include ../graphics
 privateAccess(Window)
+privateAccess(BuildingArt)
 
 macro production(name: static[string]): untyped =
   for node in parseStmt(staticRead("../graphics.nim")):
@@ -804,6 +805,44 @@ proc main() =
       check pickSelectionEntity(vp) == NoEntity
 
   suite "LvD multiple building selection":
+    test "fast drag tightly enclosing a foundation selects the building":
+      fixture()
+      run.world.units.setLen(0)
+      selectedIds.setLen(0)
+      primaryId = NoEntity
+      let half = run.world.map.side div 2
+      run.world.buildings.add Building(id: FirstBuildingId, owner: 0,
+        kind: FarmBuilding, hp: 100, state: BuildingUnderConstruction,
+        buildTicks: 100, buildTotal: 100,
+        footprint: BuildingTable[FarmBuilding].footprint,
+        origin: tile2(half - 1, half - 1))
+      run.world.buildingSlot.setLen(run.world.map.mines.len + 1)
+      run.world.buildingSlot[^1] = 0
+      let
+        structure = run.world.buildings[0]
+        centre = buildingCentre(structure)
+        size = vec3(1.675, 0.085, 1.675)
+      buildingArt.constructionSizes[FarmBuilding][FoundationStage] = size
+      var low = vec2(float32.high)
+      var high = vec2(float32.low)
+      for x in [-size.x / 2, size.x / 2]:
+        for y in [0'f32, size.y]:
+          for z in [-size.z / 2, size.z / 2]:
+            let corner = screenPosition(centre + vec3(x, y, z), vp)
+            low = min(low, corner)
+            high = max(high, corner)
+      pointAt(low - vec2(2))
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      pointAt(high + vec2(2))
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAt(low)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds == @[FirstBuildingId]
+
     test "box and on-screen owned building double click retain group through release":
       fixture()
       run.world.units.setLen(0)

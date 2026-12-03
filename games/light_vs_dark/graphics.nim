@@ -727,6 +727,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
+    presentedProjection: Mat4
+    presentedSize: IVec2
   when not defined(emscripten):
     var replaySaving: ReplaySaveState
 
@@ -750,6 +752,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     bindingCapture = false
   proc resetMatchState() =
     ## Clears world-specific state while retaining uploaded render resources.
+    presentedSize = ivec2(0)
     viewMode = if options.playerSlot > 0: options.playerSlot else: options.viewMode
     stopSounds()
     battleAudio.resetBattleSounds()
@@ -1387,7 +1390,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           (ownerFilter >= 0 and structure.owner != ownerFilter) or
           not shownBuilding(structure):
         continue
-      let point = screenPosition(buildingCentre(structure) + vec3(0, 1.4, 0), viewProjection)
+      let point = screenPosition(buildingArt.buildingSelectionCentre(structure,
+        buildingCentre(structure)), viewProjection)
       if insideBox(point, origin, size): result.add structure.id
 
   proc selectBox(ids: seq[int32], additive: bool) =
@@ -1621,8 +1625,8 @@ proc runGraphics*(network: NetworkMatch = nil,
               if structure.kind != source.kind or structure.owner != source.owner or
                   structure.hp <= 0 or structure.state == BuildingDying or
                   not shownBuilding(structure): continue
-              let point = screenPosition(buildingCentre(structure) +
-                vec3(0, 1.4, 0), viewProjection)
+              let point = screenPosition(buildingArt.buildingSelectionCentre(structure,
+                buildingCentre(structure)), viewProjection)
               if insideBox(point, vec2(0), window.size.vec2): ids.add structure.id
         if ids.len > 0: selectBox(ids, gesture.additive)
       elif clicked != NoEntity:
@@ -2921,7 +2925,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 ground.z >= -mapHalf() and ground.z < mapHalf():
               let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
               discard run.sendMapPing(options.playerSlot - 1, x, y)
-        updateWorldSelection(viewProjection)
+        # The input events arrived while the previous camera view was on screen.
+        updateWorldSelection(if presentedSize == window.size:
+          presentedProjection else: viewProjection)
         updatePlayerOrder(viewProjection)
       else:
         cancelGameplayGestures()
@@ -3223,6 +3229,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           leaveMatch = true
       profileBlock "present":
         window.presentFrame(if captureActive(): 0 else: framePaceHz)
+        presentedProjection = viewProjection
+        presentedSize = window.size
         reportDirectorFrame(
           actionCam, transport, cameraDistance, int32(run.hashCheck.mismatches)
         )

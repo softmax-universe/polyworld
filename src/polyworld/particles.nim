@@ -18,6 +18,7 @@ const
     "uParticleTravelTime",
     "uParticleSeed",
     "uParticleEffectKind",
+    "uParticleSmokePass",
     "uParticleOrigin",
     "uParticleTarget",
     "uParticleSight",
@@ -55,6 +56,7 @@ type
     TravelTimeUniform,
     SeedUniform,
     EffectKindUniform,
+    SmokePassUniform,
     OriginUniform,
     TargetUniform,
     SightUniform,
@@ -228,7 +230,7 @@ proc effectParticleCount(kind: ParticleEffectKind): int =
   of LightningBolt:
     LightningParticleCount
   of BuildingFire:
-    80
+    BuildingFlameCount + BuildingEmberCount
   of CatapultImpact:
     72
 
@@ -570,13 +572,17 @@ proc particlePathVisible*(
   true
 
 iterator sampledEffects(system: ParticleSystem,
-    flights: openArray[ParticleFlight]): ParticleEffect =
+    flights: openArray[ParticleFlight]): tuple[effect: ParticleEffect, smoke: bool] =
   for effect in system.effects:
-    yield effect
+    yield (effect, effect.kind == BuildingFire)
   for flight in flights:
-    yield ParticleEffect(kind: flight.kind, origin: flight.origin,
+    yield (ParticleEffect(kind: flight.kind, origin: flight.origin,
       target: flight.target, startTime: system.time - flight.elapsed,
-      travelTime: flight.duration, seed: flight.seed, owner: flight.owner)
+      travelTime: flight.duration, seed: flight.seed, owner: flight.owner), false)
+  # Composite all smoke first, then add the light from every flame and ember.
+  for effect in system.effects:
+    if effect.kind == BuildingFire:
+      yield (effect, false)
 
 proc drawParticles*(
     system: ParticleSystem,
@@ -626,7 +632,7 @@ proc drawParticles*(
     glUniform1f(system.program.locations[SightWidthUniform],
       visibilityWidth.float32)
   glBindVertexArray(system.vertexArray)
-  for effect in system.sampledEffects(flights):
+  for (effect, smoke) in system.sampledEffects(flights):
     let now =
       if effect.kind == BuildingFire: system.buildingTime else: system.time
     if effect.startTime > now:
@@ -643,10 +649,11 @@ proc drawParticles*(
         visibilityPadding
       ):
         continue
-    if effect.kind in
+    glUniform1i(system.program.locations[SmokePassUniform], smoke.GLint)
+    if smoke or effect.kind in
         {ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
          IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
-         BuildingFire, CatapultImpact}:
+         CatapultImpact}:
       glBlendFuncSeparate(
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,
@@ -671,7 +678,7 @@ proc drawParticles*(
       GL_TRIANGLE_STRIP,
       0,
       4,
-      effect.kind.effectParticleCount.GLsizei
+      (if smoke: BuildingSmokeCount else: effect.kind.effectParticleCount).GLsizei
     )
   glBindVertexArray(0)
   glUseProgram(0)

@@ -58,6 +58,7 @@ var
   uParticleTravelTime*: Uniform[float32]
   uParticleSeed*: Uniform[float32]
   uParticleEffectKind*: Uniform[int32]
+  uParticleSmokePass*: Uniform[int32]
   uParticleOrigin*: Uniform[Vec3]
   uParticleTarget*: Uniform[Vec3]
   uParticleSight*: Uniform[Sampler2D]
@@ -94,6 +95,9 @@ func safeParticleDirection(value: Vec3): Vec3 =
     result = value / valueLength
 
 const
+  BuildingFlameCount* = 48
+  BuildingSmokeCount* = 24
+  BuildingEmberCount* = 8
   BoltKnees = 11.0'f
   BoltCoreEnd = 66.0'f
   BoltFlashEnd = 69.0'f
@@ -197,8 +201,8 @@ proc evaluateParticle(
 
   if uParticleEffectKind == BuildingFire.ord.int32:
     let
-      smoke = particleId >= 48.0'f and particleId < 72.0'f
-      ember = particleId >= 72.0'f
+      smoke = uParticleSmokePass != 0
+      ember = not smoke and particleId >= BuildingFlameCount.float32
       phase = particleRandom(state)
       lifetime =
         if smoke: 1.6'f + particleRandom(state) * 0.6'f
@@ -1072,7 +1076,15 @@ proc gameParticleVertex*(
   ## Expands one GPU instance into a camera-facing particle quad.
   let
     vertexId = gl_VertexID
-    particleId = gl_InstanceID.float32
+    buildingFire = uParticleEffectKind == BuildingFire.ord.int32
+    instance = gl_InstanceID.float32
+    particleId =
+      if buildingFire and uParticleSmokePass != 0:
+        instance + BuildingFlameCount.float32
+      elif buildingFire and gl_InstanceID >= BuildingFlameCount:
+        instance + BuildingSmokeCount.float32
+      else:
+        instance
   # Pass the material family as a float varying; sharing the integer
   # effect uniform across stages gives WebGL mismatched default precision.
   fragmentBotanical = 0.0'f

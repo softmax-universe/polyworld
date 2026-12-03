@@ -29,18 +29,18 @@ const
     ## buttons side by side, the title under them, and tiles 300 across.
   Margin = 34'f32  ## Between the screen's edges and what is drawn.
   BarTop = 20'f32
-  BarHeight = 124'f32  ## The row of the corner buttons.
+  BarHeight = 86'f32  ## The row of the corner buttons.
   TitleHeight = 84'f32
   TileGap = 20'f32
   TileAspect = 2'f32  ## A tile's width over its height.
   ArtFocus = 0.3'f32
     ## Where a tile crops its card art from, between its top (0) and its
     ## bottom (1): faces sit in the upper half.
-  DiscSize = 108'f32  ## A corner button.
-  DiscGap = 20'f32
-  ChipHeight = 84'f32  ## The player's name.
-  ChipWidth = 324'f32
-  Ring = 3'f32  ## The gold rim of a corner button or the name.
+  DiscSize = 72'f32  ## A corner button.
+  DiscGap = 14'f32
+  ChipHeight = 56'f32  ## The player's name.
+  ChipWidth = 270'f32
+  Ring = 2'f32  ## The gold rim of a corner button or the name.
   Edge = 2'f32  ## The rim of a tile.
   Slate = rgbx(10, 15, 22, 235)
   BandInk = rgbx(4, 7, 12, 190)  ## The band a tile's label sits on.
@@ -146,8 +146,8 @@ proc drawDisc(sk: Silky, center: Vec2, entry: HomeEntry,
     if active: HudIvory else: IdleIcon)
   if active:
     sk.shadowedLabel(entry.label,
-      rect(center.x - DiscSize, center.y + DiscSize * 0.5'f32 + 2,
-        DiscSize * 2, 44), HudIvory, "Prompt", CenterAlign)
+      rect(center.x - DiscSize, center.y + DiscSize * 0.5'f32 + 3,
+        DiscSize * 2, 30), HudIvory, "HomeSmall", CenterAlign)
 
 type HomeLayout* = object
   ## Where the Home screen draws what it draws, in UI units.
@@ -286,9 +286,9 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
     chipInteraction = sk.interact(chip, true)
     chipActive = chipInteraction in {Hovered, Pressed, Held, Released}
     label = if playerName.len == 0: "Player name" else: playerName
-    iconSize = ChipHeight * 0.42'f32
-    textLeft = chip.x + ChipHeight * 0.3'f32 + iconSize + 12
-    textWidth = chip.x + chip.w - textLeft - 18
+    iconSize = ChipHeight * 0.5'f32
+    textLeft = chip.x + ChipHeight * 0.3'f32 + iconSize + 8
+    textWidth = chip.x + chip.w - textLeft - 12
   sk.hoverSound(GameUiPanel(origin: chip.xy, size: chip.wh))
   sk.drawPill(chip, if chipActive: HudGold else: dimmed(HudGold, 0.6))
   sk.drawPill(rect(chip.x + Ring, chip.y + Ring, chip.w - Ring * 2,
@@ -296,9 +296,9 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
   sk.drawSprite("home-player", vec2(chip.x + ChipHeight * 0.3'f32,
     chip.y + (ChipHeight - iconSize) * 0.5'f32), vec2(iconSize),
     if chipActive: HudIvory else: IdleIcon)
-  sk.drawLabel(sk.fittedLabel(label, textWidth, "Prompt"),
+  sk.drawLabel(sk.fittedLabel(label, textWidth, "HomeSmall"),
     vec2(textLeft, chip.y), vec2(textWidth, chip.h),
-    if chipActive: HudIvory else: rgbx(226, 216, 192, 255), "Prompt")
+    if chipActive: HudIvory else: rgbx(226, 216, 192, 255), "HomeSmall")
   if chipInteraction.isReleased(window):
     result = CacEditName
     playSound(ClickSound)

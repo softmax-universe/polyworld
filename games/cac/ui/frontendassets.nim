@@ -176,6 +176,8 @@ proc addFrontendAssets*(builder: AtlasBuilder) =
   let displayFont = artworkRoot() / "cards/fonts/Grenze-SemiBold.ttf"
   builder.addFont(displayFont, "HomeTitle", 60)
   builder.addFont(displayFont, "MenuDisplay", 34)
+  # Home's name pill and corner button captions.
+  builder.addFont(displayFont, "HomeSmall", 24)
   builder.addHomeTiles()
   let
     original = readImage(FrontendBackgroundPath)

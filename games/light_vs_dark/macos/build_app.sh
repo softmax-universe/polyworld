@@ -12,8 +12,7 @@
 # It defaults to the folder beside this repository, as config.nims does.
 #
 # The app is built with the cogent (-d:cogent), which needs the aide-sdk
-# checkout and a windy with WebSocket subprotocols: see docs/cogents.md.
-# When WINDY_PATH is not set and ../windy-protocols exists, that one is used.
+# checkout: see docs/cogents.md.
 set -eu
 
 root=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -23,10 +22,6 @@ app="$out/Light vs Dark.app"
 if [ ! -d "$root/../polyworld_art" ]; then
   echo "Missing $root/../polyworld_art. See 'Run locally' in readme.md." >&2
   exit 1
-fi
-
-if [ -z "${WINDY_PATH:-}" ] && [ -d "$root/../windy-protocols/src" ]; then
-  export WINDY_PATH="$root/../windy-protocols/src"
 fi
 
 mkdir -p "$app/Contents/MacOS"

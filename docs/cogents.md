@@ -19,11 +19,11 @@ The SDK is only the AIDE protocol. Its socket and its requests are windy's,
 the same ones `connections` uses. The socket offers the `aide.1.0.0`
 subprotocol and sends no request header: the game says who it is in the
 socket's first frame. Subprotocols need a windy with
-[treeform/windy#221](https://github.com/treeform/windy/pull/221). Until
-`nimby.lock` names one, point `WINDY_PATH` at the `src` of a checkout of it.
+[treeform/windy#221](https://github.com/treeform/windy/pull/221), which the
+one in `nimby.lock` has.
 
 ```sh
-WINDY_PATH=../windy-protocols/src nim r -d:cogent games/light_vs_dark/lvd.nim
+nim r -d:cogent games/light_vs_dark/lvd.nim
 games/light_vs_dark/macos/build_app.sh   # an unsigned "Light vs Dark.app"
 ```
 
@@ -193,7 +193,7 @@ AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 ```
 
 The first four are in the Light vs Dark suite and need no SDK. The `-d:cogent`
-ones need the SDK and the windy above (`WINDY_PATH`), so they are run by hand.
+ones need the SDK, so they are run by hand.
 `test_cogent_surface` and `test_softmaxaccounts` use no network. The render
 test draws the menu, the panel and the Softmax screen in a hidden window. The
 last runs the connection against the scripted relay the SDK's own tests use,

@@ -56,17 +56,14 @@ and the connection state machine describe code this branch no longer has.
 ## Build
 
 ```sh
-# Once: the SDK and a windy with WebSocket subprotocols, beside this checkout.
+# Once: the SDK, beside this checkout.
 git clone https://github.com/softmax-universe/aide-sdk.git ../aide-sdk
-git -C ../windy worktree add --detach ../windy-protocols 87232f3
 
-WINDY_PATH=../windy-protocols/src \
-  nim c -d:cogent -o:build/lvd games/light_vs_dark/lvd.nim && ./build/lvd
+nim c -d:cogent -o:build/lvd games/light_vs_dark/lvd.nim && ./build/lvd
 games/light_vs_dark/macos/build_app.sh     # unsigned "Light vs Dark.app"
 ```
 
-`build_app.sh` uses `../windy-protocols` by itself when it is there. A build
-without `-d:cogent` is upstream's game: no button, no panel, no SDK needed.
+A build without `-d:cogent` is upstream's game: no button, no panel, no SDK needed.
 
 ## Changes to upstream's own files
 

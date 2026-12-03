@@ -1,8 +1,8 @@
 ## The Softmax side panel and menu screen of Light vs Dark.
 ##
 ## The panel is a column of its own at the right edge of the window. The game
-## draws beside it, never under it (see `polyworld/gameviews`). It is a tabbed
-## container with one tab, Chat, so later widgets have a place to go.
+## draws beside it, never under it (see `polyworld/gameviews`). It has three
+## tabs: Chat, Plan and View.
 ##
 ## The panel has one size on every screen. Each screen picks its own UI scale
 ## to fit its content, so the panel draws at its own scale and never borrows
@@ -18,7 +18,8 @@
 
 import
   std/[importutils, json, strutils, tables, unicode],
-  bumpy, chroma, pixie, silky, silky/internal/inputs, vmath, windy,
+  bumpy, chroma, pixie, silky, silky/internal/inputs, silky/richtextboxes,
+  vmath, windy,
   windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
     sounds],
@@ -35,7 +36,6 @@ const
   Margin = 16.0'f
   HeaderHeight = 108.0'f
   LineHeight = 24.0'f
-  TagHeight = 24.0'f
   BlockGap = 14.0'f
   BlockPad = 10.0'f
   InputHeight = 46.0'f
@@ -43,17 +43,17 @@ const
   MaxInputLines = 8
   HintHeight = 26.0'f
   SendWidth = 84.0'f
+  BodyFont = "Default"
+  TagFont = "Hud"
   ScrollSpeed = 2.0'f
     ## Panel units scrolled per unit of scroll input.
   ScrollLimit = 0.8'f
-    ## The most one frame may scroll, as a share of the list's height.
-  BodyFont = "Default"
-  TagFont = "Hud"
+    ## The most one frame may scroll, as a share of the page's height.
   ChatField = "cogent-chat"
+  ChatLog = "cogent-log"
+    ## The conversation: a read-only document the player can select from.
   PanelFill = rgbx(18, 22, 30, 255)
   EdgeInk = rgbx(78, 70, 48, 255)
-  YouFill = rgbx(34, 40, 54, 255)
-  CogentFill = rgbx(24, 36, 46, 255)
   YouInk = rgbx(170, 175, 181, 255)
   CogentInk = rgbx(96, 184, 244, 255)
   NoticeInk = rgbx(150, 170, 162, 255)
@@ -98,11 +98,6 @@ type
     header: bool
     amount: float32
 
-  ChatBlock = object
-    ## One message, wrapped to the panel's width.
-    kind: ChatLineKind
-    lines: seq[string]
-
   HeldInput = object
     ## Input hidden from the screen beside the panel for one frame.
     held: bool
@@ -129,11 +124,16 @@ var
     ## True inside `updateCogentPanel`. A window resize draws a frame from
     ## inside it, and that frame must not update the panel again.
   draft: string
-  scrollBack: float32
-    ## How far the chat is scrolled up from the newest line.
-  blocks: seq[ChatBlock]
-  wrappedRevision = -1
-  wrappedWidth: float32
+  chatText: string
+  chatSpans: seq[TextSpan]
+  chatBlocks: seq[TextBlock]
+    ## The conversation as one document: its text, and the colour and the
+    ## frame of each message, in rune offsets into the text.
+  chatBuilt: string
+    ## What the document was made from: the chat's revision and the activity.
+  chatPinned = true
+    ## The conversation rests at its newest message until the player
+    ## scrolls up, and again once they scroll back down.
   tab: PanelTab
   pieces: seq[Piece]
   laidOut: string
@@ -156,6 +156,12 @@ proc cogentPanelTyping*(): bool =
   ## True while the chat field has the keyboard. Gameplay keys must not act.
   cogentPanelOpen() and ChatField in textBoxStates and
     textBoxStates[ChatField].focused
+
+proc panelReading(): bool =
+  ## True while the conversation has the keyboard, for a selection and
+  ## Copy. Nothing is typed, so the window's text input stays off.
+  cogentPanelOpen() and ChatLog in richTextBoxStates and
+    richTextBoxStates[ChatLog].editor.focused
 
 proc cogentPanelContains*(window: Window): bool =
   ## True while the pointer is over the panel's column.
@@ -243,11 +249,12 @@ proc releaseInput(window: Window) =
 
 proc holdInput(window: Window) =
   ## Hides this frame's input from the screen beside the panel when the
-  ## input is the panel's: keys while the chat field has the keyboard, and
+  ## input is the panel's: keys while the chat field or the conversation
+  ## has the keyboard, and
   ## presses and scrolling while the pointer is over the panel. A release
   ## still reaches the screen, so a drag that began there can end.
   let
-    typing = cogentPanelTyping()
+    typing = cogentPanelTyping() or panelReading()
     over = window.cogentPanelContains()
   if not (typing or over):
     return
@@ -324,32 +331,59 @@ proc wrapText(
         line.add $rune
     result.add line
 
-proc rewrap(sk: Silky, width: float32) =
-  ## Rebuilds the wrapped chat when the messages or the width changed.
-  if wrappedRevision == cogentRevision() and wrappedWidth == width:
+proc buildChat(activity: string) =
+  ## Rebuilds the conversation's document when the messages or the activity
+  ## line changed.
+  let key = $cogentRevision() & ":" & activity
+  if key == chatBuilt:
     return
-  wrappedRevision = cogentRevision()
-  wrappedWidth = width
-  blocks.setLen(0)
-  for line in cogentTranscript():
-    blocks.add ChatBlock(
-      kind: line.kind, lines: sk.wrapText(line.text, width, BodyFont)
+  chatBuilt = key
+  chatText.setLen(0)
+  chatSpans.setLen(0)
+  chatBlocks.setLen(0)
+  var at = 0
+  proc put(text, font: string, ink: ColorRGBX) =
+    let count = text.runeLen
+    chatSpans.add TextSpan(first: at, last: at + count, font: font, color: ink)
+    chatText.add text
+    at += count
+  proc newLine() =
+    chatText.add "\n"
+    inc at
+  proc notice(text: string) =
+    let first = at
+    put(text, BodyFont, NoticeInk)
+    chatBlocks.add TextBlock(
+      first: first, last: at, padding: vec2(0, 2), spacing: BlockGap
     )
-
-proc blockHeight(chatBlock: ChatBlock): float32 =
-  ## The height a message takes in the list, with the gap below it.
-  result = chatBlock.lines.len.float32 * LineHeight + BlockGap
-  if chatBlock.kind != LineNotice:
-    result += TagHeight + 2 * BlockPad
+  for line in cogentTranscript():
+    if at > 0:
+      newLine()
+    if line.kind == LineNotice:
+      notice(line.text)
+      continue
+    let
+      you = line.kind == LineYou
+      ink = if you: YouInk else: CogentInk
+      first = at
+    put(if you: "You" else: "Cogent", TagFont, ink)
+    newLine()
+    put(line.text, BodyFont, MenuInk)
+    # The bar at the left of a message says whose it is.
+    chatBlocks.add TextBlock(
+      first: first, last: at, padding: vec2(BlockPad, 4), spacing: BlockGap,
+      quoteDepth: 1, quoteIndent: 12, quoteColor: ink, quoteThickness: 3
+    )
+  if activity.len > 0:
+    if at > 0:
+      newLine()
+    notice(activity & " ...")
 
 proc drawMessages(sk: Silky, window: Window, area: Rect) =
-  ## Draws the message list, resting at the newest message.
-  let
-    mouse = window.mousePos.vec2 / sk.uiScale
-    textWidth = area.w - 2 * Margin - 2 * BlockPad
-    activity = cogentActivity()
-  sk.rewrap(textWidth)
-  if blocks.len == 0 and cogentConnected() and activity.len == 0:
+  ## Draws the conversation, resting at the newest message. It is one
+  ## read-only document, so the player can select across messages and copy.
+  let activity = cogentActivity()
+  if cogentTranscript().len == 0 and cogentConnected() and activity.len == 0:
     var y = area.y + 8
     for text in sk.wrapText(
       "Ask your cogent to write a policy that plays for you, or to fetch " &
@@ -359,62 +393,24 @@ proc drawMessages(sk: Silky, window: Window, area: Rect) =
       discard sk.drawText(BodyFont, text, vec2(area.x + Margin, y), HintInk)
       y += LineHeight
     return
-  var contentHeight = 0.0'f
-  for chatBlock in blocks:
-    contentHeight += chatBlock.blockHeight
-  if activity.len > 0:
-    contentHeight += LineHeight
-  let maxScroll = max(contentHeight - area.h, 0)
-  if area.overlaps(mouse) and window.scrollDelta.y != 0:
-    # A fast wheel or trackpad reports large deltas. One frame of scrolling
-    # never moves the list by more than most of its own height.
-    let limit = area.h * ScrollLimit
-    scrollBack += clamp(window.scrollDelta.y * ScrollSpeed, -limit, limit)
-  scrollBack = clamp(scrollBack, 0, maxScroll)
-
-  sk.pushRawClipRect(area)
-  var y = area.y + min(area.h - contentHeight, 0) + scrollBack
-  for chatBlock in blocks:
-    let height = chatBlock.blockHeight
-    if y + height >= area.y and y <= area.y + area.h:
-      var
-        x = area.x + Margin
-        lineY = y
-      if chatBlock.kind != LineNotice:
-        let you = chatBlock.kind == LineYou
-        sk.drawRect(
-          vec2(area.x + Margin, y),
-          vec2(area.w - 2 * Margin, height - BlockGap),
-          if you: YouFill else: CogentFill
-        )
-        sk.drawRect(
-          vec2(area.x + Margin, y), vec2(3, height - BlockGap),
-          if you: YouInk else: CogentInk
-        )
-        x += BlockPad
-        discard sk.drawText(
-          TagFont, if you: "You" else: "Cogent",
-          vec2(x, y + BlockPad - 2), if you: YouInk else: CogentInk
-        )
-        lineY += BlockPad + TagHeight
-      for text in chatBlock.lines:
-        discard sk.drawText(
-          BodyFont, text, vec2(x, lineY),
-          if chatBlock.kind == LineNotice: NoticeInk else: MenuInk
-        )
-        lineY += LineHeight
-    y += height
-  if activity.len > 0:
-    discard sk.drawText(
-      BodyFont,
-      sk.fittedLabel(activity & " ...", area.w - 2 * Margin, BodyFont),
-      vec2(area.x + Margin, y), NoticeInk
-    )
-  sk.popClipRect()
-  if scrollBack > 0:
+  buildChat(activity)
+  if ChatLog notin richTextBoxStates:
+    richTextBoxStates[ChatLog] = newRichTextBoxState(chatText)
+  let editor = richTextBoxStates[ChatLog].editor
+  if chatPinned:
+    # The widget brings this back to the end of the document.
+    editor.scrollPos.y = float32.high
+  sk.at = vec2(area.x + Margin, area.y)
+  sk.richTextBox(
+    window, ChatLog, chatText, area.w - 2 * Margin, area.h,
+    wrapWords = true, spans = chatSpans, blocks = chatBlocks
+  )
+  chatPinned = editor.scrollPos.y >=
+    max(editor.innerHeight - editor.boxSize.y, 0) - 2
+  if not chatPinned:
     discard sk.drawText(
       TagFont, "Scroll down for newer messages",
-      vec2(area.x + Margin, area.y + area.h - 18), HintInk
+      vec2(area.x + Margin + 8, area.y + area.h - 22), HintInk
     )
 
 proc wrapCode(sk: Silky, text: string, width: float32): seq[string] =
@@ -620,7 +616,7 @@ proc send(text: string) =
   sayToCogent(text, messageContext())
   draft = ""
   textBoxStates[ChatField].setText("")
-  scrollBack = 0
+  chatPinned = true
 
 proc composerHeight(): float32 =
   ## The chat field's height for what is typed in it: one line, and one more

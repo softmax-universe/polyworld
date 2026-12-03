@@ -5,8 +5,9 @@
 ##   nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim [out.png]
 
 import
-  std/[importutils, json, os],
-  opengl, pixie, silky, silky/internal/inputs, vmath, windy/internal,
+  std/[importutils, json, os, strutils, tables],
+  opengl, pixie, silky, silky/internal/inputs, silky/richtextboxes, vmath,
+  windy/internal,
   polyworld/[chrome, gameviews, lobbies, viewers],
   ../[cogentchat, cogentpanels, homes]
 
@@ -155,6 +156,29 @@ if screenshot.len > 0:
   save(screenshot.changeFileExt("") & "-lines.png")
 field.setText("")
 frame()
+
+echo "Testing that the conversation can be selected and copied"
+let
+  logPoint = fieldPoint - vec2(0, 300) * window.uiDensity
+  log = richTextBoxStates["cogent-log"]
+click(logPoint)
+frame()
+doAssert log.editor.focused, "a click puts the keyboard in the conversation"
+doAssert not cogentPanelTyping(), "reading is not typing"
+# Three clicks select the paragraph under the pointer.
+click(logPoint)
+click(logPoint)
+frame()
+doAssert log.editor.copyText().len > 0, "a triple click selects text"
+log.editor.selectAll()
+doAssert "ok, also scout earlier" in log.editor.copyText()
+doAssert "You\n" in log.editor.copyText(), "a copy says who spoke"
+frame()
+if screenshot.len > 0:
+  save(screenshot.changeFileExt("") & "-select.png")
+click(fieldPoint)
+frame()
+doAssert not log.editor.focused, "the field takes the keyboard back"
 
 echo "Testing the plan and a view the cogent shows"
 proc tabPoint(index: int): Vec2 =

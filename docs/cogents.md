@@ -62,7 +62,10 @@ The connection then finds the workspace and wakes it if it is stopped.
 It is there on the menu, in a match and while a replay plays.
 
 - It has three tabs, and the message field is under all of them:
-  - **Chat** is the conversation.
+  - **Chat** is the conversation. It is one read-only document (silky's
+    `richTextBox`), so the player can drag to select across messages, or
+    double and triple click, and copy with Command+C or Control+C. A copy
+    says who spoke each message.
   - **Plan** is what the cogent is working on: what it is doing now, then
     each goal it pursues with its tasks, what a task waits for and how it
     went. These are the contract's `goals` and `tasks`, the same records
@@ -210,6 +213,7 @@ game against a scripted workspace.
 - Only the newest 50 records of an earlier conversation are read back, and
   how they look in the panel was not checked on screen.
 - Chat text is plain: no Markdown, and no streaming of partial replies.
+  Text in the Plan and View tabs cannot be selected.
   Browser requests from the cogent are refused as unsupported.
 - The Plan and View tabs were checked against the scripted workspace and in
   screenshots of the panel test, not yet with a hosted cogent. Only the first
@@ -221,6 +225,7 @@ game against a scripted workspace.
 - The cogent learns that its policy stopped only from the context of the
   player's next message.
 - Typed text in the panel is checked by hand only. The render test covers
-  clicks, focus, Escape and window sizing; it cannot type.
+  clicks, focus, selecting the conversation, Escape and window sizing; it
+  cannot type.
 - Windows needs a `libcurl.dll` beside the game for the sign-in and replay
   downloads, which use `curly`.

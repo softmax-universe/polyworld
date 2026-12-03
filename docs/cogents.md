@@ -65,7 +65,12 @@ It is there on the menu, in a match and while a replay plays.
   - **Chat** is the conversation. It is one read-only document (silky's
     `richTextBox`), so the player can drag to select across messages, or
     double and triple click, and copy with Command+C or Control+C. A copy
-    says who spoke each message.
+    says who spoke each message. A reply of the cogent's is read as simple
+    Markdown by `cogentmarkdown.nim`: headings, bold, inline code, fenced
+    code, lists, quotes, rules and links. Pressing a link or a bare web
+    address opens it in the browser; only `http` and `https` addresses are
+    links. There is no italic font, and a table is shown as typed. The
+    player's own messages and the game's notices are shown as written.
   - **Plan** is what the cogent is working on: what it is doing now, then
     each goal it pursues with its tasks, what a task waits for and how it
     went. These are the contract's `goals` and `tasks`, the same records
@@ -162,6 +167,7 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `games/light_vs_dark/cogentpilot.nim` | Checks a policy and runs it on the player's seat. It knows nothing of the cogent. |
+| `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the plan as a view (`planView`). It draws nothing. |
 | `games/light_vs_dark/cogentcomponents.md` | The guide to the components, as the cogent's view writer reads it. |
 | `games/light_vs_dark/cogentreplays.nim` | The replay actions and events. See [cogent-replays.md](cogent-replays.md). |
@@ -189,13 +195,14 @@ nim r games/light_vs_dark/tests/test_cogent_pilot.nim
 nim r games/light_vs_dark/tests/test_cogent_replays.nim
 nim r games/light_vs_dark/tests/test_cogent_opponents.nim
 nim r games/light_vs_dark/tests/test_cogent_views.nim
+nim r games/light_vs_dark/tests/test_cogent_markdown.nim
 nim r -d:cogent tests/test_cogent_surface.nim
 nim r -d:cogent tests/test_softmaxaccounts.nim
 nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png screen.png
 AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 ```
 
-The first four are in the Light vs Dark suite and need no SDK. The `-d:cogent`
+The ones without `-d:cogent` are in the Light vs Dark suite and need no SDK. The `-d:cogent`
 ones need the SDK, so they are run by hand.
 `test_cogent_surface` and `test_softmaxaccounts` use no network. The render
 test draws the menu, the panel and the Softmax screen in a hidden window. The
@@ -212,8 +219,10 @@ game against a scripted workspace.
   would go through the SDK's TypeScript client instead.
 - Only the newest 50 records of an earlier conversation are read back, and
   how they look in the panel was not checked on screen.
-- Chat text is plain: no Markdown, and no streaming of partial replies.
-  Text in the Plan and View tabs cannot be selected.
+- No streaming of partial replies, and no images or real tables in chat.
+  Text in the Plan and View tabs cannot be selected. Opening a link from
+  the chat was not checked on screen: the render test checks that the link
+  is there, not the click.
   Browser requests from the cogent are refused as unsupported.
 - The Plan and View tabs were checked against the scripted workspace and in
   screenshots of the panel test, not yet with a hosted cogent. Only the first

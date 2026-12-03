@@ -18,6 +18,7 @@ import
   test_cogent_opponents,
   test_cogent_pilot,
   test_cogent_replays,
+  test_cogent_markdown,
   test_cogent_views,
   test_groves,
   test_maps,

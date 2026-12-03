@@ -23,7 +23,7 @@ import
   windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
     sounds],
-  cogentchat, cogentviews
+  cogentchat, cogentmarkdown, cogentviews
 
 privateAccess(Window)
 
@@ -131,9 +131,15 @@ var
     ## frame of each message, in rune offsets into the text.
   chatBuilt: string
     ## What the document was made from: the chat's revision and the activity.
+  chatLinks: seq[string]
+    ## The web addresses in the conversation. A span's `linkId` is one more
+    ## than its address's place here.
   chatPinned = true
     ## The conversation rests at its newest message until the player
     ## scrolls up, and again once they scroll back down.
+  chatEnd = -1.0'f
+    ## How far the conversation could scroll on the last frame. While it is
+    ## pinned and this changes, it is brought to the new end.
   tab: PanelTab
   pieces: seq[Piece]
   laidOut: string
@@ -333,7 +339,7 @@ proc wrapText(
 
 proc buildChat(activity: string) =
   ## Rebuilds the conversation's document when the messages or the activity
-  ## line changed.
+  ## line changed. A reply of the cogent's is read as Markdown.
   let key = $cogentRevision() & ":" & activity
   if key == chatBuilt:
     return
@@ -341,6 +347,7 @@ proc buildChat(activity: string) =
   chatText.setLen(0)
   chatSpans.setLen(0)
   chatBlocks.setLen(0)
+  chatLinks.setLen(0)
   var at = 0
   proc put(text, font: string, ink: ColorRGBX) =
     let count = text.runeLen
@@ -356,6 +363,63 @@ proc buildChat(activity: string) =
     chatBlocks.add TextBlock(
       first: first, last: at, padding: vec2(0, 2), spacing: BlockGap
     )
+  proc part(first, last: int, ink: ColorRGBX): TextBlock =
+    ## One block of a message. The bar at its left says whose message it is
+    ## and runs on through the gap to the message's next block.
+    TextBlock(
+      first: first, last: last, padding: vec2(BlockPad, 2), spacing: 6,
+      quoteDepth: 1, quoteContinue: 1, quoteIndent: 12, quoteColor: ink,
+      quoteThickness: 3
+    )
+  proc reply(text: string, ink: ColorRGBX) =
+    ## Adds a reply's Markdown as styled text, one block for each of its.
+    let
+      doc = parseMarkdown(text)
+      base = at
+    var styled = 0
+    proc plain(last: int) =
+      if last > styled:
+        chatSpans.add TextSpan(
+          first: base + styled, last: base + last, font: BodyFont,
+          color: MenuInk
+        )
+    for mark in doc.marks:
+      plain(mark.first)
+      var span = TextSpan(
+        first: base + mark.first, last: base + mark.last, color: MenuInk,
+        font:
+          if mark.code: CodeFont
+          elif mark.bold: HeadingFont
+          else: BodyFont
+      )
+      if mark.code:
+        span.background = CodeFill
+      if mark.link.webAddress:
+        chatLinks.add mark.link
+        span.linkId = chatLinks.len
+        span.color = CogentInk
+      chatSpans.add span
+      styled = mark.last
+    plain(doc.text.runeLen)
+    chatText.add doc.text
+    at += doc.text.runeLen
+    for each in doc.blocks:
+      var piece = part(base + each.first, base + each.last, ink)
+      case each.kind
+      of BlockHeading:
+        piece.font = HeadingFont
+      of BlockCode:
+        piece.font = CodeFont
+      of BlockQuote:
+        piece.quoteDepth = 2
+      of BlockItem:
+        piece.padding.x += 14 * each.depth.float32
+      of BlockRule:
+        piece.ruleColor = RuleInk
+        piece.ruleThickness = 1
+      of BlockText:
+        discard
+      chatBlocks.add piece
   for line in cogentTranscript():
     if at > 0:
       newLine()
@@ -367,13 +431,17 @@ proc buildChat(activity: string) =
       ink = if you: YouInk else: CogentInk
       first = at
     put(if you: "You" else: "Cogent", TagFont, ink)
+    chatBlocks.add part(first, at, ink)
     newLine()
-    put(line.text, BodyFont, MenuInk)
-    # The bar at the left of a message says whose it is.
-    chatBlocks.add TextBlock(
-      first: first, last: at, padding: vec2(BlockPad, 4), spacing: BlockGap,
-      quoteDepth: 1, quoteIndent: 12, quoteColor: ink, quoteThickness: 3
-    )
+    if you:
+      let said = at
+      put(line.text, BodyFont, MenuInk)
+      chatBlocks.add part(said, at, ink)
+    else:
+      reply(line.text, ink)
+    # The message's last block ends its bar and leaves the gap below it.
+    chatBlocks[^1].spacing = BlockGap
+    chatBlocks[^1].quoteContinue = 0
   if activity.len > 0:
     if at > 0:
       newLine()
@@ -381,7 +449,8 @@ proc buildChat(activity: string) =
 
 proc drawMessages(sk: Silky, window: Window, area: Rect) =
   ## Draws the conversation, resting at the newest message. It is one
-  ## read-only document, so the player can select across messages and copy.
+  ## read-only document, so the player can select across messages and copy,
+  ## and press a link to open it in the browser.
   let activity = cogentActivity()
   if cogentTranscript().len == 0 and cogentConnected() and activity.len == 0:
     var y = area.y + 8
@@ -394,20 +463,32 @@ proc drawMessages(sk: Silky, window: Window, area: Rect) =
       y += LineHeight
     return
   buildChat(activity)
-  if ChatLog notin richTextBoxStates:
-    richTextBoxStates[ChatLog] = newRichTextBoxState(chatText)
-  let editor = richTextBoxStates[ChatLog].editor
-  if chatPinned:
-    # The widget brings this back to the end of the document.
-    editor.scrollPos.y = float32.high
   sk.at = vec2(area.x + Margin, area.y)
   sk.richTextBox(
     window, ChatLog, chatText, area.w - 2 * Margin, area.h,
     wrapWords = true, spans = chatSpans, blocks = chatBlocks
   )
-  chatPinned = editor.scrollPos.y >=
-    max(editor.innerHeight - editor.boxSize.y, 0) - 2
+  let
+    state = richTextBoxStates[ChatLog]
+    editor = state.editor
+    ending = max(editor.innerHeight - editor.boxSize.y, 0)
+  # The widget finds what a click is on from where it is scrolled to, so it
+  # is only ever scrolled to a real place, after it has measured the text.
+  if chatPinned and ending != chatEnd:
+    editor.scrollPos.y = ending
+  else:
+    chatPinned = editor.scrollPos.y >= ending - 2
+  chatEnd = ending
+  if state.activatedSpan >= 0:
+    let link = state.spans[state.activatedSpan].linkId
+    if link in 1 .. chatLinks.len:
+      playSound(ClickSound)
+      openUrl(chatLinks[link - 1])
   if not chatPinned:
+    sk.drawRect(
+      vec2(area.x + Margin + 2, area.y + area.h - 26),
+      vec2(area.w - 2 * Margin - 14, 24), PanelFill
+    )
     discard sk.drawText(
       TagFont, "Scroll down for newer messages",
       vec2(area.x + Margin + 8, area.y + area.h - 22), HintInk
@@ -617,6 +698,7 @@ proc send(text: string) =
   draft = ""
   textBoxStates[ChatField].setText("")
   chatPinned = true
+  chatEnd = -1
 
 proc composerHeight(): float32 =
   ## The chat field's height for what is typed in it: one line, and one more

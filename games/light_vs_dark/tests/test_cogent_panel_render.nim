@@ -180,6 +180,51 @@ click(fieldPoint)
 frame()
 doAssert not log.editor.focused, "the field takes the keyboard back"
 
+echo "Testing a long Markdown reply: styles, links, and selecting at the end"
+var steps = ""
+for index in 1 .. 30:
+  steps.add "\n\nStep " & $index & " of the plan."
+scriptCogentChat(@[
+  ChatLine(kind: LineYou, text: "what should I change?"),
+  ChatLine(kind: LineCogent, text:
+    "## Opening\n\nHold **three** workers on gold, see " &
+    "[the replay](https://softmax.com/r/1) and run `cmdMine(i)`.\n\n" &
+    "- Scout earlier\n- Wall the ramp\n\n```\nIF obsIdle(i) = 1 THEN\n```" &
+    steps)
+])
+frame()
+frame()
+frame()
+doAssert log.editor.innerHeight > log.editor.boxSize.y, "the reply overflows"
+doAssert "## Opening" notin log.getText() and "**" notin log.getText()
+doAssert "Hold three workers on gold, see the replay and run cmdMine(i)." in
+  log.getText()
+var linked, coded, bold = 0
+for span in log.spans:
+  if span.linkId > 0: inc linked
+  if span.font == "Mono": inc coded
+  if span.font == "Bold": inc bold
+doAssert linked == 1 and coded == 2 and bold == 2, $(linked, coded, bold)
+# The conversation rests at its end. A click there is on the text under the
+# pointer, not on the end of the document.
+let nearEnd = fieldPoint - vec2(0, 200) * window.uiDensity
+log.editor.lastClickTime = 0 # The clicks above are not part of this one.
+click(nearEnd)
+click(nearEnd)
+click(nearEnd)
+frame()
+let picked = log.editor.copyText().strip()
+doAssert picked.startsWith("Step ") and picked != "Step 30 of the plan.",
+  "picked " & picked
+log.editor.scrollPos.y = 0
+frame()
+frame()
+doAssert log.editor.scrollPos.y == 0, "scrolled up, it stays where it is put"
+if screenshot.len > 0:
+  save(screenshot.changeFileExt("") & "-markdown.png")
+click(fieldPoint)
+frame()
+
 echo "Testing the plan and a view the cogent shows"
 proc tabPoint(index: int): Vec2 =
   ## The middle of one of the panel's tabs, in window pixels.

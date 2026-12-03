@@ -671,6 +671,11 @@ proc initializeGraphics*(visible = true) =
     ## Restores the pointer before closing the game window.
     releaseCursorConfinement()
 
+proc syncRuneInput(window: Window, enabled: bool) =
+  ## Changes native text capture when chat gains or releases it.
+  if window.runeInputEnabled != enabled:
+    window.runeInputEnabled = enabled
+
 proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
     hooks = GraphicsHooks(),
@@ -692,7 +697,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onFocusChange = proc() =
     ## Keeps pointer release active while match resources load.
     window.updateCursorConfinement()
-  window.runeInputEnabled = false
+  window.syncRuneInput(false)
   shortcutState.resetShortcut()
   shortcutHeldButtons = {}
   shortcutFrameButtons = {}
@@ -725,7 +730,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     window.onFocusChange = proc() =
       ## Preserves focus-based release when returning to the main menu.
       window.updateCursorConfinement()
-    window.runeInputEnabled = false
+    window.syncRuneInput(false)
   startGameProfile()
   var
     leaveMatch, quitToMenu, leaveRequested: bool
@@ -1473,7 +1478,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       attackPressedButtons = {}
       resetControlGroupInput()
       cancelHumanCommunicationInput()
-      window.runeInputEnabled = false
+      window.syncRuneInput(false)
     if not focused or matchMenu != HiddenMatchMenu or bindingCapture or
         humanCommunicationBlocksGameplay():
       controlGroupFocusPending = false
@@ -3236,10 +3241,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                   "Replay saved to your library." else: "",
                 vec2(24, 24), 1000, MenuAccent)
               sk.endUi()
-        # Silky ends rune capture when no editable field was submitted. Restore
-        # chat capture after ALL UI passes, without interfering with Settings.
+        # A HUD action can close chat. Settings manages its own text fields.
         if matchMenu == HiddenMatchMenu:
-          window.runeInputEnabled = humanCommunicationTyping() and window.focused
+          window.syncRuneInput(humanCommunicationTyping() and window.focused)
         if humanCommunicationBlocksGameplay(): cancelGameplayGestures()
       finishHumanCommunicationFrame()
       if not window.buttonDown[MouseLeft]:
@@ -3292,7 +3296,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       pendingBuild = -1
       attackMoveArmed = false
-      window.runeInputEnabled = humanCommunicationTyping()
+      window.syncRuneInput(humanCommunicationTyping())
       return
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
@@ -3534,7 +3538,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       resetControlGroupInput()
       buildingTabHeld = false
       cancelGameplayGestures()
-      window.runeInputEnabled = false
+      window.syncRuneInput(false)
 
   while not window.closeRequested and not leaveMatch:
     pollEvents()

@@ -726,18 +726,23 @@ proc main() =
       check soldier in selectedIds
       check other in selectedIds
 
-    test "only a quick empty drag falls back to nearby click selection":
-      for elapsed in [0, 40]:
+    test "short narrow or shallow empty drags fall back to nearby click selection":
+      for (width, height, elapsed, fallback) in [
+          (125, 125, 70, true),
+          (99, 125, 150, true),
+          (125, -99, 150, true),
+          (100, 100, 100, false),
+          (125, 125, 150, false)]:
         fixture()
         pointNearUnit(other, vec2(1.8, 0))
         require pickEntity(vp) == NoEntity
         require pickSelectionEntity(vp) == other
         let start = window.mousePos.vec2
         inputFrame({MouseLeft})
-        pointAt(start + vec2(70, 30))
+        pointAt(start + vec2(width.float32, height.float32))
         selectionPressTime = getMonoTime() - initDuration(milliseconds = elapsed)
         inputFrame(released = {MouseLeft})
-        if elapsed == 0:
+        if fallback:
           check selectedIds == @[other]
         else:
           check selectedIds.len == 0

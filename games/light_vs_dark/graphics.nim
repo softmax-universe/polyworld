@@ -49,7 +49,8 @@ const
     ## Batches nearby harvest and construction changes into one scene update.
   SelectionDragPixels = 10.0'f32
     ## Pointer travel that turns a click into a box select.
-  QuickSelectionDrag = initDuration(milliseconds = 40)
+  QuickSelectionDrag = initDuration(milliseconds = 100)
+  SmallSelectionBoxPixels = 100.0'f32
   SelectionReach = 2.0'f
     ## World-tile distance for selecting beside a unit or building.
 
@@ -1608,10 +1609,15 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc updateWorldSelection(viewProjection: Mat4) =
     ## Commit complete gestures in event order. Live motion only draws the box.
     for gesture in selectionGestures:
-      let dragged = length(gesture.last - gesture.first) >= SelectionDragPixels
+      let
+        delta = gesture.last - gesture.first
+        dragged = delta.length >= SelectionDragPixels
       if dragged:
-        let ids = boxedUnits(viewProjection, gesture.first, gesture.last)
-        if ids.len > 0 or not gesture.quick:
+        let
+          ids = boxedUnits(viewProjection, gesture.first, gesture.last)
+          clickFallback = gesture.quick or abs(delta.x) < SmallSelectionBoxPixels or
+            abs(delta.y) < SmallSelectionBoxPixels
+        if ids.len > 0 or not clickFallback:
           selectBox(ids, gesture.additive)
           continue
 

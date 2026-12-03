@@ -2,8 +2,8 @@ bassy 0.1.0 https://github.com/treeform/bassy a9effcaab13abc9dfe42d7658cf87ee478
 curly 1.1.1 https://github.com/treeform/curly bab28778114b5f5c82a65a28627f5cc264d2ad13
 libcurl 1.0.0 https://github.com/Araq/libcurl eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4
 fixxy 0.1.0 https://github.com/treeform/fixxy 05e5446dffb70093056cebb0c57721a60deaf52a
-silky 0.2.0 https://github.com/treeform/silky a68b2524d5e21e06f8098f19e78b145237f3f8f2
-pixie 6.1.0 https://github.com/treeform/pixie 0d89de14462790de0aaf451717a60ea3908bf98d
+silky 0.2.0 https://github.com/treeform/silky 4f465673ae386e8bb66e579eaa14a93d01b7774c
+pixie 6.1.0 https://github.com/treeform/pixie 0801093a5d3daa28ae7d342f9fafda7ad3e82eee
 vmath 3.0.0 https://github.com/treeform/vmath bc260143102153b76328783e1c76c96e52c52a4b
 chroma 1.0.0 https://github.com/treeform/chroma 08b0d65590221bb964544fd9badf29a146b9091a
 zippy 0.10.20 https://github.com/treeform/zippy c625c0cee926c30126493581b237aeb861d8849c
@@ -13,7 +13,7 @@ bumpy 1.1.3 https://github.com/treeform/bumpy 93583f6f8056a6259aaa96c89f4c143ba5
 spacy 0.0.4 https://github.com/treeform/spacy fe53651c7740bda18cd657bdadbb8d98f7d37d0e
 pathy 0.0.2 https://github.com/treeform/pathy ce6657b36d33d6b2d8d21bb5a22371189f39bd38
 crunchy 0.1.11 https://github.com/treeform/crunchy 04ec91b0d6ced30447e66468b7e8173e07c422b9
-shady 0.1.5 https://github.com/treeform/shady faf1079b35e488adac986e552d6e04bf2a878a38
+shady 0.1.5 https://github.com/treeform/shady 556159d195620056bd092e12d5161f36e9bda964
 windy 0.5.0 https://github.com/treeform/windy fa353ceb3c4405ae6c704b4166571dc8c8e3aec8
 slappy 0.4.0 https://github.com/treeform/slappy c7c81acc468af632fcc8155c92dec48676c098ad
 openal 0.2.0 https://github.com/treeform/openal 1882b562f3d550959794f8b09a1d7538404f300c
@@ -28,6 +28,6 @@ jsony 1.1.6 https://github.com/treeform/jsony ce1ea84458c721947bd8e86ec065eeefab
 fluffy 1.0.0 https://github.com/treeform/fluffy 85e37b8e544ff53301fe3f84a4a499b1720f88cd
 gltf 0.2.0 https://github.com/treeform/gltf 0673a92c515966852c91f9f987bb899d0f6794e9
 webby 0.2.1 https://github.com/treeform/webby fe515be4ab5d02695289f88fca0d27f703a05599
-noisy 0.4.5 https://github.com/treeform/noisy 9625ee0a9dbdae44c427df95a4f8de006c061150
+noisy 0.4.5 https://github.com/treeform/noisy b345885d86ea6d3f5feea60175a5d08bdeda6c29
 benchy 0.1.0 https://github.com/treeform/benchy 6425417b578dc54008285aad020625b4b4f61f7b
 mummy 0.4.8 https://github.com/treeform/mummy 649146cf391bd8eeff1796f6fc62d54a13c1d635

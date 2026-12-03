@@ -170,6 +170,7 @@ suite "LvD match menu input isolation":
       ## Records dispatch before input gates without moving the system cursor.
       doAssert current == window
       captureCalls.add(button)
+    proc applyPresentedSelection() = discard
     graphicsRoutine("playerMode")
     graphicsRoutine("buttonHandler")
     graphicsRoutine("releaseHandler")

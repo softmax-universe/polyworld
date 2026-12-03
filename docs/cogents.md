@@ -9,15 +9,15 @@ match. Light vs Dark is the first game hooked up.
 
 The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
 `nim` directory of [aide-sdk](https://github.com/softmax-universe/aide-sdk).
-Clone that repository beside this one, or point `SOFTMAX_AIDE_PATH` at its
-`nim/src`. It is not in `nimby.lock`; builds without `-d:cogent` do not need it.
+On machines with a `~/p` workspace, use `~/p/aide-sdk/nim/src`. Elsewhere,
+clone `aide-sdk` beside this repository or set `SOFTMAX_AIDE_PATH` to its
+`nim/src`. Only builds with `-d:cogent` need the SDK.
 
 The SDK is only the AIDE protocol. Its socket and its requests are windy's,
 the same ones `connections` uses. The socket offers the `aide.1.0.0`
 subprotocol and sends no request header: the game says who it is in the
-socket's first frame. Subprotocols need a windy with
-[treeform/windy#221](https://github.com/treeform/windy/pull/221). Until
-`nimby.lock` names one, point `WINDY_PATH` at the `src` of a checkout of it.
+socket's first frame. Subprotocols use the Windy support added in
+[treeform/windy#221](https://github.com/treeform/windy/pull/221).
 
 ```sh
 softmax login

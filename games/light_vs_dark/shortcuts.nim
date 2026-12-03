@@ -18,7 +18,7 @@ type
     ResearchPoisonCloudShortcut, ResearchDaemonShortcut,
     CastRaiseDeadShortcut, CastDarkVisionShortcut, CastUnholyArmorShortcut,
     CastSpidersShortcut, CastPoisonCloudShortcut, CastDaemonShortcut,
-    TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut
+    TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut, TownHallCycleShortcut
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
@@ -36,10 +36,11 @@ const
     ResearchRaiseDeadShortcut .. ResearchDaemonShortcut,
     TowerGuardShortcut, TowerCannonShortcut}
   DirectCommandActions* = ProducerActions + SpellActions
+  ShortcutSettingsVersion = 10
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
   ]
   PreviousProducerShortcuts = block:
     var bindings = DefaultShortcuts
@@ -48,12 +49,12 @@ const
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
   ]
   LegacyShortcuts: ShortcutBindings = [
     "H", "F", "B", "L", "T", "U", "C", "K",
     "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
   ]
   ReservedShortcutKeys* = "ASDCX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
@@ -68,7 +69,8 @@ const ShortcutLabels*: array[ShortcutAction, string] = [
   "Research Spiders", "Research Poison Cloud", "Research Daemon",
   "Cast Raise Dead", "Cast Dark Vision", "Cast Unholy Armor",
   "Summon Spiders", "Cast Poison Cloud", "Summon Daemon",
-  "Upgrade to Guard Tower", "Upgrade to Cannon Tower", "Build"
+  "Upgrade to Guard Tower", "Upgrade to Cannon Tower", "Build",
+  "Select next Town Hall"
 ]
 var shortcutMigrationReport*: string
 
@@ -188,7 +190,7 @@ proc resetShortcuts*(bindings: var ShortcutBindings) =
 proc encodeShortcuts*(bindings: ShortcutBindings): string =
   ## Saves contextual suffixes and standalone keys with their layout version.
   var root = newJObject()
-  root["version"] = %9
+  root["version"] = %ShortcutSettingsVersion
   var rows = newJObject()
   for action in ShortcutAction: rows[$action] = %bindings[action]
   root["bindings"] = rows
@@ -201,14 +203,16 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
   if bytes.len == 0: return
   try:
     let root = parseJson(bytes)
-    if root.kind != JObject or root["version"].getInt notin 1 .. 9 or
+    if root.kind != JObject or
+        root["version"].getInt notin 1 .. ShortcutSettingsVersion or
         root["bindings"].kind != JObject:
       raise newException(ValueError, "Unsupported shortcut settings format.")
     let
       version = root["version"].getInt
-      migrating = version < 9
+      migrating = version < ShortcutSettingsVersion
       previousDefaults =
-        if version in 4 .. 8: PreviousProducerShortcuts
+        if version == 9: DefaultShortcuts
+        elif version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
     var

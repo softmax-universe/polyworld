@@ -5,9 +5,15 @@ switch("hint", "[CC]:off")
 --path:"src"
 let
   projectRoot = currentSourcePath().parentDir
+  checkoutRoot = getHomeDir() / "p"
+  useCheckoutRoot = dirExists(checkoutRoot)
   localCache = projectRoot / "tmp" / "coworld" / "deps"
-  dependencyRoot = getEnv("POLYWORLD_DEPS",
-    if dirExists(localCache): localCache else: projectRoot.parentDir)
+  dependencyRoot =
+    if useCheckoutRoot: checkoutRoot
+    else: getEnv("POLYWORLD_DEPS",
+      if dirExists(localCache): localCache else: projectRoot.parentDir)
+if useCheckoutRoot:
+  switch("noNimblePath")
 for line in readFile(projectRoot / "nimby.lock").splitLines():
   let fields = line.splitWhitespace()
   if fields.len == 0:
@@ -20,7 +26,13 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
         directory / "src"
       else:
         directory
-  switch("path", getEnv(name.toUpperAscii() & "_PATH", source))
+  if useCheckoutRoot:
+    if not dirExists(directory):
+      raise newException(IOError, "Missing Polyworld dependency checkout at " & directory)
+    switch("excludePath", source)
+    switch("path", source)
+  else:
+    switch("path", getEnv(name.toUpperAscii() & "_PATH", source))
 
 --define:nimTypeNames
 --define:flatty64
@@ -32,14 +44,20 @@ when not defined(emscripten):
 # Compile BASIC policies to machine code on supported native targets.
 --define:bassyNative
 
-# The player's cogent, over the Softmax SDK's Nim client. The client lives in
-# the aide-sdk repository's nim directory, beside this checkout or wherever
-# SOFTMAX_AIDE_PATH says. Builds without -d:cogent do not need it.
+# The player's cogent, over the Softmax SDK's Nim client in aide-sdk/nim/src.
+# Builds without -d:cogent do not need it.
 when defined(cogent):
   when defined(emscripten):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
-  switch("path", getEnv("SOFTMAX_AIDE_PATH",
-    getEnv("POLYWORLD_DEPS", projectRoot.parentDir) / "aide-sdk" / "nim" / "src"))
+  if useCheckoutRoot:
+    let aideSource = checkoutRoot / "aide-sdk" / "nim" / "src"
+    if not dirExists(aideSource):
+      raise newException(IOError, "Missing Polyworld SDK checkout at " & aideSource)
+    switch("excludePath", aideSource)
+    switch("path", aideSource)
+  else:
+    switch("path", getEnv("SOFTMAX_AIDE_PATH",
+      getEnv("POLYWORLD_DEPS", projectRoot.parentDir) / "aide-sdk" / "nim" / "src"))
 
 when defined(coworld):
   when defined(emscripten):

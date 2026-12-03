@@ -144,7 +144,8 @@ proc drawShortcutRows(sk: Silky, window: Window, origin: Vec2) =
     sk.theme.defaultTextColor)
   sk.drawLabel(currentShortcuts[BuildMenuShortcut] &
     " opens Build for Workers. " & currentShortcuts[IdlePeonShortcut] &
-    " selects the next idle Worker.",
+    " selects the next idle Worker. " & currentShortcuts[TownHallCycleShortcut] &
+    " cycles Town Halls.",
     origin + vec2(0, 36), vec2(720, 36), sk.theme.defaultTextColor)
   let message =
     if shortcutEditor.active: "Type one key for " & shortcutLabel(shortcutEditor.action) & "; Esc cancels."

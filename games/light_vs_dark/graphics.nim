@@ -8,7 +8,7 @@
 ## what gets drawn changes.
 
 import
-  std/[math, sets, strformat, tables, times, unicode],
+  std/[math, monotimes, sets, strformat, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
@@ -49,6 +49,7 @@ const
     ## Batches nearby harvest and construction changes into one scene update.
   SelectionDragPixels = 10.0'f32
     ## Pointer travel that turns a click into a box select.
+  QuickSelectionDrag = initDuration(milliseconds = 40)
   SelectionReach = 2.0'f
     ## World-tile distance for selecting beside a unit or building.
 
@@ -75,7 +76,7 @@ type
     position: Vec3
   SelectionGesture = object
     first, last: Vec2
-    additive, doubleClick: bool
+    additive, doubleClick, quick: bool
 
 var
   window*: Window
@@ -92,6 +93,7 @@ var
   selectedIds*: seq[int32]
   followSelection* = false
   selectionPressPosition = vec2(0)
+  selectionPressTime: MonoTime
   selectionStarted = false
   selectionAdditive = false
   selectionButton = ButtonUnknown
@@ -220,7 +222,8 @@ proc selectionEventPoint(window: Window, button: Button): Vec2 =
       return (screen - window.pos).vec2
   window.mousePos.vec2
 
-proc captureSelectionPress(button: Button, point: Vec2, commandMode: bool) =
+proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
+    commandMode: bool) =
   ## Own the drag by its initial button and UI hit, sampled at the callback.
   if button == DoubleClick:
     if selectionStarted and selectionButton == MouseLeft:
@@ -250,6 +253,7 @@ proc captureSelectionPress(button: Button, point: Vec2, commandMode: bool) =
 
   selectionButton = button
   selectionPressPosition = point
+  selectionPressTime = pressedAt
   selectionAdditive = window.actionDown(ShiftInput)
   selectionDoubleClick = false
   selectionStarted = true
@@ -260,7 +264,8 @@ proc captureSelectionRelease(button: Button, point: Vec2) =
   if not selectionStarted or button != selectionButton: return
   selectionGestures.add SelectionGesture(first: selectionPressPosition,
     last: point, additive: selectionAdditive,
-    doubleClick: selectionDoubleClick)
+    doubleClick: selectionDoubleClick,
+    quick: getMonoTime() - selectionPressTime < QuickSelectionDrag)
   selectionStarted = false
   lastSelectRelease = button == MouseLeft
 
@@ -1605,13 +1610,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelSelectionGesture()
       return
     for gesture in selectionGestures:
-      if length(gesture.last - gesture.first) >= SelectionDragPixels:
-        selectBox(boxedUnits(viewProjection, gesture.first, gesture.last),
-          gesture.additive)
-        continue
+      let dragged = length(gesture.last - gesture.first) >= SelectionDragPixels
+      if dragged:
+        let ids = boxedUnits(viewProjection, gesture.first, gesture.last)
+        if ids.len > 0 or not gesture.quick:
+          selectBox(ids, gesture.additive)
+          continue
 
       let clicked = pickSelectionEntity(viewProjection, gesture.first)
-      if gesture.doubleClick:
+      if gesture.doubleClick and not dragged:
         if not transport.playing: continue
         let owner =
           if playerMode(): options.playerSlot - 1
@@ -3240,6 +3247,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.closeRequested = true
 
   window.onButtonPress = proc(button: Button) =
+    let pressedAt = getMonoTime()
     let eventPoint = window.selectionEventPoint(button)
     window.captureCursorConfinement(button)
     checkAttackSelection()
@@ -3445,7 +3453,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
-    captureSelectionPress(button, eventPoint, playerMode())
+    captureSelectionPress(button, eventPoint, pressedAt, playerMode())
     if window.scaleModifier or window.actionDown(ControlInput) or
         window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]:
       return

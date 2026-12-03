@@ -680,6 +680,22 @@ proc main() =
       check soldier in selectedIds
       check other in selectedIds
 
+    test "only a quick empty drag falls back to nearby click selection":
+      for elapsed in [0, 40]:
+        fixture()
+        pointNearUnit(other, vec2(1.8, 0))
+        require pickEntity(vp) == NoEntity
+        require pickSelectionEntity(vp) == other
+        let start = window.mousePos.vec2
+        inputFrame({MouseLeft})
+        pointAt(start + vec2(70, 30))
+        selectionPressTime = getMonoTime() - initDuration(milliseconds = elapsed)
+        inputFrame(released = {MouseLeft})
+        if elapsed == 0:
+          check selectedIds == @[other]
+        else:
+          check selectedIds.len == 0
+
     test "a double click uses the event position for matching units":
       fixture()
       pointAtUnit(other)

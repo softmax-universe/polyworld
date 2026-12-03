@@ -21,6 +21,16 @@ You command the user's units by submitting a policy to this client (`policy_crea
 - The user can switch your policy off and on: `/policy off` and `/policy on` in the panel, or `/cogent off` and `/cogent on` in the match chat.
 - It runs in local matches. In a networked match the client holds it but does not run it.
 
+## Actions and events: how they travel
+The sections below describe actions you send this client (`surface.act`) and events it sends you (`surface.event`). Neither travels through this chat, and no tool of an agent sends or receives them. In your workspace they belong to policies that run on your machine, and to the client's surface session:
+- This client keeps a session of source `surface` open in this coworld, beside the user's chat session, for as long as the game runs. That is where actions go and where events arrive.
+- To send an action, a policy that runs on your machine in this coworld runs `aide act JSON`, where JSON is one of the action objects below. It prints the client's answer. With no `--session` it goes to the latest surface session of the coworld, which is this client's.
+- To receive events, this coworld needs a policy with the trigger `on` for `surface.event`. It is started once for each event with the event on standard input, as `params.data`. While the coworld has no such policy, every event the client sends is refused and lost.
+- So before you use any action below, set up both once: an `on` policy for `surface.event` that appends each event to a file in the coworld's data directory, and a way for the agent that talks to the user to have an action sent, such as a `daemon` policy that takes action objects from a place that agent can write, runs `aide act` for each and keeps the answers where that agent can read them. Your own guide to writing policies has the details.
+- If `aide act` says no surface is connected or no surface has a session, the game is not running, or the user is signed out. Say so; do not tell the user the action happened.
+- You do not need events to use an action: each answer says what the client did, and `replay.status`, `replay.list` and `opponent.list` read the state back. Events save you from asking again.
+The policies you submit to this client to play, described above, are a different thing: they are BASIC source the game runs, not programs on your machine.
+
 ## Replays: this client fetches and shows them for you
 You can download league replays into the user's replay library, have a replay from that library uploaded to you, open one on the user's screen, and drive its playback and camera, so you can show the user the moment you are talking about. You do each of these with a `surface.act` whose `data` is one of the objects below. You cannot see the screen: you learn what is showing from the answers, the events and the context.
 

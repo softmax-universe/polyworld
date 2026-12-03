@@ -55,6 +55,10 @@ type
       ## returns nil for an object it does not understand. While this is nil
       ## the client takes no actions.
     openId, opening, sessionId: string
+    surfaceId: string
+      ## The open id of the surface session: the one the cogent's policies
+      ## send `surface.act` to and are given `surface.event` in. A hosted
+      ## workspace carries neither through the user's chat session.
     lastSequence: int
     restoring: string ## The read of the conversation as it was left, if out.
     restored: bool    ## That read was answered, so only news is read now.
@@ -90,7 +94,7 @@ proc connectCogent*(clientId, guide: string,
   ## builds for a coworld apart, and submits policies only within one.
   ## `openId` names the conversation: the same one opens the same session.
   Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
-    guide: guide, openId: openId, scope: scope)
+    guide: guide, openId: openId, surfaceId: newRequestId(), scope: scope)
 
 proc policies*(cogent: Cogent): seq[CogentPolicy] =
   ## Every policy the cogent has submitted, oldest first.
@@ -376,6 +380,11 @@ proc handle*(cogent: Cogent, event: AideEvent) =
       cogent.catchUp()
       discard cogent.link.stateGet("sessions", cogent.sessionId)
       cogent.sendUnsent()
+      # Opening it makes this connection a follower of it, so an action
+      # reaches here. The same id returns the same session on a reconnect.
+      discard cogent.link.call("session.open", %*{
+        "scope": cogent.scope.toJson, "source": "surface",
+        "client": {"id": cogent.clientId, "kind": "game"}}, cogent.surfaceId)
     elif cogent.restoring.len > 0 and event.id == cogent.restoring:
       cogent.restoring = ""
       cogent.restored = true

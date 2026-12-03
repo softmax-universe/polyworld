@@ -37,6 +37,14 @@ cogent.handle(AideEvent(kind: AideResult,
   id: "11111111-1111-4111-8111-111111111111", name: "session.open",
   data: %*{"session": {"id": "sess-1"}}))
 
+# A second session, of source `surface`, is what a hosted workspace sends
+# actions to and takes events in. Its record is not the conversation's.
+cogent.handle(AideEvent(kind: AideNotification, name: "state.changed",
+  data: %*{"resource": "sessions", "change": "upsert", "item": {
+    "id": "surf-1", "source": "surface", "active_request_ids": ["r7"],
+    "pending": []}}))
+doAssert not cogent.stop(), "the surface session's work is not the chat's"
+
 # Nothing is waited for, and nothing is running, until the record says so.
 doAssert cogent.approval.len == 0
 doAssert not cogent.answerApproval(true) and not cogent.stop()

@@ -27,6 +27,20 @@ themselves:
 - **`surface.event`**, client to cogent. `params.data` is one of the event
   objects below. The client sends one when something that takes time is done.
 
+Both travel through a second session, not the conversation. A hosted
+workspace gives no agent a tool for either one:
+
+- The client opens a session of source `surface` in the coworld's scope as
+  soon as the chat session is open (`cogents.nim`), and keeps it for the run.
+- A `surface.act` is sent by a policy on the cogent's machine with
+  `aide act`, to the connections that follow a surface session.
+- A `surface.event` is given to the coworld's `on: surface.event` policy. The
+  workspace refuses it when there is no such policy (`unsupported`) or no
+  surface session (`not_found`). The client does not show these refusals.
+
+So the cogent must set up its own policies before any of this works. Its
+client guide tells it so, under "Actions and events: how they travel".
+
 An answer means the client took the action, not that it finished. Opening a
 replay, a download and a seek all end later, with an event. An action may
 carry a `tag` (at most 80 characters); the events it causes carry the same
@@ -192,9 +206,11 @@ folder, because a replay already in the library is not downloaded again.
 ## Limits
 
 - **Not checked against a hosted cogent.** The client's side follows the
-  AIDE 1.0.0 contract and is checked against the scripted workspace above.
-  Whether a hosted cogent has a tool that sends `surface.act` with an object
-  of its own is the workspace's part and has not been tried.
+  AIDE 1.0.0 contract and is checked against the scripted workspace above,
+  which keeps the hosted workspace's rule that actions and events need a
+  surface session. How the workspace routes them was read from its source
+  (aide-harness at `f2739b16`, the revision the platform pins). No cogent has
+  yet built the policies and sent an action to this client.
 - **Not checked against a real league replay.** A replay plays only in a game
   of the version that recorded it (`ReplayGameVersion` and
   `ReplayFormatVersion` in `replays.nim`). If the league's game server is an
@@ -207,10 +223,9 @@ folder, because a replay already in the library is not downloaded again.
   tool that parses a Light vs Dark replay, and none that fetches an artifact:
   the cogent has to call the address itself and work on the bytes with its
   own code.
-- **An event may not reach the cogent.** The hosted workspace passes a
-  `surface.event` of a kind of the game's own to a policy the cogent set up
-  to take surface events, and refuses it when there is none. So an answer
-  carries everything the cogent needs, and an event only confirms.
+- **An event may not reach the cogent.** It is lost when the cogent has no
+  `on: surface.event` policy. So an answer carries everything the cogent
+  needs, and an event only confirms.
 - **No search.** The client lists a round's episodes but cannot look up a
   league's rounds or a player's matches.
 - **The cogent cannot see the match.** It gets ticks, the camera and names,

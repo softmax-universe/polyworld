@@ -121,7 +121,7 @@ policy written for a newer one may call functions an older game lacks.
 
 | File | Role |
 | --- | --- |
-| `src/polyworld/cogents.nim` | Game-independent. Opens the link, keeps one session, sends messages and shows replies, takes policies and `surface.act` objects, and tracks approvals. Pumped every frame, like `connections`. |
+| `src/polyworld/cogents.nim` | Game-independent. Opens the link, keeps the chat session and a second session of source `surface` (the one a hosted workspace sends actions to), sends messages and shows replies, takes policies and `surface.act` objects, and tracks approvals. Pumped every frame, like `connections`. |
 | `src/polyworld/softmaxaccounts.nim` | Game-independent. Browser sign-in, the stored credential and conversation id, who is signed in, and making a cogent for an account without one. |
 | `src/polyworld/gameviews.nim` | `viewInset` and `window.viewSize`: the part of the window the game draws in. |
 | `games/light_vs_dark/cogentchat.nim` | The one account, cogent and conversation for Light vs Dark, and procs that do nothing in builds without `-d:cogent`. |

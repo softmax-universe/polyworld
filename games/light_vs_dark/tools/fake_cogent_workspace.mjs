@@ -151,6 +151,7 @@ function storage(request, path, body, json, refuse) {
 const sockets = new WebSocketServer({ server })
 sockets.on('connection', (socket) => {
   let bound = false
+  let surface = false
   const waiting = new Map()
   const act = (data) => new Promise((resolve) => {
     const id = randomUUID()
@@ -250,6 +251,13 @@ sockets.on('connection', (socket) => {
         if (frame.params.data.kind === 'client_guide') {
           log('guide', frame.params.data.guide.length, 'characters')
           reply({ data: { registered: true } })
+        } else if (!surface) {
+          // As the hosted workspace does: an event belongs to a surface
+          // session, and the user's chat session is not one.
+          log('event refused', frame.params.data.kind)
+          socket.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id,
+            error: { code: -32000, message: 'No surface session has this ' +
+              'scope. Open one first.', data: { kind: 'not_found' } } }))
         } else {
           log('event', frame.params.data)
           events.push(frame.params.data)
@@ -257,9 +265,16 @@ sockets.on('connection', (socket) => {
         }
         break
       case 'session.open':
-        log('session.open', frame.id)
-        reply({ session: { id: 'sess-1' } })
-        setTimeout(script, 1500)
+        log('session.open', frame.params.source ?? 'user', frame.id)
+        if (frame.params.source === 'surface') {
+          // A policy's `aide act` reaches only a connection that follows a
+          // surface session, so the script waits for this one.
+          reply({ session: { id: 'surf-1', source: 'surface' } })
+          if (!surface) setTimeout(script, 1500)
+          surface = true
+        } else {
+          reply({ session: { id: 'sess-1' } })
+        }
         break
       case 'chat.history': {
         // Without a cursor: the conversation an earlier run left, newest

@@ -78,6 +78,7 @@ proc main() =
   productionRoutine("selectBox")
   productionRoutine("updateCamera")
   productionRoutine("updateWorldSelection")
+  productionRoutine("applyPresentedSelection")
   productionRoutine("buildGhostOrigin")
   productionRoutine("queuePendingBuild")
   productionRoutine("clickTilePoint")
@@ -143,6 +144,7 @@ proc main() =
     doAssert found, "Fixture needs a visible valid build footprint"
 
   proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}) =
+    defer: worldSelectionButtons = {}
     window.state.buttonDown = (window.state.buttonDown + pressed) - released
     window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
     updateCamera(0)

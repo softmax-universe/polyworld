@@ -241,6 +241,7 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   primaryPressPoint = point
   hasPrimaryPress = true
   if selectionStarted: return
+  worldSelectionButtons.excl button
   if pendingBuild >= 0 or (button == KeyA and window.actionDown(ControlInput)):
     return
   if commandMode and (attackMoveArmed or repairArmed or castArmed >= 0 or
@@ -1461,6 +1462,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     let
       pressPoint = if hasPrimaryPress: primaryPressPoint else: window.mousePos.vec2
       pressUi = pressPoint / max(sk.uiScale, 0.001'f)
+      worldSelectionPress = worldSelectionButtons != {}
     hasPrimaryPress = false
     if refreshPendingBuild(): return
     if not focused:
@@ -1494,7 +1496,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         (window.mousePressed(MouseLeft) and
           not window.mouseOverBuildCommands(pressUi)):
       shortcutState.cancelShortcut()
-    if playerMode() and not run.historyPlayback and
+    if not worldSelectionPress and playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]):
       let
@@ -1508,7 +1510,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         pingClickPending = true
         pingClickPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
-      attackLeftStarted = playerMode() and
+      attackLeftStarted = not worldSelectionPress and playerMode() and
         (attackMoveArmed or repairArmed or castArmed >= 0) and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
@@ -1605,10 +1607,6 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updateWorldSelection(viewProjection: Mat4) =
     ## Commit complete gestures in event order. Live motion only draws the box.
-    if buildCancelClick or refreshPendingBuild() or attackLeftStarted or
-        pingClickStarted:
-      cancelSelectionGesture()
-      return
     for gesture in selectionGestures:
       let dragged = length(gesture.last - gesture.first) >= SelectionDragPixels
       if dragged:
@@ -1619,7 +1617,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
       let clicked = pickSelectionEntity(viewProjection, gesture.first)
       if gesture.doubleClick and not dragged:
-        if not transport.playing: continue
+        if run.replayMode and not transport.playing: continue
         let owner =
           if playerMode(): options.playerSlot - 1
           elif viewMode > 0: viewMode - 1
@@ -1642,6 +1640,17 @@ proc runGraphics*(network: NetworkMatch = nil,
         clearSelection()
     selectionGestures.setLen(0)
     lastSelectRelease = false
+
+  proc applyPresentedSelection(focused = window.focused) =
+    ## Resolve against the scene the player saw, before any new simulation ticks.
+    if selectionGestures.len == 0 or presentedSize.x <= 0 or
+        presentedSize != window.size:
+      return
+    if not focused or matchMenu != HiddenMatchMenu or bindingCapture or
+        humanCommunicationBlocksGameplay():
+      cancelSelectionGesture()
+      return
+    updateWorldSelection(presentedProjection)
 
   proc buildGhostOrigin(viewProjection: Mat4): (int32, int32) =
     ## Snaps the pending footprint so the cursor sits on its centre tile.
@@ -1859,7 +1868,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
           linePoint(pointer.x, pointer.y), attackMoveArmed)
     let
-      buildClick = pendingBuild >= 0 and window.mousePressed(MouseLeft)
+      buildClick = pendingBuild >= 0 and worldSelectionButtons == {} and
+        window.mousePressed(MouseLeft)
       leftAttack = attackLeftStarted and window.mousePressed(MouseLeft)
       attackClick = pendingBuild < 0 and attackMoveArmed and
         (rightOrder or leftAttack)
@@ -2754,6 +2764,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     hooks.ready(actionCam)
   window.onFrame = proc() =
     defer: worldSelectionButtons = {}
+    applyPresentedSelection()
     pumpCogent()
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
@@ -2932,9 +2943,8 @@ proc runGraphics*(network: NetworkMatch = nil,
                 ground.z >= -mapHalf() and ground.z < mapHalf():
               let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
               discard run.sendMapPing(options.playerSlot - 1, x, y)
-        # The input events arrived while the previous camera view was on screen.
-        updateWorldSelection(if presentedSize == window.size:
-          presentedProjection else: viewProjection)
+        # A new or resized window may not have presented a matching viewport yet.
+        updateWorldSelection(viewProjection)
         updatePlayerOrder(viewProjection)
       else:
         cancelGameplayGestures()
@@ -3249,6 +3259,8 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onButtonPress = proc(button: Button) =
     let pressedAt = getMonoTime()
     let eventPoint = window.selectionEventPoint(button)
+    if button != DoubleClick:
+      applyPresentedSelection()
     window.captureCursorConfinement(button)
     checkAttackSelection()
     if button == MouseRight and matchMenu == HiddenMatchMenu and
@@ -3454,6 +3466,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
     captureSelectionPress(button, eventPoint, pressedAt, playerMode())
+    if button == DoubleClick:
+      applyPresentedSelection()
     if window.scaleModifier or window.actionDown(ControlInput) or
         window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]:
       return
@@ -3484,6 +3498,11 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   window.onButtonRelease = proc(button: Button) =
     captureSelectionRelease(button, window.selectionEventPoint(button))
+    when defined(linux) and not defined(emscripten):
+      # Windy sends X11's double-click event just after the left-button release.
+      if button != MouseLeft: applyPresentedSelection()
+    else:
+      applyPresentedSelection()
     if button == KeyTab: buildingTabHeld = false
     releaseAttackModifier(button)
     humanCommunicationRelease(button)

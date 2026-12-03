@@ -9,7 +9,11 @@ macro production(name: static[string]): untyped =
   for node in parseStmt(staticRead("../graphics.nim")):
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
-        if child.kind == nnkProcDef and child[0].repr == name: return child
+        if child.kind == nnkProcDef and child[0].repr == name:
+          if name == "applyPresentedSelection":
+            # The hidden fixture tests input with the focus gate open.
+            child.params[1][^1] = newLit(true)
+          return child
         if child.kind == nnkAsgn and child[1].kind == nnkLambda and
             child[0].repr == "window." & name: return child
   error("Missing production routine: " & name)
@@ -28,6 +32,8 @@ proc main() =
     actionCam = initActionCam(subjectMode = true)
     preferences: Preferences
     network: NetworkMatch
+    presentedProjection: Mat4
+    presentedSize: IVec2
     scene: CharacterScene
     buildingArt: BuildingArt
     grove: Grove
@@ -56,6 +62,7 @@ proc main() =
   production("selectBox")
   production("updateCamera")
   production("updateWorldSelection")
+  production("applyPresentedSelection")
   production("buildGhostOrigin")
   production("queuePendingBuild")
   production("clickTilePoint")
@@ -89,6 +96,8 @@ proc main() =
     mouseKeyAliasesEnabled = false
     bindingCapture = false
     matchMenu = HiddenMatchMenu
+    network = nil
+    presentedSize = ivec2(0)
     options.playerSlot = 1
     viewMode = 0
     run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
@@ -113,6 +122,8 @@ proc main() =
     pointAtTile(target)
 
   proc processInputFrame(focused = true) =
+    defer: worldSelectionButtons = {}
+    applyPresentedSelection(focused)
     updateCamera(0, focused = focused)
     if focused and matchMenu == HiddenMatchMenu and not humanCommunicationBlocksGameplay() and
         not bindingCapture:
@@ -648,6 +659,41 @@ proc main() =
       check not attackMoveArmed
 
   suite "LvD selection event positions":
+    test "networked selection is ready for the next key without a server tick":
+      for gesture in ["click", "double-click", "drag"]:
+        fixture()
+        network = NetworkMatch(game: run, client: RoomClient())
+        transport.playing = false
+        presentedProjection = vp
+        presentedSize = window.size
+        let tick = run.world.tick
+        if gesture == "drag": pointAt(vec2(450, 250))
+        else: pointAtUnit(other)
+        window.state.buttonDown.incl MouseLeft
+        window.onButtonPress(MouseLeft)
+        when not defined(linux) or defined(emscripten):
+          if gesture == "double-click": window.onButtonPress(DoubleClick)
+        if gesture == "drag": pointAt(vec2(850, 650))
+        window.state.buttonDown.excl MouseLeft
+        window.onButtonRelease(MouseLeft)
+        when defined(linux) and not defined(emscripten):
+          if gesture == "double-click": window.onButtonPress(DoubleClick)
+        else:
+          check other in selectedIds
+        window.state.buttonDown.incl KeyA
+        window.onButtonPress(KeyA)
+        check selectedIds.len == (if gesture == "click": 1 else: 2)
+        check other in selectedIds
+        check attackMoveArmed
+        check run.world.tick == tick
+        check run.submissions.len == 0
+        check network.client.outgoing.len == 0
+        window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+          buttonReleased: {MouseLeft})
+        processInputFrame()
+        check not attackLeftStarted
+        check run.submissions.len == 0
+
     test "a click picks the unit at the press even if the cursor moves before the frame":
       fixture()
       pointAtUnit(other)

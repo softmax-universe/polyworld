@@ -75,6 +75,9 @@ type
       ## Remaining invulnerability ticks from Unholy Armor.
     targetId*: int32
       ## Whatever the unit is currently walking to or swinging at.
+    attackLastSeen*: FixedVec2
+    hasAttackLastSeen*, pursuingLastSeen*: bool
+      ## Direct unit attacks remember visible positions, never hidden movement.
     constructionSiteId*: int32
       ## Exact shell containing this builder; retained across interrupted orders
       ## until a legal exit is available. Never grants general walkability.
@@ -960,6 +963,9 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.autoAttacking = false
   unit.autoAttackOrigin = FixedVec2Zero
   unit.targetId = NoEntity
+  unit.attackLastSeen = FixedVec2Zero
+  unit.hasAttackLastSeen = false
+  unit.pursuingLastSeen = false
   unit.sourceId = NoEntity
   unit.targetTile = NoTile
   unit.harvestCenter = NoTile
@@ -2688,6 +2694,9 @@ proc tryAcquire(w: World, index: int32, defend = false,
   w.units[index].repathCooldown = 0
   w.units[index].clearPath()
   w.units[index].targetId = target
+  w.units[index].attackLastSeen = FixedVec2Zero
+  w.units[index].hasAttackLastSeen = false
+  w.units[index].pursuingLastSeen = false
   w.units[index].state = UnitChasing
   true
 
@@ -2831,7 +2840,8 @@ proc advanceProjectiles(w: World) =
       shot.origin = w.projectileTarget(shot.sourceId)
     if launching or shot.kind != SiegeStone:
       let targetAlive = w.entityAlive(shot.targetId)
-      if targetAlive:
+      if targetAlive and (shot.kind != SiegeStone or
+          w.entityVisible(shot.owner, shot.targetId)):
         shot.destination = w.projectileTarget(shot.targetId)
         shot.impactTile = w.entityTile(shot.targetId)
       if launching:
@@ -2997,6 +3007,7 @@ proc hasCombatSupport(w: World, unit: Unit): bool =
           not w.diplomacy.sharesVision(unit.owner, ally.owner)):
       continue
     if w.entityAlive(ally.targetId) and w.entityHostile(unit.owner, ally.targetId) and
+        w.entityVisible(unit.owner, ally.targetId) and
         w.rangeToTarget(unit, ally.targetId) <= CombatSupportTiles and
         not ally.needsAttackMoveFallback(unitOf(ally.owner, ally.kind)):
       return true
@@ -3047,6 +3058,45 @@ proc handleGroundAttack(w: World, index: int32) =
   unit.animationTicks = 0
   w.strikeTarget(index, NoEntity, aim)
 
+proc pursueLastSeen(w: World, index: int32): bool =
+  ## Searches a direct unit target's last sighting until seen again or reached.
+  let unit = w.units[index]
+  if not unit.hasAttackLastSeen:
+    return false
+  let target = w.unitIndex(unit.targetId)
+  if target >= 0 and not w.atWar(unit.owner, w.units[target].owner):
+    w.finishCombat(index, false)
+    return true
+  if w.entityVisible(unit.owner, unit.targetId):
+    unit.attackLastSeen = w.units[target].body.pos
+    if unit.pursuingLastSeen:
+      unit.pursuingLastSeen = false
+      unit.hasGoal = false
+      unit.blockedEndpointValid = false
+      unit.blockedTicks = 0
+      unit.repathCooldown = 0
+      unit.clearPath()
+    return false
+  if target >= 0 and w.units[target].state == UnitDying and
+      w.visible(unit.owner, w.units[target].tile):
+    # A witnessed death completes combat; a death hidden by fog does not.
+    return false
+  let
+    destination = tile2(whole(unit.attackLastSeen.x),
+      whole(unit.attackLastSeen.y))
+    offset = w.legalGoalOffset(unit, destination,
+      unit.attackLastSeen - tileCenter(destination))
+  if not unit.pursuingLastSeen or not unit.hasGoal or
+      unit.goal != destination or unit.goalOffset != offset:
+    w.setGoal(index, destination, offset)
+  unit.pursuingLastSeen = true
+  unit.state = UnitChasing
+  if unit.arrivedAt(unit.goal) or
+      (w.retainedBlockedEndpoint(unit) and
+        unit.arrivedAt(unit.blockedEndpoint)):
+    w.finishCombat(index, false)
+  true
+
 proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   ## Chases a target until it is in range, then swings on cooldown.
   let
@@ -3058,6 +3108,8 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   if unit.kind == CatapultUnit and unit.holdFire and
       (unit.autoAttacking or unit.attackMove):
     w.finishCombat(index, false)
+    return
+  if w.pursueLastSeen(index):
     return
   var target = unit.targetId
   if unit.attackMove and rescanAttackMove:
@@ -3273,6 +3325,9 @@ proc advanceUnit(w: World, index: int32) =
     dec w.units[index].deathTicks
     return
 
+  if unit.hasAttackLastSeen and w.entityVisible(unit.owner, unit.targetId):
+    # Keep sightings current even during a weapon windup or ranged retreat.
+    unit.attackLastSeen = w.units[w.unitIndex(unit.targetId)].body.pos
   inc w.units[index].animationTicks
   if unit.cooldown > 0:
     dec unit.cooldown
@@ -3894,6 +3949,9 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
   w.units[index].clearOrder(false)
   w.units[index].state = UnitChasing
   w.units[index].targetId = targetId
+  if targetId.isUnitId:
+    w.units[index].hasAttackLastSeen = true
+    w.units[index].attackLastSeen = w.units[w.unitIndex(targetId)].body.pos
   true
 
 proc applyAttackGround*(w: World, player, unitId, x, y: int32,
@@ -4918,6 +4976,10 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.castSerial)
     hash.addHashy(unit.unholyArmorTicks)
     hash.addHashy(unit.targetId)
+    hash.addHashy(int32(unit.attackLastSeen.x))
+    hash.addHashy(int32(unit.attackLastSeen.y))
+    hash.addHashy(unit.hasAttackLastSeen)
+    hash.addHashy(unit.pursuingLastSeen)
     hash.addHashy(unit.constructionSiteId)
     hash.addHashy(unit.sourceId)
     hash.mixTile(unit.targetTile)

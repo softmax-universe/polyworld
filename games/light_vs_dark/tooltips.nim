@@ -482,8 +482,10 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
   if icon.len > 0:
     sk.drawWellImage(GameUiPanel(origin: body, size: vec2(64)), icon,
       tint, iconSize = 64)
-  discard sk.drawText("Bold", card.title, body + vec2(78, 2), White,
-    maxWidth = TextWidth - 78, maxHeight = 48, wordWrap = true)
+  let title = wrapTooltipText(card.title, TextWidth - 78,
+    proc(text: string): float32 = sk.getTextSize("Bold", text).x).join("\n")
+  discard sk.drawText("Bold", title, body + vec2(78, 2), White,
+    maxWidth = TextWidth - 78, maxHeight = 48)
   sk.drawLabel(card.subtitle, body + vec2(78, 50), vec2(TextWidth - 78, 22), Gold, "Small")
   for i, row in card.rows:
     let at = body + vec2((i mod 2).float32 * (TextWidth / 2),

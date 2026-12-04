@@ -203,6 +203,7 @@ suite "LvD tooltip HUD integration":
     check lostFocus.contains("resetHudTooltips()")
 
 when defined(tooltipRenderTest):
+  import std/[math, tables, unicode]
   import pixie, silky
   import polyworld/viewers
   import ../symbols
@@ -213,7 +214,7 @@ when defined(tooltipRenderTest):
       window.makeContextCurrent()
       loadExtensions()
       let builder = newHudAtlas(2048)
-      builder.addDefaultFonts()
+      builder.addDefaultFonts(subpixelText = true)
       let badges = loadUnitSymbols()
       check builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
       let sk = newSilky(window, builder.atlasImage, builder.atlas)
@@ -257,6 +258,29 @@ when defined(tooltipRenderTest):
         check not sk.drawCommandTooltip(state, NoTooltipTarget, GameUiPanel(), viewport, 10.8)
         sk.mousePos = anchor.origin + vec2(10)
         check not sk.drawCommandTooltip(state, target, anchor, viewport, 10.9)
+        # The second letter of a known kerned pair must use its fractional
+        # atlas variant even when the popup itself is scaled to fit.
+        var sample: TooltipHover
+        let
+          details = DetailTooltip(title: "Kerning", description: "AV")
+          font = sk.atlas.fonts["Small"]
+          advance = sk.getTextSize("Small", "AV").x -
+            sk.getTextSize("Small", "V").x
+          rasterX = (16 + advance) * font.rasterScale
+          variant = int((rasterX - floor(rasterX)) * font.subpixelSteps.float32)
+        check advance < sk.getTextSize("Small", "A").x
+        check variant > 0
+        check not sk.drawCommandTooltip(sample, target, anchor, viewport, 20.0,
+          details = details)
+        check sk.drawCommandTooltip(sample, target, anchor, viewport, 20.5,
+          details = details)
+        var glyph: ptr LetterEntry
+        require font.lookupLetter(Rune('V'), variant, glyph)
+        var found = false
+        for vertex in sk.drawer.layers[PopupsLayer]:
+          if vertex.uv == vec2(glyph.x.float32, glyph.y.float32):
+            found = true
+        check found
         check sk.uiScale == scale
         check sk.currentDrawLayer == NormalLayer
         sk.endUi()

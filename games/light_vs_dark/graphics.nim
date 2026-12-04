@@ -709,7 +709,7 @@ proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
   result = newHudAtlas(4096)
   addHudIcons(result, factions)
   result.addResearchIcons()
-  result.addDefaultFonts()
+  result.addDefaultFonts(subpixelText = true)
   result.addLobbyFonts()
   result.addHomeAssets()
   result.addFont(DefaultFontPath, "WorldName", 32.0)

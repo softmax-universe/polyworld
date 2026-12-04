@@ -1842,7 +1842,7 @@ proc friendlyInStoneSplash(w: World, owner: int32, point: FixedVec2): bool =
     if other.hp > 0 and other.state != UnitDying and
         not other.isInsideBuilding and
         (other.owner == owner or w.diplomacy.sharesVision(owner, other.owner)) and
-        tileDistance(other.tile, impact) <= 1:
+        tileDistance(other.tile, impact) <= CatapultSplashRadiusTiles:
       return true
 
 proc targetInAttackRange*(unit, target: Unit, rangeTiles: int32): bool =
@@ -2844,7 +2844,8 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
   var hits: seq[tuple[id: int32, direct: bool]]
   for unit in w.units:
     if unit.state == UnitDying or unit.isInsideBuilding or
-        unit.hp <= 0 or tileDistance(unit.tile, shot.impactTile) > 1:
+        unit.hp <= 0 or
+        tileDistance(unit.tile, shot.impactTile) > CatapultSplashRadiusTiles:
       continue
     hits.add (unit.id, targetDistanceSquared(unit.body.pos, shot.destination) <=
       squaredRadius(unit.body.radius))
@@ -2852,7 +2853,7 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
     if structure.state == BuildingDying or not w.atWar(shot.owner, structure.owner):
       continue
     let distance = w.footprintDistance(shot.impactTile, structure)
-    if distance <= 1:
+    if distance <= CatapultSplashRadiusTiles:
       hits.add (structure.id, distance == 0)
   for (id, direct) in hits:
     if shot.targetId == NoEntity and w.entityHostile(shot.owner, id):
@@ -2864,6 +2865,13 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
     else:
       w.damageEntity(id, shot.splash, shot.owner, shot.impactTile,
         friendlyFire = id.isUnitId)
+
+proc catapultSplashTile*(shot: Projectile): Tile2 =
+  ## Returns the damage tile for a resolved catapult impact.
+  if shot.kind == SiegeStone and shot.impactTick > 0 and not shot.missed:
+    shot.impactTile
+  else:
+    NoTile
 
 proc launchProjectile(w: World, shot: var Projectile) =
   ## Flight uses planar tile distance at release and integer tick deadlines.

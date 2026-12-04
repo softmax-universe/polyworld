@@ -1166,6 +1166,7 @@ proc drawUi*(
       elif workerSelected: contextual - construction
       else: contextual
     footerActions = palette * (StanceActions + {CancelSiteShortcut})
+    showStop = canCommand and (contextual * StanceActions) != {}
   var
     showClearRally = false
     ralliesToClear: seq[int32]
@@ -1195,6 +1196,7 @@ proc drawUi*(
        of RepairCommandTooltip: RepairShortcut in palette
        of UnitFireModeTooltip: HoldFireShortcut in palette
        of HoldPositionCommandTooltip: HoldPositionShortcut in palette
+       of StopCommandTooltip: showStop
        of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
        of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
          workerSelected and not workerBuildMenu
@@ -1223,7 +1225,8 @@ proc drawUi*(
     minimap = minimapPanel.minimapPanels()
     gridCount = (palette - footerActions).card + ord(showClearRally) +
       (if workerBuildMenu: 1 elif workerSelected: 3 else: 0)
-    build = buildPanel.buildPanels(gridCount, reserveFooter = footerActions != {})
+    build = buildPanel.buildPanels(gridCount,
+      reserveFooter = showStop or footerActions != {})
 
   if commandGroup.next != NoEntity:
     let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
@@ -1654,6 +1657,28 @@ proc drawUi*(
         description: description, requirements: "An available Worker")
     canCommand and window.hudClicked(sk, slot)
 
+  if showStop:
+    let
+      slot = build.footer[0]
+      key = if workerBuildMenu: "" else: actionLabel(StopInput)
+    sk.drawBuildPortrait(slot, "stop", true)
+    sk.hoverSound(slot, hoverCommands)
+    drawCommandCaption(slot, "Stop", true)
+    if key.len > 0 and key != "-":
+      sk.drawCommandKey(commandKeyPanel(slot, false), key)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = TooltipTarget(kind: StopCommandTooltip, player: player)
+      hoveredIcon = "stop"
+      hoveredDetails = DetailTooltip(title: "Stop", subtitle: "Selected units",
+        description: "Clear the current order and queued orders for selected units.")
+      if key.len > 0 and key != "-":
+        hoveredDetails.subtitle.add " / Shortcut: " & key
+    if window.hudClicked(sk, slot) and
+        run.world.queueSelectedStop(player, commandIds):
+      hudBuildMenuRequest = CloseBuildMenu
+      playSound(CancelSound)
+
   var paletteIndex = 0
   if workerBuildMenu:
     if workerButton(build.slots[palette.card], "arrow_left", "Back",
@@ -1798,19 +1823,15 @@ proc drawUi*(
       let
         position = action == HoldPositionShortcut
         stance = run.world.selectedUnitStance(player, commandIds, position)
-        icon = "stop"
+        icon = if position: "hold" else: HoldFireIcon
         label = if position: "Hold position" else: "Hold fire"
         status = case stance
           of StanceOff: "Off"
           of StanceMixed: "Mixed"
           of StanceOn: "On"
-      sk.drawBuildPortrait(slot, icon, true)
+      sk.drawStancePortrait(slot, icon, status, stance)
       sk.hoverSound(slot, hoverCommands)
-      drawCommandCaption(slot, label, true)
-      sk.drawLabel(status, slot.origin + vec2(2, 21),
-        vec2(slot.size.x - 4, 18),
-        if stance == StanceMixed: rgbx(225, 210, 170, 255)
-        else: rgbx(0, 0, 0, 255), "Small", CenterAlign)
+      drawCommandCaption(slot, if position: "Hold pos." else: label, true)
       if hovered:
         hoveredTarget = TooltipTarget(kind:
           if position: HoldPositionCommandTooltip else: UnitFireModeTooltip,

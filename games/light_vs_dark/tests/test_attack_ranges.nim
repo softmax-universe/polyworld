@@ -55,8 +55,7 @@ let
   catapultCenter = vec2(38.5, 34.5)
   mixed = world.outlines([tower, catapult], 1)
 checkCircle(world.outlines([catapult], minimum = true), catapultCenter, 4'f32)
-doAssert world.outlines([tower, catapult, archer], minimum = true) ==
-  world.outlines([catapult], minimum = true)
+doAssert world.outlines([tower, catapult, archer], minimum = true).len == 0
 doAssert world.selectedAttackRangeCircles([catapult], 1).attackRangeOutlines(
   vec2(0), vec2(world.map.side.float32)).len == 2
 checkClosed(mixed)
@@ -111,8 +110,7 @@ for arc in clipped:
 let duplicate = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
 doAssert world.outlines([catapult], 1) ==
   world.outlines([catapult, duplicate], 1)
-doAssert world.outlines([catapult], minimum = true) ==
-  world.outlines([catapult, duplicate], minimum = true)
+doAssert world.outlines([catapult, duplicate], minimum = true).len == 0
 doAssert world.outlines([catapult, tower], 2).len == 0
 doAssert world.outlines([], 1).len == 0
 

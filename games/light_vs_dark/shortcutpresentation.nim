@@ -28,12 +28,20 @@ proc shortcutRouteLabel*(bindings: ShortcutBindings,
 
 proc commandKeyPanel*(slot: GameUiPanel, training: bool): GameUiPanel =
   ## Build costs are at the bottom; training costs at the top and queue at right.
-  GameUiPanel(origin: slot.origin + vec2(2, if training: slot.size.y - 20 else: 2),
-    size: vec2(36,18))
+  const Side = 18.0'f
+  GameUiPanel(
+    origin: slot.origin + vec2(2, if training: slot.size.y - Side - 2 else: 2),
+    size: vec2(Side))
 
 proc drawCommandKey*(sk: Silky, panel: GameUiPanel, label: string) =
-  ## Draw AFTER unavailable veils and cost overlays. Opaque neutral backing
-  ## keeps the hint equally readable on every faction and disabled command.
-  sk.drawRect(panel.origin, panel.size, rgbx(18,20,25,255))
-  sk.drawLabel(label, panel.origin, panel.size, rgbx(245,247,250,255),
-    "Bold", CenterAlign)
+  ## Centers single keys in a square and gives named bindings room to fit.
+  var
+    size = panel.size
+    caption = label
+  let font = if label.len == 1: "Hud" else: "Small"
+  if label.len > 1:
+    size.x = clamp(sk.getTextSize(font, label).x + 4, size.x, size.x * 2)
+    caption = sk.fittedLabel(label, size.x - 2, font)
+  sk.drawRect(panel.origin, size, rgbx(18, 20, 25, 255))
+  sk.drawLabel(caption, panel.origin, size, rgbx(245, 247, 250, 255),
+    font, CenterAlign)

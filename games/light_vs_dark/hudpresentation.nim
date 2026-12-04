@@ -1,7 +1,9 @@
 ## Live selection presentation; never caches cargo or reads player stockpiles.
-import content, sim
+import attackorders, content, sim
 import chroma, pixie, silky, vmath
 import polyworld/[chrome, gameuis]
+
+const HoldFireIcon* = "lvd_hold_fire"
 
 proc hallDefeatWarning*(world: World, playerSlot: int32): string =
   ## The local seat alone sees the authoritative, tick-based grace period.
@@ -37,6 +39,25 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
   if not ready:
     sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, veilAlpha))
   sk.drawCommandBorder(slot, ready)
+
+proc drawStancePortrait*(sk: Silky, slot: GameUiPanel, icon, status: string,
+    stance: SelectedStance) =
+  ## Gives the stance glyph and its readable status separate space on the card.
+  sk.drawSlot(slot)
+  sk.drawCommandBorder(slot, true)
+  let
+    iconSize = 36'f32
+    badgeSize = vec2(34, 16)
+    badgeOrigin = slot.origin + vec2(slot.size.x - badgeSize.x - 2, 2)
+    badgeColor = case stance
+      of StanceOff: rgbx(192, 198, 208, 255)
+      of StanceMixed: rgbx(229, 204, 150, 255)
+      of StanceOn: rgbx(178, 220, 175, 255)
+  sk.drawSprite(icon, slot.origin + vec2((slot.size.x - iconSize) / 2, 13),
+    vec2(iconSize))
+  sk.drawRect(badgeOrigin, badgeSize, badgeColor)
+  sk.drawLabel(status, badgeOrigin, badgeSize, rgbx(0, 0, 0, 255), "Small",
+    CenterAlign)
 
 proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
   ## Keeps queued work prominent even when the purchase button is disabled.

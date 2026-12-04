@@ -149,7 +149,7 @@ block manualGroundShotUsesItsOffsetThenRunsTheQueuedMove:
   doAssert Game(world: world).stateHash() != Game(world: changedAim).stateHash()
   doAssert world.applyMove(0, catapult, 20, 23, append = true)
   let snapshot = world.clone()
-  var launched = false
+  var launched, splashed: bool
   for tick in 0 ..< TickRate * 12:
     world.tickWorld(nil)
     snapshot.tickWorld(nil)
@@ -159,7 +159,12 @@ block manualGroundShotUsesItsOffsetThenRunsTheQueuedMove:
         doAssert shot.kind == SiegeStone and shot.targetId == NoEntity
         doAssert shot.destination == aim
         launched = true
+    for shot in world.projectileImpacts:
+      if shot.sourceId == catapult:
+        doAssert shot.catapultSplashTile() == tile2(26, 20)
+        splashed = true
   doAssert launched, "Hold Fire must still allow an explicit manual shot"
+  doAssert splashed, "The manual shot must report its splash tile at impact"
   doAssert unit.holdFire and not unit.groundAttack
   doAssert unit.state == UnitIdle and unit.orderQueue.len == 0
   doAssert unit.tile == tile2(20, 23)

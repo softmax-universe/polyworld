@@ -141,6 +141,14 @@ proc queueSelectedHoldPosition*(world: World, player: int32,
       queueHoldPosition(player, id, enabled)
       result = true
 
+proc queueSelectedStop*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Stops the selected units through the ordinary command queue.
+  for id in selected:
+    if world.commandableUnit(player, id):
+      queueCancel(player, id)
+      result = true
+
 proc armSelectedAttackGround*(world: World, player: int32,
     selected: openArray[int32]): bool =
   ## Arms a catapult impact point and replaces other pending target modes.

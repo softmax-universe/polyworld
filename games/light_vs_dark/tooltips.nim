@@ -15,7 +15,7 @@ type
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
     ClearRallyCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
-    HoldPositionCommandTooltip
+    HoldPositionCommandTooltip, StopCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind

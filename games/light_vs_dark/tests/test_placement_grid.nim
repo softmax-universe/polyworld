@@ -75,16 +75,36 @@ block buildingsRemainOccupied:
   world.blocker[world.map.tileIndex(at)] = world.buildings[0].id
   doAssert world.cell(at).kind == OccupiedPlacementCell
 
-block marginsAreLocalAndNeverRevealUnseenCells:
+block marginsFollowTheFootprintAndKeepUnseenOccupancyHidden:
   let
     world = fixture()
     at = tile2(33, 30)
     hidden = tile2(50, 50)
+    rock = tile2(51, 50)
+    occupied = tile2(50, 51)
   world.explored[0][world.map.tileIndex(hidden)] = 1
   world.blocker[world.map.tileIndex(hidden)] = TreeBlocker
+  world.map.passable[world.map.tileIndex(rock)] = 0
   doAssert world.explored(0, hidden.x, hidden.y)
   doAssert not world.visible(0, hidden)
-  doAssert world.placementCells(0, hidden, (2'i32, 2'i32), margin = 0).len == 0
+  let fogged = world.placementCells(0, hidden, (2'i32, 2'i32), margin = 1)
+  doAssert fogged.len == 16
+  var foggedFootprint = 0
+  for item in fogged:
+    doAssert not item.mineClearance
+    if item.tile == hidden:
+      doAssert item.kind == TreePlacementCell
+    elif item.tile == rock:
+      doAssert item.kind == SolidPlacementCell
+    else:
+      doAssert item.kind == UnseenPlacementCell
+    doAssert item.tile.x in 49'i32 .. 52'i32 and item.tile.y in 49'i32 .. 52'i32
+    if item.inFootprint:
+      inc foggedFootprint
+  doAssert foggedFootprint == 4
+  discard world.spawnUnit(1, SoldierUnit, occupied)
+  world.blocker[world.map.tileIndex(tile2(51, 51))] = world.buildings[0].id
+  doAssert world.placementCells(0, hidden, (2'i32, 2'i32), margin = 1) == fogged
   let
     before = Game(world: world).stateHash()
     cells = world.placementCells(0, at, (2'i32, 2'i32), margin = 1)

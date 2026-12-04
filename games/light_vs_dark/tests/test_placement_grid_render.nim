@@ -8,6 +8,7 @@ privateAccess(Window)
 const
   FixtureSide = 56'i32
   FixtureOrigin = Tile2(x: 27, y: 26)
+  FogOrigin = Tile2(x: 35, y: 12)
 
 proc placementMap(): MapData =
   ## Leaves a four-tile choke between a woodlot and solid two-tile boulders.
@@ -81,21 +82,30 @@ proc preparePlacementMatch(): int32 =
   doAssert world.canPlace(0, FarmBuilding, FixtureOrigin.x.int32,
     FixtureOrigin.y.int32, result)
 
-proc pointAtPlacement(origin: Tile2) =
-  ## Moves the fixture pointer through the same camera projection as the game.
+proc placementProjection(): Mat4 =
+  ## Uses the same camera projection as the game.
   let
     aspect = window.size.x.float32 / window.size.y.float32
     view = lookAt(rtsCameraEye(cameraTarget, cameraDistance), cameraTarget,
       vec3(0, 1, 0))
-    projection = perspective(45'f, aspect, 0.1'f, 1000'f) * view
+  perspective(45'f, aspect, 0.1'f, 1000'f) * view
+
+proc placementPixel(point: Vec3, projection: Mat4): Vec2 =
+  ## Projects a world point for the pointer and framebuffer checks.
+  let clip = projection * vec4(point, 1)
+  vec2((clip.x / clip.w + 1) * window.size.x.float32 / 2,
+    (1 - clip.y / clip.w) * window.size.y.float32 / 2)
+
+proc pointAtPlacement(origin: Tile2) =
+  ## Moves the fixture pointer to the centre tile of a placement footprint.
+  let
+    projection = placementProjection()
     size = BuildingTable[FarmBuilding].footprint
     point = vec3(origin.x.float32 + size.width.float32 / 2 + 0.25'f -
       FixtureSide.float32 / 2, 0,
       origin.y.float32 + size.depth.float32 / 2 + 0.25'f -
       FixtureSide.float32 / 2)
-    clip = projection * vec4(point, 1)
-    screen = vec2((clip.x / clip.w + 1) * window.size.x.float32 / 2,
-      (1 - clip.y / clip.w) * window.size.y.float32 / 2)
+    screen = placementPixel(point, projection)
   window.state.mousePos = ivec2(screen.x.int32, screen.y.int32)
   sk.mousePos = screen / sk.uiScale
   let
@@ -127,9 +137,10 @@ proc main() =
     output = absolutePath(getEnv("LVD_PLACEMENT_FIXTURE",
       "output/lvd-placement-grid.png"))
     invalidOutput = output.parentDir / (output.splitFile.name & "-invalid.png")
+    fogOutput = output.parentDir / (output.splitFile.name & "-fog.png")
   var
     frameCount = 0
-    baseline: Image
+    baseline, fogBaseline: Image
     initialHash: uint64
     origin = FixtureOrigin
   runGraphics(hidden = true, hooks = GraphicsHooks(
@@ -162,6 +173,12 @@ proc main() =
       if frameCount == 8:
         let placement = capturePlacement()
         doAssert placement.data != baseline.data
+        let
+          rock = placementPixel(vec3(1.5, 0.08, -2.5), placementProjection())
+          before = baseline[rock.x.int, rock.y.int]
+          after = placement[rock.x.int, rock.y.int]
+        doAssert run.world.visible(0, tile2(29, 25))
+        doAssert after.r.int - after.g.int > before.r.int - before.g.int + 30
         doAssert glGetError() == GL_NO_ERROR
         createDir(output.parentDir)
         placement.writeFile(output)
@@ -175,9 +192,31 @@ proc main() =
         doAssert glGetError() == GL_NO_ERROR
         invalid.writeFile(invalidOutput)
         echo "Captured ", invalidOutput
+        origin = FogOrigin
+        cameraTarget = rtsFollowFrame(vec3(8, 0, -15), cameraDistance, 0.08)
+        pendingBuild = -1
+      if frameCount == 16:
+        doAssert not run.world.visible(0, FogOrigin)
+        fogBaseline = capturePlacement()
+        pendingBuild = FarmBuilding.ord.int32
+      if frameCount == 20:
+        let
+          fog = capturePlacement()
+          border = placementPixel(vec3(5, 0.08, -15.6), placementProjection())
+        var brightened = 0
+        for dy in -2 .. 2:
+          for dx in -2 .. 2:
+            let
+              x = border.x.int + dx
+              y = border.y.int + dy
+            brightened = max(brightened, fog[x, y].g.int - fogBaseline[x, y].g.int)
+        doAssert brightened > 10, "The grid must reach the cursor in fog"
+        doAssert glGetError() == GL_NO_ERROR
+        fog.writeFile(fogOutput)
+        echo "Captured ", fogOutput
         return true
       false
   ))
-  doAssert frameCount == 12
+  doAssert frameCount == 20
 
 main()

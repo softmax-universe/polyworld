@@ -80,7 +80,7 @@ proc main() =
     case hudBuildMenuRequest
     of OpenBuildMenu: openWorkerBuildMenu()
     of CloseBuildMenu:
-      shortcutState.cancelShortcut()
+      cancelGameplayGestures()
       pendingBuild = -1
     of KeepBuildMenu: discard
     window.state.perFrame = PerFrame()
@@ -149,6 +149,7 @@ proc main() =
       selectedIds = @[structure.id]
       primaryId = structure.id
       break
+  let townHall = primaryId
   doAssert run.world.selectedProducer(0, selectedIds, PeonUnit) == primaryId
   click(0)
   run.flushPlayerCommands()
@@ -228,7 +229,40 @@ proc main() =
   for action in run.submissions:
     doAssert action.kind == ActionHoldPosition and action.first == 0
   acceptSubmissions()
+
+  let
+    rival = run.world.spawnUnit(1, ArcherUnit, tile2(43, 31))
+    unit = run.world.units[run.world.unitIndex(archer)]
+  doAssert run.world.applyHoldFire(0, archer, true)
+  doAssert run.world.applyHoldPosition(0, archer, true)
+  doAssert run.world.applyMove(0, archer, 43, 30)
+  doAssert run.world.applyMove(0, archer, 44, 30, append = true)
+  selectedIds.add townHall
+  selectedIds.add rival
+  attackGroundArmed = true
+  click(palette.footer[0])
+  doAssert not attackGroundArmed
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 3
+  for i, action in run.submissions:
+    doAssert action.kind == ActionCancel and action.entityId == selectedIds[i]
+  doAssert unit.hasGoal and unit.orderQueue.len == 1
+  acceptSubmissions()
+  doAssert not unit.hasGoal and unit.orderQueue.len == 0
+  doAssert unit.holdFire and unit.standGround
+
+  selectedIds = @workers
+  primaryId = workers[0]
+  openWorkerBuildMenu()
+  pendingBuild = FarmBuilding.ord.int32
+  click(palette.footer[0])
+  doAssert not shortcutState.armed and pendingBuild == -1
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == workers.len
+  for i, action in run.submissions:
+    doAssert action.kind == ActionCancel and action.entityId == workers[i]
+  acceptSubmissions()
   echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
-  echo "PASS Hold Fire, Hold Position, Attack Ground, and mixed-selection HUD"
+  echo "PASS Stop, Hold Fire, Hold Position, Attack Ground, and mixed-selection HUD"
 
 main()

@@ -1,7 +1,7 @@
 ## Run from the repository root: nim r games/light_vs_dark/tests/manual_test_map.nim
 import std/os
 import vmath, windy
-import polyworld/[actioncam, cli, menus, pathing, sounds]
+import polyworld/[actioncam, cli, inputs, menus, pathing, sounds]
 import ../[assets, content, game, graphics, lobbies, presets, replays, resultsactions, sim]
 
 const TestMapSide = 56'i32
@@ -98,6 +98,10 @@ proc createTestMatch*(): Game =
     w.players[1].foodUsed += unitOf(1, kind).food
   w.rebuildVision()
 
+proc bindTestMapDebugKey*() =
+  ## Keeps F1 available for graphics diagnostics in the local test map.
+  inputBindings[DebugInput][1] = KeyF1
+
 proc main() =
   for argument in commandLineParams():
     if options.soundMuted.takeSoundFlag(argument):
@@ -118,6 +122,7 @@ proc main() =
   while true:
     run = createTestMatch()
     runGraphics(hooks = GraphicsHooks(ready: proc(camera: var ActionCam) =
+      bindTestMapDebugKey()
       camera.takeManual()
       followSelection = false
       cameraTarget = vec3(-2, 0, -2)

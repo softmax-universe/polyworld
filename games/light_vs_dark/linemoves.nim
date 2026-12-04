@@ -5,6 +5,7 @@ import content, controls, maps, sim
 
 const
   FormationSpacing = 0.85
+  MaxDragFormationRows = 6
   SlotPadding = 0.13'fx
 
 type LineDestination* = object
@@ -65,6 +66,10 @@ proc groundDestination*(point: LinePoint, side: int32): LineDestination =
     floor(clamp(point.y, 0.0, (side - 1).float64)).int32)
   LineDestination(tile: tile, offset: point.offsetInTile(tile))
 
+proc formationColumns(length: float64): int =
+  ## Counts the slots across a stroke at formation spacing.
+  floor(length / FormationSpacing).int + 1
+
 proc formationSamples(stroke: openArray[LinePoint], count: int): seq[LinePoint] =
   ## Adds parallel rows when the stroke cannot hold one body-spaced row.
   if count <= 0 or stroke.len == 0: return
@@ -74,7 +79,7 @@ proc formationSamples(stroke: openArray[LinePoint], count: int): seq[LinePoint] 
   let length = lengths[^1]
   if length <= 1e-9 or length >= (count-1).float64 * FormationSpacing:
     return sampleLine(stroke, count)
-  let columns = max(1, floor(length / FormationSpacing).int + 1)
+  let columns = formationColumns(length)
   var row = 0
   while result.len < count:
     let
@@ -101,13 +106,14 @@ proc formationSamples(stroke: openArray[LinePoint], count: int): seq[LinePoint] 
 proc eligibleLineUnits*(world: World, player: int32,
     selected: openArray[int32]): seq[int32] =
   if world == nil or player < 0 or player >= world.players.len: return
+  var seen: HashSet[int32]
   for id in selected:
     let index = world.unitIndex(id)
     if index < 0: continue
     let unit = world.units[index]
     if unit.owner == player and unit.hp > 0 and
         unit.state != UnitDying and not unit.state.isInsideBuilding and
-        id notin result:
+        not seen.containsOrIncl(id):
       result.add id
   result.sort()
 
@@ -269,12 +275,11 @@ proc nearestSlot(cache: LineConnectivity, component: int, sample: LinePoint,
     if best.tile != NoTile and bestDistance < outsideDistance*outsideDistance: break
   best
 
-proc planLineMove(world: World, player: int32, selected: openArray[int32],
+proc planLineMove(world: World, ids: seq[int32],
     stroke: openArray[LinePoint], cache: var LineConnectivity,
     refreshed = false): seq[LineDestination] =
   ## Fits all units in rows, then chooses distinct reachable points.
   if not refreshed: lastLinePlanWork = LinePlanWork()
-  let ids = world.eligibleLineUnits(player, selected)
   let samples = formationSamples(stroke, ids.len)
   if samples.len == 0: return
   let side = world.map.side.int
@@ -315,13 +320,13 @@ proc planLineMove(world: World, player: int32, selected: openArray[int32],
 proc planLineMove*(world: World, player: int32, selected: openArray[int32],
     stroke: openArray[LinePoint]): seq[LineDestination] =
   var cache: LineConnectivity
-  world.planLineMove(player, selected, stroke, cache)
+  world.planLineMove(world.eligibleLineUnits(player, selected), stroke, cache)
 
 type
   LineRelease* = enum
     LineCancelled, LineClick, LineCommitted
   LineGesture* = object
-    active*, dragging*, attackMove*: bool
+    active*, dragging*, attackMove*, pointMove*: bool
     player*: int32
     selection*: seq[int32]
     stroke*: seq[LinePoint]
@@ -350,6 +355,13 @@ proc beginLine*(gesture: var LineGesture, world: World, player: int32,
 proc validGesture(gesture: LineGesture, world: World, selected: openArray[int32]): bool =
   gesture.active and gesture.world == world and gesture.selection == selectionKey(selected)
 
+proc fitsDragFormation(stroke: openArray[LinePoint], count: int): bool =
+  ## Applies the same column spacing as the formation planner.
+  var length = 0.0
+  for i in 1 ..< stroke.len:
+    length += sqrt(distanceSquared(stroke[i - 1], stroke[i]))
+  count <= MaxDragFormationRows * formationColumns(length)
+
 proc updateLine*(gesture: var LineGesture, world: World, selected: openArray[int32],
     ground, screen: LinePoint) =
   if not gesture.validGesture(world, selected):
@@ -370,15 +382,20 @@ proc updateLine*(gesture: var LineGesture, world: World, selected: openArray[int
       for i in countup(0, gesture.stroke.high, 2): reduced.add gesture.stroke[i]
       reduced.add gesture.stroke[^1]
       gesture.stroke = reduced
-  if gesture.dragging and (moved or gesture.targets.len == 0):
-    gesture.targets = world.planLineMove(gesture.player, selected, gesture.stroke,
-      gesture.connectivity)
-  elif gesture.dragging:
-    lastLinePlanWork = LinePlanWork()
-    let ids = world.eligibleLineUnits(gesture.player, selected)
-    if gesture.connectivity.refresh(world, ids):
-      gesture.targets = world.planLineMove(gesture.player, selected, gesture.stroke,
-        gesture.connectivity, refreshed = true)
+  if not gesture.dragging:
+    return
+  lastLinePlanWork = LinePlanWork()
+  let ids = world.eligibleLineUnits(gesture.player, selected)
+  let wasPoint = gesture.pointMove
+  gesture.pointMove = not gesture.stroke.fitsDragFormation(ids.len)
+  if gesture.pointMove:
+    # Skip assignment and reachability entirely for a shared destination.
+    gesture.targets = @[groundDestination(ground, world.map.side)]
+  elif moved or wasPoint or gesture.targets.len == 0:
+    gesture.targets = world.planLineMove(ids, gesture.stroke, gesture.connectivity)
+  elif gesture.connectivity.refresh(world, ids):
+    gesture.targets = world.planLineMove(ids, gesture.stroke,
+      gesture.connectivity, refreshed = true)
 
 proc targetsReachable(gesture: var LineGesture, world: World): bool =
   ## Validate, but never reassign, the displayed snapshot at release. A newly
@@ -408,17 +425,21 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
       radius: unit.body.radius))
   assigned.len == ids.len
 
+proc queueLineDestination(player, unitId: int32, target: LineDestination,
+    attackMove, append: bool) =
+  ## Sends an exact destination through the ordinary move command queue.
+  let (x, y) = (target.tile.x.int32, target.tile.y.int32)
+  if attackMove:
+    queueAttackMove(player, unitId, x, y, append = append, offset = target.offset)
+  else:
+    queueMove(player, unitId, x, y, append = append, offset = target.offset)
+
 proc queueLineTargets*(world: World, player: int32,
     targets: openArray[LineDestination], attackMove = false, append = false): int =
   ## Dispatches the chosen movement order to every eligible formation member.
   for target in targets:
     if world.eligibleLineUnits(player, [target.unitId]).len == 0: continue
-    if attackMove:
-      queueAttackMove(player, target.unitId, target.tile.x.int32,
-        target.tile.y.int32, append = append, offset = target.offset)
-    else:
-      queueMove(player, target.unitId, target.tile.x.int32,
-        target.tile.y.int32, append = append, offset = target.offset)
+    queueLineDestination(player, target.unitId, target, attackMove, append)
     inc result
 
 proc releaseLine*(gesture: var LineGesture, world: World,
@@ -429,6 +450,12 @@ proc releaseLine*(gesture: var LineGesture, world: World,
   if inside and gesture.validGesture(world, selected):
     if not gesture.dragging:
       result = LineClick
+    elif gesture.pointMove:
+      let target = gesture.targets[0]
+      if world.terrainOpen(target.tile.x.int32, target.tile.y.int32):
+        for id in world.eligibleLineUnits(gesture.player, selected):
+          queueLineDestination(gesture.player, id, target, gesture.attackMove, append)
+          result = LineCommitted
     elif gesture.targetsReachable(world) and
         world.queueLineTargets(gesture.player, gesture.targets,
         gesture.attackMove, append) > 0:

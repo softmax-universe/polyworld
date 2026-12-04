@@ -27,8 +27,10 @@ import
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
-  researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, buildingdamage, attackranges, traveltracks, placementgrid
+  hudpresentation, researchpresentation, trainingportraits,
+  mountedcombat, mountedposes, siegestones,
+  siegestonerenderer, siegesplashes, buildingdamage, attackranges, traveltracks,
+  placementgrid
 
 from polyworld/cli import WindowSizeFlag
 
@@ -132,6 +134,7 @@ var
   buildingFireTime: float32
   unitRunStrides: seq[array[UnitKind, float32]]
   unitPoses: seq[CharacterPose]
+  unitPoseSlots: seq[int]
   woodAxeModels: seq[CharacterModel]
   resourceModels: seq[array[ResourcePack, array[bool, CharacterModel]]]
   outlinePose: CharacterPose
@@ -440,8 +443,17 @@ proc mapHalf(): float32 =
   run.world.map.side.float32 / 2
 
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
-  ## Packs grayscale unit symbols, building portraits, and the theme logo.
+  ## Packs command icons, grayscale unit symbols, portraits, and the theme logo.
   builder.addThemeLogo(LogoPath)
+  let
+    holdFire = readImage(IconDir & "bow.png")
+    slash = parsePath("M 31 24 L 96 100")
+  holdFire.strokePath(slash, color(0.13, 0.09, 0.10), strokeWidth = 17,
+    lineCap = RoundCap)
+  holdFire.strokePath(slash, color(0.91, 0.53, 0.48), strokeWidth = 9,
+    lineCap = RoundCap)
+  if not builder.addImage(HoldFireIcon, holdFire):
+    raise newException(GraphicsError, "The UI atlas is too small for Hold Fire.")
   let badges = loadUnitSymbols()
   for kind in UnitKind:
     if not builder.addImage(unitSymbolKey(kind), badges[kind]):
@@ -1069,6 +1081,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   var
     attackClickMarks = initClickMarks(orderMarkSettings(attack = true))
     particles = initParticleSystem()
+    catapultSplashes: seq[CatapultSplash]
     harvesting: HarvestPresentation
     harvestBars = initWorldBarRenderer()
     currentSight: seq[uint8]
@@ -1212,14 +1225,19 @@ proc runGraphics*(network: NetworkMatch = nil,
     mountedBattles.clearMountedCombat()
     sceneDirty = true
     particles.clearParticles()
+    catapultSplashes.setLen(0)
     harvesting.clearHarvest()
     terrainVisionTick = -1
     terrainVisionMode = -1
+    if wanted - run.world.tick < CatapultSplashTicks:
+      catapultSplashes.recordCatapultSplashes(run.world)
     while run.world.tick < wanted:
       let track = run.world.tick >= trackStart
       if track: captureUnitPoses()
       advanceGame()
       if track: recordUnitTracks()
+      if wanted - run.world.tick < CatapultSplashTicks:
+        catapultSplashes.recordCatapultSplashes(run.world)
       if network == nil: captureCheckpoint()
     buildingDamageTracker.resetBuildingDamage(run.world)
     buildingFireIds.clear()
@@ -2330,6 +2348,23 @@ proc runGraphics*(network: NetworkMatch = nil,
         viewProjection
       )
 
+  proc drawUnitOutline(unitIndex: int32) =
+    ## Reuses the world pose when the current view rendered this unit.
+    let slot = unitPoseSlots[unitIndex]
+    if slot >= 0:
+      scene.drawCharacter(unitPoses[slot])
+      return
+    # Target flashes can follow a different player's view.
+    let
+      unit = run.world.units[unitIndex]
+      model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
+      clip = renderUnitClip(
+        unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
+      )
+      animTime = renderUnitTime(unit, model, clip)
+    scene.prepareUnitCharacter(outlinePose, unit, model, clip, animTime)
+    scene.drawCharacter(outlinePose)
+
   proc drawSelectedOutline(
       view,
       projection,
@@ -2341,8 +2376,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       anyBuilding = false
     for id in selectedIds:
       if id.isUnitId and run.world.hasUnit(id):
-        let unit = run.world.units[run.world.unitIndex(id)]
-        if shownUnit(unit) and unit.state != UnitDying:
+        let unitIndex = run.world.unitIndex(id)
+        if unitPoseSlots[unitIndex] >= 0 and
+          run.world.units[unitIndex].state != UnitDying:
           anyUnit = true
       elif id.isBuildingId and run.world.hasBuilding(id):
         let structure = run.world.buildings[run.world.buildingIndex(id)]
@@ -2357,17 +2393,13 @@ proc runGraphics*(network: NetworkMatch = nil,
       for id in selectedIds:
         if not id.isUnitId or not run.world.hasUnit(id):
           continue
-        let unit = run.world.units[run.world.unitIndex(id)]
-        if not shownUnit(unit) or unit.state == UnitDying:
-          continue
         let
-          model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
-          clip = renderUnitClip(
-            unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
-          )
-        let animTime = renderUnitTime(unit, model, clip)
-        scene.prepareUnitCharacter(outlinePose, unit, model, clip, animTime)
-        scene.drawCharacter(outlinePose)
+          unitIndex = run.world.unitIndex(id)
+          slot = unitPoseSlots[unitIndex]
+        if slot < 0 or
+          run.world.units[unitIndex].state == UnitDying:
+          continue
+        scene.drawCharacter(unitPoses[slot])
       finishCharacters(scene)
     if anyBuilding:
       for id in selectedIds:
@@ -2394,14 +2426,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     elif run.world.hasBuilding(target):
       drawBuildingOutline(run.world.buildings[run.world.buildingIndex(target)], viewProjection)
     elif run.world.hasUnit(target):
-      let unit = run.world.units[run.world.unitIndex(target)]
-      let model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
-      let clip = renderUnitClip(unit, model,
-        unitClips[unit.owner][unit.kind][renderAnimation(unit)])
-      let animTime = renderUnitTime(unit, model, clip)
       beginCharacters(scene, window, view, projection, cameraEye)
-      scene.prepareUnitCharacter(outlinePose, unit, model, clip, animTime)
-      scene.drawCharacter(outlinePose)
+      drawUnitOutline(run.world.unitIndex(target))
       finishCharacters(scene)
     selectionOutline.drawOutline(targetFlash.targetFlashColor())
 
@@ -2418,11 +2444,12 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
       origin: Tile2, valid: bool) =
-    ## Reveals nearby visible collision cells beneath trees and rock models.
+    ## Draws the cursor grid and highlights known blockers through scenery.
     const Margin = 5'i32
     let
+      player = options.playerSlot - 1
       size = BuildingTable[kind].footprint
-      cells = run.world.placementCells(options.playerSlot - 1, origin, size,
+      cells = run.world.placementCells(player, origin, size,
         selectedBuildWorker(), Margin, kind)
     worldShapes.clear()
     for cell in cells:
@@ -2435,29 +2462,34 @@ proc runGraphics*(network: NetworkMatch = nil,
             cell.tile.y.int32 - origin.y.int32 - size.depth + 1))
         fade = max(0.0'f,
           1.0'f - max(0'i32, distance).float32 / (Margin + 1).float32)
-        blocked = cell.kind != OpenPlacementCell
-        corners = [
-          vec3(x, surfaceHeight(x, z) + 0.08'f, z),
-          vec3(x + 1, surfaceHeight(x + 1, z) + 0.08'f, z),
-          vec3(x + 1, surfaceHeight(x + 1, z + 1) + 0.08'f, z + 1),
-          vec3(x, surfaceHeight(x, z + 1) + 0.08'f, z + 1)]
+        unseen = cell.kind == UnseenPlacementCell
+        blocked = cell.kind in {TreePlacementCell, SolidPlacementCell,
+          OccupiedPlacementCell} or cell.mineClearance
+        terrainKnown = not unseen or run.world.explored(player,
+          cell.tile.x.int32, cell.tile.y.int32)
+      template corner(px, pz: float32): Vec3 =
+        vec3(px, (if terrainKnown: surfaceHeight(px, pz)
+          else: cameraTarget.y) + 0.08'f, pz)
+      let corners = [corner(x, z), corner(x + 1, z), corner(x + 1, z + 1),
+        corner(x, z + 1)]
       var
-        edge = rgbx(205, 224, 225, uint8(38'f * fade))
+        edge = rgbx(205, 224, 225, uint8(75'f * fade))
         fill = rgbx(0, 0, 0, 0)
         width = 0.009'f
-      if cell.inFootprint:
-        edge = if valid: rgbx(151, 255, 190, 185)
-          else: rgbx(255, 109, 88, 205)
-        fill = if valid: rgbx(106, 239, 160, 38)
-          else: rgbx(245, 77, 60, 52)
+      if blocked:
+        let strength =
+          if cell.inFootprint or cell.mineClearance: 1.0'f
+          else: 0.45'f + 0.55'f * fade
+        edge = rgbx(255, 60, 63, uint8(195'f * strength))
+        fill = rgbx(230, 35, 42, uint8(90'f * strength))
+        width = 0.014'f
+      elif cell.inFootprint:
+        if valid and not unseen:
+          edge = rgbx(151, 255, 190, 185)
+          fill = rgbx(106, 239, 160, 38)
+        else:
+          edge = rgbx(224, 232, 235, 145)
         width = 0.018'f
-      elif cell.mineClearance:
-        edge = rgbx(255, 45, 55, 175)
-        fill = rgbx(220, 25, 42, 70)
-        width = 0.012'f
-      elif blocked:
-        edge = rgbx(239, 183, 93, uint8(100'f * fade))
-        fill = rgbx(232, 164, 65, uint8(44'f * fade))
       if fill.a > 0:
         worldShapes.addQuad(corners[0], corners[1], corners[2], corners[3], fill)
       for i in 0 ..< corners.len:
@@ -2631,8 +2663,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     )
 
   proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3) =
-    ## Reads persistent spell state and clips every cloud tile to current sight.
+    ## Batches spell and splash shapes on the ground and in current sight.
     worldShapes.clear()
+    worldShapes.addCatapultSplashShapes(
+      catapultSplashes, run.world, viewMode, frameAlpha)
     for effect in run.world.spellEffects:
       if effect.kind != PoisonCloudSpell or
           effect.expiresTick <= run.world.tick:
@@ -2882,6 +2916,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     if run.world.tick > previousTick:
       recordUnitTracks()
       observeCatapultAttacks()
+      catapultSplashes.recordCatapultSplashes(run.world)
       emitTickParticles(oldUnitCooldowns)
     let audible = not captureHidden and window.focused and transport.playing and
       transport.speed == 1 and transport.targetTick < 0 and
@@ -2955,6 +2990,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     currentSight.setLen(0)
     displayedRanges.setLen(0)
     particles.clearParticles()
+    catapultSplashes.setLen(0)
     harvesting.clearHarvest()
     clickMarks.advanceClickMarks(ClickMarkDuration)
     attackClickMarks.advanceClickMarks(ClickMarkDuration)
@@ -3185,8 +3221,10 @@ proc runGraphics*(network: NetworkMatch = nil,
 
         profileBlock "prepare unit poses":
           var count = 0
-          for unit in run.world.units:
+          unitPoseSlots.setLen(run.world.units.len)
+          for unitIndex, unit in run.world.units:
             if not shownUnit(unit):
+              unitPoseSlots[unitIndex] = -1
               continue
             let
               model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
@@ -3198,11 +3236,12 @@ proc runGraphics*(network: NetworkMatch = nil,
               unitPoses.add CharacterPose()
             scene.prepareUnitCharacter(
               unitPoses[count], unit, model, clip, animTime)
+            unitPoseSlots[unitIndex] = count
             inc count
           unitPoses.setLen(count)
 
         proc drawWorldUnits() {.measure.} =
-          ## Reuses each unit's pose for both shadow maps and the main view.
+          ## Draws the prepared poses for both shadow maps and the main view.
           for pose in unitPoses.mitems:
             scene.drawCharacter(pose)
 
@@ -3227,13 +3266,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         drawSelectedOutline(view, projection, viewProjection)
         drawTargetOutline(view, projection, viewProjection)
         drawQueuedBuildGhosts(viewProjection)
-        drawBuildGhost(viewProjection)
         drawWater(
           viewProjection,
           cameraEye,
           opacity = 0.5'f,
           highlightOpacity = 0.0'f
         )
+        drawBuildGhost(viewProjection)
         drawSpellEffects(viewProjection, barCameraRight, barCameraUp)
         particles.drawParticles(
           viewProjection,
@@ -3258,10 +3297,11 @@ proc runGraphics*(network: NetworkMatch = nil,
           let color = orderFeedbackColor(lineGesture.attackMove)
           var strokePoints: seq[Vec3]
           for point in lineGesture.stroke:
-            let x = point.x.float32 - mapHalf()
-            let z = point.y.float32 - mapHalf()
-            strokePoints.add vec3(x, surfaceHeight(x,z) + 0.10'f32, z)
-          worldShapes.addPolyline(strokePoints, color, 0.035'f32)
+            let
+              x = point.x.float32 - mapHalf()
+              z = point.y.float32 - mapHalf()
+            strokePoints.add vec3(x, surfaceHeight(x, z) + 0.10'f, z)
+          worldShapes.addPolyline(strokePoints, color, 0.035'f)
           for target in lineGesture.targets:
             let point = target.destinationPoint()
             let x = point.x.float32 - mapHalf()
@@ -3340,7 +3380,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()
           of CloseBuildMenu:
-            shortcutState.cancelShortcut()
+            cancelGameplayGestures()
             pendingBuild = -1
           of KeepBuildMenu: discard
           if hudControlGroupRequest >= 0:

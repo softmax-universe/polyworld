@@ -317,6 +317,31 @@ proc main() =
         check unit.goal == destination.tile
         check unit.goalOffset == destination.offset
 
+    test "short crowded formation drag sends one point to every unit":
+      for append in [false, true]:
+        fixture()
+        let half = run.world.map.side div 2
+        for i in 0'i32 ..< 36'i32:
+          selectedIds.add run.world.spawnUnit(0, PeonUnit,
+            tile2(half - 15 + i mod 6, half - 8 + i div 6))
+        if append:
+          inputFrame({KeyLeftShift})
+        pointAtTile(tile2(half + 1, half))
+        inputFrame({MouseRight})
+        pointAtTile(target)
+        inputFrame()
+        require lineGesture.dragging and lineGesture.pointMove
+        require lineGesture.targets.len == 1
+        let destination = lineGesture.targets[0]
+        check destination.tile == target
+        inputFrame(released = {MouseRight})
+        run.flushPlayerCommands()
+        require run.submissions.len == selectedIds.len
+        for action in run.submissions:
+          check action.kind == ActionMove and action.append == append
+          check tile2(action.first, action.second) == destination.tile
+          check action.offset == destination.offset
+
   suite "LvD right-click resource delivery":
     test "town hall accepts either cargo with plain or Shift clicks":
       for wood in [false, true]:
@@ -339,7 +364,7 @@ proc main() =
           check targetFlash.kind == HarvestEntityFlash
           check targetFlash.target == FirstBuildingId
 
-    test "lumber mill clicks move workers without depositing either cargo":
+    test "lumber mill clicks deposit wood and move workers carrying gold":
       for wood in [false, true]:
         for append in [false, true]:
           let peon = depotFixture(LumberMillBuilding)
@@ -350,14 +375,16 @@ proc main() =
           let before = run.stateHash()
           rightClick()
           require run.submissions.len == 1
-          check run.submissions[0].kind == ActionMove
+          check run.submissions[0].kind == (if wood: ActionDeposit else: ActionMove)
+          if wood:
+            check run.submissions[0].first == FirstBuildingId
           check run.submissions[0].entityId == peon
           check run.submissions[0].append == append
           check unit.carryWood == (if wood: 13 else: 0)
           check unit.carryGold == (if wood: 0 else: 17)
           check run.stateHash() == before
 
-    test "mixed selections deposit at halls and move at mills":
+    test "mixed selections deposit only cargo the clicked depot accepts":
       for kind in [TownHallBuilding, LumberMillBuilding]:
         let woodPeon = depotFixture(kind)
         run.world.units[run.world.unitIndex(woodPeon)].carryWood = 13
@@ -367,16 +394,13 @@ proc main() =
         run.world.units[run.world.unitIndex(goldPeon)].carryGold = 17
         selectedIds = @[woodPeon, goldPeon, emptyPeon, soldier]
         rightClick()
-        if kind == TownHallBuilding:
-          require run.submissions.len == 2
-          for action in run.submissions:
-            check action.kind == ActionDeposit
-            check action.entityId in [woodPeon, goldPeon]
-        else:
-          require run.submissions.len == selectedIds.len
-          for index, action in run.submissions:
-            check action.kind == ActionMove
-            check action.entityId == selectedIds[index]
+        let depositors =
+          if kind == TownHallBuilding: @[woodPeon, goldPeon] else: @[woodPeon]
+        require run.submissions.len == depositors.len
+        for index, action in run.submissions:
+          check action.kind == ActionDeposit
+          check action.entityId == depositors[index]
+          check action.first == FirstBuildingId
         check run.world.units[run.world.unitIndex(woodPeon)].carryWood == 13
         check run.world.units[run.world.unitIndex(goldPeon)].carryGold == 17
 

@@ -29,10 +29,9 @@ proc selectedAttackRangeCircles*(world: World, selected: openArray[int32],
       circle = AttackRangeCircle(
         center: vec2(unit.body.pos.x.toFloat32, unit.body.pos.y.toFloat32),
         radius: rangedUnitRadius(reach).toFloat32)
-      if unit.kind == CatapultUnit:
-        let inner = AttackRangeCircle(center: circle.center,
+      if selected.len == 1 and unit.kind == CatapultUnit:
+        result.add AttackRangeCircle(center: circle.center,
           radius: CatapultMinRangeTiles.float32, minimum: true)
-        if inner notin result: result.add inner
     elif id.isBuildingId:
       let index = world.buildingIndex(id)
       if index < 0: continue

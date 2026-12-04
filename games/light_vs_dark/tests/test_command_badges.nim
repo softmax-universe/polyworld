@@ -25,7 +25,7 @@ for player in 0'i32 ..< int32(min(factionList.len, FactionFiles.len)):
       readImage(buildingPortraitPath(factionList[Faction(player)], kind)))
 for key in TemporaryResearchIcons:
   doAssert atlas.addImage(key, readImage("../polyworld_art/icons/" & key & ".png"))
-atlas.addDefaultFonts()
+atlas.addDefaultFonts(subpixelText = true)
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
 var config = defaultConfig(2)
@@ -62,9 +62,13 @@ proc frame(at: Vec2): Image =
   result.flipVertical()
 
 let workerId = run.world.units[0].id
-var producerIds: seq[int32]
+var
+  producerIds: seq[int32]
+  producerKinds: set[BuildingKind]
 for kind in UnitKind:
   if not kind.isTrainable: continue
+  let producer = unitOf(0, kind).trainedAt
+  if producer in producerKinds: continue
   var made = false
   run.world.players[0].gold = 100000
   run.world.players[0].wood = 100000
@@ -73,7 +77,7 @@ for kind in UnitKind:
       if run.world.canPlace(FarmBuilding, x, y):
         doAssert run.world.applyBuild(0, workerId, FarmBuilding.ord.int32, x, y)
         let index = run.world.buildings.high
-        run.world.buildings[index].kind = unitOf(0, kind).trainedAt
+        run.world.buildings[index].kind = producer
         run.world.buildings[index].state = BuildingComplete
         run.world.buildings[index].hp = 100
         producerIds.add run.world.buildings[index].id
@@ -82,8 +86,10 @@ for kind in UnitKind:
         break
     if made: break
   doAssert made
+  producerKinds.incl producer
 proc selectPane(pane: int) =
-  selectedIds = if pane == 0: @[workerId] else: producerIds
+  ## The production catalog shows one building type at a time.
+  selectedIds = if pane == 0: @[workerId] else: @[producerIds[pane - 1]]
   primaryId = selectedIds[0]
 proc paneActions(): seq[ShortcutAction] =
   ## Uses the live catalog rather than assuming every unit is trainable.
@@ -93,17 +99,21 @@ proc paneActions(): seq[ShortcutAction] =
   for action in (if construction == {}: actions else: construction):
     result.add action
 proc paneLayout(sk: Silky): BuildPanels =
-  ## Matches the production layout, including dense mixed-producer catalogs.
+  ## Includes the Worker Back or Clear Rally card when present.
+  let
+    contextual = run.world.contextualActions(0, selectedIds)
+    extra = (contextual * BuildMenuActions != {}) or
+      run.world.rallyProducerIndex(0, primaryId) >= 0
   sk.beginUi(window, window.size)
-  result = sk.beginFrame(currentLayout(window).panel(
-    GameUiRegion.BottomRight, PanelBuild)).buildPanels(paneActions().len)
+  result = sk.beginFrame(currentChrome(window).build).buildPanels(
+    paneActions().len + ord(extra), reserveFooter = contextual * StanceActions != {})
   sk.endUi()
 var build: BuildPanels
 for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
   uiScaleMode = CustomUiScale
   uiScalePercent = int(scale * 100)
   sk.uiScale = scale
-  for pane in 0 .. 1:
+  for pane in 0 .. producerIds.len:
     selectPane(pane)
     build = sk.paneLayout()
     let actions = paneActions()
@@ -111,27 +121,32 @@ for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
     for index, action in actions:
       let
         slot = build.slots[index]
-        at = commandKeyPanel(slot, action > BuildBlacksmithShortcut).origin
+        keyPanel = commandKeyPanel(slot, action > BuildBlacksmithShortcut)
+        at = keyPanel.origin
+        far = at + keyPanel.size
+      doAssert keyPanel.size == vec2(18)
       doAssert image[int((at.x+1)*scale), int((at.y+1)*scale)] ==
         rgbx(18,20,25,255), "Key backing scale=" & $scale & " pane=" & $pane & " at=" & $at & " selected=" & $selectedIds & " palette=" & $run.world.contextualActions(0, selectedIds)
+      # Narrow antialiased stems can have no fully opaque pixels.
+      const InkThreshold = 100'u8
       var ink = 0
-      for y in int((at.y+2)*scale) ..< int((at.y+18)*scale):
-        for x in int((at.x+2)*scale) ..< int((at.x+20)*scale):
+      for y in int((at.y+2)*scale) ..< int(far.y*scale):
+        for x in int((at.x+2)*scale) ..< int(far.x*scale):
           let pixel = image[x,y]
-          # At half scale L's antialiased stem has only two >180 pixels
-          # on current native GL/font dependencies; count midtone ink too.
-          let inkThreshold = if scale == 0.5'f32: 140'u8 else: 180'u8
-          if pixel.r > inkThreshold and pixel.g > inkThreshold and
-              pixel.b > inkThreshold: inc ink
-      doAssert ink >= 3, "Every command key must have readable glyph pixels"
+          if pixel.r > InkThreshold and pixel.g > InkThreshold and
+              pixel.b > InkThreshold: inc ink
+      doAssert ink >= 3, "Missing glyph ink for " & $action & " (" &
+        currentShortcuts[action] & ") at " & $at & " scale " & $scale &
+        " (" & $ink & " pixels)"
     # Hover costs cannot obscure either key location, even for disabled slots.
     for index, action in actions:
       let slot = build.slots[index]
       resetHudTooltips()
       let hovered = frame(slot.origin + slot.size / 2)
       let keyPanel = commandKeyPanel(slot, action > BuildBlacksmithShortcut)
-      for y in int((keyPanel.origin.y+1)*scale) ..< int((keyPanel.origin.y+17)*scale):
-        for x in int((keyPanel.origin.x+1)*scale) ..< int((keyPanel.origin.x+21)*scale):
+      let far = keyPanel.origin + keyPanel.size - vec2(1)
+      for y in int((keyPanel.origin.y+1)*scale) ..< int(far.y*scale):
+        for x in int((keyPanel.origin.x+1)*scale) ..< int(far.x*scale):
           doAssert hovered[x,y] == image[x,y], "Hover costs must not cover a key"
     resetHudTooltips()
     let output = getEnv("LVD_KEY_FIXTURE")
@@ -139,9 +154,12 @@ for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
       image.writeFile(output & "-" & $scale & "-" & $pane & ".png")
   echo "PASS: native HUD badges scale ", scale
 # Tooltip route follows the same edited bindings, without reloading the HUD.
+uiScalePercent = 100
+sk.uiScale = 1
 selectPane(0)
 build = sk.paneLayout()
-let farmAt = build.slots[0].origin + vec2(30)
+let farmSlot = build.slots[paneActions().find(BuildFarmShortcut)]
+let farmAt = farmSlot.origin + farmSlot.size / 2
 discard frame(farmAt)
 sleep(550)
 discard frame(farmAt)
@@ -152,10 +170,11 @@ resetHudTooltips()
 let oldBindingImage = frame(vec2(300,100))
 doAssert currentShortcuts.setShortcut(BuildFarmShortcut, "Z") == ""
 let editedBindingImage = frame(vec2(300,100))
-let farmKey = commandKeyPanel(build.slots[0], false)
+let farmKey = commandKeyPanel(farmSlot, false)
+let farmKeyEnd = farmKey.origin + farmKey.size
 var changedPixels = 0
-for y in int(farmKey.origin.y*sk.uiScale) ..< int((farmKey.origin.y+18)*sk.uiScale):
-  for x in int(farmKey.origin.x*sk.uiScale) ..< int((farmKey.origin.x+22)*sk.uiScale):
+for y in int(farmKey.origin.y*sk.uiScale) ..< int(farmKeyEnd.y*sk.uiScale):
+  for x in int(farmKey.origin.x*sk.uiScale) ..< int(farmKeyEnd.x*sk.uiScale):
     if oldBindingImage[x,y] != editedBindingImage[x,y]: inc changedPixels
 doAssert changedPixels > 10, "Edited command key changes actual badge glyph pixels"
 discard frame(farmAt)
@@ -164,7 +183,7 @@ sleep(550)
 discard frame(farmAt)
 doAssert commandHover.card.subtitle.endsWith(" / Shortcut: Z")
 # Every visible catalog tooltip carries its own route, including spell research.
-for pane in 0 .. 1:
+for pane in 0 .. producerIds.len:
   selectPane(pane)
   build = sk.paneLayout()
   for index, action in paneActions():

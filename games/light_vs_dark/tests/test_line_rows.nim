@@ -74,6 +74,56 @@ block diagonalAndCurvedRowsRemainComplete:
 
 echo "Short strokes grow multiple rows while long strokes retain one row"
 
+block dragFallsBackOnlyWhenMoreThanSixRowsAreNeeded:
+  for count in [30, 31]:
+    let
+      world = trafficFixture(0, "open").world
+      ids = world.group(count)
+    var gesture: LineGesture
+    gesture.beginLine(world, 0, ids, linePoint(35.5, 36.5), linePoint(0, 0))
+    gesture.updateLine(world, ids, linePoint(39.5, 36.5), linePoint(100, 0))
+    doAssert gesture.dragging
+    if count == 30:
+      doAssert not gesture.pointMove
+      world.assertComplete(ids, gesture.targets)
+      var rows: HashSet[int16]
+      for target in gesture.targets:
+        rows.incl target.tile.y
+      doAssert rows.len == 6
+    else:
+      doAssert gesture.pointMove and gesture.targets.len == 1
+      gesture.updateLine(world, ids, linePoint(42.5, 36.5), linePoint(175, 0))
+      doAssert not gesture.pointMove
+      world.assertComplete(ids, gesture.targets)
+
+block thousandUnitDragSkipsFormationWork:
+  clearPlayerCommands()
+  let world = trafficFixture(0, "open").world
+  var ids: seq[int32]
+  for index in 0'i32 ..< 1000'i32:
+    ids.add world.spawnUnit(0, PeonUnit,
+      tile2(8 + index mod 40, 8 + index div 40))
+  let
+    start = linePoint(35.5, 36.5)
+    bend = linePoint(38.0, 35.0)
+    destination = linePoint(40.25, 36.75)
+  var gesture: LineGesture
+  gesture.beginLine(world, 0, ids, start, linePoint(0, 0),
+    attackMove = true)
+  gesture.updateLine(world, ids, bend, linePoint(50, 20))
+  gesture.updateLine(world, ids, destination, linePoint(100, 0))
+  doAssert gesture.pointMove and gesture.targets.len == 1
+  doAssert gesture.stroke == @[start, bend, destination]
+  doAssert gesture.targets[0].destinationPoint() == destination
+  doAssert lastLinePlanWork == LinePlanWork()
+  doAssert gesture.releaseLine(world, ids) == LineCommitted
+  Game(world: world).flushPlayerCommands()
+  for id in ids:
+    let unit = world.units[world.unitIndex(id)]
+    doAssert unit.attackMove and unit.attackMoveGoal == tile2(40, 36)
+    doAssert unit.attackMoveOffset == fixedVec2(-0.25'fx, 0.25'fx)
+  clearPlayerCommands()
+
 block allRowsUseTheOrdinaryCommandPipeline:
   for attack in [false, true]:
     clearPlayerCommands()

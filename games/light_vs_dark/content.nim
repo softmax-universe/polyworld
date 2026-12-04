@@ -281,6 +281,8 @@ const
   CatapultMoveRating* = 4'i32
   CatapultMinRangeTiles* = 4'i32
     ## Catapults cannot fire within half their eight-tile maximum range.
+  CatapultSplashRadiusTiles* = 1'i32
+    ## Splash includes the neighboring tiles in every direction.
   WorkerArmorLevels* = 2'i32
   WorkerRepairHp* = 8'i32
   WorkerRepairGold* = 1'i32

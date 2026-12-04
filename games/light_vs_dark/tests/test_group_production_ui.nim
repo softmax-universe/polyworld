@@ -47,6 +47,9 @@ proc main() =
   production("selectedCenter")
   production("selectedRadius")
   production("updateCamera")
+  proc applyPresentedSelection() =
+    ## The fixture sets selection directly without presenting a world frame.
+    discard
   production("onButtonPress")
   production("onButtonRelease")
   let w = run.world
@@ -166,7 +169,7 @@ proc main() =
   selectedIds = @[site]
   primaryId = site
   let cancelBefore = run.submissions.len
-  drawHud(build.slots[0].origin + vec2(12), {MouseLeft})
+  drawHud(build.footer[0].origin + vec2(12), {MouseLeft})
   run.flushPlayerCommands()
   doAssert run.submissions.len == cancelBefore + 1
   doAssert run.submissions[^1].kind == ActionCancel

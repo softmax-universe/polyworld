@@ -125,14 +125,17 @@ for (kind, at) in [(GuardTowerUpgrade, guard), (CannonTowerUpgrade, cannon)]:
   flushPlayerCommands(run)
   doAssert run.world.buildings[index].towerUpgradeTarget == kind
   doAssert run.world.buildings[index].towerUpgradeTicks > 0
-  # The active palette adds Cancel before the two upgrade cards.
-  let activeSlot = build.slots[kind.ord]
+  # Cancel appears in the footer while the upgrade cards stay in place.
+  let activeSlot = slot
   frame(vec2(0))
   let activePortrait = portraitPixels(activeSlot)
   doAssert activePortrait.portraitBrightness >= readyPortrait.portraitBrightness * 9 div 10
   frame(activeSlot.origin + vec2(32))
   doAssert portraitPixels(activeSlot) == activePortrait
-  doAssert run.world.applyCancel(0, tower)
+  resetHudTooltips()
+  frame(build.footer[0].origin + vec2(32), {MouseLeft})
+  flushPlayerCommands(run)
+  doAssert run.world.buildings[index].towerUpgradeTicks == 0
 
 let second = run.world.completeFixtureBuilding(worker, TowerBuilding, 24, 20)
 doAssert run.world.applyUpgradeTower(0, tower, GuardTowerUpgrade.ord.int32)

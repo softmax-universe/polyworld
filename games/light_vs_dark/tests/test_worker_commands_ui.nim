@@ -67,9 +67,8 @@ proc main() =
     colors = @[rgbx(230, 100, 100, 255), rgbx(100, 100, 230, 255)]
     construction = run.world.contextualActions(0, workers) * BuildMenuActions
 
-  proc click(slot: int) =
+  proc click(area: GameUiPanel) =
     ## Runs the mouse callback before dispatching the same frame's HUD click.
-    let area = palette.slots[slot]
     window.state.mousePos = ((area.origin + area.size / 2) * sk.uiScale).ivec2
     window.state.perFrame = PerFrame(buttonPressed: {MouseLeft})
     window.onButtonPress(MouseLeft)
@@ -86,17 +85,9 @@ proc main() =
     of KeepBuildMenu: discard
     window.state.perFrame = PerFrame()
 
-  proc commandSlot(action: ShortcutAction): int =
-    ## Locates a contextual action after the Worker's three fixed buttons.
-    var actions = run.world.contextualActions(0, selectedIds)
-    if actions * BuildMenuActions != {}:
-      result = 3
-      actions = actions - BuildMenuActions
-    for available in actions:
-      if available == action:
-        return
-      inc result
-    doAssert false, "Selected units do not expose the requested command"
+  proc click(slot: int) =
+    ## Clicks a slot in the main grid.
+    click(palette.slots[slot])
 
   proc acceptSubmissions() =
     ## Mimics authoritative acceptance before the next toggle is pressed.
@@ -170,7 +161,7 @@ proc main() =
   let catapult = run.world.spawnUnit(0, CatapultUnit, tile2(40, 30))
   selectedIds = @[catapult]
   primaryId = catapult
-  click(commandSlot(HoldFireShortcut))
+  click(palette.footer[1])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionHoldFire
@@ -178,15 +169,15 @@ proc main() =
   doAssert run.submissions[0].first == 1
   doAssert not run.world.units[run.world.unitIndex(catapult)].holdFire
   acceptSubmissions()
-  click(commandSlot(HoldFireShortcut))
+  click(palette.footer[1])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1 and run.submissions[0].first == 0
   acceptSubmissions()
-  click(commandSlot(AttackGroundShortcut))
+  click(0)
   doAssert attackGroundArmed and run.submissions.len == 0
   selectedIds = @[workers[0], catapult]
   primaryId = workers[0]
-  click(commandSlot(HoldFireShortcut))
+  click(palette.footer[1])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 2
   for i, action in run.submissions:
@@ -195,7 +186,7 @@ proc main() =
     doAssert not run.world.units[run.world.unitIndex(action.entityId)].holdFire
   doAssert not attackGroundArmed
   acceptSubmissions()
-  click(commandSlot(HoldFireShortcut))
+  click(palette.footer[1])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 2
   for action in run.submissions:
@@ -205,7 +196,7 @@ proc main() =
   let archer = run.world.spawnUnit(0, ArcherUnit, tile2(42, 30))
   selectedIds = @[archer]
   primaryId = archer
-  click(commandSlot(HoldPositionShortcut))
+  click(palette.footer[2])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionHoldPosition
@@ -213,7 +204,7 @@ proc main() =
   doAssert not run.world.units[run.world.unitIndex(archer)].standGround
   acceptSubmissions()
   doAssert run.world.units[run.world.unitIndex(archer)].standGround
-  click(commandSlot(HoldPositionShortcut))
+  click(palette.footer[2])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionHoldPosition
@@ -224,14 +215,14 @@ proc main() =
   selectedIds = @[workers[0], catapult, archer]
   primaryId = workers[0]
   doAssert run.world.applyHoldPosition(0, archer, true)
-  click(commandSlot(HoldPositionShortcut))
+  click(palette.footer[2])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 3
   for i, action in run.submissions:
     doAssert action.kind == ActionHoldPosition and action.first == 1
     doAssert action.entityId == selectedIds[i]
   acceptSubmissions()
-  click(commandSlot(HoldPositionShortcut))
+  click(palette.footer[2])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 3
   for action in run.submissions:

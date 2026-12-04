@@ -1165,6 +1165,7 @@ proc drawUi*(
       if workerBuildMenu: construction
       elif workerSelected: contextual - construction
       else: contextual
+    footerActions = palette * (StanceActions + {CancelSiteShortcut})
   var
     showClearRally = false
     ralliesToClear: seq[int32]
@@ -1220,7 +1221,9 @@ proc drawUi*(
     light = run.world.players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
-    build = buildPanel.buildPanels(palette.card + ord(showClearRally))
+    gridCount = (palette - footerActions).card + ord(showClearRally) +
+      (if workerBuildMenu: 1 elif workerSelected: 3 else: 0)
+    build = buildPanel.buildPanels(gridCount, reserveFooter = footerActions != {})
 
   if commandGroup.next != NoEntity:
     let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
@@ -1688,8 +1691,14 @@ proc drawUi*(
     paletteIndex = 3
 
   for action in palette:
-    let slot = build.slots[paletteIndex]
-    inc paletteIndex
+    let slot = case action
+      of CancelSiteShortcut: build.footer[0]
+      of HoldFireShortcut: build.footer[1]
+      of HoldPositionShortcut: build.footer[2]
+      else:
+        let slot = build.slots[paletteIndex]
+        inc paletteIndex
+        slot
     let hovered = sk.hovered(slot)
     var shortfall: PurchaseShortfall
     if action <= BuildBlacksmithShortcut:
@@ -1852,6 +1861,7 @@ proc drawUi*(
     elif action == CancelSiteShortcut:
       sk.drawBuildPortrait(slot, "stop", true)
       sk.hoverSound(slot, hoverCommands)
+      drawCommandCaption(slot, "Cancel", true)
       if hovered:
         hoveredTarget = TooltipTarget(kind: CancelCommandTooltip, player: player)
         hoveredIcon = "stop"
@@ -1905,7 +1915,7 @@ proc drawUi*(
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
     let keyAtBottom = action > BuildBlacksmithShortcut and
-      action notin CatapultActions + StanceActions and
+      action notin CatapultActions + footerActions and
       not action.isTowerUpgradeShortcut
     sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
       currentShortcuts.commandKeyLabel(action, commandMenuArmed))

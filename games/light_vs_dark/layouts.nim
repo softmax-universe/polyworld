@@ -30,6 +30,7 @@ type
   BuildPanels* = object
     contents*: GameUiPanel
     slots*: seq[GameUiPanel]
+    footer*: array[3, GameUiPanel]
 
   SpectatorScoreLayout* = object
     panel*, header*, body*, nameHeader*: GameUiPanel
@@ -205,14 +206,35 @@ proc selectionPanels*(panel: GameUiPanel, workerCargo = false): SelectionPanels 
   else:
     stackGrid(result.details, vec2(56), 3, vec2(10, 8), result.units)
 
-proc buildPanels*(panel: GameUiPanel, count = 16): BuildPanels =
-  ## A single contextual palette, with no navigation strip.
+proc buildPanels*(panel: GameUiPanel, count = 16,
+    reserveFooter = false): BuildPanels =
+  ## Places regular commands above a fixed bottom row when needed.
+  const
+    CardSize = 64.0'f
+    CardGap = 10.0'f
+    CompactColumns = 6
+    CompactGap = 8.0'f
   var rows = panel.stack(TopToBottom, vec2(20, 12))
   result.contents = rows.takeRest()
-  if count <= 16:
-    result.slots.setLen(16)
-    stackGrid(result.contents, vec2(64), 4, vec2(10), result.slots)
+  let footer = GameUiPanel(
+    origin: result.contents.origin + vec2(0, result.contents.size.y - CardSize),
+    size: vec2(result.contents.size.x, CardSize))
+  stackGrid(footer, vec2(CardSize), result.footer.len, vec2(CardGap),
+    result.footer)
+  if reserveFooter:
+    result.contents.size.y -= CardSize + CardGap
+  let regularSlots = if reserveFooter: 12 else: 16
+  if count <= regularSlots:
+    result.slots.setLen(regularSlots)
+    stackGrid(result.contents, vec2(CardSize), 4, vec2(CardGap), result.slots)
   else:
-    result.slots.setLen(max(24, count))
-    let side = max(1'f32, (result.contents.size.x - 5 * 8) / 6)
-    stackGrid(result.contents, vec2(side), 6, vec2(8), result.slots)
+    result.slots.setLen(count)
+    let
+      rowCount = (count + CompactColumns - 1) div CompactColumns
+      width = (result.contents.size.x - (CompactColumns - 1) * CompactGap) /
+        CompactColumns
+      height = (result.contents.size.y - (rowCount - 1).float32 * CompactGap) /
+        rowCount.float32
+      side = max(1'f32, min(width, height))
+    stackGrid(result.contents, vec2(side), CompactColumns, vec2(CompactGap),
+      result.slots)

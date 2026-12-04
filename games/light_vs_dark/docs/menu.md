@@ -85,6 +85,11 @@ seat. Scores, resource totals, combat statistics, and history charts are visible
 only to spectators, when watching a replay, or after the match ends. Losing or
 surrendering your kingdom does not reveal statistics while others are playing.
 
+The top-left scoreboard appears only while spectating or watching a replay.
+It lists every player with their towers, kills, and deaths in seat order. Scroll
+over the panel to reach rows that do not fit on screen. Player-controlled games
+hide this panel entirely, including its mouse-input area.
+
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded. Training buttons use the player's faction-color background and show the selected producer's per-type queue count at bottom-right, including active training; zero counts are hidden.

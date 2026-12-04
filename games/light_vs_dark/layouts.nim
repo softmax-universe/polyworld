@@ -10,6 +10,10 @@ const
   PanelMinimap* = vec2(282, 320)
   PanelSelection* = vec2(364, 225)
   PanelBuild* = vec2(358, 310)
+  SpectatorScoreWidth* = 440.0'f
+  SpectatorScoreRowHeight* = 28.0'f
+  SpectatorScoreHeaderHeight* = 28.0'f
+  SpectatorScorePadding* = 12.0'f
   ControlGroupButtonSize* = 36.0'f
   ControlGroupColumnWidth* = ControlGroupButtonSize + 8
   MaxControlGroupButtons* = 10
@@ -27,6 +31,15 @@ type
     contents*: GameUiPanel
     slots*: seq[GameUiPanel]
 
+  SpectatorScoreLayout* = object
+    panel*, header*, body*, nameHeader*: GameUiPanel
+    metricHeaders*: array[3, GameUiPanel]
+    contentHeight*, maxScroll*: float32
+
+  SpectatorScoreRow* = object
+    panel*, name*, marker*: GameUiPanel
+    metrics*: array[3, GameUiPanel]
+
 proc showPlaybackControls*(replayMode: bool, playerSlot: int32,
     participant = 0'u32, seats: openArray[Seat] = []): bool =
   ## Recorded replays always have transport. A live human or any owned
@@ -42,6 +55,79 @@ proc resourcePanel*(layout: GameUiLayout): GameUiPanel =
   ## Anchors the resource ribbon just left of the top-right minimap.
   result = layout.panel(GameUiRegion.TopRight, PanelResources)
   result.origin.x -= PanelMinimap.x + 48
+
+proc spectatorScoreLayout*(layout: GameUiLayout,
+    playerCount: int): SpectatorScoreLayout =
+  ## Fits the full spectator roster between neighboring HUD panels.
+  if playerCount <= 0:
+    return
+  let
+    area = layout.gameAreaSize
+    resources = layout.resourcePanel()
+    minimap = layout.panel(GameUiRegion.TopRight, PanelMinimap)
+    selection = layout.panel(GameUiRegion.BottomLeft, PanelSelection)
+    left = layout.margin
+    gap = 8.0'f
+    topWidth = resources.origin.x - left - gap
+  var
+    top = layout.margin
+    width = min(SpectatorScoreWidth, topWidth)
+  if width < 300:
+    top = max(top, resources.origin.y + resources.size.y + gap)
+    width = min(SpectatorScoreWidth, minimap.origin.x - left - gap)
+  width = min(width, area.x - left - layout.margin)
+  let
+    availableHeight = min(selection.origin.y - gap,
+      area.y - layout.margin) - top
+    fixedHeight = SpectatorScorePadding * 2 + SpectatorScoreHeaderHeight
+  if width <= SpectatorScorePadding * 2 or
+      availableHeight < fixedHeight + SpectatorScoreRowHeight:
+    return
+  result.contentHeight = playerCount.float32 * SpectatorScoreRowHeight
+  result.panel = GameUiPanel(origin: vec2(left, top),
+    size: vec2(width, min(availableHeight,
+      fixedHeight + result.contentHeight)))
+  result.header = GameUiPanel(
+    origin: result.panel.origin + vec2(SpectatorScorePadding),
+    size: vec2(width - SpectatorScorePadding * 2,
+      SpectatorScoreHeaderHeight))
+  result.body = GameUiPanel(
+    origin: result.header.origin + vec2(0, SpectatorScoreHeaderHeight),
+    size: vec2(result.header.size.x, result.panel.size.y - fixedHeight))
+  result.maxScroll = max(0, result.contentHeight - result.body.size.y)
+  let
+    metricWidth = min(66.0'f, result.header.size.x * 0.18'f)
+    identityWidth = result.header.size.x - metricWidth * 3
+  result.nameHeader = GameUiPanel(origin: result.header.origin,
+    size: vec2(identityWidth, SpectatorScoreHeaderHeight))
+  for index in 0 ..< result.metricHeaders.len:
+    result.metricHeaders[index] = GameUiPanel(
+      origin: result.header.origin +
+        vec2(identityWidth + index.float32 * metricWidth, 0),
+      size: vec2(metricWidth, SpectatorScoreHeaderHeight))
+
+proc spectatorScoreRow*(layout: SpectatorScoreLayout, index: int,
+    scroll = 0.0'f): SpectatorScoreRow =
+  ## Aligns one roster row with the shared headers at a clamped scroll offset.
+  if index < 0 or layout.body.size.y <= 0 or
+      index.float32 * SpectatorScoreRowHeight >= layout.contentHeight:
+    return
+  result.panel = GameUiPanel(
+    origin: layout.body.origin + vec2(0,
+      index.float32 * SpectatorScoreRowHeight -
+        clamp(scroll, 0.0'f, layout.maxScroll)),
+    size: vec2(layout.body.size.x, SpectatorScoreRowHeight))
+  result.marker = GameUiPanel(origin: result.panel.origin + vec2(0, 6),
+    size: vec2(16))
+  result.name = GameUiPanel(origin: result.panel.origin + vec2(22, 0),
+    size: vec2(max(0, layout.nameHeader.size.x - 26),
+      SpectatorScoreRowHeight))
+  for column in 0 ..< result.metrics.len:
+    result.metrics[column] = GameUiPanel(
+      origin: vec2(layout.metricHeaders[column].origin.x,
+        result.panel.origin.y),
+      size: vec2(layout.metricHeaders[column].size.x,
+        SpectatorScoreRowHeight))
 
 proc resourcePanels*(panel: GameUiPanel): array[3, GameUiPanel] =
   ## Places three equal resource cells across the top ribbon.

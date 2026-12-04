@@ -27,7 +27,6 @@ const
   IconLarge = 128.0'f32
   WellPad = 4.0'f32
   IconTint = rgbx(245, 230, 190, 255)
-  ScoreIcons = ["tower", "kills", "deaths"]
   ViewIcons = ["previous_frame", "next_frame"]
   ResourceIcons = ["gold", "wood", "food"]
   SelectionIcon = 48.0'f32
@@ -58,6 +57,12 @@ var
   hudCanRematch*: bool
 
 type
+  SpectatorScoreEntry* = object
+    player*: int32
+    name*: string
+    color*: ColorRGBX
+    values*: array[3, int]
+
   HudChrome = object
     layout: GameUiLayout
     score: GameUiPanel
@@ -162,6 +167,19 @@ proc commandPlayer(viewMode: int32): int32 =
   else:
     LightPlayer
 
+proc spectatorScoresVisible*(): bool =
+  ## Only observers and file replays may display the battlefield scoreboard.
+  if run == nil or run.world == nil:
+    return false
+  if run.replayMode:
+    return true
+  if options.playerSlot > 0:
+    return false
+  if hudNetwork != nil and hudNetwork.client != nil and
+      hudNetwork.humanPlayerFor(hudNetwork.client.participant) >= 0:
+    return false
+  true
+
 proc savedControlGroupSlots*(): seq[int] =
   ## Lists nonempty local groups in number-row order for the active player.
   if run == nil or options.playerSlot <= 0 or run.replayMode or
@@ -174,7 +192,8 @@ proc savedControlGroupSlots*(): seq[int] =
 proc placeChrome(layout: GameUiLayout): HudChrome =
   ## Places every textured HUD panel in one layout space.
   result.layout = layout
-  result.score = layout.panel(GameUiRegion.TopLeft, PanelScore)
+  if spectatorScoresVisible():
+    result.score = layout.spectatorScoreLayout(run.world.players.len).panel
   result.resources = layout.resourcePanel()
   result.minimap = layout.panel(GameUiRegion.TopRight, PanelMinimap)
   result.selection = layout.panel(
@@ -200,6 +219,7 @@ proc currentLayout*(window: Window): GameUiLayout =
   )
 
 var statsState: StatsState
+var spectatorScoreScroll: float32
 var buildingTabHeld*: bool
 
 proc statsTabHeld*(window: Window): bool =
@@ -208,6 +228,7 @@ proc statsTabHeld*(window: Window): bool =
 proc resetMatchStats*() =
   ## Starts each match and replay with a fresh results overlay.
   statsState = StatsState()
+  spectatorScoreScroll = 0
 
 proc matchResultsVisible*(): bool =
   ## Read the displayed world, including tick-limited and relay-ended matches.
@@ -220,14 +241,7 @@ proc fullStatsVisible*(): bool =
   ## Live human seats see the roster; spectators, replays and results see stats.
   if run == nil or run.world == nil:
     return false
-  if run.replayMode or matchResultsVisible():
-    return true
-  if options.playerSlot > 0:
-    return false
-  if hudNetwork != nil and hudNetwork.client != nil and
-      hudNetwork.humanPlayerFor(hudNetwork.client.participant) >= 0:
-    return false
-  true
+  matchResultsVisible() or spectatorScoresVisible()
 
 var
   commState: HumanCommunication
@@ -820,14 +834,6 @@ proc currentHudTime(): tuple[day, hour, minute: int] =
   ## Converts simulation ticks into the accelerated spectator clock.
   hudClock(run.world.tick, TickRate)
 
-proc towerCount(player: int32): int =
-  ## Counts standing towers for one player.
-  for structure in run.world.buildings:
-    if structure.owner == player and
-        structure.kind == TowerBuilding and
-        structure.state != BuildingDying:
-      inc result
-
 proc buildingName(kind: BuildingKind, owner = -1'i32): string =
   ## Returns a spectator-facing name for one structure.
   case kind
@@ -993,36 +999,71 @@ proc drawMinimapCamera(
     )
   )
 
-proc drawScoreRow(
-    sk: Silky,
-    panels: ScorePanels,
-    player: int32,
-    row: int,
-    color: ColorRGBX
-) =
-  ## Draws one side's towers, kills, and deaths.
+proc spectatorScoreRows*(teamColors: openArray[ColorRGBX] = []):
+    seq[SpectatorScoreEntry] =
+  ## Reads every seat's scoreboard totals only when watching the match.
+  if not spectatorScoresVisible():
+    return
+  for player in 0 ..< run.world.players.len:
+    result.add SpectatorScoreEntry(player: player.int32,
+      name: "P" & $(player + 1) & ": " &
+        run.config.players[player].displayName(player),
+      color: (if player < teamColors.len: teamColors[player]
+        else: rgbx(226, 230, 239, 255)),
+      values: [0, int(run.world.stats.values[player][KillsMetric]),
+        int(run.world.players[player].unitsLost)])
+  for structure in run.world.buildings:
+    if structure.kind == TowerBuilding and structure.state != BuildingDying and
+        structure.owner >= 0 and structure.owner < result.len:
+      inc result[structure.owner].values[0]
+
+proc drawSpectatorScores*(sk: Silky, window: Window,
+    teamColors: openArray[ColorRGBX] = []) =
+  ## Draws the complete spectator roster, scrolling when it exceeds HUD space.
+  if not spectatorScoresVisible():
+    spectatorScoreScroll = 0
+    return
   let
-    values = [
-      towerCount(player),
-      int(run.world.stats.values[player][KillsMetric]),
-      int(run.world.players[player].unitsLost)
-    ]
-  sk.drawSprite(
-    if player mod FactionCount == LightPlayer: "alliance" else: "hostile",
-    panels.sides[row].origin,
-    vec2(IconTiny),
-    color
-  )
-  for i, cell in panels.values[row]:
-    writeInt(hudScratch, values[i])
-    sk.drawLabel(
-      hudScratch,
-      cell.origin,
-      cell.size,
-      color,
-      "Default",
-      CenterAlign
-    )
+    rows = spectatorScoreRows(teamColors)
+    slots = currentLayout(window).spectatorScoreLayout(rows.len)
+  if slots.panel.size.x <= 0 or slots.panel.size.y <= 0:
+    return
+  spectatorScoreScroll = clamp(spectatorScoreScroll, 0, slots.maxScroll)
+  if slots.panel.contains(sk.mousePos) and
+      not humanCommunicationBlocksGameplay() and
+      not window.statsContains(sk.mousePos) and
+      not hudTooltipContains(sk.mousePos) and not mouseOverDebugMenu(sk.mousePos):
+    spectatorScoreScroll = clamp(spectatorScoreScroll -
+      window.scrollDelta.y * SpectatorScoreRowHeight, 0, slots.maxScroll)
+  discard sk.beginFrame(slots.panel)
+  let heading = rgbx(166, 174, 190, 255)
+  sk.drawLabel("PLAYER", slots.nameHeader.origin, slots.nameHeader.size,
+    heading, "Small")
+  for i, label in ["TOWERS", "KILLS", "DEATHS"]:
+    let cell = slots.metricHeaders[i]
+    sk.drawLabel(label, cell.origin, cell.size, heading, "Small", CenterAlign)
+  sk.pushClipRect(rect(slots.body.origin, slots.body.size))
+  for index, entry in rows:
+    let row = slots.spectatorScoreRow(index, spectatorScoreScroll)
+    if row.panel.origin.y + row.panel.size.y <= slots.body.origin.y or
+        row.panel.origin.y >= slots.body.origin.y + slots.body.size.y:
+      continue
+    sk.drawRect(row.marker.origin, row.marker.size, entry.color)
+    sk.drawLabel(sk.fittedLabel(entry.name, row.name.size.x, "Small"),
+      row.name.origin, row.name.size, entry.color, "Small")
+    for column, cell in row.metrics:
+      writeInt(hudScratch, entry.values[column])
+      sk.drawLabel(sk.fittedLabel(hudScratch, cell.size.x, "Small"),
+        cell.origin, cell.size, entry.color, "Small", CenterAlign)
+  sk.popClipRect()
+  if slots.maxScroll > 0 and slots.body.size.y > 0:
+    let
+      height = min(slots.body.size.y,
+        max(16'f, slots.body.size.y * slots.body.size.y / slots.contentHeight))
+      offset = spectatorScoreScroll / slots.maxScroll *
+        (slots.body.size.y - height)
+    sk.drawRect(slots.body.origin + vec2(slots.body.size.x - 3, offset),
+      vec2(3, height), heading)
 
 proc drawSlotCosts(
     sk: Silky,
@@ -1170,8 +1211,6 @@ proc drawUi*(
   statsState.automatic = statsState.automatic or matchResultsVisible()
   let
     chrome = currentChrome(window)
-    scorePanel = sk.beginFrame(chrome.score)
-    scoreSlots = scorePanel.scorePanels()
     resourcePanel = sk.beginFrame(chrome.resources)
     minimapPanel = sk.beginFrame(chrome.minimap)
     selectionPanel = sk.beginFrame(chrome.selection)
@@ -1187,30 +1226,7 @@ proc drawUi*(
       build.contents.origin + vec2(0, build.contents.size.y - 22),
       vec2(build.contents.size.x, 22), rgbx(226, 230, 239, 255), "Small")
 
-  for i, label in ["TOWERS", "KILLS", "DEATHS"]:
-    let pos = scoreSlots.headers[i].origin
-    sk.drawSprite(
-      ScoreIcons[i], pos + vec2(0, 1), vec2(IconTiny), IconTint
-    )
-    sk.drawLabel(
-      label,
-      pos + vec2(IconTiny + 4, 0),
-      vec2(68, 20),
-      rgbx(166, 174, 190, 255),
-      "Hud"
-    )
-  let first = int(commandPlayer(viewMode))
-  for row in 0 ..< min(2, run.world.players.len):
-    let owner = (first + row) mod run.world.players.len
-    sk.drawScoreRow(scoreSlots, int32(owner), row, teamColors[owner])
-    let label = "P" & $(owner + 1) & ": " &
-      run.config.players[owner].displayName(owner)
-    sk.drawLabel(
-      sk.fittedLabel(label, 262),
-      scorePanel.origin + vec2(18, 100 + row.float32 * 22),
-      vec2(262, 22),
-      teamColors[owner]
-    )
+  sk.drawSpectatorScores(window, teamColors)
 
   let resourceRows = [
     ("GOLD", light.gold),

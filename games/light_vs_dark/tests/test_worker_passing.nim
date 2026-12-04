@@ -35,7 +35,7 @@ proc miningTrace(queued = false): seq[uint64] =
     doAssert w.applyHarvest(0, w.units[i].id, w.buildings[mine].id, 0)
     # Exact opposing approach centres expose symmetry without incidental diagonal drift.
     w.units[i].goal = if i == 0: arena(5, 0) else: arena(-5, 0)
-    for request in w.pathQueue.mitems:
+    for request in w.pathQueues[0].mitems:
       if request.unitId == w.units[i].id: request.goal = w.units[i].goal
     if queued:
       let destination = arena(-3, int32(i) * 4 - 2)

@@ -78,6 +78,7 @@ import
   test_soft_bodies,
   test_mine_perimeter,
   test_path_retry,
+  test_path_queue_fairness,
   test_blocked_destination,
   test_traffic_vision
 

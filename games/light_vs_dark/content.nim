@@ -602,8 +602,7 @@ const
     ## second of reaction delay is invisible next to any attack cooldown.
   TowerStagger* = 2'i32
   MaxPathExpansions* = 3000
-  PathBudgetPerTick* = 15
-  MaxPathRequests* = 256
+  PathBudgetPerPlayerTick* = 5
   FieldsPerPlayer* = 8
   OccupiedTilePenalty* = 256'i32
 

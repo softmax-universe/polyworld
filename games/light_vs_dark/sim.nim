@@ -121,6 +121,7 @@ type
       ## String-pulled waypoints in walk order.
     pathIndex*: int32
     pathGoal*: Tile2
+    pathOffset: FixedVec2
     pathEndsAtOffset: bool
       ## The final approach has clearance to the exact sub-tile goal.
     blockedEndpoint*: Tile2
@@ -234,7 +235,7 @@ type
     buildings*: seq[Building]             # HASH: include, id ascending
     nextUnitId*, nextBuildingId*: int32   # HASH: include
     lastTrainingTicket: int32             # HASH: include
-    pathQueue*: seq[PathRequest]          # HASH: include
+    pathQueues*: seq[seq[PathRequest]]    # HASH: include, FIFO for each player
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
     projectiles*: seq[Projectile]       # HASH: include, queued order
@@ -948,6 +949,7 @@ proc clearPath(unit: Unit) =
   unit.path.setLen(0)
   unit.pathIndex = 0
   unit.pathGoal = NoTile
+  unit.pathOffset = FixedVec2Zero
   unit.pathEndsAtOffset = false
 
 proc stopCombatMovement(unit: Unit) =
@@ -968,7 +970,7 @@ proc holdAttackMoveFallback(unit: Unit) =
   unit.animation = IdleAnimation
   unit.clearPath()
 
-proc clearOrder(unit: Unit, failed: bool) =
+proc clearOrder(unit: Unit, failed: bool, keepPath = false) =
   ## Drops whatever the unit was doing and returns it to idle.
   unit.state = UnitIdle
   unit.hasGoal = false
@@ -994,30 +996,21 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.harvestCenter = NoTile
   unit.blockedTicks = 0
   unit.animation = IdleAnimation
-  unit.clearPath()
+  if not keepPath:
+    unit.clearPath()
   if failed:
     unit.orderFailed = true
 
 proc requestPath(w: World, index: int32) =
-  ## Queues one path search. An existing request for this unit keeps its
-  ## slot and updates the goal, so a later order in the same decision does
-  ## not leave a stale request that servePathQueue will discard.
-  if w.units[index].repathCooldown > 0 or not w.units[index].hasGoal:
+  ## Keeps each unit's latest goal at its existing place in its owner's queue.
+  let unit = w.units[index]
+  if unit.repathCooldown > 0 or not unit.hasGoal:
     return
-  let id = w.units[index].id
-  for i in 0 ..< w.pathQueue.len:
-    if w.pathQueue[i].unitId == id:
-      w.pathQueue[i].goal = w.units[index].goal
+  for request in w.pathQueues[unit.owner].mitems:
+    if request.unitId == unit.id:
+      request.goal = unit.goal
       return
-  if w.pathQueue.len >= MaxPathRequests:
-    ## The oldest request loses its place rather than the newest never
-    ## getting one, and the dropped unit is told so it can ask again.
-    let dropped = w.pathQueue[0].unitId
-    w.pathQueue.delete(0)
-    let droppedIndex = w.unitIndex(dropped)
-    if droppedIndex >= 0:
-      w.units[droppedIndex].orderFailed = true
-  w.pathQueue.add PathRequest(unitId: id, goal: w.units[index].goal)
+  w.pathQueues[unit.owner].add PathRequest(unitId: unit.id, goal: unit.goal)
 
 proc legalGoalOffset*(
     w: World, unit: Unit, goal: Tile2, offset: FixedVec2
@@ -1050,7 +1043,7 @@ proc legalGoalOffset*(
         result = candidate
 
 proc setGoal(w: World, index: int32, goal: Tile2,
-    offset = FixedVec2Zero, search = true) =
+    offset = FixedVec2Zero, search = true, keepPath = false) =
   ## Points a unit at a destination and queues a search if its route is unknown.
   w.units[index].goal = goal
   w.units[index].blockedEndpointValid = false
@@ -1058,7 +1051,8 @@ proc setGoal(w: World, index: int32, goal: Tile2,
   w.units[index].hasGoal = true
   w.units[index].blockedTicks = 0
   w.units[index].repathCooldown = 0
-  w.units[index].clearPath()
+  if not keepPath:
+    w.units[index].clearPath()
   if search:
     w.requestPath(index)
 
@@ -1978,14 +1972,14 @@ proc waypointPosition(unit: Unit, tile: Tile2): FixedVec2 =
 
 proc routeWaypoint*(unit: Unit, index: int): FixedVec2 =
   ## Returns the position the unit is actually steering toward on this route.
+  result = tileCenter(unit.path[index])
   if unit.pathEndsAtOffset and index == unit.path.high:
-    unit.waypointPosition(unit.path[index])
-  else:
-    tileCenter(unit.path[index])
+    result += unit.pathOffset
 
 proc startRoute(w: World, unit: Unit) =
   ## Fit the route to the body's position before following any grid waypoints.
   unit.pathIndex = 0
+  unit.pathOffset = unit.goalOffset
   unit.pathEndsAtOffset = false
   let last = unit.path.high
   if last < 1:
@@ -2025,7 +2019,8 @@ proc canAdvanceWaypoint(w: World, unit: Unit): bool =
   ## Turns early when the next segment clears the whole body.
   let index = unit.pathIndex.int
   if index == unit.path.high and unit.pathEndsAtOffset:
-    return false
+    return (unit.pathGoal != unit.goal or unit.pathOffset != unit.goalOffset) and
+      length(unit.routeWaypoint(index) - unit.body.pos) <= 0.001'fx
   if length(unit.routeWaypoint(index) - unit.body.pos) > PathArrive:
     return false
   index == unit.path.high or
@@ -2351,65 +2346,76 @@ proc advanceMovement(w: World, index: int32) =
       # obstruction interval instead of exhausting A* every seven ticks.
       RepathCooldownTicks div 2
 
-proc servePathQueue(w: World) {.measure.} =
-  ## Runs a bounded number of searches per tick, oldest request first.
-  var served = 0
-  while served < PathBudgetPerTick and w.pathQueue.len > 0:
-    let request = w.pathQueue[0]
-    w.pathQueue.delete(0)
-    inc served
-    let index = w.unitIndex(request.unitId)
-    if index < 0 or not w.units[index].hasGoal or
-        w.units[index].rangedRetreatUntil != 0 or w.units[index].goal != request.goal:
-      continue
-    # Replacement orders may start inside the old shell. Release before path
-    # search; otherwise a blocked start can reject the new order as unreachable.
-    if w.units[index].constructionSiteId != NoEntity and
-        not w.releaseConstructionOccupant(w.units[index]):
-      w.pathQueue.add request
-      break
-    if not w.bodyGroundOpen(w.units[index], w.units[index].body.pos):
-      w.pathQueue.add request
-      continue
-    let retained = w.retainedBlockedEndpoint(w.units[index])
-    let routeGoal = if retained: w.units[index].blockedEndpoint else: w.units[index].goal
-    let complete = w.findPath(
-      w.units[index].tile,
-      routeGoal,
-      w.units[index].id,
-      w.units[index].path
-    )
-    w.units[index].pathGoal = w.units[index].goal
-    if not retained and not complete and w.units[index].path.len > 0 and
-        not w.tileOpen(w.units[index].goal):
-      let endpoint = w.units[index].path[^1]
-      if w.nearestLegalEndpoint(w.units[index].goal, endpoint):
-        w.units[index].blockedEndpoint = endpoint
-        w.units[index].blockedEndpointValid = true
-        w.units[index].blockedEndpointRevision = w.pathTerrainRevision
-    let unit = w.units[index]
-    w.startRoute(unit)
-    while unit.pathIndex < unit.path.len.int32 and w.canAdvanceWaypoint(unit):
-      inc unit.pathIndex
-    if not complete:
-      if w.units[index].state == UnitToTree and
-          w.recoverTreeApproach(index):
+proc solvePath(w: World, index: int32) =
+  ## Replaces the route from the unit's current tile.
+  let retained = w.retainedBlockedEndpoint(w.units[index])
+  let routeGoal = if retained: w.units[index].blockedEndpoint else: w.units[index].goal
+  let complete = w.findPath(
+    w.units[index].tile,
+    routeGoal,
+    w.units[index].id,
+    w.units[index].path
+  )
+  w.units[index].pathGoal = w.units[index].goal
+  if not retained and not complete and w.units[index].path.len > 0 and
+      not w.tileOpen(w.units[index].goal):
+    let endpoint = w.units[index].path[^1]
+    if w.nearestLegalEndpoint(w.units[index].goal, endpoint):
+      w.units[index].blockedEndpoint = endpoint
+      w.units[index].blockedEndpointValid = true
+      w.units[index].blockedEndpointRevision = w.pathTerrainRevision
+  let unit = w.units[index]
+  w.startRoute(unit)
+  while unit.pathIndex < unit.path.len.int32 and w.canAdvanceWaypoint(unit):
+    inc unit.pathIndex
+  if not complete:
+    if w.units[index].state == UnitToTree and w.recoverTreeApproach(index):
+      return
+    if w.units[index].path.len == 0:
+      ## Genuinely nowhere to go. An empty path with `complete` set just
+      ## means the unit is already standing on its goal, which is success.
+      let hold = w.units[index].holdPosition
+      if w.units[index].attackMoveFallingBack:
+        w.units[index].holdAttackMoveFallback()
+      elif not w.returnFromAutoAttack(index):
+        w.units[index].clearOrder(true)
+        w.units[index].holdPosition = hold
+    else:
+      w.units[index].repathCooldown =
+        if w.tileOpen(w.units[index].goal.x, w.units[index].goal.y):
+          ShortPathCooldownTicks
+        else:
+          max(w.units[index].repathCooldown, ShortPathCooldownTicks)
+
+proc servePathQueues(w: World) {.measure.} =
+  ## Gives each player a FIFO search budget and prunes discarded orders.
+  for player in 0 ..< w.pathQueues.len:
+    var
+      remaining = w.pathQueues[player].len
+      slot = 0
+      served = 0
+    # Recovery can enqueue a fresh request. It gets its turn next tick.
+    while remaining > 0:
+      dec remaining
+      let
+        request = w.pathQueues[player][slot]
+        index = w.unitIndex(request.unitId)
+      if index < 0 or not w.units[index].hasGoal or
+          w.units[index].rangedRetreatUntil != 0 or
+          w.units[index].goal != request.goal:
+        w.pathQueues[player].delete(slot)
         continue
-      if w.units[index].path.len == 0:
-        ## Genuinely nowhere to go. An empty path with `complete` set just
-        ## means the unit is already standing on its goal, which is success.
-        let hold = w.units[index].holdPosition
-        if w.units[index].attackMoveFallingBack:
-          w.units[index].holdAttackMoveFallback()
-        elif not w.returnFromAutoAttack(index):
-          w.units[index].clearOrder(true)
-          w.units[index].holdPosition = hold
-      else:
-        w.units[index].repathCooldown =
-          if w.tileOpen(w.units[index].goal.x, w.units[index].goal.y):
-            ShortPathCooldownTicks
-          else:
-            max(w.units[index].repathCooldown, ShortPathCooldownTicks)
+      let unit = w.units[index]
+      # A unit can wait inside a construction shell without blocking its queue.
+      if served >= PathBudgetPerPlayerTick or
+          (unit.constructionSiteId != NoEntity and
+            not w.releaseConstructionOccupant(unit)) or
+          not w.bodyGroundOpen(unit, unit.body.pos):
+        inc slot
+        continue
+      w.pathQueues[player].delete(slot)
+      inc served
+      w.solvePath(index)
 
 ## Harvesting
 
@@ -3956,6 +3962,12 @@ proc canQueueBuild*(w: World, player, peonId, kindValue, x, y: int32): bool =
         return false
   true
 
+proc hasRouteToFollow(unit: Unit): bool =
+  ## Allows an ordinary move to keep steering until its replacement is ready.
+  unit.state == UnitMoving and unit.hasGoal and
+    not unit.attackMoveFallingBack and not unit.workerFleeing and
+    unit.rangedRetreatUntil == 0 and unit.pathIndex < unit.path.len.int32
+
 proc applyMove*(w: World, player, unitId, x, y: int32,
     offset = FixedVec2Zero, append = false): bool =
   ## Walks a unit to a tile.
@@ -3971,12 +3983,20 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
     return true
   if w.units[index].isInsideBuilding:
     return false
-  w.units[index].orderQueue.setLen(0)
-  w.units[index].orderFailed = false
-  w.units[index].clearOrder(false)
-  w.units[index].holdPosition = true
-  w.units[index].state = UnitMoving
-  w.setGoal(index, tile2(x, y), offset)
+  let
+    unit = w.units[index]
+    goal = tile2(x, y)
+  unit.orderQueue.setLen(0)
+  if unit.state == UnitMoving and unit.hasGoal and unit.holdPosition and
+      not unit.attackMove and not unit.workerFleeing and unit.goal == goal and
+      unit.goalOffset == w.legalGoalOffset(unit, goal, offset):
+    return true
+  let keepPath = unit.hasRouteToFollow()
+  unit.orderFailed = false
+  unit.clearOrder(false, keepPath)
+  unit.holdPosition = true
+  unit.state = UnitMoving
+  w.setGoal(index, goal, offset, keepPath = keepPath)
   true
 
 proc applyAttackMove*(w: World, player, unitId, x, y: int32,
@@ -3995,15 +4015,21 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     return true
   if w.units[index].isInsideBuilding:
     return false
-  w.units[index].orderQueue.setLen(0)
-  let dest = tile2(x, y)
-  w.units[index].orderFailed = false
-  w.units[index].clearOrder(false)
-  w.units[index].attackMove = true
-  w.units[index].attackMoveGoal = dest
-  w.units[index].attackMoveOffset = offset
-  w.units[index].state = UnitMoving
-  w.setGoal(index, dest, offset)
+  let
+    unit = w.units[index]
+    dest = tile2(x, y)
+  unit.orderQueue.setLen(0)
+  if unit.attackMove and unit.attackMoveGoal == dest and
+      unit.attackMoveOffset == offset:
+    return true
+  let keepPath = unit.hasRouteToFollow()
+  unit.orderFailed = false
+  unit.clearOrder(false, keepPath)
+  unit.attackMove = true
+  unit.attackMoveGoal = dest
+  unit.attackMoveOffset = offset
+  unit.state = UnitMoving
+  w.setGoal(index, dest, offset, keepPath = keepPath)
   true
 
 proc applyAttack*(w: World, player, unitId, targetId: int32,
@@ -5191,6 +5217,8 @@ proc hashWorld(w: World): uint64 =
     for step in unit.path:
       hash.mixTile(step)
     hash.mixTile(unit.pathGoal)
+    hash.addHashy(int32(unit.pathOffset.x))
+    hash.addHashy(int32(unit.pathOffset.y))
     hash.addHashy(unit.pathEndsAtOffset)
     hash.mixTile(unit.blockedEndpoint)
     hash.addHashy(unit.blockedEndpointValid)
@@ -5209,10 +5237,12 @@ proc hashWorld(w: World): uint64 =
   for edit in w.terrainEdits:
     hash.addHashy(edit.tick)
     hash.addHashy(edit.index)
-  hash.addHashy(w.pathQueue.len)
-  for request in w.pathQueue:
-    hash.addHashy(request.unitId)
-    hash.mixTile(request.goal)
+  hash.addHashy(w.pathQueues.len)
+  for queue in w.pathQueues:
+    hash.addHashy(queue.len)
+    for request in queue:
+      hash.addHashy(request.unitId)
+      hash.mixTile(request.goal)
   hash.addHashy(w.stats)
   uint64(hash)
 
@@ -5390,7 +5420,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     w.recoverObstacleOverlaps()
 
   profileBlock "searchPath":
-    w.servePathQueue()
+    w.servePathQueues()
   profileBlock "units":
     w.rebuildTrafficGrid()
     w.prepareTraffic()
@@ -5532,6 +5562,7 @@ proc newWorld*(
   installImmutableLayers(map.terrain)
   result = World(
     players: newSeq[Player](map.hallOrigin.len),
+    pathQueues: newSeq[seq[PathRequest]](map.hallOrigin.len),
     diplomacy: initDiplomacy(map.hallOrigin.len, diplomacy),
     exploredCount: newSeq[int32](map.hallOrigin.len),
     visibleStamp: newSeq[seq[uint32]](map.hallOrigin.len),

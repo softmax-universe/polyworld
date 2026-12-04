@@ -1,6 +1,7 @@
 ## Native regression: execute production graphics handlers, not copied input logic.
 import std/[unittest, macros, importutils, strutils]
 import windy/internal
+from trafficfixture import trafficFixture
 include ../graphics
 privateAccess(Window)
 
@@ -93,6 +94,10 @@ proc main() =
     ## Captures the placement preview without drawing the building.
     ghostTint = tint
     ghostOrigin = origin
+  proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
+      origin: Tile2, valid: bool) =
+    ## This input fixture checks placement validity without drawing its overlay.
+    discard
   productionRoutine("drawBuildGhost")
   productionRoutine("buttonHandler")
   productionRoutine("releaseHandler")
@@ -107,7 +112,9 @@ proc main() =
     sk.mousePos = window.mousePos.vec2 / sk.uiScale
 
   proc fixture() =
-    run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
+    ## A flat test lane keeps pointer validation independent of map generation.
+    run = Game(world: trafficFixture(0, "open").world)
+    run.world.maximumTicks = TickRate * 60
     run.inboxes.setLen(run.world.players.len)
     run.networked = true
     run.recorder = initReplayRecorder(Setup(gridTiles: run.world.map.side.uint16,

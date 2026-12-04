@@ -27,7 +27,7 @@ import
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, buildingdamage, attackranges, traveltracks
+  siegestonerenderer, buildingdamage, attackranges, traveltracks, placementgrid
 
 from polyworld/cli import WindowSizeFlag
 
@@ -2316,6 +2316,54 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingArt.buildingPack(owner).drawProp(
       BuildingProps[kind], centre, 0.0'f, BuildingScale, viewProjection, tint)
 
+  proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
+      origin: Tile2, valid: bool) =
+    ## Reveals nearby visible collision cells beneath trees and rock models.
+    const Margin = 5'i32
+    let
+      size = BuildingTable[kind].footprint
+      cells = run.world.placementCells(options.playerSlot - 1, origin, size,
+        selectedBuildWorker(), Margin)
+    worldShapes.clear()
+    for cell in cells:
+      let
+        x = cell.tile.x.float32 - mapHalf()
+        z = cell.tile.y.float32 - mapHalf()
+        distance = max(max(origin.x.int32 - cell.tile.x.int32,
+          cell.tile.x.int32 - origin.x.int32 - size.width + 1),
+          max(origin.y.int32 - cell.tile.y.int32,
+            cell.tile.y.int32 - origin.y.int32 - size.depth + 1))
+        fade = 1.0'f - max(0'i32, distance).float32 / (Margin + 1).float32
+        blocked = cell.kind != OpenPlacementCell
+        corners = [
+          vec3(x, surfaceHeight(x, z) + 0.08'f, z),
+          vec3(x + 1, surfaceHeight(x + 1, z) + 0.08'f, z),
+          vec3(x + 1, surfaceHeight(x + 1, z + 1) + 0.08'f, z + 1),
+          vec3(x, surfaceHeight(x, z + 1) + 0.08'f, z + 1)]
+      var
+        edge = rgbx(205, 224, 225, uint8(38'f * fade))
+        fill = rgbx(0, 0, 0, 0)
+        width = 0.009'f
+      if cell.inFootprint:
+        edge = if valid: rgbx(151, 255, 190, 185)
+          else: rgbx(255, 109, 88, 205)
+        fill = if valid: rgbx(106, 239, 160, 38)
+          else: rgbx(245, 77, 60, 52)
+        width = 0.018'f
+      elif blocked:
+        edge = rgbx(239, 183, 93, uint8(100'f * fade))
+        fill = rgbx(232, 164, 65, uint8(44'f * fade))
+      if fill.a > 0:
+        worldShapes.addQuad(corners[0], corners[1], corners[2], corners[3], fill)
+      for i in 0 ..< corners.len:
+        worldShapes.addLine(corners[i], corners[(i + 1) mod corners.len],
+          edge, width)
+    var depthFunction: GLint
+    glGetIntegerv(GL_DEPTH_FUNC, depthFunction.addr)
+    glDepthFunc(GL_ALWAYS)
+    worldShapes.draw(viewProjection)
+    glDepthFunc(depthFunction.GLenum)
+
   proc drawQueuedBuildGhosts(viewProjection: Mat4) =
     ## Shows only the selected peons' planned buildings, never real blockers.
     let owner =
@@ -2347,6 +2395,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           vec4(0.55, 0.95, 0.65, 0.42)
         else:
           vec4(0.95, 0.28, 0.22, 0.42)
+    drawPlacementGrid(viewProjection, kind, tile2(origin[0], origin[1]), valid)
     drawBuildingGhost(kind, options.playerSlot - 1, tile2(origin[0], origin[1]),
       viewProjection, tint)
 

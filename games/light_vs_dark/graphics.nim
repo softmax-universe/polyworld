@@ -23,6 +23,7 @@ import
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
   controlgroups, cameralocations, buildingprogress, mappings, pingpresentation,
+  attackalerts,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
@@ -858,6 +859,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     leaveMatch, quitToMenu, leaveRequested: bool
     surrenderPending = false
     battleAudio: BattleSounds
+    attackAlerts: AttackAlerts
     audioWasActive = false
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
@@ -886,6 +888,14 @@ proc runGraphics*(network: NetworkMatch = nil,
   defer:
     customBindingsEnabled = previousBindings
     bindingCapture = false
+  proc attackAlertPlayer(): int32 =
+    ## Uses the applied human seat, never a spectator's selected view.
+    if run.replayMode or run.historyPlayback:
+      return -1
+    if network != nil and network.client != nil:
+      return int32(network.humanPlayerFor(network.client.participant))
+    options.playerSlot - 1
+
   proc resetMatchState() =
     ## Clears world-specific state while retaining uploaded render resources.
     presentedSize = ivec2(0)
@@ -893,6 +903,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     stopSounds()
     battleAudio.resetBattleSounds()
     discard battleAudio.observeBattleSounds(run.world, viewMode, enabled = false)
+    attackAlerts.resetAttackAlerts()
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = false)
     primaryId = NoEntity
     cancelGameplayGestures()
     shortcutState.resetShortcut()
@@ -1182,6 +1195,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     ## Reloads the last checkpoint at or before a tick, then resimulates.
     stopSounds()
     battleAudio.resetBattleSounds()
+    attackAlerts.resetAttackAlerts()
     let wanted = clamp(target, 0'i32, transport.timelineEnd)
     let trackStart = max(0'i32, wanted - TrackLifetimeTicks - 1)
     let slot = seekCheckpoints.seekCheckpointIndex(trackStart)
@@ -1211,6 +1225,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingFireIds.clear()
     buildingFireTime = run.world.tick.float32 / TickRate.float32
     discard battleAudio.observeBattleSounds(run.world, viewMode, enabled = false)
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = false)
 
   ## Camera and input
 
@@ -2857,6 +2873,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     else:
       network.applyPacket(packet)
       observeHumanCommunication(network, packet)
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = transport.targetTick < 0 and transport.restoreTick < 0)
     buildingDamageTracker.observeBuildingDamage(run.world)
     interruptMountedCombatAtTick()
     advanceUnitGaits()
@@ -3157,6 +3175,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           elif viewMode > 0: viewMode - 1
           else: -1'i32
         visiblePings = run.activeMapPings(pingViewer)
+        visibleAttackAlerts = attackAlerts.activeAttackAlerts(run.world,
+          attackAlertPlayer())
       profileBlock "drawWorld":
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
@@ -3314,7 +3334,8 @@ proc runGraphics*(network: NetworkMatch = nil,
               teamColors,
               if connection != nil: connection.stats else: nil,
               commandMenuArmed = shortcutState.armed,
-              pings = visiblePings
+              pings = visiblePings,
+              alerts = visibleAttackAlerts
             )
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()

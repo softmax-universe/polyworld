@@ -9,7 +9,8 @@ import
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
   buildingprogress,
-  mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits,
+  mappings, pingpresentation, attackalerts, resultsactions, targetfeedback,
+  trainingportraits,
   unitselection, attackorders
 import humancommunication as communications
 import std/json
@@ -1137,7 +1138,8 @@ proc drawUi*(
     teamColors: openArray[ColorRGBX],
     networkStats: NetworkStats = nil,
     commandMenuArmed = false,
-    pings: openArray[MapPing] = []
+    pings: openArray[MapPing] = [],
+    alerts: openArray[AttackAlert] = []
 ) =
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
@@ -1339,6 +1341,10 @@ proc drawUi*(
     let point = minimapPoint(tile2(ping.x, ping.y), area) + vec2(cell / 2)
     sk.drawMapPingMarker(point, teamColors[ping.player],
       (run.world.tick - ping.tick).float32 / TickRate.float32, minimap = true)
+  for alert in alerts:
+    let point = minimapPoint(alert.tile, area) + vec2(cell / 2)
+    sk.drawMapPingMarker(point, rgbx(255, 65, 55, 255),
+      (run.world.tick - alert.tick).float32 / TickRate.float32, minimap = true)
   sk.popClipRect()
   let canSwitchView = options.playerSlot == 0 or run.replayMode
   for i, button in minimap.views:

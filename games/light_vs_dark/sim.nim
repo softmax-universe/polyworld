@@ -212,6 +212,12 @@ type
     automatic: bool
       ## Automatic stones recheck friendly safety before leaving the weapon.
 
+  DamageEvent* = object
+    owner*, attacker*: int32
+    tile*: Tile2
+    audience*: uint64
+      ## The victim and vision-sharing allies at the instant of damage.
+
   World* = ref object
     stats*: CombatStats
     ## One match. A ref so `a = b` aliases and a second world is `clone()`.
@@ -233,6 +239,7 @@ type
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
     projectiles*: seq[Projectile]       # HASH: include, queued order
     projectileImpacts*: seq[Projectile] # HASH: presentation events for this tick
+    damageEvents*: seq[DamageEvent]       # HASH: presentation events for this tick
     spellEffects*: seq[SpellEffect]       # HASH: include, insertion order
     pathTerrainRevision*: int32          # HASH: include; partial-route validity
     exploredCount*: seq[int32]  # HASH: include
@@ -1743,6 +1750,20 @@ proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
     unit.state = UnitMoving
     w.setGoal(index, destination)
 
+proc recordDamageEvent(w: World, owner, attacker: int32, tile: Tile2) =
+  ## Captures combat victims for their current allies without exposing attackers.
+  if owner < 0 or owner >= 64 or owner >= w.players.len or
+      attacker < 0 or attacker >= w.players.len:
+    return
+  var audience = 1'u64 shl owner
+  for recipient in 0 ..< min(w.players.len, 64):
+    if recipient != owner and
+        w.diplomacy.sharesVision(owner, recipient.int32):
+      audience = audience or (1'u64 shl recipient)
+  w.damageEvents.add DamageEvent(
+    owner: owner, attacker: attacker, tile: tile, audience: audience
+  )
+
 proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
     origin = NoTile, friendlyFire = false) =
   ## Applies damage and starts a death when something runs out of health.
@@ -1755,6 +1776,8 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
       return
     if amount > 0 and w.units[index].unholyArmorTicks > 0:
       return
+    if amount > 0 and w.units[index].hp > 0:
+      w.recordDamageEvent(w.units[index].owner, attacker, w.units[index].tile)
     w.units[index].hp -= amount
     if w.units[index].hp <= 0:
       w.units[index].hp = 0
@@ -1768,6 +1791,16 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
   if index < 0 or w.buildings[index].owner < 0 or
       w.buildings[index].state == BuildingDying:
     return
+  if amount > 0 and w.buildings[index].hp > 0:
+    let structure = w.buildings[index]
+    w.recordDamageEvent(
+      structure.owner,
+      attacker,
+      tile2(
+        structure.origin.x.int32 + (structure.footprint.width - 1) div 2,
+        structure.origin.y.int32 + (structure.footprint.depth - 1) div 2
+      )
+    )
   w.buildings[index].hp -= amount
   if w.buildings[index].hp <= 0:
     w.buildings[index].hp = 0
@@ -5339,6 +5372,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   if w.over:
     return
   inc w.tick
+  w.damageEvents.setLen(0)
   w.diplomacy.advance(w.tick)
   var expiredReveal = w.advanceSpellEffects()
   for i in countdown(w.rangedReveals.high, 0):

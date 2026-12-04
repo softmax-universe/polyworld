@@ -251,6 +251,12 @@ location for you and your allies. A ring in the sender's color pulses for four
 seconds on both views, without revealing fog or issuing unit orders. Pings are
 saved in replays and limited to one per player per second.
 
+When your units or buildings, or those of an ally, take combat damage, a red
+ring automatically pulses on your minimap for four seconds. Nearby hits share
+a six-second cooldown; separate battles can alert independently. These local
+alerts mark the victim's location without revealing the attacker or changing
+orders. Spectator and replay views do not receive automatic attack alerts.
+
 Losing the last Town Hall starts a 15-second simulation-tick defeat grace period,
 shown locally as **No Town Hall — defeat in Ns**. Founding a replacement
 construction site cancels the warning and deadline. Spectators do not see

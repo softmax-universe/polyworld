@@ -86,6 +86,24 @@ proc main() =
     of KeepBuildMenu: discard
     window.state.perFrame = PerFrame()
 
+  proc commandSlot(action: ShortcutAction): int =
+    ## Locates a contextual action after the Worker's three fixed buttons.
+    var actions = run.world.contextualActions(0, selectedIds)
+    if actions * BuildMenuActions != {}:
+      result = 3
+      actions = actions - BuildMenuActions
+    for available in actions:
+      if available == action:
+        return
+      inc result
+    doAssert false, "Selected units do not expose the requested command"
+
+  proc acceptSubmissions() =
+    ## Mimics authoritative acceptance before the next toggle is pressed.
+    for action in run.submissions:
+      doAssert run.world.applyReplayAction(action)
+    run.submissions.setLen(0)
+
   click(0)
   doAssert shortcutState.armed and pendingBuild == -1
   click(construction.card)
@@ -152,30 +170,74 @@ proc main() =
   let catapult = run.world.spawnUnit(0, CatapultUnit, tile2(40, 30))
   selectedIds = @[catapult]
   primaryId = catapult
-  click(0)
+  click(commandSlot(HoldFireShortcut))
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionHoldFire
   doAssert run.submissions[0].entityId == catapult
   doAssert run.submissions[0].first == 1
   doAssert not run.world.units[run.world.unitIndex(catapult)].holdFire
-  doAssert run.world.applyReplayAction(run.submissions[0])
-  run.submissions.setLen(0)
-  click(0)
+  acceptSubmissions()
+  click(commandSlot(HoldFireShortcut))
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1 and run.submissions[0].first == 0
-  run.submissions.setLen(0)
-  click(1)
+  acceptSubmissions()
+  click(commandSlot(AttackGroundShortcut))
   doAssert attackGroundArmed and run.submissions.len == 0
   selectedIds = @[workers[0], catapult]
   primaryId = workers[0]
-  click(4)
+  click(commandSlot(HoldFireShortcut))
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for i, action in run.submissions:
+    doAssert action.kind == ActionHoldFire and action.first == 1
+    doAssert action.entityId == selectedIds[i]
+    doAssert not run.world.units[run.world.unitIndex(action.entityId)].holdFire
+  doAssert not attackGroundArmed
+  acceptSubmissions()
+  click(commandSlot(HoldFireShortcut))
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for action in run.submissions:
+    doAssert action.kind == ActionHoldFire and action.first == 0
+  acceptSubmissions()
+
+  let archer = run.world.spawnUnit(0, ArcherUnit, tile2(42, 30))
+  selectedIds = @[archer]
+  primaryId = archer
+  click(commandSlot(HoldPositionShortcut))
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
-  doAssert run.submissions[0].kind == ActionHoldFire
-  doAssert run.submissions[0].entityId == catapult
-  doAssert not attackGroundArmed
+  doAssert run.submissions[0].kind == ActionHoldPosition
+  doAssert run.submissions[0].first == 1
+  doAssert not run.world.units[run.world.unitIndex(archer)].standGround
+  acceptSubmissions()
+  doAssert run.world.units[run.world.unitIndex(archer)].standGround
+  click(commandSlot(HoldPositionShortcut))
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldPosition
+  doAssert run.submissions[0].first == 0
+  acceptSubmissions()
+  doAssert not run.world.units[run.world.unitIndex(archer)].standGround
+
+  selectedIds = @[workers[0], catapult, archer]
+  primaryId = workers[0]
+  doAssert run.world.applyHoldPosition(0, archer, true)
+  click(commandSlot(HoldPositionShortcut))
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 3
+  for i, action in run.submissions:
+    doAssert action.kind == ActionHoldPosition and action.first == 1
+    doAssert action.entityId == selectedIds[i]
+  acceptSubmissions()
+  click(commandSlot(HoldPositionShortcut))
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 3
+  for action in run.submissions:
+    doAssert action.kind == ActionHoldPosition and action.first == 0
+  acceptSubmissions()
   echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
-  echo "PASS Catapult Hold Fire toggle, Attack Ground, and mixed-selection HUD"
+  echo "PASS Hold Fire, Hold Position, Attack Ground, and mixed-selection HUD"
 
 main()

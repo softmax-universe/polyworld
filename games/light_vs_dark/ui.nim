@@ -449,7 +449,7 @@ proc performAudibleShortcut*(world: World, player: int32,
   if not result:
     playSound(ErrorSound)
   elif action <= BuildBlacksmithShortcut or action == RepairShortcut or
-      action in CatapultActions or
+      action in CatapultActions + StanceActions or
       action.isSpellShortcut:
     playSound(SelectSound)
   elif action == CancelSiteShortcut:
@@ -1121,7 +1121,8 @@ proc drawUi*(
            towerUpgradeProducerVisible(run.world, target.player, target.producer)
        of CancelCommandTooltip: CancelSiteShortcut in palette
        of RepairCommandTooltip: RepairShortcut in palette
-       of CatapultFireModeTooltip: HoldFireShortcut in palette
+       of UnitFireModeTooltip: HoldFireShortcut in palette
+       of HoldPositionCommandTooltip: HoldPositionShortcut in palette
        of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
        of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
          workerSelected and not workerBuildMenu
@@ -1734,33 +1735,50 @@ proc drawUi*(
         hoveredDetails.rows.add ("Status", if enabled: "Ready" else: reason)
         if remaining > 0:
           hoveredDetails.rows.add ("Remaining", tooltipSeconds(remaining))
-    elif action in CatapultActions:
+    elif action in StanceActions:
       let
-        holding = run.world.selectedCatapultsHoldFire(player, commandIds)
-        ground = action == AttackGroundShortcut
-        icon = if ground or holding: "attack" else: "stop"
-        label = if ground: "Attack ground"
-          elif holding: "Fire at will"
-          else: "Hold fire"
+        position = action == HoldPositionShortcut
+        stance = run.world.selectedUnitStance(player, commandIds, position)
+        icon = "stop"
+        label = if position: "Hold position" else: "Hold fire"
+        status = case stance
+          of StanceOff: "Off"
+          of StanceMixed: "Mixed"
+          of StanceOn: "On"
       sk.drawBuildPortrait(slot, icon, true)
       sk.hoverSound(slot, hoverCommands)
       drawCommandCaption(slot, label, true)
-      if not ground:
-        sk.drawLabel(if holding: "Holding" else: "Automatic",
-          slot.origin + vec2(2, 21), vec2(slot.size.x - 4, 18),
-          if holding: rgbx(255, 200, 115, 255) else: rgbx(185, 220, 190, 255),
-          "Small", CenterAlign)
+      sk.drawLabel(status, slot.origin + vec2(2, 21),
+        vec2(slot.size.x - 4, 18),
+        if stance == StanceOn: rgbx(255, 200, 115, 255)
+        elif stance == StanceMixed: rgbx(225, 210, 170, 255)
+        else: rgbx(185, 220, 190, 255), "Small", CenterAlign)
       if hovered:
-        hoveredTarget = TooltipTarget(kind: if ground: CatapultGroundCommandTooltip
-          else: CatapultFireModeTooltip, player: player)
+        hoveredTarget = TooltipTarget(kind:
+          if position: HoldPositionCommandTooltip else: UnitFireModeTooltip,
+          player: player)
         hoveredIcon = icon
-        hoveredDetails = DetailTooltip(title: label, subtitle: "Selected catapults",
-          description: if ground:
-            "Click an impact point to fire there, even while holding fire. Manual shots can damage friendly units. Shift-click queues the shot."
-          elif holding:
-            "Resume automatic attacks. Catapults only fire automatically when no friendly units are in the splash area."
+        hoveredDetails = DetailTooltip(title: label, subtitle: "Selected units",
+          description: if position:
+            "Attack enemies within range without chasing or retreating. Move and work orders still work. This stance stays on until toggled off."
           else:
-            "Stop automatic attacks. Explicit enemy targets and Attack Ground can still fire, including into friendly units.",
+            "Stop automatic attacks. Explicit attack orders can still fire. This stance stays on until toggled off.",
+          rows: @[("Current stance", status),
+            ("Click", if stance == StanceOn: "Turn off for selected units"
+              else: "Turn on for selected units")])
+    elif action == AttackGroundShortcut:
+      let icon = "attack"
+      sk.drawBuildPortrait(slot, icon, true)
+      sk.hoverSound(slot, hoverCommands)
+      drawCommandCaption(slot, "Attack ground", true)
+      if hovered:
+        hoveredTarget = TooltipTarget(kind: CatapultGroundCommandTooltip,
+          player: player)
+        hoveredIcon = icon
+        hoveredDetails = DetailTooltip(title: "Attack ground",
+          subtitle: "Selected catapults",
+          description:
+            "Click an impact point to fire there, even while holding fire. Manual shots can damage friendly units. Shift-click queues the shot.",
           rows: @[("Firing range", $CatapultMinRangeTiles & "-" &
             $unitOf(player, CatapultUnit).rangeTiles & " tiles")])
     elif action == RepairShortcut:
@@ -1838,7 +1856,7 @@ proc drawUi*(
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
     let keyAtBottom = action > BuildBlacksmithShortcut and
-      action notin CatapultActions and
+      action notin CatapultActions + StanceActions and
       not action.isTowerUpgradeShortcut
     sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
       currentShortcuts.commandKeyLabel(action, commandMenuArmed))

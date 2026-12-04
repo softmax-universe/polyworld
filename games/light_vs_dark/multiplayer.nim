@@ -67,7 +67,7 @@ proc decodeSubmission*(bytes: string): ReplayAction =
       kind notin [uint32(ActionPing), uint32(ActionRepair), uint32(ActionCast),
         uint32(ActionUpgradeTower), uint32(ActionClearRally),
         uint32(ActionCancelTraining), uint32(ActionAttackGround),
-        uint32(ActionHoldFire)]):
+        uint32(ActionHoldFire), uint32(ActionHoldPosition)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())

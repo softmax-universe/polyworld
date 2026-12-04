@@ -827,10 +827,16 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   cargoReader("carriedWood", carryWood)
 
   let unitHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Reads the owned catapult's persistent automatic-fire setting.
+    ## Reads the owned unit's persistent automatic-fire setting.
     let index = game.scriptUnit(playerId, args[0])
     if index < 0: 0 else: int32(game.units[index].holdFire)
   discard result.addFunction("unitHoldFire", 1, unitHoldFireProc, 4)
+
+  let unitHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads the owned unit's persistent combat-movement setting.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: int32(game.units[index].standGround)
+  discard result.addFunction("unitHoldPosition", 1, unitHoldPositionProc, 4)
 
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
@@ -1017,6 +1023,12 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     if args[1] notin 0'i32 .. 1'i32: return 0
     int32(activeGame.applyHoldFire(playerId, args[0], args[1] == 1))
   discard result.addFunction("setHoldFire", 2, setHoldFireProc, 12)
+
+  let setHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Changes combat movement while preserving direct movement and work.
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyHoldPosition(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setHoldPosition", 2, setHoldPositionProc, 12)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.

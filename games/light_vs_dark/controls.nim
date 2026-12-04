@@ -16,6 +16,7 @@ type
     CommandAttack
     CommandAttackGround
     CommandHoldFire
+    CommandHoldPosition
     CommandHarvest
     CommandDeposit
     CommandRepair
@@ -300,6 +301,11 @@ proc queueHoldFire*(player, unitId: int32, enabled: bool) =
   pending.add PlayerCommand(kind: CommandHoldFire, player: player,
     entityId: unitId, first: int32(enabled))
 
+proc queueHoldPosition*(player, unitId: int32, enabled: bool) =
+  ## Queues a persistent position stance through normal command authority.
+  pending.add PlayerCommand(kind: CommandHoldPosition, player: player,
+    entityId: unitId, first: int32(enabled))
+
 proc queueHarvest*(player, unitId, target, isTree: int32, append = false) =
   ## Queues a harvest on a mine or tree.
   pending.add PlayerCommand(
@@ -491,6 +497,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
       command.second, append = command.append, offset = command.offset)
   of CommandHoldFire:
     game.applyHoldFire(command.player, command.entityId, command.first != 0)
+  of CommandHoldPosition:
+    game.applyHoldPosition(command.player, command.entityId, command.first != 0)
   of CommandHarvest:
     game.applyHarvest(
       command.player,

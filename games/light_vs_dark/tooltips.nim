@@ -14,7 +14,8 @@ type
     ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
-    ClearRallyCommandTooltip, CatapultFireModeTooltip, CatapultGroundCommandTooltip
+    ClearRallyCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
+    HoldPositionCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind

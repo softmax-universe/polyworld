@@ -93,10 +93,12 @@ type
     goalOffset*: FixedVec2
     hasGoal*: bool
     holdPosition*: bool
-      ## Suppress idle acquisition for explicit hold / failed direct moves.
+      ## Transient idle suppression during direct moves or after failed moves.
       ## Successful Move completion releases it; Stop cancels rather than holds.
+    standGround*: bool
+      ## Persistent Hold Position stance: attacks in range without chasing.
     holdFire*: bool
-      ## Suppresses automatic catapult fire until explicitly toggled off.
+      ## Suppresses automatic attacks until explicitly toggled off.
     groundAttack*: bool
     groundAttackPoint*: FixedVec2
       ## An explicit sustained bombardment, independent of moving entities.
@@ -109,6 +111,8 @@ type
       ## A wounded melee unit is taking cover during its saved attack-move.
     rangedRetreatUntil, rangedRetreatReadyTick: int32
       ## A temporary move under melee pressure, followed by a chance to fire.
+    workerFleeing: bool
+      ## Distinguishes damage-driven retreat from an explicit worker move.
     autoAttacking*: bool
       ## Automatic engagement remains active until the return trip finishes.
     autoAttackOrigin*: FixedVec2
@@ -939,6 +943,17 @@ proc clearPath(unit: Unit) =
   unit.pathGoal = NoTile
   unit.pathEndsAtOffset = false
 
+proc stopCombatMovement(unit: Unit) =
+  ## Stops combat travel while retaining its target, stance and queued orders.
+  unit.hasGoal = false
+  unit.blockedEndpointValid = false
+  unit.blockedTicks = 0
+  unit.repathCooldown = 0
+  unit.rangedRetreatUntil = 0
+  unit.clearPath()
+  if unit.animation == RunAnimation:
+    unit.animation = IdleAnimation
+
 proc holdAttackMoveFallback(unit: Unit) =
   ## Stops retreat movement while preserving the original order and queue.
   unit.hasGoal = false
@@ -961,6 +976,7 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.attackMoveFallingBack = false
   unit.rangedRetreatUntil = 0
   unit.autoAttacking = false
+  unit.workerFleeing = false
   unit.autoAttackOrigin = FixedVec2Zero
   unit.targetId = NoEntity
   unit.attackLastSeen = FixedVec2Zero
@@ -1244,7 +1260,7 @@ proc returnFromAutoAttack(w: World, index: int32): bool =
     origin = unit.autoAttackOrigin
     destination = tile2(whole(origin.x), whole(origin.y))
   unit.clearOrder(false)
-  if length(unit.body.pos - origin) > 0.001'fx:
+  if not unit.standGround and length(unit.body.pos - origin) > 0.001'fx:
     unit.autoAttacking = true
     unit.autoAttackOrigin = origin
     unit.state = UnitMoving
@@ -1680,7 +1696,8 @@ proc razeBuilding(w: World, index: int32) =
 proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
   ## Interrupts a threatened worker's job while preserving its carried goods.
   let unit = w.units[index]
-  if unit.kind != PeonUnit or unit.state in {UnitDying, UnitInMine, UnitInHall}:
+  if unit.kind != PeonUnit or unit.standGround or
+      unit.state in {UnitDying, UnitInMine, UnitInHall}:
     return
   if unit.attackMove or unit.state in {UnitAttacking, UnitChasing}:
     return # Explicit combat orders take priority over the worker's retreat.
@@ -1722,6 +1739,7 @@ proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
   unit.clearOrder(false)
   if destination != NoTile:
     unit.holdPosition = true
+    unit.workerFleeing = true
     unit.state = UnitMoving
     w.setGoal(index, destination)
 
@@ -1825,7 +1843,7 @@ proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
 proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
   ## Attack-move focuses in-range units by HP before using pursuit priorities.
   result = NoEntity
-  if unit.kind == CatapultUnit and unit.holdFire: return
+  if unit.holdFire: return
   let
     stats = unitOf(unit.owner, unit.kind)
     sight = stats.sightTiles
@@ -1837,6 +1855,9 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       continue
     let distance = tileDistance(unit.tile, other.tile)
     if distance > sight or not w.visible(unit.owner, other.tile):
+      continue
+    if unit.standGround and
+        not unit.targetInAttackRange(other, stats.rangeTiles):
       continue
     if unit.autoAttacking and tileDistance(home, other.tile) > sight:
       continue
@@ -1868,6 +1889,9 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
         continue
     let distance = w.footprintDistance(unit.tile, structure)
     if distance > sight or not w.buildingVisible(unit.owner, structure):
+      continue
+    if unit.standGround and
+        not w.targetInAttackRange(unit, structure.id, stats.rangeTiles):
       continue
     if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
       continue
@@ -2679,9 +2703,10 @@ proc tryAcquire(w: World, index: int32, defend = false,
     immediate = false): bool =
   ## Starts a chase if a visible enemy is in sight. Returns whether one was.
   ## Routine scans are staggered; a defeated target allows an immediate scan.
-  if w.units[index].kind == PeonUnit and not w.units[index].attackMove:
+  if w.units[index].kind == PeonUnit and not w.units[index].attackMove and
+      not w.units[index].standGround:
     return false
-  if w.units[index].kind == CatapultUnit and w.units[index].holdFire:
+  if w.units[index].holdFire:
     return false
   if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
@@ -2701,8 +2726,9 @@ proc tryAcquire(w: World, index: int32, defend = false,
   true
 
 proc autoAcquire(w: World, index: int32) =
-  ## Unassigned soldiers defend themselves; workers and direct moves stay put.
-  if w.units[index].kind == PeonUnit or w.units[index].holdPosition:
+  ## Idle units defend themselves; workers do so only when holding position.
+  if (w.units[index].kind == PeonUnit and not w.units[index].standGround) or
+      w.units[index].holdPosition:
     return
   if w.tryAcquire(index, defend = true):
     w.units[index].autoAttacking = true
@@ -2919,7 +2945,7 @@ proc startRangedRetreat(w: World, target: int32, attacker: Unit) =
   let
     unit = w.units[index]
     reach = unitOf(unit.owner, unit.kind).rangeTiles
-  if reach <= 1 or unit.hp <= 0 or unit.holdPosition or
+  if reach <= 1 or unit.hp <= 0 or unit.holdPosition or unit.standGround or
       unit.rangedRetreatUntil != 0 or w.tick < unit.rangedRetreatReadyTick:
     return
   if unit.state notin {UnitIdle, UnitAttacking, UnitChasing} and
@@ -2996,7 +3022,9 @@ proc strikeTarget(w: World, index: int32, target: int32,
       w.startRangedRetreat(target, unit)
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
-  unit.attackMove and stats.rangeTiles == 1 and unit.hp * 5 < stats.hp
+  ## Wounded melee units may retreat unless ordered to hold their ground.
+  unit.attackMove and not unit.standGround and
+    stats.rangeTiles == 1 and unit.hp * 5 < stats.hp
 
 proc hasCombatSupport(w: World, unit: Unit): bool =
   ## Require a nearby ally fighting a nearby enemy and able to hold the line.
@@ -3009,6 +3037,8 @@ proc hasCombatSupport(w: World, unit: Unit): bool =
     if w.entityAlive(ally.targetId) and w.entityHostile(unit.owner, ally.targetId) and
         w.entityVisible(unit.owner, ally.targetId) and
         w.rangeToTarget(unit, ally.targetId) <= CombatSupportTiles and
+        (not ally.standGround or w.targetInAttackRange(ally, ally.targetId,
+          unitOf(ally.owner, ally.kind).rangeTiles)) and
         not ally.needsAttackMoveFallback(unitOf(ally.owner, ally.kind)):
       return true
 
@@ -3038,6 +3068,11 @@ proc handleGroundAttack(w: World, index: int32) =
     return
   if targetDistanceSquared(unit.body.pos, aim) >
       squaredRadius(rangedUnitRadius(stats.rangeTiles)):
+    if unit.standGround:
+      unit.stopCombatMovement()
+      unit.state = UnitChasing
+      unit.animation = IdleAnimation
+      return
     let destination = tile2(whole(aim.x), whole(aim.y))
     unit.state = UnitChasing
     if not unit.hasGoal:
@@ -3081,6 +3116,12 @@ proc pursueLastSeen(w: World, index: int32): bool =
       w.visible(unit.owner, w.units[target].tile):
     # A witnessed death completes combat; a death hidden by fog does not.
     return false
+  if unit.standGround:
+    unit.stopCombatMovement()
+    unit.state = UnitChasing
+    unit.pursuingLastSeen = true
+    unit.animation = IdleAnimation
+    return true
   let
     destination = tile2(whole(unit.attackLastSeen.x),
       whole(unit.attackLastSeen.y))
@@ -3105,8 +3146,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   if unit.groundAttack:
     w.handleGroundAttack(index)
     return
-  if unit.kind == CatapultUnit and unit.holdFire and
-      (unit.autoAttacking or unit.attackMove):
+  if unit.holdFire and (unit.autoAttacking or unit.attackMove):
     w.finishCombat(index, false)
     return
   if w.pursueLastSeen(index):
@@ -3127,7 +3167,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
     if unit.orderQueue.len == 0 and
         w.tryAcquire(index, defend = unit.autoAttacking, immediate = true):
       target = unit.targetId
-      if unit.kind == CatapultUnit and not unit.autoAttacking:
+      if not unit.autoAttacking:
         unit.autoAttacking = true
         unit.autoAttackOrigin = unit.body.pos
     else:
@@ -3197,6 +3237,12 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
       w.strikeTarget(index, target)
     return
   w.units[index].state = UnitChasing
+  if unit.standGround:
+    unit.stopCombatMovement()
+    unit.animation = IdleAnimation
+    if unit.autoAttacking or unit.attackMove:
+      w.finishCombat(index, false)
+    return
   if w.units[index].repathCooldown > 0:
     return
   let targetTile = w.entityTile(target)
@@ -3985,8 +4031,8 @@ proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
       w.players[player].defeated:
     return false
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or w.units[index].kind != CatapultUnit or
-      w.units[index].hp <= 0 or w.units[index].isInsideBuilding:
+  if index < 0 or w.units[index].hp <= 0 or
+      w.units[index].isInsideBuilding:
     return false
   let unit = w.units[index]
   unit.holdFire = enabled
@@ -4003,7 +4049,33 @@ proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
     w.projectiles.setLen(kept)
     if unit.autoAttacking or
         (unit.attackMove and unit.state in {UnitChasing, UnitAttacking}):
+      unit.rangedRetreatUntil = 0
       w.finishCombat(index, false)
+  true
+
+proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Toggles combat movement without discarding explicit travel or work orders.
+  if w == nil or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0 or w.units[index].hp <= 0 or
+      w.units[index].isInsideBuilding:
+    return false
+  let unit = w.units[index]
+  unit.standGround = enabled
+  if unit.state == UnitIdle:
+    unit.holdPosition = false
+  if enabled:
+    if unit.workerFleeing or
+        (unit.autoAttacking and unit.state == UnitMoving):
+      unit.clearOrder(false)
+    elif unit.attackMoveFallingBack:
+      unit.stopCombatMovement()
+      unit.attackMoveFallingBack = false
+      w.finishCombat(index, false)
+    elif unit.state in {UnitChasing, UnitAttacking}:
+      unit.stopCombatMovement()
   true
 
 proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
@@ -4576,6 +4648,11 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
         action.third != 0 or action.append or action.offset != FixedVec2Zero:
       return false
     w.applyHoldFire(player, action.entityId, action.first == 1)
+  of ActionHoldPosition:
+    if action.first notin 0'i32 .. 1'i32 or action.second != 0 or
+        action.third != 0 or action.append or action.offset != FixedVec2Zero:
+      return false
+    w.applyHoldPosition(player, action.entityId, action.first == 1)
   of ActionHarvest:
     w.applyHarvest(player, action.entityId, action.first,
       action.second, action.append)
@@ -4707,13 +4784,23 @@ proc applyAttackGround*(game: Game, player, unitId, x, y: int32,
       offset = offset, append = append)
 
 proc applyHoldFire*(game: Game, player, unitId: int32, enabled: bool): bool =
-  ## Submits or records the catapult's persistent automatic-fire policy.
+  ## Submits or records a unit's persistent automatic-fire policy.
   if game.networked:
     return game.queueNetworkAction(ActionHoldFire, player, unitId, int32(enabled))
   result = game.world.applyHoldFire(player, unitId, enabled)
   if result:
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionHoldFire, player, unitId, int32(enabled))
+
+proc applyHoldPosition*(game: Game, player, unitId: int32, enabled: bool): bool =
+  ## Submits or records a unit's persistent combat movement policy.
+  if game.networked:
+    return game.queueNetworkAction(ActionHoldPosition, player, unitId,
+      int32(enabled))
+  result = game.world.applyHoldPosition(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionHoldPosition, player, unitId, int32(enabled))
 
 proc applyHarvest*(
     game: Game, player, unitId, target, isTree: int32, append = false
@@ -4992,6 +5079,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.goalOffset.y))
     hash.addHashy(unit.hasGoal)
     hash.addHashy(unit.holdPosition)
+    hash.addHashy(unit.standGround)
     hash.addHashy(unit.holdFire)
     hash.addHashy(unit.groundAttack)
     hash.addHashy(int32(unit.groundAttackPoint.x))
@@ -5003,6 +5091,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.attackMoveFallingBack)
     hash.addHashy(unit.rangedRetreatUntil)
     hash.addHashy(unit.rangedRetreatReadyTick)
+    hash.addHashy(unit.workerFleeing)
     hash.addHashy(unit.autoAttacking)
     hash.addHashy(int32(unit.autoAttackOrigin.x))
     hash.addHashy(int32(unit.autoAttackOrigin.y))

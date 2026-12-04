@@ -1,4 +1,4 @@
-## Catapult orders preserve ownership, precise aims, fire stance and replay state.
+## Unit stances and catapult orders preserve ownership and replay state.
 import
   std/strformat,
   bassy, polyworld/tapes,
@@ -27,34 +27,37 @@ proc rejects(action: ReplayAction) =
     action.validateAction(replaySetup())
   except ReplayError:
     rejected = true
-  doAssert rejected, &"Malformed catapult action was accepted: {action}"
+  doAssert rejected, &"Malformed stance or catapult action was accepted: {action}"
 
 block actionsRoundTripWithPreciseAimAndStance:
   let recorder = initReplayRecorder(replaySetup())
   recorder.recordAction(1, 0, ActionHoldFire, FirstUnitId, 1)
+  recorder.recordAction(1, 0, ActionHoldPosition, FirstUnitId, 1)
   recorder.recordAction(2, 0, ActionAttackGround, FirstUnitId, 26, 20,
     offset = fixedVec2(0.25'fx, -0.125'fx), append = true)
   recorder.recordAction(3, 0, ActionHoldFire, FirstUnitId, 0)
+  recorder.recordAction(4, 0, ActionHoldPosition, FirstUnitId, 0)
   for tick in 1 .. 4: recorder.recordHash(tick.uint64)
   let decoded = decodeReplay(encodeReplay(recorder.data))
   doAssert decoded.actions == recorder.data.actions
-  doAssert decoded.actions[1].offset == fixedVec2(0.25'fx, -0.125'fx)
-  doAssert decoded.actions[1].append
+  doAssert decoded.actions[2].offset == fixedVec2(0.25'fx, -0.125'fx)
+  doAssert decoded.actions[2].append
 
 block malformedFireStanceAndGroundOrdersAreRejected:
-  for invalid in 0 .. 7:
-    var action = ReplayAction(kind: ActionHoldFire, tick: 1, playerId: 0,
-      entityId: FirstUnitId, first: 1)
-    case invalid
-    of 0: action.first = -1
-    of 1: action.first = 2
-    of 2: action.second = 1
-    of 3: action.third = 1
-    of 4: action.append = true
-    of 5: action.offset = fixedVec2(0.25'fx, 0'fx)
-    of 6: action.entityId = FirstBuildingId
-    else: action.playerId = 2
-    action.rejects()
+  for kind in [ActionHoldFire, ActionHoldPosition]:
+    for invalid in 0 .. 7:
+      var action = ReplayAction(kind: kind, tick: 1, playerId: 0,
+        entityId: FirstUnitId, first: 1)
+      case invalid
+      of 0: action.first = -1
+      of 1: action.first = 2
+      of 2: action.second = 1
+      of 3: action.third = 1
+      of 4: action.append = true
+      of 5: action.offset = fixedVec2(0.25'fx, 0'fx)
+      of 6: action.entityId = FirstBuildingId
+      else: action.playerId = 2
+      action.rejects()
   for invalid in 0 .. 5:
     var action = ReplayAction(kind: ActionAttackGround, tick: 1, playerId: 0,
       entityId: FirstUnitId, first: 26, second: 20)
@@ -69,19 +72,52 @@ block malformedFireStanceAndGroundOrdersAreRejected:
 
 block invalidActorsAndTargetsPreserveTheWorld:
   let (world, catapult, worker, foreign) = fixture()
-  for id in [NoEntity, worker, foreign]:
+  for id in [NoEntity, foreign]:
     let before = Game(world: world).stateHash()
     doAssert not world.applyHoldFire(0, id, true)
+    doAssert not world.applyHoldPosition(0, id, true)
     doAssert not world.applyAttackGround(0, id, 26, 20)
     doAssert Game(world: world).stateHash() == before
   let before = Game(world: world).stateHash()
   doAssert not world.applyHoldFire(1, catapult, true)
+  doAssert not world.applyHoldPosition(1, catapult, true)
+  doAssert not world.applyAttackGround(0, worker, 26, 20)
   doAssert not world.applyAttackGround(0, catapult, -1, 20)
   doAssert not world.applyAttackGround(0, catapult, 26, 20,
     offset = fixedVec2(1'fx, 0'fx))
   doAssert not world.applyReplayAction(ReplayAction(kind: ActionHoldFire,
     playerId: 0, entityId: catapult, first: 2))
+  doAssert not world.applyReplayAction(ReplayAction(kind: ActionHoldPosition,
+    playerId: 0, entityId: worker, first: 2))
   doAssert Game(world: world).stateHash() == before
+
+block everyUnitKindAcceptsIndependentPersistentStances:
+  for kind in UnitKind:
+    let
+      world = trafficFixture(0, "open").world
+      id = world.spawnUnit(0, kind, tile2(20, 20))
+      unit = world.units[world.unitIndex(id)]
+      before = Game(world: world).stateHash()
+    doAssert world.applyHoldFire(0, id, true)
+    doAssert world.applyHoldPosition(0, id, true)
+    doAssert unit.holdFire and unit.standGround
+    doAssert Game(world: world).stateHash() != before
+    let snapshot = world.clone()
+    doAssert Game(world: world).stateHash() == Game(world: snapshot).stateHash()
+    doAssert snapshot.applyHoldPosition(0, id, false)
+    doAssert snapshot.units[snapshot.unitIndex(id)].holdFire
+    doAssert unit.standGround
+    doAssert Game(world: world).stateHash() != Game(world: snapshot).stateHash()
+    doAssert world.applyMove(0, id, 22, 20)
+    for tick in 0 ..< TickRate * 15: world.tickWorld(nil)
+    doAssert unit.tile == tile2(22, 20)
+    doAssert unit.holdFire and unit.standGround
+    doAssert world.applyCancel(0, id)
+    doAssert unit.holdFire and unit.standGround
+    doAssert world.applyHoldFire(0, id, false)
+    doAssert not unit.holdFire and unit.standGround
+    doAssert world.applyHoldPosition(0, id, false)
+    doAssert not unit.standGround
 
 block holdFirePersistsAcrossMovementAndStopAndIsHashed:
   let (world, catapult, _, _) = fixture()
@@ -137,8 +173,21 @@ print unitHoldFire({catapult}) = 0
 print setHoldFire({catapult}, 1)
 print unitHoldFire({catapult})
 print setHoldFire({catapult}, 2) = 0
-print setHoldFire({worker}, 1) = 0
+print setHoldFire({worker}, 1)
+print unitHoldFire({worker})
 print setHoldFire({foreign}, 1) = 0
+print unitHoldPosition({worker}) = 0
+print setHoldPosition({worker}, 1)
+print unitHoldPosition({worker})
+print setHoldPosition({worker}, 2) = 0
+print setHoldPosition({foreign}, 1) = 0
+print unitHoldPosition({foreign}) = 0
+print moveUnit({worker}, 22, 25)
+print unitHoldPosition({worker})
+print cancel({worker})
+print unitHoldPosition({worker})
+print setHoldPosition({worker}, 0)
+print unitHoldPosition({worker}) = 0
 print attackGround({catapult}, 26.25, 19.875)
 print cancel({catapult})
 print unitHoldFire({catapult})
@@ -158,13 +207,13 @@ print attackGround({foreign}, 26, 20) = 0
     if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
-  doAssert values.len == 17
+  doAssert values.len == 30
   for index, value in values:
-    doAssert value != 0, &"Catapult BASIC assertion {index} returned {value}"
+    doAssert value != 0, &"Stance BASIC assertion {index} returned {value}"
   let queued = world.units[world.unitIndex(catapult)].orderQueue[0]
   doAssert queued.kind == ActionAttackGround
   doAssert queued.first == 26 and queued.second == 20,
     &"Unexpected BASIC ground aim: {queued.first}, {queued.second}, {queued.offset}"
   doAssert queued.offset == fixedVec2(0.25'fx, -0.125'fx)
 
-echo "Catapult command validation, stance, precise aim, queues and BASIC passed"
+echo "Unit stances, catapult aims, command validation and BASIC passed"

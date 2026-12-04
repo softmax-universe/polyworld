@@ -103,7 +103,9 @@ for player, session in sessions:
   let
     before = session.game.stateHash()
     y = lane.y.int32 + player.int32 * 8
-  queueHoldFire(player.int32, catapults[player], true)
+  for id in [catapults[player], friends[player]]:
+    queueHoldFire(player.int32, id, true)
+    queueHoldPosition(player.int32, id, true)
   queueMove(player.int32, catapults[player], lane.x.int32, y)
   queueAttackGround(player.int32, catapults[player], lane.x.int32 + 6, y,
     append = true, offset = offset)
@@ -115,6 +117,7 @@ exchange()
 var
   released, heldAgain = false
   sawHold, sawReleased: array[2, bool]
+  sawWorkerHold, sawWorkerReleased: array[2, bool]
   checkedTicks = 0
 for frame in 0 ..< config.maxTicks + 80:
   now += 1.0 / TickRate.float64
@@ -124,23 +127,35 @@ for frame in 0 ..< config.maxTicks + 80:
   exchange()
   let world = sessions[0].game.world
   for player in 0 .. 1:
-    let catapult = world.units[world.unitIndex(catapults[player])]
+    let
+      catapult = world.units[world.unitIndex(catapults[player])]
+      worker = world.units[world.unitIndex(friends[player])]
     if world.tick > 0 and world.tick < 200:
-      sawHold[player] = sawHold[player] or catapult.holdFire
+      sawHold[player] = sawHold[player] or
+        (catapult.holdFire and catapult.standGround)
+      sawWorkerHold[player] = sawWorkerHold[player] or
+        (worker.holdFire and worker.standGround)
     if world.tick > 200 and world.tick < 240:
-      sawReleased[player] = sawReleased[player] or not catapult.holdFire
+      sawReleased[player] = sawReleased[player] or
+        (not catapult.holdFire and not catapult.standGround)
+      sawWorkerReleased[player] = sawWorkerReleased[player] or
+        (not worker.holdFire and not worker.standGround)
   if world.tick >= 200 and not released:
     for player, session in sessions:
       let before = session.game.stateHash()
       queueCancel(player.int32, catapults[player])
-      queueHoldFire(player.int32, catapults[player], false)
+      for id in [catapults[player], friends[player]]:
+        queueHoldFire(player.int32, id, false)
+        queueHoldPosition(player.int32, id, false)
       session.flushSubmissions()
       doAssert session.game.stateHash() == before
     released = true
   if world.tick >= 240 and not heldAgain:
     for player, session in sessions:
       let before = session.game.stateHash()
-      queueHoldFire(player.int32, catapults[player], true)
+      for id in [catapults[player], friends[player]]:
+        queueHoldFire(player.int32, id, true)
+        queueHoldPosition(player.int32, id, true)
       session.flushSubmissions()
       doAssert session.game.stateHash() == before
     heldAgain = true
@@ -152,16 +167,19 @@ for frame in 0 ..< config.maxTicks + 80:
 doAssert released and heldAgain and checkedTicks >= config.maxTicks
 for player in 0 .. 1:
   doAssert sawHold[player] and sawReleased[player]
+  doAssert sawWorkerHold[player] and sawWorkerReleased[player]
 for session in sessions:
   let world = session.game.world
   doAssert session.finished
   for player in 0 .. 1:
-    doAssert world.units[world.unitIndex(catapults[player])].holdFire
+    for id in [catapults[player], friends[player]]:
+      let unit = world.units[world.unitIndex(id)]
+      doAssert unit.holdFire and unit.standGround
     doAssert world.units[world.unitIndex(friends[player])].hp < 500,
       "Manual ground fire must damage friendly units despite Hold Fire"
     doAssert world.units[world.unitIndex(enemies[player])].hp < 500
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
-  var groundOrders, holdOrders, releases: int
+  var groundOrders, holdOrders, releases, positionOrders, positionReleases: int
   for action in data.actions:
     case action.kind
     of ActionAttackGround:
@@ -172,8 +190,17 @@ for session in sessions:
     of ActionHoldFire:
       inc holdOrders
       if action.first == 0: inc releases
+    of ActionHoldPosition:
+      inc positionOrders
+      if action.first == 0: inc positionReleases
+      doAssert action.entityId in [catapults[action.playerId],
+        friends[action.playerId]]
+      doAssert action.first in [0'i32, 1'i32]
+      doAssert action.second == 0 and action.third == 0
+      doAssert not action.append and action.offset == FixedVec2Zero
     else: discard
-  doAssert groundOrders == 2 and holdOrders == 6 and releases == 2
+  doAssert groundOrders == 2 and holdOrders == 12 and releases == 4
+  doAssert positionOrders == 12 and positionReleases == 4
   let
     playback = Game(world: initial.clone())
     cursor = initReplayPlayer(data)
@@ -189,4 +216,4 @@ for session in sessions:
 doAssert sessions[0].game.recorder.data.hashes ==
   sessions[1].game.recorder.data.hashes
 clearPlayerCommands()
-echo "Catapult hold-fire and queued ground aim: both peers and replays passed"
+echo "Unit stance toggles and catapult ground aim: both peers and replays passed"

@@ -2,6 +2,9 @@
 import fixxy, polyworld/bodies
 import content, controls, maps, sim
 
+type SelectedStance* = enum
+  StanceOff, StanceMixed, StanceOn
+
 proc canAttackMove(world: World, player, id: int32): bool =
   ## Accepts living owned combat-capable units outside resource buildings.
   if world == nil or player < 0 or player >= world.players.len:
@@ -89,20 +92,53 @@ proc hasSelectedCatapults*(world: World, player: int32,
   for id in selected:
     if world.selectedCatapult(player, id): return true
 
-proc selectedCatapultsHoldFire*(world: World, player: int32,
-    selected: openArray[int32]): bool =
-  ## Returns true only when every eligible selected catapult is holding fire.
+proc commandableUnit(world: World, player, id: int32): bool =
+  ## Accepts any living selected unit owned by the commanding player.
+  if world == nil or player < 0 or player >= world.players.len:
+    return false
+  let index = world.unitIndex(id)
+  if index < 0: return false
+  let unit = world.units[index]
+  unit.owner == player and unit.hp > 0 and unit.state != UnitDying and
+    not unit.isInsideBuilding
+
+proc selectedUnitStance*(world: World, player: int32,
+    selected: openArray[int32], position = false): SelectedStance =
+  ## Summarizes mixed selections without including foreign or unavailable units.
+  var held, released = false
   for id in selected:
-    if world.selectedCatapult(player, id):
-      if not world.units[world.unitIndex(id)].holdFire: return false
-      result = true
+    if world.commandableUnit(player, id):
+      let unit = world.units[world.unitIndex(id)]
+      if (if position: unit.standGround else: unit.holdFire): held = true
+      else: released = true
+  if held and released: StanceMixed
+  elif held: StanceOn
+  else: StanceOff
+
+proc selectedUnitsHoldFire*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Returns true only when every eligible selected unit is holding fire.
+  world.selectedUnitStance(player, selected) == StanceOn
+
+proc selectedUnitsHoldPosition*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Returns true only when every eligible selected unit is holding position.
+  world.selectedUnitStance(player, selected, position = true) == StanceOn
 
 proc queueSelectedHoldFire*(world: World, player: int32,
     selected: openArray[int32], enabled: bool): bool =
   ## Sets one shared fire mode without changing simulation state on input.
   for id in selected:
-    if world.selectedCatapult(player, id):
+    if world.commandableUnit(player, id):
       queueHoldFire(player, id, enabled)
+      result = true
+
+proc queueSelectedHoldPosition*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Sets one shared position stance through the normal command queue.
+  for id in selected:
+    if world.commandableUnit(player, id):
+      queueHoldPosition(player, id, enabled)
       result = true
 
 proc armSelectedAttackGround*(world: World, player: int32,

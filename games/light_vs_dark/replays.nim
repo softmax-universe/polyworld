@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 103'u16
+  ReplayGameVersion* = 104'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -38,7 +38,8 @@ const
   ActionCancelTraining* = 18'u8
   ActionAttackGround* = 19'u8
   ActionHoldFire* = 20'u8
-  ActionKindHigh* = ActionHoldFire
+  ActionHoldPosition* = 21'u8
+  ActionKindHigh* = ActionHoldPosition
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -88,6 +89,7 @@ type
       ##   Attack    target id, unused, unused
       ##   AttackGround x, y, zero
       ##   HoldFire  enabled (0 or 1), zero, zero
+      ##   HoldPosition enabled (0 or 1), zero, zero
       ##   Harvest   mine id or tile index, tree flag, unused
       ##   Deposit   depot id, zero, zero
       ##   Repair    building id, zero, zero
@@ -384,11 +386,11 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
     if not action.entityId.isUnitId or action.third != 0:
       fail("replay ground attack command is invalid")
     requireTile(action.first, action.second)
-  of ActionHoldFire:
+  of ActionHoldFire, ActionHoldPosition:
     if not action.entityId.isUnitId or action.first notin 0'i32 .. 1'i32 or
         action.second != 0 or action.third != 0 or action.append or
         action.offset != FixedVec2Zero:
-      fail("replay hold fire command is invalid")
+      fail("replay unit stance command is invalid")
   of ActionHarvest:
     if not action.entityId.isUnitId:
       fail("replay harvest does not name a unit")

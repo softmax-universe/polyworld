@@ -31,6 +31,8 @@ suite "LvD build menu key presentation":
     check DefaultShortcuts.commandKeyLabel(KnightUnit.shortcutAction) == "X"
     check DefaultShortcuts.commandKeyLabel(IdlePeonShortcut) == "G"
     check DefaultShortcuts.commandKeyLabel(CancelSiteShortcut) == "X"
+    check DefaultShortcuts.commandKeyLabel(HoldFireShortcut) == "F"
+    check DefaultShortcuts.commandKeyLabel(HoldPositionShortcut) == "V"
 
   test "Build and Town Hall display separate bindings after remapping":
     var bindings = DefaultShortcuts
@@ -57,4 +59,12 @@ suite "LvD build menu key presentation":
     let bindings = decodeShortcuts($old)
     check bindings[IdlePeonShortcut] == "H"
     check bindings[TownHallCycleShortcut] != "H"
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
+
+  test "saved spell keys survive the new position stance":
+    let old = %*{"version": 11,
+      "bindings": {"CastRaiseDeadShortcut": "V"}}
+    let bindings = decodeShortcuts($old)
+    check bindings[CastRaiseDeadShortcut] == "V"
+    check bindings[HoldPositionShortcut] != "V"
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings

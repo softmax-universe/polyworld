@@ -13,7 +13,8 @@ valid.
 | Shift-queue movement or combat | `queueMove(id, x, y)`, `queueAttackMove(id, x, y)`, `queueAttack(id, target)` |
 | Attack a target | `attackUnit(id, target)` |
 | Aim catapult fire | `attackGround(id, x, y)`, `queueAttackGround(id, x, y)` |
-| Toggle catapult automatic fire | `setHoldFire(id, enabled)`, `unitHoldFire(id)` |
+| Toggle unit automatic fire | `setHoldFire(id, enabled)`, `unitHoldFire(id)` |
+| Toggle unit combat movement | `setHoldPosition(id, enabled)`, `unitHoldPosition(id)` |
 | Harvest or deliver carried resources | `harvest(peon, target, isTree)`, `deposit(peon, depot)` |
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
@@ -58,10 +59,16 @@ indices, building positions, and rally tiles require integers. `moveUnit`,
 integers name tile centers. `attackGround` and `queueAttackGround` also accept
 fractional coordinates.
 
+Every unit supports two independent stance toggles. `setHoldFire(id, 1)`
+suppresses automatic attacks; `setHoldFire(id, 0)` restores them. Explicit
+entity attacks and catapult ground attacks still work while holding fire.
+`setHoldPosition(id, 1)` prevents combat chasing and retreating while allowing
+attacks within range; `setHoldPosition(id, 0)` restores combat movement.
+Both settings persist through direct movement, work orders, and Stop. Read
+them with `unitHoldFire(id)` and `unitHoldPosition(id)`, which return `0` or `1`.
+
 Catapults have a minimum range of four tiles and maximum range of eight.
-`setHoldFire(id, 1)` suppresses automatic fire; `setHoldFire(id, 0)` restores it.
-The setting persists through movement and Stop. Explicit entity attacks and
-ground attacks still work while holding fire and may hit friendly units.
+Their manual shots may hit friendly units.
 Automatic fire checks for owned or allied units in the impact splash area
 before release. All exposed units can take stone impact damage regardless of
 ownership. A ground attack repeats at the chosen point until replaced or

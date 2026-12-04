@@ -34,7 +34,7 @@ suite "contextual build and train palette":
     when declared(contextualActions):
       let worker = w.contextualActions(0, [w.units[0].id])
       check worker == {BuildFarmShortcut .. BuildBlacksmithShortcut,
-        RepairShortcut}
+        RepairShortcut} + StanceActions
       check BuildTownHallShortcut notin worker
       check not w.performShortcut(0, [w.units[0].id], BuildTownHallShortcut)
       check TrainPeonShortcut notin worker

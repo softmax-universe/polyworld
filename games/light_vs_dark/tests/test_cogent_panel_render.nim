@@ -275,22 +275,42 @@ frame()
 click(vec2(200, 300))
 frame()
 
-echo "Testing that New chat starts a fresh conversation on its second press"
+echo "Testing the list of chats: going back to one, and a fresh one"
 block:
   let
-    newChat = vec2(size.x.float32, 0) +
-      vec2(-(16'f + 76 + 8 + 52), 30) * window.uiDensity
+    corner = vec2(size.x.float32 - viewInset.float32, 0)
+    chatsButton = vec2(size.x.float32, 0) +
+      vec2(-(16'f + 76 + 8 + 38), 30) * window.uiDensity
+    # Signed in but not connected: one line of status is above the list.
+    top = 108'f + 24 + 8
+    newChat = corner + vec2(210, top + 20) * window.uiDensity
+    second = corner + vec2(210, top + 48 + 62 + 28) * window.uiDensity
     lines = cogentTranscript().len
   doAssert lines > 1
-  click(newChat)
+  scriptCogentChats(@[
+    CogentChat(id: "a", startedAt: "2026-12-04T08:06:52.090Z",
+      opening: "ok, also scout earlier", shown: true),
+    CogentChat(id: "b", startedAt: "2026-12-03T22:45:57.385Z",
+      opening: "can you show me my last league match and tell me where " &
+        "the opening went wrong?"),
+    CogentChat(id: "c", startedAt: "2026-12-02T00:52:55.731Z")])
+  click(chatsButton)
   frame()
-  doAssert cogentTranscript().len == lines, "one press only asks"
   if screenshot.len > 0:
-    save(screenshot.changeFileExt("") & "-newchat.png")
+    save(screenshot.changeFileExt("") & "-chats.png")
+  doAssert cogentTranscript().len == lines
+  click(second)
+  frame()
+  doAssert cogentChats()[1].shown and not cogentChats()[0].shown,
+    "pressing a chat goes back to it"
+  doAssert cogentTranscript().len == lines, "and starts no fresh one"
+  click(chatsButton)
+  frame()
   click(newChat)
   frame()
   doAssert cogentTranscript().len == 1 and
-    cogentTranscript()[0].kind == LineNotice, "the second press starts it"
+    cogentTranscript()[0].kind == LineNotice, "New chat starts a fresh one"
+  scriptCogentChats(@[])
   click(vec2(200, 300))
   frame()
 

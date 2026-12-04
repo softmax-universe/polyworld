@@ -36,7 +36,9 @@ upstream's SDK-based `cogents.nim` replaced.
   `/download`, can download policies entered in the league. The single-player
   setup offers them as bots.
 - **A cogent for every account.** An account with no cogent is given one.
-- **A conversation that lasts.** The chat is the same one after a restart.
+- **A conversation that lasts.** The chat is the same one after a restart. The
+  panel's "Chats" button lists the earlier ones, to go back to, and starts a
+  fresh one.
 
 The documentation is with upstream's:
 

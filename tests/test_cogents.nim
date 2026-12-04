@@ -7,6 +7,37 @@
 import std/[json, monotimes, os, osproc, streams, strutils, times]
 import polyworld/cogents
 
+# The list of conversations needs no relay: it is read from records.
+block:
+  let unbound = connectCogent("polyworld-test", "What this client is.",
+    token = "test-credential", server = "http://127.0.0.1:9/api",
+    workspaceId = "58bda2da-38b3-4d5e-9f3a-0c1d2e3f4a5b")
+  let listed = %*[
+    {"id": "old", "source": "user", "parent_session_id": nil,
+      "started_at": "2026-12-01T10:00:00.000Z"},
+    {"id": "surface", "source": "surface", "parent_session_id": nil,
+      "started_at": "2026-12-03T10:00:00.000Z"},
+    {"id": "child", "source": "user", "parent_session_id": "old",
+      "started_at": "2026-12-03T11:00:00.000Z"},
+    {"id": "new", "parent_session_id": nil,
+      "started_at": "2026-12-02T10:00:00.000Z"}]
+  unbound.listSessions(listed)
+  doAssert unbound.sessions.len == 2, "surface and delegated sessions are left out"
+  doAssert unbound.sessions[0].id == "new" and unbound.sessions[1].id == "old"
+  unbound.showOpening("old", %*[
+    {"sequence": 1, "kind": "message",
+      "message": {"role": "assistant", "content": "Hello."}},
+    {"sequence": 2, "kind": "message",
+      "message": {"role": "user", "content": "How are we doing?"}},
+    {"sequence": 3, "kind": "message",
+      "message": {"role": "user", "content": "And the league?"}}])
+  doAssert unbound.sessions[1].opening == "How are we doing?"
+  unbound.listSessions(listed)
+  doAssert unbound.sessions[1].opening == "How are we doing?",
+    "a list read again keeps what is known"
+  unbound.close()
+  echo "PASS cogent: the list of conversations"
+
 let sdk = getEnv("AIDE_SDK")
 if not fileExists(sdk / "tests/system/relay-peer.mjs") or
     not dirExists(sdk / "node_modules/ws"):

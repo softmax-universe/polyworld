@@ -113,10 +113,18 @@ It is there on the menu, in a match and while a replay plays.
 - The conversation is the same one after the game restarts. The game keeps
   the id it opened the session with in `softmax.json` and opens with it
   again, then reads back the newest page of the session's history, the
-  player's own lines included. `/new`, the panel's "New chat" button
-  (pressed twice: the second press confirms), signing out and signing in
-  start a fresh one. The cogent keeps the old conversation, but the game
-  has no way back to it.
+  player's own lines included. `/new`, signing out and signing in start
+  a fresh one.
+- The "Chats" button in the panel's header lists the player's conversations
+  about this game, newest first, each with when it began and the player's
+  first message, under a "New chat" button. The list is the workspace's
+  (`state.list` of `sessions` in the game's scope), so it also has the
+  conversations started on another computer. The surface sessions and the
+  ones the cogent delegated work in are left out, and at most 20 are
+  listed. Pressing one goes back to it: the game keeps that session's id
+  as `session` in `softmax.json` and uses it as it is, with no
+  `session.open`, then reads its history back. AIDE gives a session's live
+  notifications to the connection that last sent in it.
 - Commands: `/policy on` and `/policy off`, `/stop`, `/approve` and `/deny`
   for an approval the cogent waits for, `/new` for a fresh conversation,
   `/opponents` and `/download` for league policies, and `/help`.

@@ -34,8 +34,16 @@ type
     kind*: ChatLineKind
     text*: string
 
+  CogentChat* = object
+    ## One of the player's conversations with the cogent.
+    id*: string
+    startedAt*: string ## When it began, as a UTC timestamp.
+    opening*: string   ## The player's first message in it, or "".
+    shown*: bool       ## It is the one the panel shows.
+
 var
   transcript: seq[ChatLine]
+  scriptedChats: seq[CogentChat]
   revision: int
   unread: bool
   viewing: bool
@@ -135,7 +143,8 @@ when defined(cogent):
       return
     cogent = connectCogent(CogentClientId, Guide, token = account.token,
       scope = AideScope(coworld: Coworld, league: League),
-      openId = account.conversation, components = Components)
+      openId = account.conversation, components = Components,
+      adopt = account.session)
     cogent.checkView = checkView
     cogent.deploy = proc(policy: CogentPolicy): string =
       result = deploy(policy)
@@ -355,6 +364,41 @@ proc newCogentChat*() =
     account.newConversation()
     connect()
     addLine(LineNotice, "Started a fresh conversation.")
+
+proc findCogentChats*() =
+  ## Asks the cogent for the player's conversations about this game.
+  ## `cogentChats` has them once it answers.
+  when defined(cogent):
+    cogent.readSessions()
+
+proc cogentChats*(): seq[CogentChat] =
+  ## The player's conversations with the cogent, newest first.
+  if scriptedChats.len > 0:
+    return scriptedChats
+  when defined(cogent):
+    for session in cogent.sessions:
+      result.add CogentChat(id: session.id, startedAt: session.startedAt,
+        opening: session.opening, shown: session.id == cogent.sessionId)
+
+proc scriptCogentChats*(chats: seq[CogentChat]) =
+  ## For tests that draw the panel: the conversations to list.
+  scriptedChats = chats
+
+proc openCogentChat*(id: string) =
+  ## Goes back to one of `cogentChats`. Its messages are read back as they
+  ## are after a restart.
+  if scriptedChats.len > 0:
+    for chat in scriptedChats.mitems:
+      chat.shown = chat.id == id
+    return
+  when defined(cogent):
+    if account == nil or not account.signedIn or
+        (cogent != nil and cogent.sessionId == id):
+      return
+    transcript.setLen(0)
+    inc revision
+    account.continueConversation(id)
+    connect()
 
 proc sayToCogent*(text: string, context: JsonNode) =
   ## Sends what the player typed in the panel, or runs it as a command.

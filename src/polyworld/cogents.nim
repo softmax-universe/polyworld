@@ -8,7 +8,7 @@
 ##
 ## Built only with `-d:cogent`, which adds the SDK's Nim client to the path.
 
-import std/[algorithm, json, monotimes, strutils]
+import std/[algorithm, json, monotimes, strutils, tables]
 import softmax_aide
 
 export AideScope
@@ -18,6 +18,8 @@ const
   StartingRetrySeconds = 2.0
   CallRetrySeconds = 40.0 ## Past the link's own timeout for one call.
   SlowestReopenSeconds = 60.0
+  ListedSessions = 20 ## The most past conversations read for the player.
+  OpeningPage = 8 ## Records read to find how a conversation began.
 
 type
   CogentLineKind* = enum
@@ -40,6 +42,11 @@ type
     ## game to run on the cogent's behalf, under a name the cogent chose.
     name*, text*: string
     version*: int ## 1 when created, one more with each update.
+  CogentSession* = object
+    ## A conversation the workspace keeps, for the player to go back to.
+    id*: string
+    startedAt*: string ## When it began, as the workspace's UTC timestamp.
+    opening*: string   ## The player's first message in it, or "".
   Cogent* = ref object
     link: AideLink
     clientId, guide: string
@@ -55,6 +62,14 @@ type
       ## returns nil for an object it does not understand. While this is nil
       ## the client takes no actions.
     openId, opening, sessionId: string
+    adopt: string
+      ## The session of an earlier conversation the player went back to. It
+      ## is used as it is, in place of opening one by `openId`.
+    sessions: seq[CogentSession]
+    sessionsRead: string ## The read of the workspace's sessions, if out.
+    openings: Table[string, string]
+      ## The reads of how conversations began, each with its session.
+    sessionsRevision*: int ## One more with each change to `sessions`.
     surfaceId: string
       ## The open id of the surface session: the one the cogent's policies
       ## send `surface.act` to and are given `surface.event` in. A hosted
@@ -102,7 +117,7 @@ proc notice(cogent: Cogent, text: string) =
 proc connectCogent*(clientId, guide: string,
     token = softmaxCredential(), server = softmaxServer(),
     workspaceId = "", scope = AideScope(),
-    openId = newRequestId(), components = ""): Cogent =
+    openId = newRequestId(), components = "", adopt = ""): Cogent =
   ## Starts connecting to the cogent of the account `token` belongs to.
   ## `clientId` names this frontend to the cogent, and `guide` tells it what
   ## the frontend is, what it shows and what it sends. The account's
@@ -110,11 +125,13 @@ proc connectCogent*(clientId, guide: string,
   ## coworld the conversation is about: the cogent keeps what it learns and
   ## builds for a coworld apart, and submits policies only within one.
   ## `openId` names the conversation: the same one opens the same session.
+  ## `adopt` is the session of an earlier conversation to continue instead,
+  ## as `sessions` lists it.
   ## `components` is the guide to what this frontend can draw in a view: with
   ## one, the cogent can show views here (`view`, `checkView`).
   Cogent(link: openAide(token, server, workspaceId), clientId: clientId,
     guide: guide, openId: openId, surfaceId: newRequestId(), scope: scope,
-    components: components)
+    components: components, adopt: adopt)
 
 proc policies*(cogent: Cogent): seq[CogentPolicy] =
   ## Every policy the cogent has submitted, oldest first.
@@ -467,36 +484,104 @@ proc submitted(cogent: Cogent, event: AideEvent) =
   cogent.notice("Your cogent's policy " & name & " is now version " &
     $policy.version & ".")
 
+proc opened(cogent: Cogent, sessionId: string) =
+  ## Starts work in the conversation's session, once the connection has it.
+  cogent.sessionId = sessionId
+  if not cogent.announced:
+    cogent.announced = true
+    cogent.notice("Connected to your cogent.")
+  cogent.catchUp()
+  discard cogent.link.stateGet("sessions", cogent.sessionId)
+  cogent.sendUnsent()
+  # Opening it makes this connection a follower of it, so an action
+  # reaches here. The same id returns the same session on a reconnect.
+  discard cogent.link.call("session.open", %*{
+    "scope": cogent.scope.toJson, "source": "surface",
+    "client": {"id": cogent.clientId, "kind": "game"}}, cogent.surfaceId)
+  cogent.readBoard()
+
+proc sessions*(cogent: Cogent): seq[CogentSession] =
+  ## The conversations `readSessions` found, newest first.
+  if cogent != nil:
+    result = cogent.sessions
+
+proc sessionId*(cogent: Cogent): string =
+  ## The session of the conversation shown, or "" before there is one.
+  if cogent != nil:
+    result = cogent.sessionId
+
+proc readSessions*(cogent: Cogent) =
+  ## Asks the workspace for the player's conversations about this coworld.
+  ## `sessions` has them once it answers.
+  if cogent != nil and cogent.link.bound:
+    cogent.sessionsRead = cogent.link.stateList("sessions", cogent.scope)
+
+proc listSessions*(cogent: Cogent, items: JsonNode) =
+  ## Takes the workspace's list of sessions, and reads how each new one
+  ## began. The surface sessions and the ones the cogent delegated work in
+  ## are not conversations with the player.
+  var listed: seq[CogentSession]
+  for item in items:
+    if item{"source"}.getStr("user") != "user" or
+        item{"parent_session_id"}.getStr.len > 0 or
+        listed.len == ListedSessions:
+      continue
+    var session = CogentSession(
+      id: item{"id"}.getStr, startedAt: item{"started_at"}.getStr)
+    for known in cogent.sessions:
+      if known.id == session.id:
+        session.opening = known.opening
+    listed.add session
+  listed.sort(proc(a, b: CogentSession): int = cmp(b.startedAt, a.startedAt))
+  cogent.sessions = listed
+  inc cogent.sessionsRevision
+  cogent.openings.clear()
+  for session in listed:
+    if session.opening.len == 0 and cogent.link.bound:
+      cogent.openings[cogent.link.chatHistory(session.id, OpeningPage,
+        afterSequence = 0)] = session.id
+
+proc showOpening*(cogent: Cogent, sessionId: string, items: JsonNode) =
+  ## Keeps the player's first message of a listed conversation.
+  for record in items:
+    let text = contentText(record{"message", "content"})
+    if record{"message", "role"}.getStr == "user" and text.len > 0:
+      for session in cogent.sessions.mitems:
+        if session.id == sessionId:
+          session.opening = text
+          inc cogent.sessionsRevision
+      return
+
 proc handle*(cogent: Cogent, event: AideEvent) =
   ## Applies one event from the link. `pump` calls it; tests call it directly.
   case event.kind
   of AideBound:
     cogent.register()
-    # The same id returns the same session, so a reconnect keeps the chat.
-    cogent.opening = cogent.link.sessionOpen(cogent.openId, cogent.scope,
-      cogent.clientId, "game")
+    if cogent.adopt.len > 0:
+      cogent.opened(cogent.adopt)
+    else:
+      # The same id returns the same session, so a reconnect keeps the chat.
+      cogent.opening = cogent.link.sessionOpen(cogent.openId, cogent.scope,
+        cogent.clientId, "game")
   of AideLost:
     cogent.sessionId = ""
     cogent.restoring = ""
+    cogent.sessionsRead = ""
+    cogent.openings.clear()
     cogent.reopenAt = 0 # The next connection asks by itself.
     cogent.reopenDelay = 0
     for message in cogent.unsent.mitems:
       message.inFlight = false
   of AideResult:
     if event.id == cogent.opening:
-      cogent.sessionId = event.data{"session", "id"}.getStr
-      if not cogent.announced:
-        cogent.announced = true
-        cogent.notice("Connected to your cogent.")
-      cogent.catchUp()
-      discard cogent.link.stateGet("sessions", cogent.sessionId)
-      cogent.sendUnsent()
-      # Opening it makes this connection a follower of it, so an action
-      # reaches here. The same id returns the same session on a reconnect.
-      discard cogent.link.call("session.open", %*{
-        "scope": cogent.scope.toJson, "source": "surface",
-        "client": {"id": cogent.clientId, "kind": "game"}}, cogent.surfaceId)
-      cogent.readBoard()
+      cogent.opened(event.data{"session", "id"}.getStr)
+    elif event.id == cogent.sessionsRead:
+      cogent.sessionsRead = ""
+      cogent.listSessions(event.data{"items"})
+    elif event.id in cogent.openings:
+      var sessionId: string
+      discard cogent.openings.pop(event.id, sessionId)
+      cogent.showOpening(sessionId, event.data{"items"})
     elif event.id in cogent.listing:
       let items = event.data{"items"}.getElems
       if event.id == cogent.listing[0]: cogent.goals = items

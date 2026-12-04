@@ -43,9 +43,8 @@ const
   MaxInputLines = 8
   HintHeight = 26.0'f
   SendWidth = 84.0'f
-  NewChatWidth = 104.0'f
-  NewChatConfirm = 4.0
-    ## Seconds the "New chat" button waits for its second press.
+  ChatRowHeight = 56.0'f
+    ## One conversation in the list of them: when it began and how.
   BodyFont = "Default"
   TagFont = "Hud"
   ScrollSpeed = 2.0'f
@@ -77,6 +76,9 @@ type
     TabChat
     TabPlan
     TabView
+    TabChats
+      ## The list of the player's conversations. It has no tab of its own:
+      ## the "Chats" button in the header shows it.
 
   PieceKind = enum
     PieceTitle
@@ -143,8 +145,6 @@ var
   chatEnd = -1.0'f
     ## How far the conversation could scroll on the last frame. While it is
     ## pinned and this changes, it is brought to the new end.
-  newChatUntil: float
-    ## Until when a press on "New chat" starts the fresh conversation.
   tab: PanelTab
   pieces: seq[Piece]
   laidOut: string
@@ -704,6 +704,73 @@ proc send(text: string) =
   textBoxStates[ChatField].setText("")
   chatPinned = true
   chatEnd = -1
+  if tab == TabChats:
+    tab = TabChat
+
+proc began(startedAt: string): string =
+  ## When a conversation began, in the player's own time.
+  try:
+    startedAt[0 ..< min(startedAt.len, 19)]
+      .parse("yyyy-MM-dd'T'HH:mm:ss", utc()).local.format("MMM d, h:mm tt")
+  except ValueError:
+    startedAt
+
+proc drawChats(sk: Silky, window: Window, area: Rect) =
+  ## Draws the player's conversations with the cogent, newest first, under
+  ## a button for a fresh one. Pressing one goes back to it.
+  let
+    mouse = window.mousePos.vec2 / sk.uiScale
+    width = area.w - 2 * Margin
+    left = area.x + Margin
+    chats = cogentChats()
+    over = area.overlaps(mouse)
+    contentHeight = ButtonHeight + 8 +
+      chats.len.float32 * (ChatRowHeight + 6) + LineHeight
+  if over and window.scrollDelta.y != 0:
+    let limit = area.h * ScrollLimit
+    pageScroll -= clamp(window.scrollDelta.y * ScrollSpeed, -limit, limit)
+  pageScroll = clamp(pageScroll, 0, max(contentHeight - area.h, 0))
+  laidOut = "" # The plan and the view share `pageScroll`: lay them out anew.
+  var
+    y = area.y - pageScroll
+    chosen = ""
+    fresh = false
+  sk.pushRawClipRect(area)
+  if sk.lobbyButton("New chat", vec2(left, y), width,
+      height = ButtonHeight) and over:
+    fresh = true
+  y += ButtonHeight + 8
+  for chat in chats:
+    if y + ChatRowHeight >= area.y and y <= area.y + area.h:
+      if sk.lobbyButton("", vec2(left, y), width, selected = chat.shown,
+          height = ChatRowHeight) and over:
+        chosen = chat.id
+      discard sk.drawText(TagFont,
+        chat.startedAt.began & (if chat.shown: "  -  open now" else: ""),
+        vec2(left + 14, y + 7), if chat.shown: CogentInk else: HintInk)
+      let lines = sk.wrapText(chat.opening, width - 28, BodyFont)
+      discard sk.drawText(BodyFont,
+        if chat.opening.len == 0: "No messages yet"
+        elif lines.len > 1: lines[0] & " ..."
+        else: lines[0],
+        vec2(left + 14, y + 27),
+        if chat.opening.len == 0: HintInk else: sk.theme.defaultTextColor)
+    y += ChatRowHeight + 6
+  if chats.len == 0:
+    discard sk.drawText(BodyFont,
+      if cogentConnected(): "Asking your cogent for your chats."
+      else: "Your chats are listed once your cogent is connected.",
+      vec2(left, y), HintInk)
+  sk.popClipRect()
+  if fresh or chosen.len > 0:
+    playSound(ClickSound)
+    if fresh:
+      newCogentChat()
+    else:
+      openCogentChat(chosen)
+    tab = TabChat
+    chatPinned = true
+    chatEnd = -1
 
 proc composerHeight(): float32 =
   ## The chat field's height for what is typed in it: one line, and one more
@@ -777,22 +844,16 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
     window.setCogentPanelOpen(false)
     playSound(ClickSound)
     return
-  # A fresh conversation hides the old one for good, so it takes two presses.
-  let asked = epochTime() < newChatUntil
-  if sk.lobbyButton(
-    if asked: "Sure?" else: "New chat",
-    origin + vec2(width - Margin - 76 - 8 - NewChatWidth, 12), NewChatWidth,
-    enabled = cogentSignedIn(), selected = asked, height = 36
-  ):
+  if sk.lobbyButton("Chats", origin + vec2(width - Margin - 76 - 8 - 76, 12),
+      76, enabled = cogentSignedIn(), selected = tab == TabChats,
+      height = 36):
     playSound(ClickSound)
-    if asked:
-      newChatUntil = 0
-      newCogentChat()
+    if tab == TabChats:
       tab = TabChat
-      chatPinned = true
-      chatEnd = -1
     else:
-      newChatUntil = epochTime() + NewChatConfirm
+      tab = TabChats
+      pageScroll = 0
+      findCogentChats()
   # A view the cogent shows is brought to the front once, when it arrives.
   let shown = cogentView()
   if takeCogentViewNews():
@@ -801,12 +862,12 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
   elif shown == nil and tab == TabView:
     tab = TabChat
   var tabAt = origin + vec2(Margin, 60)
-  for each in PanelTab:
+  for each in TabChat .. TabView:
     let label =
       case each
       of TabChat: "Chat"
       of TabPlan: "Plan"
-      of TabView: "View"
+      else: "View"
     if sk.lobbyButton(label, tabAt, 76, selected = tab == each, height = 36,
         enabled = each != TabView or shown != nil):
       tab = each
@@ -845,6 +906,8 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
       # A button says its message for the player, in the conversation.
       send(pressed)
       tab = TabChat
+  of TabChats:
+    sk.drawChats(window, body)
   sk.drawComposer(
     window, rect(origin.x, composerTop, width, inputHeight + HintHeight)
   )

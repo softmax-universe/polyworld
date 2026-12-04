@@ -39,6 +39,10 @@ type
     conversation*: string
       ## The open id of the chat session. Opening with it again returns the
       ## same session, so the conversation is there after a restart.
+    session*: string
+      ## The session of an earlier conversation the player went back to, as
+      ## the cogent names it. While set, it is used in place of
+      ## `conversation`.
 
   HttpReply* = object
     tag*: string
@@ -110,6 +114,7 @@ proc readSoftmaxStore*(app: string): SoftmaxStore =
       result.signedOut = node{"signedOut"}.getBool()
       result.panelOpen = node{"panelOpen"}.getBool()
       result.conversation = node{"conversation"}.getStr()
+      result.session = node{"session"}.getStr()
     except JsonParsingError:
       discard
 
@@ -119,7 +124,8 @@ proc saveSoftmaxStore*(store: SoftmaxStore, app: string) =
     "token": store.token,
     "signedOut": store.signedOut,
     "panelOpen": store.panelOpen,
-    "conversation": store.conversation
+    "conversation": store.conversation,
+    "session": store.session
   }))
   when not defined(windows) and not defined(emscripten):
     setFilePermissions(
@@ -373,9 +379,20 @@ proc conversation*(account: SoftmaxAccount): string =
     account.save()
   account.store.conversation
 
+proc session*(account: SoftmaxAccount): string =
+  ## The session of the earlier conversation the player went back to, or "".
+  account.store.session
+
+proc continueConversation*(account: SoftmaxAccount, session: string) =
+  ## Goes back to an earlier conversation, by the session the cogent keeps
+  ## it in. It is the one after a restart too.
+  account.store.session = session
+  account.save()
+
 proc newConversation*(account: SoftmaxAccount) =
   ## Leaves the conversation for a fresh one.
   account.store.conversation = ""
+  account.store.session = ""
 
 proc newSoftmaxAccount*(app: string, live = true): SoftmaxAccount =
   ## Loads the stored account. `live = false` makes one for tests that
@@ -431,6 +448,7 @@ proc signOut*(account: SoftmaxAccount, status = "Signed out") =
   account.store.token = ""
   account.store.signedOut = true
   account.store.conversation = ""
+  account.store.session = ""
   account.save()
   account.name = ""
   account.hasCogent = false
@@ -444,6 +462,7 @@ proc accept*(account: SoftmaxAccount, token: string) =
   account.store.signedOut = false
   # Another account's conversation is not this one's.
   account.store.conversation = ""
+  account.store.session = ""
   account.save()
   account.phase = AccountSignedIn
   account.changed = true

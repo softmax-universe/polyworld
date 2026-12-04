@@ -1,4 +1,5 @@
 ## Placement colors follow live blockers and cannot expose fogged occupancy.
+import std/sets
 import trafficfixture, ../placementgrid, polyworld/pathing
 
 proc fixture(): World =
@@ -113,4 +114,129 @@ block invalidPlayersAndOffMapBoundsAreSafe:
       (2'i32, 2'i32), margin = int32.high):
     doAssert world.map.inGrid(item.tile)
 
-echo "Placement cells match live blockers, builder rules and current sight"
+proc mineFixture(): World =
+  ## Isolates known terrain from unit occupancy when comparing placement rules.
+  result = trafficFixture(0, "open").world
+  result.rebuildVision()
+  for stamp in result.visibleStamp[0].mitems:
+    stamp = result.visionGeneration[0]
+
+proc clearanceTiles(cells: openArray[PlacementCell], world: World): HashSet[int32] =
+  ## Collects red zone cells while rejecting any duplicate overlay geometry.
+  var seen: HashSet[int32]
+  for item in cells:
+    let index = world.map.tileIndex(item.tile)
+    doAssert index notin seen
+    seen.incl index
+    if item.mineClearance:
+      result.incl index
+
+block townHallZonesExtendFiveTilesFromEveryMineEdge:
+  let
+    world = mineFixture()
+    mine = world.buildings[world.buildingIndex(FirstMineId)]
+    before = Game(world: world).stateHash()
+    cells = world.placementCells(0, tile2(20, 20),
+      BuildingTable[TownHallBuilding].footprint, margin = 0,
+      kind = TownHallBuilding)
+    red = cells.clearanceTiles(world)
+  doAssert red.len == (mine.footprint.width + 2 * TownHallMineGap) *
+    (mine.footprint.depth + 2 * TownHallMineGap)
+  for y in mine.origin.y.int32 - TownHallMineGap - 1 ..
+      mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap:
+    for x in mine.origin.x.int32 - TownHallMineGap - 1 ..
+        mine.origin.x.int32 + mine.footprint.width + TownHallMineGap:
+      let expected = x >= mine.origin.x.int32 - TownHallMineGap and
+        x < mine.origin.x.int32 + mine.footprint.width + TownHallMineGap and
+        y >= mine.origin.y.int32 - TownHallMineGap and
+        y < mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap
+      doAssert (world.map.tileIndex(x, y) in red) == expected
+  doAssert world.map.tileIndex(mine.origin.x.int32 - TownHallMineGap,
+    mine.origin.y.int32 - TownHallMineGap) in red,
+    "The diagonal corner follows the square placement buffer"
+  doAssert Game(world: world).stateHash() == before
+
+block redCellsExactlyMatchTownHallClearance:
+  let
+    world = mineFixture()
+    size = BuildingTable[TownHallBuilding].footprint
+    red = world.placementCells(0, tile2(20, 20), size, margin = 0,
+      kind = TownHallBuilding).clearanceTiles(world)
+    mine = world.buildings[world.buildingIndex(FirstMineId)]
+  for y in mine.origin.y.int32 - TownHallMineGap - size.depth - 1 ..
+      mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap + 1:
+    for x in mine.origin.x.int32 - TownHallMineGap - size.width - 1 ..
+        mine.origin.x.int32 + mine.footprint.width + TownHallMineGap + 1:
+      var overlaps = false
+      for dy in 0'i32 ..< size.depth:
+        for dx in 0'i32 ..< size.width:
+          overlaps = overlaps or world.map.tileIndex(x + dx, y + dy) in red
+      doAssert world.canPlace(TownHallBuilding, x, y) != overlaps
+
+block mineZonesOnlyApplyToTownHallsAndLivingMines:
+  let
+    world = mineFixture()
+    mine = world.buildingIndex(FirstMineId)
+    origin = world.buildings[mine].origin
+  for kind in BuildingKind:
+    if kind == TownHallBuilding:
+      continue
+    let cells = world.placementCells(0, origin,
+      BuildingTable[kind].footprint, kind = kind)
+    doAssert cells.clearanceTiles(world).len == 0
+  world.buildings[mine].goldLeft = 0
+  doAssert world.placementCells(0, origin, (1'i32, 1'i32),
+    kind = TownHallBuilding).clearanceTiles(world).len > 0
+  world.buildings[mine].state = BuildingDying
+  doAssert world.placementCells(0, origin, (1'i32, 1'i32),
+    kind = TownHallBuilding).clearanceTiles(world).len == 0
+  world.buildings[mine].state = BuildingComplete
+  world.buildings[mine].hp = 0
+  doAssert world.placementCells(0, origin, (1'i32, 1'i32),
+    kind = TownHallBuilding).clearanceTiles(world).len == 0
+
+block hiddenMinesCannotRevealTheirBufferThroughVisibleGround:
+  let
+    world = mineFixture()
+    mine = world.buildings[world.buildingIndex(FirstMineId)]
+    probe = tile2(mine.origin.x.int32 - TownHallMineGap, mine.origin.y.int32)
+    probeIndex = world.map.tileIndex(probe)
+    mineIndex = world.map.tileIndex(mine.origin)
+  for stamp in world.visibleStamp[0].mitems:
+    stamp = 0
+  world.visibleStamp[0][probeIndex] = world.visionGeneration[0]
+  world.explored[0][mineIndex] = 1
+  doAssert not world.buildingVisible(0, mine)
+  let hidden = world.placementCells(0, probe, (1'i32, 1'i32),
+    margin = 0, kind = TownHallBuilding)
+  doAssert hidden.len == 1 and not hidden[0].mineClearance
+  world.visibleStamp[0][mineIndex] = world.visionGeneration[0]
+  let revealed = world.placementCells(0, probe, (1'i32, 1'i32),
+    margin = 0, kind = TownHallBuilding)
+  doAssert revealed.len == 2
+  doAssert revealed.clearanceTiles(world).len == 2
+  for item in revealed:
+    doAssert world.visible(0, item.tile)
+  world.visibleStamp[0][probeIndex] = 0
+  world.explored[0][probeIndex] = 1
+  let fogged = world.placementCells(0, mine.origin, (1'i32, 1'i32),
+    margin = 0, kind = TownHallBuilding)
+  doAssert fogged.len == 1 and fogged[0].tile == mine.origin
+
+block overlappingZonesAndLocalGridEmitEachCellOnce:
+  let
+    world = mineFixture()
+    first = world.buildings[world.buildingIndex(FirstMineId)]
+  var second = first
+  second.id += 1
+  second.origin.x += 5
+  world.buildings.add second
+  let
+    cells = world.placementCells(0, first.origin,
+      BuildingTable[TownHallBuilding].footprint, margin = 5,
+      kind = TownHallBuilding)
+    red = cells.clearanceTiles(world)
+  doAssert red.len == (first.footprint.width + 2 * TownHallMineGap + 5) *
+    (first.footprint.depth + 2 * TownHallMineGap)
+
+echo "Placement cells match blockers, sight and exact Town Hall mine clearance"

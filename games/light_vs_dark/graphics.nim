@@ -2323,7 +2323,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     let
       size = BuildingTable[kind].footprint
       cells = run.world.placementCells(options.playerSlot - 1, origin, size,
-        selectedBuildWorker(), Margin)
+        selectedBuildWorker(), Margin, kind)
     worldShapes.clear()
     for cell in cells:
       let
@@ -2333,7 +2333,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           cell.tile.x.int32 - origin.x.int32 - size.width + 1),
           max(origin.y.int32 - cell.tile.y.int32,
             cell.tile.y.int32 - origin.y.int32 - size.depth + 1))
-        fade = 1.0'f - max(0'i32, distance).float32 / (Margin + 1).float32
+        fade = max(0.0'f,
+          1.0'f - max(0'i32, distance).float32 / (Margin + 1).float32)
         blocked = cell.kind != OpenPlacementCell
         corners = [
           vec3(x, surfaceHeight(x, z) + 0.08'f, z),
@@ -2350,6 +2351,10 @@ proc runGraphics*(network: NetworkMatch = nil,
         fill = if valid: rgbx(106, 239, 160, 38)
           else: rgbx(245, 77, 60, 52)
         width = 0.018'f
+      elif cell.mineClearance:
+        edge = rgbx(255, 45, 55, 175)
+        fill = rgbx(220, 25, 42, 70)
+        width = 0.012'f
       elif blocked:
         edge = rgbx(239, 183, 93, uint8(100'f * fade))
         fill = rgbx(232, 164, 65, uint8(44'f * fade))

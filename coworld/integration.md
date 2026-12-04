@@ -79,6 +79,9 @@ purpose, `function` names the operation, and `args` must encode a JSON object.
 The policy cannot select a seat or filesystem path. Coworld binds its optional
 `annotations_uri` to each seat. Desktop and WASM hosts expose the same functions
 and return disabled when there is no destination; they do not save files yet.
+The one exception is the policy a Light vs Dark player's cogent runs on the
+player's seat: the desktop client keeps its annotations and saves them beside
+the match's replay ([docs/cogents.md](../docs/cogents.md)).
 This includes GoTA, Light vs Dark, Call to Adventure, Cards and Casters and Heartleaf hosts.
 Heartleaf does not yet have a Coworld output integration.
 

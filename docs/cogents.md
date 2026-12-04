@@ -155,6 +155,20 @@ file of BASIC, the same language and host functions as the game's bots.
   of the match. The feed says so, and the next message to the cogent carries
   the error, since each message's context has the policy's state, its budget
   use and its last `PRINT` lines.
+- Everything the policy says in a match is kept (`cogentpilot.nim`): every
+  `PRINT` line and every record `ANNOTATE` accepts, with the tick. `ANNOTATE`
+  has a destination here, with the hosted game's limits (1000 records or
+  2 MiB a match), where other desktop hosts answer "disabled". The log holds
+  at most 4 MiB a match.
+- A replay holds orders only, and its format is upstream's, so the log is not
+  in the replay file. It is saved beside each replay of the match that goes
+  to the library, as `<replay name>.policy.jsonl`: one JSON object a line,
+  each with `time` (the tick). A line with `print` is a `PRINT` line; a line
+  with `kind`, `function` and `args` is an `ANNOTATE` record in the hosted
+  game's schema; a line with `policy`, `version` and `seat` marks where a
+  version started steering. The cogent reads it with the `replay.log` action
+  ([cogent-replays.md](cogent-replays.md)). A replay written with `--record`
+  gets no log.
 - `/policy off` and `/policy on` in the panel, or `/cogent off` and
   `/cogent on` in the match chat, are the player's switch.
 - The game keeps submitted policies, and the switch, in its settings folder as

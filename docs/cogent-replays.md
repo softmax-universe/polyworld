@@ -53,6 +53,7 @@ carry a `tag` (at most 80 characters); the events it causes carry the same
 | `replay.download` | `episodes` (list of `ereq_…` ids, at most 50), or `round` (a `round_…` id) with `limit` (default 20, at most 50); `force` | `queued`, `already_downloaded`, `listing_round` | `replay.round_listed`, `replay.downloaded` for each episode, `replay.downloads_finished` |
 | `replay.upload` | `names` (list of library names, at most 10), or `name` | `queued`: for each, `name`, `sha256`, `bytes`, `kind`, `cogent`, `fetch` | `replay.uploaded` for each replay, `replay.uploads_finished` |
 | `replay.list` | none | `replays` (at most 200, newest first), `total` | none |
+| `replay.log` | `name`; `after` (lines to skip), `limit` (at most 500) | `lines` (JSON objects, oldest first), `total`, `after` when there is more | none |
 | `replay.open` | `name` or `episode`; `tick`, `paused` | `opening` | `replay.opened`, then `replay.seek_finished` when `tick` was given; or `replay.open_failed` |
 | `replay.control` | one or more of `playing`, `speed` (1, 2, 4, 16), `loop`, `tick` or `seconds`, `step_ticks` or `step_seconds` | | `replay.control_applied`; `replay.seek_finished` after a seek; `replay.ended` |
 | `replay.camera` | one or more of `x` with `y` (tiles), `unit`, `zoom` (8 to 400), `automatic`, `view` (0, or a player from 1) | | `replay.camera_moved` |
@@ -60,8 +61,9 @@ carry a `tag` (at most 80 characters); the events it causes carry the same
 | `replay.status` | none | `playback` | none |
 
 A replay entry, in `replay.list` and `replay.downloaded`, has `name`,
-`playable`, `ticks`, `bytes`, `modified`, `episode` for a downloaded one, and
-`problem` when it cannot be played.
+`playable`, `ticks`, `bytes`, `modified`, `episode` for a downloaded one,
+`policy_log` when the cogent's policy's log of the match is saved beside it
+(see [cogents.md](cogents.md)), and `problem` when it cannot be played.
 
 `playback` has `screen`: `replay`, `match` (a live match), `menu` (the home
 menu) or `other`. With a replay on screen it also has `name`, `tick`,

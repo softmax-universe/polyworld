@@ -18,6 +18,20 @@ block:
   echo "Annotation API works without an output destination"
 
 block:
+  # A desktop host can take the records itself, under the file's limits.
+  var taken: seq[string]
+  let sink = newAnnotationSink(proc(line: string) = taken.add line)
+  doAssert sink.annotate(5, "intent", "hold", "{\"workers\":3}") ==
+    AnnotationAccepted
+  doAssert sink.annotate(6, "intent", "hold", "not json") == AnnotationInvalid
+  doAssert taken.len == 1 and parseJson(taken[0])["time"].getInt == 5
+  for index in 1 ..< AnnotationCountLimit:
+    discard sink.annotate(7, "k", "f", "{}")
+  doAssert sink.annotate(8, "k", "f", "{}") == AnnotationBudgetExceeded
+  doAssert taken.len == AnnotationCountLimit
+  echo "A sink without a file hands accepted records to its host"
+
+block:
   let directory = createTempDir("annotation-bindings-", "")
   defer: removeDir(directory)
   let first = newAnnotationSink(directory / "first.jsonl")

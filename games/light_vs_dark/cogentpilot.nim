@@ -5,15 +5,25 @@
 ## here knows about the cogent: a pilot is a name, a version and a source.
 ## Its commands go through the path every bot's do, so a match records them
 ## like any others and a replay needs no source.
+##
+## What the policy says is kept too: every PRINT line and every ANNOTATE
+## record of a match, with the tick, as JSON lines. A replay holds orders
+## only, so the log is saved beside each replay of the match, as
+## `<replay name>.policy.jsonl` (`PolicyLogExt`).
 
-import std/json
+import std/[json, os, strutils]
 import bassy
-import bots, maps, sim
+import polyworld/annotations
+import bots, maps, sim, replays, replaylibraries
 
 const
   MaxPrintLines = 12
   MaxPrintLength = 200
   TrialTicks = 48 ## Two seconds of a match.
+  MaxLogBytes = 4 * 1024 * 1024
+    ## The most one match's log holds. Annotations have their own limit, the
+    ## hosted game's: 1000 records or 2 MiB a match.
+  MaxLogLine = 2000 ## The most of one PRINT line that is kept.
 
 type Pilot = object
   name, source: string
@@ -26,6 +36,13 @@ type Pilot = object
   networkTold: bool
   prints: seq[string]
   line: string
+  log: seq[string]
+    ## The match's log, oldest first: one JSON object a line.
+  logBytes: int
+  logFull: bool
+  annotated: int ## The ANNOTATE records the match's log holds.
+  sink: AnnotationSink
+    ## Takes what the policy annotates in this match.
 
 var pilot: Pilot
 
@@ -77,8 +94,31 @@ proc switchPilot*(on: bool): string =
   else:
     "Your cogent's policy " & pilot.name & " is off. /cogent on starts it."
 
+proc tick(): int =
+  if pilot.game != nil and pilot.game.world != nil: pilot.game.world.tick.int
+  else: 0
+
+proc record(line: string) =
+  ## Adds one JSON line to the match's log, until the log is full.
+  if pilot.logFull:
+    return
+  if pilot.logBytes + line.len > MaxLogBytes:
+    pilot.logFull = true
+    pilot.log.add $(%*{"time": tick(), "full": "The log is full. Nothing " &
+      "after this tick was kept."})
+    return
+  pilot.log.add line
+  pilot.logBytes += line.len + 1
+
+proc annotated(line: string) =
+  ## Keeps one accepted ANNOTATE record, as the hosted game writes it.
+  if not pilot.logFull:
+    inc pilot.annotated
+  record(line.strip())
+
 proc printed(event: PrintEvent) =
-  ## Keeps the policy's last PRINT lines, for its author to read.
+  ## Keeps every PRINT line in the match's log, and the last few for the
+  ## policy's author to read with a message.
   case event.kind
   of TextPrint: pilot.line.add event.text
   of ValuePrint: pilot.line.add $event.value
@@ -87,7 +127,34 @@ proc printed(event: PrintEvent) =
     if pilot.prints.len >= MaxPrintLines:
       pilot.prints.delete(0)
     pilot.prints.add pilot.line[0 ..< min(pilot.line.len, MaxPrintLength)]
+    record($(%*{"time": tick(),
+      "print": pilot.line[0 ..< min(pilot.line.len, MaxLogLine)]}))
     pilot.line = ""
+
+proc recorded(data: ReplayData): bool =
+  ## True for a replay of the match the log is of: the same map, and the
+  ## same state at the replay's last tick.
+  if pilot.game == nil or pilot.game.recorder == nil:
+    return
+  let match = pilot.game.recorder.data
+  data.header.setup.mapSeed == match.header.setup.mapSeed and
+    data.hashes.len <= match.hashes.len and
+    (data.hashes.len == 0 or data.hashes[^1] == match.hashes[data.hashes.len - 1])
+
+proc savePolicyLog*(replayPath: string, data: ReplayData): string =
+  ## Saves the log of the match a replay was recorded from beside the
+  ## replay, and returns the log's path, or "" when there is none to save.
+  if pilot.log.len == 0 or not data.recorded:
+    return
+  result = replayPath.changeFileExt(PolicyLogExt)
+  writeFile(result, pilot.log.join("\n") & "\n")
+
+replaySaved = proc(path: string, data: ReplayData) =
+  # The replay is saved either way: a log that cannot be is only missing.
+  try:
+    discard savePolicyLog(path, data)
+  except IOError, OSError:
+    discard
 
 proc steer*(game: Game, seat: int): seq[string] =
   ## Keeps the right policy running for `seat` in `game`. Call it every frame
@@ -108,6 +175,12 @@ proc steer*(game: Game, seat: int): seq[string] =
     pilot.loaded = ""
     pilot.fault = ""
     pilot.prints.setLen(0)
+    pilot.line = ""
+    pilot.log.setLen(0)
+    pilot.logBytes = 0
+    pilot.logFull = false
+    pilot.annotated = 0
+    pilot.sink = newAnnotationSink(annotated)
   let wanted =
     if pilot.off or pilot.name.len == 0: ""
     else: pilot.name & ":" & $pilot.version
@@ -119,8 +192,10 @@ proc steer*(game: Game, seat: int): seq[string] =
     pilot.fault = ""
     if wanted.len > 0:
       try:
-        game.loadBot(seat, pilot.source)
+        game.loadBot(seat, pilot.source, pilot.sink)
         game.brains[seat].output = printed
+        record($(%*{"time": tick(), "policy": pilot.name,
+          "version": pilot.version, "seat": seat}))
         result.add "Your cogent's policy " & pilot.name & " (version " &
           $pilot.version & ") is steering your units. /cogent off stops it."
       except BasicError as error:
@@ -152,3 +227,6 @@ proc pilotStatus*(): JsonNode =
     result["last_work"] = %brain.lastWork
   if pilot.prints.len > 0:
     result["prints"] = %pilot.prints
+  if pilot.log.len > 0:
+    result["log_lines"] = %pilot.log.len
+    result["annotations"] = %pilot.annotated

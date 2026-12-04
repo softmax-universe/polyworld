@@ -1,8 +1,9 @@
 ## A policy steering the human's own seat in a local match: it is compiled
 ## before it is taken, runs beside the player, is replaced by a new version,
 ## and stops when it breaks a limit or the player switches it off.
-import std/[json, strutils]
-import ../[bots, cogentpilot, multiplayer, presets, sim]
+import std/[json, os, strutils, tempfiles]
+import ../[bots, cogentpilot, cogentreplays, multiplayer, presets,
+  replaylibraries, sim]
 
 const
   Miner = """
@@ -21,6 +22,11 @@ wend
 print worldTick
 """
   Runaway = "while 1 = 1\nwend\n"
+  Talker = """
+print "tick "; worldTick
+status = ANNOTATE(worldTick, "intent", "hold", "{""workers"":3}")
+if status <> 0 then print ANNOTATE_ERROR$()
+"""
 
 proc newMatch(): Game =
   var config = defaultConfig(2)
@@ -106,6 +112,53 @@ doAssert networked.steer(0).len == 0, "said once"
 let replay = newMatch()
 replay.replayMode = true
 doAssert replay.steer(0).len == 0 and replay.brains[0] == nil
+
+# Everything the policy prints and annotates in a match is kept with the
+# tick, and saved beside each replay of the match for the cogent to read.
+block:
+  setPilot("talker", Talker, 1)
+  let talking = newMatch()
+  doAssert talking.steer(0).told("talker (version 1)")
+  talking.play(3)
+  status = pilotStatus()
+  doAssert status["annotations"].getInt == 3, $status
+  doAssert status["log_lines"].getInt == 7, "the policy, then a print and " &
+    "an annotation a tick: " & $status
+  replayFolder = createTempDir("lvd-cogent-pilot-", "")
+  let
+    saved = saveLibraryReplay(talking.recorder.data, replayFolder)
+    name = saved.splitFile().name
+    log = saved.changeFileExt(PolicyLogExt)
+  doAssert fileExists(log), "the log is saved beside the replay"
+  let lines = readFile(log).strip().splitLines()
+  doAssert lines.len == 7
+  doAssert parseJson(lines[0]) == %*{
+    "time": 0, "policy": "talker", "version": 1, "seat": 0}
+  doAssert parseJson(lines[1])["print"].getStr.startsWith("tick ")
+  doAssert parseJson(lines[2]){"args", "workers"}.getInt == 3 and
+    parseJson(lines[2])["kind"].getStr == "intent" and
+    parseJson(lines[2])["function"].getStr == "hold"
+  # The cogent sees which replays have a log, and reads one in pages.
+  let listed = actOnReplays(%*{"kind": "replay.list"})
+  doAssert listed["replays"][0]["policy_log"].getBool
+  let page = actOnReplays(%*{"kind": "replay.log", "name": name, "limit": 4})
+  doAssert page["ok"].getBool and page["lines"].len == 4 and
+    page["total"].getInt == 7 and page["after"].getInt == 4, $page
+  let rest = actOnReplays(%*{"kind": "replay.log", "name": name, "after": 4})
+  doAssert rest["lines"].len == 3 and not rest.hasKey("after")
+  doAssert not actOnReplays(
+    %*{"kind": "replay.log", "name": "nothing"})["ok"].getBool
+  # Another match's replay gets no log from this one.
+  var config = defaultConfig(2)
+  config.maxTicks = 4000
+  config.seed = 77
+  config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
+  let other = newLocalMatch(config, ["", ""])
+  other.play(1)
+  let unlogged = saveLibraryReplay(other.recorder.data, replayFolder)
+  doAssert not fileExists(unlogged.changeFileExt(PolicyLogExt))
+  removeDir(replayFolder)
+  replayFolder = ""
 
 # A policy that had never been sent has nothing to switch.
 resetPilot()

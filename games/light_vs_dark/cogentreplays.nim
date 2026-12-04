@@ -28,6 +28,8 @@ const
   MinZoom* = 8.0'f32
   MaxZoom* = 400.0'f32
   MaxListed = 200
+  LogPage = 500 ## The most lines of a policy log in one answer.
+  LogPageBytes = 96 * 1024 ## And the most text, well under a message's limit.
   MaxEpisodesPerAct = 50
   DefaultRoundLimit = 20
   MaxUploadsPerAct = 10
@@ -219,6 +221,8 @@ proc describe(entry: ReplayEntry): JsonNode =
     result["episode"] = %entry.name[DownloadPrefix.len .. ^1]
   if entry.problem.len > 0:
     result["problem"] = %entry.problem
+  if fileExists(folder() / entry.name & "." & PolicyLogExt):
+    result["policy_log"] = %true
 
 proc listLibrary(): JsonNode =
   var items = newJArray()
@@ -231,6 +235,36 @@ proc listLibrary(): JsonNode =
 
 proc refusal(problem: string): JsonNode =
   %*{"ok": false, "error": problem}
+
+proc readLog(data: JsonNode): JsonNode =
+  ## Answers with a page of what the cogent's policy printed and annotated
+  ## in the match a replay was recorded from.
+  let name = data{"name"}.getStr
+  if not safeId(name):
+    return refusal("Name the replay: `name`, as `replay.list` gives it.")
+  let path = folder() / name & "." & PolicyLogExt
+  if not fileExists(path):
+    return refusal("That replay has no policy log. `replay.list` marks " &
+      "the ones that have with `policy_log`.")
+  let
+    all = readFile(path).strip().splitLines()
+    after = clamp(data{"after"}.getInt(0), 0, all.len)
+    limit = clamp(data{"limit"}.getInt(LogPage), 1, LogPage)
+  var
+    lines = newJArray()
+    bytes = 0
+    next = after
+  while next < all.len and lines.len < limit and
+      (bytes + all[next].len <= LogPageBytes or lines.len == 0):
+    bytes += all[next].len
+    try:
+      lines.add parseJson(all[next])
+    except JsonParsingError, ValueError:
+      lines.add %*{"unreadable": all[next]}
+    inc next
+  result = %*{"ok": true, "name": name, "lines": lines, "total": all.len}
+  if next < all.len:
+    result["after"] = %next
 
 # Downloads.
 
@@ -689,6 +723,7 @@ proc actOnReplays*(data: JsonNode): JsonNode =
     of "replay.download": download(data, tag)
     of "replay.upload": upload(data, tag)
     of "replay.list": listLibrary()
+    of "replay.log": readLog(data)
     of "replay.status": %*{"ok": true, "playback": playback.toJson()}
     of "replay.open": open(data, tag)
     of "replay.control": control(data, tag)

@@ -8,7 +8,7 @@ proc openMenu(state: var ShortcutState, actions: ShortcutActions) =
   state.releaseShortcut('B')
 
 suite "LvD build menu shortcuts":
-  test "a prefix is required and a successful suffix is one shot":
+  test "a prefix is required and the open menu accepts repeated choices":
     var state: ShortcutState
     let actions = {BuildFarmShortcut}
     check not state.pressShortcut(DefaultShortcuts, 'F', 0,
@@ -17,13 +17,34 @@ suite "LvD build menu shortcuts":
     state.openMenu(actions)
     check state.pressShortcut(DefaultShortcuts, 'F', 3600,
       actions = actions).action == BuildFarmShortcut.ord
-    check not state.armed
+    check state.armed
     let repeated = state.pressShortcut(DefaultShortcuts, 'F', 3601,
       actions = actions)
     check repeated.action == -1 and repeated.consumed
-    state.releaseShortcut('F')
-    check not state.pressShortcut(DefaultShortcuts, 'F', 3602,
+    check state.armed
+    # Spamming the key retries the same building without reopening the menu.
+    for attempt in 0 ..< 3:
+      state.releaseShortcut('F')
+      check state.pressShortcut(DefaultShortcuts, 'F', 3602 + attempt.float64,
+        actions = actions).action == BuildFarmShortcut.ord
+      check state.armed
+
+  test "a key handled outside the menu stays suppressed until release":
+    var state: ShortcutState
+    let actions = {BuildFarmShortcut}
+    state.openMenu(actions)
+    check DefaultShortcuts.buildMenuAction('f', actions) == BuildFarmShortcut.ord
+    check DefaultShortcuts.buildMenuAction('\e', actions) == -1
+    check DefaultShortcuts.buildMenuAction('F', {}) == -1
+    state.consumeShortcut('\e')
+    let repeated = state.pressShortcut(DefaultShortcuts, '\e', 1,
+      actions = actions)
+    check repeated.consumed and repeated.action == -1
+    check state.armed
+    state.releaseShortcut('\e')
+    check state.pressShortcut(DefaultShortcuts, '\e', 2,
       actions = actions).consumed
+    check not state.armed
 
   test "Build is a separate rebindable action and Town Hall stays Q":
     var
@@ -47,7 +68,7 @@ suite "LvD build menu shortcuts":
     state.releaseShortcut('V')
     check state.pressShortcut(bindings, 'Q', 4, actions = actions).action ==
       BuildTownHallShortcut.ord
-    check not state.armed
+    check state.armed
     check bindings.setShortcut(IdlePeonShortcut, "B") == ""
     check bindings.setShortcut(RepairShortcut, "V").len > 0
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings
@@ -67,7 +88,7 @@ suite "LvD build menu shortcuts":
     state.releaseShortcut('B')
     check state.pressShortcut(DefaultShortcuts, 'B', 2,
       actions = actions).action == BuildBarracksShortcut.ord
-    check not state.armed
+    check state.armed
     check state.pressShortcut(DefaultShortcuts, 'B', 3,
       actions = actions).action == -1
 
@@ -81,7 +102,7 @@ suite "LvD build menu shortcuts":
         state.openMenu({action})
       check state.pressShortcut(DefaultShortcuts,
         DefaultShortcuts[action][0], 0, actions = {action}).action == action.ord
-      check not state.armed
+      check state.armed == (action in BuildMenuActions)
 
   test "unrelated selections cannot open a menu":
     for actions in [ShortcutActions({}), {IdlePeonShortcut},
@@ -221,7 +242,7 @@ suite "LvD shortcut migration":
     for action in ShortcutAction.low .. IdlePeonShortcut:
       saved["bindings"][$action] = %previousKeys[action.ord]
     check decodeShortcuts($saved) == DefaultShortcuts
-    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 9
+    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 11
 
   test "version eight frees S for Stop while keeping valid custom keys":
     var prior = DefaultShortcuts
@@ -292,6 +313,57 @@ suite "LvD shortcut commands":
     world.players[LightPlayer].foodCap = 100
   teardown:
     clearPlayerCommands()
+
+  test "catapult fire controls filter selections and use authoritative commands":
+    let
+      id = world.spawnUnit(LightPlayer, CatapultUnit, tile2(40, 40))
+      soldier = world.spawnUnit(LightPlayer, SoldierUnit, tile2(41, 40))
+      enemy = world.spawnUnit(DarkPlayer, CatapultUnit, tile2(43, 40))
+      catapult = world.units[world.unitIndex(id)]
+      selected = @[id, soldier, enemy, world.units[0].id]
+      actions = world.contextualActions(LightPlayer, selected)
+    check HoldFireShortcut in actions and AttackGroundShortcut in actions
+    pendingBuild = FarmBuilding.ord
+    attackMoveArmed = true
+    repairArmed = true
+    castArmed = 1
+    check world.performShortcut(LightPlayer, selected, HoldFireShortcut)
+    check pendingBuild == -1 and not attackMoveArmed and not repairArmed
+    check castArmed == -1
+    check not catapult.holdFire
+    game.flushPlayerCommands()
+    check catapult.holdFire
+    check not world.units[world.unitIndex(enemy)].holdFire
+    check world.performShortcut(LightPlayer, selected, HoldFireShortcut)
+    game.flushPlayerCommands()
+    check not catapult.holdFire
+    check world.performShortcut(LightPlayer, selected, AttackGroundShortcut)
+    check attackGroundArmed and not attackMoveArmed and pendingBuild == -1
+    clearPlayerCommands()
+    check not attackGroundArmed
+    check not world.performShortcut(LightPlayer, [enemy], HoldFireShortcut)
+    check not world.performShortcut(LightPlayer, [soldier], AttackGroundShortcut)
+
+  test "catapult command keys override global keys only in their selection":
+    var state: ShortcutState
+    check state.pressShortcut(DefaultShortcuts, 'G', 0,
+      actions = CatapultActions + {IdlePeonShortcut}).action == AttackGroundShortcut.ord
+    state.releaseShortcut('G')
+    check state.pressShortcut(DefaultShortcuts, 'G', 1,
+      actions = {IdlePeonShortcut}).action == IdlePeonShortcut.ord
+    state.resetShortcut()
+    check state.pressShortcut(DefaultShortcuts, 'F', 2,
+      actions = CatapultActions).action == HoldFireShortcut.ord
+    var bindings = DefaultShortcuts
+    check bindings.setShortcut(HoldFireShortcut, "V") == ""
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
+    var old = parseJson(encodeShortcuts(bindings))
+    old["version"] = %10
+    old["bindings"].delete($HoldFireShortcut)
+    old["bindings"].delete($AttackGroundShortcut)
+    let migrated = decodeShortcuts($old)
+    check migrated[HoldFireShortcut] == "F"
+    check migrated[AttackGroundShortcut] == "G"
 
   test "build arms only with eligible owned selected worker and real prerequisites":
     let worker = world.units[0].id

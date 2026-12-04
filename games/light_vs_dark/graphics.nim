@@ -13,7 +13,7 @@ import
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
   polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
-    profiles, gameuis,
+    keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
@@ -23,12 +23,13 @@ import
   replays,
   ui,
   controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
-  controlgroups, mappings, pingpresentation,
+  controlgroups, cameralocations, buildingprogress, mappings, pingpresentation,
+  attackalerts,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   researchpresentation, trainingportraits, mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, buildingdamage, attackranges, traveltracks
+  siegestonerenderer, buildingdamage, attackranges, traveltracks, placementgrid
 
 from polyworld/cli import WindowSizeFlag
 
@@ -44,8 +45,9 @@ const
   WindowTitle = "Light vs Dark"
   AtlasPath = TmpRoot & "/lvd.atlas.png"
   SeekCheckpointTicks = TickRate * 10
-    ## One saved world every ten seconds, so a seek re-simulates at most
-    ## that much.
+    ## Save every ten seconds; unlimited live matches coarsen older snapshots.
+  MaxUnlimitedSeekCheckpoints = 128
+    ## Keep initial history and recent snapshots without unbounded world copies.
   RebakeFrameGap = 30
     ## Batches nearby harvest and construction changes into one scene update.
   SelectionDragPixels = 10.0'f32
@@ -67,7 +69,9 @@ type
     frame*: proc(): bool
       ## Returns true to leave the current match after presenting its frame.
   MatchMenuPage = enum
-    HiddenMatchMenu, PauseMenu, MatchSettings
+    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu
+  SurrenderChoice = enum
+    NoSurrenderChoice, CancelSurrender, ConfirmSurrender
   GraphicsError = object of CatchableError
   SeekCheckpoint = object
     world: World
@@ -140,10 +144,13 @@ var
   controlGroupHeldButtons: set[Button]
   lastControlGroupTap = (slot: -1, at: 0.0)
   controlGroupFocusPending: bool
+  cameraBookmarks: CameraLocations
+  cameraLocationHeldButtons: set[Button]
   shortcutHeldButtons, shortcutFrameButtons: set[Button]
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
   attackSelection: seq[int32]
+  groundAttackSelection: seq[int32]
   repairSelection: seq[int32]
   castSelection: seq[int32]
   attackHoldConsumed = false
@@ -155,12 +162,50 @@ var
 
 ## Presentation helpers
 
+proc captureSeekCheckpoint(checkpoints: var seq[SeekCheckpoint], game: Game) =
+  ## Saves new progress and coarsens old snapshots in unlimited local matches.
+  if checkpoints.len > 0 and game.world.tick div SeekCheckpointTicks <=
+      checkpoints[^1].world.tick div SeekCheckpointTicks:
+    return
+  if game.world.maximumTicks == 0 and not game.replayMode and
+      not game.networked and checkpoints.len >= MaxUnlimitedSeekCheckpoints:
+    var write = 1
+    let middle = checkpoints.len div 2
+    for read in 1 ..< checkpoints.len:
+      if read < middle and read mod 2 != 0:
+        continue
+      checkpoints[write] = checkpoints[read]
+      inc write
+    checkpoints.setLen(write)
+  checkpoints.add SeekCheckpoint(
+    world: game.world.clone(),
+    actionIndex: (if game.replayPlayer == nil: 0
+      else: game.replayPlayer.actionIndex),
+    hashCheck: game.hashCheck
+  )
+
+proc seekCheckpointIndex(checkpoints: openArray[SeekCheckpoint],
+    tick: int32): int =
+  ## Finds the newest retained snapshot at or before the requested tick.
+  var
+    first = 0
+    last = checkpoints.len
+  while first < last:
+    let middle = first + (last - first) div 2
+    if checkpoints[middle].world.tick <= tick:
+      first = middle + 1
+    else:
+      last = middle
+  max(0, first - 1)
+
 proc cancelAttackModifier() =
   ## Clears targeting without allowing held keys to rearm on repeat.
   attackMoveArmed = false
+  attackGroundArmed = false
   attackHeldButtons = {}
   attackHoldConsumed = false
   attackSelection.setLen(0)
+  groundAttackSelection.setLen(0)
 
 proc checkAttackSelection() =
   ## Keeps keyboard targeting bound to the selection that armed it.
@@ -169,6 +214,15 @@ proc checkAttackSelection() =
   if attackMoveArmed and
       (selectedIds != attackSelection or pendingBuild >= 0):
     cancelAttackModifier()
+  if attackGroundArmed:
+    if groundAttackSelection.len == 0:
+      groundAttackSelection = selectedIds
+    if selectedIds != groundAttackSelection or pendingBuild >= 0 or
+        attackMoveArmed or repairArmed or castArmed >= 0 or
+        not run.world.hasSelectedCatapults(options.playerSlot - 1, selectedIds):
+      attackGroundArmed = false
+  if not attackGroundArmed:
+    groundAttackSelection.setLen(0)
   if repairArmed:
     if repairSelection.len == 0:
       repairSelection = selectedIds
@@ -180,7 +234,7 @@ proc checkAttackSelection() =
     if castSelection.len == 0:
       castSelection = selectedIds
     elif selectedIds != castSelection or pendingBuild >= 0 or repairArmed or
-        attackMoveArmed:
+        attackMoveArmed or attackGroundArmed:
       castArmed = -1
   if castArmed < 0:
     castSelection.setLen(0)
@@ -246,7 +300,8 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   worldSelectionButtons.excl button
   if pendingBuild >= 0 or (button == KeyA and window.actionDown(ControlInput)):
     return
-  if commandMode and (attackMoveArmed or repairArmed or castArmed >= 0 or
+  if commandMode and (attackMoveArmed or attackGroundArmed or repairArmed or
+      castArmed >= 0 or
       (button == MouseLeft and not run.historyPlayback and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]))):
     return
@@ -258,7 +313,8 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   selectionPressPosition = point
   selectionPressTime = pressedAt
   selectionAdditive = window.actionDown(ShiftInput)
-  selectionDoubleClick = false
+  # Ctrl+click is the one-click form of the double-click selection.
+  selectionDoubleClick = window.actionDown(ControlInput)
   selectionStarted = true
   worldSelectionButtons.incl button
 
@@ -303,6 +359,7 @@ proc openWorkerBuildMenu() =
 proc resetControlGroupInput() =
   ## Clears the pending focus gesture when input ownership changes.
   controlGroupHeldButtons = {}
+  cameraLocationHeldButtons = {}
   lastControlGroupTap.slot = -1
   controlGroupFocusPending = false
 
@@ -343,11 +400,13 @@ proc selectedBuildWorker(): int32 =
   NoEntity
 
 proc cancelBuildOnRightClick(): bool =
-  ## Owns the right click that dismisses a Worker menu or placement preview.
-  if pendingBuild < 0 and
-      (not shortcutState.armed or selectedBuildWorker() == NoEntity):
+  ## Owns the right click that dismisses a placement preview. The Worker menu
+  ## stays open, and without a preview the click is an ordinary order.
+  if pendingBuild < 0:
     return false
+  let menuOpen = shortcutState.armed
   cancelGameplayGestures()
+  shortcutState.armed = menuOpen
   pendingBuild = -1
   buildCancelClick = true
   true
@@ -651,7 +710,7 @@ proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
   result = newHudAtlas(4096)
   addHudIcons(result, factions)
   result.addResearchIcons()
-  result.addDefaultFonts()
+  result.addDefaultFonts(subpixelText = true)
   result.addLobbyFonts()
   result.addHomeAssets()
   result.addFont(DefaultFontPath, "WorldName", 32.0)
@@ -668,14 +727,74 @@ proc initializeGraphics*(visible = true) =
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.onCloseRequest = proc() =
     ## Restores the pointer before closing the game window.
     releaseCursorConfinement()
+    releaseKeyboardGrab()
 
 proc syncRuneInput(window: Window, enabled: bool) =
   ## Changes native text capture when chat gains or releases it.
   if window.runeInputEnabled != enabled:
     window.runeInputEnabled = enabled
+
+proc canSurrenderMatch(network: NetworkMatch): bool =
+  ## Limits surrender to the active human kingdom in a live match.
+  if run == nil or run.world == nil or run.replayMode or run.historyPlayback or
+      matchResultsVisible():
+    return false
+  let player = options.playerSlot - 1
+  if player < 0 or player >= run.world.players.len or
+      run.world.players[player].defeated:
+    return false
+  if network != nil:
+    if network.client == nil or not network.started or network.finished or
+        not network.client.connected or not network.client.welcomed or
+        network.client.catchingUp or
+        network.client.snapshot.phase notin {rooms.Playing, rooms.Waiting} or
+        network.humanPlayerFor(network.client.participant) != player:
+      return false
+    let seat = network.playerSeats[player]
+    if seat < 0 or seat >= network.client.snapshot.seats.len or
+        network.client.snapshot.seats[seat].owner != network.client.participant or
+        network.client.snapshot.seats[seat].kind != HumanSeat:
+      return false
+  true
+
+proc submitMatchSurrender(network: NetworkMatch): bool =
+  ## Queues the confirmed order and resumes delivery through normal ticks.
+  if not canSurrenderMatch(network):
+    return false
+  queueSurrender(options.playerSlot - 1)
+  if network == nil:
+    transport.playing = true
+  else:
+    network.flushSubmissions()
+    if network.client.snapshot.flag:
+      network.client.send(RoomMessage(kind: PauseMatch,
+        match: network.client.match, flag: false))
+  true
+
+proc drawMatchSurrenderButton(sk: Silky, origin: Vec2,
+    network: NetworkMatch): bool =
+  ## Shows the surrender entry only for an eligible human kingdom.
+  canSurrenderMatch(network) and sk.lobbyButton("Surrender", origin, 464)
+
+proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
+    paused: bool): SurrenderChoice =
+  ## Requires a second deliberate click before conceding the kingdom.
+  sk.menuLabel("Surrender your kingdom?", origin, 464)
+  sk.menuLabel("Your units and buildings will be removed.",
+    origin + vec2(0, 52), 464)
+  sk.menuLabel("You can keep watching. Your allies can keep playing.",
+    origin + vec2(0, 88), 464)
+  if paused:
+    sk.menuLabel("The paused match will resume when you surrender.",
+      origin + vec2(0, 124), 464)
+  if sk.lobbyButton("Cancel", origin + vec2(0, 164), 464):
+    return CancelSurrender
+  if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464):
+    return ConfirmSurrender
 
 proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
@@ -698,6 +817,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onFocusChange = proc() =
     ## Keeps pointer release active while match resources load.
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
   window.syncRuneInput(false)
   shortcutState.resetShortcut()
   shortcutHeldButtons = {}
@@ -709,6 +829,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   hudResultsNetwork = if network != nil: network else: resultsNetwork
   hudCanRematch = not run.replayMode or rematchAvailable or hudResultsNetwork != nil
   hudControlGroups.clearControlGroups()
+  cameraBookmarks.clearCameraLocations()
   hudControlGroupRequest = -1
   resetControlGroupInput()
   resetHudTooltips()
@@ -722,6 +843,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     hudResultsNetwork = nil
     hudCanRematch = false
     hudControlGroups.clearControlGroups()
+    cameraBookmarks.clearCameraLocations()
     hudControlGroupRequest = -1
     resetControlGroupInput()
     resetHudTooltips()
@@ -733,11 +855,14 @@ proc runGraphics*(network: NetworkMatch = nil,
     window.onFocusChange = proc() =
       ## Preserves focus-based release when returning to the main menu.
       window.updateCursorConfinement()
+      window.updateKeyboardGrab()
     window.syncRuneInput(false)
   startGameProfile()
   var
     leaveMatch, quitToMenu, leaveRequested: bool
+    surrenderPending = false
     battleAudio: BattleSounds
+    attackAlerts: AttackAlerts
     audioWasActive = false
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
@@ -759,12 +884,21 @@ proc runGraphics*(network: NetworkMatch = nil,
   preferences.applyPreferences(window, configureDisplay =
     not captureHidden and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   let previousBindings = customBindingsEnabled
   customBindingsEnabled = true
   bindingCapture = false
   defer:
     customBindingsEnabled = previousBindings
     bindingCapture = false
+  proc attackAlertPlayer(): int32 =
+    ## Uses the applied human seat, never a spectator's selected view.
+    if run.replayMode or run.historyPlayback:
+      return -1
+    if network != nil and network.client != nil:
+      return int32(network.humanPlayerFor(network.client.participant))
+    options.playerSlot - 1
+
   proc resetMatchState() =
     ## Clears world-specific state while retaining uploaded render resources.
     presentedSize = ivec2(0)
@@ -772,6 +906,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     stopSounds()
     battleAudio.resetBattleSounds()
     discard battleAudio.observeBattleSounds(run.world, viewMode, enabled = false)
+    attackAlerts.resetAttackAlerts()
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = false)
     primaryId = NoEntity
     cancelGameplayGestures()
     shortcutState.resetShortcut()
@@ -780,6 +917,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     selectedIds.setLen(0)
     buildingTabHeld = false
     hudControlGroups.clearControlGroups()
+    cameraBookmarks.clearCameraLocations()
     hudControlGroupRequest = -1
     resetControlGroupInput()
     seekCheckpoints.setLen(0)
@@ -1050,33 +1188,20 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   ## Replay scaffolding
 
-  seekCheckpoints.add SeekCheckpoint(
-    world: run.world.clone(),
-    actionIndex: 0,
-    hashCheck: run.hashCheck
-  )
+  seekCheckpoints.captureSeekCheckpoint(run)
 
   proc captureCheckpoint() =
-    if run.world.tick div SeekCheckpointTicks < seekCheckpoints.len:
-      return
-    seekCheckpoints.add SeekCheckpoint(
-      world: run.world.clone(),
-      actionIndex: run.replayPlayer.actionIndex,
-      hashCheck: run.hashCheck
-    )
+    ## Retains bounded seek history without changing the simulation tape.
+    seekCheckpoints.captureSeekCheckpoint(run)
 
   proc restoreTo(target: int32) =
     ## Reloads the last checkpoint at or before a tick, then resimulates.
     stopSounds()
     battleAudio.resetBattleSounds()
+    attackAlerts.resetAttackAlerts()
     let wanted = clamp(target, 0'i32, transport.timelineEnd)
     let trackStart = max(0'i32, wanted - TrackLifetimeTicks - 1)
-    var slot = min(
-      int(trackStart) div SeekCheckpointTicks,
-      seekCheckpoints.len - 1
-    )
-    while slot > 0 and seekCheckpoints[slot].world.tick > trackStart:
-      dec slot
+    let slot = seekCheckpoints.seekCheckpointIndex(trackStart)
     run.world.restore(seekCheckpoints[slot].world)
     if run.recorder != nil:
       run.replayPlayer.data = run.recorder.data
@@ -1103,6 +1228,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingFireIds.clear()
     buildingFireTime = run.world.tick.float32 / TickRate.float32
     discard battleAudio.observeBattleSounds(run.world, viewMode, enabled = false)
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = false)
 
   ## Camera and input
 
@@ -1501,9 +1628,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (playerMode() and window.mousePressed(MouseRight) and
           cancelBuildOnRightClick()):
       return
-    if window.mousePressed(MouseRight) or
-        (window.mousePressed(MouseLeft) and
-          not window.mouseOverBuildCommands(pressUi)):
+    # A placement click keeps the menu until the building is accepted.
+    if window.mousePressed(MouseLeft) and pendingBuild < 0 and
+        not window.mouseOverBuildCommands(pressUi):
       shortcutState.cancelShortcut()
     if not worldSelectionPress and playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
@@ -1520,7 +1647,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         pingClickPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
-        (attackMoveArmed or repairArmed or castArmed >= 0) and pendingBuild < 0
+        (attackMoveArmed or attackGroundArmed or repairArmed or
+          castArmed >= 0) and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
     if attackLeftStarted or pingClickStarted:
@@ -1685,7 +1813,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     let id = selectedBuildWorker()
     if id != NoEntity:
       queueBuild(options.playerSlot - 1, id, pendingBuild, x, y, append)
-      if not append: pendingBuild = -1
+      if not append:
+        pendingBuild = -1
+        shortcutState.cancelShortcut()
     else:
       discard refreshPendingBuild()
 
@@ -1875,7 +2005,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       rightOrderAppend = window.actionDown(ShiftInput)
       rightOrderStarted = inside and (not overUi or onMinimap)
       if rightOrderStarted and not overUi and not onMinimap and
-          pendingBuild < 0 and not repairArmed and castArmed < 0:
+          pendingBuild < 0 and not attackGroundArmed and not repairArmed and
+          castArmed < 0:
         let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
@@ -1886,6 +2017,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.mousePressed(MouseLeft)
       leftAttack = attackLeftStarted and window.mousePressed(MouseLeft)
       attackClick = pendingBuild < 0 and attackMoveArmed and
+        (rightOrder or leftAttack)
+      groundAttackClick = pendingBuild < 0 and attackGroundArmed and
         (rightOrder or leftAttack)
       repairClick = pendingBuild < 0 and repairArmed and
         (rightOrder or leftAttack)
@@ -1934,8 +2067,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         elif not window.mouseDown(MouseRight):
           lineGesture.cancelLine()
           rightOrderStarted = false
-    if not rightOrder and not attackClick and not repairClick and
-        not castClick and not buildClick:
+    if not rightOrder and not attackClick and not groundAttackClick and
+        not repairClick and not castClick and not buildClick:
       return
     if rightOrder:
       if not rightOrderStarted or not inside: return
@@ -1976,6 +2109,16 @@ proc runGraphics*(network: NetworkMatch = nil,
     let mini = attackMinimapTile(currentLayout(window), sk.mousePos,
       run.world.map.side, run.world.map.height)
     if mini != NoTile and not window.statsTabHeld:
+      if groundAttackClick:
+        selectionStarted = false
+        minimapPanning = false
+        if run.world.queueArmedAttackGround(player, selectedIds,
+            mini.x.int32, mini.y.int32, append = appendOrder):
+          playSound(AttackOrderSound)
+          attackClickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
+        else:
+          playSound(ErrorSound)
+        return
       if repairArmed: return
       if castArmed >= 0:
         if SpellKind(castArmed) in {DarkVisionSpell, PoisonCloudSpell} and
@@ -2000,6 +2143,21 @@ proc runGraphics*(network: NetworkMatch = nil,
         clickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
       return
     if mouseOverUi(window, sk.mousePos):
+      return
+    if groundAttackClick:
+      selectionStarted = false
+      let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
+        viewProjection, cameraTarget.y)
+      let destination = groundDestination(
+        linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+      if run.world.queueArmedAttackGround(player, selectedIds,
+          destination.tile.x.int32, destination.tile.y.int32,
+          append = appendOrder, offset = destination.offset):
+        playSound(AttackOrderSound)
+        attackClickMarks.emitClickMark(
+          movementMarkerPoint(destination.destinationPosition()))
+      else:
+        playSound(ErrorSound)
       return
     if castClick:
       selectionStarted = false
@@ -2261,6 +2419,59 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingArt.buildingPack(owner).drawProp(
       BuildingProps[kind], centre, 0.0'f, BuildingScale, viewProjection, tint)
 
+  proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
+      origin: Tile2, valid: bool) =
+    ## Reveals nearby visible collision cells beneath trees and rock models.
+    const Margin = 5'i32
+    let
+      size = BuildingTable[kind].footprint
+      cells = run.world.placementCells(options.playerSlot - 1, origin, size,
+        selectedBuildWorker(), Margin, kind)
+    worldShapes.clear()
+    for cell in cells:
+      let
+        x = cell.tile.x.float32 - mapHalf()
+        z = cell.tile.y.float32 - mapHalf()
+        distance = max(max(origin.x.int32 - cell.tile.x.int32,
+          cell.tile.x.int32 - origin.x.int32 - size.width + 1),
+          max(origin.y.int32 - cell.tile.y.int32,
+            cell.tile.y.int32 - origin.y.int32 - size.depth + 1))
+        fade = max(0.0'f,
+          1.0'f - max(0'i32, distance).float32 / (Margin + 1).float32)
+        blocked = cell.kind != OpenPlacementCell
+        corners = [
+          vec3(x, surfaceHeight(x, z) + 0.08'f, z),
+          vec3(x + 1, surfaceHeight(x + 1, z) + 0.08'f, z),
+          vec3(x + 1, surfaceHeight(x + 1, z + 1) + 0.08'f, z + 1),
+          vec3(x, surfaceHeight(x, z + 1) + 0.08'f, z + 1)]
+      var
+        edge = rgbx(205, 224, 225, uint8(38'f * fade))
+        fill = rgbx(0, 0, 0, 0)
+        width = 0.009'f
+      if cell.inFootprint:
+        edge = if valid: rgbx(151, 255, 190, 185)
+          else: rgbx(255, 109, 88, 205)
+        fill = if valid: rgbx(106, 239, 160, 38)
+          else: rgbx(245, 77, 60, 52)
+        width = 0.018'f
+      elif cell.mineClearance:
+        edge = rgbx(255, 45, 55, 175)
+        fill = rgbx(220, 25, 42, 70)
+        width = 0.012'f
+      elif blocked:
+        edge = rgbx(239, 183, 93, uint8(100'f * fade))
+        fill = rgbx(232, 164, 65, uint8(44'f * fade))
+      if fill.a > 0:
+        worldShapes.addQuad(corners[0], corners[1], corners[2], corners[3], fill)
+      for i in 0 ..< corners.len:
+        worldShapes.addLine(corners[i], corners[(i + 1) mod corners.len],
+          edge, width)
+    var depthFunction: GLint
+    glGetIntegerv(GL_DEPTH_FUNC, depthFunction.addr)
+    glDepthFunc(GL_ALWAYS)
+    worldShapes.draw(viewProjection)
+    glDepthFunc(depthFunction.GLenum)
+
   proc drawQueuedBuildGhosts(viewProjection: Mat4) =
     ## Shows only the selected peons' planned buildings, never real blockers.
     let owner =
@@ -2292,6 +2503,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           vec4(0.55, 0.95, 0.65, 0.42)
         else:
           vec4(0.95, 0.28, 0.22, 0.42)
+    drawPlacementGrid(viewProjection, kind, tile2(origin[0], origin[1]), valid)
     drawBuildingGhost(kind, options.playerSlot - 1, tile2(origin[0], origin[1]),
       viewProjection, tint)
 
@@ -2377,9 +2589,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
-        constructing = structure.state == BuildingUnderConstruction
-        upgrading = structure.towerUpgradeTicks > 0
-      if not (showHealth or constructing or upgrading):
+        job = structure.buildingProgress()
+      if not showHealth and job.work == NoBuildingWork:
         continue
       let
         anchor = buildingArt.buildingStatusAnchor(structure,
@@ -2402,22 +2613,14 @@ proc runGraphics*(network: NetworkMatch = nil,
           showDamageTrail: true
         )
         inc count
-      if constructing or upgrading:
-        let
-          remaining = if constructing: structure.buildTicks
-            else: structure.towerUpgradeTicks
-          total = if constructing: structure.buildTotal
-            else: structure.towerUpgradeTotal
-          color =
-            if upgrading and structure.towerUpgradeTarget == CannonTowerUpgrade:
-              rgbx(249, 170, 107, 255)
-            else:
-              rgbx(244, 217, 137, 255)
+      if job.work != NoBuildingWork:
+        # Training and research are thicker so production reads at a glance.
         bars[count] = WorldResourceBar(
-          value: (total - remaining).float32,
-          maximum: total.float32,
-          height: 0.08'f,
-          color: color
+          value: job.done.float32,
+          maximum: job.total.float32,
+          height: if job.work in {TrainingWork, ResearchWork}: 0.12'f
+            else: 0.08'f,
+          color: structure.progressBarColor(job.work)
         )
         inc count
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
@@ -2673,6 +2876,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     else:
       network.applyPacket(packet)
       observeHumanCommunication(network, packet)
+    attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
+      enabled = transport.targetTick < 0 and transport.restoreTick < 0)
     buildingDamageTracker.observeBuildingDamage(run.world)
     interruptMountedCombatAtTick()
     advanceUnitGaits()
@@ -2705,7 +2910,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     if existsEnv("SIM_SECONDS"):
       let wanted = int32(getEnv("SIM_SECONDS").parseFloat * TickRate.float64)
       while run.world.tick < wanted and
-          run.world.tick < run.maximumTicks and not run.world.over:
+          ((not run.replayMode and run.maximumTicks == 0) or
+            run.world.tick < run.maximumTicks) and
+          not run.world.over:
         advanceGame()
       sceneDirty = true
     if primaryId == NoEntity:
@@ -2743,12 +2950,11 @@ proc runGraphics*(network: NetworkMatch = nil,
     transport.playing = playback.playing
     transport.setPlaybackSpeed(playback.speed)
     transport.repeating = playback.repeating
-    seekCheckpoints.add SeekCheckpoint(
-      world: run.world.clone(), actionIndex: 0, hashCheck: run.hashCheck
-    )
+    seekCheckpoints.captureSeekCheckpoint(run)
     resetHudTooltips()
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
+    surrenderPending = false
     currentSight.setLen(0)
     displayedRanges.setLen(0)
     particles.clearParticles()
@@ -2872,6 +3078,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
@@ -2971,7 +3178,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       when not defined(emscripten):
         if not run.replayMode and replaySaving.beginAutomaticReplaySave(
           saveAutomatically,
-          run.world.over or run.world.tick >= run.maximumTicks
+          run.world.over or
+            (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks)
         ):
             try:
               saveToLibrary()
@@ -3058,6 +3266,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           elif viewMode > 0: viewMode - 1
           else: -1'i32
         visiblePings = run.activeMapPings(pingViewer)
+        visibleAttackAlerts = attackAlerts.activeAttackAlerts(run.world,
+          attackAlertPlayer())
       profileBlock "drawWorld":
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
@@ -3215,11 +3425,14 @@ proc runGraphics*(network: NetworkMatch = nil,
               teamColors,
               if connection != nil: connection.stats else: nil,
               commandMenuArmed = shortcutState.armed,
-              pings = visiblePings
+              pings = visiblePings,
+              alerts = visibleAttackAlerts
             )
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()
-          of CloseBuildMenu: shortcutState.cancelShortcut()
+          of CloseBuildMenu:
+            shortcutState.cancelShortcut()
+            pendingBuild = -1
           of KeepBuildMenu: discard
           if hudControlGroupRequest >= 0:
             lastControlGroupTap.slot = -1
@@ -3228,6 +3441,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           checkAttackSelection()
           let commandHint =
             if shortcutState.armed: "Build: choose a building / Esc cancels"
+            elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
             else: ""
           sk.drawHudNotices(window, commandHint)
@@ -3247,13 +3461,32 @@ proc runGraphics*(network: NetworkMatch = nil,
             elif matchMenu == MatchSettings:
               if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin):
                 matchMenu = PauseMenu
+            elif matchMenu == ConfirmSurrenderMenu:
+              if not canSurrenderMatch(network) or surrenderPending:
+                matchMenu = PauseMenu
+              else:
+                let paused = if network == nil: not transport.playing
+                  else: network.client.snapshot.flag
+                case sk.drawSurrenderConfirmation(origin, paused)
+                of CancelSurrender:
+                  matchMenu = PauseMenu
+                of ConfirmSurrender:
+                  if submitMatchSurrender(network):
+                    surrenderPending = true
+                    matchMenu = HiddenMatchMenu
+                of NoSurrenderChoice:
+                  discard
             else:
               let
                 paused = if network == nil: not transport.playing
                   else: network.client.snapshot.flag
                 activeMatch = network == nil or
                   network.client.snapshot.phase in {rooms.Playing, Waiting}
-                exitY = when defined(emscripten): 220.0'f else: 276.0'f
+                surrenderAvailable = not surrenderPending and
+                  canSurrenderMatch(network)
+                surrenderY = when defined(emscripten): 220.0'f else: 276.0'f
+                exitY = surrenderY + (if surrenderAvailable: 56.0'f else: 0.0'f)
+                helpY = surrenderY + 112
               var controller = network == nil
               if network != nil:
                 for seat in network.client.snapshot.seats:
@@ -3276,6 +3509,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
                   enabled = run.recorder != nil and not run.replayMode):
                     saveToLibrary()
+              if surrenderAvailable and
+                  sk.drawMatchSurrenderButton(origin + vec2(0, surrenderY), network):
+                matchMenu = ConfirmSurrenderMenu
               if hudResultsNetwork == nil or
                   hudResultsNetwork.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}:
                 if sk.lobbyButton(if hudResultsNetwork == nil: "Return to menu" else: "Return to lobby",
@@ -3294,11 +3530,11 @@ proc runGraphics*(network: NetworkMatch = nil,
                   leaveRequested = true
               sk.menuLabel(if network == nil: "Use Pause match to stop the game."
                 else: "Unused slots join next match; existing kingdoms can change controllers.",
-                origin + vec2(0, exitY + 112), 464)
+                origin + vec2(0, helpY), 464)
               sk.menuLabel("Drag: select group / Shift: add / Ctrl+A: all units",
-                origin + vec2(0, exitY + 148), 464)
+                origin + vec2(0, helpY + 36), 464)
               sk.menuLabel("Right drag: formation / A: attack / Shift: queue",
-                origin + vec2(0, exitY + 184), 464)
+                origin + vec2(0, helpY + 72), 464)
           except CatchableError as error:
             saveError = error.msg
           when not defined(emscripten):
@@ -3376,9 +3612,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         (not customBindingsEnabled or OrderInput.matches(button)) and
         cancelBuildOnRightClick():
       return
-    if button == MouseRight or
-        (button == MouseLeft and not window.mouseOverBuildCommands(
-          eventPoint / max(sk.uiScale, 0.001'f))):
+    if button == MouseLeft and pendingBuild < 0 and
+        not window.mouseOverBuildCommands(
+          eventPoint / max(sk.uiScale, 0.001'f)):
       shortcutState.cancelShortcut()
     if bindingCapture: return
     if matchMenu == HiddenMatchMenu and humanCommunicationKey(button):
@@ -3394,6 +3630,28 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       return
     if button == KeyTab and buildingTabHeld:
+      return
+    let locationSlot = cameraLocationSlot(button)
+    if locationSlot >= 0 and matchMenu == HiddenMatchMenu and
+        not button.lvdInputBound and not window.scaleModifier and
+        not window.buttonDown[KeyLeftControl] and
+        not window.buttonDown[KeyRightControl] and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      if button in cameraLocationHeldButtons:
+        return
+      cameraLocationHeldButtons.incl button
+      if window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]:
+        cameraBookmarks.saveCameraLocation(locationSlot, cameraTarget,
+          cameraDistance)
+        if playerMode():
+          run.world.setPurchaseFeedback(options.playerSlot - 1,
+            "Camera location " & cameraLocationLabel(locationSlot) & " saved")
+        playSound(SelectSound)
+      elif cameraBookmarks.recallCameraLocation(locationSlot, cameraTarget,
+          cameraDistance):
+        followSelection = false
+        controlGroupFocusPending = false
+        actionCam.takeManual()
       return
     let
       key = shortcutKey(button)
@@ -3426,15 +3684,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         alt = window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
         shift = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
         saveGroup = not shift and (control or (window.scaleModifier and alt))
+        addGroup = shift and not control and not alt and
+          not window.scaleModifier
         plain = not window.scaleModifier and not alt and not shift
-      var buildNumber = false
-      if shortcutState.armed:
-        for action in actions * BuildMenuActions:
-          if currentShortcuts[action] == $key:
-            buildNumber = true
-            break
-      if saveGroup or (plain and not buildNumber and
-          hudControlGroups[groupSlot].len > 0):
+        buildNumber = shortcutState.armed and
+          currentShortcuts.buildMenuAction(key, actions) >= 0
+      if saveGroup or (not buildNumber and
+          (addGroup or (plain and hudControlGroups[groupSlot].len > 0))):
         if button in controlGroupHeldButtons:
           return
         controlGroupHeldButtons.incl button
@@ -3447,6 +3703,13 @@ proc runGraphics*(network: NetworkMatch = nil,
           hudControlGroups.saveControlGroup(groupSlot, run.world,
             options.playerSlot - 1, selectedIds, primaryId)
           playSound(SelectSound)
+        elif addGroup:
+          lastControlGroupTap.slot = -1
+          controlGroupFocusPending = false
+          shortcutState.cancelShortcut()
+          if hudControlGroups.addToControlGroup(groupSlot, run.world,
+              options.playerSlot - 1, selectedIds):
+            playSound(SelectSound)
         else:
           if selectControlGroup(groupSlot, actionCam):
             let now = networkTime()
@@ -3466,13 +3729,22 @@ proc runGraphics*(network: NetworkMatch = nil,
         wasArmed = shortcutState.armed
         modified = window.scaleModifier or window.actionDown(ControlInput) or
           window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
-        targeting = pendingBuild >= 0 or attackMoveArmed or repairArmed or
-          castArmed >= 0 or lineGesture.active or rightOrderStarted or
+        targeting = pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
+          repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
         # Shift+X cancels queued work even when X trains a Knight.
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
             window.actionDown(ShiftInput))
+      if wasArmed and pendingBuild >= 0 and commandInput and not modified and
+          currentShortcuts.buildMenuAction(key, actions) < 0:
+        # Escape, Cancel or a stray key leaves placement for the open menu.
+        shortcutState.consumeShortcut(key)
+        shortcutHeldButtons.incl button
+        shortcutFrameButtons.incl button
+        pendingBuild = -1
+        return
+      let
         matched = shortcutState.pressShortcut(currentShortcuts, key,
           epochTime(), gameplay = commandInput or cancelOnly,
           modified = modified and not cancelOnly,
@@ -3503,7 +3775,9 @@ proc runGraphics*(network: NetworkMatch = nil,
           return
         if matched.action == CancelSiteShortcut.ord:
           if matchMenu != HiddenMatchMenu:
-            matchMenu = if matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
+            matchMenu = if matchMenu in {MatchSettings, ConfirmSurrenderMenu}:
+                PauseMenu
+              else: HiddenMatchMenu
             cancelGameplayGestures()
             return
           cancelGameplayGestures()
@@ -3550,20 +3824,30 @@ proc runGraphics*(network: NetworkMatch = nil,
         return
       rightOrderStarted = false
       if matchMenu == HiddenMatchMenu and
-          (pendingBuild >= 0 or attackMoveArmed or repairArmed or castArmed >= 0):
+          (pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
+            repairArmed or castArmed >= 0):
         pendingBuild = -1
         attackMoveArmed = false
+        attackGroundArmed = false
         repairArmed = false
         castArmed = -1
         return
       matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
-        elif matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
+        elif matchMenu in {MatchSettings, ConfirmSurrenderMenu}: PauseMenu
+        else: HiddenMatchMenu
       if matchMenu != HiddenMatchMenu:
         resetHudTooltips()
         cancelGameplayGestures()
       return
     if FullscreenInput.matches(button):
       window.setFullscreen(not window.isFullscreen)
+      return
+    # F1 through F8 are camera locations, so the tile overlay moved off F6.
+    if button == KeyF9 and matchMenu == HiddenMatchMenu and
+        window.actionDown(ShiftInput) and not window.scaleModifier and
+        not window.actionDown(ControlInput) and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      showTiles = not showTiles
       return
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
@@ -3594,7 +3878,6 @@ proc runGraphics*(network: NetworkMatch = nil,
             playSound(CancelSound)
         pendingBuild = -1
         attackMoveArmed = false
-    elif button == KeyF6: showTiles = not showTiles
     elif button == KeyV and not playerMode():
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
@@ -3611,6 +3894,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     shortcutState.releaseShortcut(shortcutKey(button))
     shortcutHeldButtons.excl button
     controlGroupHeldButtons.excl button
+    cameraLocationHeldButtons.excl button
 
   window.onRune = proc(rune: Rune) =
     if matchMenu == HiddenMatchMenu:
@@ -3618,6 +3902,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   window.onFocusChange = proc() =
     window.updateCursorConfinement()
+    window.updateKeyboardGrab()
     shortcutState.cancelShortcut()
     if not window.focused:
       stopSounds()

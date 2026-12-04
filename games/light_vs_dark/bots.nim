@@ -81,6 +81,11 @@ type
     DataEnemyHomeY,
     DataNeighborCount,
     DataTickRate
+  SurrenderStrength = object
+    canRecover, defended: bool
+    fighters, fighterHp: int64
+    gold, wood: int64
+    producers: set[BuildingKind]
 
 const
   OverlordDataNames: array[OverlordDataSlot, string] = [
@@ -459,6 +464,94 @@ proc sendChat*(game: Game, sender, target: int, text: openArray[char]): int32 =
     target: int32(target), text: copy)
   1
 
+proc shouldSurrender*(w: World, player: int32): bool =
+  ## Recognizes irreversible losses using own/allied assets and visible foes.
+  if player notin 0 ..< w.players.len or w.over or
+    w.players[player].defeated:
+      return false
+  var
+    friendly = newSeq[bool](w.players.len)
+    strength = newSeq[SurrenderStrength](w.players.len)
+    hasEnemy = false
+    visibleFighters, visibleHp: int64
+  for other, side in w.players:
+    if side.defeated:
+      continue
+    friendly[other] = other.int32 == player or
+      w.diplomacy.sharesVision(player, other.int32)
+    if friendly[other]:
+      strength[other].gold = side.gold
+      strength[other].wood = side.wood
+    elif w.atWar(player, other.int32):
+      hasEnemy = true
+  if not hasEnemy:
+    return false
+
+  for unit in w.units:
+    if unit.state == UnitDying or unit.hp <= 0:
+      continue
+    if friendly[unit.owner]:
+      if unit.kind == PeonUnit:
+        # A worker inside a mine or hall still provides a recovery path.
+        strength[unit.owner].canRecover = true
+      else:
+        inc strength[unit.owner].fighters
+        strength[unit.owner].fighterHp += unit.hp
+    elif unit.kind != PeonUnit and not unit.kind.isSummon and
+      w.atWar(player, unit.owner) and w.unitVisible(player, unit):
+        # Visible health needs no hidden research or enemy economy queries.
+        inc visibleFighters
+        visibleHp += unit.hp
+
+  for structure in w.buildings:
+    if structure.owner < 0 or not friendly[structure.owner] or
+      structure.state == BuildingDying or structure.hp <= 0:
+        continue
+    let owner = structure.owner
+    if structure.state == BuildingUnderConstruction:
+      # Cancelling a stranded construction site refunds its full cost.
+      strength[owner].gold += BuildingTable[structure.kind].gold
+      strength[owner].wood += BuildingTable[structure.kind].wood
+    else:
+      strength[owner].producers.incl structure.kind
+      if structure.queueLength > 0:
+        strength[owner].canRecover = true
+      if structure.kind == TowerBuilding and
+        (structure.towerUpgrade != NoTowerUpgrade or
+        structure.towerUpgradeTicks > 0):
+          strength[owner].defended = true
+
+  for other in 0 ..< strength.len:
+    if not friendly[other]:
+      continue
+    # Temporary research, food blocks, or missing tech cannot prove defeat.
+    # Treat any funded surviving producer as a possible recovery path.
+    for kind in UnitKind:
+      if kind.isSummon:
+        continue
+      let stats = unitOf(other.int32, kind)
+      if stats.trainedAt in strength[other].producers and
+        strength[other].gold >= stats.gold and
+        strength[other].wood >= stats.wood:
+          strength[other].canRecover = true
+    let guard = towerUpgradeStats(GuardTowerUpgrade)
+    if TowerBuilding in strength[other].producers and
+      strength[other].gold >= guard.gold and
+      strength[other].wood >= guard.wood:
+        strength[other].canRecover = true
+    if other.int32 != player and (strength[other].canRecover or
+      strength[other].defended or strength[other].fighters > 0):
+        return false
+
+  let own = strength[player]
+  if own.canRecover or own.defended:
+    return false
+  if own.fighters == 0:
+    return true
+  # A tiny stranded remnant only concedes to an overwhelming visible army.
+  own.fighters <= 2 and visibleFighters >= 8 and
+    visibleHp >= own.fighterHp * 8
+
 proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     annotations: AnnotationSink = nil): Host =
   ## Builds the complete world-query and command interface for one player.
@@ -505,6 +598,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   discard result.addFunction("mailboxPlayers", 0, mailboxPlayersProc, 4)
   for name in OverlordDataNames:
     discard result.addData(name)
+
+  let shouldSurrenderProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads the conservative policy without issuing any command.
+    int32(game.shouldSurrender(playerId))
+  discard result.addQuery("shouldSurrender", 0, shouldSurrenderProc, 4000)
+  let surrenderProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Concedes only the calling player's side through the recorded command.
+    int32(activeGame.applySurrender(playerId))
+  discard result.addFunction("surrender", 0, surrenderProc, 60)
 
   let neighborProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Reads this decision's nearest-to-farthest living opponent list.
@@ -808,7 +910,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
         return -1'i32
       let order = game.units[index].orderQueue[slot]
       case order.kind
-      of ActionMove, ActionAttackMove:
+      of ActionMove, ActionAttackMove, ActionAttackGround:
         when horizontal: fixed(order.first) + order.offset.x
         else: fixed(order.second) + order.offset.y
       of ActionBuild:
@@ -827,6 +929,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     discard result.addFunction(name, 1, callback, 4)
   cargoReader("carriedGold", carryGold)
   cargoReader("carriedWood", carryWood)
+
+  let unitHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads the owned unit's persistent automatic-fire setting.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: int32(game.units[index].holdFire)
+  discard result.addFunction("unitHoldFire", 1, unitHoldFireProc, 4)
+
+  let unitHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads the owned unit's persistent combat-movement setting.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: int32(game.units[index].standGround)
+  discard result.addFunction("unitHoldPosition", 1, unitHoldPositionProc, 4)
 
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
@@ -996,6 +1110,29 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   pointCommand("queueMove", false, true)
   pointCommand("attackMove", true, false)
   pointCommand("queueAttackMove", true, true)
+
+  template groundAttackCommand(name: string, appendOrder: static bool) =
+    ## Sends a catapult to fire at an exact point through normal authority.
+    let callback: NumericHostProc = proc(args: openArray[Value]): Value =
+      let (x, y, offset) = splitTilePoint(fixedVec2(
+        args[1].asFixed, args[2].asFixed))
+      int32(activeGame.applyAttackGround(playerId, args[0].asInt, x, y,
+        append = appendOrder, offset = offset))
+    discard result.addFunction(name, 3, callback, 400)
+  groundAttackCommand("attackGround", false)
+  groundAttackCommand("queueAttackGround", true)
+
+  let setHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Changes automatic fire without changing explicit attack orders.
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyHoldFire(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setHoldFire", 2, setHoldFireProc, 12)
+
+  let setHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Changes combat movement while preserving direct movement and work.
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyHoldPosition(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setHoldPosition", 2, setHoldPositionProc, 12)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.

@@ -277,17 +277,21 @@ suite "Ranged retaliation vision":
     for owner in 0'i32 .. 1'i32:
       for kind in UnitKind:
         if kind == PeonUnit: continue
-        let w = arena()
+        let w = trafficFixture(0, "open").world
         let c = w.map.side div 2
         let attacker = w.spawnUnit(owner, kind, tile2(c, c))
-        let victim = w.spawnUnit(1 - owner, PeonUnit, tile2(c + 1, c))
+        let gap = if kind == CatapultUnit: 6'i32 else: 1'i32
+        let victim = w.spawnUnit(1 - owner, PeonUnit, tile2(c + gap, c))
         w.units[w.unitIndex(victim)].hp = 10000
         doAssert w.applyCancel(1 - owner, victim)
         w.rebuildVision()
         doAssert w.applyAttack(owner, attacker, victim)
-        for tick in 0 ..< 20:
+        for tick in 0 ..< TickRate * 3:
           w.tickWorld(nil)
-          if w.units[w.unitIndex(attacker)].cooldown > 0: break
+          if unitOf(owner, kind).rangeTiles > 1:
+            if w.rangedReveals.len > 0: break
+          elif w.units[w.unitIndex(attacker)].cooldown > 0:
+            break
         check w.units[w.unitIndex(attacker)].cooldown > 0
         if unitOf(owner, kind).rangeTiles > 1:
           require w.rangedReveals.len == 1

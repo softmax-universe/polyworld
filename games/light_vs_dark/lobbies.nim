@@ -27,6 +27,20 @@ proc confirmedPlayerName*(name: string): bool =
 proc defaultGameName*(player: string): string =
   if player.confirmedPlayerName: player & "'s game" else: ""
 
+proc timeLimitLabel*(ticks: int32): string =
+  ## Formats the limit without exposing simulation ticks to lobby players.
+  if ticks <= 0:
+    return "No limit"
+  let
+    seconds = (ticks.int64 + SharedTickRate - 1) div SharedTickRate
+    minutes = seconds div 60
+    remaining = seconds mod 60
+  if minutes == 0:
+    return $seconds & " sec"
+  result = $minutes & " min"
+  if remaining != 0:
+    result.add " " & $remaining & " sec"
+
 proc canEditGameName*(snapshot: RoomMessage, self: uint32): bool =
   self != 0 and snapshot.room.len > 0 and snapshot.phase == Lobby and
     snapshot.participant == self
@@ -119,7 +133,10 @@ when not defined(headless):
     profile.defaults[PanInput] = [MouseMiddle, ButtonUnknown]
     profile.defaults[CameraInput] = [KeyC, ButtonUnknown]
     profile.defaults[StopInput] = [KeyS, ButtonUnknown]
-    profile.defaults[ShadingInput] = [KeyF5, ButtonUnknown]
+    # F1 through F8 recall camera locations, so debug keys start at F9.
+    profile.defaults[DebugInput] = [KeyF9, ButtonUnknown]
+    profile.defaults[TraceInput] = [KeyF10, ButtonUnknown]
+    profile.defaults[ShadingInput] = [KeyF12, ButtonUnknown]
     for action in LvdInputActions:
       if action in {AttackMoveInput, StopInput}: continue
       profile.actions.add ControlBinding(action: action, label: $action)
@@ -131,8 +148,10 @@ when not defined(headless):
     ## Upgrades old defaults without reclaiming a rebound Build key.
     if bindings[StopInput] in [[KeyX, ButtonUnknown], [KeyS, KeyX]]:
       bindings[StopInput] = LvdControlProfile.defaults[StopInput]
-    if bindings[ShadingInput] == [KeyT, ButtonUnknown]:
-      bindings[ShadingInput] = LvdControlProfile.defaults[ShadingInput]
+    for (action, previous) in [(ShadingInput, KeyT), (ShadingInput, KeyF5),
+        (DebugInput, KeyF1), (TraceInput, KeyF2)]:
+      if bindings[action] == [previous, ButtonUnknown]:
+        bindings[action] = LvdControlProfile.defaults[action]
     if bindings[PanInput] == [MouseMiddle, KeyS]:
       bindings[PanInput] = LvdControlProfile.defaults[PanInput]
     if bindings[SelectInput] == [MouseLeft, KeyA] and
@@ -561,6 +580,23 @@ when not defined(headless):
   proc settingsFooter*(at: Vec2, height: float32): tuple[map, advanced: Vec2] =
     (at + vec2(22, height - 114), at + vec2(22, height - 66))
 
+  proc timeLimitControl*(sk: Silky, ticks: var int32, at: Vec2,
+      width: float32, enabled: bool) =
+    ## Steps the limit by minutes, including an explicit unlimited setting.
+    sk.lobbyLabel("Time limit", at, 190)
+    let
+      point = at + vec2(196, 0)
+      fieldWidth = width - 196
+    sk.lobbyPanel(point, vec2(fieldWidth, 40), true)
+    sk.drawLabel(ticks.timeLimitLabel(), point, vec2(fieldWidth, 40),
+      sk.theme.defaultTextColor, "LobbyBody", CenterAlign)
+    if sk.lobbyButton("", point, 38, "minus", enabled and ticks > 0,
+        height = 40):
+      ticks = max(0'i32, ticks - TickRate * 60)
+    if sk.lobbyButton("", point + vec2(fieldWidth - 38, 0), 38, "cross",
+        enabled and ticks < TickRate * 3600, height = 40):
+      ticks = min(TickRate * 3600, ticks + TickRate * 60)
+
   proc configPanel*(sk: Silky, window: Window, ui: var LobbyUi,
     config: var LvdConfig, at: Vec2, width, height: float32,
     enabled: bool, showControls = true, gameName: ptr string = nil,
@@ -583,11 +619,11 @@ when not defined(headless):
       if showControls:
         sk.lobbyNumber("Map seed", config.seed, p + vec2(0, 214), w,
           0'i32, int32.high - 1, 1'i32, enabled)
-        sk.lobbyNumber("Max ticks", config.maxTicks, p + vec2(0, 266), w,
-          TickRate, TickRate * 3600, TickRate * 60, enabled)
+        sk.timeLimitControl(config.maxTicks, p + vec2(0, 266), w, enabled)
       else:
         sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 214), w)
-        sk.lobbyLabel("Max ticks: " & $config.maxTicks, p + vec2(0, 266), w)
+        sk.lobbyLabel("Time limit: " & config.maxTicks.timeLimitLabel(),
+          p + vec2(0, 266), w)
         sk.lobbyLabel("Layout: " & config.mapSettings.layout.layoutLabel(),
           p + vec2(0, 418), w)
       discard sk.teamControls(window, config,

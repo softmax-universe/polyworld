@@ -9,6 +9,18 @@ for size in [vec2(1920, 1080), vec2(2560, 1440), vec2(1280, 800),
     let layout = initGameUiLayout(size, transport)
     doAssert layout.buildCommandPanel() ==
       layout.panel(GameUiRegion.BottomRight, PanelBuild)
+    let commandPanel = layout.buildCommandPanel()
+    for count in [0, 12, 13, 24]:
+      let build = commandPanel.buildPanels(count, reserveFooter = true)
+      for index, footer in build.footer:
+        doAssert footer.origin.y + footer.size.y <
+          commandPanel.origin.y + commandPanel.size.y
+        doAssert footer.origin.y == build.footer[0].origin.y
+        if index > 0:
+          doAssert footer.origin.x > build.footer[index - 1].origin.x
+        for slot in build.slots:
+          doAssert slot.origin.y + slot.size.y < footer.origin.y
+      doAssert not build.footer.panelsOverlap()
     doAssert layout.controlGroupPanels(0).len == 0
     doAssert layout.controlGroupPanels(-1).len == 0
     for count in 1 .. MaxControlGroupButtons:

@@ -60,15 +60,15 @@ proc main() =
     ## Mirrors gameplay ownership for the production callback.
     options.playerSlot > 0 and not run.replayMode
   let hooks = GraphicsHooks()
+  proc applyPresentedSelection() = discard
   productionButtonHandler()
   let
     palette = currentLayout(window).buildCommandPanel().buildPanels()
     colors = @[rgbx(230, 100, 100, 255), rgbx(100, 100, 230, 255)]
     construction = run.world.contextualActions(0, workers) * BuildMenuActions
 
-  proc click(slot: int) =
+  proc click(area: GameUiPanel) =
     ## Runs the mouse callback before dispatching the same frame's HUD click.
-    let area = palette.slots[slot]
     window.state.mousePos = ((area.origin + area.size / 2) * sk.uiScale).ivec2
     window.state.perFrame = PerFrame(buttonPressed: {MouseLeft})
     window.onButtonPress(MouseLeft)
@@ -79,9 +79,21 @@ proc main() =
     sk.endUi()
     case hudBuildMenuRequest
     of OpenBuildMenu: openWorkerBuildMenu()
-    of CloseBuildMenu: shortcutState.cancelShortcut()
+    of CloseBuildMenu:
+      shortcutState.cancelShortcut()
+      pendingBuild = -1
     of KeepBuildMenu: discard
     window.state.perFrame = PerFrame()
+
+  proc click(slot: int) =
+    ## Clicks a slot in the main grid.
+    click(palette.slots[slot])
+
+  proc acceptSubmissions() =
+    ## Mimics authoritative acceptance before the next toggle is pressed.
+    for action in run.submissions:
+      doAssert run.world.applyReplayAction(action)
+    run.submissions.setLen(0)
 
   click(0)
   doAssert shortcutState.armed and pendingBuild == -1
@@ -89,19 +101,30 @@ proc main() =
   doAssert not shortcutState.armed and pendingBuild == -1
   click(0)
   doAssert shortcutState.armed
+  # A right click leaves the menu open, with or without a blueprint.
   window.onButtonPress(MouseRight)
-  doAssert not shortcutState.armed and pendingBuild == -1
+  doAssert shortcutState.armed and pendingBuild == -1
   click(0)
-  click(0)
-  doAssert not shortcutState.armed and pendingBuild == TownHallBuilding.ord
-  click(0)
+  doAssert shortcutState.armed and pendingBuild == TownHallBuilding.ord
+  window.onButtonPress(MouseRight)
+  doAssert shortcutState.armed and pendingBuild == -1
+  buildCancelClick = false
   var farmSlot = 0
   for action in construction:
     if action == BuildFarmShortcut: break
     inc farmSlot
   click(farmSlot)
-  doAssert not shortcutState.armed and pendingBuild == FarmBuilding.ord
+  doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
   doAssert run.submissions.len == 0, "Choosing a blueprint must not place it"
+  # A refused choice keeps both the menu and the blueprint already chosen.
+  let savedGold = run.world.players[0].gold
+  run.world.players[0].gold = 0
+  click(0)
+  doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
+  run.world.players[0].gold = savedGold
+  # Back leaves the blueprint with the menu.
+  click(construction.card)
+  doAssert not shortcutState.armed and pendingBuild == -1
 
   click(1)
   run.flushPlayerCommands()
@@ -132,6 +155,80 @@ proc main() =
   doAssert not shortcutState.armed and run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionTrain
   doAssert run.submissions[0].first == PeonUnit.ord
+
+  clearPlayerCommands()
+  run.submissions.setLen(0)
+  let catapult = run.world.spawnUnit(0, CatapultUnit, tile2(40, 30))
+  selectedIds = @[catapult]
+  primaryId = catapult
+  click(palette.footer[1])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldFire
+  doAssert run.submissions[0].entityId == catapult
+  doAssert run.submissions[0].first == 1
+  doAssert not run.world.units[run.world.unitIndex(catapult)].holdFire
+  acceptSubmissions()
+  click(palette.footer[1])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1 and run.submissions[0].first == 0
+  acceptSubmissions()
+  click(0)
+  doAssert attackGroundArmed and run.submissions.len == 0
+  selectedIds = @[workers[0], catapult]
+  primaryId = workers[0]
+  click(palette.footer[1])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for i, action in run.submissions:
+    doAssert action.kind == ActionHoldFire and action.first == 1
+    doAssert action.entityId == selectedIds[i]
+    doAssert not run.world.units[run.world.unitIndex(action.entityId)].holdFire
+  doAssert not attackGroundArmed
+  acceptSubmissions()
+  click(palette.footer[1])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for action in run.submissions:
+    doAssert action.kind == ActionHoldFire and action.first == 0
+  acceptSubmissions()
+
+  let archer = run.world.spawnUnit(0, ArcherUnit, tile2(42, 30))
+  selectedIds = @[archer]
+  primaryId = archer
+  click(palette.footer[2])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldPosition
+  doAssert run.submissions[0].first == 1
+  doAssert not run.world.units[run.world.unitIndex(archer)].standGround
+  acceptSubmissions()
+  doAssert run.world.units[run.world.unitIndex(archer)].standGround
+  click(palette.footer[2])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldPosition
+  doAssert run.submissions[0].first == 0
+  acceptSubmissions()
+  doAssert not run.world.units[run.world.unitIndex(archer)].standGround
+
+  selectedIds = @[workers[0], catapult, archer]
+  primaryId = workers[0]
+  doAssert run.world.applyHoldPosition(0, archer, true)
+  click(palette.footer[2])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 3
+  for i, action in run.submissions:
+    doAssert action.kind == ActionHoldPosition and action.first == 1
+    doAssert action.entityId == selectedIds[i]
+  acceptSubmissions()
+  click(palette.footer[2])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 3
+  for action in run.submissions:
+    doAssert action.kind == ActionHoldPosition and action.first == 0
+  acceptSubmissions()
   echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
+  echo "PASS Hold Fire, Hold Position, Attack Ground, and mixed-selection HUD"
 
 main()

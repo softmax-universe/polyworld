@@ -353,7 +353,8 @@ proc advanceGame*() =
     run.verifyTick()
   elif run.recorder != nil:
     run.recorder.recordHash(run.stateHash())
-  run.sampleMetrics(run.world.over or run.world.tick >= run.maximumTicks)
+  run.sampleMetrics(run.world.over or
+    (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
   run.metrics.finishTick(run.world.tick)
 
 proc recordingData*(): ReplayData =
@@ -413,7 +414,9 @@ proc runHeadless*() =
     for vm in run.brains:
       if vm != nil:
         pollers.add vm.pollRequests
-  while run.world.tick < run.maximumTicks and not run.world.over:
+  while ((not run.replayMode and run.maximumTicks == 0) or
+      run.world.tick < run.maximumTicks) and
+      not run.world.over:
     advanceGame()
     waitForRequests(pollers)
     pacer.pace()

@@ -279,6 +279,8 @@ const
   ArcherMoveRating* = 8'i32
   CavalryMoveRating* = 8'i32
   CatapultMoveRating* = 4'i32
+  CatapultMinRangeTiles* = 4'i32
+    ## Catapults cannot fire within half their eight-tile maximum range.
   WorkerArmorLevels* = 2'i32
   WorkerRepairHp* = 8'i32
   WorkerRepairGold* = 1'i32
@@ -546,8 +548,10 @@ const
     ## Original entry timer, shared by mines and resource deliveries.
   MinersPerMine* = 1'i32
     ## One worker mines inside; other workers wait outside until it exits.
-  TownHallMineGap* = 5'i32
-    ## Minimum clear tiles between a new Town Hall and a gold mine.
+  TownHallMineRadius* = 5'i32
+    ## Exclusion radius from the mine center to Town Hall footprint tile centers.
+  GeneratedMineGap* = 5'i32
+    ## Open space around mines when generating terrain and starting bases.
   WoodPerTrip* = 100'i32
   ChopTicks* = wc1Ticks(50 * 30)
     ## Fifty work cycles at the reported 30-frame worker chop cadence.
@@ -569,6 +573,17 @@ const
     ## Ticks a corpse lingers before the unit is removed.
   RubbleTicks* = 48'i32
 
+proc inMineExclusion*(x, y: int32, mineOrigin: Tile2,
+    mineSize: Footprint): bool =
+  ## Tests a tile center against the inclusive circular Town Hall exclusion.
+  let
+    dx = 2 * x.int64 + 1 - (2 * mineOrigin.x.int64 + mineSize.width)
+    dy = 2 * y.int64 + 1 - (2 * mineOrigin.y.int64 + mineSize.depth)
+    radius = 2 * TownHallMineRadius.int64
+  if abs(dx) > radius or abs(dy) > radius:
+    return false
+  dx * dx + dy * dy <= radius * radius
+
 ## Movement and pathing
 
 const
@@ -587,8 +602,7 @@ const
     ## second of reaction delay is invisible next to any attack cooldown.
   TowerStagger* = 2'i32
   MaxPathExpansions* = 3000
-  PathBudgetPerTick* = 15
-  MaxPathRequests* = 256
+  PathBudgetPerPlayerTick* = 5
   FieldsPerPlayer* = 8
   OccupiedTilePenalty* = 256'i32
 
@@ -620,6 +634,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(CavalryResearchLevels)
   hash.addHashy(SpeedStepTicks)
   hash.addHashy(UnitMoveSpeedPercent)
+  hash.addHashy(CatapultMinRangeTiles)
   for kind in UnitKind:
     hash.addHashy(unitMoveRating(kind))
     hash.addHashy(unitMoveRating(kind, carrying = true))
@@ -695,7 +710,8 @@ proc contentHash*(): uint64 =
   for value in [
     Wc1FastTicksPerSecond,
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
-    MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, WoodPerChop,
+    MinersPerMine, TownHallMineRadius, GeneratedMineGap,
+    WoodPerTrip, ChopTicks, WoodPerChop,
     ChopSwingTicks, FirstChopHitTicks, int32(WoodPerTree),
     DepositTicks,
     MainMineGold, ExpansionMineGold, FoodCapMax, UnitsPerPlayer, DeathTicks,

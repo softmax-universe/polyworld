@@ -131,3 +131,28 @@ block safeInvalidSlotsAndScopes:
   for members in groups:
     doAssert members.len == 0
 echo "Invalid scopes and slots are safe and cannot retain another player's group"
+
+block addingToAGroup:
+  let
+    world = trafficFixture(0, "open").world
+    first = world.spawnUnit(0, SoldierUnit, tile2(30, 30))
+    second = world.spawnUnit(0, PeonUnit, tile2(31, 30))
+    third = world.spawnUnit(0, SoldierUnit, tile2(32, 30))
+    enemy = world.spawnUnit(1, SoldierUnit, tile2(33, 30))
+  var groups: ControlGroups
+  groups.saveControlGroup(2, world, 0, [first])
+  let before = Game(world: world).stateHash()
+  doAssert groups.addToControlGroup(2, world, 0,
+    [second, first, enemy, third, second, NoEntity])
+  doAssert groups[2] == @[first, second, third]
+  doAssert not groups.addToControlGroup(2, world, 0, [first, enemy])
+  doAssert groups[2] == @[first, second, third]
+  doAssert groups.addToControlGroup(5, world, 0, [third])
+  doAssert groups[5] == @[third]
+  doAssert not groups.addToControlGroup(5, world, 0, [])
+  doAssert not groups.addToControlGroup(-1, world, 0, [first])
+  doAssert not groups.addToControlGroup(ControlGroupCount, world, 0, [first])
+  doAssert not groups.addToControlGroup(6, nil, 0, [first])
+  doAssert groups[6].len == 0
+  doAssert Game(world: world).stateHash() == before
+echo "Adding keeps saved members first, skips duplicates and fills an empty group"

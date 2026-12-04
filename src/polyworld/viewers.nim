@@ -106,13 +106,15 @@ proc addThemeLogo*(builder: AtlasBuilder, path: string) =
       "the UI atlas is too small for the theme logo"
     )
 
-proc addDefaultFonts*(builder: AtlasBuilder) =
+proc addDefaultFonts*(builder: AtlasBuilder, subpixelText = false) =
   ## Adds the shared HUD type ramp used by every graphical client.
-  builder.addFont(BoldFontPath, "H1", 32.0)
-  builder.addFont(DefaultFontPath, "Default", 18.0)
-  builder.addFont(BoldFontPath, "Bold", 18.0)
-  builder.addFont(DefaultFontPath, "Hud", 15.0)
-  builder.addFont(DefaultFontPath, "Small", 12.0)
+  let
+    steps = if subpixelText: 4 else: 0
+    density = if subpixelText: 2.0'f else: 1.0'f
+  for (path, name, size) in [(BoldFontPath, "H1", 32.0'f),
+      (DefaultFontPath, "Default", 18.0'f), (BoldFontPath, "Bold", 18.0'f),
+      (DefaultFontPath, "Hud", 15.0'f), (DefaultFontPath, "Small", 12.0'f)]:
+    builder.addFont(path, name, size, subpixelSteps = steps, pixelScale = density)
   builder.addFont(MonoFontPath, "Mono", 18.0)
 
 proc applyThemePatches*(sk: Silky) =
@@ -277,7 +279,7 @@ proc simulationActive*(transport: Player): bool =
 
 proc atLiveTickCap*(tick, maximumTicks: int32, live: bool): bool =
   ## Returns whether a live match has used its configured tick budget.
-  live and tick >= maximumTicks
+  live and maximumTicks > 0 and tick >= maximumTicks
 
 proc applyScreenshotCamera*(cameraDistance: var float32) =
   ## Overrides camera distance from CAM_DIST when capturing.

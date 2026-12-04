@@ -50,7 +50,7 @@ type
     recordedTicks*: int32
       ## Simulated tape extent, or contiguous received extent for streams.
     durationTicks*: int32
-      ## Configured match length. Live scrubber uses this until the game ends.
+      ## Configured match length; zero lets a live timeline grow with its tape.
     over*: bool
     restoreTick*: int32
       ## Checkpoint to restore before catching up. -1 means none.
@@ -62,6 +62,10 @@ type
     tickRate: int32
     customSpeed: int32
 
+proc unlimitedLive(player: Player): bool =
+  ## Returns whether a live match has no configured end or resolved outcome.
+  player.live and player.durationTicks == 0 and not player.over
+
 proc speed*(player: Player): int32 =
   ## Returns the selected realtime multiplier.
   if player.customSpeed > 0:
@@ -71,7 +75,7 @@ proc speed*(player: Player): int32 =
 
 proc timelineEnd*(player: Player): int32 =
   ## Returns the right edge of the scrubber.
-  if player.live and not player.over:
+  if player.live and not player.over and player.durationTicks > 0:
     player.durationTicks
   else:
     max(player.recordedTicks, 0)
@@ -160,7 +164,11 @@ proc stepForward*(player: var Player) =
   ## Pauses and moves exactly one tick forward.
   player.playing = false
   player.accumulator = 0
-  player.seekTo(player.tick + 1, play = false)
+  let next = min(player.tick.int64 + 1, int32.high.int64).int32
+  player.seekTo(next, play = false)
+  if player.unlimitedLive and not player.streamed and
+      next > player.recordedTicks:
+    player.targetTick = next
 
 proc pause*(player: var Player) =
   ## Stops realtime playback and any catch-up.
@@ -169,7 +177,8 @@ proc pause*(player: var Player) =
 
 proc play*(player: var Player) =
   ## Starts playback, rewinding first when already at the end.
-  if not player.streamed and player.tick >= player.timelineEnd and player.timelineEnd > 0:
+  if not player.streamed and not player.unlimitedLive and
+      player.tick >= player.timelineEnd and player.timelineEnd > 0:
     player.seekTo(0)
   else:
     player.playing = true
@@ -191,7 +200,7 @@ proc reachedEnd(player: Player): bool =
   if player.over:
     return true
   if player.live:
-    return player.tick >= player.durationTicks
+    return player.durationTicks > 0 and player.tick >= player.durationTicks
   player.tick >= player.recordedTicks
 
 proc takeRestore*(player: var Player): int32 =
@@ -370,7 +379,10 @@ proc drawTransport*(
   hudScratch.add "Tick "
   hudScratch.addHudInt(player.timelineEnd.int)
   hudScratch.add " / "
-  hudScratch.addHudInt(player.timelineEnd.int)
+  if player.unlimitedLive:
+    hudScratch.add "LIVE"
+  else:
+    hudScratch.addHudInt(player.timelineEnd.int)
   let tickLabelW = max(TickLabelW, sk.getTextSize("Hud", hudScratch).x + 16)
   let
     slots = panel.transportPanels(statsToggle != nil, tickLabelW)
@@ -457,7 +469,10 @@ proc drawTransport*(
   hudScratch.add "Tick "
   hudScratch.addHudInt(player.tick.int)
   hudScratch.add " / "
-  hudScratch.addHudInt(player.timelineEnd.int)
+  if player.unlimitedLive:
+    hudScratch.add "LIVE"
+  else:
+    hudScratch.addHudInt(player.timelineEnd.int)
   discard sk.drawText(
     "Hud",
     hudScratch,

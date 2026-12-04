@@ -1,6 +1,6 @@
 ## Build-menu commands and standalone actions, independent of rendering.
 import std/[json, strutils]
-import content, controls, sim
+import content, controls, sim, attackorders
 
 type
   ShortcutAction* = enum
@@ -18,7 +18,8 @@ type
     ResearchPoisonCloudShortcut, ResearchDaemonShortcut,
     CastRaiseDeadShortcut, CastDarkVisionShortcut, CastUnholyArmorShortcut,
     CastSpidersShortcut, CastPoisonCloudShortcut, CastDaemonShortcut,
-    TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut, TownHallCycleShortcut
+    TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut, TownHallCycleShortcut,
+    HoldFireShortcut, AttackGroundShortcut, HoldPositionShortcut
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
@@ -32,15 +33,18 @@ type
 const
   BuildMenuActions* = {BuildTownHallShortcut .. BuildBlacksmithShortcut}
   SpellActions = {CastRaiseDeadShortcut .. CastDaemonShortcut}
+  CatapultActions* = {AttackGroundShortcut}
+  StanceActions* = {HoldFireShortcut, HoldPositionShortcut}
   ProducerActions* = {TrainPeonShortcut .. ResearchWindrunnerShortcut,
     ResearchRaiseDeadShortcut .. ResearchDaemonShortcut,
     TowerGuardShortcut, TowerCannonShortcut}
-  DirectCommandActions* = ProducerActions + SpellActions
-  ShortcutSettingsVersion = 10
+  DirectCommandActions* = ProducerActions + SpellActions + CatapultActions +
+    StanceActions
+  ShortcutSettingsVersion = 12
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
   ]
   PreviousProducerShortcuts = block:
     var bindings = DefaultShortcuts
@@ -49,12 +53,12 @@ const
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
   ]
   LegacyShortcuts: ShortcutBindings = [
     "H", "F", "B", "L", "T", "U", "C", "K",
     "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
   ]
   ReservedShortcutKeys* = "ASDCX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
@@ -70,7 +74,8 @@ const ShortcutLabels*: array[ShortcutAction, string] = [
   "Cast Raise Dead", "Cast Dark Vision", "Cast Unholy Armor",
   "Summon Spiders", "Cast Poison Cloud", "Summon Daemon",
   "Upgrade to Guard Tower", "Upgrade to Cannon Tower", "Build",
-  "Select next Town Hall"
+  "Select next Town Hall", "Toggle Hold Fire", "Attack Ground",
+  "Toggle Hold Position"
 ]
 var shortcutMigrationReport*: string
 
@@ -211,7 +216,7 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
       version = root["version"].getInt
       migrating = version < ShortcutSettingsVersion
       previousDefaults =
-        if version == 9: DefaultShortcuts
+        if version in 9 .. 11: DefaultShortcuts
         elif version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
@@ -287,7 +292,6 @@ proc contextualActions*(world: World, player: int32,
         result.incl RepairShortcut
         if world.canFoundTownHall(player):
           result.incl BuildTownHallShortcut
-        return
   for id in selected:
     let index = world.unitIndex(id)
     if index < 0: continue
@@ -295,6 +299,9 @@ proc contextualActions*(world: World, player: int32,
     if unit.owner != player or unit.hp <= 0 or
         unit.state == UnitDying or unit.state.isInsideBuilding:
       continue
+    result = result + StanceActions
+    if unit.kind == CatapultUnit:
+      result = result + CatapultActions
     for spell in SpellKind:
       if unit.kind == spellCaster(spell):
         result.incl spellShortcut(spell)
@@ -383,6 +390,7 @@ proc performShortcut*(world: World, player: int32,
     if not world.canBuild(player, kind): return false
     pendingBuild = kind.ord.int32
     attackMoveArmed = false
+    attackGroundArmed = false
     repairArmed = false
     castArmed = -1
     return true
@@ -393,6 +401,7 @@ proc performShortcut*(world: World, player: int32,
     repairArmed = true
     pendingBuild = -1
     attackMoveArmed = false
+    attackGroundArmed = false
     castArmed = -1
     return true
   elif action.isSpellShortcut:
@@ -402,6 +411,7 @@ proc performShortcut*(world: World, player: int32,
     if caster == NoEntity: return false
     pendingBuild = -1
     attackMoveArmed = false
+    attackGroundArmed = false
     repairArmed = false
     if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell}:
       castArmed = -1
@@ -409,6 +419,19 @@ proc performShortcut*(world: World, player: int32,
     else:
       castArmed = spell.ord.int32
     return true
+  elif action == AttackGroundShortcut:
+    return world.armSelectedAttackGround(player, selected)
+  elif action in StanceActions:
+    pendingBuild = -1
+    attackMoveArmed = false
+    attackGroundArmed = false
+    repairArmed = false
+    castArmed = -1
+    if action == HoldPositionShortcut:
+      return world.queueSelectedHoldPosition(player, selected,
+        not world.selectedUnitsHoldPosition(player, selected))
+    return world.queueSelectedHoldFire(player, selected,
+      not world.selectedUnitsHoldFire(player, selected))
   elif action == CancelSiteShortcut:
     for id in selected:
       let index = world.buildingIndex(id)
@@ -445,10 +468,23 @@ proc releaseShortcut*(state: var ShortcutState, key: char) =
   state.held.excl key.toUpperAscii
   state.consumedKeys.excl key.toUpperAscii
 
+proc consumeShortcut*(state: var ShortcutState, key: char) =
+  ## Suppresses repeats of a key its caller handled, until it is released.
+  state.held.incl key.toUpperAscii
+  state.consumedKeys.incl key.toUpperAscii
+
+proc buildMenuAction*(bindings: ShortcutBindings, key: char,
+    actions: ShortcutActions): int =
+  ## Finds the available construction command on a key, or -1.
+  result = -1
+  for action in actions * BuildMenuActions:
+    if bindings[action] == $key.toUpperAscii:
+      return action.ord
+
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,
     actions: ShortcutActions = {ShortcutAction.low .. ShortcutAction.high}): ShortcutMatch =
-  ## Matches direct producer commands or a one-shot Build menu command.
+  ## Matches direct producer commands or a command in the open Build menu.
   result.action = -1
   let key = key.toUpperAscii
   if not gameplay or modified:
@@ -460,13 +496,12 @@ proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     return
   state.held.incl key
   if state.armed:
-    state.armed = false
     result.consumed = true
     state.consumedKeys.incl key
-    for action in actions * BuildMenuActions:
-      if bindings[action] == $key:
-        result.action = action.ord
-        return
+    # A choice keeps the menu open, so a refused building can be retried.
+    result.action = bindings.buildMenuAction(key, actions)
+    if result.action < 0:
+      state.armed = false
     return
   if $key == bindings[BuildMenuShortcut] and
       actions * BuildMenuActions != {}:

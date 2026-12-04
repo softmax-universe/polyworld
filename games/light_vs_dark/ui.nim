@@ -9,8 +9,10 @@ import
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
-  mappings, pingpresentation, resultsactions, targetfeedback, trainingportraits,
-  unitselection
+  buildingprogress,
+  mappings, pingpresentation, attackalerts, resultsactions, targetfeedback,
+  trainingportraits,
+  unitselection, attackorders
 import humancommunication as communications
 import std/json
 import cogentchat, cogentcontexts
@@ -27,7 +29,6 @@ const
   IconLarge = 128.0'f32
   WellPad = 4.0'f32
   IconTint = rgbx(245, 230, 190, 255)
-  ScoreIcons = ["tower", "kills", "deaths"]
   ViewIcons = ["previous_frame", "next_frame"]
   ResourceIcons = ["gold", "wood", "food"]
   SelectionIcon = 48.0'f32
@@ -58,6 +59,12 @@ var
   hudCanRematch*: bool
 
 type
+  SpectatorScoreEntry* = object
+    player*: int32
+    name*: string
+    color*: ColorRGBX
+    values*: array[3, int]
+
   HudChrome = object
     layout: GameUiLayout
     score: GameUiPanel
@@ -142,7 +149,7 @@ proc drawPortrait(
   sk.drawWellImage(well, key, color, iconSize = iconSize)
 
 proc drawProductionProgress(sk: Silky, well: GameUiPanel,
-    remaining, total: int32) =
+    remaining, total: int32, color = rgbx(238, 216, 120, 255)) =
   ## Active production fills a top-edge bar using authoritative tick counts.
   let
     origin = well.origin + vec2(1)
@@ -151,8 +158,7 @@ proc drawProductionProgress(sk: Silky, well: GameUiPanel,
       clamp(1'f32 - remaining.float32 / total.float32, 0'f32, 1'f32)
       else: 0'f32
   sk.drawRect(origin, size, rgbx(42, 44, 49, 255))
-  sk.drawRect(origin, vec2(size.x * progress, size.y),
-    rgbx(238, 216, 120, 255))
+  sk.drawRect(origin, vec2(size.x * progress, size.y), color)
 
 proc commandPlayer(viewMode: int32): int32 =
   ## Returns the side whose build and train locks the HUD should show.
@@ -162,6 +168,19 @@ proc commandPlayer(viewMode: int32): int32 =
     viewMode - 1
   else:
     LightPlayer
+
+proc spectatorScoresVisible*(): bool =
+  ## Only observers and file replays may display the battlefield scoreboard.
+  if run == nil or run.world == nil:
+    return false
+  if run.replayMode:
+    return true
+  if options.playerSlot > 0:
+    return false
+  if hudNetwork != nil and hudNetwork.client != nil and
+      hudNetwork.humanPlayerFor(hudNetwork.client.participant) >= 0:
+    return false
+  true
 
 proc savedControlGroupSlots*(): seq[int] =
   ## Lists nonempty local groups in number-row order for the active player.
@@ -175,7 +194,8 @@ proc savedControlGroupSlots*(): seq[int] =
 proc placeChrome(layout: GameUiLayout): HudChrome =
   ## Places every textured HUD panel in one layout space.
   result.layout = layout
-  result.score = layout.panel(GameUiRegion.TopLeft, PanelScore)
+  if spectatorScoresVisible():
+    result.score = layout.spectatorScoreLayout(run.world.players.len).panel
   result.resources = layout.resourcePanel()
   result.minimap = layout.panel(GameUiRegion.TopRight, PanelMinimap)
   result.selection = layout.panel(
@@ -201,6 +221,7 @@ proc currentLayout*(window: Window): GameUiLayout =
   )
 
 var statsState: StatsState
+var spectatorScoreScroll: float32
 var buildingTabHeld*: bool
 
 proc statsTabHeld*(window: Window): bool =
@@ -209,6 +230,7 @@ proc statsTabHeld*(window: Window): bool =
 proc resetMatchStats*() =
   ## Starts each match and replay with a fresh results overlay.
   statsState = StatsState()
+  spectatorScoreScroll = 0
 
 proc matchResultsVisible*(): bool =
   ## Read the displayed world, including tick-limited and relay-ended matches.
@@ -216,6 +238,12 @@ proc matchResultsVisible*(): bool =
   run.world.over or (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks) or
     (hudNetwork != nil and hudNetwork.client != nil and
       hudNetwork.client.snapshot.phase in {rooms.Ended, rooms.Desynced})
+
+proc fullStatsVisible*(): bool =
+  ## Live human seats see the roster; spectators, replays and results see stats.
+  if run == nil or run.world == nil:
+    return false
+  matchResultsVisible() or spectatorScoresVisible()
 
 var
   commState: HumanCommunication
@@ -282,8 +310,10 @@ proc currentMetrics(slot: int, complete: bool): MetricRow =
 proc currentStats*(
   teamColors: openArray[ColorRGBX] = []
 ): StatsTable =
-  ## Adapts the actual roster and outcome to the shared table.
-  run.sampleMetrics()
+  ## Supplies public identities and includes telemetry only for permitted views.
+  let full = fullStatsVisible()
+  if full:
+    run.sampleMetrics()
   result = StatsTable(kind: RtsStats, tick: run.world.tick,
     complete: run.world.over, winner: int(run.world.winner))
   for slot in 0 ..< run.world.players.len:
@@ -303,7 +333,8 @@ proc currentStats*(
         if run.world.diplomacy.settings.enabled: slot
         else: run.world.diplomacy.teamFor(slot.int32).int,
       selected: not run.replayMode and options.playerSlot == slot + 1,
-      metrics: currentMetrics(slot, result.complete)
+      metrics: (if full: currentMetrics(slot, result.complete)
+        else: default(MetricRow))
     )
 
 proc winnerLabel(): string =
@@ -325,6 +356,7 @@ proc matchResultHeadline*(): string =
     if run.world.winner < 0: return "Draw"
     return winnerLabel() & " wins"
   if run.maximumTicks > 0 and run.world.tick >= run.maximumTicks:
+    if run.replayMode: return "Replay ended"
     return "Time limit reached"
   "Match interrupted"
 
@@ -341,16 +373,26 @@ proc returnToMatchLobby*(network: NetworkMatch): bool =
   true
 
 proc currentStatsOptions*(): StatsOptions =
-  ## Use the simulation's existing end-score, never a presentation formula.
+  ## Restricts live human views before exposing scores or statistics controls.
   result.individualPlayers = true
   result.useHudScale = true
   result.suppressHeldTab = buildingTabHeld
-  let remaining = max(0'i64, int64(run.maximumTicks) - int64(run.world.tick))
-  let seconds = (remaining + int64(TickRate) - 1) div int64(TickRate)
-  let minutes = seconds div 60
-  let remainder = seconds mod 60
-  result.statusText = "Time remaining: " & (if minutes < 10: "0" else: "") &
-    $minutes & ":" & (if remainder < 10: "0" else: "") & $remainder
+  result.rosterOnly = not fullStatsVisible()
+  if result.rosterOnly:
+    return
+  let
+    limited = run.world.maximumTicks > 0
+    remaining = max(0'i64,
+      int64(run.world.maximumTicks) - int64(run.world.tick))
+    seconds =
+      if limited: (remaining + int64(TickRate) - 1) div int64(TickRate)
+      else: max(0'i64, run.world.tick.int64) div TickRate
+    minutes = seconds div 60
+    remainder = seconds mod 60
+  result.statusText = (if limited: "Time remaining: " else: "Elapsed: ") &
+    (if minutes < 10: "0" else: "") & $minutes & ":" &
+    (if remainder < 10: "0" else: "") & $remainder &
+    (if limited: "" else: " (no time limit)")
   for slot in 0 ..< run.world.players.len:
     result.scores.add run.world.score(int32(slot))
   if matchResultsVisible():
@@ -450,6 +492,7 @@ proc performAudibleShortcut*(world: World, player: int32,
   if not result:
     playSound(ErrorSound)
   elif action <= BuildBlacksmithShortcut or action == RepairShortcut or
+      action in CatapultActions + StanceActions or
       action.isSpellShortcut:
     playSound(SelectSound)
   elif action == CancelSiteShortcut:
@@ -656,7 +699,8 @@ proc drawHumanCommunication(sk: Silky, window: Window,
     sk.drawSprite(unitSymbolKey(PeonUnit), rowOrigin + vec2(4, 6),
       vec2(48), tint)
     var label = run.config.players[other].displayName(int(other)) & " - " & relationName
-    if run.world.players[other].defeated: label.add " (defeated)"
+    if run.world.players[other].surrendered: label.add " (surrendered)"
+    elif run.world.players[other].defeated: label.add " (defeated)"
     if relation.deadline > 0:
       label.add " (" & $max(0'i32, (relation.deadline - run.world.tick + TickRate - 1) div TickRate) & "s)"
     sk.drawLabel(sk.fittedLabel(label, textWidth, "Small"), textOrigin,
@@ -771,14 +815,6 @@ proc clockHour*(): float32 =
 proc currentHudTime(): tuple[day, hour, minute: int] =
   ## Converts simulation ticks into the accelerated spectator clock.
   hudClock(run.world.tick, TickRate)
-
-proc towerCount(player: int32): int =
-  ## Counts standing towers for one player.
-  for structure in run.world.buildings:
-    if structure.owner == player and
-        structure.kind == TowerBuilding and
-        structure.state != BuildingDying:
-      inc result
 
 proc buildingName(kind: BuildingKind, owner = -1'i32): string =
   ## Returns a spectator-facing name for one structure.
@@ -945,36 +981,71 @@ proc drawMinimapCamera(
     )
   )
 
-proc drawScoreRow(
-    sk: Silky,
-    panels: ScorePanels,
-    player: int32,
-    row: int,
-    color: ColorRGBX
-) =
-  ## Draws one side's towers, kills, and deaths.
+proc spectatorScoreRows*(teamColors: openArray[ColorRGBX] = []):
+    seq[SpectatorScoreEntry] =
+  ## Reads every seat's scoreboard totals only when watching the match.
+  if not spectatorScoresVisible():
+    return
+  for player in 0 ..< run.world.players.len:
+    result.add SpectatorScoreEntry(player: player.int32,
+      name: "P" & $(player + 1) & ": " &
+        run.config.players[player].displayName(player),
+      color: (if player < teamColors.len: teamColors[player]
+        else: rgbx(226, 230, 239, 255)),
+      values: [0, int(run.world.stats.values[player][KillsMetric]),
+        int(run.world.players[player].unitsLost)])
+  for structure in run.world.buildings:
+    if structure.kind == TowerBuilding and structure.state != BuildingDying and
+        structure.owner >= 0 and structure.owner < result.len:
+      inc result[structure.owner].values[0]
+
+proc drawSpectatorScores*(sk: Silky, window: Window,
+    teamColors: openArray[ColorRGBX] = []) =
+  ## Draws the complete spectator roster, scrolling when it exceeds HUD space.
+  if not spectatorScoresVisible():
+    spectatorScoreScroll = 0
+    return
   let
-    values = [
-      towerCount(player),
-      int(run.world.stats.values[player][KillsMetric]),
-      int(run.world.players[player].unitsLost)
-    ]
-  sk.drawSprite(
-    if player mod FactionCount == LightPlayer: "alliance" else: "hostile",
-    panels.sides[row].origin,
-    vec2(IconTiny),
-    color
-  )
-  for i, cell in panels.values[row]:
-    writeInt(hudScratch, values[i])
-    sk.drawLabel(
-      hudScratch,
-      cell.origin,
-      cell.size,
-      color,
-      "Default",
-      CenterAlign
-    )
+    rows = spectatorScoreRows(teamColors)
+    slots = currentLayout(window).spectatorScoreLayout(rows.len)
+  if slots.panel.size.x <= 0 or slots.panel.size.y <= 0:
+    return
+  spectatorScoreScroll = clamp(spectatorScoreScroll, 0, slots.maxScroll)
+  if slots.panel.contains(sk.mousePos) and
+      not humanCommunicationBlocksGameplay() and
+      not window.statsContains(sk.mousePos) and
+      not hudTooltipContains(sk.mousePos) and not mouseOverDebugMenu(sk.mousePos):
+    spectatorScoreScroll = clamp(spectatorScoreScroll -
+      window.scrollDelta.y * SpectatorScoreRowHeight, 0, slots.maxScroll)
+  discard sk.beginFrame(slots.panel)
+  let heading = rgbx(166, 174, 190, 255)
+  sk.drawLabel("PLAYER", slots.nameHeader.origin, slots.nameHeader.size,
+    heading, "Small")
+  for i, label in ["TOWERS", "KILLS", "DEATHS"]:
+    let cell = slots.metricHeaders[i]
+    sk.drawLabel(label, cell.origin, cell.size, heading, "Small", CenterAlign)
+  sk.pushClipRect(rect(slots.body.origin, slots.body.size))
+  for index, entry in rows:
+    let row = slots.spectatorScoreRow(index, spectatorScoreScroll)
+    if row.panel.origin.y + row.panel.size.y <= slots.body.origin.y or
+        row.panel.origin.y >= slots.body.origin.y + slots.body.size.y:
+      continue
+    sk.drawRect(row.marker.origin, row.marker.size, entry.color)
+    sk.drawLabel(sk.fittedLabel(entry.name, row.name.size.x, "Small"),
+      row.name.origin, row.name.size, entry.color, "Small")
+    for column, cell in row.metrics:
+      writeInt(hudScratch, entry.values[column])
+      sk.drawLabel(sk.fittedLabel(hudScratch, cell.size.x, "Small"),
+        cell.origin, cell.size, entry.color, "Small", CenterAlign)
+  sk.popClipRect()
+  if slots.maxScroll > 0 and slots.body.size.y > 0:
+    let
+      height = min(slots.body.size.y,
+        max(16'f, slots.body.size.y * slots.body.size.y / slots.contentHeight))
+      offset = spectatorScoreScroll / slots.maxScroll *
+        (slots.body.size.y - height)
+    sk.drawRect(slots.body.origin + vec2(slots.body.size.x - 3, offset),
+      vec2(3, height), heading)
 
 proc drawSlotCosts(
     sk: Silky,
@@ -1048,7 +1119,8 @@ proc drawUi*(
     teamColors: openArray[ColorRGBX],
     networkStats: NetworkStats = nil,
     commandMenuArmed = false,
-    pings: openArray[MapPing] = []
+    pings: openArray[MapPing] = [],
+    alerts: openArray[AttackAlert] = []
 ) =
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
@@ -1074,6 +1146,7 @@ proc drawUi*(
       if workerBuildMenu: construction
       elif workerSelected: contextual - construction
       else: contextual
+    footerActions = palette * (StanceActions + {CancelSiteShortcut})
   var
     showClearRally = false
     ralliesToClear: seq[int32]
@@ -1101,6 +1174,9 @@ proc drawUi*(
            towerUpgradeProducerVisible(run.world, target.player, target.producer)
        of CancelCommandTooltip: CancelSiteShortcut in palette
        of RepairCommandTooltip: RepairShortcut in palette
+       of UnitFireModeTooltip: HoldFireShortcut in palette
+       of HoldPositionCommandTooltip: HoldPositionShortcut in palette
+       of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
        of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
          workerSelected and not workerBuildMenu
        of WorkerBackCommandTooltip: workerBuildMenu
@@ -1119,8 +1195,6 @@ proc drawUi*(
   statsState.automatic = statsState.automatic or matchResultsVisible()
   let
     chrome = currentChrome(window)
-    scorePanel = sk.beginFrame(chrome.score)
-    scoreSlots = scorePanel.scorePanels()
     resourcePanel = sk.beginFrame(chrome.resources)
     minimapPanel = sk.beginFrame(chrome.minimap)
     selectionPanel = sk.beginFrame(chrome.selection)
@@ -1128,7 +1202,9 @@ proc drawUi*(
     light = run.world.players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
-    build = buildPanel.buildPanels(palette.card + ord(showClearRally))
+    gridCount = (palette - footerActions).card + ord(showClearRally) +
+      (if workerBuildMenu: 1 elif workerSelected: 3 else: 0)
+    build = buildPanel.buildPanels(gridCount, reserveFooter = footerActions != {})
 
   if commandGroup.next != NoEntity:
     let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
@@ -1136,30 +1212,7 @@ proc drawUi*(
       build.contents.origin + vec2(0, build.contents.size.y - 22),
       vec2(build.contents.size.x, 22), rgbx(226, 230, 239, 255), "Small")
 
-  for i, label in ["TOWERS", "KILLS", "DEATHS"]:
-    let pos = scoreSlots.headers[i].origin
-    sk.drawSprite(
-      ScoreIcons[i], pos + vec2(0, 1), vec2(IconTiny), IconTint
-    )
-    sk.drawLabel(
-      label,
-      pos + vec2(IconTiny + 4, 0),
-      vec2(68, 20),
-      rgbx(166, 174, 190, 255),
-      "Hud"
-    )
-  let first = int(commandPlayer(viewMode))
-  for row in 0 ..< min(2, run.world.players.len):
-    let owner = (first + row) mod run.world.players.len
-    sk.drawScoreRow(scoreSlots, int32(owner), row, teamColors[owner])
-    let label = "P" & $(owner + 1) & ": " &
-      run.config.players[owner].displayName(owner)
-    sk.drawLabel(
-      sk.fittedLabel(label, 262),
-      scorePanel.origin + vec2(18, 100 + row.float32 * 22),
-      vec2(262, 22),
-      teamColors[owner]
-    )
+  sk.drawSpectatorScores(window, teamColors)
 
   let resourceRows = [
     ("GOLD", light.gold),
@@ -1272,6 +1325,10 @@ proc drawUi*(
     let point = minimapPoint(tile2(ping.x, ping.y), area) + vec2(cell / 2)
     sk.drawMapPingMarker(point, teamColors[ping.player],
       (run.world.tick - ping.tick).float32 / TickRate.float32, minimap = true)
+  for alert in alerts:
+    let point = minimapPoint(alert.tile, area) + vec2(cell / 2)
+    sk.drawMapPingMarker(point, rgbx(255, 65, 55, 255),
+      (run.world.tick - alert.tick).float32 / TickRate.float32, minimap = true)
   sk.popClipRect()
   let canSwitchView = options.playerSlot == 0 or run.replayMode
   for i, button in minimap.views:
@@ -1519,7 +1576,8 @@ proc drawUi*(
           icon = if sk.atlas.entries.hasKey(research.icon): research.icon
             else: TemporaryResearchIcons[structure.researchKind]
         sk.drawPortrait(well, icon, SelectionIcon)
-        sk.drawProductionProgress(well, research.ticksRemaining, research.ticks)
+        sk.drawProductionProgress(well, research.ticksRemaining, research.ticks,
+          ResearchBarColor)
       else:
         for slot in 0 ..< min(QueueSlots, selection.units.len):
           let well = selection.units[slot]
@@ -1536,7 +1594,7 @@ proc drawUi*(
             modelPortrait = icon != unitSymbolKey(kind))
           if slot == 0:
             sk.drawProductionProgress(well, structure.trainTicks,
-              unitOf(structure.owner, kind).trainTicks)
+              unitOf(structure.owner, kind).trainTicks, TrainingBarColor)
 
   hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
 
@@ -1603,6 +1661,7 @@ proc drawUi*(
             append = window.actionDown(ShiftInput)):
           pendingBuild = -1
           attackMoveArmed = false
+          attackGroundArmed = false
           repairArmed = false
           castArmed = -1
           playSound(MoveOrderSound)
@@ -1613,8 +1672,14 @@ proc drawUi*(
     paletteIndex = 3
 
   for action in palette:
-    let slot = build.slots[paletteIndex]
-    inc paletteIndex
+    let slot = case action
+      of CancelSiteShortcut: build.footer[0]
+      of HoldFireShortcut: build.footer[1]
+      of HoldPositionShortcut: build.footer[2]
+      else:
+        let slot = build.slots[paletteIndex]
+        inc paletteIndex
+        slot
     let hovered = sk.hovered(slot)
     var shortfall: PurchaseShortfall
     if action <= BuildBlacksmithShortcut:
@@ -1710,6 +1775,51 @@ proc drawUi*(
         hoveredDetails.rows.add ("Status", if enabled: "Ready" else: reason)
         if remaining > 0:
           hoveredDetails.rows.add ("Remaining", tooltipSeconds(remaining))
+    elif action in StanceActions:
+      let
+        position = action == HoldPositionShortcut
+        stance = run.world.selectedUnitStance(player, commandIds, position)
+        icon = "stop"
+        label = if position: "Hold position" else: "Hold fire"
+        status = case stance
+          of StanceOff: "Off"
+          of StanceMixed: "Mixed"
+          of StanceOn: "On"
+      sk.drawBuildPortrait(slot, icon, true)
+      sk.hoverSound(slot, hoverCommands)
+      drawCommandCaption(slot, label, true)
+      sk.drawLabel(status, slot.origin + vec2(2, 21),
+        vec2(slot.size.x - 4, 18),
+        if stance == StanceMixed: rgbx(225, 210, 170, 255)
+        else: rgbx(0, 0, 0, 255), "Small", CenterAlign)
+      if hovered:
+        hoveredTarget = TooltipTarget(kind:
+          if position: HoldPositionCommandTooltip else: UnitFireModeTooltip,
+          player: player)
+        hoveredIcon = icon
+        hoveredDetails = DetailTooltip(title: label, subtitle: "Selected units",
+          description: if position:
+            "Attack enemies within range without chasing or retreating. Move and work orders still work. This stance stays on until toggled off."
+          else:
+            "Stop automatic attacks. Explicit attack orders can still fire. This stance stays on until toggled off.",
+          rows: @[("Current stance", status),
+            ("Click", if stance == StanceOn: "Turn off for selected units"
+              else: "Turn on for selected units")])
+    elif action == AttackGroundShortcut:
+      let icon = "attack"
+      sk.drawBuildPortrait(slot, icon, true)
+      sk.hoverSound(slot, hoverCommands)
+      drawCommandCaption(slot, "Attack ground", true)
+      if hovered:
+        hoveredTarget = TooltipTarget(kind: CatapultGroundCommandTooltip,
+          player: player)
+        hoveredIcon = icon
+        hoveredDetails = DetailTooltip(title: "Attack ground",
+          subtitle: "Selected catapults",
+          description:
+            "Click an impact point to fire there, even while holding fire. Manual shots can damage friendly units. Shift-click queues the shot.",
+          rows: @[("Firing range", $CatapultMinRangeTiles & "-" &
+            $unitOf(player, CatapultUnit).rangeTiles & " tiles")])
     elif action == RepairShortcut:
       let icon = unitSymbolKey(PeonUnit)
       sk.drawTrainPortrait(slot, icon, teamColors[player], true, 0)
@@ -1732,6 +1842,7 @@ proc drawUi*(
     elif action == CancelSiteShortcut:
       sk.drawBuildPortrait(slot, "stop", true)
       sk.hoverSound(slot, hoverCommands)
+      drawCommandCaption(slot, "Cancel", true)
       if hovered:
         hoveredTarget = TooltipTarget(kind: CancelCommandTooltip, player: player)
         hoveredIcon = "stop"
@@ -1785,6 +1896,7 @@ proc drawUi*(
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
     let keyAtBottom = action > BuildBlacksmithShortcut and
+      action notin CatapultActions + footerActions and
       not action.isTowerUpgradeShortcut
     sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
       currentShortcuts.commandKeyLabel(action, commandMenuArmed))
@@ -1796,9 +1908,8 @@ proc drawUi*(
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if canCommand and window.hudClicked(sk, slot):
-      if performAudibleShortcut(run.world, player, commandIds, action) and
-          workerBuildMenu:
-        hudBuildMenuRequest = CloseBuildMenu
+      # The Worker menu stays open through placement and refused choices.
+      discard performAudibleShortcut(run.world, player, commandIds, action)
     if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
@@ -1852,16 +1963,17 @@ proc drawStatsOverlay*(
   window: Window,
   teamColors: openArray[ColorRGBX]
 ) =
-  ## Presents readable statistics above the HUD at every window width.
+  ## Presents the permitted roster or statistics above the HUD.
   if humanCommunicationBlocksGameplay() and not matchResultsVisible(): return
   if matchResultsVisible(): statsState.automatic = true
+  let presentation = currentStatsOptions()
   sk.drawStatsOverlay(
     window,
     currentLayout(window),
     statsState,
     currentStats(teamColors),
-    run.history,
-    currentStatsOptions(),
+    (if presentation.rosterOnly: default(MetricHistory) else: run.history),
+    presentation,
     proc(panel: GameUiPanel) =
       ## Keeps match actions below the scores and outside their scroll area.
       if not matchResultsVisible(): return

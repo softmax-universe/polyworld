@@ -1,6 +1,9 @@
 ## Ownership-checked human attack-move intents, independent of graphics.
-import fixxy
+import fixxy, polyworld/bodies
 import content, controls, maps, sim
+
+type SelectedStance* = enum
+  StanceOff, StanceMixed, StanceOn
 
 proc canAttackMove(world: World, player, id: int32): bool =
   ## Accepts living owned combat-capable units outside resource buildings.
@@ -41,6 +44,7 @@ proc armSelectedAttackMove*(world: World, player: int32,
   attackMoveArmed = world.hasSelectedMilitary(player, selected)
   if attackMoveArmed:
     pendingBuild = -1
+    attackGroundArmed = false
     repairArmed = false
     castArmed = -1
   attackMoveArmed
@@ -75,4 +79,96 @@ proc queueArmedAttackMove*(world: World, player: int32,
   if attackMoveArmed and world.queueSelectedAttackMove(player, selected, x, y,
       append = append, offset = offset):
     attackMoveArmed = false
+    result = true
+
+proc selectedCatapult*(world: World, player, id: int32): bool =
+  ## Filters command selections to living owned catapults.
+  if not world.canAttackMove(player, id): return false
+  world.units[world.unitIndex(id)].kind == CatapultUnit
+
+proc hasSelectedCatapults*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Identifies selections with at least one catapult that can receive orders.
+  for id in selected:
+    if world.selectedCatapult(player, id): return true
+
+proc commandableUnit(world: World, player, id: int32): bool =
+  ## Accepts any living selected unit owned by the commanding player.
+  if world == nil or player < 0 or player >= world.players.len:
+    return false
+  let index = world.unitIndex(id)
+  if index < 0: return false
+  let unit = world.units[index]
+  unit.owner == player and unit.hp > 0 and unit.state != UnitDying and
+    not unit.isInsideBuilding
+
+proc selectedUnitStance*(world: World, player: int32,
+    selected: openArray[int32], position = false): SelectedStance =
+  ## Summarizes mixed selections without including foreign or unavailable units.
+  var held, released = false
+  for id in selected:
+    if world.commandableUnit(player, id):
+      let unit = world.units[world.unitIndex(id)]
+      if (if position: unit.standGround else: unit.holdFire): held = true
+      else: released = true
+  if held and released: StanceMixed
+  elif held: StanceOn
+  else: StanceOff
+
+proc selectedUnitsHoldFire*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Returns true only when every eligible selected unit is holding fire.
+  world.selectedUnitStance(player, selected) == StanceOn
+
+proc selectedUnitsHoldPosition*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Returns true only when every eligible selected unit is holding position.
+  world.selectedUnitStance(player, selected, position = true) == StanceOn
+
+proc queueSelectedHoldFire*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Sets one shared fire mode without changing simulation state on input.
+  for id in selected:
+    if world.commandableUnit(player, id):
+      queueHoldFire(player, id, enabled)
+      result = true
+
+proc queueSelectedHoldPosition*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Sets one shared position stance through the normal command queue.
+  for id in selected:
+    if world.commandableUnit(player, id):
+      queueHoldPosition(player, id, enabled)
+      result = true
+
+proc armSelectedAttackGround*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Arms a catapult impact point and replaces other pending target modes.
+  attackGroundArmed = world.hasSelectedCatapults(player, selected)
+  if attackGroundArmed:
+    pendingBuild = -1
+    attackMoveArmed = false
+    repairArmed = false
+    castArmed = -1
+  attackGroundArmed
+
+proc queueSelectedAttackGround*(world: World, player: int32,
+    selected: openArray[int32], x, y: int32, append = false,
+    offset = FixedVec2Zero): bool =
+  ## Allows exact map points, including occupied ground, for catapult orders.
+  if world == nil or not world.map.inGrid(x, y) or
+      not offset.validTileOffset:
+    return false
+  for id in selected:
+    if world.selectedCatapult(player, id):
+      queueAttackGround(player, id, x, y, append = append, offset = offset)
+      result = true
+
+proc queueArmedAttackGround*(world: World, player: int32,
+    selected: openArray[int32], x, y: int32, append = false,
+    offset = FixedVec2Zero): bool =
+  ## Keeps targeting armed for invalid clicks and consumes accepted targets.
+  if attackGroundArmed and world.queueSelectedAttackGround(player, selected,
+      x, y, append = append, offset = offset):
+    attackGroundArmed = false
     result = true

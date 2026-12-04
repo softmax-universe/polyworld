@@ -3,7 +3,7 @@ import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
-    pointers, sounds, viewers],
+    pointers, keygrabs, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat, cogentopponents, cogentpanels, cogentreplays
@@ -85,7 +85,7 @@ proc runFrontend*() =
     preparedRevision = 0'u32
     joiningSeat: JoiningSeat
     viewedRevision = 0'u32
-    config = defaultConfig()
+    config = defaultLobbyConfig()
     viewedPayload: string
     roster: RosterState
     lobbyUi = LobbyUi()
@@ -156,6 +156,7 @@ proc runFrontend*() =
   preferences.applyPreferences(window, configureDisplay =
     not captureActive() and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   roomName = defaultGameName(preferences.name)
   let
     base = bundledBot("Base bot", "base")
@@ -181,7 +182,8 @@ proc runFrontend*() =
 
   chosenPolicy = base
   config.seed = options.seed
-  config.maxTicks = options.maximumTicks
+  if options.specifiedFlags * DurationFlags != {}:
+    config.maxTicks = options.maximumTicks
   config.mapSettings = mapSettings
   config.diplomacySettings = diplomacySettings
   if opensMultiplayer(invite, options.serverUrl):
@@ -360,6 +362,7 @@ proc runFrontend*() =
       discard beginScreenshotFrame(captureTarget, window)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       var contextInputBlocked = false
       if page notin {SingleMenu, LobbyMenu}:
         participantMenu.dismiss()

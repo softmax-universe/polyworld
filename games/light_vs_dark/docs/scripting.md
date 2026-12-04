@@ -12,6 +12,9 @@ valid.
 | Move or attack-move | `moveUnit(id, x, y)`, `attackMove(id, x, y)` |
 | Shift-queue movement or combat | `queueMove(id, x, y)`, `queueAttackMove(id, x, y)`, `queueAttack(id, target)` |
 | Attack a target | `attackUnit(id, target)` |
+| Aim catapult fire | `attackGround(id, x, y)`, `queueAttackGround(id, x, y)` |
+| Toggle unit automatic fire | `setHoldFire(id, enabled)`, `unitHoldFire(id)` |
+| Toggle unit combat movement | `setHoldPosition(id, enabled)`, `unitHoldPosition(id)` |
 | Harvest or deliver carried resources | `harvest(peon, target, isTree)`, `deposit(peon, depot)` |
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
@@ -24,6 +27,7 @@ valid.
 | Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
+| Concede the match | `surrender()` |
 | Find idle workers | `nearestOwnIdle(0, x, y)` |
 | Find construction needing a builder | `obsNeedsBuilder(i)` |
 | Find a tower position on a narrow approach | `towerSite(builder, focusX, focusY)` |
@@ -35,6 +39,31 @@ valid.
 Selection boxes, control groups, camera movement, menus, settings, and visual
 previews are UI conveniences. Scripts work with entity IDs and query their own
 orders directly; they do not need to move the human cursor or change selection.
+
+## Surrender
+
+`surrender()` submits the calling player's surrender through the same recorded
+command as the human button. It returns `1` when accepted or submitted, and `0`
+when refused. It cannot surrender another player. A surrendered player stops
+receiving bot decisions.
+
+`shouldSurrender()` is an optional read-only query returning `0` or `1`. It
+requires an active war, no living workers, no paid training queue, no funded
+surviving producer, and no armed or upgrading tower. Funds include full refunds
+available from unfinished construction. Temporary research, food shortages,
+and missing technology do not establish that production is impossible. Any
+ally with an economy, production recovery, combat units, or tower defense
+prevents concession.
+
+With no recovery path, the query recommends surrender if no combat units
+remain. A remnant of at most two combat units also qualifies when at least
+eight visible hostile combat units have eight times its remaining health.
+Hostile workers and temporary summons do not count toward that overwhelming
+army. Hidden forces, research, and resources are never inspected.
+
+The reference `base.bas` requires this condition continuously for 25 simulation
+seconds, resets its timer whenever hope returns, and ends its decision after
+issuing surrender. Other scripts and human players decide for themselves.
 
 ## Corpse observations
 
@@ -53,7 +82,23 @@ networked client, `1` means submitted; the relay tick decides gameplay success.
 A refused command preserves the current order and resources. IDs, kinds,
 indices, building positions, and rally tiles require integers. `moveUnit`,
 `attackMove`, their queued equivalents, and line points accept fractional tile coordinates;
-integers name tile centers.
+integers name tile centers. `attackGround` and `queueAttackGround` also accept
+fractional coordinates.
+
+Every unit supports two independent stance toggles. `setHoldFire(id, 1)`
+suppresses automatic attacks; `setHoldFire(id, 0)` restores them. Explicit
+entity attacks and catapult ground attacks still work while holding fire.
+`setHoldPosition(id, 1)` prevents combat chasing and retreating while allowing
+attacks within range; `setHoldPosition(id, 0)` restores combat movement.
+Both settings persist through direct movement, work orders, and Stop. Read
+them with `unitHoldFire(id)` and `unitHoldPosition(id)`, which return `0` or `1`.
+
+Catapults have a minimum range of four tiles and maximum range of eight.
+Their manual shots may hit friendly units.
+Automatic fire checks for owned or allied units in the impact splash area
+before release. All exposed units can take stone impact damage regardless of
+ownership. A ground attack repeats at the chosen point until replaced or
+cancelled; if another order is queued, it proceeds after one shot launches.
 
 Peons and Peasants can perform a weak melee attack when explicitly ordered,
 including attack-move and queued orders. This is a custom LvD rule: one basic
@@ -148,9 +193,10 @@ does not deduct gold or wood. Each completed Farm adds four food.
 Destroying a Farm removes its four food. Training pauses if the remaining
 capacity cannot support another unit; existing units survive.
 Players may build multiple Town Halls, including simultaneous construction
-sites. Every new Hall must leave at least five clear tiles between its footprint
-and each gold mine. Placement previews, build commands and queued plans enforce
-the same clearance. Each completed Hall supplies ten food.
+sites. Every new Hall must stay outside a circular zone with a five-tile radius
+from each gold mine's center. If any Hall footprint tile center is on or inside
+that circle, placement is blocked. The red grid, build commands and queued plans
+use the same rule. Each completed Hall supplies ten food.
 
 Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).

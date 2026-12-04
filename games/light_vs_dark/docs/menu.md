@@ -39,6 +39,12 @@ Battle Setup presents compact player cards stacked in two columns, with vertical
 
 Entering solo setup or joining an open multiplayer lobby automatically seats you in the first available slot. You can change seats afterward.
 
+Matches created through solo setup or the multiplayer lobby default to **No
+limit**. They end through victory or surrender. The host can set a finite
+**Time limit** with the minute controls, or reduce it to **No limit** again.
+Direct AI and headless games retain their default 20-minute limit. Explicit
+command-line duration choices also remain available in lobby setup.
+
 Multiplayer connects to the **same universal relay as GotA**. Game identity filters room listings; game commands remain opaque to the server. Create a public/private room, assign seats, ready up, then start. Policies stay on their owners' machines.
 
 The main menu and room browser display the gameplay version and network protocol. Native and web clients can discover and join each other's rooms when both numbers match and they connect to the same relay. Public room listings refresh automatically.
@@ -74,17 +80,28 @@ resources. Use military units to protect them while they harvest, build, or repa
 
 Normal human gameplay has no bottom time scrubber; playback controls remain for replays and spectator viewing. Use Esc for the match menu, pause controls, and Return to menu / Return to lobby—no persistent return button sits on the battlefield. Finished matches automatically display the winner/outcome headline above the Tab-style statistics and history charts.
 
+During live play, Tab shows only the player roster, teams, colors, and your own
+seat. Scores, resource totals, combat statistics, and history charts are visible
+only to spectators, when watching a replay, or after the match ends. Losing or
+surrendering your kingdom does not reveal statistics while others are playing.
+
+The top-left scoreboard appears only while spectating or watching a replay.
+It lists every player with their towers, kills, and deaths in seat order. Scroll
+over the panel to reach rows that do not fit on screen. Player-controlled games
+hide this panel entirely, including its mouse-input area.
+
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded. Training buttons use the player's faction-color background and show the selected producer's per-type queue count at bottom-right, including active training; zero counts are hidden.
 
-In a network match, F1 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
+In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
-- **Double-click a unit:** select all available owned units of that type; Shift adds them to the selection.
+- **Double-click or Ctrl+click a unit:** select all available owned units of that type; Shift adds them to the selection. On a building, both select every building of that kind on screen.
+- **Bars over buildings:** a building at work shows a progress bar under its health: gold for construction and Tower upgrades, cyan while training a unit, violet while researching an upgrade. The selected building's HUD queue uses the same colours.
 - **S:** stop selected units and cancel queued work at selected buildings.
-- **Right-click:** dismiss the Build menu or placement preview. During normal play, right-click to move, attack, harvest, or resume an owned unfinished building.
+- **Right-click:** dismiss a placement preview, leaving an open Build menu open. Otherwise, right-click to move, attack, harvest, or resume an owned unfinished building.
 - **A, then left- or right-click:** attack-capable selected units target a clicked hostile unit or attack-move to a world/minimap ground destination. A selected Barracks uses A to train an Archer.
 - **Right-drag a curve:** preview individual formation positions, then release to move units into formation. Small drags work as point clicks.
 - Battlefield move clicks and formation slots use fractional positions. Nearby units can share a tile when their bodies have clearance. Building placement uses whole tiles.
@@ -104,6 +121,9 @@ Press **Ctrl+1–9 or Ctrl+0** to save the current selection to that group.
 This replaces its members. Saving an empty selection clears it. Units and
 buildings can share a group. Command+Option and Ctrl+Alt also work.
 
+Press **Shift+1–9 or Shift+0** to add the current selection to that group.
+Its saved members stay first, and an empty group starts from the selection.
+
 Saved group buttons stack upward beside the bottom-right command panel.
 Click a group button or press its number to recall the surviving members.
 Double-tap the number to center and zoom the camera on the group. A number
@@ -112,11 +132,24 @@ last for the current match. Workers inside mines
 remain selected, keep their HUD portraits, and can be recalled with their group.
 Their selection persists when they emerge.
 
+## Camera locations
+
+Press **Shift+F1–F8** to save the current camera position and zoom to that
+key, then press the key alone to jump back to both. Locations last for the current match
+and work for players and spectators. A function key bound under
+**Settings → Controls** keeps its binding instead. The debug tools, performance
+trace and shading toggle default to **F9**, **F10** and **F12**; saved settings
+still on the old F1, F2 and F5 defaults move with them.
+
 ## Contextual action keys
 
 Select a Worker and click **Build** or press **B** to open the construction
-submenu. Click a building or press its construction key. **Back**, right-click,
-or **Esc** closes the submenu.
+submenu. Click a building or press its construction key. The submenu stays
+open while the building is placed, and closes once a placement is accepted.
+A building you cannot pay for is refused with the submenu still open, so its
+key can be pressed again as soon as the resources arrive. Right-click or
+**Esc** drops the placement preview and returns to the submenu; **Back** or a
+second **Esc** closes it.
 For example, **B, B** places Barracks. Release B between the two presses.
 The Worker panel's **Wood** and **Gold** buttons send each selected Worker to
 the nearest resource from their own position. Hold **Shift** to queue the order.
@@ -141,7 +174,7 @@ actions remain faded with prerequisite and cost tooltips.
 
 Players may build multiple Town Halls. The worker's Town Hall action remains
 visible when other Halls exist and is unavailable when resources are insufficient.
-Every new Hall must leave at least five clear tiles from gold mines.
+Every new Hall must stay outside the five-tile circular exclusion zone centered on each gold mine.
 
 Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
 **F** Runed Plating, **V** Windrunner Training. On an unarmed Tower,
@@ -153,6 +186,14 @@ spell or press its key directly. Necrolytes use Raise Dead, Dark Vision,
 and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
 with mana after research and are not trained at buildings. Both factions use
 the same Orc rules; Necrolytes do not heal automatically.
+
+Selected catapults show **Hold Fire / Fire at Will** (**F**) and **Attack Ground**
+(**G**). Both keys can be rebound in settings.
+Hold Fire suppresses automatic attacks while allowing explicit targets.
+Attack Ground arms the next ground click; Shift queues it with other orders.
+Catapults fire only at range 4–8. Automatic shots wait while owned or allied
+units occupy the splash area; explicit targets override that precaution.
+Stones already in flight can still hit friendly units entering the impact area.
 
 Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
 seconds, has 100 HP and 20 base armor, and needs no technology building.
@@ -184,9 +225,10 @@ it, or use the Repair card / R and select the target. Loaded workers deliver
 resources first when right-clicking a compatible depot: Town Halls accept both
 resources and Lumber Mills accept wood. Use explicit Repair to repair
 while keeping cargo. Each repair step restores up to 8 HP for 1 gold and 1 wood.
-**Escape** closes Build without issuing an order. Changing selection,
-opening chat or a menu, or issuing a pointer command clears the prefix.
-An invalid action key closes the prefix without triggering a global action.
+**Escape** closes Build without issuing an order. Changing selection or
+opening chat or a menu also closes it; a right-click order does not.
+An invalid action key closes Build without triggering a global action, or
+only drops the placement preview when one is showing.
 
 Edit keys under **Settings → Controls → Action Keys**. Each edit captures one
 key and saves automatically. **Build** is a separate binding, defaulting to B.
@@ -208,6 +250,12 @@ independent of HUD scale.
 location for you and your allies. A ring in the sender's color pulses for four
 seconds on both views, without revealing fog or issuing unit orders. Pings are
 saved in replays and limited to one per player per second.
+
+When your units or buildings, or those of an ally, take combat damage, a red
+ring automatically pulses on your minimap for four seconds. Nearby hits share
+a six-second cooldown; separate battles can alert independently. These local
+alerts mark the victim's location without revealing the attacker or changing
+orders. Spectator and replay views do not receive automatic attack alerts.
 
 Losing the last Town Hall starts a 15-second simulation-tick defeat grace period,
 shown locally as **No Town Hall — defeat in Ns**. Founding a replacement

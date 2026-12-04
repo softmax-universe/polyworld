@@ -15,7 +15,7 @@ when defined(headless):
       outcome: "winner_" & $run.world.winner
     ))
 else:
-  import windy, polyworld/[menus, pointers, sounds, viewers],
+  import windy, polyworld/[menus, pointers, keygrabs, sounds, viewers],
     game, graphics, frontend,
     lobbies, assets, resultsactions, cogentchat, cogentpanels
   initializeOptions()
@@ -49,4 +49,5 @@ else:
   finally:
     closeCogent()
     releaseCursorConfinement()
+    releaseKeyboardGrab()
     closeSounds()

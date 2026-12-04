@@ -6,6 +6,7 @@ import
 
 const
   StatsWidth* = 1440.0'f
+  RosterWidth* = 560.0'f
   StatsRowHeight* = 64.0'f
   StatsHeaderHeight* = 40.0'f
   StatsBandHeight* = 32.0'f
@@ -47,6 +48,8 @@ type
     ## Opt-in presentation; defaults preserve all existing game layouts.
     headline*, headlineSuffix*, statusText*: string
     individualPlayers*: bool
+    rosterOnly*: bool
+      ## Shows public identities in stable order without metrics or history.
     useHudScale*: bool
     suppressHeldTab*: bool
       ## The game consumed the held Tab press for another action.
@@ -105,6 +108,11 @@ proc sortRows(table: var StatsTable, options = StatsOptions()) =
   let kind = table.kind
   table.rows.sort(proc(first, second: StatsRow): int =
     ## Keeps blue before red in Gota, then compares gold and stable seats.
+    if options.rosterOnly:
+      result = cmp(first.team, second.team)
+      if result == 0: result = cmp(first.slot, second.slot)
+      if result == 0: result = cmp(first.name, second.name)
+      return
     if options.scores.len > 0:
       result = cmp(options.scores[second.slot], options.scores[first.slot])
       if result == 0: result = cmp(first.slot, second.slot)
@@ -123,6 +131,17 @@ proc sortRows(table: var StatsTable, options = StatsOptions()) =
 proc displayedTable*(state: var StatsState, current: StatsTable,
     transportInput = false, options = StatsOptions()): StatsTable =
   ## Keeps results readable during automatic looping until playback is used.
+  if options.rosterOnly:
+    state.finalTable = StatsTable()
+    state.showingResults = false
+    state.automaticFinal = false
+    result = StatsTable(kind: current.kind, tick: current.tick, winner: -1)
+    for row in current.rows:
+      result.rows.add StatsRow(slot: row.slot, name: row.name,
+        subtitle: row.subtitle, portrait: row.portrait,
+        portraitTint: row.portraitTint, team: row.team, selected: row.selected)
+    result.sortRows(options)
+    return
   if current.complete:
     state.finalTable = current
   if not state.toggled or transportInput:
@@ -206,16 +225,20 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
   let
     area = layout.gameAreaSize
     headline = if options.headline.len > 0: StatsKillsHeight else: 0.0'f
-    killsHeight = if table.kind == GotaStats: StatsKillsHeight else: 0.0'f
+    killsHeight =
+      if table.kind == GotaStats and not options.rosterOnly: StatsKillsHeight
+      else: 0.0'f
     statusHeight = if options.statusText.len > 0: StatsHeaderHeight else: 0.0'f
     topHeight = headline + killsHeight + statusHeight
-    requestedFooter = max(options.footerHeight, 0.0'f)
+    requestedFooter =
+      if options.rosterOnly: 0.0'f else: max(options.footerHeight, 0.0'f)
     content = table.rows.len.float32 * StatsRowHeight +
       bands.float32 * StatsBandHeight
     height = min(content + StatsHeaderHeight + topHeight + requestedFooter +
       StatsPadding * 2,
       max(area.y - layout.margin * 2, 0))
-    width = min(StatsWidth, max(area.x - layout.margin * 2, 0))
+    width = min(if options.rosterOnly: RosterWidth else: StatsWidth,
+      max(area.x - layout.margin * 2, 0))
     footerHeight = min(requestedFooter,
       max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight, 0))
   result.panel = layout.panel(GameUiRegion.Center, vec2(width, height))
@@ -310,7 +333,9 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
     return
   let
     slots = statsLayout(layout, table, options)
-    specs = columns(table.kind, layout.size.x < 1000, options.scores.len > 0)
+    specs =
+      if options.rosterOnly: newSeq[StatsColumn]()
+      else: columns(table.kind, layout.size.x < 1000, options.scores.len > 0)
     innerWidth = slots.header.size.x
   state.scroll = clamp(state.scroll, 0, slots.maxScroll)
   if slots.panel.contains(sk.mousePos):
@@ -323,7 +348,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
   if options.statusText.len > 0:
     sk.drawLabel(sk.fittedLabel(options.statusText, slots.status.size.x),
       slots.status.origin, slots.status.size, GoldColor, align = CenterAlign)
-  if table.kind == GotaStats:
+  if table.kind == GotaStats and not options.rosterOnly:
     let center = slots.kills.origin + vec2(slots.kills.size.x / 2, 0)
     sk.drawLabel($table.kills[1], center - vec2(132, 0), vec2(88, 48),
       BlueColor, "H1", align = RightAlign)
@@ -350,7 +375,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         maxima[spec.metric],
         row.metrics.displayedValue(table.kind, spec.metric)
       )
-  let lastFrame = history.frameIndex(table.tick)
+  let lastFrame = if options.rosterOnly: -1 else: history.frameIndex(table.tick)
   for i in 0 .. lastFrame:
     for row in history.frames[i].rows:
       for spec in specs:

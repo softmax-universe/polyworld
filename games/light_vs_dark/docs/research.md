@@ -122,7 +122,7 @@ WC2-style Towers retain their selected 15/30/40-second construction/upgrade
 times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
 approximations. Mines admit one worker at a time; others wait outside until the
 occupant exits. Multiple Town Halls and Lumber Mill wood delivery are LvD rules.
-New Halls require five clear tiles from gold mines.
+New Halls must stay outside the five-tile circular exclusion zone centered on each gold mine.
 
 ## Prices and duration
 
@@ -195,7 +195,7 @@ Action 10 (`ActionResearch`) uses the existing opaque action envelope:
 `entityId = producer`, `first = ResearchKind ordinal`; `second`, `third`, offset
 and append must remain zero/false. Network intent does not mutate the local world.
 Accepted commands use the same recording/authoritative replay path as training.
-Gameplay version is **82**, replay format remains **9**, network protocol remains
+Gameplay version is **102**, replay format remains **9**, network protocol remains
 **5**. Old gameplay tapes require archived clients; shared relay code is unchanged.
 
 Spell unlocks share research completion, payment, cancellation, and replay

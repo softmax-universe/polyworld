@@ -163,8 +163,9 @@
           <p>
             Combat is piercing plus basic, then armor. Piercing always lands.
             Basic is reduced by armor and never goes below zero. Most swings
-            miss 20% of the time. Bombers never miss, deal 255 piercing, and
-            splash 63 piercing onto king-move neighbours.
+            miss 20% of the time. Catapult stones land at their aimed point,
+            dealing 255 basic damage on direct hits and 63 piercing splash.
+            Friendly and enemy units can both be hit.
           </p>
           <p>
             A player is defeated when they have no standing buildings and no
@@ -349,11 +350,11 @@
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>120</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>0 / 255</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>8</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>4–8</b><span class="muted">RANGE</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>0.674</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>8</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Never misses. Direct basic damage is reduced by armor; 63 piercing splash bypasses armor. About 6.42s cooldown.</p>
+          <p class="diff">Fires at range 4–8. Direct basic damage is reduced by armor; 63 piercing splash bypasses armor and hits friendly units too. Automatic shots require a clear allied-unit splash area. Hold Fire allows manual targeting only; Attack Ground fires at a chosen point. Moving targets can escape the stone. About 6.42s cooldown.</p>
         </article>
 
         <article class="unit-card">
@@ -422,7 +423,7 @@
               </div>
             </div>
           </div>
-          <p class="diff">2500 HP. 20s. 4×3. +10 food. Gold and wood drop-off. Trains workers. Multiple Halls allowed; new Halls need five clear tiles from gold mines.</p>
+          <p class="diff">2500 HP. 20s. 4×3. +10 food. Gold and wood drop-off. Trains workers. Multiple Halls allowed; new Halls must stay outside a five-tile circular zone centered on each gold mine.</p>
           <div class="pair">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Light hall" width="256" height="256">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Dark hall" width="256" height="256">

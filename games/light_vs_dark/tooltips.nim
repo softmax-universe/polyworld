@@ -14,7 +14,8 @@ type
     ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
-    ClearRallyCommandTooltip
+    ClearRallyCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
+    HoldPositionCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind
@@ -135,7 +136,7 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of TownHallBuilding:
-      "Trains workers and receives gold and wood. Build additional Town Halls at least " & $TownHallMineGap & " clear tiles from gold mines."
+      "Trains workers and receives gold and wood. Keep the entire Town Hall outside the " & $TownHallMineRadius & "-tile circular zone around each gold mine's center."
     of FarmBuilding:
       "Adds food capacity so you can field more units. Food is supply capacity, not a harvested resource."
     of BarracksBuilding:
@@ -251,7 +252,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of KnightUnit:
       "An armored knight on horseback who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A wheeled catapult that launches stones with long-range basic damage reduced by armor. Piercing splash hits hostile units and structures neighbouring the impact tile."
+      "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures neighbouring the impact. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the splash area. Explicit targets and Attack Ground allow risky shots; Hold Fire allows manual shots only."
     of ClericUnit:
       "Uses the Necrolyte spellbook: Raise Dead, Dark Vision and Unholy Armor. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of SummonUnit:
@@ -290,6 +291,8 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Attack mana", $CasterAttackManaCost)
     result.rows.add ("Mana regen", "1 per " & tooltipSeconds(CasterManaRegenTicks))
   if stats.splash > 0: result.rows.add ("Splash damage", $stats.splash)
+  if kind == CatapultUnit:
+    result.rows.add ("Minimum range", $CatapultMinRangeTiles & " tiles")
   if kind == PeonUnit:
     result.rows.add ("Combat", "Weak melee; explicit orders only")
     result.rows.add ("Carrying speed", number(toFloat32(passiveMoveSpeed(
@@ -479,8 +482,10 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
   if icon.len > 0:
     sk.drawWellImage(GameUiPanel(origin: body, size: vec2(64)), icon,
       tint, iconSize = 64)
-  discard sk.drawText("Bold", card.title, body + vec2(78, 2), White,
-    maxWidth = TextWidth - 78, maxHeight = 48, wordWrap = true)
+  let title = wrapTooltipText(card.title, TextWidth - 78,
+    proc(text: string): float32 = sk.getTextSize("Bold", text).x).join("\n")
+  discard sk.drawText("Bold", title, body + vec2(78, 2), White,
+    maxWidth = TextWidth - 78, maxHeight = 48)
   sk.drawLabel(card.subtitle, body + vec2(78, 50), vec2(TextWidth - 78, 22), Gold, "Small")
   for i, row in card.rows:
     let at = body + vec2((i mod 2).float32 * (TextWidth / 2),

@@ -64,7 +64,7 @@ block nearbyGoalAcrossTileBoundary:
     goal = fixedVec2(40.35'fx, 40.63'fx)
   unit.body.pos = fixedVec2(39.97'fx, 40.4'fx)
   doAssert w.applyMove(0, unit.id, 40, 40, fixedVec2(-0.15'fx, 0.13'fx))
-  w.pathQueue.setLen(0)
+  w.pathQueues[0].setLen(0)
   unit.repathCooldown = 60
   for tick in 0 ..< 30:
     w.tickWorld(nil)
@@ -81,7 +81,7 @@ block pathWaitUsesIdlePose:
     w.tickWorld(nil)
   doAssert unit.animation == RunAnimation
   unit.path.setLen(0)
-  w.pathQueue.setLen(0)
+  w.pathQueues[0].setLen(0)
   unit.repathCooldown = 60
   let before = unit.body.pos
   w.tickWorld(nil)

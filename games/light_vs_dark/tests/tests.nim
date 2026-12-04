@@ -12,6 +12,8 @@ import
   test_ffa_combat,
   test_siege,
   test_siege_network,
+  test_catapult_commands,
+  test_catapult_network,
   test_two_human_combat,
   test_human_communication,
   test_cogent_chat,
@@ -80,6 +82,7 @@ import
   test_soft_bodies,
   test_mine_perimeter,
   test_path_retry,
+  test_path_queue_fairness,
   test_blocked_destination,
   test_traffic_vision
 

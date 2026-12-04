@@ -22,7 +22,7 @@ for player in 0'i32 ..< int32(min(factionList.len, FactionFiles.len)):
     if kind == GoldMineBuilding and player != LightPlayer: continue
     doAssert atlas.addImage(buildingPortraitKey(player, kind),
       readImage(buildingPortraitPath(factionList[Faction(player)], kind)))
-atlas.addDefaultFonts()
+atlas.addDefaultFonts(subpixelText = true)
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
 var config = defaultConfig(2)
@@ -240,9 +240,10 @@ doAssert cancelId != NoEntity
 selectedIds = @[cancelId]
 primaryId = cancelId
 resetHudTooltips()
-frame(a)
+let cancelAt = build.footer[0].origin + vec2(20)
+frame(cancelAt)
 sleep(550)
-frame(a)
+frame(cancelAt)
 doAssert commandHover.visible and commandHover.target.kind == CancelCommandTooltip
 doAssert commandHover.card.rows == @[("Gold refund", $BuildingTable[FarmBuilding].gold),
   ("Wood refund", $BuildingTable[FarmBuilding].wood)]

@@ -86,7 +86,8 @@ proc createTestMatch*(): Game =
     site.towerUpgrade = upgrade
     w.players[0].foodCap += BuildingTable[kind].foodProvided
   w.units[w.unitIndex(worker)].holdPosition = true
-  w.pathQueue.setLen(0)
+  for queue in w.pathQueues.mitems:
+    queue.setLen(0)
   for research in RaiseDeadResearch .. DaemonResearch:
     w.players[0].researchLevels[research] = 1
 

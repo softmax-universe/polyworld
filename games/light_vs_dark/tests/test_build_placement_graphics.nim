@@ -1,6 +1,7 @@
 ## Native regression: execute production graphics handlers, not copied input logic.
 import std/[unittest, macros, importutils, strutils]
 import windy/internal
+from trafficfixture import trafficFixture
 include ../graphics
 privateAccess(Window)
 
@@ -93,6 +94,10 @@ proc main() =
     ## Captures the placement preview without drawing the building.
     ghostTint = tint
     ghostOrigin = origin
+  proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
+      origin: Tile2, valid: bool) =
+    ## This input fixture checks placement validity without drawing its overlay.
+    discard
   productionRoutine("drawBuildGhost")
   productionRoutine("buttonHandler")
   productionRoutine("releaseHandler")
@@ -107,7 +112,9 @@ proc main() =
     sk.mousePos = window.mousePos.vec2 / sk.uiScale
 
   proc fixture() =
-    run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
+    ## A flat test lane keeps pointer validation independent of map generation.
+    run = Game(world: trafficFixture(0, "open").world)
+    run.world.maximumTicks = TickRate * 60
     run.inboxes.setLen(run.world.players.len)
     run.networked = true
     run.recorder = initReplayRecorder(Setup(gridTiles: run.world.map.side.uint16,
@@ -192,7 +199,8 @@ proc main() =
             break
           if found: break
         require found
-        moveMine(mine, tile2(origin[0] - mineSize.width - 4, origin[1]))
+        moveMine(mine, tile2(origin[0] - mineSize.width div 2 -
+          TownHallMineRadius, origin[1]))
         if append: window.state.buttonDown.incl KeyLeftShift
         let before = run.stateHash()
         drawBuildGhost(viewProjection)
@@ -206,8 +214,9 @@ proc main() =
         check selectedIds == @[worker]
         check run.stateHash() == before
 
-        # Moving the mine one tile away leaves five full tiles between bases.
-        moveMine(mine, tile2(origin[0] - mineSize.width - 5, origin[1]))
+        # Moving the mine one tile away clears its five-tile center radius.
+        moveMine(mine, tile2(origin[0] - mineSize.width div 2 -
+          TownHallMineRadius - 1, origin[1]))
         let outside = run.stateHash()
         drawBuildGhost(viewProjection)
         check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
@@ -415,24 +424,81 @@ proc main() =
         check not selectionStarted
         check run.stateHash() == before
 
-    test "right click in the Build menu cancels and the next click can move":
+    test "right click in the Build menu orders a move and keeps the menu":
       fixture()
       pendingBuild = -1
+      shortcutState.resetShortcut()
+      currentShortcuts = DefaultShortcuts
       window.onButtonPress(KeyB)
       window.onButtonRelease(KeyB)
       require shortcutState.armed
       window.onButtonPress(MouseRight)
-      check not shortcutState.armed
-      inputFrame({MouseRight})
-      inputFrame(released = {MouseRight})
-      run.flushPlayerCommands()
-      check run.submissions.len == 0
-      check selectedIds == @[worker]
+      check shortcutState.armed
       inputFrame({MouseRight})
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()
       require run.submissions.len == 1
       check run.submissions[0].kind == ActionMove
+      check shortcutState.armed
+      check selectedIds == @[worker]
+
+    test "right click returns a blueprint to the menu and placing closes it":
+      fixture()
+      pendingBuild = -1
+      run.world.players[0].gold = 5000
+      run.world.players[0].wood = 5000
+      shortcutState.resetShortcut()
+      currentShortcuts = DefaultShortcuts
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
+      window.onButtonPress(KeyF)
+      window.onButtonRelease(KeyF)
+      require pendingBuild == FarmBuilding.ord.int32
+      require shortcutState.armed
+      window.onButtonPress(MouseRight)
+      inputFrame({MouseRight})
+      check pendingBuild == -1
+      check shortcutState.armed
+      inputFrame(released = {MouseRight})
+      run.flushPlayerCommands()
+      check run.submissions.len == 0
+      # The same key picks the building again without reopening the menu.
+      window.onButtonPress(KeyF)
+      window.onButtonRelease(KeyF)
+      require pendingBuild == FarmBuilding.ord.int32
+      window.onButtonPress(MouseLeft)
+      check shortcutState.armed
+      inputFrame({MouseLeft})
+      inputFrame(released = {MouseLeft})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      check run.submissions[0].kind == ActionBuild
+      check run.submissions[0].first == FarmBuilding.ord.int32
+      check pendingBuild == -1
+      check not shortcutState.armed
+      check selectedIds == @[worker]
+
+    test "Shift placement keeps the Build menu open with its blueprint":
+      fixture()
+      pendingBuild = -1
+      run.world.players[0].gold = 5000
+      run.world.players[0].wood = 5000
+      shortcutState.resetShortcut()
+      currentShortcuts = DefaultShortcuts
+      window.onButtonPress(KeyB)
+      window.onButtonRelease(KeyB)
+      window.onButtonPress(KeyF)
+      window.onButtonRelease(KeyF)
+      require pendingBuild == FarmBuilding.ord.int32
+      window.state.buttonDown.incl KeyLeftShift
+      window.onButtonPress(MouseLeft)
+      inputFrame({MouseLeft})
+      inputFrame(released = {MouseLeft})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      check run.submissions[0].append
+      check pendingBuild == FarmBuilding.ord.int32
+      check shortcutState.armed
 
     test "right click on an invalid blueprint only dismisses placement":
       fixture()

@@ -1,6 +1,7 @@
 import
   polyworld/tapes,
   ../[bots, content, diplomacies, maps, replays, sim]
+from trafficfixture import trafficFixture
 
 const
   FastDiplomacy = DiplomacySettings(
@@ -98,13 +99,17 @@ block offers:
 
 echo "Testing combat permissions, shared vision, and independent snapshots"
 block combatAndVision:
+  # Keep the war-permission check independent of generated terrain blockers.
+  var map = trafficFixture(0, "open").world.map
+  map.hallOrigin.add tile2(3, 72)
   let
-    game = newGame(generateMap(42, 3), 1000, FastDiplomacy)
+    game = newGame(map, 1000, FastDiplomacy)
     world = game.world
     centre = world.map.side div 2
     attacker = world.spawnUnit(0, SoldierUnit, tile2(centre, centre))
     target = world.spawnUnit(1, PeonUnit, tile2(centre + 1, centre))
   world.rebuildVision()
+  doAssert world.unitVisible(0, world.units[world.unitIndex(target)])
   let hp = world.units[world.unitIndex(target)].hp
   doAssert not world.applyAttack(0, attacker, target)
   world.damageEntity(target, 1000, 0)

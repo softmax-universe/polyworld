@@ -172,7 +172,7 @@ proc rosterStep*(config: LvdConfig): int =
 proc validate*(config: LvdConfig) =
   if config.playerCount notin 1 .. MaxSeats:
     raise newException(LvdError, "Player count exceeds relay seat capacity")
-  if config.maxTicks notin 1'i32 .. SharedTickRate * 60 * 60 or
+  if config.maxTicks notin 0'i32 .. SharedTickRate * 60 * 60 or
     config.playerSlot < 0 or config.playerSlot > config.playerCount:
       raise newException(LvdError, "Invalid match duration or human slot")
   if config.players.len notin [0, config.playerCount]:
@@ -199,6 +199,11 @@ proc defaultConfig*(playerCount = 2): LvdConfig =
   result.normalizeTeams()
   result.validate()
   result.players = unnamedPlayers(playerCount)
+
+proc defaultLobbyConfig*(playerCount = 2): LvdConfig =
+  ## Player-created matches keep running until victory or surrender.
+  result = defaultConfig(playerCount)
+  result.maxTicks = 0
 
 proc parseConfig*(bytes: string): LvdConfig =
   try:

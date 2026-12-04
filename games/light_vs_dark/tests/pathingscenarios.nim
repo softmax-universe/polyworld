@@ -107,7 +107,8 @@ proc addBuilding(scene: var PathingScene, kind: BuildingKind, x, y: int32) =
     slot = -1
   for occupant in world.occupancy.mitems:
     occupant = NoEntity
-  world.pathQueue.setLen(0)
+  for queue in world.pathQueues.mitems:
+    queue.setLen(0)
 
 proc addUnit(scene: var PathingScene, start, goal: FixedVec2, group: int) =
   ## Registers an ordinary soldier and issues its exact movement destination.

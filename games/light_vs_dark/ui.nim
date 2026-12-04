@@ -1800,9 +1800,8 @@ proc drawUi*(
       drawCommandCaption(slot, label, true)
       sk.drawLabel(status, slot.origin + vec2(2, 21),
         vec2(slot.size.x - 4, 18),
-        if stance == StanceOn: rgbx(255, 200, 115, 255)
-        elif stance == StanceMixed: rgbx(225, 210, 170, 255)
-        else: rgbx(185, 220, 190, 255), "Small", CenterAlign)
+        if stance == StanceMixed: rgbx(225, 210, 170, 255)
+        else: rgbx(0, 0, 0, 255), "Small", CenterAlign)
       if hovered:
         hoveredTarget = TooltipTarget(kind:
           if position: HoldPositionCommandTooltip else: UnitFireModeTooltip,

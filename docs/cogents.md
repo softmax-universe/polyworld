@@ -12,15 +12,15 @@ player to fight ([cogent-opponents.md](cogent-opponents.md)).
 
 The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
 `nim` directory of [aide-sdk](https://github.com/softmax-universe/aide-sdk).
-Clone that repository beside this one, or point `SOFTMAX_AIDE_PATH` at its
-`nim/src`. It is not in `nimby.lock`; builds without `-d:cogent` do not need it.
+On machines with a `~/p` workspace, use `~/p/aide-sdk/nim/src`. Elsewhere,
+clone `aide-sdk` beside this repository or set `SOFTMAX_AIDE_PATH` to its
+`nim/src`. Only builds with `-d:cogent` need the SDK.
 
 The SDK is only the AIDE protocol. Its socket and its requests are windy's,
 the same ones `connections` uses. The socket offers the `aide.1.0.0`
 subprotocol and sends no request header: the game says who it is in the
-socket's first frame. Subprotocols need a windy with
-[treeform/windy#221](https://github.com/treeform/windy/pull/221), which the
-one in `nimby.lock` has.
+socket's first frame. Subprotocols use the Windy support added in
+[treeform/windy#221](https://github.com/treeform/windy/pull/221).
 
 ```sh
 nim r -d:cogent games/light_vs_dark/lvd.nim

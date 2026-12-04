@@ -10,7 +10,7 @@ BASIC `PRINT` output, compiler diagnostics, runtime errors, and VM lifecycle mes
 
 Matches run up to 28,800 deterministic ticks (20 simulated minutes), without real-time pacing. Replays run entirely in the browser with playback, seeking, speed, and loop controls. The server exposes `/healthz`; legacy clients are static stubs.
 
-The Competition league runs 3v3 matches on Battle Map. The scheduler randomly selects and mixes agents into two fixed teams. Seats 0–2 are teammates, and seats 3–5 are teammates. Allies share vision and start at war with the opposing team. Baseline filler policies complete short rosters and have no place in the rankings. Standings use binary team results and platform Elo.
+The Competition league runs 3v3 matches on Battle Map. The scheduler randomly selects and mixes agents into two fixed teams. Seats 0–2 are teammates, and seats 3–5 are teammates. Allies share vision and start at war with the opposing team. Baseline filler policies complete short rosters and have no place in the rankings. Standings use binary team results and OpenSkill (Plackett–Luce). The leaderboard shows conservative MMR (`mu - 3 * sigma`).
 
 ## BASIC numbers and coordinates
 

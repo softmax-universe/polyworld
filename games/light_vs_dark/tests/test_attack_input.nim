@@ -3,12 +3,17 @@ import std/[unittest, macros, importutils]
 import windy/internal
 include ../graphics
 privateAccess(Window)
+privateAccess(BuildingArt)
 
 macro production(name: static[string]): untyped =
   for node in parseStmt(staticRead("../graphics.nim")):
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
-        if child.kind == nnkProcDef and child[0].repr == name: return child
+        if child.kind == nnkProcDef and child[0].repr == name:
+          if name == "applyPresentedSelection":
+            # The hidden fixture tests input with the focus gate open.
+            child.params[1][^1] = newLit(true)
+          return child
         if child.kind == nnkAsgn and child[1].kind == nnkLambda and
             child[0].repr == "window." & name: return child
   error("Missing production routine: " & name)
@@ -16,8 +21,6 @@ macro production(name: static[string]): untyped =
 proc main() =
   let hooks = GraphicsHooks()
   window = newWindow("LvD attack input contract", ivec2(1600, 1000), visible = false)
-  window.makeContextCurrent()
-  loadExtensions()
   sk = Silky(uiScale: gameUiScale(window))
   defer:
     window.close()
@@ -29,15 +32,18 @@ proc main() =
     actionCam = initActionCam(subjectMode = true)
     preferences: Preferences
     network: NetworkMatch
+    presentedProjection: Mat4
+    presentedSize: IVec2
     scene: CharacterScene
     buildingArt: BuildingArt
     grove: Grove
     scenery: seq[GrovePlacement]
-    clickMarks = initClickMarks(orderMarkSettings(false))
-    attackClickMarks = initClickMarks(orderMarkSettings(true))
-  defer:
-    clickMarks.closeClickMarks()
-    attackClickMarks.closeClickMarks()
+    # Input can enqueue marks without uploading or drawing their meshes.
+    clickMarks, attackClickMarks: ClickMarkSystem
+  when defined(windows):
+    proc selectionEventPoint(current: Window, button: Button): Vec2 =
+      ## The fixture calls callbacks directly, without a Win32 mouse message.
+      current.mousePos.vec2
   production("playerMode")
   production("selectionTarget")
   production("selectedCount")
@@ -56,6 +62,7 @@ proc main() =
   production("selectBox")
   production("updateCamera")
   production("updateWorldSelection")
+  production("applyPresentedSelection")
   production("buildGhostOrigin")
   production("queuePendingBuild")
   production("clickTilePoint")
@@ -89,6 +96,8 @@ proc main() =
     mouseKeyAliasesEnabled = false
     bindingCapture = false
     matchMenu = HiddenMatchMenu
+    network = nil
+    presentedSize = ivec2(0)
     options.playerSlot = 1
     viewMode = 0
     run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
@@ -112,16 +121,21 @@ proc main() =
     target = tile2(half+4, half)
     pointAtTile(target)
 
-  proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}, focused = true) =
-    window.state.buttonDown = (window.state.buttonDown + pressed) - released
-    window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
-    for button in pressed: window.onButtonPress(button)
-    for button in released: window.onButtonRelease(button)
+  proc processInputFrame(focused = true) =
+    defer: worldSelectionButtons = {}
+    applyPresentedSelection(focused)
     updateCamera(0, focused = focused)
     if focused and matchMenu == HiddenMatchMenu and not humanCommunicationBlocksGameplay() and
         not bindingCapture:
       updateWorldSelection(vp)
       updatePlayerOrder(vp, focused = focused)
+
+  proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}, focused = true) =
+    window.state.buttonDown = (window.state.buttonDown + pressed) - released
+    window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
+    for button in pressed: window.onButtonPress(button)
+    for button in released: window.onButtonRelease(button)
+    processInputFrame(focused)
 
   proc pointAtUnit(id: int32) =
     ## Places the cursor on the rendered body used by production picking.
@@ -644,6 +658,111 @@ proc main() =
       inputFrame({KeyA})
       check not attackMoveArmed
 
+  suite "LvD selection event positions":
+    test "networked selection is ready for the next key without a server tick":
+      for gesture in ["click", "double-click", "drag"]:
+        fixture()
+        network = NetworkMatch(game: run, client: RoomClient())
+        transport.playing = false
+        presentedProjection = vp
+        presentedSize = window.size
+        let tick = run.world.tick
+        if gesture == "drag": pointAt(vec2(450, 250))
+        else: pointAtUnit(other)
+        window.state.buttonDown.incl MouseLeft
+        window.onButtonPress(MouseLeft)
+        when not defined(linux) or defined(emscripten):
+          if gesture == "double-click": window.onButtonPress(DoubleClick)
+        if gesture == "drag": pointAt(vec2(850, 650))
+        window.state.buttonDown.excl MouseLeft
+        window.onButtonRelease(MouseLeft)
+        when defined(linux) and not defined(emscripten):
+          if gesture == "double-click": window.onButtonPress(DoubleClick)
+        else:
+          check other in selectedIds
+        window.state.buttonDown.incl KeyA
+        window.onButtonPress(KeyA)
+        check selectedIds.len == (if gesture == "click": 1 else: 2)
+        check other in selectedIds
+        check attackMoveArmed
+        check run.world.tick == tick
+        check run.submissions.len == 0
+        check network.client.outgoing.len == 0
+        window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+          buttonReleased: {MouseLeft})
+        processInputFrame()
+        check not attackLeftStarted
+        check run.submissions.len == 0
+
+    test "a click picks the unit at the press even if the cursor moves before the frame":
+      fixture()
+      pointAtUnit(other)
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      let minimap = attackMinimapArea(currentLayout(window))
+      pointAt((minimap.origin + minimap.size * 0.5'f) * sk.uiScale)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds == @[other]
+      check not minimapPanning
+
+    test "a drag completed between frames uses both event positions":
+      fixture()
+      let start = vec2(450, 250)
+      pointAt(start)
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      pointAt(vec2(850, 650))
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAt(start)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds.len == 2
+      check soldier in selectedIds
+      check other in selectedIds
+
+    test "short narrow or shallow empty drags fall back to nearby click selection":
+      for (width, height, elapsed, fallback) in [
+          (125, 125, 70, true),
+          (99, 125, 150, true),
+          (125, -99, 150, true),
+          (100, 100, 100, false),
+          (125, 125, 150, false)]:
+        fixture()
+        pointNearUnit(other, vec2(1.8, 0))
+        require pickEntity(vp) == NoEntity
+        require pickSelectionEntity(vp) == other
+        let start = window.mousePos.vec2
+        inputFrame({MouseLeft})
+        pointAt(start + vec2(width.float32, height.float32))
+        selectionPressTime = getMonoTime() - initDuration(milliseconds = elapsed)
+        inputFrame(released = {MouseLeft})
+        if fallback:
+          check selectedIds == @[other]
+        else:
+          check selectedIds.len == 0
+
+    test "a double click uses the event position for matching units":
+      fixture()
+      pointAtUnit(other)
+      leftClick()
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      window.onButtonPress(DoubleClick)
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAtTile(target)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft, DoubleClick},
+        buttonReleased: {MouseLeft, DoubleClick})
+      processInputFrame()
+      check selectedIds.len == 2
+      check primaryId == other
+
   suite "LvD nearby selection":
     test "nearby ground single and double clicks use the same unit":
       fixture()
@@ -753,6 +872,44 @@ proc main() =
       check pickSelectionEntity(vp) == NoEntity
 
   suite "LvD multiple building selection":
+    test "fast drag tightly enclosing a foundation selects the building":
+      fixture()
+      run.world.units.setLen(0)
+      selectedIds.setLen(0)
+      primaryId = NoEntity
+      let half = run.world.map.side div 2
+      run.world.buildings.add Building(id: FirstBuildingId, owner: 0,
+        kind: FarmBuilding, hp: 100, state: BuildingUnderConstruction,
+        buildTicks: 100, buildTotal: 100,
+        footprint: BuildingTable[FarmBuilding].footprint,
+        origin: tile2(half - 1, half - 1))
+      run.world.buildingSlot.setLen(run.world.map.mines.len + 1)
+      run.world.buildingSlot[^1] = 0
+      let
+        structure = run.world.buildings[0]
+        centre = buildingCentre(structure)
+        size = vec3(1.675, 0.085, 1.675)
+      buildingArt.constructionSizes[FarmBuilding][FoundationStage] = size
+      var low = vec2(float32.high)
+      var high = vec2(float32.low)
+      for x in [-size.x / 2, size.x / 2]:
+        for y in [0'f32, size.y]:
+          for z in [-size.z / 2, size.z / 2]:
+            let corner = screenPosition(centre + vec3(x, y, z), vp)
+            low = min(low, corner)
+            high = max(high, corner)
+      pointAt(low - vec2(2))
+      window.state.buttonDown.incl MouseLeft
+      window.onButtonPress(MouseLeft)
+      pointAt(high + vec2(2))
+      window.state.buttonDown.excl MouseLeft
+      window.onButtonRelease(MouseLeft)
+      pointAt(low)
+      window.state.perFrame = PerFrame(buttonPressed: {MouseLeft},
+        buttonReleased: {MouseLeft})
+      processInputFrame()
+      check selectedIds == @[FirstBuildingId]
+
     test "box and on-screen owned building double click retain group through release":
       fixture()
       run.world.units.setLen(0)

@@ -109,15 +109,23 @@ proc buildingSize*(art: BuildingArt, structure: Building): Vec3 =
   else:
     art.sizes[structure.kind]
 
+proc buildingModelOrigin(art: BuildingArt, structure: Building, centre: Vec3): Vec3 =
+  result = centre
+  if structure.state == BuildingUnderConstruction:
+    let stage = structure.constructionStage()
+    result += art.offsets[structure.kind][stage] * BuildingScale
+
+proc buildingSelectionCentre*(art: BuildingArt, structure: Building, centre: Vec3): Vec3 =
+  ## Keeps the selection point inside the visible model at each construction stage.
+  art.buildingModelOrigin(structure, centre) +
+    vec3(0, art.buildingSize(structure).y * 0.5'f, 0)
+
 proc buildingStatusAnchor*(art: BuildingArt, structure: Building, centre: Vec3,
     viewProjection: Mat4, cameraUp: Vec3): Vec3 =
   ## Places the top of the bar stack above the projected building bounds.
-  let size = art.buildingSize(structure)
-  var position = centre
-  if structure.state == BuildingUnderConstruction:
-    let stage = structure.constructionStage()
-    position += art.offsets[structure.kind][stage] * BuildingScale
   let
+    size = art.buildingSize(structure)
+    position = art.buildingModelOrigin(structure, centre)
     roof = position + vec3(0, size.y, 0)
     centreClip = viewProjection * vec4(roof, 1)
     upClip = viewProjection * vec4(cameraUp, 0)

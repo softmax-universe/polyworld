@@ -1,6 +1,6 @@
 import
   std/math,
-  noisy, vmath,
+  noisy/common as noisecommon, vmath,
   pathing, terrainsplats, terrainsurfaces
 
 type
@@ -152,5 +152,5 @@ proc buildTerrainMap*(
     result.brushes = packedSplats(splats)
     if result.blends.len == 0:
       result.blends = @[0.0'f, 0.0'f, 0.0'f, 0.0'f]
-  except TerrainSplatError, NoisyError:
+  except TerrainSplatError, noisecommon.NoisyError:
     raise newException(TerrainMapError, getCurrentExceptionMsg())

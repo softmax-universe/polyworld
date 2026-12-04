@@ -1,4 +1,4 @@
-import std/unittest
+import std/[json, unittest]
 import ../[content, shortcuts, shortcutpresentation]
 
 suite "LvD build menu key presentation":
@@ -42,3 +42,19 @@ suite "LvD build menu key presentation":
     check bindings.commandKeyLabel(BuildTownHallShortcut) == "Q"
     check bindings.shortcutRouteLabel(BuildTownHallShortcut) == "V Q"
     check bindings.shortcutRouteLabel(BuildMenuShortcut) == "V"
+
+  test "Town Hall cycling shares H with the active command palette":
+    var state: ShortcutState
+    for action in [TrainSoldierShortcut, CastRaiseDeadShortcut]:
+      check state.pressShortcut(DefaultShortcuts, 'H', 0,
+        actions = {action, TownHallCycleShortcut}).action == action.ord
+      state.releaseShortcut('H')
+    check state.pressShortcut(DefaultShortcuts, 'H', 0,
+      actions = {TownHallCycleShortcut}).action == TownHallCycleShortcut.ord
+
+  test "Saved standalone bindings survive the new Town Hall key":
+    let old = %*{"version": 9, "bindings": {"IdlePeonShortcut": "H"}}
+    let bindings = decodeShortcuts($old)
+    check bindings[IdlePeonShortcut] == "H"
+    check bindings[TownHallCycleShortcut] != "H"
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings

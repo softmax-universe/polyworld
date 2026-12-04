@@ -35,8 +35,13 @@ and future shared policy capabilities consistent across native and browser games
 
 ## Run locally
 
-Use Nim 2.2.10 or newer. From the repository root, install the dependency
-revisions pinned in `nimby.lock` into a checkout-specific cache:
+Use Nim 2.2.10 or newer. On machines with a `~/p` workspace, keep the
+dependency checkouts listed in `nimby.lock` directly under `~/p`. Builds from
+worktrees use the same checkouts. A missing checkout produces an error with
+its expected path.
+
+On machines without a `~/p` workspace, install the pinned revisions into a
+checkout-specific cache from the repository root:
 
 ```sh
 POLYWORLD_DEPS="$PWD/tmp/coworld/deps" nim r coworld/tools/sync_dependencies.nim

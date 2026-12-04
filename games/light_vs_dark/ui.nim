@@ -848,8 +848,8 @@ proc drawSelectionBox*(
       abs(current.y - press.y)
     ) / scale
     line = 2.0'f32
-    edge = rgbx(180, 220, 255, 230)
-  sk.drawRect(origin, size, rgbx(80, 160, 255, 45))
+    edge = rgbx(255, 255, 255, 255)
+  sk.drawRect(origin, size, rgba(255, 255, 255, 26).rgbx)
   sk.drawRect(origin, vec2(size.x, line), edge)
   sk.drawRect(
     origin + vec2(0, size.y - line),

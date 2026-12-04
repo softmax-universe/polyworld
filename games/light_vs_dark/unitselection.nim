@@ -42,6 +42,25 @@ proc nextIdlePeon*(world: World, owner, after: int32): int32 =
       result = unit.id
   if result == NoEntity: result = first
 
+proc nextTownHall*(world: World, owner, after: int32): int32 =
+  ## Cycles living owned Town Halls by identifier, starting at the first
+  ## when the current selection is something else.
+  if world == nil or owner < 0 or owner >= world.players.len: return NoEntity
+  let index = world.buildingIndex(after)
+  let cursor =
+    if index >= 0 and world.buildings[index].owner == owner and
+        world.buildings[index].kind == TownHallBuilding: after
+    else: NoEntity
+  var first = NoEntity
+  for building in world.buildings:
+    if building.owner != owner or building.kind != TownHallBuilding or
+        building.hp <= 0 or building.state == BuildingDying:
+      continue
+    if first == NoEntity or building.id < first: first = building.id
+    if building.id > cursor and (result == NoEntity or building.id < result):
+      result = building.id
+  if result == NoEntity: result = first
+
 proc matchingUnitIds*(world: World, clicked, owner: int32): seq[int32] =
   ## A negative owner is the existing omniscient spectator selection scope.
   ## Keep the clicked unit first so group selection preserves its primary.

@@ -24,13 +24,14 @@ coworld build --project coworld/cta --version 2026.9.9.3
 coworld build --project coworld/cac --version VERSION
 ```
 
-Local builds use the cache in `tmp/coworld/deps` when present and otherwise
-use sibling dependency checkouts, such as `/Users/me/p/zippy`.
+On machines with a `~/p` workspace, builds use the checkouts directly under it,
+such as `/Users/me/p/zippy`. Other machines use the cache in `tmp/coworld/deps`
+when present and otherwise use sibling dependency checkouts.
 `nimby.lock` is the single dependency lock for development, CI, and Coworld.
 The sync tool reuses checkouts at those revisions and preserves local branches
-and edits. Updates require clean checkouts and fast-forward merges. Set
-`POLYWORLD_DEPS` explicitly to use a separate cache of detached pinned checkouts,
-as the container build does. Run
+and edits. Updates require clean checkouts and fast-forward merges. The
+container build sets `POLYWORLD_DEPS` to a separate cache of detached pinned
+checkouts. Run
 `nim r coworld/tools/sync_dependencies.nim --latest` to resolve upstream HEADs and
 update the lock. Ordinary builds never update revisions implicitly.
 The build hook validates the asset commit in `coworld/assets.json`. `POLYWORLD_ART`

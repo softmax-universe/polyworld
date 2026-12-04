@@ -27,7 +27,7 @@ macro productionOrderPass(): untyped =
   proc search(node: NimNode): NimNode =
     if node.kind == nnkIfStmt and node[0][0].repr.contains("matchMenu == HiddenMatchMenu") and
         node[0][0].repr.contains("humanCommunicationBlocksGameplay()") and
-        node.repr.contains("updateWorldSelection(viewProjection)"):
+        node.repr.contains("updateWorldSelection("):
       return node
     for child in node:
       let found = search(child)
@@ -48,6 +48,8 @@ proc main() =
     matchMenu = HiddenMatchMenu
     fixtureFocused = true
     director = initActionCam(subjectMode = true)
+    presentedProjection: Mat4
+    presentedSize: IVec2
     preferences: Preferences
     network: NetworkMatch
     scene: CharacterScene
@@ -76,6 +78,7 @@ proc main() =
   productionRoutine("selectBox")
   productionRoutine("updateCamera")
   productionRoutine("updateWorldSelection")
+  productionRoutine("applyPresentedSelection")
   productionRoutine("buildGhostOrigin")
   productionRoutine("queuePendingBuild")
   productionRoutine("clickTilePoint")
@@ -141,6 +144,7 @@ proc main() =
     doAssert found, "Fixture needs a visible valid build footprint"
 
   proc inputFrame(pressed: set[Button] = {}; released: set[Button] = {}) =
+    defer: worldSelectionButtons = {}
     window.state.buttonDown = (window.state.buttonDown + pressed) - released
     window.state.perFrame = PerFrame(buttonPressed: pressed, buttonReleased: released)
     updateCamera(0)

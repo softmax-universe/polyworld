@@ -28,5 +28,7 @@ echo "Testing live tick cap"
 doAssert atLiveTickCap(100, 100, true)
 doAssert not atLiveTickCap(99, 100, true)
 doAssert not atLiveTickCap(100, 100, false)
+doAssert not atLiveTickCap(0, 0, true)
+doAssert not atLiveTickCap(100000, 0, true)
 
 echo "Viewer tests passed"

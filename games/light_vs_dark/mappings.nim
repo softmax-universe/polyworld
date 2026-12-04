@@ -23,7 +23,8 @@ proc canPing(game: Game, player, x, y, tick: int32): bool =
   ## Rejects spectators, finished games, invalid points, and excess pings.
   if game == nil or game.world == nil or game.replayMode or
     game.historyPlayback or game.world.over or tick < 0 or
-    tick > game.maximumTicks or player < 0 or player >= 64 or
+    (game.maximumTicks > 0 and tick > game.maximumTicks) or
+    player < 0 or player >= 64 or
     player >= game.world.players.len or game.world.players[player].defeated or
     not game.world.map.inGrid(x, y):
       return false

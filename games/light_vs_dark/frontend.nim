@@ -84,7 +84,7 @@ proc runFrontend*() =
     preparedRevision = 0'u32
     joiningSeat: JoiningSeat
     viewedRevision = 0'u32
-    config = defaultConfig()
+    config = defaultLobbyConfig()
     viewedPayload: string
     roster: RosterState
     lobbyUi = LobbyUi()
@@ -164,7 +164,8 @@ proc runFrontend*() =
 
   chosenPolicy = base
   config.seed = options.seed
-  config.maxTicks = options.maximumTicks
+  if options.specifiedFlags * DurationFlags != {}:
+    config.maxTicks = options.maximumTicks
   config.mapSettings = mapSettings
   config.diplomacySettings = diplomacySettings
   if opensMultiplayer(invite, options.serverUrl):

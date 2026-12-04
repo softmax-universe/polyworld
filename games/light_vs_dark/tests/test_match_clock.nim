@@ -83,6 +83,21 @@ block shortAndFinishedGames:
   doAssert feed.feed.len == 0, "An early finish cannot cross the warning tick"
   echo "PASS short matches and early completion"
 
+block unlimitedAndRecordedExtents:
+  for replay in [false, true]:
+    let game = clockGame(0)
+    game.replayMode = replay
+    game.historyPlayback = replay
+    # A saved tape's finite playback extent is not a match time limit.
+    game.maximumTicks = if replay: 60 * 60 * TickRate else: 0
+    var feed: HumanCommunication
+    for tick in [0'i32, 20 * 60 * TickRate, 57 * 60 * TickRate,
+        60 * 60 * TickRate]:
+      game.world.tick = tick
+      feed.syncChatFeed(game)
+      doAssert feed.feed.len == 0
+  echo "PASS unlimited live games and replays never announce a time limit"
+
 block boundedFeed:
   let game = clockGame(Duration)
   for index in 0 ..< MaxHumanChatLines + 5:

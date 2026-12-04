@@ -324,6 +324,7 @@ proc matchResultHeadline*(): string =
     if run.world.winner < 0: return "Draw"
     return winnerLabel() & " wins"
   if run.maximumTicks > 0 and run.world.tick >= run.maximumTicks:
+    if run.replayMode: return "Replay ended"
     return "Time limit reached"
   "Match interrupted"
 
@@ -344,12 +345,19 @@ proc currentStatsOptions*(): StatsOptions =
   result.individualPlayers = true
   result.useHudScale = true
   result.suppressHeldTab = buildingTabHeld
-  let remaining = max(0'i64, int64(run.maximumTicks) - int64(run.world.tick))
-  let seconds = (remaining + int64(TickRate) - 1) div int64(TickRate)
-  let minutes = seconds div 60
-  let remainder = seconds mod 60
-  result.statusText = "Time remaining: " & (if minutes < 10: "0" else: "") &
-    $minutes & ":" & (if remainder < 10: "0" else: "") & $remainder
+  let
+    limited = run.world.maximumTicks > 0
+    remaining = max(0'i64,
+      int64(run.world.maximumTicks) - int64(run.world.tick))
+    seconds =
+      if limited: (remaining + int64(TickRate) - 1) div int64(TickRate)
+      else: max(0'i64, run.world.tick.int64) div TickRate
+    minutes = seconds div 60
+    remainder = seconds mod 60
+  result.statusText = (if limited: "Time remaining: " else: "Elapsed: ") &
+    (if minutes < 10: "0" else: "") & $minutes & ":" &
+    (if remainder < 10: "0" else: "") & $remainder &
+    (if limited: "" else: " (no time limit)")
   for slot in 0 ..< run.world.players.len:
     result.scores.add run.world.score(int32(slot))
   if matchResultsVisible():

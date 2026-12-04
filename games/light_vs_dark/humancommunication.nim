@@ -59,7 +59,7 @@ proc cogentAside*(draft: string, aside: var string): bool =
 
 proc addMatchNotice(state: var HumanCommunication, game: Game, tick: uint32) =
   ## Derives the local warning from applied game time, including replay seeks.
-  let trigger = int64(game.maximumTicks) - 180'i64 * TickRate
+  let trigger = int64(game.world.maximumTicks) - 180'i64 * TickRate
   if state.matchNoticeShown or trigger <= 0 or int64(tick) < trigger:
     return
   state.matchNoticeShown = true

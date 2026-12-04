@@ -5,8 +5,27 @@ doAssert config.playerCount == 13
 doAssert config.players.len == 13
 doAssert config.mapSettings.expansions == 2
 doAssert config.diplomacySettings.offerSeconds == 60
+doAssert config.maxTicks == DefaultDurationTicks
 doAssert parseConfig(config.toJson()) == config
 doAssert defaultConfig().playerCount == 2
+block durationDefaultsAndRoundTrips:
+  doAssert DefaultDurationTicks == SharedTickRate * 20 * 60
+  doAssert LvdConfig().maxTicks == DefaultDurationTicks
+  doAssert defaultConfig().maxTicks == DefaultDurationTicks
+  for players in [2, 4]:
+    let lobby = defaultLobbyConfig(players)
+    doAssert lobby.playerCount == players
+    doAssert lobby.maxTicks == 0
+    doAssert parseConfig(lobby.toJson()) == lobby
+    doAssert lobby.gameConfig().maxTicks == 0
+  for limit in [0'i32, 1'i32, SharedTickRate * 65,
+      DefaultDurationTicks, SharedTickRate * 60 * 60]:
+    var custom = defaultLobbyConfig()
+    custom.maxTicks = limit
+    custom.validate()
+    doAssert parseConfig(custom.toJson()) == custom
+    doAssert custom.gameConfig().maxTicks == limit
+  doAssert parseConfig("{\"maxTicks\":0}").maxTicks == 0
 for players in 1 .. MaxSeats:
   var modest = LvdConfig(playerCount: players,
     mapSettings: MapSettings(layout: RandomLayout, size: 48,
@@ -15,12 +34,22 @@ for players in 1 .. MaxSeats:
 for players in [2, 8, 16]:
   discard defaultConfig(players)
 for bytes in ["{\"playerCount\":0}", "{\"playerCount\":65}",
-    "{\"maxTicks\":0}", "{\"playerCount\":3,\"players\":[{\"name\":\"a\"}]}",
+    "{\"maxTicks\":-1}", "{\"maxTicks\":2147483647}",
+    "{\"playerCount\":3,\"players\":[{\"name\":\"a\"}]}",
     "{\"diplomacySettings\":{\"warGraceSeconds\":0}}"]:
   var rejected = false
   try: discard parseConfig(bytes)
   except LvdError: rejected = true
   doAssert rejected, bytes
+block finiteDurationBoundary:
+  var custom = defaultLobbyConfig()
+  custom.maxTicks = SharedTickRate * 60 * 60 + 1
+  var rejected = false
+  try:
+    discard parseConfig(custom.toJson())
+  except LvdError:
+    rejected = true
+  doAssert rejected, "Finite durations retain the one-hour validation limit"
 block rejectsOversizedRemoteMapBeforeGeneration:
   var rejected = false
   try:

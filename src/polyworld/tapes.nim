@@ -27,12 +27,13 @@ proc fail(message: string) {.noreturn.} =
   raise newException(ReplayError, message)
 
 proc validateConfig*[Preset, Draft](
-    config: MatchConfig[Preset, Draft], count: int
+    config: MatchConfig[Preset, Draft], count: int, allowUnlimited = false
 ) =
-  ## Checks the recorded match config and its ordered public player records.
+  ## Checks match settings, accepting zero duration only for opted-in games.
   if config.players.len != count:
     fail("replay configuration players do not match its seats")
-  if config.maxTicks <= 0 or config.spawnIntervalTicks < 0 or
+  if config.maxTicks < 0 or (config.maxTicks == 0 and not allowUnlimited) or
+    config.spawnIntervalTicks < 0 or
     config.playerSlot < 0 or config.playerSlot > count or config.dayCount < 0:
       fail("replay configuration has invalid match settings")
   for player in config.players:

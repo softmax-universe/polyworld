@@ -39,6 +39,12 @@ Battle Setup presents compact player cards stacked in two columns, with vertical
 
 Entering solo setup or joining an open multiplayer lobby automatically seats you in the first available slot. You can change seats afterward.
 
+Matches created through solo setup or the multiplayer lobby default to **No
+limit**. They end through victory or surrender. The host can set a finite
+**Time limit** with the minute controls, or reduce it to **No limit** again.
+Direct AI and headless games retain their default 20-minute limit. Explicit
+command-line duration choices also remain available in lobby setup.
+
 Multiplayer connects to the **same universal relay as GotA**. Game identity filters room listings; game commands remain opaque to the server. Create a public/private room, assign seats, ready up, then start. Policies stay on their owners' machines.
 
 The main menu and room browser display the gameplay version and network protocol. Native and web clients can discover and join each other's rooms when both numbers match and they connect to the same relay. Public room listings refresh automatically.

@@ -181,4 +181,84 @@ block:
   doAssert not p.shouldTick(epochTime())
   doAssert not p.playing
 
+echo "Testing unlimited live playback starts, grows, and resumes at its live edge"
+block:
+  var p = initPlayer(live = true, durationTicks = 0)
+  p.sync(0, 0, false)
+  doAssert p.timelineEnd == 0
+  p.startFrame(1.0, 24)
+  doAssert p.shouldTick(0)
+  p.sync(100000, 100000, false)
+  doAssert p.timelineEnd == 100000
+  doAssert not p.inHistory
+  p.pause()
+  p.play()
+  doAssert p.playing
+  doAssert p.restoreTick == -1 and p.targetTick == -1
+  p.startFrame(1.0, 24)
+  doAssert p.shouldTick(0)
+
+echo "Testing unlimited live history stays seekable and steps create one new tick"
+block:
+  var p = initPlayer(live = true, durationTicks = 0)
+  p.sync(50, 50, false)
+  p.stepForward()
+  doAssert not p.playing and p.targetTick == 51
+  doAssert p.shouldTick(0)
+  p.sync(51, 51, false)
+  doAssert not p.shouldTick(0)
+  p.stepBack()
+  doAssert p.takeRestore() == 50
+  p.sync(50, 51, false)
+  doAssert p.inHistory
+  p.stepForward()
+  doAssert p.targetTick == 51 and p.shouldTick(0)
+  p.sync(51, 51, false)
+  p.seekTo(999)
+  doAssert p.targetTick == 51
+  p.sync(20, 51, false)
+  p.skipToEnd()
+  doAssert p.targetTick == 51 and p.playing
+  p.sync(51, 51, false)
+  doAssert p.targetTick == -1 and not p.inHistory
+  p.startFrame(1.0, 24)
+  doAssert p.shouldTick(0)
+
+echo "Testing unlimited streams wait for received ticks and keep their edge"
+block:
+  var p = initPlayer(live = true, durationTicks = 0)
+  p.streamed = true
+  p.sync(50, 50, false)
+  p.startFrame(1.0, 24)
+  doAssert not p.shouldTick(0)
+  doAssert p.playing
+  p.stepForward()
+  doAssert p.targetTick == 50
+  doAssert not p.shouldTick(0)
+  p.sync(50, 51, false)
+  p.stepForward()
+  doAssert p.targetTick == 51 and p.shouldTick(0)
+  p.sync(51, 51, false)
+  doAssert not p.shouldTick(0)
+
+echo "Testing unlimited matches stop and replay only their recorded extent"
+block:
+  var p = initPlayer(live = true, durationTicks = 0)
+  p.sync(80, 80, true)
+  p.startFrame(1.0, 24)
+  doAssert not p.shouldTick(0)
+  doAssert not p.playing
+  doAssert p.timelineEnd == 80
+  p.play()
+  doAssert p.takeRestore() == 0 and p.targetTick == 0
+  p.sync(0, 80, false)
+  doAssert p.timelineEnd == 80
+  p = initPlayer(live = false, durationTicks = 0, repeating = false)
+  p.sync(79, 80, false)
+  p.startFrame(1.0, 24)
+  doAssert p.shouldTick(0)
+  p.sync(80, 80, false)
+  doAssert not p.shouldTick(0)
+  doAssert not p.playing
+
 echo "Player tests passed"

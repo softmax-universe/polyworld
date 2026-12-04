@@ -22,6 +22,25 @@ suite "LvD Tab match clock":
       check currentStatsOptions().statusText == "Time remaining: 03:20"
     else:
       check false
+  test "unlimited matches show elapsed time beyond the AI limit":
+    var config = defaultConfig()
+    config.maxTicks = 0
+    initializeLocalMatch(config, ["", ""])
+    for item in [(0'i32, "Elapsed: 00:00 (no time limit)"),
+        (TickRate - 1, "Elapsed: 00:00 (no time limit)"),
+        (TickRate, "Elapsed: 00:01 (no time limit)"),
+        (DefaultDurationTicks, "Elapsed: 20:00 (no time limit)"),
+        (TickRate * 3600, "Elapsed: 60:00 (no time limit)")]:
+      run.world.tick = item[0]
+      check currentStatsOptions().statusText == item[1]
+      check not matchResultsVisible()
+    run.replayMode = true
+    run.maximumTicks = run.world.tick
+    check currentStatsOptions().statusText ==
+      "Elapsed: 60:00 (no time limit)"
+    check matchResultsVisible()
+    check matchResultHeadline() == "Replay ended"
+    run.replayMode = false
   test "optional status row fits compact through large cards without changing defaults":
     when compiles(StatsOptions(statusText: "Time remaining: 03:00")):
       for size in [vec2(640,480), vec2(1000,700), vec2(1920,1080)]:

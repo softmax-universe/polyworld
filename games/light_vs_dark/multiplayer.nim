@@ -378,7 +378,8 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
   if uint32(game.world.tick) != packet.tick:
     reject("LvD failed to execute authoritative tick")
   game.recorder.recordHash(game.stateHash())
-  session.finished = game.world.over or game.world.tick >= game.maximumTicks
+  session.finished = game.world.over or
+    (game.maximumTicks > 0 and game.world.tick >= game.maximumTicks)
   game.sampleMetrics(session.finished)
   game.metrics.finishTick(game.world.tick)
   client.appliedTick(packet.tick)

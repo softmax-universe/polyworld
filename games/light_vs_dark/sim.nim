@@ -219,7 +219,7 @@ type
     rng*: Rng
     over*: bool
     winner*: int32                        # HASH: include, -1 is undecided
-    maximumTicks*: int32                  # HASH: include
+    maximumTicks*: int32                  # HASH: include; zero means unlimited.
     instantTraining*: bool                # HASH: include when enabled
       ## Sandbox matches skip unit training time.
     players*: seq[Player]  # HASH: include
@@ -5247,7 +5247,7 @@ proc checkVictory(w: World) =
     w.over = true
     w.winner = survivor
     return
-  if w.tick >= w.maximumTicks:
+  if w.maximumTicks > 0 and w.tick >= w.maximumTicks:
     w.over = true
     # Scores remain rankings, not victory. A solo sandbox still ends at its cap.
     w.winner = if oneSide: survivor else: -1

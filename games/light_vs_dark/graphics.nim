@@ -43,8 +43,9 @@ const
   WindowTitle = "Light vs Dark"
   AtlasPath = TmpRoot & "/lvd.atlas.png"
   SeekCheckpointTicks = TickRate * 10
-    ## One saved world every ten seconds, so a seek re-simulates at most
-    ## that much.
+    ## Save every ten seconds; unlimited live matches coarsen older snapshots.
+  MaxUnlimitedSeekCheckpoints = 128
+    ## Keep initial history and recent snapshots without unbounded world copies.
   RebakeFrameGap = 30
     ## Batches nearby harvest and construction changes into one scene update.
   SelectionDragPixels = 10.0'f32
@@ -158,6 +159,42 @@ var
   pingClickPosition: Vec2
 
 ## Presentation helpers
+
+proc captureSeekCheckpoint(checkpoints: var seq[SeekCheckpoint], game: Game) =
+  ## Saves new progress and coarsens old snapshots in unlimited local matches.
+  if checkpoints.len > 0 and game.world.tick div SeekCheckpointTicks <=
+      checkpoints[^1].world.tick div SeekCheckpointTicks:
+    return
+  if game.world.maximumTicks == 0 and not game.replayMode and
+      not game.networked and checkpoints.len >= MaxUnlimitedSeekCheckpoints:
+    var write = 1
+    let middle = checkpoints.len div 2
+    for read in 1 ..< checkpoints.len:
+      if read < middle and read mod 2 != 0:
+        continue
+      checkpoints[write] = checkpoints[read]
+      inc write
+    checkpoints.setLen(write)
+  checkpoints.add SeekCheckpoint(
+    world: game.world.clone(),
+    actionIndex: (if game.replayPlayer == nil: 0
+      else: game.replayPlayer.actionIndex),
+    hashCheck: game.hashCheck
+  )
+
+proc seekCheckpointIndex(checkpoints: openArray[SeekCheckpoint],
+    tick: int32): int =
+  ## Finds the newest retained snapshot at or before the requested tick.
+  var
+    first = 0
+    last = checkpoints.len
+  while first < last:
+    let middle = first + (last - first) div 2
+    if checkpoints[middle].world.tick <= tick:
+      first = middle + 1
+    else:
+      last = middle
+  max(0, first - 1)
 
 proc cancelAttackModifier() =
   ## Clears targeting without allowing held keys to rearm on repeat.
@@ -1135,20 +1172,11 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   ## Replay scaffolding
 
-  seekCheckpoints.add SeekCheckpoint(
-    world: run.world.clone(),
-    actionIndex: 0,
-    hashCheck: run.hashCheck
-  )
+  seekCheckpoints.captureSeekCheckpoint(run)
 
   proc captureCheckpoint() =
-    if run.world.tick div SeekCheckpointTicks < seekCheckpoints.len:
-      return
-    seekCheckpoints.add SeekCheckpoint(
-      world: run.world.clone(),
-      actionIndex: run.replayPlayer.actionIndex,
-      hashCheck: run.hashCheck
-    )
+    ## Retains bounded seek history without changing the simulation tape.
+    seekCheckpoints.captureSeekCheckpoint(run)
 
   proc restoreTo(target: int32) =
     ## Reloads the last checkpoint at or before a tick, then resimulates.
@@ -1156,12 +1184,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     battleAudio.resetBattleSounds()
     let wanted = clamp(target, 0'i32, transport.timelineEnd)
     let trackStart = max(0'i32, wanted - TrackLifetimeTicks - 1)
-    var slot = min(
-      int(trackStart) div SeekCheckpointTicks,
-      seekCheckpoints.len - 1
-    )
-    while slot > 0 and seekCheckpoints[slot].world.tick > trackStart:
-      dec slot
+    let slot = seekCheckpoints.seekCheckpointIndex(trackStart)
     run.world.restore(seekCheckpoints[slot].world)
     if run.recorder != nil:
       run.replayPlayer.data = run.recorder.data
@@ -2866,7 +2889,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     if existsEnv("SIM_SECONDS"):
       let wanted = int32(getEnv("SIM_SECONDS").parseFloat * TickRate.float64)
       while run.world.tick < wanted and
-          run.world.tick < run.maximumTicks and not run.world.over:
+          ((not run.replayMode and run.maximumTicks == 0) or
+            run.world.tick < run.maximumTicks) and
+          not run.world.over:
         advanceGame()
       sceneDirty = true
     if primaryId == NoEntity:
@@ -2904,9 +2929,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     transport.playing = playback.playing
     transport.setPlaybackSpeed(playback.speed)
     transport.repeating = playback.repeating
-    seekCheckpoints.add SeekCheckpoint(
-      world: run.world.clone(), actionIndex: 0, hashCheck: run.hashCheck
-    )
+    seekCheckpoints.captureSeekCheckpoint(run)
     resetHudTooltips()
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
@@ -3046,7 +3069,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       when not defined(emscripten):
         if not run.replayMode and replaySaving.beginAutomaticReplaySave(
           saveAutomatically,
-          run.world.over or run.world.tick >= run.maximumTicks
+          run.world.over or
+            (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks)
         ):
             try:
               saveToLibrary()

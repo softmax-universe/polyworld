@@ -276,7 +276,7 @@ proc simulationActive*(transport: Player): bool =
 
 proc atLiveTickCap*(tick, maximumTicks: int32, live: bool): bool =
   ## Returns whether a live match has used its configured tick budget.
-  live and tick >= maximumTicks
+  live and maximumTicks > 0 and tick >= maximumTicks
 
 proc applyScreenshotCamera*(cameraDistance: var float32) =
   ## Overrides camera distance from CAM_DIST when capturing.

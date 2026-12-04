@@ -101,6 +101,9 @@ suite "LvD command tooltip content":
     check unitDetails(CatapultUnit).description.contains("structures")
     check unitDetails(CatapultUnit).description.contains("basic damage reduced by armor")
     check unitDetails(CatapultUnit).description.contains("Piercing splash")
+    check unitDetails(CatapultUnit).description.contains("friendly and enemy units")
+    check unitDetails(CatapultUnit).description.contains("Hold Fire")
+    check unitDetails(CatapultUnit).row("Minimum range") == "4 tiles"
     check unitDetails(PeonUnit).row("Gold per trip") == $GoldPerTrip
     check unitDetails(PeonUnit).row("Wood per trip") == $WoodPerTrip
 

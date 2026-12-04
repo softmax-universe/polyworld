@@ -220,7 +220,12 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
     if unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
         (owner >= 0 and unit.owner != owner):
       continue
-    if unit.attackMove:
+    if unit.groundAttack:
+      let
+        target = tile2(whole(unit.groundAttackPoint.x), whole(unit.groundAttackPoint.y))
+        offset = unit.groundAttackPoint - orderPoint(target)
+      addMarker(target.x.int32, target.y.int32, offset, true)
+    elif unit.attackMove:
       addMarker(unit.attackMoveGoal.x.int32, unit.attackMoveGoal.y.int32,
         unit.attackMoveOffset, true)
     elif unit.state == UnitMoving and unit.hasGoal and not unit.autoAttacking:
@@ -228,9 +233,9 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
     elif unit.state in {UnitToRepair, UnitRepairing}:
       addRepairMarker(unit.targetId)
     for order in unit.orderQueue:
-      if order.kind in {ActionMove, ActionAttackMove}:
+      if order.kind in {ActionMove, ActionAttackMove, ActionAttackGround}:
         addMarker(order.first, order.second, order.offset,
-          order.kind == ActionAttackMove)
+          order.kind in {ActionAttackMove, ActionAttackGround})
       elif order.kind == ActionRepair:
         addRepairMarker(order.first)
 

@@ -146,6 +146,36 @@ proc main() =
   doAssert not shortcutState.armed and run.submissions.len == 1
   doAssert run.submissions[0].kind == ActionTrain
   doAssert run.submissions[0].first == PeonUnit.ord
+
+  clearPlayerCommands()
+  run.submissions.setLen(0)
+  let catapult = run.world.spawnUnit(0, CatapultUnit, tile2(40, 30))
+  selectedIds = @[catapult]
+  primaryId = catapult
+  click(0)
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldFire
+  doAssert run.submissions[0].entityId == catapult
+  doAssert run.submissions[0].first == 1
+  doAssert not run.world.units[run.world.unitIndex(catapult)].holdFire
+  doAssert run.world.applyReplayAction(run.submissions[0])
+  run.submissions.setLen(0)
+  click(0)
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1 and run.submissions[0].first == 0
+  run.submissions.setLen(0)
+  click(1)
+  doAssert attackGroundArmed and run.submissions.len == 0
+  selectedIds = @[workers[0], catapult]
+  primaryId = workers[0]
+  click(4)
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 1
+  doAssert run.submissions[0].kind == ActionHoldFire
+  doAssert run.submissions[0].entityId == catapult
+  doAssert not attackGroundArmed
   echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
+  echo "PASS Catapult Hold Fire toggle, Attack Ground, and mixed-selection HUD"
 
 main()

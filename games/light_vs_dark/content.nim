@@ -279,6 +279,8 @@ const
   ArcherMoveRating* = 8'i32
   CavalryMoveRating* = 8'i32
   CatapultMoveRating* = 4'i32
+  CatapultMinRangeTiles* = 4'i32
+    ## Catapults cannot fire within half their eight-tile maximum range.
   WorkerArmorLevels* = 2'i32
   WorkerRepairHp* = 8'i32
   WorkerRepairGold* = 1'i32
@@ -620,6 +622,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(CavalryResearchLevels)
   hash.addHashy(SpeedStepTicks)
   hash.addHashy(UnitMoveSpeedPercent)
+  hash.addHashy(CatapultMinRangeTiles)
   for kind in UnitKind:
     hash.addHashy(unitMoveRating(kind))
     hash.addHashy(unitMoveRating(kind, carrying = true))

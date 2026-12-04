@@ -14,6 +14,8 @@ type
     CommandMove
     CommandAttackMove
     CommandAttack
+    CommandAttackGround
+    CommandHoldFire
     CommandHarvest
     CommandDeposit
     CommandRepair
@@ -54,6 +56,8 @@ var
     ## Building kind ordinal waiting for a map click, or -1.
   attackMoveArmed*: bool
     ## Next ground click is an attack-move.
+  attackGroundArmed*: bool
+    ## Next map click assigns selected catapults an exact impact point.
   repairArmed*: bool
     ## Next building click assigns selected workers to repair it.
   castArmed*: int32 = -1
@@ -245,6 +249,7 @@ proc clearPlayerCommands*() =
   lastProducer = NoEntity
   pendingBuild = -1
   attackMoveArmed = false
+  attackGroundArmed = false
   repairArmed = false
   castArmed = -1
 
@@ -283,6 +288,17 @@ proc queueAttack*(player, unitId, targetId: int32, append = false) =
     entityId: unitId,
     first: targetId
   )
+
+proc queueAttackGround*(player, unitId, x, y: int32, append = false,
+    offset = FixedVec2Zero) =
+  ## Queues a catapult impact point through the ordinary command path.
+  pending.add PlayerCommand(kind: CommandAttackGround, player: player,
+    entityId: unitId, first: x, second: y, append: append, offset: offset)
+
+proc queueHoldFire*(player, unitId: int32, enabled: bool) =
+  ## Queues an explicit fire mode so grouped toggles remain deterministic.
+  pending.add PlayerCommand(kind: CommandHoldFire, player: player,
+    entityId: unitId, first: int32(enabled))
 
 proc queueHarvest*(player, unitId, target, isTree: int32, append = false) =
   ## Queues a harvest on a mine or tree.
@@ -470,6 +486,11 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     )
   of CommandAttack:
     game.applyAttack(command.player, command.entityId, command.first, command.append)
+  of CommandAttackGround:
+    game.applyAttackGround(command.player, command.entityId, command.first,
+      command.second, append = command.append, offset = command.offset)
+  of CommandHoldFire:
+    game.applyHoldFire(command.player, command.entityId, command.first != 0)
   of CommandHarvest:
     game.applyHarvest(
       command.player,

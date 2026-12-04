@@ -171,6 +171,14 @@ and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are cr
 with mana after research and are not trained at buildings. Both factions use
 the same Orc rules; Necrolytes do not heal automatically.
 
+Selected catapults show **Hold Fire / Fire at Will** (**F**) and **Attack Ground**
+(**G**). Both keys can be rebound in settings.
+Hold Fire suppresses automatic attacks while allowing explicit targets.
+Attack Ground arms the next ground click; Shift queues it with other orders.
+Catapults fire only at range 4–8. Automatic shots wait while owned or allied
+units occupy the splash area; explicit targets override that precaution.
+Stones already in flight can still hit friendly units entering the impact area.
+
 Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
 seconds, has 100 HP and 20 base armor, and needs no technology building.
 It cannot attack; select it to choose Guard Tower or Cannon Tower.

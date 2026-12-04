@@ -7,9 +7,14 @@ proc placeTower(world: World, worker, x, y: int32): int32 =
   doAssert world.applyCancel(0, worker)
   world.buildings.high.int32
 
-proc outlines(world: World, ids: openArray[int32], viewMode = 1'i32):
-    seq[seq[Vec2]] =
-  world.selectedAttackRangeCircles(ids, viewMode).attackRangeOutlines(
+proc outlines(world: World, ids: openArray[int32], viewMode = 1'i32,
+    minimum = false): seq[seq[Vec2]] =
+  ## Separates outer coverage from minimum-range rings for geometric checks.
+  var circles: seq[AttackRangeCircle]
+  for circle in world.selectedAttackRangeCircles(ids, viewMode):
+    if circle.minimum == minimum:
+      circles.add circle
+  circles.attackRangeOutlines(
     vec2(0), vec2(world.map.side.float32))
 
 proc checkCircle(arcs: openArray[seq[Vec2]], center: Vec2, radius: float32) =
@@ -49,6 +54,11 @@ world.buildings[index].towerUpgrade = GuardTowerUpgrade
 let
   catapultCenter = vec2(38.5, 34.5)
   mixed = world.outlines([tower, catapult], 1)
+checkCircle(world.outlines([catapult], minimum = true), catapultCenter, 4'f32)
+doAssert world.outlines([tower, catapult, archer], minimum = true) ==
+  world.outlines([catapult], minimum = true)
+doAssert world.selectedAttackRangeCircles([catapult], 1).attackRangeOutlines(
+  vec2(0), vec2(world.map.side.float32)).len == 2
 checkClosed(mixed)
 var towerArcs, catapultArcs = 0
 for arc in mixed:
@@ -101,6 +111,8 @@ for arc in clipped:
 let duplicate = world.spawnUnit(0, CatapultUnit, tile2(38, 34))
 doAssert world.outlines([catapult], 1) ==
   world.outlines([catapult, duplicate], 1)
+doAssert world.outlines([catapult], minimum = true) ==
+  world.outlines([catapult, duplicate], minimum = true)
 doAssert world.outlines([catapult, tower], 2).len == 0
 doAssert world.outlines([], 1).len == 0
 
@@ -150,5 +162,7 @@ for kind in [ArcherUnit, CatapultUnit, MageUnit, ClericUnit]:
   doAssert unit.targetId == straight and unit.cooldown > 0
   let at = vec2(unit.body.pos.x.toFloat32, unit.body.pos.y.toFloat32)
   checkCircle(arena.outlines([shooter]), at, rangeTiles.float32 + 0.5)
+  if kind == CatapultUnit:
+    checkCircle(arena.outlines([shooter], minimum = true), at, 4'f32)
 
 echo "Ranged fire and joined range outlines use circular reach"

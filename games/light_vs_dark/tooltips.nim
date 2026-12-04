@@ -14,7 +14,7 @@ type
     ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
-    ClearRallyCommandTooltip
+    ClearRallyCommandTooltip, CatapultFireModeTooltip, CatapultGroundCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind
@@ -251,7 +251,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of KnightUnit:
       "An armored knight on horseback who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A wheeled catapult that launches stones with long-range basic damage reduced by armor. Piercing splash hits hostile units and structures neighbouring the impact tile."
+      "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures neighbouring the impact. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the splash area. Explicit targets and Attack Ground allow risky shots; Hold Fire allows manual shots only."
     of ClericUnit:
       "Uses the Necrolyte spellbook: Raise Dead, Dark Vision and Unholy Armor. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of SummonUnit:
@@ -290,6 +290,8 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Attack mana", $CasterAttackManaCost)
     result.rows.add ("Mana regen", "1 per " & tooltipSeconds(CasterManaRegenTicks))
   if stats.splash > 0: result.rows.add ("Splash damage", $stats.splash)
+  if kind == CatapultUnit:
+    result.rows.add ("Minimum range", $CatapultMinRangeTiles & " tiles")
   if kind == PeonUnit:
     result.rows.add ("Combat", "Weak melee; explicit orders only")
     result.rows.add ("Carrying speed", number(toFloat32(passiveMoveSpeed(

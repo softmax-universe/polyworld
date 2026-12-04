@@ -92,6 +92,11 @@ type
     holdPosition*: bool
       ## Suppress idle acquisition for explicit hold / failed direct moves.
       ## Successful Move completion releases it; Stop cancels rather than holds.
+    holdFire*: bool
+      ## Suppresses automatic catapult fire until explicitly toggled off.
+    groundAttack*: bool
+    groundAttackPoint*: FixedVec2
+      ## An explicit sustained bombardment, independent of moving entities.
     attackMove*: bool
       ## True while walking a destination that should stop to fight.
     attackMoveGoal*: Tile2
@@ -197,6 +202,8 @@ type
     impactTile: Tile2
     basic, piercing, splash: int32
     missed: bool
+    automatic: bool
+      ## Automatic stones recheck friendly safety before leaving the weapon.
 
   World* = ref object
     stats*: CombatStats
@@ -943,6 +950,8 @@ proc clearOrder(unit: Unit, failed: bool) =
   unit.blockedEndpointValid = false
   unit.goalOffset = FixedVec2Zero
   unit.holdPosition = false
+  unit.groundAttack = false
+  unit.groundAttackPoint = FixedVec2Zero
   unit.attackMove = false
   unit.attackMoveGoal = NoTile
   unit.attackMoveOffset = FixedVec2Zero
@@ -1762,8 +1771,32 @@ proc rangedUnitRadius*(rangeTiles: int32): Fixed =
 proc squaredRadius(radius: Fixed): int64 {.inline.} =
   int64(radius) * int64(radius)
 
+proc projectileTarget(w: World, target: int32): FixedVec2 =
+  ## Uses unit centers and building centers as exact projectile aim points.
+  if target.isUnitId:
+    return w.units[w.unitIndex(target)].body.pos
+  let building = w.buildings[w.buildingIndex(target)]
+  fixedVec2(fixed(building.origin.x.int32) + fixed(building.footprint.width) * 0.5'fx,
+    fixed(building.origin.y.int32) + fixed(building.footprint.depth) * 0.5'fx)
+
+proc outsideCatapultMinimum(unit: Unit, point: FixedVec2): bool =
+  ## The firing dead zone uses the actual landing point, including subtiles.
+  unit.kind != CatapultUnit or targetDistanceSquared(unit.body.pos, point) >=
+    squaredRadius(fixed(CatapultMinRangeTiles))
+
+proc friendlyInStoneSplash(w: World, owner: int32, point: FixedVec2): bool =
+  ## Matches the impact's tile neighborhood for all exposed friendly units.
+  let impact = tile2(whole(point.x), whole(point.y))
+  for other in w.units:
+    if other.hp > 0 and other.state != UnitDying and
+        not other.isInsideBuilding and
+        (other.owner == owner or w.diplomacy.sharesVision(owner, other.owner)) and
+        tileDistance(other.tile, impact) <= 1:
+      return true
+
 proc targetInAttackRange*(unit, target: Unit, rangeTiles: int32): bool =
   ## Ranged attacks measure center-to-center reach. Melee uses adjacent tiles.
+  if not unit.outsideCatapultMinimum(target.body.pos): return false
   if rangeTiles <= 1:
     tileDistance(unit.tile, target.tile) <= rangeTiles
   else:
@@ -1776,6 +1809,7 @@ proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
     return index >= 0 and unit.targetInAttackRange(w.units[index], rangeTiles)
   let index = w.buildingIndex(id)
   if index < 0: return false
+  if not unit.outsideCatapultMinimum(w.projectileTarget(id)): return false
   if rangeTiles <= 1:
     w.footprintDistance(unit.tile, w.buildings[index]) <= rangeTiles
   else:
@@ -1785,6 +1819,7 @@ proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
 proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
   ## Attack-move focuses in-range units by HP before using pursuit priorities.
   result = NoEntity
+  if unit.kind == CatapultUnit and unit.holdFire: return
   let
     stats = unitOf(unit.owner, unit.kind)
     sight = stats.sightTiles
@@ -1798,6 +1833,10 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
     if distance > sight or not w.visible(unit.owner, other.tile):
       continue
     if unit.autoAttacking and tileDistance(home, other.tile) > sight:
+      continue
+    if unit.kind == CatapultUnit and
+        (not unit.outsideCatapultMinimum(other.body.pos) or
+          w.friendlyInStoneSplash(unit.owner, other.body.pos)):
       continue
     let
       threat = defend and other.targetId == unit.id and
@@ -1826,6 +1865,11 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
       continue
     if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
       continue
+    if unit.kind == CatapultUnit:
+      let aim = w.projectileTarget(structure.id)
+      if not unit.outsideCatapultMinimum(aim) or
+          w.friendlyInStoneSplash(unit.owner, aim):
+        continue
     let priority: int32 =
       if not unit.attackMove: 1
       elif structure.kind == TowerBuilding: 0
@@ -2631,6 +2675,8 @@ proc tryAcquire(w: World, index: int32, defend = false,
   ## Routine scans are staggered; a defeated target allows an immediate scan.
   if w.units[index].kind == PeonUnit and not w.units[index].attackMove:
     return false
+  if w.units[index].kind == CatapultUnit and w.units[index].holdFire:
+    return false
   if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
     return false
   let target = w.acquireTarget(w.units[index], defend)
@@ -2724,8 +2770,7 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
   var hits: seq[tuple[id: int32, direct: bool]]
   for unit in w.units:
     if unit.state == UnitDying or unit.isInsideBuilding or
-        tileDistance(unit.tile, shot.impactTile) > 1 or
-        not w.atWar(shot.owner, unit.owner):
+        unit.hp <= 0 or tileDistance(unit.tile, shot.impactTile) > 1:
       continue
     hits.add (unit.id, targetDistanceSquared(unit.body.pos, shot.destination) <=
       squaredRadius(unit.body.radius))
@@ -2736,18 +2781,15 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
     if distance <= 1:
       hits.add (structure.id, distance == 0)
   for (id, direct) in hits:
+    if shot.targetId == NoEntity and w.entityHostile(shot.owner, id):
+      w.revealRangedShot(shot.sourceId, id, sourceTile, (1'i32, 1'i32))
     if direct:
       let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(id))
-      w.damageEntity(id, damage, shot.owner, sourceTile)
+      w.damageEntity(id, damage, shot.owner, sourceTile,
+        friendlyFire = id.isUnitId)
     else:
-      w.damageEntity(id, shot.splash, shot.owner, shot.impactTile)
-
-proc projectileTarget(w: World, target: int32): FixedVec2 =
-  if target.isUnitId:
-    return w.units[w.unitIndex(target)].body.pos
-  let building = w.buildings[w.buildingIndex(target)]
-  fixedVec2(fixed(building.origin.x.int32) + fixed(building.footprint.width) * 0.5'fx,
-    fixed(building.origin.y.int32) + fixed(building.footprint.depth) * 0.5'fx)
+      w.damageEntity(id, shot.splash, shot.owner, shot.impactTile,
+        friendlyFire = id.isUnitId)
 
 proc launchProjectile(w: World, shot: var Projectile) =
   ## Flight uses planar tile distance at release and integer tick deadlines.
@@ -2793,7 +2835,20 @@ proc advanceProjectiles(w: World) =
         shot.destination = w.projectileTarget(shot.targetId)
         shot.impactTile = w.entityTile(shot.targetId)
       if launching:
+        if shot.kind == SiegeStone:
+          let source = w.units[w.unitIndex(shot.sourceId)]
+          if not source.outsideCatapultMinimum(shot.destination) or
+              (shot.automatic and (source.holdFire or
+                w.friendlyInStoneSplash(shot.owner, shot.destination))):
+            source.cooldown = 0
+            source.animation = IdleAnimation
+            continue
         w.launchProjectile(shot)
+        if shot.kind == SiegeStone and shot.targetId == NoEntity:
+          let source = w.units[w.unitIndex(shot.sourceId)]
+          if source.groundAttack and source.groundAttackPoint == shot.destination and
+              source.orderQueue.len > 0:
+            source.clearOrder(false)
       if not targetAlive and shot.kind != SiegeStone:
         shot.targetId = NoEntity
     if shot.impactTick > w.tick:
@@ -2896,7 +2951,9 @@ proc advanceRangedRetreat(w: World, index: int32): bool =
   unit.animation = IdleAnimation
   unit.clearPath()
 
-proc strikeTarget(w: World, index: int32, target: int32) =
+proc strikeTarget(w: World, index: int32, target: int32,
+    point = FixedVec2Zero) =
+  ## Starts one attack, optionally aimed at an explicit ground point.
   let
     unit = w.units[index]
     stats = w.unitStats(unit.owner, unit.kind)
@@ -2910,10 +2967,12 @@ proc strikeTarget(w: World, index: int32, target: int32) =
       else: SiegeStone
     var shot = Projectile(kind: kind, owner: unit.owner, sourceId: unit.id,
       targetId: target, startTick: w.tick, launchTick: w.tick,
-      origin: unit.body.pos, destination: w.projectileTarget(target),
+      origin: unit.body.pos,
+      destination: (if target == NoEntity: point else: w.projectileTarget(target)),
       facing: unit.body.facing,
       impactTile: w.entityTile(target), basic: stats.basic,
-      piercing: stats.piercing, splash: stats.splash, missed: missed)
+      piercing: stats.piercing, splash: stats.splash, missed: missed,
+      automatic: unit.autoAttacking or unit.attackMove)
     if kind == SiegeStone:
       shot.launchTick += CatapultWindupTicks
     else:
@@ -2954,11 +3013,52 @@ proc startAttackMoveFallback(w: World, index, target: int32): bool =
   w.setGoal(index, dest)
   true
 
+proc handleGroundAttack(w: World, index: int32) =
+  ## Bombards the exact ordered point; a nearby aim never pulls the siege closer.
+  let
+    unit = w.units[index]
+    aim = unit.groundAttackPoint
+    stats = unitOf(unit.owner, unit.kind)
+  if not unit.outsideCatapultMinimum(aim):
+    unit.state = UnitAttacking
+    unit.hasGoal = false
+    unit.clearPath()
+    unit.animation = IdleAnimation
+    return
+  if targetDistanceSquared(unit.body.pos, aim) >
+      squaredRadius(rangedUnitRadius(stats.rangeTiles)):
+    let destination = tile2(whole(aim.x), whole(aim.y))
+    unit.state = UnitChasing
+    if not unit.hasGoal:
+      w.setGoal(index, destination, aim - tileCenter(destination))
+    return
+  unit.state = UnitAttacking
+  unit.hasGoal = false
+  unit.clearPath()
+  let heading = angle(aim - unit.body.pos)
+  turnToward(unit.body.facing, heading, CatapultTurnRate)
+  unit.applyBody()
+  if abs(shortestTurn(unit.body.facing, heading)) > CatapultAimAngle or
+      unit.cooldown > 0:
+    unit.animation = IdleAnimation
+    return
+  unit.cooldown = stats.cooldownTicks
+  unit.animation = AttackAnimation
+  unit.animationTicks = 0
+  w.strikeTarget(index, NoEntity, aim)
+
 proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   ## Chases a target until it is in range, then swings on cooldown.
   let
     unit = w.units[index]
     stats = unitOf(unit.owner, unit.kind)
+  if unit.groundAttack:
+    w.handleGroundAttack(index)
+    return
+  if unit.kind == CatapultUnit and unit.holdFire and
+      (unit.autoAttacking or unit.attackMove):
+    w.finishCombat(index, false)
+    return
   var target = unit.targetId
   if unit.attackMove and rescanAttackMove:
     let valid = w.entityAlive(target) and w.entityHostile(unit.owner, target) and
@@ -2975,6 +3075,9 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
     if unit.orderQueue.len == 0 and
         w.tryAcquire(index, defend = unit.autoAttacking, immediate = true):
       target = unit.targetId
+      if unit.kind == CatapultUnit and not unit.autoAttacking:
+        unit.autoAttacking = true
+        unit.autoAttackOrigin = unit.body.pos
     else:
       w.finishCombat(index, false)
       return
@@ -2993,6 +3096,18 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
         else:
           tileDistance(home, w.entityTile(target))
     if distanceFromHome > stats.sightTiles:
+      w.finishCombat(index, false)
+      return
+  if unit.kind == CatapultUnit:
+    let aim = w.projectileTarget(target)
+    if not unit.outsideCatapultMinimum(aim):
+      unit.state = UnitAttacking
+      unit.hasGoal = false
+      unit.clearPath()
+      unit.animation = IdleAnimation
+      return
+    if (unit.autoAttacking or unit.attackMove) and
+        w.friendlyInStoneSplash(unit.owner, aim):
       w.finishCombat(index, false)
       return
   if w.targetInAttackRange(unit, target, stats.rangeTiles):
@@ -3781,6 +3896,58 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
   w.units[index].targetId = targetId
   true
 
+proc applyAttackGround*(w: World, player, unitId, x, y: int32,
+    append = false, offset = FixedVec2Zero): bool =
+  ## Orders an owned catapult to bombard a point until stopped or superseded.
+  if w == nil or player < 0 or player >= w.players.len or
+      w.players[player].defeated or not w.map.inGrid(x, y) or
+      not offset.validTileOffset:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0 or w.units[index].kind != CatapultUnit or
+      w.units[index].hp <= 0 or w.units[index].isInsideBuilding:
+    return false
+  let unit = w.units[index]
+  if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
+    if unit.orderQueue.len >= MaxUnitOrders: return false
+    unit.orderQueue.add UnitOrder(kind: ActionAttackGround,
+      first: x, second: y, offset: offset)
+    return true
+  unit.orderQueue.setLen(0)
+  unit.orderFailed = false
+  unit.clearOrder(false)
+  unit.groundAttack = true
+  unit.groundAttackPoint = tileCenter(tile2(x, y)) + offset
+  unit.state = UnitChasing
+  true
+
+proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Sets a persistent automatic-fire policy without blocking explicit shots.
+  if w == nil or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0 or w.units[index].kind != CatapultUnit or
+      w.units[index].hp <= 0 or w.units[index].isInsideBuilding:
+    return false
+  let unit = w.units[index]
+  unit.holdFire = enabled
+  if enabled:
+    var kept = 0
+    for shot in w.projectiles:
+      if shot.sourceId == unitId and shot.kind == SiegeStone and
+          shot.automatic and shot.impactTick == 0:
+        unit.cooldown = 0
+        unit.animation = IdleAnimation
+        continue
+      w.projectiles[kept] = shot
+      inc kept
+    w.projectiles.setLen(kept)
+    if unit.autoAttacking or
+        (unit.attackMove and unit.state in {UnitChasing, UnitAttacking}):
+      w.finishCombat(index, false)
+  true
+
 proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
     append = false): bool =
   ## Puts a peon on a gold mine or a tree.
@@ -4077,6 +4244,9 @@ proc startNextOrder(w: World, index: int32) =
           order.offset)
     of ActionAttack:
       discard w.applyAttack(unit.owner, unit.id, order.first)
+    of ActionAttackGround:
+      discard w.applyAttackGround(unit.owner, unit.id, order.first, order.second,
+        offset = order.offset)
     of ActionHarvest:
       discard w.applyHarvest(unit.owner, unit.id, order.first, order.second)
     of ActionDeposit:
@@ -4339,6 +4509,15 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
     )
   of ActionAttack:
     w.applyAttack(player, action.entityId, action.first, action.append)
+  of ActionAttackGround:
+    if action.third != 0: return false
+    w.applyAttackGround(player, action.entityId, action.first, action.second,
+      append = action.append, offset = action.offset)
+  of ActionHoldFire:
+    if action.first notin 0'i32 .. 1'i32 or action.second != 0 or
+        action.third != 0 or action.append or action.offset != FixedVec2Zero:
+      return false
+    w.applyHoldFire(player, action.entityId, action.first == 1)
   of ActionHarvest:
     w.applyHarvest(player, action.entityId, action.first,
       action.second, action.append)
@@ -4455,6 +4634,28 @@ proc applyAttack*(
   if result:
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionAttack, player, unitId, targetId, append = append)
+
+proc applyAttackGround*(game: Game, player, unitId, x, y: int32,
+    append = false, offset = FixedVec2Zero): bool =
+  ## Submits or records explicit catapult ground bombardment.
+  if game.networked:
+    return game.queueNetworkAction(ActionAttackGround, player, unitId, x, y,
+      offset = offset, append = append)
+  result = game.world.applyAttackGround(player, unitId, x, y,
+    append = append, offset = offset)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionAttackGround, player, unitId, x, y,
+      offset = offset, append = append)
+
+proc applyHoldFire*(game: Game, player, unitId: int32, enabled: bool): bool =
+  ## Submits or records the catapult's persistent automatic-fire policy.
+  if game.networked:
+    return game.queueNetworkAction(ActionHoldFire, player, unitId, int32(enabled))
+  result = game.world.applyHoldFire(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionHoldFire, player, unitId, int32(enabled))
 
 proc applyHarvest*(
     game: Game, player, unitId, target, isTree: int32, append = false
@@ -4637,6 +4838,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(shot.piercing)
     hash.addHashy(shot.splash)
     hash.addHashy(shot.missed)
+    hash.addHashy(shot.automatic)
   hash.addHashy(w.spellEffects.len)
   for effect in w.spellEffects:
     hash.addHashy(effect.kind.ord.int32)
@@ -4728,6 +4930,10 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.goalOffset.y))
     hash.addHashy(unit.hasGoal)
     hash.addHashy(unit.holdPosition)
+    hash.addHashy(unit.holdFire)
+    hash.addHashy(unit.groundAttack)
+    hash.addHashy(int32(unit.groundAttackPoint.x))
+    hash.addHashy(int32(unit.groundAttackPoint.y))
     hash.addHashy(unit.attackMove)
     hash.mixTile(unit.attackMoveGoal)
     hash.addHashy(int32(unit.attackMoveOffset.x))

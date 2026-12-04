@@ -6,9 +6,15 @@ proc run(world: World, ticks: int32) =
   for tick in 0 ..< ticks:
     world.tickWorld(nil)
 
-proc fixture(): World =
+proc fixture(players = 2): World =
   ## Retains registered halls and mines around an open combat area.
   result = trafficFixture(0, "open").world
+  if players > 2:
+    var map = result.map
+    map.hallOrigin.add tile2(3, 72)
+    if players > 3:
+      map.hallOrigin.add tile2(72, 3)
+    result = newWorld(map, TickRate * 120)
   for player in result.players.mitems:
     player.gold = 20000
     player.wood = 20000
@@ -109,10 +115,179 @@ block splashRemainsPiercing:
     worker = world.addUnit(1, PeonUnit, tile2(30, 30))
     farm = world.complete(worker, FarmBuilding, 24, 20)
     catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
-    neighbour = world.addUnit(1, KnightUnit, tile2(24, 19))
+    neighbour = world.addUnit(1, KnightUnit, tile2(26, 21))
     before = neighbour.hp
   world.players[1].researchLevels[RunedPlating] = 2
   doAssert world.hit(catapult, farm) == 251
   doAssert neighbour.hp == before - 63
 
-echo "WC1 combat: Spearman shots, catapult armor and building shields passed"
+block manualCatapultSplashHitsOwnedAndAlliedUnits:
+  for friendlyOwner in [0'i32, 2'i32]:
+    let
+      world = fixture(3)
+      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      enemy = world.addUnit(1, KnightUnit, tile2(26, 20))
+      friendly = world.addUnit(friendlyOwner, KnightUnit, tile2(26, 21))
+    world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
+    world.players[friendlyOwner].researchLevels[RunedPlating] = 2
+    enemy.hp = 1000
+    friendly.hp = 1000
+    discard world.hit(catapult, enemy.id)
+    doAssert friendly.hp == 937,
+      "An explicitly ordered stone must splash owned and allied units"
+
+block automaticCatapultFireWaitsForOwnedAndAlliedUnitsToClear:
+  for friendlyOwner in [0'i32, 2'i32]:
+    let
+      world = fixture(3)
+      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      enemy = world.addUnit(1, KnightUnit, tile2(26, 20))
+      friendly = world.addUnit(friendlyOwner, KnightUnit, tile2(26, 21))
+    world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
+    enemy.hp = 1000
+    friendly.hp = 1000
+    catapult.holdPosition = false
+    world.rebuildVision()
+    world.run(TickRate * 3)
+    doAssert world.projectiles.len == 0 and enemy.hp == 1000
+    doAssert friendly.hp == 1000
+    world.place(friendly, tile2(30, 24))
+    world.rebuildVision()
+    world.run(TickRate * 3)
+    doAssert enemy.hp < 1000,
+      "Automatic fire must resume once the splash zone is clear"
+    doAssert friendly.hp == 1000
+
+block automaticWindupRechecksButAirborneStonesKeepTheirDamage:
+  for airborne in [false, true]:
+    let
+      world = fixture()
+      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      enemy = world.addUnit(1, KnightUnit, tile2(26, 20))
+      friendly = world.addUnit(0, KnightUnit, tile2(30, 24))
+    enemy.hp = 1000
+    friendly.hp = 1000
+    catapult.holdPosition = false
+    world.rebuildVision()
+    for tick in 0 ..< TickRate * 3:
+      world.tickWorld(nil)
+      if world.projectiles.len > 0 and
+          (not airborne or world.projectiles[0].impactTick > 0):
+        break
+    doAssert world.projectiles.len == 1
+    doAssert (world.projectiles[0].impactTick > 0) == airborne
+    world.place(friendly, tile2(26, 21))
+    world.run(TickRate * 3)
+    if airborne:
+      doAssert enemy.hp < 1000 and friendly.hp == 937,
+        "Friendlies entering after launch still receive splash damage"
+    else:
+      doAssert enemy.hp == 1000 and friendly.hp == 1000,
+        "Unsafe automatic windups must be cancelled before release"
+
+block catapultsHaveAFourTileMinimumRange:
+  for gap in [3'i32, 4'i32]:
+    let
+      world = fixture()
+      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      enemy = world.addUnit(1, KnightUnit, tile2(20 + gap, 20))
+    enemy.hp = 1000
+    world.rebuildVision()
+    doAssert world.applyAttack(0, catapult.id, enemy.id)
+    world.tickWorld(nil)
+    if gap < 4:
+      doAssert catapult.cooldown == 0 and world.projectiles.len == 0
+      doAssert length(catapult.body.pos - enemy.body.pos) >= fixed(gap),
+        "A catapult must not chase closer to a target inside its minimum range"
+    else:
+      for tick in 0 ..< TickRate * 3:
+        if world.projectiles.len > 0: break
+        world.tickWorld(nil)
+      doAssert world.projectiles.len == 1,
+        "A target exactly four tiles away must be in firing range"
+
+block targetsEnteringMinimumRangeCancelUnreleasedStones:
+  let
+    world = fixture()
+    catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+    enemy = world.addUnit(1, KnightUnit, tile2(26, 20))
+  enemy.hp = 1000
+  world.rebuildVision()
+  doAssert world.applyAttack(0, catapult.id, enemy.id)
+  for tick in 0 ..< TickRate * 3:
+    world.tickWorld(nil)
+    if world.projectiles.len > 0: break
+  doAssert world.projectiles.len == 1
+  doAssert world.projectiles[0].impactTick == 0
+  world.place(enemy, tile2(23, 20))
+  world.run(CatapultWindupTicks)
+  doAssert world.projectiles.len == 0 and enemy.hp == 1000,
+    "Minimum range must be rechecked when a winding catapult releases"
+
+block distantGroundOrdersWalkIntoRangeBeforeFiring:
+  let
+    world = fixture()
+    catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+    start = catapult.body.pos
+    aim = fixedVec2(33.5'fx, 20.5'fx)
+  doAssert world.applyHoldFire(0, catapult.id, true)
+  doAssert world.applyAttackGround(0, catapult.id, 33, 20)
+  for tick in 0 ..< TickRate * 30:
+    world.tickWorld(nil)
+    if world.projectiles.len > 0 and world.projectiles[0].impactTick > 0:
+      break
+  doAssert world.projectiles.len == 1,
+    "An unobstructed distant ground order must walk into range and fire"
+  let shot = world.projectiles[0]
+  doAssert shot.targetId == NoEntity and shot.destination == aim
+  doAssert catapult.body.pos != start
+  doAssert length(shot.destination - shot.origin) >= 4'fx
+  doAssert length(shot.destination - shot.origin) <= 8.5'fx
+
+block groundImpactsRevealOnlyToHostileVictims:
+  for building in [false, true]:
+    let
+      world = fixture(4)
+      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      owned = world.addUnit(0, PeonUnit, tile2(27, 22))
+      allied = world.addUnit(2, PeonUnit, tile2(25, 22))
+    world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
+    owned.hp = 1000
+    allied.hp = 1000
+    discard world.addUnit(3, PeonUnit, tile2(32, 25))
+    let victim =
+      if building:
+        let worker = world.addUnit(1, PeonUnit, tile2(35, 35))
+        world.complete(worker, FarmBuilding, 25, 20)
+      else:
+        let enemy = world.addUnit(1, PeonUnit, tile2(26, 21))
+        enemy.hp = 1000
+        enemy.id
+    let health = world.health(victim)
+    world.rebuildVision()
+    doAssert not world.visible(1, catapult.tile)
+    doAssert not world.visible(3, catapult.tile)
+    doAssert world.applyAttackGround(0, catapult.id, 26, 21)
+    for tick in 0 ..< TickRate * 3:
+      world.tickWorld(nil)
+      if world.projectiles.len > 0 and world.projectiles[0].impactTick > 0:
+        break
+    doAssert world.projectiles.len == 1
+    let shot = world.projectiles[0]
+    doAssert shot.targetId == NoEntity
+    doAssert world.rangedReveals.len == 0
+    world.run(shot.impactTick - world.tick - 1)
+    doAssert world.rangedReveals.len == 0
+    doAssert not world.visible(1, catapult.tile)
+    world.tickWorld(nil)
+    doAssert world.health(victim) < health
+    doAssert owned.hp == 937 and allied.hp == 937
+    doAssert world.rangedReveals.len == 1
+    let reveal = world.rangedReveals[0]
+    doAssert reveal.sourceId == catapult.id and reveal.recipient == 1
+    doAssert reveal.expiresTick == world.tick + RangedRevealTicks
+    doAssert world.visible(1, catapult.tile)
+    doAssert not world.visible(3, catapult.tile),
+      "An uninvolved player must not receive a ground-shot reveal"
+
+echo "WC1 combat and catapult friendly fire, shot safety and minimum range passed"

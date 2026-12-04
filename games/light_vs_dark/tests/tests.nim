@@ -12,6 +12,8 @@ import
   test_ffa_combat,
   test_siege,
   test_siege_network,
+  test_catapult_commands,
+  test_catapult_network,
   test_two_human_combat,
   test_human_communication,
   test_cogent_chat,

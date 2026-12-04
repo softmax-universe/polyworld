@@ -806,7 +806,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
         return -1'i32
       let order = game.units[index].orderQueue[slot]
       case order.kind
-      of ActionMove, ActionAttackMove:
+      of ActionMove, ActionAttackMove, ActionAttackGround:
         when horizontal: fixed(order.first) + order.offset.x
         else: fixed(order.second) + order.offset.y
       of ActionBuild:
@@ -825,6 +825,12 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     discard result.addFunction(name, 1, callback, 4)
   cargoReader("carriedGold", carryGold)
   cargoReader("carriedWood", carryWood)
+
+  let unitHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Reads the owned catapult's persistent automatic-fire setting.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: int32(game.units[index].holdFire)
+  discard result.addFunction("unitHoldFire", 1, unitHoldFireProc, 4)
 
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
@@ -994,6 +1000,23 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   pointCommand("queueMove", false, true)
   pointCommand("attackMove", true, false)
   pointCommand("queueAttackMove", true, true)
+
+  template groundAttackCommand(name: string, appendOrder: static bool) =
+    ## Sends a catapult to fire at an exact point through normal authority.
+    let callback: NumericHostProc = proc(args: openArray[Value]): Value =
+      let (x, y, offset) = splitTilePoint(fixedVec2(
+        args[1].asFixed, args[2].asFixed))
+      int32(activeGame.applyAttackGround(playerId, args[0].asInt, x, y,
+        append = appendOrder, offset = offset))
+    discard result.addFunction(name, 3, callback, 400)
+  groundAttackCommand("attackGround", false)
+  groundAttackCommand("queueAttackGround", true)
+
+  let setHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Changes automatic fire without changing explicit attack orders.
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyHoldFire(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setHoldFire", 2, setHoldFireProc, 12)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.

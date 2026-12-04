@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 101'u16
+  ReplayGameVersion* = 102'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -36,7 +36,9 @@ const
   ActionUpgradeTower* = 16'u8
   ActionClearRally* = 17'u8
   ActionCancelTraining* = 18'u8
-  ActionKindHigh* = ActionCancelTraining
+  ActionAttackGround* = 19'u8
+  ActionHoldFire* = 20'u8
+  ActionKindHigh* = ActionHoldFire
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -84,6 +86,8 @@ type
       ## Payload interpreted per kind:
       ##   Move      x, y, unused
       ##   Attack    target id, unused, unused
+      ##   AttackGround x, y, zero
+      ##   HoldFire  enabled (0 or 1), zero, zero
       ##   Harvest   mine id or tile index, tree flag, unused
       ##   Deposit   depot id, zero, zero
       ##   Repair    building id, zero, zero
@@ -197,7 +201,7 @@ proc record*(recorder: ReplayRecorder, action: ReplayAction) =
     return
   if action.append and action.kind notin
       {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild, ActionRepair}:
+        ActionBuild, ActionRepair, ActionAttackGround}:
     fail("replay action kind cannot append unit orders")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
@@ -296,7 +300,7 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
   ## Validates one command's kind, ownership range, and payload bounds.
   if action.append and action.kind notin
       {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild, ActionRepair}:
+        ActionBuild, ActionRepair, ActionAttackGround}:
     fail("replay action kind cannot append unit orders")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
@@ -376,6 +380,15 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay attack does not name a unit")
     if not (action.first.isUnitId or action.first.isBuildingId):
       fail("replay attack does not name an entity")
+  of ActionAttackGround:
+    if not action.entityId.isUnitId or action.third != 0:
+      fail("replay ground attack command is invalid")
+    requireTile(action.first, action.second)
+  of ActionHoldFire:
+    if not action.entityId.isUnitId or action.first notin 0'i32 .. 1'i32 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay hold fire command is invalid")
   of ActionHarvest:
     if not action.entityId.isUnitId:
       fail("replay harvest does not name a unit")

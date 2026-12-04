@@ -388,6 +388,93 @@ proc main() =
       check pendingBuild == -1
       check run.submissions.len == 0
 
+  suite "LvD catapult ground targeting":
+    test "manual ground aim preserves exact points over friendly bodies":
+      fixture()
+      run.world.units[run.world.unitIndex(soldier)].kind = CatapultUnit
+      selectedIds.add other
+      require run.world.armSelectedAttackGround(0, selectedIds)
+      inputFrame()
+      pointAtUnit(other)
+      let
+        ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+          vp, cameraTarget.y)
+        expected = groundDestination(
+          linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
+          run.world.map.side)
+        before = run.stateHash()
+      leftClick()
+      require run.submissions.len == 1
+      let action = decodeSubmission(run.submissions[0].encodeSubmission())
+      check action.kind == ActionAttackGround
+      check action.entityId == soldier
+      check action.first == expected.tile.x.int32
+      check action.second == expected.tile.y.int32
+      check action.offset == expected.offset
+      check selectedIds == @[soldier, other]
+      check run.stateHash() == before
+      check not attackGroundArmed
+      check not selectionStarted and not lineGesture.active
+
+    test "Shift right targeting queues a point without drawing a formation":
+      fixture()
+      run.world.units[run.world.unitIndex(soldier)].kind = CatapultUnit
+      selectedIds.add other
+      require run.world.armSelectedAttackGround(0, selectedIds)
+      inputFrame({KeyLeftShift})
+      pointAtTile(target)
+      inputFrame({MouseRight})
+      pointAtTile(tile2(target.x.int32, target.y.int32 + 3))
+      inputFrame()
+      check not lineGesture.active
+      inputFrame(released = {MouseRight})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      check run.submissions[0].kind == ActionAttackGround
+      check run.submissions[0].entityId == soldier
+      check run.submissions[0].append
+      check not attackGroundArmed
+
+    test "minimap aiming orders the selected point without moving the camera":
+      fixture()
+      run.world.units[run.world.unitIndex(soldier)].kind = CatapultUnit
+      require run.world.armSelectedAttackGround(0, selectedIds)
+      inputFrame()
+      let
+        area = attackMinimapArea(currentLayout(window))
+        relative = vec2(target.x.float32 + 0.5'f,
+          target.y.float32 + 0.5'f) / run.world.map.side.float32
+      pointAt((area.origin + area.size * relative) * sk.uiScale)
+      let
+        mini = attackMinimapTile(currentLayout(window), sk.mousePos,
+          run.world.map.side)
+        beforeCamera = cameraTarget
+      require mini != NoTile
+      leftClick()
+      require run.submissions.len == 1
+      check run.submissions[0].kind == ActionAttackGround
+      check run.submissions[0].first == mini.x.int32
+      check run.submissions[0].second == mini.y.int32
+      check not minimapPanning
+      check cameraTarget == beforeCamera
+
+    test "selection changes Escape Stop and menus cancel ground targeting":
+      for cancel in 0 .. 3:
+        fixture()
+        run.world.units[run.world.unitIndex(soldier)].kind = CatapultUnit
+        require run.world.armSelectedAttackGround(0, selectedIds)
+        inputFrame()
+        require attackGroundArmed
+        case cancel
+        of 0:
+          selectedIds = @[other]
+          inputFrame()
+        of 1: inputFrame({KeyEscape})
+        of 2: inputFrame({KeyS})
+        else: cancelGameplayGestures()
+        check not attackGroundArmed
+        if cancel == 1: check matchMenu == HiddenMatchMenu
+
   suite "LvD production attack input contract":
     test "workers accept A ground and contextual enemy attack orders":
       fixture()

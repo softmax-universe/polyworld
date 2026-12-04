@@ -96,6 +96,22 @@ block attackMoveKeepsItsDestinationDuringCombat:
   doAssert world.selectedOrderMarkers(@[id], 0) == expected
 echo "Attack-move markers retain their original goal and attack color in combat"
 
+block catapultGroundTargetsKeepExactPoints:
+  let
+    world = trafficFixture(0, "open").world
+    id = world.spawnUnit(0, CatapultUnit, tile2(30, 30))
+    offset = fixedVec2(0.25'fx, -0.125'fx)
+  doAssert world.applyAttackGround(0, id, 36, 30, offset = offset)
+  doAssert world.applyAttackGround(0, id, 37, 31, append = true,
+    offset = -offset)
+  let before = Game(world: world).stateHash()
+  doAssert world.selectedOrderMarkers(@[id], 0) == @[
+    marker(36, 30, true, offset), marker(37, 31, true, -offset)]
+  doAssert Game(world: world).stateHash() == before
+  doAssert world.applyCancel(0, id)
+  doAssert world.selectedOrderMarkers(@[id], 0).len == 0
+echo "Catapult impact markers retain active and queued ground offsets"
+
 block selectionScopeAndInvalidDestinations:
   let
     world = trafficFixture(0, "open").world

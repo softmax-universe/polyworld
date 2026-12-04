@@ -145,6 +145,7 @@ var
   attackHeldButtons: set[Button]
   attackPressedButtons: set[Button]
   attackSelection: seq[int32]
+  groundAttackSelection: seq[int32]
   repairSelection: seq[int32]
   castSelection: seq[int32]
   attackHoldConsumed = false
@@ -159,9 +160,11 @@ var
 proc cancelAttackModifier() =
   ## Clears targeting without allowing held keys to rearm on repeat.
   attackMoveArmed = false
+  attackGroundArmed = false
   attackHeldButtons = {}
   attackHoldConsumed = false
   attackSelection.setLen(0)
+  groundAttackSelection.setLen(0)
 
 proc checkAttackSelection() =
   ## Keeps keyboard targeting bound to the selection that armed it.
@@ -170,6 +173,15 @@ proc checkAttackSelection() =
   if attackMoveArmed and
       (selectedIds != attackSelection or pendingBuild >= 0):
     cancelAttackModifier()
+  if attackGroundArmed:
+    if groundAttackSelection.len == 0:
+      groundAttackSelection = selectedIds
+    if selectedIds != groundAttackSelection or pendingBuild >= 0 or
+        attackMoveArmed or repairArmed or castArmed >= 0 or
+        not run.world.hasSelectedCatapults(options.playerSlot - 1, selectedIds):
+      attackGroundArmed = false
+  if not attackGroundArmed:
+    groundAttackSelection.setLen(0)
   if repairArmed:
     if repairSelection.len == 0:
       repairSelection = selectedIds
@@ -181,7 +193,7 @@ proc checkAttackSelection() =
     if castSelection.len == 0:
       castSelection = selectedIds
     elif selectedIds != castSelection or pendingBuild >= 0 or repairArmed or
-        attackMoveArmed:
+        attackMoveArmed or attackGroundArmed:
       castArmed = -1
   if castArmed < 0:
     castSelection.setLen(0)
@@ -247,7 +259,8 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   worldSelectionButtons.excl button
   if pendingBuild >= 0 or (button == KeyA and window.actionDown(ControlInput)):
     return
-  if commandMode and (attackMoveArmed or repairArmed or castArmed >= 0 or
+  if commandMode and (attackMoveArmed or attackGroundArmed or repairArmed or
+      castArmed >= 0 or
       (button == MouseLeft and not run.historyPlayback and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]))):
     return
@@ -1531,7 +1544,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         pingClickPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
-        (attackMoveArmed or repairArmed or castArmed >= 0) and pendingBuild < 0
+        (attackMoveArmed or attackGroundArmed or repairArmed or
+          castArmed >= 0) and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
     if attackLeftStarted or pingClickStarted:
@@ -1888,7 +1902,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       rightOrderAppend = window.actionDown(ShiftInput)
       rightOrderStarted = inside and (not overUi or onMinimap)
       if rightOrderStarted and not overUi and not onMinimap and
-          pendingBuild < 0 and not repairArmed and castArmed < 0:
+          pendingBuild < 0 and not attackGroundArmed and not repairArmed and
+          castArmed < 0:
         let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
@@ -1899,6 +1914,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.mousePressed(MouseLeft)
       leftAttack = attackLeftStarted and window.mousePressed(MouseLeft)
       attackClick = pendingBuild < 0 and attackMoveArmed and
+        (rightOrder or leftAttack)
+      groundAttackClick = pendingBuild < 0 and attackGroundArmed and
         (rightOrder or leftAttack)
       repairClick = pendingBuild < 0 and repairArmed and
         (rightOrder or leftAttack)
@@ -1947,8 +1964,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         elif not window.mouseDown(MouseRight):
           lineGesture.cancelLine()
           rightOrderStarted = false
-    if not rightOrder and not attackClick and not repairClick and
-        not castClick and not buildClick:
+    if not rightOrder and not attackClick and not groundAttackClick and
+        not repairClick and not castClick and not buildClick:
       return
     if rightOrder:
       if not rightOrderStarted or not inside: return
@@ -1989,6 +2006,16 @@ proc runGraphics*(network: NetworkMatch = nil,
     let mini = attackMinimapTile(currentLayout(window), sk.mousePos,
       run.world.map.side, run.world.map.height)
     if mini != NoTile and not window.statsTabHeld:
+      if groundAttackClick:
+        selectionStarted = false
+        minimapPanning = false
+        if run.world.queueArmedAttackGround(player, selectedIds,
+            mini.x.int32, mini.y.int32, append = appendOrder):
+          playSound(AttackOrderSound)
+          attackClickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
+        else:
+          playSound(ErrorSound)
+        return
       if repairArmed: return
       if castArmed >= 0:
         if SpellKind(castArmed) in {DarkVisionSpell, PoisonCloudSpell} and
@@ -2013,6 +2040,21 @@ proc runGraphics*(network: NetworkMatch = nil,
         clickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
       return
     if mouseOverUi(window, sk.mousePos):
+      return
+    if groundAttackClick:
+      selectionStarted = false
+      let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+        viewProjection, cameraTarget.y)
+      let destination = groundDestination(
+        linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+      if run.world.queueArmedAttackGround(player, selectedIds,
+          destination.tile.x.int32, destination.tile.y.int32,
+          append = appendOrder, offset = destination.offset):
+        playSound(AttackOrderSound)
+        attackClickMarks.emitClickMark(
+          movementMarkerPoint(destination.destinationPosition()))
+      else:
+        playSound(ErrorSound)
       return
     if castClick:
       selectionStarted = false
@@ -3147,6 +3189,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           checkAttackSelection()
           let commandHint =
             if shortcutState.armed: "Build: choose a building / Esc cancels"
+            elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
             else: ""
           sk.drawHudNotices(window, commandHint)
@@ -3411,8 +3454,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         wasArmed = shortcutState.armed
         modified = window.scaleModifier or window.actionDown(ControlInput) or
           window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]
-        targeting = pendingBuild >= 0 or attackMoveArmed or repairArmed or
-          castArmed >= 0 or lineGesture.active or rightOrderStarted or
+        targeting = pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
+          repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
         # Shift+X cancels queued work even when X trains a Knight.
         cancelOnly = button == KeyX and not wasArmed and
@@ -3504,9 +3547,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         return
       rightOrderStarted = false
       if matchMenu == HiddenMatchMenu and
-          (pendingBuild >= 0 or attackMoveArmed or repairArmed or castArmed >= 0):
+          (pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
+            repairArmed or castArmed >= 0):
         pendingBuild = -1
         attackMoveArmed = false
+        attackGroundArmed = false
         repairArmed = false
         castArmed = -1
         return

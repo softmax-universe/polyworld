@@ -1,44 +1,23 @@
-## Default-config combat: real registered buildings, no forced war or vision.
+## Combat against real registered buildings with ordinary war and vision rules.
 import std/unittest
-import ../[content, multiplayer, presets, sim]
-import trafficfixture
+import siegefixture
 
 proc arena(players = 2): World =
-  result = newLocalMatch(defaultConfig(players), newSeq[string](players)).world
-  result.maximumTicks = 10000
+  ## Isolates target selection from terrain generation and opening traffic.
+  result = newWorld(openTrafficMap(players), 10000)
   for player in result.players.mitems:
     player.gold = 20000
     player.wood = 20000
 
-proc structure(w: World, owner: int32, kind: BuildingKind, x, y: int32): int32 =
-  # Farm and tower have the same footprint. Register via the authoritative
-  # build API; the fixture completes it without waiting for remote builders.
-  var builder = NoEntity
-  for u in w.units:
-    if u.owner == owner and u.kind == PeonUnit:
-      builder = u.id
-      break
-  doAssert w.applyBuild(owner, builder, FarmBuilding.ord.int32, x, y)
-  result = w.buildings[^1].id
-  doAssert w.applyCancel(owner, builder)
-  let i = w.buildingIndex(result)
-  w.buildings[i].kind = kind
-  if kind == TowerBuilding:
-    w.buildings[i].towerUpgrade = GuardTowerUpgrade
-  w.buildings[i].state = BuildingComplete
-  w.buildings[i].maxHp = if kind == TowerBuilding:
-      towerUpgradeStats(GuardTowerUpgrade).hp
-    else: BuildingTable[kind].hp
-  w.buildings[i].hp = w.buildings[i].maxHp
-
 proc run(w: World, ticks: int) =
+  ## Advances combat without injecting any new commands.
   for _ in 0 ..< ticks: w.tickWorld(nil)
 
 suite "Attack-move siege":
   test "a farther Worker takes priority over a nearby farm":
     let w = arena()
     let c = w.map.side div 2
-    let farm = w.structure(1, FarmBuilding, c + 2, c)
+    let farm = w.siegeStructure(1, FarmBuilding, c + 2, c)
     let soldier = w.spawnUnit(0, SoldierUnit, tile2(c, c))
     let decoy = w.spawnUnit(1, PeonUnit, tile2(c - 4, c))
     doAssert w.applyCancel(1, decoy)
@@ -53,8 +32,8 @@ suite "Attack-move siege":
     for gap in [3'i32, 5'i32]:
       let w = arena()
       let c = w.map.side div 2
-      discard w.structure(1, FarmBuilding, c, c + 2)
-      let tower = w.structure(1, TowerBuilding, c + 4, c)
+      discard w.siegeStructure(1, FarmBuilding, c, c + 2)
+      let tower = w.siegeStructure(1, TowerBuilding, c + 4, c)
       let soldier = w.spawnUnit(0, SoldierUnit, tile2(c, c))
       let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - gap, c))
       discard w.spawnUnit(1, PeonUnit, tile2(c, c - 2))
@@ -88,7 +67,7 @@ suite "Attack-move siege":
     discard w.spawnUnit(1, PeonUnit, tile2(68, 68))
     w.players[1].gold = 20000
     w.players[1].wood = 20000
-    let farm = w.structure(1, FarmBuilding, c + 2, c)
+    let farm = w.siegeStructure(1, FarmBuilding, c + 2, c)
     let id = w.spawnUnit(0, ArcherUnit, tile2(c, c))
     let unit = w.units[w.unitIndex(id)]
     w.rebuildVision()
@@ -134,6 +113,14 @@ suite "Attack-move siege":
       for id in allies:
         let ally = w.units[w.unitIndex(id)]
         check ally.targetId == weak.id and ally.cooldown > 0
+      if kind == ArcherUnit:
+        require w.projectiles.len == allies.len
+        var lastImpact = w.tick
+        for shot in w.projectiles:
+          check shot.sourceId in allies and shot.targetId == weak.id
+          lastImpact = max(lastImpact, shot.impactTick)
+        check weak.hp == 30
+        w.run((lastImpact - w.tick).int)
       check weak.hp < 30
       for id in enemies[1 .. 2]:
         check w.units[w.unitIndex(id)].hp == unitOf(1, SoldierUnit).hp
@@ -210,7 +197,7 @@ suite "Attack-move siege":
   test "a direct attack keeps its explicitly ordered target":
     let w = arena()
     let c = w.map.side div 2
-    let farm = w.structure(1, FarmBuilding, c + 2, c)
+    let farm = w.siegeStructure(1, FarmBuilding, c + 2, c)
     let id = w.spawnUnit(0, ArcherUnit, tile2(c, c))
     let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - 2, c))
     w.units[w.unitIndex(enemy)].holdPosition = true
@@ -223,7 +210,7 @@ suite "Attack-move siege":
     for allied in [false, true]:
       let w = arena()
       let c = w.map.side div 2
-      let farm = w.structure(1, FarmBuilding, c + (if allied: 2 else: 9), c)
+      let farm = w.siegeStructure(1, FarmBuilding, c + (if allied: 2 else: 9), c)
       let soldier = w.spawnUnit(0, SoldierUnit, tile2(c, c))
       if allied:
         w.diplomacy.pairs[w.diplomacy.pairIndex(0, 1)].state = Allied
@@ -234,42 +221,35 @@ suite "Attack-move siege":
       check w.units[w.unitIndex(soldier)].targetId == NoEntity
       check w.buildings[w.buildingIndex(farm)].hp == BuildingTable[FarmBuilding].hp
 
-  test "Bomber sees farther than towers and kills sequentially at standoff":
-    let w = arena()
-    let c = w.map.side div 2
-    let first = w.structure(1, TowerBuilding, c + 2, c)
-    let second = w.structure(1, TowerBuilding, c + 8, c)
-    let bomber = w.spawnUnit(0, CatapultUnit, tile2(c - 8, c))
-    let unit = w.units[w.unitIndex(bomber)]
+  test "a catapult sees farther than towers and destroys them at standoff":
+    let
+      w = arena()
+      c = w.map.side div 2
+      (towers, catapult) = w.siegeLane()
+      unit = w.units[w.unitIndex(catapult)]
+      firstCircle = w.buildings[w.buildingIndex(towers[0])].towerAttackCircle()
+      secondCircle = w.buildings[w.buildingIndex(towers[1])].towerAttackCircle()
     check unitOf(0, CatapultUnit).sightTiles > BuildingTable[TowerBuilding].sightTiles
     check unitOf(0, CatapultUnit).rangeTiles > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
     w.rebuildVision()
-    check w.buildingVisible(0, w.buildings[w.buildingIndex(first)])
-    doAssert w.applyAttackMove(0, bomber, c + 14, c)
-    var firstDead = false
-    var secondDead = false
-    var shotFirst = false
-    var shotSecond = false
-    for tick in 0 ..< 2400:
+    check w.buildingVisible(0, w.buildings[w.buildingIndex(towers[0])])
+    doAssert w.applyAttackMove(0, catapult, c + 14, c)
+    var impacts: seq[int32]
+    for _ in 0 ..< 2400:
       w.tickWorld(nil)
-      check unit.hp == unitOf(0, CatapultUnit).hp
-      if not firstDead:
-        let b = w.buildings[w.buildingIndex(first)]
-        if b.hp < b.maxHp:
-          shotFirst = true
-          check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
-        firstDead = not w.entityAlive(first)
-        if not firstDead:
-          let untouched = w.buildings[w.buildingIndex(second)]
-          check untouched.hp == untouched.maxHp
-      if firstDead and not secondDead:
-        let b = w.buildings[w.buildingIndex(second)]
-        if b.hp < b.maxHp:
-          shotSecond = true
-          check tileDistance(unit.tile, b.origin) > towerUpgradeStats(GuardTowerUpgrade).rangeTiles
-        secondDead = not w.entityAlive(second)
-      if secondDead and unit.tile.x >= c + 12: break
-    check shotFirst and shotSecond and firstDead and secondDead
+      require unit.hp == unitOf(0, CatapultUnit).hp
+      for shot in w.projectileImpacts:
+        if shot.sourceId == catapult:
+          require shot.targetId in towers
+          let circle = if shot.targetId == towers[0]: firstCircle else: secondCircle
+          check length(shot.origin - circle.center) > circle.radius
+          impacts.add shot.targetId
+      if not w.entityAlive(towers[0]) and not w.entityAlive(towers[1]) and
+          unit.tile.x >= c + 12:
+        break
+    check impacts == @towers
+    for tower in towers:
+      check not w.entityAlive(tower)
     check unit.tile.x >= c + 12
 
 suite "Ranged retaliation vision":
@@ -304,10 +284,10 @@ suite "Ranged retaliation vision":
   test "refresh, exact expiry, alliance changes and snapshot hash isolation":
     let w = arena(4)
     let c = w.map.side div 2
-    let tower = w.structure(1, TowerBuilding, c + 6, c)
+    let tower = w.siegeStructure(1, TowerBuilding, c + 6, c)
     let victim = w.spawnUnit(0, PeonUnit, tile2(c, c))
     w.units[w.unitIndex(victim)].hp = 10000
-    doAssert w.applyCancel(0, victim)
+    doAssert w.applyHoldPosition(0, victim, true)
     let alliance = w.diplomacy.pairIndex(0, 2)
     w.diplomacy.pairs[alliance].state = Allied
     w.rebuildVision()
@@ -325,8 +305,6 @@ suite "Ranged retaliation vision":
     check Game(world: snapshot).stateHash() == baseline
     w.restore(snapshot)
     check Game(world: w).stateHash() == baseline
-    # Keep the reveal target in range after its worker flee response.
-    doAssert w.applyCancel(0, victim)
     w.run(towerUpgradeStats(GuardTowerUpgrade).cooldownTicks.int + TowerStagger.int)
     require w.rangedReveals.len == 1
     check w.rangedReveals[0].expiresTick > originalExpiry
@@ -352,7 +330,7 @@ suite "Ranged retaliation vision":
     for gap in [3'i32, 9'i32]:
       let w = arena()
       let c = w.map.side div 2
-      let tower = w.structure(1, TowerBuilding, c + gap, c)
+      let tower = w.siegeStructure(1, TowerBuilding, c + gap, c)
       let victim = w.spawnUnit(0, PeonUnit, tile2(c, c))
       doAssert w.applyCancel(0, victim)
       w.rebuildVision()
@@ -372,40 +350,47 @@ suite "Ranged retaliation vision":
     let attacker = w.spawnUnit(0, ArcherUnit, tile2(c, c))
     let victim = w.spawnUnit(1, PeonUnit, tile2(c + 4, c))
     w.units[w.unitIndex(victim)].hp = 10000
-    doAssert w.applyCancel(1, victim)
+    doAssert w.applyHoldPosition(1, victim, true)
     w.rebuildVision()
     doAssert w.applyAttack(0, attacker, victim)
-    var sawMiss = false
-    for tick in 0 ..< 1000:
-      # This checks shot visibility; prevent worker flight from ending combat.
-      doAssert w.applyCancel(1, victim)
+    var missedShotExpiry = 0'i32
+    for _ in 0 ..< 1000:
       let hp = w.units[w.unitIndex(victim)].hp
       w.tickWorld(nil)
-      if w.units[w.unitIndex(attacker)].cooldown == unitOf(0, ArcherUnit).cooldownTicks:
-        require w.rangedReveals.len == 1
-        check w.rangedReveals[0].expiresTick == w.tick + RangedRevealTicks
-        if hp == w.units[w.unitIndex(victim)].hp:
-          sawMiss = true
-          let expiry = w.rangedReveals[0].expiresTick
-          w.tickWorld(nil)
-          check w.rangedReveals[0].expiresTick == expiry
+      for shot in w.projectileImpacts:
+        if shot.sourceId == attacker and shot.targetId == victim and
+            w.units[w.unitIndex(victim)].hp == hp:
+          require w.rangedReveals.len == 1
+          missedShotExpiry = shot.launchTick + RangedRevealTicks
+          check w.rangedReveals[0].expiresTick == missedShotExpiry
           break
-    check sawMiss
+      if missedShotExpiry > 0: break
+    require missedShotExpiry > 0
+    w.run(1)
+    require w.rangedReveals.len == 1
+    check w.rangedReveals[0].expiresTick == missedShotExpiry
 
   test "hidden firing tower reveals its footprint and small area immediately":
     let w = arena()
     let c = w.map.side div 2
-    let tower = w.structure(1, TowerBuilding, c + 6, c)
+    let tower = w.siegeStructure(1, TowerBuilding, c + 6, c)
     let victim = w.spawnUnit(0, PeonUnit, tile2(c, c))
     doAssert w.applyCancel(0, victim)
     w.rebuildVision()
     check not w.buildingVisible(0, w.buildings[w.buildingIndex(tower)])
     let hp = w.units[w.unitIndex(victim)].hp
-    for tick in 0 ..< TowerStagger: w.tickWorld(nil)
-    check w.units[w.unitIndex(victim)].hp < hp
+    for _ in 0 ..< TowerStagger:
+      w.tickWorld(nil)
+      if w.projectiles.len > 0: break
+    require w.projectiles.len == 1
+    let shot = w.projectiles[0]
+    check shot.sourceId == tower and shot.targetId == victim
+    check w.units[w.unitIndex(victim)].hp == hp
     check w.buildingVisible(0, w.buildings[w.buildingIndex(tower)])
     check w.visible(0, c + 9, c)
     check not w.visible(0, c + 10, c)
+    w.run((shot.impactTick - w.tick).int)
+    check w.units[w.unitIndex(victim)].hp < hp
     doAssert w.applyMove(0, victim, c - 10, c)
     w.run(180)
     check not w.buildingVisible(0, w.buildings[w.buildingIndex(tower)])

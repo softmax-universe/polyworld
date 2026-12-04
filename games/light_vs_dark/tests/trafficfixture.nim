@@ -7,19 +7,26 @@ type TrafficFixture* = object
   ids*: seq[int32]
   starts*, goals*: seq[FixedVec2]
 
-proc trafficFixture*(count: int, scenario: string): TrafficFixture =
+proc openTrafficMap*(players = 2): MapData =
+  ## Keeps the center clear and starting towns outside the test area.
   const Side = 80'i32
-  var map = MapData(seed: 73021, side: Side,
+  let starts = [tile2(3, 3), tile2(72, 72), tile2(72, 3), tile2(3, 72)]
+  doAssert players in 1 .. starts.len
+  result = MapData(seed: 73021, side: Side,
     passable: newSeq[uint8](Side * Side), kinds: newSeq[uint8](Side * Side),
     treeWood: newSeq[int16](Side * Side), heights: newSeq[int16](Side * Side),
-    hallOrigin: @[tile2(3, 3), tile2(72, 72)],
+    hallOrigin: starts[0 ..< players],
     mines: @[MineSpot(id: FirstMineId, origin: tile2(57, 39), gold: 1000000)])
   let layer = QuadLayer(width: Side.int, depth: Side.int,
     tiles: newSeq[Tile](Side * Side))
-  for i in 0 ..< map.passable.len:
-    map.passable[i] = 1
+  for i in 0 ..< result.passable.len:
+    result.passable[i] = 1
     layer.tiles[i].flags = TileExists or TileConnectedEast or TileConnectedSouth
-  map.terrain = @[layer]
+  result.terrain = @[layer]
+
+proc trafficFixture*(count: int, scenario: string): TrafficFixture =
+  ## Creates the selected movement workload on the fixed inland map.
+  let map = openTrafficMap()
   let w = newWorld(map, 100000)
   # Remove opening peons; retain real buildings, lookup tables and victory rules.
   w.units.setLen(0)

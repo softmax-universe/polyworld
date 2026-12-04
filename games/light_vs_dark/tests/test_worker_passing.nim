@@ -61,9 +61,11 @@ proc miningTrace(queued = false): seq[uint64] =
     # Friendly rubber circles can overlap during a pass. Progress, bounded
     # displacement, terrain legality and repeated deposits are the contract.
     for i in 0 .. 1:
-      if states[i] != UnitInMine:
-        doAssert length(w.units[i].body.pos - before[i]) < 0.2'fx
-      if w.units[i].state != UnitInMine:
+      # Leaving a mine or depot places the worker directly on an exit tile.
+      if not states[i].isInsideBuilding:
+        doAssert length(w.units[i].body.pos - before[i]) < 0.2'fx,
+          "Outdoor movement exceeded its per-tick bound"
+      if not w.units[i].isInsideBuilding:
         doAssert w.tileOpen(w.units[i].tile)
     result.add Game(world: w).stateHash()
     if w.units[0].body.pos.x > w.units[1].body.pos.x: passed = true

@@ -135,7 +135,7 @@ proc centralHallSite(map: MapData, mine: Tile2): Tile2 =
   result = tile2(-1, -1)
   let
     hub = tile2(map.side div 2, map.side div 2)
-    gap = TownHallMineGap
+    gap = GeneratedMineGap
     offsets = [(0'i32, -HallFootprint.depth - gap), (MineFootprint.width + gap, 0'i32),
       (0'i32, MineFootprint.depth + gap), (-HallFootprint.width - gap, 0'i32)]
   var bestDistance = high(int64)
@@ -384,7 +384,7 @@ proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
         player = sides[flank][lane]
         homeCentre = zones[0]
         hallX = home - HallFootprint.width div 2
-        mainMineX = home + HallFootprint.width div 2 + TownHallMineGap
+        mainMineX = home + HallFootprint.width div 2 + GeneratedMineGap
         parent = int32(map.nodes.len)
       map.hallOrigin[player] = tile2(
         if flank == 0: hallX else: side - hallX - HallFootprint.width,
@@ -412,7 +412,7 @@ proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
     plan.clearings.add (shared, 13'i32)
     if lane == sides[0].len div 2:
       map.centralHallOrigin = tile2(shared.x.int32 - HallFootprint.width div 2,
-        shared.y.int32 - 1 + MineFootprint.depth + TownHallMineGap)
+        shared.y.int32 - 1 + MineFootprint.depth + GeneratedMineGap)
   map
 
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
@@ -520,7 +520,7 @@ proc mapProblem*(map: MapData): string =
     if not map.inGrid(tile) or not reached[map.tileIndex(tile)]:
       return "Expansion mine is unreachable."
     if footprintsNear(map.centralHallOrigin, HallFootprint, mine.origin,
-        MineFootprint, TownHallMineGap):
+        MineFootprint, GeneratedMineGap):
       return "Central expansion hall site is too close to a gold mine."
   for y in int32(map.centralHallOrigin.y) ..< int32(map.centralHallOrigin.y) + HallFootprint.depth:
     for x in int32(map.centralHallOrigin.x) ..< int32(map.centralHallOrigin.x) + HallFootprint.width:
@@ -583,7 +583,7 @@ proc frontClumpFits(map: MapData, origin: Tile2, size: Footprint): bool =
       if map.kinds[index] != uint8(GrassTile) or map.passable[index] == 0:
         return false
   for mine in map.mines:
-    if footprintsNear(origin, size, mine.origin, MineFootprint, TownHallMineGap):
+    if footprintsNear(origin, size, mine.origin, MineFootprint, GeneratedMineGap):
       return false
   not footprintsNear(origin, size, map.centralHallOrigin, HallFootprint, WalkGap)
 

@@ -199,7 +199,8 @@ proc main() =
             break
           if found: break
         require found
-        moveMine(mine, tile2(origin[0] - mineSize.width - 4, origin[1]))
+        moveMine(mine, tile2(origin[0] - mineSize.width div 2 -
+          TownHallMineRadius, origin[1]))
         if append: window.state.buttonDown.incl KeyLeftShift
         let before = run.stateHash()
         drawBuildGhost(viewProjection)
@@ -213,8 +214,9 @@ proc main() =
         check selectedIds == @[worker]
         check run.stateHash() == before
 
-        # Moving the mine one tile away leaves five full tiles between bases.
-        moveMine(mine, tile2(origin[0] - mineSize.width - 5, origin[1]))
+        # Moving the mine one tile away clears its five-tile center radius.
+        moveMine(mine, tile2(origin[0] - mineSize.width div 2 -
+          TownHallMineRadius - 1, origin[1]))
         let outside = run.stateHash()
         drawBuildGhost(viewProjection)
         check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)

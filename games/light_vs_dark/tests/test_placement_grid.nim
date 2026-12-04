@@ -131,7 +131,19 @@ proc clearanceTiles(cells: openArray[PlacementCell], world: World): HashSet[int3
     if item.mineClearance:
       result.incl index
 
-block townHallZonesExtendFiveTilesFromEveryMineEdge:
+proc expectedCircle(world: World, mine: Building): HashSet[int32] =
+  ## Uses independently enumerated rows of the five-tile-radius disk.
+  const HalfWidths = [0, 3, 4, 4, 4, 5, 4, 4, 4, 3, 0]
+  doAssert mine.footprint == (3'i32, 3'i32)
+  let center = tile2(mine.origin.x.int32 + 1, mine.origin.y.int32 + 1)
+  for row, halfWidth in HalfWidths:
+    let y = center.y.int32 + row.int32 - 5
+    for dx in -halfWidth .. halfWidth:
+      let x = center.x.int32 + dx.int32
+      if world.map.inGrid(x, y):
+        result.incl world.map.tileIndex(x, y)
+
+block townHallZonesAreFiveTileCirclesAroundMineCenters:
   let
     world = mineFixture()
     mine = world.buildings[world.buildingIndex(FirstMineId)]
@@ -140,20 +152,26 @@ block townHallZonesExtendFiveTilesFromEveryMineEdge:
       BuildingTable[TownHallBuilding].footprint, margin = 0,
       kind = TownHallBuilding)
     red = cells.clearanceTiles(world)
-  doAssert red.len == (mine.footprint.width + 2 * TownHallMineGap) *
-    (mine.footprint.depth + 2 * TownHallMineGap)
-  for y in mine.origin.y.int32 - TownHallMineGap - 1 ..
-      mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap:
-    for x in mine.origin.x.int32 - TownHallMineGap - 1 ..
-        mine.origin.x.int32 + mine.footprint.width + TownHallMineGap:
-      let expected = x >= mine.origin.x.int32 - TownHallMineGap and
-        x < mine.origin.x.int32 + mine.footprint.width + TownHallMineGap and
-        y >= mine.origin.y.int32 - TownHallMineGap and
-        y < mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap
-      doAssert (world.map.tileIndex(x, y) in red) == expected
-  doAssert world.map.tileIndex(mine.origin.x.int32 - TownHallMineGap,
-    mine.origin.y.int32 - TownHallMineGap) in red,
-    "The diagonal corner follows the square placement buffer"
+  doAssert TownHallMineRadius == 5
+  doAssert red == world.expectedCircle(mine)
+  doAssert red.len == 81
+  let center = tile2(mine.origin.x.int32 + 1, mine.origin.y.int32 + 1)
+  for direction in [-1'i32, 1'i32]:
+    doAssert world.map.tileIndex(center.x.int32 + 5 * direction,
+      center.y.int32) in red
+    doAssert world.map.tileIndex(center.x.int32,
+      center.y.int32 + 5 * direction) in red
+    doAssert world.map.tileIndex(center.x.int32 + 6 * direction,
+      center.y.int32) notin red
+    doAssert world.map.tileIndex(center.x.int32,
+      center.y.int32 + 6 * direction) notin red
+    for otherDirection in [-1'i32, 1'i32]:
+      doAssert world.map.tileIndex(center.x.int32 + 3 * direction,
+        center.y.int32 + 4 * otherDirection) in red,
+        "The 3-4-5 diagonal lies exactly on the circular boundary"
+      doAssert world.map.tileIndex(center.x.int32 + 4 * direction,
+        center.y.int32 + 4 * otherDirection) notin red,
+        "The old square's diagonal corners must remain clear"
   doAssert Game(world: world).stateHash() == before
 
 block redCellsExactlyMatchTownHallClearance:
@@ -163,10 +181,10 @@ block redCellsExactlyMatchTownHallClearance:
     red = world.placementCells(0, tile2(20, 20), size, margin = 0,
       kind = TownHallBuilding).clearanceTiles(world)
     mine = world.buildings[world.buildingIndex(FirstMineId)]
-  for y in mine.origin.y.int32 - TownHallMineGap - size.depth - 1 ..
-      mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap + 1:
-    for x in mine.origin.x.int32 - TownHallMineGap - size.width - 1 ..
-        mine.origin.x.int32 + mine.footprint.width + TownHallMineGap + 1:
+  for y in mine.origin.y.int32 - TownHallMineRadius - size.depth - 1 ..
+      mine.origin.y.int32 + mine.footprint.depth + TownHallMineRadius + 1:
+    for x in mine.origin.x.int32 - TownHallMineRadius - size.width - 1 ..
+        mine.origin.x.int32 + mine.footprint.width + TownHallMineRadius + 1:
       var overlaps = false
       for dy in 0'i32 ..< size.depth:
         for dx in 0'i32 ..< size.width:
@@ -199,7 +217,8 @@ block hiddenMinesCannotRevealTheirBufferThroughVisibleGround:
   let
     world = mineFixture()
     mine = world.buildings[world.buildingIndex(FirstMineId)]
-    probe = tile2(mine.origin.x.int32 - TownHallMineGap, mine.origin.y.int32)
+    probe = tile2(mine.origin.x.int32 + 1 - TownHallMineRadius,
+      mine.origin.y.int32 + 1)
     probeIndex = world.map.tileIndex(probe)
     mineIndex = world.map.tileIndex(mine.origin)
   for stamp in world.visibleStamp[0].mitems:
@@ -236,7 +255,19 @@ block overlappingZonesAndLocalGridEmitEachCellOnce:
       BuildingTable[TownHallBuilding].footprint, margin = 5,
       kind = TownHallBuilding)
     red = cells.clearanceTiles(world)
-  doAssert red.len == (first.footprint.width + 2 * TownHallMineGap + 5) *
-    (first.footprint.depth + 2 * TownHallMineGap)
+  doAssert red == world.expectedCircle(first) + world.expectedCircle(second)
+
+block mineCirclesAreClippedAtMapEdges:
+  let world = mineFixture()
+  world.buildings[world.buildingIndex(FirstMineId)].origin = tile2(0, 0)
+  let
+    mine = world.buildings[world.buildingIndex(FirstMineId)]
+    cells = world.placementCells(0, tile2(20, 20),
+      BuildingTable[TownHallBuilding].footprint, margin = 0,
+      kind = TownHallBuilding)
+    red = cells.clearanceTiles(world)
+  doAssert red == world.expectedCircle(mine)
+  for item in cells:
+    doAssert world.map.inGrid(item.tile)
 
 echo "Placement cells match blockers, sight and exact Town Hall mine clearance"

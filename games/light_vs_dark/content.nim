@@ -548,8 +548,10 @@ const
     ## Original entry timer, shared by mines and resource deliveries.
   MinersPerMine* = 1'i32
     ## One worker mines inside; other workers wait outside until it exits.
-  TownHallMineGap* = 5'i32
-    ## Minimum clear tiles between a new Town Hall and a gold mine.
+  TownHallMineRadius* = 5'i32
+    ## Exclusion radius from the mine center to Town Hall footprint tile centers.
+  GeneratedMineGap* = 5'i32
+    ## Open space around mines when generating terrain and starting bases.
   WoodPerTrip* = 100'i32
   ChopTicks* = wc1Ticks(50 * 30)
     ## Fifty work cycles at the reported 30-frame worker chop cadence.
@@ -570,6 +572,17 @@ const
   DeathTicks* = 36'i32
     ## Ticks a corpse lingers before the unit is removed.
   RubbleTicks* = 48'i32
+
+proc inMineExclusion*(x, y: int32, mineOrigin: Tile2,
+    mineSize: Footprint): bool =
+  ## Tests a tile center against the inclusive circular Town Hall exclusion.
+  let
+    dx = 2 * x.int64 + 1 - (2 * mineOrigin.x.int64 + mineSize.width)
+    dy = 2 * y.int64 + 1 - (2 * mineOrigin.y.int64 + mineSize.depth)
+    radius = 2 * TownHallMineRadius.int64
+  if abs(dx) > radius or abs(dy) > radius:
+    return false
+  dx * dx + dy * dy <= radius * radius
 
 ## Movement and pathing
 
@@ -698,7 +711,8 @@ proc contentHash*(): uint64 =
   for value in [
     Wc1FastTicksPerSecond,
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
-    MinersPerMine, TownHallMineGap, WoodPerTrip, ChopTicks, WoodPerChop,
+    MinersPerMine, TownHallMineRadius, GeneratedMineGap,
+    WoodPerTrip, ChopTicks, WoodPerChop,
     ChopSwingTicks, FirstChopHitTicks, int32(WoodPerTree),
     DepositTicks,
     MainMineGold, ExpansionMineGold, FoodCapMax, UnitsPerPlayer, DeathTicks,

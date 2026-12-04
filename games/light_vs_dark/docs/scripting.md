@@ -193,9 +193,10 @@ does not deduct gold or wood. Each completed Farm adds four food.
 Destroying a Farm removes its four food. Training pauses if the remaining
 capacity cannot support another unit; existing units survive.
 Players may build multiple Town Halls, including simultaneous construction
-sites. Every new Hall must leave at least five clear tiles between its footprint
-and each gold mine. Placement previews, build commands and queued plans enforce
-the same clearance. Each completed Hall supplies ten food.
+sites. Every new Hall must stay outside a circular zone with a five-tile radius
+from each gold mine's center. If any Hall footprint tile center is on or inside
+that circle, placement is blocked. The red grid, build commands and queued plans
+use the same rule. Each completed Hall supplies ten food.
 
 Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).

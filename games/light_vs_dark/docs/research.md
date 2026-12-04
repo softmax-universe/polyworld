@@ -122,7 +122,7 @@ WC2-style Towers retain their selected 15/30/40-second construction/upgrade
 times. Repair cadence, corpse windows and Poison Cloud remain documented LvD
 approximations. Mines admit one worker at a time; others wait outside until the
 occupant exits. Multiple Town Halls and Lumber Mill wood delivery are LvD rules.
-New Halls require five clear tiles from gold mines.
+New Halls must stay outside the five-tile circular exclusion zone centered on each gold mine.
 
 ## Prices and duration
 

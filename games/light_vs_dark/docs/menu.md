@@ -158,7 +158,7 @@ actions remain faded with prerequisite and cost tooltips.
 
 Players may build multiple Town Halls. The worker's Town Hall action remains
 visible when other Halls exist and is unavailable when resources are insufficient.
-Every new Hall must leave at least five clear tiles from gold mines.
+Every new Hall must stay outside the five-tile circular exclusion zone centered on each gold mine.
 
 Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
 **F** Runed Plating, **V** Windrunner Training. On an unarmed Tower,

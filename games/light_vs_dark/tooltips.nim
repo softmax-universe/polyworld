@@ -136,7 +136,7 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of TownHallBuilding:
-      "Trains workers and receives gold and wood. Build additional Town Halls at least " & $TownHallMineGap & " clear tiles from gold mines."
+      "Trains workers and receives gold and wood. Keep the entire Town Hall outside the " & $TownHallMineRadius & "-tile circular zone around each gold mine's center."
     of FarmBuilding:
       "Adds food capacity so you can field more units. Food is supply capacity, not a harvested resource."
     of BarracksBuilding:

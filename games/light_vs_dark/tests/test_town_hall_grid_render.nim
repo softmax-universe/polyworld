@@ -8,8 +8,8 @@ privateAccess(Window)
 const
   FixtureSide = 64'i32
   MineOrigin = Tile2(x: 28, y: 28)
-  ValidOrigin = Tile2(x: 36, y: 28)
-  InvalidOrigin = Tile2(x: 35, y: 28)
+  ValidOrigin = Tile2(x: 35, y: 28)
+  InvalidOrigin = Tile2(x: 34, y: 28)
 
 proc minePlacementMap(): MapData =
   ## Provides an unobstructed mine buffer with trees beyond its western edge.
@@ -69,13 +69,25 @@ proc prepareMinePlacement(): int32 =
     ValidOrigin.y.int32, result)
   doAssert not world.canPlace(0, TownHallBuilding, InvalidOrigin.x.int32,
     InvalidOrigin.y.int32, result)
-  var distantBuffer = false
+  var
+    distantBuffer = false
+    circleEdge = false
+    clearCorner = false
   for cell in world.placementCells(0, ValidOrigin,
       BuildingTable[TownHallBuilding].footprint, result,
       kind = TownHallBuilding):
     if cell.mineClearance and cell.tile.x.int32 < ValidOrigin.x.int32 - 5:
       distantBuffer = true
-  doAssert distantBuffer
+    if cell.mineClearance:
+      let
+        dx = cell.tile.x.int32 - 29
+        dy = cell.tile.y.int32 - 29
+      doAssert dx * dx + dy * dy <= 25
+    if cell.tile == tile2(34, 29):
+      circleEdge = cell.mineClearance
+    if cell.tile == tile2(34, 34):
+      clearCorner = not cell.mineClearance
+  doAssert distantBuffer and circleEdge and clearCorner
 
 proc pointAtHall(origin: Tile2) =
   ## Uses the actual cursor snapping for the Town Hall's four-by-three cells.
@@ -121,7 +133,7 @@ proc main() =
   let
     worker = prepareMinePlacement()
     output = absolutePath(getEnv("LVD_TOWN_HALL_GRID_FIXTURE",
-      "output/lvd-town-hall-mine-grid.png"))
+      "output/lvd-town-hall-circular-mine-grid.png"))
     invalidOutput = output.parentDir / (output.splitFile.name & "-invalid.png")
   var
     frameCount = 0

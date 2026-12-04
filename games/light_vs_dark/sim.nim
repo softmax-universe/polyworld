@@ -3771,18 +3771,18 @@ proc canFoundTownHall*(w: World, player: int32): bool =
   true
 
 proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
-  ## Keeps new halls outside the mine placement buffer.
+  ## Keeps every new Hall tile outside each mine's circular exclusion zone.
   if kind != TownHallBuilding: return true
+  if not w.map.inGrid(x, y): return false
   let size = BuildingTable[kind].footprint
   for mine in w.buildings:
     if mine.kind != GoldMineBuilding or mine.hp <= 0 or
         mine.state == BuildingDying:
       continue
-    if int64(x) < int64(mine.origin.x) + mine.footprint.width + TownHallMineGap and
-        int64(x) + size.width + TownHallMineGap > mine.origin.x.int64 and
-        int64(y) < int64(mine.origin.y) + mine.footprint.depth + TownHallMineGap and
-        int64(y) + size.depth + TownHallMineGap > mine.origin.y.int64:
-      return false
+    for dy in 0'i32 ..< size.depth:
+      for dx in 0'i32 ..< size.width:
+        if inMineExclusion(x + dx, y + dy, mine.origin, mine.footprint):
+          return false
   true
 
 proc canPlace*(w: World, kind: BuildingKind, x, y: int32): bool =

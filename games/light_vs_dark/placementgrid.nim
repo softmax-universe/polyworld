@@ -36,11 +36,8 @@ proc placementKind(world: World, index, ignored: int32,
   else: OpenPlacementCell
 
 proc inMineClearance(tile: Tile2, mine: Building): bool =
-  ## Matches the square buffer measured from the mine footprint's outer edge.
-  tile.x.int32 >= mine.origin.x.int32 - TownHallMineGap and
-    tile.x.int32 < mine.origin.x.int32 + mine.footprint.width + TownHallMineGap and
-    tile.y.int32 >= mine.origin.y.int32 - TownHallMineGap and
-    tile.y.int32 < mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap
+  ## Uses the same circular tile test as authoritative Town Hall placement.
+  inMineExclusion(tile.x.int32, tile.y.int32, mine.origin, mine.footprint)
 
 proc placementCells*(world: World, player: int32, origin: Tile2,
     size: Footprint, builderId = NoEntity,
@@ -96,16 +93,19 @@ proc placementCells*(world: World, player: int32, origin: Tile2,
       if cell.tile.inMineClearance(mine):
         cell.mineClearance = true
     let
-      lowX = max(0'i32, mine.origin.x.int32 - TownHallMineGap)
-      lowY = max(0'i32, mine.origin.y.int32 - TownHallMineGap)
+      centerX = mine.origin.x.int32 + mine.footprint.width div 2
+      centerY = mine.origin.y.int32 + mine.footprint.depth div 2
+      lowX = max(0'i32, centerX - TownHallMineRadius)
+      lowY = max(0'i32, centerY - TownHallMineRadius)
       highX = min(world.map.side - 1,
-        mine.origin.x.int32 + mine.footprint.width + TownHallMineGap - 1)
+        centerX + TownHallMineRadius)
       highY = min(world.map.side - 1,
-        mine.origin.y.int32 + mine.footprint.depth + TownHallMineGap - 1)
+        centerY + TownHallMineRadius)
     for y in lowY .. highY:
       for x in lowX .. highX:
         let index = world.map.tileIndex(x, y)
-        if index in included or not world.visible(player, x, y):
+        if index in included or not world.visible(player, x, y) or
+            not inMineExclusion(x, y, mine.origin, mine.footprint):
           continue
         included.incl index
         result.add PlacementCell(tile: tile2(x, y),

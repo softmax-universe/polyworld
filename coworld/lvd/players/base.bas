@@ -122,6 +122,22 @@ sub trainTroop(troopKind)
   end if
 end sub
 
+' Concede only after an irreversible loss persists for 25 simulation seconds.
+' A worker, production recovery, useful ally, or renewed fighting chance
+' clears the timer. The query never uses hidden enemy forces or resources.
+if shouldSurrender() <> 0 then
+  if surrenderPending = 0 then
+    surrenderPending = 1
+    surrenderSince = worldTick
+  end if
+  if worldTick - surrenderSince >= 25 * tickRate then
+    discardResult = surrender()
+    end
+  end if
+else
+  surrenderPending = 0
+end if
+
 ' Diplomacy is reconsidered each second and immediately after eliminations.
 ' Prefer nearby allies and a strict majority of distant opponents as enemies.
 if worldTick >= nextDiplomacyTick or neighborCount <> lastNeighborCount then

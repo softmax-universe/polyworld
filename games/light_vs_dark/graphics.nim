@@ -66,7 +66,9 @@ type
     frame*: proc(): bool
       ## Returns true to leave the current match after presenting its frame.
   MatchMenuPage = enum
-    HiddenMatchMenu, PauseMenu, MatchSettings
+    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu
+  SurrenderChoice = enum
+    NoSurrenderChoice, CancelSurrender, ConfirmSurrender
   GraphicsError = object of CatchableError
   SeekCheckpoint = object
     world: World
@@ -697,6 +699,64 @@ proc syncRuneInput(window: Window, enabled: bool) =
   if window.runeInputEnabled != enabled:
     window.runeInputEnabled = enabled
 
+proc canSurrenderMatch(network: NetworkMatch): bool =
+  ## Limits surrender to the active human kingdom in a live match.
+  if run == nil or run.world == nil or run.replayMode or run.historyPlayback or
+      matchResultsVisible():
+    return false
+  let player = options.playerSlot - 1
+  if player < 0 or player >= run.world.players.len or
+      run.world.players[player].defeated:
+    return false
+  if network != nil:
+    if network.client == nil or not network.started or network.finished or
+        not network.client.connected or not network.client.welcomed or
+        network.client.catchingUp or
+        network.client.snapshot.phase notin {rooms.Playing, rooms.Waiting} or
+        network.humanPlayerFor(network.client.participant) != player:
+      return false
+    let seat = network.playerSeats[player]
+    if seat < 0 or seat >= network.client.snapshot.seats.len or
+        network.client.snapshot.seats[seat].owner != network.client.participant or
+        network.client.snapshot.seats[seat].kind != HumanSeat:
+      return false
+  true
+
+proc submitMatchSurrender(network: NetworkMatch): bool =
+  ## Queues the confirmed order and resumes delivery through normal ticks.
+  if not canSurrenderMatch(network):
+    return false
+  queueSurrender(options.playerSlot - 1)
+  if network == nil:
+    transport.playing = true
+  else:
+    network.flushSubmissions()
+    if network.client.snapshot.flag:
+      network.client.send(RoomMessage(kind: PauseMatch,
+        match: network.client.match, flag: false))
+  true
+
+proc drawMatchSurrenderButton(sk: Silky, origin: Vec2,
+    network: NetworkMatch): bool =
+  ## Shows the surrender entry only for an eligible human kingdom.
+  canSurrenderMatch(network) and sk.lobbyButton("Surrender", origin, 464)
+
+proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
+    paused: bool): SurrenderChoice =
+  ## Requires a second deliberate click before conceding the kingdom.
+  sk.menuLabel("Surrender your kingdom?", origin, 464)
+  sk.menuLabel("Your units and buildings will be removed.",
+    origin + vec2(0, 52), 464)
+  sk.menuLabel("You can keep watching. Your allies can keep playing.",
+    origin + vec2(0, 88), 464)
+  if paused:
+    sk.menuLabel("The paused match will resume when you surrender.",
+      origin + vec2(0, 124), 464)
+  if sk.lobbyButton("Cancel", origin + vec2(0, 164), 464):
+    return CancelSurrender
+  if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464):
+    return ConfirmSurrender
+
 proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
     hooks = GraphicsHooks(),
@@ -759,6 +819,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   startGameProfile()
   var
     leaveMatch, quitToMenu, leaveRequested: bool
+    surrenderPending = false
     battleAudio: BattleSounds
     audioWasActive = false
     matchMenu = HiddenMatchMenu
@@ -2849,6 +2910,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     resetHudTooltips()
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
+    surrenderPending = false
     currentSight.setLen(0)
     displayedRanges.setLen(0)
     particles.clearParticles()
@@ -3263,13 +3325,32 @@ proc runGraphics*(network: NetworkMatch = nil,
             elif matchMenu == MatchSettings:
               if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin):
                 matchMenu = PauseMenu
+            elif matchMenu == ConfirmSurrenderMenu:
+              if not canSurrenderMatch(network) or surrenderPending:
+                matchMenu = PauseMenu
+              else:
+                let paused = if network == nil: not transport.playing
+                  else: network.client.snapshot.flag
+                case sk.drawSurrenderConfirmation(origin, paused)
+                of CancelSurrender:
+                  matchMenu = PauseMenu
+                of ConfirmSurrender:
+                  if submitMatchSurrender(network):
+                    surrenderPending = true
+                    matchMenu = HiddenMatchMenu
+                of NoSurrenderChoice:
+                  discard
             else:
               let
                 paused = if network == nil: not transport.playing
                   else: network.client.snapshot.flag
                 activeMatch = network == nil or
                   network.client.snapshot.phase in {rooms.Playing, Waiting}
-                exitY = when defined(emscripten): 220.0'f else: 276.0'f
+                surrenderAvailable = not surrenderPending and
+                  canSurrenderMatch(network)
+                surrenderY = when defined(emscripten): 220.0'f else: 276.0'f
+                exitY = surrenderY + (if surrenderAvailable: 56.0'f else: 0.0'f)
+                helpY = surrenderY + 112
               var controller = network == nil
               if network != nil:
                 for seat in network.client.snapshot.seats:
@@ -3292,6 +3373,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
                   enabled = run.recorder != nil and not run.replayMode):
                     saveToLibrary()
+              if surrenderAvailable and
+                  sk.drawMatchSurrenderButton(origin + vec2(0, surrenderY), network):
+                matchMenu = ConfirmSurrenderMenu
               if hudResultsNetwork == nil or
                   hudResultsNetwork.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}:
                 if sk.lobbyButton(if hudResultsNetwork == nil: "Return to menu" else: "Return to lobby",
@@ -3310,11 +3394,11 @@ proc runGraphics*(network: NetworkMatch = nil,
                   leaveRequested = true
               sk.menuLabel(if network == nil: "Use Pause match to stop the game."
                 else: "Unused slots join next match; existing kingdoms can change controllers.",
-                origin + vec2(0, exitY + 112), 464)
+                origin + vec2(0, helpY), 464)
               sk.menuLabel("Drag: select group / Shift: add / Ctrl+A: all units",
-                origin + vec2(0, exitY + 148), 464)
+                origin + vec2(0, helpY + 36), 464)
               sk.menuLabel("Right drag: formation / A: attack / Shift: queue",
-                origin + vec2(0, exitY + 184), 464)
+                origin + vec2(0, helpY + 72), 464)
           except CatchableError as error:
             saveError = error.msg
           when not defined(emscripten):
@@ -3554,7 +3638,9 @@ proc runGraphics*(network: NetworkMatch = nil,
           return
         if matched.action == CancelSiteShortcut.ord:
           if matchMenu != HiddenMatchMenu:
-            matchMenu = if matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
+            matchMenu = if matchMenu in {MatchSettings, ConfirmSurrenderMenu}:
+                PauseMenu
+              else: HiddenMatchMenu
             cancelGameplayGestures()
             return
           cancelGameplayGestures()
@@ -3610,7 +3696,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         castArmed = -1
         return
       matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
-        elif matchMenu == MatchSettings: PauseMenu else: HiddenMatchMenu
+        elif matchMenu in {MatchSettings, ConfirmSurrenderMenu}: PauseMenu
+        else: HiddenMatchMenu
       if matchMenu != HiddenMatchMenu:
         resetHudTooltips()
         cancelGameplayGestures()

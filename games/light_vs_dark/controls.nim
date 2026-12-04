@@ -17,6 +17,7 @@ type
     CommandAttackGround
     CommandHoldFire
     CommandHoldPosition
+    CommandSurrender
     CommandHarvest
     CommandDeposit
     CommandRepair
@@ -329,6 +330,10 @@ proc queueBuild*(player, peonId, kindValue, x, y: int32, append = false) =
     append: append
   )
 
+proc queueSurrender*(player: int32) =
+  ## Queues this player's defeat through the ordinary authoritative commands.
+  pending.add PlayerCommand(kind: CommandSurrender, player: player)
+
 proc queueDeposit*(player, peonId, depotId: int32, append = false) =
   ## Queues delivery of carried resources to one specific owned depot.
   pending.add PlayerCommand(kind: CommandDeposit, player: player,
@@ -499,6 +504,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applyHoldFire(command.player, command.entityId, command.first != 0)
   of CommandHoldPosition:
     game.applyHoldPosition(command.player, command.entityId, command.first != 0)
+  of CommandSurrender:
+    game.applySurrender(command.player)
   of CommandHarvest:
     game.applyHarvest(
       command.player,

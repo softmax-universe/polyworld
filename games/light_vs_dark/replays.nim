@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 104'u16
+  ReplayGameVersion* = 105'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -39,7 +39,8 @@ const
   ActionAttackGround* = 19'u8
   ActionHoldFire* = 20'u8
   ActionHoldPosition* = 21'u8
-  ActionKindHigh* = ActionHoldPosition
+  ActionSurrender* = 22'u8
+  ActionKindHigh* = ActionSurrender
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -82,7 +83,7 @@ type
     offset*: FixedVec2
       ## Movement and ground aim offsets from the named tile center.
     entityId*: int32
-      ## The owned acting entity, or zero for diplomacy and pings.
+      ## The owned acting entity, or zero for diplomacy, pings, and surrender.
     first*, second*, third*: int32
       ## Payload interpreted per kind:
       ##   Move      x, y, unused
@@ -90,6 +91,7 @@ type
       ##   AttackGround x, y, zero
       ##   HoldFire  enabled (0 or 1), zero, zero
       ##   HoldPosition enabled (0 or 1), zero, zero
+      ##   Surrender zero, zero, zero
       ##   Harvest   mine id or tile index, tree flag, unused
       ##   Deposit   depot id, zero, zero
       ##   Repair    building id, zero, zero
@@ -330,6 +332,10 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         fail("replay action names a tile outside the map")
 
   case action.kind
+  of ActionSurrender:
+    if action.entityId != NoEntity or action.first != 0 or action.second != 0 or
+        action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay surrender command is invalid")
   of ActionCast:
     if not action.entityId.isUnitId or
         action.first notin 0'i32 .. SpellKind.high.ord.int32 or

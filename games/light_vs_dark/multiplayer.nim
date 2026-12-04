@@ -67,7 +67,7 @@ proc decodeSubmission*(bytes: string): ReplayAction =
       kind notin [uint32(ActionPing), uint32(ActionRepair), uint32(ActionCast),
         uint32(ActionUpgradeTower), uint32(ActionClearRally),
         uint32(ActionCancelTraining), uint32(ActionAttackGround),
-        uint32(ActionHoldFire), uint32(ActionHoldPosition)]):
+        uint32(ActionHoldFire), uint32(ActionHoldPosition), uint32(ActionSurrender)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())
@@ -247,13 +247,18 @@ proc flushSubmissions*(session: NetworkMatch) =
         rejected.payload.decodeSubmission())
   session.game.flushPlayerCommands()
   if not session.client.connected or not session.client.welcomed or
-      session.client.catchingUp or session.client.snapshot.phase != Playing:
+      session.client.catchingUp or
+      session.client.snapshot.phase notin {Playing, Waiting}:
     for action in session.game.submissions:
       session.game.world.retireProductionReservation(action)
     session.game.submissions.setLen(0)
     session.game.chatSubmissions.setLen(0)
     return
   for action in session.game.submissions:
+    # A paused match accepts surrender into the relay queue until normal resume.
+    if session.client.snapshot.phase != Playing and action.kind != ActionSurrender:
+      session.game.world.retireProductionReservation(action)
+      continue
     if action.playerId < 0: continue
     let seat = session.submissionSeat(action.playerId)
     if seat >= uint32(session.client.snapshot.seats.len) or
@@ -263,6 +268,9 @@ proc flushSubmissions*(session: NetworkMatch) =
     if not session.client.submit(seat, action.encodeSubmission()):
       reject("Unable to queue a local LvD command")
   session.game.submissions.setLen(0)
+  if session.client.snapshot.phase != Playing:
+    session.game.chatSubmissions.setLen(0)
+    return
   for chat in session.game.chatSubmissions:
     if chat.player < 0: continue
     let seat = session.submissionSeat(chat.player)
@@ -333,7 +341,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind notin {ActionDiplomacy, ActionPing}:
+    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender}:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and

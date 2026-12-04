@@ -174,7 +174,7 @@ type
     goldGathered*, woodGathered*: int64
     unitsTrained*, unitsLost*: int32
     buildingsBuilt*, buildingsLost*: int32
-    defeated*: bool
+    defeated*, surrendered*: bool
     hallLossDeadline*: int32
       ## Zero while a living Town Hall/site exists; otherwise exact defeat tick.
 
@@ -3862,6 +3862,8 @@ proc canTrain*(w: World, buildingId: int32, kind: UnitKind): bool =
 
 proc ownedUnit(w: World, player, unitId: int32): int32 =
   ## Returns the index of a unit the player may command, or -1.
+  if player < 0 or player >= w.players.len or w.players[player].surrendered:
+    return -1
   let index = w.unitIndex(unitId)
   if index < 0 or w.units[index].owner != player or
       w.units[index].state == UnitDying:
@@ -3870,6 +3872,8 @@ proc ownedUnit(w: World, player, unitId: int32): int32 =
 
 proc ownedBuilding(w: World, player, buildingId: int32): int32 =
   ## Returns the index of a structure the player may command, or -1.
+  if player < 0 or player >= w.players.len or w.players[player].surrendered:
+    return -1
   let index = w.buildingIndex(buildingId)
   if index < 0 or w.buildings[index].owner != player or
       w.buildings[index].state == BuildingDying:
@@ -4604,6 +4608,33 @@ proc applyDiplomacy*(
   if result and shared != w.diplomacy.sharesVision(player, other):
     w.rebuildVision()
 
+proc applySurrender*(w: World, player: int32): bool =
+  ## Eliminates one player and its forces; victory resolves after all commands.
+  if w == nil or w.over or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  w.players[player].surrendered = true
+  w.players[player].defeated = true
+  w.players[player].hallLossDeadline = 0
+  w.diplomacy.eliminate(player)
+  for index, unit in w.units:
+    if unit.owner == player and unit.state != UnitDying:
+      unit.hp = 0
+      w.killUnit(index.int32)
+  for index in 0 ..< w.buildings.len:
+    if w.buildings[index].owner == player and
+        w.buildings[index].state != BuildingDying:
+      w.buildings[index].hp = 0
+      w.razeBuilding(index.int32)
+  for index in countdown(w.projectiles.high, 0):
+    if w.projectiles[index].owner == player:
+      w.projectiles.delete(index)
+  for index in countdown(w.spellEffects.high, 0):
+    if w.spellEffects[index].owner == player:
+      w.spellEffects.delete(index)
+  w.rebuildVision()
+  true
+
 proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   ## Re-executes one recorded command through the same validators.
   let player = int32(action.playerId)
@@ -4612,6 +4643,12 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   case action.kind
   of ActionChat, ActionPing:
     false
+  of ActionSurrender:
+    if action.entityId != NoEntity or action.first != 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      return false
+    w.applySurrender(player)
   of ActionCast:
     if action.append or action.offset != FixedVec2Zero:
       return false
@@ -4702,7 +4739,7 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
   if player < 0 or player >= game.world.players.len or
     not offset.validTileOffset:
       return false
-  if kind != ActionDiplomacy:
+  if kind notin {ActionDiplomacy, ActionSurrender}:
     if entityId.isUnitId:
       let index = game.world.unitIndex(entityId)
       if index < 0 or game.world.units[index].owner != player: return false
@@ -4720,6 +4757,18 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
   if game.submissions.len >= 4096: return false
   game.submissions.add action
   true
+
+proc applySurrender*(game: Game, player: int32): bool =
+  ## Records or submits a concession through the authoritative command path.
+  if game.world.over or player < 0 or player >= game.world.players.len or
+      game.world.players[player].defeated:
+    return false
+  if game.networked:
+    return game.queueNetworkAction(ActionSurrender, player, NoEntity)
+  result = game.world.applySurrender(player)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionSurrender, player, NoEntity)
 
 proc applyDiplomacy*(
   game: Game, player, other: int32, command: DiplomacyCommand,
@@ -5006,6 +5055,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(side.buildingsBuilt)
     hash.addHashy(side.buildingsLost)
     hash.addHashy(side.defeated)
+    hash.addHashy(side.surrendered)
     hash.addHashy(side.hallLossDeadline)
     hash.addHashy(w.exploredCount[player])
   hash.addHashy(w.buildings.len)

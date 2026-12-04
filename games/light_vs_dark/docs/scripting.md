@@ -27,6 +27,7 @@ valid.
 | Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
+| Concede the match | `surrender()` |
 | Find idle workers | `nearestOwnIdle(0, x, y)` |
 | Find construction needing a builder | `obsNeedsBuilder(i)` |
 | Find a tower position on a narrow approach | `towerSite(builder, focusX, focusY)` |
@@ -38,6 +39,31 @@ valid.
 Selection boxes, control groups, camera movement, menus, settings, and visual
 previews are UI conveniences. Scripts work with entity IDs and query their own
 orders directly; they do not need to move the human cursor or change selection.
+
+## Surrender
+
+`surrender()` submits the calling player's surrender through the same recorded
+command as the human button. It returns `1` when accepted or submitted, and `0`
+when refused. It cannot surrender another player. A surrendered player stops
+receiving bot decisions.
+
+`shouldSurrender()` is an optional read-only query returning `0` or `1`. It
+requires an active war, no living workers, no paid training queue, no funded
+surviving producer, and no armed or upgrading tower. Funds include full refunds
+available from unfinished construction. Temporary research, food shortages,
+and missing technology do not establish that production is impossible. Any
+ally with an economy, production recovery, combat units, or tower defense
+prevents concession.
+
+With no recovery path, the query recommends surrender if no combat units
+remain. A remnant of at most two combat units also qualifies when at least
+eight visible hostile combat units have eight times its remaining health.
+Hostile workers and temporary summons do not count toward that overwhelming
+army. Hidden forces, research, and resources are never inspected.
+
+The reference `base.bas` requires this condition continuously for 25 simulation
+seconds, resets its timer whenever hope returns, and ends its decision after
+issuing surrender. Other scripts and human players decide for themselves.
 
 ## Corpse observations
 

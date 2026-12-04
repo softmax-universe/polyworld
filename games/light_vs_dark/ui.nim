@@ -677,7 +677,8 @@ proc drawHumanCommunication(sk: Silky, window: Window,
     sk.drawSprite(unitSymbolKey(PeonUnit), rowOrigin + vec2(4, 6),
       vec2(48), tint)
     var label = run.config.players[other].displayName(int(other)) & " - " & relationName
-    if run.world.players[other].defeated: label.add " (defeated)"
+    if run.world.players[other].surrendered: label.add " (surrendered)"
+    elif run.world.players[other].defeated: label.add " (defeated)"
     if relation.deadline > 0:
       label.add " (" & $max(0'i32, (relation.deadline - run.world.tick + TickRate - 1) div TickRate) & "s)"
     sk.drawLabel(sk.fittedLabel(label, textWidth, "Small"), textOrigin,

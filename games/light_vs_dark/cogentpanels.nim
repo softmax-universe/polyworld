@@ -17,7 +17,7 @@
 ## match loop can both import it. The match gives it a context source instead.
 
 import
-  std/[importutils, json, strutils, tables, unicode],
+  std/[importutils, json, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, silky/internal/inputs, silky/richtextboxes,
   vmath, windy,
   windy/internal,
@@ -43,6 +43,9 @@ const
   MaxInputLines = 8
   HintHeight = 26.0'f
   SendWidth = 84.0'f
+  NewChatWidth = 104.0'f
+  NewChatConfirm = 4.0
+    ## Seconds the "New chat" button waits for its second press.
   BodyFont = "Default"
   TagFont = "Hud"
   ScrollSpeed = 2.0'f
@@ -140,6 +143,8 @@ var
   chatEnd = -1.0'f
     ## How far the conversation could scroll on the last frame. While it is
     ## pinned and this changes, it is brought to the new end.
+  newChatUntil: float
+    ## Until when a press on "New chat" starts the fresh conversation.
   tab: PanelTab
   pieces: seq[Piece]
   laidOut: string
@@ -772,6 +777,22 @@ proc drawOpenPanel(sk: Silky, window: Window, full: Vec2) =
     window.setCogentPanelOpen(false)
     playSound(ClickSound)
     return
+  # A fresh conversation hides the old one for good, so it takes two presses.
+  let asked = epochTime() < newChatUntil
+  if sk.lobbyButton(
+    if asked: "Sure?" else: "New chat",
+    origin + vec2(width - Margin - 76 - 8 - NewChatWidth, 12), NewChatWidth,
+    enabled = cogentSignedIn(), selected = asked, height = 36
+  ):
+    playSound(ClickSound)
+    if asked:
+      newChatUntil = 0
+      newCogentChat()
+      tab = TabChat
+      chatPinned = true
+      chatEnd = -1
+    else:
+      newChatUntil = epochTime() + NewChatConfirm
   # A view the cogent shows is brought to the front once, when it arrives.
   let shown = cogentView()
   if takeCogentViewNews():

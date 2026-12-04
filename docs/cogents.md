@@ -113,8 +113,10 @@ It is there on the menu, in a match and while a replay plays.
 - The conversation is the same one after the game restarts. The game keeps
   the id it opened the session with in `softmax.json` and opens with it
   again, then reads back the newest page of the session's history, the
-  player's own lines included. `/new`, signing out and signing in start a
-  fresh one.
+  player's own lines included. `/new`, the panel's "New chat" button
+  (pressed twice: the second press confirms), signing out and signing in
+  start a fresh one. The cogent keeps the old conversation, but the game
+  has no way back to it.
 - Commands: `/policy on` and `/policy off`, `/stop`, `/approve` and `/deny`
   for an approval the cogent waits for, `/new` for a fresh conversation,
   `/opponents` and `/download` for league policies, and `/help`.

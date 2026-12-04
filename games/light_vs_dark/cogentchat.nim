@@ -344,6 +344,18 @@ proc switchCogentPolicy*(on: bool): string =
     result = switchPilot(on)
     save()
 
+proc newCogentChat*() =
+  ## Leaves the conversation for a fresh one: the player's `/new` and the
+  ## panel's button. The cogent keeps the old one, but the game no longer
+  ## shows it.
+  when defined(cogent):
+    if account == nil or not account.signedIn:
+      return
+    transcript.setLen(0)
+    account.newConversation()
+    connect()
+    addLine(LineNotice, "Started a fresh conversation.")
+
 proc sayToCogent*(text: string, context: JsonNode) =
   ## Sends what the player typed in the panel, or runs it as a command.
   when defined(cogent):
@@ -384,10 +396,7 @@ proc sayToCogent*(text: string, context: JsonNode) =
           elif typed.toLowerAscii() == "/approve": "Allowed once."
           else: "Denied.")
       of "/new":
-        transcript.setLen(0)
-        account.newConversation()
-        connect()
-        addLine(LineNotice, "Started a fresh conversation.")
+        newCogentChat()
       else:
         addLine(LineNotice, "Unknown command. " & Help)
       return

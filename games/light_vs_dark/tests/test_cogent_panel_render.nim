@@ -275,6 +275,25 @@ frame()
 click(vec2(200, 300))
 frame()
 
+echo "Testing that New chat starts a fresh conversation on its second press"
+block:
+  let
+    newChat = vec2(size.x.float32, 0) +
+      vec2(-(16'f + 76 + 8 + 52), 30) * window.uiDensity
+    lines = cogentTranscript().len
+  doAssert lines > 1
+  click(newChat)
+  frame()
+  doAssert cogentTranscript().len == lines, "one press only asks"
+  if screenshot.len > 0:
+    save(screenshot.changeFileExt("") & "-newchat.png")
+  click(newChat)
+  frame()
+  doAssert cogentTranscript().len == 1 and
+    cogentTranscript()[0].kind == LineNotice, "the second press starts it"
+  click(vec2(200, 300))
+  frame()
+
 echo "Testing the Softmax menu screen"
 proc softmaxScreen(key = ButtonUnknown): bool =
   ## Draws the Softmax screen with the panel, as the menu loop does.

@@ -216,6 +216,19 @@ proc matchResultsVisible*(): bool =
     (hudNetwork != nil and hudNetwork.client != nil and
       hudNetwork.client.snapshot.phase in {rooms.Ended, rooms.Desynced})
 
+proc fullStatsVisible*(): bool =
+  ## Live human seats see the roster; spectators, replays and results see stats.
+  if run == nil or run.world == nil:
+    return false
+  if run.replayMode or matchResultsVisible():
+    return true
+  if options.playerSlot > 0:
+    return false
+  if hudNetwork != nil and hudNetwork.client != nil and
+      hudNetwork.humanPlayerFor(hudNetwork.client.participant) >= 0:
+    return false
+  true
+
 var
   commState: HumanCommunication
   communicationHeld: set[Button]
@@ -281,8 +294,10 @@ proc currentMetrics(slot: int, complete: bool): MetricRow =
 proc currentStats*(
   teamColors: openArray[ColorRGBX] = []
 ): StatsTable =
-  ## Adapts the actual roster and outcome to the shared table.
-  run.sampleMetrics()
+  ## Supplies public identities and includes telemetry only for permitted views.
+  let full = fullStatsVisible()
+  if full:
+    run.sampleMetrics()
   result = StatsTable(kind: RtsStats, tick: run.world.tick,
     complete: run.world.over, winner: int(run.world.winner))
   for slot in 0 ..< run.world.players.len:
@@ -302,7 +317,8 @@ proc currentStats*(
         if run.world.diplomacy.settings.enabled: slot
         else: run.world.diplomacy.teamFor(slot.int32).int,
       selected: not run.replayMode and options.playerSlot == slot + 1,
-      metrics: currentMetrics(slot, result.complete)
+      metrics: (if full: currentMetrics(slot, result.complete)
+        else: default(MetricRow))
     )
 
 proc winnerLabel(): string =
@@ -341,10 +357,13 @@ proc returnToMatchLobby*(network: NetworkMatch): bool =
   true
 
 proc currentStatsOptions*(): StatsOptions =
-  ## Use the simulation's existing end-score, never a presentation formula.
+  ## Restricts live human views before exposing scores or statistics controls.
   result.individualPlayers = true
   result.useHudScale = true
   result.suppressHeldTab = buildingTabHeld
+  result.rosterOnly = not fullStatsVisible()
+  if result.rosterOnly:
+    return
   let
     limited = run.world.maximumTicks > 0
     remaining = max(0'i64,
@@ -1932,16 +1951,17 @@ proc drawStatsOverlay*(
   window: Window,
   teamColors: openArray[ColorRGBX]
 ) =
-  ## Presents readable statistics above the HUD at every window width.
+  ## Presents the permitted roster or statistics above the HUD.
   if humanCommunicationBlocksGameplay() and not matchResultsVisible(): return
   if matchResultsVisible(): statsState.automatic = true
+  let presentation = currentStatsOptions()
   sk.drawStatsOverlay(
     window,
     currentLayout(window),
     statsState,
     currentStats(teamColors),
-    run.history,
-    currentStatsOptions(),
+    (if presentation.rosterOnly: default(MetricHistory) else: run.history),
+    presentation,
     proc(panel: GameUiPanel) =
       ## Keeps match actions below the scores and outside their scroll area.
       if not matchResultsVisible(): return

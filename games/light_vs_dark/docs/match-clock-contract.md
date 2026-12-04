@@ -25,7 +25,10 @@ before the threshold removes it; moving forward restores it in chronological
 order with recorded chat. The bounded feed can age it out normally without
 reintroducing it on every frame. A new game resets the warning.
 
-Tab statistics show `Time remaining: MM:SS` for limited matches, ceiling-rounded
+Full Tab statistics are available to spectators, in replays, and after the
+match ends. Live human players see only the roster.
+
+Full statistics show `Time remaining: MM:SS` for limited matches, ceiling-rounded
 from nonnegative `world.maximumTicks - world.tick`. Unlimited matches show
 `Elapsed: MM:SS (no time limit)`, rounded down from elapsed simulation ticks.
 Both clocks and the warning follow simulation time, independently of network

@@ -13,7 +13,6 @@ import
   trainingportraits,
   unitselection, attackorders
 import humancommunication as communications
-import std/json
 import cogentchat
 
 const
@@ -546,23 +545,6 @@ proc diplomacyActionIcon(command: DiplomacyCommand): string =
   of WithdrawOffer, WithdrawWar: "arrow_left"
   of EndAlliance: "hostile"
 
-proc cogentContext(): JsonNode =
-  ## What the cogent is told with each message: where the player is.
-  let match = %*{"in_match": run != nil and run.world != nil}
-  if run != nil and run.world != nil:
-    let seat = int(options.playerSlot) - 1
-    var players = newJArray()
-    for index, player in run.config.players:
-      players.add %player.displayName(index)
-    match["tick"] = %run.world.tick
-    match["seat"] = %seat
-    if seat in 0 ..< run.config.players.len:
-      match["player"] = players[seat]
-    match["players"] = players
-    match["networked"] = %run.networked
-    match["policy"] = cogentPolicyStatus()
-  %*{"client": "polyworld-lvd", "light_vs_dark": match}
-
 proc exchangeWithCogent() =
   ## Carries typed asides to the player's cogent and its answers into the
   ## feed, as lines only this player sees.
@@ -572,11 +554,10 @@ proc exchangeWithCogent() =
       commState.addLocalLine("Cogent", switchCogentPolicy(aside == "on"))
       continue
     commState.addLocalLine("You to cogent", aside)
-    let undelivered = sayToCogent(aside, cogentContext())
+    let undelivered = sayToCogent(aside)
     if undelivered.len > 0:
       commState.addLocalLine("Cogent", undelivered)
   commState.asides.setLen(0)
-  steerWithCogent(run, int(options.playerSlot) - 1)
   for line in takeCogentLines():
     commState.addLocalLine("Cogent", line)
 

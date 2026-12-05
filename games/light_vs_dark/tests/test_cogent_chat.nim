@@ -49,8 +49,15 @@ var aside: string
 doAssert cogentAside("/cogent  attack now ", aside) and aside == "attack now"
 doAssert not cogentAside("say /cogent hi", aside)
 
-# A build without -d:cogent says so instead of dropping the message.
+# A build without -d:cogent says so instead of dropping the message, and its
+# frame hook leaves the match alone.
 when not defined(cogent):
-  doAssert sayToCogent("hi", nil) == "This build has no cogent. Build with -d:cogent."
+  doAssert sayToCogent("hi") == "This build has no cogent. Build with -d:cogent."
+  doAssert switchCogentPolicy(true) ==
+    "This build has no cogent. Build with -d:cogent."
   doAssert takeCogentLines().len == 0
+  startCogent()
   pumpCogent()
+  pumpCogent(game, 0)
+  doAssert game.brains[0] == nil
+  closeCogent()

@@ -29,18 +29,23 @@ type Pilot = object
 
 var pilot: Pilot
 
-proc checkPolicy*(source: string): string =
-  ## "" when `source` can steer a Light vs Dark player, else why not. It must
-  ## compile, which reports the line and column, and then play the opening of
-  ## a match of its own without the game stopping it.
+proc compileProblem*(source: string): string =
+  ## "" when `source` compiles, else the compiler's message, which has the
+  ## line and column.
   if source.len == 0:
     return "The policy is empty."
   try:
     discard compile(source, buildOverlordHost(0), overlordLimits())
   except BasicError as error:
     return error.msg
-  # The compiler reads a call to a function this game does not have as an
-  # array, which only fails when it runs. So run it, where nothing is at stake.
+
+proc trialProblem*(source: string): string =
+  ## "" when `source`, which compiles, plays the opening of a match of its
+  ## own without the game stopping it, else why it was stopped.
+  ##
+  ## The compiler reads a call to a function this game does not have as an
+  ## array, which only fails when it runs. So run it, where nothing is at
+  ## stake.
   let trial = newGame(generateMap(1, 2,
     MapSettings(layout: RandomLayout, size: 90, expansions: 0)), TrialTicks)
   trial.loadBots([source, ""])
@@ -54,11 +59,23 @@ proc checkPolicy*(source: string): string =
         "A function this version of the game does not have is read as an " &
         "array, so check each function name against players/base.bas."
 
+proc checkPolicy*(source: string): string =
+  ## "" when `source` can steer a Light vs Dark player, else why not: it must
+  ## compile, and then pass its trial.
+  result = compileProblem(source)
+  if result.len == 0:
+    result = trialProblem(source)
+
 proc setPilot*(name, source: string, version: int) =
   ## Makes this policy the one that steers, from the next frame on.
   pilot.name = name
   pilot.source = source
   pilot.version = version
+  # What stopped the one before, and what it printed, say nothing of this
+  # one.
+  pilot.fault = ""
+  pilot.prints.setLen(0)
+  pilot.line = ""
 
 proc resetPilot*() =
   ## Forgets the policy and the switch.
@@ -92,13 +109,17 @@ proc printed(event: PrintEvent) =
 proc steer*(game: Game, seat: int): seq[string] =
   ## Keeps the right policy running for `seat` in `game`. Call it every frame
   ## of a match. Returns what there is to tell the player.
-  if game == nil or game.world == nil or game.replayMode or
+  if game == nil or game.world == nil or game.replayMode or game.networked or
       seat notin 0 ..< game.brains.len:
-    return
-  if game.networked:
+    # Nothing here for the policy to steer: it is held, not running. Why it
+    # stopped, and what it printed, stay readable until the next match.
+    pilot.game = nil
+    pilot.loaded = ""
     # A networked match keeps a seat's controller in step with the room's
     # roster, where this seat is a human's.
-    if pilot.name.len > 0 and not pilot.networkTold:
+    if game != nil and game.world != nil and game.networked and
+        not game.replayMode and seat in 0 ..< game.brains.len and
+        pilot.name.len > 0 and not pilot.networkTold:
       pilot.networkTold = true
       result.add "Your cogent's policy runs in local matches only for now."
     return

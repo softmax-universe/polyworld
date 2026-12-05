@@ -53,6 +53,12 @@ let unknown = checkPolicy("mine = nearestGoldVein(12)\n")
 doAssert "stopped on tick 1 of a trial match" in unknown and
   "returned array" in unknown, unknown
 doAssert "trial match" in checkPolicy(Runaway)
+# The two checks are apart, because the cogent is told which one failed.
+doAssert compileProblem("index = \nwhile wend (") == problem and
+  compileProblem("") == "The policy is empty."
+doAssert compileProblem(Runaway) == "" and compileProblem(Miner) == ""
+doAssert trialProblem(Runaway) == checkPolicy(Runaway) and
+  trialProblem(Miner) == ""
 
 # With no policy the player's seat has no controller but the player.
 doAssert game.steer(0).len == 0 and game.brains[0] == nil
@@ -93,10 +99,19 @@ doAssert game.steer(0).len == 0, "said once"
 status = pilotStatus()
 doAssert status["state"].getStr == "stopped" and "limit" in status["error"].getStr
 
-# The policy carries over to the next match.
+# With the match over nothing is running, and why the policy stopped can
+# still be read. A new policy has not failed: it is held for the next match.
+doAssert steer(nil, -1).len == 0
+status = pilotStatus()
+doAssert status["state"].getStr == "stopped" and
+  "limit" in status["error"].getStr and not status.hasKey("decisions")
 setPilot("miner", Miner, 4)
+doAssert pilotStatus() == %*{"name": "miner", "version": 4, "state": "held"}
+
+# The policy carries over to the next match.
 let next = newMatch()
 doAssert next.steer(0).told("miner (version 4)") and next.brains[0] != nil
+doAssert pilotStatus()["state"].getStr == "running"
 
 # A networked match and a replay are left alone.
 let networked = newMatch()
@@ -106,6 +121,7 @@ doAssert networked.steer(0).len == 0, "said once"
 let replay = newMatch()
 replay.replayMode = true
 doAssert replay.steer(0).len == 0 and replay.brains[0] == nil
+doAssert pilotStatus()["state"].getStr == "held", "nothing runs in a replay"
 
 # A policy that had never been sent has nothing to switch.
 resetPilot()

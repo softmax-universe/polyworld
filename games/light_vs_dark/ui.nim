@@ -843,8 +843,7 @@ proc buildingName(kind: BuildingKind, owner = -1'i32): string =
   of BarracksBuilding: "Barracks"
   of LumberMillBuilding: "Lumber Mill"
   of TowerBuilding: "Tower"
-  of StablesBuilding:
-    if owner mod FactionCount == DarkPlayer: "Kennels" else: "Stables"
+  of StablesBuilding: "Lizard Den"
   of ChurchBuilding:
     if owner mod FactionCount == DarkPlayer: "Temple" else: "Church"
   of BlacksmithBuilding: "Blacksmith"
@@ -984,7 +983,8 @@ proc drawMinimapCamera(
     window: Window,
     area: GameUiPanel,
     cameraTarget: Vec3,
-    cameraDistance: float32
+    cameraDistance: float32,
+    cameraPitch: float32
 ) =
   ## Draws the fixed RTS camera's visible ground footprint.
   let aspect = window.size.x.float32 / max(window.size.y.float32, 1)
@@ -996,6 +996,7 @@ proc drawMinimapCamera(
       area.origin,
       area.size,
       (run.world.map.side.float32 / 2),
+      pitch = cameraPitch,
       worldHalfHeight = run.world.map.height.float32 / 2
     )
   )
@@ -1139,7 +1140,8 @@ proc drawUi*(
     networkStats: NetworkStats = nil,
     commandMenuArmed = false,
     pings: openArray[MapPing] = [],
-    alerts: openArray[AttackAlert] = []
+    alerts: openArray[AttackAlert] = [],
+    cameraPitch = RtsCameraPitch
 ) =
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
@@ -1339,7 +1341,7 @@ proc drawUi*(
       vec2(cell * 1.5, cell * 1.5),
       teamColors[unit.owner]
     )
-  sk.drawMinimapCamera(window, area, cameraTarget, cameraDistance)
+  sk.drawMinimapCamera(window, area, cameraTarget, cameraDistance, cameraPitch)
   sk.pushClipRect(rect(area.origin, area.size))
   for ping in pings:
     if ping.player < 0 or ping.player >= teamColors.len:

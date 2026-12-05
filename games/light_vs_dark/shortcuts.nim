@@ -63,9 +63,9 @@ const
   ReservedShortcutKeys* = "ASDCX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
   "Build Town Hall", "Build Farm", "Build Barracks", "Build Lumber Mill",
-  "Build Tower", "Build Stables", "Build Church", "Build Blacksmith",
+  "Build Tower", "Build Lizard Den", "Build Church", "Build Blacksmith",
   "Train Worker", "Train Soldier", "Train Archer", "Train Warlock",
-  "Train Knight", "Train Bomber", "Train Necrolyte", "Train Elemental",
+  "Train Rider", "Train Bomber", "Train Necrolyte", "Train Elemental",
   "Research Keenflight Arrows", "Research Tempered Edges",
   "Research Runed Plating", "Research Windrunner Training", "Cancel construction or upgrade",
   "Select next idle Worker", "Repair building",

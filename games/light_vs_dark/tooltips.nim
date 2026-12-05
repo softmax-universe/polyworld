@@ -115,8 +115,7 @@ proc tooltipBuildingName*(kind: BuildingKind, player: int32): string =
   of BarracksBuilding: "Barracks"
   of LumberMillBuilding: "Lumber Mill"
   of TowerBuilding: "Tower"
-  of StablesBuilding:
-    if player mod FactionCount == DarkPlayer: "Kennels" else: "Stables"
+  of StablesBuilding: "Lizard Den"
   of ChurchBuilding:
     if player mod FactionCount == DarkPlayer: "Temple" else: "Church"
   of BlacksmithBuilding: "Blacksmith"
@@ -146,7 +145,7 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
     of TowerBuilding:
       "A defensive foundation that cannot attack until upgraded. Choose one permanent weapon: a fast Guard Tower or a long-range Cannon Tower."
     of StablesBuilding:
-      "Unlocks armored troops at the Barracks together with a Blacksmith. This building does not train units itself."
+      "Unlocks Riders at the Barracks together with a Blacksmith. This building does not train units itself."
     of ChurchBuilding:
       "Trains Necrolytes and Warlocks and researches their Orc spellbooks. Each caster has three spells; researching one unlocks it only for that caster type."
     of BlacksmithBuilding:
@@ -250,7 +249,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of MageUnit:
       "Uses the Warlock spellbook: Spiders, Poison Cloud and Daemon. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
     of KnightUnit:
-      "An armored knight on horseback who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
+      "An armored Rider on a giant lizard who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
       "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures neighbouring the impact. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the splash area. Explicit targets and Attack Ground allow risky shots; Hold Fire allows manual shots only."
     of ClericUnit:

@@ -66,9 +66,12 @@ type
     reload*: proc(): bool
       ## Replaces run between frames; requires the same seed and factions.
     key*: proc(button: Button, camera: var ActionCam): bool
+      ## Handles tool keys before gameplay shortcuts, after chat and menu guards.
     overlay*: proc()
     frame*: proc(): bool
       ## Returns true to leave the current match after presenting its frame.
+    cameraPitch*: float32
+      ## Overrides the local review camera angle; zero keeps the game default.
   MatchMenuPage = enum
     HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu
   SurrenderChoice = enum
@@ -817,6 +820,9 @@ proc runGraphics*(network: NetworkMatch = nil,
   ## Owns match resources; the application window survives returning to the main menu.
   let
     captureHidden = hidden or captureActive()
+    cameraPitch =
+      if hooks.cameraPitch > 0: clamp(hooks.cameraPitch, 0.5'f, 1.4'f)
+      else: RtsCameraPitch
     saveAutomatically = autoSaveReplay and not captureActive()
   initializeGraphics(visible = not captureHidden)
   var captureTarget: ScreenshotTarget
@@ -2329,7 +2335,7 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc cameraView(): Mat4 =
     ## Returns the shared fixed-north RTS view matrix.
-    cameraEye = rtsCameraEye(cameraTarget, cameraDistance)
+    cameraEye = rtsCameraEye(cameraTarget, cameraDistance, cameraPitch)
     lookAt(cameraEye, cameraTarget, vec3(0, 1, 0))
 
   proc drawBuildingOutline(
@@ -3375,7 +3381,8 @@ proc runGraphics*(network: NetworkMatch = nil,
               if connection != nil: connection.stats else: nil,
               commandMenuArmed = shortcutState.armed,
               pings = visiblePings,
-              alerts = visibleAttackAlerts
+              alerts = visibleAttackAlerts,
+              cameraPitch = cameraPitch
             )
           case hudBuildMenuRequest
           of OpenBuildMenu: openWorkerBuildMenu()
@@ -3577,6 +3584,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
       return
+    if matchMenu == HiddenMatchMenu and hooks.key != nil:
+      if hooks.key(button, actionCam):
+        return
     if button == KeyTab and buildingTabHeld:
       return
     let locationSlot = cameraLocationSlot(button)
@@ -3680,7 +3690,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         targeting = pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
           repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
-        # Shift+X cancels queued work even when X trains a Knight.
+        # Shift+X cancels queued work even when X trains a Rider.
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
             window.actionDown(ShiftInput))
@@ -3746,9 +3756,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           minimapPanning = false
           lineGesture.cancelLine()
           rightOrderStarted = false
-        return
-    if matchMenu == HiddenMatchMenu and hooks.key != nil:
-      if hooks.key(button, actionCam):
         return
     # Combat owns its configured attack key whenever units are selected.
     if matchMenu == HiddenMatchMenu and playerMode() and

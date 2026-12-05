@@ -1,19 +1,12 @@
 import
-  std/[math, tables],
+  std/[math, strutils, tables],
   chroma, gltf, pixie, vmath,
   polyworld/[characters, chargen],
   assets, content
 
 const
-  MountedSkinNodes* = [
-    "Rider Ears_Round_Left", "Rider Ears_Round_Right",
-    "Rider GotaHand.Left", "Rider GotaHand.Right", "Rider GotaSkinUpper",
-    "Rider Head", "Rider Nose_Tiny"
-  ]
-  MountedPlumeNode* = "Rider Gota_vanguard_knight_BluePlume31"
-  MountedCapeNode* = "Rider Gota_vanguard_knight_Cape26"
-  MountedShieldNode* = "Rider GotaWeapon_vanguard_knight_left_hand"
-  MountedClothNode* = "Blue saddlecloth"
+  MountedSkinPrefix* = "Rider Skin "
+  MountedFactionPrefix* = "Rider Faction "
   CatapultClothNodes* = ["Blue banner cloth", "Blue padded arm stop"]
   MountedRunSpeed = 1.25'f
   CatapultRunSpeed = 1.3823007676'f
@@ -64,13 +57,17 @@ proc tintSpecialModel*(
         primitive.material.markMaterialDirty()
   case kind
   of KnightUnit:
-    for name in MountedSkinNodes:
-      paint(name)
-    paint(MountedPlumeNode)
-    paint(MountedCapeNode, slot = 0)
-    paint(MountedCapeNode, shade = 0.8'f, slot = 1)
-    paint(MountedShieldNode, slot = 1)
-    paint(MountedClothNode)
+    var skinCount, clothCount: int
+    for name in nodes.keys:
+      if name.startsWith(MountedSkinPrefix):
+        paint(name)
+        inc skinCount
+      elif name.startsWith(MountedFactionPrefix):
+        paint(name)
+        inc clothCount
+    if skinCount == 0 or clothCount == 0:
+      raise newException(ChargenError,
+        "Lizard rider requires declared skin and faction cloth meshes.")
   of CatapultUnit:
     for name in CatapultClothNodes:
       paint(name)
@@ -138,7 +135,7 @@ proc specialModel*(
     discard result.mergeCharacterParts(MountedAtlasSize)
 
 proc specialStride*(model: CharacterModel, kind: UnitKind): float32 =
-  ## Converts the authored hoof or wheel travel to game distance per loop.
+  ## Converts the authored foot or wheel travel to game distance per loop.
   let
     modelScale = length(model.baseTransform * vec3(1, 0, 0) -
       model.baseTransform * vec3(0))

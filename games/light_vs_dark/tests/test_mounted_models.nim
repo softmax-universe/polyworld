@@ -2,11 +2,11 @@ import
   std/[math, os, sets, sha1, strutils, tables],
   gltf, pixie, pixie/fileformats/png, vmath,
   polyworld/[assets, characters, chargen, common],
-  ../[appearances, assets, content, factions],
+  ../[appearances, assets, content, factions, specialmodels],
   ../../../tools/assetpacks
 
 const
-  LancerPath = "characters/mounts/horseman-lancer.glb"
+  LancerPath = "characters/mounts/lizard-rider.glb"
   CatapultPath = "vehicles/catapult-game.glb"
   PackOutput = "tmp/lvd-mounted-model-test"
 
@@ -25,22 +25,30 @@ proc materials(model: CharacterModel): Table[string, seq[string]] =
 proc checkTint(model: CharacterModel, rgb: array[3, float32]) =
   ## Verifies the current mounted rider keeps the selected faction skin.
   let nodes = partNodes(model.file.root)
-  for name in ["Rider Head", "Rider GotaHand.Right", "Rider GotaHand.Left",
-      "Rider Gota_vanguard_knight_BluePlume31"]:
-    doAssert name in nodes, name
-    let tint = nodes[name].mesh.primitives[0].material.baseColorFactor
-    doAssert abs(tint.r - rgb[0]) < 0.00001, name
-    doAssert abs(tint.g - rgb[1]) < 0.00001, name
-    doAssert abs(tint.b - rgb[2]) < 0.00001, name
+  var count: int
+  for name, node in nodes:
+    if not name.startsWith(MountedSkinPrefix):
+      continue
+    inc count
+    for primitive in node.mesh.primitives:
+      let tint = primitive.material.baseColorFactor
+      doAssert abs(tint.r - rgb[0]) < 0.00001, name
+      doAssert abs(tint.g - rgb[1]) < 0.00001, name
+      doAssert abs(tint.b - rgb[2]) < 0.00001, name
+  doAssert count >= 5, "Mounted rider must retain a modular face and limbs."
 
 proc checkCloth(model: CharacterModel, kind: UnitKind,
     rgb: array[3, float32]) =
   ## Samples cloth triangle interiors to catch baked blue beneath faction tint.
-  let
-    nodes = partNodes(model.file.root)
-    names =
-      if kind == KnightUnit: @["Blue saddlecloth"]
-      else: @["Blue banner cloth", "Blue padded arm stop"]
+  let nodes = partNodes(model.file.root)
+  var names: seq[string]
+  if kind == KnightUnit:
+    for name in nodes.keys:
+      if name.startsWith(MountedFactionPrefix):
+        names.add name
+    doAssert names.len > 0
+  else:
+    names = @CatapultClothNodes
   for name in names:
     doAssert name in nodes
     for primitive in nodes[name].mesh.primitives:
@@ -51,7 +59,16 @@ proc checkCloth(model: CharacterModel, kind: UnitKind,
       doAssert abs(tint.r - rgb[0]) < 0.00001
       doAssert abs(tint.g - rgb[1]) < 0.00001
       doAssert abs(tint.b - rgb[2]) < 0.00001
-      doAssert image != nil
+      if image == nil:
+        doAssert kind == KnightUnit, "Catapult cloth requires its trim atlas."
+        continue
+      if primitive.uvs.len == 0:
+        doAssert kind == KnightUnit, "Trim-mapped cloth requires UVs."
+        for pixel in image.data:
+          doAssert abs(pixel.r.int - pixel.g.int) <= 2 and
+            abs(pixel.g.int - pixel.b.int) <= 2,
+            name & " has baked color beneath its solid faction material."
+        continue
       let count = primitive.indices16.len + primitive.indices32.len
       doAssert count > 0 and count mod 3 == 0
       for triangle in 0 ..< count div 3:
@@ -73,10 +90,10 @@ proc checkRig(model: CharacterModel, kind: UnitKind) =
   ## Checks the custom skeleton and authored travel instead of humanoid toes.
   let nodes = partNodes(model.file.root)
   if kind == KnightUnit:
-    doAssert "Horse continuous body, neck and legs" in nodes
-    doAssert "Rider Gota_vanguard_knight_HelmetShell" in nodes
-    doAssert "Rider GotaWeapon_vanguard_knight_right_hand" notin nodes,
-      "Mounted knight still has the old sword."
+    doAssert "Lancer Spear" in nodes
+    for name in nodes.keys:
+      doAssert "Horse continuous" notin name, "Horse geometry remains."
+      doAssert "vanguard_knight" notin name, "Old knight equipment remains."
   else:
     for name in ["Left front wheel", "Left rear wheel", "Right front wheel",
         "Right rear wheel", "Open wooden throwing spoon"]:
@@ -197,10 +214,13 @@ for kind in [KnightUnit, CatapultUnit]:
   if kind == KnightUnit:
     first.checkTint(roster.players[0][kind.ord].skinRgb)
     second.checkTint(roster.players[1][kind.ord].skinRgb)
-    for name in ["Rider Gota_vanguard_knight_HelmetShell",
-        "Rider Gota_vanguard_knight_HelmetGoldBrow", "Rider Eyes_Atlas01",
-        "Horse continuous body, neck and legs"]:
-      doAssert before[name] == after[name], "Recolored fixed part: " & name
+    var fixedCount: int
+    for name in before.keys:
+      if not name.startsWith(MountedSkinPrefix) and
+        not name.startsWith(MountedFactionPrefix):
+          doAssert before[name] == after[name], "Recolored fixed part: " & name
+          inc fixedCount
+    doAssert fixedCount > 5, "Fixed mount, armor and face parts are required."
   else:
     for name in ["Arm spoon-neck iron collar", "Removable stone projectile"]:
       doAssert before[name] == after[name], "Recolored fixed part: " & name

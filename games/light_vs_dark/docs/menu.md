@@ -167,8 +167,8 @@ actions remain faded with prerequisite and cost tooltips.
 | Farm | F | Soldier | H |
 | Barracks | B | Archer | A |
 | Lumber Mill | W | Warlock | E |
-| Tower | T | Knight | X |
-| Stables | S | Bomber | Z |
+| Tower | T | Rider | X |
+| Lizard Den | S | Bomber | Z |
 | Church | C | Necrolyte | C |
 | Blacksmith | E | | |
 
@@ -214,7 +214,7 @@ durability and weapon components follow WC2.
 When no selected building uses the key, **G** selects and centers on the next
 idle Worker, **R** arms Repair for selected Workers, and **A** arms attack-move.
 **S** stops the selection or cancels queued work. **X** cancels an armed command or the selection's
-current work. At a building that trains Knights, **X** trains a Knight and
+current work. At a building that trains Riders, **X** trains a Rider and
 **Shift+X** cancels queued work.
 X also cancels selected owned unfinished sites and refunds their full paid gold
 and wood. It never demolishes completed buildings.

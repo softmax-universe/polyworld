@@ -97,7 +97,7 @@ suite "Authoritative research HUD data":
     let card = w.researchCard(0, NoEntity, TemperedEdges)
     when declared(researchDetails):
       let detail = researchDetails(TemperedEdges, 0, card, true)
-      check "Soldier, Knight, Necrolyte and Warlock" in detail.description
+      check "Soldier, Rider, Necrolyte and Warlock" in detail.description
       check "Temporary icon" in detail.subtitle
       check "Units and owned buildings gain +2 armor" in
         researchDetails(RunedPlating, 0, card, false).description

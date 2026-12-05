@@ -51,7 +51,7 @@ suite "LvD command tooltip content":
         if stats.dropOffWood: check card.row("Drop-off").contains("Wood")
         for required in stats.requires:
           check card.requirements.contains(tooltipBuildingName(required, player))
-    check buildingDetails(StablesBuilding, DarkPlayer).title == "Kennels"
+    check buildingDetails(StablesBuilding, DarkPlayer).title == "Lizard Den"
     check buildingDetails(ChurchBuilding, DarkPlayer).title == "Temple"
     check buildingDetails(StablesBuilding).production == "None"
     check buildingDetails(ChurchBuilding).description.contains("Necrolyte")

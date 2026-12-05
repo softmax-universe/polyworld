@@ -9,9 +9,9 @@ They also have six independent Orc spell unlocks described in
 | Category | Completed producer | Effect per completed tier |
 |---|---|---|
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
-| Tempered Edges | Blacksmith | Soldier, Knight, Necrolyte and Warlock +2 basic damage |
+| Tempered Edges | Blacksmith | Soldier, Rider, Necrolyte and Warlock +2 basic damage |
 | Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
-| Windrunner Training | Stables | Knight / Raider walking 1.469 → 1.655 → 1.955 tiles/s |
+| Windrunner Training | Lizard Den | Rider walking 1.469 → 1.655 → 1.955 tiles/s |
 
 All four passive categories have WC1's two sequential equipment upgrades.
 Effects apply dynamically to existing and future
@@ -40,7 +40,7 @@ summons and every cavalry upgrade tier. Displayed rates are rounded:
 | Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* | 1.469 / 1.255* |
 | Soldier / Grunt | 7 | 1.046 | 1.255 |
 | Archer / Spearman | 8 | 1.224 | 1.469 |
-| Knight / Raider, base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.469 / 1.655 / 1.955 |
+| Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.469 / 1.655 / 1.955 |
 | Catapult | 4 | 0.562 | 0.674 |
 | Necrolyte / Warlock | 6 | 0.874 | 1.049 |
 | Daemon | 7 | 1.121 | 1.345 |
@@ -98,10 +98,10 @@ This is the scheduled rate; slow original machines can fall behind it.
 | Chop a full 100-wood tree | 1500 (derived) | 720 ticks / 30s |
 | Worker training | 750 | 15s |
 | Soldier / ranged training | 600 / 700 | 12s / 14s |
-| Knight / Necrolyte training | 800 | 16s |
+| Rider / Necrolyte training | 800 | 16s |
 | Warlock / Catapult training | 900 / 1000 | 18s / 20s |
 | Hall / Farm construction | 1000 | 20s |
-| Barracks / Mill / Stables / Smith construction | 1500 | 30s |
+| Barracks / Mill / Lizard Den / Smith construction | 1500 | 30s |
 | Church construction | 2000 | 40s |
 
 The [original harvest entry handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_enter_building_reference.c)
@@ -163,7 +163,7 @@ War1gus is a recreation, not original engine code.
 - Acting player must be valid and undefeated in a running match.
 - Producer must be living, complete, owned, and the matching building kind.
 - Its ordinary completed-building prerequisites must currently exist: Barracks
-  for Blacksmith/Stables; no extra prerequisite for Lumber Mill.
+  for Blacksmith/Lizard Den; no extra prerequisite for Lumber Mill.
 - Resources must cover the next tier; pay once when the command is accepted.
 - Only the next tier is requested. The command never supplies a target tier.
 - One active research per building and no duplicate category anywhere for that
@@ -220,7 +220,7 @@ work and are not established by these simulation tests.
 
 ## Upgrades HUD integration
 
-Select an owned Blacksmith, Lumber Mill, or Stables/Kennels and open **Upgrades**.
+Select an owned Blacksmith, Lumber Mill, or Lizard Den and open **Upgrades**.
 Only that selected producer's categories appear (no implicit redirection). Cards
 read authoritative tiers, costs, total/remaining duration, progress and MAX LEVEL;
 busy, unfinished, prerequisite/resource and duplicate-category locks disable clicks.

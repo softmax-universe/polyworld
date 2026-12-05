@@ -22,7 +22,7 @@ const
     when defined(emscripten): LvdWebTerrainAssets
     else: TerrainAssets(size: 1024)
   RosterPath* = ChargenLibrary & "/lvd.json"
-  MountedKnightPath* = DataRoot & "/characters/mounts/horseman-lancer.glb"
+  MountedKnightPath* = DataRoot & "/characters/mounts/lizard-rider.glb"
   CatapultModelPath* = DataRoot & "/vehicles/catapult-game.glb"
   SpecialUnitScale* = 0.5'f
   MountedKnightSizeMultiplier* = 1.4'f
@@ -45,7 +45,7 @@ const
     SpiderUnit: 0.465'f
   ]
   UnitNames*: array[UnitKind, string] = [
-    "Worker", "Soldier", "Archer", "Warlock", "Mounted knight", "Catapult",
+    "Worker", "Soldier", "Archer", "Warlock", "Rider", "Catapult",
     "Necrolyte", "Daemon", "Skeleton", "Spider"
   ]
   ResearchArt: array[ResearchKind, array[MaxResearchLevel, string]] = [
@@ -213,7 +213,7 @@ proc generatedCharacterAssets*(): seq[Asset] =
   result.add fileAsset("characters/chargen/lvd.json")
   result.add modelAsset(MountedKnightPath, textureSize = SpecialTextureSize)
   result.add modelAsset(CatapultModelPath, textureSize = SpecialTextureSize)
-  result.add fileAsset("characters/mounts/source/horseman-lancer/license.md")
+  result.add fileAsset("characters/mounts/source/lizard-rider/license.md")
   result.add fileAsset("vehicles/source/catapult-game/license.md")
   for path in ["manifest.json", manifest.skinPalette, manifest.hairPalette,
       manifest.pupilPalette, manifest.hatPalette]:

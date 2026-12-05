@@ -198,10 +198,10 @@ from each gold mine's center. If any Hall footprint tile center is on or inside
 that circle, placement is blocked. The red grid, build commands and queued plans
 use the same rule. Each completed Hall supplies ten food.
 
-Town Hall, Farm, Barracks, Lumber Mill, Stables, Blacksmith and Church use the
+Town Hall, Farm, Barracks, Lumber Mill, Lizard Den, Blacksmith and Church use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Halls use a custom price of 2000 gold and 1200 wood.
-Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Stables,
+Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Lizard Den,
 and Blacksmith take 1500; Church takes 2000. The shared Fast conversion produces
 20, 30, and 40 simulation seconds respectively.
 These are active construction durations, excluding the builder's travel and

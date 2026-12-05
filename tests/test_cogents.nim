@@ -1,14 +1,25 @@
-## The cogent connection against the scripted AIDE relay the Softmax SDK's own
-## tests use, which validates every frame against the published contract.
+## Light vs Dark's cogent integration against the AIDE 2 test peer of the
+## Softmax SDK: the game's registration, a chat with a question and its
+## answer, policies submitted through the actuator, and the sensors read
+## and followed during a short headless match.
+##
+## `cogent_peer_script.mjs` plays the relay and the cogent. This file plays
+## the person and the game: it runs a local match without a window, pumps
+## the cogent every frame as the game does, and does what the chat cues.
 ##
 ## Run with `-d:cogent`, with AIDE_SDK naming an aide-sdk checkout that has
-## had `npm ci`, Node 24 on the PATH, and the network. It is not part of a
-## suite: without that checkout it says so and stops.
-import std/[json, monotimes, os, osproc, streams, strutils, times]
-import polyworld/cogents
+## had `npm ci`, and Node 24 on the PATH. It needs no network. It is not
+## part of a suite: without that checkout it says so and stops.
+import std/[json, monotimes, os, osproc, posix, sequtils, streams, strutils,
+  tempfiles, times]
+import ../games/light_vs_dark/[bots, cogentchat, cogentpilot, multiplayer,
+  presets, sim]
+
+when not defined(cogent):
+  {.error: "The game has no cogent without -d:cogent: build this test with it.".}
 
 let sdk = getEnv("AIDE_SDK")
-if not fileExists(sdk / "tests/system/relay-peer.mjs") or
+if not fileExists(sdk / "tests/system/cogent-peer.mjs") or
     not dirExists(sdk / "node_modules/ws"):
   quit("Set AIDE_SDK to an aide-sdk checkout that has had `npm ci`.", 0)
 
@@ -17,85 +28,116 @@ proc line(peer: Process): JsonNode =
   try:
     parseJson(text)
   except CatchableError:
-    quit("The scripted relay exited:\n" & text & "\n" &
+    quit("The peer's script exited:\n" & text & "\n" &
       peer.outputStream.readAll())
 
-# The game's socket is a plain one, so the relay takes the credential from
-# its first frame, as the platform does.
-putEnv("RELAY_PEER_REQUIRES_AUTH", "1")
-let peer = startProcess("node", args = [sdk / "tests/system/relay-peer.mjs"],
+proc wrote(peer: Process): bool =
+  ## Whether the script has printed something, without waiting for it.
+  var waiting = TPollfd(fd: cint(peer.outputHandle), events: POLLIN)
+  poll(addr waiting, 1, 0) > 0
+
+# The game keeps the cogent's policies in the player's settings folder:
+# this run has a folder of its own.
+let home = createTempDir("polyworld-cogent-", "")
+putEnv("HOME", home)
+putEnv("XDG_CONFIG_HOME", home / "config")
+let peer = startProcess("node",
+  args = [currentSourcePath().parentDir / "cogent_peer_script.mjs"],
   options = {poUsePath, poStdErrToStdOut})
-let cogent = connectCogent("polyworld-test", "What this client is.",
-  token = "test-credential",
-  server = "http://127.0.0.1:" & $peer.line()["port"].getInt & "/api",
-  workspaceId = "58bda2da-38b3-4d5e-9f3a-0c1d2e3f4a5b")
+# How a game is pointed at a stand-in relay: its address, a workspace id
+# and any credential, with nothing looked up.
+putEnv("SOFTMAX_API_URL", "ws://127.0.0.1:" & $peer.line()["port"].getInt)
+putEnv("SOFTMAX_WORKSPACE_ID", "ws_test")
+putEnv("SOFTMAX_TOKEN", "test-credential")
+
+var config = defaultConfig(2)
+config.maxTicks = 24 * 60 * 60
+config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
 var
-  shown: seq[CogentLine]
-  deployed: seq[CogentPolicy]
+  game = newLocalMatch(config, ["", ""])
+  shown: seq[string]
+  nextTick = getMonoTime()
+let deadline = getMonoTime() + initDuration(seconds = 120)
 
-# The game's part: this one can use any policy but one that says "again".
-cogent.deploy = proc(policy: CogentPolicy): string =
-  if "again" in policy.text:
-    return "line 1: AGAIN is not a statement"
-  deployed.add policy
-
-proc until(what: string, done: proc(): bool) =
-  let deadline = getMonoTime() + initDuration(seconds = 15)
-  while not done():
-    doAssert getMonoTime() < deadline,
-      "never happened: " & what & "; the cogent says: " & cogent.status
-    cogent.pump()
-    shown.add cogent.takeLines()
-    sleep(1)
-
-proc showed(kind: CogentLineKind, text: string): bool =
-  CogentLine(kind: kind, text: text) in shown
-
-# The relay refuses the first handshake; the connection comes up on its own.
-until("the first connection", proc(): bool = cogent.connected)
-doAssert showed(CogentNotice, "Connected to your cogent.")
-
-# The relay takes the message and drops the connection before answering.
-# It is sent again under the same id, once, and the reply is shown.
-cogent.say("Hello", %*{"client": "polyworld-test"})
-doAssert cogent.working
-until("the reply", proc(): bool = showed(CogentSays, "Hello back."))
-until("the request finishing", proc(): bool = not cogent.working)
-
-# The question the cogent asked on the new connection is shown, and the
-# player's next message answers it instead of starting a new request.
-doAssert showed(CogentSays, "Which league?")
-cogent.say("The autumn league.")
-until("the answer being taken", proc(): bool = not cogent.working)
-for _ in 0 ..< 200:
-  cogent.pump()
+resetPilot()
+startCogent()
+while not peer.wrote:
+  doAssert getMonoTime() < deadline, "the script did not end; shown: " & $shown
+  if game != nil and getMonoTime() >= nextTick:
+    # A match at four times its speed, so the test is short.
+    nextTick = getMonoTime() + initDuration(milliseconds = 10)
+    proc decide(w: World) =
+      game.runBotDecisions()
+    game.world.tickWorld(decide)
+  if game != nil: pumpCogent(game, 0) else: pumpCogent()
+  for text in takeCogentLines():
+    shown.add text
+    case text
+    of "Connected to your cogent.":
+      doAssert sayToCogent("Hello") == ""
+    of "Which league?":
+      doAssert sayToCogent("The autumn league.") == ""
+    of "Switch it off.":
+      # The player's own switch, which the game answers in its feed.
+      doAssert switchCogentPolicy(false) ==
+        "Your cogent's policy scout is off. /cogent on starts it."
+    of "Switch it on.":
+      doAssert switchCogentPolicy(true) == "Your cogent's policy scout is on."
+    of "Leave the match.":
+      game = nil
+    else:
+      discard
   sleep(1)
-doAssert cogent.connected
-cogent.close()
 
-peer.inputStream.close()
 let report = peer.line()
-doAssert peer.waitForExit() == 0
-doAssert report["effects"].getInt == 1, "one message, taken once"
-for connection in report["connections"]:
-  doAssert connection["credential"].getStr == "message" and
-    connection["authorization"].getStr == "Bearer test-credential"
-doAssert report["requests"].len == 2 and
-  report["requests"][0] == report["requests"][1]
-doAssert report["answered"] == %*{"snapshot": true, "question": true,
-  "policy": true, "policyUpdate": true, "policyList": true}
-# The relay submitted a policy, then an update the game could not use, then
-# asked what is held: the first version, which is also all that was deployed.
-doAssert report["policyAnswers"] == %*{
-  "policy.create": {"result": {"name": "collector", "version": 1}},
-  "policy.update": {"error": {"code": -32602,
-    "message": "line 1: AGAIN is not a statement"}},
-  "policy.list": {"result": {"items": [{"name": "collector", "version": 1}]}}}
-doAssert deployed == @[CogentPolicy(name: "collector", text: "pass",
-  version: 1)]
-doAssert cogent.policies == deployed
-doAssert showed(CogentNotice, "Your cogent's policy collector is now version 1.")
-# Nothing is shown twice, however many times the relay was read.
-for index, line in shown:
-  doAssert line notin shown[0 ..< index], "shown twice: " & line.text
-echo "PASS cogent: connect, resend after a lost answer, reply, question and answer"
+discard peer.waitForExit()
+for step in report["steps"]:
+  if not step["ok"].getBool:
+    echo "FAIL ", step["name"].getStr, ": ", step["error"].getStr
+doAssert report["ok"].getBool, "the script did not pass; shown: " & $shown
+doAssert report["steps"].len == 9
+# Two messages from the person, each taken once, on one connection that
+# carried the credential in its first frame and opened on the relay's path.
+doAssert report["effects"].getInt == 2
+doAssert report["tokens"] == %*["test-credential"]
+doAssert report["paths"] == %*["/v2/workspaces/ws_test/aide/2/frontend"]
+
+proc at(text: string): int =
+  result = shown.find(text)
+  doAssert result >= 0, "never shown: " & text & "; shown: " & $shown
+
+# What the player saw, in order: the cogent's lines, and the game's own.
+doAssert "Earlier." notin shown, "the thread's past is not shown"
+doAssert at("Connected to your cogent.") < at("Which league?") and
+  at("Which league?") < at("Good luck.")
+doAssert at("Good luck.") < at("Your cogent's policy miner is now version 1.")
+for told in ["Your cogent's policy miner is now version 2.",
+    "Your cogent's policy scout is now version 1.",
+    "Your cogent's policy late is now version 1."]:
+  discard at(told)
+let joined = shown.join(" ")
+for told in ["Your cogent sent a policy this game cannot run.",
+    "miner (version 1) is steering your units",
+    "scout (version 1) is steering your units",
+    "Your cogent's policy stopped: "]:
+  doAssert told in joined, "never shown: " & told & "; shown: " & $shown
+for said in ["Which league?", "Good luck.", "Connected to your cogent."]:
+  doAssert shown.count(said) == 1, "shown more than once: " & said
+
+# The game kept what the cogent submitted, and holds it after a restart.
+closeCogent()
+resetPilot()
+var kept: JsonNode
+for path in walkDirRec(home):
+  if path.endsWith("cogent_policies.json"):
+    kept = parseJson(readFile(path))
+doAssert kept != nil, "the game kept no cogent_policies.json under " & home
+doAssert kept["off"].getBool == false and kept["policies"].len == 3
+doAssert kept["policies"][2]["name"].getStr == "late" and
+  kept["policies"][0] == %*{"name": "miner",
+    "text": kept["policies"][0]["text"].getStr, "version": 2}
+startCogent()
+doAssert pilotName() == "late"
+closeCogent()
+removeDir(home)
+echo "PASS cogent: the game's hello, a question and its answer, policies taken and refused, the sensors pulled and followed through a match"

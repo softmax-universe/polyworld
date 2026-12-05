@@ -3024,7 +3024,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   window.onFrame = proc() =
     defer: worldSelectionButtons = {}
     applyPresentedSelection()
-    pumpCogent()
+    pumpCogent(run, int(options.playerSlot) - 1)
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
       return

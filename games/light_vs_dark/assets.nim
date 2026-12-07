@@ -133,13 +133,16 @@ proc readCharacterRoster*(
       units.add UnitPreset(kind: $kind)
     for kind in UnitKind:
       units[kind.ord].skinRgb = result.factions[player].skinRgb()
-      if kind == KnightUnit:
+      if kind in {ArcherUnit, KnightUnit}:
         # Looks repeat across seats; separate their mutable part lists.
         var parts: seq[PresetPart]
         for part in units[kind.ord].preset.parts:
           parts.add part
         units[kind.ord].preset.parts = parts
-        units[kind.ord].preset.tintVanguardTeam(result.factions[player].skinRgb())
+        if kind == ArcherUnit:
+          units[kind.ord].preset.tintRangerTeam(units[kind.ord].skinRgb)
+        else:
+          units[kind.ord].preset.tintVanguardTeam(units[kind.ord].skinRgb)
       let entry = units[kind.ord]
       if entry.kind != $kind:
         raise newException(ChargenError, "LvD roster is missing " & $kind)

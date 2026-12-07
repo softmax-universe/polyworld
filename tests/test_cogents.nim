@@ -12,6 +12,7 @@
 ## part of a suite: without that checkout it says so and stops.
 import std/[json, monotimes, os, osproc, posix, sequtils, streams, strutils,
   tempfiles, times]
+from windy import pollHttp
 import ../games/light_vs_dark/[bots, cogentchat, cogentpilot, multiplayer,
   presets, sim]
 
@@ -63,6 +64,8 @@ resetPilot()
 startCogent()
 while not peer.wrote:
   doAssert getMonoTime() < deadline, "the script did not end; shown: " & $shown
+  # Windowed LvD drives Windy through pollEvents(). This loop has no window.
+  pollHttp()
   if game != nil and getMonoTime() >= nextTick:
     # A match at four times its speed, so the test is short.
     nextTick = getMonoTime() + initDuration(milliseconds = 10)

@@ -1,8 +1,8 @@
 ## A player's cogent: their own Softmax agent in its hosted workspace, reached
 ## over AIDE 2 with the Softmax SDK's Nim client (`softmax_aide`).
 ##
-## This is the game framework's part: it opens the link, pumps it every frame
-## like `connections`, and turns the chat into lines to show. A game
+## The host loop drives Windy's network I/O. Each frame this module processes
+## pending AIDE messages and turns the chat into lines to show. A game
 ## registers its own sensors and actuators on `link`. Everything on the wire
 ## is the SDK's: the registration, the chat's history and retries, the
 ## subscriptions, reconnecting.
@@ -16,10 +16,11 @@
 import std/strutils
 import softmax_aide
 
-const NeedsAide2 = "Polyworld needs softmax_aide 0.2, the AIDE 2 client, " &
-  "from aide-sdk/nim/src. See docs/cogents.md."
+const NeedsAide2 = "Polyworld needs the AIDE 2 Nim client with " &
+  "AideLink.processPending. Update aide-sdk/nim/src. See docs/cogents.md."
 when not declared(AideProtocol): {.error: NeedsAide2.}
 elif AideProtocol != "2": {.error: NeedsAide2.}
+elif not compiles(default(AideLink).processPending()): {.error: NeedsAide2.}
 
 export softmax_aide
 
@@ -78,11 +79,11 @@ proc takeLines*(cogent: Cogent): seq[CogentLine] =
   cogent.lines = @[]
 
 proc pump*(cogent: Cogent) =
-  ## Moves the connection along. Call it every frame; it never waits.
+  ## Processes queued protocol work and collects chat events for this frame.
   if cogent == nil:
     return
   let link = cogent.link
-  link.pump()
+  link.processPending()
   for event in link.take():
     case event.kind
     of AideMessageAdded:

@@ -9,9 +9,9 @@ Light vs Dark is the first game hooked up.
 
 The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
 `nim` directory of [aide-sdk](https://github.com/softmax-universe/aide-sdk).
-It needs `softmax_aide` 0.2.0 or later, the AIDE 2 client
-(`AideProtocol == "2"`). A build against an older one stops with an error
-that says so. On machines with a `~/p` workspace, use `~/p/aide-sdk/nim/src`.
+It needs the AIDE 2 Nim client with `AideLink.processPending()` for
+host-driven networking. On machines with a `~/p` workspace, use
+`~/p/aide-sdk/nim/src`.
 Elsewhere, clone `aide-sdk` beside this repository or set `SOFTMAX_AIDE_PATH`
 to its `nim/src`. Only builds with `-d:cogent` need the SDK.
 
@@ -122,10 +122,11 @@ same language and host functions as the game's bots.
 | `games/light_vs_dark/ui.nim` | Carries asides to the cogent and its lines into the feed. |
 | `games/light_vs_dark/graphics.nim` | Pumps the cogent every frame, with the match on screen. |
 
-Everything on the wire is the SDK's: the credential frame, the registration,
-the chat's history and retries, answering the cogent's requests, the
-subscriptions and reconnecting. A message typed while the connection is down
-is sent when it is back, under the same id, so nothing arrives twice.
+LvD's menu and match loops drive network I/O for all connections through
+Windy's `pollEvents()`. The headless integration test calls `pollHttp()` once
+per loop. The SDK's `processPending()` consumes the messages Windy queued,
+handles subscriptions and checks retry deadlines. If a player types a message
+while disconnected, the SDK resends it under the same ID after reconnecting.
 
 ## Checks
 

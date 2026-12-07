@@ -70,7 +70,10 @@ while not peer.wrote:
       game.runBotDecisions()
     game.world.tickWorld(decide)
   if game != nil: pumpCogent(game, 0) else: pumpCogent()
-  for text in takeCogentLines():
+  for (mine, text) in takeCogentLines():
+    # What the player types here is in the feed already: the thread does not
+    # show it again.
+    doAssert not mine, "shown as said elsewhere: " & text
     shown.add text
     case text
     of "Connected to your cogent.":
@@ -107,7 +110,8 @@ proc at(text: string): int =
   doAssert result >= 0, "never shown: " & text & "; shown: " & $shown
 
 # What the player saw, in order: the cogent's lines, and the game's own.
-doAssert "Earlier." notin shown, "the thread's past is not shown"
+# The thread's past comes first.
+doAssert at("Earlier.") < at("Which league?")
 doAssert at("Connected to your cogent.") < at("Which league?") and
   at("Which league?") < at("Good luck.")
 doAssert at("Good luck.") < at("Your cogent's policy miner is now version 1.")
@@ -121,7 +125,8 @@ for told in ["Your cogent sent a policy this game cannot run.",
     "scout (version 1) is steering your units",
     "Your cogent's policy stopped: "]:
   doAssert told in joined, "never shown: " & told & "; shown: " & $shown
-for said in ["Which league?", "Good luck.", "Connected to your cogent."]:
+for said in ["Earlier.", "Which league?", "Good luck.",
+    "Connected to your cogent."]:
   doAssert shown.count(said) == 1, "shown more than once: " & said
 
 # The game kept what the cogent submitted, and holds it after a restart.

@@ -296,9 +296,12 @@ proc wrapped(text: string, width = 58, most = 8): seq[string] =
     result.setLen(most)
     result[^1].add " ..."
 
-proc takeCogentLines*(): seq[string] =
+proc takeCogentLines*(): seq[tuple[mine: bool, text: string]] =
   ## What the cogent said, and what there is to say about the connection and
-  ## its policy, since the last call, already broken into feed lines.
+  ## its policy, since the last call, already broken into feed lines. A line
+  ## that is `mine` is the player's own, said before the game started or
+  ## somewhere else: what they type here is in the feed already.
   when defined(cogent):
     for line in cogent.takeLines():
-      result.add wrapped(line.text)
+      for text in wrapped(line.text):
+        result.add (line.kind == PlayerSaid, text)

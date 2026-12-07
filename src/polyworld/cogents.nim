@@ -26,6 +26,8 @@ export softmax_aide
 type
   CogentLineKind* = enum
     CogentSays   ## Something the cogent said or asked.
+    PlayerSaid   ## Something the player said in the thread that was not
+                 ## typed here now: before the game started, or elsewhere.
     CogentNotice ## Something this client says about the connection.
   CogentLine* = object
     kind*: CogentLineKind
@@ -33,8 +35,13 @@ type
   Cogent* = ref object
     link*: AideLink ## Where a game registers its sensors and actuators.
     lines: seq[CogentLine]
+    typed: seq[string] ## Said here, and not back yet as a message of the
+                       ## thread.
     told, failed: string ## What was last said about the connection, and
                          ## about the cogent's work.
+
+const Recent = 20 ## How many of the thread's newest messages are shown when
+                  ## the game joins it.
 
 proc connectCogent*(app: AideApp, guide: string,
     coworld = AideCoworld()): Cogent =
@@ -43,8 +50,9 @@ proc connectCogent*(app: AideApp, guide: string,
   ## it registers. `coworld` is the coworld the app is a client of: the cogent
   ## keeps what it learns and builds for a coworld apart.
   ##
-  ## Only what is said from now on is shown: the thread's past is not read.
-  Cogent(link: openAide(app, coworld, guide, recent = 0))
+  ## The newest messages of the thread the cogent puts the app in are shown
+  ## first, the player's own among them.
+  Cogent(link: openAide(app, coworld, guide, recent = Recent))
 
 proc notice*(cogent: Cogent, text: string) =
   ## Adds a line of the game's own to what is shown.
@@ -78,16 +86,25 @@ proc pump*(cogent: Cogent) =
   for event in link.take():
     case event.kind
     of AideMessageAdded:
-      # The player's own messages are on screen already.
-      if event.message.role == "cogent" and event.message.text.len > 0:
-        cogent.lines.add CogentLine(kind: CogentSays,
-          text: event.message.text.strip())
+      let
+        text = event.message.text.strip()
+        mine = event.message.role != "cogent"
+        typed = if mine: cogent.typed.find(text) else: -1
+      if typed >= 0:
+        # What the player typed here is on screen already.
+        cogent.typed.delete(typed)
+      elif text.len > 0:
+        cogent.lines.add CogentLine(
+          kind: if mine: PlayerSaid else: CogentSays, text: text)
     of AideChatChanged:
       if link.chat.error.message != cogent.failed:
         cogent.failed = link.chat.error.message
         if cogent.failed.len > 0:
           cogent.notice("Your cogent could not finish that: " & cogent.failed)
     of AideSendFailed:
+      let typed = cogent.typed.find(event.pending.text.strip())
+      if typed >= 0:
+        cogent.typed.delete(typed)
       cogent.notice("Your cogent did not take that: " & event.error.message)
     of AideConnectionChanged:
       # Told once each: that it is connected, and what keeps it from being.
@@ -105,4 +122,5 @@ proc say*(cogent: Cogent, text: string) =
   ## kept and sent when it is back. It carries no context: what the cogent
   ## needs to see, the game registers as sensors.
   if cogent != nil and text.strip().len > 0:
+    cogent.typed.add text.strip()
     discard cogent.link.send(text)

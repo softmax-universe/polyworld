@@ -1,6 +1,6 @@
 ## Placement colors follow live blockers and cannot expose fogged occupancy.
 import std/sets
-import trafficfixture, ../placementgrid, polyworld/pathing
+import constructionfixture, trafficfixture, ../placementgrid, polyworld/pathing
 
 proc fixture(): World =
   ## Provides real sight over a small local preview region.
@@ -74,6 +74,68 @@ block buildingsRemainOccupied:
     at = tile2(33, 30)
   world.blocker[world.map.tileIndex(at)] = world.buildings[0].id
   doAssert world.cell(at).kind == OccupiedPlacementCell
+
+block partiallyVisibleEnemyBuildingMarksItsWholeFootprint:
+  let
+    world = fixture()
+    nearEdge = tile2(46, 30)
+    farEdge = tile2(48, 32)
+  discard world.addFixtureBuilding(1, BarracksBuilding, nearEdge.x, nearEdge.y)
+  world.rebuildVision()
+  doAssert world.cell(nearEdge).kind == UnseenPlacementCell
+  doAssert world.cell(farEdge).kind == UnseenPlacementCell
+  let scout = world.spawnUnit(0, ArcherUnit, tile2(39, 30))
+  world.rebuildVision()
+  doAssert world.visible(0, nearEdge) and not world.visible(0, farEdge)
+  doAssert world.cell(nearEdge).kind == OccupiedPlacementCell
+  doAssert world.cell(farEdge).kind == OccupiedPlacementCell
+  world.place(world.units[world.unitIndex(scout)], tile2(25, 30))
+  world.rebuildVision()
+  doAssert world.explored(0, nearEdge.x, nearEdge.y)
+  doAssert world.cell(nearEdge).kind == UnseenPlacementCell
+  doAssert world.cell(farEdge).kind == UnseenPlacementCell
+
+block barracksAndSanctumOccupyNineTiles:
+  let world = trafficFixture(0, "open").world
+  world.players[0].gold = 5000
+  world.players[0].wood = 5000
+  for (kind, x) in [(BarracksBuilding, 30'i32), (ChurchBuilding, 38'i32)]:
+    const Y = 30'i32
+    let
+      origin = tile2(x, Y)
+      builder = world.spawnUnit(0, PeonUnit, tile2(x + 1, Y + 1))
+      corner = world.map.tileIndex(x + 2, Y + 2)
+      lastFit = world.map.side - 3
+    world.rebuildVision()
+    doAssert world.canPlace(kind, lastFit, lastFit)
+    doAssert not world.applyBuild(0, builder, kind.ord.int32, lastFit + 1, Y)
+    doAssert not world.applyBuild(0, builder, kind.ord.int32, x, lastFit + 1)
+
+    world.blocker[corner] = TreeBlocker
+    let preview = world.placementCells(0, origin, BuildingTable[kind].footprint,
+      builder, margin = 0, kind = kind)
+    doAssert preview.len == 9
+    for cell in preview:
+      doAssert cell.inFootprint
+      doAssert cell.kind == (if world.map.tileIndex(cell.tile) == corner:
+        TreePlacementCell else: OpenPlacementCell)
+    doAssert not world.applyBuild(0, builder, kind.ord.int32, x, Y)
+    world.blocker[corner] = NoEntity
+
+    doAssert world.applyBuild(0, builder, kind.ord.int32, x, Y)
+    let site = world.buildings[^1]
+    doAssert site.kind == kind and site.footprint == (3'i32, 3'i32)
+    for dy in -1'i32 .. 3:
+      for dx in -1'i32 .. 3:
+        let inside = dx in 0'i32 .. 2 and dy in 0'i32 .. 2
+        doAssert world.tileOpen(x + dx, Y + dy) == (not inside)
+        if inside:
+          doAssert world.blocker[world.map.tileIndex(x + dx, Y + dy)] == site.id
+    doAssert not world.canPlace(FarmBuilding, x + 2, Y + 2)
+    doAssert world.canPlace(FarmBuilding, x + 3, Y + 2)
+    for tick in 0 .. site.buildTicks:
+      world.tickWorld(nil)
+    doAssert world.buildings[world.buildingIndex(site.id)].state == BuildingComplete
 
 block marginsFollowTheFootprintAndKeepUnseenOccupancyHidden:
   let

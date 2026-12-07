@@ -208,6 +208,57 @@ block nvnForestLanes:
     let map = generateMap(seed, teams.len, settings, teams)
     map.validateMap()
     doAssert map.side == 180 and map.height == 138 and map.mines.len == 33
+    doAssert map.terrain.len == 2 and map.terrain[1].water
+    let
+      water = map.terrain[1]
+      riverStart = water.originX - map.terrain[0].originX
+      top = map.topRow
+      bottom = top + map.height - 1
+    doAssert water.width < map.side div 2 and water.depth == map.height
+    var
+      banks = newSeq[tuple[west, east: int32]](map.height)
+      westernmost = map.side
+      easternmost = 0'i32
+    for y in top .. bottom:
+      var west = map.side
+      var east = 0'i32
+      for column in 0 ..< water.width:
+        if not water.tiles[(y - top) * water.width + column].exists: continue
+        let
+          x = int32(riverStart + column)
+          tile = map.tileIndex(x, y)
+        west = min(west, x)
+        east = max(east, x)
+        doAssert map.treeWood[tile] == 0
+        doAssert map.kinds[tile] == uint8(MarshTile)
+        doAssert y in [top, bottom] or map.passable[tile] == 1
+      doAssert east - west >= 4
+      if y > top:
+        let previous = banks[y - top - 1]
+        doAssert max(previous.west, west) <= min(previous.east, east)
+      banks[y - top] = (west, east)
+      westernmost = min(westernmost, west + east)
+      easternmost = max(easternmost, west + east)
+    doAssert easternmost - westernmost >= 8
+    for y in [top + 7, bottom - 7]:
+      let bank = banks[y - top]
+      for x in bank.west - 4 .. bank.east + 4:
+        doAssert map.treeWood[map.tileIndex(x, y)] == 0
+      for center in [map.side div 2 - 34, map.side div 2 + 34]:
+        var wooded = 0
+        for row in y - 2 .. y + 2:
+          for x in center - 6 .. center + 6:
+            if map.treeWood[map.tileIndex(x, row)] > 0: inc wooded
+        doAssert wooded >= 12
+    for mine in map.mines:
+      let footprint = BuildingTable[GoldMineBuilding].footprint
+      for y in mine.origin.y.int32 ..< mine.origin.y.int32 + footprint.depth:
+        for x in mine.origin.x.int32 ..< mine.origin.x.int32 + footprint.width:
+          doAssert map.kinds[map.tileIndex(x, y)] != uint8(MarshTile)
+    let hall = BuildingTable[TownHallBuilding].footprint
+    for y in map.centralHallOrigin.y.int32 ..< map.centralHallOrigin.y.int32 + hall.depth:
+      for x in map.centralHallOrigin.x.int32 ..< map.centralHallOrigin.x.int32 + hall.width:
+        doAssert map.kinds[map.tileIndex(x, y)] != uint8(MarshTile)
     if seed == DefaultSeed:
       doAssert map.boulders.len in 390 .. 450
     doAssert map.hash == generateMap(seed, teams.len, settings, teams).hash
@@ -269,6 +320,20 @@ block nvnForestLanes:
     doAssert world.diplomacy.teamFor(0) != world.diplomacy.teamFor(1)
     doAssert world.canPlace(0, TownHallBuilding, map.centralHallOrigin.x.int32,
       map.centralHallOrigin.y.int32)
+    if seed == DefaultSeed:
+      for y in [top + 7, top + 46, top + 92, bottom - 7]:
+        let
+          bank = banks[y - top]
+          id = world.spawnUnit(0, PeonUnit, tile2(bank.west - 1, y))
+          unit = world.units[world.unitIndex(id)]
+        doAssert world.applyHoldFire(0, id, true)
+        doAssert world.applyMove(0, id, bank.east + 1, y)
+        var waded = false
+        for tick in 0 ..< 12 * TickRate:
+          world.tickWorld(nil)
+          waded = waded or map.kinds[map.tileIndex(unit.tile)] == uint8(MarshTile)
+          if unit.state == UnitIdle: break
+        doAssert waded and unit.tile == tile2(bank.east + 1, y)
   for players in [2, 4, 8, 16]:
     let map = generateMap(DefaultSeed, players, settings)
     doAssert map.mines.len == 11 * (players div 2)

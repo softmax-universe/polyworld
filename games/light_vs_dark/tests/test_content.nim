@@ -167,7 +167,7 @@ block wc1SideDifferences:
   for player in 0 ..< FactionCount:
     for kind in [ClericUnit, MageUnit]:
       doAssert UnitTable[player][kind].rangeTiles == 2
-      doAssert UnitTable[player][kind].sightTiles == 3
+      doAssert UnitTable[player][kind].sightTiles == 6
     doAssert UnitTable[player][ClericUnit].cooldownTicks == wc1Ticks(50)
     doAssert UnitTable[player][MageUnit].cooldownTicks == wc1Ticks(60)
   doAssert UnitTable[LightPlayer][SummonUnit].hp == 300

@@ -795,7 +795,7 @@ proc texturedInstantFrag(
     litColor.x * visibility + gray * (1.0 - visibility),
     litColor.y * visibility + gray * (1.0 - visibility),
     litColor.z * visibility + gray * (1.0 - visibility),
-    1.0
+    propTint.w
   )
 
 proc compileStage(kind: GLenum, source, label: string): GLuint =
@@ -1047,7 +1047,8 @@ type
   PropPack* = ref object
     models: seq[PropModel]
     names: OrderedTable[string, int]
-    textureArray: GLuint    # set when the pack was loaded textured
+    textureArray: GLuint    # Set when the pack was loaded textured.
+    textureImages: seq[Image] # Original atlas layers for selective replacement.
 
   TexturedBatch = object
     ## Retains one texture and caller-selected group between scene updates.
@@ -1112,10 +1113,15 @@ proc bakedTexel(image: Image, x, y: int): ColorRGBX =
             255)
   rgbx(128, 128, 128, 255)
 
-proc atlasLayer(images: var seq[Image], image: Image): float32 =
-  ## The layer one material image will occupy in a pack's texture array.
+proc atlasLayer(
+  images: var seq[Image], image: Image, unpaintedLayer: int
+): float32 =
+  ## Shares one texture layer for separately decoded copies of an atlas.
   for i, known in images:
-    if known == image:
+    # Authored white textures must remain distinct from unpainted primitives.
+    if i != unpaintedLayer and (known == image or
+        (known.width == image.width and known.height == image.height and
+        known.data == image.data)):
       return float32(i)
   images.add image
   float32(images.len - 1)
@@ -1124,7 +1130,7 @@ proc collectPropModels(
     node: gltf.Node, parent: Mat4, models: var seq[PropModel],
     skipPrefix = "", only: seq[string] = @[], images: ptr seq[Image] = nil,
     centerModels = true, materialColors = false,
-    textureOverride: Image = nil
+    textureOverride: Image = nil, unpaintedLayer = -1
 ) =
   ## Flattens renderable glTF nodes into normalized colored triangle models.
   ## With `only` given, nodes not named in it are skipped. With `images`
@@ -1154,7 +1160,8 @@ proc collectPropModels(
           else:
             primitive.material.baseColor
         layer =
-          if images != nil and image != nil: atlasLayer(images[], image)
+          if images != nil and image != nil:
+            atlasLayer(images[], image, unpaintedLayer)
           else: 0.0'f32
       template addCorner(index: int) =
         let point = world * primitive.points[index]
@@ -1257,7 +1264,7 @@ proc collectPropModels(
   for child in node.nodes:
     collectPropModels(
       child, world, models, skipPrefix, only, images, centerModels,
-      materialColors, textureOverride)
+      materialColors, textureOverride, unpaintedLayer)
 
 proc mergePropModels(models: seq[PropModel], name: string): PropModel =
   ## Centers a complete asset once, preserving offsets between its meshes.
@@ -1520,7 +1527,8 @@ proc loadPropPack*(
       readGltfFile(path).root, mat4(), models, only = only,
       images = if textured: images.addr else: nil,
       centerModels = not mergeNodes, materialColors = materialColors,
-      textureOverride = textureOverride)
+      textureOverride = textureOverride,
+      unpaintedLayer = if materialColors: 0 else: -1)
     if mergeNodes:
       result.models.add mergePropModels(models, path.splitFile.name)
     else:
@@ -1543,6 +1551,7 @@ proc loadPropPack*(
       else:
         GL_CLAMP_TO_EDGE.GLint
     result.textureArray = buildTextureArray(chains, wrap)
+    result.textureImages = images
     for model in result.models:
       model.textureArray = result.textureArray
   if unitHeight:
@@ -1603,9 +1612,10 @@ proc retexturePropPack*(
   source: PropPack,
   image: Image,
   textureSize = 512,
-  whiteLayer = -1
+  whiteLayer = -1,
+  sourceImage: Image = nil
 ): PropPack =
-  ## Reuses flattened geometry with a new atlas and optional unpainted layer.
+  ## Replaces all painted layers, or only layers matching SourceImage pixels.
   if source == nil or source.textureArray == 0 or image == nil:
     raise newException(QuadTerrainError, "Retexturing needs a textured pack.")
   for model in source.models:
@@ -1613,22 +1623,41 @@ proc retexturePropPack*(
       raise newException(
         QuadTerrainError, "Retexturing needs material colors, not baked paint."
       )
-  var size = max(image.width, image.height)
+  var images: seq[Image]
+  if sourceImage != nil:
+    var matched = false
+    for original in source.textureImages:
+      if original.width == sourceImage.width and
+          original.height == sourceImage.height and
+          original.data == sourceImage.data:
+        images.add image
+        matched = true
+      else:
+        images.add original
+    if not matched:
+      raise newException(QuadTerrainError, "Source atlas is not in the pack.")
+  else:
+    if whiteLayer >= 0:
+      let white = newImage(1, 1)
+      white.fill(rgbx(255, 255, 255, 255))
+      images.add white
+    images.add image
+  var size = 1
+  for atlas in images:
+    size = max(size, max(atlas.width, atlas.height))
   if textureSize > 0:
     size = min(size, textureSize)
   var chains: seq[seq[Image]]
-  if whiteLayer >= 0:
-    let white = newImage(size, size)
-    white.fill(rgbx(255, 255, 255, 255))
-    chains.add mipChain(white)
-  let square =
-    if image.width == size and image.height == size:
-      image
-    else:
-      image.resize(size, size)
-  chains.add mipChain(square)
+  for atlas in images:
+    let square =
+      if atlas.width == size and atlas.height == size:
+        atlas
+      else:
+        atlas.resize(size, size)
+    chains.add mipChain(square)
   result = PropPack(
-    textureArray: buildTextureArray(chains, GL_CLAMP_TO_EDGE.GLint)
+    textureArray: buildTextureArray(chains, GL_CLAMP_TO_EDGE.GLint),
+    textureImages: images
   )
   for original in source.models:
     let model = PropModel(
@@ -1639,12 +1668,13 @@ proc retexturePropPack*(
       materialColors: true,
       textureArray: result.textureArray
     )
-    for i in countup(2, model.uvs.high, 3):
-      model.uvs[i] =
-        if whiteLayer >= 0 and model.uvs[i] != whiteLayer.float32:
-          1
-        else:
-          0
+    if sourceImage == nil:
+      for i in countup(2, model.uvs.high, 3):
+        model.uvs[i] =
+          if whiteLayer >= 0 and model.uvs[i] != whiteLayer.float32:
+            1
+          else:
+            0
     result.names[model.name] = result.models.len
     result.models.add model
 
@@ -1868,8 +1898,6 @@ proc drawTexturedProp(
     model3d = translate(position) * rotateY(rotation) *
       scale(vec3(propScale, propScale, propScale))
     transform = viewProjection * model3d
-  glDisable(GL_BLEND)
-  glDepthMask(GL_TRUE)
   glDisable(GL_CULL_FACE)
   glEnable(GL_DEPTH_TEST)
   glUseProgram(texturedInstantProgram)
@@ -1917,16 +1945,6 @@ proc drawProp*(
   ## Draws one named prop immediately into the current framebuffer.
   if not pack.hasProp(name):
     return
-  let model = pack.models[pack.names[name]]
-  if model.textureArray != 0:
-    drawTexturedProp(
-      model, position, rotation, propScale, viewProjection, tint)
-    return
-  model.uploadPropModel()
-  var
-    model3d = translate(position) * rotateY(rotation) *
-      scale(vec3(propScale, propScale, propScale))
-    transform = viewProjection * model3d
   if tint.w < 1.0'f32:
     glEnable(GL_BLEND)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
@@ -1934,6 +1952,19 @@ proc drawProp*(
   else:
     glDisable(GL_BLEND)
     glDepthMask(GL_TRUE)
+  defer:
+    glDepthMask(GL_TRUE)
+    glDisable(GL_BLEND)
+  let model = pack.models[pack.names[name]]
+  if model.textureArray != 0:
+    drawTexturedProp(
+      model, position, rotation, propScale, viewProjection, tint)
+    return
+  model.uploadPropModel()
+  let
+    model3d = translate(position) * rotateY(rotation) *
+      scale(vec3(propScale, propScale, propScale))
+    transform = viewProjection * model3d
   glDisable(GL_CULL_FACE)
   glEnable(GL_DEPTH_TEST)
   glUseProgram(propProgram)
@@ -1958,8 +1989,6 @@ proc drawProp*(
   glDrawArrays(GL_TRIANGLES, 0, model.vertexCount)
   glBindVertexArray(0)
   glUseProgram(0)
-  glDepthMask(GL_TRUE)
-  glDisable(GL_BLEND)
 
 ## Terrain parameters
 

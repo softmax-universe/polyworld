@@ -15,6 +15,7 @@ const
   MineFootprint = BuildingTable[GoldMineBuilding].footprint
   CentralMineGold = 12_000'i32
   CentralMineRadius = 20'i32
+  BattleRiverSurface = -2'i16
 
 type
   LvdError* = object of CatchableError
@@ -642,6 +643,101 @@ proc scatterFrontClumps(map: var MapData, ground: var QuadLayer, plan: NvnTerrai
             map.placeBoulder(ground, anchor)
       break
 
+proc carveBattleRiver(map: MapData, plan: NvnTerrainPlan,
+    corners: var seq[int16], clear: var seq[bool]): QuadLayer =
+  ## Cuts a walkable channel and leaves the contested expansion sites dry.
+  const
+    Scale = MapBlendScale
+    BendLength = 12'i32
+    MaxBankClearing = 8'i32
+    Surface = [BattleRiverSurface, BattleRiverSurface,
+      BattleRiverSurface, BattleRiverSurface]
+  let
+    middle = map.side div 2
+    top = map.topRow
+    bottom = top + map.height - 1
+    stride = map.side + 1
+  var rows = newSeq[tuple[center, halfWidth: int32]](map.height + 1)
+  for i, row in rows.mpairs:
+    let y = top + int32(i)
+    row.center = middle * Scale +
+      4 * valueNoise(map.seed, 0x5451D0024E14A12B'u64, 0, y.int, 26)
+    row.halfWidth = 4 * Scale +
+      valueNoise(map.seed, 0x0B2E6E3235D59583'u64, 0, y.int, 18)
+
+  proc makeRoom(origin: Tile2, footprint: Footprint, bendRight: bool) =
+    ## Blends the bend into the approach and leaves the whole apron above water.
+    let
+      north = origin.y.int32 - 2
+      south = origin.y.int32 + footprint.depth + 2
+    for y in max(top, north - BendLength) .. min(bottom + 1, south + BendLength):
+      let
+        distance = abs(y - clamp(y, north, south))
+        weight = smoothstep((BendLength - distance) * Scale div BendLength)
+        halfWidth = rows[y - top].halfWidth
+        target = if bendRight:
+          (origin.x.int32 + footprint.width + 4) * Scale + halfWidth
+        else:
+          (origin.x.int32 - 4) * Scale - halfWidth
+      var center = addr rows[y - top].center
+      let limit = blendHeight(center[], target, weight)
+      center[] = if bendRight: max(center[], limit) else: min(center[], limit)
+
+  for i, node in map.nodes:
+    if node.kind != CentralExpansionNode: continue
+    let bendRight = node.centre.x.int32 <= middle
+    makeRoom(map.mines[i].origin, MineFootprint, bendRight)
+    if map.centralHallOrigin.y.int32 ==
+        map.mines[i].origin.y.int32 + MineFootprint.depth + GeneratedMineGap:
+      makeRoom(map.centralHallOrigin, HallFootprint, bendRight)
+
+  var
+    firstX = map.side
+    lastX = 0'i32
+  for row in rows:
+    firstX = min(firstX, (row.center - row.halfWidth) div Scale - MaxBankClearing)
+    lastX = max(lastX, (row.center + row.halfWidth) div Scale + MaxBankClearing)
+  let width = lastX - firstX + 1
+  result = QuadLayer(water: true, originX: GridTiles div 2 - middle + firstX,
+    originZ: GridTiles div 2 - middle + top, width: width, depth: map.height,
+    tiles: newSeq[Tile](width * map.height))
+
+  for y in top .. bottom + 1:
+    let row = rows[y - top]
+    for x in firstX .. lastX + 1:
+      let
+        index = y * stride + x
+        shoreDistance = abs(x * Scale - row.center) - row.halfWidth
+      if shoreDistance <= 0:
+        corners[index] = BattleRiverSurface + int16(max(-2'i64,
+          roundDivision(shoreDistance, Scale div 2)))
+      elif shoreDistance < Scale:
+        corners[index] = int16(blendHeight(BattleRiverSurface, 0, shoreDistance))
+      elif shoreDistance < 3 * Scale:
+        corners[index] = int16(blendHeight(0, corners[index],
+          smoothstep((shoreDistance - Scale) div 2)))
+
+  for y in top .. bottom:
+    let
+      row = rows[y - top]
+      next = rows[y - top + 1]
+      beyondField = max(plan.fronts[0].row - 11 - y, y - plan.fronts[^1].row - 11)
+      bankClearing = 2 + clamp(beyondField, 0'i32, MaxBankClearing - 2)
+    for x in firstX .. lastX:
+      let
+        corner = y * stride + x
+        north = min(abs(x * Scale - row.center),
+          abs((x + 1) * Scale - row.center)) - row.halfWidth
+        south = min(abs(x * Scale - next.center),
+          abs((x + 1) * Scale - next.center)) - next.halfWidth
+        shoreDistance = min(north, south)
+      if shoreDistance <= bankClearing * Scale and y != top and y != bottom:
+        clear[map.tileIndex(x, y)] = true
+      if shoreDistance < 0 and min([corners[corner], corners[corner + 1],
+          corners[corner + stride], corners[corner + stride + 1]]) < BattleRiverSurface:
+        result.tiles[(y - top) * width + x - firstX] = Tile(flags: TileExists,
+          tops: Surface, bottoms: Surface)
+
 proc generateMap*(
   seed: int32, players = DefaultPlayerCount, settings = MapSettings(),
   teams: openArray[int32] = []
@@ -775,6 +871,7 @@ proc generateMap*(
           int(if nvn: min(x, side - x) else: x), int(y), 16) *
           4 div MapBlendScale
       )
+  let water = if nvn: carveBattleRiver(map, plan, corners, clear) else: nil
   var ground = QuadLayer(
     originX: GridTiles div 2 - int(side) div 2,
     originZ: GridTiles div 2 - int(side) div 2,
@@ -784,6 +881,7 @@ proc generateMap*(
   map.kinds = newSeq[uint8](cells)
   map.heights = newSeq[int16](cells)
   map.treeWood = newSeq[int16](cells)
+  let riverStart = if water == nil: 0 else: water.originX - ground.originX
   for y in top .. bottom:
     for x in 0 ..< side:
       let
@@ -810,6 +908,9 @@ proc generateMap*(
       elif wooded and not edge:
         map.treeWood[index] = WoodPerTree
         ground.tiles[index].kind = TreeTile
+      if water != nil and x in riverStart ..< riverStart + water.width and
+          water.tiles[(y - top) * water.width + x - riverStart].exists:
+        ground.tiles[index].kind = MarshTile
       map.kinds[index] = uint8(ground.tiles[index].kind)
   var forestTiles = 0
   for index in 0 ..< cells:
@@ -828,6 +929,8 @@ proc generateMap*(
     map.scatterBoulders(ground, paths)
     map.scatterFrontClumps(ground, plan)
   map.terrain = @[ground]
+  if water != nil:
+    map.terrain.add water
   installImmutableLayers(map.terrain)
   var hash = HashySeed
   hash.addHashy(seed)
@@ -854,6 +957,11 @@ proc generateMap*(
     hash.addHashy(mine.origin.x)
     hash.addHashy(mine.origin.y)
     hash.addHashy(mine.gold)
+  if water != nil:
+    hash.addHashy(water.originX)
+    hash.addHashy(water.width)
+    for tile in water.tiles:
+      hash.addHashy(tile.exists)
   map.hash = uint64(hash)
   map.validateMap()
   map

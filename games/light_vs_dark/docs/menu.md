@@ -109,7 +109,11 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
 - **Escape:** cancel an armed command or formation drag before opening the match menu.
 
-Construction requires the assigned living owned worker beside or inside that exact site. A new footprint may contain its assigned worker, but not another friendly or enemy unit, terrain obstacle, tree, or building. The inside builder works in place and exits onto free legal perimeter ground on completion or interruption; a completely blocked exit waits rather than pushing the worker into obstacles. Retargeting, stopping, displacement out of range, or losing the worker pauses the old site; right-click its unfinished shell with another worker to resume without paying again.
+Placing a building gives the Worker a destination marked by a ghost. Other units can walk through the ghost. The Worker walks to the site even if you are short of resources and waits there until you have enough gold and wood. Once the Worker is beside or inside the clear footprint and you can afford the building, the foundation appears and you pay the full cost. The building starts providing sight when construction finishes. The Worker continues to provide its own sight.
+
+You can place or queue a ghost in fog. If you or an ally with shared vision spots an enemy unit or building overlapping the site, that ghost disappears and the Worker keeps its other orders. An enemy that passes through unseen leaves the plan in place.
+
+Stop the Worker to discard its unpaid plans. Once there is a foundation, interrupting the Worker pauses construction. Right-click the unfinished building with another Worker to resume it. A Worker inside the footprint exits onto free perimeter ground when construction finishes or is interrupted.
 
 Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit. Invalid future targets are skipped. Multiplayer clients need matching network protocol versions. Recordings require a viewer that supports their gameplay version.
 
@@ -144,10 +148,10 @@ still on the old F1, F2 and F5 defaults move with them.
 ## Contextual action keys
 
 Select a Worker and click **Build** or press **B** to open the construction
-submenu. Click a building or press its construction key. The submenu stays
-open while the building is placed, and closes once a placement is accepted.
-A building you cannot pay for is refused with the submenu still open, so its
-key can be pressed again as soon as the resources arrive. Right-click or
+submenu. Click a building or press its construction key. A plain click
+places the order and closes the submenu. Hold **Shift** and click successive
+sites to queue the same building several times, even if you cannot yet
+afford any of them. The Worker visits them in order. Right-click or
 **Esc** drops the placement preview and returns to the submenu; **Back** or a
 second **Esc** closes it.
 For example, **B, B** places Barracks. Release B between the two presses.
@@ -169,7 +173,7 @@ actions remain faded with prerequisite and cost tooltips.
 | Lumber Mill | W | Warlock | E |
 | Tower | T | Rider | X |
 | Lizard Den | S | Bomber | Z |
-| Church | C | Necrolyte | C |
+| Sanctum | C | Necrolyte | C |
 | Blacksmith | E | | |
 
 Players may build multiple Town Halls. The worker's Town Hall action remains
@@ -180,12 +184,23 @@ Research keys: **Q** Keenflight Arrows, **D** Tempered Edges,
 **F** Runed Plating, **V** Windrunner Training. On an unarmed Tower,
 **G** starts the Guard Tower upgrade and **B** starts the Cannon Tower upgrade.
 
-Church selections show both Necrolyte and Warlock training and all Orc spell research.
+Sanctum selections show both Necrolyte and Warlock training and all spell research.
 Select a Necrolyte or Warlock for its three spell cards and mana bar. Click a
 spell or press its key directly. Necrolytes use Raise Dead, Dark Vision,
-and Unholy Armor; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
+and Flesh Bind; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
 with mana after research and are not trained at buildings. Both factions use
-the same Orc rules; Necrolytes do not heal automatically.
+the same spell rules. Necrolytes start with **Auto Heal: On**. Once Flesh Bind is
+researched, they spend mana to heal nearby wounded friendly units. **E** toggles
+Auto Heal, and **K** selects a manual Flesh Bind target. The toggle shows On, Off
+or Mixed and persists across orders. Turn it off to reserve mana;
+manual Flesh Bind remains available. Healing never makes the caster chase a
+patient or cancel its current orders.
+
+Necrolytes also start with **Auto Raise: On**. After Raise Dead research, they raise
+visible, mature corpses within six tiles, spending **70 mana per skeleton**.
+Its separate **T** toggle can reserve mana without disabling manual **H** Raise Dead.
+Automatic raising never chases corpses or cancels orders. When both toggles are on,
+Auto Heal spends mana first and Auto Raise uses what remains.
 
 Selected catapults show **Hold Fire / Fire at Will** (**F**) and **Attack Ground**
 (**G**). Both keys can be rebound in settings.
@@ -194,6 +209,14 @@ Attack Ground arms the next ground click; Shift queues it with other orders.
 Catapults fire only at range 4–8. Automatic shots wait while owned or allied
 units occupy the splash area; explicit targets override that precaution.
 Stones already in flight can still hit friendly units entering the impact area.
+
+**Self Preservation** starts on for units faster than a catapult. They dodge
+visible friendly or enemy stones when they can clear the splash in time.
+Dodging units aim 20% beyond the blast radius to leave room for other units to push past.
+A unit on **Hold Position** returns to the spot it was holding after the danger
+passes. Turn Self Preservation off to make it stay put through the shot.
+Click the **Dodge** shield or press **P** to toggle it for the selected units.
+Catapults keep their current orders through incoming fire.
 
 Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
 seconds, has 100 HP and 20 base armor, and needs no technology building.

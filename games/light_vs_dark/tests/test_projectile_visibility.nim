@@ -110,8 +110,9 @@ world.buildings[towerIndex].maxHp = towerUpgradeStats(GuardTowerUpgrade).hp
 world.buildings[towerIndex].owner = 1
 world.buildings[towerIndex].origin = tile2(34, 39)
 world.buildings[towerIndex].footprint = BuildingTable[TowerBuilding].footprint
-let victimId = world.spawnUnit(0, PeonUnit, tile2(41, 40))
+let victimId = world.spawnUnit(0, SoldierUnit, tile2(41, 40))
 let victim = world.units[world.unitIndex(victimId)]
+doAssert world.applyHoldPosition(0, victimId, true)
 world.rebuildVision()
 doAssert not shownBuilding(world.buildings[towerIndex])
 let initialHp = victim.hp
@@ -147,8 +148,6 @@ doAssert omniscient.visible > 10
 particles.clearParticles()
 viewMode = 1
 world.buildings[towerIndex].cooldown = 100
-# Keep the arrow target at the visible strip after the tower made it flee.
-doAssert world.applyCancel(0, victimId)
 let rangedId = world.spawnUnit(1, ArcherUnit, tile2(37, 40))
 let ranged = world.units[world.unitIndex(rangedId)]
 world.rebuildVision()

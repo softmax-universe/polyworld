@@ -17,6 +17,10 @@ type
     CommandAttackGround
     CommandHoldFire
     CommandHoldPosition
+    CommandFireOnMove
+    CommandAutoHeal
+    CommandAutoRaise
+    CommandSelfPreservation
     CommandSurrender
     CommandHarvest
     CommandDeposit
@@ -92,18 +96,6 @@ proc purchaseCosts(world: World, command: PlayerCommand):
     if command.first notin 0'i32 .. UnitKind.high.ord.int32: return
     let stats = unitOf(command.player, UnitKind(command.first))
     result = (stats.gold, stats.wood, stats.food)
-  of CommandBuild:
-    if command.append or command.first notin 0'i32 .. BuildableHigh.ord.int32:
-      return
-    let kind = BuildingKind(command.first)
-    for building in world.buildings:
-      if building.owner == command.player and building.kind == kind and
-          building.state == BuildingUnderConstruction and
-          building.origin.x.int32 == command.second and
-          building.origin.y.int32 == command.third:
-        return
-    let stats = BuildingTable[kind]
-    result = (stats.gold, stats.wood, 0'i32)
   of CommandResearch:
     if command.first notin 0'i32 .. ResearchKind.high.ord.int32: return
     let
@@ -216,24 +208,6 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
         building.queueLength > 0 or not world.techMet(player, stats.requires):
       return
     command.kind = CommandUpgradeTower
-  of ActionBuild:
-    if action.append or action.first notin 0'i32 .. BuildableHigh.ord.int32:
-      return
-    let index = world.unitIndex(action.entityId)
-    if index < 0: return
-    let
-      unit = world.units[index]
-      kind = BuildingKind(action.first)
-      stats = BuildingTable[kind]
-    if unit.owner != player or unit.hp <= 0 or unit.kind != PeonUnit or
-        unit.state == UnitDying or unit.state.isInsideBuilding or
-        not world.techMet(player, stats.requires) or
-        action.second < 0 or action.third < 0 or
-        action.second > world.map.side - stats.footprint.width or
-        action.third > world.map.side - stats.footprint.depth or
-        not world.canPlace(player, kind, action.second, action.third, unit.id):
-      return
-    command.kind = CommandBuild
   else: return
   let costs = world.purchaseCosts(command)
   world.setPurchaseFeedback(player, world.purchaseResourceReason(player,
@@ -305,6 +279,25 @@ proc queueHoldFire*(player, unitId: int32, enabled: bool) =
 proc queueHoldPosition*(player, unitId: int32, enabled: bool) =
   ## Queues a persistent position stance through normal command authority.
   pending.add PlayerCommand(kind: CommandHoldPosition, player: player,
+    entityId: unitId, first: int32(enabled))
+
+proc queueFireOnMove*(player, unitId: int32, enabled: bool) =
+  ## Queues an explicit movement-fire stance through normal command authority.
+  pending.add PlayerCommand(kind: CommandFireOnMove, player: player,
+    entityId: unitId, first: int32(enabled))
+
+proc queueAutoHeal*(player, unitId: int32, enabled: bool) =
+  ## Queues an explicit healing mode through normal command authority.
+  pending.add PlayerCommand(kind: CommandAutoHeal, player: player,
+    entityId: unitId, first: int32(enabled))
+
+proc queueAutoRaise*(player, unitId: int32, enabled: bool) =
+  ## Queues an explicit corpse-raising mode through normal command authority.
+  pending.add PlayerCommand(kind: CommandAutoRaise, player: player,
+    entityId: unitId, first: int32(enabled))
+
+proc queueSelfPreservation*(player, unitId: int32, enabled: bool) =
+  pending.add PlayerCommand(kind: CommandSelfPreservation, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueHarvest*(player, unitId, target, isTree: int32, append = false) =
@@ -504,6 +497,14 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applyHoldFire(command.player, command.entityId, command.first != 0)
   of CommandHoldPosition:
     game.applyHoldPosition(command.player, command.entityId, command.first != 0)
+  of CommandFireOnMove:
+    game.applyFireOnMove(command.player, command.entityId, command.first != 0)
+  of CommandAutoHeal:
+    game.applyAutoHeal(command.player, command.entityId, command.first != 0)
+  of CommandAutoRaise:
+    game.applyAutoRaise(command.player, command.entityId, command.first != 0)
+  of CommandSelfPreservation:
+    game.applySelfPreservation(command.player, command.entityId, command.first != 0)
   of CommandSurrender:
     game.applySurrender(command.player)
   of CommandHarvest:
@@ -557,14 +558,11 @@ proc flushPlayerCommands*(game: Game) =
   for command in commands:
     if game.applyCommand(command):
       if game.networked and
-          command.kind in {CommandTrain, CommandBuild, CommandResearch,
-            CommandUpgradeTower} and
-          not (command.kind == CommandBuild and command.append):
+          command.kind in {CommandTrain, CommandResearch, CommandUpgradeTower}:
         inFlight.add ProductionReservation(world: game.world, command: command)
     else:
       let kind = case command.kind
         of CommandTrain: ActionTrain
-        of CommandBuild: ActionBuild
         of CommandResearch: ActionResearch
         of CommandUpgradeTower: ActionUpgradeTower
         else: 0'u8
@@ -579,7 +577,6 @@ proc retireProductionReservation*(world: World, action: ReplayAction) =
   ## when transport sends it or acknowledges a future decision-tick packet.
   let kind = case action.kind
     of ActionTrain: CommandTrain
-    of ActionBuild: CommandBuild
     of ActionResearch: CommandResearch
     of ActionUpgradeTower: CommandUpgradeTower
     else: return

@@ -1,7 +1,7 @@
 ## Real BASIC commands share the human validators, queues, and replay path.
 import std/strformat
 import bassy, polyworld/tapes
-import trafficfixture, ../[bots, replays]
+import constructionfixture, trafficfixture, ../[bots, replays]
 
 const Duration = TickRate * 120
 
@@ -43,14 +43,26 @@ proc tree(world: World, x, y: int32): int32 =
   world.treeWood[result] = WoodPerTree
   world.blocker[result] = TreeBlocker
 
-proc complete(world: World, worker: Unit, kind: BuildingKind,
-    x, y: int32): int32 =
-  ## Registers a paid producer and completes its setup before the script runs.
-  doAssert world.applyBuild(0, worker.id, kind.ord.int32, x, y)
-  result = world.buildings[^1].id
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  doAssert world.applyCancel(0, worker.id)
+block placementQueriesUseTheBotsSight:
+  let
+    (game, worker, _, _) = fixture()
+    world = game.world
+    rivalBuilding = world.addFixtureBuilding(1, BarracksBuilding, 38, 35)
+    rivalUnit = world.spawnUnit(1, PeonUnit, tile2(45, 38))
+  for spotted in [false, true]:
+    if spotted: discard world.spawnUnit(0, PeonUnit, tile2(47, 35))
+    world.rebuildVision()
+    doAssert world.unitVisible(0, world.units[world.unitIndex(rivalUnit)]) == spotted
+    doAssert world.buildingVisible(0, world.buildings[world.buildingIndex(rivalBuilding)]) == spotted
+    # Only the distant edge of the Barracks is revealed, outside the planned Farm.
+    doAssert not world.visible(0, 38, 35)
+    for origin in [tile2(37, 35), tile2(44, 37)]:
+      let expected = int32(not spotted)
+      game.execute(&"""
+print canPlace({FarmBuilding.ord}, {origin.x}, {origin.y}) = {expected}
+print canPlaceFor({worker.id}, {FarmBuilding.ord}, {origin.x}, {origin.y}) = {expected}
+print canQueueBuild({worker.id}, {FarmBuilding.ord}, {origin.x}, {origin.y}) = {expected}
+""").allTrue()
 
 block casterSpellCommands:
   let
@@ -96,12 +108,12 @@ print queuedOrderCount({worker.id}) = 1
 
 block churchCastersAndTowerUpgradeCommands:
   let
-    (game, worker, _, enemyHall) = fixture()
+    (game, _, _, enemyHall) = fixture()
     world = game.world
-    mill = world.complete(worker, LumberMillBuilding, 16, 15)
-    tower = world.complete(worker, TowerBuilding, 20, 12)
-    barracks = world.complete(worker, BarracksBuilding, 24, 12)
-    church = world.complete(worker, ChurchBuilding, 28, 12)
+    mill = world.addFixtureBuilding(0, LumberMillBuilding, 16, 15)
+    tower = world.addFixtureBuilding(0, TowerBuilding, 20, 12)
+    barracks = world.addFixtureBuilding(0, BarracksBuilding, 24, 12)
+    church = world.addFixtureBuilding(0, ChurchBuilding, 28, 12)
     guard = towerUpgradeStats(GuardTowerUpgrade)
   game.execute(&"""
 print canTrain({tower}, {MageUnit.ord}) = 0
@@ -197,6 +209,7 @@ print queuedOrderX({enemy}, 0) = -1
 print queuedOrderThird({worker.id}, 99) = -1
 print queuedOrderKind({worker.id}, -1) = 0
 print carriedGold({enemy}) = 0
+print plannedBuildKind({worker.id}) = -1
 print trainingCount({enemyHall}) = 0
 print trainingKind({enemyHall}, 0) = -1
 print rallyKind({enemyHall}) = -1
@@ -214,7 +227,7 @@ block directAndQueuedWoodDepositsAcceptTheMill:
   let
     (game, worker, hall, enemyHall) = fixture()
     world = game.world
-    mill = world.complete(worker, LumberMillBuilding, 16, 15)
+    mill = world.addFixtureBuilding(0, LumberMillBuilding, 16, 15)
   worker.carryWood = WoodPerTrip
   game.execute(&"""
 print deposit({worker.id}, {hall})
@@ -239,10 +252,10 @@ print deposit({worker.id}, {hall})
 
 block productionResearchAndResourceRallies:
   let
-    (game, worker, hall, enemyHall) = fixture()
+    (game, _, hall, enemyHall) = fixture()
     world = game.world
-    barracks = world.complete(worker, BarracksBuilding, 24, 12)
-    smith = world.complete(worker, BlacksmithBuilding, 28, 12)
+    barracks = world.addFixtureBuilding(0, BarracksBuilding, 24, 12)
+    smith = world.addFixtureBuilding(0, BlacksmithBuilding, 28, 12)
     mine = world.buildings[world.buildingIndex(FirstMineId)]
     resource = world.tree(25, 25)
     cost = researchStats(TemperedEdges, 1)
@@ -303,15 +316,25 @@ print nearestTree(20, {game.world.map.side}) = -1
 
 block waitingBuildWorkersAreNotIdle:
   let (game, worker, _, _) = fixture()
+  let foreign = game.world.spawnUnit(1, PeonUnit, tile2(50, 50))
   game.world.players[0].gold = 0
   game.world.players[0].wood = 0
-  doAssert game.world.applyBuild(0, worker.id, FarmBuilding.ord.int32,
-    24, 20, append = true)
+  game.world.players[1].gold = 0
+  doAssert game.world.applyBuild(1, foreign, FarmBuilding.ord, 52, 50)
+  game.execute(&"""
+print canBuild({FarmBuilding.ord}) = 0
+print build({worker.id}, {FarmBuilding.ord}, 24, 20)
+print queueBuild({worker.id}, {FarmBuilding.ord}, 28, 20)
+""").allTrue()
+  for _ in 0 ..< 15 * TickRate: game.world.tickWorld(nil)
+  doAssert game.world.buildingCount(0) == 1 and worker.hasBuildPlan
   let before = game.stateHash()
   game.execute(&"""
 print obsIdle(obsIndexOf({worker.id})) = 0
 print nearestOwnIdle({PeonUnit.ord}, 20, 20) = {NoEntity}
 print queuedOrderCount({worker.id}) = 1
+print plannedBuildKind({worker.id}) = {FarmBuilding.ord}
+print plannedBuildKind({foreign}) = -1
 """).allTrue()
   doAssert game.stateHash() == before
 

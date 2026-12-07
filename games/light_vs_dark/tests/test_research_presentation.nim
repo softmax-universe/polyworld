@@ -102,8 +102,8 @@ suite "Authoritative research HUD data":
       check "Units and owned buildings gain +2 armor" in
         researchDetails(RunedPlating, 0, card, false).description
       let movement = researchDetails(WindrunnerTraining, 0, card, false).description
-      check "1.47 tiles/s before research" in movement
-      check "1.65 at tier I and 1.95 at tier II" in movement
+      check "1.76 tiles/s before research" in movement
+      check "1.95 at tier I and 2.25 at tier II" in movement
     else:
       check false # missing content-backed research tooltip
   test "selected live stats reflect player research including fixed-point speed":

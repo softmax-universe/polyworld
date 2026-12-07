@@ -1,11 +1,7 @@
 ## Coverage outlines follow weapon reach and stay off internal seams.
+import constructionfixture
 import vmath, trafficfixture
 import ../attackranges
-
-proc placeTower(world: World, worker, x, y: int32): int32 =
-  doAssert world.applyBuild(0, worker, TowerBuilding.ord.int32, x, y)
-  doAssert world.applyCancel(0, worker)
-  world.buildings.high.int32
 
 proc outlines(world: World, ids: openArray[int32], viewMode = 1'i32,
     minimum = false): seq[seq[Vec2]] =
@@ -38,8 +34,8 @@ let
 world.players[0].gold = 10000
 world.players[0].wood = 10000
 let
-  index = world.placeTower(worker, 30, 30)
-  tower = world.buildings[index].id
+  tower = world.addFixtureBuilding(0, TowerBuilding, 30, 30, state = BuildingUnderConstruction)
+  index = world.buildingIndex(tower)
   center = vec2(31)
   guardRadius = 7'f32
 
@@ -76,11 +72,8 @@ doAssert world.outlines([catapult, archer], 1) ==
   world.outlines([catapult], 1)
 
 let
-  otherIndex = world.placeTower(worker, 36, 29)
-  otherTower = world.buildings[otherIndex].id
+  otherTower = world.addFixtureBuilding(0, TowerBuilding, 36, 29, upgrade = CannonTowerUpgrade)
   otherCenter = vec2(37, 30)
-world.buildings[otherIndex].state = BuildingComplete
-world.buildings[otherIndex].towerUpgrade = CannonTowerUpgrade
 let overlapping = world.outlines([tower, otherTower, catapult])
 checkClosed(overlapping)
 for arc in overlapping:

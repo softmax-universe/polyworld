@@ -37,6 +37,7 @@ block actionsRoundTripWithPreciseAimAndStance:
     offset = fixedVec2(0.25'fx, -0.125'fx), append = true)
   recorder.recordAction(3, 0, ActionHoldFire, FirstUnitId, 0)
   recorder.recordAction(4, 0, ActionHoldPosition, FirstUnitId, 0)
+  recorder.recordAction(4, 0, ActionSelfPreservation, FirstUnitId, 0)
   for tick in 1 .. 4: recorder.recordHash(tick.uint64)
   let decoded = decodeReplay(encodeReplay(recorder.data))
   doAssert decoded.actions == recorder.data.actions
@@ -44,7 +45,7 @@ block actionsRoundTripWithPreciseAimAndStance:
   doAssert decoded.actions[2].append
 
 block malformedFireStanceAndGroundOrdersAreRejected:
-  for kind in [ActionHoldFire, ActionHoldPosition]:
+  for kind in [ActionHoldFire, ActionHoldPosition, ActionSelfPreservation]:
     for invalid in 0 .. 7:
       var action = ReplayAction(kind: kind, tick: 1, playerId: 0,
         entityId: FirstUnitId, first: 1)
@@ -76,6 +77,7 @@ block invalidActorsAndTargetsPreserveTheWorld:
     let before = Game(world: world).stateHash()
     doAssert not world.applyHoldFire(0, id, true)
     doAssert not world.applyHoldPosition(0, id, true)
+    doAssert not world.applySelfPreservation(0, id, false)
     doAssert not world.applyAttackGround(0, id, 26, 20)
     doAssert Game(world: world).stateHash() == before
   let before = Game(world: world).stateHash()
@@ -89,6 +91,10 @@ block invalidActorsAndTargetsPreserveTheWorld:
     playerId: 0, entityId: catapult, first: 2))
   doAssert not world.applyReplayAction(ReplayAction(kind: ActionHoldPosition,
     playerId: 0, entityId: worker, first: 2))
+  doAssert not world.applyReplayAction(ReplayAction(kind: ActionSelfPreservation,
+    playerId: 0, entityId: worker, first: 2))
+  doAssert not world.applyReplayAction(ReplayAction(kind: ActionSelfPreservation,
+    playerId: 0, entityId: catapult, first: 1))
   doAssert Game(world: world).stateHash() == before
 
 block everyUnitKindAcceptsIndependentPersistentStances:
@@ -98,6 +104,9 @@ block everyUnitKindAcceptsIndependentPersistentStances:
       id = world.spawnUnit(0, kind, tile2(20, 20))
       unit = world.units[world.unitIndex(id)]
       before = Game(world: world).stateHash()
+    doAssert unit.selfPreservation == kind.canDodgeCatapultShots
+    doAssert world.applySelfPreservation(0, id, false) == kind.canDodgeCatapultShots
+    doAssert (Game(world: world).stateHash() != before) == kind.canDodgeCatapultShots
     doAssert world.applyHoldFire(0, id, true)
     doAssert world.applyHoldPosition(0, id, true)
     doAssert unit.holdFire and unit.standGround
@@ -113,6 +122,9 @@ block everyUnitKindAcceptsIndependentPersistentStances:
     doAssert unit.tile == tile2(22, 20)
     doAssert unit.holdFire and unit.standGround
     doAssert world.applyCancel(0, id)
+    doAssert not unit.selfPreservation
+    doAssert world.applySelfPreservation(0, id, true) == kind.canDodgeCatapultShots
+    doAssert unit.selfPreservation == kind.canDodgeCatapultShots
     doAssert unit.holdFire and unit.standGround
     doAssert world.applyHoldFire(0, id, false)
     doAssert not unit.holdFire and unit.standGround
@@ -194,6 +206,14 @@ print unitHoldPosition({worker})
 print setHoldPosition({worker}, 0)
 print unitHoldPosition({worker}) = 0
 print attackGround({catapult}, 26.25, 19.875)
+print unitSelfPreservation({worker})
+print setSelfPreservation({worker}, 0)
+print unitSelfPreservation({worker}) = 0
+print unitSelfPreservation({catapult}) = 0
+print setSelfPreservation({catapult}, 1) = 0
+print setSelfPreservation({worker}, 2) = 0
+print setSelfPreservation({foreign}, 0) = 0
+print unitSelfPreservation({foreign}) = 0
 print cancel({catapult})
 print unitHoldFire({catapult})
 print moveUnit({catapult}, 21, 20)
@@ -212,7 +232,7 @@ print attackGround({foreign}, 26, 20) = 0
     if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
-  doAssert values.len == 30
+  doAssert values.len == 38
   for index, value in values:
     doAssert value != 0, &"Stance BASIC assertion {index} returned {value}"
   let queued = world.units[world.unitIndex(catapult)].orderQueue[0]

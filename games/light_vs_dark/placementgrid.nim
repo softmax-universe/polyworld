@@ -22,13 +22,20 @@ type
     mineClearance*: bool
       ## Town Hall exclusion cells around a currently visible gold mine.
 
-proc placementKind(world: World, index, ignored: int32,
+proc placementKind(world: World, player, index, ignored: int32,
     occupied: HashSet[int32], visible: bool): PlacementCellKind =
   ## Shows rendered terrain blockers while keeping fogged occupancy private.
   let blocker = world.blocker[index]
   if world.map.passable[index] != 1: SolidPlacementCell
   elif blocker == TreeBlocker: TreePlacementCell
-  elif not visible: UnseenPlacementCell
+  elif not visible:
+    # Seeing one tile reveals the entire building, including its far edge.
+    let site = world.buildingIndex(blocker)
+    if site >= 0 and world.buildings[site].owner >= 0 and
+        world.buildingVisible(player, world.buildings[site]):
+      OccupiedPlacementCell
+    else:
+      UnseenPlacementCell
   elif blocker != NoEntity or
       (world.occupancy[index] != NoEntity and world.occupancy[index] != ignored) or
       index in occupied:
@@ -73,7 +80,7 @@ proc placementCells*(world: World, player: int32, origin: Tile2,
     for x in firstX .. lastX:
       let
         tile = tile2(x.int32, y.int32)
-        cellKind = world.placementKind(world.map.tileIndex(tile), ignored,
+        cellKind = world.placementKind(player, world.map.tileIndex(tile), ignored,
           occupied, world.visible(player, tile))
       result.add PlacementCell(tile: tile, kind: cellKind,
         inFootprint: covers(origin, size, tile.x.int32, tile.y.int32))
@@ -106,5 +113,5 @@ proc placementCells*(world: World, player: int32, origin: Tile2,
           continue
         included.incl index
         result.add PlacementCell(tile: tile2(x, y),
-          kind: world.placementKind(index, ignored, occupied, visible = true),
+          kind: world.placementKind(player, index, ignored, occupied, visible = true),
           inFootprint: covers(origin, size, x, y), mineClearance: true)

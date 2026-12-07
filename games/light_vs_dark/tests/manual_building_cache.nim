@@ -70,3 +70,92 @@ block:
       texturePixels(fresh.textureArray)
     echo faction, ": reused geometry and uploaded texture match fresh loading"
   doAssert glGetError() == GL_NO_ERROR
+
+block:
+  let window = newWindow(
+    "Building trim and terrain atlas verification",
+    ivec2(128, 128), visible = false
+  )
+  defer:
+    window.close()
+  window.makeContextCurrent()
+  loadExtensions()
+  let
+    source = loadPropPack(
+      lvdAssets.buildingModelPaths(),
+      unitHeight = false,
+      textured = true,
+      textureSize = 512,
+      mergeNodes = true,
+      materialColors = true
+    )
+    original = texturePixels(source.textureArray)
+    buildingAtlas = readImage(
+      DataRoot / "terrain/lvd_buildings/textures/buildings-atlas.png"
+    )
+    stoneAtlas = readImage(DataRoot / "terrain/rockgen/rock-trim-atlas.png")
+    earthAtlas = readImage(DataRoot / "terrain/tiles/dirt-road-1.rgb.png")
+  echo "Building atlas layers: ", source.textureImages.len
+  var stoneLayers, earthLayers: seq[int]
+  for layer, image in source.textureImages:
+    if image.width == stoneAtlas.width and
+        image.height == stoneAtlas.height and image.data == stoneAtlas.data:
+      stoneLayers.add layer
+    if image.width == earthAtlas.width and
+        image.height == earthAtlas.height and image.data == earthAtlas.data:
+      earthLayers.add layer
+  doAssert stoneLayers.len > 0, "RockGen atlas must be part of building art."
+  doAssert earthLayers.len > 0, "Lizard Den must load its original earth tile."
+  var stoneVertices, earthVertices = 0
+  for model in source.models:
+    if model.name == "stone_circle":
+      for i in countup(2, model.uvs.high, 3):
+        if model.uvs[i].int in stoneLayers:
+          inc stoneVertices
+    if model.name == "lizard_den":
+      for i in countup(2, model.uvs.high, 3):
+        if model.uvs[i].int in earthLayers:
+          inc earthVertices
+  doAssert stoneVertices > 0, "Stone Circle must use the preserved rock layer."
+  doAssert earthVertices > 0, "Lizard Den must use the preserved earth layer."
+  for faction in [Emerald, WetAsphalt]:
+    let
+      image = readImage(factionTexturePath(faction))
+      recolored = source.retexturePropPack(image, sourceImage = buildingAtlas)
+      actual = texturePixels(recolored.textureArray)
+    doAssert actual.len == original.len
+    var changedLayers, preservedStoneLayers, preservedEarthLayers = 0
+    for layer, atlas in source.textureImages:
+      let replaces = atlas.width == buildingAtlas.width and
+        atlas.height == buildingAtlas.height and atlas.data == buildingAtlas.data
+      let offset = layer * 512 * 512 * 4
+      if replaces:
+        inc changedLayers
+        var different = false
+        for i, pixel in image.data:
+          let target = offset + i * 4
+          doAssert actual[target] == pixel.r
+          doAssert actual[target + 1] == pixel.g
+          doAssert actual[target + 2] == pixel.b
+          doAssert actual[target + 3] == pixel.a
+          if actual[target] != original[target] or
+              actual[target + 1] != original[target + 1] or
+              actual[target + 2] != original[target + 2] or
+              actual[target + 3] != original[target + 3]:
+            different = true
+        doAssert different, "Faction atlas must visibly replace original paint."
+      else:
+        doAssert actual[offset ..< offset + 512 * 512 * 4] ==
+          original[offset ..< offset + 512 * 512 * 4]
+        if layer in stoneLayers:
+          inc preservedStoneLayers
+        if layer in earthLayers:
+          inc preservedEarthLayers
+    doAssert changedLayers > 0 and preservedStoneLayers == stoneLayers.len
+    doAssert preservedEarthLayers == earthLayers.len
+    for i, model in recolored.models:
+      doAssert model.vertices == source.models[i].vertices
+      doAssert model.uvs == source.models[i].uvs
+    doAssert texturePixels(source.textureArray) == original
+    echo faction, ": changed team trim, preserved rocks, earth, geometry and UVs"
+  doAssert glGetError() == GL_NO_ERROR

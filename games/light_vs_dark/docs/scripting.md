@@ -15,6 +15,7 @@ valid.
 | Aim catapult fire | `attackGround(id, x, y)`, `queueAttackGround(id, x, y)` |
 | Toggle unit automatic fire | `setHoldFire(id, enabled)`, `unitHoldFire(id)` |
 | Toggle unit combat movement | `setHoldPosition(id, enabled)`, `unitHoldPosition(id)` |
+| Toggle automatic catapult dodging | `setSelfPreservation(id, enabled)`, `unitSelfPreservation(id)` |
 | Harvest or deliver carried resources | `harvest(peon, target, isTree)`, `deposit(peon, depot)` |
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
@@ -85,7 +86,13 @@ indices, building positions, and rally tiles require integers. `moveUnit`,
 integers name tile centers. `attackGround` and `queueAttackGround` also accept
 fractional coordinates.
 
-Every unit supports two independent stance toggles. `setHoldFire(id, 1)`
+Units faster than a catapult start with Self Preservation enabled. Use
+`setSelfPreservation(id, 0)` to disable automatic dodging and
+`unitSelfPreservation(id)` to read the setting on an owned unit. A unit on
+Hold Position can dodge a visible stone and return to the spot it was holding.
+Catapults always report `0` and reject the toggle.
+
+`setHoldFire(id, 1)`
 suppresses automatic attacks; `setHoldFire(id, 0)` restores them. Explicit
 entity attacks and catapult ground attacks still work while holding fire.
 `setHoldPosition(id, 1)` prevents combat chasing and retreating while allowing
@@ -94,6 +101,7 @@ Both settings persist through direct movement, work orders, and Stop. Read
 them with `unitHoldFire(id)` and `unitHoldPosition(id)`, which return `0` or `1`.
 
 Catapults have a minimum range of four tiles and maximum range of eight.
+Each stone damages a circle 2.4 tiles across, centered on the exact aim point.
 Their manual shots may hit friendly units.
 Automatic fire checks for owned or allied units in the impact splash area
 before release. All exposed units can take stone impact damage regardless of
@@ -103,7 +111,7 @@ cancelled; if another order is queued, it proceeds after one shot launches.
 Peons and Peasants can perform a weak melee attack when explicitly ordered,
 including attack-move and queued orders. This is a custom LvD rule: one basic
 plus one piercing damage, range one, every 1.5 seconds. Weapon upgrades do not
-increase worker damage. They have 40 HP, two-tile sight, and armor 0/2/4 from
+increase worker damage. They have 40 HP, the same seven-tile sight as Archers, and armor 0/2/4 from
 the first two armor upgrades. Idle and working workers flee when hurt without
 losing carried resources; workers following combat orders stand and fight.
 They do not automatically seek enemies while working or idle. Empty workers
@@ -182,11 +190,17 @@ waits for twice the firepower of the previous wave. A fully assembled army at
 the `unitLimit()` cap can still launch if the next target would exceed its
 available firepower.
 
-Queued buildings remain plans until activated. Resources are charged at that
-point. Plans wait for resources or temporary unit occupancy, but permanently
-invalid plans are skipped. They obey the same mine clearance, placement, and
-technology rules as ordinary buildings. `build` can resume an existing owned
-unfinished site at the same kind and origin.
+`build` and `queueBuild` accept valid sites even when the player is short of
+gold or wood. The worker walks to the active plan and waits there for the
+full cost. A plan leaves the footprint walkable. When the worker is beside or
+inside a clear footprint and both resources are available, the foundation
+appears, blocks the footprint, and charges the full cost once. The building
+begins supplying vision at completion. Stopping the worker discards its
+unpaid plans. A paid site can be resumed by calling `build` with its kind
+and origin. Later queued orders wait behind the active plan.
+Plans can overlap unseen opponents. If the player or an ally with shared
+vision spots an opponent on the footprint, the worker drops that plan
+without spending resources and keeps its remaining orders in sequence.
 Each player starts with one completed Town Hall and no Farm. The five opening
 workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
@@ -198,18 +212,19 @@ from each gold mine's center. If any Hall footprint tile center is on or inside
 that circle, placement is blocked. The red grid, build commands and queued plans
 use the same rule. Each completed Hall supplies ten food.
 
-Town Hall, Farm, Barracks, Lumber Mill, Lizard Den, Blacksmith and Church use the
+Town Hall, Farm, Barracks, Lumber Mill, Lizard Den, Blacksmith and Sanctum
+use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Halls use a custom price of 2000 gold and 1200 wood.
 Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Lizard Den,
-and Blacksmith take 1500; Church takes 2000. The shared Fast conversion produces
-20, 30, and 40 simulation seconds respectively.
+and Blacksmith take 1500; Sanctum takes 2000. The shared Fast conversion
+produces 20, 30, and 40 simulation seconds respectively.
 These are active construction durations, excluding the builder's travel and
 interruptions. The conversion preserves WC1's relative times using the same
 Fast clock as the other reference timers.
 
-The Church trains both Necrolytes and Warlocks and researches their three spells
-each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
+The Sanctum trains both Necrolytes and Warlocks and researches their three
+spells each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
 `MageUnit` is the Warlock. The
 Tower is purely defensive. Its WC2-style base costs 550 gold / 200 wood,
 takes 15 seconds, and has 100 HP and 20 base armor without a weapon. It needs
@@ -284,34 +299,47 @@ and `3` Windrunner Training. `research(building, kind)` starts the next tier;
 `canResearch(building, kind)` checks availability, and `researchLevel(kind)`
 reads this player's completed tier.
 
-Spell research kinds `4..9` are Raise Dead, Dark Vision, Unholy Armor, Summon
+Spell research kinds `4..9` are Raise Dead, Dark Vision, Flesh Bind, Summon
 Spiders, Poison Cloud, and Summon Daemon. These are independent one-time unlocks,
-not sequential passive tiers. Both factions use these Orc spellbooks.
+not sequential passive tiers. Both factions use these spellbooks, with Flesh
+Bind replacing the original Orc invulnerability spell.
 
 Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, second)`
 and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map
-tile X/Y for the last two arguments. Unholy Armor uses target unit ID and zero.
+tile X/Y for the last two arguments. Flesh Bind uses target unit ID and zero.
 Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
 `mana(id)` and `manaMax(id)` read an owned unit's current magic and capacity;
-`spellManaCost(spell)` reads its per-cast or per-created-summon cost. Failed casts
-preserve mana. Casts do not append to a unit queue.
+`spellManaCost(spell)` reads its per-cast or per-created-summon cost. For Flesh Bind
+(ID 2), it returns the price per restored HP: 3 mana. Flesh Bind restores up to
+25 HP, limited by missing health and affordable mana, with a one-second cooldown.
+It accepts living, wounded owned or allied units in range, including the caster.
+Failed casts preserve mana. Casts do not append to a unit queue; Flesh Bind also
+preserves existing orders. Manual Raise Dead retains its normal cast-and-stop
+behavior. Necrolytes start with Auto Heal and Auto Raise enabled. Both require
+their corresponding research and use the same mana rules as manual casts. Auto Heal takes priority when both can spend mana.
+Raise Dead charges 70 mana per skeleton and only consumes mature, visible corpses
+within six tiles with an available spawn tile and unit slot. It rejects hidden
+corpses even when they belong to the caster. Neither automatic spell follows a
+target or interrupts orders.
 
-Casters start with 85 of 255 mana, regenerate one per second, and spend five on
-basic attacks. Summons cannot be trained, cost no gold/wood or food, and instead
-consume casting mana. Unit kinds `7`, `8`, `9` are Daemon, Skeleton, and Spider.
-See [Orc spellcasting](healing.md) for research costs, casting rules and timing limits.
+Casters start with 85 of 255 mana, regenerate one every 20 simulation ticks
+(about 0.833 seconds), and spend five on basic attacks. Summons cannot be trained,
+cost no gold/wood or food, and instead consume casting mana. Unit kinds `7`, `8`, `9` are Daemon, Skeleton, and Spider.
+See [Spellcasting and healing](healing.md) for research costs, casting rules and
+timing limits.
 
 ## Placement and own-state queries
 
-`canPlace(kind, x, y)` remains a strict footprint check. Use
-`canPlaceFor(peon, kind, x, y)` for the same builder occupancy exception as the
-human preview. `canQueueBuild(peon, kind, x, y)` additionally checks queue
-capacity and overlapping friendly plans without requiring payment yet.
-`canBuild(kind)` checks current affordability and technology;
+`canPlace(kind, x, y)` checks the footprint using the player's current view.
+`canPlaceFor(peon, kind, x, y)` also allows the assigned worker to stand
+inside it. `canQueueBuild(peon, kind, x, y)` checks prerequisites, queue
+capacity, and overlap with friendly plans, even if the player is short of resources.
+`canBuild(kind)` checks current affordability and technology.
 `canTrain(building, unitKind)` checks production readiness.
 
 | Query | Meaning |
 |---|---|
+| `plannedBuildKind(peon)` | Building kind for an owned worker’s active unpaid plan, or `-1` when it has none |
 | `queuedOrderCount(unit)` | Pending FIFO length, excluding the active order |
 | `queuedOrderKind(unit, slot)` | Pending action kind; zero-based slot |
 | `queuedOrderFirst/Second/Third(unit, slot)` | The action payload described below |

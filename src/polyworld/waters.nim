@@ -133,6 +133,8 @@ const
 var
   mvp: Uniform[Mat4]
   reflectionTex: Uniform[Sampler2D]
+  visibilityTex: Uniform[Sampler2D]
+  visibilityOffset, visibilityScale, waterFog: Uniform[float32]
   sceneDepthTex: Uniform[Sampler2D]
   sceneColorTex: Uniform[Sampler2D]
   shoreField: Uniform[Sampler2D] # distance to the nearest shore, in world units
@@ -295,7 +297,12 @@ proc watersFrag(fragColor: var Vec4, worldPos: Vec3, screenPos: Vec4) =
     alpha = pow(clamp(shoreDistance / max(fadeDistance, 0.001), 0.0, 1.0), fadeCurve)
     straight = texture(sceneColorTex, depthUv).xyz
     shaded: Vec3 = mix(straight, mix(color, foamColor, foam), alpha)
-  fragColor = vec4(shaded.x, shaded.y, shaded.z, 1.0)
+  var visible: Vec3 = shaded
+  if waterFog > 0.5:
+    let uv = (xz + vec2(visibilityOffset)) * visibilityScale
+    let sight = texture(visibilityTex, uv).x
+    visible = mix(straight, shaded, smoothstep(0.05, 0.95, sight))
+  fragColor = vec4(visible.x, visible.y, visible.z, 1.0)
 
 ## Reflection sky: the background's colours laid out by view direction, without a sun.
 
@@ -680,7 +687,8 @@ proc reflecting*(params: WaterParams): bool =
   params.reflectiveness > 0 or params.fresnelStrength > 0
 
 proc drawWaterBody*(body: WaterBody, viewProjection: Mat4, eye: Vec3, windowSize: IVec2,
-    sunToward: Vec3, sunLight: Color, rect: IVec4, reflected: bool) {.measure.} =
+    sunToward: Vec3, sunLight: Color, rect: IVec4, reflected: bool,
+    terrainFog = false) {.measure.} =
   ## Draws one body of water over the captured scene.
   if shoreFields.len != layers.len:
     buildShoreFields()
@@ -705,6 +713,7 @@ proc drawWaterBody*(body: WaterBody, viewProjection: Mat4, eye: Vec3, windowSize
   uniform("sunColor", vec3(sunLight.r, sunLight.g, sunLight.b))
   uniform("waterSunToward", sunToward)
   uniform("waterLift", params.lift)
+  uniform("waterFog", if terrainFog: 1.0'f else: 0.0'f)
   # A view without its reflection pass reflects nothing at any angle.
   uniform("reflectiveness", if reflected: params.reflectiveness else: 0)
   uniform("fresnelStrength", if reflected: params.fresnelStrength else: 0)

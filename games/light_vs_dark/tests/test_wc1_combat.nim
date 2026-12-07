@@ -1,5 +1,8 @@
 ## Exercises Orc projectiles and completed building shields through real hits.
+import constructionfixture
 import trafficfixture
+
+const ExpectedSplashRadius = 1.20'fx
 
 proc run(world: World, ticks: int32) =
   ## Advances the authoritative simulation without bots or rendering.
@@ -25,17 +28,8 @@ proc addUnit(world: World, owner: int32, kind: UnitKind, at: Tile2): Unit =
   let id = world.spawnUnit(owner, kind, at)
   result = world.units[world.unitIndex(id)]
   result.holdPosition = true
+  result.selfPreservation = false
   world.players[owner].foodUsed += unitOf(owner, kind).food
-
-proc complete(world: World, worker: Unit, kind: BuildingKind,
-    x, y: int32): int32 =
-  ## Registers a paid structure without waiting through construction.
-  doAssert world.applyBuild(worker.owner, worker.id, kind.ord.int32, x, y)
-  result = world.buildings[^1].id
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  world.buildings[^1].buildTicks = 0
-  doAssert world.applyCancel(worker.owner, worker.id)
 
 proc health(world: World, id: int32): int32 =
   ## Reads a registered target's remaining health after a real hit.
@@ -58,6 +52,25 @@ proc hit(world: World, attacker: Unit, target: int32): int32 =
       attacker.holdPosition = true
       return
   doAssert false, "The unobstructed target was never hit"
+
+proc placeAt(world: World, unit: Unit, point: FixedVec2) =
+  world.place(unit, tile2(whole(point.x), whole(point.y)))
+  unit.body.pos = point
+
+proc groundImpact(world: World, catapult: Unit, point: FixedVec2) =
+  let
+    at = tile2(whole(point.x), whole(point.y))
+    center = fixedVec2(fixed(at.x.int32) + FixedHalf, fixed(at.y.int32) + FixedHalf)
+  world.rebuildVision()
+  doAssert world.applyAttackGround(catapult.owner, catapult.id, at.x, at.y,
+    offset = point - center)
+  for _ in 0 ..< TickRate * 5:
+    world.tickWorld(nil)
+    for shot in world.projectileImpacts:
+      if shot.sourceId == catapult.id:
+        doAssert shot.destination == point
+        return
+  doAssert false, "The ground shot never landed"
 
 block bothAppearancesUseSpearmanShots:
   for owner in 0'i32 .. 1'i32:
@@ -85,10 +98,10 @@ block completedShieldsProtectExistingAndNewBuildings:
   let
     world = fixture()
     worker = world.addUnit(1, PeonUnit, tile2(45, 45))
-    farm = world.complete(worker, FarmBuilding, 24, 20)
-  discard world.complete(worker, BarracksBuilding, 50, 50)
+    farm = world.addFixtureBuilding(worker.owner, FarmBuilding, 24, 20)
+  discard world.addFixtureBuilding(worker.owner, BarracksBuilding, 50, 50)
   let
-    smith = world.complete(worker, BlacksmithBuilding, 54, 50)
+    smith = world.addFixtureBuilding(worker.owner, BlacksmithBuilding, 54, 50)
     catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
     farmIndex = world.buildingIndex(farm)
     mineIndex = world.buildingIndex(FirstMineId)
@@ -103,38 +116,50 @@ block completedShieldsProtectExistingAndNewBuildings:
     doAssert world.buildingArmor(world.buildings[farmIndex]) == 2 * level
     doAssert world.hit(catapult, farm) == 255 - 2 * level
     doAssert world.buildingArmor(world.buildings[mineIndex]) == 0
-    let future = world.complete(worker, FarmBuilding, 30 + level * 4, 30)
+    let future = world.addFixtureBuilding(worker.owner, FarmBuilding, 30 + level * 4, 30)
     doAssert world.buildingArmor(
       world.buildings[world.buildingIndex(future)]) == 2 * level
   world.players[1].researchLevels[RunedPlating] = 3
   doAssert world.buildingArmor(world.buildings[farmIndex]) == 4
 
-block splashRemainsPiercing:
-  let
-    world = fixture()
-    worker = world.addUnit(1, PeonUnit, tile2(30, 30))
-    farm = world.complete(worker, FarmBuilding, 24, 20)
-    catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
-    neighbour = world.addUnit(1, KnightUnit, tile2(26, 21))
-    before = neighbour.hp
-  world.players[1].researchLevels[RunedPlating] = 2
-  doAssert world.hit(catapult, farm) == 251
-  doAssert neighbour.hp == before - 63
+block offCenterGroundShotHitsACircleAcrossTileBoundaries:
+  let aim = fixedVec2(26.875'fx, 20.25'fx)
+  # Each shot has one subject so body separation cannot change the sample.
+  for owner in [0'i32, 1'i32, 2'i32]:
+    for (offset, damage) in [
+        (FixedVec2Zero, 246),
+        (fixedVec2(ExpectedSplashRadius, 0'fx), 63),
+        (fixedVec2(ExpectedSplashRadius + Fixed(1), 0'fx), 0),
+        (fixedVec2(0.84'fx, 0.84'fx), 63),
+        (fixedVec2(-0.86'fx, 0.86'fx), 0)]:
+      let
+        world = fixture(3)
+        catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+        subject = world.addUnit(owner, KnightUnit, tile2(26, 20))
+      world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
+      world.players[owner].researchLevels[RunedPlating] = 2
+      world.placeAt(subject, aim + offset)
+      subject.hp = 1000
+      world.groundImpact(catapult, aim)
+      doAssert subject.body.pos == aim + offset
+      doAssert subject.hp == 1000 - damage,
+        "Direct hits respect armor; circular splash is piercing for any owner"
 
-block manualCatapultSplashHitsOwnedAndAlliedUnits:
-  for friendlyOwner in [0'i32, 2'i32]:
+block blastIntersectsTheNearestEdgeOrCornerOfABuilding:
+  let corner = fixedVec2(26'fx, 20'fx)
+  for (offset, damage) in [
+      (fixedVec2(0.5'fx, 0.5'fx), 255),
+      (fixedVec2(-ExpectedSplashRadius, 1.5'fx), 63),
+      (fixedVec2(-ExpectedSplashRadius - Fixed(1), 1.5'fx), 0),
+      (fixedVec2(-0.84'fx, -0.84'fx), 63),
+      (fixedVec2(-0.86'fx, -0.86'fx), 0)]:
     let
-      world = fixture(3)
+      world = fixture()
       catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
-      enemy = world.addUnit(1, KnightUnit, tile2(26, 20))
-      friendly = world.addUnit(friendlyOwner, KnightUnit, tile2(26, 21))
-    world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
-    world.players[friendlyOwner].researchLevels[RunedPlating] = 2
-    enemy.hp = 1000
-    friendly.hp = 1000
-    discard world.hit(catapult, enemy.id)
-    doAssert friendly.hp == 937,
-      "An explicitly ordered stone must splash owned and allied units"
+      farm = world.addFixtureBuilding(1, FarmBuilding, 26, 20)
+      before = world.health(farm)
+    world.groundImpact(catapult, corner + offset)
+    doAssert world.health(farm) == before - damage
 
 block automaticCatapultFireWaitsForOwnedAndAlliedUnitsToClear:
   for friendlyOwner in [0'i32, 2'i32]:
@@ -146,12 +171,18 @@ block automaticCatapultFireWaitsForOwnedAndAlliedUnitsToClear:
     world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
     enemy.hp = 1000
     friendly.hp = 1000
-    catapult.holdPosition = false
     world.rebuildVision()
-    world.run(TickRate * 3)
-    doAssert world.projectiles.len == 0 and enemy.hp == 1000
-    doAssert friendly.hp == 1000
-    world.place(friendly, tile2(30, 24))
+    while (world.tick + 1 + catapult.id) mod AcquireStagger != 0:
+      world.tickWorld(nil)
+    # The friendly can be clear of the target's body and still inside its blast.
+    catapult.holdPosition = false
+    world.placeAt(friendly, enemy.body.pos + fixedVec2(1.10'fx, 0'fx))
+    world.tickWorld(nil)
+    doAssert catapult.targetId == NoEntity and catapult.cooldown == 0
+    doAssert world.projectiles.len == 0
+    world.place(enemy, tile2(26, 20))
+    world.placeAt(friendly, enemy.body.pos + fixedVec2(0.90'fx, 0.90'fx))
+    doAssert tileDistance(friendly.tile, enemy.tile) == 1
     world.rebuildVision()
     world.run(TickRate * 3)
     doAssert enemy.hp < 1000,
@@ -176,14 +207,20 @@ block automaticWindupRechecksButAirborneStonesKeepTheirDamage:
         break
     doAssert world.projectiles.len == 1
     doAssert (world.projectiles[0].impactTick > 0) == airborne
-    world.place(friendly, tile2(26, 21))
-    world.run(TickRate * 3)
+    let shot = world.projectiles[0]
     if airborne:
-      doAssert enemy.hp < 1000 and friendly.hp == 937,
+      world.place(enemy, tile2(28, 22))
+      world.placeAt(friendly, shot.destination + fixedVec2(1.10'fx, 0'fx))
+      world.run(shot.impactTick - world.tick)
+      doAssert enemy.hp == 1000 and friendly.hp == 937,
         "Friendlies entering after launch still receive splash damage"
     else:
-      doAssert enemy.hp == 1000 and friendly.hp == 1000,
+      world.run(shot.launchTick - world.tick - 1)
+      world.placeAt(friendly, enemy.body.pos)
+      world.tickWorld(nil)
+      doAssert world.projectiles.len == 0 and catapult.cooldown == 0,
         "Unsafe automatic windups must be cancelled before release"
+      doAssert enemy.hp == 1000 and friendly.hp == 1000
 
 block catapultsHaveAFourTileMinimumRange:
   for gap in [3'i32, 4'i32]:
@@ -248,7 +285,8 @@ block groundImpactsRevealOnlyToHostileVictims:
   for building in [false, true]:
     let
       world = fixture(4)
-      catapult = world.addUnit(0, CatapultUnit, tile2(20, 20))
+      # Outside the worker's seven-tile sight, within bombardment range.
+      catapult = world.addUnit(0, CatapultUnit, tile2(19, 20))
       owned = world.addUnit(0, PeonUnit, tile2(27, 22))
       allied = world.addUnit(2, PeonUnit, tile2(25, 22))
     world.diplomacy.pairs[world.diplomacy.pairIndex(0, 2)].state = Allied
@@ -258,16 +296,22 @@ block groundImpactsRevealOnlyToHostileVictims:
     let victim =
       if building:
         let worker = world.addUnit(1, PeonUnit, tile2(35, 35))
-        world.complete(worker, FarmBuilding, 25, 20)
+        world.addFixtureBuilding(worker.owner, FarmBuilding, 25, 20)
       else:
-        let enemy = world.addUnit(1, PeonUnit, tile2(26, 21))
+        let enemy = world.addUnit(1, PeonUnit, tile2(26, 22))
+        world.placeAt(enemy, fixedVec2(26.5'fx, 22.53'fx))
         enemy.hp = 1000
         enemy.id
-    let health = world.health(victim)
+    let
+      health = world.health(victim)
+      friendlyY = if building: 22.25'fx else: 22.11'fx
+    world.placeAt(owned, fixedVec2(26.25'fx, friendlyY))
+    world.placeAt(allied, fixedVec2(26.75'fx, friendlyY))
     world.rebuildVision()
     doAssert not world.visible(1, catapult.tile)
     doAssert not world.visible(3, catapult.tile)
-    doAssert world.applyAttackGround(0, catapult.id, 26, 21)
+    doAssert world.applyAttackGround(0, catapult.id, 26, 22,
+      offset = fixedVec2(0'fx, -0.25'fx))
     for tick in 0 ..< TickRate * 3:
       world.tickWorld(nil)
       if world.projectiles.len > 0 and world.projectiles[0].impactTick > 0:

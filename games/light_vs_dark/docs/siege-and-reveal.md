@@ -1,14 +1,25 @@
 # Attack-move siege and ranged retaliation vision
 
-Gameplay version 102 (old tapes require their archived client).
+Catapults fire at range **4–8**. Each stone hits a circle **2.4 tiles in diameter**
+centered on its exact landing point. An exposed unit of any owner can take
+damage if its center is on or inside the circle. A hostile building can take
+damage where the circle touches its footprint. Direct hits use basic damage
+reduced by armor. Splash deals 63 piercing damage.
 
-Catapults fire at range **4–8**. Their stones damage exposed units of any owner
-in the landing tile and its adjacent tiles. Direct hits use basic damage reduced
-by armor; surrounding splash uses the existing 63 piercing damage. Hostile
-buildings remain valid impact targets.
+Attack Ground aims at the visible terrain, bridge deck, or water surface under
+the cursor. At release, a faint red circle marks the damage area and a dot
+marks its center. The stone trails flame and embers in flight. On impact,
+flames flare briefly around the circle’s edge.
 
 Automatic shots require a splash area clear of owned or allied units, checked
 again at release. A friendly that enters after release can still be hit.
+**Self Preservation** starts on. An exposed unit in the splash area can
+sidestep a visible stone from either side if it has enough time and room to
+escape. It aims 20% beyond the blast radius to leave room for crowd pressure.
+If time or obstacles limit the dodge, it takes the safest reachable spot
+outside the blast. Its current order and queue resume after the dodge. A unit on Hold
+Position returns to its original spot once it is safe. Catapults are too slow
+to use Self Preservation and continue their orders through incoming shots.
 **Hold Fire** disables automatic shots but keeps explicit entity attacks and
 **Attack Ground** available. Ground targeting can hit empty terrain and bypasses
 the friendly-unit precaution; minimum range always applies. Stop cancels the

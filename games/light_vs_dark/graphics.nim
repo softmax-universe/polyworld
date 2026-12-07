@@ -14,7 +14,7 @@ import
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
-    viewers, visions, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
+    viewers, visions, waters, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
   resourcepacks, symbols, treeorders,
   sim, maps,
@@ -29,8 +29,8 @@ import
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   hudpresentation, researchpresentation, trainingportraits,
   mountedcombat, mountedposes, siegestones,
-  siegestonerenderer, siegesplashes, buildingdamage, attackranges, traveltracks,
-  placementgrid
+  siegestonerenderer, siegesplashes, siegewarnings, buildingdamage, attackranges, traveltracks,
+  placementgrid, denlizards
 
 from polyworld/cli import WindowSizeFlag
 
@@ -144,6 +144,7 @@ var
   terrainVisionTick = int32.low
   terrainVisionMode = int32.low
   terrainReady = false
+  waterReady = false
   shortcutState: ShortcutState
   shortcutSelection: seq[int32]
   controlGroupHeldButtons: set[Button]
@@ -457,6 +458,8 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
     lineCap = RoundCap)
   if not builder.addImage(HoldFireIcon, holdFire):
     raise newException(GraphicsError, "The UI atlas is too small for Hold Fire.")
+  if not builder.addImage("lvd_flesh_bind", fleshBindIcon()):
+    raise newException(GraphicsError, "The UI atlas is too small for Flesh Bind.")
   let badges = loadUnitSymbols()
   for kind in UnitKind:
     if not builder.addImage(unitSymbolKey(kind), badges[kind]):
@@ -673,12 +676,12 @@ proc buildingCentre(structure: Building): Vec3 =
       structure.footprint.depth.float32 * 0.5'f - mapHalf()
   vec3(x, surfaceHeight(x, z), z)
 
-proc movementMarkerPoint(position: FixedVec2): Vec3 =
+proc movementMarkerPoint(position: FixedVec2, includeWater = false): Vec3 =
   ## Projects the actual movement destination onto the terrain for feedback.
   let
     x = toFloat32(position.x) - mapHalf()
     z = toFloat32(position.y) - mapHalf()
-  vec3(x, surfaceHeight(x, z), z)
+  vec3(x, surfaceHeight(x, z, includeWater = includeWater), z)
 
 proc initialCameraTarget*(world: World, playerSlot, selectedId: int32): Vec3 =
   ## Frames a human's opening selection once, after terrain is available.
@@ -991,6 +994,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     seed = run.mapSeed
     clearProps()
     if not terrainReady:
+      installWaters()
       initTerrain(
         NoTrees, GeneratedTerrain, NoRocks, LvdTerrainTiles,
         settings = LvdTerrainAssets
@@ -1057,6 +1061,12 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   let scene = newCharacterScene(window)
   scene.useToonShading()
+  let
+    denLizard = loadCharacterModel(LizardDenLizardPath, DenLizardHeight)
+    denIdleClip = denLizard.clipIndex("Idle_Loop")
+    denWalkClip = denLizard.clipIndex("Walk_Loop")
+  denLizard.fitCharacterHeight(DenLizardHeight, denIdleClip)
+  var denLizardPoses: seq[CharacterPose]
   profileBlock "training portraits":
     builder.addTrainingPortraits(scene, unitModels)
     sk.builder = builder
@@ -1159,6 +1169,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           layers[0].tiles[placement.tile].kind = kind
           result = true
 
+  var waterBodies: seq[WaterBody]
+
   proc rebakeScene(initial = false) =
     ## Refreshes changed props and rebuilds ground only for terrain edits.
     let groundChanged = applyTerrainEdits()
@@ -1169,6 +1181,26 @@ proc runGraphics*(network: NetworkMatch = nil,
         rebuildWalkability = false,
         blockers = [run.world.blocker]
       )
+      if initial:
+        waterBodies.setLen(0)
+        for i, layer in run.world.map.terrain:
+          if not layer.water: continue
+          var params = DefaultWaterParams
+          params.color = vec3(0.13'f, 0.39, 0.46)
+          params.colorStrength = 0.56
+          params.waveHeight = 0.10
+          params.waveScale = 0.42
+          params.refraction = 0.014
+          params.foamDistance = 0.45
+          params.foamOpacity = 0.52
+          params.foamColor = vec3(0.78'f, 0.88, 0.85)
+          params.fadeDistance = 0.35
+          waterBodies.add WaterBody(layer: i, params: params)
+        if waterBodies.len > 0:
+          if not waterReady:
+            initWaters()
+            waterReady = true
+          buildShoreFields()
       edgesDirty = false
     else:
       bakeProps()
@@ -1840,10 +1872,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     else:
       discard refreshPendingBuild()
 
-  proc clickTilePoint(x, y: int32): Vec3 =
+  proc clickTilePoint(x, y: int32, includeWater = false): Vec3 =
     ## Returns the render centre of one map tile.
     let xz = tileCentreXZ(tile2(x, y))
-    vec3(xz.x, surfaceHeight(xz.x, xz.y), xz.y)
+    vec3(xz.x, surfaceHeight(xz.x, xz.y, includeWater), xz.y)
 
   proc drawSelectedOrderMarkers(viewProjection: Mat4) =
     ## Rebuilds looping destinations from the selected units' current orders.
@@ -1853,7 +1885,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       else: -1'i32
     var moves, attacks: seq[Vec3]
     for marker in run.world.selectedOrderMarkers(selectedIds, owner):
-      let point = movementMarkerPoint(marker.position)
+      let point = movementMarkerPoint(marker.position, includeWater = marker.attack)
       if marker.attack: attacks.add point
       else: moves.add point
     clickMarks.drawLoopingClickMarks(viewProjection, moves)
@@ -2104,23 +2136,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let
         origin = buildGhostOrigin(viewProjection)
         append = window.actionDown(ShiftInput)
-        valid =
-          if append:
-            run.world.canQueueBuild(player, selectedBuildWorker(), pendingBuild,
-              origin[0], origin[1])
-          else:
-            run.world.canPlace(player, BuildingKind(pendingBuild), origin[0],
-              origin[1], selectedBuildWorker())
+        valid = run.world.canPlanBuildAt(player, selectedBuildWorker(), pendingBuild,
+          origin[0], origin[1], append)
       if valid:
-        if not append:
-          let
-            stats = BuildingTable[BuildingKind(pendingBuild)]
-            reason = run.world.purchaseResourceReason(player, stats.gold,
-              stats.wood)
-          if reason.len > 0:
-            run.world.setPurchaseFeedback(player, reason)
-            playSound(ErrorSound)
-            return
         queuePendingBuild(origin[0], origin[1], append)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:
@@ -2136,7 +2154,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         if run.world.queueArmedAttackGround(player, selectedIds,
             mini.x.int32, mini.y.int32, append = appendOrder):
           playSound(AttackOrderSound)
-          attackClickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32))
+          attackClickMarks.emitClickMark(clickTilePoint(mini.x.int32, mini.y.int32, includeWater = true))
         else:
           playSound(ErrorSound)
         return
@@ -2167,16 +2185,19 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if groundAttackClick:
       selectionStarted = false
-      let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
-        viewProjection, cameraTarget.y)
-      let destination = groundDestination(
-        linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
+      let
+        (origin, dir) = mouseRay(window.mousePos.vec2, window.size.vec2, viewProjection)
+        pick = pickSurfacePoint(origin, dir)
+        ground = if pick.hit: pick.position else:
+          pickGroundPoint(window.mousePos.vec2, window.size.vec2, viewProjection, cameraTarget.y)
+        destination = groundDestination(
+          linePoint(ground.x + mapHalf(), ground.z + mapHalf()), run.world.map.side)
       if run.world.queueArmedAttackGround(player, selectedIds,
           destination.tile.x.int32, destination.tile.y.int32,
           append = appendOrder, offset = destination.offset):
         playSound(AttackOrderSound)
         attackClickMarks.emitClickMark(
-          movementMarkerPoint(destination.destinationPosition()))
+          movementMarkerPoint(destination.destinationPosition(), includeWater = true))
       else:
         playSound(ErrorSound)
       return
@@ -2185,7 +2206,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       let spell = SpellKind(castArmed)
       var first, second: int32
       var position: Vec3
-      if spell == UnholyArmorSpell:
+      if spell == FleshBindSpell:
         first = pickEntity(viewProjection)
         if run.world.hasUnit(first):
           position = renderPoint(run.world.units[run.world.unitIndex(first)])
@@ -2445,8 +2466,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       x = origin.x.float32 + size.width.float32 * 0.5'f - mapHalf()
       z = origin.y.float32 + size.depth.float32 * 0.5'f - mapHalf()
       centre = vec3(x, surfaceHeight(x, z), z)
-    buildingArt.buildingPack(owner).drawProp(
-      BuildingProps[kind], centre, 0.0'f, BuildingScale, viewProjection, tint)
+      part = buildingArt.completedBuildingPart(kind, centre, owner)
+    part.pack.drawProp(part.name, part.position, part.rotation, part.scale,
+      viewProjection, tint)
 
   proc drawPlacementGrid(viewProjection: Mat4, kind: BuildingKind,
       origin: Tile2, valid: bool) =
@@ -2508,12 +2530,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     glDepthFunc(depthFunction.GLenum)
 
   proc drawQueuedBuildGhosts(viewProjection: Mat4) =
-    ## Shows only the selected peons' planned buildings, never real blockers.
+    ## Draws all unpaid sites for the current player or spectator perspective.
     let owner =
       if playerMode(): options.playerSlot - 1
       elif viewMode > 0: viewMode - 1
       else: -1'i32
-    for marker in run.world.selectedBuildMarkers(selectedIds, owner):
+    for marker in run.world.plannedBuildMarkers(owner):
       drawBuildingGhost(marker.kind, marker.owner, marker.origin, viewProjection,
         vec4(0.55, 0.95, 0.65, 0.42))
 
@@ -2526,13 +2548,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       kind = BuildingKind(pendingBuild)
       origin = buildGhostOrigin(viewProjection)
     let
-      valid =
-        if window.actionDown(ShiftInput):
-          run.world.canQueueBuild(options.playerSlot - 1, selectedBuildWorker(),
-            pendingBuild, origin[0], origin[1])
-        else:
-          run.world.canPlace(options.playerSlot - 1, kind, origin[0], origin[1],
-            selectedBuildWorker())
+      valid = run.world.canPlanBuildAt(options.playerSlot - 1,
+        selectedBuildWorker(), pendingBuild, origin[0], origin[1],
+        window.actionDown(ShiftInput))
       tint =
         if valid:
           vec4(0.55, 0.95, 0.65, 0.42)
@@ -2668,9 +2686,12 @@ proc runGraphics*(network: NetworkMatch = nil,
       sk.atlasTextureId()
     )
 
+  proc addAirborneStoneWarnings()
+
   proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3) =
     ## Batches spell and splash shapes on the ground and in current sight.
     worldShapes.clear()
+    addAirborneStoneWarnings()
     worldShapes.addCatapultSplashShapes(
       catapultSplashes, run.world, viewMode, frameAlpha)
     for effect in run.world.spellEffects:
@@ -2694,13 +2715,23 @@ proc runGraphics*(network: NetworkMatch = nil,
           worldShapes.addCircle(vec3(x, surfaceHeight(x, z) + 0.45'f32, z),
             0.43'f32 - pulse * 0.07'f32, rgbx(139, 209, 55, 65))
     for unit in run.world.units:
-      if unit.unholyArmorTicks <= 0 or not shownUnit(unit) or
+      if unit.healEffectTicks <= 0 or not shownUnit(unit) or
           unit.state == UnitDying:
         continue
-      let position = renderPoint(unit)
-      worldShapes.addHexagon(position + vec3(0, 0.08'f32, 0),
-        0.55'f32, rgbx(170, 91, 241, 105),
-        run.world.tick.float32 / 40'f32)
+      let
+        position = renderPoint(unit)
+        remaining = min(1'f32, unit.healEffectTicks.float32 /
+          FleshBindEffectTicks.float32)
+        progress = 1'f32 - remaining
+        glow = rgbx(111, 237, 154, uint8(190'f32 * remaining))
+        crossCenter = position + vec3(0, 0.45'f32 + progress * 0.5'f32, 0)
+      worldShapes.addCircle(position + vec3(0, 0.08'f32, 0),
+        0.35'f32 + progress * 0.3'f32,
+        rgbx(111, 237, 154, uint8(100'f32 * remaining)))
+      worldShapes.addLine(crossCenter - cameraRight * 0.14'f32,
+        crossCenter + cameraRight * 0.14'f32, glow, 0.06'f32)
+      worldShapes.addLine(crossCenter - cameraUp * 0.14'f32,
+        crossCenter + cameraUp * 0.14'f32, glow, 0.06'f32)
     let markerOwner =
       if playerMode(): options.playerSlot - 1
       elif viewMode > 0: viewMode - 1
@@ -2772,10 +2803,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         structure.id, buildingFireTime)
       if remaining <= 0 or not shownBuilding(structure):
         continue
-      var origin = buildingCentre(structure)
-      if structure.state == BuildingUnderConstruction:
-        origin += buildingArt.offsets[structure.kind][
-          structure.constructionStage()] * BuildingScale
+      let origin = buildingArt.buildingModelOrigin(structure, buildingCentre(structure))
       particles.refreshBuildingFire(structure.id, origin,
         buildingArt.buildingSize(structure), remaining,
         owner = structure.owner)
@@ -2792,18 +2820,23 @@ proc runGraphics*(network: NetworkMatch = nil,
     buildingFireIds = retained
 
   proc projectileDestination(shot: Projectile): Vec3 =
-    result = movementMarkerPoint(shot.destination)
     if shot.kind == SiegeStone:
-      result.y += (if shot.targetId.isBuildingId: 0.8'f else: 0.2'f)
-      return
+      return catapultImpactPoint(shot, mapHalf())
+    result = movementMarkerPoint(shot.destination)
     let target = particleTargetPosition(shot.targetId)
     if target.found:
       result.y = target.position.y
     else:
       result.y += 0.5'f
 
+  proc shotYaw(shot: Projectile): float32 =
+    let dir = direction(shot.facing)
+    arctan2(toFloat32(dir.x), toFloat32(dir.y))
+
   proc projectileOrigin(shot: Projectile): Vec3 =
     result = movementMarkerPoint(shot.origin)
+    if shot.kind == SiegeStone:
+      return result + rotateY(shotYaw(shot)) * catapultRelease
     if shot.sourceId.isUnitId:
       let index = run.world.unitIndex(shot.sourceId)
       if index >= 0:
@@ -2818,22 +2851,25 @@ proc runGraphics*(network: NetworkMatch = nil,
       else:
         result.y += 1.5'f
 
-  proc shotYaw(shot: Projectile): float32 =
-    let dir = direction(shot.facing)
-    arctan2(toFloat32(dir.x), toFloat32(dir.y))
+  proc siegeStoneFlight(shot: Projectile): tuple[elapsed: float32, position: Vec3] =
+    result.elapsed = float32(run.world.tick - shot.launchTick) + frameAlpha
+    let phase = clamp(result.elapsed / float32(shot.impactTick - shot.launchTick), 0'f, 1'f)
+    result.position = siegeFlightPosition(projectileOrigin(shot), projectileDestination(shot), phase)
+
+  proc addAirborneStoneWarnings() =
+    for shot in run.world.projectiles:
+      if shot.kind == SiegeStone and shot.impactTick > shot.launchTick:
+        let
+          flight = siegeStoneFlight(shot)
+          tilePosition = vec2(flight.position.x, flight.position.z) + vec2(mapHalf())
+        worldShapes.addCatapultWarning(run.world, viewMode, shot, tilePosition, frameAlpha)
 
   proc drawSiegeStones(viewProjection: Mat4) =
     for shot in run.world.projectiles:
-      if shot.kind != SiegeStone or shot.impactTick == 0:
+      if shot.kind != SiegeStone or shot.impactTick <= shot.launchTick:
         continue
-      let
-        elapsed = float32(run.world.tick - shot.launchTick) + frameAlpha
-        phase = clamp(elapsed / float32(shot.impactTick - shot.launchTick), 0'f, 1'f)
-        origin = movementMarkerPoint(shot.origin) + rotateY(shotYaw(shot)) * catapultRelease
-        target = projectileDestination(shot)
-        lift = clamp(length(target - origin) * 0.22'f, 0.3'f, 2.2'f)
-        position = mix(origin, target, phase) + vec3(0, 4 * lift * phase * (1 - phase), 0)
-      stoneRenderer.drawStone(position, elapsed * 5 / TickRate.float32,
+      let flight = siegeStoneFlight(shot)
+      stoneRenderer.drawStone(flight.position, flight.elapsed * 5 / TickRate.float32,
         viewProjection, clipToSight = viewMode > 0 and shot.owner != viewMode - 1)
 
   proc observeCatapultAttacks() =
@@ -2852,13 +2888,14 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc projectileFlights(): seq[ParticleFlight] =
     for shot in run.world.projectiles:
-      if shot.impactTick == 0 or shot.kind == SiegeStone:
+      if shot.impactTick == 0:
         continue
       let kind =
         case shot.kind
         of UnitArrow, TowerArrow: ArrowWake
         of MagicShot: MagicBolt
-        of FireShot, SiegeStone, CannonShell: Fireball
+        of FireShot, CannonShell: Fireball
+        of SiegeStone: SiegeFireTrail
       result.add ParticleFlight(kind: kind, owner: shot.owner,
         origin: projectileOrigin(shot), target: projectileDestination(shot),
         elapsed: (float32(run.world.tick - shot.launchTick) + frameAlpha) /
@@ -3246,9 +3283,38 @@ proc runGraphics*(network: NetworkMatch = nil,
             inc count
           unitPoses.setLen(count)
 
+        profileBlock "prepare den lizards":
+          let seconds = (run.world.tick.float32 + frameAlpha) / TickRate.float32
+          var denCount = 0
+          for structure in run.world.buildings:
+            if not structure.denLizardVisible(shownBuilding(structure)):
+              continue
+            let
+              sample = denLizardSample(structure.id, seconds)
+              part = buildingArt.completedBuildingPart(structure.kind,
+                buildingCentre(structure), structure.owner)
+              origin = part.position -
+                buildingArt.completedOffsets[structure.kind] * part.scale
+              position = origin + rotateY(part.rotation) *
+                (sample.offset * part.scale) + vec3(0, DenLizardFloor, 0)
+              tileX = int32(floor(position.x + mapHalf()))
+              tileY = int32(floor(position.z + mapHalf()))
+            if not run.world.renderTileVisible(viewMode, tileX, tileY):
+              continue
+            if denCount == denLizardPoses.len:
+              denLizardPoses.add CharacterPose()
+            scene.prepareCharacter(denLizardPoses[denCount], denLizard, position,
+              part.rotation + sample.facing,
+              (if sample.walking: denWalkClip else: denIdleClip),
+              sample.animationTime)
+            inc denCount
+          denLizardPoses.setLen(denCount)
+
         proc drawWorldUnits() {.measure.} =
           ## Draws the prepared poses for both shadow maps and the main view.
           for pose in unitPoses.mitems:
+            scene.drawCharacter(pose)
+          for pose in denLizardPoses.mitems:
             scene.drawCharacter(pose)
 
         sunDepthPasses(window.size):
@@ -3269,15 +3335,17 @@ proc runGraphics*(network: NetworkMatch = nil,
         drawWorldUnits()
         finishCharacters(scene)
         drawSiegeStones(viewProjection)
+        if waterBodies.len > 0:
+          glEnable(GL_DEPTH_TEST)
+          captureScene(window.size)
+          for body in waterBodies:
+            drawWaterBody(body, viewProjection, cameraEye, window.size,
+              scene.toon.lightDirection, scene.toon.highlightColor,
+              ivec4(0, 0, window.size.x, window.size.y), reflected = false,
+              terrainFog = true)
         drawSelectedOutline(view, projection, viewProjection)
         drawTargetOutline(view, projection, viewProjection)
         drawQueuedBuildGhosts(viewProjection)
-        drawWater(
-          viewProjection,
-          cameraEye,
-          opacity = 0.5'f,
-          highlightOpacity = 0.0'f
-        )
         drawBuildGhost(viewProjection)
         drawSpellEffects(viewProjection, barCameraRight, barCameraUp)
         particles.drawParticles(

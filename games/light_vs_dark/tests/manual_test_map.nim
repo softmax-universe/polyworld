@@ -1,40 +1,67 @@
 ## Run from the repository root: nim r games/light_vs_dark/tests/manual_test_map.nim
-import std/os
+import std/[math, os]
 import vmath, windy
+import constructionfixture
 import polyworld/[actioncam, cli, inputs, menus, pathing, sounds]
 import ../[assets, content, game, graphics, lobbies, presets, replays, resultsactions, sim]
 
-const TestMapSide = 56'i32
+const
+  TestMapSide = 64'i32
+  RiverSurface = -1'i16
+
+proc riverbedHeight(x, y: int32): int16 =
+  ## Samples shared bank corners so the waterline crosses smooth slopes.
+  let
+    phase = TAU * float32(y) / float32(TestMapSide)
+    center = float32(TestMapSide) * 0.5'f + 2.6'f * sin(phase) +
+      0.8'f * sin(phase * 2 + 0.5'f)
+    halfWidth = 2.6'f + 0.35'f * cos(phase * 2)
+    distance = abs(float32(x) - center)
+  int16(round(clamp((distance - halfWidth - 1.1'f) * 2.0'f, -3.0'f, 0.0'f)))
 
 proc arenaMap(): MapData =
-  ## Flat lanes, woodlots, and two mines for testing ordinary orders.
+  ## Opens the middle field around a shallow ford, with lumber on the flanks.
   const Cells = TestMapSide * TestMapSide
   result = MapData(seed: DefaultSeed, side: TestMapSide,
-    hallOrigin: @[tile2(9, 26), tile2(43, 26)],
+    hallOrigin: @[tile2(9, 26), tile2(TestMapSide - 13, 26)],
     mines: @[MineSpot(id: FirstMineId, origin: tile2(6, 38), gold: 50000),
-      MineSpot(id: FirstMineId + 1, origin: tile2(47, 38), gold: 50000)],
+      MineSpot(id: FirstMineId + 1, origin: tile2(TestMapSide - 9, 38),
+        gold: 50000)],
     passable: newSeq[uint8](Cells), kinds: newSeq[uint8](Cells),
     heights: newSeq[int16](Cells), treeWood: newSeq[int16](Cells))
   var ground = QuadLayer(width: TestMapSide, depth: TestMapSide,
     originX: GridTiles div 2 - TestMapSide div 2,
     originZ: GridTiles div 2 - TestMapSide div 2,
     tiles: newSeq[Tile](Cells))
+  let water = QuadLayer(width: ground.width, depth: ground.depth,
+    originX: ground.originX, originZ: ground.originZ, water: true,
+    tiles: newSeq[Tile](Cells))
   for y in 0'i32 ..< TestMapSide:
     for x in 0'i32 ..< TestMapSide:
       let
         index = result.tileIndex(x, y)
         edge = x in [0'i32, TestMapSide - 1] or y in [0'i32, TestMapSide - 1]
-        wooded = abs(x - 11) + 2 * abs(y - 10) <= 7 or
-          abs(x - 19) + 2 * abs(y - 42) <= 8 or
-          abs(x - 45) + 2 * abs(y - 13) <= 8
-        kind = if wooded: TreeTile elif y in 25 .. 28: RoadTile else: GrassTile
+        wooded = abs(x - 8) + 2 * abs(y - 45) <= 7 or
+          abs(x - (TestMapSide - 9)) + 2 * abs(y - 45) <= 7
+        tops = [riverbedHeight(x, y), riverbedHeight(x + 1, y),
+          riverbedHeight(x, y + 1), riverbedHeight(x + 1, y + 1)]
+        bed = int16((int32(tops[0]) + tops[1] + tops[2] + tops[3]) div 4)
+        kind = if bed < RiverSurface: MarshTile
+          elif wooded: TreeTile
+          elif y in 25 .. 28: RoadTile
+          else: GrassTile
       result.passable[index] = uint8(not edge)
       result.kinds[index] = uint8(kind)
+      result.heights[index] = bed
       if wooded: result.treeWood[index] = WoodPerTree
       ground.tiles[index] = Tile(
-        flags: TileExists or TileConnectedEast or TileConnectedSouth, kind: kind)
+        flags: TileExists or TileConnectedEast or TileConnectedSouth,
+        kind: kind, tops: tops)
       ground.tiles[index].impassable = edge
-  result.terrain = @[ground]
+      if min(tops) < RiverSurface:
+        const Surface = [RiverSurface, RiverSurface, RiverSurface, RiverSurface]
+        water.tiles[index] = Tile(flags: TileExists, tops: Surface, bottoms: Surface)
+  result.terrain = @[ground, water]
 
 proc createTestMatch*(): Game =
   ## Use the regular game controls without adding this fixture to match setup.
@@ -51,14 +78,13 @@ proc createTestMatch*(): Game =
   for slot in w.unitSlot.mitems: slot = -1
   for occupant in w.occupancy.mitems: occupant = NoEntity
   for player in w.players.mitems: player.foodUsed = 0
-  var worker = NoEntity
   for kind in UnitKind:
     if kind == SpiderUnit: continue
-    let tile = tile2(22 + 3 * (kind.ord.int32 mod 5), 24 + 4 * (kind.ord.int32 div 5))
+    let tile = tile2(22 + 2 * (kind.ord.int32 mod 3),
+      23 + 3 * (kind.ord.int32 div 3))
     let id = w.spawnUnit(0, kind, tile)
     w.units[w.unitIndex(id)].holdPosition = true
     w.players[0].foodUsed += unitOf(0, kind).food
-    if kind == PeonUnit: worker = id
 
   w.players[0].gold = 30000
   w.players[0].wood = 30000
@@ -73,29 +99,23 @@ proc createTestMatch*(): Game =
       (TowerBuilding, 18, 23, NoTowerUpgrade),
       (TowerBuilding, 18, 27, GuardTowerUpgrade),
       (TowerBuilding, 18, 30, CannonTowerUpgrade)]:
-    doAssert w.applyBuild(0, worker, kind.ord.int32, x.int32, y.int32)
-    doAssert w.applyCancel(0, worker)
-    let maximum = if kind == TowerBuilding: towerUpgradeStats(upgrade).hp
-      else: BuildingTable[kind].hp
-    let site = addr w.buildings[^1]
-    site.state = BuildingComplete
-    site.hp = maximum
-    site.maxHp = maximum
-    site.builderId = NoEntity
-    site.buildTicks = 0
-    site.towerUpgrade = upgrade
-    w.players[0].foodCap += BuildingTable[kind].foodProvided
-  w.units[w.unitIndex(worker)].holdPosition = true
-  for queue in w.pathQueues.mitems:
-    queue.setLen(0)
+    discard w.addFixtureBuilding(0, kind, x.int32, y.int32, upgrade)
+    w.players[0].gold -= BuildingTable[kind].gold
+    w.players[0].wood -= BuildingTable[kind].wood
   for research in RaiseDeadResearch .. DaemonResearch:
     w.players[0].researchLevels[research] = 1
 
   for i in 0'i32 ..< 12:
     let kind = [SoldierUnit, ArcherUnit, KnightUnit][i mod 3]
-    let id = w.spawnUnit(1, kind, tile2(37 + 2 * (i mod 3), 20 + 3 * (i div 3)))
+    let id = w.spawnUnit(1, kind,
+      tile2(TestMapSide - 19 + 2 * (i mod 3), 20 + 3 * (i div 3)))
     w.units[w.unitIndex(id)].holdPosition = true
     w.players[1].foodUsed += unitOf(1, kind).food
+  # Guard the east approach to the ford while the original practice targets stay passive.
+  for post in [tile2(41, 24), tile2(41, 32)]:
+    let id = w.spawnUnit(1, CatapultUnit, post)
+    doAssert w.applyHoldPosition(1, id, true)
+    w.players[1].foodUsed += unitOf(1, CatapultUnit).food
   w.rebuildVision()
 
 proc bindTestMapDebugKey*() =
@@ -125,7 +145,7 @@ proc main() =
       bindTestMapDebugKey()
       camera.takeManual()
       followSelection = false
-      cameraTarget = vec3(-2, 0, -2)
+      cameraTarget = vec3(-5, 0, -6)
       cameraDistance = 37
       for unit in run.world.units:
         if unit.owner == 0 and unit.kind == CatapultUnit:

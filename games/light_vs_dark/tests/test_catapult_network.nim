@@ -66,8 +66,9 @@ exchange()
 var
   initial: World
   catapults, friends, enemies: array[2, int32]
+  dodgers: array[2, int32]
   lane: Tile2
-let offset = fixedVec2(0.25'fx, -0.25'fx)
+let offset = fixedVec2(0.10'fx, -0.10'fx)
 for client in clients:
   let
     session = prepareNetworkMatch(client, ["", ""])
@@ -77,14 +78,32 @@ for client in clients:
     let y = lane.y.int32 + player * 8
     catapults[player] = world.spawnUnit(player, CatapultUnit,
       tile2(lane.x.int32, y))
-    friends[player] = world.spawnUnit(player, PeonUnit,
-      tile2(lane.x.int32 + 6, y + 1))
-    enemies[player] = world.spawnUnit(1 - player, PeonUnit,
-      tile2(lane.x.int32 + 6, y))
-    for id in [friends[player], enemies[player]]:
-      let unit = world.units[world.unitIndex(id)]
+    let aimX = lane.x.int32 + 6
+    # Lane 0 controls are 1.30 tiles north/south of impact. Lane 1 controls
+    # are 1.00 tile east/west, inside the newly enlarged splash area.
+    for i, side in [-1'i32, 1'i32]:
+      let
+        post = if player == 0: tile2(aimX, y + side) else: tile2(aimX + side, y)
+        owner = if i == 0: player else: 1'i32 - player
+        id = world.spawnUnit(owner, PeonUnit, post)
+        unit = world.units[world.unitIndex(id)]
       unit.hp = 500
       unit.holdPosition = true
+      unit.body.pos += offset
+      if player == 0: unit.body.pos.y += fixed(side) * 0.30'fx
+      if i == 0: friends[player] = id
+      else: enemies[player] = id
+  # The Soldier and Archer start one tile either side of the same blast, one
+  # friendly to the shooter and one hostile. Use off-center posts so a
+  # return to the middle of the original tile cannot pass as an exact return.
+  for player, kind in [SoldierUnit, ArcherUnit]:
+    let side = if player == 0: -1'i32 else: 1'i32
+    dodgers[player] = world.spawnUnit(player.int32, kind,
+      tile2(lane.x.int32 + 6 + side, lane.y.int32))
+    let unit = world.units[world.unitIndex(dodgers[player])]
+    unit.body.pos += offset
+    unit.holdFire = true
+    doAssert unit.selfPreservation
   world.rebuildVision()
   sessions.add session
   if initial == nil: initial = world.clone()
@@ -106,6 +125,10 @@ for player, session in sessions:
   for id in [catapults[player], friends[player]]:
     queueHoldFire(player.int32, id, true)
     queueHoldPosition(player.int32, id, true)
+  queueHoldPosition(player.int32, dodgers[player], true)
+  for id in [friends[player], enemies[1 - player]]:
+    queueSelfPreservation(player.int32, id, false)
+  queueFireOnMove(player.int32, catapults[player], true)
   queueMove(player.int32, catapults[player], lane.x.int32, y)
   queueAttackGround(player.int32, catapults[player], lane.x.int32 + 6, y,
     append = true, offset = offset)
@@ -116,6 +139,8 @@ exchange()
 
 var
   released, heldAgain = false
+  sawDodges, sawStationaryHits = false
+  reachedMargin: array[2, bool]
   sawHold, sawReleased: array[2, bool]
   sawWorkerHold, sawWorkerReleased: array[2, bool]
   checkedTicks = 0
@@ -126,24 +151,62 @@ for frame in 0 ..< config.maxTicks + 80:
   for session in sessions: discard session.pump(16)
   exchange()
   let world = sessions[0].game.world
+  if not sawDodges:
+    for shot in world.projectiles:
+      if shot.sourceId != catapults[0] or shot.impactTick == 0: continue
+      for i, id in dodgers:
+        let
+          defender = world.units[world.unitIndex(id)]
+          clear = length(defender.body.pos - shot.destination) >= CatapultSplashRadius * 1.20'fx
+        if reachedMargin[i]:
+          doAssert clear, "A holding unit must wait in safety until the stone lands"
+        elif clear:
+          reachedMargin[i] = true
+  if not sawDodges or not sawStationaryHits:
+    for shot in world.projectileImpacts:
+      if shot.kind != SiegeStone: continue
+      if shot.sourceId == catapults[1] and not sawStationaryHits:
+        for id in [friends[1], enemies[1]]:
+          let unit = world.units[world.unitIndex(id)]
+          doAssert not unit.selfPreservation
+          doAssert catapultSplashContains(shot.destination, unit.body.pos)
+          doAssert unit.hp == 500 - unitOf(1, CatapultUnit).splash
+        sawStationaryHits = true
+      if shot.sourceId != catapults[0] or sawDodges: continue
+      for i, id in dodgers:
+        let
+          before = initial.units[initial.unitIndex(id)]
+          unit = world.units[world.unitIndex(id)]
+        doAssert length(before.body.pos - shot.destination) < CatapultSplashRadius
+        doAssert unit.standGround and unit.selfPreservation and unit.hp == before.hp
+        doAssert reachedMargin[i] and
+          length(unit.body.pos - shot.destination) >= CatapultSplashRadius * 1.20'fx,
+          "Both defenders have time to reach a full 20% beyond the blast edge"
+      for id in [friends[0], enemies[0]]:
+        let unit = world.units[world.unitIndex(id)]
+        doAssert not catapultSplashContains(shot.destination, unit.body.pos)
+        doAssert not unit.selfPreservation and unit.hp == 500
+      sawDodges = true
   for player in 0 .. 1:
     let
       catapult = world.units[world.unitIndex(catapults[player])]
       worker = world.units[world.unitIndex(friends[player])]
     if world.tick > 0 and world.tick < 200:
       sawHold[player] = sawHold[player] or
-        (catapult.holdFire and catapult.standGround)
+        (catapult.holdFire and catapult.standGround and catapult.fireOnMove)
       sawWorkerHold[player] = sawWorkerHold[player] or
         (worker.holdFire and worker.standGround)
     if world.tick > 200 and world.tick < 240:
       sawReleased[player] = sawReleased[player] or
-        (not catapult.holdFire and not catapult.standGround)
+        (not catapult.holdFire and not catapult.standGround and
+          not catapult.fireOnMove)
       sawWorkerReleased[player] = sawWorkerReleased[player] or
         (not worker.holdFire and not worker.standGround)
   if world.tick >= 200 and not released:
     for player, session in sessions:
       let before = session.game.stateHash()
       queueCancel(player.int32, catapults[player])
+      queueFireOnMove(player.int32, catapults[player], false)
       for id in [catapults[player], friends[player]]:
         queueHoldFire(player.int32, id, false)
         queueHoldPosition(player.int32, id, false)
@@ -153,9 +216,12 @@ for frame in 0 ..< config.maxTicks + 80:
   if world.tick >= 240 and not heldAgain:
     for player, session in sessions:
       let before = session.game.stateHash()
+      queueFireOnMove(player.int32, catapults[player], true)
       for id in [catapults[player], friends[player]]:
         queueHoldFire(player.int32, id, true)
         queueHoldPosition(player.int32, id, true)
+      for id in [friends[player], enemies[1 - player]]:
+        queueSelfPreservation(player.int32, id, true)
       session.flushSubmissions()
       doAssert session.game.stateHash() == before
     heldAgain = true
@@ -164,7 +230,8 @@ for frame in 0 ..< config.maxTicks + 80:
     inc checkedTicks
   if sessions[0].finished and sessions[1].finished: break
 
-doAssert released and heldAgain and checkedTicks >= config.maxTicks
+doAssert released and heldAgain and sawDodges and sawStationaryHits
+doAssert checkedTicks >= config.maxTicks
 for player in 0 .. 1:
   doAssert sawHold[player] and sawReleased[player]
   doAssert sawWorkerHold[player] and sawWorkerReleased[player]
@@ -172,14 +239,22 @@ for session in sessions:
   let world = session.game.world
   doAssert session.finished
   for player in 0 .. 1:
+    let
+      id = dodgers[player]
+      defender = world.units[world.unitIndex(id)]
+      post = initial.units[initial.unitIndex(id)].body.pos
+    doAssert defender.standGround and defender.body.pos == post,
+      "Each unit on Hold Position must return to its exact post after the last impact"
     for id in [catapults[player], friends[player]]:
       let unit = world.units[world.unitIndex(id)]
       doAssert unit.holdFire and unit.standGround
-    doAssert world.units[world.unitIndex(friends[player])].hp < 500,
-      "Manual ground fire must damage friendly units despite Hold Fire"
-    doAssert world.units[world.unitIndex(enemies[player])].hp < 500
+      doAssert unit.fireOnMove == (id == catapults[player])
+    doAssert world.units[world.unitIndex(friends[player])].selfPreservation and
+      world.units[world.unitIndex(enemies[player])].selfPreservation
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   var groundOrders, holdOrders, releases, positionOrders, positionReleases: int
+  var movementFireOrders, movementFireReleases: int
+  var preservationOn, preservationOff: int
   for action in data.actions:
     case action.kind
     of ActionAttackGround:
@@ -194,13 +269,23 @@ for session in sessions:
       inc positionOrders
       if action.first == 0: inc positionReleases
       doAssert action.entityId in [catapults[action.playerId],
-        friends[action.playerId]]
+        friends[action.playerId], dodgers[action.playerId]]
       doAssert action.first in [0'i32, 1'i32]
       doAssert action.second == 0 and action.third == 0
       doAssert not action.append and action.offset == FixedVec2Zero
+    of ActionFireOnMove:
+      inc movementFireOrders
+      if action.first == 0: inc movementFireReleases
+      doAssert action.entityId == catapults[action.playerId]
+    of ActionSelfPreservation:
+      if action.first == 1: inc preservationOn
+      else: inc preservationOff
+      doAssert action.entityId in [friends[action.playerId], enemies[1 - action.playerId]]
     else: discard
   doAssert groundOrders == 2 and holdOrders == 12 and releases == 4
-  doAssert positionOrders == 12 and positionReleases == 4
+  doAssert positionOrders == 14 and positionReleases == 4
+  doAssert movementFireOrders == 6 and movementFireReleases == 2
+  doAssert preservationOn == 4 and preservationOff == 4
   let
     playback = Game(world: initial.clone())
     cursor = initReplayPlayer(data)
@@ -216,4 +301,4 @@ for session in sessions:
 doAssert sessions[0].game.recorder.data.hashes ==
   sessions[1].game.recorder.data.hashes
 clearPlayerCommands()
-echo "Unit stance toggles and catapult ground aim: both peers and replays passed"
+echo "Catapult aim, stances, dodges and returns to held positions matched on both peers and replays"

@@ -1,7 +1,7 @@
 ## Actual native HUD and keyboard callbacks, no browser/server.
 import std/[importutils, macros]
 import windy/internal
-import ../presets
+import ../presets, constructionfixture
 include ../graphics
 privateAccess(Window)
 
@@ -61,11 +61,7 @@ proc main() =
     for y in countup(10'i32, w.map.side - 10, 6):
       for x in countup(10'i32, w.map.side - 10, 6):
         if w.canPlace(kind, x, y):
-          doAssert w.applyBuild(0, worker, kind.ord.int32, x, y)
-          w.buildings[^1].state = BuildingComplete
-          w.buildings[^1].hp = w.buildings[^1].maxHp
-          result.add w.buildings[^1].id
-          discard w.applyCancel(0, worker)
+          result.add w.addFixtureBuilding(0, kind, x, y)
           if result.len == count: return
     doAssert false, "Missing space for producer group"
   let

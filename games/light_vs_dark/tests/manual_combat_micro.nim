@@ -82,6 +82,10 @@ proc gatherAndTrain(w: World, player: int32) =
   if barracks == NoEntity:
     if not w.canBuild(player, BarracksBuilding):
       return
+    for unit in w.units:
+      if unit.owner == player and unit.hasBuildPlan and
+          unit.pendingBuildKind == BarracksBuilding:
+        return
     var builder = NoEntity
     for unit in w.units:
       if unit.owner == player and unit.kind == PeonUnit and

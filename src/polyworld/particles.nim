@@ -233,6 +233,8 @@ proc effectParticleCount(kind: ParticleEffectKind): int =
     BuildingFlameCount + BuildingEmberCount
   of CatapultImpact:
     72
+  of SiegeFireTrail:
+    SiegeTrailCount
 
 proc effectLifetime(
     kind: ParticleEffectKind,
@@ -287,7 +289,9 @@ proc effectLifetime(
   of BuildingFire:
     max(travelTime, 0.0'f) + BuildingFireTail
   of CatapultImpact:
-    1.2'f
+    0.55'f
+  of SiegeFireTrail:
+    travelTime
 
 proc addParticleEffect(
     system: var ParticleSystem,
@@ -653,7 +657,7 @@ proc drawParticles*(
     if smoke or effect.kind in
         {ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
          IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
-         CatapultImpact}:
+         CatapultImpact, SiegeFireTrail}:
       glBlendFuncSeparate(
         GL_SRC_ALPHA,
         GL_ONE_MINUS_SRC_ALPHA,

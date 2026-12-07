@@ -1,7 +1,7 @@
 ## Native actual HUD clicks -> Controls -> authoritative research. No browser.
 import std/[importutils, os]
 import windy/internal
-import ../[presets, researchpresentation]
+import ../[presets, researchpresentation], constructionfixture
 include ../graphics
 privateAccess(Window)
 
@@ -21,38 +21,14 @@ resetHumanCommunication()
 clearPlayerCommands()
 run.world.players[0].gold = 20000
 run.world.players[0].wood = 20000
-for b in run.world.buildings.mitems:
-  if b.owner == 0:
-    primaryId = b.id
-    b.kind = BlacksmithBuilding
-    break
-# A completed prerequisite, registered via normal build path.
-block prerequisites:
-  for kind in [BarracksBuilding, LumberMillBuilding]:
-    var built = false
-    for y in 1'i32 ..< run.world.map.side - 4:
-      for x in 1'i32 ..< run.world.map.side - 4:
-        if run.world.canPlace(kind, x, y):
-          doAssert run.world.applyBuild(0, run.world.units[0].id,
-            kind.ord.int32, x, y)
-          run.world.buildings[^1].state = BuildingComplete
-          run.world.buildings[^1].hp = run.world.buildings[^1].maxHp
-          discard run.world.applyCancel(0, run.world.units[0].id)
-          built = true
-          break
-      if built: break
-    doAssert built
-# Keep a living hall while this fixture changes the selected producer kind.
-block preserveHall:
+# Add the research producer and its prerequisites alongside the starting Hall.
+for kind in [BarracksBuilding, LumberMillBuilding, BlacksmithBuilding]:
   var built = false
   for y in 1'i32 ..< run.world.map.side - 4:
     for x in 1'i32 ..< run.world.map.side - 4:
-      if run.world.canPlace(FarmBuilding, x, y):
-        doAssert run.world.applyBuild(0, run.world.units[0].id, FarmBuilding.ord.int32, x, y)
-        run.world.buildings[^1].kind = TownHallBuilding
-        run.world.buildings[^1].state = BuildingComplete
-        run.world.buildings[^1].hp = 1000
-        discard run.world.applyCancel(0, run.world.units[0].id)
+      if run.world.canPlace(kind, x, y):
+        let id = run.world.addFixtureBuilding(0, kind, x, y)
+        if kind == BlacksmithBuilding: primaryId = id
         built = true
         break
     if built: break

@@ -1,3 +1,4 @@
+import constructionfixture
 import polyworld/tapes, trafficfixture,
   ../[multiplayer, passiveresearch, replays]
 
@@ -7,18 +8,16 @@ proc run(world: World, ticks: int32) =
     world.tickWorld(nil)
 
 proc repairFixture(): tuple[world: World, worker: Unit, building: int32] =
-  ## Creates a damaged completed farm using normal construction placement.
+  ## Starts the worker next to a damaged completed farm.
   let world = trafficFixture(0, "open").world
   world.players[0].gold = 10000
   world.players[0].wood = 10000
-  let id = world.spawnUnit(0, PeonUnit, tile2(20, 20))
-  doAssert world.applyBuild(0, id, FarmBuilding.ord.int32, 22, 20)
-  let index = world.buildings.high.int32
-  world.buildings[index].state = BuildingComplete
+  let
+    id = world.spawnUnit(0, PeonUnit, tile2(21, 20))
+    farm = world.addFixtureBuilding(0, FarmBuilding, 22, 20)
+    index = world.buildingIndex(farm)
   world.buildings[index].hp = world.buildings[index].maxHp - 17
-  doAssert world.applyCancel(0, id)
   result = (world, world.units[world.unitIndex(id)], index)
-  world.place(result.worker, tile2(21, 20))
   world.rebuildVision()
 
 block workerStatsAndCargoSpeed:
@@ -27,7 +26,8 @@ block workerStatsAndCargoSpeed:
   levels[TemperedEdges] = MaxResearchLevel
   for player in 0'i32 .. 1'i32:
     let stats = passiveUnitStats(player, PeonUnit, levels)
-    doAssert stats.hp == 40 and stats.sightTiles == 2
+    doAssert stats.hp == 40
+    doAssert stats.sightTiles == unitOf(player, ArcherUnit).sightTiles
     doAssert stats.armor == 4
     doAssert stats.basic == 1 and stats.piercing == 1
     doAssert stats.cooldownTicks == 36 and stats.rangeTiles == 1

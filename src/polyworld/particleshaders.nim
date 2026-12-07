@@ -45,8 +45,10 @@ type ParticleEffectKind* = enum
     ## flash and sparks where it strikes.
   BuildingFire,
     ## Finite wall and roof flames with rising smoke over building dimensions.
-  CatapultImpact
-    ## A broad stone strike with a short flash, chips and a fading dust cloud.
+  CatapultImpact,
+    ## A compact stone strike with a short flash, chips and a fading dust cloud.
+  SiegeFireTrail
+    ## Fire, sparks and soot shed by an airborne catapult stone.
 
 var
   uParticleViewProjection*: Uniform[Mat4]
@@ -105,6 +107,16 @@ const
   BoltRingEnd = 120.0'f
   BoltForkEnd = 168.0'f
   LightningParticleCount* = 180
+  SiegeSootCount = 8
+  SiegeFlameCount = 28
+  SiegeTrailCount* = SiegeSootCount + SiegeFlameCount + 12
+
+func siegeFlightPosition*(origin, target: Vec3, phase: float32): Vec3 =
+  ## One parabola for both the rendered stone and the fire shed along its flight.
+  let
+    t = clamp(phase, 0.0'f, 1.0'f)
+    lift = clamp(length(target - origin) * 0.22'f, 0.3'f, 2.2'f)
+  result = mix(origin, target, t) + vec3(0, 4.0'f * lift * t * (1.0'f - t), 0)
 
 func cloudNoise(point: Vec2): float32 =
   ## Smooth value noise for the soft lobes in a cloud puff.
@@ -160,9 +172,9 @@ proc evaluateParticle(
       birth = if flash: 0.0'f else: particleRandom(state) * 0.055'f
       age = elapsed - birth
       lifetime =
-        if flash: 0.14'f
-        elif dust: 0.78'f + particleRandom(state) * 0.32'f
-        else: 0.5'f + particleRandom(state) * 0.25'f
+        if flash: 0.09'f
+        elif dust: 0.32'f + particleRandom(state) * 0.16'f
+        else: 0.22'f + particleRandom(state) * 0.12'f
     if age < 0.0'f or age >= lifetime:
       return
     let
@@ -173,22 +185,22 @@ proc evaluateParticle(
     life = progress
     alive = 1.0'f
     if flash:
-      position = uParticleOrigin + direction * 0.10'f
-      size = (0.24'f + particleRandom(state) * 0.10'f) *
+      position = uParticleOrigin + direction * 0.035'f
+      size = (0.10'f + particleRandom(state) * 0.035'f) *
         (1.0'f - progress * 0.5'f)
       color = vec4(1.0'f, 0.82'f, 0.43'f, fade * 0.95'f)
     elif dust:
-      let radius = (0.25'f + particleRandom(state) * 0.68'f) *
-        (1.0'f - exp(-age * 4.0'f))
+      let radius = (0.04'f + particleRandom(state) * 0.12'f) *
+        (1.0'f - exp(-age * 8.0'f))
       position = uParticleOrigin + direction * radius +
         vec3(0, 0.03'f + age * 0.28'f, 0)
       velocity = direction * 0.35'f + vec3(0, 0.20'f, 0)
-      size = 0.16'f + progress * 0.15'f
+      size = 0.055'f + progress * 0.06'f
       color = vec4(0.36'f, 0.34'f, 0.30'f,
         smoothstep(0.0'f, 0.10'f, age) * fade * 0.62'f)
     else:
       let
-        speed = 1.25'f + particleRandom(state) * 0.95'f
+        speed = 0.35'f + particleRandom(state) * 0.37'f
         lift = 0.55'f + particleRandom(state) * 0.85'f
         shade = 0.22'f + particleRandom(state) * 0.22'f
       position = uParticleOrigin + direction * speed * age +
@@ -836,6 +848,43 @@ proc evaluateParticle(
     pathSpeed: float32 = length(path) / travel
     progress: float32 = clamp(elapsed / travel, 0.0'f, 1.0'f)
 
+  if uParticleEffectKind == SiegeFireTrail.ord.int32:
+    if elapsed > travel: return
+    let
+      soot = particleId < SiegeSootCount.float32
+      flame = not soot and particleId < (SiegeSootCount + SiegeFlameCount).float32
+      head = flame and particleId < (SiegeSootCount + 4).float32
+      lifetime = if soot: 0.46'f elif flame: 0.27'f else: 0.39'f
+      cycle = elapsed / lifetime + particleRandom(state)
+      age = if head: 0.0'f else: fract(cycle) * lifetime
+      birth = elapsed - age
+    if birth < 0.0'f: return
+    state += floor(cycle) * 11.0'f
+    let
+      t = birth / travel
+      scatter = particleDirection(state)
+      anchor = siegeFlightPosition(uParticleOrigin, uParticleTarget, t)
+      previous = siegeFlightPosition(uParticleOrigin, uParticleTarget, t - 0.02'f)
+      wake = safeParticleDirection(previous - anchor + vec3(0, 0.04'f, 0))
+    life = age / lifetime
+    alive = 1.0'f
+    position = anchor + scatter * (0.08'f + age * 0.63'f) +
+      vec3(0, 0.07'f + age * 0.56'f, 0)
+    velocity = wake + vec3(0, 0.30'f, 0)
+    if soot:
+      size = 0.08'f + life * 0.12'f
+      color = vec4(0.25'f, 0.21'f, 0.19'f,
+        sin(life * 3.14159'f) * 0.48'f)
+    elif flame:
+      size = (0.105'f + particleRandom(state) * 0.054'f) * (1.0'f - life * 0.70'f)
+      color = mix(vec4(1.0'f, 0.79'f, 0.16'f, 1.0'f),
+        vec4(0.96'f, 0.19'f, 0.018'f, 0.0'f), life)
+    else:
+      position += scatter * age * 1.65'f
+      size = 0.025'f * (1.0'f - life * 0.65'f)
+      color = vec4(1.0'f, 0.64'f, 0.10'f, 1.0'f - life)
+    return
+
   if uParticleEffectKind == PoisonCapsule.ord.int32:
     let
       arcHeight = clamp(length(path) * 0.3'f, 0.6'f, 2.2'f)
@@ -1114,6 +1163,11 @@ proc gameParticleVertex*(
       fragmentCloud = 2.0'f
     elif particleId >= 4.0'f:
       fragmentCrystal = 2.0'f
+  if uParticleEffectKind == SiegeFireTrail.ord.int32:
+    if particleId < SiegeSootCount.float32:
+      fragmentCloud = 2.0'f
+    elif particleId < (SiegeSootCount + SiegeFlameCount).float32:
+      fragmentFlame = 2.0'f
   if uParticleEffectKind == BloomPetals.ord.int32 or
       uParticleEffectKind == BloomSeed.ord.int32 or
       uParticleEffectKind == RootLeaves.ord.int32:
@@ -1154,7 +1208,7 @@ proc gameParticleVertex*(
       uParticleEffectKind == IceShard.ord.int32 or
       uParticleEffectKind == BlizzardShards.ord.int32 or
       uParticleEffectKind == LightningBolt.ord.int32 or
-      fragmentCrystal > 0.5'f or fragmentCloud > 0.5'f:
+      fragmentCrystal > 0.5'f or fragmentCloud > 0.5'f or fragmentFlame > 1.5'f:
     var along: Vec3 = velocity
     along -= uParticleCameraForward * dot(
       velocity,
@@ -1209,7 +1263,9 @@ proc gameParticleVertex*(
     right = uParticleCameraUp * cos(turn) - uParticleCameraRight * sin(turn)
     up = uParticleCameraRight * cos(turn) + uParticleCameraUp * sin(turn)
     lengthScale = 2.8'f
-  if fragmentFlame > 0.5'f:
+  if fragmentFlame > 1.5'f:
+    lengthScale = 1.65'f
+  elif fragmentFlame > 0.5'f:
     up = vec3(0.0'f, 1.0'f, 0.0'f)
     lengthScale = 2.3'f
   let worldPosition: Vec3 = position +

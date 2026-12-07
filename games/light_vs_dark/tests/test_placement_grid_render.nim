@@ -1,7 +1,7 @@
 ## Captures the real placement renderer and HUD at a forest-and-rock choke.
 import std/[importutils, os]
 import windy/internal
-import ../presets
+import ../presets, constructionfixture
 include ../graphics
 privateAccess(Window)
 
@@ -52,7 +52,7 @@ proc placementMap(): MapData =
   result.terrain = @[ground]
 
 proc preparePlacementMatch(): int32 =
-  ## Uses normal building ownership and construction placement for the wall.
+  ## Sets up the occupied wall and a worker ready to preview the next site.
   var config = defaultConfig(2)
   config.playerSlot = 1
   config.players[0].name = "Wall placement"
@@ -64,16 +64,9 @@ proc preparePlacementMatch(): int32 =
   world.players[0].gold = 2000
   world.players[0].wood = 1200
   result = world.spawnUnit(0, PeonUnit, tile2(28, 31))
-  doAssert world.applyBuild(0, result, FarmBuilding.ord.int32, 25, 26)
-  doAssert world.applyCancel(0, result)
-  let wall = addr world.buildings[^1]
-  wall.state = BuildingComplete
-  wall.hp = wall.maxHp
-  wall.buildTicks = 0
-  wall.builderId = NoEntity
+  discard world.addFixtureBuilding(0, FarmBuilding, 25, 26)
   discard world.spawnUnit(0, ArcherUnit, tile2(27, 22))
   discard world.spawnUnit(0, SoldierUnit, tile2(33, 29))
-  world.players[0].foodCap += BuildingTable[FarmBuilding].foodProvided
   world.players[0].foodUsed = 0
   for unit in world.units:
     if unit.owner == 0:

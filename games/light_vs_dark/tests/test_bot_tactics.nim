@@ -1,5 +1,5 @@
 import
-  bassy,
+  bassy, constructionfixture, trafficfixture,
   ../[bots, content, fortifications, maps, sim, tactics]
 
 const Policy = staticRead("../players/base.bas")
@@ -53,6 +53,38 @@ block saturatedMines:
   doAssert closeWorkers == capacity
   doAssert farWorkers == 2 and woodWorkers == 2
 
+echo "Testing distant builders keep a single funded plan until the foundation"
+block distantOpening:
+  const Beliy = staticRead("../players/beliy.bas")
+  for policy in [Policy, Beliy]:
+    let
+      world = trafficFixture(0, "open").world
+      game = newGame(world.map, 1000)
+    game.world = world
+    world.players[0].gold = 700
+    world.players[0].wood = 700
+    # Both policies would buy another worker from these funds if unreserved.
+    world.players[0].foodUsed = StartingPeons - 1
+    for i in 0 ..< StartingPeons - 1:
+      discard world.spawnUnit(0, PeonUnit, tile2(16 + i, 15))
+    var laid = false
+    game.loadBots([policy, ""])
+    for tick in 1 .. 40 * TickRate:
+      world.tickWorld(proc(w: World) = game.runBotDecisions())
+      var planned = 0
+      for unit in world.units:
+        if unit.owner == 0 and unit.hasBuildPlan:
+          inc planned
+          let cost = BuildingTable[unit.pendingBuildKind]
+          doAssert world.players[0].gold >= cost.gold and
+            world.players[0].wood >= cost.wood,
+            "Production spent the traveling builder's budget"
+      if world.buildings[^1].state == BuildingUnderConstruction:
+        laid = true
+        break
+      doAssert planned == 1, "Expected one planned structure at tick " & $tick & ", found " & $planned
+    doAssert laid and not game.brains[0].failed
+
 echo "Testing the base bot replaces a lost builder without buying a new site"
 block stalledConstruction:
   let
@@ -61,6 +93,9 @@ block stalledConstruction:
   world.players[0].wood = BuildingTable[BarracksBuilding].wood
   game.loadBots([Policy, ""])
   game.runBotDecisions()
+  for _ in 0 ..< 60 * TickRate:
+    if world.buildings[^1].kind == BarracksBuilding: break
+    world.tickWorld(proc(w: World) = game.runBotDecisions())
   let
     site = world.buildings[^1]
     builder = world.activeBuilderFor(site)
@@ -87,7 +122,7 @@ block crossing:
       map.passable[index] = uint8(x notin 30'i32 .. 31'i32 or
         y in 39'i32 .. 42'i32)
   let
-    world = newWorld(map, 100)
+    world = newWorld(map, 120 * TickRate)
     builder = world.units[0].id
     site = world.towerSite(0, builder, tile2(65, 40))
   doAssert site >= 0
@@ -98,6 +133,7 @@ block crossing:
   doAssert chebyshev(origin, tile2(30, 40)) <=
     towerUpgradeStats(GuardTowerUpgrade).rangeTiles
   doAssert world.applyBuild(0, builder, TowerBuilding.ord.int32, x, y)
+  discard world.awaitFoundation(0, TowerBuilding, x, y)
   for wallX in 30'i32 .. 31'i32:
     for laneY in 39'i32 .. 42'i32:
       doAssert world.tileOpen(wallX, laneY)

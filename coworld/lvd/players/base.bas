@@ -54,7 +54,7 @@
 '   unitRange(k) unitHp(k)
 '   unitFirepower(k) unitLimit()
 '   buildCostGold(k) buildCostWood(k) buildTicks(k) buildFootprint(k)
-'   buildWidth(k) buildDepth(k)
+'   buildWidth(k) buildDepth(k) plannedBuildKind(peonId)
 '   buildFood(k) canBuild(k) canTrain(buildingId, unitKind)
 '   canUpgradeTower(buildingId, path) towerUpgrade(buildingId)
 '   towerUpgradeTarget(buildingId) towerUpgradeGold(path) towerUpgradeWood(path)
@@ -232,6 +232,8 @@ myStables = 0
 myChurch = 0
 myBlacksmith = 0
 busySites = 0
+plannedGold = 0
+plannedWood = 0
 stalledSite = -1
 peonCount = 0
 miningJobs = 0
@@ -296,6 +298,14 @@ while index < ownBuildings + ownUnits
         miningJobs = miningJobs + 1
       end if
       state = obsState(index)
+      if state = ToBuildState then
+        plan = plannedBuildKind(obsId(index))
+        if plan >= 0 then
+          busySites = busySites + 1
+          plannedGold = plannedGold + buildCostGold(plan)
+          plannedWood = plannedWood + buildCostWood(plan)
+        end if
+      end if
       if state <> InMineState and state <> InHallState and state <> ToBuildState and state <> BuildingState and obsCarrying(index) = 0 then
         candidateDistance = distance(homeX, homeY, obsX(index), obsY(index))
         if flags = 0 then
@@ -324,8 +334,10 @@ end if
 ' Get four troops out of the opening Barracks, then reserve the next
 ' purchase explicitly so ongoing production cannot consume the tower budget.
 wanted = -1
-reserveGold = 0
-reserveWood = 0
+reserveGold = plannedGold
+reserveWood = plannedWood
+remainingGold = gold - plannedGold
+remainingWood = wood - plannedWood
 ' Finish arming the tower before taking on another purchase.
 if busySites = 0 and (unarmedTower = 0 or myMill = 0) then
   if myBarracks = 0 then
@@ -361,8 +373,10 @@ end if
 
 placed = 0
 spent = 0
-if unarmedTower <> 0 and canUpgradeTower(unarmedTower, GuardTowerPath) <> 0 then
-  spent = upgradeTower(unarmedTower, GuardTowerPath)
+if unarmedTower <> 0 and remainingGold >= towerUpgradeGold(GuardTowerPath) and remainingWood >= towerUpgradeWood(GuardTowerPath) then
+  if canUpgradeTower(unarmedTower, GuardTowerPath) <> 0 then
+    spent = upgradeTower(unarmedTower, GuardTowerPath)
+  end if
 end if
 if spent = 0 and builderPeon <> 0 and stalledSite >= 0 and worldTick >= nextBuilderRetry then
   nextBuilderRetry = worldTick + 2 * tickRate
@@ -452,7 +466,7 @@ if spent = 0 and myHall <> 0 and trainingCount(myHall) = 0 then
     growEconomy = wood < reserveWood or nearestUnsaturatedMine(MineRadius) <> 0
   end if
   if peonCount < WorkerGoal or growEconomy then
-    if canTrain(myHall, PeonKind) <> 0 then
+    if remainingGold >= unitCostGold(PeonKind) and canTrain(myHall, PeonKind) <> 0 then
       spent = train(myHall, PeonKind)
     end if
   end if
@@ -463,7 +477,7 @@ if spent = 0 and myBarracks <> 0 then
   queued = trainingCount(myBarracks)
   if queued < 2 then
     trained = 0
-    if combatCount + queued < 2 and canTrain(myBarracks, SoldierKind) <> 0 then
+    if combatCount + queued < 2 and remainingGold >= unitCostGold(SoldierKind) and canTrain(myBarracks, SoldierKind) <> 0 then
       trained = train(myBarracks, SoldierKind)
     end if
     if soldierCount < 6 then

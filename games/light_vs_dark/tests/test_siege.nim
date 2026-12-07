@@ -285,7 +285,7 @@ suite "Ranged retaliation vision":
     let w = arena(4)
     let c = w.map.side div 2
     let tower = w.siegeStructure(1, TowerBuilding, c + 6, c)
-    let victim = w.spawnUnit(0, PeonUnit, tile2(c, c))
+    let victim = w.spawnUnit(0, SoldierUnit, tile2(c, c))
     w.units[w.unitIndex(victim)].hp = 10000
     doAssert w.applyHoldPosition(0, victim, true)
     let alliance = w.diplomacy.pairIndex(0, 2)
@@ -374,8 +374,8 @@ suite "Ranged retaliation vision":
     let w = arena()
     let c = w.map.side div 2
     let tower = w.siegeStructure(1, TowerBuilding, c + 6, c)
-    let victim = w.spawnUnit(0, PeonUnit, tile2(c, c))
-    doAssert w.applyCancel(0, victim)
+    let victim = w.spawnUnit(0, SoldierUnit, tile2(c, c))
+    doAssert w.applyHoldPosition(0, victim, true)
     w.rebuildVision()
     check not w.buildingVisible(0, w.buildings[w.buildingIndex(tower)])
     let hp = w.units[w.unitIndex(victim)].hp

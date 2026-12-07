@@ -2,6 +2,7 @@
 ## In-process relay only: no sockets/server/browser.
 import jsony, polyworld/[rooms, relays, roomclients, tapes]
 import ../[multiplayer, presets, sim, replays, content, controls]
+import constructionfixture
 
 var relay = Relay()
 var clients: seq[RoomClient]
@@ -52,17 +53,10 @@ for client in clients:
     w.players[player].gold = 10000
     w.players[player].wood = 10000
     w.players[player].foodCap = 100
-    var worker: int32
-    for u in w.units:
-      if u.owner == player: worker = u.id; break
     for y in countup(10'i32, w.map.side - 10, 6):
       for x in countup(10'i32, w.map.side - 10, 6):
         if localGroups[player].len < 3 and w.canPlace(BarracksBuilding, x, y):
-          doAssert w.applyBuild(player, worker, BarracksBuilding.ord.int32, x, y)
-          w.buildings[^1].state = BuildingComplete
-          w.buildings[^1].hp = w.buildings[^1].maxHp
-          localGroups[player].add w.buildings[^1].id
-          doAssert w.applyCancel(player, worker)
+          localGroups[player].add w.addFixtureBuilding(player, BarracksBuilding, x, y)
     doAssert localGroups[player].len == 3
     for i, count in [2, 2, 1]:
       for n in 0 ..< count:

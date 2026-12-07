@@ -7,7 +7,7 @@ import assets, content, sim, tooltips, passiveresearch
 
 const TemporaryResearchIcons*: array[ResearchKind, string] = [
   "bow", "attack", "armor", "speed_1x", "skull", "vision",
-  "armor", "bow", "poison", "fire"]
+  "lvd_flesh_bind", "bow", "poison", "fire"]
 
 type ResearchCard* = object
   name*, icon*, reason*: string
@@ -40,11 +40,22 @@ proc paintSpider(icon: Image) =
   icon.strokePath(shell, color(0.89, 0.71, 1), strokeWidth = 2)
   icon.fillPath(highlight, color(0.65, 0.35, 0.94))
 
+proc fleshBindIcon*(): Image =
+  ## Shares one healing glyph across research, casting and the auto-heal toggle.
+  result = newImage(128, 128)
+  let healingCross = parsePath(
+    "M 51 25 L 77 25 L 77 51 L 103 51 L 103 77 L 77 77 " &
+    "L 77 103 L 51 103 L 51 77 L 25 77 L 25 51 L 51 51 Z")
+  result.strokePath(healingCross, color(0.09, 0.20, 0.13), strokeWidth = 9)
+  result.fillPath(healingCross, color(0.57, 0.88, 0.67))
+
 proc addResearchIcons*(builder: AtlasBuilder) =
   ## Packs a separate illustrated icon for every available tier.
   for kind in ResearchKind:
     for tier in 1'i32 .. researchMaxLevel(kind):
-      let icon = readImage(researchIconPath(kind, tier)).resize(128, 128)
+      let icon =
+        if kind == FleshBindResearch: fleshBindIcon()
+        else: readImage(researchIconPath(kind, tier)).resize(128, 128)
       if kind == SpidersResearch:
         icon.paintSpider()
       if not builder.addImage(researchIconKey(kind, tier), icon):
@@ -146,7 +157,7 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     temporaryIcon: bool): DetailTooltip =
   result.title = card.researchTitle
   result.subtitle =
-    if card.maxLevel == 1: "Orc spell research"
+    if card.maxLevel == 1: "Spell research"
     elif temporaryIcon: "Passive research - Temporary icon"
     else: "Passive research"
   result.description = case kind
@@ -164,15 +175,19 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
         let speed = toFloat64(passiveMoveSpeed(player, KnightUnit, levels)) *
           TickRate.float64
         speeds[level] = formatFloat(speed, ffDecimal, 2)
-      "Riders move at " & speeds[0] & " tiles/s before research, " &
+      "Rider top speed is " & speeds[0] & " tiles/s before research, " &
         speeds[1] & " at tier I and " & speeds[2] &
-        " at tier II. No other unit types are affected."
+        " at tier II. Acceleration and braking rates stay the same."
     of RaiseDeadResearch:
-      "Necrolytes learn Raise Dead: animate nearby corpses as Skeletons for 70 mana each."
+      "Necrolytes learn Raise Dead: animate nearby visible, mature corpses as Skeletons for " &
+        $spellMana(RaiseDeadSpell) & " mana per corpse. Auto Raise starts on and can be toggled off. It preserves orders and uses mana remaining after Auto Heal."
     of DarkVisionResearch:
       "Necrolytes learn Dark Vision: reveal a distant area for 50 mana."
-    of UnholyArmorResearch:
-      "Necrolytes learn Unholy Armor: spend 125 mana and half the target's current health for temporary invulnerability."
+    of FleshBindResearch:
+      "Necrolytes learn Flesh Bind: heal a nearby friendly unit for up to " &
+        $FleshBindMaxHeal & " HP at " & $FleshBindManaPerHp &
+        " mana per HP, with a " & tooltipSeconds(FleshBindCooldownTicks) &
+        " cooldown. Auto Heal starts on and can be toggled off."
     of SpidersResearch:
       "Warlocks learn to summon up to four Spiders for 60 mana each. Summons use no food."
     of PoisonCloudResearch:

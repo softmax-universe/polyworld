@@ -1,6 +1,6 @@
 import
   bassy,
-  trafficfixture, ../[bots, replays]
+  constructionfixture, trafficfixture, ../[bots, replays]
 
 const Policy = staticRead("../players/base.bas")
 
@@ -39,7 +39,7 @@ proc construction(world: World, kind: BuildingKind,
   world.players[0].wood = 20000
   let builder = world.spawnUnit(0, PeonUnit, tile2(20, 20))
   doAssert world.applyBuild(0, builder, kind.ord.int32, 22, 20)
-  result = world.buildings[^1].id
+  result = world.awaitFoundation(0, kind, 22, 20)
   if complete:
     world.buildings[^1].state = BuildingComplete
     world.buildings[^1].hp = world.buildings[^1].maxHp

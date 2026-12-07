@@ -4,7 +4,7 @@ from std/strutils import endsWith
 import windy/internal
 import opengl
 import polyworld/viewers
-import ../presets
+import ../presets, constructionfixture
 include ../ui
 privateAccess(Window)
 privateAccess(TooltipHover)
@@ -23,8 +23,10 @@ for player in 0'i32 ..< int32(min(factionList.len, FactionFiles.len)):
     if kind == GoldMineBuilding and player != LightPlayer: continue
     doAssert atlas.addImage(buildingPortraitKey(player, kind),
       readImage(buildingPortraitPath(factionList[Faction(player)], kind)))
-for key in TemporaryResearchIcons:
-  doAssert atlas.addImage(key, readImage("../polyworld_art/icons/" & key & ".png"))
+for kind, key in TemporaryResearchIcons:
+  let icon = if kind == FleshBindResearch: fleshBindIcon()
+             else: readImage("../polyworld_art/icons/" & key & ".png")
+  doAssert atlas.addImage(key, icon)
 atlas.addDefaultFonts(subpixelText = true)
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
@@ -74,14 +76,8 @@ for kind in UnitKind:
   run.world.players[0].wood = 100000
   for y in countup(3'i32, run.world.map.side - 6, 6):
     for x in countup(3'i32, run.world.map.side - 6, 6):
-      if run.world.canPlace(FarmBuilding, x, y):
-        doAssert run.world.applyBuild(0, workerId, FarmBuilding.ord.int32, x, y)
-        let index = run.world.buildings.high
-        run.world.buildings[index].kind = producer
-        run.world.buildings[index].state = BuildingComplete
-        run.world.buildings[index].hp = 100
-        producerIds.add run.world.buildings[index].id
-        discard run.world.applyCancel(0, workerId)
+      if run.world.canPlace(producer, x, y):
+        producerIds.add run.world.addFixtureBuilding(0, producer, x, y)
         made = true
         break
     if made: break

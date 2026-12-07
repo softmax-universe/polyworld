@@ -2,8 +2,12 @@
 import fixxy, polyworld/bodies
 import content, controls, maps, sim
 
-type SelectedStance* = enum
-  StanceOff, StanceMixed, StanceOn
+type
+  SelectedStance* = enum
+    StanceOff, StanceMixed, StanceOn
+  UnitStanceKind* = enum
+    HoldFireStance, HoldPositionStance, FireOnMoveStance, AutoHealStance,
+    AutoRaiseStance, SelfPreservationStance
 
 proc canAttackMove(world: World, player, id: int32): bool =
   ## Accepts living owned combat-capable units outside resource buildings.
@@ -103,13 +107,24 @@ proc commandableUnit(world: World, player, id: int32): bool =
     not unit.isInsideBuilding
 
 proc selectedUnitStance*(world: World, player: int32,
-    selected: openArray[int32], position = false): SelectedStance =
+    selected: openArray[int32], kind = HoldFireStance): SelectedStance =
   ## Summarizes mixed selections without including foreign or unavailable units.
   var held, released = false
   for id in selected:
     if world.commandableUnit(player, id):
       let unit = world.units[world.unitIndex(id)]
-      if (if position: unit.standGround else: unit.holdFire): held = true
+      if kind == FireOnMoveStance and not unit.kind.isRanged: continue
+      if kind == SelfPreservationStance and not unit.kind.canDodgeCatapultShots: continue
+      if kind in {AutoHealStance, AutoRaiseStance} and
+          unit.kind != ClericUnit: continue
+      let enabled = case kind
+        of HoldFireStance: unit.holdFire
+        of HoldPositionStance: unit.standGround
+        of FireOnMoveStance: unit.fireOnMove
+        of AutoHealStance: unit.autoHeal
+        of AutoRaiseStance: unit.autoRaise
+        of SelfPreservationStance: unit.selfPreservation
+      if enabled: held = true
       else: released = true
   if held and released: StanceMixed
   elif held: StanceOn
@@ -123,7 +138,7 @@ proc selectedUnitsHoldFire*(world: World, player: int32,
 proc selectedUnitsHoldPosition*(world: World, player: int32,
     selected: openArray[int32]): bool =
   ## Returns true only when every eligible selected unit is holding position.
-  world.selectedUnitStance(player, selected, position = true) == StanceOn
+  world.selectedUnitStance(player, selected, HoldPositionStance) == StanceOn
 
 proc queueSelectedHoldFire*(world: World, player: int32,
     selected: openArray[int32], enabled: bool): bool =
@@ -139,6 +154,41 @@ proc queueSelectedHoldPosition*(world: World, player: int32,
   for id in selected:
     if world.commandableUnit(player, id):
       queueHoldPosition(player, id, enabled)
+      result = true
+
+proc queueSelectedSelfPreservation*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  for id in selected:
+    if world.commandableUnit(player, id) and
+        world.units[world.unitIndex(id)].kind.canDodgeCatapultShots:
+      queueSelfPreservation(player, id, enabled)
+      result = true
+
+proc queueSelectedFireOnMove*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Applies the stance only to the selection's eligible ranged units.
+  for id in selected:
+    if world.commandableUnit(player, id) and
+        world.units[world.unitIndex(id)].kind.isRanged:
+      queueFireOnMove(player, id, enabled)
+      result = true
+
+proc queueSelectedAutoHeal*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Sets healing only for living owned Necrolytes in the selection.
+  for id in selected:
+    if world.commandableUnit(player, id) and
+        world.units[world.unitIndex(id)].kind == ClericUnit:
+      queueAutoHeal(player, id, enabled)
+      result = true
+
+proc queueSelectedAutoRaise*(world: World, player: int32,
+    selected: openArray[int32], enabled: bool): bool =
+  ## Sets automatic corpse raising only for living owned Necrolytes.
+  for id in selected:
+    if world.commandableUnit(player, id) and
+        world.units[world.unitIndex(id)].kind == ClericUnit:
+      queueAutoRaise(player, id, enabled)
       result = true
 
 proc queueSelectedStop*(world: World, player: int32,

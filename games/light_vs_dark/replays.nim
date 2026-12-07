@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 108'u16
+  ReplayGameVersion* = 128'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -40,7 +40,11 @@ const
   ActionHoldFire* = 20'u8
   ActionHoldPosition* = 21'u8
   ActionSurrender* = 22'u8
-  ActionKindHigh* = ActionSurrender
+  ActionFireOnMove* = 23'u8
+  ActionAutoHeal* = 24'u8
+  ActionAutoRaise* = 25'u8
+  ActionSelfPreservation* = 26'u8
+  ActionKindHigh* = ActionSelfPreservation
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -92,6 +96,10 @@ type
       ##   AttackGround x, y, zero
       ##   HoldFire  enabled (0 or 1), zero, zero
       ##   HoldPosition enabled (0 or 1), zero, zero
+      ##   FireOnMove enabled (0 or 1), zero, zero
+      ##   AutoHeal enabled (0 or 1), zero, zero
+      ##   AutoRaise enabled (0 or 1), zero, zero
+      ##   SelfPreservation enabled (0 or 1), zero, zero
       ##   Surrender zero, zero, zero
       ##   Harvest   mine id or tile index, tree flag, unused
       ##   Deposit   depot id, zero, zero
@@ -343,7 +351,7 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
     case SpellKind(action.first)
     of DarkVisionSpell, PoisonCloudSpell:
       requireTile(action.second, action.third)
-    of UnholyArmorSpell:
+    of FleshBindSpell:
       if not action.second.isUnitId or action.third != 0:
         fail("replay spell command has an invalid unit target")
     of RaiseDeadSpell, SpidersSpell, DaemonSpell:
@@ -391,7 +399,8 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
     if not action.entityId.isUnitId or action.third != 0:
       fail("replay ground attack command is invalid")
     requireTile(action.first, action.second)
-  of ActionHoldFire, ActionHoldPosition:
+  of ActionHoldFire, ActionHoldPosition, ActionFireOnMove, ActionAutoHeal,
+      ActionAutoRaise, ActionSelfPreservation:
     if not action.entityId.isUnitId or action.first notin 0'i32 .. 1'i32 or
         action.second != 0 or action.third != 0 or action.append or
         action.offset != FixedVec2Zero:

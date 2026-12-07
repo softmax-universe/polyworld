@@ -48,7 +48,7 @@
 '   unitCostGold(k) unitCostWood(k) unitFood(k) unitTrainTicks(k)
 '   unitRange(k) unitHp(k)
 '   buildCostGold(k) buildCostWood(k) buildTicks(k) buildFootprint(k)
-'   buildWidth(k) buildDepth(k)
+'   buildWidth(k) buildDepth(k) plannedBuildKind(peonId)
 '   buildFood(k) canBuild(k) canTrain(buildingId, unitKind)
 '   canUpgradeTower(buildingId, path) towerUpgrade(buildingId)
 ' Building positions are the minimum x/y corner; width runs along x and
@@ -103,6 +103,21 @@ sub trySite(siteX, siteY)
     edge = edge + 1
   wend
   placed = build(builderPeon, wanted, siteX, siteY)
+  if placed <> 0 then
+    spendGold = spendGold - buildCostGold(wanted)
+    spendWood = spendWood - buildCostWood(wanted)
+  end if
+end sub
+
+sub trainFromBudget(buildingId, troopKind)
+  troopGold = unitCostGold(troopKind)
+  troopWood = unitCostWood(troopKind)
+  if spendGold >= troopGold and spendWood >= troopWood and canTrain(buildingId, troopKind) <> 0 then
+    if train(buildingId, troopKind) <> 0 then
+      spendGold = spendGold - troopGold
+      spendWood = spendWood - troopWood
+    end if
+  end if
 end sub
 
 ' Diplomacy is reconsidered each second and immediately after eliminations.
@@ -189,6 +204,8 @@ myChurch = 0
 myBlacksmith = 0
 farmCount = 0
 busySites = 0
+spendGold = gold
+spendWood = wood
 peonCount = 0
 barracksCount = 0
 peonsIdle = 0
@@ -265,6 +282,12 @@ while index < obsCount
     end if
     if what = PeonKind then
       peonCount = peonCount + 1
+      plan = plannedBuildKind(obsId(index))
+      if plan >= 0 then
+        busySites = busySites + 1
+        spendGold = spendGold - buildCostGold(plan)
+        spendWood = spendWood - buildCostWood(plan)
+      end if
     end if
     if what = SoldierKind then
       soldierCount = soldierCount + 1
@@ -400,9 +423,7 @@ end if
 if myHall <> 0 then
   reservedWorkers = peonCount + trainingCount(myHall)
   if reservedWorkers < 8 then
-  if canTrain(myHall, PeonKind) <> 0 then
-    discardResult = train(myHall, PeonKind)
-  end if
+    call trainFromBudget(myHall, PeonKind)
   end if
 end if
 productionIndex = 0
@@ -410,9 +431,7 @@ while productionIndex < obsCount
   if obsKind(productionIndex) = 1 and obsOwner(productionIndex) = selfPlayer then
     if obsSub(productionIndex) = BarracksKind and obsIdle(productionIndex) = 1 then
       productionBarracks = obsId(productionIndex)
-      if canTrain(productionBarracks, SoldierKind) <> 0 then
-        discardResult = train(productionBarracks, SoldierKind)
-      end if
+      call trainFromBudget(productionBarracks, SoldierKind)
     end if
   end if
   productionIndex = productionIndex + 1

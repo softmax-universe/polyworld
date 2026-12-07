@@ -421,8 +421,8 @@ proc main() =
       inputFrame()
       pointAtUnit(other)
       let
-        ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
-          vp, cameraTarget.y)
+        (origin, direction) = mouseRay(window.mousePos.vec2, window.size.vec2, vp)
+        ground = pickSurfacePoint(origin, direction).position
         expected = groundDestination(
           linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
           run.world.map.side)
@@ -439,6 +439,33 @@ proc main() =
       check run.stateHash() == before
       check not attackGroundArmed
       check not selectionStarted and not lineGesture.active
+
+    test "attack ground centers its locked point under the cursor on slopes and water":
+      for onWater in [false, true]:
+        fixture()
+        run.world.units[run.world.unitIndex(soldier)].kind = CatapultUnit
+        let
+          ground = QuadLayer(originX: GridTiles div 2 + 2, originZ: GridTiles div 2,
+            width: 1, depth: 1, tiles: @[Tile(flags: TileExists,
+              tops: (if onWater: [-12'i16, -12, -12, -12] else: [8'i16, 16, 8, 16]))])
+          water = QuadLayer(originX: ground.originX, originZ: ground.originZ, water: true,
+            width: 1, depth: 1, tiles: @[Tile(flags: TileExists, tops: [-4'i16, -4, -4, -4])])
+          aim = vec3(2.78'f, (if onWater: -0.5'f else: 1.78'f), 0.31'f)
+        run.world.map.terrain = if onWater: @[ground, water] else: @[ground]
+        installImmutableLayers(run.world.map.terrain)
+        require run.world.armSelectedAttackGround(0, selectedIds)
+        inputFrame()
+        pointAt(screenPosition(aim, vp))
+        let pixel = window.mousePos.vec2
+        if onWater: rightClick() else: leftClick()
+        require run.submissions.len == 1
+        let action = decodeSubmission(run.submissions[0].encodeSubmission())
+        require action.kind == ActionAttackGround and run.world.applyReplayAction(action)
+        let
+          locked = run.world.units[run.world.unitIndex(soldier)].groundAttackPoint
+          marker = movementMarkerPoint(locked, includeWater = true)
+        check length(marker - aim) < 0.07'f
+        check length(screenPosition(marker, vp) - pixel) < 0.1'f
 
     test "Shift right targeting queues a point without drawing a formation":
       fixture()

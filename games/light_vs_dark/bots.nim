@@ -860,7 +860,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
           arguments[2] + size.depth - 1):
       return 0
     int32(game.canPlace(playerId, BuildingKind(arguments[0]), arguments[1],
-      arguments[2]))
+      arguments[2], planning = true))
   discard result.addFunction("canPlace", 3, canPlaceProc, 20)
 
   let canPlaceForProc: HostProc = proc(args: openArray[int32]): int32 =
@@ -871,13 +871,21 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
         args[3] > game.map.side - size.depth or
         game.scriptUnit(playerId, args[0]) < 0:
       return 0
-    int32(game.canPlace(playerId, BuildingKind(args[1]), args[2], args[3], args[0]))
+    int32(game.canPlace(playerId, BuildingKind(args[1]), args[2], args[3], args[0],
+      planning = true))
   discard result.addFunction("canPlaceFor", 4, canPlaceForProc, 20)
 
   let canQueueBuildProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Checks an unpaid plan against the same queue and placement rules as Shift.
     int32(game.canQueueBuild(playerId, args[0], args[1], args[2], args[3]))
   discard result.addFunction("canQueueBuild", 4, canQueueBuildProc, 40)
+
+  let plannedBuildKindProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Exposes the active unpaid build while the worker walks or waits on site.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0 or not game.units[index].hasBuildPlan: return -1
+    game.units[index].pendingBuildKind.ord.int32
+  discard result.addFunction("plannedBuildKind", 1, plannedBuildKindProc, 4)
 
   let queuedOrderCountProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Counts pending unit orders, excluding the active one.
@@ -939,6 +947,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     let index = game.scriptUnit(playerId, args[0])
     if index < 0: 0 else: int32(game.units[index].standGround)
   discard result.addFunction("unitHoldPosition", 1, unitHoldPositionProc, 4)
+
+  let unitSelfPreservationProc: HostProc = proc(args: openArray[int32]): int32 =
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: 0 else: int32(game.units[index].selfPreservation)
+  discard result.addFunction("unitSelfPreservation", 1, unitSelfPreservationProc, 4)
 
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
@@ -1131,6 +1144,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     if args[1] notin 0'i32 .. 1'i32: return 0
     int32(activeGame.applyHoldPosition(playerId, args[0], args[1] == 1))
   discard result.addFunction("setHoldPosition", 2, setHoldPositionProc, 12)
+
+  let setSelfPreservationProc: HostProc = proc(args: openArray[int32]): int32 =
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applySelfPreservation(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setSelfPreservation", 2, setSelfPreservationProc, 12)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.

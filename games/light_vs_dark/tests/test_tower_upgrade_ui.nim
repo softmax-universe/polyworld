@@ -3,20 +3,10 @@ import std/[importutils, math, os]
 import opengl
 import windy/internal
 import polyworld/viewers
-import ../presets, trafficfixture
+import ../presets, trafficfixture, constructionfixture
 include ../ui
 
 privateAccess(Window)
-
-proc completeFixtureBuilding(world: World, worker: int32, kind: BuildingKind,
-    x, y: int32): int32 =
-  ## Places a real owned building and skips its unrelated build time.
-  doAssert world.applyBuild(0, worker, kind.ord.int32, x, y)
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].buildTicks = 0
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  doAssert world.applyCancel(0, worker)
-  world.buildings[^1].id
 
 options.playerSlot = 1
 uiScaleMode = CustomUiScale
@@ -25,10 +15,9 @@ run = newLocalMatch(defaultConfig(2), ["", ""])
 run.world = trafficFixture(0, "open").world
 run.world.players[0].gold = 20000
 run.world.players[0].wood = 20000
-let worker = run.world.spawnUnit(0, PeonUnit, tile2(20, 20))
-let tower = run.world.completeFixtureBuilding(worker, TowerBuilding, 22, 20)
-discard run.world.completeFixtureBuilding(worker, BarracksBuilding, 28, 20)
-discard run.world.completeFixtureBuilding(worker, BlacksmithBuilding, 28, 26)
+let tower = run.world.addFixtureBuilding(0, TowerBuilding, 22, 20)
+discard run.world.addFixtureBuilding(0, BarracksBuilding, 28, 20)
+discard run.world.addFixtureBuilding(0, BlacksmithBuilding, 28, 26)
 var
   primaryId = tower
   selectedIds = @[tower]
@@ -106,7 +95,7 @@ flushPlayerCommands(run)
 let index = run.world.buildingIndex(tower)
 doAssert run.world.buildings[index].towerUpgradeTicks == 0
 
-discard run.world.completeFixtureBuilding(worker, LumberMillBuilding, 18, 24)
+discard run.world.addFixtureBuilding(0, LumberMillBuilding, 18, 24)
 for (kind, at) in [(GuardTowerUpgrade, guard), (CannonTowerUpgrade, cannon)]:
   let slot = build.slots[kind.ord - GuardTowerUpgrade.ord]
   resetHudTooltips()
@@ -137,7 +126,7 @@ for (kind, at) in [(GuardTowerUpgrade, guard), (CannonTowerUpgrade, cannon)]:
   flushPlayerCommands(run)
   doAssert run.world.buildings[index].towerUpgradeTicks == 0
 
-let second = run.world.completeFixtureBuilding(worker, TowerBuilding, 24, 20)
+let second = run.world.addFixtureBuilding(0, TowerBuilding, 24, 20)
 doAssert run.world.applyUpgradeTower(0, tower, GuardTowerUpgrade.ord.int32)
 doAssert run.world.selectedTowerUpgradeProducer(0, [second, tower], GuardTowerUpgrade) == second
 run.world.players[0].gold = 0

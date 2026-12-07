@@ -72,7 +72,7 @@ for settings in [DiplomacySettings(enabled: true),
   let
     attacker = world.spawnUnit(0, SoldierUnit, tile2(40, 40))
     defender = world.spawnUnit(1, SoldierUnit, tile2(40, 40))
-    worker = world.spawnUnit(1, PeonUnit, tile2(47, 40))
+    worker = world.spawnUnit(1, PeonUnit, tile2(45, 40))
   world.units[world.unitIndex(defender)].holdPosition = true
   world.players[1].gold = 10000
   world.players[1].wood = 10000

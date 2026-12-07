@@ -134,6 +134,6 @@ proc towerSite*(w: World, player, builderId: int32,
             abs(chebyshev(gate, site) - 3) + spacing * 2
           index = w.map.tileIndex(x, y)
         if (score < bestScore or (score == bestScore and index < result)) and
-            w.canPlace(player, TowerBuilding, x, y, builderId):
+            w.canPlace(player, TowerBuilding, x, y, builderId, planning = true):
           bestScore = score
           result = index

@@ -1,5 +1,5 @@
 ## Idle-worker cycling selects owned available peons without changing the world.
-import trafficfixture
+import trafficfixture, constructionfixture
 import ../[replays, shortcuts, unitselection]
 
 block stableCycleAndReadOnlySelection:
@@ -72,7 +72,7 @@ block townHallCycle:
   var halls = @[first]
   for (x, y) in [(30'i32, 30'i32), (40'i32, 30'i32)]:
     doAssert w.applyBuild(0, worker, TownHallBuilding.ord.int32, x, y)
-    halls.add w.buildings[^1].id
+    halls.add w.awaitFoundation(0, TownHallBuilding, x, y)
     doAssert w.applyCancel(0, worker)
   let before = Game(world: w).stateHash()
   var state: ShortcutState

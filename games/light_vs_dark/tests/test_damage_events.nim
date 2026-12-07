@@ -36,9 +36,6 @@ block ignoredDamage:
   world.damageEntity(target, -1, 1)
   world.damageEntity(target, 1)
   world.damageEntity(target, 1, 0)
-  unit.unholyArmorTicks = 10
-  world.damageEntity(target, 1, 1)
-  unit.unholyArmorTicks = 0
   unit.state = UnitInMine
   world.damageEntity(target, 1, 1)
   world.damageEntity(FirstMineId, 1, 1, friendlyFire = true)

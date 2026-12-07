@@ -1,5 +1,7 @@
 ## Deterministic player-wide research, through the authoritative action path.
+import constructionfixture
 import hallfixture
+from trafficfixture import openTrafficMap
 import polyworld/tapes, ../[content, maps, replays, sim, controls, multiplayer]
 
 let researchMap = generateMap(DefaultSeed)
@@ -24,11 +26,7 @@ proc laboratory(): World =
           site = tile2(x, y)
           break
       if site != NoTile: break
-    doAssert result.applyBuild(0, result.units[0].id,
-      kind.ord.int32, site.x.int32, site.y.int32)
-    result.buildings[^1].state = BuildingComplete
-    result.buildings[^1].hp = result.buildings[^1].maxHp
-    doAssert result.applyCancel(0, result.units[0].id)
+    discard result.addFixtureBuilding(0, kind, site.x.int32, site.y.int32)
 
 proc smith(w: World): int32 =
   for b in w.buildings:
@@ -96,7 +94,7 @@ block passiveCombatAndMovement:
             of PeonUnit, ArcherUnit: 1224'i32
             of SoldierUnit: 1046'i32
             of SummonUnit: 1121'i32
-            of KnightUnit: (if level == 1: 1379'i32 else: 1629'i32)
+            of KnightUnit: (if level == 1: 1624'i32 else: 1874'i32)
             of CatapultUnit: 562'i32
             of MageUnit, ClericUnit: 874'i32
             of SkeletonUnit: 747'i32
@@ -260,7 +258,7 @@ block categoriesUseTheirOwnResearchLimit:
       w.players[0].wood = 0
       let seconds =
         if category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
-            DarkVisionResearch, UnholyArmorResearch}: 24'i32
+            DarkVisionResearch, FleshBindResearch}: 24'i32
         else: 28'i32
       doAssert cost.ticks == seconds * TickRate
       doAssert w.applyResearch(0, w.buildings[i].id, category.ord.int32)
@@ -339,15 +337,16 @@ block buildingsGainCompletedShieldArmor:
   doAssert w.buildings[w.buildingIndex(target)].hp < hp
 
 block actualKnightMovement:
-  let w = laboratory()
-  let center = researchMap.side div 2
+  let map = openTrafficMap()
+  let w = newWorld(map, 1000)
+  let center = 25'i32
   let knight = w.spawnUnit(0, KnightUnit, tile2(center, center))
   let ordinary = w.clone()
   w.players[0].researchLevels[WindrunnerTraining] = 2
   doAssert ordinary.applyMove(0, knight, center + 8, center)
   doAssert w.applyMove(0, knight, center + 8, center)
-  ordinary.run(20)
-  w.run(20)
+  ordinary.run(2 * TickRate)
+  w.run(2 * TickRate)
   doAssert w.units[w.unitIndex(knight)].body.pos.x >
     ordinary.units[ordinary.unitIndex(knight)].body.pos.x
 

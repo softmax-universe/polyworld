@@ -1,5 +1,5 @@
 ## Unit stances share selection, keyboard and authoritative command routing.
-import trafficfixture, ../[attackorders, controls, replays, shortcuts]
+import trafficfixture, ../[attackorders, controls, multiplayer, replays, shortcuts]
 
 proc networkGame(world: World): Game =
   ## Supplies the real command validator with the fixture's match metadata.
@@ -17,7 +17,7 @@ proc acceptSubmissions(game: Game) =
     doAssert game.world.applyReplayAction(action)
   game.submissions.setLen(0)
 
-block everyUnitExposesBothToggles:
+block everyUnitExposesItsStances:
   for kind in UnitKind:
     clearPlayerCommands()
     let
@@ -28,6 +28,11 @@ block everyUnitExposesBothToggles:
       actions = world.contextualActions(0, [id])
     doAssert HoldFireShortcut in actions
     doAssert HoldPositionShortcut in actions
+    doAssert (SelfPreservationShortcut in actions) == kind.canDodgeCatapultShots
+    doAssert unit.selfPreservation == kind.canDodgeCatapultShots
+    doAssert (world.selectedUnitStance(0, [id], SelfPreservationStance) == StanceOn) ==
+      kind.canDodgeCatapultShots
+    doAssert (FireOnMoveShortcut in actions) == kind.isRanged
     doAssert (AttackGroundShortcut in actions) == (kind == CatapultUnit)
     doAssert world.performShortcut(0, [id], HoldFireShortcut)
     doAssert world.performShortcut(0, [id], HoldPositionShortcut)
@@ -70,7 +75,7 @@ block mixedSelectionsUseOneModeAndExcludeUnavailableUnits:
   doAssert not world.selectedUnitsHoldFire(0, selected)
   doAssert not world.selectedUnitsHoldPosition(0, selected)
   doAssert world.selectedUnitStance(0, selected) == StanceMixed
-  doAssert world.selectedUnitStance(0, selected, position = true) == StanceMixed
+  doAssert world.selectedUnitStance(0, selected, HoldPositionStance) == StanceMixed
   for shortcut in [HoldFireShortcut, HoldPositionShortcut]:
     doAssert world.performShortcut(0, selected, shortcut)
   game.flushPlayerCommands()
@@ -82,7 +87,7 @@ block mixedSelectionsUseOneModeAndExcludeUnavailableUnits:
   doAssert world.selectedUnitsHoldFire(0, selected)
   doAssert world.selectedUnitsHoldPosition(0, selected)
   doAssert world.selectedUnitStance(0, selected) == StanceOn
-  doAssert world.selectedUnitStance(0, selected, position = true) == StanceOn
+  doAssert world.selectedUnitStance(0, selected, HoldPositionStance) == StanceOn
   for shortcut in [HoldFireShortcut, HoldPositionShortcut]:
     doAssert world.performShortcut(0, selected, shortcut)
   game.flushPlayerCommands()
@@ -93,18 +98,60 @@ block mixedSelectionsUseOneModeAndExcludeUnavailableUnits:
   doAssert not world.selectedUnitsHoldFire(0, selected)
   doAssert not world.selectedUnitsHoldPosition(0, selected)
   doAssert world.selectedUnitStance(0, selected) == StanceOff
-  doAssert world.selectedUnitStance(0, selected, position = true) == StanceOff
+  doAssert world.selectedUnitStance(0, selected, HoldPositionStance) == StanceOff
   let invalid = [foreign, dying, inside, NoEntity, world.buildings[0].id]
+  doAssert SelfPreservationShortcut notin world.contextualActions(0, invalid)
   doAssert not world.queueSelectedHoldFire(0, invalid, true)
   doAssert not world.queueSelectedHoldPosition(0, invalid, true)
   game.flushPlayerCommands()
   doAssert game.submissions.len == 0
 
+  doAssert world.applySelfPreservation(0, archer, false)
+  doAssert world.selectedUnitStance(0, selected, SelfPreservationStance) == StanceMixed
+  doAssert not world.performShortcut(0, [catapult], SelfPreservationShortcut)
+  let dodgers = [worker, archer]
+  for enabled in [true, false]:
+    doAssert world.performShortcut(0, selected, SelfPreservationShortcut)
+    game.flushPlayerCommands()
+    doAssert game.submissions.len == dodgers.len
+    for i, action in game.submissions:
+      doAssert action.kind == ActionSelfPreservation and action.entityId == dodgers[i]
+      doAssert action.first == int32(enabled)
+    game.acceptSubmissions()
+    let expected = if enabled: StanceOn else: StanceOff
+    doAssert world.selectedUnitStance(0, selected, SelfPreservationStance) == expected
+    doAssert not world.units[world.unitIndex(catapult)].selfPreservation
+  for id in [foreign, dying, inside]:
+    doAssert world.units[world.unitIndex(id)].selfPreservation
+
+  doAssert world.applyFireOnMove(0, archer, true)
+  doAssert world.selectedUnitStance(0, selected, FireOnMoveStance) == StanceMixed
+  for enabled in [true, false]:
+    doAssert world.performShortcut(0, selected, FireOnMoveShortcut)
+    game.flushPlayerCommands()
+    doAssert game.submissions.len == 2
+    for i, action in game.submissions:
+      doAssert action.kind == ActionFireOnMove and action.first == int32(enabled)
+      doAssert action.entityId == [archer, catapult][i]
+      var decoded = decodeSubmission(encodeSubmission(action))
+      decoded.tick = action.tick
+      doAssert decoded == action
+    game.acceptSubmissions()
+    let stance = if enabled: StanceOn else: StanceOff
+    doAssert world.selectedUnitStance(0, selected, FireOnMoveStance) == stance
+  doAssert not world.applyFireOnMove(0, worker, true)
+  doAssert not world.applyFireOnMove(1, archer, true)
+  for value in [-1'i32, 2'i32]:
+    doAssert not world.applyReplayAction(ReplayAction(kind: ActionFireOnMove,
+      playerId: 0, entityId: archer, first: value))
+
 block stanceKeysResolveAndSuppressRepeats:
   var state: ShortcutState
-  let actions = {HoldFireShortcut, HoldPositionShortcut}
+  let actions = StanceActions
   doAssert DefaultShortcuts[HoldFireShortcut] == "F"
   doAssert DefaultShortcuts[HoldPositionShortcut] == "V"
+  doAssert DefaultShortcuts[FireOnMoveShortcut] == "Q"
+  doAssert DefaultShortcuts[SelfPreservationShortcut] == "P"
   for action in actions:
     let key = DefaultShortcuts[action][0]
     let pressed = state.pressShortcut(DefaultShortcuts, key, 0,

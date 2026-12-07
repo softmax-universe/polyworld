@@ -24,6 +24,8 @@ const
   RosterPath* = ChargenLibrary & "/lvd.json"
   MountedKnightPath* = DataRoot & "/characters/mounts/lizard-rider.glb"
   CatapultModelPath* = DataRoot & "/vehicles/catapult-game.glb"
+  LizardDenLizardPath* =
+    DataRoot & "/characters/mounts/lizard-bare-animated.glb"
   SpecialUnitScale* = 0.5'f
   MountedKnightSizeMultiplier* = 1.4'f
   SpecialTextureSize* = 512
@@ -61,6 +63,9 @@ const
     ["void_portal", ""]
   ]
   BuildingModelRoot* = DataRoot & "/terrain/lvd_buildings/models"
+  BuildingManifestPath* = DataRoot & "/terrain/lvd_buildings/manifest.json"
+  BuildingTexturePath* =
+    DataRoot & "/terrain/lvd_buildings/textures/buildings-atlas.png"
   FactionTextureRoot* = DataRoot & "/terrain/lvd_buildings/textures/factions"
   ConstructionManifestPath* =
     DataRoot & "/terrain/lvd_buildings/construction-manifest.json"
@@ -71,7 +76,7 @@ const
   ]
   BuildingProps*: array[BuildingKind, string] = [
     "town_hall", "farm", "barracks", "lumber_mill", TowerProps[NoTowerUpgrade],
-    "stables", "church", "blacksmith", "gold_mine"
+    "lizard_den", "stone_circle", "blacksmith", "gold_mine"
   ]
 
 type
@@ -213,7 +218,9 @@ proc generatedCharacterAssets*(): seq[Asset] =
   result.add fileAsset("characters/chargen/lvd.json")
   result.add modelAsset(MountedKnightPath, textureSize = SpecialTextureSize)
   result.add modelAsset(CatapultModelPath, textureSize = SpecialTextureSize)
+  result.add modelAsset(LizardDenLizardPath, textureSize = SpecialTextureSize)
   result.add fileAsset("characters/mounts/source/lizard-rider/license.md")
+  result.add fileAsset("characters/mounts/source/lizard/license.md")
   result.add fileAsset("vehicles/source/catapult-game/license.md")
   for path in ["manifest.json", manifest.skinPalette, manifest.hairPalette,
       manifest.pupilPalette, manifest.hatPalette]:
@@ -275,6 +282,8 @@ proc browserAssets*(): seq[Asset] =
   result.add imageAsset(RockgenTexture, GeneratorTextureSize)
   for path in buildingModelPaths():
     result.add modelAsset(path, textureSize = 512)
+  result.add imageAsset(BuildingTexturePath, 512)
+  result.add fileAsset(BuildingManifestPath)
   result.add fileAsset(ConstructionManifestPath)
   result.add fileAsset(FactionTextureRoot / "manifest.json")
   for faction in Faction:

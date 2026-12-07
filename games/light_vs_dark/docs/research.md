@@ -2,8 +2,8 @@
 
 All players and both factions have the same four passive research categories.
 These are multiplayer technology rules, **not campaign-level unlocks**.
-They also have six independent Orc spell unlocks described in
-[Orc spellcasting](healing.md). Spell unlocks have one level, and use their own
+They also have six independent spell unlocks described in
+[Spellcasting and healing](healing.md). Spell unlocks have one level, and use their own
 750/1500/3000-gold prices with no wood cost.
 
 | Category | Completed producer | Effect per completed tier |
@@ -11,7 +11,7 @@ They also have six independent Orc spell unlocks described in
 | Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
 | Tempered Edges | Blacksmith | Soldier, Rider, Necrolyte and Warlock +2 basic damage |
 | Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
-| Windrunner Training | Lizard Den | Rider walking 1.469 → 1.655 → 1.955 tiles/s |
+| Windrunner Training | Lizard Den | Rider top speed 1.763 → 1.949 → 2.249 tiles/s |
 
 All four passive categories have WC1's two sequential equipment upgrades.
 Effects apply dynamically to existing and future
@@ -23,8 +23,9 @@ armor reduces basic damage, including direct catapult hits; piercing attacks
 and unit siege splash bypass it. Cannon Tower splash is separately reduced
 by each target's armor. Towers start with 20 base armor, so shields raise them
 to 22 and 24. Selected buildings show their current armor.
-Cavalry uses the measured base, first-upgrade and second-upgrade travel speeds,
-with LvD's shared 20% movement boost.
+Cavalry starts with a 20% higher cruising speed than Archers and retains the
+original speed increments between research tiers. Riders build speed on
+straight runs, carry momentum into turns, and coast to a halt after a Stop order.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
 division without rounding to whole
 step ticks. Armor reduces basic damage, not piercing.
@@ -32,15 +33,15 @@ step ticks. Armor reduces basic damage, not piercing.
 ## Walking speed
 
 Both player appearances use original WC1's **Fast** setting as a baseline,
-then apply a **20% movement boost** to every unit. This includes loaded workers,
-summons and every cavalry upgrade tier. Displayed rates are rounded:
+then apply a **20% movement boost** to every unit. The LvD cavalry rates also
+include the higher cruising speed. Displayed top speeds are rounded.
 
-| Unit | Speed rating | WC1 baseline tiles/s | LvD tiles/s (+20%) |
+| Unit | Speed rating | WC1 baseline tiles/s | LvD top speed (tiles/s) |
 |---|---:|---:|---:|
 | Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* | 1.469 / 1.255* |
 | Soldier / Grunt | 7 | 1.046 | 1.255 |
 | Archer / Spearman | 8 | 1.224 | 1.469 |
-| Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.469 / 1.655 / 1.955 |
+| Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.763 / 1.949 / 2.249 |
 | Catapult | 4 | 0.562 | 0.674 |
 | Necrolyte / Warlock | 6 | 0.874 | 1.049 |
 | Daemon | 7 | 1.121 | 1.345 |
@@ -75,8 +76,8 @@ The old whole-number `stepTicks` metadata is not the movement authority.
 `wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
 LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
 research, mining, depot delivery, attack cooldowns, mana regeneration,
-summon decay and Unholy Armor all use this conversion. Walking applies the 20%
-boost to its measured baseline; other timers are unchanged by that boost.
+and summon decay all use this conversion. Flesh Bind has a one-second cooldown.
+Walking applies the 20% boost to its measured baseline; other timers are unchanged by that boost.
 Prices do not change with this clock correction.
 
 The [original scheduler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_19470/game_run_active_loop_reference.c)
@@ -102,7 +103,7 @@ This is the scheduled rate; slow original machines can fall behind it.
 | Warlock / Catapult training | 900 / 1000 | 18s / 20s |
 | Hall / Farm construction | 1000 | 20s |
 | Barracks / Mill / Lizard Den / Smith construction | 1500 | 30s |
-| Church construction | 2000 | 40s |
+| Sanctum construction | 2000 | 40s |
 
 The [original harvest entry handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_enter_building_reference.c)
 sets the 80-count interior timer and allocates mine gold or credits delivery on
@@ -168,7 +169,7 @@ War1gus is a recreation, not original engine code.
 - Only the next tier is requested. The command never supplies a target tier.
 - One active research per building and no duplicate category anywhere for that
   player. Different categories can progress in separate eligible buildings.
-- The producer must have no training queue. Churches train both Orc caster
+- The producer must have no training queue. Sanctums train both Orc caster
   types, so their training and spell research cannot overlap.
 - On the final countdown tick, the target tier becomes player-wide permanent
   state. Units have already advanced that tick; they use the new bonus next tick.

@@ -2,6 +2,7 @@
 ## Declared fixture isolates idle combat/cancel from production economy; no sockets.
 import jsony, polyworld/[rooms, relays, roomclients],
   ../[multiplayer, presets, sim, replays, content, controls]
+import constructionfixture
 
 var relay = Relay()
 var clients: seq[RoomClient]
@@ -68,16 +69,7 @@ for client in clients:
   for player in w.players.mitems:
     player.gold = 10000
     player.wood = 10000
-  # Remote enemy farm, with legal ordinary placement and blockers.
-  var remoteBuilder = NoEntity
-  for u in w.units:
-    if u.owner == 1: remoteBuilder = u.id; break
-  doAssert w.applyBuild(1, remoteBuilder, FarmBuilding.ord.int32, centre + 4, centre - 12)
-  farm = w.buildings[^1].id
-  doAssert w.applyCancel(1, remoteBuilder)
-  w.buildings[^1].state = BuildingComplete
-  w.buildings[^1].hp = BuildingTable[FarmBuilding].hp
-  w.buildings[^1].maxHp = BuildingTable[FarmBuilding].hp
+  farm = w.addFixtureBuilding(1, FarmBuilding, centre + 4, centre - 12)
   siege = w.spawnUnit(0, SoldierUnit, tile2(centre, centre - 12))
   duel = w.combatLane()
   mover = w.spawnUnit(0, SoldierUnit, tile2(duel.x.int32 - 2, duel.y.int32))

@@ -1,20 +1,9 @@
 ## Idle combat must use real sight, pathing and damage, not just target assignment.
 import std/unittest
-import trafficfixture
+import trafficfixture, constructionfixture
 
 proc run(w: World, ticks: int) =
   for _ in 0 ..< ticks: w.tickWorld(nil)
-
-proc farm(w: World, x, y: int32): int32 =
-  let builder = w.spawnUnit(1, PeonUnit, tile2(65, 65))
-  w.players[1].gold = 10000
-  w.players[1].wood = 10000
-  doAssert w.applyBuild(1, builder, FarmBuilding.ord.int32, x, y)
-  result = w.buildings[^1].id
-  doAssert w.applyCancel(1, builder)
-  w.buildings[^1].state = BuildingComplete
-  w.buildings[^1].hp = BuildingTable[FarmBuilding].hp
-  w.buildings[^1].maxHp = BuildingTable[FarmBuilding].hp
 
 suite "Idle military combat":
   test "uncommanded soldier approaches and damages a unit or structure":
@@ -22,7 +11,7 @@ suite "Idle military combat":
       let w = trafficFixture(0, "open").world
       let id = w.spawnUnit(0, SoldierUnit, tile2(40, 30))
       let u = w.units[w.unitIndex(id)]
-      let target = if building: w.farm(44, 30)
+      let target = if building: w.addFixtureBuilding(1, FarmBuilding, 44, 30)
                    else: w.spawnUnit(1, SoldierUnit, tile2(44, 30))
       if not building: w.units[w.unitIndex(target)].holdPosition = true
       let hp = if building: w.buildings[w.buildingIndex(target)].hp
@@ -65,7 +54,7 @@ suite "Idle military combat":
 
   test "idle melee retaliates against a visible shooter before a closer building":
     let w = trafficFixture(0, "open").world
-    let site = w.farm(42, 30)
+    let site = w.addFixtureBuilding(1, FarmBuilding, 42, 30)
     let id = w.spawnUnit(0, SoldierUnit, tile2(40, 30))
     let attacker = w.spawnUnit(1, ArcherUnit, tile2(40, 34))
     let u = w.units[w.unitIndex(id)]

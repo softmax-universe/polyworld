@@ -100,21 +100,26 @@ var workers: seq[Unit]
 for unit in world.units:
   if unit.owner == 0 and unit.id != builder.id:
     workers.add unit
-doAssert workers.len >= 1
+doAssert workers.len >= 2
 let
   miner = workers[0]
+  scoutBuilder = workers[1]
   woodcutter = miner
   tree = world.nearestTree(woodcutter.tile)
 var
   mine = NoEntity
   mineDistance = int32.high
+  enemyHall: Building
 for building in world.buildings:
+  if building.kind == TownHallBuilding and building.owner == 1:
+    enemyHall = building
   if building.kind == GoldMineBuilding:
     let distance = tileDistance(miner.tile, building.origin)
     if distance < mineDistance:
       mine = building.id
       mineDistance = distance
 doAssert mine != NoEntity and tree >= 0
+doAssert enemyHall.id != NoEntity and not world.buildingVisible(0, enemyHall)
 
 queueBuild(0, builder.id, FarmBuilding.ord.int32,
   first.x.int32, first.y.int32)
@@ -122,8 +127,10 @@ queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
   second.x.int32, second.y.int32, append = true)
 queueMove(0, builder.id, destination.x.int32, destination.y.int32,
   append = true)
+queueBuild(0, scoutBuilder.id, FarmBuilding.ord.int32,
+  enemyHall.origin.x, enemyHall.origin.y)
 var commands = a.takeCommands()
-doAssert commands.len == 3
+doAssert commands.len == 4
 let
   immediate = decodeSubmission(commands[0].payload)
   appended = decodeSubmission(commands[1].payload)
@@ -136,7 +143,9 @@ doAssert appended.third == second.y.int32
 doAssert decodeSubmission(appended.encodeSubmission()) == appended
 var
   started, waited, supplied, completed: bool
+  plannedInFog, discoveredHall: bool
   waitingTicks = 0
+  waitingClone: World
 for tick in 1'u32 .. uint32(Duration):
   let packet = RoomMessage(kind: TickPacket,
     seats: a.client.snapshot.seats, match: 1, tick: tick,
@@ -147,6 +156,15 @@ for tick in 1'u32 .. uint32(Duration):
   commands.setLen(0)
   doAssert a.game.stateHash() == b.game.stateHash(),
     "Queued construction must produce identical peer hashes every tick"
+  if tick >= uint32(DecisionTicks) and not discoveredHall:
+    if world.buildingVisible(0, enemyHall):
+      doAssert plannedInFog and not scoutBuilder.hasBuildPlan
+      doAssert world.buildingAt(enemyHall.origin).id == NoEntity
+      discoveredHall = true
+    else:
+      doAssert scoutBuilder.hasBuildPlan and scoutBuilder.targetTile == enemyHall.origin,
+        "A hidden enemy Town Hall must allow the farm ghost on both peers"
+      plannedInFog = true
   let
     farm = world.buildingAt(first)
     mill = world.buildingAt(second)
@@ -164,9 +182,20 @@ for tick in 1'u32 .. uint32(Duration):
     doAssert builder.orderQueue[0].third == second.y.int32
   if farm.id != NoEntity and farm.state == BuildingComplete and not supplied:
     doAssert mill.id == NoEntity
-    doAssert builder.orderQueue.len == 2,
+    doAssert builder.orderQueue.len > 0 and builder.orderQueue[^1].kind == ActionMove,
       "An unaffordable build must retain the move behind it"
-    inc waitingTicks
+    let plannedMill = Building(origin: second,
+      footprint: BuildingTable[LumberMillBuilding].footprint)
+    if constructionInRange(plannedMill, builder):
+      inc waitingTicks
+      if waitingClone == nil:
+        waitingClone = world.clone()
+      else:
+        waitingClone.tickWorld(nil)
+        doAssert Game(world: waitingClone).stateHash() == a.game.stateHash(),
+          "Clones at an unfunded site must preserve the pending build and move"
+    doAssert world.players[0].gold == StartingGold - BuildingTable[FarmBuilding].gold
+    doAssert world.players[0].wood == StartingWood - BuildingTable[FarmBuilding].wood
     if waitingTicks >= DecisionTicks * 2:
       waited = true
       queueHarvest(0, miner.id, mine, 0)
@@ -175,6 +204,8 @@ for tick in 1'u32 .. uint32(Duration):
       supplied = true
   if mill.id != NoEntity:
     doAssert waited, "The second site must wait for real harvested resources"
+    if mill.state == BuildingUnderConstruction:
+      doAssert constructionInRange(mill, builder)
     doAssert farm.id != NoEntity and farm.state == BuildingComplete,
       "The first building must finish before the second site starts"
     if mill.state == BuildingComplete and builder.state == UnitIdle and
@@ -184,19 +215,21 @@ for tick in 1'u32 .. uint32(Duration):
         "The final move must execute after both buildings complete"
       break
   commands = a.takeCommands()
+doAssert discoveredHall, "Scouting the enemy Town Hall must clear the farm ghost"
 doAssert started and waited and completed,
   "Queued builds must resume after harvesting and finish their final move"
 doAssert world.players[0].goldGathered >= GoldPerTrip
 doAssert world.players[0].woodGathered >= WoodPerTrip
 
 let data = decodeReplay(encodeReplay(a.game.recorder.data))
-doAssert data.actions.len == 5
+doAssert data.actions.len == 6
 doAssert data.actions[0].kind == ActionBuild
 doAssert not data.actions[0].append
 doAssert data.actions[1].kind == ActionBuild
 doAssert data.actions[1].append
 doAssert data.actions[1].third == second.y.int32
 doAssert data.actions[2].kind == ActionMove and data.actions[2].append
+doAssert data.actions[3].kind == ActionBuild and data.actions[3].entityId == scoutBuilder.id
 let
   playback = newGame(world.map, Duration, data.header.setup.diplomacySettings)
   cursor = initReplayPlayer(data)

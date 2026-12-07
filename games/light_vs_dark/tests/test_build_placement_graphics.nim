@@ -1,6 +1,7 @@
 ## Native regression: execute production graphics handlers, not copied input logic.
 import std/[unittest, macros, importutils, strutils]
 import windy/internal
+from constructionfixture import addFixtureBuilding
 from trafficfixture import trafficFixture
 include ../graphics
 privateAccess(Window)
@@ -229,8 +230,12 @@ proc main() =
         check run.submissions[0].append == append
         check run.stateHash() == outside
 
-    test "left world press queues one build and release never changes selection":
+    test "left click places an unfunded plan and release keeps the worker selected":
       fixture()
+      run.world.players[0].gold = 0
+      run.world.players[0].wood = 0
+      drawBuildGhost(viewProjection)
+      check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
       let before = run.stateHash()
       inputFrame({MouseLeft})
       inputFrame(released = {MouseLeft})
@@ -319,6 +324,8 @@ proc main() =
         fixture()
         run.world.players[0].gold = 5000
         run.world.players[0].wood = 5000
+        run.world.place(run.world.units[run.world.unitIndex(worker)],
+          tile2(origin[0] - 1, origin[1]))
         require run.world.applyBuild(0, worker, FarmBuilding.ord.int32,
           origin[0], origin[1])
         pendingBuild = -1
@@ -361,18 +368,47 @@ proc main() =
       check run.submissions.len == 0
       check unit.state == UnitInMine
 
-    test "invalid footprint keeps blueprint without selecting or attacking":
-      fixture()
-      discard run.world.spawnUnit(1, SoldierUnit, tile2(origin[0], origin[1]))
-      attackMoveArmed = true
-      inputFrame({MouseLeft})
-      pointAt(targetMouse + vec2(80, 20))
-      inputFrame(released = {MouseLeft})
-      run.flushPlayerCommands()
-      check run.submissions.len == 0
-      check pendingBuild == FarmBuilding.ord.int32
-      check selectedIds == @[worker]
-      check not selectionStarted
+    test "plain and Shift clicks accept hidden enemies and reject spotted ones":
+      for building in [false, true]:
+        for append in [false, true]:
+          fixture()
+          let builder = run.world.units[run.world.unitIndex(worker)]
+          run.world.place(builder, tile2(origin[0] - 12, origin[1]))
+          let site = tile2(origin[0], origin[1])
+          if building:
+            discard run.world.addFixtureBuilding(1, FarmBuilding, origin[0], origin[1])
+          else:
+            discard run.world.spawnUnit(1, SoldierUnit, site)
+          run.world.rebuildVision()
+          require not run.world.visible(0, site)
+          if append: window.state.buttonDown.incl KeyLeftShift
+          drawBuildGhost(viewProjection)
+          check ghostOrigin == site
+          check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
+          inputFrame({MouseLeft})
+          inputFrame(released = {MouseLeft})
+          run.flushPlayerCommands()
+          require run.submissions.len == 1
+          let order = run.submissions[0]
+          check order.kind == ActionBuild and order.entityId == worker
+          check order.second == origin[0] and order.third == origin[1]
+          check order.append == append
+
+          run.world.place(builder, tile2(origin[0] - 2, origin[1]))
+          run.world.rebuildVision()
+          require run.world.visible(0, site)
+          pendingBuild = FarmBuilding.ord.int32
+          attackMoveArmed = true
+          drawBuildGhost(viewProjection)
+          check ghostTint == vec4(0.95, 0.28, 0.22, 0.42)
+          inputFrame({MouseLeft})
+          pointAt(targetMouse + vec2(80, 20))
+          inputFrame(released = {MouseLeft})
+          run.flushPlayerCommands()
+          check run.submissions.len == 1
+          check pendingBuild == FarmBuilding.ord.int32
+          check selectedIds == @[worker]
+          check not selectionStarted
 
     test "HUD choice press and release cannot place on underlying world":
       fixture()
@@ -506,7 +542,11 @@ proc main() =
       let destination = tile2(origin[0] + size.width div 2,
         origin[1] + size.depth div 2)
       discard run.world.spawnUnit(1, SoldierUnit, destination)
-      require not run.world.canPlace(FarmBuilding, origin[0], origin[1])
+      run.world.place(run.world.units[run.world.unitIndex(worker)],
+        tile2(origin[0] - 1, origin[1]))
+      run.world.rebuildVision()
+      require run.world.visible(0, destination)
+      require not run.world.canPlanBuildAt(0, worker, pendingBuild, origin[0], origin[1])
       inputFrame({MouseRight})
       inputFrame(released = {MouseRight})
       run.flushPlayerCommands()

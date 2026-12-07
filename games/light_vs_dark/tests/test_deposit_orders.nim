@@ -1,4 +1,5 @@
 ## Explicit cargo delivery uses the authoritative automatic-trip machinery.
+import constructionfixture
 import ../[content, maps, sim]
 
 type Fixture = object
@@ -35,15 +36,7 @@ proc fixture(): Fixture =
   w.players[0].gold = 5000
   w.players[0].wood = 5000
   let site = w.arena(6, 0)
-  doAssert w.applyBuild(0, result.unit.id, LumberMillBuilding.ord.int32,
-    site.x.int32, site.y.int32)
-  for structure in w.buildings.mitems:
-    if structure.owner == 0 and structure.kind == LumberMillBuilding:
-      result.mill = structure.id
-      structure.state = BuildingComplete
-      structure.hp = structure.maxHp
-  doAssert result.mill != NoEntity
-  doAssert w.applyCancel(0, result.unit.id)
+  result.mill = w.addFixtureBuilding(0, LumberMillBuilding, site.x.int32, site.y.int32)
 
 proc finishDelivery(f: Fixture) =
   ## Waits through credit on entry and the full interior stay before exit.
@@ -254,28 +247,19 @@ block blockedDestroyedHallKeepsItsVisitorMetadataUntilAnExitOpens:
   f.unit.carryWood = 100
   doAssert f.world.applyDeposit(0, f.unit.id, f.hall)
   f.enterDepot()
-  let builder = f.world.spawnUnit(0, PeonUnit, f.world.arena(2, 4))
-
-  proc completeFarm(x, y: int32): int32 =
-    ## Registers real solid blockers without waiting through unrelated builds.
-    doAssert f.world.applyBuild(0, builder, FarmBuilding.ord.int32, x, y)
-    result = f.world.buildings[^1].id
-    f.world.buildings[^1].state = BuildingComplete
-    f.world.buildings[^1].hp = f.world.buildings[^1].maxHp
-    doAssert f.world.applyCancel(0, builder)
 
   var exitFarm = NoEntity
   for delta in [tile2(-2, -2), tile2(0, -2), tile2(2, -2),
       tile2(-2, 0), tile2(2, 0), tile2(-2, 2), tile2(0, 2), tile2(2, 2)]:
-    let farm = completeFarm(origin.x.int32 + delta.x.int32,
-      origin.y.int32 + delta.y.int32)
+    let farm = f.world.addFixtureBuilding(0, FarmBuilding,
+      origin.x.int32 + delta.x.int32, origin.y.int32 + delta.y.int32)
     if delta == tile2(2, 0): exitFarm = farm
   for tick in 0 ..< DepositTicks + 2:
     f.world.tickWorld(nil)
     doAssert f.unit.state == UnitInHall
   doAssert f.unit.stateTicks == 0
   f.world.damageEntity(f.hall, 100000)
-  discard completeFarm(origin.x.int32, origin.y.int32)
+  discard f.world.addFixtureBuilding(0, FarmBuilding, origin.x.int32, origin.y.int32)
   let creditedWood = f.world.players[0].wood
   for tick in 0 ..< RubbleTicks + 2:
     f.world.tickWorld(nil)

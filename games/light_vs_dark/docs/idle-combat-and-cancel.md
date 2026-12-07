@@ -27,9 +27,10 @@ the next tick starts any Shift successor before considering automatic combat.
   separate player-facing Hold command introduced here.
 - Peons have a weak melee attack on explicit combat orders. Otherwise hostile
   damage makes them flee along a legal route away from its source, cancelling
-  work and queued orders while retaining cargo. Clerics use the Orc spellbook instead of automatic
-  healing. Towers retain
-  their fixed-footprint passive firing logic and never acquire movement.
+  work and queued orders while retaining cargo. Necrolytes automatically heal nearby wounded friendly
+  units after Flesh Bind is researched, unless Auto Heal is toggled off. Healing
+  preserves orders and does not chase patients. Towers retain their fixed-footprint
+  passive firing logic and never acquire movement.
 - Death, diplomacy and lost current sight still end combat. Paths remain ordinary
   bounded terrain paths; visible but unreachable enemies do not grant wall passage.
 

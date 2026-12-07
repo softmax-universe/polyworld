@@ -218,13 +218,11 @@ proc tileTopHit(origin, dir: Vec3, layer: QuadLayer, x, z: int): float32 =
     if distance > 0 and (result < 0 or distance < result):
       result = distance
 
-proc pickTile*(
+proc pickTileTop(
     origin, dir: Vec3,
-    minLayer = 0,
-    maxLayer = -1
-): tuple[hit: bool, layer, x, z: int] =
-  ## Returns the nearest existing tile top hit by a ray.
-  ## Missing tiles do not block, so a shaft hole picks the ramp below.
+    minLayer, maxLayer: int, includeWater: bool
+): tuple[hit: bool, layer, x, z: int, position: Vec3] =
+  ## Returns the nearest top triangle the ray hits, including its exact world point.
   if dir.length < 1e-8:
     return
   let
@@ -241,7 +239,7 @@ proc pickTile*(
     hitLayer, hitX, hitZ = 0
   for li in first .. last:
     let layer = layers[li]
-    if layer.water:
+    if layer.water and not includeWater:
       continue
     for z in 0 ..< layer.depth:
       for x in 0 ..< layer.width:
@@ -253,7 +251,21 @@ proc pickTile*(
           hitX = x
           hitZ = z
   if found:
-    result = (true, hitLayer, hitX, hitZ)
+    result = (true, hitLayer, hitX, hitZ, origin + ray * best)
+
+proc pickTile*(
+    origin, dir: Vec3,
+    minLayer = 0,
+    maxLayer = -1
+): tuple[hit: bool, layer, x, z: int] =
+  ## Returns the nearest solid tile top. Holes can expose a lower ramp.
+  let pick = pickTileTop(origin, dir, minLayer, maxLayer, includeWater = false)
+  (pick.hit, pick.layer, pick.x, pick.z)
+
+proc pickSurfacePoint*(origin, dir: Vec3): tuple[hit: bool, position: Vec3] =
+  ## Resolves a cursor ray against the visible terrain, including water and decks.
+  let pick = pickTileTop(origin, dir, 0, -1, includeWater = true)
+  (pick.hit, pick.position)
 
 proc pickWalkableTile*(
     origin, dir: Vec3,
@@ -394,18 +406,21 @@ proc groundHeight*(worldX, worldZ: float32): float32 =
   ## Rendered height of the ground layer at a world position.
   discard layerHeight(0, worldX, worldZ, result)
 
-proc surfaceHeight*(worldX, worldZ: float32): float32 =
-  ## The topmost solid surface at a world position: the highest non-water
-  ## layer with a tile there (a bridge deck wins over the riverbed below).
+proc surfaceHeight*(worldX, worldZ: float32, includeWater: bool): float32 =
+  ## The highest solid surface, optionally including the visible water surface.
   var found = false
   for layerIndex in 0 ..< layers.len:
-    if layers[layerIndex].water:
+    if layers[layerIndex].water and not includeWater:
       continue
     var height: float32
     if layerHeight(layerIndex, worldX, worldZ, height):
       if not found or height > result:
         result = height
       found = true
+
+proc surfaceHeight*(worldX, worldZ: float32): float32 {.inline.} =
+  ## Solid surface for units and other callers that follow the riverbed.
+  surfaceHeight(worldX, worldZ, includeWater = false)
 
 proc surfaceHeightNear*(
     worldX, worldZ, referenceY: float32

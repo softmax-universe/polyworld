@@ -15,7 +15,8 @@ type
     SpellCommandTooltip, TowerUpgradeCommandTooltip,
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
     ClearRallyCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
-    HoldPositionCommandTooltip, StopCommandTooltip
+    HoldPositionCommandTooltip, StopCommandTooltip, FireOnMoveCommandTooltip,
+    AutoHealCommandTooltip, AutoRaiseCommandTooltip, SelfPreservationCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind
@@ -116,8 +117,7 @@ proc tooltipBuildingName*(kind: BuildingKind, player: int32): string =
   of LumberMillBuilding: "Lumber Mill"
   of TowerBuilding: "Tower"
   of StablesBuilding: "Lizard Den"
-  of ChurchBuilding:
-    if player mod FactionCount == DarkPlayer: "Temple" else: "Church"
+  of ChurchBuilding: "Sanctum"
   of BlacksmithBuilding: "Blacksmith"
   of GoldMineBuilding: "Gold Mine"
 
@@ -147,7 +147,7 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
     of StablesBuilding:
       "Unlocks Riders at the Barracks together with a Blacksmith. This building does not train units itself."
     of ChurchBuilding:
-      "Trains Necrolytes and Warlocks and researches their Orc spellbooks. Each caster has three spells; researching one unlocks it only for that caster type."
+      "Trains Necrolytes and Warlocks and researches their spells. Each caster has three spells; researching one unlocks it only for that caster type."
     of BlacksmithBuilding:
       "Unlocks advanced Barracks troops together with their other required buildings. Select it and open Upgrades to research Tempered Edges or Runed Plating."
     of GoldMineBuilding:
@@ -247,13 +247,15 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of ArcherUnit:
       "A ranged fighter whose piercing attacks ignore armor. Keep behind tougher troops."
     of MageUnit:
-      "Uses the Warlock spellbook: Spiders, Poison Cloud and Daemon. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
+      "Uses the Warlock spellbook: Spiders, Poison Cloud and Daemon. Research each spell at a Sanctum. Attacks and spells spend its regenerating mana."
     of KnightUnit:
       "An armored Rider on a giant lizard who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures neighbouring the impact. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the splash area. Explicit targets and Attack Ground allow risky shots; Hold Fire allows manual shots only."
+      let diameter = number(2 * CatapultSplashRadius.toFloat64)
+      "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures in a circle " &
+        diameter & " tiles across. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the circle. Explicit targets and Attack Ground allow risky shots. Hold Fire allows manual shots only."
     of ClericUnit:
-      "Uses the Necrolyte spellbook: Raise Dead, Dark Vision and Unholy Armor. Research each spell at a Church or Temple. Attacks and spells spend its regenerating mana."
+      "Uses Raise Dead, Dark Vision and Flesh Bind, researched at a Sanctum. Auto Heal and Auto Raise start on and can be toggled off. Once researched, they heal nearby friendly units and raise nearby visible corpses without interrupting orders. Healing takes priority; raising spends 70 mana per corpse from the mana left."
     of SummonUnit:
       "A powerful Daemon created by a Warlock's researched spell. It consumes no food and is not trained at a building. Its magic decays, followed by its health."
     of SkeletonUnit:
@@ -313,17 +315,17 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.requirements = "Research " & researchName(spellResearch(spell))
 
 proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
-  ## Describes the Orc spellbook shared by both factions.
+  ## Describes the caster spellbooks shared by both factions.
   let stats = spellStats(kind)
   result.title = spellName(kind)
   result.subtitle = UnitNames[stats.caster] & " spell"
   result.description = case kind
     of RaiseDeadSpell:
-      "Raises up to three nearby corpses as Skeletons, spending mana for each successful resurrection. Requires suitable corpses near the caster."
+      "Raises up to three nearby visible, mature corpses as Skeletons. Mana is paid separately for each corpse successfully raised. Auto Raise starts on and can be toggled off; it raises nearby corpses without following them or interrupting orders. Auto Heal uses mana first."
     of DarkVisionSpell:
       "Reveals a small area anywhere on the map. Select this spell, then choose the ground to inspect."
-    of UnholyArmorSpell:
-      "Temporarily protects a unit from damage at the cost of its health. Targets with 30 HP or less are reduced to 1 HP; healthier targets lose half their HP. Select a visible unit in range."
+    of FleshBindSpell:
+      "Mends a friendly unit, including the caster, using mana for each HP restored. Select a visible injured unit in range. Auto Heal starts on and casts this spell nearby without interrupting orders; it can be toggled off."
     of SpidersSpell:
       "Summons up to four Spiders beside the caster, spending mana for each creature that can be placed."
     of PoisonCloudSpell:
@@ -331,11 +333,21 @@ proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
     of DaemonSpell:
       "Summons one Daemon beside the caster. It requires no gold, wood, food or building production time."
   result.rows = @[("Mana", $stats.mana)]
-  if kind in {RaiseDeadSpell, SpidersSpell}:
+  if kind == RaiseDeadSpell:
+    result.rows[0].label = "Mana per corpse"
+    result.rows.add ("1 / 2 / 3 corpses", $stats.mana & " / " &
+      $(stats.mana * 2) & " / " & $(stats.mana * 3) & " mana")
+  elif kind == SpidersSpell:
     result.rows[0].label = "Mana per creature"
+  elif kind == FleshBindSpell:
+    result.rows[0] = ("Mana per HP", $FleshBindManaPerHp)
+    result.rows.add ("Healing", "Up to " & $FleshBindMaxHeal & " HP per cast")
+    result.rows.add ("Cooldown", tooltipSeconds(FleshBindCooldownTicks))
   if kind == DarkVisionSpell:
     result.rows.add ("Range", "Anywhere on the map")
-  elif kind in {RaiseDeadSpell, SpidersSpell, DaemonSpell}:
+  elif kind == RaiseDeadSpell:
+    result.rows.add ("Target", "Corpses within " & $stats.rangeTiles & " tiles")
+  elif kind in {SpidersSpell, DaemonSpell}:
     result.rows.add ("Target", "Around the caster")
   else:
     result.rows.add ("Range", $stats.rangeTiles & " tiles")

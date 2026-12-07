@@ -41,17 +41,41 @@ for unit in w.units:
 doAssert worker != nil, "Fresh generated map must offer a farm over an opening peon"
 doAssert w.canBuild(0, FarmBuilding)
 doAssert not w.canPlace(FarmBuilding, origin.x.int32, origin.y.int32)
-let baseline = a.game.stateHash()
-queueBuild(0, worker.id, FarmBuilding.ord.int32, origin.x.int32, origin.y.int32)
-a.flushSubmissions()
-doAssert a.game.stateHash() == baseline, "Submission cannot mutate local authority"
-var commands: seq[Command]
-for bytes in a.client.outgoing:
-  let message = decode(bytes)
-  if message.kind == SubmitCommand:
-    commands.add Command(participant: 1, seat: message.seat,
-      sequence: message.sequence, payload: message.payload)
-doAssert commands.len == 1
+proc submitFarm(session: NetworkMatch): seq[Command] =
+  let before = session.game.stateHash()
+  queueBuild(0, worker.id, FarmBuilding.ord.int32, origin.x.int32, origin.y.int32)
+  session.flushSubmissions()
+  doAssert session.game.stateHash() == before, "Submission cannot mutate local authority"
+  for bytes in session.client.outgoing:
+    let message = decode(bytes)
+    if message.kind == SubmitCommand:
+      result.add Command(participant: 1, seat: message.seat,
+        sequence: message.sequence, payload: message.payload)
+  doAssert result.len == 1
+
+block acceptDirectOrderWithoutFunds:
+  let session = prepareNetworkMatch(clientFor(1), ["", ""])
+  session.start(event)
+  let world = session.game.world
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  let before = world.buildings.len
+  let submitted = session.submitFarm()
+  for tick in 1'u32 .. uint32(DecisionTicks):
+    session.applyPacket(RoomMessage(kind: TickPacket,
+      seats: session.client.snapshot.seats, match: 1, tick: tick,
+      commands: (if tick == 1: submitted else: @[])))
+  doAssert session.game.recorder.data.actions.len == 1,
+    "Both the client and the authority must accept an unpaid direct order"
+  let action = session.game.recorder.data.actions[0]
+  doAssert action.kind == ActionBuild and not action.append
+  let waiting = world.units[world.unitIndex(worker.id)]
+  doAssert waiting.hasBuildPlan and waiting.pendingBuildKind == FarmBuilding
+  doAssert waiting.targetTile == origin
+  doAssert world.buildings.len == before
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+let commands = a.submitFarm()
 var siteId = NoEntity
 var snapshot: World
 for tick in 1'u32 .. uint32(Duration):

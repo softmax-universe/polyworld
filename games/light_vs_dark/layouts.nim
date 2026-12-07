@@ -30,7 +30,7 @@ type
   BuildPanels* = object
     contents*: GameUiPanel
     slots*: seq[GameUiPanel]
-    footer*: array[3, GameUiPanel]
+    footer*: array[5, GameUiPanel]
 
   SpectatorScoreLayout* = object
     panel*, header*, body*, nameHeader*: GameUiPanel
@@ -212,6 +212,7 @@ proc buildPanels*(panel: GameUiPanel, count = 16,
   const
     CardSize = 64.0'f
     CardGap = 10.0'f
+    FooterGap = 5.0'f
     CompactColumns = 6
     CompactGap = 8.0'f
   var rows = panel.stack(TopToBottom, vec2(20, 12))
@@ -219,7 +220,9 @@ proc buildPanels*(panel: GameUiPanel, count = 16,
   let footer = GameUiPanel(
     origin: result.contents.origin + vec2(0, result.contents.size.y - CardSize),
     size: vec2(result.contents.size.x, CardSize))
-  stackGrid(footer, vec2(CardSize), result.footer.len, vec2(CardGap),
+  let footerWidth = min(CardSize,
+    (footer.size.x - (result.footer.len - 1).float32 * FooterGap) / result.footer.len.float32)
+  stackGrid(footer, vec2(footerWidth, CardSize), result.footer.len, vec2(FooterGap),
     result.footer)
   if reserveFooter:
     result.contents.size.y -= CardSize + CardGap

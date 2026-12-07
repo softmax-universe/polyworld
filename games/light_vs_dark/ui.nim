@@ -446,10 +446,7 @@ proc shortcutBlockReason(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction): string =
   ## Shares purchase costs and pending budgets between mouse and hotkeys.
   if action notin world.contextualActions(player, selected): return
-  if action <= BuildBlacksmithShortcut:
-    let stats = BuildingTable[BuildingKind(action.ord)]
-    result = world.purchaseResourceReason(player, stats.gold, stats.wood)
-  elif action <= TrainSummonShortcut:
+  if action in TrainPeonShortcut .. TrainSummonShortcut:
     let stats = unitOf(player, UnitKind(action.ord - TrainPeonShortcut.ord))
     result = world.purchaseResourceReason(player, stats.gold, stats.wood,
       stats.food)
@@ -826,8 +823,7 @@ proc buildingName(kind: BuildingKind, owner = -1'i32): string =
   of LumberMillBuilding: "Lumber Mill"
   of TowerBuilding: "Tower"
   of StablesBuilding: "Lizard Den"
-  of ChurchBuilding:
-    if owner mod FactionCount == DarkPlayer: "Temple" else: "Church"
+  of ChurchBuilding: "Sanctum"
   of BlacksmithBuilding: "Blacksmith"
   of GoldMineBuilding: "Gold Mine"
 
@@ -1149,7 +1145,8 @@ proc drawUi*(
       if workerBuildMenu: construction
       elif workerSelected: contextual - construction
       else: contextual
-    footerActions = palette * (StanceActions + {CancelSiteShortcut})
+    footerActions = palette * ((StanceActions - {AutoHealShortcut, AutoRaiseShortcut}) +
+      {CancelSiteShortcut})
     showStop = canCommand and (contextual * StanceActions) != {}
   var
     showClearRally = false
@@ -1180,6 +1177,10 @@ proc drawUi*(
        of RepairCommandTooltip: RepairShortcut in palette
        of UnitFireModeTooltip: HoldFireShortcut in palette
        of HoldPositionCommandTooltip: HoldPositionShortcut in palette
+       of FireOnMoveCommandTooltip: FireOnMoveShortcut in palette
+       of SelfPreservationCommandTooltip: SelfPreservationShortcut in palette
+       of AutoHealCommandTooltip: AutoHealShortcut in palette
+       of AutoRaiseCommandTooltip: AutoRaiseShortcut in palette
        of StopCommandTooltip: showStop
        of CatapultGroundCommandTooltip: AttackGroundShortcut in palette
        of WorkerBuildCommandTooltip, WorkerGatherCommandTooltip:
@@ -1290,7 +1291,7 @@ proc drawUi*(
           case run.world.map.kinds[index]
           of 5'u8: rgbx(32, 62, 38, 255)
           of 1'u8: rgbx(146, 128, 88, 255)
-          of 3'u8: rgbx(84, 92, 66, 255)
+          of uint8(MarshTile): rgbx(70, 126, 145, 255)
           else: rgbx(66, 96, 58, 255)
       if viewMode != 0:
         if not run.world.explored(viewMode - 1, x, y):
@@ -1704,6 +1705,8 @@ proc drawUi*(
       of CancelSiteShortcut: build.footer[0]
       of HoldFireShortcut: build.footer[1]
       of HoldPositionShortcut: build.footer[2]
+      of FireOnMoveShortcut: build.footer[3]
+      of SelfPreservationShortcut: build.footer[if FireOnMoveShortcut in palette: 4 else: 3]
       else:
         let slot = build.slots[paletteIndex]
         inc paletteIndex
@@ -1714,17 +1717,17 @@ proc drawUi*(
       let
         kind = BuildingKind(action.ord)
         stats = BuildingTable[kind]
-      shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
-      let enabled = shortfall == default(PurchaseShortfall) and
-        run.world.canBuild(player, kind)
+        enabled = run.world.canPlanBuild(player, kind)
       sk.drawBuildPortrait(slot, buildingPortraitKey(player, kind),
         enabled)
       sk.hoverSound(slot, hoverCommands and enabled)
       sk.drawSlotCosts(slot, stats.gold, stats.wood)
       if hovered:
+        shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
         hoveredTarget = buildingTooltipTarget(kind, player)
         hoveredIcon = buildingPortraitKey(player, kind)
         hoveredDetails = buildingDetails(kind, player)
+        hoveredDetails.rows.add ("Payment", "When the worker starts construction")
     elif action <= TrainSummonShortcut:
       let
         kind = UnitKind(action.ord - TrainPeonShortcut.ord)
@@ -1762,7 +1765,11 @@ proc drawUi*(
       sk.hoverSound(slot, hoverCommands and enabled)
       sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, ManaHeaderHeight),
         rgbx(12, 14, 20, 230))
-      sk.drawLabel($spellMana(spell) & " mana", slot.origin + vec2(3, 1),
+      let manaLabel = if spell == FleshBindSpell:
+          $FleshBindManaPerHp & " mana/HP"
+        elif spell == RaiseDeadSpell: $spellMana(spell) & "/each"
+        else: $spellMana(spell) & " mana"
+      sk.drawLabel(manaLabel, slot.origin + vec2(3, 1),
         vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),
         "Small", CenterAlign)
       if hovered:
@@ -1805,30 +1812,50 @@ proc drawUi*(
           hoveredDetails.rows.add ("Remaining", tooltipSeconds(remaining))
     elif action in StanceActions:
       let
-        position = action == HoldPositionShortcut
-        stance = run.world.selectedUnitStance(player, commandIds, position)
-        icon = if position: "hold" else: HoldFireIcon
-        label = if position: "Hold position" else: "Hold fire"
+        (kind, tooltip, icon, label, caption, description) = case action
+          of HoldPositionShortcut:
+            (HoldPositionStance, HoldPositionCommandTooltip, "hold",
+              "Hold position", "Hold pos.",
+              "Attack enemies within range and hold this spot. Units with Dodge enabled return here after evading a catapult shot. Move and work orders still work.")
+          of AutoRaiseShortcut:
+            (AutoRaiseStance, AutoRaiseCommandTooltip, "skull",
+              "Auto Raise", "Auto raise",
+              "Automatically raise visible, ready corpses within six tiles after Raise Dead is researched. Costs 70 mana per corpse raised; no mana is spent on missing or blocked corpses. Does not move toward corpses or interrupt orders. Enabled for new Necrolytes. Auto Heal uses mana first when both toggles are on.")
+          of AutoHealShortcut:
+            (AutoHealStance, AutoHealCommandTooltip,
+              TemporaryResearchIcons[FleshBindResearch],
+              "Auto Heal", "Auto heal",
+              "Automatically cast Flesh Bind on nearby injured friendly units, including allies and the caster. Uses mana and requires Flesh Bind research. Does not move toward patients or interrupt orders. Enabled for new Necrolytes.")
+          of FireOnMoveShortcut:
+            (FireOnMoveStance, FireOnMoveCommandTooltip, "bow",
+              "Fire on the Move", "Move fire",
+              "Briefly stop to fire at an enemy already in range, then resume the current Move order. Hold Fire suppresses these shots.")
+          of SelfPreservationShortcut:
+            (SelfPreservationStance, SelfPreservationCommandTooltip, "defend",
+              "Self Preservation", "Dodge",
+              "Dodge visible friendly or enemy catapult shots, aiming 20% beyond the blast edge to allow for crowding. Units on Hold Position return to their spot after impact. Enabled by default.")
+          else:
+            (HoldFireStance, UnitFireModeTooltip, HoldFireIcon,
+              "Hold fire", "Hold fire",
+              "Stop automatic attacks. Explicit attack orders can still fire. This stance stays on until toggled off.")
+        stance = run.world.selectedUnitStance(player, commandIds, kind)
         status = case stance
           of StanceOff: "Off"
           of StanceMixed: "Mixed"
           of StanceOn: "On"
       sk.drawStancePortrait(slot, icon, status, stance)
       sk.hoverSound(slot, hoverCommands)
-      drawCommandCaption(slot, if position: "Hold pos." else: label, true)
+      drawCommandCaption(slot, caption, true)
       if hovered:
-        hoveredTarget = TooltipTarget(kind:
-          if position: HoldPositionCommandTooltip else: UnitFireModeTooltip,
-          player: player)
+        hoveredTarget = TooltipTarget(kind: tooltip, player: player)
         hoveredIcon = icon
-        hoveredDetails = DetailTooltip(title: label, subtitle: "Selected units",
-          description: if position:
-            "Attack enemies within range without chasing or retreating. Move and work orders still work. This stance stays on until toggled off."
-          else:
-            "Stop automatic attacks. Explicit attack orders can still fire. This stance stays on until toggled off.",
+        hoveredDetails = DetailTooltip(title: label,
+          subtitle: if kind in {AutoHealStance, AutoRaiseStance}: "Selected Necrolytes"
+            elif kind == FireOnMoveStance: "Selected ranged units"
+            else: "Selected units",
+          description: description,
           rows: @[("Current stance", status),
-            ("Click", if stance == StanceOn: "Turn off for selected units"
-              else: "Turn on for selected units")])
+            ("Click", if stance == StanceOn: "Turn off" else: "Turn on")])
     elif action == AttackGroundShortcut:
       let icon = "attack"
       sk.drawBuildPortrait(slot, icon, true)
@@ -1920,7 +1947,7 @@ proc drawUi*(
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
     let keyAtBottom = action > BuildBlacksmithShortcut and
-      action notin CatapultActions + footerActions and
+      action notin CatapultActions + StanceActions + footerActions and
       not action.isTowerUpgradeShortcut
     sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
       currentShortcuts.commandKeyLabel(action, commandMenuArmed))

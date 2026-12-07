@@ -32,12 +32,11 @@ proc adjacent(worker: Unit, site: Building): bool =
 proc startFarm(game: Game, worker: Unit, origin: Tile2): int =
   game.enqueueFarm(worker, origin)
   game.step(DecisionTicks)
-  result = game.farmAt(origin)
-  doAssert result >= 0, "queued farm placement was rejected"
   for _ in 0 ..< TickRate * 30:
-    if worker.state == UnitBuilding: break
+    if worker.state == UnitBuilding and game.farmAt(origin) >= 0: break
     game.step()
-  doAssert worker.state == UnitBuilding, "worker did not reach farm"
+  result = game.farmAt(origin)
+  doAssert result >= 0 and worker.state == UnitBuilding, "worker did not lay a foundation"
   doAssert worker.targetId == game.world.buildings[result].id
   doAssert worker.adjacent(game.world.buildings[result])
 
@@ -132,7 +131,7 @@ suite "worker-driven farm construction":
     check not w.canPlace(worker.owner, FarmBuilding, x, y, worker.id)
     check not w.applyBuild(worker.owner, worker.id, FarmBuilding.ord.int32, x, y)
 
-  test "other friendly enemy and overlapping units still block placement":
+  test "other friendly, visible enemy, and overlapping units still block placement":
     for owner in [0'i32, 1'i32]:
       for overlap in [false, true]:
         let game = fixture()
@@ -141,6 +140,7 @@ suite "worker-driven farm construction":
         let origin = worker.tile
         let at = if overlap: origin else: tile2(origin.x.int32 + 1, origin.y.int32)
         discard w.spawnUnit(owner, PeonUnit, at)
+        w.rebuildVision()
         # Model a collision cell whose lossy occupancy hint names our builder.
         if overlap: w.occupancy[w.map.tileIndex(origin)] = worker.id
         let before = game.stateHash()
@@ -200,9 +200,9 @@ suite "worker-driven farm construction":
       if interruption == 1:
         check worker.tile == arena(-10, -5)
       if interruption == 4:
+        game.step(TickRate * 30)
         let second = game.farmAt(arena(-4, 0))
         require second >= 0
-        game.step(TickRate * 30)
         check w.buildings[second].state == BuildingComplete
 
   test "inside builder waits for open ground then separates from a friendly exit":
@@ -274,14 +274,24 @@ suite "worker-driven farm construction":
     let otherStart = other.tile
     let origin = arena(6, 0)
     let countBefore = w.buildings.len
+    let beforeGold = w.players[worker.owner].gold
+    let beforeWood = w.players[worker.owner].wood
     game.enqueueFarm(worker, origin)
-    check w.buildings.len == countBefore
     game.step(DecisionTicks)
+    require worker.hasBuildPlan and worker.targetTile == origin
+    for _ in 0 ..< TickRate * 30:
+      if game.farmAt(origin) >= 0: break
+      check w.buildings.len == countBefore
+      check w.players[worker.owner].gold == beforeGold
+      check w.players[worker.owner].wood == beforeWood
+      game.step()
     let site = game.farmAt(origin)
     require site >= 0
-    check worker.state == UnitToBuild
+    check worker.state == UnitBuilding
     check worker.targetId == w.buildings[site].id
-    check w.buildings[site].buildTicks == w.buildings[site].buildTotal
+    check worker.adjacent(w.buildings[site])
+    check w.players[worker.owner].gold == beforeGold - BuildingTable[FarmBuilding].gold
+    check w.players[worker.owner].wood == beforeWood - BuildingTable[FarmBuilding].wood
     var progressed = false
     var validProgress = true
     for _ in 0 ..< TickRate * 60:
@@ -302,22 +312,22 @@ suite "worker-driven farm construction":
     check other.tile == otherStart
     check w.buildings[site].state == BuildingComplete
 
-  test "cancel during travel leaves a paused shell":
+  test "cancelling during travel removes the unpaid plan":
     let game = fixture()
     let worker = game.world.units[0]
     let origin = arena(6, 0)
+    let gold = game.world.players[worker.owner].gold
+    let wood = game.world.players[worker.owner].wood
     game.enqueueFarm(worker, origin)
     game.step(DecisionTicks)
-    let site = game.farmAt(origin)
-    require site >= 0
-    require worker.state == UnitToBuild
+    require worker.hasBuildPlan
     queueCancel(worker.owner, worker.id)
     game.step(DecisionTicks)
-    let before = game.world.buildings[site].buildTicks
     game.step(TickRate * 3)
     check worker.state == UnitIdle
-    check game.world.buildings[site].buildTicks == before
-    check before == game.world.buildings[site].buildTotal
+    check game.farmAt(origin) < 0
+    check game.world.players[worker.owner].gold == gold
+    check game.world.players[worker.owner].wood == wood
 
   test "retargeting to a second farm cannot remotely build the first":
     let game = fixture()
@@ -435,7 +445,7 @@ suite "worker-driven farm construction":
     let origin = arena(-4, 0)
     let site = game.startFarm(worker, origin)
     w.damageEntity(worker.id, worker.hp)
-    game.step(DeathTicks + 2)
+    game.step(worker.deathTicks + 2)
     require w.unitIndex(worker.id) < 0
     game.enqueueFarm(replacement, origin)
     game.step(TickRate * 30)
@@ -455,11 +465,12 @@ suite "worker-driven farm construction":
     let origin = arena(6, 0)
     game.enqueueFarm(worker, origin)
     game.step(DecisionTicks)
+    check game.farmAt(origin) < 0
+    check worker.hasBuildPlan
+    check worker.targetTile == origin
+    game.step(TickRate * 40)
     let site = game.farmAt(origin)
     require site >= 0
-    check worker.state == UnitToBuild
-    check worker.targetId == w.buildings[site].id
-    game.step(TickRate * 40)
     check w.buildings[site].state == BuildingComplete
 
   test "worker routes around an obstruction to a reachable farm":
@@ -491,7 +502,7 @@ suite "worker-driven farm construction":
     check w.buildings.len == countBefore
     check foreign.state == UnitIdle
 
-  test "fully obstructed approach leaves a paused recoverable shell":
+  test "fully obstructed approach spends nothing until a reachable foundation starts":
     let game = fixture()
     let w = game.world
     let worker = w.units[0]
@@ -502,21 +513,61 @@ suite "worker-driven farm construction":
         if adjacentToFootprint(origin, size, x, y):
           w.blocker[arenaMap.tileIndex(x, y)] = TreeBlocker
     require w.canPlace(FarmBuilding, origin.x.int32, origin.y.int32)
+    let gold = w.players[LightPlayer].gold
+    let wood = w.players[LightPlayer].wood
     game.enqueueFarm(worker, origin)
-    game.step(DecisionTicks)
-    let site = game.farmAt(origin)
-    require site >= 0
-    game.step(TickRate * 3)
+    game.step(DecisionTicks + TickRate * 40)
     check worker.orderFailed
     check worker.state == UnitIdle
-    check w.buildings[site].buildTicks == w.buildings[site].buildTotal
-    # Opening the ring permits the same paid-for shell to be adopted.
+    check game.farmAt(origin) < 0
+    check w.players[LightPlayer].gold == gold
+    check w.players[LightPlayer].wood == wood
+    # Opening the ring lets a new order reach the footprint and pay once.
     for y in origin.y.int32 - 1 .. origin.y.int32 + size.depth:
       for x in origin.x.int32 - 1 .. origin.x.int32 + size.width:
         if adjacentToFootprint(origin, size, x, y):
           w.blocker[arenaMap.tileIndex(x, y)] = 0
-    let gold = w.players[LightPlayer].gold
+    inc w.pathTerrainRevision
     game.enqueueFarm(worker, origin)
     game.step(TickRate * 40)
+    let site = game.farmAt(origin)
+    require site >= 0
     check w.buildings[site].state == BuildingComplete
-    check w.players[LightPlayer].gold == gold
+    check w.players[LightPlayer].gold == gold - BuildingTable[FarmBuilding].gold
+    check w.players[LightPlayer].wood == wood - BuildingTable[FarmBuilding].wood
+
+  test "a hidden building behind trees cannot fail the worker's route":
+    let game = fixture()
+    let w = game.world
+    let worker = w.units[0]
+    let origin = arena(0, 0)
+    let stats = BuildingTable[FarmBuilding]
+    # The worker is geometrically closest to the origin on the west side of
+    # the trees. The only entrance is farther away, on the far east side.
+    for y in -1'i32 .. 2:
+      for x in -1'i32 .. 2:
+        let tile = arena(x, y)
+        if adjacentToFootprint(origin, stats.footprint, tile.x, tile.y) and
+            (x, y) != (2'i32, 1'i32):
+          w.blocker[w.map.tileIndex(tile)] = TreeBlocker
+    let siteId = w.nextBuildingId
+    inc w.nextBuildingId
+    w.registerBuilding Building(id: siteId, owner: DarkPlayer, kind: FarmBuilding,
+      origin: origin, footprint: stats.footprint, state: BuildingComplete,
+      hp: stats.hp, maxHp: stats.hp, rally: NoTile)
+    w.place(worker, arena(-2, 0))
+    w.rebuildVision()
+    let site = w.buildingIndex(siteId)
+    require not w.buildingVisible(worker.owner, w.buildings[site])
+    let gold = w.players[worker.owner].gold
+    let wood = w.players[worker.owner].wood
+    require w.applyBuild(worker.owner, worker.id, FarmBuilding.ord, origin.x, origin.y)
+    for tick in 0 ..< TickRate * 30:
+      game.step()
+      if w.buildingVisible(worker.owner, w.buildings[site]): break
+      require worker.hasBuildPlan and not worker.orderFailed
+    check w.buildingVisible(worker.owner, w.buildings[site])
+    game.step()
+    check not worker.hasBuildPlan
+    check w.players[worker.owner].gold == gold
+    check w.players[worker.owner].wood == wood

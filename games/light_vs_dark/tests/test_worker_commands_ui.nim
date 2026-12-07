@@ -95,6 +95,19 @@ proc main() =
       doAssert run.world.applyReplayAction(action)
     run.submissions.setLen(0)
 
+  proc acceptDodgeToggle(enabled: bool, recipients: openArray[int32]) =
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == recipients.len,
+      "Expected Dodge " & $enabled & " for " & $recipients & ", got " & $run.submissions
+    for i, action in run.submissions:
+      doAssert action.kind == ActionSelfPreservation and action.entityId == recipients[i]
+      doAssert action.first == int32(enabled)
+    acceptSubmissions()
+
+  click(palette.footer[3])
+  acceptDodgeToggle(false, workers)
+  for id in workers:
+    doAssert not run.world.units[run.world.unitIndex(id)].selfPreservation
   click(0)
   doAssert shortcutState.armed and pendingBuild == -1
   click(construction.card)
@@ -116,11 +129,12 @@ proc main() =
   click(farmSlot)
   doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
   doAssert run.submissions.len == 0, "Choosing a blueprint must not place it"
-  # A refused choice keeps both the menu and the blueprint already chosen.
+  # An unfunded plan is available through the same HUD click as a funded one.
   let savedGold = run.world.players[0].gold
   run.world.players[0].gold = 0
   click(0)
-  doAssert shortcutState.armed and pendingBuild == FarmBuilding.ord
+  doAssert shortcutState.armed and pendingBuild == TownHallBuilding.ord
+  doAssert run.world.purchaseFeedback(0).len == 0
   run.world.players[0].gold = savedGold
   # Back leaves the blueprint with the menu.
   click(construction.card)
@@ -162,6 +176,11 @@ proc main() =
   let catapult = run.world.spawnUnit(0, CatapultUnit, tile2(40, 30))
   selectedIds = @[catapult]
   primaryId = catapult
+  click(palette.footer[4])
+  window.onButtonPress(KeyP)
+  shortcutState.releaseShortcut('P')
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 0
   click(palette.footer[1])
   run.flushPlayerCommands()
   doAssert run.submissions.len == 1
@@ -230,6 +249,26 @@ proc main() =
     doAssert action.kind == ActionHoldPosition and action.first == 0
   acceptSubmissions()
 
+  click(palette.footer[3])
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for i, action in run.submissions:
+    doAssert action.kind == ActionFireOnMove and action.first == 1
+    doAssert action.entityId == [catapult, archer][i]
+  acceptSubmissions()
+  window.onButtonPress(KeyQ)
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 2
+  for action in run.submissions:
+    doAssert action.kind == ActionFireOnMove and action.first == 0
+  acceptSubmissions()
+
+  doAssert run.world.selectedUnitStance(0, selectedIds, SelfPreservationStance) == StanceMixed
+  click(palette.footer[4])
+  acceptDodgeToggle(true, [workers[0], archer])
+  window.onButtonPress(KeyP)
+  acceptDodgeToggle(false, [workers[0], archer])
+
   let
     rival = run.world.spawnUnit(1, ArcherUnit, tile2(43, 31))
     unit = run.world.units[run.world.unitIndex(archer)]
@@ -263,6 +302,6 @@ proc main() =
     doAssert action.kind == ActionCancel and action.entityId == workers[i]
   acceptSubmissions()
   echo "PASS Worker Build, Back, right-click, Wood, Gold, and direct production"
-  echo "PASS Stop, Hold Fire, Hold Position, Attack Ground, and mixed-selection HUD"
+  echo "PASS Stop, stances, Attack Ground, and mixed-selection HUD"
 
 main()

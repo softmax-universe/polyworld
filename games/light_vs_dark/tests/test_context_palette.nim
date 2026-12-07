@@ -17,6 +17,7 @@ suite "contextual build and train palette":
     check w.performShortcut(0, [w.units[0].id], BuildFarmShortcut)
     check pendingBuild == FarmBuilding.ord
     pendingBuild = -1
+    state.resetShortcut() # Selecting the Town Hall closes the worker's build menu.
     var hall = NoEntity
     for b in w.buildings:
       if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
@@ -33,10 +34,9 @@ suite "contextual build and train palette":
       if b.owner == 0 and b.kind == TownHallBuilding: hall = b.id
     when declared(contextualActions):
       let worker = w.contextualActions(0, [w.units[0].id])
-      check worker == {BuildFarmShortcut .. BuildBlacksmithShortcut,
-        RepairShortcut} + StanceActions
-      check BuildTownHallShortcut notin worker
-      check not w.performShortcut(0, [w.units[0].id], BuildTownHallShortcut)
+      check worker == {BuildTownHallShortcut .. BuildBlacksmithShortcut,
+        RepairShortcut} + (StanceActions - {FireOnMoveShortcut, AutoHealShortcut, AutoRaiseShortcut})
+      check BuildTownHallShortcut in worker
       check TrainPeonShortcut notin worker
       check w.contextualActions(0, [hall]) == {TrainPeonShortcut}
       check w.contextualActions(0, []) == {}
@@ -52,7 +52,7 @@ suite "contextual build and train palette":
     else:
       check false
 
-  test "Town Hall replacement appears after destruction before it is affordable":
+  test "an unfunded Town Hall can be planned before and after a previous Hall is lost":
     let
       w = newWorld(generateMap(DefaultSeed), TickRate * 60)
       worker = w.units[0].id
@@ -64,13 +64,13 @@ suite "contextual build and train palette":
     pendingBuild = -1
     w.players[0].gold = 0
     w.players[0].wood = 0
-    check BuildTownHallShortcut notin w.contextualActions(0, [worker])
+    check BuildTownHallShortcut in w.contextualActions(0, [worker])
     w.buildings[w.buildingIndex(hall)].state = BuildingUnderConstruction
-    check BuildTownHallShortcut notin w.contextualActions(0, [worker])
+    check BuildTownHallShortcut in w.contextualActions(0, [worker])
     w.damageEntity(hall, w.buildings[w.buildingIndex(hall)].hp)
     check BuildTownHallShortcut in w.contextualActions(0, [worker])
-    check not w.performShortcut(0, [worker], BuildTownHallShortcut)
-    check pendingBuild == -1
+    check w.performShortcut(0, [worker], BuildTownHallShortcut)
+    check pendingBuild == TownHallBuilding.ord
     w.players[0].gold = 10000
     w.players[0].wood = 10000
     check w.performShortcut(0, [worker], BuildTownHallShortcut)

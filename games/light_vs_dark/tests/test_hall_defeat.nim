@@ -1,6 +1,6 @@
 ## Town Hall loss is a tick-based grace period, including unfinished halls.
 import std/unittest
-import trafficfixture
+import trafficfixture, constructionfixture
 
 proc hall(w: World, owner: int32): int32 =
   ## Finds the player's remaining Town Hall.
@@ -70,7 +70,7 @@ suite "Town Hall defeat grace":
     check w.players[0].defeated and w.players[1].defeated
     check w.over and w.winner == -1
 
-  test "deadline is hashed, snapshot-safe, read-only while paused and cleared at build acceptance":
+  test "deadline is hashed, snapshot-safe, read-only while paused and cleared when the replacement foundation starts":
     let w = trafficFixture(0, "open").world
     let builder = w.spawnUnit(1, PeonUnit, tile2(60, 60))
     w.players[1].gold = 20000
@@ -89,7 +89,10 @@ suite "Town Hall defeat grace":
     w.run(50)
     peer.run(50)
     check Game(world: peer).stateHash() == Game(world: w).stateHash()
-    doAssert w.applyBuild(1, builder, TownHallBuilding.ord.int32, 60, 60)
+    let deadline = w.players[1].hallLossDeadline
+    doAssert w.applyBuild(1, builder, TownHallBuilding.ord.int32, 65, 60)
+    check w.players[1].hallLossDeadline == deadline
+    discard w.awaitFoundation(1, TownHallBuilding, 65, 60)
     check w.players[1].hallLossDeadline == 0
     check w.hallDefeatTicksRemaining(1) == 0
     check w.hallDefeatTicksRemaining(-1) == 0

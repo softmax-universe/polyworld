@@ -1,5 +1,5 @@
 ## Town halls cannot cover cells in a mine's five-tile circular exclusion zone.
-import trafficfixture
+import trafficfixture, constructionfixture
 
 proc fixture(): tuple[world: World, peon: Unit, mine: Building] =
   ## Supplies a funded expansion builder while the original hall still stands.
@@ -62,7 +62,7 @@ block rejectedBuildsPreserveOrdersResourcesAndWorld:
   let permitted = mine.nearestOffset(-6, 0)
   doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord.int32,
     permitted.x, permitted.y)
-  doAssert w.buildings[^1].kind == TownHallBuilding
+  discard w.awaitFoundation(0, TownHallBuilding, permitted.x, permitted.y)
   doAssert w.players[0].gold == 10000 - BuildingTable[TownHallBuilding].gold
   doAssert w.players[0].wood == 10000 - BuildingTable[TownHallBuilding].wood
 
@@ -96,10 +96,9 @@ block diagonalPlansCanStartOutsideTheCircle:
       price = BuildingTable[TownHallBuilding]
     doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord.int32,
       origin.x, origin.y, append = append)
-    if append:
-      doAssert w.buildings.len == count
-      doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
-      w.tickWorld(nil)
+    doAssert w.buildings.len == count
+    doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
+    discard w.awaitFoundation(0, TownHallBuilding, origin.x, origin.y)
     doAssert w.buildings.len == count + 1
     doAssert w.buildings[^1].origin == origin
     doAssert w.players[0].gold == 10000 - price.gold

@@ -14,12 +14,13 @@ type
     ResearchWindrunnerShortcut, CancelSiteShortcut, IdlePeonShortcut,
     RepairShortcut,
     ResearchRaiseDeadShortcut, ResearchDarkVisionShortcut,
-    ResearchUnholyArmorShortcut, ResearchSpidersShortcut,
+    ResearchFleshBindShortcut, ResearchSpidersShortcut,
     ResearchPoisonCloudShortcut, ResearchDaemonShortcut,
-    CastRaiseDeadShortcut, CastDarkVisionShortcut, CastUnholyArmorShortcut,
+    CastRaiseDeadShortcut, CastDarkVisionShortcut, CastFleshBindShortcut,
     CastSpidersShortcut, CastPoisonCloudShortcut, CastDaemonShortcut,
     TowerGuardShortcut, TowerCannonShortcut, BuildMenuShortcut, TownHallCycleShortcut,
-    HoldFireShortcut, AttackGroundShortcut, HoldPositionShortcut
+    HoldFireShortcut, AttackGroundShortcut, HoldPositionShortcut,
+    FireOnMoveShortcut, AutoHealShortcut, AutoRaiseShortcut, SelfPreservationShortcut
   ShortcutBindings* = array[ShortcutAction, string]
   ShortcutActions* = set[ShortcutAction]
   ShortcutState* = object
@@ -34,17 +35,18 @@ const
   BuildMenuActions* = {BuildTownHallShortcut .. BuildBlacksmithShortcut}
   SpellActions = {CastRaiseDeadShortcut .. CastDaemonShortcut}
   CatapultActions* = {AttackGroundShortcut}
-  StanceActions* = {HoldFireShortcut, HoldPositionShortcut}
+  StanceActions* = {HoldFireShortcut, HoldPositionShortcut, FireOnMoveShortcut,
+    AutoHealShortcut, AutoRaiseShortcut, SelfPreservationShortcut}
   ProducerActions* = {TrainPeonShortcut .. ResearchWindrunnerShortcut,
     ResearchRaiseDeadShortcut .. ResearchDaemonShortcut,
     TowerGuardShortcut, TowerCannonShortcut}
   DirectCommandActions* = ProducerActions + SpellActions + CatapultActions +
     StanceActions
-  ShortcutSettingsVersion = 12
+  ShortcutSettingsVersion = 16
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
     "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V", "Q", "E", "T", "P"
   ]
   PreviousProducerShortcuts = block:
     var bindings = DefaultShortcuts
@@ -53,29 +55,30 @@ const
   PreviousShortcuts: ShortcutBindings = [
     "Q", "W", "E", "R", "F", "Z", "V", "T",
     "Q", "W", "E", "R", "F", "Z", "V", "T", "G", "B", "H", "Y", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V", "Q", "E", "T", "P"
   ]
   LegacyShortcuts: ShortcutBindings = [
     "H", "F", "B", "L", "T", "U", "C", "K",
     "P", "S", "A", "M", "K", "C", "H", "E", "Q", "W", "R", "V", "X", ".",
-    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V"
+    "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V", "Q", "E", "T", "P"
   ]
   ReservedShortcutKeys* = "ASDCX"
 const ShortcutLabels*: array[ShortcutAction, string] = [
   "Build Town Hall", "Build Farm", "Build Barracks", "Build Lumber Mill",
-  "Build Tower", "Build Lizard Den", "Build Church", "Build Blacksmith",
+  "Build Tower", "Build Lizard Den", "Build Sanctum", "Build Blacksmith",
   "Train Worker", "Train Soldier", "Train Archer", "Train Warlock",
   "Train Rider", "Train Bomber", "Train Necrolyte", "Train Elemental",
   "Research Keenflight Arrows", "Research Tempered Edges",
   "Research Runed Plating", "Research Windrunner Training", "Cancel construction or upgrade",
   "Select next idle Worker", "Repair building",
-  "Research Raise Dead", "Research Dark Vision", "Research Unholy Armor",
+  "Research Raise Dead", "Research Dark Vision", "Research Flesh Bind",
   "Research Spiders", "Research Poison Cloud", "Research Daemon",
-  "Cast Raise Dead", "Cast Dark Vision", "Cast Unholy Armor",
+  "Cast Raise Dead", "Cast Dark Vision", "Cast Flesh Bind",
   "Summon Spiders", "Cast Poison Cloud", "Summon Daemon",
   "Upgrade to Guard Tower", "Upgrade to Cannon Tower", "Build",
   "Select next Town Hall", "Toggle Hold Fire", "Attack Ground",
-  "Toggle Hold Position"
+  "Toggle Hold Position", "Toggle Fire on the Move", "Toggle Auto Heal", "Toggle Auto Raise",
+  "Toggle Self Preservation"
 ]
 var shortcutMigrationReport*: string
 
@@ -125,7 +128,7 @@ proc researchShortcut*(kind: ResearchKind): ShortcutAction =
   of WindrunnerTraining: ResearchWindrunnerShortcut
   of RaiseDeadResearch: ResearchRaiseDeadShortcut
   of DarkVisionResearch: ResearchDarkVisionShortcut
-  of UnholyArmorResearch: ResearchUnholyArmorShortcut
+  of FleshBindResearch: ResearchFleshBindShortcut
   of SpidersResearch: ResearchSpidersShortcut
   of PoisonCloudResearch: ResearchPoisonCloudShortcut
   of DaemonResearch: ResearchDaemonShortcut
@@ -216,7 +219,7 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
       version = root["version"].getInt
       migrating = version < ShortcutSettingsVersion
       previousDefaults =
-        if version in 9 .. 11: DefaultShortcuts
+        if version >= 9: DefaultShortcuts
         elif version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
@@ -224,8 +227,16 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
       custom: ShortcutActions
       defaultsUpdated = false
     for action in ShortcutAction:
-      if root["bindings"].hasKey($action):
-        var value = root["bindings"][$action].getStr
+      let savedName =
+        if version < 14 and action == ResearchFleshBindShortcut and
+            root["bindings"].hasKey("ResearchUnholyArmorShortcut"):
+          "ResearchUnholyArmorShortcut"
+        elif version < 14 and action == CastFleshBindShortcut and
+            root["bindings"].hasKey("CastUnholyArmorShortcut"):
+          "CastUnholyArmorShortcut"
+        else: $action
+      if root["bindings"].hasKey(savedName):
+        var value = root["bindings"][savedName].getStr
         if version == 1:
           value = value.splitWhitespace.join("").toUpperAscii
           if value.len != 2 or value[0] notin {'A'..'Z', '0'..'9'}:
@@ -299,7 +310,15 @@ proc contextualActions*(world: World, player: int32,
     if unit.owner != player or unit.hp <= 0 or
         unit.state == UnitDying or unit.state.isInsideBuilding:
       continue
-    result = result + StanceActions
+    result.incl HoldFireShortcut
+    result.incl HoldPositionShortcut
+    if unit.kind.canDodgeCatapultShots:
+      result.incl SelfPreservationShortcut
+    if unit.kind.isRanged:
+      result.incl FireOnMoveShortcut
+    if unit.kind == ClericUnit:
+      result.incl AutoHealShortcut
+      result.incl AutoRaiseShortcut
     if unit.kind == CatapultUnit:
       result = result + CatapultActions
     for spell in SpellKind:
@@ -342,6 +361,8 @@ proc selectedSpellCaster*(world: World, player: int32,
     if unit.owner != player or unit.kind != spellCaster(spell) or
         unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
         unit.mana < spellMana(spell):
+      continue
+    if spell == FleshBindSpell and unit.healCooldown > 0:
       continue
     if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell} and
         not world.canCast(player, id, spell.ord.int32):
@@ -387,7 +408,7 @@ proc performShortcut*(world: World, player: int32,
   if action notin world.contextualActions(player, selected): return false
   if action <= BuildBlacksmithShortcut:
     let kind = BuildingKind(action.ord)
-    if not world.canBuild(player, kind): return false
+    if not world.canPlanBuild(player, kind): return false
     pendingBuild = kind.ord.int32
     attackMoveArmed = false
     attackGroundArmed = false
@@ -430,6 +451,18 @@ proc performShortcut*(world: World, player: int32,
     if action == HoldPositionShortcut:
       return world.queueSelectedHoldPosition(player, selected,
         not world.selectedUnitsHoldPosition(player, selected))
+    if action == SelfPreservationShortcut:
+      return world.queueSelectedSelfPreservation(player, selected,
+        world.selectedUnitStance(player, selected, SelfPreservationStance) != StanceOn)
+    if action == AutoRaiseShortcut:
+      return world.queueSelectedAutoRaise(player, selected,
+        world.selectedUnitStance(player, selected, AutoRaiseStance) != StanceOn)
+    if action == AutoHealShortcut:
+      return world.queueSelectedAutoHeal(player, selected,
+        world.selectedUnitStance(player, selected, AutoHealStance) != StanceOn)
+    if action == FireOnMoveShortcut:
+      return world.queueSelectedFireOnMove(player, selected,
+        world.selectedUnitStance(player, selected, FireOnMoveStance) != StanceOn)
     return world.queueSelectedHoldFire(player, selected,
       not world.selectedUnitsHoldFire(player, selected))
   elif action == CancelSiteShortcut:

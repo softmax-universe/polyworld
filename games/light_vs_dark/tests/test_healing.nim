@@ -1,4 +1,4 @@
-## Orc caster mana replaces the former automatic Cleric healing behavior.
+## Caster mana regeneration without researched healing.
 import ../[content, maps, sim]
 
 proc fixture(): World =
@@ -17,7 +17,7 @@ proc run(w: World, ticks: int32) =
   for _ in 0 ..< ticks:
     w.tickWorld(nil)
 
-block bothCasterKindsRegenerateWithoutHealing:
+block bothCasterKindsRegenerateWithoutResearchedHealing:
   for owner in 0'i32 .. 1'i32:
     for kind in [ClericUnit, MageUnit]:
       let
@@ -31,7 +31,7 @@ block bothCasterKindsRegenerateWithoutHealing:
       w.run(CasterManaRegenTicks - 1)
       doAssert caster.mana == CasterStartingMana
       doAssert patient.hp == 1 and caster.hp == damagedCasterHp,
-        "Orc spellbooks must not retain free automatic healing"
+        "Automatic healing requires Flesh Bind research"
       w.run(1)
       doAssert caster.mana == CasterStartingMana + 1
       doAssert patient.hp == 1 and caster.hp == damagedCasterHp
@@ -76,4 +76,4 @@ block manaStateIsHashedClonedAndRestored:
     copy.tickWorld(nil)
     doAssert Game(world: w).stateHash() == Game(world: copy).stateHash()
 
-echo "Orc caster mana, no automatic healing, cap, death and clone/hash passed"
+echo "Caster mana, research-gated healing, cap, death and clone/hash passed"

@@ -1,4 +1,4 @@
-import trafficfixture
+import trafficfixture, constructionfixture
 
 type Fixture = object
   world: World
@@ -16,16 +16,8 @@ proc fixture(): Fixture =
   for building in world.buildings:
     if building.owner == 0 and building.kind == TownHallBuilding:
       result.hall = building.id
-  doAssert world.applyBuild(
-    0, workerId, LumberMillBuilding.ord.int32, 15, 15
-  )
-  for building in world.buildings.mitems:
-    if building.owner == 0 and building.kind == LumberMillBuilding:
-      result.mill = building.id
-      building.state = BuildingComplete
-      building.hp = building.maxHp
-  doAssert result.hall != NoEntity and result.mill != NoEntity
-  doAssert world.applyCancel(0, workerId)
+  result.mill = world.addFixtureBuilding(0, LumberMillBuilding, 15, 15)
+  doAssert result.hall != NoEntity
   result.tree = world.map.tileIndex(20, 15)
   world.treeWood[result.tree] = WoodPerTree
   world.blocker[result.tree] = TreeBlocker
@@ -322,11 +314,13 @@ block aLivingHallAllowsAnotherHall:
   doAssert world.applyBuild(
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
   )
+  doAssert world.livingHalls() == 1
+  doAssert world.players[0].gold == initialGold and world.players[0].wood == initialWood
+  let hall = world.awaitFoundation(0, TownHallBuilding, 30, 30)
   doAssert world.livingHalls() == 2
   doAssert world.players[0].gold == initialGold - price.gold
   doAssert world.players[0].wood == initialWood - price.wood
   doAssert world.canFoundTownHall(0)
-  let hall = world.buildings[^1].id
   for tick in 0 ..< TickRate * 60:
     world.tickWorld(nil)
     if world.buildings[world.buildingIndex(hall)].state == BuildingComplete:
@@ -346,7 +340,7 @@ block additionalHallSitesAllowMoreConstructionAndBuilderChanges:
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
   )
   let
-    site = world.buildings[^1].id
+    site = world.awaitFoundation(0, TownHallBuilding, 30, 30)
     paidGold = world.players[0].gold
     paidWood = world.players[0].wood
   doAssert world.livingHalls() == 2
@@ -384,10 +378,13 @@ block queuedAdditionalHallsBothStartAndChargeTheirOwnCosts:
   doAssert world.livingHalls() == 1
   doAssert world.players[0].gold == initialGold
   doAssert world.players[0].wood == initialWood
-  for tick in 0 ..< 10:
-    world.tickWorld(nil)
-    doAssert world.livingHalls() == 3,
-      "Both queued halls must start while the original Hall remains alive"
+  discard world.awaitFoundation(0, TownHallBuilding, 37, 30)
+  doAssert world.livingHalls() == 2
+  doAssert world.players[0].gold == initialGold - price.gold
+  doAssert world.players[0].wood == initialWood - price.wood
+  discard world.awaitFoundation(0, TownHallBuilding, 30, 30)
+  doAssert world.livingHalls() == 3,
+    "Both queued halls must start while the original Hall remains alive"
   doAssert fixture.worker.orderQueue.len == 0
   doAssert world.units[world.unitIndex(secondWorker)].orderQueue.len == 0
   doAssert world.players[0].gold == initialGold - 2 * price.gold

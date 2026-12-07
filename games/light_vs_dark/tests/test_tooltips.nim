@@ -52,7 +52,8 @@ suite "LvD command tooltip content":
         for required in stats.requires:
           check card.requirements.contains(tooltipBuildingName(required, player))
     check buildingDetails(StablesBuilding, DarkPlayer).title == "Lizard Den"
-    check buildingDetails(ChurchBuilding, DarkPlayer).title == "Temple"
+    for player in [LightPlayer, DarkPlayer, 7'i32]:
+      check buildingDetails(ChurchBuilding, player).title == "Sanctum"
     check buildingDetails(StablesBuilding).production == "None"
     check buildingDetails(ChurchBuilding).description.contains("Necrolyte")
 
@@ -90,14 +91,17 @@ suite "LvD command tooltip content":
           check card.requirements.contains(tooltipBuildingName(required, player))
         if stats.splash > 0:
           check card.row("Splash damage") == $stats.splash
-    check unitDetails(ClericUnit).description.contains("Necrolyte")
+    let necrolyte = unitDetails(ClericUnit)
+    check necrolyte.title == "Necrolyte"
+    for spell in ["Raise Dead", "Dark Vision", "Flesh Bind"]:
+      check necrolyte.description.contains(spell)
     check unitDetails(MageUnit).description.contains("Warlock")
     for kind in [ClericUnit, MageUnit]:
       check unitDetails(kind).row("Heal") == ""
       check unitDetails(kind).row("Mana pool") == $CasterMaxMana
       check unitDetails(kind).row("Starting mana") == $CasterStartingMana
       check unitDetails(kind).row("Attack mana") == $CasterAttackManaCost
-    check unitDetails(CatapultUnit).description.contains("neighbour")
+    check unitDetails(CatapultUnit).description.contains("circle 2.4 tiles across")
     check unitDetails(CatapultUnit).description.contains("structures")
     check unitDetails(CatapultUnit).description.contains("basic damage reduced by armor")
     check unitDetails(CatapultUnit).description.contains("Piercing splash")

@@ -68,3 +68,19 @@ suite "LvD build menu key presentation":
     check bindings[CastRaiseDeadShortcut] == "V"
     check bindings[HoldPositionShortcut] != "V"
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings
+
+  test "saved spell keys survive the new movement-fire stance":
+    let old = %*{"version": 12,
+      "bindings": {"CastRaiseDeadShortcut": "Q"}}
+    let bindings = decodeShortcuts($old)
+    check bindings[CastRaiseDeadShortcut] == "Q"
+    check bindings[FireOnMoveShortcut] != "Q"
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings
+
+  test "saved spells using P survive the new Self Preservation binding":
+    let old = %*{"version": 15,
+      "bindings": {"CastRaiseDeadShortcut": "P"}}
+    let bindings = decodeShortcuts($old)
+    check bindings[CastRaiseDeadShortcut] == "P"
+    check bindings[SelfPreservationShortcut] != "P"
+    check decodeShortcuts(encodeShortcuts(bindings)) == bindings

@@ -239,21 +239,17 @@ proc selectedOrderMarkers*(world: World, selected: openArray[int32],
       elif order.kind == ActionRepair:
         addRepairMarker(order.first)
 
-proc selectedBuildMarkers*(world: World, selected: openArray[int32],
-    owner: int32): seq[BuildMarker] =
-  ## Lists selected peons' future buildings without creating or placing them.
+proc plannedBuildMarkers*(world: World, viewer: int32): seq[BuildMarker] =
+  ## Plans remain visible to their owner's shared-vision team after deselection.
   if world == nil: return
   var seen: HashSet[tuple[owner: int32, kind: BuildingKind, x, y: int32]]
-  for id in selected:
-    let index = world.unitIndex(id)
-    if index < 0 or index >= world.units.len: continue
-    let unit = world.units[index]
+  for unit in world.units:
     if unit.kind != PeonUnit or unit.hp <= 0 or unit.state == UnitDying or
-        (owner >= 0 and unit.owner != owner):
+        (viewer >= 0 and unit.owner != viewer and
+          not world.diplomacy.sharesVision(viewer, unit.owner)):
       continue
-    for order in unit.orderQueue:
-      if order.kind != ActionBuild or
-          order.first notin 0'i32 .. BuildableHigh.ord.int32 or
+    for order in unit.plannedBuilds():
+      if order.first notin 0'i32 .. BuildableHigh.ord.int32 or
           order.offset != FixedVec2Zero:
         continue
       let
@@ -264,6 +260,13 @@ proc selectedBuildMarkers*(world: World, selected: openArray[int32],
       if x < 0 or y < 0 or x > world.map.side - size.width or
           y > world.map.side - size.depth:
         continue
+      # A queued request to resume an owned foundation already has a model.
+      let site = world.buildingIndex(world.blocker[world.map.tileIndex(x, y)])
+      if site >= 0:
+        let building = world.buildings[site]
+        if building.owner == unit.owner and building.kind == kind and
+            building.origin == tile2(x, y):
+          continue
       let key = (unit.owner, kind, x, y)
       if key notin seen:
         seen.incl key

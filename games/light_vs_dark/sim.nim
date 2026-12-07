@@ -5,12 +5,15 @@
 ## This module must not import anything that returns a float.
 
 import
+  std/tables,
   bassy, fixxy,
   polyworld/[bodies, hashes, metrics, pathing, profiles, rngs, tapes,
     visions, mailboxes],
   content,
   maps,
   replays, diplomacies, localgrid, passiveresearch
+
+from polyworld/rooms import MaxSeats
 
 export diplomacies
 
@@ -26,9 +29,21 @@ const
   ContactPasses = 2
   ContactPushPerPass = 0.04'fx
   BodyTurnRate = 0.35'fx
+  KnightSlowTurnRate = 0.18'fx
+  KnightFastTurnRate = 0.05625'fx
+  KnightAcceleration = 0.002109375'fx
+  KnightBraking = 0.00309375'fx
+  KnightCrawlSpeed = 0.025'fx
+  KnightHandlingSpeed = passiveMoveSpeed(0, KnightUnit,
+    default(array[ResearchKind, int32]))
+  KnightFastestSpeed = block:
+    var levels: array[ResearchKind, int32]
+    levels[WindrunnerTraining] = CavalryResearchLevels
+    passiveMoveSpeed(0, KnightUnit, levels)
   CatapultTurnRate = 0.10'fx
   CatapultMovementAngle = 0.26'fx
   CatapultAimAngle = 0.03'fx
+  FireOnMovePauseTicks = 5'i32
   PathArrive = 0.35'fx
   FallbackTiles = 3'i32
   RangedRetreatTicks = 3 * TickRate
@@ -61,6 +76,8 @@ type
     fromTile*: Tile2
       ## Previous cell, for the renderer when a body snapshot is missing.
     body*: Body
+    knightVelocity: FixedVec2
+      ## Last mounted travel step, carried between movement orders.
     stepTicks*, stepTotal*: int32
       ## Kept for replay hashing. Movement no longer counts these down.
     facingX*, facingY*: int8
@@ -71,13 +88,19 @@ type
     cooldown*: int32
     mana*, manaRegenTicks*, castSerial*: int32
       ## Caster mana or summoned lifetime, separate from movement orders.
-    unholyArmorTicks*: int32
-      ## Remaining invulnerability ticks from Unholy Armor.
+    autoHeal*: bool
+      ## Necrolytes automatically heal nearby allies unless toggled off.
+    autoRaise*: bool
+      ## Necrolytes automatically raise visible nearby corpses unless toggled off.
+    healCooldown*, healEffectTicks*: int32
+      ## Shared manual/automatic heal cooldown and brief patient feedback.
     targetId*: int32
       ## Whatever the unit is currently walking to or swinging at.
     attackLastSeen*: FixedVec2
     hasAttackLastSeen*, pursuingLastSeen*: bool
       ## Direct unit attacks remember visible positions, never hidden movement.
+    pendingBuildKind*: BuildingKind
+      ## Active unpaid build at targetTile while UnitToBuild has no targetId.
     constructionSiteId*: int32
       ## Exact shell containing this builder; retained across interrupted orders
       ## until a legal exit is available. Never grants general walkability.
@@ -99,6 +122,12 @@ type
       ## Persistent Hold Position stance: attacks in range without chasing.
     holdFire*: bool
       ## Suppresses automatic attacks until explicitly toggled off.
+    selfPreservation*: bool
+      ## Allows the unit to dodge incoming catapult stones.
+    fireOnMove*: bool
+      ## Allows a ranged unit to pause for a shot during a regular Move.
+    fireOnMoveUntil: int32
+      ## First tick on which a quick shot can give way to travel again.
     groundAttack*: bool
     groundAttackPoint*: FixedVec2
       ## An explicit sustained bombardment, independent of moving entities.
@@ -111,6 +140,12 @@ type
       ## A wounded melee unit is taking cover during its saved attack-move.
     rangedRetreatUntil, rangedRetreatReadyTick: int32
       ## A temporary move under melee pressure, followed by a chance to fire.
+    dodgeUntil, dodgeMoveUntil: int32
+      ## Evade through dodgeMoveUntil, then stay clear through the impact tick.
+    dodgeDirection: FixedVec2
+    hasDodgePost: bool
+    dodgePost: FixedVec2
+      ## Exact held position before the first stone in an overlapping volley.
     workerFleeing: bool
       ## Distinguishes damage-driven retreat from an explicit worker move.
     autoAttacking*: bool
@@ -306,6 +341,19 @@ proc isInsideBuilding*(state: UnitState): bool {.inline.} =
 proc isInsideBuilding*(unit: Unit): bool {.inline.} =
   ## Shares interior visibility, collision, and command rules with the UI.
   unit.state.isInsideBuilding
+
+proc hasBuildPlan*(unit: Unit): bool =
+  ## A worker travels to or waits at this site before a foundation exists.
+  unit.state == UnitToBuild and unit.targetId == NoEntity
+
+iterator plannedBuilds*(unit: Unit): UnitOrder =
+  ## Lists the active ghost followed by unpaid build orders in FIFO order.
+  if unit.hasBuildPlan:
+    yield UnitOrder(kind: ActionBuild, first: unit.pendingBuildKind.ord.int32,
+      second: unit.targetTile.x.int32, third: unit.targetTile.y.int32)
+  for order in unit.orderQueue:
+    if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32:
+      yield order
 
 proc interiorBuildingId(unit: Unit): int32 =
   ## Resource assignments survive a hall visit; the current target is its hall.
@@ -605,7 +653,7 @@ proc rebuildVision*(w: World) {.measure.} =
     for structure in w.buildings:
       if (structure.owner != player and
           not w.diplomacy.sharesVision(player, structure.owner)) or
-          structure.state == BuildingDying:
+          structure.state != BuildingComplete:
         continue
       let radius = BuildingTable[structure.kind].sightTiles
       for y in int32(structure.origin.y) ..<
@@ -733,6 +781,21 @@ proc buildingVisible*(w: World, player: int32, structure: Building): bool =
         return true
   false
 
+proc rivalOccupant(w: World, player, owner: int32): bool =
+  ## Other players without shared vision can have occupants hidden in fog.
+  owner >= 0 and owner != player and not w.diplomacy.sharesVision(player, owner)
+
+proc buildTileOpen(w: World, x, y, observer: int32): bool =
+  ## Known terrain and buildings for a ghost, or physical ground for a foundation.
+  if not w.terrainOpen(x, y): return false
+  let blocker = w.blocker[w.map.tileIndex(x, y)]
+  if blocker == NoEntity: return true
+  if observer < 0: return false
+  let index = w.buildingIndex(blocker)
+  if index < 0: return false
+  let building = w.buildings[index]
+  w.rivalOccupant(observer, building.owner) and not w.buildingVisible(observer, building)
+
 proc entityVisible(w: World, player, id: int32): bool =
   ## Returns whether one enemy entity can be targeted by a player this tick.
   if id.isUnitId:
@@ -758,6 +821,7 @@ var
   pathWorld: World
   walkWorld: World
   pathIgnoreId: int32
+  pathBuildObserver: int32
   pathTiles: seq[PathTile]
   trafficGrid: LocalGrid
   softPush: seq[FixedVec2]
@@ -784,6 +848,17 @@ proc lvdPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
     0
   else:
     OccupiedTilePenalty
+
+proc lvdBuildPathWalkable(layer, x, z: int): bool {.nimcall.} =
+  ## Do not let an unseen building turn an otherwise reachable plan into a
+  ## path failure. Physical movement still checks every step against the map.
+  layer == 0 and pathWorld.buildTileOpen(x.int32, z.int32, pathBuildObserver)
+
+proc lvdBuildPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
+  let cost = lvdPathEnterCost(layer, x, z)
+  if cost == 0 or pathWorld.visible(pathBuildObserver, x.int32, z.int32): return cost
+  let holder = pathWorld.occupancy[pathWorld.map.tileIndex(x.int32, z.int32)]
+  if not pathWorld.rivalOccupant(pathBuildObserver, pathWorld.unitOwner(holder)): cost else: 0
 
 proc octileDistance*(ax, ay, bx, by: int32): int32 =
   ## Returns the eight-neighbour distance between tiles in path cost units.
@@ -871,7 +946,8 @@ proc footprintLineClear(
         return false
   true
 
-proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed): seq[PathTile] =
+proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed,
+    walkable: PathWalkable): seq[PathTile] =
   ## String-pulls only shortcuts with room for the entire unit footprint.
   if tiles.len <= 2:
     return tiles
@@ -889,7 +965,7 @@ proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed): seq[PathTile] =
           fixed(tiles[candidate].x) + FixedHalf,
           fixed(tiles[candidate].z) + FixedHalf
         )
-      if footprintLineClear(first, last, radius, lvdPathWalkable):
+      if footprintLineClear(first, last, radius, walkable):
         reach = candidate
         break
     result.add tiles[reach]
@@ -897,7 +973,7 @@ proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed): seq[PathTile] =
 
 proc findPath(
     w: World, start, goal: Tile2, ignoreId: int32, path: var seq[Tile2],
-    preview = false
+    preview = false, buildObserver = -1'i32
 ): bool {.measure.} =
   ## Asks the library for a route and stores string-pulled waypoints in
   ## walk order. Returns whether the goal was reached; on failure `path`
@@ -913,6 +989,7 @@ proc findPath(
   installImmutableLayers(w.map.terrain)
   pathWorld = w
   pathIgnoreId = ignoreId
+  pathBuildObserver = buildObserver
   var query = PathQuery(
     startLayer: 0,
     startX: int(start.x),
@@ -927,7 +1004,11 @@ proc findPath(
     partial: true
   )
   let found =
-    if w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
+    if buildObserver >= 0:
+      query.walkable = lvdBuildPathWalkable
+      query.enterCost = lvdBuildPathEnterCost
+      fillTilePath(query, pathTiles)
+    elif w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
         w.map.terrain[0].depth == w.map.side:
       fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
         ignoreId, (if preview: 0'i32 else: OccupiedTilePenalty), pathTiles)
@@ -937,7 +1018,8 @@ proc findPath(
       fillTilePath(query, pathTiles)
   if not preview: pathExpansions += found.expansions
   let radius = if preview: UnitBodyRadius else: w.units[w.unitIndex(ignoreId)].body.radius
-  let pulled = lvdSmoothPath(pathTiles, radius)
+  let pulled = lvdSmoothPath(pathTiles, radius,
+    if buildObserver >= 0: lvdBuildPathWalkable else: lvdPathWalkable)
   path.setLen(pulled.len)
   for i, tile in pulled:
     path[i] = tile2(tile.x, tile.z)
@@ -954,6 +1036,7 @@ proc clearPath(unit: Unit) =
 
 proc stopCombatMovement(unit: Unit) =
   ## Stops combat travel while retaining its target, stance and queued orders.
+  unit.knightVelocity = FixedVec2Zero
   unit.hasGoal = false
   unit.blockedEndpointValid = false
   unit.blockedTicks = 0
@@ -965,14 +1048,19 @@ proc stopCombatMovement(unit: Unit) =
 
 proc holdAttackMoveFallback(unit: Unit) =
   ## Stops retreat movement while preserving the original order and queue.
+  unit.knightVelocity = FixedVec2Zero
   unit.hasGoal = false
   unit.blockedEndpointValid = false
   unit.animation = IdleAnimation
   unit.clearPath()
 
-proc clearOrder(unit: Unit, failed: bool, keepPath = false) =
+proc clearOrder(unit: Unit, failed: bool, keepPath = false,
+    keepMomentum = false) =
   ## Drops whatever the unit was doing and returns it to idle.
+  if not keepMomentum:
+    unit.knightVelocity = FixedVec2Zero
   unit.state = UnitIdle
+  unit.fireOnMoveUntil = 0
   unit.hasGoal = false
   unit.blockedEndpointValid = false
   unit.goalOffset = FixedVec2Zero
@@ -1297,6 +1385,7 @@ proc place*(w: World, unit: Unit, at: Tile2) =
   if unit.body.radius == FixedZero:
     unit.body.radius = UnitBodyRadius
   unit.body.pos = tileCenter(at)
+  unit.knightVelocity = FixedVec2Zero
   if w.map.inGrid(at) and not unit.isInsideBuilding and unit.state != UnitDying:
     w.occupancy[w.map.tileIndex(at)] = unit.id
 
@@ -1483,6 +1572,7 @@ proc recoverObstacleOverlaps(w: World) =
     if unit.body.pos == before: continue
     moved = true
     unit.clearPath()
+    unit.knightVelocity = FixedVec2Zero
     unit.blockedEndpointValid = false
     unit.blockedTicks = 0
     unit.repathCooldown = 0
@@ -1526,6 +1616,9 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     mana: (if isCaster(kind): CasterStartingMana
       elif isSummon(kind): CasterMaxMana else: 0),
     state: UnitIdle,
+    autoHeal: kind == ClericUnit,
+    autoRaise: kind == ClericUnit,
+    selfPreservation: kind.canDodgeCatapultShots,
     targetId: NoEntity,
     sourceId: NoEntity,
     targetTile: NoTile,
@@ -1537,7 +1630,7 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     body: bindBody(tile, 0, 1)
   )
 
-proc registerBuilding(w: World, structure: Building) =
+proc registerBuilding*(w: World, structure: Building) =
   ## Appends a structure, keeping `buildings` ascending by identifier.
   let slot = w.buildingKey(structure.id)
   while w.buildingSlot.len <= slot:
@@ -1619,6 +1712,7 @@ proc killUnit(w: World, index: int32) =
       w.occupancy[tile] = 0
   w.units[index].orderQueue.setLen(0)
   w.units[index].state = UnitDying
+  w.units[index].knightVelocity = FixedVec2Zero
   w.units[index].rangedRetreatUntil = 0
   w.units[index].hasGoal = false
   w.units[index].clearPath()
@@ -1768,8 +1862,6 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
     if index < 0 or w.units[index].state == UnitDying or
         w.units[index].isInsideBuilding:
       return
-    if amount > 0 and w.units[index].unholyArmorTicks > 0:
-      return
     if amount > 0 and w.units[index].hp > 0:
       w.recordDamageEvent(w.units[index].owner, attacker, w.units[index].tile)
     w.units[index].hp -= amount
@@ -1822,6 +1914,21 @@ proc rangedUnitRadius*(rangeTiles: int32): Fixed =
 proc squaredRadius(radius: Fixed): int64 {.inline.} =
   int64(radius) * int64(radius)
 
+proc catapultSplashContains*(center, position: FixedVec2): bool {.inline.} =
+  ## A unit's center must be on or inside the locked blast circle to take damage.
+  targetDistanceSquared(center, position) <= squaredRadius(CatapultSplashRadius)
+
+proc crossesDodgeBuffer(start, finish, center: FixedVec2): bool =
+  ## Check whether resuming the order would give up the dodge clearance.
+  let
+    leg = finish - start
+    direction = normalize(leg)
+    along = dot(center - start, direction)
+    closest = if along <= FixedZero: start
+      elif along >= length(leg): finish
+      else: start + direction * along
+  targetDistanceSquared(center, closest) <= squaredRadius(CatapultDodgeRadius)
+
 proc projectileTarget(w: World, target: int32): FixedVec2 =
   ## Uses unit centers and building centers as exact projectile aim points.
   if target.isUnitId:
@@ -1836,13 +1943,12 @@ proc outsideCatapultMinimum(unit: Unit, point: FixedVec2): bool =
     squaredRadius(fixed(CatapultMinRangeTiles))
 
 proc friendlyInStoneSplash(w: World, owner: int32, point: FixedVec2): bool =
-  ## Matches the impact's tile neighborhood for all exposed friendly units.
-  let impact = tile2(whole(point.x), whole(point.y))
+  ## Check exposed friendlies against the same circle used at impact.
   for other in w.units:
     if other.hp > 0 and other.state != UnitDying and
         not other.isInsideBuilding and
         (other.owner == owner or w.diplomacy.sharesVision(owner, other.owner)) and
-        tileDistance(other.tile, impact) <= CatapultSplashRadiusTiles:
+        catapultSplashContains(point, other.body.pos):
       return true
 
 proc targetInAttackRange*(unit, target: Unit, rangeTiles: int32): bool =
@@ -1867,7 +1973,8 @@ proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
     footprintDistanceSquared(unit.body.pos, w.buildings[index]) <=
       squaredRadius(rangedUnitRadius(rangeTiles))
 
-proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
+proc acquireTarget(w: World, unit: Unit, defend = false,
+    inRangeOnly = false): int32 =
   ## Attack-move focuses in-range units by HP before using pursuit priorities.
   result = NoEntity
   if unit.holdFire: return
@@ -1883,7 +1990,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
     let distance = tileDistance(unit.tile, other.tile)
     if distance > sight or not w.visible(unit.owner, other.tile):
       continue
-    if unit.standGround and
+    if (unit.standGround or inRangeOnly) and
         not unit.targetInAttackRange(other, stats.rangeTiles):
       continue
     if unit.autoAttacking and tileDistance(home, other.tile) > sight:
@@ -1917,7 +2024,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false): int32 =
     let distance = w.footprintDistance(unit.tile, structure)
     if distance > sight or not w.buildingVisible(unit.owner, structure):
       continue
-    if unit.standGround and
+    if (unit.standGround or inRangeOnly) and
         not w.targetInAttackRange(unit, structure.id, stats.rangeTiles):
       continue
     if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
@@ -1957,6 +2064,13 @@ proc routeSegmentOpen(w: World, start, finish: FixedVec2, radius: Fixed): bool =
   footprintLineClear(start, finish, radius, lvdTerrainWalkable)
 
 proc routeSegmentOpen(w: World, unit: Unit, finish: FixedVec2): bool =
+  if unit.hasBuildPlan:
+    # Waypoint shortcuts use builder sight too. Physical steps still test the
+    # true obstacles in bodySegmentOpen, including anything newly discovered.
+    installImmutableLayers(w.map.terrain)
+    pathWorld = w
+    pathBuildObserver = unit.owner
+    return footprintLineClear(unit.body.pos, finish, unit.body.radius, lvdBuildPathWalkable)
   w.routeSegmentOpen(unit.body.pos, finish, unit.body.radius)
 
 proc moveSpeed(w: World, unit: Unit): Fixed =
@@ -2015,6 +2129,11 @@ proc arrivedAt(unit: Unit, tile: Tile2): bool =
       PathArrive
   length(unit.waypointPosition(tile) - unit.body.pos) <= radius
 
+proc movementArrived(unit: Unit, tile: Tile2): bool =
+  ## A fast Knight crossing its destination still has to brake and settle.
+  unit.arrivedAt(tile) and (unit.kind != KnightUnit or
+    length(unit.knightVelocity) <= KnightCrawlSpeed)
+
 proc canAdvanceWaypoint(w: World, unit: Unit): bool =
   ## Turns early when the next segment clears the whole body.
   let index = unit.pathIndex.int
@@ -2029,37 +2148,119 @@ proc canAdvanceWaypoint(w: World, unit: Unit): bool =
 proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
     checkBodies = true): bool
 
-proc steerUnit(w: World, index: int32, toward: FixedVec2) =
-  ## Walks continuously while facing catches up to the local travel direction.
+proc acceptKnightStep(unit: Unit, before: FixedVec2) =
+  ## A collision can change the step. Face and retain the motion that happened.
+  unit.knightVelocity = unit.body.pos - before
+  if unit.knightVelocity != FixedVec2Zero:
+    unit.body.facing = angle(unit.knightVelocity)
+
+proc coastKnight(w: World, unit: Unit): bool {.discardable.} =
+  ## Brakes on the current heading until stopped or blocked by the world.
+  if unit.knightVelocity == FixedVec2Zero: return false
+  let
+    before = unit.body.pos
+    speed = length(unit.knightVelocity)
+  if speed > KnightBraking:
+    let next = before + normalize(unit.knightVelocity) * (speed - KnightBraking)
+    if w.bodySegmentOpen(unit, next):
+      unit.body.pos = next
+  unit.acceptKnightStep(before)
+  unit.applyBody()
+  result = unit.knightVelocity != FixedVec2Zero
+  unit.animation = if result: RunAnimation else: IdleAnimation
+
+proc knightTurnSpeed(alignment: Fixed): Fixed =
+  ## Allows full speed on straight runs and uses the same corner limit at every tier.
+  const NearStraight = 0.9'fx
+  let straight = max(FixedZero, (alignment - NearStraight) / (FixedOne - NearStraight))
+  KnightHandlingSpeed * alignment +
+    (KnightFastestSpeed - KnightHandlingSpeed) * straight
+
+proc knightStep(facing: var Fixed, velocity, toward, desiredDirection: FixedVec2,
+    distance, topSpeed, exitSpeed: Fixed): FixedVec2 =
+  ## Rotates carried velocity and brakes ahead of turns and destinations.
+  let
+    targetHeading = angle(desiredDirection)
+    currentSpeed = length(velocity)
+    pace = min(FixedOne, currentSpeed / KnightHandlingSpeed)
+    turnRate = KnightSlowTurnRate -
+      (KnightSlowTurnRate - KnightFastTurnRate) * pace
+  var heading = facing
+  let turn = abs(shortestTurn(heading, targetHeading))
+  turnToward(heading, targetHeading, turnRate)
+  let
+    error = abs(shortestTurn(heading, targetHeading))
+    cornerSpeed = knightTurnSpeed(max(FixedZero, FixedOne - turn / 1.5'fx))
+    brakingDistance = if exitSpeed > FixedZero: max(FixedZero, distance - PathArrive)
+      else: distance
+    approachSpeed = sqrt(exitSpeed * exitSpeed + 2 * KnightBraking * brakingDistance)
+    desiredSpeed = max(KnightCrawlSpeed, min(topSpeed, min(cornerSpeed, approachSpeed)))
+    speed = currentSpeed + clamp(desiredSpeed - currentSpeed,
+      -KnightBraking, KnightAcceleration)
+  if distance <= 0.16'fx and currentSpeed <= KnightCrawlSpeed and error > 0.3'fx:
+    # At a crawl, line up a very close waypoint without circling it.
+    facing = heading
+    return FixedVec2Zero
+  if distance <= speed and speed <= KnightCrawlSpeed and error <= 0.3'fx:
+    return toward
+  let forward = if error == FixedZero: desiredDirection
+    else: direction(heading)
+  forward * speed
+
+proc steerUnit(w: World, index: int32, toward: FixedVec2,
+    nextSegment = FixedVec2Zero) =
+  ## Advances along the intended route using the unit's steering rules.
   let
     unit = w.units[index]
     before = unit.body.pos
     distance = length(toward)
-    speed = w.moveSpeed(unit)
-  var direction = normalize(toward)
+    topSpeed = w.moveSpeed(unit)
+    mounted = unit.kind == KnightUnit
+  var
+    direction = normalize(toward)
+    speed = topSpeed
+    delta: FixedVec2
   # Resolve exact arrivals directly. Local traffic must not orbit a waypoint
   # or pull a unit away from its own final formation slot.
   if distance > 0.75'fx and index < trafficSteering.len.int32:
     direction = normalize(direction + trafficSteering[index])
-  if direction != FixedVec2Zero:
-    let heading = angle(direction)
-    if unit.kind == CatapultUnit:
-      turnToward(unit.body.facing, heading, CatapultTurnRate)
-      if abs(shortestTurn(unit.body.facing, heading)) > CatapultMovementAngle:
-        unit.applyBody()
-        unit.animation = IdleAnimation
-        return
-    else:
-      turnToward(unit.body.facing, heading, BodyTurnRate)
-  let delta =
-    if distance <= speed: toward
-    else: direction * speed
-  let after = before + delta
+  if mounted:
+    if toward == FixedVec2Zero:
+      w.coastKnight(unit)
+      return
+    let exitSpeed = if nextSegment == FixedVec2Zero: FixedZero else:
+      let alignment = clamp(dot(normalize(toward), normalize(nextSegment)),
+        FixedZero, FixedOne)
+      max(KnightCrawlSpeed, min(topSpeed, knightTurnSpeed(alignment)))
+    delta = knightStep(unit.body.facing, unit.knightVelocity, toward, direction,
+      distance, topSpeed, exitSpeed)
+    speed = length(delta)
+    if delta == FixedVec2Zero:
+      unit.knightVelocity = FixedVec2Zero
+      unit.applyBody()
+      unit.animation = IdleAnimation
+      return
+  else:
+    if direction != FixedVec2Zero:
+      let heading = angle(direction)
+      if unit.kind == CatapultUnit:
+        turnToward(unit.body.facing, heading, CatapultTurnRate)
+        if abs(shortestTurn(unit.body.facing, heading)) > CatapultMovementAngle:
+          unit.applyBody()
+          unit.animation = IdleAnimation
+          return
+      else:
+        turnToward(unit.body.facing, heading, BodyTurnRate)
+    delta = if distance <= speed: toward else: direction * speed
+  var after = before + delta
   if w.bodySegmentOpen(unit, after):
     unit.body.pos = after
   else:
     # Slide the swept footprint, then try the unmodified route direction.
     # A crowd suggestion may never trap a unit beside otherwise clear terrain.
+    if mounted:
+      speed = min(speed, KnightCrawlSpeed)
+      after = before + desiredStep(FixedVec2Zero, delta, speed, FixedZero)
     let
       onlyX = fixedVec2(after.x, before.y)
       onlyY = fixedVec2(before.x, after.y)
@@ -2101,17 +2302,28 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2) =
             let candidate = before + normalize(turn + outward * margin) * speed
             if candidate != before and w.bodySegmentOpen(unit, candidate):
               unit.body.pos = candidate
-              if unit.kind != CatapultUnit:
+              if unit.kind notin {CatapultUnit, KnightUnit}:
                 turnToward(unit.body.facing, angle(candidate - before), BodyTurnRate)
               break
           if unit.body.pos != before:
             break
+  if mounted:
+    unit.acceptKnightStep(before)
   unit.applyBody()
   if unit.body.pos == before:
     unit.animation = IdleAnimation
     inc unit.blockedTicks
     if unit.blockedTicks >= AbandonAfterTicks:
-      if unit.attackMoveFallingBack:
+      if unit.hasDodgePost:
+        # Keep the post while traffic blocks the return. A new order can release it.
+        unit.blockedTicks = 0
+      elif unit.hasBuildPlan:
+        # A physical obstruction can force a fresh route, but cannot reveal
+        # hidden occupants by cancelling an otherwise reachable ghost.
+        unit.clearPath()
+        unit.blockedTicks = 0
+        unit.repathCooldown = RepathCooldownTicks
+      elif unit.attackMoveFallingBack:
         unit.holdAttackMoveFallback()
       elif not w.returnFromAutoAttack(index):
         unit.clearOrder(true)
@@ -2128,11 +2340,10 @@ proc movementDirection(unit: Unit): FixedVec2 =
       unit.waypointPosition(unit.goal)
   normalize(target - unit.body.pos)
 
-proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
+proc bodySegmentOpenFrom(w: World, unit: Unit, start, finish: FixedVec2,
     checkBodies: bool): bool =
   ## Short swept corridor, including the body radius and diagonal corners.
   ## Sampling is finer than a body radius; no tile-sized jumps are permitted.
-  let start = unit.body.pos
   let steps = max(1, whole(length(finish - start) * 16) + 1)
   var previous = cell(start)
   for step in 1 .. steps:
@@ -2170,6 +2381,10 @@ proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
           lengthSquared(other.body.pos - pos) <= original:
             return false
   true
+
+proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
+    checkBodies: bool): bool =
+  w.bodySegmentOpenFrom(unit, unit.body.pos, finish, checkBodies)
 
 proc prepareTraffic(w: World) =
   ## Samples local flow before anyone moves, with bounded deterministic work.
@@ -2283,20 +2498,23 @@ proc crowdedArrival(w: World, unit: Unit, target: FixedVec2): bool =
 
 proc advanceMovement(w: World, index: int32) =
   ## Uses paths for distant travel and continuous steering near clear goals.
-  if not w.units[index].hasGoal:
+  let unit = w.units[index]
+  if not unit.hasGoal:
+    unit.knightVelocity = FixedVec2Zero
     return
-  if w.units[index].animation == RunAnimation:
-    w.units[index].animation = IdleAnimation
-  let retained = w.retainedBlockedEndpoint(w.units[index])
-  if retained and w.units[index].arrivedAt(w.units[index].blockedEndpoint):
-    w.units[index].animation = IdleAnimation
+  if unit.animation == RunAnimation:
+    unit.animation = IdleAnimation
+  let retained = w.retainedBlockedEndpoint(unit)
+  if retained and unit.movementArrived(unit.blockedEndpoint):
+    unit.animation = IdleAnimation
+    unit.knightVelocity = FixedVec2Zero
     return
-  if w.units[index].arrivedAt(w.units[index].goal):
+  if unit.movementArrived(unit.goal):
     ## Stay on the order. Clearing the goal here left harvest and build
     ## peons idle-not-idle after a shove off the ring.
+    unit.knightVelocity = FixedVec2Zero
     return
   let
-    unit = w.units[index]
     target = unit.waypointPosition(unit.goal)
     toward = target - unit.body.pos
   if w.crowdedArrival(unit, target):
@@ -2308,16 +2526,17 @@ proc advanceMovement(w: World, index: int32) =
   if length(toward) <= 1.5'fx and w.routeSegmentOpen(unit, target):
     w.steerUnit(index, toward)
     return
-  if w.units[index].path.len == 0:
+  if unit.path.len == 0:
     w.requestPath(index)
+    w.coastKnight(unit)
     return
-  while w.units[index].pathIndex < int32(w.units[index].path.len):
-    if w.canAdvanceWaypoint(w.units[index]):
-      inc w.units[index].pathIndex
+  while unit.pathIndex < int32(unit.path.len):
+    if w.canAdvanceWaypoint(unit):
+      inc unit.pathIndex
       continue
     let
-      unit = w.units[index]
-      toward = unit.routeWaypoint(unit.pathIndex.int) - unit.body.pos
+      waypoint = unit.routeWaypoint(unit.pathIndex.int)
+      toward = waypoint - unit.body.pos
       direct = unit.body.pos + desiredStep(
         FixedVec2Zero, toward, w.moveSpeed(unit), FixedZero
       )
@@ -2327,18 +2546,23 @@ proc advanceMovement(w: World, index: int32) =
       unit.clearPath()
       w.requestPath(index)
       unit.repathCooldown = RepathCooldownTicks
+      w.coastKnight(unit)
       return
-    w.steerUnit(index, toward)
-    if w.units[index].blockedTicks >= RepathAfterTicks:
-      w.units[index].blockedTicks = 0
-      w.units[index].clearPath()
+    let nextSegment = if unit.kind == KnightUnit and unit.pathIndex < unit.path.high:
+      unit.routeWaypoint(unit.pathIndex.int + 1) - waypoint
+    else: FixedVec2Zero
+    w.steerUnit(index, toward, nextSegment)
+    if unit.blockedTicks >= RepathAfterTicks:
+      unit.blockedTicks = 0
+      unit.clearPath()
       w.requestPath(index)
-      w.units[index].repathCooldown = RepathCooldownTicks
+      unit.repathCooldown = RepathCooldownTicks
     return
-  w.units[index].clearPath()
+  unit.clearPath()
   w.requestPath(index)
-  w.units[index].repathCooldown =
-    if w.tileOpen(w.units[index].goal.x, w.units[index].goal.y):
+  w.coastKnight(unit)
+  unit.repathCooldown =
+    if unit.hasBuildPlan or w.tileOpen(unit.goal):
       ShortPathCooldownTicks
     else:
       # An unchanged terrain/building goal cannot become reachable through
@@ -2348,44 +2572,44 @@ proc advanceMovement(w: World, index: int32) =
 
 proc solvePath(w: World, index: int32) =
   ## Replaces the route from the unit's current tile.
-  let retained = w.retainedBlockedEndpoint(w.units[index])
-  let routeGoal = if retained: w.units[index].blockedEndpoint else: w.units[index].goal
-  let complete = w.findPath(
-    w.units[index].tile,
-    routeGoal,
-    w.units[index].id,
-    w.units[index].path
-  )
-  w.units[index].pathGoal = w.units[index].goal
-  if not retained and not complete and w.units[index].path.len > 0 and
-      not w.tileOpen(w.units[index].goal):
-    let endpoint = w.units[index].path[^1]
-    if w.nearestLegalEndpoint(w.units[index].goal, endpoint):
-      w.units[index].blockedEndpoint = endpoint
-      w.units[index].blockedEndpointValid = true
-      w.units[index].blockedEndpointRevision = w.pathTerrainRevision
   let unit = w.units[index]
+  let retained = w.retainedBlockedEndpoint(unit)
+  let routeGoal = if retained: unit.blockedEndpoint else: unit.goal
+  let complete = w.findPath(
+    unit.tile, routeGoal, unit.id, unit.path,
+    buildObserver = (if unit.hasBuildPlan: unit.owner else: -1'i32)
+  )
+  unit.pathGoal = unit.goal
+  if not unit.hasBuildPlan and not retained and not complete and
+      unit.path.len > 0 and not w.tileOpen(unit.goal):
+    let endpoint = unit.path[^1]
+    if w.nearestLegalEndpoint(unit.goal, endpoint):
+      unit.blockedEndpoint = endpoint
+      unit.blockedEndpointValid = true
+      unit.blockedEndpointRevision = w.pathTerrainRevision
   w.startRoute(unit)
   while unit.pathIndex < unit.path.len.int32 and w.canAdvanceWaypoint(unit):
     inc unit.pathIndex
   if not complete:
-    if w.units[index].state == UnitToTree and w.recoverTreeApproach(index):
+    if unit.state == UnitToTree and w.recoverTreeApproach(index):
       return
-    if w.units[index].path.len == 0:
-      ## Genuinely nowhere to go. An empty path with `complete` set just
+    if unit.path.len == 0 or
+        (unit.hasBuildPlan and unit.path[^1] == unit.tile):
+      ## Genuinely nowhere to go, including a builder whose best partial
+      ## route ends where it is already standing. An empty path with `complete` set just
       ## means the unit is already standing on its goal, which is success.
-      let hold = w.units[index].holdPosition
-      if w.units[index].attackMoveFallingBack:
-        w.units[index].holdAttackMoveFallback()
+      let hold = unit.holdPosition
+      if unit.attackMoveFallingBack:
+        unit.holdAttackMoveFallback()
       elif not w.returnFromAutoAttack(index):
-        w.units[index].clearOrder(true)
-        w.units[index].holdPosition = hold
+        unit.clearOrder(true)
+        unit.holdPosition = hold
     else:
-      w.units[index].repathCooldown =
-        if w.tileOpen(w.units[index].goal.x, w.units[index].goal.y):
+      unit.repathCooldown =
+        if unit.hasBuildPlan or w.tileOpen(unit.goal):
           ShortPathCooldownTicks
         else:
-          max(w.units[index].repathCooldown, ShortPathCooldownTicks)
+          max(unit.repathCooldown, ShortPathCooldownTicks)
 
 proc servePathQueues(w: World) {.measure.} =
   ## Gives each player a FIFO search budget and prunes discarded orders.
@@ -2845,15 +3069,15 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
   for unit in w.units:
     if unit.state == UnitDying or unit.isInsideBuilding or
         unit.hp <= 0 or
-        tileDistance(unit.tile, shot.impactTile) > CatapultSplashRadiusTiles:
+        not catapultSplashContains(shot.destination, unit.body.pos):
       continue
     hits.add (unit.id, targetDistanceSquared(unit.body.pos, shot.destination) <=
       squaredRadius(unit.body.radius))
   for structure in w.buildings:
     if structure.state == BuildingDying or not w.atWar(shot.owner, structure.owner):
       continue
-    let distance = w.footprintDistance(shot.impactTile, structure)
-    if distance <= CatapultSplashRadiusTiles:
+    let distance = footprintDistanceSquared(shot.destination, structure)
+    if distance <= squaredRadius(CatapultSplashRadius):
       hits.add (structure.id, distance == 0)
   for (id, direct) in hits:
     if shot.targetId == NoEntity and w.entityHostile(shot.owner, id):
@@ -2867,7 +3091,7 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
         friendlyFire = id.isUnitId)
 
 proc catapultSplashTile*(shot: Projectile): Tile2 =
-  ## Returns the damage tile for a resolved catapult impact.
+  ## Returns the tile containing a launched stone's locked impact point.
   if shot.kind == SiegeStone and shot.impactTick > 0 and not shot.missed:
     shot.impactTile
   else:
@@ -3035,13 +3259,13 @@ proc advanceRangedRetreat(w: World, index: int32): bool =
   unit.clearPath()
 
 proc strikeTarget(w: World, index: int32, target: int32,
-    point = FixedVec2Zero) =
+    point = FixedVec2Zero, opportunistic = false) =
   ## Starts one attack, optionally aimed at an explicit ground point.
   let
     unit = w.units[index]
     stats = w.unitStats(unit.owner, unit.kind)
     missed = stats.missPercent > 0 and w.rng.chance(stats.missPercent)
-  if unit.kind in {ArcherUnit, MageUnit, ClericUnit, SummonUnit, CatapultUnit}:
+  if unit.kind.isRanged:
     let kind =
       case unit.kind
       of ArcherUnit: UnitArrow
@@ -3055,7 +3279,7 @@ proc strikeTarget(w: World, index: int32, target: int32,
       facing: unit.body.facing,
       impactTile: w.entityTile(target), basic: stats.basic,
       piercing: stats.piercing, splash: stats.splash, missed: missed,
-      automatic: unit.autoAttacking or unit.attackMove)
+      automatic: opportunistic or unit.autoAttacking or unit.attackMove)
     if kind == SiegeStone:
       shot.launchTick += CatapultWindupTicks
     else:
@@ -3067,6 +3291,59 @@ proc strikeTarget(w: World, index: int32, target: int32,
         unit.owner, unit.tile)
     if target.isUnitId:
       w.startRangedRetreat(target, unit)
+
+proc aimTarget(w: World, unit: Unit, target: int32): bool =
+  ## Faces the selected target, allowing siege engines time to line up a shot.
+  let
+    siege = unit.kind == CatapultUnit
+    aim = if siege: w.projectileTarget(target) else: tileCenter(w.entityTile(target))
+    toward = aim - unit.body.pos
+  if toward == FixedVec2Zero:
+    return true
+  let heading = angle(toward)
+  turnToward(unit.body.facing, heading, if siege: CatapultTurnRate else: FixedPi)
+  unit.applyBody()
+  not siege or abs(shortestTurn(unit.body.facing, heading)) <= CatapultAimAngle
+
+proc hasAttackMana(unit: Unit): bool =
+  ## Ordinary magic projectiles spend mana just like directed attacks.
+  not unit.kind.isCaster or unit.mana >= CasterAttackManaCost
+
+proc beginTargetAttack(w: World, index, target, cooldown: int32,
+    opportunistic = false) =
+  ## Starts an aimed attack after its weapon and mana checks pass.
+  let unit = w.units[index]
+  if unit.kind.isCaster:
+    unit.mana -= CasterAttackManaCost
+  unit.cooldown = cooldown
+  unit.animation = if (unit.id + w.tick) mod 2 == 0: AttackAnimation
+    else: AttackAlternateAnimation
+  unit.animationTicks = 0
+  w.strikeTarget(index, target, opportunistic = opportunistic)
+
+proc tryFireOnMove(w: World, index: int32): bool =
+  ## Pauses a regular Move for one attack without replacing its route or queue.
+  let unit = w.units[index]
+  if not unit.fireOnMove or unit.holdFire or unit.attackMove or
+      unit.autoAttacking or not unit.hasGoal:
+    return false
+  if unit.fireOnMoveUntil > w.tick:
+    return true
+  unit.fireOnMoveUntil = 0
+  if unit.cooldown > 0 or not unit.hasAttackMana:
+    return false
+  let target = w.acquireTarget(unit, inRangeOnly = true)
+  if target == NoEntity:
+    return false
+  if not w.aimTarget(unit, target):
+    unit.animation = IdleAnimation
+    return true
+  w.beginTargetAttack(index, target, unitOf(unit.owner, unit.kind).cooldownTicks,
+    opportunistic = true)
+  # Siege shots already use the weapon's normal windup in advanceUnit.
+  if unit.kind != CatapultUnit:
+    unit.fireOnMoveUntil = w.tick + FireOnMovePauseTicks
+  true
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
   ## Wounded melee units may retreat unless ordered to hold their ground.
@@ -3202,8 +3479,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   if unit.attackMove and rescanAttackMove:
     let valid = w.entityAlive(target) and w.entityHostile(unit.owner, target) and
       w.entityVisible(unit.owner, target)
-    let readyToStrike = valid and unit.cooldown <= 0 and
-      (not isCaster(unit.kind) or unit.mana >= CasterAttackManaCost) and
+    let readyToStrike = valid and unit.cooldown <= 0 and unit.hasAttackMana and
       w.targetInAttackRange(unit, target, stats.rangeTiles)
     if w.tryAcquire(index, immediate = not valid or readyToStrike):
       target = unit.targetId
@@ -3256,32 +3532,14 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
     w.units[index].state = UnitAttacking
     w.units[index].hasGoal = false
     w.units[index].clearPath()
-    let aim =
-      if unit.kind == CatapultUnit: w.projectileTarget(target)
-      else: tileCenter(w.entityTile(target))
-    let toward = aim - unit.body.pos
-    if toward != FixedVec2Zero:
-      let
-        heading = angle(toward)
-        rate = if unit.kind == CatapultUnit: CatapultTurnRate else: FixedPi
-      turnToward(unit.body.facing, heading, rate)
-      unit.applyBody()
-      if unit.kind == CatapultUnit and
-          abs(shortestTurn(unit.body.facing, heading)) > CatapultAimAngle:
+    if not w.aimTarget(unit, target):
+      unit.animation = IdleAnimation
+      return
+    if unit.cooldown <= 0:
+      if not unit.hasAttackMana:
         unit.animation = IdleAnimation
         return
-    if w.units[index].cooldown <= 0:
-      if isCaster(unit.kind):
-        if unit.mana < CasterAttackManaCost:
-          unit.animation = IdleAnimation
-          return
-        unit.mana -= CasterAttackManaCost
-      w.units[index].cooldown = stats.cooldownTicks
-      w.units[index].animation =
-        if (w.units[index].id + w.tick) mod 2 == 0: AttackAnimation
-        else: AttackAlternateAnimation
-      w.units[index].animationTicks = 0
-      w.strikeTarget(index, target)
+      w.beginTargetAttack(index, target, stats.cooldownTicks)
     return
   w.units[index].state = UnitChasing
   if unit.standGround:
@@ -3314,12 +3572,61 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
 
 proc startNextOrder(w: World, index: int32)
 
+proc readyToHeal(w: World, caster: Unit): bool =
+  ## Manual and automatic healing share research, mana and cooldown rules.
+  not w.over and caster.kind == ClericUnit and caster.hp > 0 and
+    caster.state != UnitDying and not caster.isInsideBuilding and
+    not w.players[caster.owner].defeated and
+    w.players[caster.owner].researchLevels[FleshBindResearch] > 0 and
+    caster.healCooldown <= 0 and caster.mana >= FleshBindManaPerHp
+
+proc canHealPatient(w: World, caster, patient: Unit): bool =
+  ## Only exposed, visible, wounded friendly units within the spell's range.
+  patient.hp > 0 and patient.state != UnitDying and
+    not patient.isInsideBuilding and
+    (patient.owner == caster.owner or
+      w.diplomacy.sharesVision(caster.owner, patient.owner)) and
+    patient.hp < w.unitStats(patient.owner, patient.kind).hp and
+    w.unitVisible(caster.owner, patient) and
+    tileDistance(caster.tile, patient.tile) <= spellStats(FleshBindSpell).rangeTiles
+
+proc healPatient(w: World, caster, patient: Unit) =
+  ## Pays only for restored health; healing never replaces movement or orders.
+  let restored = min(FleshBindMaxHeal,
+    min(w.unitStats(patient.owner, patient.kind).hp - patient.hp,
+      caster.mana div FleshBindManaPerHp))
+  patient.hp += restored
+  caster.mana -= restored * FleshBindManaPerHp
+  caster.healCooldown = FleshBindCooldownTicks
+  patient.healEffectTicks = FleshBindEffectTicks
+  inc caster.castSerial
+
+proc autoHealNearby(w: World, caster: Unit, patients: openArray[Unit]) =
+  ## Prefer the lowest health fraction, resolving ties by stable unit ID.
+  if not caster.autoHeal or not w.readyToHeal(caster): return
+  var patient: Unit
+  for other in patients:
+    if not w.canHealPatient(caster, other): continue
+    if patient == nil:
+      patient = other
+    else:
+      let
+        otherRatio = int64(other.hp) * w.unitStats(patient.owner, patient.kind).hp
+        patientRatio = int64(patient.hp) * w.unitStats(other.owner, other.kind).hp
+      if otherRatio < patientRatio or
+          (otherRatio == patientRatio and other.id < patient.id):
+        patient = other
+  if patient != nil:
+    w.healPatient(caster, patient)
+
 proc advanceMagic(w: World, unit: Unit) =
-  ## Regenerates caster mana and exhausts summoned magic without healing.
+  ## Advances mana, summon decay and healing timers.
   if unit.hp <= 0 or unit.state == UnitDying:
     return
-  if unit.unholyArmorTicks > 0:
-    dec unit.unholyArmorTicks
+  if unit.healCooldown > 0:
+    dec unit.healCooldown
+  if unit.healEffectTicks > 0:
+    dec unit.healEffectTicks
   if isCaster(unit.kind):
     if unit.mana < CasterMaxMana:
       inc unit.manaRegenTicks
@@ -3402,7 +3709,201 @@ proc handleRepair(w: World, index: int32) =
     unit.animation = AttackAnimation
     unit.animationTicks = 0
 
-proc advanceUnit(w: World, index: int32) =
+proc updateBuildPlan(w: World, index: int32)
+
+type StoneWarning = object
+  center: FixedVec2
+  impact: int32
+
+proc stoneWarnings(w: World): seq[seq[StoneWarning]] =
+  ## Only an airborne stone has a locked landing point.
+  for shot in w.projectiles:
+    if shot.catapultSplashTile == NoTile or shot.impactTick < w.tick: continue
+    let phase = fixed(w.tick - shot.launchTick) / fixed(shot.impactTick - shot.launchTick)
+    let position = cell(shot.origin + (shot.destination - shot.origin) * phase)
+    if result.len == 0: result.setLen(w.players.len)
+    for player in 0'i32 ..< w.players.len.int32:
+      if shot.owner == player or w.visible(player, position.x, position.z):
+        result[player].add StoneWarning(center: shot.destination, impact: shot.impactTick)
+
+proc courseStaysClear(unit: Unit, warnings: openArray[StoneWarning]): bool =
+  ## Release a normal Move early when its next leg stays on the safe side.
+  if unit.state != UnitMoving or unit.attackMove or not unit.hasGoal: return false
+  let
+    start = unit.body.pos
+    next = if unit.tile != unit.goal and unit.pathIndex < unit.path.len.int32:
+        unit.routeWaypoint(unit.pathIndex)
+      else: unit.waypointPosition(unit.goal)
+  var knowsImpact = false
+  for shot in warnings:
+    if shot.impact == unit.dodgeUntil: knowsImpact = true
+    if crossesDodgeBuffer(start, next, shot.center): return false
+  knowsImpact
+
+proc dodgeStep(kind: UnitKind, facing: var Fixed, velocity, heading: FixedVec2,
+    speed: Fixed): FixedVec2 =
+  ## Forecast and execution use the same straight-run acceleration and turning rules.
+  if kind == KnightUnit:
+    result = knightStep(facing, velocity, heading * fixed(4), heading, fixed(4), speed, speed)
+    if result != FixedVec2Zero: facing = angle(result)
+  else:
+    turnToward(facing, angle(heading), BodyTurnRate)
+    result = heading * speed
+
+type DodgePlan = object
+  steps: int32
+  clearanceSq: int64
+
+proc planEscape(w: World, unit: Unit, heading: FixedVec2, speed: Fixed,
+    warnings: openArray[StoneWarning], limit: int32): DodgePlan =
+  ## Stop at the requested buffer, or at the safest reachable point outside the blast.
+  let
+    preferred = squaredRadius(CatapultDodgeRadius)
+    damage = squaredRadius(CatapultSplashRadius)
+  var
+    pos = unit.body.pos
+    facing = unit.body.facing
+    velocity = unit.knightVelocity
+    clearanceAtImpacts = preferred
+  for step in 1'i32 .. limit:
+    let delta = dodgeStep(unit.kind, facing, velocity, heading, speed)
+    let next = pos + delta
+    if next != pos and not w.bodySegmentOpenFrom(unit, pos, next, true): break
+    pos = next
+    velocity = delta
+    let tick = w.tick + step - 1
+    var clearance = clearanceAtImpacts
+    for warning in warnings:
+      if warning.impact < tick: continue
+      let distance = targetDistanceSquared(warning.center, pos)
+      clearance = min(clearance, distance)
+      if warning.impact == tick:
+        # A route must also survive every earlier stone while still moving.
+        clearanceAtImpacts = min(clearanceAtImpacts, distance)
+    if clearanceAtImpacts <= damage: break
+    if clearance > damage and clearance > result.clearanceSq:
+      result = DodgePlan(steps: step, clearanceSq: clearance)
+      if clearance == preferred: break
+
+proc advanceStoneDodge(w: World, index: int32, shots: openArray[StoneWarning]): bool =
+  let unit = w.units[index]
+  if not unit.selfPreservation or not unit.kind.canDodgeCatapultShots or unit.isInsideBuilding or
+      unit.constructionSiteId != NoEntity: return false
+  let
+    dodging = unit.dodgeUntil >= w.tick
+    preferred = squaredRadius(CatapultDodgeRadius)
+    damage = squaredRadius(CatapultSplashRadius)
+    trigger = if dodging: preferred else: damage
+  var
+    threatened = false
+    until = w.tick
+  for shot in shots:
+    if targetDistanceSquared(shot.center, unit.body.pos) <= trigger:
+      threatened = true
+      until = max(until, shot.impact)
+  if not threatened and not dodging: return false
+  if not threatened and not unit.hasDodgePost and unit.courseStaysClear(shots): return false
+  let speed = w.moveSpeed(unit)
+  if threatened:
+    var nearby: seq[StoneWarning]
+    var standingClearance = preferred
+    for shot in shots:
+      # Positions outside the maximum travel envelope cannot affect this escape.
+      let travel = speed * fixed(shot.impact - w.tick + 1)
+      let distance = targetDistanceSquared(unit.body.pos, shot.center)
+      if distance <= squaredRadius(CatapultDodgeRadius + travel):
+        nearby.add shot
+        until = max(until, shot.impact)
+        standingClearance = min(standingClearance, distance)
+    # Staying put is a valid fallback once the unit has cleared the actual blast.
+    var
+      best = DodgePlan(clearanceSq: standingClearance)
+      direction = FixedVec2Zero
+    template consider(candidate: FixedVec2) =
+      let heading = candidate
+      if heading != FixedVec2Zero:
+        let limit = if best.clearanceSq == preferred: best.steps - 1 else: until - w.tick + 1
+        let plan = w.planEscape(unit, heading, speed, nearby, limit)
+        if plan.clearanceSq > best.clearanceSq or
+            (plan.clearanceSq == preferred and plan.steps < best.steps):
+          best = plan
+          direction = heading
+    if dodging: consider(unit.dodgeDirection)
+    if best.clearanceSq < preferred:
+      # Keep following the active order when it gets the full buffer in time.
+      consider(unit.movementDirection())
+    if best.clearanceSq < preferred:
+      if unit.kind == KnightUnit: consider(normalize(unit.knightVelocity))
+      for shot in nearby:
+        consider(normalize(unit.body.pos - shot.center))
+      for offset in StepOffsets:
+        consider(normalize(fixedVec2(fixed(offset[0]), fixed(offset[1]))))
+    if best.clearanceSq <= damage: return false
+    if unit.standGround and not dodging and not unit.hasDodgePost:
+      unit.hasDodgePost = true
+      unit.dodgePost = unit.body.pos
+    unit.dodgeDirection = direction
+    unit.dodgeMoveUntil = w.tick + best.steps - 1
+    unit.dodgeUntil = max(unit.dodgeUntil, until)
+  if w.tick <= unit.dodgeMoveUntil:
+    let delta = dodgeStep(unit.kind, unit.body.facing, unit.knightVelocity,
+      unit.dodgeDirection, speed)
+    let before = unit.body.pos
+    if delta != FixedVec2Zero and w.bodySegmentOpen(unit, before + delta):
+      unit.body.pos += delta
+    if unit.kind == KnightUnit: unit.acceptKnightStep(before)
+    unit.applyBody()
+    unit.animation = if before != unit.body.pos: RunAnimation else: IdleAnimation
+  elif unit.kind == KnightUnit:
+    w.coastKnight(unit)
+  else:
+    unit.animation = IdleAnimation
+  true
+
+proc resumeAfterDodge(w: World, index: int32) =
+  let unit = w.units[index]
+  # A safe Move can resume early. Keep watching through impact so a shove
+  # back inside the buffer triggers another step to safety.
+  if w.tick > unit.dodgeUntil or not unit.selfPreservation:
+    unit.dodgeUntil = 0
+  if unit.dodgeMoveUntil == 0: return
+  unit.dodgeMoveUntil = 0
+  unit.dodgeDirection = FixedVec2Zero
+  if unit.state == UnitChopping and tileDistance(unit.tile, unit.targetTile) > 1:
+    w.beginTreeTrip(index, w.map.tileIndex(unit.targetTile))
+  elif unit.state == UnitBuilding:
+    let site = w.buildingIndex(unit.targetId)
+    if site >= 0 and not constructionInRange(w.buildings[site], unit):
+      unit.state = UnitToBuild
+      discard w.footprintGoal(index, w.buildings[site].origin, w.buildings[site].footprint)
+  elif unit.hasGoal and (unit.pathIndex >= unit.path.len.int32 or
+      not w.routeSegmentOpen(unit, unit.routeWaypoint(unit.pathIndex))):
+    # Resume the saved order from the actual position after stepping aside.
+    unit.clearPath()
+    unit.blockedEndpointValid = false
+    unit.repathCooldown = 0
+
+proc returnToDodgePost(w: World, index: int32, shots: openArray[StoneWarning]): bool =
+  let unit = w.units[index]
+  if not unit.hasDodgePost: return false
+  if unit.body.pos == unit.dodgePost:
+    unit.hasDodgePost = false
+    unit.knightVelocity = FixedVec2Zero
+    return false
+  if not w.bodyGroundOpen(unit, unit.dodgePost):
+    # A new foundation may have permanently taken the spot.
+    unit.hasDodgePost = false
+    return false
+  if unit.selfPreservation:
+    for shot in shots:
+      if not catapultSplashContains(shot.center, unit.body.pos) and
+          crossesDodgeBuffer(unit.body.pos, unit.dodgePost, shot.center):
+        unit.animation = IdleAnimation
+        return true
+  w.steerUnit(index, unit.dodgePost - unit.body.pos)
+  true
+
+proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
   ## Runs one unit for one tick.
   let unit = w.units[index]
   w.advanceMagic(unit)
@@ -3412,6 +3913,7 @@ proc advanceUnit(w: World, index: int32) =
   if unit.state notin {UnitDying, UnitInMine, UnitInHall} and
       not w.workingConstructionOccupant(unit) and
       not w.bodyGroundOpen(unit, unit.body.pos):
+    unit.knightVelocity = FixedVec2Zero
     return
   if w.units[index].state == UnitDying:
     inc w.units[index].animationTicks
@@ -3430,6 +3932,12 @@ proc advanceUnit(w: World, index: int32) =
         unit.cooldown >= unitOf(unit.owner, unit.kind).cooldownTicks -
           CatapultWindupTicks:
       return
+  if (warnings.len > 0 or unit.dodgeUntil >= w.tick) and w.advanceStoneDodge(index, warnings):
+    return
+  if w.returnToDodgePost(index, warnings):
+    return
+  if unit.dodgeUntil != 0:
+    w.resumeAfterDodge(index)
   if w.advanceRangedRetreat(index):
     return
   if w.units[index].state == UnitIdle:
@@ -3464,6 +3972,8 @@ proc advanceUnit(w: World, index: int32) =
     w.handleDeposit(index)
     return
   of UnitIdle:
+    if w.coastKnight(unit):
+      return
     w.units[index].animation = IdleAnimation
     w.autoAcquire(index)
     if w.units[index].state == UnitIdle:
@@ -3482,10 +3992,12 @@ proc advanceUnit(w: World, index: int32) =
         unit.holdAttackMoveFallback()
     elif w.units[index].attackMove and w.tryAcquire(index):
       w.handleCombat(index, rescanAttackMove = false)
-    elif w.units[index].arrivedAt(w.units[index].goal):
+    elif unit.movementArrived(unit.goal):
       # A completed Move is idle, not a permanent Hold. Queued successors
       # start before idle acquisition on the next tick.
       w.units[index].clearOrder(false)
+      return
+    elif w.tryFireOnMove(index):
       return
   of UnitToMine:
     let mine = w.buildingIndex(w.units[index].sourceId)
@@ -3524,27 +4036,44 @@ proc advanceUnit(w: World, index: int32) =
       w.handleDeposit(index)
       return
   of UnitToBuild:
-    let site = w.buildingIndex(w.units[index].targetId)
-    if site < 0 or w.buildings[site].state != BuildingUnderConstruction:
-      w.units[index].clearOrder(true)
-      return
-    if adjacentToFootprint(
-      w.buildings[site].origin,
-      w.buildings[site].footprint,
-      int32(tile.x),
-      int32(tile.y)
-    ):
-      w.buildings[site].builderId = w.units[index].id
-      w.units[index].state = UnitBuilding
-      w.units[index].hasGoal = false
-      w.units[index].clearPath()
+    if unit.hasBuildPlan:
+      w.updateBuildPlan(index)
+    else:
+      let site = w.buildingIndex(unit.targetId)
+      if site < 0 or w.buildings[site].state != BuildingUnderConstruction or
+          w.buildings[site].builderId != unit.id:
+        unit.clearOrder(true)
+      elif constructionInRange(w.buildings[site], unit):
+        unit.state = UnitBuilding
+        unit.hasGoal = false
+        unit.clearPath()
+    if unit.state != UnitToBuild or not unit.hasGoal:
       return
   of UnitToRepair:
     w.handleRepair(index)
     if unit.state != UnitToRepair:
       return
 
+  let before = unit.body.pos
+  let velocity = unit.knightVelocity
   w.advanceMovement(index)
+  if warnings.len > 0 and unit.selfPreservation and unit.kind.canDodgeCatapultShots and unit.body.pos != before:
+    # A unit already clear can let a landing stone pass before crossing the edge.
+    # Mounted units must have room to brake with their existing velocity.
+    for shot in warnings:
+      if shot.impact != w.tick or not catapultSplashContains(shot.center, unit.body.pos) or
+          catapultSplashContains(shot.center, before): continue
+      var stopAt = before
+      if unit.kind == KnightUnit:
+        stopAt += normalize(velocity) * max(FixedZero, length(velocity) - KnightBraking)
+        if not w.bodySegmentOpenFrom(unit, before, stopAt, true): stopAt = before
+        if catapultSplashContains(shot.center, stopAt): continue
+      unit.body.pos = stopAt
+      if unit.kind == KnightUnit: unit.acceptKnightStep(before)
+      unit.applyBody()
+      unit.fromTile = tile
+      unit.animation = if stopAt == before: IdleAnimation else: RunAnimation
+      break
 
 ## Structures
 
@@ -3625,8 +4154,9 @@ proc removeTrainingSlot(w: World, index, slot: int32) =
       else:
         0
 
-proc advanceBuilding(w: World, index: int32) =
+proc advanceBuilding(w: World, index: int32): bool =
   ## Runs construction, research, training, and a tower's installed weapon.
+  ## Reports when a building finishes construction and begins providing sight.
   if w.buildings[index].state == BuildingDying:
     dec w.buildings[index].deathTicks
     return
@@ -3657,6 +4187,7 @@ proc advanceBuilding(w: World, index: int32) =
       inc w.players[w.buildings[index].owner].buildingsBuilt
       w.units[builderIndex].clearOrder(false)
       w.recomputeFoodCap(w.buildings[index].owner)
+      return true
     return
 
   if w.buildings[index].towerUpgradeTicks > 0:
@@ -3842,43 +4373,59 @@ proc canPlace*(w: World, kind: BuildingKind, x, y: int32): bool =
         return false
   true
 
+proc openBuildGround(w: World, origin: Tile2, kind: BuildingKind,
+    observer = -1'i32): bool =
+  if not w.mineClearance(kind, origin.x.int32, origin.y.int32): return false
+  let size = BuildingTable[kind].footprint
+  for y in origin.y.int32 ..< origin.y.int32 + size.depth:
+    for x in origin.x.int32 ..< origin.x.int32 + size.width:
+      if not w.buildTileOpen(x, y, observer): return false
+  true
+
 proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
-    builderId = NoEntity): bool =
-  ## Preview and authoritative placement share this narrow occupancy exception.
-  ## Omitting the builder retains strict placement; never ignore another unit.
+    builderId = NoEntity, planning = false): bool =
+  ## Planning uses the player's current sight. A paid foundation needs clear ground.
   if kind == TownHallBuilding and not w.canFoundTownHall(player):
     return false
-  if builderId == NoEntity: return w.canPlace(kind, x, y)
-  if not w.mineClearance(kind, x, y): return false
-  let index = w.unitIndex(builderId)
-  if index < 0: return false
-  let builder = w.units[index]
-  if builder.owner != player or builder.kind != PeonUnit or builder.hp <= 0 or
-      builder.state in {UnitDying, UnitInMine, UnitInHall}: return false
+  if builderId == NoEntity and not planning: return w.canPlace(kind, x, y)
+  if builderId != NoEntity:
+    let index = w.unitIndex(builderId)
+    if index < 0: return false
+    let builder = w.units[index]
+    if builder.owner != player or builder.kind != PeonUnit or builder.hp <= 0 or
+        builder.state in {UnitDying, UnitInMine, UnitInHall}: return false
   let size = BuildingTable[kind].footprint
+  if not w.map.inGrid(x, y) or not w.map.inGrid(x + size.width - 1, y + size.depth - 1):
+    return false
+  let origin = tile2(x, y)
+  if not w.openBuildGround(origin, kind, if planning: player else: -1): return false
   for tileY in y ..< y + size.depth:
     for tileX in x ..< x + size.width:
-      if not w.tileOpen(tileX, tileY): return false
       let occupant = w.occupancy[w.map.tileIndex(tileX, tileY)]
-      if occupant != NoEntity and occupant != builderId: return false
+      if occupant == NoEntity or occupant == builderId: continue
+      if not planning or not w.rivalOccupant(player, w.unitOwner(occupant)) or
+          w.visible(player, tileX, tileY): return false
   # Occupancy stores only one ID per tile; overlapping bodies must not hide a
   # second blocker behind the assigned builder's entry.
   for unit in w.units:
     if unit.id != builderId and unit.state notin {UnitDying, UnitInMine, UnitInHall} and
-        covers(tile2(x, y), size, unit.tile.x.int32, unit.tile.y.int32):
+        covers(origin, size, unit.tile.x.int32, unit.tile.y.int32) and
+        (not planning or not w.rivalOccupant(player, unit.owner) or w.unitVisible(player, unit)):
       return false
   true
 
+proc canPlanBuild*(w: World, player: int32, kind: BuildingKind): bool =
+  ## The technology and player requirements to order construction.
+  w != nil and player >= 0 and player < w.players.len and
+    kind <= BuildableHigh and
+    (kind != TownHallBuilding or w.canFoundTownHall(player)) and
+    w.techMet(player, BuildingTable[kind].requires)
+
 proc canBuild*(w: World, player: int32, kind: BuildingKind): bool =
-  ## Returns whether a player could afford and is teched for a structure.
-  if kind > BuildableHigh:
-    return false
-  if kind == TownHallBuilding and not w.canFoundTownHall(player):
-    return false
-  let stats = BuildingTable[kind]
-  w.players[player].gold >= stats.gold and
-    w.players[player].wood >= stats.wood and
-    w.techMet(player, stats.requires)
+  ## Reports whether the structure could be paid for now (also exposed to BASIC).
+  w.canPlanBuild(player, kind) and
+    w.players[player].gold >= BuildingTable[kind].gold and
+    w.players[player].wood >= BuildingTable[kind].wood
 
 proc canTrain*(w: World, buildingId: int32, kind: UnitKind): bool =
   ## Returns whether a structure could start training a unit right now.
@@ -3927,54 +4474,107 @@ proc ownedBuilding(w: World, player, buildingId: int32): int32 =
     return -1
   index
 
-proc canQueueBuild*(w: World, player, peonId, kindValue, x, y: int32): bool =
-  ## Validates an unpaid building plan without reserving terrain or resources.
-  if w == nil or player < 0 or player >= w.players.len:
-    return false
+proc resumableSite(w: World, worker: Unit, kind: BuildingKind, origin: Tile2): int32 =
+  ## Look up the foundation through its actual occupied origin tile.
+  let index = w.buildingIndex(w.blocker[w.map.tileIndex(origin)])
+  if index >= 0:
+    let site = w.buildings[index]
+    if site.owner == worker.owner and site.kind == kind and site.origin == origin and
+        site.state == BuildingUnderConstruction and
+        (site.builderId == worker.id or w.activeBuilderFor(site) < 0):
+      return index
+  -1
+
+proc canPlanBuildAt*(w: World, player, peonId, kindValue, x, y: int32,
+    append = false): bool =
+  ## A ghost claims space among friendly plans, without blocking paths or charging.
+  if w == nil: return false
   let index = w.ownedUnit(player, peonId)
-  if index < 0 or w.units[index].kind != PeonUnit or w.units[index].hp <= 0 or
-      w.units[index].orderQueue.len >= MaxUnitOrders or
-      kindValue < 0 or kindValue > BuildableHigh.ord.int32:
+  if index < 0 or kindValue notin 0'i32 .. BuildableHigh.ord.int32:
     return false
   let
+    worker = w.units[index]
     kind = BuildingKind(kindValue)
     size = BuildingTable[kind].footprint
-    builder = if w.units[index].isInsideBuilding: NoEntity else: peonId
-  if not w.map.inGrid(x, y) or
-      not w.map.inGrid(x + size.width - 1, y + size.depth - 1) or
-      not w.techMet(player, BuildingTable[kind].requires) or
-      not w.mineClearance(kind, x, y):
+  if worker.kind != PeonUnit or worker.hp <= 0 or
+      (append and worker.orderQueue.len >= MaxUnitOrders) or
+      (not append and worker.isInsideBuilding) or
+      not w.map.inGrid(x, y) or not w.map.inGrid(x + size.width - 1, y + size.depth - 1) or
+      not w.canPlanBuild(player, kind) or not w.mineClearance(kind, x, y):
     return false
-  var resumesSite = false
-  for structure in w.buildings:
-    if structure.owner == player and structure.kind == kind and
-        structure.origin == tile2(x, y) and
-        structure.state == BuildingUnderConstruction and
-        (w.activeBuilderFor(structure) < 0 or structure.builderId == peonId):
-      resumesSite = true
-      break
-  if not resumesSite and not w.canPlace(player, kind, x, y, builder):
+  let builder = if worker.isInsideBuilding: NoEntity else: peonId
+  if w.resumableSite(worker, kind, tile2(x, y)) < 0 and
+      not w.canPlace(player, kind, x, y, builder, planning = true):
     return false
   for unit in w.units:
     if unit.kind != PeonUnit or unit.hp <= 0 or unit.state == UnitDying or
+        (not append and unit.id == peonId) or
         (unit.owner != player and not w.diplomacy.sharesVision(player, unit.owner)):
       continue
-    for order in unit.orderQueue:
-      if order.kind != ActionBuild or order.first < 0 or
-          order.first > BuildableHigh.ord.int32 or
-          not w.map.inGrid(order.second, order.third):
-        continue
+    for order in unit.plannedBuilds:
+      if not w.map.inGrid(order.second, order.third): continue
       let planned = BuildingTable[BuildingKind(order.first)].footprint
       if x < order.second + planned.width and order.second < x + size.width and
           y < order.third + planned.depth and order.third < y + size.depth:
         return false
   true
 
+proc canQueueBuild*(w: World, player, peonId, kindValue, x, y: int32): bool =
+  w.canPlanBuildAt(player, peonId, kindValue, x, y, append = true)
+
+proc clearSpottedBuildPlans(w: World) =
+  ## A scout can expose a conflict even while the builder works on another order.
+  type Seat = range[0 .. MaxSeats - 1]
+  var ownersByTile: Table[Tile2, set[Seat]]
+  var indexedUnits = false
+
+  proc spotted(player: int32, kind: BuildingKind, origin: Tile2): bool =
+    let size = BuildingTable[kind].footprint
+    for y in origin.y.int32 ..< origin.y.int32 + size.depth:
+      for x in origin.x.int32 ..< origin.x.int32 + size.width:
+        let tile = tile2(x, y)
+        if not w.map.inGrid(tile): continue
+        let index = w.buildingIndex(w.blocker[w.map.tileIndex(tile)])
+        if index >= 0:
+          let building = w.buildings[index]
+          if w.rivalOccupant(player, building.owner) and w.buildingVisible(player, building):
+            return true
+        if not w.visible(player, tile): continue
+        if not indexedUnits:
+          # Multiple units can share a tile. Index their owners once for all plans.
+          for unit in w.units:
+            if unit.hp > 0 and unit.state != UnitDying and not unit.isInsideBuilding:
+              ownersByTile.mgetOrPut(unit.tile, {}).incl Seat(unit.owner)
+          indexedUnits = true
+        let owners = ownersByTile.getOrDefault(tile)
+        if owners != {}:
+          for owner in owners:
+            if w.rivalOccupant(player, owner.int32): return true
+    false
+
+  for worker in w.units:
+    if worker.kind != PeonUnit or worker.state == UnitDying: continue
+    if worker.hasBuildPlan and spotted(worker.owner, worker.pendingBuildKind, worker.targetTile):
+      worker.clearOrder(true)
+    for i in countdown(worker.orderQueue.high, 0):
+      let order = worker.orderQueue[i]
+      if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32 and
+          spotted(worker.owner, BuildingKind(order.first), tile2(order.second, order.third)):
+        worker.orderQueue.delete(i)
+
 proc hasRouteToFollow(unit: Unit): bool =
   ## Allows an ordinary move to keep steering until its replacement is ready.
   unit.state == UnitMoving and unit.hasGoal and
     not unit.attackMoveFallingBack and not unit.workerFleeing and
     unit.rangedRetreatUntil == 0 and unit.pathIndex < unit.path.len.int32
+
+proc busyForQueuedOrder(unit: Unit): bool =
+  unit.state != UnitIdle or unit.orderQueue.len > 0 or unit.hasDodgePost or unit.dodgeUntil != 0
+
+proc replaceUnitOrders(unit: Unit) =
+  ## A new direct order supersedes both queued work and a pending return to post.
+  unit.orderQueue.setLen(0)
+  unit.hasDodgePost = false
 
 proc applyMove*(w: World, player, unitId, x, y: int32,
     offset = FixedVec2Zero, append = false): bool =
@@ -3983,8 +4583,7 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
   if index < 0 or not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or
       not offset.validTileOffset:
     return false
-  if append and (w.units[index].state != UnitIdle or
-      w.units[index].orderQueue.len > 0):
+  if append and w.units[index].busyForQueuedOrder():
     if w.units[index].orderQueue.len >= MaxUnitOrders: return false
     w.units[index].orderQueue.add UnitOrder(kind: ActionMove,
       first: x, second: y, offset: offset)
@@ -3994,14 +4593,14 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
   let
     unit = w.units[index]
     goal = tile2(x, y)
-  unit.orderQueue.setLen(0)
+  unit.replaceUnitOrders()
   if unit.state == UnitMoving and unit.hasGoal and unit.holdPosition and
       not unit.attackMove and not unit.workerFleeing and unit.goal == goal and
       unit.goalOffset == w.legalGoalOffset(unit, goal, offset):
     return true
   let keepPath = unit.hasRouteToFollow()
   unit.orderFailed = false
-  unit.clearOrder(false, keepPath)
+  unit.clearOrder(false, keepPath, keepMomentum = true)
   unit.holdPosition = true
   unit.state = UnitMoving
   w.setGoal(index, goal, offset, keepPath = keepPath)
@@ -4015,8 +4614,7 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
       not w.map.inGrid(x, y) or not w.terrainOpen(x, y) or
       not offset.validTileOffset:
     return false
-  if append and (w.units[index].state != UnitIdle or
-      w.units[index].orderQueue.len > 0):
+  if append and w.units[index].busyForQueuedOrder():
     if w.units[index].orderQueue.len >= MaxUnitOrders: return false
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttackMove,
       first: x, second: y, offset: offset)
@@ -4026,13 +4624,13 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
   let
     unit = w.units[index]
     dest = tile2(x, y)
-  unit.orderQueue.setLen(0)
+  unit.replaceUnitOrders()
   if unit.attackMove and unit.attackMoveGoal == dest and
       unit.attackMoveOffset == offset:
     return true
   let keepPath = unit.hasRouteToFollow()
   unit.orderFailed = false
-  unit.clearOrder(false, keepPath)
+  unit.clearOrder(false, keepPath, keepMomentum = true)
   unit.attackMove = true
   unit.attackMoveGoal = dest
   unit.attackMoveOffset = offset
@@ -4056,14 +4654,13 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
     else: w.buildingOwner(targetId)
   if not w.atWar(player, owner):
     return false
-  if append and (w.units[index].state != UnitIdle or
-      w.units[index].orderQueue.len > 0):
+  if append and w.units[index].busyForQueuedOrder():
     if w.units[index].orderQueue.len >= MaxUnitOrders: return false
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttack, first: targetId)
     return true
-  w.units[index].orderQueue.setLen(0)
+  w.units[index].replaceUnitOrders()
   w.units[index].orderFailed = false
-  w.units[index].clearOrder(false)
+  w.units[index].clearOrder(false, keepMomentum = true)
   w.units[index].state = UnitChasing
   w.units[index].targetId = targetId
   if targetId.isUnitId:
@@ -4083,12 +4680,12 @@ proc applyAttackGround*(w: World, player, unitId, x, y: int32,
       w.units[index].hp <= 0 or w.units[index].isInsideBuilding:
     return false
   let unit = w.units[index]
-  if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
+  if append and unit.busyForQueuedOrder():
     if unit.orderQueue.len >= MaxUnitOrders: return false
     unit.orderQueue.add UnitOrder(kind: ActionAttackGround,
       first: x, second: y, offset: offset)
     return true
-  unit.orderQueue.setLen(0)
+  unit.replaceUnitOrders()
   unit.orderFailed = false
   unit.clearOrder(false)
   unit.groundAttack = true
@@ -4108,6 +4705,7 @@ proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
   let unit = w.units[index]
   unit.holdFire = enabled
   if enabled:
+    unit.fireOnMoveUntil = 0
     var kept = 0
     for shot in w.projectiles:
       if shot.sourceId == unitId and shot.kind == SiegeStone and
@@ -4124,6 +4722,46 @@ proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
       w.finishCombat(index, false)
   true
 
+proc applyAutoHeal*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Sets the persistent healing policy without changing the current order.
+  if w == nil or w.over or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0: return false
+  let unit = w.units[index]
+  if unit.kind != ClericUnit or unit.hp <= 0 or unit.state == UnitDying or
+      unit.isInsideBuilding:
+    return false
+  unit.autoHeal = enabled
+  true
+
+proc applySelfPreservation*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Sets the unit's dodge policy without replacing its orders.
+  if w == nil or w.over or player < 0 or player >= w.players.len or
+      w.players[player].defeated: return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0: return false
+  let unit = w.units[index]
+  if not unit.kind.canDodgeCatapultShots or unit.hp <= 0 or unit.isInsideBuilding:
+    return false
+  unit.selfPreservation = enabled
+  true
+
+proc applyAutoRaise*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Changes only the persistent automatic-resurrection policy.
+  if w == nil or w.over or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0: return false
+  let unit = w.units[index]
+  if unit.kind != ClericUnit or unit.hp <= 0 or unit.state == UnitDying or
+      unit.isInsideBuilding:
+    return false
+  unit.autoRaise = enabled
+  true
+
 proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
   ## Toggles combat movement without discarding explicit travel or work orders.
   if w == nil or player < 0 or player >= w.players.len or
@@ -4135,6 +4773,7 @@ proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
     return false
   let unit = w.units[index]
   unit.standGround = enabled
+  if not enabled: unit.hasDodgePost = false
   if unit.state == UnitIdle:
     unit.holdPosition = false
   if enabled:
@@ -4147,6 +4786,22 @@ proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
       w.finishCombat(index, false)
     elif unit.state in {UnitChasing, UnitAttacking}:
       unit.stopCombatMovement()
+  true
+
+proc applyFireOnMove*(w: World, player, unitId: int32, enabled: bool): bool =
+  ## Toggles opportunistic fire on a living ranged unit owned by the player.
+  if w == nil or player < 0 or player >= w.players.len or
+      w.players[player].defeated:
+    return false
+  let index = w.ownedUnit(player, unitId)
+  if index < 0:
+    return false
+  let unit = w.units[index]
+  if not unit.kind.isRanged or unit.hp <= 0 or unit.isInsideBuilding:
+    return false
+  unit.fireOnMove = enabled
+  if not enabled:
+    unit.fireOnMoveUntil = 0
   true
 
 proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
@@ -4174,13 +4829,12 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
     if target < 0 or target >= w.treeWood.len or w.treeWood[target] <= 0:
       return false
 
-  if append and (w.units[index].state != UnitIdle or
-      w.units[index].orderQueue.len > 0):
+  if append and w.units[index].busyForQueuedOrder():
     if w.units[index].orderQueue.len >= MaxUnitOrders: return false
     w.units[index].orderQueue.add UnitOrder(kind: ActionHarvest,
       first: target, second: isTree)
     return true
-  w.units[index].orderQueue.setLen(0)
+  w.units[index].replaceUnitOrders()
   w.units[index].orderFailed = false
   if isTree == 0:
     if carrying:
@@ -4214,7 +4868,7 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
   let
     index = w.unitIndex(unitId)
     unit = w.units[index]
-  if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
+  if append and unit.busyForQueuedOrder():
     if unit.orderQueue.len >= MaxUnitOrders: return false
     unit.orderQueue.add UnitOrder(kind: ActionDeposit, first: depotId)
     return true
@@ -4223,7 +4877,7 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
     tree = unit.targetTile
     center = unit.harvestCenter
     wantWood = w.acceptsDeposit(unit, depotId, true)
-  unit.orderQueue.setLen(0)
+  unit.replaceUnitOrders()
   unit.orderFailed = false
   unit.clearOrder(false)
   unit.sourceId = source
@@ -4252,12 +4906,12 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
     target = w.repairTarget(unit, buildingId)
   if target < 0 or w.buildings[target].hp >= w.buildings[target].maxHp:
     return false
-  if append and (unit.state != UnitIdle or unit.orderQueue.len > 0):
+  if append and unit.busyForQueuedOrder():
     if unit.orderQueue.len >= MaxUnitOrders:
       return false
     unit.orderQueue.add UnitOrder(kind: ActionRepair, first: buildingId)
     return true
-  unit.orderQueue.setLen(0)
+  unit.replaceUnitOrders()
   unit.orderFailed = false
   unit.clearOrder(false)
   if w.footprintGoal(index, w.buildings[target].origin,
@@ -4282,7 +4936,53 @@ proc inRaiseDeadRange*(caster, corpse: Unit): bool =
   tileDistanceSquared(caster.tile, corpse.tile) <= radius * radius
 
 proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
-  caster.inRaiseDeadRange(corpse) and w.corpseReadyToRaise(corpse)
+  caster.inRaiseDeadRange(corpse) and w.corpseReadyToRaise(corpse) and
+    w.visible(caster.owner, corpse.tile)
+
+proc readyToRaise(w: World, caster: Unit): bool =
+  not w.over and caster.kind == ClericUnit and caster.hp > 0 and
+    caster.state != UnitDying and not caster.isInsideBuilding and
+    not w.players[caster.owner].defeated and
+    w.researchLevel(caster.owner, RaiseDeadResearch) > 0 and
+    caster.mana >= RaiseDeadManaPerCorpse
+
+proc raisableCorpses(w: World): seq[Unit] =
+  ## Snapshot before spawning; new skeletons must not invalidate iteration.
+  for corpse in w.units:
+    if w.corpseReadyToRaise(corpse):
+      result.add corpse
+
+proc raiseCorpses(w: World, caster: Unit, corpses: openArray[Unit],
+    room: var int32): bool =
+  ## Manual and automatic casts pay the same cost per successful skeleton.
+  ## A negative room value defers counting until an eligible corpse is found.
+  for corpse in corpses:
+    if caster.mana < RaiseDeadManaPerCorpse or room == 0: break
+    if not w.corpseForSpell(caster, corpse): continue
+    if room < 0:
+      room = max(0'i32, UnitsPerPlayer - w.unitCount(caster.owner))
+      if room == 0: break
+    discard w.spawnUnit(caster.owner, SkeletonUnit, corpse.tile)
+    corpse.deathTicks = 0
+    caster.mana -= RaiseDeadManaPerCorpse
+    dec room
+    result = true
+
+proc autoRaiseCorpses(w: World) =
+  ## Stable caster/corpse order, with one shared corpse scan for the tick.
+  var casters: seq[Unit]
+  for caster in w.units:
+    if caster.autoRaise and w.readyToRaise(caster):
+      casters.add caster
+  if casters.len == 0: return
+  let corpses = w.raisableCorpses()
+  if corpses.len == 0: return
+  var room = newSeq[int32](w.players.len)
+  for available in room.mitems: available = -1
+  for caster in casters:
+    if w.raiseCorpses(caster, corpses, room[caster.owner]):
+      inc caster.castSerial
+      # Automatic casts leave travel, combat, animation and queued orders intact.
 
 proc canCast*(w: World, player, casterId, spellValue: int32,
     first = 0'i32, second = 0'i32): bool =
@@ -4310,16 +5010,13 @@ proc canCast*(w: World, player, casterId, spellValue: int32,
     w.map.inGrid(first, second) and
       tileDistance(caster.tile, tile2(first, second)) <= stats.rangeTiles and
       w.explored[player][w.map.tileIndex(first, second)] != 0
-  of UnholyArmorSpell:
+  of FleshBindSpell:
     if second != 0:
       return false
     let target = w.unitIndex(first)
     if target < 0:
       return false
-    let patient = w.units[target]
-    patient.hp > 0 and patient.state notin {UnitDying, UnitInMine, UnitInHall} and
-      w.unitVisible(player, target) and
-      tileDistance(caster.tile, patient.tile) <= stats.rangeTiles
+    w.readyToHeal(caster) and w.canHealPatient(caster, w.units[target])
   of RaiseDeadSpell:
     if first != 0 or second != 0 or w.unitCount(player) >= UnitsPerPlayer:
       return false
@@ -4354,24 +5051,12 @@ proc applyCast*(w: World, player, casterId, spellValue: int32,
       nextTick: w.tick + PoisonCloudIntervalTicks)
     caster.mana -= cost
     result = true
-  of UnholyArmorSpell:
-    let target = w.units[w.unitIndex(first)]
-    target.hp = if target.hp <= 30: 1'i32 else: target.hp div 2
-    target.unholyArmorTicks = UnholyArmorTicks
-    caster.mana -= cost
-    result = true
+  of FleshBindSpell:
+    w.healPatient(caster, w.units[w.unitIndex(first)])
+    return true
   of RaiseDeadSpell:
-    let count = w.units.len
-    for i in 0 ..< count:
-      if caster.mana < cost or w.unitCount(player) >= UnitsPerPlayer:
-        break
-      let corpse = w.units[i]
-      if not w.corpseForSpell(caster, corpse):
-        continue
-      discard w.spawnUnit(player, SkeletonUnit, corpse.tile)
-      corpse.deathTicks = 0
-      caster.mana -= cost
-      result = true
+    var room = -1'i32
+    result = w.raiseCorpses(caster, w.raisableCorpses(), room)
   of SpidersSpell, DaemonSpell:
     let kind = if spell == SpidersSpell: SpiderUnit else: SummonUnit
     for i in 0 ..< 4:
@@ -4385,52 +5070,85 @@ proc applyCast*(w: World, player, casterId, spellValue: int32,
       result = true
   if result:
     inc caster.castSerial
-    caster.orderQueue.setLen(0)
+    caster.replaceUnitOrders()
     caster.clearOrder(false)
     caster.animation = AttackAnimation
     caster.animationTicks = 0
 
-proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
-    append = false): bool
-
-proc queuedBuildWaits(w: World, unit: Unit, order: UnitOrder): bool =
-  ## Retains a valid front plan while resources or another unit delay its start.
-  if unit.kind != PeonUnit or unit.hp <= 0 or order.first < 0 or
-      order.first > BuildableHigh.ord.int32:
-    return false
+proc updateBuildPlan(w: World, index: int32) =
+  ## Materialize and charge for the foundation together, only within building range.
   let
-    kind = BuildingKind(order.first)
+    unit = w.units[index]
+    kind = unit.pendingBuildKind
     stats = BuildingTable[kind]
-    x = order.second
-    y = order.third
-  if kind == TownHallBuilding and not w.canFoundTownHall(unit.owner):
-    return false
-  if not w.map.inGrid(x, y) or
-      not w.map.inGrid(x + stats.footprint.width - 1,
-        y + stats.footprint.depth - 1) or
-      not w.techMet(unit.owner, stats.requires) or
-      not w.mineClearance(kind, x, y):
-    return false
-  for structure in w.buildings:
-    if structure.owner == unit.owner and structure.kind == kind and
-        structure.origin == tile2(x, y) and
-        structure.state == BuildingUnderConstruction and
-        (w.activeBuilderFor(structure) < 0 or structure.builderId == unit.id):
-      return false
-  for row in y ..< y + stats.footprint.depth:
-    for column in x ..< x + stats.footprint.width:
-      if not w.tileOpen(column, row): return false
-  not w.canPlace(unit.owner, kind, x, y, unit.id) or
-    w.players[unit.owner].gold < stats.gold or
-    w.players[unit.owner].wood < stats.wood
+    origin = unit.targetTile
+    size = stats.footprint
+    inside = covers(origin, size, unit.tile.x.int32, unit.tile.y.int32)
+  if not inside and not adjacentToFootprint(origin, size, unit.tile.x.int32, unit.tile.y.int32):
+    # The ghost is traversable. Aim into its footprint so pathfinding can
+    # approach from any open side, then stop on the first perimeter tile.
+    if not unit.hasGoal:
+      w.setGoal(index, origin)
+    return
+
+  unit.hasGoal = false
+  unit.clearPath()
+  unit.animation = IdleAnimation
+  if not w.canPlanBuild(unit.owner, kind) or not w.openBuildGround(origin, kind, unit.owner):
+    unit.clearOrder(true)
+    return
+  if w.players[unit.owner].gold < stats.gold or w.players[unit.owner].wood < stats.wood or
+      not w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
+    return
+
+  let id = w.nextBuildingId
+  w.players[unit.owner].gold -= stats.gold
+  w.players[unit.owner].wood -= stats.wood
+  inc w.nextBuildingId
+  w.registerBuilding Building(id: id, owner: unit.owner, kind: kind,
+    origin: origin, footprint: size, hp: 1, maxHp: stats.hp,
+    state: BuildingUnderConstruction, buildTicks: stats.buildTicks,
+    buildTotal: stats.buildTicks, builderId: unit.id, rally: NoTile)
+  unit.state = UnitBuilding
+  unit.targetId = id
+  unit.targetTile = NoTile
+  if inside:
+    unit.constructionSiteId = id
+  if kind == TownHallBuilding:
+    w.refreshHallDeadline(unit.owner)
+
+proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2) =
+  ## Promote an accepted order, even when its worker cannot yet pay for it.
+  let
+    worker = w.units[index]
+    site = w.resumableSite(worker, kind, origin)
+    size = BuildingTable[kind].footprint
+  worker.clearOrder(false)
+  worker.orderFailed = false
+  if not w.canPlanBuild(worker.owner, kind) or
+      (site < 0 and not w.openBuildGround(origin, kind, worker.owner)):
+    worker.orderFailed = true
+    return
+  worker.state = UnitToBuild
+  if site < 0:
+    worker.pendingBuildKind = kind
+    worker.targetTile = origin
+    w.updateBuildPlan(index)
+  else:
+    worker.targetId = w.buildings[site].id
+    w.buildings[site].builderId = worker.id
+    if constructionInRange(w.buildings[site], worker):
+      worker.state = UnitBuilding
+      if covers(origin, size, worker.tile.x.int32, worker.tile.y.int32):
+        worker.constructionSiteId = worker.targetId
+    else:
+      discard w.footprintGoal(index, origin, size)
 
 proc startNextOrder(w: World, index: int32) =
-  ## Revalidates orders, waiting for build resources and skipping stale plans.
+  ## Revalidates queued work and skips orders whose targets no longer exist.
   let unit = w.units[index]
   while unit.state == UnitIdle and unit.orderQueue.len > 0:
     let order = unit.orderQueue[0]
-    if order.kind == ActionBuild and w.queuedBuildWaits(unit, order):
-      return
     var remaining = unit.orderQueue
     remaining.delete(0)
     unit.orderQueue = @[]
@@ -4455,95 +5173,27 @@ proc startNextOrder(w: World, index: int32) =
     of ActionRepair:
       discard w.applyRepair(unit.owner, unit.id, order.first)
     of ActionBuild:
-      discard w.applyBuild(unit.owner, unit.id, order.first,
-        order.second, order.third)
+      if order.first in 0'i32 .. BuildableHigh.ord.int32 and
+          w.map.inGrid(order.second, order.third):
+        w.beginBuildOrder(index, BuildingKind(order.first), tile2(order.second, order.third))
     else: discard
     unit.orderQueue = remaining
 
 proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
-    append: bool): bool =
-  ## Appends an unpaid plan or places a site and sends a peon to raise it.
-  if append:
-    if not w.canQueueBuild(player, peonId, kindValue, x, y): return false
-    w.units[w.unitIndex(peonId)].orderQueue.add UnitOrder(kind: ActionBuild,
-      first: kindValue, second: x, third: y)
-    return true
-  let index = w.ownedUnit(player, peonId)
-  if index < 0 or w.units[index].kind != PeonUnit or w.units[index].hp <= 0 or
-      w.units[index].isInsideBuilding:
-    return false
-  if kindValue < 0 or kindValue > int32(BuildableHigh.ord):
+    append = false): bool =
+  ## Issues an unpaid build order. A funded worker already on site can start now.
+  if not w.canPlanBuildAt(player, peonId, kindValue, x, y, append):
     return false
   let
-    kind = BuildingKind(kindValue)
-    stats = BuildingTable[kind]
-    origin = tile2(x, y)
-  if not w.map.inGrid(x, y) or not w.map.inGrid(x + stats.footprint.width - 1,
-      y + stats.footprint.depth - 1):
-    return false
-  if not w.techMet(player, stats.requires) or
-      not w.mineClearance(kind, x, y):
-    return false
-
-  ## An existing site of the same kind and place is adopted rather than paid
-  ## for twice, which is how a replacement builder resumes stalled work.
-  var siteId = NoEntity
-  for structure in w.buildings:
-    if structure.owner == player and structure.kind == kind and
-        structure.origin == origin and
-        structure.state == BuildingUnderConstruction and
-        (w.activeBuilderFor(structure) < 0 or structure.builderId == peonId):
-      siteId = structure.id
-      break
-
-  if siteId == NoEntity:
-    if not w.canPlace(player, kind, x, y, peonId):
-      return false
-    if w.players[player].gold < stats.gold or
-        w.players[player].wood < stats.wood:
-      return false
-    w.players[player].gold -= stats.gold
-    w.players[player].wood -= stats.wood
-    siteId = w.nextBuildingId
-    inc w.nextBuildingId
-    w.registerBuilding Building(
-      id: siteId,
-      owner: player,
-      kind: kind,
-      origin: origin,
-      footprint: stats.footprint,
-      hp: 1,
-      maxHp: stats.hp,
-      state: BuildingUnderConstruction,
-      buildTicks: stats.buildTicks,
-      buildTotal: stats.buildTicks,
-      builderId: NoEntity,
-      rally: NoTile
-    )
-
-  if kind == TownHallBuilding: w.refreshHallDeadline(player)
-  let site = w.buildingIndex(siteId)
-  w.units[index].orderQueue.setLen(0)
-  w.units[index].orderFailed = false
-  w.units[index].clearOrder(false)
-  if covers(origin, stats.footprint, w.units[index].tile.x.int32,
-      w.units[index].tile.y.int32):
-    w.units[index].state = UnitBuilding
-    w.units[index].targetId = siteId
-    w.units[index].constructionSiteId = siteId
-    w.buildings[site].builderId = peonId
-  elif w.footprintGoal(
-    index,
-    w.buildings[site].origin,
-    w.buildings[site].footprint
-  ):
-    w.units[index].state = UnitToBuild
-    w.units[index].targetId = siteId
-    w.buildings[site].builderId = peonId
+    index = w.unitIndex(peonId)
+    worker = w.units[index]
+  if append:
+    worker.orderQueue.add UnitOrder(kind: ActionBuild, first: kindValue, second: x, third: y)
   else:
-    ## Nothing can reach the site. It stays as a paused shell, so the
-    ## resources are recoverable with a cancel and another peon can adopt it.
-    w.units[index].orderFailed = true
+    worker.replaceUnitOrders()
+    if not worker.hasBuildPlan or worker.pendingBuildKind != BuildingKind(kindValue) or
+        worker.targetTile != tile2(x, y):
+      w.beginBuildOrder(index, BuildingKind(kindValue), tile2(x, y))
   true
 
 proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
@@ -4619,9 +5269,9 @@ proc applyCancel*(w: World, player, entityId: int32): bool =
     let index = w.ownedUnit(player, entityId)
     if index < 0 or w.units[index].isInsideBuilding:
       return false
-    w.units[index].orderQueue.setLen(0)
+    w.units[index].replaceUnitOrders()
     w.units[index].orderFailed = false
-    w.units[index].clearOrder(false)
+    w.units[index].clearOrder(false, keepMomentum = true)
     return true
 
   let index = w.ownedBuilding(player, entityId)
@@ -4747,16 +5397,19 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
     if action.third != 0: return false
     w.applyAttackGround(player, action.entityId, action.first, action.second,
       append = action.append, offset = action.offset)
-  of ActionHoldFire:
+  of ActionHoldFire, ActionHoldPosition, ActionFireOnMove, ActionAutoHeal,
+      ActionAutoRaise, ActionSelfPreservation:
     if action.first notin 0'i32 .. 1'i32 or action.second != 0 or
         action.third != 0 or action.append or action.offset != FixedVec2Zero:
       return false
-    w.applyHoldFire(player, action.entityId, action.first == 1)
-  of ActionHoldPosition:
-    if action.first notin 0'i32 .. 1'i32 or action.second != 0 or
-        action.third != 0 or action.append or action.offset != FixedVec2Zero:
-      return false
-    w.applyHoldPosition(player, action.entityId, action.first == 1)
+    let enabled = action.first == 1
+    case action.kind
+    of ActionHoldFire: w.applyHoldFire(player, action.entityId, enabled)
+    of ActionHoldPosition: w.applyHoldPosition(player, action.entityId, enabled)
+    of ActionAutoHeal: w.applyAutoHeal(player, action.entityId, enabled)
+    of ActionAutoRaise: w.applyAutoRaise(player, action.entityId, enabled)
+    of ActionSelfPreservation: w.applySelfPreservation(player, action.entityId, enabled)
+    else: w.applyFireOnMove(player, action.entityId, enabled)
   of ActionHarvest:
     w.applyHarvest(player, action.entityId, action.first,
       action.second, action.append)
@@ -4908,6 +5561,32 @@ proc applyHoldFire*(game: Game, player, unitId: int32, enabled: bool): bool =
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionHoldFire, player, unitId, int32(enabled))
 
+proc applyAutoHeal*(game: Game, player, unitId: int32, enabled: bool): bool =
+  ## Submits or records a Necrolyte's persistent automatic-healing policy.
+  if game.networked:
+    return game.queueNetworkAction(ActionAutoHeal, player, unitId, int32(enabled))
+  result = game.world.applyAutoHeal(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionAutoHeal, player, unitId, int32(enabled))
+
+proc applyAutoRaise*(game: Game, player, unitId: int32, enabled: bool): bool =
+  ## Submits or records a Necrolyte's automatic-resurrection policy.
+  if game.networked:
+    return game.queueNetworkAction(ActionAutoRaise, player, unitId, int32(enabled))
+  result = game.world.applyAutoRaise(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionAutoRaise, player, unitId, int32(enabled))
+
+proc applySelfPreservation*(game: Game, player, unitId: int32, enabled: bool): bool =
+  if game.networked:
+    return game.queueNetworkAction(ActionSelfPreservation, player, unitId, int32(enabled))
+  result = game.world.applySelfPreservation(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionSelfPreservation, player, unitId, int32(enabled))
+
 proc applyHoldPosition*(game: Game, player, unitId: int32, enabled: bool): bool =
   ## Submits or records a unit's persistent combat movement policy.
   if game.networked:
@@ -4917,6 +5596,16 @@ proc applyHoldPosition*(game: Game, player, unitId: int32, enabled: bool): bool 
   if result:
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionHoldPosition, player, unitId, int32(enabled))
+
+proc applyFireOnMove*(game: Game, player, unitId: int32, enabled: bool): bool =
+  ## Submits or records the unit's persistent movement-fire stance.
+  if game.networked:
+    return game.queueNetworkAction(ActionFireOnMove, player, unitId,
+      int32(enabled))
+  result = game.world.applyFireOnMove(player, unitId, enabled)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionFireOnMove, player, unitId, int32(enabled))
 
 proc applyHarvest*(
     game: Game, player, unitId, target, isTree: int32, append = false
@@ -5178,12 +5867,17 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.mana)
     hash.addHashy(unit.manaRegenTicks)
     hash.addHashy(unit.castSerial)
-    hash.addHashy(unit.unholyArmorTicks)
+    hash.addHashy(unit.autoHeal)
+    hash.addHashy(unit.autoRaise)
+    hash.addHashy(unit.healCooldown)
+    hash.addHashy(unit.healEffectTicks)
     hash.addHashy(unit.targetId)
     hash.addHashy(int32(unit.attackLastSeen.x))
     hash.addHashy(int32(unit.attackLastSeen.y))
     hash.addHashy(unit.hasAttackLastSeen)
     hash.addHashy(unit.pursuingLastSeen)
+    if unit.hasBuildPlan:
+      hash.addHashy(unit.pendingBuildKind.ord.int32)
     hash.addHashy(unit.constructionSiteId)
     hash.addHashy(unit.sourceId)
     hash.mixTile(unit.targetTile)
@@ -5191,6 +5885,9 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.body.pos.x))
     hash.addHashy(int32(unit.body.pos.y))
     hash.addHashy(int32(unit.body.facing))
+    if unit.kind == KnightUnit:
+      hash.addHashy(int32(unit.knightVelocity.x))
+      hash.addHashy(int32(unit.knightVelocity.y))
     hash.mixTile(unit.goal)
     hash.addHashy(int32(unit.goalOffset.x))
     hash.addHashy(int32(unit.goalOffset.y))
@@ -5198,6 +5895,10 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.holdPosition)
     hash.addHashy(unit.standGround)
     hash.addHashy(unit.holdFire)
+    hash.addHashy(unit.selfPreservation)
+    if unit.kind.isRanged:
+      hash.addHashy(unit.fireOnMove)
+      hash.addHashy(unit.fireOnMoveUntil)
     hash.addHashy(unit.groundAttack)
     hash.addHashy(int32(unit.groundAttackPoint.x))
     hash.addHashy(int32(unit.groundAttackPoint.y))
@@ -5208,6 +5909,15 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.attackMoveFallingBack)
     hash.addHashy(unit.rangedRetreatUntil)
     hash.addHashy(unit.rangedRetreatReadyTick)
+    hash.addHashy(unit.dodgeUntil)
+    if unit.dodgeUntil != 0:
+      hash.addHashy(unit.dodgeMoveUntil)
+      hash.addHashy(int32(unit.dodgeDirection.x))
+      hash.addHashy(int32(unit.dodgeDirection.y))
+    hash.addHashy(unit.hasDodgePost)
+    if unit.hasDodgePost:
+      hash.addHashy(int32(unit.dodgePost.x))
+      hash.addHashy(int32(unit.dodgePost.y))
     hash.addHashy(unit.workerFleeing)
     hash.addHashy(unit.autoAttacking)
     hash.addHashy(int32(unit.autoAttackOrigin.x))
@@ -5420,6 +6130,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   if expiredReveal or w.rangedReveals.len > 0 or w.tick mod VisionTicks == 0:
     profileBlock "vision":
       w.rebuildVision()
+  w.clearSpottedBuildPlans()
   if w.tick mod DecisionTicks == 0 and decide != nil:
     profileBlock "decisions":
       decide(w)
@@ -5435,8 +6146,23 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     movementStarts.setLen(w.units.len)
     for i, unit in w.units:
       movementStarts[i] = unit.body.pos
+    let warnings = w.stoneWarnings()
     for index in 0 ..< w.units.len:
-      w.advanceUnit(int32(index))
+      if warnings.len > 0: w.advanceUnit(int32(index), warnings[w.units[index].owner])
+      else: w.advanceUnit(int32(index), [])
+    var healers, patients: seq[Unit]
+    for unit in w.units:
+      if unit.autoHeal and w.readyToHeal(unit):
+        healers.add unit
+    if healers.len > 0:
+      # Gather once: healthy armies must not cost a world scan per Necrolyte.
+      for unit in w.units:
+        if unit.hp > 0 and unit.state != UnitDying and
+            not unit.isInsideBuilding and
+            unit.hp < w.unitStats(unit.owner, unit.kind).hp:
+          patients.add unit
+      for healer in healers:
+        w.autoHealNearby(healer, patients)
   profileBlock "separate":
     walkWorld = w
     # Two bounded passes transmit pressure through a clump without a large
@@ -5527,11 +6253,21 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         let index = w.map.tileIndex(unit.tile)
         if w.occupancy[index] == 0:
           w.occupancy[index] = unit.id
+  profileBlock "autoRaise":
+    # After movement/contact bookkeeping so newly raised units join next tick.
+    # Automatic healing has already had first use of each caster's mana.
+    w.autoRaiseCorpses()
   profileBlock "buildings":
+    var constructionCompleted = false
     for index in 0 ..< w.buildings.len:
-      w.advanceBuilding(int32(index))
+      if w.advanceBuilding(int32(index)):
+        constructionCompleted = true
+    if constructionCompleted:
+      w.rebuildVision()
   w.advanceProjectiles()
   profileBlock "cleanup":
+    # Movement, newly finished buildings, and projectile reveals can expose a site this tick.
+    w.clearSpottedBuildPlans()
     w.removeDead()
     w.checkVictory()
 

@@ -24,6 +24,8 @@ for kind in BuildingKind:
     name = BuildingProps[kind]
     size = art.pack.propSize(name)
     footprint = BuildingTable[kind].footprint
+    scale = if kind in {BarracksBuilding, ChurchBuilding}: 1.5'f * BuildingScale
+      else: BuildingScale
   var found = false
   for model in manifest.models:
     if model.name == name:
@@ -33,14 +35,15 @@ for kind in BuildingKind:
           name & " lost its authored scale"
   doAssert found, name & " is missing from the source manifest"
   # Allow a centimetre of export rounding at whole-tile edges.
-  doAssert size.x * BuildingScale <= footprint.width.float32 + 0.01'f,
+  doAssert art.sizes[kind] == size * scale
+  doAssert size.x * scale <= footprint.width.float32 + 0.01'f,
     name & " extends outside its occupied width"
-  doAssert size.z * BuildingScale <= footprint.depth.float32 + 0.01'f,
+  doAssert size.z * scale <= footprint.depth.float32 + 0.01'f,
     name & " extends outside its occupied depth"
   if kind != GoldMineBuilding:
     for part in art.buildingParts(kind, vec3(0)):
-      doAssert part.scale == BuildingScale
-  echo name, ": ", size.x * BuildingScale, " x ", size.z * BuildingScale,
+      doAssert part.scale == scale
+  echo name, ": ", size.x * scale, " x ", size.z * scale,
     " in ", footprint.width, " x ", footprint.depth, " tiles"
 
 echo "LvD building sizes passed"
@@ -78,21 +81,25 @@ for kind in TownHallBuilding .. BuildableHigh:
         for axis in 0 ..< 3:
           doAssert abs(size[axis] - model.dimensions[axis]) < 0.001'f
     doAssert found, "Missing construction stage: " & name
-    doAssert part.scale == BuildingScale
-    doAssert abs(offset.x) + size.x * BuildingScale * 0.5'f <=
+    doAssert part.scale == art.completedBuildingPart(kind, centre, -1).scale
+    doAssert art.buildingSize(structure) == size * part.scale
+    doAssert art.buildingModelOrigin(structure, centre) == part.position
+    doAssert abs(offset.x) + size.x * part.scale * 0.5'f <=
       footprint.width.float32 * 0.5'f + 0.01'f
-    doAssert abs(offset.z) + size.z * BuildingScale * 0.5'f <=
+    doAssert abs(offset.z) + size.z * part.scale * 0.5'f <=
       footprint.depth.float32 * 0.5'f + 0.01'f
   structure.state = BuildingComplete
   structure.buildTicks = 0
   let completed = art.buildingParts(structure, centre)
   doAssert completed.len == 1
   doAssert completed[0].name == BuildingProps[kind]
-  doAssert completed[0].position == centre
+  doAssert completed[0].position ==
+    centre + art.completedOffsets[kind] * completed[0].scale
 
-# The asymmetric stables need opposite offsets for their two stages.
-doAssert art.offsets[StablesBuilding][FoundationStage].x < -0.2'f
-doAssert art.offsets[StablesBuilding][WallsStage].x > 0.1'f
+# The den stages share their ground cover and authored footprint centre.
+doAssert art.offsets[StablesBuilding][FoundationStage] ==
+  art.offsets[StablesBuilding][WallsStage]
+doAssert art.offsets[StablesBuilding][FoundationStage].length < 0.02'f
 echo "LvD construction stages passed"
 
 echo "Checking owner trims across completed and construction models"

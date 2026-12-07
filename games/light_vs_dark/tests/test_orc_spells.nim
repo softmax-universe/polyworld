@@ -1,3 +1,4 @@
+import constructionfixture
 import std/strformat, bassy
 import trafficfixture,
   ../[bots, multiplayer, rendervisibility, replays]
@@ -21,17 +22,9 @@ proc addUnit(world: World, player: int32, kind: UnitKind,
   let id = world.spawnUnit(player, kind, at)
   result = world.units[world.unitIndex(id)]
   result.holdPosition = true
+  # These fixtures exercise explicit casts; default-on automation has its own suite.
+  result.autoRaise = false
   world.players[player].foodUsed += unitOf(player, kind).food
-
-proc complete(world: World, worker: Unit, kind: BuildingKind,
-    x, y: int32): int32 =
-  ## Registers a real producer without waiting through unrelated construction.
-  doAssert world.applyBuild(worker.owner, worker.id, kind.ord.int32, x, y)
-  result = world.buildings[^1].id
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  world.buildings[^1].buildTicks = 0
-  doAssert world.applyCancel(worker.owner, worker.id)
 
 proc unlock(world: World, player: int32, spell: SpellKind) =
   ## Sets up a researched spell for effect-focused tests.
@@ -56,7 +49,7 @@ block casterManaStartsRegeneratesAndCaps:
       doAssert caster.mana == 85
       world.run(1)
       doAssert caster.mana == 86
-      doAssert patient.hp == 10, "Orc casters must not automatically heal"
+      doAssert patient.hp == 10, "Unresearched casters must not automatically heal"
       caster.mana = 254
       caster.manaRegenTicks = 0
       world.run(CasterManaRegenTicks * 2)
@@ -90,11 +83,11 @@ block spellResearchIsPaidIndependentAndOneTime:
   let
     world = fixture()
     worker = world.addUnit(0, PeonUnit, tile2(20, 20))
-  discard world.complete(worker, BarracksBuilding, 24, 20)
-  discard world.complete(worker, LumberMillBuilding, 28, 20)
+  discard world.addFixtureBuilding(worker.owner, BarracksBuilding, 24, 20)
+  discard world.addFixtureBuilding(worker.owner, LumberMillBuilding, 28, 20)
   let
-    church = world.complete(worker, ChurchBuilding, 24, 24)
-    tower = world.complete(worker, TowerBuilding, 28, 24)
+    church = world.addFixtureBuilding(worker.owner, ChurchBuilding, 24, 24)
+    tower = world.addFixtureBuilding(worker.owner, TowerBuilding, 28, 24)
   for caster in [ClericUnit, MageUnit]:
     doAssert not world.canTrain(tower, caster)
     doAssert not world.applyTrain(0, tower, caster.ord.int32)
@@ -102,7 +95,7 @@ block spellResearchIsPaidIndependentAndOneTime:
     doAssert not world.canResearch(0, church, DaemonResearch)
     doAssert not world.applyResearch(0, church, DaemonResearch.ord.int32)
     doAssert world.applyCancel(0, church)
-  for spell in [DaemonSpell, UnholyArmorSpell, SpidersSpell,
+  for spell in [DaemonSpell, FleshBindSpell, SpidersSpell,
       RaiseDeadSpell, PoisonCloudSpell, DarkVisionSpell]:
     let
       kind = spellResearch(spell)
@@ -171,19 +164,20 @@ block eachCasterRejectsTheOtherSpellbookEvenWithEveryResearchUnlocked:
     world.rebuildVision()
     necrolyte.mana = 255
     warlock.mana = 255
+    patient.hp -= 1
     for spell in SpellKind:
       var first, second: int32
       case spell
       of DarkVisionSpell, PoisonCloudSpell:
         first = 22
         second = 20
-      of UnholyArmorSpell:
+      of FleshBindSpell:
         first = patient.id
       else:
         discard
       for caster in [necrolyte, warlock]:
         let allowed = if caster == necrolyte:
-          spell in {RaiseDeadSpell, DarkVisionSpell, UnholyArmorSpell}
+          spell in {RaiseDeadSpell, DarkVisionSpell, FleshBindSpell}
         else:
           spell in {PoisonCloudSpell, SpidersSpell, DaemonSpell}
         doAssert world.canCast(player, caster.id, spell.ord.int32,
@@ -225,6 +219,8 @@ block raisingDeadConsumesEachCorpseOnce:
   for x in 21'i32 .. 24'i32:
     let victim = world.addUnit(0, SoldierUnit, tile2(x, 22))
     world.damageEntity(victim.id, victim.hp)
+  # The caster's own sight does not cover every corpse; keep the batch visible.
+  discard world.addUnit(0, ArcherUnit, tile2(23, 23))
   doAssert not world.canCast(0, caster.id, RaiseDeadSpell.ord.int32)
   world.run(CorpseDelayTicks)
   let food = world.players[0].foodUsed
@@ -334,26 +330,24 @@ block partialSummoningPaysOnlyForAvailableSpace:
   doAssert world.count(0, SpiderUnit) == 1 and caster.mana == 195,
     "Unavailable summon positions must not consume mana"
 
-block armorPaysHealthAndExpires:
-  for health in [30'i32, 60'i32]:
-    let
-      world = fixture()
-      caster = world.addUnit(0, ClericUnit, tile2(20, 20))
-      patient = world.addUnit(0, SoldierUnit, tile2(22, 20))
-    world.unlock(0, UnholyArmorSpell)
-    world.rebuildVision()
-    caster.mana = 255
-    patient.hp = health
-    doAssert world.applyCast(0, caster.id,
-      UnholyArmorSpell.ord.int32, patient.id)
-    let protectedHealth = if health <= 30: 1'i32 else: health div 2
-    doAssert patient.hp == protectedHealth and caster.mana == 130
-    world.damageEntity(patient.id, 50, 1, tile2(23, 20))
-    doAssert patient.hp == protectedHealth
-    world.run(UnholyArmorTicks)
-    doAssert patient.unholyArmorTicks == 0
-    world.damageEntity(patient.id, 1, 1, tile2(23, 20))
-    doAssert patient.hp == protectedHealth - 1
+block healingRestoresHealthWithoutInvulnerability:
+  let
+    world = fixture()
+    caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+    patient = world.addUnit(0, SoldierUnit, tile2(22, 20))
+  world.unlock(0, FleshBindSpell)
+  world.rebuildVision()
+  caster.mana = 255
+  patient.hp = 30
+  doAssert world.applyCast(0, caster.id,
+    FleshBindSpell.ord.int32, patient.id)
+  doAssert patient.hp == 55 and caster.mana == 180
+  doAssert patient.healEffectTicks > 0
+  world.damageEntity(patient.id, 5, 1, tile2(23, 20))
+  doAssert patient.hp == 50
+  doAssert world.applyAutoHeal(0, caster.id, false)
+  world.run(FleshBindEffectTicks)
+  doAssert patient.healEffectTicks == 0
 
 block visionKeepsExplorationAfterSightExpires:
   let
@@ -415,9 +409,9 @@ block completedTrainingWaitsForSummonFilledUnitCap:
     world = fixture()
     worker = world.addUnit(0, PeonUnit, tile2(20, 20))
     caster = world.addUnit(0, MageUnit, tile2(30, 20))
-  discard world.complete(worker, BarracksBuilding, 24, 24)
+  discard world.addFixtureBuilding(worker.owner, BarracksBuilding, 24, 24)
   let
-    church = world.complete(worker, ChurchBuilding, 28, 24)
+    church = world.addFixtureBuilding(worker.owner, ChurchBuilding, 28, 24)
     churchIndex = world.buildingIndex(church)
   world.players[0].foodCap = 100
   doAssert world.applyTrain(0, church, MageUnit.ord.int32)
@@ -443,6 +437,35 @@ block completedTrainingWaitsForSummonFilledUnitCap:
   doAssert world.unitCount(0) == UnitsPerPlayer
   doAssert world.players[0].gold == gold and world.players[0].foodUsed == food
 
+block basicHealingUsesTheSameManaAndCooldownRules:
+  let
+    world = fixture()
+    game = newGame(world.map, 100000)
+    caster = world.addUnit(0, ClericUnit, tile2(20, 20))
+    patient = world.addUnit(0, SoldierUnit, tile2(22, 20))
+  game.world = world
+  world.unlock(0, FleshBindSpell)
+  world.rebuildVision()
+  caster.mana = 255
+  patient.hp = 1
+  let source = &"""
+print spellManaCost({FleshBindSpell.ord}) = 3
+print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
+print castSpell({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
+print mana({caster.id}) = 180
+print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
+"""
+  game.loadBots([source, ""])
+  var results: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: results.add event.value
+  game.runBotDecisions()
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert results.len == 5
+  for index, value in results:
+    doAssert value != 0, &"BASIC Flesh Bind assertion {index} failed"
+  doAssert patient.hp == 26
+
 block castingSurvivesNetworkAndReplayCodecs:
   let game = newGame(generateMap(DefaultSeed), TickRate * 10)
   var setup = Setup(mapSeed: DefaultSeed, tickRate: TickRate.uint16,
@@ -462,7 +485,7 @@ block castingSurvivesNetworkAndReplayCodecs:
     of DarkVisionSpell, PoisonCloudSpell:
       action.second = 20
       action.third = 21
-    of UnholyArmorSpell:
+    of FleshBindSpell:
       action.second = game.world.units[1].id
     else:
       discard

@@ -1,4 +1,5 @@
 ## Per-building defensive paths through authoritative actions and replay.
+import constructionfixture
 import fixxy, polyworld/[bodies, rngs], trafficfixture, ../[multiplayer, replays]
 
 type TowerFixture = object
@@ -16,17 +17,8 @@ proc addUnit(world: World, player: int32, kind: UnitKind,
   let id = world.spawnUnit(player, kind, at)
   result = world.units[world.unitIndex(id)]
   result.holdPosition = true
+  result.selfPreservation = false
   world.players[player].foodUsed += unitOf(player, kind).food
-
-proc complete(world: World, worker: Unit, kind: BuildingKind,
-    x, y: int32): int32 =
-  ## Registers a real building while skipping unrelated construction time.
-  doAssert world.applyBuild(worker.owner, worker.id, kind.ord.int32, x, y)
-  result = world.buildings[^1].id
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  world.buildings[^1].buildTicks = 0
-  doAssert world.applyCancel(worker.owner, worker.id)
 
 proc fixture(): TowerFixture =
   ## Isolates the tower on open ground with registered technology buildings.
@@ -38,11 +30,11 @@ proc fixture(): TowerFixture =
     player.wood = 20000
     player.foodUsed = 0
   let worker = world.addUnit(0, PeonUnit, tile2(18, 18))
-  discard world.complete(worker, BarracksBuilding, 24, 20)
-  result.mill = world.complete(worker, LumberMillBuilding, 20, 20)
-  result.smith = world.complete(worker, BlacksmithBuilding, 28, 20)
-  result.church = world.complete(worker, ChurchBuilding, 24, 24)
-  result.tower = world.complete(worker, TowerBuilding, 30, 30)
+  discard world.addFixtureBuilding(worker.owner, BarracksBuilding, 24, 20)
+  result.mill = world.addFixtureBuilding(worker.owner, LumberMillBuilding, 20, 20)
+  result.smith = world.addFixtureBuilding(worker.owner, BlacksmithBuilding, 28, 20)
+  result.church = world.addFixtureBuilding(worker.owner, ChurchBuilding, 24, 24)
+  result.tower = world.addFixtureBuilding(worker.owner, TowerBuilding, 30, 30)
 
 proc hash(world: World): uint64 =
   ## Uses the same deterministic digest as network simulation and replays.
@@ -80,6 +72,8 @@ block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
   world.players[0].wood = 200
   let worker = world.addUnit(0, PeonUnit, tile2(20, 20))
   doAssert world.applyBuild(0, worker.id, TowerBuilding.ord.int32, 22, 20)
+  doAssert world.players[0].gold == 550 and world.players[0].wood == 200
+  discard world.awaitFoundation(0, TowerBuilding, 22, 20)
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0
   doAssert world.buildings[^1].buildTotal == 15 * TickRate
   doAssert world.buildings[^1].maxHp == 100
@@ -318,7 +312,7 @@ block armedTowersCanTargetHostileBuildings:
       world = arena.world
       index = world.buildingIndex(arena.tower)
       worker = world.addUnit(1, PeonUnit, tile2(45, 45))
-      target = world.complete(worker, FarmBuilding, 35, 30)
+      target = world.addFixtureBuilding(worker.owner, FarmBuilding, 35, 30)
       targetIndex = world.buildingIndex(target)
       health = world.buildings[targetIndex].hp
     world.buildings[index].towerUpgrade = kind
@@ -364,7 +358,7 @@ block cannonRollsEachVictimAfterArmorThenDividesAdjacentDamage:
     armored = world.addUnit(1, KnightUnit, tile2(35, 30))
     friendly = world.addUnit(0, KnightUnit, tile2(33, 29))
     worker = world.addUnit(1, PeonUnit, tile2(45, 45))
-    adjacent = world.complete(worker, TowerBuilding, 35, 31)
+    adjacent = world.addFixtureBuilding(worker.owner, TowerBuilding, 35, 31)
     adjacentIndex = world.buildingIndex(adjacent)
     targetHp = target.hp
     unarmoredHp = unarmored.hp
@@ -492,16 +486,22 @@ block unitsStartOnRouteFromTheirActualPositions:
         if unit.body.pos != start and not moved:
           moved = true
           if not obstructed:
-            doAssert unit.body.pos.y > start.y
-            doAssert unit.body.pos.x == start.x,
-              "The first step must follow the clear route instead of recentering"
+            let step = unit.body.pos - start
+            doAssert step.y > FixedZero
+            if kind == KnightUnit:
+              # The rider still faces the previous offset as it turns onto the route.
+              doAssert step.x > FixedZero
+              doAssert length(step) <= world.unitMoveSpeed(unit.owner, kind)
+            else:
+              doAssert step.x == FixedZero,
+                "The first step must follow the clear route instead of recentering"
         doAssert unit.tile != obstacle or not obstructed
         if unit.state == UnitIdle:
           break
       doAssert moved and unit.state == UnitIdle
       doAssert unit.body.pos == start + fixedVec2(FixedZero, 4'fx)
 
-block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
+block catapultFlightDelaysTheHitAndSurvivesShooterDeath:
   let
     world = fixture().world
     catapult = world.addUnit(0, CatapultUnit, tile2(48, 55))
@@ -540,14 +540,15 @@ block catapultFlightDelaysKillsAndSplashAndSurvivesShooterDeath:
   world.tickWorld(nil)
   identical.run(impact - identical.tick)
   doAssert world.hash() == identical.hash()
-  doAssert enemy.state == UnitDying and neighbor.hp < neighborHealth
+  doAssert enemy.state == UnitDying
+  doAssert neighbor.hp == neighborHealth - unitOf(0, CatapultUnit).splash
   doAssert world.projectileImpacts.len == 1 and world.projectiles.len == 0
 
 block stoneLandsAtLaunchPointAndMovingTargetCanEscape:
   let
     world = fixture().world
     catapult = world.addUnit(0, CatapultUnit, tile2(48, 49))
-    enemy = world.addUnit(1, KnightUnit, tile2(48, 57))
+    enemy = world.addUnit(1, ArcherUnit, tile2(48, 57))
     neighbor = world.addUnit(1, KnightUnit, tile2(47, 57))
     launchTarget = enemy.tile
     enemyHealth = enemy.hp
@@ -561,10 +562,13 @@ block stoneLandsAtLaunchPointAndMovingTargetCanEscape:
   doAssert shot.destination == enemy.body.pos
   doAssert world.applyMove(1, enemy.id, 48, 64)
   world.run(shot.impactTick - world.tick - 1)
-  doAssert tileDistance(enemy.tile, launchTarget) > 1
+  doAssert length(enemy.body.pos - shot.destination) > CatapultSplashRadius
   doAssert world.projectiles[0].destination == shot.destination
   doAssert enemy.hp == enemyHealth and neighbor.hp == neighborHealth
+  # The replacement takes the direct hit while the stationary neighbor one
+  # tile from the locked point takes the wider piercing splash.
   let replacement = world.addUnit(1, KnightUnit, launchTarget)
+  replacement.body.pos.x += 0.18'fx
   world.tickWorld(nil)
   doAssert world.projectileImpacts[0].destination == shot.destination
   doAssert enemy.hp == enemyHealth

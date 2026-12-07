@@ -13,6 +13,8 @@ for size in [vec2(1920, 1080), vec2(2560, 1440), vec2(1280, 800),
     for count in [0, 12, 13, 24]:
       let build = commandPanel.buildPanels(count, reserveFooter = true)
       for index, footer in build.footer:
+        doAssert footer.origin.x >= commandPanel.origin.x
+        doAssert footer.origin.x + footer.size.x <= commandPanel.origin.x + commandPanel.size.x
         doAssert footer.origin.y + footer.size.y <
           commandPanel.origin.y + commandPanel.size.y
         doAssert footer.origin.y == build.footer[0].origin.y

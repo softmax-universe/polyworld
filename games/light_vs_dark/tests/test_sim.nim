@@ -10,7 +10,8 @@ import
   ../content,
   ../maps,
   ../replays,
-  ../sim
+  ../sim,
+  constructionfixture
 
 let map = generateMap(DefaultSeed)
 map.validateMap()
@@ -84,7 +85,7 @@ block rectangularConstruction:
   var site = NoTile
   for y in 5'i32 .. 28'i32:
     for x in 5'i32 .. 28'i32:
-      if w.canPlace(StablesBuilding, x, y):
+      if w.canPlace(StablesBuilding, x, y) and w.tileFree(x - 1, y):
         site = tile2(x, y)
         break
     if map.inGrid(site):
@@ -97,10 +98,11 @@ block rectangularConstruction:
   doAssert size.width > size.depth
   doAssert not w.canPlace(StablesBuilding, map.side - size.width + 1, y)
   doAssert not w.canPlace(StablesBuilding, x, map.side - size.depth + 1)
+  w.place(w.units[0], tile2(x - 1, y))
   doAssert w.applyBuild(
     LightPlayer, w.units[0].id, StablesBuilding.ord.int32, x, y
   )
-  let id = w.buildings[^1].id
+  let id = w.awaitFoundation(LightPlayer, StablesBuilding, x, y)
   var occupied = 0
   for blocker in w.blocker:
     if blocker == id:
@@ -579,9 +581,7 @@ block woodFlowsAndTreesFall:
 echo "Testing wood drop-off uses the closest hall or lumber mill"
 block woodGoesToClosestDepot:
   var w = newWorld(map, MatchTicks)
-  let
-    peon = w.units[0].id
-    hall = map.hallOrigin[LightPlayer]
+  let hall = map.hallOrigin[LightPlayer]
   var site = NoTile
   for radius in 6'i32 .. 16'i32:
     for dy in -radius .. radius:
@@ -597,22 +597,7 @@ block woodGoesToClosestDepot:
     if map.inGrid(site):
       break
   doAssert map.inGrid(site), "no mill site near the hall"
-  w.players[LightPlayer].wood = BuildingTable[LumberMillBuilding].wood
-  doAssert w.applyBuild(
-    LightPlayer,
-    peon,
-    int32(LumberMillBuilding.ord),
-    int32(site.x),
-    int32(site.y)
-  )
-  var millId = NoEntity
-  for structure in w.buildings.mitems:
-    if structure.kind == LumberMillBuilding and
-        structure.owner == LightPlayer:
-      structure.state = BuildingComplete
-      structure.hp = structure.maxHp
-      millId = structure.id
-  doAssert millId != NoEntity
+  let millId = w.addFixtureBuilding(LightPlayer, LumberMillBuilding, site.x, site.y)
   var hallId = NoEntity
   for structure in w.buildings:
     if structure.kind == TownHallBuilding and
@@ -651,25 +636,24 @@ block basesGrow:
 
   let
     goldBefore = w.players[LightPlayer].gold
+    woodBefore = w.players[LightPlayer].wood
+    capBefore = w.players[LightPlayer].foodCap
     stats = BuildingTable[FarmBuilding]
   w.units[0].orderFailed = true
   doAssert w.applyBuild(LightPlayer, peon, int32(FarmBuilding.ord),
     int32(site.x), int32(site.y)), "a farm order was rejected"
   doAssert not w.units[0].orderFailed
-  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold,
-    "the farm was not paid for when the order was accepted"
+  doAssert w.players[LightPlayer].gold == goldBefore
+  doAssert w.players[LightPlayer].wood == woodBefore
+  let farmId = w.awaitFoundation(LightPlayer, FarmBuilding, site.x, site.y)
+  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
+  doAssert w.players[LightPlayer].wood == woodBefore - stats.wood
   doAssert not w.canPlace(FarmBuilding, int32(site.x), int32(site.y)),
     "the site is still advertised as free after being claimed"
 
-  let capBefore = w.players[LightPlayer].foodCap
   w.run(TickRate * 40)
   w.checkOccupancy("building")
-  var farmId = NoEntity
-  for structure in w.buildings:
-    if structure.owner == LightPlayer and structure.kind == FarmBuilding and
-        structure.origin == site:
-      farmId = structure.id
-  doAssert farmId != NoEntity, "the farm vanished"
+  doAssert w.hasBuilding(farmId), "the farm vanished"
   let farm = w.buildingIndex(farmId)
   doAssert w.buildings[farm].state == BuildingComplete,
     "forty seconds was not enough to raise a farm"

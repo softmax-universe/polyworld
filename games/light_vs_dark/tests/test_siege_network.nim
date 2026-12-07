@@ -64,10 +64,11 @@ for client in clients:
   w.players[1].wood = 20000
   (towers, catapult) = w.siegeLane()
   # A second lane puts the shooter inside firing range and beyond worker sight.
-  hiddenCatapult = w.spawnUnit(1, CatapultUnit, tile2(center + 7, center - 12))
+  hiddenCatapult = w.spawnUnit(1, CatapultUnit, tile2(center + 8, center - 12))
   victim = w.spawnUnit(0, PeonUnit, tile2(center, center - 12))
   w.units[w.unitIndex(victim)].hp = 10000
   doAssert w.applyHoldPosition(0, victim, true)
+  doAssert w.applySelfPreservation(0, victim, false)
   w.rebuildVision()
   doAssert not w.unitVisible(0, w.units[w.unitIndex(hiddenCatapult)])
   doAssert w.unitVisible(1, w.units[w.unitIndex(victim)])

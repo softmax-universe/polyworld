@@ -15,6 +15,122 @@ proc run(w: World, ticks: int32) =
   for tick in 0 ..< ticks:
     w.tickWorld(nil)
 
+block fireOnMovePausesForRepeatedShotsAndResumesQueuedOrders:
+  let
+    w = trafficFixture(0, "open").world
+    archer = w.addUnit(0, ArcherUnit, tile2(30, 30))
+    enemy = w.addUnit(1, PeonUnit, tile2(32, 32), true)
+    start = archer.body.pos
+    firstGoal = tile2(38, 30)
+    nextGoal = tile2(41, 30)
+  enemy.hp = 1000
+  w.rebuildVision()
+  doAssert not archer.fireOnMove
+  doAssert w.applyMove(0, archer.id, firstGoal.x.int32, firstGoal.y.int32)
+  doAssert w.applyMove(0, archer.id, nextGoal.x.int32, nextGoal.y.int32,
+    append = true)
+  let ordinary = w.clone()
+  ordinary.run(10)
+  doAssert ordinary.units[ordinary.unitIndex(archer.id)].body.pos != start
+  doAssert ordinary.projectiles.len == 0
+  doAssert w.applyFireOnMove(0, archer.id, true)
+  w.run(1)
+  doAssert archer.body.pos == start and archer.state == UnitMoving
+  doAssert archer.animation in {AttackAnimation, AttackAlternateAnimation}
+  doAssert archer.goal == firstGoal and archer.path.len > 0
+  doAssert archer.orderQueue.len == 1 and archer.targetId == NoEntity
+  doAssert w.projectiles.len == 1 and w.projectiles[0].targetId == enemy.id
+  let snapshot = w.clone()
+  let firstCooldown = archer.cooldown
+  w.run(3)
+  snapshot.run(3)
+  doAssert archer.body.pos == start and archer.cooldown < firstCooldown
+  doAssert Game(world: w).stateHash() == Game(world: snapshot).stateHash()
+  w.run(4)
+  doAssert archer.body.pos.x > start.x and archer.cooldown > 0
+  var shots = 1
+  for tick in 0 ..< 12 * TickRate:
+    w.run(1)
+    if archer.cooldown == firstCooldown: inc shots
+    if archer.tile == nextGoal and archer.orderQueue.len == 0 and
+        archer.state == UnitIdle:
+      break
+  doAssert shots >= 2
+  doAssert archer.tile == nextGoal and archer.state == UnitIdle
+  doAssert archer.fireOnMove and not archer.orderFailed
+
+block fireOnMoveRespectsRangeHoldFireAndCasterMana:
+  for kind in [ArcherUnit, MageUnit, ClericUnit, SummonUnit]:
+    let
+      w = trafficFixture(0, "open").world
+      unit = w.addUnit(0, kind, tile2(30, 30))
+      enemy = w.addUnit(1, PeonUnit, tile2(34, 34), true)
+      start = unit.body.pos
+    discard w.addUnit(0, PeonUnit, tile2(35, 34), true)
+    w.rebuildVision()
+    doAssert w.unitVisible(0, enemy)
+    doAssert w.applyFireOnMove(0, unit.id, true)
+    doAssert w.applyMove(0, unit.id, 20, 30)
+    w.run(1)
+    doAssert unit.body.pos.x < start.x and w.projectiles.len == 0
+    w.place(enemy, tile2(30, 31))
+    w.rebuildVision()
+    doAssert w.applyHoldFire(0, unit.id, true)
+    w.run(1)
+    doAssert unit.fireOnMove and w.projectiles.len == 0
+    doAssert w.applyHoldFire(0, unit.id, false)
+    if kind.isCaster:
+      unit.mana = 0
+      w.run(1)
+      doAssert w.projectiles.len == 0
+      unit.mana = CasterAttackManaCost
+    let before = unit.body.pos
+    w.run(1)
+    doAssert unit.body.pos == before and w.projectiles.len == 1 and
+      w.projectiles[0].targetId == enemy.id,
+      $kind & " moved from " & $before & " to " & $unit.body.pos &
+      " with " & $w.projectiles.len & " shots and " & $unit.mana & " mana"
+    if kind.isCaster: doAssert unit.mana == 0
+    doAssert w.applyFireOnMove(0, unit.id, false)
+    w.run(1)
+    doAssert unit.body.pos.x < before.x
+
+block movingCatapultsUseNormalWindupAndFriendlyFireSafety:
+  let
+    w = trafficFixture(0, "open").world
+    catapult = w.addUnit(0, CatapultUnit, tile2(30, 30))
+    enemy = w.addUnit(1, PeonUnit, tile2(30, 36), true)
+    friendly = w.addUnit(0, PeonUnit, tile2(31, 36), true)
+    start = catapult.body.pos
+    goal = tile2(30, 48)
+  w.rebuildVision()
+  doAssert w.applyFireOnMove(0, catapult.id, true)
+  doAssert w.applyMove(0, catapult.id, goal.x.int32, goal.y.int32)
+  w.run(1)
+  doAssert catapult.body.pos.y > start.y and w.projectiles.len == 0
+  w.place(friendly, tile2(39, 36))
+  w.place(enemy, tile2(30, 33))
+  w.rebuildVision()
+  w.run(1)
+  doAssert w.projectiles.len == 0
+  w.place(enemy, tile2(30, 36))
+  w.rebuildVision()
+  let before = catapult.body.pos
+  w.run(1)
+  doAssert w.projectiles.len == 1
+  w.place(friendly, tile2(31, 36))
+  w.run(CatapultWindupTicks)
+  doAssert w.projectiles.len == 0 and catapult.cooldown == 0
+  w.place(friendly, tile2(39, 36))
+  w.run(1)
+  doAssert w.projectiles.len == 1
+  doAssert w.projectiles[0].impactTick == 0 and catapult.body.pos == before
+  w.run(CatapultWindupTicks)
+  doAssert catapult.body.pos == before and catapult.goal == goal
+  doAssert w.projectiles[0].impactTick > 0
+  w.run(1)
+  doAssert catapult.body.pos.y > before.y
+
 block everyUnitKindAcceptsPersistentIndependentStances:
   for kind in UnitKind:
     let

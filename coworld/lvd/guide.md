@@ -27,6 +27,12 @@ Building footprints are rectangular. Use `buildWidth(kind)` and
 X/Y corner; `buildFootprint(kind)` returns the larger dimension for compatibility.
 The bundled baseline leaves a walking lane around each building.
 
+Workers can take build orders before you can afford them. A worker travels
+to the planned site and waits for enough gold and wood. Both resources are
+spent when it lays the foundation. The building grants vision once complete.
+You can plan in fog. If your side spots an enemy unit or building on a
+planned site, the worker drops that site and keeps the rest of its orders.
+
 Starting gold mines contain 45,000 gold. Expansion mines contain 25,000 gold.
 Units, buildings, terrain, trees, rocks, and faction symbols use the cleared
 Polyworld art library. Faction colors and building trims vary between matches

@@ -1,5 +1,6 @@
 ## Measures deposited resources with normal movement and harvesting rules.
 import std/strformat
+import constructionfixture
 import ../[content, maps, sim]
 
 const Seconds = 180'i32
@@ -23,25 +24,17 @@ proc measure(goldWorkers, woodWorkers: int, mill: bool) =
     treeTile = tile2(tree mod w.map.side, tree div w.map.side)
   doAssert tree >= 0
   if mill:
-    let worker = w.units[0]
     var origin = NoTile
     distance = int32.high
     for y in 0 ..< w.map.side:
       for x in 0 ..< w.map.side:
         let candidate = tile2(x, y)
         let nearby = tileDistance(treeTile, candidate)
-        if nearby < distance and w.canPlace(0, LumberMillBuilding, x, y,
-            worker.id):
+        if nearby < distance and w.canPlace(0, LumberMillBuilding, x, y):
           origin = candidate
           distance = nearby
     doAssert origin != NoTile
-    w.players[0].gold = 10000
-    w.players[0].wood = 10000
-    doAssert w.applyBuild(0, worker.id, LumberMillBuilding.ord.int32,
-      origin.x.int32, origin.y.int32)
-    w.buildings[^1].state = BuildingComplete
-    w.buildings[^1].hp = w.buildings[^1].maxHp
-    w.buildings[^1].builderId = NoEntity
+    discard w.addFixtureBuilding(0, LumberMillBuilding, origin.x, origin.y)
     echo &"  nearby mill origin={origin}"
   w.units.setLen(0)
   for slot in w.unitSlot.mitems: slot = -1

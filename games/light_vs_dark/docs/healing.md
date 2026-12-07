@@ -1,17 +1,20 @@
-# Orc spellcasting
+# Spellcasting and healing
 
-Both player appearances use the WC1 Orc caster roster: Necrolytes and Warlocks.
-There are six researched spells in the Orc faction: three per caster type.
-Necrolytes cannot cast Warlock spells, and Warlocks cannot cast Necrolyte spells.
-Basic attacks are separate from these six unlocks. There is no automatic healing.
+Both player appearances use Necrolytes and Warlocks, based on the WC1 Orc caster
+roster. There are six researched spells, three per caster type. Flesh Bind replaces
+the original Unholy Armor with healing. Necrolytes cannot cast Warlock spells,
+and Warlocks cannot cast Necrolyte spells. Basic attacks are separate from these
+six unlocks. Necrolytes automatically heal nearby wounded friendly units after
+Flesh Bind is researched and raise visible nearby corpses after Raise Dead is
+researched. Their Auto Heal and Auto Raise toggles both start enabled.
 
-The Church trains both caster types and researches every spell. Casters cost
+The Sanctum trains both caster types and researches every spell. Casters cost
 700 gold (Necrolyte) or 900 gold (Warlock), with no wood. Their training
 reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
 [Fast timing calibration](research.md#shared-fast-timing).
 
-Both appearances use identical Orc caster stats: 40 HP, zero armor, six piercing
-damage, range two, sight three, and walking speed approximately 1.049 tiles per
+Both appearances use identical caster stats: 40 HP, zero armor, six piercing
+damage, range two, sight six, and walking speed approximately 1.049 tiles per
 second, including LvD's 20% boost over the original WC1 Fast-setting baseline.
 Necrolyte attacks have a 50-frame reference cooldown (1 second); Warlock attacks
 use 60 frames (29 ticks,
@@ -27,37 +30,87 @@ approximately 1.208 seconds after rounding).
 Research is an independent, one-time unlock. Each spell can be researched without
 buying the others. All research costs zero wood. Necrolyte spell research takes
 1200 reference frames (24 LvD seconds); Warlock spell research takes 1400
-(28 LvD seconds), all at the Church.
+(28 LvD seconds), all at the Sanctum.
 
 | Caster | Spell | Research gold | Cast mana | Target |
 |---|---|---:|---:|---|
 | Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
 | Necrolyte | Dark Vision | 1500 | 50 | Any map location |
-| Necrolyte | Unholy Armor | 3000 | 125 | Visible living unit within 8 tiles |
+| Necrolyte | Flesh Bind | 3000 | 3 per HP restored, up to 75 | Wounded friendly unit within 8 tiles |
 | Warlock | Summon Spiders | 750 | 60 per spider, up to 4 | Near the caster |
 | Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
 | Warlock | Summon Daemon | 3000 | 255 | Near the caster |
 
-Select a Church to research spells. Select a caster to use its spell
+Select a Sanctum to research spells. Select a caster to use its spell
 cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around
 the caster. Mana is spent only on successful casts or successful individual
 summon placements. Invalid targets, missing research, insufficient mana and
 blocked summon space do not charge mana. Spell commands use ActionCast in the
 same human/script/network/replay path. Casts are immediate, not queued training.
+Flesh Bind and automatic Raise Dead preserve current movement, combat and queued
+orders. Manual Raise Dead retains its normal cast-and-stop behavior.
 
 Summons cannot be trained or purchased and consume no food. Their initial magic
 is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;
 after magic runs out, each interval removes five HP. The existing Elemental role
 now uses Daemon rules and is named Daemon. Skeletons and spiders have separate
-unit kinds and procedural models.
+unit kinds and procedural models. Daemons have six tiles of sight; Skeletons and
+Spiders have five. These summoned units and both casters receive three extra
+tiles of sight over their original LvD values.
 
-Unholy Armor lasts 1000 reference frames (20 LvD seconds), preventing damage. It
-reduces target HP to one when HP is at most 30, otherwise halves HP, rounding
-down. Dark Vision permanently explores a five-by-five area and briefly makes it
-visible; normal fog resumes afterward. Raise Dead consumes eligible corpses
-within a six-tile radius, so a corpse cannot be raised twice. Selecting a
-Necrolyte with Raise Dead researched shows an orb beside each visible corpse
-that is ready to raise. Orbs glow twice as brightly inside casting range.
+## Flesh Bind and Auto Heal
+
+Flesh Bind restores up to **25 HP** for **3 mana per HP actually restored**. It can
+spend the available mana on a smaller heal and never overheals or charges for
+missing health it cannot restore. Manual and automatic healing share a one-second
+cooldown. This is LvD healing behavior, not the original WC1 Unholy Armor effect;
+it grants no invulnerability and never removes health.
+
+Eligible patients are the caster, owned units and allied units within eight tiles.
+Targets must be alive, visible, wounded and outside buildings or mines. Summons
+and catapults can be healed; buildings, neutral units and enemies cannot. Healing
+summons restores health without extending their magic lifetime.
+
+Every newly created Necrolyte has **Auto Heal: On**. Research Flesh Bind at a
+Sanctum to unlock both manual and automatic healing. The Auto Heal button
+can be toggled before research, persists across orders and shows On, Off or
+Mixed for a selection. Disabling it leaves manual Flesh Bind available.
+
+Automatic healing chooses the eligible unit with the lowest fraction of remaining
+health, resolving equal fractions by the lowest unit ID. It heals only within its
+current range and never follows a patient. Both healing modes retain movement and
+queued orders, and Auto Heal works while holding position or holding fire. Invalid
+casts and ticks with no eligible patient consume no mana. The toggle uses the
+same authoritative command, multiplayer and replay path as other unit stances.
+
+## Raise Dead and Auto Raise
+
+Every newly created Necrolyte has **Auto Raise: On**. Research Raise Dead at a
+Sanctum to enable it. The toggle can be changed before research, persists
+across orders and shows On, Off or Mixed for a selection. Turning it off leaves
+manual Raise Dead available with **H**; **T** toggles Auto Raise.
+
+Raise Dead costs **70 mana for each skeleton successfully raised**: one costs 70,
+two cost 140 and three cost 210. A newly trained Necrolyte's 85 mana can raise one;
+a full 255-mana pool can raise three. There is no extra charge per activation, and
+invalid corpses, blocked locations or a full unit cap consume no mana. Raised
+skeletons consume no food. Both automatic and manual casting use these rules.
+
+Eligible corpses must be mature, unconsumed, currently visible and within a
+six-tile circular radius of the caster, with space for the skeleton on the corpse's
+tile. Remains of ordinary units from any player can be raised. Dead summons and
+catapults cannot. Current vision is required even for the caster's own dead units.
+A corpse is consumed once, so multiple Necrolytes cannot raise it twice.
+
+Auto Raise uses corpses in its current range and never chases them or replaces
+current movement, combat or queued orders. Dead casters and casters inside mines
+or buildings cannot raise units. When both automatic spells are enabled, Auto Heal
+uses mana first, then Auto Raise uses the remainder.
+
+Selecting a Necrolyte with Raise Dead researched shows an orb beside each visible
+corpse that is ready to raise. Orbs glow twice as brightly inside casting range.
+Dark Vision permanently explores a five-by-five area and briefly makes it
+visible; normal fog resumes afterward.
 
 ## Sources and timing limits
 
@@ -67,9 +120,8 @@ that is ready to raise. Orbs glow twice as brightly inside casting range.
 - [Orc spell research and mana](https://strategywiki.org/wiki/Warcraft%3A_Orcs_%26_Humans/Orc_units).
 - [Original caster creation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/unit_create_reference.c).
 - [Original mana regeneration and summon decay](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/update_unit_timers_and_resources_reference.c).
-- [Original Unholy Armor](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/spell/spell_unholy_armor_reference.c).
 
-Literal seconds use the shared DOS Fast clock conversion, rounded up to whole
+WC1-derived timings use the shared DOS Fast clock conversion, rounded up to whole
 simulation ticks. Exact original animation scheduling remains unverified.
 At normal live speed, a corpse becomes raisable about three seconds after
 death and remains raisable for another 25 seconds. The

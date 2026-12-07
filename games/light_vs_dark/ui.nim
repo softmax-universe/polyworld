@@ -559,7 +559,8 @@ proc exchangeWithCogent() =
       commState.addLocalLine("Cogent", undelivered)
   commState.asides.setLen(0)
   for line in takeCogentLines():
-    commState.addLocalLine("Cogent", line)
+    commState.addLocalLine(if line.mine: "You to cogent" else: "Cogent",
+      line.text)
 
 proc drawHumanCommunication(sk: Silky, window: Window,
     teamColors: openArray[ColorRGBX]) =

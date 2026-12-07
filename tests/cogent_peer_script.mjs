@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util'
 
 const { startCogentPeer } = await import(pathToFileURL(join(process.env.AIDE_SDK, 'tests/system/cogent-peer.mjs')).href)
 const peer = await startCogentPeer()
-// The thread has a past, which a game that has just started does not show.
+// The thread has a past, which a game that has just started shows first.
 peer.say('Earlier.')
 console.log(JSON.stringify({ port: peer.port }))
 
@@ -77,9 +77,9 @@ const steps = {
     check(isDeepStrictEqual(actuators[0].args.required, ['name', 'source']) && actuators[0].result.properties.version, 'submit_policy has no schemas')
     for (const item of [...sensors, ...actuators]) check(item.description.length > 0, `${item.name} has no description`)
     for (const sensor of sensors) check(sensor.value?.type === 'object' || sensor.value?.oneOf, `the sensor ${sensor.name} has no value schema`)
-    // The game shows what is said from now on: it reads none of the thread's past.
+    // The game reads the thread's newest messages: all of a thread this short.
     const history = await peer.waitFor(frame => frame.method === 'chat.history', { what: 'chat.history after the hello' })
-    check(history.frame.params.after_seq === 1, `chat.history asked after_seq ${history.frame.params.after_seq}`)
+    check(history.frame.params.after_seq === 0, `chat.history asked after_seq ${history.frame.params.after_seq}`)
   },
   async chat() {
     const hello = await peer.waitFor(frame => frame.method === 'chat.send', { what: 'the person\'s message' })

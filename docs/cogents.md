@@ -52,8 +52,12 @@ The socket opens at `<address>/v2/workspaces/<workspace id>/aide/2/frontend`.
 Open the chat with Enter and type `/cogent` and a message. The cogent's reply
 appears in the chat feed tagged `Cogent`, in the colour of local notices. A
 question the cogent asks is shown the same way, and the next `/cogent` message
-answers it. Only what is said after the game starts is shown: the game does
-not read the thread's past.
+answers it.
+
+When the game connects, the feed first shows the thread's 20 newest messages:
+the cogent's tagged `Cogent`, the player's own tagged `You to cogent`. The
+thread is the one the cogent puts this game in. A message the player adds to
+it from somewhere else while the game runs is shown the same way.
 
 This is a side channel. A `/cogent` line never reaches `sendChat`, so it is in
 no bot mailbox, room message or replay, and no other player sees it or the

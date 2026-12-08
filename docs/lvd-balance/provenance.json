@@ -1,5 +1,5 @@
 {
-  "game_revision": "ac28975",
+  "game_revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -7,11 +7,28 @@
   "battles": 2176,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": false,
+  "gameplay_changed": true,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "e05dc86e1f910fac893eab565667be67fc6b5d3b4bb07a19b6d730a6edf734e9",
+    "games/light_vs_dark/content.nim": "4a06769ae7d035ac119897a8deb529419334902bc4e9f282efe938a6d5c81b31",
     "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
     "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
   },
-  "tools_revision": "fb07ac5"
+  "research_gold": 750,
+  "retested_battles": 96,
+  "reused_battles": 2080,
+  "reused_from_game_revision": "ac28975",
+  "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+  "retested_matchups": [
+    "healing-unlock-35-u0",
+    "healing-unlock-35-u1",
+    "healing-unlock-35-u2",
+    "healing-unlock-50-u0",
+    "healing-unlock-50-u1",
+    "healing-unlock-50-u2"
+  ],
+  "tool_sources": {
+    "tools/lvd/concrete_rules_report.py": "12f685ca23f6059a3887f52ba98a2e181e5d5f3e8b6e2dc588bc9a0fcd522a0c",
+    "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
+    "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a"
+  }
 }

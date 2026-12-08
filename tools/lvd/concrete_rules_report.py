@@ -145,10 +145,15 @@ def build(manifest, prices, rows):
 
 def render_html(report):
     esc = html.escape
+    provenance = report.get("provenance", {})
+    lineage = (f'<p class="note">This update reran {provenance["retested_battles"]:,} battles and reused '
+               f'{provenance["reused_battles"]:,} results from {esc(provenance["reused_from_game_revision"])}. '
+               + esc(provenance["reuse_reason"]) + '</p>') if provenance.get("retested_battles") else ''
     parts = ['<!doctype html><meta charset="utf-8"><title>LvD concrete balance rules</title>',
         '<style>body{background:#0e141d;color:#e9edf4;font:16px/1.5 system-ui;margin:40px}a{color:#e5bf78}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border-bottom:1px solid #334155;padding:16px;text-align:left}th{color:#9dabc0}.fail{background:#652027;color:#fff}.pass{background:#163d34}small{color:#aebcd0}img{width:300px;max-width:100%;display:block}.cost{color:#e7bb66}h2{margin-top:55px}.note{max-width:1100px}</style>',
         '<h1>LvD: concrete balance rules</h1>',
         f'<p>Game revision {esc(report["revision"])} · {report["battles"]:,} battles · {report["cells"]} matchup cells · eight independent seeds, both sides.</p>',
+        lineage,
         '<p class="note">Fixed open-field starting formations. Seeds vary combat RNG; side assignments mirror the factions. These are controlled skirmishes, with no randomized maps, economy, new production, tower repairs or reinforcements.</p>',
         '<p class="note">Wood counts as half gold for purchasing comparisons. Both resource totals below are actual gold and wood. Counts are explicit; whole-unit prices rarely permit perfect equality. Existing infrastructure and research are sunk unless specifically charged. U0/U1/U2 are passive upgrade levels, separate from Tech 1/2/3.</p>',
         '<p class="note"><strong>Red FAIL</strong> means the observed criterion is below 75%. PASS is an observed target, not proof of the true win rate. Every result shows a conservative mirrored 95% interval, plus the standard deviation of seed-pair success rates. “Uncertain” means the interval crosses the 75% threshold. A timeout at 180 seconds is never an elimination win. Holds and non-loss goals explicitly allow it; survival goals require 180s or an earlier victory. No forced enemy reacquisition after losing sight.</p>',
@@ -184,6 +189,8 @@ def main():
     prices = json.loads((output / 'prices.json').read_text())
     with (output / 'battles.csv').open() as f:
         report = build(manifest, prices, list(csv.DictReader(f)))
+    if (output / 'provenance.json').exists():
+        report['provenance'] = json.loads((output / 'provenance.json').read_text())
     (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     (output / 'report.html').write_text(render_html(report))
     for case in report['cases']:

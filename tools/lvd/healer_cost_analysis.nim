@@ -174,7 +174,8 @@ when isMainModule:
     for tier in 0 .. 2:
       for mana in [85, 255]:
         for policy in ["support", "attack"]:
-          # Single healer: +1/+2 bracket marginal cost; +10 exact first unlock.
+          # Single healer: +1/+2 bracket marginal cost; +10 retains the original
+          # expensive-unlock control, not the current 750-gold healing price.
           # Five healers vs seven archers gives exactly equal marginal spending.
           for scenario in [(1, 1), (1, 2), (1, 10), (5, 7)]:
             for seed in 1 .. seeds:

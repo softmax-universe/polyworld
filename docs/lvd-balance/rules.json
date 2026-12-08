@@ -5,8 +5,8 @@
   "seeds": 8,
   "mirrored_sides": true,
   "pass_rate": 0.75,
-  "revision": "ac28975",
-  "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; gameplay unchanged.",
+  "revision": "3af367d",
+  "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; healing research costs 750 gold.",
   "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
   "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
   "poster_policy": "Show upgrade-level 0 in each ordinary row, with compact U1/U2 results. Upgrade-purchase rows display their exact category levels. Red means observed criterion below 75%, not a claim of statistical certainty.",
@@ -654,7 +654,7 @@
         "kind": "Archers",
         "count": 35,
         "healers": 7,
-        "research_gold": 3000,
+        "research_gold": 750,
         "purchases": [
           {
             "research": "FleshBindResearch",
@@ -664,7 +664,7 @@
       },
       "b": {
         "kind": "Archers",
-        "count": 52
+        "count": 47
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -672,7 +672,7 @@
         1,
         2
       ],
-      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
       "poster": true,
       "rule": "concrete"
     },
@@ -684,7 +684,7 @@
         "kind": "Archers",
         "count": 50,
         "healers": 10,
-        "research_gold": 3000,
+        "research_gold": 750,
         "purchases": [
           {
             "research": "FleshBindResearch",
@@ -694,7 +694,7 @@
       },
       "b": {
         "kind": "Archers",
-        "count": 71
+        "count": 66
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -702,7 +702,7 @@
         1,
         2
       ],
-      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
       "poster": false,
       "rule": "concrete"
     },

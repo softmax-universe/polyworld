@@ -74,6 +74,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv")
     parser.add_argument("html")
+    parser.add_argument("--current-price", type=int, default=750,
+                        help="Current healing research gold price (default: 750)")
     args = parser.parse_args()
     groups = load(args.csv, balanced_within_rule=False)
     result = analyze(groups)
@@ -96,11 +98,11 @@ def main():
              table(["Research price", "Archers + healers", "Pure archers", "Total wins", "Mean win rate ± SE"],
                    [(r["research"], f'{r["archers"]} + {r["healers"]}', r["opponent_archers"],
                      f'{r["total_wins"]}/{r["total_trials"]}', rate_label(r["overall_rate"], r["overall_uncertainty"]["seed_se"])) for r in first_passing]),
-             "<h2>Current 3,000 research price; Church already owned</h2>",
-             render_group([r for r in result if r["research"] == 3000 and r["infrastructure"] == 0]),
-             "<h2>Lower research prices; Church already owned</h2>",
-             render_group([r for r in result if r["research"] < 3000 and r["infrastructure"] == 0]),
-             "<h2>Current research plus a new Church</h2>",
+             f"<h2>Current {args.current_price:,} research price; Church already owned</h2>",
+             render_group([r for r in result if r["research"] == args.current_price and r["infrastructure"] == 0]),
+             "<h2>Other tested research prices; Church already owned</h2>",
+             render_group([r for r in result if r["research"] != args.current_price and r["infrastructure"] == 0]),
+             "<h2>Tested research prices plus a new Church</h2>",
              render_group([r for r in result if r["infrastructure"] > 0]),
              "<h2>Individual case confidence ranges</h2>",
              table(["Archers", "Healers", "Research", "New buildings", "Upgrade level", "Wins", "Win rate ± SE", "95% interval"], detail), "</html>"]

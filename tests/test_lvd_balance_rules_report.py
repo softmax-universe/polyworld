@@ -190,7 +190,7 @@ class BalanceUncertaintyTests(unittest.TestCase):
                 writer.writerows(rows)
             groups = REPORT.load(path)
         self.assertEqual(len(groups), 3)
-        unlock = next(r for r in REPORT.summarize(groups) if "3,000-gold unlock" in r["rule"])
+        unlock = next(r for r in REPORT.summarize(groups) if "first healing unlock" in r["rule"])
         self.assertIn("35+ archers", unlock["rule"])
         self.assertEqual(unlock["battles"], 4)
         self.assertEqual(unlock["rate"], 1)

@@ -25,7 +25,7 @@ class ConcreteRulesTest(unittest.TestCase):
 
     def test_healers_and_first_research_are_charged_once(self):
         self.assertEqual(report.resources({"kind": "Archers", "count": 35,
-            "healers": 7, "research_gold": 3000}, self.prices), (23650, 1750))
+            "healers": 7, "research_gold": 750}, self.prices), (21400, 1750))
 
     def test_mixed_army_keeps_wood_separate(self):
         self.assertEqual(report.resources({"kind": "Archers", "count": 4,

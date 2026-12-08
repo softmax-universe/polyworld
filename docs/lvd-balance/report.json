@@ -1,5 +1,5 @@
 {
-  "revision": "ac28975",
+  "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "battles": 2176,
   "cells": 136,
@@ -10,8 +10,8 @@
     "seeds": 8,
     "mirrored_sides": true,
     "pass_rate": 0.75,
-    "revision": "ac28975",
-    "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; gameplay unchanged.",
+    "revision": "3af367d",
+    "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; healing research costs 750 gold.",
     "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
     "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
     "poster_policy": "Show upgrade-level 0 in each ordinary row, with compact U1/U2 results. Upgrade-purchase rows display their exact category levels. Red means observed criterion below 75%, not a claim of statistical certainty.",
@@ -659,7 +659,7 @@
           "kind": "Archers",
           "count": 35,
           "healers": 7,
-          "research_gold": 3000,
+          "research_gold": 750,
           "purchases": [
             {
               "research": "FleshBindResearch",
@@ -669,7 +669,7 @@
         },
         "b": {
           "kind": "Archers",
-          "count": 52
+          "count": 47
         },
         "goal": "winA",
         "upgrade_levels": [
@@ -677,7 +677,7 @@
           1,
           2
         ],
-        "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+        "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
         "poster": true,
         "rule": "concrete"
       },
@@ -689,7 +689,7 @@
           "kind": "Archers",
           "count": 50,
           "healers": 10,
-          "research_gold": 3000,
+          "research_gold": 750,
           "purchases": [
             {
               "research": "FleshBindResearch",
@@ -699,7 +699,7 @@
         },
         "b": {
           "kind": "Archers",
-          "count": 71
+          "count": 66
         },
         "goal": "winA",
         "upgrade_levels": [
@@ -707,7 +707,7 @@
           1,
           2
         ],
-        "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+        "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
         "poster": false,
         "rule": "concrete"
       },
@@ -4322,26 +4322,26 @@
         "kind": "Archers",
         "count": 35,
         "healers": 7,
-        "research_gold": 3000,
+        "research_gold": 750,
         "purchases": [
           {
             "research": "FleshBindResearch",
             "level": 1
           }
         ],
-        "gold": 23650,
+        "gold": 21400,
         "wood": 1750,
-        "equivalent": 24525.0,
+        "equivalent": 22275.0,
         "description": "35 archers + 7 healers",
         "image": "healing-unlock-35-a.png"
       },
       "b": {
         "kind": "Archers",
-        "count": 52,
-        "gold": 23400,
-        "wood": 2600,
-        "equivalent": 24700.0,
-        "description": "52 archers",
+        "count": 47,
+        "gold": 21150,
+        "wood": 2350,
+        "equivalent": 22325.0,
+        "description": "47 archers",
         "image": "healing-unlock-35-b.png"
       },
       "goal": "winA",
@@ -4350,7 +4350,7 @@
         1,
         2
       ],
-      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
       "poster": true,
       "rule": "concrete",
       "results": [
@@ -4371,9 +4371,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 56.165,
-          "median_winning_seconds": 56.165,
-          "median_left_a": 14.5,
+          "median_seconds": 45.855000000000004,
+          "median_winning_seconds": 45.855000000000004,
+          "median_left_a": 24.0,
           "median_left_b": 0.0
         },
         {
@@ -4393,32 +4393,31 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 47.085,
-          "median_winning_seconds": 47.085,
-          "median_left_a": 10.5,
+          "median_seconds": 37.54,
+          "median_winning_seconds": 37.54,
+          "median_left_a": 22.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.3933842283240391,
-            0.9670128552694423
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "A": 16
           },
-          "median_seconds": 39.585,
-          "median_winning_seconds": 39.25,
-          "median_left_a": 11.0,
+          "median_seconds": 32.355000000000004,
+          "median_winning_seconds": 32.355000000000004,
+          "median_left_a": 21.0,
           "median_left_b": 0.0
         }
       ],
@@ -4434,26 +4433,26 @@
         "kind": "Archers",
         "count": 50,
         "healers": 10,
-        "research_gold": 3000,
+        "research_gold": 750,
         "purchases": [
           {
             "research": "FleshBindResearch",
             "level": 1
           }
         ],
-        "gold": 32500,
+        "gold": 30250,
         "wood": 2500,
-        "equivalent": 33750.0,
+        "equivalent": 31500.0,
         "description": "50 archers + 10 healers",
         "image": "healing-unlock-50-a.png"
       },
       "b": {
         "kind": "Archers",
-        "count": 71,
-        "gold": 31950,
-        "wood": 3550,
-        "equivalent": 33725.0,
-        "description": "71 archers",
+        "count": 66,
+        "gold": 29700,
+        "wood": 3300,
+        "equivalent": 31350.0,
+        "description": "66 archers",
         "image": "healing-unlock-50-b.png"
       },
       "goal": "winA",
@@ -4462,7 +4461,7 @@
         1,
         2
       ],
-      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
       "poster": false,
       "rule": "concrete",
       "results": [
@@ -4483,9 +4482,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 57.394999999999996,
-          "median_winning_seconds": 57.394999999999996,
-          "median_left_a": 22.0,
+          "median_seconds": 49.835,
+          "median_winning_seconds": 49.835,
+          "median_left_a": 32.0,
           "median_left_b": 0.0
         },
         {
@@ -4505,9 +4504,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 47.96,
-          "median_winning_seconds": 47.96,
-          "median_left_a": 18.0,
+          "median_seconds": 42.54,
+          "median_winning_seconds": 42.54,
+          "median_left_a": 27.0,
           "median_left_b": 0.0
         },
         {
@@ -4527,9 +4526,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 42.335,
-          "median_winning_seconds": 42.335,
-          "median_left_a": 16.0,
+          "median_seconds": 36.315,
+          "median_winning_seconds": 36.315,
+          "median_left_a": 25.5,
           "median_left_b": 0.0
         }
       ],
@@ -6974,5 +6973,39 @@
       "status": "FAIL",
       "goal_text": "BEATS"
     }
-  ]
+  ],
+  "provenance": {
+    "game_revision": "3af367d",
+    "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
+    "seeds": 8,
+    "side_assignments": 2,
+    "duration_seconds": 180,
+    "battles": 2176,
+    "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
+    "composition": "Pixie; native Nim; exact labels from validated report.json",
+    "gameplay_changed": true,
+    "game_sources": {
+      "games/light_vs_dark/content.nim": "4a06769ae7d035ac119897a8deb529419334902bc4e9f282efe938a6d5c81b31",
+      "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
+      "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
+    },
+    "research_gold": 750,
+    "retested_battles": 96,
+    "reused_battles": 2080,
+    "reused_from_game_revision": "ac28975",
+    "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+    "retested_matchups": [
+      "healing-unlock-35-u0",
+      "healing-unlock-35-u1",
+      "healing-unlock-35-u2",
+      "healing-unlock-50-u0",
+      "healing-unlock-50-u1",
+      "healing-unlock-50-u2"
+    ],
+    "tool_sources": {
+      "tools/lvd/concrete_rules_report.py": "12f685ca23f6059a3887f52ba98a2e181e5d5f3e8b6e2dc588bc9a0fcd522a0c",
+      "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
+      "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a"
+    }
+  }
 }

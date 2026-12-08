@@ -3830,31 +3830,13 @@ proc handleCombat(w: World, index: int32, rescan = true) =
     if unit.autoAttacking or unit.attackMove:
       w.finishCombat(index, false)
     return
-  # A moving target may have left melee reach without crossing the normal
-  # repath threshold. Soldiers can settle off-center within their old goal tile.
-  let reachedMeleeGoal = target.isUnitId and unit.hasGoal and unit.tile == unit.goal and
-    (unit.kind == SoldierUnit or (unit.kind == KnightUnit and unit.arrivedAt(unit.goal)))
-  if unit.repathCooldown > 0 and not reachedMeleeGoal:
-    return
-  let targetTile = w.entityTile(target)
-  if not unit.hasGoal or not w.map.inGrid(unit.pathGoal) or
-      tileDistance(targetTile, unit.pathGoal) > 4 or
-      (reachedMeleeGoal and tileDistance(targetTile, unit.goal) > stats.rangeTiles):
-    if target.isBuildingId:
-      let
-        structure = w.buildingIndex(target)
-        approach = w.approachTile(w.buildings[structure].origin,
-          w.buildings[structure].footprint, w.units[index].tile,
-          w.units[index].id)
-      if not w.map.inGrid(approach):
-        w.finishCombat(index, true)
-        return
-      w.setGoal(index, approach)
-      w.units[index].state = UnitChasing
-      w.units[index].targetId = target
-    else:
-      w.setGoal(index, targetTile)
-      unit.repathCooldown = RepathCooldownTicks
+  if target.isBuildingId and not unit.hasGoal and unit.repathCooldown <= 0:
+    let structure = w.buildings[w.buildingIndex(target)]
+    let approach = w.approachTile(structure.origin, structure.footprint, unit.tile, unit.id)
+    if not w.map.inGrid(approach):
+      w.finishCombat(index, true)
+      return
+    w.setGoal(index, approach)
 
 proc startNextOrder(w: World, index: int32)
 proc fundNextBuild(w: World, unit: Unit)
@@ -4192,6 +4174,42 @@ proc returnToDodgePost(w: World, index: int32, shots: openArray[StoneWarning]): 
   w.steerUnit(index, unit.dodgePost - unit.body.pos)
   true
 
+proc advanceUnitPursuit(w: World, index: int32): bool =
+  ## Steer to the visible target's body. Keep path searches for terrain detours.
+  let unit = w.units[index]
+  let riding = unit.kind == KnightUnit and unit.fireOnMove
+  if unit.standGround or unit.pursuingLastSeen or not unit.targetId.isUnitId or
+      (unit.state != UnitChasing and not (riding and unit.state == UnitAttacking)) or
+      not w.entityVisible(unit.owner, unit.targetId):
+    return false
+  let target = w.units[w.unitIndex(unit.targetId)]
+  if not riding and unit.targetInAttackRange(target, unitOf(unit.owner, unit.kind).rangeTiles):
+    return false
+
+  let point = target.body.pos
+  let goal = target.tile
+  let offset = point - tileCenter(goal)
+  if w.routeSegmentOpen(unit, point):
+    unit.goal = goal
+    unit.goalOffset = offset
+    unit.hasGoal = true
+    unit.blockedEndpointValid = false
+    unit.blockedApproachPaused = false
+    unit.repathCooldown = 0
+    unit.clearPath()
+    let toward = point - unit.body.pos
+    w.steerUnit(index, toward, nextSegment = (if riding: toward else: FixedVec2Zero))
+    return true
+
+  if not unit.hasGoal or unit.goal != goal:
+    # Keep the remainder of a usable detour while the path queue updates it.
+    w.setGoal(index, goal, offset, keepPath = true)
+  else:
+    let legalOffset = w.legalGoalOffset(unit, goal, offset)
+    if unit.goalOffset != legalOffset:
+      unit.goalOffset = legalOffset
+      discard w.retargetRoute(unit)
+
 proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
   ## Runs one unit for one tick.
   let unit = w.units[index]
@@ -4355,23 +4373,10 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
 
   let before = unit.body.pos
   let velocity = unit.knightVelocity
-  var riding = false
-  if unit.kind == KnightUnit and unit.fireOnMove and not unit.standGround and
-      not unit.pursuingLastSeen and unit.state in {UnitChasing, UnitAttacking} and
-      unit.targetId.isUnitId:
-    let targetIndex = w.unitIndex(unit.targetId)
-    if targetIndex >= 0:
-      let target = w.units[targetIndex]
-      if target.hp > 0 and w.entityVisible(unit.owner, target.id) and
-          w.routeSegmentOpen(unit, target.body.pos):
-        # Follow a visible moving body rather than braking at its stale tile.
-        # Normal steering still enforces acceleration, turns and collisions.
-        let toward = target.body.pos - unit.body.pos
-        w.steerUnit(index, toward, nextSegment = toward)
-        riding = true
+  let pursuing = w.advanceUnitPursuit(index)
   let supporting = unit.kind == ClericUnit and unit.attackMove and unit.state == UnitMoving and
     w.advanceNecrolyteSupport(index)
-  if not riding and not supporting:
+  if not pursuing and not supporting:
     w.advanceMovement(index)
   if warnings.len > 0 and unit.selfPreservation and unit.kind.canDodgeCatapultShots and unit.body.pos != before:
     # A unit already clear can let a landing stone pass before crossing the edge.

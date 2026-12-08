@@ -87,9 +87,7 @@ proc archerMicro(w: World, kiteMelee: bool) =
 proc costMicro*(w: World) = archerMicro(w, true)
 
 const
-  CompactSpacing = 0.498'fx
-    ## Leave a small margin under one tile when one slot is empty.
-  CompactStep = 0.22'fx
+  CompactSpacing = 0.8'fx
   CompactRankWidth = 4
 
 proc compactAnchor(owner: int32): FixedVec2 =
@@ -105,71 +103,127 @@ proc compactSlot(owner: int32, anchor: FixedVec2,
   anchor + fixedVec2(behind * fixed((row + rowsAhead).int32) * CompactSpacing,
     (fixed(column.int32) - fixed((rowCount - 1).int32) * FixedHalf) * CompactSpacing)
 
-proc spawnCompactArmy*(w: World, owner: int32, soldiers, archers: int): seq[int32] =
-  ## Starts with the Soldiers screening the Archers, all in one compact block.
+proc compactRows(count: int): int =
+  (count + CompactRankWidth - 1) div CompactRankWidth
+
+proc spawnCompactArmy*(w: World, owner: int32, soldiers, archers: int,
+    archersLead = false): seq[int32] =
+  ## Starts in nearby ranks. A skirmishing Archer line can begin ahead of its reserve.
   let anchor = compactAnchor(owner)
-  let soldierRows = (soldiers + CompactRankWidth - 1) div CompactRankWidth
-  for (kind, count, rowsAhead) in [(SoldierUnit, soldiers, 0), (ArcherUnit, archers, soldierRows)]:
+  let rowsBeforeSoldiers = if archersLead: compactRows(archers) else: 0
+  let rowsBeforeArchers = if archersLead: 0 else: compactRows(soldiers)
+  for (kind, count, rowsAhead) in [(SoldierUnit, soldiers, rowsBeforeSoldiers),
+      (ArcherUnit, archers, rowsBeforeArchers)]:
     for rank in 0 ..< count:
       let position = compactSlot(owner, anchor, rank, count, rowsAhead)
       let id = w.spawnUnit(owner, kind, tile2(whole(position.x), whole(position.y)))
       let u = w.units[w.unitIndex(id)]
       u.body.pos = position
       u.body.facing = if owner == 0: FixedZero else: FixedPi
-      doAssert w.applyHoldPosition(owner, id, true)
-      if kind == ArcherUnit:
-        doAssert w.applyFireOnMove(owner, id, false)
+      if kind == ArcherUnit or archersLead:
+        doAssert w.applyHoldPosition(owner, id, true)
       result.add id
 
-proc mixedFormationMicro*(): proc(w: World) {.closure.} =
-  ## Both armies advance in short steps, then fire from their formation slots.
-  var anchors = [compactAnchor(0), compactAnchor(1)]
-  var searchX = [54.5'fx, 26.5'fx]
+proc orderSkirmishRank(w: World, owner: int32, units: openArray[Unit],
+    anchor: FixedVec2, rowsAhead = 0, attack = true) =
+  for rank, unit in units:
+    let destination = compactSlot(owner, anchor, rank, units.len, rowsAhead)
+    let x = whole(destination.x)
+    let y = whole(destination.y)
+    let offset = destination - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
+    if attack:
+      discard w.applyAttackMove(owner, unit.id, x, y, offset)
+    else:
+      discard w.applyMove(owner, unit.id, x, y, offset)
+
+proc rankCenter(units: openArray[Unit]): FixedVec2 =
+  for unit in units:
+    result += unit.body.pos
+  result = result / fixed(units.len.int32)
+
+proc rallyStragglers(w: World, owner: int32, units: openArray[Unit]) =
+  ## Give separated, idle units room to finish their orders before regrouping.
+  if units.len < 2: return
+  for unit in units:
+    if unit.state != UnitIdle: continue
+    var nearest: Unit
+    var gap = Fixed.high
+    for ally in units:
+      if ally.id == unit.id: continue
+      let distance = length(ally.body.pos - unit.body.pos)
+      if distance < gap:
+        nearest = ally
+        gap = distance
+    if gap > 1.6'fx:
+      let rally = nearest.body.pos + normalize(unit.body.pos - nearest.body.pos) * CompactSpacing
+      let x = whole(rally.x)
+      let y = whole(rally.y)
+      let offset = rally - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
+      discard w.applyMove(owner, unit.id, x, y, offset)
+
+proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: World) {.closure.} =
+  ## Give each rank a sustained order and intervene only at tactical transitions.
+  let opponent = mixedOwner xor 1
+  let forward = if mixedOwner == 0: FixedOne else: -FixedOne
+  let screenX = 40.5'fx - forward * 5'fx
+  var searchX = [57.5'fx, 23.5'fx]
+  var opened = false
+  var retreatTick = -1'i32
+  var screenCommitted = not versusSoldiers
   result = proc(w: World) =
-    if w.tick mod 2 != 0: return
+    if w.tick mod 6 != 0: return
     var troops: array[2, array[2, seq[Unit]]]
     for unit in w.units:
       if unit.hp > 0:
         troops[unit.owner][ord(unit.kind == ArcherUnit)].add unit
+    let soldiers = troops[mixedOwner][0]
+    let bows = troops[mixedOwner][1]
+    if not opened:
+      if versusSoldiers:
+        w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(screenX, 40.5'fx), attack = false)
+        w.orderSkirmishRank(mixedOwner, bows, fixedVec2(40.5'fx, 40.5'fx), attack = false)
+      else:
+        let destination = fixedVec2(searchX[mixedOwner], 40.5'fx)
+        w.orderSkirmishRank(mixedOwner, soldiers, destination)
+        w.orderSkirmishRank(mixedOwner, bows, destination, compactRows(soldiers.len))
+      let destination = fixedVec2(searchX[opponent], 40.5'fx)
+      w.orderSkirmishRank(opponent, troops[opponent][0], destination)
+      w.orderSkirmishRank(opponent, troops[opponent][1], destination)
+      opened = true
+
+    if not screenCommitted:
+      var threatDistance = Fixed.high
+      for enemy in troops[opponent][0]:
+        if w.unitVisible(mixedOwner, enemy):
+          for archer in bows:
+            threatDistance = min(threatDistance, length(enemy.body.pos - archer.body.pos))
+      if retreatTick < 0 and threatDistance <= 4.2'fx:
+        let withdrawal = rankCenter(bows) - fixedVec2(forward * 4'fx, FixedZero)
+        w.orderSkirmishRank(mixedOwner, bows, withdrawal, attack = false)
+        retreatTick = w.tick
+      if bows.len == 0 or (retreatTick >= 0 and w.tick - retreatTick >= TickRate and
+          (threatDistance <= 3.25'fx or w.tick - retreatTick >= 2 * TickRate)):
+        for soldier in soldiers:
+          discard w.applyHoldPosition(mixedOwner, soldier.id, false)
+        w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(40.5'fx + forward * 4'fx, 40.5'fx))
+        screenCommitted = true
+
+    if w.tick mod TickRate != 0: return
     for owner in 0'i32 .. 1'i32:
-      let soldierCount = troops[owner][0].len
-      let soldierRows = (soldierCount + CompactRankWidth - 1) div CompactRankWidth
-      var slots: seq[tuple[unit: Unit, offset: FixedVec2]]
-      var settled = true
-      for role, rankUnits in troops[owner]:
-        for rank, unit in rankUnits:
-          let offset = compactSlot(owner, FixedVec2Zero, rank, rankUnits.len, role * soldierRows)
-          slots.add (unit, offset)
-          if unit.state == UnitMoving or length(anchors[owner] + offset - unit.body.pos) > 0.08'fx:
-            settled = false
-      if slots.len == 0: continue
-      if settled:
-        var visibleCenter = FixedVec2Zero
-        var visibleCount = 0
-        var inRange = false
-        let frontline = troops[owner][ord(soldierCount == 0)]
-        for rankUnits in troops[owner xor 1]:
-          for enemy in rankUnits:
-            if not w.unitVisible(owner, enemy): continue
-            visibleCenter += enemy.body.pos
-            inc visibleCount
-            for unit in frontline:
-              if unit.targetInAttackRange(enemy, unitOf(owner, unit.kind).rangeTiles):
-                inRange = true
-        if not inRange:
-          if visibleCount == 0 and abs(anchors[owner].x - searchX[owner]) <= CompactStep:
-            searchX[owner] = if searchX[owner] == 54.5'fx: 26.5'fx else: 54.5'fx
-          let destination = if visibleCount > 0: visibleCenter / fixed(visibleCount.int32)
-            else: fixedVec2(searchX[owner], 40.5'fx)
-          let toward = destination - anchors[owner]
-          anchors[owner] += normalize(toward) * min(CompactStep, length(toward))
-      for (unit, offset) in slots:
-        let destination = anchors[owner] + offset
-        if length(destination - unit.body.pos) <= 0.08'fx: continue
-        let x = whole(destination.x)
-        let y = whole(destination.y)
-        let subtile = destination - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
-        discard w.applyMove(owner, unit.id, x, y, subtile)
+      if owner == mixedOwner and not screenCommitted: continue
+      let units = troops[owner][0] & troops[owner][1]
+      if units.len == 0: continue
+      var idle = true
+      for unit in units:
+        if unit.state != UnitIdle: idle = false
+      if idle:
+        if abs(rankCenter(units).x - searchX[owner]) < 3'fx:
+          searchX[owner] = if searchX[owner] == 57.5'fx: 23.5'fx else: 57.5'fx
+        let destination = fixedVec2(searchX[owner], 40.5'fx)
+        w.orderSkirmishRank(owner, troops[owner][0], destination)
+        w.orderSkirmishRank(owner, troops[owner][1], destination, compactRows(troops[owner][0].len))
+      else:
+        w.rallyStragglers(owner, units)
 
 proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.

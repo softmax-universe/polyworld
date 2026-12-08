@@ -801,7 +801,7 @@
           1,
           2
         ],
-        "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+        "note": "The mixed archers open with a retreating volley, then their soldiers intercept. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -827,7 +827,7 @@
           1,
           2
         ],
-        "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+        "note": "Both forces advance and attack in ranks, then regroup when separated. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -5708,7 +5708,7 @@
         1,
         2
       ],
-      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "The mixed archers open with a retreating volley, then their soldiers intercept. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -5717,71 +5717,66 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
+          "met": 0,
+          "rate": 0.0,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0015711122847188118,
-            0.5754500196169425
+            0.0,
+            0.42175251622837917
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 14,
-            "timeout": 2
+            "B": 16
           },
-          "median_seconds": 79.875,
+          "median_seconds": 22.44,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 8.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 23.354999999999997,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 7.0
         },
         {
-          "upgrade": 1,
-          "trials": 16,
-          "met": 9,
-          "rate": 0.5625,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "uncertain",
-          "ci95": [
-            0.1686438481249714,
-            0.9026294935826994
-          ],
-          "seed_sd": 0.49551560448255744,
-          "seed_se": 0.17519122205668378,
-          "outcome_counts": {
-            "timeout": 6,
-            "B": 7,
-            "A": 3
-          },
-          "median_seconds": 81.54499999999999,
-          "median_winning_seconds": 60.96,
-          "median_left_a": 4.0,
-          "median_left_b": 4.5
-        },
-        {
           "upgrade": 2,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
+          "met": 0,
+          "rate": 0.0,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.011042838611498882,
-            0.557975679586572
+            0.0,
+            0.42175251622837917
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 14,
-            "A": 1,
-            "timeout": 1
+            "B": 16
           },
-          "median_seconds": 51.33,
-          "median_winning_seconds": 50.29,
+          "median_seconds": 18.52,
+          "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 7.0
         }
@@ -5820,7 +5815,7 @@
         1,
         2
       ],
-      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Both forces advance and attack in ranks, then regroup when separated. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -5843,9 +5838,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 45.29,
-          "median_winning_seconds": 45.29,
-          "median_left_a": 9.0,
+          "median_seconds": 24.04,
+          "median_winning_seconds": 24.04,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
@@ -5865,9 +5860,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 44.375,
-          "median_winning_seconds": 44.375,
-          "median_left_a": 9.0,
+          "median_seconds": 25.25,
+          "median_winning_seconds": 25.25,
+          "median_left_a": 5.0,
           "median_left_b": 0.0
         },
         {
@@ -5887,9 +5882,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 40.69,
-          "median_winning_seconds": 40.69,
-          "median_left_a": 9.0,
+          "median_seconds": 22.29,
+          "median_winning_seconds": 22.29,
+          "median_left_a": 4.5,
           "median_left_b": 0.0
         }
       ],
@@ -10592,7 +10587,7 @@
     "retested_battles": 96,
     "reused_battles": 2704,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Both Tier 1 mixed-army cases were refreshed using compact ranks with Soldiers screening Archers. Other matchup results are historical.",
+    "reuse_reason": "Refreshed the Tier 1 mixed-army battles using retreating volleys and Soldier interception against melee, plus rank advances and regrouping against Archers. Other matchup results are historical.",
     "retested_matchups": [
       "mixed-vs-archers-u0",
       "mixed-vs-archers-u1",
@@ -10604,10 +10599,10 @@
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "c4c5c2ebdbbf32a0bddab5db7cd5d3507b3f2ca9f075027671e22fbe8d6d5393",
+      "tools/lvd/stitch_poster.nim": "9fa89513703fb91ecb744ae6f36ccb4e6591381ae91453a13cf9712eb31fd1f2",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "867dc0e58ee852f4901ce1dc151f334c40c9908ace325cc620eb18a4c098b9ab",
-      "tools/lvd/cost_analysis.nim": "8cb9022dd51f0ac9facb3ee86e1b70d63441ec0fc186562350e69ae5d411ed02"
+      "tools/lvd/balance_rules.nim": "e87a5100a603c3ade01ba94844e5a843b098f5dc9076af216aa1c91681ea6458",
+      "tools/lvd/cost_analysis.nim": "5f41e861a0ff4869eb3f10bf7c7621574a29ace09c7cca77abfb3945f6e08fa6"
     },
     "scoring_updates": [
       {
@@ -10948,12 +10943,29 @@
           "soldiers17-archers7-u1",
           "soldiers17-archers7-u2"
         ]
+      },
+      {
+        "game_revision": "5336154a",
+        "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+        "refreshed_scope": "Tier 1 compact mixed-army matchups",
+        "retested_battles": 96,
+        "reused_battles": 2704,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Both Tier 1 mixed-army cases were refreshed using compact ranks with Soldiers screening Archers. Other matchup results are historical.",
+        "retested_matchups": [
+          "mixed-vs-archers-u0",
+          "mixed-vs-archers-u1",
+          "mixed-vs-archers-u2",
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "e0ba904cfb4a0f70d67349b2ef14d908a0a5dc72395b92da5d16ee363402f252",
+    "rule_manifest_sha256": "6e770500615e30ceb5e5a94a56859536b72ef42569b7c5e95a3f2664e8441243",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
     "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
-    "refreshed_scope": "Tier 1 compact mixed-army matchups",
+    "refreshed_scope": "Tier 1 mixed-army skirmishes",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",

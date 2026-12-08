@@ -796,7 +796,7 @@
         1,
         2
       ],
-      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "The mixed archers open with a retreating volley, then their soldiers intercept. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -822,7 +822,7 @@
         1,
         2
       ],
-      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Both forces advance and attack in ranks, then regroup when separated. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

@@ -402,7 +402,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       doAssert a.kind in {Soldiers, Archers} and a.healers == 0
       let soldiers = a.soldiers + (if a.kind == Soldiers: a.count else: 0)
       let archers = if a.kind == Archers: a.count else: 0
-      ids[side] = w.spawnCompactArmy(owner, soldiers, archers)
+      let skirmishFirst = side == 0 and s.b.kind == Soldiers
+      ids[side] = w.spawnCompactArmy(owner, soldiers, archers, archersLead = skirmishFirst)
       continue
     if a.kind == Necrolytes and not a.isSummoner:
       w.players[owner].researchLevels[FleshBindResearch] = 1
@@ -530,7 +531,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
     if holdScreen: nil
-    elif s.compactFormations: mixedFormationMicro()
+    elif s.compactFormations: mixedFormationMicro(mirror.int32, s.b.kind == Soldiers)
     elif s.archerLine: archerLineMicro((archerSide xor mirror).int32)
     elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders

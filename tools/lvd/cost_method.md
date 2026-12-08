@@ -121,10 +121,10 @@ piercing damage in an Archer mirror bypasses that armor. Rider Speed is
 omitted because its value depends on movement and matchups across unit types.
 
 The historical `upgrade-break-even.json` scan rounded the opposing army down
-and stopped when 12 wins became impossible. The refreshed `upgrade-matchups.json`
-remeasures all displayed rows with the current Archer movement and Soldier melee
-rules. The report records the trials used to rule out every earlier size and the
-complete 16-trial result for each winning size.
+and stopped when 12 wins became impossible. The current `upgrade-matchups.json`
+uses the Archer studies at 54 HP and the Soldier studies with close sword
+reach. The report records the trials used to rule out every earlier size and
+the complete 16-trial result for each winning size.
 
 ```sh
 nim c -d:headless --out:/tmp/lvd-upgrade-rules tools/lvd/balance_rules.nim

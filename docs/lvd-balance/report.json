@@ -2677,9 +2677,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 43.045,
-          "median_winning_seconds": 43.045,
-          "median_left_a": 6.0,
+          "median_seconds": 43.915,
+          "median_winning_seconds": 43.915,
+          "median_left_a": 5.5,
           "median_left_b": 0.0
         },
         {
@@ -2784,9 +2784,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 49.585,
-          "median_winning_seconds": 49.585,
-          "median_left_a": 7.0,
+          "median_seconds": 50.585,
+          "median_winning_seconds": 50.585,
+          "median_left_a": 5.5,
           "median_left_b": 0.0
         },
         {
@@ -2806,8 +2806,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 31.875,
-          "median_winning_seconds": 31.875,
+          "median_seconds": 30.02,
+          "median_winning_seconds": 30.02,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2828,8 +2828,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 29.665,
-          "median_winning_seconds": 29.665,
+          "median_seconds": 23.939999999999998,
+          "median_winning_seconds": 23.939999999999998,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -2890,32 +2890,32 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 29.38,
-          "median_winning_seconds": 29.38,
-          "median_left_a": 11.0,
+          "median_seconds": 27.04,
+          "median_winning_seconds": 27.04,
+          "median_left_a": 12.5,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 12,
-          "rate": 0.75,
+          "met": 13,
+          "rate": 0.8125,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.31653547662975734,
-            0.9662272991270828
+            0.36517556871914636,
+            0.9881716052461417
           ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
-            "A": 12,
-            "B": 4
+            "A": 13,
+            "B": 3
           },
-          "median_seconds": 41.04,
-          "median_winning_seconds": 35.335,
-          "median_left_a": 5.0,
+          "median_seconds": 32.165,
+          "median_winning_seconds": 31.62,
+          "median_left_a": 6.5,
           "median_left_b": 0.0
         },
         {
@@ -3425,22 +3425,21 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 1,
-          "rate": 0.0625,
+          "met": 0,
+          "rate": 0.0,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0007855561423594059,
-            0.49860126792266085
+            0.0,
+            0.42175251622837917
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 15,
-            "timeout": 1
+            "B": 16
           },
-          "median_seconds": 20.25,
+          "median_seconds": 17.295,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 9.0
@@ -3818,8 +3817,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 35.04,
-          "median_winning_seconds": 35.04,
+          "median_seconds": 33.045,
+          "median_winning_seconds": 33.045,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -3840,8 +3839,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 37.71,
-          "median_winning_seconds": 37.71,
+          "median_seconds": 35.71,
+          "median_winning_seconds": 35.71,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -3862,8 +3861,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 43.75,
-          "median_winning_seconds": 43.75,
+          "median_seconds": 39.08,
+          "median_winning_seconds": 39.08,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
@@ -3923,8 +3922,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 29.23,
-          "median_winning_seconds": 29.23,
+          "median_seconds": 29.29,
+          "median_winning_seconds": 29.29,
           "median_left_a": 12.0,
           "median_left_b": 0.0
         },
@@ -3967,8 +3966,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.02,
-          "median_winning_seconds": 22.02,
+          "median_seconds": 22.04,
+          "median_winning_seconds": 22.04,
           "median_left_a": 14.0,
           "median_left_b": 0.0
         }
@@ -4472,37 +4471,37 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 42.92,
-          "median_winning_seconds": 42.92,
-          "median_left_a": 1.0,
+          "median_seconds": 37.88,
+          "median_winning_seconds": 37.88,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 8,
-          "rate": 0.5,
-          "passed": false,
-          "status": "FAIL",
+          "met": 14,
+          "rate": 0.875,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.1287667233734856,
-            0.8712332766265143
+            0.42454998038305747,
+            0.9984288877152812
           ],
-          "seed_sd": 0.5345224838248488,
-          "seed_se": 0.1889822365046136,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "A": 8,
-            "B": 8
+            "A": 14,
+            "B": 2
           },
-          "median_seconds": 45.42,
-          "median_winning_seconds": 45.42,
-          "median_left_a": 0.5,
-          "median_left_b": 0.5
+          "median_seconds": 42.92,
+          "median_winning_seconds": 42.92,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "HOLDS AGAINST"
     },
     {
@@ -4556,8 +4555,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 28.435,
-          "median_winning_seconds": 28.435,
+          "median_seconds": 28.5,
+          "median_winning_seconds": 28.5,
           "median_left_a": 19.0,
           "median_left_b": 0.0
         },
@@ -4578,9 +4577,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 24.25,
-          "median_winning_seconds": 24.25,
-          "median_left_a": 21.0,
+          "median_seconds": 24.165,
+          "median_winning_seconds": 24.165,
+          "median_left_a": 20.0,
           "median_left_b": 0.0
         },
         {
@@ -4600,8 +4599,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.02,
-          "median_winning_seconds": 22.02,
+          "median_seconds": 22.04,
+          "median_winning_seconds": 22.04,
           "median_left_a": 21.0,
           "median_left_b": 0.0
         }
@@ -5178,71 +5177,71 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 15,
+          "rate": 0.9375,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.37201190457142247,
-          "seed_se": 0.1315260702022878,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 3,
-            "A": 13
+            "B": 1,
+            "A": 15
           },
-          "median_seconds": 40.769999999999996,
-          "median_winning_seconds": 39.54,
-          "median_left_a": 2.0,
+          "median_seconds": 33.5,
+          "median_winning_seconds": 33.5,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 7,
-          "rate": 0.4375,
+          "met": 8,
+          "rate": 0.5,
           "passed": false,
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.09737050641730058,
-            0.8313561518750285
+            0.13724763116878638,
+            0.8627523688312136
           ],
-          "seed_sd": 0.49551560448255744,
-          "seed_se": 0.17519122205668378,
+          "seed_sd": 0.4629100498862757,
+          "seed_se": 0.16366341767699427,
           "outcome_counts": {
-            "B": 9,
-            "A": 7
+            "B": 8,
+            "A": 8
           },
-          "median_seconds": 28.105,
-          "median_winning_seconds": 31.08,
-          "median_left_a": 0.0,
-          "median_left_b": 1.5
+          "median_seconds": 27.04,
+          "median_winning_seconds": 28.085,
+          "median_left_a": 0.5,
+          "median_left_b": 0.5
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 7,
-          "rate": 0.4375,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.09737050641730058,
-            0.8313561518750285
+            0.2085209728764572,
+            0.9340257105388845
           ],
-          "seed_sd": 0.3204349722308279,
-          "seed_se": 0.11329087089687072,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "B": 9,
-            "A": 7
+            "A": 10,
+            "B": 6
           },
-          "median_seconds": 25.04,
-          "median_winning_seconds": 25.12,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 23.83,
+          "median_winning_seconds": 23.854999999999997,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
         }
       ],
       "passed": false,
@@ -5348,8 +5347,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 9.17,
-          "median_winning_seconds": 9.17,
+          "median_seconds": 9.145,
+          "median_winning_seconds": 9.145,
           "median_left_a": 14.0,
           "median_left_b": 0.0
         }
@@ -5525,9 +5524,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 45.855000000000004,
-          "median_winning_seconds": 45.855000000000004,
-          "median_left_a": 24.0,
+          "median_seconds": 41.0,
+          "median_winning_seconds": 41.0,
+          "median_left_a": 26.0,
           "median_left_b": 0.0
         },
         {
@@ -5547,9 +5546,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 37.54,
-          "median_winning_seconds": 37.54,
-          "median_left_a": 22.0,
+          "median_seconds": 34.875,
+          "median_winning_seconds": 34.875,
+          "median_left_a": 23.0,
           "median_left_b": 0.0
         },
         {
@@ -5569,9 +5568,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 32.355000000000004,
-          "median_winning_seconds": 32.355000000000004,
-          "median_left_a": 21.0,
+          "median_seconds": 30.565,
+          "median_winning_seconds": 30.565,
+          "median_left_a": 23.0,
           "median_left_b": 0.0
         }
       ],
@@ -5639,9 +5638,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 49.835,
-          "median_winning_seconds": 49.835,
-          "median_left_a": 32.0,
+          "median_seconds": 45.33,
+          "median_winning_seconds": 45.33,
+          "median_left_a": 34.0,
           "median_left_b": 0.0
         },
         {
@@ -5661,9 +5660,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 42.54,
-          "median_winning_seconds": 42.54,
-          "median_left_a": 27.0,
+          "median_seconds": 38.56,
+          "median_winning_seconds": 38.56,
+          "median_left_a": 32.0,
           "median_left_b": 0.0
         },
         {
@@ -5683,9 +5682,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 36.315,
-          "median_winning_seconds": 36.315,
-          "median_left_a": 25.5,
+          "median_seconds": 34.230000000000004,
+          "median_winning_seconds": 34.230000000000004,
+          "median_left_a": 29.0,
           "median_left_b": 0.0
         }
       ],
@@ -5746,8 +5745,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 35.5,
-          "median_winning_seconds": 35.5,
+          "median_seconds": 35.519999999999996,
+          "median_winning_seconds": 35.519999999999996,
           "median_left_a": 3.0,
           "median_left_b": 0.0
         },
@@ -5853,10 +5852,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 27.38,
+          "median_seconds": 29.67,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_left_b": 3.0
         },
         {
           "upgrade": 1,
@@ -5875,10 +5874,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 23.23,
+          "median_seconds": 23.355,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 3.5
+          "median_left_b": 3.0
         },
         {
           "upgrade": 2,
@@ -5898,10 +5897,10 @@
             "A": 2,
             "B": 14
           },
-          "median_seconds": 18.185,
-          "median_winning_seconds": 25.04,
+          "median_seconds": 17.6,
+          "median_winning_seconds": 22.54,
           "median_left_a": 0.0,
-          "median_left_b": 3.5
+          "median_left_b": 3.0
         }
       ],
       "passed": false,
@@ -6257,23 +6256,22 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 15,
-            "B": 1
+            "A": 16
           },
-          "median_seconds": 36.230000000000004,
-          "median_winning_seconds": 35.67,
+          "median_seconds": 35.0,
+          "median_winning_seconds": 35.0,
           "median_left_a": 5.0,
           "median_left_b": 0.0
         }
@@ -6332,25 +6330,25 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 1,
-          "rate": 0.0625,
+          "met": 2,
+          "rate": 0.125,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0007855561423594059,
-            0.49860126792266085
+            0.011042838611498882,
+            0.557975679586572
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "B": 15,
-            "A": 1
+            "A": 2,
+            "B": 14
           },
-          "median_seconds": 31.855,
-          "median_winning_seconds": 34.38,
+          "median_seconds": 29.29,
+          "median_winning_seconds": 36.19,
           "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_left_b": 4.5
         }
       ],
       "passed": false,
@@ -6421,10 +6419,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 35.935,
+          "median_seconds": 33.875,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 7.5
+          "median_left_b": 8.0
         }
       ],
       "passed": false,
@@ -6495,7 +6493,7 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 32.894999999999996,
+          "median_seconds": 32.019999999999996,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 10.0
@@ -7333,56 +7331,58 @@
             "A": 10,
             "timeout": 6
           },
-          "median_seconds": 16.335,
-          "median_winning_seconds": 13.54,
-          "median_left_a": 3.0,
+          "median_seconds": 14.52,
+          "median_winning_seconds": 12.9,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 6,
-          "rate": 0.375,
+          "met": 5,
+          "rate": 0.3125,
           "passed": false,
           "status": "FAIL",
-          "confidence": "uncertain",
+          "confidence": "confirmed",
           "ci95": [
-            0.07542620029824168,
-            0.7827160597856395
+            0.044029983342056656,
+            0.7428389350341538
           ],
-          "seed_sd": 0.44320263021395917,
-          "seed_se": 0.15669579263200217,
+          "seed_sd": 0.37201190457142247,
+          "seed_se": 0.1315260702022878,
           "outcome_counts": {
-            "A": 6,
-            "timeout": 7,
-            "B": 3
+            "B": 2,
+            "A": 5,
+            "timeout": 9
           },
-          "median_seconds": 23.25,
-          "median_winning_seconds": 19.42,
-          "median_left_a": 2.0,
+          "median_seconds": 180.0,
+          "median_winning_seconds": 18.42,
+          "median_left_a": 1.5,
           "median_left_b": 1.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 1,
+          "rate": 0.0625,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.0007855561423594059,
+            0.49860126792266085
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 16
+            "B": 11,
+            "timeout": 4,
+            "A": 1
           },
-          "median_seconds": 14.21,
-          "median_winning_seconds": null,
+          "median_seconds": 17.205,
+          "median_winning_seconds": 19.25,
           "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_left_b": 2.0
         }
       ],
       "passed": false,
@@ -7443,8 +7443,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 12.684999999999999,
-          "median_winning_seconds": 12.684999999999999,
+          "median_seconds": 12.415,
+          "median_winning_seconds": 12.415,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -7465,8 +7465,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 14.46,
-          "median_winning_seconds": 14.46,
+          "median_seconds": 14.125,
+          "median_winning_seconds": 14.125,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -7485,11 +7485,11 @@
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "A": 14,
-            "timeout": 2
+            "A": 15,
+            "timeout": 1
           },
-          "median_seconds": 16.54,
-          "median_winning_seconds": 15.835,
+          "median_seconds": 14.79,
+          "median_winning_seconds": 14.5,
           "median_left_a": 15.0,
           "median_left_b": 0.0
         }
@@ -9281,9 +9281,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 36.165,
-          "median_winning_seconds": 36.165,
-          "median_left_a": 12.5,
+          "median_seconds": 34.21,
+          "median_winning_seconds": 34.21,
+          "median_left_a": 13.0,
           "median_left_b": 0.0
         }
       ],
@@ -9341,22 +9341,23 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
+          "met": 15,
+          "rate": 0.9375,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "A": 16
+            "A": 15,
+            "B": 1
           },
-          "median_seconds": 34.795,
-          "median_winning_seconds": 34.795,
+          "median_seconds": 34.644999999999996,
+          "median_winning_seconds": 34.25,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -9429,10 +9430,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 46.185,
+          "median_seconds": 45.705,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_left_b": 9.0
         }
       ],
       "passed": false,
@@ -9503,10 +9504,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 42.75,
+          "median_seconds": 41.88,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 13.0
+          "median_left_b": 12.0
         }
       ],
       "passed": false,
@@ -10329,8 +10330,8 @@
       "id": "tower-hold",
       "title": "Towers hold against near-equal spending",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 5,
+      "status": "PASS",
+      "met": 6,
       "target": 6,
       "cases": 6,
       "case_ids": [
@@ -10590,7 +10591,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "ea5220ca",
+    "game_revision": "52281c82",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10598,22 +10599,61 @@
     "battles": 2832,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": false,
+    "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "e29557952ac0be2fd89930ad788548e8ebacfca5da70efb6dcb07988b0157202",
+      "games/light_vs_dark/content.nim": "3d1458671ee4bde440fd5d1989a71ee68c3da35971a7633f309c5f62e49968d5",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 288,
-    "reused_battles": 2544,
+    "retested_battles": 1008,
+    "reused_battles": 1824,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Replayed six field matchups with coordinated ranks, short openings, and the new melee approach and wrapping orders. Other trials retain their recorded results and scenario.",
+    "reuse_reason": "Archer maximum health decreased from 60 to 54. Replayed every concrete matchup with Archers on either side. Trials without Archers were retained.",
     "retested_matchups": [
+      "archers-armor-1-n30-u0",
+      "archers-armor-1-u0",
+      "archers-armor-2-n30-u0",
+      "archers-armor-2-u0",
+      "archers-take-cannon-u0",
+      "archers-take-cannon-u1",
+      "archers-take-cannon-u2",
+      "archers-take-guard-u0",
+      "archers-take-guard-u1",
+      "archers-take-guard-u2",
+      "archers-weapon-1-n30-u0",
+      "archers-weapon-1-u0",
+      "archers-weapon-2-n30-u0",
+      "archers-weapon-2-u0",
+      "archers7-soldiers8-u0",
+      "archers7-soldiers8-u1",
+      "archers7-soldiers8-u2",
+      "archers7-soldiers9-u0",
+      "archers7-soldiers9-u1",
+      "archers7-soldiers9-u2",
+      "cannon-holds-archers-u0",
+      "cannon-holds-archers-u1",
+      "cannon-holds-archers-u2",
+      "catapult-counter-archers-u0",
+      "catapult-counter-archers-u1",
+      "catapult-counter-archers-u2",
+      "fully-upgraded-archers7-riders9-u0",
+      "guard-holds-archers-u0",
+      "guard-holds-archers-u1",
+      "guard-holds-archers-u2",
       "healer-screen-riders-u0",
       "healer-screen-riders-u1",
       "healer-screen-riders-u2",
+      "healer5-archers-u0",
+      "healer5-archers-u1",
+      "healer5-archers-u2",
+      "healing-unlock-35-u0",
+      "healing-unlock-35-u1",
+      "healing-unlock-35-u2",
+      "healing-unlock-50-u0",
+      "healing-unlock-50-u1",
+      "healing-unlock-50-u2",
       "mixed-vs-archers-u0",
       "mixed-vs-archers-u1",
       "mixed-vs-archers-u2",
@@ -10623,12 +10663,18 @@
       "riders5-archers9-u0",
       "riders5-archers9-u1",
       "riders5-archers9-u2",
-      "soldiers11-riders5-u0",
-      "soldiers11-riders5-u1",
-      "soldiers11-riders5-u2",
+      "skeleton-package-archers-u0",
+      "skeleton-package-archers-u1",
+      "skeleton-package-archers-u2",
       "soldiers17-archers7-u0",
       "soldiers17-archers7-u1",
-      "soldiers17-archers7-u2"
+      "soldiers17-archers7-u2",
+      "spider-package-archers-u0",
+      "spider-package-archers-u1",
+      "spider-package-archers-u2",
+      "spiders4-archers-u0",
+      "spiders4-archers-u1",
+      "spiders4-archers-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -11448,12 +11494,43 @@
           "soldiers-take-cannon-u1",
           "soldiers-take-cannon-u2"
         ]
+      },
+      {
+        "game_revision": "ea5220ca",
+        "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
+        "scenario_commit": "caedc484479b701a1cc97ee036b0bfd55fd1adf2",
+        "refreshed_scope": "Shared rank matchups",
+        "gameplay_changed": false,
+        "retested_battles": 288,
+        "reused_battles": 2544,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Replayed six field matchups with coordinated ranks, short openings, and the new melee approach and wrapping orders. Other trials retain their recorded results and scenario.",
+        "retested_matchups": [
+          "healer-screen-riders-u0",
+          "healer-screen-riders-u1",
+          "healer-screen-riders-u2",
+          "mixed-vs-archers-u0",
+          "mixed-vs-archers-u1",
+          "mixed-vs-archers-u2",
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2",
+          "riders5-archers9-u0",
+          "riders5-archers9-u1",
+          "riders5-archers9-u2",
+          "soldiers11-riders5-u0",
+          "soldiers11-riders5-u1",
+          "soldiers11-riders5-u2",
+          "soldiers17-archers7-u0",
+          "soldiers17-archers7-u1",
+          "soldiers17-archers7-u2"
+        ]
       }
     ],
     "rule_manifest_sha256": "cbc23c4024879215e64ad2b5207654c6b2b44e1371aa0faede8fb3b63b352549",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
-    "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
-    "refreshed_scope": "Shared rank matchups",
+    "game_commit": "52281c8291214f8f37b1230305878588a65f12ba",
+    "refreshed_scope": "Archer matchups at 54 HP",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
@@ -11481,6 +11558,10 @@
       },
       {
         "scope": "Cannon Tower matchups at 387 HP",
+        "game_revision": "ea5220ca"
+      },
+      {
+        "scope": "Shared rank matchups",
         "game_revision": "ea5220ca"
       }
     ],

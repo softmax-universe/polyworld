@@ -6,7 +6,7 @@
   "trials": 16,
   "budgetRounding": "nearest-whole-unit",
   "reusedArchiveStudies": [],
-  "additionalBattles": 1740,
+  "additionalBattles": 1754,
   "rows": [
     {
       "unit": "Archers",
@@ -18,12 +18,12 @@
       "unitWood": 50,
       "extraUnits": 2,
       "id": "archer-arrows-1",
-      "count": 8,
-      "opponentCount": 10,
-      "wins": 10,
+      "count": 9,
+      "opponentCount": 11,
+      "wins": 12,
       "trials": 16,
-      "examinedThrough": 8,
-      "additionalBattles": 82,
+      "examinedThrough": 9,
+      "additionalBattles": 92,
       "observations": [
         {
           "count": 1,
@@ -57,12 +57,17 @@
         },
         {
           "count": 7,
-          "wins": 8,
-          "trials": 16
+          "wins": 4,
+          "trials": 12
         },
         {
           "count": 8,
-          "wins": 10,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 9,
+          "wins": 12,
           "trials": 16
         }
       ]
@@ -220,7 +225,7 @@
       "wins": null,
       "trials": 16,
       "examinedThrough": 65,
-      "additionalBattles": 524,
+      "additionalBattles": 526,
       "observations": [
         {
           "count": 1,
@@ -434,8 +439,8 @@
         },
         {
           "count": 43,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 44,
@@ -504,8 +509,8 @@
         },
         {
           "count": 57,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 58,
@@ -524,8 +529,8 @@
         },
         {
           "count": 61,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 62,
@@ -539,13 +544,13 @@
         },
         {
           "count": 64,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 65,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         }
       ]
     },
@@ -559,12 +564,12 @@
       "unitWood": 50,
       "extraUnits": 3,
       "id": "archer-arrows-2",
-      "count": 22,
-      "opponentCount": 25,
+      "count": 23,
+      "opponentCount": 26,
       "wins": 10,
       "trials": 16,
-      "examinedThrough": 22,
-      "additionalBattles": 204,
+      "examinedThrough": 23,
+      "additionalBattles": 208,
       "observations": [
         {
           "count": 1,
@@ -623,8 +628,8 @@
         },
         {
           "count": 12,
-          "wins": 0,
-          "trials": 8
+          "wins": 2,
+          "trials": 10
         },
         {
           "count": 13,
@@ -638,8 +643,8 @@
         },
         {
           "count": 15,
-          "wins": 2,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 16,
@@ -653,26 +658,31 @@
         },
         {
           "count": 18,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 19,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 20,
           "wins": 4,
           "trials": 12
         },
         {
-          "count": 19,
-          "wins": 7,
-          "trials": 16
-        },
-        {
-          "count": 20,
-          "wins": 0,
-          "trials": 8
-        },
-        {
           "count": 21,
-          "wins": 6,
-          "trials": 14
+          "wins": 2,
+          "trials": 10
         },
         {
           "count": 22,
+          "wins": 4,
+          "trials": 12
+        },
+        {
+          "count": 23,
           "wins": 10,
           "trials": 16
         }
@@ -841,7 +851,7 @@
       "wins": null,
       "trials": 16,
       "examinedThrough": 65,
-      "additionalBattles": 522,
+      "additionalBattles": 520,
       "observations": [
         {
           "count": 1,
@@ -1150,8 +1160,8 @@
         },
         {
           "count": 62,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 63,

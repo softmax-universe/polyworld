@@ -2496,7 +2496,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         terrainKnown = not unseen or run.world.explored(player,
           cell.tile.x.int32, cell.tile.y.int32)
       template corner(px, pz: float32): Vec3 =
-        vec3(px, (if terrainKnown: surfaceHeight(px, pz)
+        vec3(px, (if terrainKnown: surfaceHeight(px, pz, includeWater = true)
           else: cameraTarget.y) + 0.08'f, pz)
       let corners = [corner(x, z), corner(x + 1, z), corner(x + 1, z + 1),
         corner(x, z + 1)]

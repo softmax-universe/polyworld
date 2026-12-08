@@ -26,7 +26,7 @@ proc placementKind(world: World, player, index, ignored: int32,
     occupied: HashSet[int32], visible: bool): PlacementCellKind =
   ## Shows rendered terrain blockers while keeping fogged occupancy private.
   let blocker = world.blocker[index]
-  if world.map.passable[index] != 1: SolidPlacementCell
+  if not world.map.buildableTerrain(index): SolidPlacementCell
   elif blocker == TreeBlocker: TreePlacementCell
   elif not visible:
     # Seeing one tile reveals the entire building, including its far edge.

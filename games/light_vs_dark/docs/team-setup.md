@@ -34,8 +34,10 @@ expansion mines per player, and one contested mine in the middle. The two
 closer expansion mines share a separate clearing. The forward mines and
 contested mines open onto a wide field with scattered tree and boulder clumps.
 Winding roads connect each Town Hall to the nearer expansions in its lane and
-in adjacent lanes. Large, immovable boulders also occupy forest tiles along
-road edges.
+in adjacent lanes. From the nearer expansion, a wider road opens onto the
+central field. Units can wade across the river. Buildings need dry ground
+under their entire footprint. Large, immovable boulders occupy forest tiles
+along road edges.
 
 Use `--map-layout battle` for an even number of seats on the command line.
 Without explicit team assignments, seats alternate between the two sides.

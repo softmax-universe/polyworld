@@ -272,9 +272,25 @@ block nvnForestLanes:
         let hall = map.hallOrigin[node.player]
         doAssert (hall.x.int32 < map.side div 2) == left
         doAssert (map.mines[i].origin.x > hall.x) == left
+        var mineX, mineY: int32
         for offset in 1 .. 4:
-          doAssert map.nodes[i + offset].player == node.player
-          doAssert map.nodes[i + offset].parent == int32(i)
+          let mine = map.nodes[i + offset]
+          doAssert mine.player == node.player
+          doAssert mine.parent == int32(i)
+          mineX += mine.centre.x.int32
+          mineY += mine.centre.y.int32
+        # The midpoint of the two mine pairs is in the approach to the field.
+        let x = mineX div 4
+        let y = mineY div 4
+        var openRun, widest: int
+        for row in y - 10 .. y + 10:
+          let tile = map.tileIndex(x, row)
+          if map.passable[tile] != 0 and map.treeWood[tile] == 0:
+            inc openRun
+            widest = max(widest, openRun)
+          else:
+            openRun = 0
+        doAssert widest >= 8, "The road from the expansion to the field is too narrow."
     for y in 0'i32 ..< map.side:
       for x in 0'i32 ..< map.side:
         let cell = map.tileIndex(x, y)
@@ -321,6 +337,42 @@ block nvnForestLanes:
     doAssert world.canPlace(0, TownHallBuilding, map.centralHallOrigin.x.int32,
       map.centralHallOrigin.y.int32)
     if seed == DefaultSeed:
+      block riversideFarm:
+        const Farm = BuildingTable[FarmBuilding]
+        let
+          row = 9'i32
+          y = top + row
+          west = min(banks[row].west, banks[row + 1].west)
+          waterX = max(banks[row].west, banks[row + 1].west)
+          dryX = west - Farm.footprint.width
+          worker = world.units[0]
+          gold = world.players[0].gold
+          wood = world.players[0].wood
+          buildings = world.buildings.len
+        doAssert not world.visible(0, waterX, y)
+        # One site starts on dry land and overlaps the river, the other is all water.
+        for x in [west - 1, waterX]:
+          doAssert not world.canPlace(FarmBuilding, x, y)
+          for append in [false, true]:
+            doAssert not world.applyBuild(0, worker.id, FarmBuilding.ord, x, y, append)
+        doAssert not worker.hasBuildPlan and worker.orderQueue.len == 0
+        doAssert world.buildings.len == buildings
+        doAssert world.players[0].gold == gold and world.players[0].wood == wood
+
+        world.place(worker, tile2(banks[row].east + 1, y))
+        doAssert world.canPlace(FarmBuilding, dryX, y)
+        doAssert world.applyBuild(0, worker.id, FarmBuilding.ord, dryX, y)
+        var crossedWater = false
+        for tick in 0 ..< 20 * TickRate:
+          world.tickWorld(nil)
+          if map.kinds[map.tileIndex(worker.tile)] == uint8(MarshTile):
+            crossedWater = true
+          if world.buildings.len > buildings: break
+        doAssert crossedWater and world.buildings.len == buildings + 1
+        let site = world.buildings[^1]
+        doAssert site.origin == tile2(dryX, y) and site.builderId == worker.id
+        doAssert world.players[0].gold == gold - Farm.gold
+        doAssert world.players[0].wood == wood - Farm.wood
       for y in [top + 7, top + 46, top + 92, bottom - 7]:
         let
           bank = banks[y - top]

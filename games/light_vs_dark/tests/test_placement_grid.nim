@@ -25,6 +25,15 @@ block decorativeRockGroundRemainsOpen:
   doAssert world.map.passable[index] == 1
   doAssert world.cell(at).kind == OpenPlacementCell
 
+block riverTilesShowAsBlockedEvenInFog:
+  let world = fixture()
+  for at in [tile2(33, 30), tile2(50, 50)]:
+    let index = world.map.tileIndex(at)
+    world.map.kinds[index] = uint8(MarshTile)
+    doAssert world.tileOpen(at)
+    doAssert world.visible(0, at) == (at.x == 33)
+    doAssert world.cell(at).kind == SolidPlacementCell
+
 block treesUseLiveBlockersAfterDepletion:
   let
     world = fixture()

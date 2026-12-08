@@ -46,7 +46,8 @@ proc arenaMap(): MapData =
         tops = [riverbedHeight(x, y), riverbedHeight(x + 1, y),
           riverbedHeight(x, y + 1), riverbedHeight(x + 1, y + 1)]
         bed = int16((int32(tops[0]) + tops[1] + tops[2] + tops[3]) div 4)
-        kind = if bed < RiverSurface: MarshTile
+        wet = min(tops) < RiverSurface
+        kind = if wet: MarshTile
           elif wooded: TreeTile
           elif y in 25 .. 28: RoadTile
           else: GrassTile
@@ -58,7 +59,7 @@ proc arenaMap(): MapData =
         flags: TileExists or TileConnectedEast or TileConnectedSouth,
         kind: kind, tops: tops)
       ground.tiles[index].impassable = edge
-      if min(tops) < RiverSurface:
+      if wet:
         const Surface = [RiverSurface, RiverSurface, RiverSurface, RiverSurface]
         water.tiles[index] = Tile(flags: TileExists, tops: Surface, bottoms: Surface)
   result.terrain = @[ground, water]

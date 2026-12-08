@@ -785,10 +785,9 @@ proc rivalOccupant(w: World, player, owner: int32): bool =
   ## Other players without shared vision can have occupants hidden in fog.
   owner >= 0 and owner != player and not w.diplomacy.sharesVision(player, owner)
 
-proc buildTileOpen(w: World, x, y, observer: int32): bool =
-  ## Known terrain and buildings for a ghost, or physical ground for a foundation.
-  if not w.terrainOpen(x, y): return false
-  let blocker = w.blocker[w.map.tileIndex(x, y)]
+proc unblockedForBuilder(w: World, tileIndex, observer: int32): bool =
+  ## A builder's planned site and route can ignore unseen rival buildings.
+  let blocker = w.blocker[tileIndex]
   if blocker == NoEntity: return true
   if observer < 0: return false
   let index = w.buildingIndex(blocker)
@@ -852,7 +851,8 @@ proc lvdPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
 proc lvdBuildPathWalkable(layer, x, z: int): bool {.nimcall.} =
   ## Do not let an unseen building turn an otherwise reachable plan into a
   ## path failure. Physical movement still checks every step against the map.
-  layer == 0 and pathWorld.buildTileOpen(x.int32, z.int32, pathBuildObserver)
+  layer == 0 and pathWorld.terrainOpen(x.int32, z.int32) and
+    pathWorld.unblockedForBuilder(pathWorld.map.tileIndex(x.int32, z.int32), pathBuildObserver)
 
 proc lvdBuildPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
   let cost = lvdPathEnterCost(layer, x, z)
@@ -4363,13 +4363,19 @@ proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
           return false
   true
 
+proc buildTileOpen(w: World, x, y, observer: int32): bool =
+  if not w.map.inGrid(x, y): return false
+  let index = w.map.tileIndex(x, y)
+  w.map.buildableTerrain(index) and w.unblockedForBuilder(index, observer)
+
 proc canPlace*(w: World, kind: BuildingKind, x, y: int32): bool =
   ## Checks terrain, occupancy, and town hall clearance from gold mines.
   if not w.mineClearance(kind, x, y): return false
   let size = BuildingTable[kind].footprint
   for tileY in y ..< y + size.depth:
     for tileX in x ..< x + size.width:
-      if not w.tileFree(tileX, tileY):
+      if not w.buildTileOpen(tileX, tileY, -1) or
+          w.occupancy[w.map.tileIndex(tileX, tileY)] != NoEntity:
         return false
   true
 

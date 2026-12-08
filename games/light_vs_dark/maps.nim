@@ -16,6 +16,8 @@ const
   CentralMineGold = 12_000'i32
   CentralMineRadius = 20'i32
   BattleRiverSurface = -2'i16
+  BattleRoadWidth = 5'i32
+  FieldApproachWidth = 8'i32
 
 type
   LvdError* = object of CatchableError
@@ -104,6 +106,10 @@ proc tileIndex*(map: MapData, x, y: int32): int32 =
 proc tileIndex*(map: MapData, tile: Tile2): int32 =
   ## Returns a row-major index for a tile on this map.
   map.tileIndex(int32(tile.x), int32(tile.y))
+
+proc buildableTerrain*(map: MapData, index: int32): bool {.inline.} =
+  ## A shallow river is walkable, but a foundation needs dry ground.
+  map.passable[index] == 1 and map.kinds[index] != uint8(MarshTile)
 
 proc distanceSquared(first, second: Tile2): int64 =
   ## Measures separation without floating point or square roots.
@@ -324,7 +330,7 @@ proc nvnDimensions(players: int, settings: MapSettings): tuple[side, height: int
 
 type NvnTerrainPlan = object
   clearings: seq[tuple[centre: Tile2, radius: int32]]
-  paths: seq[tuple[first, second: Tile2]]
+  paths: seq[tuple[first, second: Tile2, width: int32]]
   fronts: seq[tuple[row, left, right: int32]]
 
 proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
@@ -402,11 +408,11 @@ proc placeNvnNodes(seed: int32, players: int, settings: MapSettings,
       plan.clearings.add (homeCentre, 13'i32)
       plan.clearings.add (zones[1], 10'i32)
       plan.clearings.add (zones[2], 11'i32)
-      plan.paths.add (zones[0], zones[1])
-      plan.paths.add (zones[1], zones[2])
+      plan.paths.add (zones[0], zones[1], BattleRoadWidth)
+      plan.paths.add (zones[1], zones[2], FieldApproachWidth)
       if lane > 0:
-        plan.paths.add (previous[flank].home, zones[1])
-        plan.paths.add (previous[flank].outer, zones[0])
+        plan.paths.add (previous[flank].home, zones[1], BattleRoadWidth)
+        plan.paths.add (previous[flank].outer, zones[0], BattleRoadWidth)
       previous[flank] = (zones[0], zones[1])
     addMine(CentralExpansionNode, -1, shared,
       tile2(shared.x.int32 - 1, shared.y.int32 - 1), -1)
@@ -757,34 +763,35 @@ proc generateMap*(
     clear = newSeq[bool](cells)
     paths = if nvn: newSeq[bool](cells) else: @[]
     roadRng = initRng(seed, 0xC6BC279692B5CC83'u64)
-  proc clearing(centre: Tile2, radius: int32, path = false) =
-    ## Opens a zone or corridor. NvN clearings have irregular forest edges.
+  proc clearing(centre: Tile2, radius: int32) =
+    ## Opens a zone around a node. NvN clearings have irregular forest edges.
     for y in max(top + 1, int32(centre.y) - radius) ..
       min(bottom - 1, int32(centre.y) + radius):
         let
           dy = abs(y - int32(centre.y))
           # Every row reaches the clearing's spine, including the rough edges.
-          variation = if nvn and not path:
+          variation = if nvn:
             abs(valueNoise(seed, 0x85E6D15C1F042BB9'u64,
               int(min(centre.x.int32, side - 1 - centre.x.int32)), int(y), 5)) div
               (MapBlendScale div 2)
             else: 0
         for x in max(1'i32, int32(centre.x) - radius) ..
           min(side - 2, int32(centre.x) + radius):
-            if nvn and not path:
+            if nvn:
               let dx = abs(x - int32(centre.x))
               if max(dx, dy) + min(dx, dy) div 2 > radius + variation:
                 continue
-            let index = map.tileIndex(x, y)
-            if nvn and path and not clear[index]: paths[index] = true
-            clear[index] = true
-  proc connect(first, second: Tile2) =
+            clear[map.tileIndex(x, y)] = true
+  proc connect(first, second: Tile2, width = 7'i32) =
     ## Carves a gently winding road that meets both nodes without a kink.
     if first == second:
       return
     let
       dx = int32(second.x) - int32(first.x)
       dy = int32(second.y) - int32(first.y)
+      # Mirror the extra half-tile of an even-width road across opposing flanks.
+      lower = if dx < 0: width div 2 else: (width - 1) div 2
+      upper = width - 1 - lower
       steps = chebyshev(first, second)
       length = int32(integerSqrt(distanceSquared(first, second)))
       amplitude = if nvn: clamp(length div 5, 4'i32, 9'i32)
@@ -802,7 +809,11 @@ proc generateMap*(
           int32(roundDivision(int64(dy) * bend, divisor))
         y = int32(first.y) + int32(roundDivision(int64(dy) * i, steps)) +
           int32(roundDivision(int64(dx) * bend, divisor))
-      clearing(tile2(x, y), if nvn: 2 else: 3, path = nvn)
+      for roadY in max(top + 1, y - lower) .. min(bottom - 1, y + upper):
+        for roadX in max(1'i32, x - lower) .. min(side - 2, x + upper):
+          let index = map.tileIndex(roadX, roadY)
+          if nvn and not clear[index]: paths[index] = true
+          clear[index] = true
   proc clearFront() =
     ## Opens one continuous field through the forward expansion clearings.
     let
@@ -830,7 +841,7 @@ proc generateMap*(
       clearing(zone.centre, zone.radius)
     clearFront()
     for path in plan.paths:
-      connect(path.first, path.second)
+      connect(path.first, path.second, path.width)
   else:
     let centre = tile2(side div 2, side div 2)
     # Leave a forest rim on the smallest maps after clearing the new site.

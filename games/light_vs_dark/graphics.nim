@@ -3463,7 +3463,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           for body in waterBodies:
             drawWaterBody(body, viewProjection, cameraEye, window.size,
               scene.toon.lightDirection, scene.toon.highlightColor,
-              ivec4(0, 0, window.size.x, window.size.y), reflected = false,
+              ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
               terrainFog = true)
         drawSelectedOutline(view, projection, viewProjection)
         drawTargetOutline(view, projection, viewProjection)

@@ -17,10 +17,10 @@
 ## Adjacent whole-unit counts bracket non-integral equal-resource opponents.
 ## The concrete suite reads fixed army counts from balance_rules.json.
 ## prices exports authoritative gold/wood prices for the poster validator.
-## Completed scenarios flush independently; FIRST/END support parallel batches.
+## CSV suites use isolated workers; --jobs=1 runs serially. FIRST/END select scenarios.
 ## Hypothetical healer-price diagnostics default to four seeds; --seed-start
 ## appends extra repeats without rerunning earlier seeds. They are not in `all`.
-import std/[os, strutils, strformat, sets, json]
+import std/[os, osproc, strutils, strformat, sets, json, tempfiles]
 import polyworld/rngs
 import ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
 import cost_analysis
@@ -591,12 +591,139 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
     f.flushFile()
     if not previous.isNil and wins >= required: break
 
+const BattleCsvHeader =
+  "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b," &
+  "skeletons_a,skeletons_b,live_skeletons_a,live_skeletons_b,corpses_staged_a,corpses_staged_b"
+
+type BattleBatch = object
+  firstScenario, endScenario, seedStart, seeds: int
+
+proc trials(batch: BattleBatch): int =
+  (batch.endScenario - batch.firstScenario) * batch.seeds * 2
+
+proc scenarioIndex(batch: BattleBatch, trial: int): int =
+  batch.firstScenario + trial div (batch.seeds * 2)
+
+proc logScenario(f: File, suite: string, all: seq[Scenario], index: int) =
+  f.flushFile()
+  echo &"{suite} {index+1}/{all.len}: {all[index].label}"
+
+proc runBattleRange(f: File, suite: string, all: seq[Scenario], batch: BattleBatch,
+    first, stop: int, reportProgress: bool) =
+  for trial in first ..< stop:
+    let
+      index = batch.scenarioIndex(trial)
+      seed = batch.seedStart + (trial div 2) mod batch.seeds
+    f.writeLine battle(all[index], seed, trial mod 2)
+    if reportProgress and (trial + 1) mod (batch.seeds * 2) == 0:
+      f.logScenario(suite, all, index)
+
+proc runParallelBattles(f: File, suite: string, all: seq[Scenario], batch: BattleBatch,
+    jobs: int) =
+  ## Each process owns its vision and pathfinding scratch space. The parent
+  ## writes only ordered CSV rows, independently of worker completion order.
+  let
+    total = batch.trials()
+    shardSize = min(16, (total - 1) div jobs div 4 + 1)
+    shardCount = (total - 1) div shardSize + 1
+    temporary = createTempDir("lvd-battles-", "")
+    executable = getAppFilename()
+  defer: removeDir(temporary)
+  var extra: seq[string]
+  for argument in commandLineParams():
+    if argument.startsWith("--") and not argument.startsWith("--jobs="):
+      extra.add argument
+  proc shardPath(index: int): string =
+    temporary / ($index & ".csv")
+  proc launch(index: int): Process =
+    let first = index * shardSize
+    let range = "--battle-range=" & $first & "," & $min(first + shardSize, total)
+    startProcess(executable, args = @[suite, shardPath(index), $batch.seeds,
+      $batch.firstScenario, $batch.endScenario, range] & extra, options = {poParentStreams})
+
+  var workers: seq[tuple[index: int, process: Process]]
+  defer:
+    for worker in workers:
+      if worker.process.running: worker.process.terminate()
+      discard worker.process.waitForExit()
+      worker.process.close()
+
+  let workerCount = min(shardCount, jobs)
+  echo &"Running {total} battles on {workerCount} workers"
+  for index in 0 ..< workerCount:
+    workers.add (index, launch(index))
+
+  var done = newSeq[bool](shardCount)
+  var nextLaunch = workers.len
+  var nextWrite = 0
+  while workers.len > 0:
+    var workerFinished = false
+    for slot in countdown(workers.high, 0):
+      let (index, process) = workers[slot]
+      let exitCode = process.peekExitCode()
+      if exitCode == -1: continue
+      process.close()
+      workers.del(slot)
+      if exitCode != 0:
+        raise newException(IOError, &"Battle shard {index} exited with code {exitCode}")
+      done[index] = true
+      workerFinished = true
+      if nextLaunch < shardCount:
+        workers.add (nextLaunch, launch(nextLaunch))
+        inc nextLaunch
+
+    while nextWrite < shardCount and done[nextWrite]:
+      let first = nextWrite * shardSize
+      let stop = min(first + shardSize, total)
+      var count = 0
+      for row in lines(shardPath(nextWrite)):
+        if count == 0:
+          if row != BattleCsvHeader:
+            raise newException(IOError, "Invalid CSV header in battle shard " & $nextWrite)
+        else:
+          let trial = first + count - 1
+          if trial >= stop:
+            raise newException(IOError, "Too many rows in battle shard " & $nextWrite)
+          f.writeLine row
+          if (trial + 1) mod (batch.seeds * 2) == 0:
+            f.logScenario(suite, all, batch.scenarioIndex(trial))
+        inc count
+      if count != stop - first + 1:
+        raise newException(IOError, "Incomplete battle shard " & $nextWrite)
+      removeFile(shardPath(nextWrite))
+      inc nextWrite
+    if not workerFinished: sleep(4)
+
+proc writeBattleSuite(output, suite: string, all: seq[Scenario], batch: BattleBatch,
+    range: seq[int], jobs: int) =
+  if range.len == 0 and jobs > 1 and batch.trials() > 1:
+    let (f, staged) = createTempFile(".lvd-battles-", ".csv", output.absolutePath().parentDir)
+    defer: removeFile(staged)
+    block:
+      defer: f.close()
+      f.writeLine BattleCsvHeader
+      f.runParallelBattles(suite, all, batch, min(jobs, batch.trials()))
+    moveFile(staged, output)
+    echo &"Completed {batch.trials()} battles"
+    return
+
+  let f = open(output, fmWrite)
+  defer: f.close()
+  f.writeLine BattleCsvHeader
+  if range.len > 0:
+    f.runBattleRange(suite, all, batch, range[0], range[1], reportProgress = false)
+  elif batch.trials() > 0:
+    f.runBattleRange(suite, all, batch, 0, batch.trials(), reportProgress = true)
+  else:
+    for index in batch.firstScenario ..< batch.endScenario: f.logScenario(suite, all, index)
+  if range.len == 0: echo &"Completed {batch.trials()} battles"
+
 when isMainModule:
   var positional: seq[string]
   for argument in commandLineParams():
     if not argument.startsWith("--"): positional.add argument
   if positional.len < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: concrete, skeleton-packages, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END] [--jobs=N]\nSuites: concrete, skeleton-packages, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nCSV suites default to all available CPUs. Use --jobs=1 for a serial run.\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
   let suite = positional[0]
   let output = positional[1]
   if suite == "prices":
@@ -640,8 +767,8 @@ when isMainModule:
   let seedStart = studyInts("--seed-start=", @[1])[0]
   doAssert seeds >= 0 and seedStart > 0
   let all = scenarios(suite)
-  let startIndex = if positional.len >= 4: parseInt(positional[3]) else: 0
-  let endIndex = if positional.len >= 5: parseInt(positional[4]) else: all.len
+  let startIndex = if positional.len >= 4: clamp(parseInt(positional[3]), 0, all.len) else: 0
+  let endIndex = if positional.len >= 5: clamp(parseInt(positional[4]), startIndex, all.len) else: all.len
   doAssert all.len > 0
   var seen: HashSet[string]
   for s in all:
@@ -654,14 +781,11 @@ when isMainModule:
       (s.b.kind notin {Mages, Necrolytes} or
        (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
-  let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b," &
-    "skeletons_a,skeletons_b,live_skeletons_a,live_skeletons_b,corpses_staged_a,corpses_staged_b"
-  for i, s in all:
-    if i < startIndex or i >= endIndex: continue
-    for seed in seedStart ..< seedStart + seeds:
-      for mirror in 0 .. 1: f.writeLine battle(s, seed, mirror)
-    f.flushFile()
-    echo &"{suite} {i+1}/{all.len}: {s.label}"
-  f.close()
-  echo &"Completed {(min(endIndex, all.len) - startIndex) * seeds * 2} battles"
+  let batch = BattleBatch(firstScenario: startIndex, endScenario: endIndex, seedStart: seedStart, seeds: seeds)
+  let range = studyInts("--battle-range=", @[])
+  if range.len > 0 and (range.len != 2 or range[0] < 0 or
+      range[1] < range[0] or range[1] > batch.trials()):
+    quit("Invalid battle range")
+  let jobs = studyInts("--jobs=", @[max(1, countProcessors())])[0]
+  if jobs < 1: quit("--jobs must be positive")
+  writeBattleSuite(output, suite, all, batch, range, jobs)

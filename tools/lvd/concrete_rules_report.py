@@ -9,6 +9,9 @@ Rebuild with nimby.lock dependencies and a materialized polyworld_art checkout:
   python3 tools/lvd/concrete_rules_report.py tmp/lvd-balance-poster
   nim c -r tools/lvd/render_armies.nim tmp/lvd-balance-poster/armies
   nim c -r tools/lvd/stitch_poster.nim tmp/lvd-balance-poster
+
+The battle runner uses all available CPU cores by default. Pass --jobs=1 for a
+serial run or --jobs=N to cap the number of isolated game processes.
 """
 import collections
 import csv

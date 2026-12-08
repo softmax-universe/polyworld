@@ -1998,25 +1998,37 @@ proc targetInAttackRange(w: World, unit: Unit, id, rangeTiles: int32): bool =
     footprintDistanceSquared(unit.body.pos, w.buildings[index]) <=
       squaredRadius(rangedUnitRadius(rangeTiles))
 
+type TargetPriority = enum
+  MilitaryTarget, WorkerTarget, TowerTarget, OtherBuildingTarget
+
+proc targetPriority(kind: UnitKind): TargetPriority =
+  if kind == PeonUnit: WorkerTarget else: MilitaryTarget
+
+proc targetPriority(kind: BuildingKind): TargetPriority =
+  if kind == TowerBuilding: TowerTarget else: OtherBuildingTarget
+
 proc acquireTarget(w: World, unit: Unit, defend = false,
     inRangeOnly = false): int32 =
-  ## Attack-move focuses in-range units by HP before using pursuit priorities.
+  ## Rank eligible targets by class, then favor shots in reach within each class.
   result = NoEntity
   if unit.holdFire: return
   let
     stats = unitOf(unit.owner, unit.kind)
     sight = stats.sightTiles
     home = tile2(whole(unit.autoAttackOrigin.x), whole(unit.autoAttackOrigin.y))
-  var best = (1, int32.high, int64.high, int32.high)
+    requireRange = unit.standGround or inRangeOnly
+    # Ranged units leave a building to close a short gap to a unit. Beyond
+    # that distance the visible unit is still a fallback if no building qualifies.
+    pursuitSquared = if stats.rangeTiles > 1:
+      squaredRadius(rangedUnitRadius(stats.rangeTiles) * 1.25'fx)
+      else: int64.high
+  var bestUnit = (true, TargetPriority.high, true, int32.high, int64.high, int32.high)
   for other in w.units:
     if other.hp <= 0 or not w.atWar(unit.owner, other.owner) or other.state == UnitDying or
         other.isInsideBuilding:
       continue
     let distance = tileDistance(unit.tile, other.tile)
     if distance > sight or not w.visible(unit.owner, other.tile):
-      continue
-    if (unit.standGround or inRangeOnly) and
-        not unit.targetInAttackRange(other, stats.rangeTiles):
       continue
     if unit.autoAttacking and tileDistance(home, other.tile) > sight:
       continue
@@ -2025,31 +2037,29 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
           w.friendlyInStoneSplash(unit.owner, other.body.pos)):
       continue
     let
+      bodyDistance = targetDistanceSquared(unit.body.pos, other.body.pos)
+      inRange = unit.targetInAttackRange(other, stats.rangeTiles)
       threat = defend and other.targetId == unit.id and
         other.state in {UnitChasing, UnitAttacking}
-      inRange = unit.attackMove and unit.targetInAttackRange(other, stats.rangeTiles)
-      priority =
-        if inRange: other.hp
-        elif unit.attackMove: int32(other.kind == PeonUnit)
-        else: int32(not threat)
-      proximity = if unit.attackMove:
-        targetDistanceSquared(unit.body.pos, other.body.pos)
-        else: distance.int64
-      rank = (ord(not inRange), priority, proximity, other.id)
-    if rank < best:
-      best = rank
+      focus = if unit.attackMove and inRange: other.hp else: int32(not threat)
+      proximity = if unit.attackMove: bodyDistance else: distance.int64
+      rank = (bodyDistance > pursuitSquared, other.kind.targetPriority,
+        not inRange, focus, proximity, other.id)
+    if requireRange and not inRange:
+      continue
+    if rank < bestUnit:
+      bestUnit = rank
       result = other.id
-  if (unit.attackMove and best[0] == 0) or
-      (defend and not unit.attackMove and best[1] == 0):
-    return
+  if not bestUnit[0]: return
+  var bestBuilding = (TargetPriority.high, int64.high, int32.high)
   for structure in w.buildings:
-    if not w.atWar(unit.owner, structure.owner) or
+    if structure.hp <= 0 or not w.atWar(unit.owner, structure.owner) or
       structure.state == BuildingDying:
         continue
     let distance = w.footprintDistance(unit.tile, structure)
     if distance > sight or not w.buildingVisible(unit.owner, structure):
       continue
-    if (unit.standGround or inRangeOnly) and
+    if requireRange and
         not w.targetInAttackRange(unit, structure.id, stats.rangeTiles):
       continue
     if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
@@ -2059,18 +2069,14 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
       if not unit.outsideCatapultMinimum(aim) or
           w.friendlyInStoneSplash(unit.owner, aim):
         continue
-    let priority: int32 =
-      if not unit.attackMove: 1
-      elif structure.kind == TowerBuilding: 0
-      else: 2
     let proximity =
       if unit.attackMove:
         footprintDistanceSquared(unit.body.pos, structure)
       else:
         distance.int64
-    let rank = (1, priority, proximity, structure.id)
-    if rank < best:
-      best = rank
+    let rank = (structure.kind.targetPriority, proximity, structure.id)
+    if rank < bestBuilding:
+      bestBuilding = rank
       result = structure.id
 
 ## Movement
@@ -3487,7 +3493,7 @@ proc pursueLastSeen(w: World, index: int32): bool =
     w.finishCombat(index, false)
   true
 
-proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
+proc handleCombat(w: World, index: int32, rescan = true) =
   ## Chases a target until it is in range, then swings on cooldown.
   let
     unit = w.units[index]
@@ -3501,12 +3507,16 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
   if w.pursueLastSeen(index):
     return
   var target = unit.targetId
-  if unit.attackMove and rescanAttackMove:
+  if rescan and (unit.attackMove or unit.autoAttacking):
     let valid = w.entityAlive(target) and w.entityHostile(unit.owner, target) and
       w.entityVisible(unit.owner, target)
+    if not valid and not unit.attackMove and unit.orderQueue.len > 0:
+      w.finishCombat(index, false)
+      return
     let readyToStrike = valid and unit.cooldown <= 0 and unit.hasAttackMana and
       w.targetInAttackRange(unit, target, stats.rangeTiles)
-    if w.tryAcquire(index, immediate = not valid or readyToStrike):
+    if w.tryAcquire(index, defend = unit.autoAttacking,
+        immediate = not valid or readyToStrike):
       target = unit.targetId
     elif not valid:
       w.finishCombat(index, false)
@@ -4018,8 +4028,8 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       elif unit.hasGoal and (unit.arrivedAt(unit.goal) or
           (w.retainedBlockedEndpoint(unit) and unit.arrivedAt(unit.blockedEndpoint))):
         unit.holdAttackMoveFallback()
-    elif w.units[index].attackMove and w.tryAcquire(index):
-      w.handleCombat(index, rescanAttackMove = false)
+    elif unit.attackMove and w.tryAcquire(index):
+      w.handleCombat(index, rescan = false)
     elif unit.movementArrived(unit.goal):
       # A completed Move is idle, not a permanent Hold. Queued successors
       # start before idle acquisition on the next tick.
@@ -4137,7 +4147,7 @@ proc towerTarget*(w: World, tower: Building): int32 =
     (center, radius) = towerAttackCircle(tower)
     minimumSquared = squaredRadius(fixed(towerUpgradeStats(tower.towerUpgrade).minRangeTiles))
     maximumSquared = squaredRadius(radius)
-  var best = int64.high
+  var best = (TargetPriority.high, int64.high, int32.high)
   for other in w.units:
     if other.hp <= 0 or not w.atWar(tower.owner, other.owner) or
         not w.unitVisible(tower.owner, other):
@@ -4145,9 +4155,11 @@ proc towerTarget*(w: World, tower: Building): int32 =
     let distance = targetDistanceSquared(center, other.body.pos)
     if distance < minimumSquared or distance > maximumSquared:
       continue
-    if distance < best or (distance == best and other.id < result):
-      best = distance
+    let rank = (other.kind.targetPriority, distance, other.id)
+    if rank < best:
+      best = rank
       result = other.id
+  if result != NoEntity: return
   for other in w.buildings:
     if other.hp <= 0 or other.state == BuildingDying or
         not w.atWar(tower.owner, other.owner) or
@@ -4156,8 +4168,9 @@ proc towerTarget*(w: World, tower: Building): int32 =
     let distance = footprintDistanceSquared(center, other)
     if distance < minimumSquared or distance > maximumSquared:
       continue
-    if distance < best or (distance == best and other.id < result):
-      best = distance
+    let rank = (other.kind.targetPriority, distance, other.id)
+    if rank < best:
+      best = rank
       result = other.id
 
 proc constructionHp(building: Building, remaining: int32): int32 =

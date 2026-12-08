@@ -5,6 +5,11 @@ import trafficfixture, constructionfixture
 proc run(w: World, ticks: int) =
   for _ in 0 ..< ticks: w.tickWorld(nil)
 
+proc addQuietUnit(w: World, owner: int32, kind: UnitKind, x, y: int32): Unit =
+  let id = w.spawnUnit(owner, kind, tile2(x, y))
+  result = w.units[w.unitIndex(id)]
+  result.holdFire = true
+
 suite "Idle military combat":
   test "uncommanded soldier approaches and damages a unit or structure":
     for building in [false, true]:
@@ -26,6 +31,129 @@ suite "Idle military combat":
       check u.state == UnitAttacking
       check (if building: w.buildings[w.buildingIndex(target)].hp
              else: w.units[w.unitIndex(target)].hp) < hp
+
+  test "military units outrank workers, towers and other buildings":
+    for attackMove in [false, true]:
+      for rank in 0 .. 3:
+        let
+          w = trafficFixture(0, "open").world
+          farm = w.addFixtureBuilding(1, FarmBuilding, 39, 27)
+          id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+          archer = w.units[w.unitIndex(id)]
+        var expected = farm
+        if rank <= 2:
+          expected = w.addFixtureBuilding(1, TowerBuilding, 42, 33)
+        if rank <= 1:
+          let worker = w.addQuietUnit(1, PeonUnit, 42, 30)
+          worker.hp = 1
+          expected = worker.id
+        if rank == 0:
+          expected = w.addQuietUnit(1, SoldierUnit, 44, 30).id
+        if attackMove:
+          doAssert w.applyAttackMove(0, id, 40, 38)
+        w.rebuildVision()
+        if expected.isUnitId:
+          require w.unitVisible(0, w.units[w.unitIndex(expected)])
+        else:
+          require w.buildingVisible(0, w.buildings[w.buildingIndex(expected)])
+        w.run(AcquireStagger.int)
+        checkpoint "attack-move: " & $attackMove & ", highest available rank: " & $rank
+        check archer.targetId == expected
+
+  test "an archer switches off a farm and closes to fire on a worker just beyond range":
+    for attackMove in [false, true]:
+      let
+        w = trafficFixture(0, "open").world
+        farm = w.addFixtureBuilding(1, FarmBuilding, 38, 27)
+        id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+        archer = w.units[w.unitIndex(id)]
+        stats = unitOf(0, ArcherUnit)
+      if attackMove:
+        doAssert w.applyAttackMove(0, id, 40, 38)
+      w.rebuildVision()
+      w.run(AcquireStagger.int)
+      require archer.targetId == farm and archer.state == UnitAttacking
+      doAssert w.applyMove(0, id, 40, 39, append = true)
+      let
+        start = archer.body.pos
+        worker = w.addQuietUnit(1, PeonUnit, archer.tile.x.int32 + 5, archer.tile.y.int32)
+      w.rebuildVision()
+      require w.unitVisible(0, worker)
+      require not archer.targetInAttackRange(worker, stats.rangeTiles)
+      require length(worker.body.pos - start) <= rangedUnitRadius(stats.rangeTiles) * 1.25'fx
+      w.run(AcquireStagger.int * 2)
+      require archer.targetId == worker.id
+      check archer.state == UnitChasing
+      var shotAtWorker = false
+      for _ in 0 ..< 6 * TickRate.int:
+        w.tickWorld(nil)
+        for shot in w.projectiles:
+          if shot.sourceId == id and shot.targetId == worker.id:
+            shotAtWorker = true
+            break
+        if shotAtWorker: break
+      check shotAtWorker
+      check archer.body.pos.x > start.x
+      check archer.orderQueue.len == 1
+
+  test "an archer only passes over a building for a worker within its pursuit margin":
+    for haveFarm in [false, true]:
+      let
+        w = trafficFixture(0, "open").world
+        farm = if haveFarm: w.addFixtureBuilding(1, FarmBuilding, 38, 27) else: NoEntity
+        id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+        archer = w.units[w.unitIndex(id)]
+      if haveFarm:
+        w.rebuildVision()
+        w.run(AcquireStagger.int)
+        require archer.targetId == farm and archer.state == UnitAttacking
+      let
+        worker = w.addQuietUnit(1, PeonUnit, 46, 30)
+        start = w.tick
+        expected = if haveFarm: farm else: worker.id
+      w.rebuildVision()
+      require w.unitVisible(0, worker)
+      require length(worker.body.pos - archer.body.pos) >
+        rangedUnitRadius(unitOf(0, ArcherUnit).rangeTiles) * 1.25'fx
+      var fired = false
+      for _ in 0 ..< 6 * TickRate.int:
+        w.tickWorld(nil)
+        for shot in w.projectiles:
+          if shot.sourceId == id and shot.launchTick > start:
+            check shot.targetId == expected
+            fired = true
+            break
+        if fired: break
+      check fired and archer.targetId == expected
+
+  test "idle infantry leave their post for a visible worker ahead of an adjacent building":
+    let
+      w = trafficFixture(0, "open").world
+      farm = w.addFixtureBuilding(1, FarmBuilding, 38, 29)
+      id = w.spawnUnit(0, SoldierUnit, tile2(40, 30))
+      soldier = w.units[w.unitIndex(id)]
+      worker = w.addQuietUnit(1, PeonUnit, 40 + unitOf(0, SoldierUnit).sightTiles, 30)
+      start = soldier.body.pos
+    w.rebuildVision()
+    require w.unitVisible(0, worker)
+    w.run(AcquireStagger.int + 12)
+    check soldier.targetId == worker.id
+    check soldier.body.pos.x > start.x
+    check w.buildings[w.buildingIndex(farm)].hp == BuildingTable[FarmBuilding].hp
+
+  test "a direct attack order still focuses a building near a higher-priority unit":
+    let
+      w = trafficFixture(0, "open").world
+      farm = w.addFixtureBuilding(1, FarmBuilding, 39, 27)
+      id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+      archer = w.units[w.unitIndex(id)]
+      worker = w.addQuietUnit(1, PeonUnit, 42, 30)
+    w.rebuildVision()
+    doAssert w.applyAttack(0, id, farm)
+    w.run(TickRate.int * 3)
+    check archer.targetId == farm
+    check w.buildings[w.buildingIndex(farm)].hp < BuildingTable[FarmBuilding].hp
+    check worker.hp == unitOf(1, PeonUnit).hp
 
   test "finished move releases idle combat without diverting the active move":
     let w = trafficFixture(0, "open").world
@@ -100,6 +228,24 @@ suite "Idle military combat":
     require u.hp < unitOf(0, SoldierUnit).hp
     w.run(TickRate.int * 2)
     check u.targetId == target
+
+  test "a queued move runs before acquiring another target after an automatic kill":
+    let
+      w = trafficFixture(0, "open").world
+      farm = w.addFixtureBuilding(1, FarmBuilding, 39, 27)
+      id = w.spawnUnit(0, ArcherUnit, tile2(40, 30))
+      archer = w.units[w.unitIndex(id)]
+    w.rebuildVision()
+    w.run(AcquireStagger.int)
+    require archer.autoAttacking and archer.targetId == farm
+    doAssert w.applyMove(0, id, 43, 33, append = true)
+    let worker = w.addQuietUnit(1, PeonUnit, 42, 30)
+    w.rebuildVision()
+    require w.unitVisible(0, worker)
+    w.damageEntity(farm, w.buildings[w.buildingIndex(farm)].hp)
+    w.run(2)
+    check archer.state == UnitMoving and archer.targetId == NoEntity
+    check archer.goal == tile2(43, 33) and archer.orderQueue.len == 0
 
   test "allies, neutral targets, hidden targets and distant visible threats are excluded":
     for scenario in ["allied", "neutral", "hidden", "distant"]:

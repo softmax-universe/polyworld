@@ -28,7 +28,7 @@ suite "Attack-move siege":
     w.run(AcquireStagger.int)
     check w.units[w.unitIndex(soldier)].targetId == decoy
 
-  test "the nearest tower or military unit wins ahead of other targets":
+  test "a visible military unit wins over a closer tower or worker":
     for gap in [3'i32, 5'i32]:
       let w = arena()
       let c = w.map.side div 2
@@ -45,8 +45,7 @@ suite "Attack-move siege":
       while (w.tick + soldier) mod AcquireStagger != AcquireStagger - 1:
         w.tickWorld(nil)
       w.tickWorld(nil)
-      check w.units[w.unitIndex(soldier)].targetId ==
-        (if gap == 3: enemy else: tower)
+      check w.units[w.unitIndex(soldier)].targetId == enemy
 
   test "equally close targets use stable entity order":
     let w = arena()
@@ -61,7 +60,7 @@ suite "Attack-move siege":
     w.run(AcquireStagger.int)
     check w.units[w.unitIndex(id)].targetId == first
 
-  test "attack-move checks in-range health and reselects immediately after a kill":
+  test "attack-move switches from a worker to a soldier and reselects after a kill":
     let w = trafficFixture(0, "open").world
     let c = w.map.side div 2
     discard w.spawnUnit(1, PeonUnit, tile2(68, 68))
@@ -82,10 +81,10 @@ suite "Attack-move siege":
     w.units[w.unitIndex(enemy)].holdPosition = true
     w.rebuildVision()
     w.run(AcquireStagger.int)
-    check unit.targetId == worker and unit.attackMoveGoal == tile2(c + 7, c)
-    w.damageEntity(worker, w.units[w.unitIndex(worker)].hp)
+    check unit.targetId == enemy and unit.attackMoveGoal == tile2(c + 7, c)
+    w.damageEntity(enemy, w.units[w.unitIndex(enemy)].hp)
     w.run(1)
-    check unit.targetId == enemy
+    check unit.targetId == worker
 
   test "a three-unit melee or ranged group focuses the weakest enemy in range":
     for kind in [SoldierUnit, ArcherUnit]:
@@ -253,6 +252,29 @@ suite "Attack-move siege":
     check unit.tile.x >= c + 12
 
 suite "Ranged retaliation vision":
+  test "guard towers prefer military units over workers and buildings":
+    let
+      w = arena()
+      c = w.map.side div 2
+      towerId = w.siegeStructure(0, TowerBuilding, c, c)
+      farm = w.siegeStructure(1, FarmBuilding, c - 3, c)
+      opposingTower = w.siegeStructure(1, TowerBuilding, c + 4, c)
+      worker = w.spawnUnit(1, PeonUnit, tile2(c - 1, c + 2))
+      soldier = w.spawnUnit(1, SoldierUnit, tile2(c + 4, c + 2))
+      tower = w.buildings[w.buildingIndex(towerId)]
+    w.rebuildVision()
+    for id in [soldier, worker]:
+      require w.unitVisible(0, w.units[w.unitIndex(id)])
+    for id in [opposingTower, farm]:
+      require w.buildingVisible(0, w.buildings[w.buildingIndex(id)])
+    check w.towerTarget(tower) == soldier
+    w.damageEntity(soldier, w.units[w.unitIndex(soldier)].hp)
+    check w.towerTarget(tower) == worker
+    w.damageEntity(worker, w.units[w.unitIndex(worker)].hp)
+    check w.towerTarget(tower) == opposingTower
+    w.damageEntity(opposingTower, w.buildings[w.buildingIndex(opposingTower)].hp)
+    check w.towerTarget(tower) == farm
+
   test "every ranged roster source reveals on shots but melee does not":
     for owner in 0'i32 .. 1'i32:
       for kind in UnitKind:

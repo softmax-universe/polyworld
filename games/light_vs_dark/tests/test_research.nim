@@ -83,8 +83,11 @@ block passiveCombatAndMovement:
         let actual = w.unitStats(player, kind)
         let armorLevel = if kind == PeonUnit: min(level, 2'i32) else: level
         doAssert actual.armorTenths == base.armorTenths + 20 * armorLevel
-        doAssert actual.basicTenths == base.basicTenths +
-          (if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}: 20 * level else: 0)
+        let basicBonus = case kind
+          of SoldierUnit: (if level == 1: 20 else: 118)
+          of KnightUnit, ClericUnit, MageUnit: 20 * level
+          else: 0
+        doAssert actual.basicTenths == base.basicTenths + basicBonus
         doAssert actual.piercingTenths == base.piercingTenths +
           (if kind == ArcherUnit: 20 * level else: 0)
         doAssert actual.hp == base.hp and actual.stepTicks == base.stepTicks
@@ -328,7 +331,11 @@ block actualCombatExistingAndNewUnits:
         let baseHp = base.units[base.unitIndex(defender)].hp
         let hp = w.units[w.unitIndex(defender)].hp
         if baseHp < unitOf(1, PeonUnit).hp:
-          doAssert hp == baseHp + (if category == RunedPlating: 4 else: -4)
+          let hpDifferenceTenths = case category
+            of RunedPlating: 40
+            of TemperedEdges: -118
+            else: -40
+          doAssert abs((hp - baseHp) * CombatStatScale - hpDifferenceTenths) < CombatStatScale
           break
       doAssert base.units[base.unitIndex(defender)].hp < unitOf(1, PeonUnit).hp
 

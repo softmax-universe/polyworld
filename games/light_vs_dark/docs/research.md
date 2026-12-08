@@ -6,10 +6,10 @@ They also have six independent spell unlocks described in
 [Spellcasting and healing](healing.md). Spell unlocks have one level, and use their own
 750/1500/3000-gold prices with no wood cost. Flesh Bind healing costs 750 gold.
 
-| Category | Completed producer | Effect per completed tier |
+| Category | Completed producer | Effect |
 |---|---|---|
-| Keenflight Arrows | Lumber Mill | Archer +2 piercing damage |
-| Tempered Edges | Blacksmith | Soldier, Rider, Necrolyte and Warlock +2 basic damage |
+| Keenflight Arrows | Lumber Mill | Archers gain +2 piercing damage per tier |
+| Tempered Edges | Blacksmith | Soldiers gain +2 basic damage at tier I and +11.8 total at tier II. Riders, Necrolytes and Warlocks gain +2 basic damage per tier. |
 | Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
 | Windrunner Training | Lizard Den | Rider top speed 1.763 → 1.949 → 2.249 tiles/s |
 

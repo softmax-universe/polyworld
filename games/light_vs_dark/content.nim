@@ -137,6 +137,7 @@ type
 const
   MaxResearchLevel* = 2'i32
   ResearchDamagePerTier* = 2'i32
+  SoldierTemperedEdgesTierTwoBonusTenths* = 78'i32
   ResearchArmorPerTier* = 2'i32
   BuildingArmorLevels* = 2'i32
   CavalryResearchLevels* = 2'i32
@@ -683,6 +684,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(VisionTicks)
   hash.addHashy(MaxResearchLevel)
   hash.addHashy(ResearchDamagePerTier)
+  hash.addHashy(SoldierTemperedEdgesTierTwoBonusTenths)
   hash.addHashy(ResearchArmorPerTier)
   hash.addHashy(BuildingArmorLevels)
   hash.addHashy(CavalryResearchLevels)

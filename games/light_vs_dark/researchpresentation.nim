@@ -164,7 +164,10 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of KeenflightArrows:
       "Archers gain +2 piercing damage per tier (+4 at II). No other unit types are affected."
     of TemperedEdges:
-      "Soldier, Rider, Necrolyte and Warlock gain +2 basic damage per tier (+4 at II). Worker, Archer, Bomber and Elemental are excluded."
+      let soldierBonus = combatStatLabel(2 * ResearchDamagePerTier * CombatStatScale +
+        SoldierTemperedEdgesTierTwoBonusTenths)
+      "Soldiers gain +2 basic damage at tier I and +" & soldierBonus &
+        " total at tier II. Riders, Necrolytes and Warlocks gain +2 basic damage per tier (+4 at II)."
     of RunedPlating:
       "Units and owned buildings gain +2 armor per tier, up to +4 at tier II. Includes workers, casters, siege and summons; neutral gold mines receive no bonus."
     of WindrunnerTraining:

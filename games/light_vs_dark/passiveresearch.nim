@@ -13,6 +13,8 @@ proc passiveUnitStats*(player: int32, kind: UnitKind,
     result.piercingTenths += ResearchDamagePerTier * levels[KeenflightArrows] * CombatStatScale
   if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}:
     result.basicTenths += ResearchDamagePerTier * levels[TemperedEdges] * CombatStatScale
+  if kind == SoldierUnit and levels[TemperedEdges] >= 2:
+    result.basicTenths += SoldierTemperedEdgesTierTwoBonusTenths
 
 proc passiveMoveSpeed*(player: int32, kind: UnitKind,
     levels: array[ResearchKind, int32], carrying = false): Fixed =

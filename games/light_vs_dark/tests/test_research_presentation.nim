@@ -97,7 +97,10 @@ suite "Authoritative research HUD data":
     let card = w.researchCard(0, NoEntity, TemperedEdges)
     when declared(researchDetails):
       let detail = researchDetails(TemperedEdges, 0, card, true)
-      check "Soldier, Rider, Necrolyte and Warlock" in detail.description
+      check "Soldiers gain +2 basic damage at tier I and +11.8 total at tier II" in
+        detail.description
+      check "Riders, Necrolytes and Warlocks gain +2 basic damage per tier" in
+        detail.description
       check "Temporary icon" in detail.subtitle
       check "Units and owned buildings gain +2 armor" in
         researchDetails(RunedPlating, 0, card, false).description
@@ -119,6 +122,9 @@ suite "Authoritative research HUD data":
       check after[1] == "Piercing: 1.1"
       check after[2] == "Armor: 9.5"
       check after[3] != before[3]
+      let soldier = w.selectedResearchStats(0, SoldierUnit)
+      check soldier[0] == "Basic: 20.8"
+      check soldier[1] == "Piercing: 1"
       let worker = w.selectedResearchStats(0, PeonUnit)
       check worker[0] == "Attack: 1 basic, 1 pierce"
       check worker[1] == "Armor: 4"

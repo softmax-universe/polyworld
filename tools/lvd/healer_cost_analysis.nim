@@ -22,9 +22,10 @@ proc remaining(units: seq[Unit]): Result =
       if u.kind == ArcherUnit: inc result.archers
       if u.kind == ClericUnit: inc result.healers
 
-proc battle(n, h, extra, tier, mana, seed, mirror: int, policy, trial: string,
-    enemyKind = ArcherUnit): string =
+proc runHealerSkirmish*(n, h, extra, tier, mana, seed, mirror: int, policy, trial: string,
+    enemyKind = ArcherUnit, safeArena = false): string =
   let w = trafficFixture(0, "open").world
+  if safeArena or "--safe-arena" in commandLineParams(): w.protectArenaHalls()
   let attacks = policy in ["attack", "attack-off"]
   w.rng = initRng(seed.int32)
   let mixedOwner = mirror.int32
@@ -91,12 +92,13 @@ proc battle(n, h, extra, tier, mana, seed, mirror: int, policy, trial: string,
   var healed, casts: int
   var ra = remaining(troops[0])
   var rb = remaining(troops[1])
-  while w.tick < 180 * TickRate and ra.alive > 0 and rb.alive > 0:
-    var beforeMana, beforeRegen, beforeCasts: seq[int32]
+  while not w.over and w.tick < 180 * TickRate and ra.alive > 0 and rb.alive > 0:
+    var beforeMana, beforeRegen, beforeCasts, beforeHealed: seq[int32]
     for u in medics:
       beforeMana.add u.mana
       beforeRegen.add u.manaRegenTicks
       beforeCasts.add u.castSerial
+      when compiles(u.healingDoneHp): beforeHealed.add u.healingDoneHp
     w.tickWorld(decide)
     for i, u in medics:
       let regen = int(beforeMana[i] < CasterMaxMana and
@@ -106,11 +108,17 @@ proc battle(n, h, extra, tier, mana, seed, mirror: int, policy, trial: string,
         if shot.sourceId == u.id and shot.startTick == w.tick:
           attackMana += CasterAttackManaCost
       let healMana = beforeMana[i].int + regen - u.mana.int - attackMana
-      doAssert healMana >= 0 and healMana mod FleshBindManaPerHp == 0
-      healed += healMana div FleshBindManaPerHp
+      doAssert healMana >= 0
+      when compiles(u.healingDoneHp):
+        healed += (u.healingDoneHp - beforeHealed[i]).int
+      else:
+        doAssert healMana mod FleshBindManaPerHp == 0
+        healed += healMana div FleshBindManaPerHp
       casts += (u.castSerial - beforeCasts[i]).int
     ra = remaining(troops[0])
     rb = remaining(troops[1])
+  doAssert not w.over or ra.alive == 0 or rb.alive == 0,
+    &"Healer arena ended early: n={n} h={h} extra={extra} tech={tier} seed={seed} mirror={mirror}"
   let outcome = if ra.alive == 0 and rb.alive == 0: "draw" elif rb.alive == 0: "A" elif ra.alive == 0: "B" else: "timeout"
   let damage = w.unitStats(mixedOwner, ArcherUnit).piercingTenths
   &"{trial},{n},{h},{extra},{tier},{mana},{policy},{enemyKind},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{ra.archers},{ra.healers},{rb.alive},{ra.hp},{rb.hp},{healed},{casts},{damage}"
@@ -123,12 +131,30 @@ when isMainModule:
   let f = open(output, fmWrite)
   f.writeLine "trial,n,healers,extra,tech,mana,policy,enemy,seed,mirror,outcome,seconds,left_archers,left_healers,left_enemy,hp_a,hp_b,healed,casts,archer_damage_tenths"
   var matches = 0
+  if "--ratio-target" in commandLineParams() or "--target-only" in commandLineParams():
+    let scales = if "--target-only" in commandLineParams(): @[1] else: @[1, 2, 4]
+    let manas = if "--target-only" in commandLineParams(): @[85] else: @[85, 255]
+    let policies = if "--target-only" in commandLineParams(): @["attack", "support"]
+      else: @["attack", "support", "attack-off"]
+    for scale in scales:
+      for tier in 0 .. 2:
+        for mana in manas:
+          for policy in policies:
+            for seed in 1 .. seeds:
+              for mirror in 0 .. 1:
+                f.writeLine runHealerSkirmish(5 * scale, scale, 2 * scale, tier, mana, seed, mirror, policy, "duel")
+                inc matches
+        f.flushFile()
+        echo &"5:1 scale {scale}, tech {tier}: {matches} battles"
+    f.close()
+    echo &"Wrote {matches} ratio-target battles to {output}"
+    quit(0)
   if "--attack-heal-off-only" in commandLineParams():
     for mana in [85, 255]:
       for scenario in [(1, 2), (5, 7)]:
         for seed in 1 .. seeds:
           for mirror in 0 .. 1:
-            f.writeLine battle(16, scenario[0], scenario[1], 2, mana, seed, mirror, "attack-off", "duel")
+            f.writeLine runHealerSkirmish(16, scenario[0], scenario[1], 2, mana, seed, mirror, "attack-off", "duel")
             inc matches
     f.close()
     echo &"Wrote {matches} attacking heal-off control battles to {output}"
@@ -139,7 +165,7 @@ when isMainModule:
         for mana in [85, 255]:
           for seed in 1 .. seeds:
             for mirror in 0 .. 1:
-              f.writeLine battle(n, 1, 2, tier, mana, seed, mirror, "off", "duel")
+              f.writeLine runHealerSkirmish(n, 1, 2, tier, mana, seed, mirror, "off", "duel")
               inc matches
     f.close()
     echo &"Wrote {matches} heal-off control battles to {output}"
@@ -153,7 +179,7 @@ when isMainModule:
           for scenario in [(1, 1), (1, 2), (1, 10), (5, 7)]:
             for seed in 1 .. seeds:
               for mirror in 0 .. 1:
-                f.writeLine battle(n, scenario[0], scenario[1], tier, mana, seed, mirror, policy, "duel")
+                f.writeLine runHealerSkirmish(n, scenario[0], scenario[1], tier, mana, seed, mirror, policy, "duel")
                 inc matches
       f.flushFile()
       echo &"n={n} tech={tier}: {matches} matches"
@@ -163,12 +189,12 @@ when isMainModule:
       for policy in ["support", "attack"]:
         for seed in 1 .. min(8, seeds):
           for mirror in 0 .. 1:
-            f.writeLine battle(16, 1, -1, 2, mana, seed, mirror, policy, "opponent", enemy)
+            f.writeLine runHealerSkirmish(16, 1, -1, 2, mana, seed, mirror, policy, "opponent", enemy)
             inc matches
       for extra in [1, 2]:
         for seed in 1 .. min(8, seeds):
           for mirror in 0 .. 1:
-            f.writeLine battle(16, 0, extra, 2, mana, seed, mirror, "pure", "opponent", enemy)
+            f.writeLine runHealerSkirmish(16, 0, extra, 2, mana, seed, mirror, "pure", "opponent", enemy)
             inc matches
   f.close()
   echo &"Wrote {matches} battles to {output}"

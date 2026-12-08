@@ -36,7 +36,7 @@ buying the others. All research costs zero wood. Necrolyte spell research takes
 |---|---|---:|---:|---|
 | Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
 | Necrolyte | Dark Vision | 1500 | 50 | Any map location |
-| Necrolyte | Flesh Bind | 3000 | 3 per HP restored, up to 75 | Wounded friendly unit within 8 tiles |
+| Necrolyte | Flesh Bind | 3000 | 0.5 per HP restored, rounded up; up to 13 | Wounded friendly unit within 8 tiles |
 | Warlock | Summon Spiders | 750 | 60 per spider, up to 4 | Near the caster |
 | Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
 | Warlock | Summon Daemon | 3000 | 255 | Near the caster |
@@ -60,10 +60,11 @@ tiles of sight over their original LvD values.
 
 ## Flesh Bind and Auto Heal
 
-Flesh Bind restores up to **25 HP** for **3 mana per HP actually restored**. It can
-spend the available mana on a smaller heal and never overheals or charges for
-missing health it cannot restore. Manual and automatic healing share a one-second
-cooldown. This is LvD healing behavior, not the original WC1 Unholy Armor effect;
+Flesh Bind restores up to **25 HP** for **0.5 mana per HP actually restored**,
+rounding the total mana charge up for each cast. One mana can restore two HP;
+restoring 25 HP costs 13 mana. It can spend the available mana on a smaller heal
+and never overheals or charges for health it cannot restore. Manual and automatic
+healing share a **0.5-second cooldown**. This is LvD healing behavior, not the original WC1 Unholy Armor effect;
 it grants no invulnerability and never removes health.
 
 Eligible patients are the caster, owned units and allied units within eight tiles.

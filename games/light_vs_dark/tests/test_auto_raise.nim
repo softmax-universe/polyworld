@@ -258,9 +258,10 @@ block autoHealingUsesManaBeforeAutoRaise:
     remains = w.corpse(31, 30)
   w.unlock()
   w.players[0].researchLevels[FleshBindResearch] = 1
+  caster.mana = 80 # Enough for Raise Dead alone, but not after the 13-mana heal.
   patient.hp = 1
   w.run()
-  doAssert patient.hp == 26 and caster.mana == 10
+  doAssert patient.hp == 26 and caster.mana == 67
   doAssert w.skeletons() == 0 and remains.deathTicks > 0
   doAssert w.applyAutoHeal(0, caster.id, false)
   caster.mana = 70

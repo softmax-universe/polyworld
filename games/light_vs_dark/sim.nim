@@ -92,6 +92,8 @@ type
     cooldown*: int32
     mana*, manaRegenTicks*, castSerial*: int32
       ## Caster mana or summoned lifetime, separate from movement orders.
+    healingDoneHp*: int32
+      ## Actual HP restored by this caster, including self-healing.
     autoHeal*: bool
       ## Necrolytes automatically heal nearby allies unless toggled off.
     autoRaise*: bool
@@ -3773,7 +3775,7 @@ proc readyToHeal(w: World, caster: Unit): bool =
     caster.state != UnitDying and not caster.isInsideBuilding and
     not w.players[caster.owner].defeated and
     w.players[caster.owner].researchLevels[FleshBindResearch] > 0 and
-    caster.healCooldown <= 0 and caster.mana >= FleshBindManaPerHp
+    caster.healCooldown <= 0 and caster.mana >= fleshBindManaCost(1)
 
 proc canHealPatient(w: World, caster, patient: Unit): bool =
   ## Only exposed, visible, wounded friendly units within the spell's range.
@@ -3789,9 +3791,10 @@ proc healPatient(w: World, caster, patient: Unit) =
   ## Pays only for restored health; healing never replaces movement or orders.
   let restored = min(FleshBindMaxHeal,
     min(w.unitStats(patient.owner, patient.kind).hp - patient.hp,
-      caster.mana div FleshBindManaPerHp))
+      fleshBindAffordableHp(caster.mana)))
   patient.hp += restored
-  caster.mana -= restored * FleshBindManaPerHp
+  caster.mana -= fleshBindManaCost(restored)
+  caster.healingDoneHp += restored
   caster.healCooldown = FleshBindCooldownTicks
   patient.healEffectTicks = FleshBindEffectTicks
   inc caster.castSerial
@@ -6156,6 +6159,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.mana)
     hash.addHashy(unit.manaRegenTicks)
     hash.addHashy(unit.castSerial)
+    hash.addHashy(unit.healingDoneHp)
     hash.addHashy(unit.autoHeal)
     hash.addHashy(unit.autoRaise)
     hash.addHashy(unit.healCooldown)

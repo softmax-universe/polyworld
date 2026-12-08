@@ -1,5 +1,9 @@
 # LvD: archers plus Necrolyte versus extra archers
 
+Historical study using the old 3-mana-per-HP healing. The
+[five-archers-plus-healer buff](lvd-healer-five-to-seven-buff.md) changes the
+current healing price and cooldown; the results below remain the old baseline.
+
 7,936 simulated battles: 3,968 with current +2 arrow upgrades and 3,968 with the
 isolated +1-per-tier variant. Baseline engine revision is `c418bbd`; the +1
 checkout differs only in the archer research damage formula. Game balance is

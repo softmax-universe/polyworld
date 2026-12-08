@@ -161,7 +161,7 @@ for frame in 0 ..< config.maxTicks + 80:
     if world.tick > 180:
       sawResumed[player] = sawResumed[player] or
         (caster.autoHeal and patient.hp > manualHealth[player])
-  if world.tick >= 36 and not stopped:
+  if world.tick >= FleshBindCooldownTicks div 2 and not stopped:
     for player, session in sessions:
       let before = session.game.stateHash()
       queueAutoHeal(player.int32, casters[player], false)

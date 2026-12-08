@@ -340,7 +340,8 @@ proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
   elif kind == SpidersSpell:
     result.rows[0].label = "Mana per creature"
   elif kind == FleshBindSpell:
-    result.rows[0] = ("Mana per HP", $FleshBindManaPerHp)
+    result.rows[0] = ("Mana per HP", combatStatLabel(FleshBindManaPerHpTenths))
+    result.rows.add ("Mana rounding", "Round up to whole mana")
     result.rows.add ("Healing", "Up to " & $FleshBindMaxHeal & " HP per cast")
     result.rows.add ("Cooldown", tooltipSeconds(FleshBindCooldownTicks))
   if kind == DarkVisionSpell:

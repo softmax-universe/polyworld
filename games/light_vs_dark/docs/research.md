@@ -76,7 +76,7 @@ The old whole-number `stepTicks` metadata is not the movement authority.
 `wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
 LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
 research, mining, depot delivery, attack cooldowns, mana regeneration,
-and summon decay all use this conversion. Flesh Bind has a one-second cooldown.
+and summon decay all use this conversion. Flesh Bind has a 0.5-second cooldown.
 Walking applies the 20% boost to its measured baseline; other timers are unchanged by that boost.
 Prices do not change with this clock correction.
 

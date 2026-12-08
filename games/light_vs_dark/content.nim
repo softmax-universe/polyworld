@@ -213,14 +213,24 @@ proc spellName*(kind: SpellKind): string =
 
 const
   RaiseDeadManaPerCorpse* = 70'i32
-  FleshBindManaPerHp* = 3'i32
+  FleshBindManaScale* = 10'i32
+  FleshBindManaPerHpTenths* = 5'i32
   FleshBindMaxHeal* = 25'i32
-  FleshBindCooldownTicks* = TickRate
+  FleshBindCooldownTicks* = TickRate div 2
   FleshBindEffectTicks* = TickRate div 2
 
+proc fleshBindManaCost*(hp: int32): int32 =
+  ## Charge whole mana only for restored health, rounding each cast upward.
+  if hp <= 0: 0'i32
+  else: (hp * FleshBindManaPerHpTenths + FleshBindManaScale - 1) div FleshBindManaScale
+
+proc fleshBindAffordableHp*(mana: int32): int32 =
+  ## Maximum health affordable at the fractional per-HP price.
+  if mana <= 0: 0'i32 else: mana * FleshBindManaScale div FleshBindManaPerHpTenths
+
 proc spellMana*(kind: SpellKind): int32 =
-  ## Summons pay per creature; Flesh Bind pays this minimum per restored HP.
-  const Costs: array[SpellKind, int32] = [RaiseDeadManaPerCorpse, 50, FleshBindManaPerHp, 60, 50, 255]
+  ## Summons pay per creature; Flesh Bind reports the minimum whole-mana charge.
+  let Costs: array[SpellKind, int32] = [RaiseDeadManaPerCorpse, 50, fleshBindManaCost(1), 60, 50, 255]
   Costs[kind]
 
 proc spellStats*(kind: SpellKind): SpellStats =
@@ -765,7 +775,7 @@ proc contentHash*(): uint64 =
     CasterMaxMana, CasterStartingMana, CasterManaRegenTicks,
     CasterAttackManaCost, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,
-    FleshBindManaPerHp, FleshBindMaxHeal,
+    FleshBindManaScale, FleshBindManaPerHpTenths, FleshBindMaxHeal,
     FleshBindCooldownTicks, FleshBindEffectTicks, DarkVisionRadius,
     CorpseDelayTicks, CorpseTicks, PoisonCloudRadius, PoisonCloudDamage,
     PoisonCloudIntervalTicks, PoisonCloudDurationTicks

@@ -27,6 +27,17 @@ type
     portrait*, hp*, name*, details*, cargo*: GameUiPanel
     units*: array[9, GameUiPanel]
 
+  ProductionQueueLayout* = object
+    body*: GameUiPanel
+    headers*: array[2, array[3, GameUiPanel]]
+    columns*, visibleRows*, maxFirstRow*: int
+    count: int
+    side, rowPitch, itemGap: float32
+
+  ProductionQueueRow* = object
+    producer*: GameUiPanel
+    items*: array[5, GameUiPanel] # Active item followed by its waiting queue.
+
   BuildPanels* = object
     contents*: GameUiPanel
     slots*: seq[GameUiPanel]
@@ -205,6 +216,62 @@ proc selectionPanels*(panel: GameUiPanel, workerCargo = false): SelectionPanels 
     stackGrid(rows.takeRest(), vec2(44), 3, vec2(10, 4), result.units)
   else:
     stackGrid(result.details, vec2(56), 3, vec2(10, 8), result.units)
+
+proc productionQueueLayout*(panel: GameUiPanel, count: int): ProductionQueueLayout =
+  ## Show one producer per row. Larger groups use two side-by-side tables.
+  const
+    Padding = 12'f32
+    HeaderHeight = 24'f32
+    ColumnGap = 12'f32
+    RowGap = 4'f32
+    MinimumRowPitch = 22'f32
+  let
+    width = panel.size.x - 2 * Padding
+    height = panel.size.y - 2 * Padding - HeaderHeight
+  if count <= 0 or width < 32 or height <= 0: return
+  result.count = count
+  result.body = GameUiPanel(origin: panel.origin + vec2(Padding, Padding + HeaderHeight),
+    size: vec2(width, height))
+  let maxRows = max(1, int((height + RowGap) / MinimumRowPitch))
+  result.columns = if count > maxRows and width >= 300: 2 else: 1
+  let
+    columns = result.columns
+    rows = (count - 1) div columns + 1
+    visible = min(rows, maxRows)
+    tableWidth = (width - (columns - 1).float32 * ColumnGap) / columns.float32
+    producerWidth = tableWidth * 0.21'f32
+    activeWidth = tableWidth * 0.19'f32
+    queuedWidth = tableWidth - producerWidth - activeWidth
+  result.visibleRows = min(count, visible * columns)
+  result.maxFirstRow = (rows - visible) * columns
+  result.itemGap = if columns == 1: 4'f32 else: 2'f32
+  result.side = min(44'f32, min((height - (visible - 1).float32 * RowGap) /
+    visible.float32, (queuedWidth - 3 * result.itemGap) / 4))
+  result.rowPitch = result.side + RowGap
+  for column in 0 ..< columns:
+    let origin = panel.origin + vec2(Padding + column.float32 * (tableWidth + ColumnGap), Padding)
+    var header = GameUiPanel(origin: origin, size: vec2(tableWidth, HeaderHeight)).stack(LeftToRight)
+    result.headers[column][0] = header.takeColumn(producerWidth)
+    result.headers[column][1] = header.takeColumn(activeWidth)
+    result.headers[column][2] = header.takeRest()
+
+proc productionQueueRow*(layout: ProductionQueueLayout, index: int,
+    firstRow = 0): ProductionQueueRow =
+  ## The scroll offset counts producers; keep paired tables aligned when scrolling.
+  if index < 0 or index >= layout.count: return
+  let
+    first = clamp(firstRow, 0, layout.maxFirstRow) div layout.columns * layout.columns
+    visibleIndex = index - first
+  if visibleIndex < 0 or visibleIndex >= layout.visibleRows: return
+  let
+    headers = layout.headers[visibleIndex mod layout.columns]
+    y = layout.body.origin.y + (visibleIndex div layout.columns).float32 * layout.rowPitch
+    size = vec2(layout.side)
+  result.producer = GameUiPanel(origin: vec2(headers[0].origin.x, y), size: size)
+  result.items[0] = GameUiPanel(origin: vec2(headers[1].origin.x, y), size: size)
+  for i in 1 ..< result.items.len:
+    let x = headers[2].origin.x + (i - 1).float32 * (layout.side + layout.itemGap)
+    result.items[i] = GameUiPanel(origin: vec2(x, y), size: size)
 
 proc buildPanels*(panel: GameUiPanel, count = 16,
     reserveFooter = false): BuildPanels =

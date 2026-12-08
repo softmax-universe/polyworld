@@ -70,10 +70,10 @@ proc main() =
   selectedIds = barracks & churches
   primaryId = barracks[0]
   let colors = @[rgbx(230,100,100,255), rgbx(100,100,230,255)]
-  proc drawHud(at: Vec2, pressed: set[Button] = {}) =
+  proc drawHud(at: Vec2, pressed: set[Button] = {}, scroll = 0'f32) =
     sk.uiScale = gameUiScale(window)
     window.state.mousePos = ivec2((at.x * sk.uiScale).int32, (at.y * sk.uiScale).int32)
-    window.state.perFrame = PerFrame(buttonPressed: pressed)
+    window.state.perFrame = PerFrame(buttonPressed: pressed, scrollDelta: vec2(0, scroll))
     sk.beginUi(window, window.size)
     drawUi(sk, window, transport, cameraTarget, cameraDistance, viewMode,
       primaryId, selectedIds, followSelection, actionCam, colors)
@@ -133,9 +133,172 @@ proc main() =
     doAssert not w.buildings[w.buildingIndex(id)].hasRally
   doAssert w.buildings[w.buildingIndex(churches[0])].hasRally
   sk.beginUi(window, window.size)
-  let panel = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomLeft, PanelSelection)).selectionPanels(false)
+  let
+    selectionFrame = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomLeft, PanelSelection))
+    panel = selectionFrame.selectionPanels(false)
   sk.endUi()
-  drawHud(panel.units[0].origin + vec2(12), {MouseLeft})
+  block simultaneousProductionQueues:
+    let
+      snapshot = w.clone()
+      smith = placeGroup(BlacksmithBuilding, 1)[0]
+      tower = placeGroup(TowerBuilding, 1)[0]
+      site = churches[0]
+      first = w.buildingIndex(barracks[0])
+      second = w.buildingIndex(barracks[1])
+      soldierTicks = unitOf(0, SoldierUnit).trainTicks
+      archerTicks = unitOf(0, ArcherUnit).trainTicks
+    discard placeGroup(LumberMillBuilding, 1)
+    selectedIds = @[barracks[0], barracks[1], smith, site, tower, churches[1]]
+    primaryId = barracks[0]
+    for kind in [SoldierUnit, ArcherUnit, SoldierUnit]:
+      doAssert w.applyTrain(0, barracks[0], kind.ord.int32)
+    for kind in [ArcherUnit, SoldierUnit]:
+      doAssert w.applyTrain(0, barracks[1], kind.ord.int32)
+    w.buildings[first].trainTicks = soldierTicks div 2
+    w.buildings[second].trainTicks = archerTicks div 4
+    doAssert w.applyResearch(0, smith, TemperedEdges.ord.int32)
+    w.buildings[w.buildingIndex(smith)].researchTicks =
+      w.buildings[w.buildingIndex(smith)].researchTotal div 2
+    w.buildings[w.buildingIndex(site)].state = BuildingUnderConstruction
+    w.buildings[w.buildingIndex(site)].buildTicks = 40
+    w.buildings[w.buildingIndex(site)].buildTotal = 80
+    doAssert w.applyUpgradeTower(0, tower, CannonTowerUpgrade.ord.int32)
+    w.buildings[w.buildingIndex(tower)].towerUpgradeTicks =
+      w.buildings[w.buildingIndex(tower)].towerUpgradeTotal div 2
+
+    proc pixelsIn(slot: GameUiPanel): seq[ColorRGBX] =
+      let
+        start = slot.origin * sk.uiScale
+        width = (slot.size.x * sk.uiScale).int32
+        height = (slot.size.y * sk.uiScale).int32
+      doAssert width > 0 and height > 0
+      result.setLen(width * height)
+      glReadPixels(start.x.int32, window.size.y - start.y.int32 - height,
+        width, height, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+
+    proc barWidth(slot: GameUiPanel, color: ColorRGBX): float32 =
+      let
+        width = (slot.size.x * sk.uiScale).int32
+        pixels = pixelsIn(slot)
+      var longest = 0
+      for y in 0 ..< pixels.len div width:
+        var streak = 0
+        for x in 0 ..< width:
+          if pixels[y * width + x] == color:
+            inc streak
+            longest = max(longest, streak)
+          else:
+            streak = 0
+      longest.float32 / sk.uiScale
+
+    drawHud(vec2(0))
+    let
+      layout = productionQueueLayout(selectionFrame, selectedIds.len)
+      firstRow = layout.productionQueueRow(0)
+      secondRow = layout.productionQueueRow(1)
+    for (row, color, fraction) in [
+        (firstRow, TrainingBarColor, 0.5'f),
+        (secondRow, TrainingBarColor, 0.75'f),
+        (layout.productionQueueRow(2), ResearchBarColor, 0.5'f),
+        (layout.productionQueueRow(3), ConstructionBarColor, 0.5'f),
+        (layout.productionQueueRow(4), CannonUpgradeBarColor, 0.5'f)]:
+      let
+        slot = row.items[0]
+        actual = barWidth(slot, color)
+        expected = (slot.size.x - 2) * fraction
+      doAssert abs(actual - expected) < 3,
+        "Expected " & $expected & " pixels of " & $color & " progress, saw " & $actual
+      doAssert barWidth(row.producer, color) < 4, "A producer portrait showed job progress"
+    for waiting in [firstRow.items[1], firstRow.items[2], secondRow.items[1]]:
+      doAssert barWidth(waiting, TrainingBarColor) < 3
+      doAssert barWidth(waiting, rgbx(42, 44, 49, 255)) < 4
+    let
+      idle = layout.productionQueueRow(5)
+      waitingArcher = firstRow.items[1]
+      interior = waitingArcher.inset(waitingArcher.size.x * 0.25'f)
+      archerPixels = pixelsIn(interior)
+      soldier = firstRow.items[0].inset(firstRow.items[0].size.x * 0.25'f)
+      soldierPixels = pixelsIn(soldier)
+      research = layout.productionQueueRow(2).items[0]
+      researchArt = research.inset(research.size.x * 0.25'f)
+      edgesPixels = pixelsIn(researchArt)
+      upgrade = layout.productionQueueRow(4).items[0]
+      upgradeArt = upgrade.inset(upgrade.size.x * 0.25'f)
+      cannonPixels = pixelsIn(upgradeArt)
+    doAssert barWidth(idle.items[0], TrainingBarColor) < 3
+    # Changing the product inside the same producer must change the artwork.
+    w.buildings[first].queue[1] = uint8(SoldierUnit.ord + 1)
+    w.buildings[w.buildingIndex(smith)].researchKind = KeenflightArrows
+    w.buildings[w.buildingIndex(tower)].towerUpgradeTarget = GuardTowerUpgrade
+    drawHud(vec2(0))
+    doAssert pixelsIn(interior) != archerPixels
+    doAssert pixelsIn(researchArt) != edgesPixels
+    doAssert pixelsIn(upgradeArt) != cannonPixels
+    w.buildings[first].queue[1] = uint8(ArcherUnit.ord + 1)
+    w.buildings[second].trainTicks = archerTicks div 2
+    drawHud(vec2(0))
+    doAssert pixelsIn(interior) == archerPixels
+    doAssert abs(barWidth(secondRow.items[0], TrainingBarColor) -
+      (secondRow.items[0].size.x - 2) * 0.5) < 3
+
+    # Advance the active Soldier after the HUD frame but before the pending-item click.
+    let
+      tickets = w.buildings[first].queueTickets
+      otherTickets = w.buildings[second].queueTickets
+      before = run.submissions.len
+    drawHud(firstRow.items[2].origin + firstRow.items[2].size * 0.5'f)
+    w.buildings[first].trainTicks = 1
+    w.tickWorld(nil)
+    doAssert w.buildings[first].queueTickets[0] == tickets[1]
+    window.onButtonPress(MouseRight)
+    window.onButtonRelease(MouseRight)
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == before + 1
+    let cancel = run.submissions[^1]
+    doAssert cancel.kind == ActionCancelTraining and cancel.entityId == barracks[0]
+    doAssert cancel.first == tickets[2] and w.applyReplayAction(cancel)
+    doAssert w.buildings[first].queueLength == 1 and w.buildings[first].queueTickets[0] == tickets[1]
+    doAssert w.buildings[second].queueTickets == otherTickets
+    w.buildings[first].trainTicks = archerTicks div 4
+    drawHud(vec2(0))
+    doAssert abs(barWidth(firstRow.items[0], TrainingBarColor) -
+      (firstRow.items[0].size.x - 2) * 0.75) < 3
+    doAssert pixelsIn(soldier) != soldierPixels, "The new active item must show the Archer"
+    doAssert pixelsIn(interior) != archerPixels, "The promoted Archer left its waiting slot"
+
+    # The last building must remain visible beyond the standard nine extra slots.
+    let farms = placeGroup(FarmBuilding, 20)
+    selectedIds = farms[0 ..< 10] & @[barracks[0]]
+    primaryId = selectedIds[0]
+    drawHud(vec2(0))
+    let last = productionQueueLayout(selectionFrame, selectedIds.len).productionQueueRow(10)
+    doAssert barWidth(last.items[0], TrainingBarColor) > 6
+    w.buildings[w.buildingIndex(barracks[0])].queueLength = 0
+    drawHud(vec2(0))
+    doAssert barWidth(last.items[0], TrainingBarColor) < 4
+    drawHud(last.producer.origin + last.producer.size * 0.5'f, {MouseLeft})
+    doAssert selectedIds == @[barracks[0]] and primaryId == barracks[0]
+    selectedIds = farms & @[barracks[1]]
+    primaryId = farms[0]
+    let
+      overflow = productionQueueLayout(selectionFrame, selectedIds.len)
+      lastIndex = selectedIds.high
+      lastVisible = overflow.productionQueueRow(lastIndex, overflow.maxFirstRow)
+      mouse = overflow.body.origin + overflow.body.size * 0.5'f
+    doAssert overflow.maxFirstRow > 0 and overflow.productionQueueRow(lastIndex).producer.size.x == 0
+    drawHud(mouse)
+    doAssert barWidth(overflow.body, TrainingBarColor) < 4
+    drawHud(mouse, scroll = -float32(overflow.maxFirstRow))
+    doAssert barWidth(lastVisible.items[0], TrainingBarColor) > 5
+    drawHud(lastVisible.producer.origin + lastVisible.producer.size * 0.5'f, {MouseLeft})
+    doAssert selectedIds == @[barracks[1]]
+    w.restore(snapshot)
+    selectedIds = barracks & churches
+    primaryId = barracks[0]
+    echo "PASS grouped work items, waiting portraits, exact cancellation and promotion"
+
+  let secondProducer = productionQueueLayout(selectionFrame, selectedIds.len).productionQueueRow(1).producer
+  drawHud(secondProducer.origin + secondProducer.size * 0.5'f, {MouseLeft})
   doAssert selectedIds == @[barracks[1]], "Building group portraits must dispatch selection"
   # Capture the displayed entry before the first identical unit completes.
   let queueIndex = w.buildingIndex(barracks[1])

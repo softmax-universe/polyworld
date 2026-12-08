@@ -50,6 +50,8 @@ var
   hudBuildMenuRequest*: HudBuildMenuUpdate
   trainingQueueWorld: World
   trainingQueueTargets: seq[TrainingQueueTarget]
+  productionScrollRows: float32
+  productionScrollSelection: seq[int32]
   hudNetwork*: NetworkMatch
     ## Set for the lifetime of the current graphical network match.
   hudResultsNetwork*: NetworkMatch
@@ -229,6 +231,8 @@ proc resetMatchStats*() =
   ## Starts each match and replay with a fresh results overlay.
   statsState = StatsState()
   spectatorScoreScroll = 0
+  productionScrollRows = 0
+  productionScrollSelection.setLen(0)
 
 proc matchResultsVisible*(): bool =
   ## Read the displayed world, including tick-limited and relay-ended matches.
@@ -1103,6 +1107,335 @@ proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
     at.y += size.y + 4
   sk.popLayer()
 
+proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiPanel],
+    teamColors: openArray[ColorRGBX], player: int32, canCommand: bool) =
+  ## Only slot zero is working. All other items keep their FIFO position.
+  let job = building.buildingProgress()
+  case job.work
+  of NoBuildingWork: return
+  of TrainingWork:
+    for i in 0 ..< min(building.queueLength.int, slots.len):
+      let
+        kind = UnitKind(building.queue[i] - 1)
+        icon = sk.trainingPortrait(building.owner, kind)
+      sk.drawTrainPortrait(slots[i], icon, teamColors[building.owner], true, 0,
+        modelPortrait = icon != unitSymbolKey(kind))
+      if canCommand and building.owner == player and building.queueTickets[i] > 0:
+        trainingQueueTargets.add TrainingQueueTarget(panel: slots[i],
+          buildingId: building.id, ticket: building.queueTickets[i])
+  of ResearchWork, TowerUpgradeWork, ConstructionWork:
+    let
+      well = slots[0]
+      icon = case job.work
+        of ResearchWork:
+          let card = run.world.researchQueueCard(building.id)
+          if card.icon in sk.atlas.entries: card.icon
+          else: TemporaryResearchIcons[building.researchKind]
+        of TowerUpgradeWork: towerUpgradeIcon(building.owner, building.towerUpgradeTarget)
+        else: "build"
+    sk.drawPortrait(well, icon, min(SelectionIcon, well.size.x - 4))
+  sk.drawProductionProgress(slots[0], job.total - job.done, job.total,
+    building.progressBarColor(job.work))
+
+proc selectedProductionBuildings(ids: openArray[int32], viewMode: int32): seq[int32] =
+  ## A building group keeps all visible producers, including idle ones.
+  if ids.len < 2: return
+  for id in ids:
+    if not id.isBuildingId: return @[]
+    let index = run.world.buildingIndex(id)
+    if index >= 0 and shownBuilding(run.world.buildings[index], viewMode):
+      result.add index
+
+proc drawProductionQueues(sk: Silky, window: Window, panel: GameUiPanel,
+    buildings, selected: openArray[int32], primary: int32, teamColors: openArray[ColorRGBX],
+    player: int32, canCommand: bool): int32 =
+  let
+    layout = productionQueueLayout(panel, buildings.len)
+    heading = rgbx(201, 207, 217, 255)
+  if layout.columns == 0: return NoEntity
+  if layout.maxFirstRow == 0:
+    productionScrollRows = 0
+    productionScrollSelection.setLen(0)
+  elif productionScrollSelection != selected:
+    productionScrollRows = 0
+    productionScrollSelection = @selected
+  if panel.contains(sk.mousePos) and not humanCommunicationBlocksGameplay() and
+      not window.statsContains(sk.mousePos) and not hudTooltipContains(sk.mousePos) and
+      not mouseOverDebugMenu(sk.mousePos):
+    productionScrollRows -= window.scrollDelta.y
+  productionScrollRows = clamp(productionScrollRows, 0'f32,
+    (layout.maxFirstRow div layout.columns).float32)
+  let first = int(productionScrollRows) * layout.columns
+  for col in 0 ..< layout.columns:
+    let labels = if layout.columns == 1: ["Building", "Active", "Queued"]
+      else: ["Bldg", "Now", "Next"]
+    for i, label in labels:
+      let well = layout.headers[col][i]
+      sk.drawLabel(label, well.origin, well.size, heading, "Small")
+  for i in first ..< min(first + layout.visibleRows, buildings.len):
+    let
+      building = run.world.buildings[buildings[i]]
+      row = layout.productionQueueRow(i, first)
+    sk.drawWellImage(row.producer, structurePortraitKey(building),
+      rgbx(255, 255, 255, 255), selected = building.id == primary,
+      iconSize = row.producer.size.x - 4)
+    if building.hp < building.maxHp:
+      let tint = if building.owner >= 0: teamColors[building.owner] else: NeutralHealthColor
+      sk.drawBar(row.producer.origin + vec2(2, row.producer.size.y - 1),
+        vec2(row.producer.size.x - 4, 4), building.hp.float32, building.maxHp.float32, tint)
+    sk.hoverSound(row.producer, not humanCommunicationBlocksGameplay() and
+      not commandHover.tooltipContains(sk.mousePos) and not statsState.visible(window.statsTabHeld))
+    sk.drawProductionItems(building, row.items, teamColors, player, canCommand)
+    if window.hudClicked(sk, row.producer):
+      result = building.id
+  if layout.maxFirstRow > 0:
+    let
+      height = layout.body.size.y * layout.visibleRows.float32 / buildings.len.float32
+      offset = first.float32 / layout.maxFirstRow.float32 * (layout.body.size.y - height)
+    sk.drawRect(layout.body.origin + vec2(layout.body.size.x + 3, offset),
+      vec2(3, height), heading)
+
+proc inspectSelectionMember(window: Window, clickedId: int32, primaryId: var int32,
+    selectedIds: var seq[int32], actionCam: var ActionCam) =
+  if clickedId == NoEntity: return
+  playSound(SelectSound)
+  actionCam.takeManual()
+  if shiftHeld(window):
+    dropSelected(selectedIds, primaryId, clickedId)
+  else:
+    selectedIds = @[clickedId]
+    primaryId = clickedId
+
+proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
+    viewMode: int32, primaryId: var int32, selectedIds: var seq[int32],
+    actionCam: var ActionCam, teamColors: openArray[ColorRGBX], player: int32,
+    canCommand: bool) =
+  if primaryId == NoEntity or
+      (not run.world.hasUnit(primaryId) and
+        not run.world.hasBuilding(primaryId)):
+    primaryId = NoEntity
+  let producers = selectedProductionBuildings(selectedIds, viewMode)
+  if producers.len >= 2:
+    let clicked = sk.drawProductionQueues(window, selectionPanel, producers,
+      selectedIds, primaryId, teamColors, player, canCommand)
+    window.inspectSelectionMember(clicked, primaryId, selectedIds, actionCam)
+    return
+  productionScrollRows = 0
+  productionScrollSelection.setLen(0)
+  # The first selection fills the main portrait; the rest fill the grid.
+  var
+    portraitKey = ""
+    portraitHp = 0'i32
+    portraitMax = 1'i32
+    portraitId =
+      if actionCam.enabled and actionCam.locked: actionCam.lockId
+      else: primaryId
+    portraitName = "NO SELECTION"
+    portraitOwner = -1'i32
+    portraitTint = rgbx(255, 255, 255, 255)
+    portraitWorker: Unit
+    portraitCleric: Unit
+  if portraitId.isUnitId and run.world.hasUnit(portraitId):
+    if not run.world.selectedUnitVisible(viewMode,
+        run.world.units[run.world.unitIndex(portraitId)]):
+      portraitId = NoEntity
+  elif portraitId.isBuildingId and run.world.hasBuilding(portraitId):
+    if not shownBuilding(run.world.buildings[run.world.buildingIndex(portraitId)], viewMode):
+      portraitId = NoEntity
+  if portraitId == NoEntity:
+    for id in selectedIds:
+      if (id.isUnitId and run.world.hasUnit(id) and
+          run.world.selectedUnitVisible(viewMode,
+            run.world.units[run.world.unitIndex(id)])) or
+          (id.isBuildingId and run.world.hasBuilding(id) and
+          shownBuilding(run.world.buildings[run.world.buildingIndex(id)], viewMode)):
+        portraitId = id
+        break
+  if portraitId.isUnitId and run.world.hasUnit(portraitId):
+    let unit = run.world.units[run.world.unitIndex(portraitId)]
+    portraitKey =
+      if unit.kind in {KnightUnit, CatapultUnit}:
+        sk.trainingPortrait(unit.owner, unit.kind)
+      else:
+        unitSymbolKey(unit.kind)
+    if portraitKey == unitSymbolKey(unit.kind):
+      portraitTint = teamColors[unit.owner]
+    portraitHp = unit.hp
+    portraitMax = unitOf(unit.owner, unit.kind).hp
+    portraitName = unit.kind.unitName()
+    portraitOwner = unit.owner
+    if unit.kind == PeonUnit: portraitWorker = unit
+    if unit.kind in {ClericUnit, MageUnit}: portraitCleric = unit
+  elif portraitId != NoEntity and run.world.hasBuilding(portraitId):
+    let structure = run.world.buildings[
+      run.world.buildingIndex(portraitId)
+    ]
+    portraitKey = structurePortraitKey(structure)
+    portraitHp = structure.hp
+    portraitMax = max(structure.maxHp, 1)
+    portraitName = structure.kind.buildingName(structure.owner)
+    if structure.kind == TowerBuilding:
+      portraitName = towerUpgradeName(structure.towerUpgrade)
+    portraitOwner = structure.owner
+  let players = run.config.players
+  if portraitOwner >= 0 and portraitOwner < players.len:
+    portraitName = players[portraitOwner].displayName(portraitOwner) &
+      "'s " & portraitName
+  let
+    selection =
+      if portraitCleric != nil: selectionPanel.selectionPanels(true)
+      else: selectionPanel.selectionPanels(portraitWorker != nil)
+    selectPortrait = selection.portrait
+    selectBar = selection.hp
+    selectName = selection.name
+    healthColor =
+      if portraitOwner >= 0 and portraitOwner < run.world.players.len:
+        teamColors[portraitOwner]
+      else:
+        NeutralHealthColor
+  sk.drawPortrait(selectPortrait, portraitKey, IconLarge, portraitTint)
+  sk.drawBar(
+    selectBar.origin,
+    selectBar.size,
+    portraitHp.float32,
+    portraitMax.float32,
+    healthColor
+  )
+  sk.drawLabel(
+    sk.fittedLabel(portraitName, selectName.size.x, "Small"),
+    selectName.origin,
+    selectName.size,
+    rgbx(226, 230, 239, 255),
+    "Small"
+  )
+  sk.drawWorkerCargo(selection.cargo, portraitWorker)
+  sk.drawClericMana(selection.cargo, portraitCleric)
+  if selectedIds.len <= 1 and portraitId.isUnitId and
+      run.world.hasUnit(portraitId):
+    let unit = run.world.units[run.world.unitIndex(portraitId)]
+    let statsOrigin = selection.details.origin +
+      (if portraitWorker != nil or portraitCleric != nil: vec2(0, 60) else: vec2(0))
+    for i, line in run.world.selectedResearchStats(unit.owner, unit.kind):
+      sk.drawLabel(line, statsOrigin + vec2(0, i.float32 * 26),
+        vec2(selection.details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
+  var
+    shown = 0
+    clickedId = NoEntity
+  for id in selectedIds:
+    if shown >= selection.units.len: break
+    if id == portraitId: continue
+    let slot = selection.units[shown]
+    var
+      key: string
+      modelPortrait = false
+      owner, hp, maximum: int32
+    if id.isUnitId and run.world.hasUnit(id):
+      let unit = run.world.units[run.world.unitIndex(id)]
+      if not run.world.selectedUnitVisible(viewMode, unit): continue
+      key =
+        if unit.kind in {KnightUnit, CatapultUnit}:
+          sk.trainingPortrait(unit.owner, unit.kind)
+        else:
+          unitSymbolKey(unit.kind)
+      modelPortrait = key != unitSymbolKey(unit.kind)
+      owner = unit.owner
+      hp = unit.hp
+      maximum = unitOf(owner, unit.kind).hp
+    elif id.isBuildingId:
+      let structureIndex = run.world.buildingIndex(id)
+      if structureIndex < 0: continue
+      let structure = run.world.buildings[structureIndex]
+      if not shownBuilding(structure, viewMode): continue
+      key = structurePortraitKey(structure)
+      modelPortrait = true
+      owner = structure.owner
+      hp = structure.hp
+      maximum = max(structure.maxHp, 1)
+    else: continue
+    let
+      tint = if owner >= 0: teamColors[owner] else: NeutralHealthColor
+      portraitTint =
+        if modelPortrait: rgbx(255, 255, 255, 255)
+        else: tint
+      padding = min(WellPad, slot.size.x * 0.1'f32)
+      iconSize = min(SelectionIcon, slot.size.x - padding * 2)
+      hpHeight = min(GridBarH, slot.size.y * 0.3'f32)
+    sk.drawPortrait(slot, key, iconSize, portraitTint)
+    sk.hoverSound(slot, not humanCommunicationBlocksGameplay() and
+      not commandHover.tooltipContains(sk.mousePos) and
+      not statsState.visible(window.statsTabHeld))
+    sk.drawBar(
+      slot.origin + vec2(padding, slot.size.y - hpHeight),
+      vec2(iconSize, hpHeight),
+      hp.float32, maximum.float32, tint
+    )
+    if window.hudClicked(sk, slot):
+      clickedId = id
+    inc shown
+  window.inspectSelectionMember(clickedId, primaryId, selectedIds, actionCam)
+  if shown == 0 and portraitId.isBuildingId and run.world.hasBuilding(portraitId):
+    let structure = run.world.buildings[
+      run.world.buildingIndex(portraitId)
+    ]
+    if structure.kind == GoldMineBuilding:
+      let details = selection.details
+      sk.drawSprite("gold", details.origin + vec2(0, 4), vec2(IconTiny))
+      sk.drawLabel(
+        "GOLD LEFT",
+        details.origin + vec2(IconTiny + 8, 0),
+        vec2(details.size.x - IconTiny - 8, 24),
+        rgbx(166, 174, 190, 255),
+        "Small"
+      )
+      writeAmount(hudScratch, structure.goldLeft.int)
+      sk.drawLabel(
+        hudScratch,
+        details.origin + vec2(0, 28),
+        vec2(details.size.x, 28),
+        ResourceColors[0],
+        "Hud"
+      )
+    elif structure.kind == TowerBuilding:
+      let details = selection.details
+      var lines: seq[string]
+      if structure.state == BuildingUnderConstruction:
+        lines = @["Under construction", "Cannot attack"]
+      elif structure.towerUpgradeTicks > 0:
+        lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
+          "Cannot attack", "Cancel: no refund"]
+        let progress = GameUiPanel(origin: details.origin + vec2(0, 140),
+          size: vec2(details.size.x, 8))
+        sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
+          structure.towerUpgradeTotal)
+      elif structure.towerUpgrade == NoTowerUpgrade:
+        lines = @["Cannot attack", "Choose one upgrade:", "Guard: fast arrows",
+          "Cannon: splash damage"]
+      else:
+        let stats = towerUpgradeStats(structure.towerUpgrade)
+        let reach = if stats.minRangeTiles > 0:
+          $stats.minRangeTiles & "-" & $stats.rangeTiles
+          else: $stats.rangeTiles
+        lines = @[
+          "Damage: " & $((stats.damage + 1) div 2) & "-" & $stats.damage & " (0 armor)",
+          "Basic: " & $stats.basic & " / Pierce: " & $stats.piercing,
+          "Roll 50-100% after armor",
+          "Every " & tooltipSeconds(stats.cooldownTicks) & " / Range: " & reach]
+        if stats.splashDivisor > 0:
+          lines.add "Splash: roll / " & $stats.splashDivisor &
+            " (max " & $stats.splash & ")"
+        else: lines.add "Single target"
+      lines.insert(run.world.selectedBuildingResearchStats(structure), 0)
+      for i, line in lines:
+        sk.drawLabel(sk.fittedLabel(line, details.size.x, "Small"),
+          details.origin + vec2(0, i.float32 * 26),
+          vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
+    else:
+      sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
+        selection.details.origin + vec2(0, selection.details.size.y - 24),
+        vec2(selection.details.size.x, 24),
+        rgbx(226, 230, 239, 255), "Small")
+      sk.drawProductionItems(structure, selection.units, teamColors, player, canCommand)
+
 proc drawUi*(
     sk: Silky,
     window: Window,
@@ -1354,255 +1687,8 @@ proc drawUi*(
       else:
         viewMode = (viewMode + 1) mod (count + 1)
 
-  if primaryId == NoEntity or
-      (not run.world.hasUnit(primaryId) and
-        not run.world.hasBuilding(primaryId)):
-    primaryId = NoEntity
-  # The first selection fills the main portrait; the rest fill the grid.
-  var
-    portraitKey = ""
-    portraitHp = 0'i32
-    portraitMax = 1'i32
-    portraitId =
-      if actionCam.enabled and actionCam.locked: actionCam.lockId
-      else: primaryId
-    portraitName = "NO SELECTION"
-    portraitOwner = -1'i32
-    portraitTint = rgbx(255, 255, 255, 255)
-    portraitWorker: Unit
-    portraitCleric: Unit
-  if portraitId.isUnitId and run.world.hasUnit(portraitId):
-    if not run.world.selectedUnitVisible(viewMode,
-        run.world.units[run.world.unitIndex(portraitId)]):
-      portraitId = NoEntity
-  elif portraitId.isBuildingId and run.world.hasBuilding(portraitId):
-    if not shownBuilding(run.world.buildings[run.world.buildingIndex(portraitId)], viewMode):
-      portraitId = NoEntity
-  if portraitId == NoEntity:
-    for id in selectedIds:
-      if (id.isUnitId and run.world.hasUnit(id) and
-          run.world.selectedUnitVisible(viewMode,
-            run.world.units[run.world.unitIndex(id)])) or
-          (id.isBuildingId and run.world.hasBuilding(id) and
-          shownBuilding(run.world.buildings[run.world.buildingIndex(id)], viewMode)):
-        portraitId = id
-        break
-  if portraitId.isUnitId and run.world.hasUnit(portraitId):
-    let unit = run.world.units[run.world.unitIndex(portraitId)]
-    portraitKey =
-      if unit.kind in {KnightUnit, CatapultUnit}:
-        sk.trainingPortrait(unit.owner, unit.kind)
-      else:
-        unitSymbolKey(unit.kind)
-    if portraitKey == unitSymbolKey(unit.kind):
-      portraitTint = teamColors[unit.owner]
-    portraitHp = unit.hp
-    portraitMax = unitOf(unit.owner, unit.kind).hp
-    portraitName = unit.kind.unitName()
-    portraitOwner = unit.owner
-    if unit.kind == PeonUnit: portraitWorker = unit
-    if unit.kind in {ClericUnit, MageUnit}: portraitCleric = unit
-  elif portraitId != NoEntity and run.world.hasBuilding(portraitId):
-    let structure = run.world.buildings[
-      run.world.buildingIndex(portraitId)
-    ]
-    portraitKey = structurePortraitKey(structure)
-    portraitHp = structure.hp
-    portraitMax = max(structure.maxHp, 1)
-    portraitName = structure.kind.buildingName(structure.owner)
-    if structure.kind == TowerBuilding:
-      portraitName = towerUpgradeName(structure.towerUpgrade)
-    portraitOwner = structure.owner
-  let players = run.config.players
-  if portraitOwner >= 0 and portraitOwner < players.len:
-    portraitName = players[portraitOwner].displayName(portraitOwner) &
-      "'s " & portraitName
-  let
-    selection =
-      if portraitCleric != nil: selectionPanel.selectionPanels(true)
-      else: selectionPanel.selectionPanels(portraitWorker != nil)
-    selectPortrait = selection.portrait
-    selectBar = selection.hp
-    selectName = selection.name
-    healthColor =
-      if portraitOwner >= 0 and portraitOwner < run.world.players.len:
-        teamColors[portraitOwner]
-      else:
-        NeutralHealthColor
-  sk.drawPortrait(selectPortrait, portraitKey, IconLarge, portraitTint)
-  sk.drawBar(
-    selectBar.origin,
-    selectBar.size,
-    portraitHp.float32,
-    portraitMax.float32,
-    healthColor
-  )
-  sk.drawLabel(
-    sk.fittedLabel(portraitName, selectName.size.x, "Small"),
-    selectName.origin,
-    selectName.size,
-    rgbx(226, 230, 239, 255),
-    "Small"
-  )
-  sk.drawWorkerCargo(selection.cargo, portraitWorker)
-  sk.drawClericMana(selection.cargo, portraitCleric)
-  if selectedIds.len <= 1 and portraitId.isUnitId and
-      run.world.hasUnit(portraitId):
-    let unit = run.world.units[run.world.unitIndex(portraitId)]
-    let statsOrigin = selection.details.origin +
-      (if portraitWorker != nil or portraitCleric != nil: vec2(0, 60) else: vec2(0))
-    for i, line in run.world.selectedResearchStats(unit.owner, unit.kind):
-      sk.drawLabel(line, statsOrigin + vec2(0, i.float32 * 26),
-        vec2(selection.details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
-  var
-    shown = 0
-    clickedId = NoEntity
-  for id in selectedIds:
-    if shown >= selection.units.len:
-      break
-    if id == portraitId: continue
-    let slot = selection.units[shown]
-    var
-      key: string
-      modelPortrait = false
-      owner, hp, maximum: int32
-    if id.isUnitId and run.world.hasUnit(id):
-      let unit = run.world.units[run.world.unitIndex(id)]
-      if not run.world.selectedUnitVisible(viewMode, unit): continue
-      key =
-        if unit.kind in {KnightUnit, CatapultUnit}:
-          sk.trainingPortrait(unit.owner, unit.kind)
-        else:
-          unitSymbolKey(unit.kind)
-      modelPortrait = key != unitSymbolKey(unit.kind)
-      owner = unit.owner
-      hp = unit.hp
-      maximum = unitOf(owner, unit.kind).hp
-    elif id.isBuildingId and run.world.hasBuilding(id):
-      let structure = run.world.buildings[run.world.buildingIndex(id)]
-      if not shownBuilding(structure, viewMode): continue
-      key = structurePortraitKey(structure)
-      owner = structure.owner
-      hp = structure.hp
-      maximum = max(structure.maxHp, 1)
-    else: continue
-    let
-      tint = if owner >= 0: teamColors[owner] else: NeutralHealthColor
-      portraitTint =
-        if modelPortrait: rgbx(255, 255, 255, 255)
-        else: tint
-    sk.drawPortrait(slot, key,
-      min(SelectionIcon, slot.size.x - WellPad * 2), portraitTint)
-    sk.hoverSound(slot, not humanCommunicationBlocksGameplay() and
-      not commandHover.tooltipContains(sk.mousePos) and
-      not statsState.visible(window.statsTabHeld))
-    sk.drawBar(
-      slot.origin + vec2(WellPad, slot.size.y - GridBarH),
-      vec2(min(SelectionIcon, slot.size.x - WellPad * 2), GridBarH),
-      hp.float32, maximum.float32, tint
-    )
-    if window.hudClicked(sk, slot):
-      clickedId = id
-    inc shown
-  if clickedId != NoEntity:
-    playSound(SelectSound)
-    actionCam.takeManual()
-    if shiftHeld(window):
-      dropSelected(selectedIds, primaryId, clickedId)
-    else:
-      selectedIds.setLen(0)
-      selectedIds.add clickedId
-      primaryId = clickedId
-  if shown == 0 and
-      portraitId.isBuildingId and
-      run.world.hasBuilding(portraitId):
-    let structure = run.world.buildings[
-      run.world.buildingIndex(portraitId)
-    ]
-    if structure.kind == GoldMineBuilding:
-      let details = selection.details
-      sk.drawSprite("gold", details.origin + vec2(0, 4), vec2(IconTiny))
-      sk.drawLabel(
-        "GOLD LEFT",
-        details.origin + vec2(IconTiny + 8, 0),
-        vec2(details.size.x - IconTiny - 8, 24),
-        rgbx(166, 174, 190, 255),
-        "Small"
-      )
-      writeAmount(hudScratch, structure.goldLeft.int)
-      sk.drawLabel(
-        hudScratch,
-        details.origin + vec2(0, 28),
-        vec2(details.size.x, 28),
-        ResourceColors[0],
-        "Hud"
-      )
-    elif structure.kind == TowerBuilding:
-      let details = selection.details
-      var lines: seq[string]
-      if structure.state == BuildingUnderConstruction:
-        lines = @["Under construction", "Cannot attack"]
-      elif structure.towerUpgradeTicks > 0:
-        lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
-          "Cannot attack", "Cancel: no refund"]
-        let progress = GameUiPanel(origin: details.origin + vec2(0, 140),
-          size: vec2(details.size.x, 8))
-        sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
-          structure.towerUpgradeTotal)
-      elif structure.towerUpgrade == NoTowerUpgrade:
-        lines = @["Cannot attack", "Choose one upgrade:", "Guard: fast arrows",
-          "Cannon: splash damage"]
-      else:
-        let stats = towerUpgradeStats(structure.towerUpgrade)
-        let reach = if stats.minRangeTiles > 0:
-          $stats.minRangeTiles & "-" & $stats.rangeTiles
-          else: $stats.rangeTiles
-        lines = @[
-          "Damage: " & $((stats.damage + 1) div 2) & "-" & $stats.damage & " (0 armor)",
-          "Basic: " & $stats.basic & " / Pierce: " & $stats.piercing,
-          "Roll 50-100% after armor",
-          "Every " & tooltipSeconds(stats.cooldownTicks) & " / Range: " & reach]
-        if stats.splashDivisor > 0:
-          lines.add "Splash: roll / " & $stats.splashDivisor &
-            " (max " & $stats.splash & ")"
-        else: lines.add "Single target"
-      lines.insert(run.world.selectedBuildingResearchStats(structure), 0)
-      for i, line in lines:
-        sk.drawLabel(sk.fittedLabel(line, details.size.x, "Small"),
-          details.origin + vec2(0, i.float32 * 26),
-          vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
-    else:
-      sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
-        selection.details.origin + vec2(0, selection.details.size.y - 24),
-        vec2(selection.details.size.x, 24),
-        rgbx(226, 230, 239, 255), "Small")
-      let research = run.world.researchQueueCard(structure.id)
-      if research.active:
-        let
-          well = selection.units[0]
-          icon = if sk.atlas.entries.hasKey(research.icon): research.icon
-            else: TemporaryResearchIcons[structure.researchKind]
-        sk.drawPortrait(well, icon, SelectionIcon)
-        sk.drawProductionProgress(well, research.ticksRemaining, research.ticks,
-          ResearchBarColor)
-      else:
-        for slot in 0 ..< min(QueueSlots, selection.units.len):
-          let well = selection.units[slot]
-          if slot >= structure.queueLength: continue
-          if canCommand and structure.owner == player and
-              structure.queueTickets[slot] > 0:
-            trainingQueueTargets.add TrainingQueueTarget(panel: well,
-              buildingId: structure.id, ticket: structure.queueTickets[slot])
-          let kind = UnitKind(structure.queue[slot] - 1)
-          let
-            owner = max(structure.owner, 0)
-            icon = sk.trainingPortrait(owner, kind)
-          sk.drawTrainPortrait(well, icon, teamColors[owner], true, 0,
-            modelPortrait = icon != unitSymbolKey(kind))
-          if slot == 0:
-            sk.drawProductionProgress(well, structure.trainTicks,
-              unitOf(structure.owner, kind).trainTicks, TrainingBarColor)
-
+  sk.drawSelectionPanel(window, selectionPanel, viewMode, primaryId, selectedIds,
+    actionCam, teamColors, player, canCommand)
   hudControlGroupRequest = sk.drawControlGroupButtons(window, selectedIds)
 
   if tooltipShortcuts != currentShortcuts:

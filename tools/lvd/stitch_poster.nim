@@ -182,7 +182,6 @@ proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: Js
       of 1:
         case spec.getOrDefault("rule_id").getStr
         of "soldiers-double": "2×"
-        of "soldiers-triple": "3×"
         else: ""
       of 2: towerBudgetMark(spec)
       else: ""

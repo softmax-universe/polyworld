@@ -3,7 +3,7 @@
     "tier": 1,
     "image": "poster-tier-1.png",
     "width": 2348,
-    "height": 776,
+    "height": 580,
     "cases": [
       {
         "id": "archers7-soldiers8",
@@ -21,15 +21,6 @@
         "width": 1106,
         "height": 196,
         "attacker_budget": "2×"
-      },
-      {
-        "id": "soldiers25-archers7",
-        "panel": "Swords & archers",
-        "x": 56,
-        "y": 552,
-        "width": 1106,
-        "height": 196,
-        "attacker_budget": "3×"
       },
       {
         "id": "mixed-vs-soldiers",

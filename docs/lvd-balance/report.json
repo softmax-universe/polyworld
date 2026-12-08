@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2848,
-  "cells": 178,
+  "battles": 2800,
+  "cells": 175,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -90,30 +90,6 @@
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
         "rule_id": "soldiers-double"
-      },
-      {
-        "id": "soldiers25-archers7",
-        "section": "Field combat",
-        "title": "More soldiers outlast archers",
-        "a": {
-          "kind": "Soldiers",
-          "count": 25
-        },
-        "b": {
-          "kind": "Archers",
-          "count": 7
-        },
-        "goal": "surviveA",
-        "upgrade_levels": [
-          0,
-          1,
-          2
-        ],
-        "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
-        "poster": true,
-        "rule": "concrete",
-        "poster_panel": "Archers & Soldiers",
-        "rule_id": "soldiers-triple"
       },
       {
         "id": "catapult-counter-soldiers",
@@ -2535,11 +2511,6 @@
         "aggregation": "all"
       },
       {
-        "id": "soldiers-triple",
-        "title": "Triple-spending soldiers survive 3 minutes",
-        "aggregation": "all"
-      },
-      {
         "id": "rider-archers",
         "title": "Riders beat archers",
         "aggregation": "all"
@@ -2981,114 +2952,6 @@
           "median_winning_seconds": null,
           "median_left_a": 5.5,
           "median_left_b": 7.0
-        }
-      ],
-      "passed": true,
-      "status": "PASS",
-      "goal_text": "OUTLASTS 180s"
-    },
-    {
-      "id": "soldiers25-archers7",
-      "section": "Field combat",
-      "title": "More soldiers outlast archers",
-      "a": {
-        "kind": "Soldiers",
-        "count": 25,
-        "gold": 10000,
-        "wood": 0,
-        "equivalent": 10000.0,
-        "description": "25 soldiers",
-        "image": "soldiers25-archers7-a.png"
-      },
-      "b": {
-        "kind": "Archers",
-        "count": 7,
-        "gold": 3150,
-        "wood": 350,
-        "equivalent": 3325.0,
-        "description": "7 archers",
-        "image": "soldiers25-archers7-b.png"
-      },
-      "goal": "surviveA",
-      "upgrade_levels": [
-        0,
-        1,
-        2
-      ],
-      "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
-      "poster": true,
-      "rule": "concrete",
-      "poster_panel": "Archers & Soldiers",
-      "rule_id": "soldiers-triple",
-      "results": [
-        {
-          "upgrade": 0,
-          "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
-          "ci95": [
-            0.5782474837716209,
-            1.0
-          ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
-          "outcome_counts": {
-            "A": 12,
-            "timeout": 4
-          },
-          "median_seconds": 52.75,
-          "median_winning_seconds": 51.519999999999996,
-          "median_left_a": 21.0,
-          "median_left_b": 0.0
-        },
-        {
-          "upgrade": 1,
-          "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
-          "ci95": [
-            0.5782474837716209,
-            1.0
-          ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
-          "outcome_counts": {
-            "timeout": 9,
-            "A": 7
-          },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 52.67,
-          "median_left_a": 17.5,
-          "median_left_b": 2.0
-        },
-        {
-          "upgrade": 2,
-          "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
-          "ci95": [
-            0.5782474837716209,
-            1.0
-          ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
-          "outcome_counts": {
-            "A": 8,
-            "timeout": 8
-          },
-          "median_seconds": 118.25,
-          "median_winning_seconds": 53.730000000000004,
-          "median_left_a": 14.5,
-          "median_left_b": 0.5
         }
       ],
       "passed": true,
@@ -10405,18 +10268,6 @@
       ]
     },
     {
-      "id": "soldiers-triple",
-      "title": "Triple-spending soldiers survive 3 minutes",
-      "aggregation": "all",
-      "status": "PASS",
-      "met": 1,
-      "target": 1,
-      "cases": 1,
-      "case_ids": [
-        "soldiers25-archers7"
-      ]
-    },
-    {
       "id": "rider-archers",
       "title": "Riders beat archers",
       "aggregation": "all",
@@ -10724,10 +10575,10 @@
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2848,
+    "battles": 2800,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "442628b0e8002007c3b9e85e7e8929ab4e0f51dd2cd7973f2a7c2f8d87f28ba3",
       "games/light_vs_dark/sim.nim": "c8509d5ac177ba727940eb8b8121a81d8f2ebf0656975853521c6e155c1ff05f",
@@ -10735,22 +10586,15 @@
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 96,
-    "reused_battles": 2752,
+    "retested_battles": 0,
+    "reused_battles": 2800,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers after refreshing stale melee pursuit routes and restoring arena Soldiers to the advance when they lose contact. All other matchup results are historical.",
-    "retested_matchups": [
-      "archers7-soldiers8-u0",
-      "archers7-soldiers8-u1",
-      "archers7-soldiers8-u2",
-      "archers7-soldiers9-u0",
-      "archers7-soldiers9-u1",
-      "archers7-soldiers9-u2"
-    ],
+    "reuse_reason": "Removed the 25-Soldier matchup against seven Archers and its 48 recorded trials. All other published results are retained.",
+    "retested_matchups": [],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "1fc1e802417561b9f852556040710a9375d3b618a5d3b7ee5668ca8748c4e933",
+      "tools/lvd/stitch_poster.nim": "5a6bf73e5063e8c304ac1d638d42722836fe736a1a7a4ee411f678629c8e9a04",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
       "tools/lvd/balance_rules.nim": "e7a0e94154c3bdbb7fca9e590ff6e740841d2dbac48822e452489ed69b1dd8fb",
       "tools/lvd/cost_analysis.nim": "7757d95d7e70de82e0298ba9354600ba632a0bf8d6da91c649a09849e52f2c4a"
@@ -11053,12 +10897,29 @@
           "healer5-soldiers-u1",
           "healer5-soldiers-u2"
         ]
+      },
+      {
+        "game_revision": "ab031fb2",
+        "game_commit": "ab031fb27b2317dad4cbb2f30487dcb55c5a89fc",
+        "refreshed_scope": "Tier 1 Archer line versus Soldiers",
+        "retested_battles": 96,
+        "reused_battles": 2752,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers after refreshing stale melee pursuit routes and restoring arena Soldiers to the advance when they lose contact. All other matchup results are historical.",
+        "retested_matchups": [
+          "archers7-soldiers8-u0",
+          "archers7-soldiers8-u1",
+          "archers7-soldiers8-u2",
+          "archers7-soldiers9-u0",
+          "archers7-soldiers9-u1",
+          "archers7-soldiers9-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "a16086631cbee2428172d9a10a2a2e38bbe11ff5c93a800f7444e073d0f46c7b",
+    "rule_manifest_sha256": "02ff7ac026d91d97d40ffe07f6ccf6171d8f4d2b9a8175a2efa604c0c15f5c81",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
     "game_commit": "ab031fb27b2317dad4cbb2f30487dcb55c5a89fc",
-    "refreshed_scope": "Tier 1 Archer line versus Soldiers",
+    "refreshed_scope": "Tier 1 matchup removal",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",
@@ -11083,6 +10944,10 @@
       {
         "scope": "Tier 2 Necrolyte support",
         "game_revision": "2dc9fd4a"
+      },
+      {
+        "scope": "Tier 1 Archer line versus Soldiers",
+        "game_revision": "ab031fb2"
       }
     ]
   }

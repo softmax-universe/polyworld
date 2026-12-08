@@ -87,30 +87,6 @@
       "rule_id": "soldiers-double"
     },
     {
-      "id": "soldiers25-archers7",
-      "section": "Field combat",
-      "title": "More soldiers outlast archers",
-      "a": {
-        "kind": "Soldiers",
-        "count": 25
-      },
-      "b": {
-        "kind": "Archers",
-        "count": 7
-      },
-      "goal": "surviveA",
-      "upgrade_levels": [
-        0,
-        1,
-        2
-      ],
-      "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
-      "poster": true,
-      "rule": "concrete",
-      "poster_panel": "Archers & Soldiers",
-      "rule_id": "soldiers-triple"
-    },
-    {
       "id": "catapult-counter-soldiers",
       "section": "Field combat",
       "title": "Troops beat catapults",
@@ -2527,11 +2503,6 @@
     {
       "id": "soldiers-double",
       "title": "Double-spending soldiers survive 3 minutes",
-      "aggregation": "all"
-    },
-    {
-      "id": "soldiers-triple",
-      "title": "Triple-spending soldiers survive 3 minutes",
       "aggregation": "all"
     },
     {

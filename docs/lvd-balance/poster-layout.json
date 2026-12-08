@@ -19,7 +19,7 @@
       "height": 196
     },
     {
-      "id": "soldiers25-archers7",
+      "id": "catapult-counter-soldiers",
       "panel": "Archers & Soldiers",
       "x": 56,
       "y": 660,
@@ -27,7 +27,7 @@
       "height": 196
     },
     {
-      "id": "catapult-counter-soldiers",
+      "id": "catapult-counter-archers",
       "panel": "Archers & Soldiers",
       "x": 56,
       "y": 856,
@@ -35,7 +35,7 @@
       "height": 196
     },
     {
-      "id": "catapult-counter-archers",
+      "id": "mixed-vs-soldiers",
       "panel": "Archers & Soldiers",
       "x": 56,
       "y": 1052,
@@ -43,18 +43,10 @@
       "height": 196
     },
     {
-      "id": "mixed-vs-soldiers",
-      "panel": "Archers & Soldiers",
-      "x": 56,
-      "y": 1248,
-      "width": 1106,
-      "height": 196
-    },
-    {
       "id": "mixed-vs-archers",
       "panel": "Archers & Soldiers",
       "x": 56,
-      "y": 1444,
+      "y": 1248,
       "width": 1106,
       "height": 196
     },
@@ -219,7 +211,7 @@
       "height": 196
     },
     {
-      "id": "healer5-catapults",
+      "id": "healer-screen-riders",
       "panel": "Healers",
       "x": 3446,
       "y": 660,
@@ -227,7 +219,7 @@
       "height": 196
     },
     {
-      "id": "healing-unlock-35",
+      "id": "healer5-catapults",
       "panel": "Healers",
       "x": 3446,
       "y": 856,
@@ -235,10 +227,18 @@
       "height": 196
     },
     {
-      "id": "healing-unlock-50",
+      "id": "healing-unlock-35",
       "panel": "Healers",
       "x": 3446,
       "y": 1052,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healing-unlock-50",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 1248,
       "width": 1106,
       "height": 196
     },

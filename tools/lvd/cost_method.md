@@ -20,7 +20,11 @@ win-rate estimate. The game was not modified.
   natural crowding, turning and braking still apply. There is no artificial speed
   injection or bonus charge damage.
 - Archers use fire-on-move and retreat three tiles from visible melee within four
-  tiles, checking every 12 ticks. Otherwise they attack-move. Retreat goals stay
+  tiles, checking every 12 ticks. Against a nearest visible catapult they use
+  ordinary Move to close to 2.5 tiles before issuing Attack, rather than stopping
+  at the four-tile bow range. Fire-on-move remains enabled during approach;
+  automatic stone dodging takes priority over movement. Otherwise they
+  attack-move. Retreat goals stay
   inside a 56×56 tile arena. This is a reproducible kiting policy, not optimal
   individual micro. Other troops use the game's ordinary attack-move behavior.
 - Catapult dodging is enabled for mobile troops; the engine still excludes
@@ -86,6 +90,9 @@ costs make small armies more expensive to unlock than their unit prices suggest.
 nim c -d:headless --out:tmp/lvd_cost tools/lvd/cost_analysis.nim
 tmp/lvd_cost tmp/lvd-analysis/results.csv 16
 nim c -r --out:tmp/lvd_report tools/lvd/cost_report.nim tmp/lvd-analysis/results.csv tmp/lvd-analysis/report
+# Optional archer-only control: keep siege penetration but disable melee kiting.
+tmp/lvd_cost tmp/lvd-analysis/no-kite-results.csv 16 --archers-no-kite
+nim c -r -d:headless --out:tmp/test_lvd_cost_analysis tests/test_lvd_cost_analysis.nim
 ```
 
 The raw CSV records starting counts, winner, duration, survivors and remaining HP

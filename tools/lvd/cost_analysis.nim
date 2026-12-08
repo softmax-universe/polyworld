@@ -37,7 +37,7 @@ proc remaining(w: World, ids: seq[int32]): tuple[n: int, hp: int] =
         inc result.n
         result.hp += w.buildings[i].hp
 
-proc micro(w: World) =
+proc archerMicro(w: World, kiteMelee: bool) =
   # Fire-on-move pauses for real shots, then resumes the retreat. No stat edits.
   if w.tick mod 12 != 0: return
   for u in w.units:
@@ -51,7 +51,14 @@ proc micro(w: World) =
       if d < distance:
         distance = d
         nearest = e
-    if nearest != nil and distance <= 4 and
+    if nearest != nil and nearest.kind == CatapultUnit:
+      # Attack-move stops at bow range, which is also the catapult's firing
+      # boundary. Keep walking through it; normal dodging takes priority.
+      if length(u.body.pos - nearest.body.pos) > 2.5'fx:
+        discard w.applyMove(u.owner, u.id, nearest.tile.x.int32, nearest.tile.y.int32)
+      elif u.targetId != nearest.id or u.state notin {UnitChasing, UnitAttacking}:
+        discard w.applyAttack(u.owner, u.id, nearest.id)
+    elif kiteMelee and nearest != nil and distance <= 4 and
         w.unitStats(nearest.owner, nearest.kind).rangeTiles == 1:
       let dx = cmp(u.tile.x, nearest.tile.x).int32
       let dy = cmp(u.tile.y, nearest.tile.y).int32
@@ -61,7 +68,12 @@ proc micro(w: World) =
     elif not u.attackMove:
       discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
 
-proc battle(a, b: Force, budget, ta, tb, seed, mirror: int): string =
+proc costMicro*(w: World) = archerMicro(w, true)
+
+proc controlMicro(w: World) = archerMicro(w, false)
+
+proc battle(a, b: Force, budget, ta, tb, seed, mirror: int,
+    kiteMelee = true): string =
   let w = trafficFixture(0, "open").world
   w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
@@ -98,35 +110,39 @@ proc battle(a, b: Force, budget, ta, tb, seed, mirror: int): string =
   var ra = w.remaining(ids[0])
   var rb = w.remaining(ids[1])
   while w.tick < Limit and ra.n > 0 and rb.n > 0:
-    w.tickWorld(micro)
+    w.tickWorld(if kiteMelee: costMicro else: controlMicro)
     ra = w.remaining(ids[0])
     rb = w.remaining(ids[1])
   let winner = if ra.n == 0 and rb.n == 0: "draw" elif rb.n == 0: "A" elif ra.n == 0: "B" else: "timeout"
   &"{budget},{ta},{tb},{seed},{mirror},{a},{b},{count(a,budget)},{count(b,budget)},{winner},{w.tick.float / TickRate.float:.2f},{ra.n},{rb.n},{ra.hp},{rb.hp}"
 
-let output = paramStr(1)
-let seeds = if paramCount() >= 2: parseInt(paramStr(2)) else: 4
-createDir(output.parentDir)
-let file = open(output, fmWrite)
-file.writeLine "budget,tech_a,tech_b,seed,mirror,a,b,count_a,count_b,winner,seconds,left_a,left_b,hp_a,hp_b"
-var matches = 0
-for budget in [4400, 8800]:
-  for tier in 0 .. 2:
-    for a in Force:
-      for b in Force:
-        if a >= b or (a >= GuardTowers and b >= GuardTowers): continue
-        for seed in 1 .. seeds:
-          for mirror in 0 .. 1:
-            file.writeLine battle(a, b, budget, tier, tier, seed, mirror)
-            inc matches
-    file.flushFile()
-    echo &"budget {budget}, tech {tier}: {matches} matches"
-# Cross-tech isolates upgraded armies fighting a larger unupgraded budget peer.
-for a in Soldiers .. Catapults:
-  for b in Soldiers .. Catapults:
-    for seed in 1 .. seeds:
-      for mirror in 0 .. 1:
-        file.writeLine battle(a, b, 8800, 2, 0, seed, mirror)
-        inc matches
-file.close()
-echo &"Wrote {matches} battles to {output}"
+when isMainModule:
+  let output = paramStr(1)
+  let seeds = if paramCount() >= 2: parseInt(paramStr(2)) else: 4
+  let control = paramCount() >= 3 and paramStr(3) == "--archers-no-kite"
+  createDir(output.parentDir)
+  let file = open(output, fmWrite)
+  file.writeLine "budget,tech_a,tech_b,seed,mirror,a,b,count_a,count_b,winner,seconds,left_a,left_b,hp_a,hp_b"
+  var matches = 0
+  for budget in [4400, 8800]:
+    for tier in 0 .. 2:
+      for a in Force:
+        for b in Force:
+          if a >= b or (a >= GuardTowers and b >= GuardTowers): continue
+          if control and a != Archers and b != Archers: continue
+          for seed in 1 .. seeds:
+            for mirror in 0 .. 1:
+              file.writeLine battle(a, b, budget, tier, tier, seed, mirror, not control)
+              inc matches
+      file.flushFile()
+      echo &"budget {budget}, tech {tier}: {matches} matches"
+  # Cross-tech holds army purchase spending fixed, excluding research costs.
+  for a in Soldiers .. Catapults:
+    for b in Soldiers .. Catapults:
+      if control and a != Archers and b != Archers: continue
+      for seed in 1 .. seeds:
+        for mirror in 0 .. 1:
+          file.writeLine battle(a, b, 8800, 2, 0, seed, mirror, not control)
+          inc matches
+  file.close()
+  echo &"Wrote {matches} battles to {output}"

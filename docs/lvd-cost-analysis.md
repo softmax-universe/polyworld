@@ -1,31 +1,58 @@
 # LvD equal-cost combat analysis
 
-5696 battles; 234 timeouts. Engine baseline: `bf66855`.
+5,696 battles with corrected siege penetration; 241 timeouts. A further 1,568
+archer-only control battles disable the added melee-kiting controller. Engine
+baseline: `bf66855`; game balance values are unchanged.
 
-At the 8,800 army budget, kiting archers beat equally upgraded riders in
-23/32, 31/32 and 32/32 battles at tech 0, 1 and 2. Riders never won those
-matchups; the remaining outcomes were timeouts. Even fully upgraded riders
-lost to base-tech archers in 24/32 battles, with eight timeouts. Speed upgrades
-alone do not make a pure rider army a reliable archer counter under this policy.
+## Findings
 
-Catapults beat both tower types in every tested budget/tier/seed combination.
-Towers beat unsupported soldiers and riders in every tested combination.
-Archers need upgrades to break tower lines: at 8,800, their Guard Tower win
-rate rises from 6/32 at tech 0 (26 timeouts) to 32/32 at tech 1 and 2. Against
-Cannon Towers it rises from 0/32 at tech 0 and 1 to 30/32 at tech 2.
+The original analysis stopped archers at bow range against siege. That is near
+the catapult's four-tile minimum range and fails to exploit its dead zone. The
+corrected policy moves archers within 2.5 tiles before attacking, retaining
+fire-on-move and automatic catapult dodging during approach. A regression test
+verifies entry, damage from inside the dead zone, and a surviving archer killing
+an isolated catapult at each tech level and for both owners.
 
-Dodging does not make catapults harmless to archer groups: at 8,800, archers
-win 0/32, 1/32 and 23/32 against catapults across equal tech 0/1/2.
-Soldiers beat catapults in every tested match, while riders win 28/32, 29/32
-and 32/32 at the larger budget. Soldiers versus riders is more sensitive to
-army size: larger rider groups win 27/32, 32/32 and 30/32 at equal tech.
-Mages and clerics are poor basic-attack purchases in this study; their spell
-utility is outside its scope.
+Archer win rates against equally upgraded armies (32 battles per cell):
 
-These are results for the fixed open-field formation and stated control policy.
-The practical pattern is archers against melee, melee against exposed siege,
-and siege against towers. Shared research and production infrastructure can
-change which option is affordable in a live game.
+| Matchup | Tech 0 | Tech 1 | Tech 2 |
+|---|---:|---:|---:|
+| 8 archers vs 4 catapults, corrected approach | 100% | 100% | 100% |
+| 17 archers vs 8 catapults, corrected approach | 31% | 63% | 97% |
+| 17 archers vs 8 catapults, original approach | 0% | 3% | 72% |
+| 17 archers vs 10 riders, added melee kiting | 72% | 97% | 100% |
+| 17 archers vs 10 riders, ordinary attack-move against melee | 9% | 100% | 100% |
+
+The larger catapult group can still stop base archers through concentrated
+splash: at tech 0 it wins 18/32, loses 10/32 and times out 4/32. The smaller
+siege group loses every time. The ordinary attack-move control retains the
+engine's built-in ranged retreats; it removes only this study's extra movement
+orders against melee. Siege penetration is identical in both control policies.
+
+**Balance interpretation:** there is evidence that upgraded archers are too
+cost-effective against riders in these open-field, pure-army tests. This is not
+just an effect of the added kiting controller: tier 1 and 2 archers win all 32
+larger rider matchups even in the control. Conversely, base archers win only
+3/32 in that control (27 rider wins and two timeouts), and their added kiting
+raises that to 23/32 wins (nine timeouts). Both control and upgrade scaling matter.
+
+The upgrade asymmetry is concrete. Archer damage is all piercing and rises
+**4.5 → 6.5 → 8.5**, unaffected by armor. Rider damage against equally upgraded
+archers stays **14.4** per successful hit: +2 basic damage and +2 armor per tier
+cancel. Ten riders also face seventeen archers at the same 8,500 purchase cost.
+There is no rider charge damage bonus; the run-up only builds movement speed.
+
+The first balance experiment to try is **+1 rather than +2 arrow damage per
+research tier**, yielding 4.5/5.5/6.5. This is a proposed experiment, not a tested
+nerf or a game change. Test it against riders, siege and towers before deciding;
+base-tech kiting strength would remain a separate movement/control question.
+
+Catapults still beat both tower types in every tested combination, and towers
+still beat unsupported soldiers and riders in every tested combination. At the
+8,800 budget, archer wins versus Guard Towers rise from 6/32 at tech 0 (26
+timeouts) to 32/32 at tech 1 and 2. Against Cannon Towers they rise from 0/32 at
+tech 0 and 1 to 30/32 at tech 2. Mages and clerics are measured only by basic
+attacks, so these results do not value their spells.
 
 ## Scope and method
 
@@ -49,7 +76,11 @@ win-rate estimate. The game was not modified.
   natural crowding, turning and braking still apply. There is no artificial speed
   injection or bonus charge damage.
 - Archers use fire-on-move and retreat three tiles from visible melee within four
-  tiles, checking every 12 ticks. Otherwise they attack-move. Retreat goals stay
+  tiles, checking every 12 ticks. Against a nearest visible catapult they use
+  ordinary Move to close to 2.5 tiles before issuing Attack, rather than stopping
+  at the four-tile bow range. Fire-on-move remains enabled during approach;
+  automatic stone dodging takes priority over movement. Otherwise they
+  attack-move. Retreat goals stay
   inside a 56×56 tile arena. This is a reproducible kiting policy, not optimal
   individual micro. Other troops use the game's ordinary attack-move behavior.
 - Catapult dodging is enabled for mobile troops; the engine still excludes
@@ -115,6 +146,9 @@ costs make small armies more expensive to unlock than their unit prices suggest.
 nim c -d:headless --out:tmp/lvd_cost tools/lvd/cost_analysis.nim
 tmp/lvd_cost tmp/lvd-analysis/results.csv 16
 nim c -r --out:tmp/lvd_report tools/lvd/cost_report.nim tmp/lvd-analysis/results.csv tmp/lvd-analysis/report
+# Optional archer-only control: keep siege penetration but disable melee kiting.
+tmp/lvd_cost tmp/lvd-analysis/no-kite-results.csv 16 --archers-no-kite
+nim c -r -d:headless --out:tmp/test_lvd_cost_analysis tests/test_lvd_cost_analysis.nim
 ```
 
 The raw CSV records starting counts, winner, duration, survivors and remaining HP
@@ -126,9 +160,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 6% (21T) | 25% | 100% | 100% | 100% | 0% | 0% |
-| Archers | 28% (21T) | — | 50% (16T) | 0% | 100% | 100% | 0% | 0% |
+| Archers | 28% (21T) | — | 50% (16T) | 100% | 100% | 100% | 0% | 0% |
 | Riders | 75% | 0% (16T) | — | 100% | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 100% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
+| Catapults | 0% | 0% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 19% (1T) | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 69% (2T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 100% | 100% | 0% | 100% | 100% | — | — |
@@ -139,9 +173,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 0% (15T) | 3% | 100% | 100% | 100% | 0% | 0% |
-| Archers | 53% (15T) | — | 100% | 0% | 100% | 100% | 100% | 63% |
+| Archers | 53% (15T) | — | 100% | 100% | 100% | 100% | 100% | 63% |
 | Riders | 97% | 0% | — | 100% | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 100% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
+| Catapults | 0% | 0% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 19% (1T) | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 69% (2T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 0% | 100% | 0% | 100% | 100% | — | — |
@@ -152,9 +186,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 0% (13T) | 28% (1T) | 100% | 100% | 100% | 0% | 0% |
-| Archers | 59% (13T) | — | 84% (5T) | 31% | 100% | 100% | 100% | 100% |
+| Archers | 59% (13T) | — | 84% (5T) | 100% | 100% | 100% | 100% | 100% |
 | Riders | 69% (1T) | 0% (5T) | — | 100% | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 69% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
+| Catapults | 0% | 0% | 0% | — | 78% (1T) | 25% (2T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 19% (1T) | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 69% (2T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 0% | 100% | 0% | 100% | 100% | — | — |
@@ -165,9 +199,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 0% (17T) | 16% | 100% | 100% | 100% | 0% | 0% |
-| Archers | 47% (17T) | — | 72% (9T) | 0% | 100% | 100% | 19% (26T) | 0% |
+| Archers | 47% (17T) | — | 72% (9T) | 31% (4T) | 100% | 100% | 19% (26T) | 0% |
 | Riders | 84% | 0% (9T) | — | 88% | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 100% | 13% | — | 100% | 88% (4T) | 100% | 100% |
+| Catapults | 0% | 56% (4T) | 13% | — | 100% | 88% (4T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 0% | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 0% (4T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 0% (26T) | 100% | 0% | 100% | 100% | — | — |
@@ -178,9 +212,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 0% (20T) | 0% | 100% | 100% | 100% | 0% | 0% |
-| Archers | 38% (20T) | — | 97% (1T) | 3% | 100% | 100% | 100% | 0% |
+| Archers | 38% (20T) | — | 97% (1T) | 63% | 100% | 100% | 100% | 0% |
 | Riders | 100% | 0% (1T) | — | 91% (2T) | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 97% | 3% (2T) | — | 100% | 88% (4T) | 100% | 100% |
+| Catapults | 0% | 38% | 3% (2T) | — | 100% | 88% (4T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 0% | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 0% (4T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 0% | 100% | 0% | 100% | 100% | — | — |
@@ -191,9 +225,9 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults | Mages | Clerics | GuardTowers | CannonTowers |
 |---|---|---|---|---|---|---|---|---|
 | Soldiers | — | 0% (20T) | 6% | 100% | 100% | 100% | 0% | 0% |
-| Archers | 38% (20T) | — | 100% | 72% | 100% | 100% | 100% | 94% |
+| Archers | 38% (20T) | — | 100% | 97% | 100% | 100% | 100% | 94% |
 | Riders | 94% | 0% | — | 100% | 100% | 100% | 0% | 0% |
-| Catapults | 0% | 28% | 0% | — | 100% | 88% (4T) | 100% | 100% |
+| Catapults | 0% | 3% | 0% | — | 100% | 88% (4T) | 100% | 100% |
 | Mages | 0% | 0% | 0% | 0% | — | 0% | 0% | 0% |
 | Clerics | 0% | 0% | 0% | 0% (4T) | 100% | — | 0% | 0% |
 | GuardTowers | 100% | 0% | 100% | 0% | 100% | 100% | — | — |
@@ -204,8 +238,8 @@ match counts and hover details.
 | Row wins | Soldiers | Archers | Riders | Catapults |
 |---|---|---|---|---|
 | Soldiers | 100% | 9% (22T) | 100% | 100% |
-| Archers | 53% (15T) | 100% | 100% | 72% |
+| Archers | 53% (15T) | 100% | 100% | 97% |
 | Riders | 100% | 0% (8T) | 100% | 100% |
-| Catapults | 0% | 100% | 56% (2T) | 0% (16D) |
+| Catapults | 0% | 44% (3T) | 56% (2T) | 0% (16D) |
 
 Win rate counts only complete elimination of the opposing test force. Mutual elimination and timeout are not wins. No tower-vs-tower matches were run.

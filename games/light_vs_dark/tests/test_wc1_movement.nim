@@ -10,10 +10,10 @@ const
     PeonUnit: 1224'i32,
     SoldierUnit: 1046'i32,
     ArcherUnit: 1224'i32,
-    MageUnit: 874'i32,
+    MageUnit: 1046'i32,
     KnightUnit: 1469'i32,
     CatapultUnit: 562'i32,
-    ClericUnit: 874'i32,
+    ClericUnit: 1046'i32,
     SummonUnit: 1121'i32,
     SkeletonUnit: 747'i32,
     SpiderUnit: 1900'i32

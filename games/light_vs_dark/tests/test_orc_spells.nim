@@ -55,12 +55,11 @@ block casterManaStartsRegeneratesAndCaps:
       world.run(CasterManaRegenTicks * 2)
       doAssert caster.mana == 255
 
-block bothCastersUseOrcMovement:
+block bothCastersMatchSoldierMovement:
   let world = fixture()
   for player in 0'i32 .. 1'i32:
     for kind in [ClericUnit, MageUnit]:
-      doAssert abs(world.unitMoveSpeed(player, kind) * fixed(TickRate) -
-        0.874'fx * 1.2'fx) < 0.001'fx
+      doAssert world.unitMoveSpeed(player, kind) == world.unitMoveSpeed(player, SoldierUnit)
 
 block basicAttacksSpendManaAndWaitWhenEmpty:
   for kind in [ClericUnit, MageUnit]:

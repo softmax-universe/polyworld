@@ -14,11 +14,16 @@ reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
 [Fast timing calibration](research.md#shared-fast-timing).
 
 Both appearances use identical caster stats: 40 HP, zero armor, six piercing
-damage, range two, sight six, and walking speed approximately 1.049 tiles per
-second, including LvD's 20% boost over the original WC1 Fast-setting baseline.
+damage, range two, sight six, and the Soldier's walking speed of about 1.255
+tiles per game second.
 Necrolyte attacks have a 50-frame reference cooldown (1 second); Warlock attacks
 use 60 frames (29 ticks,
 approximately 1.208 seconds after rounding).
+
+On Attack Move, Necrolytes follow behind nearby Soldiers on the same advance.
+They fire at targets within range and back away if an enemy closes in. Auto Heal
+keeps working during the advance. Hold Fire suppresses the bolts, and Hold
+Position suppresses the automatic step back.
 
 | Mana rule | Value |
 |---|---:|

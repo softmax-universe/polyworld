@@ -2091,7 +2091,7 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
     stats = unitOf(unit.owner, unit.kind)
     sight = stats.sightTiles
     home = tile2(whole(unit.autoAttackOrigin.x), whole(unit.autoAttackOrigin.y))
-    requireRange = unit.standGround or inRangeOnly
+    requireRange = unit.standGround or inRangeOnly or unit.kind == ClericUnit
     # Ranged units leave a building to close a short gap to a unit. Beyond
     # that distance the visible unit is still a fallback if no building qualifies.
     pursuitSquared = if stats.rangeTiles > 1:
@@ -3553,11 +3553,11 @@ proc beginTargetAttack(w: World, index, target, cooldown: int32,
   unit.animationTicks = 0
   w.strikeTarget(index, target, opportunistic = opportunistic)
 
-proc tryFireOnMove(w: World, index: int32): bool =
+proc tryFireOnMove(w: World, index: int32, support = false): bool =
   ## Attacks during Move without replacing its route or queue. Only shots pause.
   let unit = w.units[index]
-  if not unit.fireOnMove or unit.holdFire or unit.attackMove or
-      unit.autoAttacking or not unit.hasGoal:
+  if unit.holdFire or unit.autoAttacking or not unit.hasGoal or
+      (not support and (not unit.fireOnMove or unit.attackMove)):
     return false
   if unit.fireOnMoveUntil > w.tick:
     return true
@@ -3580,6 +3580,44 @@ proc tryFireOnMove(w: World, index: int32): bool =
   if unit.kind != CatapultUnit:
     unit.fireOnMoveUntil = w.tick + FireOnMovePauseTicks
   true
+
+proc advanceNecrolyteSupport(w: World, index: int32): bool =
+  ## Attack-move keeps a Necrolyte behind Soldiers on the same advance.
+  ## In-range bolts use the normal weapon without switching into pursuit.
+  let
+    unit = w.units[index]
+    forward = normalize(unit.waypointPosition(unit.attackMoveGoal) - unit.body.pos)
+    across = fixedVec2(-forward.y, forward.x)
+    shotRange = rangedUnitRadius(unitOf(unit.owner, ClericUnit).rangeTiles)
+    screenGap = 1.25'fx
+  var
+    screenLead = -3'fx
+    threatRank = (true, squaredRadius(shotRange))
+    threat: Unit
+  for otherIndex in trafficGrid.neighbors(unit.body.pos, radius = 4):
+    let other = w.units[otherIndex]
+    if other.hp <= 0 or other.isInsideBuilding: continue
+    let delta = other.body.pos - unit.body.pos
+    if other.owner == unit.owner:
+      if other.kind == SoldierUnit and other.attackMove and
+          tileDistance(unit.attackMoveGoal, other.attackMoveGoal) <= 4 and
+          abs(dot(delta, across)) <= 2'fx:
+        screenLead = max(screenLead, dot(delta, forward))
+    elif w.atWar(unit.owner, other.owner):
+      let adjacentMelee = tileDistance(unit.tile, other.tile) <= 1 and
+        unitOf(other.owner, other.kind).rangeTiles == 1
+      let rank = (not adjacentMelee, lengthSquared(delta))
+      if rank < threatRank and w.unitVisible(unit.owner, other):
+        threat = other
+        threatRank = rank
+  if threat != nil and not unit.standGround and
+      (not threatRank[0] or threatRank[1] < squaredRadius(1.9'fx)):
+    w.steerUnit(index, normalize(unit.body.pos - threat.body.pos) * 0.5'fx)
+    return true
+  if w.tryFireOnMove(index, support = true): return true
+  if threat != nil or (screenLead > -3'fx and screenLead <= screenGap):
+    unit.animation = IdleAnimation
+    return true
 
 proc needsAttackMoveFallback(unit: Unit, stats: UnitStats): bool =
   ## Wounded melee units may retreat unless ordered to hold their ground.
@@ -3786,7 +3824,7 @@ proc handleCombat(w: World, index: int32, rescan = true) =
       w.beginTargetAttack(index, target, stats.cooldownTicks)
     return
   w.units[index].state = UnitChasing
-  if unit.standGround:
+  if unit.standGround or (unit.kind == ClericUnit and unit.autoAttacking):
     unit.stopCombatMovement()
     unit.animation = IdleAnimation
     if unit.autoAttacking or unit.attackMove:
@@ -4247,6 +4285,10 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       elif unit.hasGoal and (unit.arrivedAt(unit.goal) or
           (w.retainedBlockedEndpoint(unit) and unit.arrivedAt(unit.blockedEndpoint))):
         unit.holdAttackMoveFallback()
+    elif unit.kind == ClericUnit and unit.attackMove:
+      if unit.movementArrived(unit.goal):
+        w.clearOrder(unit, false)
+        return
     elif unit.attackMove and w.tryAcquire(index):
       w.handleCombat(index, rescan = false)
     elif unit.movementArrived(unit.goal):
@@ -4327,7 +4369,9 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
         let toward = target.body.pos - unit.body.pos
         w.steerUnit(index, toward, nextSegment = toward)
         riding = true
-  if not riding:
+  let supporting = unit.kind == ClericUnit and unit.attackMove and unit.state == UnitMoving and
+    w.advanceNecrolyteSupport(index)
+  if not riding and not supporting:
     w.advanceMovement(index)
   if warnings.len > 0 and unit.selfPreservation and unit.kind.canDodgeCatapultShots and unit.body.pos != before:
     # A unit already clear can let a landing stone pass before crossing the edge.

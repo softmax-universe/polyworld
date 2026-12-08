@@ -81,11 +81,11 @@ proc crowdedForeign*(grid: LocalGrid, pos: FixedVec2, radius: Fixed,
 proc onlyOwner*(grid: LocalGrid, owner: int32): bool {.inline.} =
   grid.commonOwner == owner or grid.commonOwner == -1
 
-iterator neighbors*(grid: LocalGrid, pos: FixedVec2): int32 =
+iterator neighbors*(grid: LocalGrid, pos: FixedVec2, radius = 1'i32): int32 =
   let x = whole(pos.x)
   let y = whole(pos.y)
-  for row in max(0'i32, y-1) .. min(grid.side-1, y+1):
-    for col in max(0'i32, x-1) .. min(grid.side-1, x+1):
+  for row in max(0'i32, y-radius) .. min(grid.side-1, y+radius):
+    for col in max(0'i32, x-radius) .. min(grid.side-1, x+radius):
       var index = grid.heads[row*grid.side+col]
       var visited = 0
       while index >= 0 and visited < LocalBucketLimit:

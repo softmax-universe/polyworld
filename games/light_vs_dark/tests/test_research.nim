@@ -95,11 +95,10 @@ block passiveCombatAndMovement:
           speed = w.unitMoveSpeed(player, kind)
           milliTilesPerSecond = case kind
             of PeonUnit, ArcherUnit: 1224'i32
-            of SoldierUnit: 1046'i32
+            of SoldierUnit, MageUnit, ClericUnit: 1046'i32
             of SummonUnit: 1121'i32
             of KnightUnit: (if level == 1: 1624'i32 else: 1874'i32)
             of CatapultUnit: 562'i32
-            of MageUnit, ClericUnit: 874'i32
             of SkeletonUnit: 747'i32
             of SpiderUnit: 1900'i32
         doAssert abs(speed * fixed(TickRate) -

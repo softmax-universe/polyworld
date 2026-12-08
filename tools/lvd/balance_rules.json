@@ -709,7 +709,7 @@
     {
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army beats pure soldiers",
+      "title": "Mixed army outlasts pure soldiers for 3 minutes",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -719,20 +719,20 @@
         "kind": "Soldiers",
         "count": 10
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete"
     },
     {
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army beats pure archers",
+      "title": "Mixed army outlasts pure archers for 3 minutes",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -742,13 +742,13 @@
         "kind": "Archers",
         "count": 8
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete"
     },

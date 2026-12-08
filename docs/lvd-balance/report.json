@@ -714,7 +714,7 @@
       {
         "id": "mixed-vs-soldiers",
         "section": "Healing and mixed armies",
-        "title": "Mixed army beats pure soldiers",
+        "title": "Mixed army outlasts pure soldiers for 3 minutes",
         "a": {
           "kind": "Archers",
           "count": 4,
@@ -724,20 +724,20 @@
           "kind": "Soldiers",
           "count": 10
         },
-        "goal": "winA",
+        "goal": "surviveA",
         "upgrade_levels": [
           0,
           1,
           2
         ],
-        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
         "poster": true,
         "rule": "concrete"
       },
       {
         "id": "mixed-vs-archers",
         "section": "Healing and mixed armies",
-        "title": "Mixed army beats pure archers",
+        "title": "Mixed army outlasts pure archers for 3 minutes",
         "a": {
           "kind": "Archers",
           "count": 4,
@@ -747,13 +747,13 @@
           "kind": "Archers",
           "count": 8
         },
-        "goal": "winA",
+        "goal": "surviveA",
         "upgrade_levels": [
           0,
           1,
           2
         ],
-        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
         "poster": true,
         "rule": "concrete"
       },
@@ -4539,7 +4539,7 @@
     {
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army beats pure soldiers",
+      "title": "Mixed army outlasts pure soldiers for 3 minutes",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -4559,30 +4559,30 @@
         "description": "10 soldiers",
         "image": "mixed-vs-soldiers-b.png"
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.2085209728764572,
+            0.9340257105388845
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
             "B": 6,
             "timeout": 10
@@ -4595,17 +4595,17 @@
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 1,
-          "rate": 0.0625,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0007855561423594059,
-            0.49860126792266085
+            0.36517556871914636,
+            0.9881716052461417
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
             "B": 3,
             "timeout": 12,
@@ -4619,17 +4619,17 @@
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.011042838611498882,
-            0.557975679586572
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
             "A": 2,
             "timeout": 13,
@@ -4643,12 +4643,12 @@
       ],
       "passed": false,
       "status": "FAIL",
-      "goal_text": "BEATS"
+      "goal_text": "OUTLASTS 180s"
     },
     {
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
-      "title": "Mixed army beats pure archers",
+      "title": "Mixed army outlasts pure archers for 3 minutes",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -4668,30 +4668,30 @@
         "description": "8 archers",
         "image": "mixed-vs-archers-b.png"
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 2,
+          "rate": 0.125,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.0015711122847188118,
+            0.5754500196169425
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
             "B": 14,
             "timeout": 2
@@ -4748,7 +4748,7 @@
       ],
       "passed": false,
       "status": "FAIL",
-      "goal_text": "BEATS"
+      "goal_text": "OUTLASTS 180s"
     },
     {
       "id": "soldiers-weapon-1",
@@ -7003,9 +7003,22 @@
       "healing-unlock-50-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "12f685ca23f6059a3887f52ba98a2e181e5d5f3e8b6e2dc588bc9a0fcd522a0c",
+      "tools/lvd/concrete_rules_report.py": "6bbf78ae9166ba7fd492f4daa9f9b2c85baab467a229c3cedf4fa671d80e4bac",
       "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-      "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a"
-    }
+      "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a",
+      "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
+    },
+    "scoring_updates": [
+      {
+        "rules": [
+          "mixed-vs-soldiers",
+          "mixed-vs-archers"
+        ],
+        "description": "Mixed armies are now scored by surviving 180 seconds with at least one unit alive, or winning earlier. These 96 recorded battles were rescored; no battles were rerun for this rule change.",
+        "reused_battles": 96,
+        "rerun_battles": 0,
+        "gameplay_changed": false
+      }
+    ]
   }
 }

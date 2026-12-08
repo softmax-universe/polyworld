@@ -69,6 +69,20 @@ class BalanceUncertaintyTests(unittest.TestCase):
             self.assertEqual(REPORT.soldiers_outlast_archers(dict(outcome=outcome,
                              seconds=str(seconds), left_a=str(a), left_b=str(b))), expected)
 
+    def test_mixed_survival_is_scored_separately_against_both_pure_types(self):
+        groups = {}
+        for opponent, outcome in [("Soldiers", "timeout"), ("Archers", "B")]:
+            rows = cell([(outcome, outcome)])
+            for row in rows:
+                row.update(b=opponent, outcome=outcome, seconds="180" if outcome == "timeout" else "40",
+                           left_a="1" if outcome == "timeout" else "0", left_b="2")
+            groups[("mixed-army", opponent)] = rows
+        results = [r for r in REPORT.summarize(groups) if r["rule"].startswith("Mixed")]
+        self.assertEqual(len(results), 2)
+        self.assertEqual([r["rate"] for r in results], [1, 0])
+        self.assertEqual([r["status"] for r in results], ["Pass", "Fail"])
+        self.assertTrue(all(r["criterion"] == "survival successes" for r in results))
+
     def test_only_two_and_three_times_soldiers_get_survival_credit(self):
         groups = {}
         for multiple in [1, 2, 3]:

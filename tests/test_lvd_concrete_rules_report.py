@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 import sys
@@ -38,13 +39,13 @@ class ConcreteRulesTest(unittest.TestCase):
             "summon": "DaemonSpell"}), "1 mage → 1 daemon")
 
     def test_timeout_only_passes_the_correct_goals(self):
-        row = dict(outcome="timeout", seconds="180", left_a="1")
+        row = dict(outcome="timeout", seconds="180", left_a="1", left_b="1")
         self.assertFalse(report.success(row, "winA"))
         for goal in ["holdA", "nonLossA", "surviveA"]:
             self.assertTrue(report.success(row, goal))
         row["seconds"] = "60"
         self.assertFalse(report.success(row, "surviveA"))
-        row.update(outcome="A", seconds="40")
+        row.update(outcome="A", seconds="40", left_b="0")
         self.assertTrue(report.success(row, "surviveA"))
         row["left_a"] = "0"
         self.assertFalse(report.success(row, "surviveA"))
@@ -70,6 +71,24 @@ class ConcreteRulesTest(unittest.TestCase):
         for broken in [rows[:-1], rows + [copy.copy(rows[0])]]:
             with self.assertRaises(ValueError):
                 report.summarize(case, broken, 0, manifest)
+
+    def test_mixed_rules_accept_survival_without_requiring_a_win(self):
+        manifest = json.loads((TOOLS / "balance_rules.json").read_text())
+        cases = [c for c in manifest["cases"] if c["id"].startswith("mixed-vs-")]
+        self.assertEqual(len(cases), 2)
+        for case in cases:
+            _, rows, _ = self.fixture()
+            for row in rows:
+                row.update(outcome="timeout", seconds="180", left_a="1", left_b="3")
+            result = report.summarize(case, rows, 0, manifest)
+            self.assertTrue(result["passed"])
+            self.assertEqual(result["outcome_counts"], {"timeout": 16})
+            for row in rows:
+                row["seconds"] = "179.99"
+            self.assertFalse(report.summarize(case, rows, 0, manifest)["passed"])
+            for row in rows:
+                row.update(outcome="A", seconds="40", left_b="0")
+            self.assertTrue(report.summarize(case, rows, 0, manifest)["passed"])
 
 
 if __name__ == "__main__":

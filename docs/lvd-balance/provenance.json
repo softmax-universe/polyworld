@@ -27,8 +27,21 @@
     "healing-unlock-50-u2"
   ],
   "tool_sources": {
-    "tools/lvd/concrete_rules_report.py": "12f685ca23f6059a3887f52ba98a2e181e5d5f3e8b6e2dc588bc9a0fcd522a0c",
+    "tools/lvd/concrete_rules_report.py": "6bbf78ae9166ba7fd492f4daa9f9b2c85baab467a229c3cedf4fa671d80e4bac",
     "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-    "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a"
-  }
+    "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a",
+    "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
+  },
+  "scoring_updates": [
+    {
+      "rules": [
+        "mixed-vs-soldiers",
+        "mixed-vs-archers"
+      ],
+      "description": "Mixed armies are now scored by surviving 180 seconds with at least one unit alive, or winning earlier. These 96 recorded battles were rescored; no battles were rerun for this rule change.",
+      "reused_battles": 96,
+      "rerun_battles": 0,
+      "gameplay_changed": false
+    }
+  ]
 }

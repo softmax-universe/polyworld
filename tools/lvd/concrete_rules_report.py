@@ -18,7 +18,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from balance_rules_report import mirrored_interval, seed_uncertainty
+from balance_rules_report import army_outlasts, mirrored_interval, seed_uncertainty
 
 
 NAMES = {"Soldiers": "soldiers", "Archers": "archers", "Riders": "riders",
@@ -55,8 +55,7 @@ def success(row, goal):
     if goal in {"holdA", "nonLossA"}:
         return row["outcome"] != "B"
     if goal == "surviveA":
-        return int(row["left_a"]) > 0 and (row["outcome"] == "A" or
-            (row["outcome"] == "timeout" and float(row["seconds"]) >= 180))
+        return army_outlasts(row)
     raise ValueError(f"Unknown goal {goal}")
 
 
@@ -146,9 +145,11 @@ def build(manifest, prices, rows):
 def render_html(report):
     esc = html.escape
     provenance = report.get("provenance", {})
-    lineage = (f'<p class="note">This update reran {provenance["retested_battles"]:,} battles and reused '
+    lineage = (f'<p class="note">The latest simulation refresh reran {provenance["retested_battles"]:,} battles and reused '
                f'{provenance["reused_battles"]:,} results from {esc(provenance["reused_from_game_revision"])}. '
                + esc(provenance["reuse_reason"]) + '</p>') if provenance.get("retested_battles") else ''
+    for update in provenance.get("scoring_updates", []):
+        lineage += '<p class="note">' + esc(update["description"]) + '</p>'
     parts = ['<!doctype html><meta charset="utf-8"><title>LvD concrete balance rules</title>',
         '<style>body{background:#0e141d;color:#e9edf4;font:16px/1.5 system-ui;margin:40px}a{color:#e5bf78}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border-bottom:1px solid #334155;padding:16px;text-align:left}th{color:#9dabc0}.fail{background:#652027;color:#fff}.pass{background:#163d34}small{color:#aebcd0}img{width:300px;max-width:100%;display:block}.cost{color:#e7bb66}h2{margin-top:55px}.note{max-width:1100px}</style>',
         '<h1>LvD: concrete balance rules</h1>',

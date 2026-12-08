@@ -113,6 +113,10 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
   let formation = spec.getOrDefault("formation").getStr
   let setup =
     if formation == "archer-line" and spec["a"]["kind"].getStr == "Archers": "1-tile lanes"
+    elif formation == "lines" and spec["a"].getOrDefault("healers").getInt > 0:
+      "Backline healers"
+    elif formation == "lines" and spec["a"].getOrDefault("soldiers").getInt > 0:
+      if spec["b"]["kind"].getStr == "Soldiers": "Kite + intercept" else: "Archers lead"
     elif formation == "compact":
       if spec["b"]["kind"].getStr == "Soldiers": "Kite + intercept" else: "Archers lead"
     elif tierTwo and formation == "split-riders": "Split lanes"
@@ -120,7 +124,8 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
     else: ""
   let opposingSetup =
     if formation == "archer-line" and spec["b"]["kind"].getStr == "Archers": "1-tile lanes"
-    elif formation == "compact" and spec["b"]["kind"].getStr == "Archers": "Kites together"
+    elif formation in ["compact", "lines"] and spec["b"]["kind"].getStr == "Archers":
+      "Kites together"
     else: ""
   image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)
   image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo, opposingSetup)

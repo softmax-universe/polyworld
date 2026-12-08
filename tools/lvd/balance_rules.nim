@@ -24,6 +24,7 @@ import std/[os, osproc, strutils, strformat, sets, json, tempfiles]
 import polyworld/rngs
 import ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
 import cost_analysis
+import matchup_lines
 import ../../games/light_vs_dark/passiveresearch
 
 type
@@ -41,7 +42,7 @@ type
   Scenario = object
     rule, label: string
     a, b: Army
-    splitRiders, archerLine, closeArcherLine, compactFormations: bool
+    splitRiders, archerLine, closeArcherLine, compactFormations, matchupLines: bool
 
 const Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, SpiderUnit, MageUnit, ClericUnit]
 proc cost2(f: Force): int =
@@ -198,7 +199,7 @@ proc scenarios(suite: string): seq[Scenario] =
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
       let formation = spec.getOrDefault("formation").getStr
-      doAssert formation in ["", "split-riders", "archer-line", "close-archer-line", "compact"],
+      doAssert formation in ["", "split-riders", "archer-line", "close-archer-line", "compact", "lines"],
         "Unknown battle formation: " & formation
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
@@ -208,7 +209,7 @@ proc scenarios(suite: string): seq[Scenario] =
           splitRiders: formation == "split-riders",
           archerLine: formation in ["archer-line", "close-archer-line"],
           closeArcherLine: formation == "close-archer-line",
-          compactFormations: formation == "compact")
+          compactFormations: formation == "compact", matchupLines: formation == "lines")
     return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
     for s in scenarios("field"):
@@ -384,8 +385,33 @@ proc archerMirrorOrders(w: World) =
     if u.kind == ArcherUnit and u.hp > 0 and u.state != UnitDying and not u.attackMove:
       discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
 
+proc roster(a: Army): MatchupRoster =
+  result[Kinds[a.kind.ord]] = a.count
+  result[SoldierUnit] += a.soldiers
+  result[ClericUnit] += a.healers
+
+proc deployLines(w: World, owner: int32, army, opponent: Army): seq[int32] =
+  w.players[owner].researchLevels = army.levels
+  result = w.spawnMatchupLines(owner, army.roster, opponent.roster)
+  if army.healers > 0:
+    w.players[owner].researchLevels[FleshBindResearch] = 1
+
+proc prepareLineMatch*(label: string, seed: int32): World =
+  ## Use the same deployment and research as the recorded benchmark.
+  for scenario in scenarios("concrete"):
+    if scenario.label != label or not scenario.matchupLines: continue
+    result = trafficFixture(0, "open", withMine = false).world
+    result.protectArenaHalls()
+    result.rng = initRng(seed)
+    discard result.deployLines(0, scenario.a, scenario.b)
+    discard result.deployLines(1, scenario.b, scenario.a)
+    result.rebuildVision()
+    return
+  raise newException(ValueError, "No line matchup for " & label)
+
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
-  let useMine = s.rule != "upgrade-break-even" and not (s.archerLine or s.compactFormations)
+  let useMine = s.rule != "upgrade-break-even" and not
+    (s.archerLine or s.compactFormations or s.matchupLines)
   let w = trafficFixture(0, "open", withMine = useMine).world
   let holdScreen = s.rule == "healer-screen"
   w.protectArenaHalls()
@@ -401,6 +427,12 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     let owner = (side xor mirror).int32
     let a = armies[side]
     w.players[owner].researchLevels = a.levels
+    if s.matchupLines:
+      ids[side] = w.deployLines(owner, a, armies[side xor 1])
+      for id in ids[side]:
+        let unit = w.units[w.unitIndex(id)]
+        if unit.kind == ClericUnit: medics.add unit
+      continue
     if s.closeArcherLine:
       ids[side] = w.spawnCloseLine(owner, Kinds[a.kind.ord], a.count)
       continue
@@ -483,7 +515,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
-        if s.compactFormations or s.closeArcherLine or (s.archerLine and side == archerSide):
+        if s.matchupLines or s.compactFormations or s.closeArcherLine or
+            (s.archerLine and side == archerSide):
           continue
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
@@ -536,7 +569,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var a = remaining(0)
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
-    if holdScreen: nil
+    if s.matchupLines: matchupLineOrders()
+    elif holdScreen: nil
     elif s.compactFormations: mixedFormationMicro(mirror.int32, s.b.kind == Soldiers)
     elif s.archerLine: archerLineMicro((archerSide xor mirror).int32, s.closeArcherLine)
     elif s.rule != "upgrade-break-even": costMicro

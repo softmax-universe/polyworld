@@ -66,7 +66,7 @@
       "id": "soldiers17-archers7",
       "section": "Field combat",
       "title": "Soldiers outlast archers",
-      "formation": "close-archer-line",
+      "formation": "lines",
       "a": {
         "kind": "Soldiers",
         "count": 17
@@ -81,7 +81,7 @@
         1,
         2
       ],
-      "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
+      "note": "The armies close from just outside bow range. Soldiers keep attacking when wounded. Archers kite as a line. Soldiers must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -163,6 +163,7 @@
       "id": "riders5-archers9",
       "section": "Field combat",
       "title": "Riders beat kiting archers",
+      "formation": "lines",
       "a": {
         "kind": "Riders",
         "count": 5
@@ -231,6 +232,7 @@
       "id": "soldiers11-riders5",
       "section": "Field combat",
       "title": "Soldiers beat Riders at comparable cost",
+      "formation": "lines",
       "a": {
         "kind": "Soldiers",
         "count": 11
@@ -643,6 +645,7 @@
       "id": "healer-screen-riders",
       "section": "Healing and mixed armies",
       "title": "Soldiers screen Archers and healers against Riders",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 6,
@@ -659,7 +662,7 @@
         1,
         2
       ],
-      "note": "The mixed formation holds position with Soldiers screening the Archers and two Auto Heal Necrolytes. Soldier contact and landed melee strikes halve Rider travel speed and attack cooldown recovery for 2 seconds. Flesh Bind is already owned. The mixed army costs 6,650 gold-equivalent versus 6,800 gold for eight Riders.",
+      "note": "Soldiers lead, Archers fire from behind, and two Auto Heal Necrolytes follow. Soldier contact slows Riders. Flesh Bind is already owned. Army costs are 6,650 versus 6,800 gold-equivalent.",
       "poster": true,
       "rule": "healer-screen",
       "poster_panel": "Healers",
@@ -761,7 +764,7 @@
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure soldiers for 3 minutes",
-      "formation": "compact",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -777,7 +780,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. The mixed archers open with a retreating volley, fire from behind their soldiers once the screen engages, and withdraw again if melee breaks through. Wounded soldiers on either side resume attacking visible enemies. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers open with a volley, then kite behind the Soldier line as it intercepts. Soldiers keep attacking when wounded. The mixed army must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -787,7 +790,7 @@
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure archers for 3 minutes",
-      "formation": "compact",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -803,7 +806,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. The four mixed archers open fire, then their soldiers pursue the eight opposing archers, who kite together. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers lead with the first volley, then the Soldier line advances to pressure enemy Archers. The mixed army must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

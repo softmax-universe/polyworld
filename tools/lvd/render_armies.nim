@@ -1,5 +1,7 @@
 ## Offscreen screenshots of complete armies through the actual LvD renderers.
 ## Run from the repository root; requires the ordinary polyworld_art checkout.
+## nim c -r tools/lvd/render_armies.nim docs/lvd-balance/upgrade-armies \
+##   --upgrade-matchups docs/lvd-balance/upgrade-matchups.json
 import std/[json, math, os, tables]
 import chroma, gltf, opengl, pixie, vmath, windy
 import polyworld/[characters, chargen, groves, shadows, quadterrain, toon]
@@ -31,17 +33,47 @@ proc close(target: var Target) =
   glDeleteRenderbuffers(1, target.color.addr)
   glDeleteFramebuffers(1, target.framebuffer.addr)
 
+proc upgradeResearch(name: string): ResearchKind =
+  for kind in ResearchKind:
+    if researchName(kind) == name: return kind
+  raise newException(ValueError, "Unknown research " & name)
+
+proc upgradeCases(source, output: string): JsonNode =
+  result = newJArray()
+  for row in parseFile(source)["rows"]:
+    let
+      id = row["id"].getStr
+      kind = upgradeResearch(row["upgrade"].getStr)
+      tier = row["tier"].getInt.int32
+      count = row["count"]
+      unit = row["unit"]
+    if tier notin 1 .. researchMaxLevel(kind):
+      raise newException(ValueError, "Invalid research tier for " & id)
+    let icon = readImage(researchIconPath(kind, tier)).resize(128, 128)
+    icon.writeFile(output / (id & "-icon.png"))
+    if count.kind == JNull: continue
+    let opponentCount = row["opponentCount"].getInt
+    if count.getInt < 1 or opponentCount < 1:
+      raise newException(ValueError, "Invalid army count for " & id)
+    result.add %*{"id": id, "a": {"kind": unit, "count": count},
+      "b": {"kind": unit, "count": opponentCount}}
+
 proc main() =
   let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
   let mode = if paramCount() > 1: paramStr(2) else: ""
-  let cases = newJArray()
-  if mode != "--skeleton-card":
-    for spec in parseFile("tools/lvd/balance_rules.json")["cases"]:
-      if mode != "--skeleton-packages" or spec["a"].getOrDefault("summon").getStr == $RaiseDeadSpell:
-        cases.add spec
-  if mode != "--skeleton-packages":
-    cases.add %*{"id": "skeleton-card", "a": {"kind": "Skeletons", "count": 3}}
   createDir(output)
+  var cases = newJArray()
+  if mode == "--upgrade-matchups":
+    let source = if paramCount() > 2: paramStr(3) else: "docs/lvd-balance/upgrade-matchups.json"
+    cases = upgradeCases(source, output)
+  else:
+    if mode != "--skeleton-card":
+      for spec in parseFile("tools/lvd/balance_rules.json")["cases"]:
+        if mode != "--skeleton-packages" or spec["a"].getOrDefault("summon").getStr == $RaiseDeadSpell:
+          cases.add spec
+    if mode != "--skeleton-packages":
+      cases.add %*{"id": "skeleton-card", "a": {"kind": "Skeletons", "count": 3}}
+  if cases.len == 0: return
   let window = newWindow("LvD balance army screenshots", ivec2(Width, Height),
     visible = false, vsync = false, msaa = msaa4x)
   defer: window.close()

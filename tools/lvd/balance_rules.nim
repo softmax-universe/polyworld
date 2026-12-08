@@ -540,13 +540,14 @@ const UpgradeStudies = [
   (Riders, RunedPlating), (Catapults, RunedPlating),
   (Riders, WindrunnerTraining), (Riders, TemperedEdges)]
 
-proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int) =
+proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
+    previous: JsonNode = nil) =
   ## Budget the next research tier. Both sides already own all earlier tiers.
   let (kind, research) = UpgradeStudies[study]
   let price = researchStats(research, tier.int32)
   let unit = unitOf(0, Kinds[kind.ord])
   let extra = (2 * price.gold + price.wood).int div kind.cost2
-  let required = (2 * seeds * 3 + 3) div 4
+  let required = if previous.isNil: (2 * seeds * 3 + 3) div 4 else: seeds + 1
   let totalTrials = 2 * seeds
   let f = open(output, fmWrite)
   defer: f.close()
@@ -558,8 +559,19 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int)
     let scenario = Scenario(rule: "upgrade-break-even",
       label: &"{kind}-{research}-tier{tier}-n{count}", a: a, b: b)
     var wins, draws, timeouts, trials: int
+    if not previous.isNil:
+      let prefix = previous[count - first]
+      doAssert prefix["count"].getInt == count
+      wins = prefix["wins"].getInt
+      draws = prefix["draws"].getInt
+      timeouts = prefix["timeouts"].getInt
+      trials = prefix["trials"].getInt
+      doAssert trials in 0 .. totalTrials and trials mod 2 == 0
+      doAssert min(wins, min(draws, timeouts)) >= 0 and wins + draws + timeouts <= trials
+    let completedPairs = trials div 2
     block runTrials:
-      for seed in 1 .. seeds:
+      if wins + totalTrials - trials < required: break runTrials
+      for seed in completedPairs + 1 .. seeds:
         for mirror in 0 .. 1:
           let outcome = scenario.battle(seed, mirror, outcomeOnly = true)
           inc trials
@@ -577,6 +589,7 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int)
       "status": (if wins >= required: "clears" else: "misses")}
     f.writeLine $row
     f.flushFile()
+    if not previous.isNil and wins >= required: break
 
 when isMainModule:
   var positional: seq[string]
@@ -592,9 +605,11 @@ when isMainModule:
   if suite == "tech-costs":
     writeTechCosts(output)
     quit(0)
-  if suite == "break-even":
-    if positional.len != 7:
-      quit("Usage: balance_rules break-even OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS")
+  if suite == "break-even" or suite == "upgrade-matchup":
+    let majority = suite == "upgrade-matchup"
+    if positional.len != (if majority: 8 else: 7):
+      quit("Usage: balance_rules break-even OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS\n" &
+        "       balance_rules upgrade-matchup OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS PREFIX.json")
     let study = parseInt(positional[2])
     let tier = parseInt(positional[3])
     let first = parseInt(positional[4])
@@ -603,7 +618,10 @@ when isMainModule:
     if study notin 0 .. UpgradeStudies.high or tier notin 1 .. 2 or first < 1 or
         last < first or last > 100 or seeds < 1:
       quit("Invalid upgrade study, tier, count range or seed count")
-    writeUpgradeBreakEven(output, study, tier, first, last, seeds)
+    let previous = if majority: parseFile(positional[7]) else: nil
+    if majority and previous.len != last - first + 1:
+      quit("Resume data must include every army size in the search range")
+    writeUpgradeBreakEven(output, study, tier, first, last, seeds, previous)
     quit(0)
   if suite == "stats":
     let f = open(output, fmWrite)

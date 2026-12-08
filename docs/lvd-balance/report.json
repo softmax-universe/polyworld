@@ -1,0 +1,6978 @@
+{
+  "revision": "ac28975",
+  "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
+  "battles": 2176,
+  "cells": 136,
+  "manifest": {
+    "schema_version": 1,
+    "wood_gold_equivalent": 0.5,
+    "duration_seconds": 180,
+    "seeds": 8,
+    "mirrored_sides": true,
+    "pass_rate": 0.75,
+    "revision": "ac28975",
+    "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; gameplay unchanged.",
+    "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
+    "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
+    "poster_policy": "Show upgrade-level 0 in each ordinary row, with compact U1/U2 results. Upgrade-purchase rows display their exact category levels. Red means observed criterion below 75%, not a claim of statistical certainty.",
+    "cases": [
+      {
+        "id": "archers7-soldiers8",
+        "section": "Field combat",
+        "title": "Kiting archers beat soldiers",
+        "a": {
+          "kind": "Archers",
+          "count": 7
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 8
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers7-soldiers9",
+        "section": "Field combat",
+        "title": "Above-budget soldier check",
+        "a": {
+          "kind": "Archers",
+          "count": 7
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 9
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
+        "poster": false,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers17-archers7",
+        "section": "Field combat",
+        "title": "Soldiers outlast archers",
+        "a": {
+          "kind": "Soldiers",
+          "count": 17
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 7
+        },
+        "goal": "surviveA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "17 soldiers spend 2.05 times the archer cost. Survive 180s or win earlier.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers25-archers7",
+        "section": "Field combat",
+        "title": "More soldiers outlast archers",
+        "a": {
+          "kind": "Soldiers",
+          "count": 25
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 7
+        },
+        "goal": "surviveA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "catapult-counter-soldiers",
+        "section": "Field combat",
+        "title": "Troops beat catapults",
+        "a": {
+          "kind": "Soldiers",
+          "count": 10
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "catapult-counter-archers",
+        "section": "Field combat",
+        "title": "Troops beat catapults",
+        "a": {
+          "kind": "Archers",
+          "count": 8
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "catapult-counter-riders",
+        "section": "Field combat",
+        "title": "Troops beat catapults",
+        "a": {
+          "kind": "Riders",
+          "count": 5
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders5-archers9",
+        "section": "Field combat",
+        "title": "Riders beat kiting archers",
+        "a": {
+          "kind": "Riders",
+          "count": 5
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 9
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4,250 versus 4,275 gold-equivalent; archers have a 25-value advantage.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "fully-upgraded-archers7-riders9",
+        "section": "Field combat",
+        "title": "Archer research protects its investment",
+        "a": {
+          "kind": "Archers",
+          "count": 7,
+          "upgrade": 2,
+          "research_gold": 4500,
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 1
+            },
+            {
+              "research": "KeenflightArrows",
+              "level": 2
+            },
+            {
+              "research": "RunedPlating",
+              "level": 1
+            },
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 9,
+          "upgrade": 0
+        },
+        "goal": "nonLossA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "fully-upgraded-archers15-riders13",
+        "section": "Field combat",
+        "title": "Archer research protects its investment",
+        "a": {
+          "kind": "Archers",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 4500,
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 1
+            },
+            {
+              "research": "KeenflightArrows",
+              "level": 2
+            },
+            {
+              "research": "RunedPlating",
+              "level": 1
+            },
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 13,
+          "upgrade": 0
+        },
+        "goal": "nonLossA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "guard-holds-soldiers",
+        "section": "Tower defenses",
+        "title": "Towers hold against soldiers",
+        "a": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 6
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-take-guard",
+        "section": "Tower defenses",
+        "title": "Soldiers take down towers",
+        "a": {
+          "kind": "Soldiers",
+          "count": 12
+        },
+        "b": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "guard-holds-archers",
+        "section": "Tower defenses",
+        "title": "Towers hold against archers",
+        "a": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 5
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-take-guard",
+        "section": "Tower defenses",
+        "title": "Archers take down towers",
+        "a": {
+          "kind": "Archers",
+          "count": 10
+        },
+        "b": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "guard-holds-riders",
+        "section": "Tower defenses",
+        "title": "Towers hold against riders",
+        "a": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 3
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-take-guard",
+        "section": "Tower defenses",
+        "title": "Riders take down towers",
+        "a": {
+          "kind": "Riders",
+          "count": 6
+        },
+        "b": {
+          "kind": "GuardTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "cannon-holds-soldiers",
+        "section": "Tower defenses",
+        "title": "Towers hold against soldiers",
+        "a": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 9
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-take-cannon",
+        "section": "Tower defenses",
+        "title": "Soldiers take down towers",
+        "a": {
+          "kind": "Soldiers",
+          "count": 18
+        },
+        "b": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "cannon-holds-archers",
+        "section": "Tower defenses",
+        "title": "Towers hold against archers",
+        "a": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 8
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-take-cannon",
+        "section": "Tower defenses",
+        "title": "Archers take down towers",
+        "a": {
+          "kind": "Archers",
+          "count": 15
+        },
+        "b": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "cannon-holds-riders",
+        "section": "Tower defenses",
+        "title": "Towers hold against riders",
+        "a": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 4
+        },
+        "goal": "holdA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-take-cannon",
+        "section": "Tower defenses",
+        "title": "Riders take down towers",
+        "a": {
+          "kind": "Riders",
+          "count": 8
+        },
+        "b": {
+          "kind": "CannonTowers",
+          "count": 2
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "catapults3-guards5",
+        "section": "Tower defenses",
+        "title": "Catapults break expensive towers",
+        "a": {
+          "kind": "Catapults",
+          "count": 3
+        },
+        "b": {
+          "kind": "GuardTowers",
+          "count": 5
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Guard towers cost 2.04 times the catapult army.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "catapults5-cannons6",
+        "section": "Tower defenses",
+        "title": "Catapults break expensive towers",
+        "a": {
+          "kind": "Catapults",
+          "count": 5
+        },
+        "b": {
+          "kind": "CannonTowers",
+          "count": 6
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Cannon towers cost 2.16 times the catapult army.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "healer5-soldiers",
+        "section": "Healing and mixed armies",
+        "title": "One healer supports five troops",
+        "a": {
+          "kind": "Soldiers",
+          "count": 5,
+          "healers": 1
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 7
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "healer5-archers",
+        "section": "Healing and mixed armies",
+        "title": "One healer supports five troops",
+        "a": {
+          "kind": "Archers",
+          "count": 5,
+          "healers": 1
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 7
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "healer5-catapults",
+        "section": "Healing and mixed armies",
+        "title": "One healer supports five troops",
+        "a": {
+          "kind": "Catapults",
+          "count": 5,
+          "healers": 1
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 6
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "healing-unlock-35",
+        "section": "Healing and mixed armies",
+        "title": "Large armies justify healing research",
+        "a": {
+          "kind": "Archers",
+          "count": 35,
+          "healers": 7,
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "FleshBindResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 52
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "healing-unlock-50",
+        "section": "Healing and mixed armies",
+        "title": "Large armies justify healing research",
+        "a": {
+          "kind": "Archers",
+          "count": 50,
+          "healers": 10,
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "FleshBindResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 71
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+        "poster": false,
+        "rule": "concrete"
+      },
+      {
+        "id": "mixed-vs-soldiers",
+        "section": "Healing and mixed armies",
+        "title": "Mixed army beats pure soldiers",
+        "a": {
+          "kind": "Archers",
+          "count": 4,
+          "soldiers": 5
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 10
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "mixed-vs-archers",
+        "section": "Healing and mixed armies",
+        "title": "Mixed army beats pure archers",
+        "a": {
+          "kind": "Archers",
+          "count": 4,
+          "soldiers": 5
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 8
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-weapon-1",
+        "section": "Upgrade value",
+        "title": "15 soldiers: weapon upgrade 1",
+        "a": {
+          "kind": "Soldiers",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "TemperedEdges": 1
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 17,
+          "upgrade": 0,
+          "levels": {
+            "TemperedEdges": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-weapon-2",
+        "section": "Upgrade value",
+        "title": "15 soldiers: weapon upgrade 2",
+        "a": {
+          "kind": "Soldiers",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "TemperedEdges": 2
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 19,
+          "upgrade": 1,
+          "levels": {
+            "TemperedEdges": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-armor-1",
+        "section": "Upgrade value",
+        "title": "15 soldiers: armor upgrade 1",
+        "a": {
+          "kind": "Soldiers",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 17,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "soldiers-armor-2",
+        "section": "Upgrade value",
+        "title": "15 soldiers: armor upgrade 2",
+        "a": {
+          "kind": "Soldiers",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 19,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-weapon-1",
+        "section": "Upgrade value",
+        "title": "15 archers: weapon upgrade 1",
+        "a": {
+          "kind": "Archers",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "KeenflightArrows": 1
+          },
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 17,
+          "upgrade": 0,
+          "levels": {
+            "KeenflightArrows": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-weapon-2",
+        "section": "Upgrade value",
+        "title": "15 archers: weapon upgrade 2",
+        "a": {
+          "kind": "Archers",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "KeenflightArrows": 2
+          },
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 18,
+          "upgrade": 1,
+          "levels": {
+            "KeenflightArrows": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-armor-1",
+        "section": "Upgrade value",
+        "title": "15 archers: armor upgrade 1",
+        "a": {
+          "kind": "Archers",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 17,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "archers-armor-2",
+        "section": "Upgrade value",
+        "title": "15 archers: armor upgrade 2",
+        "a": {
+          "kind": "Archers",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 18,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-weapon-1",
+        "section": "Upgrade value",
+        "title": "15 riders: weapon upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "TemperedEdges": 1
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 16,
+          "upgrade": 0,
+          "levels": {
+            "TemperedEdges": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-weapon-2",
+        "section": "Upgrade value",
+        "title": "15 riders: weapon upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "TemperedEdges": 2
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 17,
+          "upgrade": 1,
+          "levels": {
+            "TemperedEdges": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-armor-1",
+        "section": "Upgrade value",
+        "title": "15 riders: armor upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 16,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-armor-2",
+        "section": "Upgrade value",
+        "title": "15 riders: armor upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 17,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-speed-1",
+        "section": "Upgrade value",
+        "title": "15 riders: speed upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "WindrunnerTraining": 1
+          },
+          "purchases": [
+            {
+              "research": "WindrunnerTraining",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 16,
+          "upgrade": 0,
+          "levels": {
+            "WindrunnerTraining": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "riders-speed-2",
+        "section": "Upgrade value",
+        "title": "15 riders: speed upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "WindrunnerTraining": 2
+          },
+          "purchases": [
+            {
+              "research": "WindrunnerTraining",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 17,
+          "upgrade": 1,
+          "levels": {
+            "WindrunnerTraining": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "spiders4-soldiers",
+        "section": "Tech 3 summons",
+        "title": "Spiders win at equal numbers",
+        "a": {
+          "kind": "Spiders",
+          "count": 4
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "spider-package-soldiers",
+        "section": "Tech 3 summons",
+        "title": "Four full mages reward their cost",
+        "a": {
+          "kind": "Mages",
+          "count": 4,
+          "summon": "SpidersSpell",
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "SpidersResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 10
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "poster": true,
+        "rule": "spider-summoners"
+      },
+      {
+        "id": "spiders4-archers",
+        "section": "Tech 3 summons",
+        "title": "Spiders win at equal numbers",
+        "a": {
+          "kind": "Spiders",
+          "count": 4
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "spider-package-archers",
+        "section": "Tech 3 summons",
+        "title": "Four full mages reward their cost",
+        "a": {
+          "kind": "Mages",
+          "count": 4,
+          "summon": "SpidersSpell",
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "SpidersResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 9
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "poster": true,
+        "rule": "spider-summoners"
+      },
+      {
+        "id": "spiders4-riders",
+        "section": "Tech 3 summons",
+        "title": "Spiders win at equal numbers",
+        "a": {
+          "kind": "Spiders",
+          "count": 4
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "spider-package-riders",
+        "section": "Tech 3 summons",
+        "title": "Four full mages reward their cost",
+        "a": {
+          "kind": "Mages",
+          "count": 4,
+          "summon": "SpidersSpell",
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "SpidersResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 5
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "poster": true,
+        "rule": "spider-summoners"
+      },
+      {
+        "id": "spiders4-catapults",
+        "section": "Tech 3 summons",
+        "title": "Spiders win at equal numbers",
+        "a": {
+          "kind": "Spiders",
+          "count": 4
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+        "poster": true,
+        "rule": "concrete"
+      },
+      {
+        "id": "spider-package-catapults",
+        "section": "Tech 3 summons",
+        "title": "Four full mages reward their cost",
+        "a": {
+          "kind": "Mages",
+          "count": 4,
+          "summon": "SpidersSpell",
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "SpidersResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "poster": true,
+        "rule": "spider-summoners"
+      },
+      {
+        "id": "daemon-spider-package",
+        "section": "Tech 3 summons",
+        "title": "Daemon package beats spider package",
+        "a": {
+          "kind": "Mages",
+          "count": 1,
+          "summon": "DaemonSpell",
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "DaemonResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Mages",
+          "count": 3,
+          "summon": "SpidersSpell",
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "SpidersResearch",
+              "level": 1
+            }
+          ]
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
+        "poster": true,
+        "rule": "daemon-spiders"
+      },
+      {
+        "id": "daemon-guards",
+        "section": "Tech 3 summons",
+        "title": "Daemon breaks expensive guard towers",
+        "a": {
+          "kind": "Mages",
+          "count": 1,
+          "summon": "DaemonSpell",
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "DaemonResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "GuardTowers",
+          "count": 6
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
+        "poster": true,
+        "rule": "daemon-towers"
+      },
+      {
+        "id": "daemon-cannons",
+        "section": "Tech 3 summons",
+        "title": "Daemon breaks expensive cannon towers",
+        "a": {
+          "kind": "Mages",
+          "count": 1,
+          "summon": "DaemonSpell",
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "DaemonResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "CannonTowers",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
+        "poster": true,
+        "rule": "daemon-towers"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "archers7-soldiers8",
+      "section": "Field combat",
+      "title": "Kiting archers beat soldiers",
+      "a": {
+        "kind": "Archers",
+        "count": 7,
+        "gold": 3150,
+        "wood": 350,
+        "equivalent": 3325.0,
+        "description": "7 archers",
+        "image": "archers7-soldiers8-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 8,
+        "gold": 3200,
+        "wood": 0,
+        "equivalent": 3200.0,
+        "description": "8 soldiers",
+        "image": "archers7-soldiers8-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 6,
+          "rate": 0.375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.15290057852761763,
+            0.6998334195026907
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 6,
+            "timeout": 10
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 70.315,
+          "median_left_a": 7.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 8,
+          "rate": 0.5,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.21306054633388813,
+            0.7869394536661118
+          ],
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
+          "outcome_counts": {
+            "A": 8,
+            "timeout": 8
+          },
+          "median_seconds": 121.46000000000001,
+          "median_winning_seconds": 54.269999999999996,
+          "median_left_a": 7.0,
+          "median_left_b": 0.5
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 10,
+          "rate": 0.625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.21728394021436043,
+            0.9245737997017582
+          ],
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
+          "outcome_counts": {
+            "timeout": 6,
+            "A": 10
+          },
+          "median_seconds": 44.019999999999996,
+          "median_winning_seconds": 41.96,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers7-soldiers9",
+      "section": "Field combat",
+      "title": "Above-budget soldier check",
+      "a": {
+        "kind": "Archers",
+        "count": 7,
+        "gold": 3150,
+        "wood": 350,
+        "equivalent": 3325.0,
+        "description": "7 archers",
+        "image": "archers7-soldiers9-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 9,
+        "gold": 3600,
+        "wood": 0,
+        "equivalent": 3600.0,
+        "description": "9 soldiers",
+        "image": "archers7-soldiers9-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
+      "poster": false,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 5,
+          "rate": 0.3125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.1042604864382286,
+            0.6778891133836318
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 5,
+            "timeout": 11
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 70.58,
+          "median_left_a": 7.0,
+          "median_left_b": 3.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 10,
+          "rate": 0.625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.24526213492208654,
+            0.894953957419412
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 10,
+            "timeout": 6
+          },
+          "median_seconds": 55.275000000000006,
+          "median_winning_seconds": 52.415,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 9,
+          "rate": 0.5625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.1686438481249714,
+            0.9026294935826994
+          ],
+          "seed_sd": 0.32043497223082784,
+          "seed_se": 0.1132908708968707,
+          "outcome_counts": {
+            "timeout": 7,
+            "A": 9
+          },
+          "median_seconds": 57.79,
+          "median_winning_seconds": 46.0,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers17-archers7",
+      "section": "Field combat",
+      "title": "Soldiers outlast archers",
+      "a": {
+        "kind": "Soldiers",
+        "count": 17,
+        "gold": 6800,
+        "wood": 0,
+        "equivalent": 6800.0,
+        "description": "17 soldiers",
+        "image": "soldiers17-archers7-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 7,
+        "gold": 3150,
+        "wood": 350,
+        "equivalent": 3325.0,
+        "description": "7 archers",
+        "image": "soldiers17-archers7-b.png"
+      },
+      "goal": "surviveA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "17 soldiers spend 2.05 times the archer cost. Survive 180s or win earlier.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 10,
+            "A": 6
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 51.795,
+          "median_left_a": 13.0,
+          "median_left_b": 3.5
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 14,
+            "A": 2
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 57.144999999999996,
+          "median_left_a": 10.0,
+          "median_left_b": 7.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 16
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 5.5,
+          "median_left_b": 7.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "OUTLASTS 180s"
+    },
+    {
+      "id": "soldiers25-archers7",
+      "section": "Field combat",
+      "title": "More soldiers outlast archers",
+      "a": {
+        "kind": "Soldiers",
+        "count": 25,
+        "gold": 10000,
+        "wood": 0,
+        "equivalent": 10000.0,
+        "description": "25 soldiers",
+        "image": "soldiers25-archers7-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 7,
+        "gold": 3150,
+        "wood": 350,
+        "equivalent": 3325.0,
+        "description": "7 archers",
+        "image": "soldiers25-archers7-b.png"
+      },
+      "goal": "surviveA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 12,
+            "timeout": 4
+          },
+          "median_seconds": 52.75,
+          "median_winning_seconds": 51.519999999999996,
+          "median_left_a": 21.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 9,
+            "A": 7
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 52.67,
+          "median_left_a": 17.5,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 8,
+            "timeout": 8
+          },
+          "median_seconds": 118.25,
+          "median_winning_seconds": 53.730000000000004,
+          "median_left_a": 14.5,
+          "median_left_b": 0.5
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "OUTLASTS 180s"
+    },
+    {
+      "id": "catapult-counter-soldiers",
+      "section": "Field combat",
+      "title": "Troops beat catapults",
+      "a": {
+        "kind": "Soldiers",
+        "count": 10,
+        "gold": 4000,
+        "wood": 0,
+        "equivalent": 4000.0,
+        "description": "10 soldiers",
+        "image": "catapult-counter-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "catapult-counter-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 21.98,
+          "median_winning_seconds": 21.98,
+          "median_left_a": 10.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 21.98,
+          "median_winning_seconds": 21.98,
+          "median_left_a": 10.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 21.98,
+          "median_winning_seconds": 21.98,
+          "median_left_a": 10.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapult-counter-archers",
+      "section": "Field combat",
+      "title": "Troops beat catapults",
+      "a": {
+        "kind": "Archers",
+        "count": 8,
+        "gold": 3600,
+        "wood": 400,
+        "equivalent": 3800.0,
+        "description": "8 archers",
+        "image": "catapult-counter-archers-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "catapult-counter-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 30.854999999999997,
+          "median_winning_seconds": 30.854999999999997,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 24.854999999999997,
+          "median_winning_seconds": 24.854999999999997,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 21.29,
+          "median_winning_seconds": 21.29,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapult-counter-riders",
+      "section": "Field combat",
+      "title": "Troops beat catapults",
+      "a": {
+        "kind": "Riders",
+        "count": 5,
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "catapult-counter-riders-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "catapult-counter-riders-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 17.645,
+          "median_winning_seconds": 17.645,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 17.17,
+          "median_winning_seconds": 17.17,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 16.08,
+          "median_winning_seconds": 16.08,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders5-archers9",
+      "section": "Field combat",
+      "title": "Riders beat kiting archers",
+      "a": {
+        "kind": "Riders",
+        "count": 5,
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "riders5-archers9-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 9,
+        "gold": 4050,
+        "wood": 450,
+        "equivalent": 4275.0,
+        "description": "9 archers",
+        "image": "riders5-archers9-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4,250 versus 4,275 gold-equivalent; archers have a 25-value advantage.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 7,
+          "rate": 0.4375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.21227499019152873,
+            0.7100907019718301
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "A": 7,
+            "timeout": 9
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 36.21,
+          "median_left_a": 4.0,
+          "median_left_b": 3.5
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 4,
+          "rate": 0.25,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0337727008729172,
+            0.6834645233702427
+          ],
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
+          "outcome_counts": {
+            "timeout": 11,
+            "B": 1,
+            "A": 4
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 33.69,
+          "median_left_a": 3.0,
+          "median_left_b": 3.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 9,
+            "B": 7
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 1.0,
+          "median_left_b": 2.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "fully-upgraded-archers7-riders9",
+      "section": "Field combat",
+      "title": "Archer research protects its investment",
+      "a": {
+        "kind": "Archers",
+        "count": 7,
+        "upgrade": 2,
+        "research_gold": 4500,
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 1
+          },
+          {
+            "research": "KeenflightArrows",
+            "level": 2
+          },
+          {
+            "research": "RunedPlating",
+            "level": 1
+          },
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 7650,
+        "wood": 350,
+        "equivalent": 7825.0,
+        "description": "7 archers",
+        "image": "fully-upgraded-archers7-riders9-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 9,
+        "upgrade": 0,
+        "gold": 7650,
+        "wood": 0,
+        "equivalent": 7650.0,
+        "description": "9 riders",
+        "image": "fully-upgraded-archers7-riders9-b.png"
+      },
+      "goal": "nonLossA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "timeout": 1
+          },
+          "median_seconds": 20.25,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 9.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "IS NOT DEFEATED BY"
+    },
+    {
+      "id": "fully-upgraded-archers15-riders13",
+      "section": "Field combat",
+      "title": "Archer research protects its investment",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 4500,
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 1
+          },
+          {
+            "research": "KeenflightArrows",
+            "level": 2
+          },
+          {
+            "research": "RunedPlating",
+            "level": 1
+          },
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 11250,
+        "wood": 750,
+        "equivalent": 11625.0,
+        "description": "15 archers",
+        "image": "fully-upgraded-archers15-riders13-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 13,
+        "upgrade": 0,
+        "gold": 11050,
+        "wood": 0,
+        "equivalent": 11050.0,
+        "description": "13 riders",
+        "image": "fully-upgraded-archers15-riders13-b.png"
+      },
+      "goal": "nonLossA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 16
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 5.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "IS NOT DEFEATED BY"
+    },
+    {
+      "id": "guard-holds-soldiers",
+      "section": "Tower defenses",
+      "title": "Towers hold against soldiers",
+      "a": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "guard-holds-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 6,
+        "gold": 2400,
+        "wood": 0,
+        "equivalent": 2400.0,
+        "description": "6 soldiers",
+        "image": "guard-holds-soldiers-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 50.519999999999996,
+          "median_winning_seconds": 50.519999999999996,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 55.42,
+          "median_winning_seconds": 55.42,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 55.42,
+          "median_winning_seconds": 55.42,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "soldiers-take-guard",
+      "section": "Tower defenses",
+      "title": "Soldiers take down towers",
+      "a": {
+        "kind": "Soldiers",
+        "count": 12,
+        "gold": 4800,
+        "wood": 0,
+        "equivalent": 4800.0,
+        "description": "12 soldiers",
+        "image": "soldiers-take-guard-a.png"
+      },
+      "b": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "soldiers-take-guard-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 2,
+          "rate": 0.125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0015711122847188118,
+            0.5754500196169425
+          ],
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
+          "outcome_counts": {
+            "B": 14,
+            "A": 2
+          },
+          "median_seconds": 104.5,
+          "median_winning_seconds": 107.0,
+          "median_left_a": 0.0,
+          "median_left_b": 1.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 111.41499999999999,
+          "median_winning_seconds": 111.41499999999999,
+          "median_left_a": 8.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 111.41499999999999,
+          "median_winning_seconds": 111.41499999999999,
+          "median_left_a": 8.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "guard-holds-archers",
+      "section": "Tower defenses",
+      "title": "Towers hold against archers",
+      "a": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "guard-holds-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 5,
+        "gold": 2250,
+        "wood": 250,
+        "equivalent": 2375.0,
+        "description": "5 archers",
+        "image": "guard-holds-archers-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 44.79,
+          "median_winning_seconds": 44.79,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 49.25,
+          "median_winning_seconds": 49.25,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 35.730000000000004,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 3.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "archers-take-guard",
+      "section": "Tower defenses",
+      "title": "Archers take down towers",
+      "a": {
+        "kind": "Archers",
+        "count": 10,
+        "gold": 4500,
+        "wood": 500,
+        "equivalent": 4750.0,
+        "description": "10 archers",
+        "image": "archers-take-guard-a.png"
+      },
+      "b": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "archers-take-guard-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 31.685,
+          "median_winning_seconds": 31.685,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 24.79,
+          "median_winning_seconds": 24.79,
+          "median_left_a": 9.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 22.38,
+          "median_winning_seconds": 22.38,
+          "median_left_a": 10.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "guard-holds-riders",
+      "section": "Tower defenses",
+      "title": "Towers hold against riders",
+      "a": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "guard-holds-riders-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 3,
+        "gold": 2550,
+        "wood": 0,
+        "equivalent": 2550.0,
+        "description": "3 riders",
+        "image": "guard-holds-riders-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 40.62,
+          "median_winning_seconds": 40.62,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 39.665,
+          "median_winning_seconds": 39.665,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 38.54,
+          "median_winning_seconds": 38.54,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "riders-take-guard",
+      "section": "Tower defenses",
+      "title": "Riders take down towers",
+      "a": {
+        "kind": "Riders",
+        "count": 6,
+        "gold": 5100,
+        "wood": 0,
+        "equivalent": 5100.0,
+        "description": "6 riders",
+        "image": "riders-take-guard-a.png"
+      },
+      "b": {
+        "kind": "GuardTowers",
+        "count": 2,
+        "gold": 2100,
+        "wood": 700,
+        "equivalent": 2450.0,
+        "description": "2 guard towers",
+        "image": "riders-take-guard-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 72.375,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 71.79,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 70.54,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "cannon-holds-soldiers",
+      "section": "Tower defenses",
+      "title": "Towers hold against soldiers",
+      "a": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "cannon-holds-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 9,
+        "gold": 3600,
+        "wood": 0,
+        "equivalent": 3600.0,
+        "description": "9 soldiers",
+        "image": "cannon-holds-soldiers-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 42.83,
+          "median_winning_seconds": 42.83,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 47.58,
+          "median_winning_seconds": 47.58,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 47.599999999999994,
+          "median_winning_seconds": 47.599999999999994,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "soldiers-take-cannon",
+      "section": "Tower defenses",
+      "title": "Soldiers take down towers",
+      "a": {
+        "kind": "Soldiers",
+        "count": 18,
+        "gold": 7200,
+        "wood": 0,
+        "equivalent": 7200.0,
+        "description": "18 soldiers",
+        "image": "soldiers-take-cannon-a.png"
+      },
+      "b": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "soldiers-take-cannon-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 62.62,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 62.67,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 65.29,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "cannon-holds-archers",
+      "section": "Tower defenses",
+      "title": "Towers hold against archers",
+      "a": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "cannon-holds-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 8,
+        "gold": 3600,
+        "wood": 400,
+        "equivalent": 3800.0,
+        "description": "8 archers",
+        "image": "cannon-holds-archers-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 41.08,
+          "median_winning_seconds": 41.08,
+          "median_left_a": 1.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 6,
+          "rate": 0.375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.06597428946111558,
+            0.7914790271235428
+          ],
+          "seed_sd": 0.5175491695067657,
+          "seed_se": 0.18298126367784995,
+          "outcome_counts": {
+            "B": 10,
+            "A": 6
+          },
+          "median_seconds": 40.894999999999996,
+          "median_winning_seconds": 41.08,
+          "median_left_a": 0.0,
+          "median_left_b": 1.5
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 29.04,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "archers-take-cannon",
+      "section": "Tower defenses",
+      "title": "Archers take down towers",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "gold": 6750,
+        "wood": 750,
+        "equivalent": 7125.0,
+        "description": "15 archers",
+        "image": "archers-take-cannon-a.png"
+      },
+      "b": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "archers-take-cannon-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 29.125,
+          "median_winning_seconds": 29.125,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 23.165,
+          "median_winning_seconds": 23.165,
+          "median_left_a": 13.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 20.415,
+          "median_winning_seconds": 20.415,
+          "median_left_a": 15.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "cannon-holds-riders",
+      "section": "Tower defenses",
+      "title": "Towers hold against riders",
+      "a": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "cannon-holds-riders-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 4,
+        "gold": 3400,
+        "wood": 0,
+        "equivalent": 3400.0,
+        "description": "4 riders",
+        "image": "cannon-holds-riders-b.png"
+      },
+      "goal": "holdA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 32.375,
+          "median_winning_seconds": 32.375,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 34.0,
+          "median_winning_seconds": 34.0,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 33.29,
+          "median_winning_seconds": 33.29,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "HOLDS AGAINST"
+    },
+    {
+      "id": "riders-take-cannon",
+      "section": "Tower defenses",
+      "title": "Riders take down towers",
+      "a": {
+        "kind": "Riders",
+        "count": 8,
+        "gold": 6800,
+        "wood": 0,
+        "equivalent": 6800.0,
+        "description": "8 riders",
+        "image": "riders-take-cannon-a.png"
+      },
+      "b": {
+        "kind": "CannonTowers",
+        "count": 2,
+        "gold": 3100,
+        "wood": 1000,
+        "equivalent": 3600.0,
+        "description": "2 cannon towers",
+        "image": "riders-take-cannon-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 54.92,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 54.04,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 55.585,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 2.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults3-guards5",
+      "section": "Tower defenses",
+      "title": "Catapults break expensive towers",
+      "a": {
+        "kind": "Catapults",
+        "count": 3,
+        "gold": 2700,
+        "wood": 600,
+        "equivalent": 3000.0,
+        "description": "3 catapults",
+        "image": "catapults3-guards5-a.png"
+      },
+      "b": {
+        "kind": "GuardTowers",
+        "count": 5,
+        "gold": 5250,
+        "wood": 1750,
+        "equivalent": 6125.0,
+        "description": "5 guard towers",
+        "image": "catapults3-guards5-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Guard towers cost 2.04 times the catapult army.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 48.83,
+          "median_winning_seconds": 48.83,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 48.83,
+          "median_winning_seconds": 48.83,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 48.83,
+          "median_winning_seconds": 48.83,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults5-cannons6",
+      "section": "Tower defenses",
+      "title": "Catapults break expensive towers",
+      "a": {
+        "kind": "Catapults",
+        "count": 5,
+        "gold": 4500,
+        "wood": 1000,
+        "equivalent": 5000.0,
+        "description": "5 catapults",
+        "image": "catapults5-cannons6-a.png"
+      },
+      "b": {
+        "kind": "CannonTowers",
+        "count": 6,
+        "gold": 9300,
+        "wood": 3000,
+        "equivalent": 10800.0,
+        "description": "6 cannon towers",
+        "image": "catapults5-cannons6-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Cannon towers cost 2.16 times the catapult army.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 42.38,
+          "median_winning_seconds": 42.38,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 42.38,
+          "median_winning_seconds": 42.38,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 42.38,
+          "median_winning_seconds": 42.38,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "healer5-soldiers",
+      "section": "Healing and mixed armies",
+      "title": "One healer supports five troops",
+      "a": {
+        "kind": "Soldiers",
+        "count": 5,
+        "healers": 1,
+        "gold": 2700,
+        "wood": 0,
+        "equivalent": 2700.0,
+        "description": "5 soldiers + 1 healer",
+        "image": "healer5-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 7,
+        "gold": 2800,
+        "wood": 0,
+        "equivalent": 2800.0,
+        "description": "7 soldiers",
+        "image": "healer5-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.36517556871914636,
+            0.9881716052461417
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 24.27,
+          "median_winning_seconds": 22.88,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.36517556871914636,
+            0.9881716052461417
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 24.27,
+          "median_winning_seconds": 22.88,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.36517556871914636,
+            0.9881716052461417
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 24.27,
+          "median_winning_seconds": 22.88,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "healer5-archers",
+      "section": "Healing and mixed armies",
+      "title": "One healer supports five troops",
+      "a": {
+        "kind": "Archers",
+        "count": 5,
+        "healers": 1,
+        "gold": 2950,
+        "wood": 250,
+        "equivalent": 3075.0,
+        "description": "5 archers + 1 healer",
+        "image": "healer5-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 7,
+        "gold": 3150,
+        "wood": 350,
+        "equivalent": 3325.0,
+        "description": "7 archers",
+        "image": "healer5-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 38.519999999999996,
+          "median_winning_seconds": 38.519999999999996,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5013987320773392,
+            0.9992144438576406
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "A": 15,
+            "B": 1
+          },
+          "median_seconds": 30.605,
+          "median_winning_seconds": 30.0,
+          "median_left_a": 2.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 12,
+          "rate": 0.75,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.31653547662975734,
+            0.9662272991270828
+          ],
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
+          "outcome_counts": {
+            "A": 12,
+            "B": 3,
+            "draw": 1
+          },
+          "median_seconds": 25.17,
+          "median_winning_seconds": 24.565,
+          "median_left_a": 2.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "healer5-catapults",
+      "section": "Healing and mixed armies",
+      "title": "One healer supports five troops",
+      "a": {
+        "kind": "Catapults",
+        "count": 5,
+        "healers": 1,
+        "gold": 5200,
+        "wood": 1000,
+        "equivalent": 5700.0,
+        "description": "5 catapults + 1 healer",
+        "image": "healer5-catapults-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 6,
+        "gold": 5400,
+        "wood": 1200,
+        "equivalent": 6000.0,
+        "description": "6 catapults",
+        "image": "healer5-catapults-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 26.724999999999998,
+          "median_winning_seconds": 26.724999999999998,
+          "median_left_a": 2.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 26.724999999999998,
+          "median_winning_seconds": 26.724999999999998,
+          "median_left_a": 2.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 26.724999999999998,
+          "median_winning_seconds": 26.724999999999998,
+          "median_left_a": 2.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "healing-unlock-35",
+      "section": "Healing and mixed armies",
+      "title": "Large armies justify healing research",
+      "a": {
+        "kind": "Archers",
+        "count": 35,
+        "healers": 7,
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "FleshBindResearch",
+            "level": 1
+          }
+        ],
+        "gold": 23650,
+        "wood": 1750,
+        "equivalent": 24525.0,
+        "description": "35 archers + 7 healers",
+        "image": "healing-unlock-35-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 52,
+        "gold": 23400,
+        "wood": 2600,
+        "equivalent": 24700.0,
+        "description": "52 archers",
+        "image": "healing-unlock-35-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 56.165,
+          "median_winning_seconds": 56.165,
+          "median_left_a": 14.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 47.085,
+          "median_winning_seconds": 47.085,
+          "median_left_a": 10.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.3933842283240391,
+            0.9670128552694423
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 39.585,
+          "median_winning_seconds": 39.25,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "healing-unlock-50",
+      "section": "Healing and mixed armies",
+      "title": "Large armies justify healing research",
+      "a": {
+        "kind": "Archers",
+        "count": 50,
+        "healers": 10,
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "FleshBindResearch",
+            "level": 1
+          }
+        ],
+        "gold": 32500,
+        "wood": 2500,
+        "equivalent": 33750.0,
+        "description": "50 archers + 10 healers",
+        "image": "healing-unlock-50-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 71,
+        "gold": 31950,
+        "wood": 3550,
+        "equivalent": 33725.0,
+        "description": "71 archers",
+        "image": "healing-unlock-50-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Includes every healer and the first 3,000-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
+      "poster": false,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 57.394999999999996,
+          "median_winning_seconds": 57.394999999999996,
+          "median_left_a": 22.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 47.96,
+          "median_winning_seconds": 47.96,
+          "median_left_a": 18.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 42.335,
+          "median_winning_seconds": 42.335,
+          "median_left_a": 16.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "mixed-vs-soldiers",
+      "section": "Healing and mixed armies",
+      "title": "Mixed army beats pure soldiers",
+      "a": {
+        "kind": "Archers",
+        "count": 4,
+        "soldiers": 5,
+        "gold": 3800,
+        "wood": 200,
+        "equivalent": 3900.0,
+        "description": "4 archers + 5 soldiers",
+        "image": "mixed-vs-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 10,
+        "gold": 4000,
+        "wood": 0,
+        "equivalent": 4000.0,
+        "description": "10 soldiers",
+        "image": "mixed-vs-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 6,
+            "timeout": 10
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 3.0,
+          "median_left_b": 6.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 3,
+            "timeout": 12,
+            "A": 1
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 62.42,
+          "median_left_a": 4.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 2,
+          "rate": 0.125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.011042838611498882,
+            0.557975679586572
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 2,
+            "timeout": 13,
+            "B": 1
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 57.29,
+          "median_left_a": 4.0,
+          "median_left_b": 3.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "mixed-vs-archers",
+      "section": "Healing and mixed armies",
+      "title": "Mixed army beats pure archers",
+      "a": {
+        "kind": "Archers",
+        "count": 4,
+        "soldiers": 5,
+        "gold": 3800,
+        "wood": 200,
+        "equivalent": 3900.0,
+        "description": "4 archers + 5 soldiers",
+        "image": "mixed-vs-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 8,
+        "gold": 3600,
+        "wood": 400,
+        "equivalent": 3800.0,
+        "description": "8 archers",
+        "image": "mixed-vs-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 14,
+            "timeout": 2
+          },
+          "median_seconds": 43.105000000000004,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 32.21,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 23.955,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-weapon-1",
+      "section": "Upgrade value",
+      "title": "15 soldiers: weapon upgrade 1",
+      "a": {
+        "kind": "Soldiers",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 1
+          }
+        ],
+        "gold": 6750,
+        "wood": 0,
+        "equivalent": 6750.0,
+        "description": "15 soldiers",
+        "image": "soldiers-weapon-1-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 17,
+        "upgrade": 0,
+        "levels": {
+          "TemperedEdges": 0
+        },
+        "gold": 6800,
+        "wood": 0,
+        "equivalent": 6800.0,
+        "description": "17 soldiers",
+        "image": "soldiers-weapon-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 5,
+          "rate": 0.3125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.1042604864382286,
+            0.6778891133836318
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "B": 11,
+            "A": 5
+          },
+          "median_seconds": 25.104999999999997,
+          "median_winning_seconds": 23.96,
+          "median_left_a": 0.0,
+          "median_left_b": 7.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-weapon-2",
+      "section": "Upgrade value",
+      "title": "15 soldiers: weapon upgrade 2",
+      "a": {
+        "kind": "Soldiers",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "TemperedEdges": 2
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 2
+          }
+        ],
+        "gold": 7500,
+        "wood": 0,
+        "equivalent": 7500.0,
+        "description": "15 soldiers",
+        "image": "soldiers-weapon-2-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 19,
+        "upgrade": 1,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "gold": 7600,
+        "wood": 0,
+        "equivalent": 7600.0,
+        "description": "19 soldiers",
+        "image": "soldiers-weapon-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 17.705,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 11.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-armor-1",
+      "section": "Upgrade value",
+      "title": "15 soldiers: armor upgrade 1",
+      "a": {
+        "kind": "Soldiers",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 6750,
+        "wood": 0,
+        "equivalent": 6750.0,
+        "description": "15 soldiers",
+        "image": "soldiers-armor-1-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 17,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 6800,
+        "wood": 0,
+        "equivalent": 6800.0,
+        "description": "17 soldiers",
+        "image": "soldiers-armor-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 2,
+          "rate": 0.125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0015711122847188118,
+            0.5754500196169425
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 2,
+            "B": 14
+          },
+          "median_seconds": 27.875,
+          "median_winning_seconds": 32.46,
+          "median_left_a": 0.0,
+          "median_left_b": 8.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-armor-2",
+      "section": "Upgrade value",
+      "title": "15 soldiers: armor upgrade 2",
+      "a": {
+        "kind": "Soldiers",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 7500,
+        "wood": 0,
+        "equivalent": 7500.0,
+        "description": "15 soldiers",
+        "image": "soldiers-armor-2-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 19,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 7600,
+        "wood": 0,
+        "equivalent": 7600.0,
+        "description": "19 soldiers",
+        "image": "soldiers-armor-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 34.5,
+          "median_winning_seconds": 36.04,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-weapon-1",
+      "section": "Upgrade value",
+      "title": "15 archers: weapon upgrade 1",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "KeenflightArrows": 1
+        },
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 1
+          }
+        ],
+        "gold": 7500,
+        "wood": 750,
+        "equivalent": 7875.0,
+        "description": "15 archers",
+        "image": "archers-weapon-1-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 17,
+        "upgrade": 0,
+        "levels": {
+          "KeenflightArrows": 0
+        },
+        "gold": 7650,
+        "wood": 850,
+        "equivalent": 8075.0,
+        "description": "17 archers",
+        "image": "archers-weapon-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5013987320773392,
+            0.9992144438576406
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "A": 15,
+            "B": 1
+          },
+          "median_seconds": 36.230000000000004,
+          "median_winning_seconds": 35.67,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-weapon-2",
+      "section": "Upgrade value",
+      "title": "15 archers: weapon upgrade 2",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "KeenflightArrows": 2
+        },
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 2
+          }
+        ],
+        "gold": 8250,
+        "wood": 750,
+        "equivalent": 8625.0,
+        "description": "15 archers",
+        "image": "archers-weapon-2-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 18,
+        "upgrade": 1,
+        "levels": {
+          "KeenflightArrows": 1
+        },
+        "gold": 8100,
+        "wood": 900,
+        "equivalent": 8550.0,
+        "description": "18 archers",
+        "image": "archers-weapon-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 31.855,
+          "median_winning_seconds": 34.38,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-armor-1",
+      "section": "Upgrade value",
+      "title": "15 archers: armor upgrade 1",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 7500,
+        "wood": 750,
+        "equivalent": 7875.0,
+        "description": "15 archers",
+        "image": "archers-armor-1-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 17,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 7650,
+        "wood": 850,
+        "equivalent": 8075.0,
+        "description": "17 archers",
+        "image": "archers-armor-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 35.935,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 7.5
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-armor-2",
+      "section": "Upgrade value",
+      "title": "15 archers: armor upgrade 2",
+      "a": {
+        "kind": "Archers",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 8250,
+        "wood": 750,
+        "equivalent": 8625.0,
+        "description": "15 archers",
+        "image": "archers-armor-2-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 18,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 8100,
+        "wood": 900,
+        "equivalent": 8550.0,
+        "description": "18 archers",
+        "image": "archers-armor-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 32.894999999999996,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-weapon-1",
+      "section": "Upgrade value",
+      "title": "15 riders: weapon upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 1
+          }
+        ],
+        "gold": 13500,
+        "wood": 0,
+        "equivalent": 13500.0,
+        "description": "15 riders",
+        "image": "riders-weapon-1-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 16,
+        "upgrade": 0,
+        "levels": {
+          "TemperedEdges": 0
+        },
+        "gold": 13600,
+        "wood": 0,
+        "equivalent": 13600.0,
+        "description": "16 riders",
+        "image": "riders-weapon-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.36517556871914636,
+            0.9881716052461417
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "B": 3,
+            "A": 13
+          },
+          "median_seconds": 27.855,
+          "median_winning_seconds": 27.08,
+          "median_left_a": 3.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-weapon-2",
+      "section": "Upgrade value",
+      "title": "15 riders: weapon upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "TemperedEdges": 2
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 2
+          }
+        ],
+        "gold": 14250,
+        "wood": 0,
+        "equivalent": 14250.0,
+        "description": "15 riders",
+        "image": "riders-weapon-2-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 17,
+        "upgrade": 1,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "gold": 14450,
+        "wood": 0,
+        "equivalent": 14450.0,
+        "description": "17 riders",
+        "image": "riders-weapon-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 21.955,
+          "median_winning_seconds": 27.21,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-armor-1",
+      "section": "Upgrade value",
+      "title": "15 riders: armor upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 13500,
+        "wood": 0,
+        "equivalent": 13500.0,
+        "description": "15 riders",
+        "image": "riders-armor-1-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 16,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 13600,
+        "wood": 0,
+        "equivalent": 13600.0,
+        "description": "16 riders",
+        "image": "riders-armor-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 27.5,
+          "median_winning_seconds": 27.5,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-armor-2",
+      "section": "Upgrade value",
+      "title": "15 riders: armor upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 14250,
+        "wood": 0,
+        "equivalent": 14250.0,
+        "description": "15 riders",
+        "image": "riders-armor-2-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 17,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 14450,
+        "wood": 0,
+        "equivalent": 14450.0,
+        "description": "17 riders",
+        "image": "riders-armor-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 10,
+          "rate": 0.625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.2085209728764572,
+            0.9340257105388845
+          ],
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
+          "outcome_counts": {
+            "A": 10,
+            "B": 5,
+            "timeout": 1
+          },
+          "median_seconds": 41.455,
+          "median_winning_seconds": 38.144999999999996,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-speed-1",
+      "section": "Upgrade value",
+      "title": "15 riders: speed upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "WindrunnerTraining": 1
+        },
+        "purchases": [
+          {
+            "research": "WindrunnerTraining",
+            "level": 1
+          }
+        ],
+        "gold": 13500,
+        "wood": 0,
+        "equivalent": 13500.0,
+        "description": "15 riders",
+        "image": "riders-speed-1-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 16,
+        "upgrade": 0,
+        "levels": {
+          "WindrunnerTraining": 0
+        },
+        "gold": 13600,
+        "wood": 0,
+        "equivalent": 13600.0,
+        "description": "16 riders",
+        "image": "riders-speed-1-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 25.975,
+          "median_winning_seconds": 35.58,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-speed-2",
+      "section": "Upgrade value",
+      "title": "15 riders: speed upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "WindrunnerTraining": 2
+        },
+        "purchases": [
+          {
+            "research": "WindrunnerTraining",
+            "level": 2
+          }
+        ],
+        "gold": 14250,
+        "wood": 0,
+        "equivalent": 14250.0,
+        "description": "15 riders",
+        "image": "riders-speed-2-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 17,
+        "upgrade": 1,
+        "levels": {
+          "WindrunnerTraining": 1
+        },
+        "gold": 14450,
+        "wood": 0,
+        "equivalent": 14450.0,
+        "description": "17 riders",
+        "image": "riders-speed-2-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 21.29,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 8.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spiders4-soldiers",
+      "section": "Tech 3 summons",
+      "title": "Spiders win at equal numbers",
+      "a": {
+        "kind": "Spiders",
+        "count": 4,
+        "gold": 0,
+        "wood": 0,
+        "equivalent": 0.0,
+        "description": "4 spiders",
+        "image": "spiders4-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 4,
+        "gold": 1600,
+        "wood": 0,
+        "equivalent": 1600.0,
+        "description": "4 soldiers",
+        "image": "spiders4-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 9.585,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 9.585,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 9.585,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-package-soldiers",
+      "section": "Tech 3 summons",
+      "title": "Four full mages reward their cost",
+      "a": {
+        "kind": "Mages",
+        "count": 4,
+        "summon": "SpidersSpell",
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "SpidersResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4350,
+        "wood": 0,
+        "equivalent": 4350.0,
+        "description": "4 mages \u2192 16 spiders",
+        "image": "spider-package-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 10,
+        "gold": 4000,
+        "wood": 0,
+        "equivalent": 4000.0,
+        "description": "10 soldiers",
+        "image": "spider-package-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "poster": true,
+      "rule": "spider-summoners",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 12.79,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 12.545000000000002,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 12.545000000000002,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spiders4-archers",
+      "section": "Tech 3 summons",
+      "title": "Spiders win at equal numbers",
+      "a": {
+        "kind": "Spiders",
+        "count": 4,
+        "gold": 0,
+        "wood": 0,
+        "equivalent": 0.0,
+        "description": "4 spiders",
+        "image": "spiders4-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 4,
+        "gold": 1800,
+        "wood": 200,
+        "equivalent": 1900.0,
+        "description": "4 archers",
+        "image": "spiders4-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 15,
+            "timeout": 1
+          },
+          "median_seconds": 23.77,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 17.62,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 13.835,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-package-archers",
+      "section": "Tech 3 summons",
+      "title": "Four full mages reward their cost",
+      "a": {
+        "kind": "Mages",
+        "count": 4,
+        "summon": "SpidersSpell",
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "SpidersResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4350,
+        "wood": 0,
+        "equivalent": 4350.0,
+        "description": "4 mages \u2192 16 spiders",
+        "image": "spider-package-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 9,
+        "gold": 4050,
+        "wood": 450,
+        "equivalent": 4275.0,
+        "description": "9 archers",
+        "image": "spider-package-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "poster": true,
+      "rule": "spider-summoners",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 6,
+            "B": 10
+          },
+          "median_seconds": 49.67,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 9.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 7,
+            "B": 9
+          },
+          "median_seconds": 39.125,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 9.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 14,
+            "timeout": 2
+          },
+          "median_seconds": 22.46,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 9.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spiders4-riders",
+      "section": "Tech 3 summons",
+      "title": "Spiders win at equal numbers",
+      "a": {
+        "kind": "Spiders",
+        "count": 4,
+        "gold": 0,
+        "wood": 0,
+        "equivalent": 0.0,
+        "description": "4 spiders",
+        "image": "spiders4-riders-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 4,
+        "gold": 3400,
+        "wood": 0,
+        "equivalent": 3400.0,
+        "description": "4 riders",
+        "image": "spiders4-riders-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 8.12,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 7.92,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 7.62,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-package-riders",
+      "section": "Tech 3 summons",
+      "title": "Four full mages reward their cost",
+      "a": {
+        "kind": "Mages",
+        "count": 4,
+        "summon": "SpidersSpell",
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "SpidersResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4350,
+        "wood": 0,
+        "equivalent": 4350.0,
+        "description": "4 mages \u2192 16 spiders",
+        "image": "spider-package-riders-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 5,
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "spider-package-riders-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "poster": true,
+      "rule": "spider-summoners",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 13.085,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 13.02,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 12.355,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spiders4-catapults",
+      "section": "Tech 3 summons",
+      "title": "Spiders win at equal numbers",
+      "a": {
+        "kind": "Spiders",
+        "count": 4,
+        "gold": 0,
+        "wood": 0,
+        "equivalent": 0.0,
+        "description": "4 spiders",
+        "image": "spiders4-catapults-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "spiders4-catapults-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
+      "poster": true,
+      "rule": "concrete",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 12,
+          "rate": 0.75,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.35350710357255327,
+            0.9356166383132571
+          ],
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
+          "outcome_counts": {
+            "A": 12,
+            "timeout": 4
+          },
+          "median_seconds": 43.644999999999996,
+          "median_winning_seconds": 42.685,
+          "median_left_a": 4.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5013987320773392,
+            0.9992144438576406
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "A": 15,
+            "timeout": 1
+          },
+          "median_seconds": 89.415,
+          "median_winning_seconds": 89.04,
+          "median_left_a": 4.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 6,
+          "rate": 0.375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.10504604258058801,
+            0.7547378650779135
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 6,
+            "timeout": 10
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": 165.915,
+          "median_left_a": 4.0,
+          "median_left_b": 1.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-package-catapults",
+      "section": "Tech 3 summons",
+      "title": "Four full mages reward their cost",
+      "a": {
+        "kind": "Mages",
+        "count": 4,
+        "summon": "SpidersSpell",
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "SpidersResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4350,
+        "wood": 0,
+        "equivalent": 4350.0,
+        "description": "4 mages \u2192 16 spiders",
+        "image": "spider-package-catapults-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "spider-package-catapults-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "poster": true,
+      "rule": "spider-summoners",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 19.585,
+          "median_winning_seconds": 19.585,
+          "median_left_a": 16.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 27.185000000000002,
+          "median_winning_seconds": 27.185000000000002,
+          "median_left_a": 16.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 48.855000000000004,
+          "median_winning_seconds": 48.855000000000004,
+          "median_left_a": 16.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "daemon-spider-package",
+      "section": "Tech 3 summons",
+      "title": "Daemon package beats spider package",
+      "a": {
+        "kind": "Mages",
+        "count": 1,
+        "summon": "DaemonSpell",
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "DaemonResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3900,
+        "wood": 0,
+        "equivalent": 3900.0,
+        "description": "1 mage \u2192 1 daemon",
+        "image": "daemon-spider-package-a.png"
+      },
+      "b": {
+        "kind": "Mages",
+        "count": 3,
+        "summon": "SpidersSpell",
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "SpidersResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3450,
+        "wood": 0,
+        "equivalent": 3450.0,
+        "description": "3 mages \u2192 12 spiders",
+        "image": "daemon-spider-package-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
+      "poster": true,
+      "rule": "daemon-spiders",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 13.105,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 9.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 4,
+          "rate": 0.25,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.022085677222997764,
+            0.6941988429447647
+          ],
+          "seed_sd": 0.3779644730092272,
+          "seed_se": 0.13363062095621217,
+          "outcome_counts": {
+            "B": 12,
+            "A": 4
+          },
+          "median_seconds": 22.939999999999998,
+          "median_winning_seconds": 25.58,
+          "median_left_a": 0.0,
+          "median_left_b": 3.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 29.38,
+          "median_winning_seconds": 29.38,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "daemon-guards",
+      "section": "Tech 3 summons",
+      "title": "Daemon breaks expensive guard towers",
+      "a": {
+        "kind": "Mages",
+        "count": 1,
+        "summon": "DaemonSpell",
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "DaemonResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3900,
+        "wood": 0,
+        "equivalent": 3900.0,
+        "description": "1 mage \u2192 1 daemon",
+        "image": "daemon-guards-a.png"
+      },
+      "b": {
+        "kind": "GuardTowers",
+        "count": 6,
+        "gold": 6300,
+        "wood": 2100,
+        "equivalent": 7350.0,
+        "description": "6 guard towers",
+        "image": "daemon-guards-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
+      "poster": true,
+      "rule": "daemon-towers",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 24.46,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 26.92,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 29.105,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "daemon-cannons",
+      "section": "Tech 3 summons",
+      "title": "Daemon breaks expensive cannon towers",
+      "a": {
+        "kind": "Mages",
+        "count": 1,
+        "summon": "DaemonSpell",
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "DaemonResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3900,
+        "wood": 0,
+        "equivalent": 3900.0,
+        "description": "1 mage \u2192 1 daemon",
+        "image": "daemon-cannons-a.png"
+      },
+      "b": {
+        "kind": "CannonTowers",
+        "count": 4,
+        "gold": 6200,
+        "wood": 2000,
+        "equivalent": 7200.0,
+        "description": "4 cannon towers",
+        "image": "daemon-cannons-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
+      "poster": true,
+      "rule": "daemon-towers",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 21.33,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 21.33,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 21.395,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    }
+  ]
+}

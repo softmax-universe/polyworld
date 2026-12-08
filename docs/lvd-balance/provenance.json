@@ -1,0 +1,17 @@
+{
+  "game_revision": "ac28975",
+  "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
+  "seeds": 8,
+  "side_assignments": 2,
+  "duration_seconds": 180,
+  "battles": 2176,
+  "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
+  "composition": "Pixie; native Nim; exact labels from validated report.json",
+  "gameplay_changed": false,
+  "game_sources": {
+    "games/light_vs_dark/content.nim": "e05dc86e1f910fac893eab565667be67fc6b5d3b4bb07a19b6d730a6edf734e9",
+    "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
+    "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
+  },
+  "tools_revision": "fb07ac5"
+}

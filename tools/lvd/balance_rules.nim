@@ -402,8 +402,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       doAssert a.kind in {Soldiers, Archers} and a.healers == 0
       let soldiers = a.soldiers + (if a.kind == Soldiers: a.count else: 0)
       let archers = if a.kind == Archers: a.count else: 0
-      let skirmishFirst = side == 0 and s.b.kind == Soldiers
-      ids[side] = w.spawnCompactArmy(owner, soldiers, archers, archersLead = skirmishFirst)
+      ids[side] = w.spawnCompactArmy(owner, soldiers, archers, archersLead = side == 0)
       continue
     if a.kind == Necrolytes and not a.isSummoner:
       w.players[owner].researchLevels[FleshBindResearch] = 1

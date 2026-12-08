@@ -15,25 +15,22 @@
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 96,
-  "reused_battles": 2704,
+  "retested_battles": 48,
+  "reused_battles": 2752,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Refreshed both Tier 1 mixed-army matchups with the front ranks starting 11 tiles apart and renewed Archer retreats when melee breaks through. Other matchup results are historical.",
+  "reuse_reason": "Refreshed the mixed army versus eight Archers with the mixed Archers opening fire and the opposing Archers kiting together. Other matchup results are retained.",
   "retested_matchups": [
     "mixed-vs-archers-u0",
     "mixed-vs-archers-u1",
-    "mixed-vs-archers-u2",
-    "mixed-vs-soldiers-u0",
-    "mixed-vs-soldiers-u1",
-    "mixed-vs-soldiers-u2"
+    "mixed-vs-archers-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
     "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-    "tools/lvd/stitch_poster.nim": "9fa89513703fb91ecb744ae6f36ccb4e6591381ae91453a13cf9712eb31fd1f2",
+    "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-    "tools/lvd/balance_rules.nim": "e87a5100a603c3ade01ba94844e5a843b098f5dc9076af216aa1c91681ea6458",
-    "tools/lvd/cost_analysis.nim": "72e71b906434f614213ee64a17584fa4647bf88ae081bb5ce1a8b59c0199eb29"
+    "tools/lvd/balance_rules.nim": "074d82a4264a82274d76c66e4ba88366eaf5c3f9c43b1b2ad40d1e74585b590b",
+    "tools/lvd/cost_analysis.nim": "be6636f911a2ef6a6161c01539ec762ee74f81830a40e621c120f4b20d453920"
   },
   "scoring_updates": [
     {
@@ -408,12 +405,29 @@
         "mixed-vs-soldiers-u1",
         "mixed-vs-soldiers-u2"
       ]
+    },
+    {
+      "game_revision": "5336154a",
+      "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+      "refreshed_scope": "Tier 1 mixed-army skirmishes at 11 tiles",
+      "retested_battles": 96,
+      "reused_battles": 2704,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Refreshed both Tier 1 mixed-army matchups with the front ranks starting 11 tiles apart and renewed Archer retreats when melee breaks through. Other matchup results are historical.",
+      "retested_matchups": [
+        "mixed-vs-archers-u0",
+        "mixed-vs-archers-u1",
+        "mixed-vs-archers-u2",
+        "mixed-vs-soldiers-u0",
+        "mixed-vs-soldiers-u1",
+        "mixed-vs-soldiers-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "be91a3508ac44682e123a5277b3c68a54c1d88d73cb9fb81af287f1fc3a8ff17",
+  "rule_manifest_sha256": "2665b00789e7a03b24f5ac6a8483edb8ff14a0d40d7c463c3c75fe042a651180",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
   "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
-  "refreshed_scope": "Tier 1 mixed-army skirmishes at 11 tiles",
+  "refreshed_scope": "Tier 1 mixed army versus kiting Archers",
   "retained_scopes": [
     {
       "scope": "Other Tier 2 matchups",
@@ -450,6 +464,10 @@
     {
       "scope": "Tier 1 coordinated Archers versus 17 Soldiers",
       "game_revision": "81db28a6"
+    },
+    {
+      "scope": "Tier 1 mixed army versus Soldiers at 11 tiles",
+      "game_revision": "5336154a"
     }
   ]
 }

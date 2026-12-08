@@ -161,6 +161,38 @@ proc rallyStragglers(w: World, owner: int32, units: openArray[Unit]) =
       let offset = rally - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
       discard w.applyMove(owner, unit.id, x, y, offset)
 
+proc nearestSkirmishThreat(w: World, owner: int32, bows, enemies: openArray[Unit]):
+    tuple[unit: Unit, distance: Fixed] =
+  result.distance = Fixed.high
+  for enemy in enemies:
+    if w.unitVisible(owner, enemy):
+      for archer in bows:
+        let distance = length(enemy.body.pos - archer.body.pos)
+        if distance < result.distance:
+          result = (enemy, distance)
+
+proc continueSkirmishRetreat(w: World, owner: int32, bows: openArray[Unit],
+    threat: Unit, retreatTick: var int32, retreatGoal: var FixedVec2) =
+  ## Keep long retreat orders until the rank nears its destination or stalls.
+  if retreatTick >= 0 and w.tick - retreatTick < TickRate: return
+  let center = rankCenter(bows)
+  var withdrawing = false
+  for archer in bows:
+    if archer.state == UnitMoving and not archer.attackMove:
+      withdrawing = true
+  if retreatTick >= 0 and withdrawing and length(center - retreatGoal) > 1'fx and
+      w.tick - retreatTick < 4 * TickRate: return
+  let away = normalize(center - threat.body.pos)
+  let edge = fixed(w.map.side - 4)
+  retreatGoal = clamp(center + away * 4'fx, fixedVec2(4'fx, 14'fx), fixedVec2(edge, edge))
+  if length(retreatGoal - center) < 2'fx:
+    let low = fixedVec2(retreatGoal.x, max(14'fx, center.y - 4'fx))
+    let high = fixedVec2(retreatGoal.x, min(edge, center.y + 4'fx))
+    retreatGoal = if length(low - threat.body.pos) > length(high - threat.body.pos): low
+      else: high
+  w.orderSkirmishRank(owner, bows, retreatGoal, attack = false)
+  retreatTick = w.tick
+
 proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: World) {.closure.} =
   ## Give each rank a sustained order and intervene only at tactical transitions.
   let opponent = mixedOwner xor 1
@@ -168,9 +200,9 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
   let screenX = 40.5'fx - forward * 5'fx
   var searchX = [57.5'fx, 23.5'fx]
   var opened = false
-  var retreatTick = -1'i32
-  var retreatGoal = FixedVec2Zero
-  var screenCommitted = not versusSoldiers
+  var retreatTick = [-1'i32, -1'i32]
+  var retreatGoal: array[2, FixedVec2]
+  var screenCommitted = false
   result = proc(w: World) =
     if w.tick mod 6 != 0: return
     var troops: array[2, array[2, seq[Unit]]]
@@ -180,58 +212,47 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
     let soldiers = troops[mixedOwner][0]
     let bows = troops[mixedOwner][1]
     if not opened:
+      w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(screenX, 40.5'fx), attack = false)
       if versusSoldiers:
-        w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(screenX, 40.5'fx), attack = false)
         w.orderSkirmishRank(mixedOwner, bows, fixedVec2(40.5'fx, 40.5'fx), attack = false)
       else:
         let destination = fixedVec2(searchX[mixedOwner], 40.5'fx)
-        w.orderSkirmishRank(mixedOwner, soldiers, destination)
-        w.orderSkirmishRank(mixedOwner, bows, destination, compactRows(soldiers.len))
+        w.orderSkirmishRank(mixedOwner, bows, destination)
       let destination = fixedVec2(searchX[opponent], 40.5'fx)
       w.orderSkirmishRank(opponent, troops[opponent][0], destination)
       w.orderSkirmishRank(opponent, troops[opponent][1], destination)
       opened = true
 
+    var commitScreen = false
     if versusSoldiers:
-      var threatDistance = Fixed.high
-      var threat: Unit
-      for enemy in troops[opponent][0]:
-        if w.unitVisible(mixedOwner, enemy):
-          for archer in bows:
-            let distance = length(enemy.body.pos - archer.body.pos)
-            if distance < threatDistance:
-              threatDistance = distance
-              threat = enemy
+      let (threat, threatDistance) = w.nearestSkirmishThreat(mixedOwner, bows, troops[opponent][0])
       if not screenCommitted:
-        if retreatTick < 0 and threatDistance <= 4.2'fx:
-          retreatGoal = rankCenter(bows) - fixedVec2(forward * 4'fx, FixedZero)
-          w.orderSkirmishRank(mixedOwner, bows, retreatGoal, attack = false)
-          retreatTick = w.tick
-        if bows.len == 0 or (retreatTick >= 0 and w.tick - retreatTick >= TickRate and
-            (threatDistance <= 3.25'fx or w.tick - retreatTick >= 2 * TickRate)):
-          for soldier in soldiers:
-            discard w.applyHoldPosition(mixedOwner, soldier.id, false)
-          w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(40.5'fx + forward * 4'fx, 40.5'fx))
-          screenCommitted = true
+        if retreatTick[mixedOwner] < 0 and threatDistance <= 4.2'fx:
+          retreatGoal[mixedOwner] = rankCenter(bows) - fixedVec2(forward * 4'fx, FixedZero)
+          w.orderSkirmishRank(mixedOwner, bows, retreatGoal[mixedOwner], attack = false)
+          retreatTick[mixedOwner] = w.tick
+        let retreatAge = w.tick - retreatTick[mixedOwner]
+        commitScreen = bows.len == 0 or (retreatTick[mixedOwner] >= 0 and retreatAge >= TickRate and
+          (threatDistance <= 3.25'fx or retreatAge >= 2 * TickRate))
       elif threat != nil and threatDistance <= (if soldiers.len == 0: 4.2'fx else: 2.9'fx):
-        let center = rankCenter(bows)
-        var withdrawing = false
+        w.continueSkirmishRetreat(mixedOwner, bows, threat, retreatTick[mixedOwner], retreatGoal[mixedOwner])
+    else:
+      if not screenCommitted:
+        commitScreen = bows.len == 0
         for archer in bows:
-          if archer.state == UnitMoving and not archer.attackMove:
-            withdrawing = true
-        if w.tick - retreatTick >= TickRate and (not withdrawing or
-            length(center - retreatGoal) <= 1'fx or w.tick - retreatTick >= 4 * TickRate):
-          # Keep using long retreat orders when melee breaks through the screen.
-          let away = normalize(center - threat.body.pos)
-          let edge = fixed(w.map.side - 4)
-          retreatGoal = clamp(center + away * 4'fx, fixedVec2(4'fx, 14'fx), fixedVec2(edge, edge))
-          if length(retreatGoal - center) < 2'fx:
-            let low = fixedVec2(retreatGoal.x, max(14'fx, center.y - 4'fx))
-            let high = fixedVec2(retreatGoal.x, min(edge, center.y + 4'fx))
-            retreatGoal = if length(low - threat.body.pos) > length(high - threat.body.pos): low
-              else: high
-          w.orderSkirmishRank(mixedOwner, bows, retreatGoal, attack = false)
-          retreatTick = w.tick
+          if archer.cooldown > 0:
+            commitScreen = true
+      let defendingBows = troops[opponent][1]
+      let (threat, threatDistance) = w.nearestSkirmishThreat(opponent, defendingBows, soldiers)
+      if threat != nil and threatDistance <= 4'fx:
+        w.continueSkirmishRetreat(opponent, defendingBows, threat, retreatTick[opponent], retreatGoal[opponent])
+
+    if commitScreen:
+      for soldier in soldiers:
+        discard w.applyHoldPosition(mixedOwner, soldier.id, false)
+      let chargeX = if versusSoldiers: 40.5'fx + forward * 4'fx else: searchX[mixedOwner]
+      w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(chargeX, 40.5'fx))
+      screenCommitted = true
 
     if w.tick mod TickRate != 0: return
     for owner in 0'i32 .. 1'i32:

@@ -827,7 +827,7 @@
           1,
           2
         ],
-        "note": "The front ranks start 11 tiles apart. Both forces advance and attack in ranks, then regroup when separated. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+        "note": "The front ranks start 11 tiles apart. The four mixed archers open fire, then their soldiers pursue the eight opposing archers, who kite together. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -5816,7 +5816,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. Both forces advance and attack in ranks, then regroup when separated. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "The front ranks start 11 tiles apart. The four mixed archers open fire, then their soldiers pursue the eight opposing archers, who kite together. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -5825,72 +5825,73 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.0,
+            0.42175251622837917
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "A": 16
+            "B": 16
           },
-          "median_seconds": 19.19,
-          "median_winning_seconds": 19.19,
-          "median_left_a": 6.0,
-          "median_left_b": 0.0
+          "median_seconds": 64.665,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.0,
+            0.42175251622837917
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "A": 16
+            "B": 16
           },
-          "median_seconds": 23.165,
-          "median_winning_seconds": 23.165,
-          "median_left_a": 4.0,
-          "median_left_b": 0.0
+          "median_seconds": 57.769999999999996,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 3.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.0007855561423594059,
+            0.49860126792266085
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "A": 16
+            "B": 15,
+            "A": 1
           },
-          "median_seconds": 15.25,
-          "median_winning_seconds": 15.25,
-          "median_left_a": 4.5,
-          "median_left_b": 0.0
+          "median_seconds": 33.394999999999996,
+          "median_winning_seconds": 41.79,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
         }
       ],
-      "passed": true,
-      "status": "PASS",
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "OUTLASTS 180s"
     },
     {
@@ -10403,8 +10404,8 @@
       "id": "mixed-archers",
       "title": "Mixed armies outlast pure archers for 3 minutes",
       "aggregation": "all",
-      "status": "PASS",
-      "met": 1,
+      "status": "FAIL",
+      "met": 0,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10585,25 +10586,22 @@
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 96,
-    "reused_battles": 2704,
+    "retested_battles": 48,
+    "reused_battles": 2752,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed both Tier 1 mixed-army matchups with the front ranks starting 11 tiles apart and renewed Archer retreats when melee breaks through. Other matchup results are historical.",
+    "reuse_reason": "Refreshed the mixed army versus eight Archers with the mixed Archers opening fire and the opposing Archers kiting together. Other matchup results are retained.",
     "retested_matchups": [
       "mixed-vs-archers-u0",
       "mixed-vs-archers-u1",
-      "mixed-vs-archers-u2",
-      "mixed-vs-soldiers-u0",
-      "mixed-vs-soldiers-u1",
-      "mixed-vs-soldiers-u2"
+      "mixed-vs-archers-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "9fa89513703fb91ecb744ae6f36ccb4e6591381ae91453a13cf9712eb31fd1f2",
+      "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "e87a5100a603c3ade01ba94844e5a843b098f5dc9076af216aa1c91681ea6458",
-      "tools/lvd/cost_analysis.nim": "72e71b906434f614213ee64a17584fa4647bf88ae081bb5ce1a8b59c0199eb29"
+      "tools/lvd/balance_rules.nim": "074d82a4264a82274d76c66e4ba88366eaf5c3f9c43b1b2ad40d1e74585b590b",
+      "tools/lvd/cost_analysis.nim": "be6636f911a2ef6a6161c01539ec762ee74f81830a40e621c120f4b20d453920"
     },
     "scoring_updates": [
       {
@@ -10978,12 +10976,29 @@
           "mixed-vs-soldiers-u1",
           "mixed-vs-soldiers-u2"
         ]
+      },
+      {
+        "game_revision": "5336154a",
+        "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+        "refreshed_scope": "Tier 1 mixed-army skirmishes at 11 tiles",
+        "retested_battles": 96,
+        "reused_battles": 2704,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed both Tier 1 mixed-army matchups with the front ranks starting 11 tiles apart and renewed Archer retreats when melee breaks through. Other matchup results are historical.",
+        "retested_matchups": [
+          "mixed-vs-archers-u0",
+          "mixed-vs-archers-u1",
+          "mixed-vs-archers-u2",
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "be91a3508ac44682e123a5277b3c68a54c1d88d73cb9fb81af287f1fc3a8ff17",
+    "rule_manifest_sha256": "2665b00789e7a03b24f5ac6a8483edb8ff14a0d40d7c463c3c75fe042a651180",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
     "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
-    "refreshed_scope": "Tier 1 mixed-army skirmishes at 11 tiles",
+    "refreshed_scope": "Tier 1 mixed army versus kiting Archers",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",
@@ -11020,6 +11035,10 @@
       {
         "scope": "Tier 1 coordinated Archers versus 17 Soldiers",
         "game_revision": "81db28a6"
+      },
+      {
+        "scope": "Tier 1 mixed army versus Soldiers at 11 tiles",
+        "game_revision": "5336154a"
       }
     ]
   }

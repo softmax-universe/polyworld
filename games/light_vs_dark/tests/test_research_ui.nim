@@ -107,7 +107,10 @@ noCommand()
 primaryId = producerId
 selectedIds = @[primaryId]
 # Each producer offers only its catalog; each tier clicks through Controls.
-run.world.players[0].gold = 100000
+run.world.players[0].gold = 0
+for kind in ResearchKind:
+  for tier in 1'i32 .. researchMaxLevel(kind):
+    run.world.players[0].gold += researchStats(kind, tier).gold
 run.world.players[0].wood = 100000
 for kind in ResearchKind:
   producer.kind = researchBuilding(kind)

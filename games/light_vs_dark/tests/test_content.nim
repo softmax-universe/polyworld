@@ -159,6 +159,14 @@ block wc1TrainSites:
   doAssert BuildingTable[ChurchBuilding].requires == {BarracksBuilding}
   doAssert BuildingTable[BlacksmithBuilding].requires == {BarracksBuilding}
 
+block advancedTechPrices:
+  doAssert BuildingTable[StablesBuilding].gold == 1200
+  doAssert BuildingTable[BlacksmithBuilding].gold == 1100
+  doAssert researchStats(SpidersResearch, 1).gold == 66_000
+  doAssert researchStats(DaemonResearch, 1).gold == 68_000
+  for player in 0 ..< FactionCount:
+    doAssert UnitTable[player][MageUnit].gold == 1500
+
 block wc1SideDifferences:
   doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 4
   doAssert UnitTable[DarkPlayer][ArcherUnit].rangeTiles == 4

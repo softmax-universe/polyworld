@@ -3717,7 +3717,7 @@ if builder <> 0 and sites < 3 then
         call note("farm", "food " + str$(foodUsed) + "/" + str$(foodCap) + " pending " + str$(foodPend) + " prod " + str$(prod), "")
       end if
     end if
-  elseif smKnob = 1 and techOk = 1 and smithCount = 0 and worldTick >= 24 * smT and gold >= 900 and wood >= 400 then
+  elseif smKnob = 1 and techOk = 1 and smithCount = 0 and worldTick >= 24 * smT and gold >= buildCostGold(BlacksmithKind) and wood >= 400 then
     call tryLattice(BlacksmithKind)
     if placedId = 1 then
       call milestone("smith early plan " + plan$)
@@ -3737,7 +3737,7 @@ if builder <> 0 and sites < 3 then
     if placedId = 1 then
       call milestone("barracks " + str$(barracksCount + 1))
     end if
-  elseif techOk = 1 and smithCount = 0 and gold >= 900 + holdGold and wood >= 400 + holdWood then
+  elseif techOk = 1 and smithCount = 0 and gold >= buildCostGold(BlacksmithKind) + holdGold and wood >= 400 + holdWood then
     call tryLattice(BlacksmithKind)
     if placedId = 1 then
       call milestone("smith plan " + plan$ + " knights seen " + str$(eKn))
@@ -3747,7 +3747,7 @@ if builder <> 0 and sites < 3 then
     if placedId = 1 then
       call milestone("mill early")
     end if
-  elseif techOk = 1 and smithDone = 1 and stablesCount = 0 and gold >= 1000 + holdGold and wood >= 400 + holdWood then
+  elseif techOk = 1 and smithDone = 1 and stablesCount = 0 and gold >= buildCostGold(StablesKind) + holdGold and wood >= 400 + holdWood then
     call tryLattice(StablesKind)
     if placedId = 1 then
       call milestone("stables")
@@ -3969,11 +3969,11 @@ if worldTick mod 120 = 60 then
     sp$ = " ; "
   end if
   if techOk = 1 and smithCount = 0 and builder <> 0 then
-    w$ = w$ + sp$ + "smith:900:400:3"
+    w$ = w$ + sp$ + "smith:" + str$(buildCostGold(BlacksmithKind)) + ":400:3"
     sp$ = " ; "
   end if
   if techOk = 1 and smithDone = 1 and stablesCount = 0 and builder <> 0 then
-    w$ = w$ + sp$ + "stables:1000:400:3"
+    w$ = w$ + sp$ + "stables:" + str$(buildCostGold(StablesKind)) + ":400:3"
     sp$ = " ; "
   end if
   if emKnob = 1 and cpKnob = 1 and techOk = 1 and smithCount > 0 and millCount = 0 and builder <> 0 then

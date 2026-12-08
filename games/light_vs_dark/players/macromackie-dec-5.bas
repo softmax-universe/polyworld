@@ -115,7 +115,7 @@ if ecInit = 0 then
   tkBank = 400         ' 400..9000 gold banked before technology starts (both conditions, then it stays on)
   tkPlating = 2         ' 0..2 levels of Runed Plating (+2 armour each; 750 then 1,500 gold); 0 = none
   tkEdges = 2           ' 0..2 levels of Tempered Edges (+2 melee damage each; 750 then 1,500 gold)
-  tkKnights = 1         ' 0/1: 1 = Stables (1,000 gold, 400 wood), then Knights (850 gold) in place of ecArmyKind
+  tkKnights = 1         ' 0/1: 1 = Stables, then Knights in place of ecArmyKind
   tkKnightGold = 850   ' 850..9000 gold banked for a Knight; with less the Barracks train ecArmyKind as before
   tkKnightOnly = 1      ' 0/1: 1 = from the first Knight on, no more ecArmyKind units: Knights take every free slot
   tkStablesLate = 0     ' 0/1: 1 = the Stables wait for the last research level, 0 = they follow the Blacksmith

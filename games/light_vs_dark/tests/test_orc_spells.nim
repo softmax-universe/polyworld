@@ -100,6 +100,8 @@ block spellResearchIsPaidIndependentAndOneTime:
     let
       kind = spellResearch(spell)
       price = researchStats(kind, 1)
+    world.players[0].gold += price.gold
+    let
       gold = world.players[0].gold
       wood = world.players[0].wood
     doAssert researchBuilding(kind) == ChurchBuilding
@@ -341,7 +343,7 @@ block healingRestoresHealthWithoutInvulnerability:
   patient.hp = 30
   doAssert world.applyCast(0, caster.id,
     FleshBindSpell.ord.int32, patient.id)
-  doAssert patient.hp == 55 and caster.mana == 180
+  doAssert patient.hp == 55 and caster.mana == 242
   doAssert patient.healEffectTicks > 0
   world.damageEntity(patient.id, 5, 1, tile2(23, 20))
   doAssert patient.hp == 50
@@ -449,10 +451,10 @@ block basicHealingUsesTheSameManaAndCooldownRules:
   caster.mana = 255
   patient.hp = 1
   let source = &"""
-print spellManaCost({FleshBindSpell.ord}) = 3
+print spellManaCost({FleshBindSpell.ord}) = 1
 print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
 print castSpell({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
-print mana({caster.id}) = 180
+print mana({caster.id}) = 242
 print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
 """
   game.loadBots([source, ""])

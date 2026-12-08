@@ -9,7 +9,7 @@ Flesh Bind is researched and raise visible nearby corpses after Raise Dead is
 researched. Their Auto Heal and Auto Raise toggles both start enabled.
 
 The Sanctum trains both caster types and researches every spell. Casters cost
-700 gold (Necrolyte) or 900 gold (Warlock), with no wood. Their training
+700 gold (Necrolyte) or 1,500 gold (Warlock), with no wood. Their training
 reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
 [Fast timing calibration](research.md#shared-fast-timing).
 
@@ -37,9 +37,9 @@ buying the others. All research costs zero wood. Necrolyte spell research takes
 | Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
 | Necrolyte | Dark Vision | 1500 | 50 | Any map location |
 | Necrolyte | Flesh Bind | 750 | 0.5 per HP restored, rounded up; up to 13 | Wounded friendly unit within 8 tiles |
-| Warlock | Summon Spiders | 750 | 60 per spider, up to 4 | Near the caster |
+| Warlock | Summon Spiders | 66,000 | 60 per spider, up to 4 | Near the caster |
 | Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
-| Warlock | Summon Daemon | 3000 | 255 | Near the caster |
+| Warlock | Summon Daemon | 68,000 | 255 | Near the caster |
 
 Select a Sanctum to research spells. Select a caster to use its spell
 cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around

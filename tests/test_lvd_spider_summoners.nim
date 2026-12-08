@@ -49,7 +49,6 @@ for owner in 0'i32 .. 1'i32:
   doAssert w.units.len == 2 and w.units[^1].kind == SummonUnit
   doAssert mage.mana == 0 and mage.holdFire
   doAssert w.players[owner].gold == gold
-  doAssert researchStats(DaemonResearch, 1).gold + unitOf(owner, MageUnit).gold == 3900
   doAssert w.applyMove(owner, id, if owner == 0: 12 else: 67, 40)
 
 for kind in [SpiderUnit, SummonUnit]:

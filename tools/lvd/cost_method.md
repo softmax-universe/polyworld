@@ -77,7 +77,7 @@ has spent additional research gold. It does not demonstrate that researching is
 better than spending that same gold on extra troops.
 
 For a new production setup, add a Barracks (600g/500w); archers need a Lumber Mill
-(600g/500w), riders need Stables (1,000g/400w) and Blacksmith (900g/400w), catapults
+(600g/500w), riders need Stables (1,200g/400w) and Blacksmith (1,100g/400w), catapults
 need Lumber Mill and Blacksmith, and casters need Church (800g/500w). Towers do not
 need Barracks to build, but Guard upgrades need Lumber Mill and Cannon upgrades
 need Blacksmith (whose prerequisite is Barracks). Add a Blacksmith if researching

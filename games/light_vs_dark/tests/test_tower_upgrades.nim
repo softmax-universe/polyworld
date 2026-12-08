@@ -94,6 +94,7 @@ block baseTowerIsUnarmedAndChurchOwnsMagic:
     doAssert world.canTrain(arena.church, kind)
   for spell in SpellKind:
     let research = spellResearch(spell)
+    world.players[0].gold = researchStats(research, 1).gold
     doAssert not world.canResearch(0, arena.tower, research)
     doAssert world.canResearch(0, arena.church, research)
 

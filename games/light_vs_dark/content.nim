@@ -181,7 +181,7 @@ proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
   if level notin 1'i32 .. researchMaxLevel(kind): return
   result.ticks = wc1Ticks(ResearchFrames[kind])
   if kind >= RaiseDeadResearch:
-    const Prices = [750'i32, 1500, 750, 750, 1500, 3000]
+    const Prices = [750'i32, 1_500, 750, 66_000, 1_500, 68_000]
     result.gold = Prices[kind.ord - RaiseDeadResearch.ord]
   else:
     result.gold = 750 * level
@@ -350,7 +350,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
-    gold: 900, wood: 0, trainTicks: wc1Ticks(900),
+    gold: 1500, wood: 0, trainTicks: wc1Ticks(900),
     hp: 40, armorTenths: 0, piercingTenths: 60, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 2, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
@@ -468,7 +468,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {}
   ),
   StablesBuilding: BuildingStats(
-    gold: 1000, wood: 400, buildTicks: wc1Ticks(1500),
+    gold: 1200, wood: 400, buildTicks: wc1Ticks(1500),
     hp: 500, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
@@ -478,7 +478,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {BarracksBuilding}
   ),
   BlacksmithBuilding: BuildingStats(
-    gold: 900, wood: 400, buildTicks: wc1Ticks(1500),
+    gold: 1100, wood: 400, buildTicks: wc1Ticks(1500),
     hp: 800, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
     requires: {BarracksBuilding}
   ),

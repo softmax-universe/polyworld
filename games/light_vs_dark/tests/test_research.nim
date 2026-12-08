@@ -249,7 +249,6 @@ block healingUnlockCosts750Gold:
   w.buildings[w.buildingIndex(id)].kind = ChurchBuilding
   let cost = researchStats(FleshBindResearch, 1)
   doAssert cost.gold == 750 and cost.wood == 0
-  doAssert researchStats(DaemonResearch, 1).gold == 3000
   w.players[0].gold = 749
   w.players[0].wood = 0
   doAssert not w.canResearch(0, id, FleshBindResearch)

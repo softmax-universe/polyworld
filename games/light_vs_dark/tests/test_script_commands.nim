@@ -170,6 +170,7 @@ block churchCastersAndTowerUpgradeCommands:
     barracks = world.addFixtureBuilding(0, BarracksBuilding, 24, 12)
     church = world.addFixtureBuilding(0, ChurchBuilding, 28, 12)
     guard = towerUpgradeStats(GuardTowerUpgrade)
+  world.players[0].gold += researchStats(SpidersResearch, 1).gold
   game.execute(&"""
 print canTrain({tower}, {MageUnit.ord}) = 0
 print canTrain({church}, {MageUnit.ord})

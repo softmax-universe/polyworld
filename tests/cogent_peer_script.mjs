@@ -4,7 +4,8 @@
  * `{"port":n}` once the peer listens and one report line, `{ ok, steps }`, when it has ended.
  *
  * The test plays the person and the game. It is cued through the chat: it says "Hello" once connected, answers
- * the cogent's question, switches the policy off and on when told to, and leaves the match when told to.
+ * the cogent's question, switches the policy off and on when told to, and leaves the match when told to. No
+ * frame loop reports what is on screen in it, so `playback` says the screen is `other` throughout.
  */
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -62,31 +63,46 @@ const steps = {
     const { app, coworld, guide, sensors, actuators } = (await peer.hello()).frame.params
     check(app.id === 'polyworld-lvd' && app.kind === 'game', `app is ${show(app)}`)
     check(coworld?.id?.startsWith('cow_') && coworld.league?.startsWith('league_'), `coworld is ${show(coworld)}`)
-    for (const word of ['submit_policy', 'policy_status', 'policies', 'match', 'local matches only', '/cogent'])
+    for (const word of ['submit_policy', 'policy_status', 'policies', 'match', 'local matches only', '/cogent', 'todo_create', 'display_view', 'client_events',
+      'replay_open', 'replay_library', 'opponent_download'])
       check(guide.includes(word), `the guide does not mention ${word}`)
-    for (const word of ['policy_create', 'policy_update', 'policy_list', 'context:'])
+    for (const word of ['policy_create', 'policy_update', 'policy_list', 'surface.act', 'surface.event', 'replay.open', '/approve'])
       check(!guide.includes(word), `the guide still mentions ${word}`)
     const parts = sensor => ({ subscribe: sensor.subscribe ?? null, pull: Boolean(sensor.pull) })
     check(isDeepStrictEqual(Object.fromEntries(sensors.map(sensor => [sensor.name, parts(sensor)])), {
       policies: { subscribe: null, pull: true },
       match: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
       policy_status: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
+      replay_library: { subscribe: null, pull: true },
+      replay_log: { subscribe: null, pull: true },
+      opponents: { subscribe: null, pull: true },
+      league_entrants: { subscribe: null, pull: true },
+      playback: { subscribe: { reports: 'state', min_interval_ms: 1000 }, pull: true },
+      client_events: { subscribe: { reports: 'events', min_interval_ms: 250 }, pull: false },
+      todos: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
     }), `the sensors are ${show(sensors.map(sensor => [sensor.name, parts(sensor)]))}`)
-    // The player's own switch is not the cogent's to use: one actuator, and no other.
-    check(isDeepStrictEqual(actuators.map(actuator => actuator.name), ['submit_policy']), `the actuators are ${show(actuators.map(actuator => actuator.name))}`)
-    check(isDeepStrictEqual(actuators[0].args.required, ['name', 'source']) && actuators[0].result.properties.version, 'submit_policy has no schemas')
+    // The player's own switch is not the cogent's to use, and what only reads is a sensor.
+    const names = actuators.map(actuator => actuator.name).sort()
+    check(isDeepStrictEqual(names, ['display_view', 'opponent_download', 'opponent_find', 'replay_camera', 'replay_close', 'replay_control', 'replay_download',
+      'replay_open', 'replay_upload', 'submit_policy', 'todo_create', 'todo_done', 'todo_remove', 'todo_update']), `the actuators are ${show(names)}`)
+    const named = name => actuators.find(actuator => actuator.name === name)
+    check(isDeepStrictEqual(named('submit_policy').args.required, ['name', 'source']) && named('submit_policy').result.properties.version, 'submit_policy has no schemas')
+    // The cogent's view writer reads the guide to the components from the actuator's description, and the view's shape from its arguments.
+    check(named('display_view').description.includes('"type": "checklist"') && named('display_view').args.properties.body.maxItems === 80, 'display_view does not carry the component guide')
     for (const item of [...sensors, ...actuators]) check(item.description.length > 0, `${item.name} has no description`)
-    for (const sensor of sensors) check(sensor.value?.type === 'object' || sensor.value?.oneOf, `the sensor ${sensor.name} has no value schema`)
+    for (const actuator of actuators) check(actuator.args?.type === 'object', `the actuator ${actuator.name} has no arguments schema`)
+    for (const name of ['policies', 'match', 'policy_status', 'playback', 'todos', 'client_events'])
+      check(sensors.find(sensor => sensor.name === name).value, `the sensor ${name} has no value schema`)
     // The game reads the thread's newest messages: all of a thread this short.
     const history = await peer.waitFor(frame => frame.method === 'chat.history', { what: 'chat.history after the hello' })
     check(history.frame.params.after_seq === 0, `chat.history asked after_seq ${history.frame.params.after_seq}`)
   },
   async chat() {
     const hello = await peer.waitFor(frame => frame.method === 'chat.send', { what: 'the person\'s message' })
-    check(isDeepStrictEqual(hello.frame.params, { text: 'Hello' }), `chat.send carried ${show(hello.frame.params)}: the sensors report the match, not a context`)
+    check(isDeepStrictEqual(hello.frame.params, { text: 'Hello', context: { screen: 'match' } }), `chat.send carried ${show(hello.frame.params)}, not the message and its context`)
     peer.say('Which league?', { asks: true })
     const answer = await peer.waitFor(frame => frame.method === 'chat.send', { what: 'the answer' })
-    check(answer.frame.params.text === 'The autumn league.', `the answer was ${show(answer.frame.params)}`)
+    check(isDeepStrictEqual(answer.frame.params, { text: 'The autumn league.' }), `the answer was ${show(answer.frame.params)}`)
     peer.say('Good luck.')
     check(isDeepStrictEqual(peer.thread.messages.map(message => message.text), ['Earlier.', 'Hello', 'Which league?', 'The autumn league.', 'Good luck.']),
       `the thread is ${show(peer.thread.messages.map(message => message.text))}`)
@@ -148,6 +164,64 @@ const steps = {
       { what: 'a push of policy_status that says the policy stopped' })
     const { value } = stopped.frame.params
     check(value.name === 'late' && value.version === 1 && value.error.includes('limit'), `the push was ${show(value)}`)
+  },
+  async todo_list() {
+    expectResult(await peer.pull('todos'), { value: { todos: [] } }, 'pull todos')
+    expectResult(await peer.subscribe('todos'), { interval_ms: 250 }, 'subscribe todos')
+    check(isDeepStrictEqual((await peer.sense('todos')).frame.params.value, { todos: [] }), 'the first push of todos was not the empty list')
+    expectResult(await peer.act('todo_create', { text: 'Fix the opening' }), { result: { id: 1, text: 'Fix the opening', state: 'todo' } }, 'todo_create')
+    expectResult(await peer.act('todo_create', { text: 'Scout earlier', state: 'doing', note: 'From 2:00' }),
+      { result: { id: 2, text: 'Scout earlier', state: 'doing', note: 'From 2:00' } }, 'todo_create with a state and a note')
+    expectKind(await peer.act('todo_create', {}), 'invalid', 'a to-do without text')
+    expectKind(await peer.act('todo_create', { text: 'x', state: 'soon' }), 'invalid', 'a to-do in an unknown state')
+    expectResult(await peer.act('todo_update', { id: 1, note: 'Waiting for a match' }),
+      { result: { id: 1, text: 'Fix the opening', state: 'todo', note: 'Waiting for a match' } }, 'todo_update')
+    expectKind(await peer.act('todo_update', { id: 9, text: 'x' }), 'not_found', 'a change to a to-do that is not there')
+    expectResult(await peer.act('todo_done', { id: 2 }), { result: { id: 2, text: 'Scout earlier', state: 'done', note: 'From 2:00' } }, 'todo_done')
+    expectResult(await peer.act('todo_remove', { id: 1 }), { result: {} }, 'todo_remove')
+    expectKind(await peer.act('todo_remove', { id: 1 }), 'not_found', 'a second removal')
+    const list = { todos: [{ id: 2, text: 'Scout earlier', state: 'done', note: 'From 2:00' }] }
+    expectResult(await peer.pull('todos'), { value: list }, 'pull todos')
+    // The cogent's other parts learn of a change from the sensor.
+    await peer.waitFor(frame => frame.method === 'sense' && frame.params.sensor === 'todos' && isDeepStrictEqual(frame.params.value, list),
+      { what: 'a push of todos with the list as it is' })
+  },
+  async view() {
+    const view = { version: 1, title: 'Last match', body: [{ type: 'heading', text: 'What went wrong' }, { type: 'progress', label: 'Second barracks', value: 0.6 }] }
+    expectResult(await peer.act('display_view', view), { result: { shown: true } }, 'display_view')
+    // A view that breaks the guide is refused with what is wrong, for its writer to write it again.
+    const refused = await peer.act('display_view', { version: 1, body: [{ type: 'chart' }] })
+    expectKind(refused, 'invalid', 'a view with an unknown component')
+    check(refused.error.message.includes('Node 1') && refused.error.message.includes('chart'), `the refusal said ${show(refused.error.message)}`)
+  },
+  async replays() {
+    expectResult(await peer.pull('playback'), { value: { screen: 'other' } }, 'pull playback')
+    const library = await peer.pull('replay_library')
+    check(isDeepStrictEqual(library.result?.value, { replays: [], total: 0 }), `pull replay_library answered ${show(library.error ?? library.result)}`)
+    expectResult(await peer.pull('opponents'), { value: { opponents: [], total: 0 } }, 'pull opponents')
+    // Each refusal has the kind that says whose doing it is.
+    expectKind(await peer.pull('replay_log', { name: 'nothing' }), 'not_found', 'the log of a replay that is not there')
+    expectKind(await peer.act('replay_open', {}), 'invalid', 'replay_open without a name')
+    const open = await peer.act('replay_open', { name: 'nothing' })
+    expectKind(open, 'forbidden', 'replay_open away from the home menu')
+    check(open.error.message.includes('home menu'), `the refusal said ${show(open.error.message)}`)
+    expectKind(await peer.act('replay_control', { playing: false }), 'failed', 'replay_control with no replay on screen')
+    expectKind(await peer.act('replay_download', { episodes: ['not an id'] }), 'invalid', 'replay_download of something that is no episode id')
+  },
+  async events() {
+    expectResult(await peer.subscribe('client_events'), { interval_ms: 250 }, 'subscribe client_events')
+    // The stand-in relay has no Softmax behind it, so the listing fails, and says so in its event.
+    const before = await peer.pull('league_entrants')
+    check(before.result?.value.league?.startsWith('league_') && !('found' in before.result.value), `pull league_entrants answered ${show(before.error ?? before.result)}`)
+    const found = await peer.act('opponent_find', { tag: 'who' })
+    check(found.result?.result?.league?.startsWith('league_'), `opponent_find answered ${show(found.error ?? found.result)}`)
+    const push = (await peer.sense('client_events')).frame.params
+    const event = push.events[0]
+    check(push.seq === 1 && push.dropped === 0 && push.events.length === 1, `the push was ${show(push)}`)
+    check(event.kind === 'opponent_found' && event.tag === 'who' && event.ok === false && event.playback.screen === 'other', `the event was ${show(event)}`)
+    // An agent that follows no events reads the same listing back.
+    const read = (await peer.pull('league_entrants')).result?.value.found
+    check(read?.tag === 'who' && read.ok === false && read.error === event.error, `pull league_entrants answered ${show(read)}`)
   },
   async match_over() {
     const from = peer.mark()

@@ -1,59 +1,107 @@
-## The player's cogent beside a Light vs Dark match. It is a side channel:
-## what is typed to the cogent and what it answers never enters the
-## simulation, the room or the replay, and no other player sees it.
+## The player's cogent in Light vs Dark: the Softmax account, the connection,
+## the conversation the side panel shows, and what the cogent may do here.
+## It is a side channel: what is typed to the cogent and what it answers
+## never enters the simulation, the room or the replay, and no other player
+## sees it.
 ##
-## The cogent can also play. This file registers what the game offers it: an
-## actuator to submit a policy, a BASIC program like the game's own bots,
-## which `cogentpilot` runs on the player's seat, and sensors for the match,
-## for how the policy is doing and for the policies the game holds.
+## The cogent can play: it submits a policy, a BASIC program like the game's
+## own bots, and `cogentpilot` runs it on the player's seat. It can also
+## fetch and show replays (`cogentreplays`), fetch league policies to fight
+## (`cogentopponents`), keep a to-do list the panel shows (`cogenttodos`)
+## and show a view it writes from this client's components (`cogentviews`).
+## This file registers each of those with the cogent as an AIDE 2 actuator
+## or sensor.
 ##
 ## The connection exists only in builds made with `-d:cogent`. In any other
 ## build these procs do nothing, so their callers need no conditions.
 
-import std/strutils
-import sim
+import std/[json, strutils]
+import sim, cogentpilot, cogenttodos, cogentviews
+
+const
+  CogentClientId* = "polyworld-lvd"
+  MaxLines = 400
+  Help = "/policy on and /policy off switch your cogent's policy. " &
+    "/stop stops the cogent. /opponents lists the league's policies and " &
+    "/download with a number fetches one to play against."
+
+type
+  ChatLineKind* = enum
+    LineYou
+    LineCogent
+    LineNotice
+
+  ChatLine* = object
+    kind*: ChatLineKind
+    text*: string
+
+var
+  transcript: seq[ChatLine]
+  revision: int
+  unread: bool
+  viewing: bool
+  view: JsonNode ## The view the cogent last showed in this run, or nil.
+  viewNews: bool
+  viewRevision: int
+  scriptedView, scriptedPlan: JsonNode
+    ## For tests that draw the panel with no connection.
+  scriptedBoard: int
+  scriptedNews: bool
+
+proc addLine(kind: ChatLineKind, text: string, old = false) =
+  ## Appends a line to the conversation and keeps it bounded. An `old` line
+  ## is from an earlier run, so it is not news to the player.
+  let clean = text.strip()
+  if clean.len == 0:
+    return
+  transcript.add ChatLine(kind: kind, text: clean)
+  if transcript.len > MaxLines:
+    transcript = transcript[transcript.len - MaxLines .. ^1]
+  if kind == LineCogent and not viewing and not old:
+    unread = true
+  inc revision
+
+proc cogentTranscript*(): lent seq[ChatLine] =
+  ## The conversation, oldest first.
+  transcript
+
+proc cogentRevision*(): int =
+  ## Grows when the conversation changes, so a panel knows to re-measure.
+  revision
+
+proc cogentUnread*(): bool =
+  ## The cogent said something the player has not seen.
+  unread
+
+proc viewCogentChat*(visible: bool) =
+  ## The panel says whether the player can see the conversation.
+  viewing = visible
+  if visible:
+    unread = false
 
 when defined(cogent):
-  import std/json
   import windy, jsony
-  import polyworld/[cogents, configs]
-  import cogentpilot
+  import polyworld/[cogents, configs, softmaxaccounts]
+  import cogentopponents, cogentreplays
 
   const
     AppName = "Polyworld LvD"
     PoliciesFile = "cogent_policies.json"
-    App = AideApp(id: "polyworld-lvd", name: "Light vs Dark", kind: "game")
+    TodosFile = "cogent_todos.json"
+    App = AideApp(id: CogentClientId, name: "Light vs Dark", kind: "game")
     # The Light vs Dark coworld on Softmax, by one upload of it, and its
     # league. The cogent knows the game behind the upload, so a later upload
     # continues what it learned; name a newer one here when there is reason.
     Coworld = AideCoworld(id: "cow_df328753-1c28-4c60-a0ce-de4f490f0dd0",
       league: "league_c2fa3bf9-72bd-4b46-89a5-f88261136449")
+    Guide = staticRead("cogentguide.md")
+    Components = staticRead("cogentcomponents.md")
+    Recent = 50 ## The thread's newest messages the panel opens with.
     # The fastest the match and the policy's status are pushed. A match
     # ticks 24 times a second.
     PushMs = 250
-    Guide = """
-Light vs Dark is a real-time strategy game on the Polyworld engine. Your user is playing it on their own machine, signed in to their Softmax account. It is the game of this coworld.
-
-## Chat
-During a match the user opens the game chat with Enter and types `/cogent <message>`. Other players and the game's bots never see it, and it is not in the replay.
-- What you say appears in the user's own chat feed, tagged `Cogent`. The feed is narrow and shows five lines, so answer in one or two short sentences of plain text. Markdown, links and images are not rendered.
-- A message of yours that asks is shown the same way, and the user's next `/cogent` message is its answer.
-- No context comes with a message: read the sensors below to see what the user sees. The game never writes a message for the user.
-
-## Playing: submit a policy
-You cannot move a unit with a message. You play by giving the game a policy with the actuator `submit_policy`, which takes a `name` and a `source`: one file of BASIC, the same language and host functions as this coworld's players. Start from the coworld's `players/base.bas`, whose first comment block lists every value, query and command, and read the coworld's guide and `docs/scripting.md`.
-- A new name creates a policy. A name the game holds replaces that policy. The result gives the `name` and its `version`: 1, then one more with each replacement.
-- The game compiles the source, then plays it for 48 ticks in a scratch match, before it takes it. Source that does not compile is refused as `invalid` with the compiler's message, which has the line and column. Source the game stops during the trial is refused as `failed`, with why. Either way what the game held before stays in force.
-- The policy you submitted last is the one that runs. It runs on the user's own seat, from its first line, on every simulation tick, 24 a second, in local matches only: in a networked match the game holds it and does not run it. It takes the seat in the match under way from the next frame, and in each later match, and the game keeps it across restarts.
-- Each tick has a budget of 300,000 instructions and 400,000 work units. Globals and arrays persist between ticks. Exceeding the budget, or any runtime error, stops the policy for the rest of the match, until you submit again.
-- You share the seat with the user, who is playing with the mouse at the same time. An order from the policy replaces a unit's current orders, the user's included. So command idle units (`obsIdle(i) = 1`) unless the user asks for more, and do what the user asked for rather than playing the whole game for them.
-- The user can switch your policy off and on with `/cogent off` and `/cogent on`. That switch is theirs: you have no actuator for it.
-
-## Seeing what happens
-- `match`, to subscribe to or pull: whether a match is on (`in_match`) and, in one, its `tick`, the user's `seat` (their player index) and `player` name, every player's name by index in `players`, and whether it is `networked`.
-- `policy_status`, to subscribe to or pull: the `state` of the policy that runs, with its `name` and `version`. The states are `none` (you have submitted nothing), `held` (no local match is on for it to run in), `running`, `off` (the user switched it off) and `stopped`. When it is `stopped`, `error` says why. `decisions` counts the ticks it has run in this match, `last_instructions` and `last_work` say how much of the budget the last tick used, and `prints` holds the last lines it wrote with `PRINT`. This is where to look when a policy stops or seems to do nothing: subscribe to it, or pull it a moment after you submit.
-- `policies`, to pull: every policy the game holds, each with its `version` and whether it is the `active` one. With a `name`, that policy and its `source`.
-"""
+    # A replay's tick changes on every frame it plays.
+    PlaybackPushMs = 1000
 
   type
     HeldPolicy = object
@@ -66,11 +114,16 @@ You cannot move a unit with a message. You play by giving the game a policy with
       policies: seq[HeldPolicy]
 
   var
+    account: SoftmaxAccount
     cogent: Cogent
     held: seq[HeldPolicy] ## Oldest submission first. The last one runs.
     match: Game ## The match on screen, or nil.
     seat: int
-    matchSensor, statusSensor: AideSensor
+    matchSensor, statusSensor, playbackSensor, todosSensor,
+      eventsSensor: AideSensor
+    todosSeen: int ## The revision of the to-do list the sensor last heard of.
+    offline: bool
+      ## The account and the conversation are scripted: connect to nothing.
 
   proc save() =
     ## Keeps what the cogent submitted, and the player's switch, for the
@@ -96,8 +149,8 @@ You cannot move a unit with a message. You play by giving the game a policy with
       kind = "failed"
       problem = trialProblem(source)
     if problem.len > 0:
-      cogent.notice("Your cogent sent a policy this game cannot run. It " &
-        "has been told why: " & problem)
+      addLine(LineNotice, "Your cogent sent a policy this game cannot " &
+        "run. It has been told why: " & problem)
       raise newAideError(kind, problem)
     var policy = HeldPolicy(name: name, text: source, version: 1)
     for index, before in held:
@@ -108,7 +161,7 @@ You cannot move a unit with a message. You play by giving the game a policy with
     held.add policy
     setPilot(name, source, policy.version)
     save()
-    cogent.notice("Your cogent's policy " & name & " is now version " &
+    addLine(LineNotice, "Your cogent's policy " & name & " is now version " &
       $policy.version & ".")
     %*{"name": name, "version": policy.version}
 
@@ -145,9 +198,50 @@ You cannot move a unit with a message. You play by giving the game a policy with
       result["seat"] = %seat
       result["player"] = players[seat]
 
-  proc register() =
-    ## What the game offers the cogent. The schemas are the cogent's guide
-    ## to each reading and each argument.
+  proc clientAct(kind: string): AideRun =
+    ## An actuator or a pulled sensor that `cogentreplays` or
+    ## `cogentopponents` answers. Their answer says whether the action was
+    ## taken, which AIDE says with an error instead.
+    result = proc(args: JsonNode): JsonNode =
+      let data =
+        if args != nil and args.kind == JObject: args.copy()
+        else: newJObject()
+      data["kind"] = %kind
+      result = actOnReplays(data)
+      if result == nil:
+        result = actOnOpponents(data)
+      if not result{"ok"}.getBool:
+        raise newAideError(result{"refused"}.getStr("failed"),
+          result{"error"}.getStr)
+      result.delete("ok")
+
+  proc todoAct(change: proc(args: JsonNode): JsonNode {.nimcall.}): AideRun =
+    ## An actuator that changes the to-do list, and keeps it for the next
+    ## run of the game.
+    result = proc(args: JsonNode): JsonNode =
+      try:
+        result = change(args)
+      except TodoError as problem:
+        raise newAideError(problem.kind, problem.msg)
+      try:
+        setConfig(AppName, TodosFile, keptTodos())
+      except CatchableError:
+        discard
+
+  proc displayView(args: JsonNode): JsonNode =
+    ## The actuator the cogent's view writer sends a view to. One that breaks
+    ## the component guide is refused with what is wrong, so the writer can
+    ## write it again.
+    let problem = checkView(args)
+    if problem.len > 0:
+      raise newAideError("invalid", problem)
+    view = args
+    viewNews = true
+    inc viewRevision
+    %*{"shown": true}
+
+  proc registerPlay(link: AideLink) =
+    ## The policy the cogent plays with, and how it and the match are doing.
     let
       text = %*{"type": "string"}
       whole = %*{"type": "integer", "minimum": 0}
@@ -156,7 +250,6 @@ You cannot move a unit with a message. You play by giving the game a policy with
         "active": {"type": "boolean",
           "description": "This is the policy that runs."},
         "source": text}, "required": ["name", "version", "active"]}
-      link = cogent.link
     discard link.actuator("submit_policy",
       "Gives the game a policy to run on the user's seat: BASIC source " &
         "under a name. A new name creates it, a held name replaces it. " &
@@ -210,16 +303,184 @@ You cannot move a unit with a message. You play by giving the game a policy with
           "description": "Ticks it has run in this match."},
         "last_instructions": whole, "last_work": whole,
         "prints": {"type": "array", "items": text,
-          "description": "The last lines it wrote with PRINT."}},
+          "description": "The last lines it wrote with PRINT."},
+        "log_lines": whole, "annotations": whole},
         "required": ["state"]})
 
-proc startCogent*() =
-  ## Starts connecting with the credential `softmax login` saved.
-  when defined(cogent):
-    if cogent != nil:
+  proc registerReplays(link: AideLink) =
+    ## The replay library, the replay on screen, and league opponents. The
+    ## guide has every field; a schema here names the ones with limits.
+    let
+      text = %*{"type": "string"}
+      flag = %*{"type": "boolean"}
+      number = %*{"type": "number"}
+      tag = %*{"type": "string", "maxLength": 80, "description":
+        "Yours to choose. The events this causes carry it."}
+      names = %*{"type": "array", "items": text, "minItems": 1}
+    proc action(name, description: string, properties: JsonNode) =
+      properties["tag"] = tag
+      discard link.actuator(name, description, clientAct(name),
+        args = %*{"type": "object", "properties": properties})
+    action("replay_download",
+      "Fetches league replays from Softmax into the user's replay library: " &
+        "by episode ids, or the first of a round. Ends with events.",
+      %*{"episodes": {"type": "array", "items": text, "maxItems": 50},
+        "round": text,
+        "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+        "force": flag})
+    action("replay_upload",
+      "Puts replays from the user's library into your artifact storage on " &
+        "Softmax, where you can read them. The result names each one's " &
+        "sha256 and the address to fetch it from. Ends with events.",
+      %*{"names": {"type": "array", "items": text, "minItems": 1,
+        "maxItems": 10}, "name": text})
+    action("replay_open",
+      "Opens a replay from the library on the user's screen, from the home " &
+        "menu or from another replay. Never interrupts a live match.",
+      %*{"name": text, "episode": text,
+        "tick": {"type": "integer", "minimum": 0}, "paused": flag})
+    action("replay_control",
+      "Plays, pauses, changes speed, loops, seeks or steps the replay on " &
+        "screen.",
+      %*{"playing": flag, "speed": {"enum": [1, 2, 4, 16]}, "loop": flag,
+        "tick": {"type": "integer", "minimum": 0},
+        "seconds": {"type": "number", "minimum": 0},
+        "step_ticks": {"type": "integer"}, "step_seconds": number})
+    action("replay_camera",
+      "Moves the camera of the replay on screen: to a tile, to a unit, to " &
+        "a zoom, to automatic, or to one player's view.",
+      %*{"x": number, "y": number, "unit": {"type": "integer"},
+        "zoom": {"type": "number", "minimum": MinZoom, "maximum": MaxZoom},
+        "automatic": flag, "view": {"type": "integer", "minimum": 0}})
+    action("replay_close", "Closes the replay on screen.", newJObject())
+    action("opponent_find",
+      "Asks Softmax who is entered in this coworld's league. The entrants " &
+        "arrive in an opponent_found event, and the sensor league_entrants " &
+        "reads them back a moment later.", newJObject())
+    action("opponent_download",
+      "Fetches league policies by policy version id, for the user to " &
+        "fight in a single-player match. Ends with events.",
+      %*{"policy_versions": {"type": "array", "items": text, "minItems": 1,
+        "maxItems": 50}, "force": flag})
+    discard link.sensor("replay_library",
+      "The replays in the user's library, newest first, at most 200.",
+      pull = aidePull(clientAct("replay_library")))
+    discard link.sensor("replay_log",
+      "What your policy printed and annotated in the match a replay was " &
+        "recorded from, a page at a time.",
+      pull = aidePull(clientAct("replay_log"), args = %*{"type": "object",
+        "properties": {"name": text,
+          "after": {"type": "integer", "minimum": 0,
+            "description": "Lines to skip."},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 500}},
+        "required": ["name"]}))
+    discard link.sensor("opponents",
+      "The league policies already downloaded, at most 200.",
+      pull = aidePull(clientAct("opponents")))
+    discard link.sensor("league_entrants",
+      "How the last opponent_find ended: `found` has its `tag`, `ok`, and " &
+        "the `entrants` or the `error`. No `found` until one has ended.",
+      pull = aidePull(clientAct("league_entrants")))
+    playbackSensor = link.sensor("playback",
+      "What is on the user's screen: `screen` is replay, match, menu or " &
+        "other, and with a replay its name, tick, speed and camera.",
+      subscribe = aideState(PlaybackPushMs, currentPlayback),
+      pull = aidePull(proc(args: JsonNode): JsonNode = currentPlayback()),
+      value = %*{"type": "object", "properties": {
+        "screen": {"enum": ["replay", "match", "menu", "other"]}},
+        "required": ["screen"]})
+    eventsSensor = link.sensor("client_events",
+      "Each thing that ends after an action answered: a download, an " &
+        "upload, a replay opening, a seek arriving, a league listing. Each " &
+        "event has a `kind`, the `tag` of the action that caused it, and " &
+        "`playback`. The user's own use of the game's controls sends them " &
+        "too, without a tag.",
+      subscribe = aideEvents(PushMs),
+      value = %*{"type": "object", "properties": {"kind": text, "tag": text},
+        "required": ["kind"]})
+
+  proc registerPanel(link: AideLink) =
+    ## What the panel's Plan and View tabs show.
+    let
+      id = %*{"type": "integer", "minimum": 1}
+      text = %*{"type": "string", "minLength": 1, "maxLength": 500}
+      note = %*{"type": "string", "maxLength": 500, "description":
+        "What it waits for, or how it went. Shown under the text."}
+      state = %*{"enum": TodoStates}
+      todo = %*{"type": "object", "properties": {"id": id, "text": text,
+        "state": state, "note": note}, "required": ["id", "text", "state"]}
+      one = %*{"type": "object", "properties": {"id": id}, "required": ["id"]}
+    discard link.actuator("todo_create",
+      "Adds a to-do to the list the user sees under the Plan tab. Returns " &
+        "it with its id.",
+      todoAct(createTodo),
+      args = %*{"type": "object", "properties": {"text": text,
+        "state": state, "note": note}, "required": ["text"]},
+      returns = todo)
+    discard link.actuator("todo_update",
+      "Changes the text, the state or the note of one to-do. What you " &
+        "leave out stays as it is.",
+      todoAct(updateTodo),
+      args = %*{"type": "object", "properties": {"id": id, "text": text,
+        "state": state, "note": note}, "required": ["id"]},
+      returns = todo)
+    discard link.actuator("todo_done", "Marks one to-do done.",
+      todoAct(finishTodo), args = one, returns = todo)
+    discard link.actuator("todo_remove", "Takes one to-do off the list.",
+      todoAct(removeTodo), args = one)
+    todosSensor = link.sensor("todos",
+      "The to-do list the user sees under the Plan tab, oldest first.",
+      subscribe = aideState(PushMs, todosJson),
+      pull = aidePull(proc(args: JsonNode): JsonNode = todosJson()),
+      value = %*{"type": "object", "properties": {
+        "todos": {"type": "array", "items": todo}}, "required": ["todos"]})
+    # The cogent's view writer finds this actuator by its name. Its guide to
+    # the components is the description, and the view is the arguments.
+    discard link.actuator("display_view", Components, displayView,
+      args = %*{"type": "object", "properties": {
+        "version": {"const": 1},
+        "title": {"type": "string"},
+        "body": {"type": "array", "minItems": 1, "maxItems": MaxNodes,
+          "items": {"type": "object", "properties": {"type": {"enum": [
+            "heading", "text", "list", "checklist", "stats", "table",
+            "progress", "code", "divider", "button"]}},
+            "required": ["type"]}}},
+        "required": ["version", "body"]},
+      returns = %*{"type": "object",
+        "properties": {"shown": {"type": "boolean"}}})
+
+  proc disconnect() =
+    cogent.close()
+    cogent = nil
+
+  proc connect() =
+    ## Opens the connection for the signed-in account, in place of any other.
+    disconnect()
+    if offline or not account.signedIn or not account.hasCogent:
       return
-    cogent = connectCogent(App, Guide, Coworld)
-    register()
+    cogent = connectCogent(App, Guide, Coworld,
+      credential = proc(): string = account.token, recent = Recent)
+    cogent.link.registerPlay()
+    cogent.link.registerReplays()
+    cogent.link.registerPanel()
+    todosSeen = todosRevision()
+
+proc cogentAvailable*(): bool =
+  ## True in a build that can connect to a cogent.
+  defined(cogent)
+
+proc startCogent*(live = true) =
+  ## Loads the account, the kept policies and the to-do list, and connects
+  ## when a credential is there. `live = false` (capture runs) loads nothing
+  ## and never connects.
+  when defined(cogent):
+    if account != nil:
+      return
+    account = newSoftmaxAccount(AppName, live)
+    account.openBrowser = proc(url: string) = openUrl(url)
+    offline = not live
+    if not live:
+      return
     var saved: Saved
     try:
       saved = getConfig(AppName, PoliciesFile).fromJson(Saved)
@@ -234,74 +495,224 @@ proc startCogent*() =
       setPilot(held[^1].name, held[^1].text, held[^1].version)
     if saved.off:
       discard switchPilot(false)
+    loadTodos(getConfig(AppName, TodosFile))
+    startReplayLibrary(softmaxEndpoints().api)
+    startOpponentLibrary(softmaxEndpoints().api, Coworld.league)
+
+proc scriptCogentChat*(lines: seq[ChatLine]) =
+  ## For tests that draw the panel: a signed-in account that touches no disk
+  ## and no network, with `lines` as its conversation.
+  when defined(cogent):
+    startCogent(live = false)
+    account.accept("scripted-credential")
+    discard account.takeChange()
+    transcript = lines
+    inc revision
 
 proc pumpCogent*(game: Game = nil, playerSeat = -1) =
-  ## Moves the connection along and keeps the cogent's policy running on
-  ## the player's seat. Called every frame: with the match in one, and with
-  ## none in the menus.
+  ## Moves the sign-in, the connection and replay downloads along, and keeps
+  ## the cogent's policy running on the player's seat. Called every frame:
+  ## with the match in one, and with none in the menus.
   when defined(cogent):
-    if cogent == nil:
+    if account == nil:
       return
+    account.pump()
+    if account.takeChange():
+      transcript.setLen(0)
+      inc revision
+      unread = false
+      connect()
     match = game
     seat = playerSeat
     for told in steer(game, playerSeat):
-      cogent.notice(told)
+      addLine(LineNotice, told)
+    pumpReplays(account.token, account.player)
+    pumpOpponents(account.token)
+    for notice in takeOpponentNotices():
+      addLine(LineNotice, notice)
+    # An event that happens while the cogent is not following them is
+    # dropped: each action's answer already says what the cogent needs.
+    let events = takeReplayEvents()
+    if cogent == nil:
+      return
     # Hints: each is read again only while the cogent is subscribed, and no
     # more often than it asked.
     matchSensor.changed()
     statusSensor.changed()
+    playbackSensor.changed()
+    if todosSeen != todosRevision():
+      todosSeen = todosRevision()
+      todosSensor.changed()
+    for event in events:
+      eventsSensor.emit(event)
     cogent.pump()
+    for line in cogent.takeLines():
+      addLine(
+        case line.kind
+        of CogentSays: LineCogent
+        of PlayerSaid: LineYou
+        of CogentNotice: LineNotice,
+        line.text, old = line.old)
 
 proc closeCogent*() =
+  ## Ends the connection and lets go of the account, so `startCogent` loads
+  ## everything anew.
   when defined(cogent):
-    cogent.close()
-    cogent = nil
+    disconnect()
+    if account != nil:
+      account.cancelSignIn()
+    account = nil
     match = nil
 
-proc sayToCogent*(text: string): string =
-  ## Sends the player's message. Returns what to tell them when it cannot be
-  ## delivered right now, or "".
+# The account, for the Softmax screen.
+
+proc cogentSignedIn*(): bool =
+  ## True when there is a credential to connect with.
   when defined(cogent):
-    if cogent == nil:
-      return "Not connected to a cogent."
-    cogent.say(text)
-    if not cogent.connected:
-      return cogent.status & " Your message will be sent when it connects."
+    account != nil and account.signedIn
+
+proc cogentSigningIn*(): bool =
+  ## True while the browser sign-in is under way.
+  when defined(cogent):
+    account != nil and account.phase == AccountSigningIn
+
+proc cogentAccountName*(): string =
+  ## Who is signed in, once Softmax has said.
+  when defined(cogent):
+    if account != nil:
+      result = account.name
+
+proc startCogentSignIn*() =
+  when defined(cogent):
+    account.startSignIn()
+
+proc cancelCogentSignIn*() =
+  when defined(cogent):
+    account.cancelSignIn()
+
+proc cogentSignInUrl*(): string =
+  ## The sign-in page, for a player whose browser did not open.
+  when defined(cogent):
+    result = account.signInUrl
+
+proc signOutOfCogent*() =
+  when defined(cogent):
+    account.signOut()
+
+proc cogentPanelRemembered*(): bool =
+  ## True when the panel was open at the end of the last run.
+  when defined(cogent):
+    account != nil and account.store.panelOpen
+
+proc rememberCogentPanel*(open: bool) =
+  when defined(cogent):
+    account.rememberPanel(open)
+
+# The connection, for the panel.
+
+proc cogentBoardRevision*(): int =
+  ## Grows when the cogent's to-do list or its view changes.
+  scriptedBoard + viewRevision + todosRevision()
+
+proc cogentView*(): JsonNode =
+  ## The view the cogent last showed in this run of the game, or nil. The
+  ## cogent keeps no view, so a game that starts anew shows none.
+  if view != nil: view else: scriptedView
+
+proc takeCogentViewNews*(): bool =
+  ## True once after the cogent shows a new view, so the panel can bring it
+  ## to the front.
+  result = scriptedNews or viewNews
+  scriptedNews = false
+  viewNews = false
+
+proc scriptCogentBoard*(view, plan: JsonNode) =
+  ## For tests that draw the panel: the view and the plan to show.
+  scriptedView = view
+  scriptedPlan = plan
+  scriptedNews = view != nil
+  inc scriptedBoard
+
+proc cogentConnected*(): bool =
+  ## A message typed now can be sent now.
+  when defined(cogent):
+    cogent.connected
+
+proc cogentStatus*(): string =
+  ## Where the sign-in and the connection are, in words for the player.
+  when defined(cogent):
+    if account == nil:
+      "No cogent."
+    elif cogent == nil:
+      account.status
+    else:
+      cogent.status
   else:
     "This build has no cogent. Build with -d:cogent."
+
+proc cogentActivity*(): string =
+  ## What the cogent is doing, in its own words, or "" when it is idle.
+  when defined(cogent):
+    if cogent.working:
+      result = cogent.activity
+      if result.len == 0:
+        result = "Cogent is working"
 
 proc switchCogentPolicy*(on: bool): string =
-  ## The player's `/cogent on` and `/cogent off`. Returns what to tell them.
+  ## The player's `/policy on` and `/policy off`. Returns what to tell them.
   when defined(cogent):
     result = switchPilot(on)
-    if cogent != nil:
-      save()
-  else:
-    "This build has no cogent. Build with -d:cogent."
+    save()
 
-proc wrapped(text: string, width = 58, most = 8): seq[string] =
-  ## Breaks a reply into feed lines: the feed shows one fitted line each.
-  for paragraph in text.splitLines():
-    var line = ""
-    for word in strutils.splitWhitespace(paragraph):
-      if line.len > 0 and line.len + 1 + word.len > width:
-        result.add line
-        line = ""
-      if line.len > 0:
-        line.add ' '
-      line.add word
-    if line.len > 0:
-      result.add line
-  if result.len > most:
-    result.setLen(most)
-    result[^1].add " ..."
-
-proc takeCogentLines*(): seq[tuple[mine: bool, text: string]] =
-  ## What the cogent said, and what there is to say about the connection and
-  ## its policy, since the last call, already broken into feed lines. A line
-  ## that is `mine` is the player's own, said before the game started or
-  ## somewhere else: what they type here is in the feed already.
+proc sayToCogent*(text: string, context: JsonNode) =
+  ## Sends what the player typed in the panel, or runs it as a command.
   when defined(cogent):
-    for line in cogent.takeLines():
-      for text in wrapped(line.text):
-        result.add (line.kind == PlayerSaid, text)
+    let typed = text.strip()
+    if typed.len == 0:
+      return
+    let words = strutils.splitWhitespace(typed.toLowerAscii())
+    if words[0] == "/opponents" and account.signedIn:
+      findOpponents()
+      addLine(LineNotice, "Asking Softmax who is in the league.")
+      return
+    if words[0] == "/download" and account.signedIn:
+      var number = 0
+      try:
+        number = words[^1].parseInt
+      except ValueError:
+        discard
+      addLine(LineNotice, downloadListed(number))
+      return
+    if cogent == nil:
+      # Signed out, or the account's cogent is still being found or made.
+      addLine(LineNotice, account.status)
+      return
+    if typed.startsWith("/"):
+      case typed.toLowerAscii()
+      of "/help":
+        addLine(LineNotice, Help)
+      of "/policy on", "/policy off":
+        addLine(LineNotice, switchCogentPolicy(typed.endsWith("on")))
+      of "/stop":
+        addLine(LineNotice,
+          if cogent.stop(): "Asked your cogent to stop."
+          else: "Your cogent is not working on anything.")
+      else:
+        addLine(LineNotice, "Unknown command. " & Help)
+      return
+    addLine(LineYou, typed)
+    cogent.say(typed, context)
+    if not cogent.connected:
+      addLine(LineNotice,
+        cogent.status & " Your message will be sent when it connects.")
+
+proc cogentPolicyStatus*(): JsonNode =
+  ## How the cogent's policy is doing, for the context of a message to it.
+  pilotStatus()
+
+proc cogentPlan*(): JsonNode =
+  ## The cogent's to-do list for this game, and what it is doing now, as a
+  ## view the panel draws.
+  if scriptedPlan != nil:
+    return scriptedPlan
+  planView(todosJson(), cogentActivity())

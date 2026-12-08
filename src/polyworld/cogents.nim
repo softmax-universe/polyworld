@@ -8,12 +8,12 @@
 ## subscriptions, reconnecting.
 ##
 ## It is presentation only: nothing here reads or writes a simulation, a room
-## or a replay. There is no sign-in: the credential is the one `softmax login`
-## saved, and a player without one is told to run it.
+## or a replay. The caller may bring the credential (`softmaxaccounts` signs
+## in); without one it is the one `softmax login` saved.
 ##
 ## Built only with `-d:cogent`, which adds the SDK's Nim client to the path.
 
-import std/strutils
+import std/[json, strutils, times]
 import softmax_aide
 
 const NeedsAide2 = "Polyworld needs the AIDE 2 Nim client with " &
@@ -33,27 +33,33 @@ type
   CogentLine* = object
     kind*: CogentLineKind
     text*: string
+    old*: bool ## Said before this run of the game, so it is not news.
   Cogent* = ref object
     link*: AideLink ## Where a game registers its sensors and actuators.
     lines: seq[CogentLine]
     typed: seq[string] ## Said here, and not back yet as a message of the
                        ## thread.
+    since: string ## When this run connected, as the thread stamps messages.
     told, failed: string ## What was last said about the connection, and
                          ## about the cogent's work.
 
 const Recent = 20 ## How many of the thread's newest messages are shown when
-                  ## the game joins it.
+                  ## the game joins it, unless the game says.
 
 proc connectCogent*(app: AideApp, guide: string,
-    coworld = AideCoworld()): Cogent =
+    coworld = AideCoworld(), credential: AideCredential = nil,
+    recent = Recent): Cogent =
   ## Starts connecting `app` to the cogent of the account `softmax login`
   ## signed in. `guide` tells the cogent what the app is and how to use what
   ## it registers. `coworld` is the coworld the app is a client of: the cogent
-  ## keeps what it learns and builds for a coworld apart.
+  ## keeps what it learns and builds for a coworld apart. `credential` is
+  ## asked before every connection; without one it is what `softmax login`
+  ## saved.
   ##
-  ## The newest messages of the thread the cogent puts the app in are shown
-  ## first, the player's own among them.
-  Cogent(link: openAide(app, coworld, guide, recent = Recent))
+  ## The `recent` newest messages of the thread the cogent puts the app in
+  ## are shown first, the player's own among them.
+  Cogent(link: openAide(app, coworld, guide, credential, recent = recent),
+    since: now().utc.format("yyyy-MM-dd'T'HH:mm:ss'Z'"))
 
 proc notice*(cogent: Cogent, text: string) =
   ## Adds a line of the game's own to what is shown.
@@ -95,8 +101,10 @@ proc pump*(cogent: Cogent) =
         # What the player typed here is on screen already.
         cogent.typed.delete(typed)
       elif text.len > 0:
+        # Timestamps of one form and zone compare as text.
         cogent.lines.add CogentLine(
-          kind: if mine: PlayerSaid else: CogentSays, text: text)
+          kind: if mine: PlayerSaid else: CogentSays, text: text,
+          old: event.message.at < cogent.since)
     of AideChatChanged:
       if link.chat.error.message != cogent.failed:
         cogent.failed = link.chat.error.message
@@ -117,11 +125,28 @@ proc pump*(cogent: Cogent) =
     of AideFault:
       discard
 
-proc say*(cogent: Cogent, text: string) =
+proc say*(cogent: Cogent, text: string, context: JsonNode = nil) =
   ## Sends one message from the player. If the cogent's last message asked,
   ## this is the answer. A message typed while the connection is down is
-  ## kept and sent when it is back. It carries no context: what the cogent
-  ## needs to see, the game registers as sensors.
+  ## kept and sent when it is back. `context` says what the player has in
+  ## front of them now; what the cogent needs to follow, the game registers
+  ## as sensors.
   if cogent != nil and text.strip().len > 0:
     cogent.typed.add text.strip()
-    discard cogent.link.send(text)
+    discard cogent.link.send(text, context)
+
+proc working*(cogent: Cogent): bool =
+  ## The cogent is working on a message.
+  cogent != nil and cogent.link.chat.busy
+
+proc activity*(cogent: Cogent): string =
+  ## A short phrase for what the cogent is doing, or "".
+  if cogent != nil:
+    result = cogent.link.chat.activity
+
+proc stop*(cogent: Cogent): bool =
+  ## Asks the cogent to stop what it is working on. False when it is idle.
+  if not cogent.working or not cogent.connected:
+    return false
+  cogent.link.cancel()
+  true

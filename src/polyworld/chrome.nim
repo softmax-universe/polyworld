@@ -1,5 +1,6 @@
 ## Shared Silky HUD chrome for Polyworld games.
 
+import gameviews
 import
   std/[math, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, vmath, windy,
@@ -363,13 +364,13 @@ proc gameUiScale*(windowSize: Vec2, density = 1.0'f): float32 =
 proc gameUiScale*(window: Window): float32 =
   ## Uses the shared HUD breakpoints for the current drawable size.
   let density = window.uiDensity
-  gameUiScale(window.size.vec2, density)
+  gameUiScale(window.viewSize.vec2, density)
 
 proc menuUiScale*(window: Window, contentSize: Vec2,
     useHudScale = false): float32 =
   ## Games can share the HUD's breakpoints across menus and overlays.
   if useHudScale: gameUiScale(window)
-  else: pixelUiScale(window.size.vec2, contentSize, window.uiDensity)
+  else: pixelUiScale(window.viewSize.vec2, contentSize, window.uiDensity)
 
 proc beginPixelUi*(sk: Silky, window: Window) =
   ## Repeats whole atlas texels at integer zoom to keep magnified edges crisp.
@@ -1051,7 +1052,7 @@ proc drawDebugMenu*(
       DebugWindowTitle,
       debugMenuOpen,
       DebugWindowOrigin,
-      vec2(500, min(860.0'f, window.size.y.float32 / sk.uiScale - 64))
+      vec2(500, min(860.0'f, window.viewSize.y.float32 / sk.uiScale - 64))
     ):
       for row in 0 ..< (extraTabs.len + 3) div 2:
         group "debugTabs" & $row:

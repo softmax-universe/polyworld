@@ -1,11 +1,13 @@
 ## Light vs Dark's cogent integration against the AIDE 2 test peer of the
 ## Softmax SDK: the game's registration, a chat with a question and its
-## answer, policies submitted through the actuator, and the sensors read
-## and followed during a short headless match.
+## answer, policies submitted through the actuator, the sensors read and
+## followed during a short headless match, the to-do list, a view, and the
+## replay and opponent actuators with their events.
 ##
 ## `cogent_peer_script.mjs` plays the relay and the cogent. This file plays
 ## the person and the game: it runs a local match without a window, pumps
-## the cogent every frame as the game does, and does what the chat cues.
+## the cogent every frame as the game does, and does what the chat cues. It
+## reads what the panel would show from the conversation `cogentchat` keeps.
 ##
 ## Run with `-d:cogent`, with AIDE_SDK naming an aide-sdk checkout that has
 ## had `npm ci`, and Node 24 on the PATH. It needs no network. It is not
@@ -57,6 +59,7 @@ config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
 var
   game = newLocalMatch(config, ["", ""])
   shown: seq[string]
+  read, typed: int
   nextTick = getMonoTime()
 let deadline = getMonoTime() + initDuration(seconds = 120)
 
@@ -73,16 +76,22 @@ while not peer.wrote:
       game.runBotDecisions()
     game.world.tickWorld(decide)
   if game != nil: pumpCogent(game, 0) else: pumpCogent()
-  for (mine, text) in takeCogentLines():
-    # What the player types here is in the feed already: the thread does not
-    # show it again.
-    doAssert not mine, "shown as said elsewhere: " & text
+  while read < cogentTranscript().len:
+    let
+      line = cogentTranscript()[read]
+      text = line.text
+    inc read
+    if line.kind == LineYou:
+      # What the player types is in the conversation once: the thread's own
+      # copy of it is not shown again.
+      inc typed
+      continue
     shown.add text
     case text
     of "Connected to your cogent.":
-      doAssert sayToCogent("Hello") == ""
+      sayToCogent("Hello", %*{"screen": "match"})
     of "Which league?":
-      doAssert sayToCogent("The autumn league.") == ""
+      sayToCogent("The autumn league.", nil)
     of "Switch it off.":
       # The player's own switch, which the game answers in its feed.
       doAssert switchCogentPolicy(false) ==
@@ -101,10 +110,13 @@ for step in report["steps"]:
   if not step["ok"].getBool:
     echo "FAIL ", step["name"].getStr, ": ", step["error"].getStr
 doAssert report["ok"].getBool, "the script did not pass; shown: " & $shown
-doAssert report["steps"].len == 9
+doAssert report["steps"].len == 13
+doAssert typed == 2, "the player's two messages, each shown once"
 # Two messages from the person, each taken once, on one connection that
 # carried the credential in its first frame and opened on the relay's path.
 doAssert report["effects"].getInt == 2
+doAssert cogentView()["title"].getStr == "Last match"
+doAssert takeCogentViewNews() and not takeCogentViewNews()
 doAssert report["tokens"] == %*["test-credential"]
 doAssert report["paths"] == %*["/v2/workspaces/ws_test/aide/2/frontend"]
 
@@ -140,6 +152,13 @@ for path in walkDirRec(home):
   if path.endsWith("cogent_policies.json"):
     kept = parseJson(readFile(path))
 doAssert kept != nil, "the game kept no cogent_policies.json under " & home
+var todos: JsonNode
+for path in walkDirRec(home):
+  if path.endsWith("cogent_todos.json"):
+    todos = parseJson(readFile(path))
+doAssert todos != nil, "the game kept no cogent_todos.json under " & home
+doAssert todos["todos"].len == 1 and
+  todos["todos"][0]["text"].getStr == "Scout earlier"
 doAssert kept["off"].getBool == false and kept["policies"].len == 3
 doAssert kept["policies"][2]["name"].getStr == "late" and
   kept["policies"][0] == %*{"name": "miner",
@@ -148,4 +167,4 @@ startCogent()
 doAssert pilotName() == "late"
 closeCogent()
 removeDir(home)
-echo "PASS cogent: the game's hello, a question and its answer, policies taken and refused, the sensors pulled and followed through a match"
+echo "PASS cogent: the game's hello, a question and its answer, policies taken and refused, the sensors pulled and followed through a match, the to-do list, a view, and replay and opponent actions with their events"

@@ -1,5 +1,6 @@
 ## Light vs Dark Silky HUD.
 
+import polyworld/gameviews, cogentpanels
 import
   std/[strformat, monotimes, unicode, tables],
   chroma, pixie, silky, vmath, windy,
@@ -13,7 +14,8 @@ import
   trainingportraits,
   unitselection, attackorders
 import humancommunication as communications
-import cogentchat
+import std/json
+import cogentchat, cogentcontexts
 
 const
   ResourceColors = [
@@ -217,7 +219,7 @@ proc playbackControlsVisible*(): bool =
 proc currentLayout*(window: Window): GameUiLayout =
   ## Returns the nine-region HUD layout in Silky layout space.
   initGameUiLayout(
-    vec2(window.size.x.float32, window.size.y.float32) /
+    vec2(window.viewSize.x.float32, window.viewSize.y.float32) /
       gameUiScale(window),
     if playbackControlsVisible(): TransportHeight else: 0.0'f32
   )
@@ -267,7 +269,7 @@ proc cancelHumanCommunicationInput*() =
   commState.blockedFrame = true
 
 proc humanCommunicationBlocksGameplay*(): bool =
-  commState.blocksGameplay() or communicationHeld != {}
+  commState.blocksGameplay() or communicationHeld != {} or cogentPanelTyping()
 
 proc finishHumanCommunicationFrame*() =
   ## Clear only AFTER all event-driven and polled gameplay input for this frame.
@@ -557,22 +559,17 @@ proc diplomacyActionIcon(command: DiplomacyCommand): string =
   of WithdrawOffer, WithdrawWar: "arrow_left"
   of EndAlliance: "hostile"
 
-proc exchangeWithCogent() =
-  ## Carries typed asides to the player's cogent and its answers into the
-  ## feed, as lines only this player sees.
+proc exchangeWithCogent(window: Window) =
+  ## Carries what was typed with `/cogent` in the match chat to the panel's
+  ## conversation.
   for aside in commState.asides:
     if aside in ["on", "off"]:
       # The player's switch for the cogent's policy. It is not a message.
       commState.addLocalLine("Cogent", switchCogentPolicy(aside == "on"))
       continue
-    commState.addLocalLine("You to cogent", aside)
-    let undelivered = sayToCogent(aside)
-    if undelivered.len > 0:
-      commState.addLocalLine("Cogent", undelivered)
+    sayToCogent(aside, lvdCogentContext())
+    window.setCogentPanelOpen(true)
   commState.asides.setLen(0)
-  for line in takeCogentLines():
-    commState.addLocalLine(if line.mine: "You to cogent" else: "Cogent",
-      line.text)
 
 proc drawHumanCommunication(sk: Silky, window: Window,
     teamColors: openArray[ColorRGBX]) =
@@ -580,7 +577,7 @@ proc drawHumanCommunication(sk: Silky, window: Window,
   if run == nil:
     return
   commState.syncChatFeed(run)
-  exchangeWithCogent()
+  window.exchangeWithCogent()
   if matchResultsVisible():
     return
   if run.replayMode or run.historyPlayback:
@@ -764,6 +761,7 @@ proc drawHumanCommunication(sk: Silky, window: Window,
 
 proc mouseOverUi*(window: Window, mouse: Vec2): bool =
   ## Returns whether the pointer is over an anchored game UI panel.
+  if window.cogentPanelContains(): return true
   if humanCommunicationBlocksGameplay() or hudTooltipContains(mouse) or
       (options.playerSlot > 0 and not run.replayMode and
         communicationButtonPanel(window).contains(mouse)) or
@@ -980,7 +978,7 @@ proc drawMinimapCamera(
     cameraPitch: float32
 ) =
   ## Draws the fixed RTS camera's visible ground footprint.
-  let aspect = window.size.x.float32 / max(window.size.y.float32, 1)
+  let aspect = window.viewSize.x.float32 / max(window.viewSize.y.float32, 1)
   sk.drawCameraFrame(
     minimapViewport(
       cameraTarget,

@@ -1,3 +1,4 @@
+import gameviews
 import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
@@ -361,7 +362,7 @@ proc beginMenu*(sk: Silky, window: Window, title, subtitle: string): Vec2 =
   sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   sk.clearScreen(rgbx(20, 29, 27, 255))
-  let size = window.size.vec2 / sk.uiScale
+  let size = window.viewSize.vec2 / sk.uiScale
   result = vec2(max(24.0'f, (size.x - 1040) / 2), 28)
   sk.menuLabel(title, result, color = MenuAccent, font = "H1")
   sk.menuLabel(subtitle, result + vec2(0, 42), width = 1040, color = MenuMuted)
@@ -375,7 +376,7 @@ proc beginSettings*(
   sk.beginPixelUi(window)
   sk.clearScreen(rgbx(0, 0, 0, 255))
   result = vec2(
-    (window.size.x.float32 / sk.uiScale - 720) / 2,
+    (window.viewSize.x.float32 / sk.uiScale - 720) / 2,
     50 + headerHeight
   )
 
@@ -385,7 +386,7 @@ proc beginOverlay*(sk: Silky, window: Window, size: Vec2,
   sk.uiScale = window.menuUiScale(size + vec2(48), useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "Default"
-  let view = window.size.vec2 / sk.uiScale
+  let view = window.viewSize.vec2 / sk.uiScale
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
   result = (view - size) * 0.5'f
 

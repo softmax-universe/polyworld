@@ -1,4 +1,5 @@
 ## LvD's player, team, and map controls; all menu chrome is shared.
+import polyworld/gameviews
 import std/strutils
 import presets
 import polyworld/[rooms, roomclients]
@@ -461,7 +462,7 @@ when not defined(headless):
       picker.dismiss()
       return
     let
-      view = window.size.vec2 / sk.uiScale
+      view = window.viewSize.vec2 / sk.uiScale
       count = config.resolvedTeamCount()
       pageSize = teamPickerPageSize(view, count)
       pages = max(1, (count + pageSize - 1) div pageSize)

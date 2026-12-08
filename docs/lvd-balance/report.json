@@ -8502,71 +8502,71 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 3,
-          "rate": 0.1875,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.011828394753858287,
-            0.6348244312808536
+            0.2085209728764572,
+            0.9340257105388845
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "B": 13,
-            "A": 3
+            "A": 10,
+            "B": 6
           },
-          "median_seconds": 15.920000000000002,
-          "median_winning_seconds": 17.92,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 19.625,
+          "median_winning_seconds": 20.189999999999998,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 3,
-          "rate": 0.1875,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.011828394753858287,
-            0.6348244312808536
+            0.2085209728764572,
+            0.9340257105388845
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "B": 13,
-            "A": 3
+            "A": 10,
+            "B": 6
           },
-          "median_seconds": 15.920000000000002,
-          "median_winning_seconds": 17.92,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 19.625,
+          "median_winning_seconds": 20.189999999999998,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 3,
-          "rate": 0.1875,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.011828394753858287,
-            0.6348244312808536
+            0.2085209728764572,
+            0.9340257105388845
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "B": 13,
-            "A": 3
+            "A": 10,
+            "B": 6
           },
-          "median_seconds": 15.920000000000002,
-          "median_winning_seconds": 17.92,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 19.625,
+          "median_winning_seconds": 20.189999999999998,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
       "passed": false,
@@ -8725,69 +8725,71 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 5,
-          "rate": 0.3125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 14,
+          "rate": 0.875,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.044029983342056656,
-            0.7428389350341538
+            0.42454998038305747,
+            0.9984288877152812
           ],
-          "seed_sd": 0.45806269065645216,
-          "seed_se": 0.16194961738586655,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "B": 11,
-            "A": 5
+            "A": 14,
+            "B": 2
           },
-          "median_seconds": 53.045,
-          "median_winning_seconds": 54.88,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 54.96,
+          "median_winning_seconds": 54.96,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 4,
+          "rate": 0.25,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.022085677222997764,
+            0.6941988429447647
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.4629100498862757,
+          "seed_se": 0.16366341767699427,
           "outcome_counts": {
-            "B": 16
+            "B": 12,
+            "A": 4
           },
-          "median_seconds": 39.585,
-          "median_winning_seconds": null,
+          "median_seconds": 58.205,
+          "median_winning_seconds": 58.92,
           "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_left_b": 1.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 4,
+          "rate": 0.25,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.022085677222997764,
+            0.6941988429447647
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.4629100498862757,
+          "seed_se": 0.16366341767699427,
           "outcome_counts": {
-            "B": 16
+            "B": 12,
+            "A": 4
           },
-          "median_seconds": 39.585,
-          "median_winning_seconds": null,
+          "median_seconds": 58.205,
+          "median_winning_seconds": 58.92,
           "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_left_b": 1.0
         }
       ],
       "passed": false,
@@ -8856,23 +8858,22 @@
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.37201190457142247,
-          "seed_se": 0.1315260702022878,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "A": 16
           },
-          "median_seconds": 45.62,
-          "median_winning_seconds": 45.62,
+          "median_seconds": 46.62,
+          "median_winning_seconds": 46.62,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -10575,7 +10576,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "3d4b54f9",
+    "game_revision": "e3545bcd",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10583,22 +10584,31 @@
     "battles": 2800,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": false,
+    "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "94e11657faac68a559dfabe1ade85946125143440c0948d3e780431aea64e6ed",
+      "games/light_vs_dark/content.nim": "93009f08294112934089f78c3b571fcd5860f5ea25e147d784901123cad97090",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 48,
-    "reused_battles": 2752,
+    "retested_battles": 192,
+    "reused_battles": 2608,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed the mixed army versus ten Soldiers with wounded Soldiers on both sides resuming combat against visible enemies. All other published results are retained, including the recent displayed-matchup refresh.",
+    "reuse_reason": "The Daemon's maximum health increased by 20%. The four matchups with a Daemon were replayed at all three upgrade levels. The other matchups do not field a Daemon and retain their recorded results.",
     "retested_matchups": [
-      "mixed-vs-soldiers-u0",
-      "mixed-vs-soldiers-u1",
-      "mixed-vs-soldiers-u2"
+      "daemon-cannons-u0",
+      "daemon-cannons-u1",
+      "daemon-cannons-u2",
+      "daemon-guards-u0",
+      "daemon-guards-u1",
+      "daemon-guards-u2",
+      "daemon-skeleton-package-u0",
+      "daemon-skeleton-package-u1",
+      "daemon-skeleton-package-u2",
+      "daemon-spider-package-u0",
+      "daemon-spider-package-u1",
+      "daemon-spider-package-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
@@ -11148,12 +11158,33 @@
           "spider-package-soldiers-u1",
           "spider-package-soldiers-u2"
         ]
+      },
+      {
+        "game_revision": "3d4b54f9",
+        "game_commit": "3d4b54f9ac879c424852053e37bcc9755034882f",
+        "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+        "refreshed_scope": "Tier 1 mixed army versus Soldiers with wounded units resuming combat",
+        "gameplay_changed": false,
+        "retested_battles": 48,
+        "reused_battles": 2752,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed the mixed army versus ten Soldiers with wounded Soldiers on both sides resuming combat against visible enemies. All other published results are retained, including the recent displayed-matchup refresh.",
+        "retested_matchups": [
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2"
+        ],
+        "reused_current_matchups": [
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2"
+        ]
       }
     ],
     "rule_manifest_sha256": "541655afd08a82deebd8bcc79ab5d943b9439d2660a375720775177a73988b15",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
-    "game_commit": "3d4b54f9ac879c424852053e37bcc9755034882f",
-    "refreshed_scope": "Tier 1 mixed army versus Soldiers with wounded units resuming combat",
+    "game_commit": "e3545bcd4b8716436af00c7fba81902c0a05d95d",
+    "refreshed_scope": "Tier 3 Daemon matchups with 20% more health",
     "retained_scopes": [
       {
         "scope": "Matchups outside the tier posters",
@@ -11164,11 +11195,6 @@
         "game_revision": "3d4b54f9"
       }
     ],
-    "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
-    "reused_current_matchups": [
-      "mixed-vs-soldiers-u0",
-      "mixed-vs-soldiers-u1",
-      "mixed-vs-soldiers-u2"
-    ]
+    "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e"
   }
 }

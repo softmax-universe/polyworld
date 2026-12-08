@@ -142,7 +142,8 @@ proc rankCenter(units: openArray[Unit]): FixedVec2 =
     result += unit.body.pos
   result = result / fixed(units.len.int32)
 
-proc rallyStragglers(w: World, owner: int32, units: openArray[Unit]) =
+proc rallyStragglers(w: World, owner: int32, units: openArray[Unit],
+    attackWithSoldiers = false) =
   ## Give separated, idle units room to finish their orders before regrouping.
   if units.len < 2: return
   for unit in units:
@@ -160,17 +161,28 @@ proc rallyStragglers(w: World, owner: int32, units: openArray[Unit]) =
       let x = whole(rally.x)
       let y = whole(rally.y)
       let offset = rally - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
-      discard w.applyMove(owner, unit.id, x, y, offset)
+      if attackWithSoldiers and unit.kind == SoldierUnit:
+        discard w.applyAttackMove(owner, unit.id, x, y, offset)
+      else:
+        discard w.applyMove(owner, unit.id, x, y, offset)
 
-proc nearestSkirmishThreat(w: World, owner: int32, bows, enemies: openArray[Unit]):
+proc nearestSkirmishThreat(w: World, owner: int32, units, enemies: openArray[Unit]):
     tuple[unit: Unit, distance: Fixed] =
   result.distance = Fixed.high
   for enemy in enemies:
     if w.unitVisible(owner, enemy):
-      for archer in bows:
-        let distance = length(enemy.body.pos - archer.body.pos)
+      for unit in units:
+        let distance = length(enemy.body.pos - unit.body.pos)
         if distance < result.distance:
           result = (enemy, distance)
+
+proc resumeSkirmishAttacks(w: World, owner: int32, soldiers, enemies: openArray[Unit]) =
+  ## An explicit attack keeps wounded Soldiers in the skirmish's front line.
+  for soldier in soldiers:
+    if not soldier.attackMoveFallingBack and soldier.state != UnitIdle: continue
+    let (target, _) = w.nearestSkirmishThreat(owner, [soldier], enemies)
+    if target != nil:
+      discard w.applyAttack(owner, soldier.id, target.id)
 
 proc continueSkirmishRetreat(w: World, owner: int32, bows: openArray[Unit],
     threat: Unit, retreatTick: var int32, retreatGoal: var FixedVec2) =
@@ -293,6 +305,11 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
       w.orderSkirmishRank(mixedOwner, soldiers, fixedVec2(chargeX, 40.5'fx))
       screenCommitted = true
 
+    if versusSoldiers:
+      w.resumeSkirmishAttacks(opponent, troops[opponent][0], soldiers & bows)
+      if screenCommitted:
+        w.resumeSkirmishAttacks(mixedOwner, soldiers, troops[opponent][0])
+
     if w.tick mod TickRate != 0: return
     for owner in 0'i32 .. 1'i32:
       if owner == mixedOwner and not screenCommitted: continue
@@ -308,7 +325,7 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
         w.orderSkirmishRank(owner, troops[owner][0], destination)
         w.orderSkirmishRank(owner, troops[owner][1], destination, compactRows(troops[owner][0].len))
       else:
-        w.rallyStragglers(owner, units)
+        w.rallyStragglers(owner, units, attackWithSoldiers = versusSoldiers)
 
 proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.

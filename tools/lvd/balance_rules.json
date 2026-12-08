@@ -796,7 +796,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. The mixed archers open with a retreating volley, fire from behind their soldiers once the screen engages, and withdraw again if melee breaks through. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "The front ranks start 11 tiles apart. The mixed archers open with a retreating volley, fire from behind their soldiers once the screen engages, and withdraw again if melee breaks through. Wounded soldiers on either side resume attacking visible enemies. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

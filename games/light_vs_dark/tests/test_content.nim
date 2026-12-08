@@ -200,7 +200,7 @@ block summonedCombatStats:
     doAssert skeleton.basicTenths == 40 and skeleton.piercingTenths == 90
     doAssert skeleton.cooldownTicks == 27
     doAssert daemon.hp == 660 and daemon.armorTenths == 40
-    doAssert attackDamageTenths(daemon, 0) == 850 and daemon.cooldownTicks == 24
+    doAssert attackDamageTenths(daemon, 0) == 1000 and daemon.cooldownTicks == 22
     doAssert daemon.rangeTiles == 2 and daemon.sightTiles == 8
 
 ## Diagonal steps must cost more than orthogonal ones but less than two.

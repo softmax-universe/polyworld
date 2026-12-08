@@ -89,7 +89,7 @@ block passiveCombatAndMovement:
           else: 0
         doAssert actual.basicTenths == base.basicTenths + basicBonus
         doAssert actual.piercingTenths == base.piercingTenths +
-          (if kind == ArcherUnit: 20 * level else: 0)
+          (if kind == ArcherUnit: 10 * level else: 0)
         doAssert actual.hp == base.hp and actual.stepTicks == base.stepTicks
         let
           speed = w.unitMoveSpeed(player, kind)

@@ -39,7 +39,7 @@ block manualHealingPaysOnlyForRestoredHealth:
   doAssert w.heal(caster, patient)
   doAssert caster.state == UnitMoving and caster.goal == tile2(35, 30)
   doAssert caster.orderQueue == queued
-  doAssert patient.hp == 26 and caster.mana == 242
+  doAssert patient.hp == 26 and caster.mana == 247
   doAssert caster.healingDoneHp == 25
   doAssert caster.healCooldown == FleshBindCooldownTicks
   let after = Game(world: w).stateHash()
@@ -63,7 +63,7 @@ block insufficientManaCanFundAPartialHeal:
   w.unlock()
   w.rebuildVision()
   patient.hp = 1
-  caster.mana = 8
+  caster.mana = 5
   doAssert w.heal(caster, patient)
   doAssert patient.hp == 17 and caster.mana == 0
   caster.healCooldown = 0
@@ -80,8 +80,8 @@ block fractionalHealingRoundsTheWholeCastUp:
   w.rebuildVision()
   doAssert w.applyAutoHeal(0, caster.id, false)
   doAssert spellMana(FleshBindSpell) == 1
-  for (missing, cost) in [(1'i32, 1'i32), (2'i32, 1'i32), (3'i32, 2'i32),
-      (24'i32, 12'i32), (25'i32, 13'i32)]:
+  for (missing, cost) in [(1'i32, 1'i32), (2'i32, 1'i32), (3'i32, 1'i32),
+      (4'i32, 2'i32), (24'i32, 8'i32), (25'i32, 8'i32)]:
     patient.hp = 60 - missing
     caster.mana = 255
     caster.healCooldown = 0
@@ -89,7 +89,7 @@ block fractionalHealingRoundsTheWholeCastUp:
     doAssert w.heal(caster, patient)
     doAssert patient.hp == 60 and caster.mana == 255 - cost
     doAssert caster.healingDoneHp - restoredBefore == missing
-  patient.hp = 57
+  patient.hp = 56
   caster.mana = 1
   caster.healCooldown = 0
   doAssert w.heal(caster, patient)
@@ -171,7 +171,7 @@ block autoHealingDefaultsOnButRequiresResearch:
   w.unlock()
   caster.mana = 255
   w.run(1)
-  doAssert patient.hp == 26 and caster.mana == 242
+  doAssert patient.hp == 26 and caster.mana == 247
   doAssert w.applyAutoHeal(0, caster.id, false)
   w.run(FleshBindCooldownTicks * 2)
   doAssert patient.hp == 26 and not caster.autoHeal

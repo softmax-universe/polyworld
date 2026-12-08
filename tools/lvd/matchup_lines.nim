@@ -136,8 +136,10 @@ proc matchupLineOrders*(): MatchupOrders =
         headings[owner] = normalize(headings[owner] * 0.75'fx + normalize(fromCenter) * 0.25'fx)
       let forward = headings[owner]
       var melee: seq[Unit]
+      var enemyBows = false
       for foe in foes:
         if foe.kind in {SoldierUnit, KnightUnit}: melee.add foe
+        if foe.kind == ArcherUnit: enemyBows = true
       if soldiers.len > 0 and not screen[owner]:
         # Bows open the fight. Against melee they retreat through the reserve;
         # against bows the reserve advances past them as soon as they fire.
@@ -160,8 +162,15 @@ proc matchupLineOrders*(): MatchupOrders =
           of ArcherUnit:
             let backed = soldiers.len > 0 and screen[owner] and
               dot(center(soldiers) - anchor, forward) > 0.5'fx
-            let distance = if backed or melee.len == 0: 3.55'fx else: 4.0'fx
-            enemy - distance * forward
+            # With opposing Archers covering the advance, hold the firing
+            # line until the melee threat is close enough to force a retreat.
+            let contested = soldiers.len == 0 and melee.len > 0 and enemyBows
+            let distance = if backed or melee.len == 0: 3.55'fx
+              elif contested: 3.5'fx
+              else: 4'fx
+            let gap = length(enemy - anchor)
+            if contested and gap >= 2.4'fx and gap <= 4.15'fx: anchor
+            else: enemy - distance * forward
           of KnightUnit:
             enemy + (if wrap: -0.65'fx else: 1.8'fx) * forward
           of ClericUnit:

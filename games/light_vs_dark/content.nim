@@ -137,6 +137,7 @@ type
 const
   MaxResearchLevel* = 2'i32
   ResearchDamagePerTier* = 2'i32
+  ArcherDamagePerTier* = 1'i32
   SoldierTemperedEdgesTierTwoBonusTenths* = 78'i32
   ResearchArmorPerTier* = 2'i32
   BuildingArmorLevels* = 2'i32
@@ -221,9 +222,9 @@ proc spellName*(kind: SpellKind): string =
 const
   RaiseDeadManaPerCorpse* = 70'i32
   FleshBindManaScale* = 10'i32
-  FleshBindManaPerHpTenths* = 5'i32
+  FleshBindManaPerHpTenths* = 3'i32
   FleshBindMaxHeal* = 25'i32
-  FleshBindCooldownTicks* = TickRate div 2
+  FleshBindCooldownTicks* = 7'i32
   FleshBindEffectTicks* = TickRate div 2
 
 proc fleshBindManaCost*(hp: int32): int32 =
@@ -383,8 +384,8 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   SummonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 660, armorTenths: 40, piercingTenths: 0, basicTenths: 850, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(50),
+    hp: 660, armorTenths: 40, piercingTenths: 0, basicTenths: 1000, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: 22,
     rangeTiles: 2, sightTiles: 8, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
@@ -690,6 +691,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(VisionTicks)
   hash.addHashy(MaxResearchLevel)
   hash.addHashy(ResearchDamagePerTier)
+  hash.addHashy(ArcherDamagePerTier)
   hash.addHashy(SoldierTemperedEdgesTierTwoBonusTenths)
   hash.addHashy(ResearchArmorPerTier)
   hash.addHashy(int32(SoldierSwordReach))

@@ -8,7 +8,7 @@ their own gold prices with no wood cost. Flesh Bind healing costs 750 gold.
 
 | Category | Completed producer | Effect |
 |---|---|---|
-| Keenflight Arrows | Lumber Mill | Archers gain +2 piercing damage per tier |
+| Keenflight Arrows | Lumber Mill | Archers gain +1 piercing damage per tier |
 | Tempered Edges | Blacksmith | Soldiers gain +2 basic damage at tier I and +11.8 total at tier II. Riders, Necrolytes and Warlocks gain +2 basic damage per tier. |
 | Runed Plating | Blacksmith | Mobile units and owned buildings +2 armor per tier, up to +4 |
 | Windrunner Training | Lizard Den | Rider top speed 1.763 → 1.949 → 2.249 tiles/s |
@@ -78,7 +78,7 @@ The old whole-number `stepTicks` metadata is not the movement authority.
 `wc1Ticks` converts reference counts at **50 counts/second** (DOS Fast) to
 LvD's 24 simulation ticks/second, rounding up by less than one tick. Production,
 research, mining, depot delivery, attack cooldowns, mana regeneration,
-and summon decay all use this conversion. Flesh Bind has a 0.5-second cooldown.
+and summon decay all use this conversion. Flesh Bind has a seven-tick cooldown (about 0.29 seconds).
 Walking applies the 20% boost to its measured baseline; other timers are unchanged by that boost.
 Prices do not change with this clock correction.
 

@@ -382,9 +382,9 @@ tile X/Y for the last two arguments. Flesh Bind uses target unit ID and zero.
 Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
 `mana(id)` and `manaMax(id)` read an owned unit's current magic and capacity;
 `spellManaCost(spell)` reads its per-cast or per-created-summon cost. For Flesh Bind
-(ID 2), it returns the minimum whole-mana charge: 1 mana. Flesh Bind costs 0.5
+(ID 2), it returns the minimum whole-mana charge: 1 mana. Flesh Bind costs 0.3
 mana per restored HP, rounded up per cast, and restores up to 25 HP, limited by
-missing health and affordable mana, with a 0.5-second cooldown.
+missing health and affordable mana, with a seven-tick cooldown (about 0.29 seconds).
 It accepts living, wounded owned or allied units in range, including the caster.
 Failed casts preserve mana. Casts do not append to a unit queue; Flesh Bind also
 preserves existing orders. Manual Raise Dead retains its normal cast-and-stop

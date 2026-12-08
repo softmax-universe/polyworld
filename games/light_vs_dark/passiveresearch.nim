@@ -10,7 +10,7 @@ proc passiveUnitStats*(player: int32, kind: UnitKind,
     else: levels[RunedPlating]
   result.armorTenths += ResearchArmorPerTier * armorLevel * CombatStatScale
   if kind == ArcherUnit:
-    result.piercingTenths += ResearchDamagePerTier * levels[KeenflightArrows] * CombatStatScale
+    result.piercingTenths += ArcherDamagePerTier * levels[KeenflightArrows] * CombatStatScale
   if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}:
     result.basicTenths += ResearchDamagePerTier * levels[TemperedEdges] * CombatStatScale
   if kind == SoldierUnit and levels[TemperedEdges] >= 2:

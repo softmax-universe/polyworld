@@ -162,7 +162,8 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     else: "Passive research"
   result.description = case kind
     of KeenflightArrows:
-      "Archers gain +2 piercing damage per tier (+4 at II). No other unit types are affected."
+      "Archers gain +" & $ArcherDamagePerTier & " piercing damage per tier (+" &
+        $(2 * ArcherDamagePerTier) & " at II)."
     of TemperedEdges:
       let soldierBonus = combatStatLabel(2 * ResearchDamagePerTier * CombatStatScale +
         SoldierTemperedEdgesTierTwoBonusTenths)

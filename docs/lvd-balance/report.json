@@ -3705,8 +3705,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 65.96000000000001,
-          "median_winning_seconds": 65.96000000000001,
+          "median_seconds": 80.91499999999999,
+          "median_winning_seconds": 80.91499999999999,
           "median_left_a": 17.0,
           "median_left_b": 0.0
         },
@@ -3727,8 +3727,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 59.894999999999996,
-          "median_winning_seconds": 59.894999999999996,
+          "median_seconds": 67.75,
+          "median_winning_seconds": 67.75,
           "median_left_a": 18.0,
           "median_left_b": 0.0
         },
@@ -3749,8 +3749,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 59.894999999999996,
-          "median_winning_seconds": 59.894999999999996,
+          "median_seconds": 67.75,
+          "median_winning_seconds": 67.75,
           "median_left_a": 18.0,
           "median_left_b": 0.0
         }
@@ -3832,37 +3832,36 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 38.144999999999996,
-          "median_winning_seconds": 38.144999999999996,
-          "median_left_a": 1.0,
+          "median_seconds": 37.71,
+          "median_winning_seconds": 37.71,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2085209728764572,
-            0.9340257105388845
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.5175491695067657,
-          "seed_se": 0.18298126367784995,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 10,
-            "B": 6
+            "A": 16
           },
           "median_seconds": 43.75,
-          "median_winning_seconds": 44.42,
+          "median_winning_seconds": 43.75,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "HOLDS AGAINST"
     },
     {
@@ -3916,8 +3915,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 27.83,
-          "median_winning_seconds": 27.83,
+          "median_seconds": 29.23,
+          "median_winning_seconds": 29.23,
           "median_left_a": 12.0,
           "median_left_b": 0.0
         },
@@ -3938,8 +3937,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 23.29,
-          "median_winning_seconds": 23.29,
+          "median_seconds": 24.42,
+          "median_winning_seconds": 24.42,
           "median_left_a": 14.0,
           "median_left_b": 0.0
         },
@@ -3960,9 +3959,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 21.795,
-          "median_winning_seconds": 21.795,
-          "median_left_a": 15.0,
+          "median_seconds": 22.02,
+          "median_winning_seconds": 22.02,
+          "median_left_a": 14.0,
           "median_left_b": 0.0
         }
       ],
@@ -4126,9 +4125,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 85.16499999999999,
-          "median_winning_seconds": 85.16499999999999,
-          "median_left_a": 12.0,
+          "median_seconds": 106.19,
+          "median_winning_seconds": 106.19,
+          "median_left_a": 10.0,
           "median_left_b": 0.0
         },
         {
@@ -4148,9 +4147,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 77.52,
-          "median_winning_seconds": 77.52,
-          "median_left_a": 12.0,
+          "median_seconds": 105.67,
+          "median_winning_seconds": 105.67,
+          "median_left_a": 11.0,
           "median_left_b": 0.0
         },
         {
@@ -4170,8 +4169,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 78.54499999999999,
-          "median_winning_seconds": 78.54499999999999,
+          "median_seconds": 92.33500000000001,
+          "median_winning_seconds": 92.33500000000001,
           "median_left_a": 12.0,
           "median_left_b": 0.0
         }
@@ -4336,9 +4335,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 63.0,
-          "median_winning_seconds": 63.0,
-          "median_left_a": 17.0,
+          "median_seconds": 76.58500000000001,
+          "median_winning_seconds": 76.58500000000001,
+          "median_left_a": 14.5,
           "median_left_b": 0.0
         },
         {
@@ -4358,9 +4357,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 60.835,
-          "median_winning_seconds": 60.835,
-          "median_left_a": 19.0,
+          "median_seconds": 72.71000000000001,
+          "median_winning_seconds": 72.71000000000001,
+          "median_left_a": 16.5,
           "median_left_b": 0.0
         },
         {
@@ -4380,9 +4379,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 58.980000000000004,
-          "median_winning_seconds": 58.980000000000004,
-          "median_left_a": 19.5,
+          "median_seconds": 68.08000000000001,
+          "median_winning_seconds": 68.08000000000001,
+          "median_left_a": 18.0,
           "median_left_b": 0.0
         }
       ],
@@ -4463,32 +4462,33 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 50.42,
-          "median_winning_seconds": 50.42,
+          "median_seconds": 47.92,
+          "median_winning_seconds": 47.92,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 2,
+          "rate": 0.125,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.0015711122847188118,
+            0.5754500196169425
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "B": 16
+            "B": 14,
+            "A": 2
           },
-          "median_seconds": 37.605000000000004,
-          "median_winning_seconds": null,
+          "median_seconds": 42.349999999999994,
+          "median_winning_seconds": 47.92,
           "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_left_b": 2.5
         }
       ],
       "passed": false,
@@ -4546,9 +4546,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 25.6,
-          "median_winning_seconds": 25.6,
-          "median_left_a": 21.0,
+          "median_seconds": 26.96,
+          "median_winning_seconds": 26.96,
+          "median_left_a": 20.0,
           "median_left_b": 0.0
         },
         {
@@ -4568,8 +4568,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.92,
-          "median_winning_seconds": 22.92,
+          "median_seconds": 23.23,
+          "median_winning_seconds": 23.23,
           "median_left_a": 21.0,
           "median_left_b": 0.0
         },
@@ -4590,8 +4590,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 20.83,
-          "median_winning_seconds": 20.83,
+          "median_seconds": 21.71,
+          "median_winning_seconds": 21.71,
           "median_left_a": 21.0,
           "median_left_b": 0.0
         }
@@ -4757,9 +4757,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 70.455,
-          "median_winning_seconds": 70.455,
-          "median_left_a": 13.5,
+          "median_seconds": 94.28999999999999,
+          "median_winning_seconds": 94.28999999999999,
+          "median_left_a": 10.5,
           "median_left_b": 0.0
         },
         {
@@ -4779,9 +4779,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 66.06,
-          "median_winning_seconds": 66.06,
-          "median_left_a": 13.0,
+          "median_seconds": 77.815,
+          "median_winning_seconds": 77.815,
+          "median_left_a": 12.0,
           "median_left_b": 0.0
         },
         {
@@ -4801,9 +4801,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 59.13,
-          "median_winning_seconds": 59.13,
-          "median_left_a": 14.0,
+          "median_seconds": 66.16499999999999,
+          "median_winning_seconds": 66.16499999999999,
+          "median_left_a": 13.0,
           "median_left_b": 0.0
         }
       ],
@@ -8728,25 +8728,25 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 14,
-          "rate": 0.875,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 4,
+          "rate": 0.25,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.42454998038305747,
-            0.9984288877152812
+            0.022085677222997764,
+            0.6941988429447647
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.4629100498862757,
+          "seed_se": 0.16366341767699427,
           "outcome_counts": {
-            "A": 14,
-            "B": 2
+            "B": 12,
+            "A": 4
           },
-          "median_seconds": 54.96,
-          "median_winning_seconds": 54.96,
-          "median_left_a": 1.0,
-          "median_left_b": 0.0
+          "median_seconds": 58.205,
+          "median_winning_seconds": 58.92,
+          "median_left_a": 0.0,
+          "median_left_b": 1.0
         },
         {
           "upgrade": 1,
@@ -8853,8 +8853,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 41.12,
-          "median_winning_seconds": 41.12,
+          "median_seconds": 46.62,
+          "median_winning_seconds": 46.62,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -10319,7 +10319,7 @@
       "title": "Towers hold against near-equal spending",
       "aggregation": "all",
       "status": "PARTIAL",
-      "met": 4,
+      "met": 5,
       "target": 6,
       "cases": 6,
       "case_ids": [
@@ -10579,7 +10579,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "a49c93a7",
+    "game_revision": "c0b2cde2",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10589,50 +10589,65 @@
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "2fe8bacc68bcf39b1288bbb3c5c68ac7790df691f5639fc85a6ace7a46b944d4",
+      "games/light_vs_dark/content.nim": "ce0a6640f45be022a0a02a8e0a1bcad7bba5d17bb8301060cafe3ec388d714da",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 528,
-    "reused_battles": 2272,
+    "retested_battles": 768,
+    "reused_battles": 2032,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Spider maximum health decreased from 50 to 45. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
+    "reuse_reason": "Guard and Cannon Tower maximum health increased by 10%. Replayed all sixteen matchups with either tower at all three upgrade levels. All other battles retain their recorded results.",
     "retested_matchups": [
-      "daemon-spider-package-u0",
-      "daemon-spider-package-u1",
-      "daemon-spider-package-u2",
-      "spider-near-budget-riders-u0",
-      "spider-near-budget-riders-u1",
-      "spider-near-budget-riders-u2",
-      "spider-near-budget-soldiers-u0",
-      "spider-near-budget-soldiers-u1",
-      "spider-near-budget-soldiers-u2",
-      "spider-package-archers-u0",
-      "spider-package-archers-u1",
-      "spider-package-archers-u2",
-      "spider-package-catapults-u0",
-      "spider-package-catapults-u1",
-      "spider-package-catapults-u2",
-      "spider-package-riders-u0",
-      "spider-package-riders-u1",
-      "spider-package-riders-u2",
-      "spider-package-soldiers-u0",
-      "spider-package-soldiers-u1",
-      "spider-package-soldiers-u2",
-      "spiders4-archers-u0",
-      "spiders4-archers-u1",
-      "spiders4-archers-u2",
-      "spiders4-catapults-u0",
-      "spiders4-catapults-u1",
-      "spiders4-catapults-u2",
-      "spiders4-riders-u0",
-      "spiders4-riders-u1",
-      "spiders4-riders-u2",
-      "spiders4-soldiers-u0",
-      "spiders4-soldiers-u1",
-      "spiders4-soldiers-u2"
+      "archers-take-cannon-u0",
+      "archers-take-cannon-u1",
+      "archers-take-cannon-u2",
+      "archers-take-guard-u0",
+      "archers-take-guard-u1",
+      "archers-take-guard-u2",
+      "cannon-holds-archers-u0",
+      "cannon-holds-archers-u1",
+      "cannon-holds-archers-u2",
+      "cannon-holds-riders-u0",
+      "cannon-holds-riders-u1",
+      "cannon-holds-riders-u2",
+      "cannon-holds-soldiers-u0",
+      "cannon-holds-soldiers-u1",
+      "cannon-holds-soldiers-u2",
+      "catapults3-guards5-u0",
+      "catapults3-guards5-u1",
+      "catapults3-guards5-u2",
+      "catapults5-cannons6-u0",
+      "catapults5-cannons6-u1",
+      "catapults5-cannons6-u2",
+      "daemon-cannons-u0",
+      "daemon-cannons-u1",
+      "daemon-cannons-u2",
+      "daemon-guards-u0",
+      "daemon-guards-u1",
+      "daemon-guards-u2",
+      "guard-holds-archers-u0",
+      "guard-holds-archers-u1",
+      "guard-holds-archers-u2",
+      "guard-holds-riders-u0",
+      "guard-holds-riders-u1",
+      "guard-holds-riders-u2",
+      "guard-holds-soldiers-u0",
+      "guard-holds-soldiers-u1",
+      "guard-holds-soldiers-u2",
+      "riders-take-cannon-u0",
+      "riders-take-cannon-u1",
+      "riders-take-cannon-u2",
+      "riders-take-guard-u0",
+      "riders-take-guard-u1",
+      "riders-take-guard-u2",
+      "soldiers-take-cannon-u0",
+      "soldiers-take-cannon-u1",
+      "soldiers-take-cannon-u2",
+      "soldiers-take-guard-u0",
+      "soldiers-take-guard-u1",
+      "soldiers-take-guard-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -11228,23 +11243,73 @@
           "daemon-spider-package-u1",
           "daemon-spider-package-u2"
         ]
+      },
+      {
+        "game_revision": "a49c93a7",
+        "game_commit": "a49c93a750fbda20867e1e1bde5e685b9a79f98f",
+        "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+        "refreshed_scope": "Spider matchups with 45 HP",
+        "gameplay_changed": true,
+        "retested_battles": 528,
+        "reused_battles": 2272,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Spider maximum health decreased from 50 to 45. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
+        "retested_matchups": [
+          "daemon-spider-package-u0",
+          "daemon-spider-package-u1",
+          "daemon-spider-package-u2",
+          "spider-near-budget-riders-u0",
+          "spider-near-budget-riders-u1",
+          "spider-near-budget-riders-u2",
+          "spider-near-budget-soldiers-u0",
+          "spider-near-budget-soldiers-u1",
+          "spider-near-budget-soldiers-u2",
+          "spider-package-archers-u0",
+          "spider-package-archers-u1",
+          "spider-package-archers-u2",
+          "spider-package-catapults-u0",
+          "spider-package-catapults-u1",
+          "spider-package-catapults-u2",
+          "spider-package-riders-u0",
+          "spider-package-riders-u1",
+          "spider-package-riders-u2",
+          "spider-package-soldiers-u0",
+          "spider-package-soldiers-u1",
+          "spider-package-soldiers-u2",
+          "spiders4-archers-u0",
+          "spiders4-archers-u1",
+          "spiders4-archers-u2",
+          "spiders4-catapults-u0",
+          "spiders4-catapults-u1",
+          "spiders4-catapults-u2",
+          "spiders4-riders-u0",
+          "spiders4-riders-u1",
+          "spiders4-riders-u2",
+          "spiders4-soldiers-u0",
+          "spiders4-soldiers-u1",
+          "spiders4-soldiers-u2"
+        ]
       }
     ],
     "rule_manifest_sha256": "541655afd08a82deebd8bcc79ab5d943b9439d2660a375720775177a73988b15",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
-    "game_commit": "a49c93a750fbda20867e1e1bde5e685b9a79f98f",
-    "refreshed_scope": "Spider matchups with 45 HP",
+    "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
+    "refreshed_scope": "Guard and Cannon Tower matchups with 10% more health",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
         "game_revision": "historical revisions in simulation history"
       },
       {
-        "scope": "Displayed matchups without Spiders or Daemons",
+        "scope": "Displayed matchups without towers, Spiders, or Daemons",
         "game_revision": "3d4b54f9"
       },
       {
-        "scope": "Other Daemon matchups",
+        "scope": "Spider matchups",
+        "game_revision": "a49c93a7"
+      },
+      {
+        "scope": "Daemon versus Skeletons",
         "game_revision": "e3545bcd"
       }
     ],

@@ -42,9 +42,9 @@ buying the others. All research costs zero wood. Necrolyte spell research takes
 | Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
 | Necrolyte | Dark Vision | 1500 | 50 | Any map location |
 | Necrolyte | Flesh Bind | 750 | 0.5 per HP restored, rounded up; up to 13 | Wounded friendly unit within 8 tiles |
-| Warlock | Summon Spiders | 66,000 | 60 per spider, up to 4 | Near the caster |
+| Warlock | Summon Spiders | 6,000 | 60 per spider, up to 4 | Near the caster |
 | Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
-| Warlock | Summon Daemon | 68,000 | 255 | Near the caster |
+| Warlock | Summon Daemon | 8,000 | 255 | Near the caster |
 
 Select a Sanctum to research spells. Select a caster to use its spell
 cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around

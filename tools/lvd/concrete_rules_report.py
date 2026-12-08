@@ -219,8 +219,9 @@ def render_rule_table(report):
              '<h1>Balance rules</h1>',
              POSTER_LINKS,
              '<p><a href="report.html">Matchup results and costs</a> · <a href="poster.png">Archived combined poster</a></p>',
+             f'<p>{revision_summary(report)}</p>',
              '<p>PASS requires 75% at every shown upgrade level.</p>',
-             '<table><tr><th>Rule</th><th>Exact armies / required outcome</th><th>Today</th></tr>']
+             '<table><tr><th>Rule</th><th>Exact armies / required outcome</th><th>Result</th></tr>']
     for group in report.get('rule_catalog', []):
         entries=[]
         for id in group['case_ids']:
@@ -249,7 +250,7 @@ def render_matchups(cases):
         if case["section"] != section:
             if section: parts.append('</tbody></table>')
             section = case["section"]
-            parts.append(f'<h2>{esc(section)}</h2><table><thead><tr><th>Army A</th><th>Required relation and current results</th><th>Army B</th></tr></thead><tbody>')
+            parts.append(f'<h2>{esc(section)}</h2><table><thead><tr><th>Army A</th><th>Required relation and benchmark results</th><th>Army B</th></tr></thead><tbody>')
         def army_cell(side):
             a = case[side]
             label = esc(description(a, current_labels=True))
@@ -269,8 +270,17 @@ def render_matchups(cases):
     return parts
 
 
+def revision_summary(report):
+    provenance = report.get("provenance", {})
+    if not provenance.get("refreshed_scope"):
+        return f'Game {html.escape(report["revision"])}'
+    scope = html.escape(provenance["refreshed_scope"])
+    updated = html.escape(provenance["game_revision"])
+    previous = html.escape(provenance["reused_from_game_revision"])
+    return f'{scope} tested on {updated} · retained matchups use {previous} balance and prices'
+
+
 def render_html(report):
-    esc = html.escape
     active = [case for case in report["cases"] if not case.get("archived")]
     archived = [case for case in report["cases"] if case.get("archived")]
     battles = sum(result["trials"] for case in active for result in case["results"])
@@ -278,7 +288,7 @@ def render_html(report):
     parts = ['<!doctype html><meta charset="utf-8"><title>LvD matchup results</title>',
         '<style>body{background:#0e141d;color:#e9edf4;font:16px/1.5 system-ui;margin:40px}a{color:#e5bf78}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border-bottom:1px solid #334155;padding:16px;text-align:left}th{color:#9dabc0}.fail{background:#652027;color:#fff}.pass{background:#163d34}small{color:#aebcd0}img{width:300px;max-width:100%;display:block}.cost{color:#e7bb66}h2{margin-top:55px}.note{max-width:1100px}</style>',
         '<h1>LvD matchup results</h1>', POSTER_LINKS,
-        f'<p>Game {esc(report["revision"])} · {battles:,} active battles · {cells} matchup cells</p>',
+        f'<p>{revision_summary(report)} · {battles:,} active battles · {cells} matchup cells</p>',
         '<p><a href="rules-table.html">Balance rules</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Rule definitions</a> · <a href="report.json">Validated results</a></p>',
         '<details class="note"><summary>Test conditions and scoring</summary>',
         '<p>Fixed open-field formations use eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',

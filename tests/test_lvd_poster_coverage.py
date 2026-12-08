@@ -70,11 +70,15 @@ class PosterCoverageTests(unittest.TestCase):
     def test_compact_tier_two_labels_marked_tower_budgets(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
         tier = tiers[1]
-        badges = {row["id"]: row["attacker_budget"] for row in tier["cases"] if "attacker_budget" in row}
+        cases = {case["id"]: case for case in self.manifest["cases"]}
+        badges = {row["id"]: (row["attacker_budget"], cases[row["id"]]["a"]["count"],
+                              cases[row["id"]]["b"]["count"])
+                  for row in tier["cases"] if "attacker_budget" in row}
         self.assertEqual(badges, {
-            "soldiers-take-guard": "2×", "archers-take-guard": "2×", "riders-take-guard": "2×",
-            "soldiers-take-cannon": "2×", "archers-take-cannon": "2×", "riders-take-cannon": "2×",
-            "catapults3-guards5": "½×", "catapults5-cannons6": "½×",
+            "soldiers-take-guard": ("3×", 18, 2), "archers-take-guard": ("3×", 15, 2),
+            "riders-take-guard": ("3×", 9, 2), "soldiers-take-cannon": ("3×", 27, 2),
+            "archers-take-cannon": ("3×", 23, 2), "riders-take-cannon": ("3×", 13, 2),
+            "catapults3-guards5": ("½×", 3, 5), "catapults5-cannons6": ("½×", 5, 6),
         })
         present = {row["id"] for row in tier["cases"]}
         self.assertTrue({"healer5-soldiers", "healer5-archers"} <= present)
@@ -98,13 +102,13 @@ class PosterCoverageTests(unittest.TestCase):
         for row in sorted(tiers[1]["cases"], key=lambda row: (row["x"], row["y"])):
             columns.setdefault(row["x"], []).append(row["id"])
         self.assertEqual(list(columns.values()), [
-            ["riders5-archers9", "fully-upgraded-archers7-riders9", "fully-upgraded-archers15-riders13",
+            ["riders5-archers9", "fully-upgraded-archers15-riders13",
              "catapult-counter-soldiers", "catapult-counter-archers", "catapult-counter-riders",
              "healer5-soldiers", "healer5-archers"],
-            ["soldiers-take-guard", "archers-take-guard", "riders-take-guard", "catapults3-guards5",
-             "guard-holds-soldiers", "guard-holds-archers", "guard-holds-riders"],
-            ["soldiers-take-cannon", "archers-take-cannon", "riders-take-cannon", "catapults5-cannons6",
-             "cannon-holds-soldiers", "cannon-holds-archers", "cannon-holds-riders"],
+            ["guard-holds-soldiers", "guard-holds-archers", "guard-holds-riders",
+             "soldiers-take-guard", "archers-take-guard", "riders-take-guard", "catapults3-guards5"],
+            ["cannon-holds-soldiers", "cannon-holds-archers", "cannon-holds-riders",
+             "soldiers-take-cannon", "archers-take-cannon", "riders-take-cannon", "catapults5-cannons6"],
         ])
 
     def test_tier_three_shows_paid_packages_and_daemons(self):

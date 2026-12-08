@@ -15,7 +15,7 @@
 ## Pure combat excludes mages and Necrolytes; explicit summoner/healer suites
 ## measure their support roles. Full mages start at 255 mana, fresh ones at 85.
 ## Adjacent whole-unit counts bracket non-integral equal-resource opponents.
-## The concrete suite reads fixed army counts from balance_rules.json.
+## The concrete suite reads fixed counts from balance_rules.json or --concrete-manifest=PATH.
 ## prices exports authoritative gold/wood prices for the poster validator.
 ## CSV suites use isolated workers; --jobs=1 runs serially. FIRST/END select scenarios.
 ## Hypothetical healer-price diagnostics default to four seeds; --seed-start
@@ -184,7 +184,13 @@ proc writeTechCosts(output: string) =
 
 proc scenarios(suite: string): seq[Scenario] =
   if suite in ["concrete", "skeleton-packages", "daemon-skeletons"]:
-    let manifest = parseFile(currentSourcePath().parentDir / "balance_rules.json")
+    const prefix = "--concrete-manifest="
+    var path = currentSourcePath().parentDir / "balance_rules.json"
+    for argument in commandLineParams():
+      if argument.startsWith(prefix):
+        path = argument[prefix.len .. ^1]
+        break
+    let manifest = parseFile(path)
     for spec in manifest["cases"]:
       let rule = spec["rule"].getStr
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue

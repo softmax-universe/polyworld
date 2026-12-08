@@ -206,6 +206,7 @@
     },
     {
       "id": "fully-upgraded-archers7-riders9",
+      "archived": true,
       "section": "Field combat",
       "title": "Archer research protects its investment",
       "a": {
@@ -320,7 +321,7 @@
       "title": "Soldiers take down towers",
       "a": {
         "kind": "Soldiers",
-        "count": 12
+        "count": 18
       },
       "b": {
         "kind": "GuardTowers",
@@ -332,11 +333,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "guard-holds-archers",
@@ -368,7 +369,7 @@
       "title": "Archers take down towers",
       "a": {
         "kind": "Archers",
-        "count": 10
+        "count": 15
       },
       "b": {
         "kind": "GuardTowers",
@@ -380,11 +381,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "guard-holds-riders",
@@ -416,7 +417,7 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 6
+        "count": 9
       },
       "b": {
         "kind": "GuardTowers",
@@ -428,11 +429,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "cannon-holds-soldiers",
@@ -464,7 +465,7 @@
       "title": "Soldiers take down towers",
       "a": {
         "kind": "Soldiers",
-        "count": 18
+        "count": 27
       },
       "b": {
         "kind": "CannonTowers",
@@ -476,11 +477,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "cannon-holds-archers",
@@ -512,7 +513,7 @@
       "title": "Archers take down towers",
       "a": {
         "kind": "Archers",
-        "count": 15
+        "count": 23
       },
       "b": {
         "kind": "CannonTowers",
@@ -524,11 +525,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "cannon-holds-riders",
@@ -560,7 +561,7 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 8
+        "count": 13
       },
       "b": {
         "kind": "CannonTowers",
@@ -572,11 +573,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "double-spending-towers"
+      "rule_id": "triple-spending-towers"
     },
     {
       "id": "catapults3-guards5",
@@ -2569,13 +2570,13 @@
       "aggregation": "all"
     },
     {
-      "id": "double-spending-towers",
-      "title": "Troops at 2\u00d7 tower cost take towers",
+      "id": "triple-spending-towers",
+      "title": "Troops at 3\u00d7 tower cost take towers",
       "aggregation": "all"
     },
     {
       "id": "rider-towers",
-      "title": "Riders at 2\u00d7 tower cost take both tower types",
+      "title": "Riders at 3\u00d7 tower cost take both tower types",
       "aggregation": "all",
       "case_ids": [
         "riders-take-guard",

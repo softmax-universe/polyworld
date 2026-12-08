@@ -211,6 +211,7 @@
       },
       {
         "id": "fully-upgraded-archers7-riders9",
+        "archived": true,
         "section": "Field combat",
         "title": "Archer research protects its investment",
         "a": {
@@ -325,7 +326,7 @@
         "title": "Soldiers take down towers",
         "a": {
           "kind": "Soldiers",
-          "count": 12
+          "count": 18
         },
         "b": {
           "kind": "GuardTowers",
@@ -337,11 +338,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Towers & Siege",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "guard-holds-archers",
@@ -373,7 +374,7 @@
         "title": "Archers take down towers",
         "a": {
           "kind": "Archers",
-          "count": 10
+          "count": 15
         },
         "b": {
           "kind": "GuardTowers",
@@ -385,11 +386,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Towers & Siege",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "guard-holds-riders",
@@ -421,7 +422,7 @@
         "title": "Riders take down towers",
         "a": {
           "kind": "Riders",
-          "count": 6
+          "count": 9
         },
         "b": {
           "kind": "GuardTowers",
@@ -433,11 +434,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Cavalry / Riders",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "cannon-holds-soldiers",
@@ -469,7 +470,7 @@
         "title": "Soldiers take down towers",
         "a": {
           "kind": "Soldiers",
-          "count": 18
+          "count": 27
         },
         "b": {
           "kind": "CannonTowers",
@@ -481,11 +482,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Towers & Siege",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "cannon-holds-archers",
@@ -517,7 +518,7 @@
         "title": "Archers take down towers",
         "a": {
           "kind": "Archers",
-          "count": 15
+          "count": 23
         },
         "b": {
           "kind": "CannonTowers",
@@ -529,11 +530,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Towers & Siege",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "cannon-holds-riders",
@@ -565,7 +566,7 @@
         "title": "Riders take down towers",
         "a": {
           "kind": "Riders",
-          "count": 8
+          "count": 13
         },
         "b": {
           "kind": "CannonTowers",
@@ -577,11 +578,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Cavalry / Riders",
-        "rule_id": "double-spending-towers"
+        "rule_id": "triple-spending-towers"
       },
       {
         "id": "catapults3-guards5",
@@ -2574,13 +2575,13 @@
         "aggregation": "all"
       },
       {
-        "id": "double-spending-towers",
-        "title": "Troops at 2\u00d7 tower cost take towers",
+        "id": "triple-spending-towers",
+        "title": "Troops at 3\u00d7 tower cost take towers",
         "aggregation": "all"
       },
       {
         "id": "rider-towers",
-        "title": "Riders at 2\u00d7 tower cost take both tower types",
+        "title": "Riders at 3\u00d7 tower cost take both tower types",
         "aggregation": "all",
         "case_ids": [
           "riders-take-guard",
@@ -3207,8 +3208,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 21.98,
-          "median_winning_seconds": 21.98,
+          "median_seconds": 17.71,
+          "median_winning_seconds": 17.71,
           "median_left_a": 10.0,
           "median_left_b": 0.0
         }
@@ -3464,25 +3465,25 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 7,
-          "rate": 0.4375,
+          "met": 8,
+          "rate": 0.5,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.21227499019152873,
-            0.7100907019718301
+            0.28912374188581047,
+            0.7108762581141896
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 7,
-            "timeout": 9
+            "A": 8,
+            "timeout": 8
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 36.21,
+          "median_seconds": 108.23,
+          "median_winning_seconds": 35.224999999999994,
           "median_left_a": 4.0,
-          "median_left_b": 3.5
+          "median_left_b": 1.5
         },
         {
           "upgrade": 1,
@@ -3499,36 +3500,36 @@
           "seed_sd": 0.2672612419124244,
           "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "timeout": 11,
-            "B": 1,
-            "A": 4
+            "A": 4,
+            "timeout": 12
           },
           "median_seconds": 180.0,
-          "median_winning_seconds": 33.69,
+          "median_winning_seconds": 25.96,
           "median_left_a": 3.0,
-          "median_left_b": 3.0
+          "median_left_b": 2.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 4,
+          "rate": 0.25,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.033772700872917186,
+            0.6834645233702427
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "timeout": 9,
-            "B": 7
+            "timeout": 6,
+            "B": 6,
+            "A": 4
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": null,
-          "median_left_a": 1.0,
+          "median_seconds": 30.1,
+          "median_winning_seconds": 21.625,
+          "median_left_a": 2.5,
           "median_left_b": 2.0
         }
       ],
@@ -3538,6 +3539,7 @@
     },
     {
       "id": "fully-upgraded-archers7-riders9",
+      "archived": true,
       "section": "Field combat",
       "title": "Archer research protects its investment",
       "a": {
@@ -3808,11 +3810,11 @@
       "title": "Soldiers take down towers",
       "a": {
         "kind": "Soldiers",
-        "count": 12,
-        "gold": 4800,
+        "count": 18,
+        "gold": 7200,
         "wood": 0,
-        "equivalent": 4800.0,
-        "description": "12 soldiers",
+        "equivalent": 7200.0,
+        "description": "18 soldiers",
         "image": "soldiers-take-guard-a.png"
       },
       "b": {
@@ -3830,34 +3832,33 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0015711122847188118,
-            0.5754500196169425
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 14,
-            "A": 2
+            "A": 16
           },
-          "median_seconds": 104.5,
-          "median_winning_seconds": 107.0,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 55.605000000000004,
+          "median_winning_seconds": 55.605000000000004,
+          "median_left_a": 18.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
@@ -3876,9 +3877,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 111.41499999999999,
-          "median_winning_seconds": 111.41499999999999,
-          "median_left_a": 8.5,
+          "median_seconds": 53.644999999999996,
+          "median_winning_seconds": 53.644999999999996,
+          "median_left_a": 18.0,
           "median_left_b": 0.0
         },
         {
@@ -3898,14 +3899,14 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 111.41499999999999,
-          "median_winning_seconds": 111.41499999999999,
-          "median_left_a": 8.5,
+          "median_seconds": 53.644999999999996,
+          "median_winning_seconds": 53.644999999999996,
+          "median_left_a": 18.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -4019,11 +4020,11 @@
       "title": "Archers take down towers",
       "a": {
         "kind": "Archers",
-        "count": 10,
-        "gold": 4500,
-        "wood": 500,
-        "equivalent": 4750.0,
-        "description": "10 archers",
+        "count": 15,
+        "gold": 6750,
+        "wood": 750,
+        "equivalent": 7125.0,
+        "description": "15 archers",
         "image": "archers-take-guard-a.png"
       },
       "b": {
@@ -4041,11 +4042,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -4064,9 +4065,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 31.685,
-          "median_winning_seconds": 31.685,
-          "median_left_a": 8.0,
+          "median_seconds": 24.79,
+          "median_winning_seconds": 24.79,
+          "median_left_a": 14.0,
           "median_left_b": 0.0
         },
         {
@@ -4086,9 +4087,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 24.79,
-          "median_winning_seconds": 24.79,
-          "median_left_a": 9.0,
+          "median_seconds": 21.125,
+          "median_winning_seconds": 21.125,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         },
         {
@@ -4108,9 +4109,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.38,
-          "median_winning_seconds": 22.38,
-          "median_left_a": 10.0,
+          "median_seconds": 19.58,
+          "median_winning_seconds": 19.58,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         }
       ],
@@ -4229,11 +4230,11 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 6,
-        "gold": 5100,
+        "count": 9,
+        "gold": 7650,
         "wood": 0,
-        "equivalent": 5100.0,
-        "description": "6 riders",
+        "equivalent": 7650.0,
+        "description": "9 riders",
         "image": "riders-take-guard-a.png"
       },
       "b": {
@@ -4251,81 +4252,81 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 72.375,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 119.41499999999999,
+          "median_winning_seconds": 119.41499999999999,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 71.79,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 104.78999999999999,
+          "median_winning_seconds": 104.78999999999999,
+          "median_left_a": 9.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 70.54,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 102.685,
+          "median_winning_seconds": 102.685,
+          "median_left_a": 9.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -4439,11 +4440,11 @@
       "title": "Soldiers take down towers",
       "a": {
         "kind": "Soldiers",
-        "count": 18,
-        "gold": 7200,
+        "count": 27,
+        "gold": 10800,
         "wood": 0,
-        "equivalent": 7200.0,
-        "description": "18 soldiers",
+        "equivalent": 10800.0,
+        "description": "27 soldiers",
         "image": "soldiers-take-cannon-a.png"
       },
       "b": {
@@ -4461,81 +4462,81 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 62.62,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 63.0,
+          "median_winning_seconds": 63.0,
+          "median_left_a": 17.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 62.67,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 60.835,
+          "median_winning_seconds": 60.835,
+          "median_left_a": 19.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 65.29,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 58.980000000000004,
+          "median_winning_seconds": 58.980000000000004,
+          "median_left_a": 19.5,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -4650,11 +4651,11 @@
       "title": "Archers take down towers",
       "a": {
         "kind": "Archers",
-        "count": 15,
-        "gold": 6750,
-        "wood": 750,
-        "equivalent": 7125.0,
-        "description": "15 archers",
+        "count": 23,
+        "gold": 10350,
+        "wood": 1150,
+        "equivalent": 10925.0,
+        "description": "23 archers",
         "image": "archers-take-cannon-a.png"
       },
       "b": {
@@ -4672,11 +4673,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Towers & Siege",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -4695,9 +4696,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 29.125,
-          "median_winning_seconds": 29.125,
-          "median_left_a": 11.0,
+          "median_seconds": 23.25,
+          "median_winning_seconds": 23.25,
+          "median_left_a": 21.0,
           "median_left_b": 0.0
         },
         {
@@ -4717,9 +4718,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 23.165,
-          "median_winning_seconds": 23.165,
-          "median_left_a": 13.0,
+          "median_seconds": 19.88,
+          "median_winning_seconds": 19.88,
+          "median_left_a": 22.0,
           "median_left_b": 0.0
         },
         {
@@ -4739,9 +4740,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 20.415,
-          "median_winning_seconds": 20.415,
-          "median_left_a": 15.0,
+          "median_seconds": 18.54,
+          "median_winning_seconds": 18.54,
+          "median_left_a": 22.0,
           "median_left_b": 0.0
         }
       ],
@@ -4860,11 +4861,11 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 8,
-        "gold": 6800,
+        "count": 13,
+        "gold": 11050,
         "wood": 0,
-        "equivalent": 6800.0,
-        "description": "8 riders",
+        "equivalent": 11050.0,
+        "description": "13 riders",
         "image": "riders-take-cannon-a.png"
       },
       "b": {
@@ -4882,11 +4883,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "double-spending-towers",
+      "rule_id": "triple-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -4905,7 +4906,7 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 54.92,
+          "median_seconds": 74.88,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 2.0
@@ -4925,9 +4926,10 @@
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "B": 15,
+            "timeout": 1
           },
-          "median_seconds": 54.04,
+          "median_seconds": 79.02000000000001,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 2.0
@@ -4947,12 +4949,13 @@
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "B": 12,
+            "timeout": 4
           },
-          "median_seconds": 55.585,
+          "median_seconds": 78.19,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_left_b": 1.0
         }
       ],
       "passed": false,
@@ -5253,29 +5256,29 @@
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 4,
+          "rate": 0.25,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.0643833616867428,
+            0.6464928964274468
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "B": 12,
+            "A": 4
           },
-          "median_seconds": 24.27,
-          "median_winning_seconds": 22.88,
-          "median_left_a": 5.0,
-          "median_left_b": 0.0
+          "median_seconds": 17.6,
+          "median_winning_seconds": 18.645,
+          "median_left_a": 0.0,
+          "median_left_b": 2.5
         }
       ],
-      "passed": true,
-      "status": "PASS",
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "BEATS"
     },
     {
@@ -10209,12 +10212,11 @@
       "id": "archer-research",
       "title": "Base riders cannot defeat fully upgraded archers",
       "aggregation": "all",
-      "status": "PARTIAL",
+      "status": "PASS",
       "met": 1,
-      "target": 2,
-      "cases": 2,
+      "target": 1,
+      "cases": 1,
       "case_ids": [
-        "fully-upgraded-archers7-riders9",
         "fully-upgraded-archers15-riders13"
       ]
     },
@@ -10250,11 +10252,11 @@
       ]
     },
     {
-      "id": "double-spending-towers",
-      "title": "Troops at 2\u00d7 tower cost take towers",
+      "id": "triple-spending-towers",
+      "title": "Troops at 3\u00d7 tower cost take towers",
       "aggregation": "all",
       "status": "PARTIAL",
-      "met": 2,
+      "met": 5,
       "target": 6,
       "cases": 6,
       "case_ids": [
@@ -10268,14 +10270,14 @@
     },
     {
       "id": "rider-towers",
-      "title": "Riders at 2\u00d7 tower cost take both tower types",
+      "title": "Riders at 3\u00d7 tower cost take both tower types",
       "aggregation": "all",
       "case_ids": [
         "riders-take-guard",
         "riders-take-cannon"
       ],
-      "status": "FAIL",
-      "met": 0,
+      "status": "PARTIAL",
+      "met": 1,
       "target": 2,
       "cases": 2
     },
@@ -10296,8 +10298,8 @@
       "id": "healer-value",
       "title": "One healer supports five soldiers or archers",
       "aggregation": "all",
-      "status": "PASS",
-      "met": 2,
+      "status": "PARTIAL",
+      "met": 1,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10487,7 +10489,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "3af367d",
+    "game_revision": "a15acc4c",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10495,28 +10497,86 @@
     "battles": 2704,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": false,
+    "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "4a06769ae7d035ac119897a8deb529419334902bc4e9f282efe938a6d5c81b31",
+      "games/light_vs_dark/content.nim": "f84b07113c3e078f40964e2db8f6cc302217e6e225d66ae7ac0b1fbfc49c79f3",
       "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
-      "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
+      "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
     },
     "research_gold": 750,
-    "retested_battles": 48,
-    "reused_battles": 2656,
+    "retested_battles": 976,
+    "reused_battles": 1728,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Existing results reused. Measured the Daemon and Raise Dead armies on the same 3,900 gold cap.",
+    "reuse_reason": "All 21 displayed Tier 2 matchups were rerun after increasing Rider basic damage. The other rows retain their previous combat results and spell prices.",
     "retested_matchups": [
-      "daemon-skeleton-package-u0",
-      "daemon-skeleton-package-u1",
-      "daemon-skeleton-package-u2"
+      "catapult-counter-soldiers-u0",
+      "catapult-counter-soldiers-u1",
+      "catapult-counter-soldiers-u2",
+      "catapult-counter-archers-u0",
+      "catapult-counter-archers-u1",
+      "catapult-counter-archers-u2",
+      "catapult-counter-riders-u0",
+      "catapult-counter-riders-u1",
+      "catapult-counter-riders-u2",
+      "riders5-archers9-u0",
+      "riders5-archers9-u1",
+      "riders5-archers9-u2",
+      "fully-upgraded-archers15-riders13-u0",
+      "guard-holds-soldiers-u0",
+      "guard-holds-soldiers-u1",
+      "guard-holds-soldiers-u2",
+      "soldiers-take-guard-u0",
+      "soldiers-take-guard-u1",
+      "soldiers-take-guard-u2",
+      "guard-holds-archers-u0",
+      "guard-holds-archers-u1",
+      "guard-holds-archers-u2",
+      "archers-take-guard-u0",
+      "archers-take-guard-u1",
+      "archers-take-guard-u2",
+      "guard-holds-riders-u0",
+      "guard-holds-riders-u1",
+      "guard-holds-riders-u2",
+      "riders-take-guard-u0",
+      "riders-take-guard-u1",
+      "riders-take-guard-u2",
+      "cannon-holds-soldiers-u0",
+      "cannon-holds-soldiers-u1",
+      "cannon-holds-soldiers-u2",
+      "soldiers-take-cannon-u0",
+      "soldiers-take-cannon-u1",
+      "soldiers-take-cannon-u2",
+      "cannon-holds-archers-u0",
+      "cannon-holds-archers-u1",
+      "cannon-holds-archers-u2",
+      "archers-take-cannon-u0",
+      "archers-take-cannon-u1",
+      "archers-take-cannon-u2",
+      "cannon-holds-riders-u0",
+      "cannon-holds-riders-u1",
+      "cannon-holds-riders-u2",
+      "riders-take-cannon-u0",
+      "riders-take-cannon-u1",
+      "riders-take-cannon-u2",
+      "catapults3-guards5-u0",
+      "catapults3-guards5-u1",
+      "catapults3-guards5-u2",
+      "catapults5-cannons6-u0",
+      "catapults5-cannons6-u1",
+      "catapults5-cannons6-u2",
+      "healer5-soldiers-u0",
+      "healer5-soldiers-u1",
+      "healer5-soldiers-u2",
+      "healer5-archers-u0",
+      "healer5-archers-u1",
+      "healer5-archers-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "5d650171b08db2276300f7967fdb52050a3a3da53c88f23057683d393a06970d",
-      "tools/lvd/render_armies.nim": "ff43dcba5636b36044f6357de7176a79d052b8318d1da61ac41caa9bd41d9a76",
-      "tools/lvd/stitch_poster.nim": "1f685dcfed8d79ca9b42ba5415834025f0b472db9a80bae34cfa084048663340",
+      "tools/lvd/concrete_rules_report.py": "9f00dbf0d7336ae288ca6313587d029556ad4a458c69a346538e4d774faaeb6f",
+      "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
+      "tools/lvd/stitch_poster.nim": "0a904274232c0f207cc9457c3a46cf153243ed56ab299ecbf0d519efba8a6fd2",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "a7834c500c06d769852cfd58f80eba21b61a2ebd5b80aa47f598221724771e93"
+      "tools/lvd/balance_rules.nim": "095bfd777bc3f5fdbc4136d244ffc97a7dad3627bc189cd9217b4528c5aed306"
     },
     "scoring_updates": [
       {
@@ -10590,9 +10650,23 @@
           "skeleton-package-catapults-u1",
           "skeleton-package-catapults-u2"
         ]
+      },
+      {
+        "game_revision": "3af367d",
+        "retested_battles": 48,
+        "reused_battles": 2656,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Existing results reused. Measured the Daemon and Raise Dead armies on the same 3,900 gold cap.",
+        "retested_matchups": [
+          "daemon-skeleton-package-u0",
+          "daemon-skeleton-package-u1",
+          "daemon-skeleton-package-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "fe6bc2da8c445e935fe7b75d0b5874fb083c77bcd46d1bcf9a5cb9df34c77541",
-    "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
+    "rule_manifest_sha256": "448f6d0bae96a58abc3397ef5017f413e696d1e3db506f20facca402bd4a7db4",
+    "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
+    "game_commit": "a15acc4c1002831dcff76e69a8ac98243e09c253",
+    "refreshed_scope": "Displayed Tier 2"
   }
 }

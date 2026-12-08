@@ -146,6 +146,7 @@ proc goalCard(image: Image, goal: JsonNode, x, y: int) =
 proc towerBudgetMark(spec: JsonNode): string =
   case spec.getOrDefault("rule_id").getStr
   of "double-spending-towers": "2×"
+  of "triple-spending-towers": "3×"
   of "siege-towers": "½×"
   else: ""
 
@@ -307,7 +308,7 @@ proc renderTiers(report: JsonNode, root: string) =
       elif id.startsWith("skeleton-package-"): skeletonPackages.cases.add spec
       elif not id.startsWith("spiders4-"): raise newException(ValueError, "No summon panel for " & id)
     else:
-      if spec.getOrDefault("rule_id").getStr in ["double-spending-towers", "siege-towers"]:
+      if towerBudgetMark(spec).len > 0:
         case spec["b"]["kind"].getStr
         of "GuardTowers": attackGuards.cases.add spec
         of "CannonTowers": attackCannons.cases.add spec
@@ -335,8 +336,8 @@ proc renderTiers(report: JsonNode, root: string) =
   let tiers = newJArray()
   tiers.add renderTier(report, [@[swords, mixed, pushing]],
     root, 1, "Swords, archers, mixed armies & pushing")
-  tiers.add renderTier(report, [@[riders, siege, healing], @[attackGuards, defendGuards],
-    @[attackCannons, defendCannons]], root, 2, "")
+  tiers.add renderTier(report, [@[riders, siege, healing], @[defendGuards, attackGuards],
+    @[defendCannons, attackCannons]], root, 2, "")
   tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3, "")
   writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
 

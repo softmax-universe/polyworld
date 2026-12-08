@@ -121,6 +121,76 @@ block retargetWhileTravelling:
   doAssert runner.pathGoal == tile2(24, 55)
   doAssert world.pathQueues[0].len == 0
 
+block retargetWithinTheSameTile:
+  for attack in [false, true]:
+    let
+      world = trafficFixture(0, "open").world
+      runner = world.addMover(0, 25, 40)
+      goal = tile2(42, 40)
+      oldOffset = fixedVec2(0.2'fx, -0.1'fx)
+      newOffset = fixedVec2(-0.15'fx, 0.25'fx)
+    template issue(where: Tile2, offset: FixedVec2): bool =
+      if attack:
+        world.applyAttackMove(0, runner.id, where.x, where.y, offset)
+      else:
+        world.applyMove(0, runner.id, where.x, where.y, offset)
+
+    doAssert issue(goal, oldOffset)
+    world.tickWorld(nil)
+    let
+      route = runner.path
+      waypoint = runner.pathIndex
+      searches = pathSearches
+      destination = fixedVec2(fixed(goal.x) + FixedHalf, fixed(goal.y) + FixedHalf) + newOffset
+    doAssert runner.pathGoal == goal and route[^1] == goal
+
+    # Reusing the route also supersedes a queued replacement to the same tile.
+    let obstacle = world.map.tileIndex(tile2(34, 40))
+    world.blocker[obstacle] = TreeBlocker
+    doAssert issue(goal, fixedVec2(0.25'fx, 0.15'fx))
+    doAssert world.pathQueues[0].len == 1
+    world.blocker[obstacle] = NoEntity
+    doAssert issue(goal, newOffset)
+    doAssert world.pathQueues[0].len == 0 and runner.path == route
+    doAssert runner.pathIndex == waypoint and runner.routeWaypoint(route.high) == destination
+
+    for i in 0 ..< 20:
+      let offset = if i mod 2 == 0: oldOffset else: newOffset
+      doAssert issue(goal, offset)
+      world.tickWorld(nil)
+    for _ in 0 ..< 720:
+      world.tickWorld(nil)
+    doAssert pathSearches == searches
+    doAssert length(runner.body.pos - destination) <= 0.001'fx
+
+block unsafeFinalApproachStillRepaths:
+  let
+    world = trafficFixture(0, "open").world
+    runner = world.addMover(0, 25, 40)
+    goal = tile2(42, 40)
+  doAssert world.applyMove(0, runner.id, goal.x, goal.y)
+  world.tickWorld(nil)
+  doAssert runner.pathIndex == runner.path.high.int32
+  world.blocker[world.map.tileIndex(tile2(34, 40))] = TreeBlocker
+  doAssert world.applyMove(0, runner.id, goal.x, goal.y, fixedVec2(0.2'fx, 0.1'fx))
+  doAssert world.pathQueues[0].len == 1
+  let searches = pathSearches
+  world.tickWorld(nil)
+  doAssert pathSearches == searches + 1
+
+block incompleteRouteCannotBeRetargeted:
+  let
+    world = trafficFixture(0, "open").world
+    runner = world.addMover(0, 25, 40)
+    goal = tile2(42, 40)
+  for y in 0'i32 ..< world.map.side:
+    world.blocker[world.map.tileIndex(tile2(34, y))] = TreeBlocker
+  doAssert world.applyMove(0, runner.id, goal.x, goal.y)
+  world.tickWorld(nil)
+  doAssert runner.pathGoal == goal and runner.path[^1] != goal
+  doAssert world.applyMove(0, runner.id, goal.x, goal.y, fixedVec2(0.2'fx, 0.1'fx))
+  doAssert world.pathQueues[0].len == 1
+
 block repeatedAttackMoveAndStoppedRequests:
   let
     world = trafficFixture(0, "open").world

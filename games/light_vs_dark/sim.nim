@@ -167,9 +167,15 @@ type
     pathEndsAtOffset: bool
       ## The final approach has clearance to the exact sub-tile goal.
     blockedEndpoint*: Tile2
-      ## Proven nearest legal endpoint for a still-solid exact order goal.
+      ## Reachable perimeter tile for a still-solid exact order goal.
     blockedEndpointValid*: bool
     blockedEndpointRevision*: int32
+    blockedApproachPaused: bool
+      ## The bounded search could not reach the perimeter. Retain the order.
+    blockedApproachMask: uint64
+      ## Open perimeter tiles at the time the blocked search was paused.
+    blockedApproachRetryTick: int32
+      ## Allows another bounded attempt after a potentially distant map edit.
     blockedTicks*, repathCooldown*: int32
     carryGold*, carryWood*: int32
     orderFailed*: bool
@@ -830,6 +836,8 @@ var
   walkWorld: World
   pathIgnoreId: int32
   pathBuildObserver: int32
+  pathApproachOrigin: Tile2
+  pathApproachFootprint: Footprint
   pathTiles: seq[PathTile]
   trafficGrid: LocalGrid
   softPush: seq[FixedVec2]
@@ -846,6 +854,22 @@ proc rebuildTrafficGrid(w: World) =
 proc lvdPathWalkable(layer, x, z: int): bool {.nimcall.} =
   ## Routes around static obstacles; local bodies never reserve whole tiles.
   layer == 0 and pathWorld.tileOpen(int32(x), int32(z))
+
+proc inPathApproach(x, z: int32): bool =
+  covers(pathApproachOrigin, pathApproachFootprint, x, z)
+
+proc lvdApproachWalkable(layer, x, z: int): bool {.nimcall.} =
+  ## Allow the search to terminate inside this footprint. The returned route
+  ## ends at the last real tile before it reaches the footprint.
+  layer == 0 and (inPathApproach(x.int32, z.int32) or
+    lvdPathWalkable(layer, x, z))
+
+proc lvdApproachClearance(first, last: PathTile): bool {.nimcall.} =
+  ## A route may enter the target footprint but may never use it as a shortcut.
+  let entering = inPathApproach(last.x, last.z)
+  if inPathApproach(first.x, first.z): return entering
+  if entering or first.x == last.x or first.z == last.z: return true
+  pathWorld.tileOpen(first.x, last.z) and pathWorld.tileOpen(last.x, first.z)
 
 proc lvdPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
   ## Extra cost for standing on another unit's tile.
@@ -982,7 +1006,8 @@ proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed,
 
 proc findPath(
     w: World, start, goal: Tile2, ignoreId: int32, path: var seq[Tile2],
-    preview = false, buildObserver = -1'i32
+    preview = false, buildObserver = -1'i32,
+    approachOrigin = NoTile, approachFootprint = (width: 0'i32, depth: 0'i32)
 ): bool {.measure.} =
   ## Asks the library for a route and stores string-pulled waypoints in
   ## walk order. Returns whether the goal was reached; on failure `path`
@@ -999,6 +1024,7 @@ proc findPath(
   pathWorld = w
   pathIgnoreId = ignoreId
   pathBuildObserver = buildObserver
+  let approaching = approachFootprint.width > 0
   var query = PathQuery(
     startLayer: 0,
     startX: int(start.x),
@@ -1017,6 +1043,13 @@ proc findPath(
       query.walkable = lvdBuildPathWalkable
       query.enterCost = lvdBuildPathEnterCost
       fillTilePath(query, pathTiles)
+    elif approaching:
+      pathApproachOrigin = approachOrigin
+      pathApproachFootprint = approachFootprint
+      query.walkable = lvdApproachWalkable
+      query.enterCost = lvdPathEnterCost
+      query.clearance = lvdApproachClearance
+      fillTilePath(query, pathTiles)
     elif w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
         w.map.terrain[0].depth == w.map.side:
       fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
@@ -1026,6 +1059,11 @@ proc findPath(
       if not preview: query.enterCost = lvdPathEnterCost
       fillTilePath(query, pathTiles)
   if not preview: pathExpansions += found.expansions
+  if approaching:
+    # The virtual footprint is useful to terminate the search. The body must
+    # stop on the real perimeter tile where it entered the footprint.
+    while pathTiles.len > 0 and inPathApproach(pathTiles[^1].x, pathTiles[^1].z):
+      pathTiles.setLen(pathTiles.len - 1)
   let radius = if preview: UnitBodyRadius else: w.units[w.unitIndex(ignoreId)].body.radius
   let pulled = lvdSmoothPath(pathTiles, radius,
     if buildObserver >= 0: lvdBuildPathWalkable else: lvdPathWalkable)
@@ -1048,6 +1086,7 @@ proc stopCombatMovement(unit: Unit) =
   unit.knightVelocity = FixedVec2Zero
   unit.hasGoal = false
   unit.blockedEndpointValid = false
+  unit.blockedApproachPaused = false
   unit.blockedTicks = 0
   unit.repathCooldown = 0
   unit.rangedRetreatUntil = 0
@@ -1060,6 +1099,7 @@ proc holdAttackMoveFallback(unit: Unit) =
   unit.knightVelocity = FixedVec2Zero
   unit.hasGoal = false
   unit.blockedEndpointValid = false
+  unit.blockedApproachPaused = false
   unit.animation = IdleAnimation
   unit.clearPath()
 
@@ -1099,6 +1139,7 @@ proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
   unit.fireOnMoveUntil = 0
   unit.hasGoal = false
   unit.blockedEndpointValid = false
+  unit.blockedApproachPaused = false
   unit.goalOffset = FixedVec2Zero
   unit.holdPosition = false
   unit.groundAttack = false
@@ -1128,7 +1169,7 @@ proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
 proc requestPath(w: World, index: int32) =
   ## Keeps each unit's latest goal at its existing place in its owner's queue.
   let unit = w.units[index]
-  if unit.repathCooldown > 0 or not unit.hasGoal:
+  if unit.repathCooldown > 0 or not unit.hasGoal or unit.blockedApproachPaused:
     return
   for request in w.pathQueues[unit.owner].mitems:
     if request.unitId == unit.id:
@@ -1166,18 +1207,30 @@ proc legalGoalOffset*(
         best = distance
         result = candidate
 
+proc retargetRoute(w: World, unit: Unit): bool
+
 proc setGoal(w: World, index: int32, goal: Tile2,
     offset = FixedVec2Zero, search = true, keepPath = false) =
   ## Points a unit at a destination and queues a search if its route is unknown.
-  w.units[index].goal = goal
-  w.units[index].blockedEndpointValid = false
-  w.units[index].goalOffset = w.legalGoalOffset(w.units[index], goal, offset)
-  w.units[index].hasGoal = true
-  w.units[index].blockedTicks = 0
-  w.units[index].repathCooldown = 0
+  let
+    unit = w.units[index]
+    retargeting = keepPath and unit.goal == goal
+  unit.goal = goal
+  unit.blockedEndpointValid = false
+  unit.blockedApproachPaused = false
+  unit.goalOffset = w.legalGoalOffset(unit, goal, offset)
+  unit.hasGoal = true
+  unit.blockedTicks = 0
+  unit.repathCooldown = 0
   if not keepPath:
-    w.units[index].clearPath()
-  if search:
+    unit.clearPath()
+  if search and retargeting and w.retargetRoute(unit):
+    # The reused route supersedes any replacement that is still queued.
+    for slot, request in w.pathQueues[unit.owner]:
+      if request.unitId == unit.id:
+        w.pathQueues[unit.owner].delete(slot)
+        break
+  elif search:
     w.requestPath(index)
 
 proc recoverTreeApproach(w: World, index: int32): bool =
@@ -1610,6 +1663,7 @@ proc recoverObstacleOverlaps(w: World) =
     unit.clearPath()
     unit.knightVelocity = FixedVec2Zero
     unit.blockedEndpointValid = false
+    unit.blockedApproachPaused = false
     unit.blockedTicks = 0
     unit.repathCooldown = 0
     if unit.hasGoal: w.requestPath(i.int32)
@@ -2134,6 +2188,21 @@ proc routeWaypoint*(unit: Unit, index: int): FixedVec2 =
   if unit.pathEndsAtOffset and index == unit.path.high:
     result += unit.pathOffset
 
+proc retargetRoute(w: World, unit: Unit): bool =
+  ## Reuses a complete tile route by replacing only its exact final point.
+  let last = unit.path.high
+  if last < 1 or unit.pathGoal != unit.goal or unit.path[last] != unit.goal or
+      unit.pathIndex > last.int32 or not w.tileOpen(unit.goal):
+    return false
+  let approach =
+    if unit.pathIndex == last.int32: unit.body.pos
+    else: tileCenter(unit.path[last - 1])
+  if not w.routeSegmentOpen(approach, unit.waypointPosition(unit.goal), unit.body.radius):
+    return false
+  unit.pathOffset = unit.goalOffset
+  unit.pathEndsAtOffset = unit.goalOffset != FixedVec2Zero
+  true
+
 proc startRoute(w: World, unit: Unit) =
   ## Fit the route to the body's position before following any grid waypoints.
   unit.pathIndex = 0
@@ -2491,11 +2560,36 @@ proc prepareTraffic(w: World) =
       avoidance + alignment, -0.45'fx, 0.45'fx
     )
 
+proc blockedApproach(w: World, goal: Tile2):
+    tuple[origin: Tile2, size: Footprint, openTiles: uint64] =
+  ## Only the destination's obstruction is virtualized. A completely sealed
+  ## perimeter or an impassable terrain tile needs no graph search.
+  result = (goal, (width: 1'i32, depth: 1'i32), 0'u64)
+  if not w.terrainOpen(goal.x, goal.y): return
+  let index = w.buildingIndex(w.blocker[w.map.tileIndex(goal)])
+  if index >= 0:
+    result.origin = w.buildings[index].origin
+    result.size = w.buildings[index].footprint
+  for tile in footprintPerimeter(result.origin, result.size):
+    result.openTiles = (result.openTiles shl 1) or uint64(w.tileOpen(tile))
+
 proc retainedBlockedEndpoint(w: World, unit: Unit): bool =
-  ## This is order state, not occupancy: friendly pressure may move the body
-  ## without invalidating the terrain proof. All real static edits invalidate.
+  ## A completed perimeter route is still useful after unrelated terrain
+  ## edits. The order can wake when its exact tile opens or its approach changes.
+  if unit.blockedApproachPaused:
+    let topologyChanged = unit.blockedEndpointRevision != w.pathTerrainRevision
+    if w.tileOpen(unit.goal) or (topologyChanged and (
+        (unit.blockedApproachMask != 0 and w.tick >= unit.blockedApproachRetryTick) or
+        w.blockedApproach(unit.goal).openTiles != unit.blockedApproachMask)):
+      unit.blockedApproachPaused = false
+      unit.clearPath()
+      unit.repathCooldown = 0
+    elif unit.blockedApproachMask == 0:
+      # With no perimeter to reach, only a local opening can make progress.
+      unit.blockedEndpointRevision = w.pathTerrainRevision
   if unit.blockedEndpointValid and
-      (unit.blockedEndpointRevision != w.pathTerrainRevision or
+      ((unit.state != UnitMoving and
+        unit.blockedEndpointRevision != w.pathTerrainRevision) or
        w.tileOpen(unit.goal) or not w.tileOpen(unit.blockedEndpoint)):
     unit.blockedEndpointValid = false
     unit.clearPath()
@@ -2559,10 +2653,13 @@ proc advanceMovement(w: World, index: int32) =
     unit.knightVelocity = FixedVec2Zero
     return
   let
-    target = unit.waypointPosition(unit.goal)
+    routeGoal = if retained and unit.state == UnitMoving: unit.blockedEndpoint else: unit.goal
+    target = unit.waypointPosition(routeGoal)
     toward = target - unit.body.pos
   if w.crowdedArrival(unit, target):
-    if unit.attackMoveFallingBack:
+    if retained:
+      unit.knightVelocity = FixedVec2Zero
+    elif unit.attackMoveFallingBack:
       unit.holdAttackMoveFallback()
     else:
       w.clearOrder(unit, false)
@@ -2571,6 +2668,9 @@ proc advanceMovement(w: World, index: int32) =
     w.steerUnit(index, toward)
     return
   if unit.path.len == 0:
+    if unit.blockedApproachPaused:
+      unit.knightVelocity = FixedVec2Zero
+      return
     w.requestPath(index)
     w.coastKnight(unit)
     return
@@ -2602,6 +2702,9 @@ proc advanceMovement(w: World, index: int32) =
       w.requestPath(index)
       unit.repathCooldown = RepathCooldownTicks
     return
+  if unit.blockedApproachPaused:
+    unit.knightVelocity = FixedVec2Zero
+    return
   unit.clearPath()
   w.requestPath(index)
   w.coastKnight(unit)
@@ -2614,10 +2717,39 @@ proc advanceMovement(w: World, index: int32) =
       # obstruction interval instead of exhausting A* every seven ticks.
       RepathCooldownTicks div 2
 
+proc solveBlockedApproach(w: World, unit: Unit, retained: bool) =
+  ## Find one reachable perimeter endpoint. A failed bounded search can still
+  ## make partial progress without repeatedly solving the same blocked order.
+  let approach = w.blockedApproach(unit.goal)
+  var reached = false
+  if retained and w.routeSegmentOpen(unit, tileCenter(unit.blockedEndpoint)):
+    unit.path = @[unit.tile, unit.blockedEndpoint]
+    reached = true
+  elif approach.openTiles != 0:
+    reached = w.findPath(unit.tile, unit.goal, unit.id, unit.path,
+      approachOrigin = approach.origin, approachFootprint = approach.size)
+  else:
+    unit.path.setLen(0)
+  unit.blockedEndpointValid = reached and unit.path.len > 0
+  if unit.blockedEndpointValid:
+    unit.blockedEndpoint = unit.path[^1]
+  unit.blockedApproachPaused = not unit.blockedEndpointValid
+  unit.blockedApproachMask = approach.openTiles
+  unit.blockedApproachRetryTick = w.tick + 4 * RepathCooldownTicks
+  unit.blockedEndpointRevision = w.pathTerrainRevision
+  unit.pathGoal = unit.goal
+  w.startRoute(unit)
+  while unit.pathIndex < int32(unit.path.len) and w.canAdvanceWaypoint(unit):
+    inc unit.pathIndex
+
 proc solvePath(w: World, index: int32) =
   ## Replaces the route from the unit's current tile.
   let unit = w.units[index]
   let retained = w.retainedBlockedEndpoint(unit)
+  if unit.state == UnitMoving and not w.tileOpen(unit.goal):
+    if not unit.blockedApproachPaused:
+      w.solveBlockedApproach(unit, retained)
+    return
   let routeGoal = if retained: unit.blockedEndpoint else: unit.goal
   let complete = w.findPath(
     unit.tile, routeGoal, unit.id, unit.path,
@@ -3022,6 +3154,7 @@ proc tryAcquire(w: World, index: int32, defend = false,
     return false
   w.units[index].hasGoal = false
   w.units[index].blockedEndpointValid = false
+  w.units[index].blockedApproachPaused = false
   w.units[index].blockedTicks = 0
   w.units[index].repathCooldown = 0
   w.units[index].clearPath()
@@ -3488,6 +3621,7 @@ proc pursueLastSeen(w: World, index: int32): bool =
       unit.pursuingLastSeen = false
       unit.hasGoal = false
       unit.blockedEndpointValid = false
+      unit.blockedApproachPaused = false
       unit.blockedTicks = 0
       unit.repathCooldown = 0
       unit.clearPath()
@@ -3942,6 +4076,7 @@ proc resumeAfterDodge(w: World, index: int32) =
     # Resume the saved order from the actual position after stepping aside.
     unit.clearPath()
     unit.blockedEndpointValid = false
+    unit.blockedApproachPaused = false
     unit.repathCooldown = 0
 
 proc returnToDodgePost(w: World, index: int32, shots: openArray[StoneWarning]): bool =
@@ -6100,6 +6235,10 @@ proc hashWorld(w: World): uint64 =
     hash.mixTile(unit.blockedEndpoint)
     hash.addHashy(unit.blockedEndpointValid)
     hash.addHashy(unit.blockedEndpointRevision)
+    hash.addHashy(unit.blockedApproachPaused)
+    if unit.blockedApproachPaused:
+      hash.addHashy(unit.blockedApproachMask)
+      hash.addHashy(unit.blockedApproachRetryTick)
     hash.addHashy(unit.blockedTicks)
     hash.addHashy(unit.repathCooldown)
     hash.addHashy(unit.carryGold)

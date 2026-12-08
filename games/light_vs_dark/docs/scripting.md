@@ -95,6 +95,11 @@ fractional coordinates.
 Each player has a separate queue for route searches. Up to 10 requests per
 player are served each simulation tick, even when every other player has a
 backlog. Units can keep following an existing route while a new one is pending.
+Moving the destination within the same tile reuses the current route when its
+final segment can still reach the adjusted point. A move, attack-move, or
+ground rally into a solid footprint looks for a reachable approach. If the
+search finds only a partial route, the unit can follow it and wait. The
+original destination and queued orders stay in place while the unit waits.
 
 Units faster than a catapult start with Self Preservation enabled. Use
 `setSelfPreservation(id, 0)` to disable automatic dodging and

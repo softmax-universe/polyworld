@@ -13,11 +13,14 @@ block retainedBlockedEndpoint:
   pathExpansions = 0
   for tick in 0 ..< 900: w.tickWorld(nil)
   echo "Blocked target searches=", pathSearches, " expansions=", pathExpansions
-  doAssert pathExpansions <= MaxPathExpansions,
-    "Unchanged solid target must retain its partial endpoint, not search the map again"
+  doAssert pathSearches == 1 and pathExpansions < MaxPathExpansions div 4,
+    "A reachable perimeter should terminate the search before the expansion cap"
   doAssert u.goal == tile2(58,40) and u.hasGoal
   doAssert u.orderQueue.len == 1 and not u.orderFailed
   doAssert tileDistance(u.tile,u.goal) <= 2
+  inc w.pathTerrainRevision
+  for tick in 0 ..< 30: w.tickWorld(nil)
+  doAssert pathSearches == 1, "An unrelated static edit must not discard the reachable approach"
   # Displacement is not a reason to forget the proven partial endpoint.
   w.place(u,tile2(50,40))
   let expansions = pathExpansions
@@ -70,12 +73,38 @@ block unknownPartialRouteIsNotAProof:
   for y in 0'i32 ..< w.map.side: w.blocker[w.map.tileIndex(50,y)] = TreeBlocker
   let u = w.units[0]
   doAssert w.applyMove(0,u.id,58,40)
+  pathSearches = 0
+  pathExpansions = 0
   for tick in 0 ..< 900: w.tickWorld(nil)
   doAssert not u.blockedEndpointValid and u.goal == tile2(58,40)
+  doAssert pathSearches == 1 and pathExpansions <= MaxPathExpansions,
+    "A failed bounded approach must not repeatedly search unchanged terrain"
+  w.blocker[w.map.tileIndex(50,40)] = NoEntity
+  inc w.pathTerrainRevision
+  for tick in 0 ..< 900: w.tickWorld(nil)
+  doAssert u.blockedEndpointValid and tileDistance(u.tile,u.goal) <= 2
   # A later replacement is still immediate, not swallowed by partial state.
   doAssert w.applyMove(0,u.id,45,35)
   for tick in 0 ..< 900: w.tickWorld(nil)
   doAssert u.state == UnitIdle and u.tile == tile2(45,35)
+
+block sealedTreeGoesStraightToWaiting:
+  let w = trafficFixture(1, "opposing").world
+  let u = w.units[0]
+  for y in 44'i32 .. 46:
+    for x in 41'i32 .. 43:
+      w.blocker[w.map.tileIndex(x,y)] = TreeBlocker
+  doAssert w.applyMove(0,u.id,42,45)
+  pathSearches = 0
+  pathExpansions = 0
+  for tick in 0 ..< 900: w.tickWorld(nil)
+  doAssert pathSearches == 0 and pathExpansions == 0
+  doAssert u.hasGoal and u.goal == tile2(42,45)
+  w.blocker[w.map.tileIndex(41,45)] = NoEntity
+  inc w.pathTerrainRevision
+  for tick in 0 ..< 900: w.tickWorld(nil)
+  doAssert pathSearches == 1 and u.blockedEndpointValid
+  doAssert u.tile == tile2(41,45) and u.goal == tile2(42,45)
 
 block blockedGoalSerializedReplay:
   let map = trafficFixture(0,"opposing").world.map

@@ -235,13 +235,13 @@ Select the base Tower to add a weapon with the Guard or Cannon upgrade.
 Guard costs an additional 500 gold / 150 wood and takes 30 seconds. It has
 286 HP and attacks every two seconds at range 6 with 4 basic / 12 piercing.
 Cannon costs an additional 1000 gold / 300 wood and takes 40 seconds. It has
-352 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
+387 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
 damage. Each shot rolls half to full damage after target armor. Cannon splash
 deals one third of a separate damage roll against each adjacent hostile target.
 Both upgrades retain 20 base armor, plus the usual shield research bonus.
 Guard requires a Lumber Mill, and Cannon requires a Blacksmith. Each Tower can
 take only one path. Completing Guard adds 86 maximum HP, and completing Cannon
-adds 152. Both preserve existing damage. Cancelling an unfinished upgrade
+adds 187. Both preserve existing damage. Cancelling an unfinished upgrade
 forfeits its cost. Prices and weapon components follow WC2, and LvD rounds
 construction and attack timings.
 

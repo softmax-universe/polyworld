@@ -285,7 +285,10 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Basic damage", combatStatLabel(stats.basicTenths))
     result.rows.add ("Piercing damage", combatStatLabel(stats.piercingTenths))
     result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
-    result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
+    if kind == SoldierUnit:
+      result.rows.add ("Unit attack range", number(SoldierSwordReach.toFloat64) & " tiles")
+    else:
+      result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
     result.rows.add ("Miss chance", $stats.missPercent & "%")
   if kind in {ClericUnit, MageUnit}:
     result.rows.add ("Mana pool", $CasterMaxMana)

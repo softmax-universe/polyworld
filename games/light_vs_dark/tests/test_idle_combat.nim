@@ -320,6 +320,7 @@ suite "Idle military combat":
         unit = w.units[w.unitIndex(id)]
         enemy = w.units[w.unitIndex(enemyId)]
         start = unit.body.pos
+      enemy.body.pos.x -= 0.35'fx
       w.rebuildVision()
       unit.cooldown = 8
       doAssert w.applyAttackMove(0, id, 45, 30)
@@ -361,6 +362,7 @@ suite "Idle military combat":
     doAssert w.applyAttack(1, shooter, id)
     w.run((3 * TickRate).int)
     check unit.body.pos == start
+    w.units[w.unitIndex(soldier)].body.pos.x -= 0.35'fx
     doAssert w.applyAttack(1, soldier, id)
     w.tickWorld(nil)
     require unit.hasGoal and unit.goal.x < 40
@@ -375,6 +377,7 @@ suite "Idle military combat":
       enemy = w.spawnUnit(1, SoldierUnit, tile2(41, 30))
       unit = w.units[w.unitIndex(id)]
       start = unit.body.pos
+    w.units[w.unitIndex(enemy)].body.pos.x -= 0.35'fx
     for y in 29'i32 .. 31'i32:
       for x in 39'i32 .. 41'i32:
         if (x, y) notin [(40'i32, 30'i32), (41'i32, 30'i32)]:

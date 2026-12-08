@@ -270,6 +270,7 @@ block holdingRangedUnitsDoNotRetreatFromMelee:
     unit = w.addUnit(0, ArcherUnit, tile2(30, 30))
     enemy = w.addUnit(1, SoldierUnit, tile2(31, 30), true)
     start = unit.body.pos
+  enemy.body.pos.x -= 0.35'fx
   unit.hp = 1000
   enemy.hp = 1000
   w.rebuildVision()
@@ -323,6 +324,7 @@ block holdFireSuppressesAutomaticAttacksButAllowsExplicitTargets:
       unit = w.addUnit(0, kind, tile2(30, 30))
       enemy = w.addUnit(1, PeonUnit, tile2(31, 30), true)
       start = unit.body.pos
+    if kind == SoldierUnit: enemy.body.pos.x -= 0.35'fx
     enemy.hp = 1000
     w.rebuildVision()
     doAssert w.applyHoldPosition(0, unit.id, true)
@@ -417,6 +419,8 @@ block holdingAlliesOnlyProvideSupportWithinTheirWeaponRange:
       target = w.addUnit(1, PeonUnit,
         (if inRange: tile2(30, 33) else: tile2(33, 33)), true)
       start = ally.body.pos
+    opponent.body.pos.x -= 0.35'fx
+    if inRange: target.body.pos.x -= 0.35'fx
     soldier.hp = 1
     opponent.hp = 1000
     target.hp = 1000

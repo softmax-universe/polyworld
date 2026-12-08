@@ -297,6 +297,8 @@ type
 
 const
   AttackMissPercent* = 20'i32
+  SoldierSwordReach* = 0.70'fx
+    ## Center-to-center reach against units. Building attacks use their footprint.
   SpeedStepTicks* = 10'i32
     ## Legacy whole-step metadata; walking uses measured WC1 Fast speeds.
   SlowStepTicks* = 16'i32
@@ -690,6 +692,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(ResearchDamagePerTier)
   hash.addHashy(SoldierTemperedEdgesTierTwoBonusTenths)
   hash.addHashy(ResearchArmorPerTier)
+  hash.addHashy(int32(SoldierSwordReach))
   hash.addHashy(BuildingArmorLevels)
   hash.addHashy(CavalryResearchLevels)
   hash.addHashy(SpeedStepTicks)

@@ -2052,9 +2052,11 @@ proc friendlyInStoneSplash(w: World, owner: int32, point: FixedVec2): bool =
       return true
 
 proc targetInAttackRange*(unit, target: Unit, rangeTiles: int32): bool =
-  ## Ranged attacks measure center-to-center reach. Melee uses adjacent tiles.
+  ## Soldiers and ranged units use physical reach. Other melee uses adjacent tiles.
   if not unit.outsideCatapultMinimum(target.body.pos): return false
-  if rangeTiles <= 1:
+  if unit.kind == SoldierUnit:
+    targetDistanceSquared(unit.body.pos, target.body.pos) <= squaredRadius(SoldierSwordReach)
+  elif rangeTiles <= 1:
     tileDistance(unit.tile, target.tile) <= rangeTiles
   else:
     targetDistanceSquared(unit.body.pos, target.body.pos) <=
@@ -3525,7 +3527,8 @@ proc aimTarget(w: World, unit: Unit, target: int32): bool =
   ## Faces the selected target, allowing siege engines time to line up a shot.
   let
     siege = unit.kind == CatapultUnit
-    aim = if siege: w.projectileTarget(target) else: tileCenter(w.entityTile(target))
+    aim = if siege or (unit.kind == SoldierUnit and target.isUnitId): w.projectileTarget(target)
+      else: tileCenter(w.entityTile(target))
     toward = aim - unit.body.pos
   if toward == FixedVec2Zero:
     return true

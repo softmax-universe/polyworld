@@ -15,6 +15,7 @@ for targetPoint in [tile2(37, 34), tile2(50, 34), tile2(33, 33)]:
     opponent = w.addUnit(1, PeonUnit, tile2(31, 30))
     target = w.addUnit(1, PeonUnit, tile2(33, 33))
     hidden = targetPoint != tile2(33, 33)
+  opponent.body.pos.x -= 0.35'fx
   soldier.hp = 1
   w.rebuildVision()
   doAssert w.applyAttack(0, ally.id, target.id)

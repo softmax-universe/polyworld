@@ -97,6 +97,15 @@ suite "Attack-move siege":
           w.spawnUnit(1, SoldierUnit, tile2(32, 30)),
           w.spawnUnit(1, SoldierUnit, tile2(30, 32))]
       for id in enemies: w.units[w.unitIndex(id)].holdPosition = true
+      if kind == SoldierUnit:
+        # Keep the weak target in reach of all three, with alternatives in reach of two.
+        let positions = [fixedVec2(30.65'fx, 30.65'fx), fixedVec2(31.51'fx, 30.60'fx),
+          fixedVec2(30.60'fx, 31.51'fx), fixedVec2(31.10'fx, 31.10'fx),
+          fixedVec2(32.08'fx, 30.60'fx), fixedVec2(30.60'fx, 32.08'fx)]
+        for i, id in allies:
+          w.units[w.unitIndex(id)].body.pos = positions[i]
+        for i, id in enemies:
+          w.units[w.unitIndex(id)].body.pos = positions[allies.len + i]
       let weak = w.units[w.unitIndex(enemies[0])]
       weak.hp = 30
       w.rebuildVision()
@@ -152,6 +161,7 @@ suite "Attack-move siege":
       enemy = w.spawnUnit(1, SoldierUnit, tile2(31, 30))
       unit = w.units[w.unitIndex(soldier)]
       ally = w.units[w.unitIndex(archer)]
+    w.units[w.unitIndex(enemy)].body.pos.x -= 0.35'fx
     unit.hp = unitOf(0, SoldierUnit).hp div 5
     ally.hp = 1
     unit.cooldown = 1000
@@ -185,6 +195,7 @@ suite "Attack-move siege":
       soldier = w.spawnUnit(0, SoldierUnit, tile2(30, 30))
       enemy = w.spawnUnit(1, SoldierUnit, tile2(31, 30))
       unit = w.units[w.unitIndex(soldier)]
+    w.units[w.unitIndex(enemy)].body.pos.x -= 0.35'fx
     unit.hp = 1
     w.units[w.unitIndex(enemy)].holdPosition = true
     w.rebuildVision()

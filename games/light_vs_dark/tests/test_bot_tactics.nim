@@ -247,6 +247,8 @@ block localCombat:
     wounded = world.spawnUnit(1, SoldierUnit, tile2(center - 7, center + 1))
     distant = world.spawnUnit(1, SoldierUnit, tile2(center - 10, center))
     soldier = world.units[world.unitIndex(soldierId)]
+  world.units[world.unitIndex(healthy)].body.pos.x -= 0.35'fx
+  world.units[world.unitIndex(wounded)].body.pos.y -= 0.35'fx
   world.units[world.unitIndex(wounded)].hp = 12
   world.units[world.unitIndex(distant)].hp = 1
   game.loadBots([Policy, ""])

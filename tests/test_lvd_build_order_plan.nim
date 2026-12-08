@@ -27,6 +27,7 @@ for goal in goals:
   let options = goal["candidates"]
   doAssert options.len >= 2
   doAssert goal["plannedSeconds"].getFloat == options[0]["plannedSeconds"].getFloat
+  var hasLargerExpansion = false
   for option in options:
     let
       actions = option["actions"]
@@ -102,7 +103,13 @@ for goal in goals:
         summoned += count
       else: doAssert false, name
     doAssert expansionHalls == expansion.int
-    doAssert expansionPeons == 3 * expansion.int
+    if expansion and id in ["spiders", "daemon"]:
+      doAssert expansionPeons in [3, 6, 9, 12]
+      let split = option["expansionMineSplit"]
+      doAssert split[0].getInt + split[1].getInt == expansionPeons
+      if expansionPeons > 3: hasLargerExpansion = true
+    else:
+      doAssert expansionPeons == 3 * expansion.int
     doAssert trainedWorkers == rallies.len
     for name, amount in goal["targets"].pairs:
       let count = amount.getInt
@@ -116,6 +123,7 @@ for goal in goals:
         doAssert buildingDone[parseEnum[BuildingKind](name)].len == count
       else:
         doAssert trainingDone[parseEnum[UnitKind](name)].len == count
+  if id in ["spiders", "daemon"]: doAssert hasLargerExpansion
   let minimum = goal["minimumCost"]["items"]
   if id == "guard-towers":
     doAssert minimum["TowerBuilding"].getInt == 2

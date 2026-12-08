@@ -31,6 +31,7 @@ type
 
   BuildCard = object
     id, title, tag, note: string
+    hallCount: int
     measured: float
     comparison: string
     production, economy: seq[Step]
@@ -81,19 +82,41 @@ proc addStep(steps: var seq[Step], event: JsonNode, action, item: string) =
   else:
     steps.add Step(action: action, item: item, first: second, last: second, count: 1)
 
+proc hallLabel(count: int): string =
+  if count == 1: "1 HALL" else: "2 HALLS"
+
+proc routeWorker(steps: var seq[Step], jobs: var Table[int, string],
+    event: JsonNode, job, destination, resource: string) =
+  let worker = event["worker"].getInt
+  let previous = jobs.getOrDefault(worker)
+  if previous == job: return
+  if previous.len == 0:
+    steps.addStep(event, "Send", destination)
+  else:
+    let origin = if previous == "expansionGold": "expansion gold" else: previous
+    steps.addStep(event, "Switch", "from " & origin & " to " & resource)
+  jobs[worker] = job
+
 proc buildCard(goal: JsonNode): BuildCard =
   let economy = goal["bestByEconomy"]
-  if not economy.hasKey("oneHall"):
-    raise newException(ValueError, "No one-Hall result for " & goal["id"].getStr)
-  let planId = economy["oneHall"]["plan"]["planId"].getStr
+  let oneHall = economy.getOrDefault("oneHall")
+  let twoHalls = economy.getOrDefault("twoHalls")
+  if oneHall == nil and twoHalls == nil:
+    raise newException(ValueError, "No completed result for " & goal["id"].getStr)
+  let expand = twoHalls != nil and
+    (oneHall == nil or twoHalls["seconds"].getFloat < oneHall["seconds"].getFloat)
+  let preferred = if expand: twoHalls else: oneHall
+  let alternate = if expand: oneHall else: twoHalls
+  result.hallCount = if expand: 2 else: 1
+  let planId = preferred["plan"]["planId"].getStr
   let runs = goal["runs"]
   var measured: JsonNode
   for run in runs:
     if run["planId"].getStr == planId and run["completed"].getBool:
       measured = run
       break
-  if measured == nil or measured["finalCounts"]["TownHallBuilding"].getInt != 1:
-    raise newException(ValueError, "No one-Hall replay for " & goal["id"].getStr)
+  if measured == nil or measured["finalCounts"]["TownHallBuilding"].getInt != result.hallCount:
+    raise newException(ValueError, "Missing completed replay for " & goal["id"].getStr)
   result.id = goal["id"].getStr
   result.title = goal["title"].getStr
   let tier = case result.id
@@ -105,8 +128,9 @@ proc buildCard(goal: JsonNode): BuildCard =
   result.measured = measured["seconds"].getFloat
   let trials = goal.getOrDefault("testedCandidates").getInt(runs.len)
   result.note = "MODEL " & planned.clock(tenths = true) & " · " & $trials & " tested"
-  if economy.hasKey("twoHalls"):
-    result.comparison = "2 HALLS  " & economy["twoHalls"]["seconds"].getFloat.clock(tenths = true)
+  if alternate != nil:
+    result.comparison = hallLabel(3 - result.hallCount) & "  " &
+      alternate["seconds"].getFloat.clock(tenths = true)
   var gatheringJobs: Table[int, string]
   for event in measured["events"]:
     let kind = event["kind"].getStr
@@ -114,23 +138,29 @@ proc buildCard(goal: JsonNode): BuildCard =
     case kind
     of "build", "train", "research", "upgrade", "cast":
       if kind == "train" and item == "PeonUnit":
-        result.economy.addStep(event, "Train", "worker")
+        let label = if event.getOrDefault("job").getStr == "expansionGold":
+          "worker at expansion Hall"
+        else: "worker"
+        result.economy.addStep(event, "Train", label)
+      elif kind == "build" and item == "TownHallBuilding":
+        let location = "(" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
+        result.production.addStep(event, "Build", "expansion Town Hall at " & location)
       else:
         result.production.addStep(event, kind.capitalizeAscii, item.itemName)
     of "move":
-      let destination = item.itemName & " to (" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
-      result.production.addStep(event, "Move", destination)
+      if item != "MageUnit":
+        let destination = item.itemName & " to (" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
+        result.production.addStep(event, "Move", destination)
     of "gather":
-      let worker = event["worker"].getInt
-      let order = if worker in gatheringJobs: "Switch" else: "Send"
-      let destination = if item == "expansionGold": "expansion mine #" & $event["target"].getInt
-        elif item == "gold": "main mine"
+      let resource = if item == "expansionGold": "expansion mine #" & $event["target"].getInt
         else: item
-      result.economy.addStep(event, order, "to " & destination)
-      gatheringJobs[worker] = item
+      let destination = if item == "gold": "to main mine" else: "to " & resource
+      result.economy.routeWorker(gatheringJobs, event, item, destination, resource)
     of "scout":
-      let destination = if item == "wood": "trees" else: "the " & item
-      result.economy.addStep(event, "Scout", "toward " & destination)
+      if item == "wood":
+        result.economy.routeWorker(gatheringJobs, event, item, "toward trees", item)
+      else:
+        result.economy.addStep(event, "Send", "toward the " & item)
     else: discard
 
 proc s(value: JsonNode, key, fallback: string): string =
@@ -141,7 +171,7 @@ proc n(value: JsonNode, key: string, fallback: int): int =
 
 proc stepLabel(step: Step): string =
   result = step.action & " "
-  if step.action in ["Send", "Switch", "Scout"]:
+  if step.action in ["Send", "Switch"]:
     result.add $step.count & (if step.count == 1: " worker " else: " workers ") & step.item
   else:
     if step.count > 1: result.add $step.count & "× "
@@ -166,7 +196,7 @@ proc drawCard(image: Image, data: BuildCard, root: string, x, y, height: int) =
   let formation = readImage(root / (data.id & ".png"))
   image.draw(formation.resize(FormationWidth, FormationHeight),
     translate(vec2((x + Gap).float32, (y + 91).float32)))
-  image.text("1 HALL  " & data.measured.clock(tenths = true), timingX,
+  image.text(data.hallCount.hallLabel & "  " & data.measured.clock(tenths = true), timingX,
     y + 42, 275, 36, green, strong = true)
   if data.comparison.len > 0:
     image.text(data.comparison, timingX, y + 94, 275, 25, gold)
@@ -215,7 +245,7 @@ proc main() =
     if paired:
       image.drawCard(cards[2 * i + 1], root, Margin + CardWidth + Gap, top, rowHeight)
     top += rowHeight + Gap
-  image.text("Each build order uses one Town Hall. Two-Hall times show the best measured expansion routes.",
+  image.text("Each card shows the fastest measured build. The alternate Town Hall count appears where measured.",
     Margin, top + 2, width - 2 * Margin, 25, white)
   image.text("Times use the match clock. Farms are included wherever the build needs food capacity.",
     Margin, top + 42, width - 2 * Margin, 23, muted)

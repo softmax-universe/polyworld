@@ -51,35 +51,39 @@ class BuildOrderReportTests(unittest.TestCase):
                 self.assertEqual(sorted(event["tick"] for event in run["events"]),
                                  [event["tick"] for event in run["events"]])
 
-    def test_daemon_compares_both_economies_with_three_extra_miners(self):
-        daemon = next(goal for goal in self.report["goals"] if goal["id"] == "daemon")
-        self.assertEqual(set(daemon["bestByEconomy"]), {"oneHall", "twoHalls"})
-        for key, result in daemon["bestByEconomy"].items():
-            run = next(run for run in daemon["runs"] if run["planId"] == result["plan"]["planId"])
-            self.assertEqual(run["seconds"], result["seconds"])
-            self.assertGreaterEqual(run["finalCounts"]["SummonUnit"], 1)
-            self.assertEqual(run["finalCounts"]["TownHallBuilding"], 2 if key == "twoHalls" else 1)
-            if key == "twoHalls":
-                self.assertEqual(run["expansion"]["workersArrived"], 3)
-                self.assertCountEqual([mine["workers"] for mine in run["expansion"]["mines"]], [1, 2])
-                self.assertTrue(all(mine["goldGathered"] > 0 for mine in run["expansion"]["mines"]))
-
-    def test_poster_routes_use_one_town_hall_and_count_farm_capacity(self):
+    def test_summons_finish_near_ten_minutes_using_both_expansion_mines(self):
         for goal in self.report["goals"]:
+            if goal["id"] not in {"spiders", "daemon"}:
+                continue
             with self.subTest(goal=goal["id"]):
-                route = goal["bestByEconomy"]["oneHall"]
-                run = next(run for run in goal["runs"] if run["planId"] == route["plan"]["planId"])
-                self.assertEqual(run["finalCounts"]["TownHallBuilding"], 1)
-                self.assertEqual(run["seconds"], route["seconds"])
-                self.assertEqual(run["foodCap"], 10 + 4 * run["finalCounts"]["FarmBuilding"])
-                self.assertLessEqual(run["foodUsed"], run["foodCap"])
-                for item, count in goal["targets"].items():
-                    self.assertGreaterEqual(run["finalCounts"][item], count)
-                self.assertFalse(any(event["kind"] == "build" and event["item"] == "TownHallBuilding"
-                                     for event in run["events"]))
-                asset = EXPORT / "build-armies" / (goal["id"] + ".png")
-                with asset.open("rb") as image:
-                    self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
+                result = goal["bestByEconomy"]["twoHalls"]
+                plan = result["plan"]
+                run = next(run for run in goal["runs"] if run["planId"] == plan["planId"])
+                self.assertGreaterEqual(run["seconds"], 9.5 * 60)
+                self.assertLessEqual(run["seconds"], 10.5 * 60)
+                expansion = run["expansion"]
+                workers = plan["workerRally"].count("expansionGold") + plan.get("expandGoldWorkers", 0)
+                self.assertEqual(expansion["workersArrived"], workers)
+                self.assertEqual(sum(mine["workers"] for mine in expansion["mines"]), workers)
+                self.assertTrue(all(mine["goldGathered"] > 0 for mine in expansion["mines"]))
+
+    def test_poster_routes_match_hall_count_and_include_farm_capacity(self):
+        for goal in self.report["goals"]:
+            for route_id, route in goal["bestByEconomy"].items():
+                with self.subTest(goal=goal["id"], route=route_id):
+                    halls = {"oneHall": 1, "twoHalls": 2}[route_id]
+                    run = next(run for run in goal["runs"] if run["planId"] == route["plan"]["planId"])
+                    self.assertEqual(run["finalCounts"]["TownHallBuilding"], halls)
+                    self.assertEqual(run["seconds"], route["seconds"])
+                    self.assertEqual(run["foodCap"], 10 * halls + 4 * run["finalCounts"]["FarmBuilding"])
+                    self.assertLessEqual(run["foodUsed"], run["foodCap"])
+                    for item, count in goal["targets"].items():
+                        self.assertGreaterEqual(run["finalCounts"][item], count)
+                    self.assertEqual(any(event["kind"] == "build" and event["item"] == "TownHallBuilding"
+                                         for event in run["events"]), halls == 2)
+            asset = EXPORT / "build-armies" / (goal["id"] + ".png")
+            with asset.open("rb") as image:
+                self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
 
 
 if __name__ == "__main__":

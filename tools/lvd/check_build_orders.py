@@ -18,7 +18,7 @@ else:
 def order_key(plan):
     settings = dict(builderResource="gold", priorityMode="opportunistic", workerRally=[],
                     goldWorkersAfterWood=3, reassignWhenFunded=True, trainingQueueLimit=1,
-                    earliestCast=False)
+                    earliestCast=False, expandGoldWorkers=0)
     settings.update({key: value for key, value in plan.items()
                      if key not in {"planId", "plannedSeconds", "actions"}})
     settings["actions"] = [{key: value for key, value in action.items() if key != "second"}
@@ -33,13 +33,17 @@ def uses_expansion(plan):
 
 def variations(plan):
     """Vary worker assignments and production priorities through legal game orders."""
+    has_cast = any(action["kind"] == "cast" for action in plan["actions"])
+    if has_cast and uses_expansion(plan):
+        for workers in (2, 4, 6, 8):
+            yield dict(plan, expandGoldWorkers=workers, expansionMineSplit=[1, 1])
     for workers in range(6):
         yield dict(plan, initialGoldWorkers=workers)
     for resource in ("gold", "wood"):
         yield dict(plan, builderResource=resource)
     for mode in ("opportunistic", "strict"):
         yield dict(plan, priorityMode=mode)
-    if any(action["kind"] == "cast" for action in plan["actions"]):
+    if has_cast:
         yield dict(plan, earliestCast=True)
     if any(action["kind"] == "train" for action in plan["actions"]):
         yield dict(plan, trainingQueueLimit=2)

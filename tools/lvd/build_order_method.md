@@ -26,10 +26,11 @@ of four Spiders per cast. A Daemon costs 255 mana and a Warlock starts at 85, so
 a full charge takes about 142 game seconds.
 
 A separate expansion search covers the mixed army, Riders, Catapults, Guard
-Towers, Cannon Towers, Spiders, and Daemon. It adds one Town Hall and three
-peons, with two routed to one nearby expansion mine and one to the other. That
-comparison requires the Hall and the three mining assignments as well as the
-goal itself.
+Towers, Cannon Towers, Spiders, and Daemon. The model adds one Town Hall and
+three miners. The summon model also evaluates staffing the expansion with six,
+nine, or twelve trained workers. The engine checks both expansion mines and
+can test transferring existing miners. An expansion run needs the second Hall
+and the planned mining assignments as well as the goal itself.
 
 The planner ranks feasible schedules under its economy approximation and keeps
 alternatives with different staffing and production capacity. The game runner
@@ -37,12 +38,17 @@ then measures the schedules with real placement, travel, discrete deliveries,
 congestion, and cast readiness. The reported times use the fastest measured
 opening in each tested group. The opponent stays idle to isolate the opening.
 The measurements use the match clock. Each poster card renders the goal lineup
-and shows when the one-Hall orders are issued. Cards also show the best two-Hall
-time where measured. The report retains the model's top plan, its first game
+and shows the orders from the fastest measured opening, with one Hall preferred
+when the times tie. Cards also show the other Town Hall count's time when that
+route completed. The report retains the model's top plan, its first game
 replay, the fastest observed order, and the best replay in each economy group.
-The current report retains the previous trials for the seven existing goals
-and adds new trials for eight Spiders and two Cannon Towers. The recorded
-Warlock move orders make room to summon eight live Spiders.
+The recorded Warlock move orders make room to summon eight live Spiders.
+The poster leaves out those positioning commands. On this opening, workers
+sent toward the trees reveal a valid harvest target before they start chopping.
+The current summon benchmarks use a 1,500-gold Warlock, 66,000-gold Spider
+research, and 68,000-gold Daemon research. The starting mine holds 45,000 gold
+and cannot fund either unlock from the home economy alone. The combat posters
+retain the prices and matchups from their recorded benchmark revision.
 
 ```sh
 nim c -d:release --out:/tmp/lvd-build-order-plan tools/lvd/build_order_plan.nim

@@ -28,9 +28,10 @@ type
     expansionMine: int
   Policy = object
     goldStart, goldStaff, workers, barracks, churches, warlocks: int
+    expansionWorkers: int
     buildFrom: Store
     mill, militaryFirst, spellsFirst, techReserve, archerFirst, rebalance: bool
-    expansion, expansionFirst: bool
+    expansionFirst: bool
   Economy = object
     hallGoldSeconds, hallWoodSeconds, millWoodSeconds, goldCapPerSecond: float
     buildWalkSeconds, expansionWalkSeconds, expansionGoldSeconds: float
@@ -62,7 +63,7 @@ const
   UnitKinds: array[FirstUnit .. LastUnit, UnitKind] = [
     PeonUnit, SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, ClericUnit,
     MageUnit]
-  ExpansionPeons = 3
+  StandardExpansionWorkers = 3
   ResearchKinds: array[Healing .. Daemon, ResearchKind] = [
     FleshBindResearch, SpidersResearch, DaemonResearch]
   TowerUpgrades: array[Guard .. Cannon, TowerUpgrade] = [GuardTowerUpgrade, CannonTowerUpgrade]
@@ -143,9 +144,9 @@ proc ready(item: Item, state: State, policy: Policy): bool =
   if item in FirstUnit .. LastUnit and state.foodUsed == state.foodCap:
     return false
   if item == Worker:
-    if policy.expansion and state.started[Worker] >= policy.workers:
+    if policy.expansionWorkers > 0 and state.started[Worker] >= policy.workers:
       if state.complete[ExpansionHall] == 0: return false
-      # The three expansion peons use their own hall's queue.
+      # Expansion workers use their own hall's queue.
       for job in state.jobs:
         if job.item == Worker and job.expansionMine > 0: return false
     else:
@@ -163,9 +164,9 @@ proc parts(target: Target, policy: Policy): Count =
   ## Item multiset after prerequisite closure and chosen optional investments.
   result = target.items
   result[Worker] = policy.workers
-  if policy.expansion:
+  if policy.expansionWorkers > 0:
     result[ExpansionHall] = 1
-    result[Worker] += ExpansionPeons
+    result[Worker] += policy.expansionWorkers
   if result[Spiders] > 0 or result[Daemon] > 0:
     result[Warlock] = policy.warlocks
   result[Tower] = max(result[Tower], result[Guard] + result[Cannon])
@@ -324,8 +325,9 @@ proc start(item: Item, state: var State, plan: var Plan, economy: Economy) =
     var goldWorkers = 0
     for worker in state.workers:
       if worker.store == Gold and worker.expansionMine == 0: inc goldWorkers
-    if plan.policy.expansion and state.started[Worker] >= plan.policy.workers:
-      expansionMine = if state.started[Worker] - plan.policy.workers < 2: 1 else: 2
+    if plan.policy.expansionWorkers > 0 and state.started[Worker] >= plan.policy.workers:
+      let firstMineWorkers = (plan.policy.expansionWorkers + 1) div 2
+      expansionMine = if state.started[Worker] - plan.policy.workers < firstMineWorkers: 1 else: 2
       plan.rallies.add "expansionGold"
     else:
       if goldWorkers >= plan.policy.goldStaff: rally = Wood
@@ -388,9 +390,9 @@ proc schedule(target: Target, policy: Policy, economy: Economy): Plan =
     state.workers.add WorkerSlot(store: store, gatherAt: gatherDelay(store, state, economy))
   let needed = parts(target, policy)
   var endpoint = target.items
-  if policy.expansion:
+  if policy.expansionWorkers > 0:
     endpoint[ExpansionHall] = 1
-    endpoint[Worker] = policy.workers + ExpansionPeons
+    endpoint[Worker] = policy.workers + policy.expansionWorkers
   if target.items[Spiders] > 0 or target.items[Daemon] > 0:
     endpoint[Warlock] = policy.warlocks
   while state.tick < Horizon:
@@ -480,27 +482,36 @@ iterator priorities(minimum: Count, workers: int, expansion: bool): tuple[
             for expand in false .. expansion:
               yield (military, spells, archers, expand, reserve, rebalance)
 
+iterator expansionStaffing(target: Target, expansion: bool): int =
+  if expansion:
+    yield StandardExpansionWorkers
+    if target.items[Spiders] > 0 or target.items[Daemon] > 0:
+      for workers in [6, 9, 12]: yield workers
+  else:
+    yield 0
+
 proc candidates(target: Target, economy: Economy, limit: int, expansion = false): seq[Plan] =
   ## Enumerate economy and production investments. Rank the feasible schedules
   ## and include openings which trade off modeled time for different bottlenecks.
   let minimum = parts(target, Policy(barracks: 1, churches: 1, warlocks: target.minimumWarlocks))
   var ranked: seq[Plan]
   var fastest: int = Horizon
-  for opening in openings():
-    for investment in investments(target, minimum):
-      for priority in priorities(minimum, opening.workers, expansion):
-        let policy = Policy(goldStart: opening.goldStart, goldStaff: opening.goldStaff,
-          workers: opening.workers, barracks: investment.barracks, churches: investment.churches,
-          warlocks: investment.warlocks, buildFrom: investment.buildFrom,
-          mill: investment.mill,
-          militaryFirst: priority.military, spellsFirst: priority.spells,
-          archerFirst: priority.archers, techReserve: priority.reserve,
-          rebalance: priority.rebalance, expansion: expansion,
-          expansionFirst: priority.expansion)
-        let plan = schedule(target, policy, economy)
-        if plan.time >= Horizon or plan.time > fastest + 120 * TickRate.int: continue
-        fastest = min(fastest, plan.time)
-        ranked.add plan
+  for expansionWorkers in expansionStaffing(target, expansion):
+    for opening in openings():
+      for investment in investments(target, minimum):
+        for priority in priorities(minimum, opening.workers, expansion):
+          let policy = Policy(goldStart: opening.goldStart, goldStaff: opening.goldStaff,
+            workers: opening.workers, barracks: investment.barracks, churches: investment.churches,
+            warlocks: investment.warlocks, buildFrom: investment.buildFrom,
+            mill: investment.mill,
+            militaryFirst: priority.military, spellsFirst: priority.spells,
+            archerFirst: priority.archers, techReserve: priority.reserve,
+            rebalance: priority.rebalance, expansionWorkers: expansionWorkers,
+            expansionFirst: priority.expansion)
+          let plan = schedule(target, policy, economy)
+          if plan.time >= Horizon or plan.time > fastest + 120 * TickRate.int: continue
+          fastest = min(fastest, plan.time)
+          ranked.add plan
   ranked.sort(proc(a, b: Plan): int =
     result = cmp(a.time, b.time)
     if result == 0: result = cmp(a.orders.len, b.orders.len))
@@ -554,12 +565,16 @@ proc planJson(plan: Plan, goalId: string, index: int): JsonNode =
       "count": order.count, "second": order.second}
     if order.casterIndex >= 0: item["casterIndex"] = %order.casterIndex
     actions.add item
-  let version = if policy.expansion: "-exp-" else: "-"
+  let expansion = policy.expansionWorkers > 0
+  let version = if expansion: "-exp-" else: "-"
+  let expansionMineSplit =
+    if policy.expansionWorkers <= StandardExpansionWorkers: [2, 1]
+    else: [(policy.expansionWorkers + 1) div 2, policy.expansionWorkers div 2]
   %*{"planId": goalId & version & $(index + 1), "plannedSeconds": seconds(plan.time),
     "initialGoldWorkers": policy.goldStart, "workerRally": plan.rallies,
     "builderResource": (if policy.buildFrom == Gold: "gold" else: "wood"),
     "reassignWhenFunded": policy.rebalance, "goldWorkersAfterWood": 6,
-    "expansion": policy.expansion, "expansionMineSplit": [2, 1],
+    "expansion": expansion, "expansionMineSplit": expansionMineSplit,
     "priorityMode": (if policy.techReserve: "strict" else: "opportunistic"),
     "actions": actions}
 

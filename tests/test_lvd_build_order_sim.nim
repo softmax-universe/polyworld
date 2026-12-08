@@ -20,21 +20,26 @@ proc armedTowerGoal(upgrade: TowerUpgrade, prerequisites: openArray[BuildingKind
   }
 
 let result = measureBuildOrders(%*{
-  "scenario": {"map": "Battle Map", "seed": 42, "limitSeconds": 420},
+  "scenario": {"map": "Battle Map", "seed": 42, "limitSeconds": 900},
   "goals": [
     armedTowerGoal(GuardTowerUpgrade, [LumberMillBuilding]),
     armedTowerGoal(CannonTowerUpgrade, [BarracksBuilding, BlacksmithBuilding]),
     {
       "id": "spiders", "title": "8 Spiders", "targets": {"SpiderUnit": 8},
       "candidates": [{
-        "planId": "spiders", "initialGoldWorkers": 3,
-        "workerRally": ["wood", "wood", "gold", "wood"],
+        "planId": "spiders", "initialGoldWorkers": 2, "builderResource": "wood",
+        "priorityMode": "strict", "goldWorkersAfterWood": 6,
+        "expandGoldWorkers": 4, "expansionMineSplit": [1, 1],
+        "workerRally": ["wood", "wood", "gold", "gold", "expansionGold",
+          "expansionGold", "expansionGold", "gold", "expansionGold", "expansionGold"],
         "actions": [
           {"kind": "train", "item": "PeonUnit", "count": 4},
+          {"kind": "build", "item": "TownHallBuilding"},
+          {"kind": "train", "item": "PeonUnit", "count": 3},
           {"kind": "build", "item": "BarracksBuilding"},
           {"kind": "build", "item": "ChurchBuilding"},
-          {"kind": "build", "item": "FarmBuilding"},
           {"kind": "train", "item": "MageUnit", "count": 2},
+          {"kind": "train", "item": "PeonUnit", "count": 3},
           {"kind": "research", "item": "SpidersResearch"},
           {"kind": "cast", "item": "SpidersSpell", "count": 4, "casterIndex": 0},
           {"kind": "cast", "item": "SpidersSpell", "count": 4, "casterIndex": 1}
@@ -85,11 +90,12 @@ for i, upgrade in [GuardTowerUpgrade, CannonTowerUpgrade]:
 
 let spiders = result["goals"][2]["runs"][0]
 doAssert spiders["completed"].getBool
-doAssert spiders["finalCounts"]["TownHallBuilding"].getInt == 1
-doAssert spiders["finalCounts"]["FarmBuilding"].getInt == 1
+doAssert spiders["finalCounts"]["TownHallBuilding"].getInt == 2
+doAssert spiders["finalCounts"]["FarmBuilding"].getInt == 0
 doAssert spiders["finalCounts"]["MageUnit"].getInt == 2
 doAssert spiders["finalCounts"]["SpiderUnit"].getInt == 8
-doAssert spiders["foodUsed"].getInt == 11 and spiders["foodCap"].getInt == 14
+doAssert spiders["foodUsed"].getInt == 17 and spiders["foodCap"].getInt == 20
+doAssert spiders["expansion"]["workersArrived"].getInt == 9
 let spiderEvents = spiders["events"].getElems
 doAssert spiderEvents.anyIt(it["kind"].getStr == "move" and it["item"].getStr == "MageUnit")
 let casts = spiderEvents.filterIt(it["kind"].getStr == "cast")

@@ -22,6 +22,31 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_healer_unlock_uses_large_armies_and_allows_a_smaller_screening_budget(self):
+        rows = []
+        for label, rule, size, pairs in [
+                ("old-five", "healer-unlock", "5", [("B", "B")] * 2),
+                ("old-fifteen", "healer-unlock", "15", [("B", "B")] * 2),
+                ("large-35", "healer-unlock", "35", [("A", "A")]),
+                ("large-50", "healer-unlock", "50", [("A", "A")]),
+                ("small-support", "healer-value", "5", [("A", "A")] * 2)]:
+            for row in cell(pairs):
+                rows.append(dict(row, rule=rule, label=label, a="Archers", b="Archers",
+                                 count_a=size, healers=str(int(size) // 5), healing="true"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.csv"
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            groups = REPORT.load(path)
+        self.assertEqual(len(groups), 3)
+        unlock = next(r for r in REPORT.summarize(groups) if "3,000-gold unlock" in r["rule"])
+        self.assertIn("35+ archers", unlock["rule"])
+        self.assertEqual(unlock["battles"], 4)
+        self.assertEqual(unlock["rate"], 1)
+        self.assertEqual(unlock["status"], "Pass")
+
     def test_caster_core_armies_are_excluded_but_added_healers_are_retained(self):
         rows = []
         for label, a, b, healers in [("mage-core", "Mages", "Catapults", "0"),

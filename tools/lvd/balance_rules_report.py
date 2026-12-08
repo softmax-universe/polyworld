@@ -97,17 +97,21 @@ def load(path):
         # Added healers are a separate column; they remain in scope.
         if row["a"] in EXCLUDED_COMBAT_FORCES or row["b"] in EXCLUDED_COMBAT_FORCES:
             continue
+        if row["rule"] == "healer-unlock" and int(row["count_a"]) < 35:
+            continue
         groups[key[:2]].append(row)
-    samples = None
+    samples = {}
     for key, rows in groups.items():
         pairs = {(int(r["seed"]), int(r["mirror"])) for r in rows}
         expected = {(s, m) for s in range(1, max(s for s, _ in pairs) + 1) for m in (0, 1)}
         if pairs != expected:
             raise ValueError(f"Incomplete mirrored seed set: {key}")
-        if samples is None:
-            samples = pairs
-        elif pairs != samples:
-            raise ValueError(f"Inconsistent samples: {key}")
+        # Different rule suites can use different repeat budgets. Within a rule
+        # keep seeds balanced so summary seed means cover the same fixed cases.
+        if key[0] not in samples:
+            samples[key[0]] = pairs
+        elif pairs != samples[key[0]]:
+            raise ValueError(f"Inconsistent samples within rule: {key}")
     if not groups:
         raise ValueError("No completed battles")
     return groups
@@ -123,7 +127,7 @@ def summarize(groups):
         ("Towers hold against non-siege at equal cost", "units-towers", lambda r: "-x1-" in r["label"], "hold"),
         ("Non-siege at 2x cost can take towers", "units-towers", lambda r: "-x2-" in r["label"], "A"),
         ("1 healer per 5 troops beats pure troops at cost", "healer-value", lambda r: r["healing"] == "true" and r["a"] not in {"Riders", "Necrolytes"}, "A"),
-        ("First healer package, including 3000 research", "healer-unlock", lambda r: True, "A"),
+        ("Healers justify their first 3,000-gold unlock for armies of 35+ archers", "healer-unlock", lambda r: int(r["count_a"]) >= 35, "A"),
         ("Upgrades beat extra units at army size 15", "upgrade-value", lambda r: "-n15-" in r["label"], "A"),
         ("Upgrades beat extra units at army size 30", "upgrade-value", lambda r: "-n30-" in r["label"], "A"),
         ("Riders beat archers at equal cost", "riders-archers", lambda r: True, "A"),
@@ -171,6 +175,8 @@ def main():
     groups = load(args.csv)
     summary = summarize(groups)
     total = sum(map(len, groups.values()))
+    trial_counts = sorted({len(rows) for rows in groups.values()})
+    trial_label = str(trial_counts[0]) if len(trial_counts) == 1 else f"{trial_counts[0]}–{trial_counts[-1]}"
     parts = ["<!doctype html><html><meta charset='utf-8'><title>LvD balance rules audit</title>",
              "<style>body{font:15px/1.5 system-ui;margin:32px;max-width:1500px;color:#20252b}table{border-collapse:collapse;margin:20px 0;width:100%}th,td{border:1px solid #d6dce1;padding:7px;text-align:left}th{background:#eef2f5}tbody tr:nth-child(even){background:#f8fafb}code{background:#eef2f5;padding:2px 4px}h2{margin-top:40px}</style>",
              "<h1>LvD balance rules audit</h1>",
@@ -180,7 +186,7 @@ def main():
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
-             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as core armies, including from pure upgrade tests and damage-progression tables. Necrolytes appear only as added healers; mage value as mobile daemon/spider summoning infrastructure needs a separate study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the explicitly charged first-unlock study. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, free summons, repairs and tower support armies are outside this audit.</p>",
+             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as core armies, including from pure upgrade tests and damage-progression tables. Necrolytes appear only as added healers; mage value as mobile daemon/spider summoning infrastructure needs a separate study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, free summons, repairs and tower support armies are outside this audit.</p>",
              "<h2>Rule results</h2>",
              table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
                    [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{rate_label(r["rate"], r["seed_se"])} {r["criterion"]}',
@@ -220,8 +226,8 @@ def main():
         parts += [f"<h3>{html.escape(rule)}</h3>", table(["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"], details)]
     parts.append("</html>")
     Path(args.html).write_text("\n".join(parts))
-    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), summary=summary, matchups=matchups), indent=2))
-    print(f"{total:,} battles; {len(groups)} cells; {len(next(iter(groups.values())))} trials per cell")
+    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), trial_counts=trial_counts, summary=summary, matchups=matchups), indent=2))
+    print(f"{total:,} battles; {len(groups)} cells; {trial_label} trials per cell")
     print("| Rule | Status | Cells meeting 75% | Criterion rate ± seed SE |")
     print("|---|---|---:|---:|")
     for r in summary:

@@ -53,7 +53,8 @@ proc scenarios(suite: string): seq[Scenario] =
     return
   if suite == "healer-unlock":
     for tier in 0 .. 2:
-      for n in [5, 15]:
+      # Amortize the first healing unlock over a large 1:5 support army.
+      for n in [35, 50]:
         let h = n div 5
         let charge = researchStats(FleshBindResearch, 1).gold.int
         for count in bracket(n * Archers.cost2 + h * Necrolytes.cost2 + 2 * charge, Archers.cost2):

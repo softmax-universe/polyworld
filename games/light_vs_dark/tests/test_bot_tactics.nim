@@ -219,7 +219,8 @@ block waveStrength:
     doAssert brain.runtime.getGlobal("sentCount") == size
     doAssert brain.runtime.getGlobal("sentStrength") == size * 100
 
-  let waiting = world.recruit(KnightUnit, 11) & world.recruit(ArcherUnit, 1)
+  # Ten Riders and one Archer still fall short of the next wave's 1600 firepower.
+  let waiting = world.recruit(KnightUnit, 10) & world.recruit(ArcherUnit, 1)
   game.runBotDecisions()
   for id in waiting:
     doAssert not world.units[world.unitIndex(id)].attackMove
@@ -229,7 +230,7 @@ block waveStrength:
     doAssert world.units[world.unitIndex(id)].attackMove
   let strength = brain.runtime.getGlobal("sentStrength")
   doAssert not brain.failed, brain.lastError
-  doAssert strength >= 1600 and brain.runtime.getGlobal("sentCount") == 13
+  doAssert strength >= 1600 and brain.runtime.getGlobal("sentCount") == waiting.len + last.len
   doAssert brain.runtime.getGlobal("waveTarget") == strength * 2
 
 echo "Testing focus skips distant targets and wounded troops use nearby cover"

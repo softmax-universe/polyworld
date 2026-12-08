@@ -76,11 +76,11 @@ suite "LvD command tooltip content":
           check card.row("Mana per creature").len > 0
           check card.production.contains("spell")
         check card.row("Health") == $stats.hp & " HP"
-        check card.row("Armor") == $stats.armor
+        check card.row("Armor") == combatStatLabel(stats.armorTenths)
         if kind == PeonUnit:
           check card.row("Combat") == "Weak melee; explicit orders only"
-        check card.row("Basic damage") == $stats.basic
-        check card.row("Piercing damage") == $stats.piercing
+        check card.row("Basic damage") == combatStatLabel(stats.basicTenths)
+        check card.row("Piercing damage") == combatStatLabel(stats.piercingTenths)
         check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
         check card.row("Attack range") == $stats.rangeTiles & " tiles"
         check card.row("Miss chance") == $stats.missPercent & "%"

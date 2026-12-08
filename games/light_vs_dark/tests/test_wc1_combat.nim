@@ -1,4 +1,5 @@
 ## Exercises Orc projectiles and completed building shields through real hits.
+import polyworld/rngs
 import constructionfixture
 import trafficfixture
 
@@ -80,8 +81,39 @@ block bothAppearancesUseSpearmanShots:
       enemy = world.addUnit(1 - owner, KnightUnit, tile2(24, 20))
     world.players[1 - owner].researchLevels[RunedPlating] = 2
     doAssert unitOf(owner, ArcherUnit).rangeTiles == 4
-    doAssert world.hit(archer, enemy.id) == 5,
-      "Orc ranged damage must pierce the target's armor for either appearance"
+    var damages: set[uint8]
+    for _ in 0 ..< 12:
+      enemy.hp = 1000
+      var expected = world.rng
+      while expected.chance(AttackMissPercent): discard
+      let
+        damage = world.hit(archer, enemy.id)
+        rounded = if expected.below(CombatStatScale) < 5: 5 else: 4
+      doAssert world.rng.state == expected.state
+      doAssert damage == rounded,
+        "A successful Archer shot must deal 4.5 piercing damage on average"
+      damages.incl damage.uint8
+    doAssert damages == {4'u8, 5'u8}
+
+block ridersDealTenPercentMoreDamage:
+  for owner in 0'i32 .. 1'i32:
+    let
+      world = fixture()
+      rider = world.addUnit(owner, KnightUnit, tile2(20, 20))
+      enemy = world.addUnit(1 - owner, PeonUnit, tile2(21, 20))
+    enemy.standGround = true
+    enemy.holdFire = true
+    var damages: set[uint8]
+    for _ in 0 ..< 12:
+      enemy.hp = 1000
+      var expected = world.rng
+      while expected.chance(AttackMissPercent): discard
+      let
+        damage = world.hit(rider, enemy.id)
+        rounded = if expected.below(CombatStatScale) < 4: 16 else: 15
+      doAssert world.rng.state == expected.state and damage == rounded
+      damages.incl damage.uint8
+    doAssert damages == {15'u8, 16'u8}
 
 block catapultDirectHitsRespectMobileArmor:
   for owner in 0'i32 .. 1'i32:
@@ -92,7 +124,10 @@ block catapultDirectHitsRespectMobileArmor:
         enemy = world.addUnit(1 - owner, KnightUnit, tile2(24, 20))
       enemy.hp = 1000
       world.players[1 - owner].researchLevels[RunedPlating] = level
-      doAssert world.hit(catapult, enemy.id) == 255 - (5 + 2 * level)
+      var expected = world.rng
+      let rounded = 249 - 2 * level + int32(expected.below(CombatStatScale) < 5)
+      doAssert world.hit(catapult, enemy.id) == rounded
+      doAssert world.rng.state == expected.state
 
 block completedShieldsProtectExistingAndNewBuildings:
   let
@@ -127,7 +162,7 @@ block offCenterGroundShotHitsACircleAcrossTileBoundaries:
   # Each shot has one subject so body separation cannot change the sample.
   for owner in [0'i32, 1'i32, 2'i32]:
     for (offset, damage) in [
-        (FixedVec2Zero, 246),
+        (FixedVec2Zero, 245),
         (fixedVec2(ExpectedSplashRadius, 0'fx), 63),
         (fixedVec2(ExpectedSplashRadius + Fixed(1), 0'fx), 0),
         (fixedVec2(0.84'fx, 0.84'fx), 63),
@@ -140,9 +175,13 @@ block offCenterGroundShotHitsACircleAcrossTileBoundaries:
       world.players[owner].researchLevels[RunedPlating] = 2
       world.placeAt(subject, aim + offset)
       subject.hp = 1000
+      var expected = world.rng
+      let dealt = if offset == FixedVec2Zero:
+        damage + int32(expected.below(CombatStatScale) < 5)
+        else: damage
       world.groundImpact(catapult, aim)
       doAssert subject.body.pos == aim + offset
-      doAssert subject.hp == 1000 - damage,
+      doAssert subject.hp == 1000 - dealt,
         "Direct hits respect armor; circular splash is piercing for any owner"
 
 block blastIntersectsTheNearestEdgeOrCornerOfABuilding:

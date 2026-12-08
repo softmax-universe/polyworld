@@ -1,5 +1,5 @@
 ## Persistent stances constrain combat without blocking explicit movement.
-import trafficfixture
+import trafficfixture, constructionfixture
 
 proc addUnit(w: World, owner: int32, kind: UnitKind, at: Tile2,
     quiet = false): Unit =
@@ -15,6 +15,23 @@ proc run(w: World, ticks: int32) =
   for tick in 0 ..< ticks:
     w.tickWorld(nil)
 
+block trainedArchersStartWithFireOnMove:
+  let w = trafficFixture(0, "open").world
+  for owner in [0'i32, 1'i32]:
+    let
+      x = 15 + owner * 40
+      barracks = w.addFixtureBuilding(owner, BarracksBuilding, x, 25)
+      before = w.units.len
+    discard w.addFixtureBuilding(owner, LumberMillBuilding, x + 5, 25)
+    w.players[owner].gold = 10000
+    w.players[owner].wood = 10000
+    doAssert w.applyTrain(owner, barracks, ArcherUnit.ord.int32)
+    w.run(unitOf(owner, ArcherUnit).trainTicks)
+    doAssert w.units.len == before + 1
+    let recruit = w.units[^1]
+    doAssert recruit.owner == owner and recruit.kind == ArcherUnit
+    doAssert recruit.fireOnMove
+
 block fireOnMovePausesForRepeatedShotsAndResumesQueuedOrders:
   let
     w = trafficFixture(0, "open").world
@@ -25,15 +42,15 @@ block fireOnMovePausesForRepeatedShotsAndResumesQueuedOrders:
     nextGoal = tile2(41, 30)
   enemy.hp = 1000
   w.rebuildVision()
-  doAssert not archer.fireOnMove
+  doAssert archer.fireOnMove
   doAssert w.applyMove(0, archer.id, firstGoal.x.int32, firstGoal.y.int32)
   doAssert w.applyMove(0, archer.id, nextGoal.x.int32, nextGoal.y.int32,
     append = true)
   let ordinary = w.clone()
+  doAssert ordinary.applyFireOnMove(0, archer.id, false)
   ordinary.run(10)
   doAssert ordinary.units[ordinary.unitIndex(archer.id)].body.pos != start
   doAssert ordinary.projectiles.len == 0
-  doAssert w.applyFireOnMove(0, archer.id, true)
   w.run(1)
   doAssert archer.body.pos == start and archer.state == UnitMoving
   doAssert archer.animation in {AttackAnimation, AttackAlternateAnimation}
@@ -136,6 +153,7 @@ block everyUnitKindAcceptsPersistentIndependentStances:
     let
       w = trafficFixture(0, "open").world
       unit = w.addUnit(0, kind, tile2(30, 30))
+    doAssert unit.fireOnMove == (kind == ArcherUnit)
     doAssert w.applyHoldPosition(0, unit.id, true)
     doAssert w.applyHoldFire(0, unit.id, true)
     doAssert unit.standGround and unit.holdFire

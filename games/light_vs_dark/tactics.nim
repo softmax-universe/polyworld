@@ -44,8 +44,8 @@ proc combatMicro*(game: Game, player, id: int32): int32 =
 
   var retreat = NoTile
   if threat != nil and unit.hp * 5 <= stats.hp * 2 and
-      (unit.cooldown >= FocusWindow or unit.hp <= attackDamage(
-        world.unitStats(threat.owner, threat.kind), stats.armor)):
+      (unit.cooldown >= FocusWindow or unit.hp * CombatStatScale <= attackDamageTenths(
+        world.unitStats(threat.owner, threat.kind), stats.armorTenths)):
     let
       enemyX = threat.tile.x.int32
       enemyY = threat.tile.y.int32

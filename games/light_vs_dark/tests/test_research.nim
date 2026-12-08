@@ -82,11 +82,11 @@ block passiveCombatAndMovement:
         let base = unitOf(player, kind)
         let actual = w.unitStats(player, kind)
         let armorLevel = if kind == PeonUnit: min(level, 2'i32) else: level
-        doAssert actual.armor == base.armor + 2 * armorLevel
-        doAssert actual.basic == base.basic +
-          (if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}: 2 * level else: 0)
-        doAssert actual.piercing == base.piercing +
-          (if kind == ArcherUnit: 2 * level else: 0)
+        doAssert actual.armorTenths == base.armorTenths + 20 * armorLevel
+        doAssert actual.basicTenths == base.basicTenths +
+          (if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}: 20 * level else: 0)
+        doAssert actual.piercingTenths == base.piercingTenths +
+          (if kind == ArcherUnit: 20 * level else: 0)
         doAssert actual.hp == base.hp and actual.stepTicks == base.stepTicks
         let
           speed = w.unitMoveSpeed(player, kind)

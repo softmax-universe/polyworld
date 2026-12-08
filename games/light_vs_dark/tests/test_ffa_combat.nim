@@ -86,10 +86,10 @@ block idlePeonsAndArmorAreIntentional:
   for tick in 1 .. 96: w.tickWorld(nil)
   doAssert w.units[w.unitIndex(a)].hp == startingHp
   doAssert w.units[w.unitIndex(b)].hp == startingHp
-  doAssert attackDamage(worker, 0) > 0
-  doAssert attackDamage(worker, soldier.armor) > 0
-  doAssert attackDamage(worker, soldier.armor) <
-    attackDamage(soldier, soldier.armor)
+  doAssert attackDamageTenths(worker, 0) > 0
+  doAssert attackDamageTenths(worker, soldier.armorTenths) > 0
+  doAssert attackDamageTenths(worker, soldier.armorTenths) <
+    attackDamageTenths(soldier, soldier.armorTenths)
 
 block negotiatedWarStartPeaceThenAlliance:
   var config = defaultConfig(2)

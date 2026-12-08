@@ -264,7 +264,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
       "A Spider summoned by a Warlock. It consumes no food and cannot be trained. Its magic decays, followed by its health."
   result.rows = @[
     ("Food used", $stats.food), ("Health", $stats.hp & " HP"),
-    ("Armor", $stats.armor),
+    ("Armor", combatStatLabel(stats.armorTenths)),
     ("Sight", $stats.sightTiles & " tiles"),
     ("Move speed", number(toFloat32(passiveMoveSpeed(player, kind,
       default(array[ResearchKind, int32]))).float * TickRate.float) & " tiles/s")
@@ -280,9 +280,9 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
       else: DaemonSpell
     result.rows.insert(("Creation", spellName(spell) & " spell"), 0)
     result.rows.insert(("Mana per creature", $spellMana(spell)), 1)
-  if stats.basic > 0 or stats.piercing > 0:
-    result.rows.add ("Basic damage", $stats.basic)
-    result.rows.add ("Piercing damage", $stats.piercing)
+  if stats.basicTenths > 0 or stats.piercingTenths > 0:
+    result.rows.add ("Basic damage", combatStatLabel(stats.basicTenths))
+    result.rows.add ("Piercing damage", combatStatLabel(stats.piercingTenths))
     result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
     result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
     result.rows.add ("Miss chance", $stats.missPercent & "%")

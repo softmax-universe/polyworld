@@ -124,7 +124,6 @@ block mixedSelectionsUseOneModeAndExcludeUnavailableUnits:
   for id in [foreign, dying, inside]:
     doAssert world.units[world.unitIndex(id)].selfPreservation
 
-  doAssert world.applyFireOnMove(0, archer, true)
   doAssert world.selectedUnitStance(0, selected, FireOnMoveStance) == StanceMixed
   for enabled in [true, false]:
     doAssert world.performShortcut(0, selected, FireOnMoveShortcut)

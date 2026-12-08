@@ -56,15 +56,18 @@ proc waitForShot(world: World, target: Unit) =
         return
   doAssert false, "An armed ready tower must fire within its targeting stagger"
 
-proc assertRolledDamage(damage, maximum: int32) =
+proc assertRolledDamage(damage, maximumTenths: int32) =
   ## Checks the inclusive WC2 damage envelope after armor has been deducted.
-  doAssert damage >= (maximum + 1) div 2 and damage <= maximum
+  let
+    roundedDown = maximumTenths div CombatStatScale
+    roundedUp = (maximumTenths + CombatStatScale - 1) div CombatStatScale
+  doAssert damage >= (roundedDown + 1) div 2 and damage <= roundedUp
 
-proc weaponMaximum(world: World, kind: TowerUpgrade, target: Unit): int32 =
+proc weaponMaximumTenths(world: World, kind: TowerUpgrade, target: Unit): int32 =
   ## Derives the target-specific ceiling, including the piercing armor floor.
   let stats = towerUpgradeStats(kind)
-  stats.piercing + max(0'i32,
-    stats.basic - world.unitStats(target.owner, target.kind).armor)
+  stats.piercing * CombatStatScale + max(0'i32,
+    stats.basic * CombatStatScale - world.unitStats(target.owner, target.kind).armorTenths)
 
 block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
   let world = trafficFixture(0, "open").world
@@ -167,7 +170,7 @@ block upgradePaysOnceRemainsSilentAndCompletesOnTheExactTick:
     for next in [GuardTowerUpgrade, CannonTowerUpgrade]:
       doAssert not world.applyUpgradeTower(0, arena.tower, next.ord.int32)
     if enemy.hp == health: world.waitForShot(enemy)
-    assertRolledDamage(health - enemy.hp, world.weaponMaximum(kind, enemy))
+    assertRolledDamage(health - enemy.hp, world.weaponMaximumTenths(kind, enemy))
 
 block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
   for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
@@ -253,13 +256,13 @@ block guardRangeAndCooldownAreAppliedPerTower:
   world.buildings[index].towerUpgrade = GuardTowerUpgrade
   world.waitForShot(enemy)
   assertRolledDamage(health - enemy.hp,
-    world.weaponMaximum(GuardTowerUpgrade, enemy))
+    world.weaponMaximumTenths(GuardTowerUpgrade, enemy))
   let firstHitHealth = enemy.hp
   world.run(stats.cooldownTicks - 1)
   doAssert enemy.hp == firstHitHealth
   world.run(TowerStagger + 2)
   assertRolledDamage(firstHitHealth - enemy.hp,
-    world.weaponMaximum(GuardTowerUpgrade, enemy))
+    world.weaponMaximumTenths(GuardTowerUpgrade, enemy))
   doAssert distant.hp == distantHealth
   world.damageEntity(enemy.id, enemy.hp)
   world.buildings[index].cooldown = 0
@@ -285,12 +288,14 @@ block cannonHasMinimumRangeAndHostileOnlySplash:
   world.buildings[index].towerUpgrade = CannonTowerUpgrade
   world.waitForShot(primary)
   assertRolledDamage(health - primary.hp,
-    world.weaponMaximum(CannonTowerUpgrade, primary))
+    world.weaponMaximumTenths(CannonTowerUpgrade, primary))
   let
-    maximum = world.weaponMaximum(CannonTowerUpgrade, neighbor)
+    maximumTenths = world.weaponMaximumTenths(CannonTowerUpgrade, neighbor)
+    roundedDown = maximumTenths div CombatStatScale
+    roundedUp = (maximumTenths + CombatStatScale - 1) div CombatStatScale
     firstHitHealth = primary.hp
   doAssert neighborHealth - neighbor.hp in
-    ((maximum + 1) div 2 div 3) .. (maximum div 3)
+    ((roundedDown + 1) div 2 div 3) .. (roundedUp div 3)
   doAssert friend.hp == friendHealth
   doAssert close.hp == closeHealth and distant.hp == distantHealth
   world.run(stats.cooldownTicks - 1)
@@ -303,7 +308,7 @@ block cannonHasMinimumRangeAndHostileOnlySplash:
   world.place(distant, tile2(38, 30))
   world.waitForShot(distant)
   assertRolledDamage(distantHealth - distant.hp,
-    world.weaponMaximum(CannonTowerUpgrade, distant))
+    world.weaponMaximumTenths(CannonTowerUpgrade, distant))
 
 block armedTowersCanTargetHostileBuildings:
   for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
@@ -318,7 +323,7 @@ block armedTowersCanTargetHostileBuildings:
     world.buildings[index].towerUpgrade = kind
     world.run(TowerStagger + TickRate)
     assertRolledDamage(health - world.buildings[targetIndex].hp,
-      towerUpgradeStats(kind).damage)
+      towerUpgradeStats(kind).damage * CombatStatScale)
 
 block guardRollsVaryAndPiercingSurvivesArmor:
   for armorLevel in [0'i32, 2'i32]:
@@ -366,11 +371,15 @@ block cannonRollsEachVictimAfterArmorThenDividesAdjacentDamage:
     friendHp = friendly.hp
     buildingHp = world.buildings[adjacentIndex].hp
   world.buildings[index].towerUpgrade = CannonTowerUpgrade
+  proc rollAgainstRider(rng: var Rng): int32 =
+    # The unshielded Rider's 5.5 armor leaves a maximum of 44.5 damage.
+    let maximum = 44 + int32(rng.below(CombatStatScale) < 5)
+    rng.between((maximum + 1) div 2, maximum)
   var expected = world.rng
   let
-    direct = expected.between(23, 46)
+    direct = expected.rollAgainstRider()
     unarmoredSplash = expected.between(25, 50) div 3
-    armoredSplash = expected.between(23, 46) div 3
+    armoredSplash = expected.rollAgainstRider() div 3
     buildingSplash = expected.between(15, 30) div 3
   world.waitForShot(target)
   doAssert target.hp == targetHp - direct

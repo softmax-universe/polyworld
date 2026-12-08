@@ -249,10 +249,12 @@ upgrade path, `1` Guard or `2` Cannon:
 
 Guard requires a Lumber Mill; Cannon requires a Blacksmith. All tower forms
 have 20 base armor, plus completed shield bonuses. Guard has 4 basic and 12
-piercing damage; Cannon has 50 basic. Tower attacks roll from rounded-up half
-to full of `max(0, basic - targetArmor) + piercing`. Cannon splash affects
-adjacent hostile targets, rolling separately against their armor then dividing
-by three. WC1 unit attacks keep their existing damage formula.
+piercing damage; Cannon has 50 basic. Unit attacks use
+`max(0, basic - targetArmor) + piercing`. Fractional results round to adjacent
+whole HP values with chances weighted by the fraction. For Towers, this
+determines the maximum, and the Tower rolls from half that value rounded up
+through the maximum. Cannon splash rolls separately against each adjacent
+hostile target's armor, then divides damage by three.
 
 Completing an upgrade adds 30 or 60 maximum HP while retaining existing damage;
 repair uses the upgraded maximum. The path cannot be switched after completion.

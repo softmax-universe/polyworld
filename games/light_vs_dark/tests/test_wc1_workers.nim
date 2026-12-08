@@ -28,8 +28,8 @@ block workerStatsAndCargoSpeed:
     let stats = passiveUnitStats(player, PeonUnit, levels)
     doAssert stats.hp == 40
     doAssert stats.sightTiles == unitOf(player, ArcherUnit).sightTiles
-    doAssert stats.armor == 4
-    doAssert stats.basic == 1 and stats.piercing == 1
+    doAssert stats.armorTenths == 40
+    doAssert stats.basicTenths == 10 and stats.piercingTenths == 10
     doAssert stats.cooldownTicks == 36 and stats.rangeTiles == 1
     doAssert stats.gold == 400 and stats.wood == 0
     let

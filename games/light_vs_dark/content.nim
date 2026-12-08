@@ -236,10 +236,10 @@ type
     gold*, wood*: int32
     trainTicks*: int32
     hp*: int32
-    armor*: int32
-    piercing*: int32
+    armorTenths*: int32
+    piercingTenths*: int32
       ## Always applied; ignores armor.
-    basic*: int32
+    basicTenths*: int32
       ## Reduced by the target's armor, never below zero.
     splash*: int32
       ## Piercing damage inside a catapult stone's blast radius.
@@ -306,39 +306,42 @@ const
   WorkerRepairTicks* = TickRate
     ## LvD cadence; original WC1's animation-gated interval is unverified.
 
+const CombatStatScale* = 10'i32
+  ## Unit armor and damage use tenths. Resources and health use whole points.
+
 const LightUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: wc1Ticks(750),
     # LvD workers can fight on command with a weak, unupgraded melee attack.
-    hp: 40, armor: 0, piercing: 1, basic: 1, splash: 0,
+    hp: 40, armorTenths: 0, piercingTenths: 10, basicTenths: 10, splash: 0,
     missPercent: 0, cooldownTicks: wc1Ticks(75),
     rangeTiles: 1, sightTiles: ArcherSightTiles, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: TownHallBuilding, requires: {}
   ),
   SoldierUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: wc1Ticks(600),
-    hp: 60, armor: 2, piercing: 1, basic: 9, splash: 0,
+    hp: 60, armorTenths: 20, piercingTenths: 10, basicTenths: 90, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(40),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {}
   ),
   ArcherUnit: UnitStats(
     gold: 450, wood: 50, trainTicks: wc1Ticks(700),
-    hp: 60, armor: 1, piercing: 5, basic: 0, splash: 0,
+    hp: 60, armorTenths: 10, piercingTenths: 45, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 4, sightTiles: ArcherSightTiles, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
     gold: 900, wood: 0, trainTicks: wc1Ticks(900),
-    hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
+    hp: 40, armorTenths: 0, piercingTenths: 60, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 2, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: ChurchBuilding, requires: {}
   ),
   KnightUnit: UnitStats(
     gold: 850, wood: 0, trainTicks: wc1Ticks(800),
-    hp: 90, armor: 5, piercing: 1, basic: 13, splash: 0,
+    hp: 90, armorTenths: 55, piercingTenths: 11, basicTenths: 143, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(40),
     rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding,
@@ -346,7 +349,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   CatapultUnit: UnitStats(
     gold: 900, wood: 200, trainTicks: wc1Ticks(1000),
-    hp: 120, armor: 0, piercing: 0, basic: 255, splash: 63,
+    hp: 120, armorTenths: 0, piercingTenths: 0, basicTenths: 2550, splash: 63,
     missPercent: 0, cooldownTicks: wc1Ticks(320),
     rangeTiles: 8, sightTiles: 10, stepTicks: SlowStepTicks, food: 1,
     trainedAt: BarracksBuilding,
@@ -354,28 +357,28 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   ClericUnit: UnitStats(
     gold: 700, wood: 0, trainTicks: wc1Ticks(800),
-    hp: 40, armor: 0, piercing: 6, basic: 0, splash: 0,
+    hp: 40, armorTenths: 0, piercingTenths: 60, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(50),
     rangeTiles: 2, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SummonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 300, armor: 0, piercing: 0, basic: 65, splash: 0,
+    hp: 300, armorTenths: 0, piercingTenths: 0, basicTenths: 650, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
     rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SkeletonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 40, armor: 1, piercing: 1, basic: 4, splash: 0,
+    hp: 40, armorTenths: 10, piercingTenths: 10, basicTenths: 40, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SpiderUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 30, armor: 0, piercing: 1, basic: 3, splash: 0,
+    hp: 30, armorTenths: 0, piercingTenths: 10, basicTenths: 30, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(30),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
@@ -404,9 +407,19 @@ proc unitOf*(player: int32, kind: UnitKind): UnitStats {.inline.} =
   ## Returns one side's stats for a unit kind.
   UnitTable[player mod FactionCount][kind]
 
-proc attackDamage*(stats: UnitStats, armor: int32): int32 =
-  ## Piercing always lands; basic is reduced by armor and never below zero.
-  stats.piercing + max(0'i32, stats.basic - armor)
+proc mitigatedDamageTenths*(basic, piercing, armor: int32): int32 =
+  ## Piercing ignores armor. Armor can absorb all of the basic damage.
+  piercing + max(0'i32, basic - armor)
+
+proc attackDamageTenths*(stats: UnitStats, armorTenths: int32): int32 =
+  mitigatedDamageTenths(stats.basicTenths, stats.piercingTenths, armorTenths)
+
+proc combatStatLabel*(tenths: int32): string =
+  ## Shows fractional values without adding a decimal to whole numbers.
+  result = $(tenths div CombatStatScale)
+  let fraction = tenths mod CombatStatScale
+  if fraction != 0:
+    result.add "." & $fraction
 
 ## Building table
 
@@ -694,9 +707,9 @@ proc contentHash*(): uint64 =
       hash.addHashy(stats.wood)
       hash.addHashy(stats.trainTicks)
       hash.addHashy(stats.hp)
-      hash.addHashy(stats.armor)
-      hash.addHashy(stats.piercing)
-      hash.addHashy(stats.basic)
+      hash.addHashy(stats.armorTenths)
+      hash.addHashy(stats.piercingTenths)
+      hash.addHashy(stats.basicTenths)
       hash.addHashy(stats.splash)
       hash.addHashy(stats.missPercent)
       hash.addHashy(stats.cooldownTicks)

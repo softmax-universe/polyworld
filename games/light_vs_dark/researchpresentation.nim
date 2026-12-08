@@ -209,19 +209,23 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
 
 proc selectedResearchStats*(w: World, player: int32,
     kind: UnitKind): array[4, string] =
-  let stats = w.unitStats(player, kind)
-  let speed = w.unitMoveSpeed(player, kind).int64.float64 /
-    FixedOne.int64.float64 * TickRate.float64
+  let
+    stats = w.unitStats(player, kind)
+    basic = combatStatLabel(stats.basicTenths)
+    piercing = combatStatLabel(stats.piercingTenths)
+    armor = combatStatLabel(stats.armorTenths)
+    speed = w.unitMoveSpeed(player, kind).int64.float64 /
+      FixedOne.int64.float64 * TickRate.float64
   if kind == PeonUnit:
     let carryingSpeed = toFloat64(passiveMoveSpeed(player, kind,
       w.players[player].researchLevels, carrying = true)) * TickRate.float64
-    result = ["Attack: " & $stats.basic & " basic, " & $stats.piercing & " pierce",
-      "Armor: " & $stats.armor,
+    result = ["Attack: " & basic & " basic, " & piercing & " pierce",
+      "Armor: " & armor,
       "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s",
       "Carrying: " & formatFloat(carryingSpeed, ffDecimal, 2) & " tiles/s"]
   else:
-    result = ["Basic: " & $stats.basic, "Piercing: " & $stats.piercing,
-      "Armor: " & $stats.armor,
+    result = ["Basic: " & basic, "Piercing: " & piercing,
+      "Armor: " & armor,
       "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
 
 proc selectedBuildingResearchStats*(w: World, building: Building): string =

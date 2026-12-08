@@ -8,11 +8,11 @@ proc passiveUnitStats*(player: int32, kind: UnitKind,
   let armorLevel =
     if kind == PeonUnit: min(WorkerArmorLevels, levels[RunedPlating])
     else: levels[RunedPlating]
-  result.armor += ResearchArmorPerTier * armorLevel
+  result.armorTenths += ResearchArmorPerTier * armorLevel * CombatStatScale
   if kind == ArcherUnit:
-    result.piercing += ResearchDamagePerTier * levels[KeenflightArrows]
+    result.piercingTenths += ResearchDamagePerTier * levels[KeenflightArrows] * CombatStatScale
   if kind in {SoldierUnit, KnightUnit, ClericUnit, MageUnit}:
-    result.basic += ResearchDamagePerTier * levels[TemperedEdges]
+    result.basicTenths += ResearchDamagePerTier * levels[TemperedEdges] * CombatStatScale
 
 proc passiveMoveSpeed*(player: int32, kind: UnitKind,
     levels: array[ResearchKind, int32], carrying = false): Fixed =

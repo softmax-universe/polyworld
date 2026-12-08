@@ -21,8 +21,8 @@ block positiveUnitStats:
         doAssert stats.food > 0, &"{player} {kind} is free to supply"
       doAssert stats.wood >= 0, &"{player} {kind} has a negative wood cost"
       doAssert stats.hp > 0, &"{player} {kind} spawns dead"
-      doAssert stats.armor >= 0, &"{player} {kind} has negative armor"
-      doAssert stats.piercing + stats.basic > 0,
+      doAssert stats.armorTenths >= 0, &"{player} {kind} has negative armor"
+      doAssert stats.piercingTenths + stats.basicTenths > 0,
         &"{player} {kind} cannot hurt anything"
       doAssert stats.cooldownTicks > 0,
         &"{player} {kind} attacks every tick"
@@ -162,9 +162,13 @@ block wc1TrainSites:
 block wc1SideDifferences:
   doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 4
   doAssert UnitTable[DarkPlayer][ArcherUnit].rangeTiles == 4
-  doAssert UnitTable[LightPlayer][ArcherUnit].piercing == 5
-  doAssert UnitTable[DarkPlayer][ArcherUnit].piercing == 5
   for player in 0 ..< FactionCount:
+    let
+      archer = UnitTable[player][ArcherUnit]
+      rider = UnitTable[player][KnightUnit]
+    doAssert archer.basicTenths == 0 and archer.piercingTenths == 45
+    doAssert rider.basicTenths == 143 and rider.piercingTenths == 11
+    doAssert rider.armorTenths == 55
     for kind in [ClericUnit, MageUnit]:
       doAssert UnitTable[player][kind].rangeTiles == 2
       doAssert UnitTable[player][kind].sightTiles == 6
@@ -176,8 +180,10 @@ block wc1SideDifferences:
   doAssert UnitTable[DarkPlayer][SummonUnit].rangeTiles == 1
   doAssert UnitTable[LightPlayer][CatapultUnit].splash == 63
   doAssert UnitTable[LightPlayer][CatapultUnit].missPercent == 0
-  doAssert attackDamage(UnitTable[LightPlayer][SoldierUnit], 2) == 8
-  doAssert attackDamage(UnitTable[DarkPlayer][SummonUnit], 0) == 65
+  doAssert combatStatLabel(45) == "4.5"
+  doAssert combatStatLabel(50) == "5"
+  doAssert attackDamageTenths(UnitTable[LightPlayer][SoldierUnit], 20) == 80
+  doAssert attackDamageTenths(UnitTable[DarkPlayer][SummonUnit], 0) == 650
 
 ## Diagonal steps must cost more than orthogonal ones but less than two.
 

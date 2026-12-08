@@ -1942,7 +1942,7 @@ proc drawUi*(
           of FireOnMoveShortcut:
             (FireOnMoveStance, FireOnMoveCommandTooltip, "bow",
               "Fire on the Move", "Move fire",
-              "Briefly stop to fire at an enemy already in range, then resume the current Move order. Hold Fire suppresses these shots.")
+              "Briefly stop to fire at an enemy already in range, then resume the current Move order. Enabled for new Archers. Hold Fire suppresses these shots.")
           of SelfPreservationShortcut:
             (SelfPreservationStance, SelfPreservationCommandTooltip, "defend",
               "Self Preservation", "Dodge",

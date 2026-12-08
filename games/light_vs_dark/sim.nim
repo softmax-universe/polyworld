@@ -247,7 +247,7 @@ type
     origin*, destination*: FixedVec2
     facing*: Fixed
     impactTile: Tile2
-    basic, piercing, splash: int32
+    basicTenths, piercingTenths, splash: int32
     missed: bool
     automatic: bool
       ## Automatic stones recheck friendly safety before leaving the weapon.
@@ -1642,6 +1642,7 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     state: UnitIdle,
     autoHeal: kind == ClericUnit,
     autoRaise: kind == ClericUnit,
+    fireOnMove: kind == ArcherUnit,
     selfPreservation: kind.canDodgeCatapultShots,
     targetId: NoEntity,
     sourceId: NoEntity,
@@ -3048,25 +3049,39 @@ proc finishCombat(w: World, index: int32, failed: bool) =
     return
   w.clearOrder(w.units[index], failed)
 
-proc entityArmor(w: World, id: int32): int32 =
+proc entityArmorTenths(w: World, id: int32): int32 =
   ## Returns live unit armor or structure base armor plus completed shields.
   if id.isUnitId:
     let index = w.unitIndex(id)
     if index >= 0:
       let unit = w.units[index]
-      return w.unitStats(unit.owner, unit.kind).armor
+      return w.unitStats(unit.owner, unit.kind).armorTenths
   elif id.isBuildingId:
     let index = w.buildingIndex(id)
     if index >= 0:
-      return w.buildingArmor(w.buildings[index])
+      return w.buildingArmor(w.buildings[index]) * CombatStatScale
   0
+
+proc roundCombatDamage(w: World, damageTenths: int32): int32 =
+  ## Keep HP integral while preserving the average of fractional hits.
+  ## Integral hits leave the random stream untouched.
+  result = damageTenths div CombatStatScale
+  let fraction = damageTenths mod CombatStatScale
+  if fraction > 0 and w.rng.below(CombatStatScale) < fraction:
+    inc result
 
 proc towerAttackDamage(w: World, stats: TowerUpgradeStats, target: int32): int32 =
   ## WC2 tower damage rolls from ceil(half) through full after basic armor.
   ## A fully absorbed hit stays zero and does not advance the random stream.
-  let maximum = max(0'i32, stats.basic - w.entityArmor(target)) + stats.piercing
+  let maximum = w.roundCombatDamage(mitigatedDamageTenths(
+    stats.basic * CombatStatScale, stats.piercing * CombatStatScale,
+    w.entityArmorTenths(target)))
   if maximum > 0:
     result = w.rng.between((maximum + 1) div 2, maximum)
+
+proc projectileDamage(w: World, shot: Projectile, target: int32): int32 =
+  w.roundCombatDamage(mitigatedDamageTenths(shot.basicTenths,
+    shot.piercingTenths, w.entityArmorTenths(target)))
 
 proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
     skipId, attacker: int32) =
@@ -3114,8 +3129,7 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
     if shot.targetId == NoEntity and w.entityHostile(shot.owner, id):
       w.revealRangedShot(shot.sourceId, id, sourceTile, (1'i32, 1'i32))
     if direct:
-      let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(id))
-      w.damageEntity(id, damage, shot.owner, sourceTile,
+      w.damageEntity(id, w.projectileDamage(shot, id), shot.owner, sourceTile,
         friendlyFire = id.isUnitId)
     else:
       w.damageEntity(id, shot.splash, shot.owner, shot.impactTile,
@@ -3213,8 +3227,7 @@ proc advanceProjectiles(w: World) =
       w.applyStoneImpact(shot, sourceTile)
     else:
       if w.entityAlive(target):
-        let damage = shot.piercing + max(0'i32, shot.basic - w.entityArmor(target))
-        w.damageEntity(target, damage, shot.owner, sourceTile)
+        w.damageEntity(target, w.projectileDamage(shot, target), shot.owner, sourceTile)
   w.projectiles.setLen(kept)
 
 proc retreatTile(w: World, unit: Unit, threat: FixedVec2, radius: int32,
@@ -3308,8 +3321,8 @@ proc strikeTarget(w: World, index: int32, target: int32,
       origin: unit.body.pos,
       destination: (if target == NoEntity: point else: w.projectileTarget(target)),
       facing: unit.body.facing,
-      impactTile: w.entityTile(target), basic: stats.basic,
-      piercing: stats.piercing, splash: stats.splash, missed: missed,
+      impactTile: w.entityTile(target), basicTenths: stats.basicTenths,
+      piercingTenths: stats.piercingTenths, splash: stats.splash, missed: missed,
       automatic: opportunistic or unit.autoAttacking or unit.attackMove)
     if kind == SiegeStone:
       shot.launchTick += CatapultWindupTicks
@@ -3318,8 +3331,8 @@ proc strikeTarget(w: World, index: int32, target: int32,
     w.projectiles.add shot
   else:
     if not missed:
-      w.damageEntity(target, attackDamage(stats, w.entityArmor(target)),
-        unit.owner, unit.tile)
+      let damage = attackDamageTenths(stats, w.entityArmorTenths(target))
+      w.damageEntity(target, w.roundCombatDamage(damage), unit.owner, unit.tile)
     if target.isUnitId:
       w.startRangedRetreat(target, unit)
 
@@ -5878,8 +5891,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(shot.destination.y))
     hash.addHashy(int32(shot.facing))
     hash.mixTile(shot.impactTile)
-    hash.addHashy(shot.basic)
-    hash.addHashy(shot.piercing)
+    hash.addHashy(shot.basicTenths)
+    hash.addHashy(shot.piercingTenths)
     hash.addHashy(shot.splash)
     hash.addHashy(shot.missed)
     hash.addHashy(shot.automatic)

@@ -71,9 +71,13 @@ implementation, including restoring window drag and resize controls on release.
 
 ## Playing
 
-Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. Ordinary move does not acquire targets while moving. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
+Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
 
 Automatic attacks and attack-move prioritize military units, then Workers, then Towers, then other buildings. Units reconsider targets as they fight. Melee units can leave their position to engage a higher-priority enemy in sight. Ranged units prioritize enemies up to 25% beyond their firing range over buildings and move closer to fire. Hold Position limits automatic attacks to targets already in range.
+
+Archers start with **Fire on the Move** enabled. They briefly stop during a
+regular Move to shoot an enemy already in range, then continue to their
+destination. Press **Q** to toggle it for selected ranged units.
 
 Workers can fight or attack-move when ordered. Otherwise they flee when hurt, retaining carried
 resources. Use military units to protect them while they harvest, build, or repair.

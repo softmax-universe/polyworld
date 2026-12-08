@@ -1047,8 +1047,8 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     let
       stats = unitOf(playerId, UnitKind(args[0]))
       soldier = unitOf(playerId, SoldierUnit)
-      damage = attackDamage(stats, 0) * (100 - stats.missPercent)
-      soldierDamage = attackDamage(soldier, 0) * (100 - soldier.missPercent)
+      damage = attackDamageTenths(stats, 0) * (100 - stats.missPercent)
+      soldierDamage = attackDamageTenths(soldier, 0) * (100 - soldier.missPercent)
     (100 * damage * soldier.cooldownTicks) div
       (max(1'i32, stats.cooldownTicks) * soldierDamage)
   discard result.addFunction("unitFirepower", 1, unitFirepowerProc, 4)

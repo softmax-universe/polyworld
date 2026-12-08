@@ -603,8 +603,8 @@ const
   DepositTicks* = wc1Ticks(80)
   MainMineGold* = 45_000'i32
   ExpansionMineGold* = 25_000'i32
-  FoodCapMax* = 100'i32
-  UnitsPerPlayer* = 100'i32
+  FoodCapMax* = 300'i32
+  UnitsPerPlayer* = 300'i32
   DeathTicks* = 36'i32
     ## Ticks a corpse lingers before the unit is removed.
   RubbleTicks* = 48'i32

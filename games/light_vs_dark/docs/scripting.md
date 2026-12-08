@@ -236,6 +236,8 @@ workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
 Destroying a Farm removes its four food. Training pauses if the remaining
 capacity cannot support another unit; existing units survive.
+Each player can have up to 300 food capacity and 300 living units.
+`unitLimit()` returns the living-unit cap.
 Players may build multiple Town Halls, including simultaneous construction
 sites. Every new Hall must stay outside a circular zone with a five-tile radius
 from each gold mine's center. If any Hall footprint tile center is on or inside
@@ -458,9 +460,10 @@ that are still visible on the map.
 
 `lineStart()` clears the script's staged group and stroke. `lineAddUnit(id)` adds
 an eligible owned unit, and `lineAddPoint(x, y)` adds a stroke point. Staging is
-bounded to 100 units and 2,048 points. `lineMove(attack, append)` plans with the
-same row layout and reachable destinations as human right-drag, then submits
-ordinary movement commands. Short lines gain more rows so the whole group fits.
+bounded to `unitLimit()` units and 2,048 points. `lineMove(attack, append)` plans
+with the same row layout and reachable destinations as human right-drag, then
+submits ordinary movement commands. Short lines gain more rows so the whole
+group fits.
 
 `lineMove` returns the number of accepted unit commands. Use `attack = 1` for an
 attack formation and `append = 1` to queue it. Workers also use attack-move

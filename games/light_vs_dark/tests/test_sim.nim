@@ -12,6 +12,7 @@ import
   ../replays,
   ../sim,
   constructionfixture
+from trafficfixture import openTrafficMap
 
 let map = generateMap(DefaultSeed)
 map.validateMap()
@@ -723,6 +724,51 @@ block cancellingRefunds:
     "cancelling a queued unit did not refund its gold"
   doAssert w.players[LightPlayer].foodUsed == foodBefore,
     "cancelling a queued unit did not release its food"
+
+block maximumFoodAndRoster:
+  let
+    w = newWorld(openTrafficMap(), MatchTicks)
+    side = LightPlayer
+    builder = w.units[0]
+    farm = BuildingTable[FarmBuilding]
+    peon = UnitTable[side][PeonUnit]
+  var hall = NoEntity
+  for structure in w.buildings:
+    if structure.owner == side and structure.kind == TownHallBuilding:
+      hall = structure.id
+  doAssert hall != NoEntity
+
+  let farmsBeforeCap = (FoodCapMax - w.players[side].foodCap) div farm.foodProvided
+  for i in 0 ..< farmsBeforeCap:
+    discard w.addFixtureBuilding(side, FarmBuilding, 8 + 3 * (i mod 12), 8 + 3 * (i div 12))
+  w.players[side].gold = 10_000
+  w.players[side].wood = 10_000
+  w.place(builder, tile2(7, 28))
+  doAssert w.applyBuild(side, builder.id, FarmBuilding.ord.int32, 8, 28)
+  let finalFarm = w.awaitFoundation(side, FarmBuilding, 8, 28)
+  w.run(farm.buildTicks + TickRate)
+  doAssert w.buildings[w.buildingIndex(finalFarm)].state == BuildingComplete
+  doAssert w.players[side].foodCap == 300
+
+  # Leave one training slot in the roster and two food because a summon is free.
+  let startingWorkers = w.unitCount(side)
+  for i in 0 ..< UnitsPerPlayer - 2 - startingWorkers:
+    discard w.spawnUnit(side, PeonUnit, tile2(10 + i mod 30, 35 + i div 30))
+    w.players[side].foodUsed += peon.food
+  let summon = w.spawnUnit(side, SkeletonUnit, tile2(45, 35))
+  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 298
+
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  w.run(peon.trainTicks)
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 299
+  doAssert not w.applyTrain(side, hall, PeonUnit.ord.int32), "training exceeded the roster cap"
+
+  w.damageEntity(summon, w.units[w.unitIndex(summon)].hp)
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 300
+  doAssert not w.applyTrain(side, hall, PeonUnit.ord.int32), "training exceeded the food cap"
+  w.run(peon.trainTicks)
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 300
 
 echo "Testing the reference overlord grows its opening economy"
 block openingEconomy:

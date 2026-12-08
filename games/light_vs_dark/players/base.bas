@@ -335,7 +335,7 @@ reserveWood = 0
 if busySites = 0 and (unarmedTower = 0 or myMill = 0) then
   if myBarracks = 0 then
     wanted = BarracksKind
-  elseif foodCap - foodUsed <= 1 and foodCap < 100 and (foodCap <= 10 or combatCount < OpeningArmySize or towerCount >= TowerGoal) then
+  elseif foodCap - foodUsed <= 1 and foodCap < unitLimit() and (foodCap <= 10 or combatCount < OpeningArmySize or towerCount >= TowerGoal) then
     wanted = FarmKind
   elseif openingReady = 1 then
     if myMill = 0 then

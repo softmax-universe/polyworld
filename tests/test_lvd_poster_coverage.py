@@ -1,4 +1,4 @@
-"""The published posters must show the full contract without clipping."""
+"""The published posters must cover their matchups without clipping."""
 import json
 from pathlib import Path
 import struct
@@ -50,21 +50,36 @@ class PosterCoverageTests(unittest.TestCase):
         self.assertEqual((width, height), (self.layout["width"], self.layout["height"]))
         self.assertAlmostEqual(preview_w / width, preview_h / height, delta=1 / height)
 
-    def test_tiers_cover_all_primary_non_upgrade_matchups_and_goals_once(self):
+    def test_tiers_cover_all_active_primary_non_upgrade_matchups_and_goals_once(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
         self.assertEqual([tier["tier"] for tier in tiers], [1, 2, 3])
         self.assertCountEqual(
             [row["id"] for tier in tiers for row in tier["cases"]],
-            [c["id"] for c in self.manifest["cases"] if c["poster"] and c["section"] != "Upgrade value"],
+            [c["id"] for c in self.manifest["cases"]
+             if c["poster"] and not c.get("archived") and c["section"] != "Upgrade value"],
         )
         self.assertCountEqual(
             [row["id"] for tier in tiers for row in tier["design_goals"]],
-            [row["id"] for row in self.layout["design_goals"]],
+            [goal["id"] for goal in self.manifest["design_goals"] if not goal.get("archived")],
         )
         for tier in tiers:
             with self.subTest(tier=tier["tier"]):
                 self.assert_rectangles_fit(tier)
                 self.assertEqual(png_size(EXPORT / tier["image"]), (tier["width"], tier["height"]))
+
+    def test_compact_tier_two_labels_marked_tower_budgets(self):
+        tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
+        tier = tiers[1]
+        badges = {row["id"]: row["attacker_budget"] for row in tier["cases"] if "attacker_budget" in row}
+        self.assertEqual(badges, {
+            "soldiers-take-guard": "2×", "archers-take-guard": "2×", "riders-take-guard": "2×",
+            "soldiers-take-cannon": "2×", "archers-take-cannon": "2×", "riders-take-cannon": "2×",
+            "catapults3-guards5": "½×", "catapults5-cannons6": "½×",
+        })
+        present = {row["id"] for row in tier["cases"]}
+        self.assertTrue({"healer5-soldiers", "healer5-archers"} <= present)
+        self.assertTrue({"healer5-catapults", "healing-unlock-35", "healing-unlock-50"}.isdisjoint(present))
+        self.assertEqual(tier["design_goals"], [])
 
     def test_requested_topics_are_in_their_tier(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())

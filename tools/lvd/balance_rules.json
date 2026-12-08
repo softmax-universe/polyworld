@@ -678,6 +678,7 @@
     },
     {
       "id": "healer5-catapults",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "One healer supports five troops",
       "a": {
@@ -703,6 +704,7 @@
     },
     {
       "id": "healing-unlock-35",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "Large armies justify healing research",
       "a": {
@@ -735,6 +737,7 @@
     },
     {
       "id": "healing-unlock-50",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "Large armies justify healing research",
       "a": {
@@ -2376,12 +2379,12 @@
     },
     {
       "id": "double-spending-towers",
-      "title": "Double-spending troops take towers, including riders",
+      "title": "Troops at 2× tower cost take towers",
       "aggregation": "all"
     },
     {
       "id": "rider-towers",
-      "title": "Double-spending riders defeat both tower types",
+      "title": "Riders at 2× tower cost take both tower types",
       "aggregation": "all",
       "case_ids": [
         "riders-take-guard",
@@ -2390,17 +2393,12 @@
     },
     {
       "id": "siege-towers",
-      "title": "Catapults beat towers worth about twice their cost",
+      "title": "Catapults at half tower cost take towers",
       "aggregation": "all"
     },
     {
       "id": "healer-value",
-      "title": "One healer per five troops earns its cost",
-      "aggregation": "all"
-    },
-    {
-      "id": "healer-unlock",
-      "title": "750-gold healing unlock pays for large archer armies",
+      "title": "One healer supports five soldiers or archers",
       "aggregation": "all"
     },
     {
@@ -2459,12 +2457,14 @@
     },
     {
       "id": "healing-trio",
+      "archived": true,
       "title": "Soldiers + archers + healer",
       "description": "The mixed trio should earn its added healer cost.",
       "status": "UNMEASURED"
     },
     {
       "id": "tech-progression",
+      "archived": true,
       "title": "Costly, rewarding tech",
       "description": "T1 foot troops; T2 riders/siege/healing; T3 summons. Payback target unmeasured.",
       "status": "UNMEASURED"

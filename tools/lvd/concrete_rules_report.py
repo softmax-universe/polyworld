@@ -99,10 +99,10 @@ def summarize(spec, rows, upgrade, manifest):
 
 
 def rule_catalog(manifest, cases):
-    """Keep a complete rule inventory, including the majority-of-types target."""
+    """Summarize active rules, including the majority-of-types target."""
     result = []
     for spec in manifest.get("rule_groups", []):
-        selected = [c for c in cases if not c.get("diagnostic") and
+        selected = [c for c in cases if not c.get("diagnostic") and not c.get("archived") and
                     (c["id"] in spec["case_ids"] if "case_ids" in spec else c.get("rule_id") == spec["id"])]
         if not selected:
             raise ValueError("Rule has no concrete matchups: " + spec["id"])
@@ -184,12 +184,12 @@ def build(manifest, prices, rows):
 def render_rule_table(report):
     esc = html.escape
     cases = {c["id"]: c for c in report["cases"]}
-    parts = ['<!doctype html><meta charset="utf-8"><title>Complete LvD rules</title>',
+    parts = ['<!doctype html><meta charset="utf-8"><title>LvD balance rules</title>',
              '<style>body{font:16px/1.45 system-ui;background:#0c131c;color:#edf1f7;margin:36px}a{color:#e8be72}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #344154;padding:14px;text-align:left;vertical-align:top}.PASS{color:#7ed3aa}.FAIL{color:#ff7a83}.PARTIAL{color:#e8be72}.unmeasured{color:#aab6c9}li{margin:5px 0}</style>',
-             '<h1>Complete balance rules</h1>',
+             '<h1>Balance rules</h1>',
              POSTER_LINKS,
-             '<p><a href="poster.png">Archived combined poster</a> · <a href="report.html">Every matchup, cost and confidence interval</a></p>',
-             '<p>PASS requires the observed 75% goal at every shown upgrade level. PARTIAL means some concrete matchups pass. The spider-number rule requires at least three of four enemy types. Design intentions without a numerical test are shown separately.</p>',
+             '<p><a href="report.html">Matchup results and costs</a> · <a href="poster.png">Archived combined poster</a></p>',
+             '<p>PASS requires 75% at every shown upgrade level. The spider-number rule requires three of four matchups.</p>',
              '<table><tr><th>Rule</th><th>Exact armies / required outcome</th><th>Today</th></tr>']
     for group in report.get('rule_catalog', []):
         entries=[]
@@ -204,32 +204,18 @@ def render_rule_table(report):
         if len(entries)>6:matchups=f'<details><summary>{len(entries)} exact upgrade matchups</summary>{matchups}</details>'
         parts.append(f'<tr><td>{esc(group["title"])}</td><td>{matchups}</td><td class="{group["status"]}"><b>{group["status"]}</b><br>{group["met"]}/{group["cases"]} matchups; need {group["target"]}</td></tr>')
     for goal in report.get('design_goals', []):
+        if goal.get('archived'):
+            continue
         parts.append(f'<tr class="unmeasured"><td>{esc(goal["title"])}</td><td>{esc(goal["description"])}</td><td>{esc(goal["status"])}</td></tr>')
     parts.append('</table>')
     return '\n'.join(parts)
 
 
-def render_html(report):
+def render_matchups(cases):
     esc = html.escape
-    provenance = report.get("provenance", {})
-    lineage = (f'<p class="note">The latest simulation refresh reran {provenance["retested_battles"]:,} battles and reused '
-               f'{provenance["reused_battles"]:,} results from {esc(provenance["reused_from_game_revision"])}. '
-               + esc(provenance["reuse_reason"]) + '</p>') if provenance.get("retested_battles") else ''
-    for update in provenance.get("scoring_updates", []):
-        lineage += '<p class="note">' + esc(update["description"]) + '</p>'
-    parts = ['<!doctype html><meta charset="utf-8"><title>LvD concrete balance rules</title>',
-        '<style>body{background:#0e141d;color:#e9edf4;font:16px/1.5 system-ui;margin:40px}a{color:#e5bf78}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border-bottom:1px solid #334155;padding:16px;text-align:left}th{color:#9dabc0}.fail{background:#652027;color:#fff}.pass{background:#163d34}small{color:#aebcd0}img{width:300px;max-width:100%;display:block}.cost{color:#e7bb66}h2{margin-top:55px}.note{max-width:1100px}</style>',
-        '<h1>LvD: concrete balance rules</h1>',
-        f'<p>Game revision {esc(report["revision"])} · {report["battles"]:,} battles · {report["cells"]} matchup cells · eight independent seeds, both sides.</p>',
-        lineage,
-        '<p class="note">Fixed open-field starting formations. Seeds vary combat RNG; side assignments mirror the factions. These are controlled skirmishes, with no randomized maps, economy, new production, tower repairs or reinforcements.</p>',
-        '<p class="note">Wood counts as half gold for purchasing comparisons. Both resource totals below are actual gold and wood. Counts are explicit; whole-unit prices rarely permit perfect equality. Existing infrastructure and research are sunk unless specifically charged. U0/U1/U2 are passive upgrade levels, separate from Tech 1/2/3.</p>',
-        '<p class="note"><strong>Red FAIL</strong> means the observed criterion is below 75%. PASS is an observed target, not proof of the true win rate. Every result shows a conservative mirrored 95% interval, plus the standard deviation of seed-pair success rates. “Uncertain” means the interval crosses the 75% threshold. A timeout at 180 seconds is never an elimination win. Holds and non-loss goals explicitly allow it; survival goals require 180s or an earlier victory. No forced enemy reacquisition after losing sight.</p>',
-        '<p><a href="rules-table.html">Complete rule inventory</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Exact rules</a> · <a href="report.json">Validated results</a></p>',
-        POSTER_LINKS,
-        '<p>Archived section posters: ' + ' · '.join(f'<a href="poster-{section.lower().replace(" ", "-")}.png">{esc(section)}</a>' for section in dict.fromkeys(c['section'] for c in report['cases'])) + '</p>']
+    parts = []
     section = None
-    for case in report["cases"]:
+    for case in cases:
         if case["section"] != section:
             if section: parts.append('</tbody></table>')
             section = case["section"]
@@ -247,8 +233,32 @@ def render_html(report):
             lo, hi = r["ci95"]
             results.append(f'<div class="{r["status"].lower()}"><strong>U{r["upgrade"]}: {r["status"]}</strong> · goal {r["met"]}/{r["trials"]} ({r["rate"]:.0%})<br>95% CI {lo:.0%}–{hi:.0%} · seed SD ±{r["seed_sd"] * 100:.1f} pp · {r["confidence"]}<br>{c.get("A",0)} A wins / {c.get("B",0)} B wins / {c.get("timeout",0)} timeouts / {c.get("draw",0)} draws · median {r["median_seconds"]:.1f}s</div>')
         parts.append('<tr id="' + esc(case['id']) + '">' + army_cell('a') + '<td><strong>' + esc(case["title"]) + '</strong><br>Wanted: ' + esc(case["goal_text"]) + '<br>' + ''.join(results) + '<small>' + esc(case["note"]) + '</small></td>' + army_cell('b') + '</tr>')
-    parts += ['</tbody></table>', '<p class="note">Equal-number spider goal: at least three of four conventional opponent types meet 75% at each matching upgrade level. The paid four-mage package must pass against every conventional type. Bare-spider prices are not an economic claim. Full mages start at 255 mana, summon once and leave; surviving mages do not prevent a summon defeat. Healers always auto-heal. Catapult dodging and archer kiting/minimum-range approaches are enabled. Towers receive no repairs or support.</p>',
-        '<p class="note">Screenshots use actual LvD model assemblies, faction materials, poses and toon renderers. Pixie stitches and typesets the poster. The images are staged full-army screenshots, not battle-outcome screenshots. “Costly but rewarding tech” still needs a numeric economic target; no new building/research payback rule was invented.</p>']
+    if section:
+        parts.append('</tbody></table>')
+    return parts
+
+
+def render_html(report):
+    esc = html.escape
+    active = [case for case in report["cases"] if not case.get("archived")]
+    archived = [case for case in report["cases"] if case.get("archived")]
+    battles = sum(result["trials"] for case in active for result in case["results"])
+    cells = sum(len(case["results"]) for case in active)
+    parts = ['<!doctype html><meta charset="utf-8"><title>LvD matchup results</title>',
+        '<style>body{background:#0e141d;color:#e9edf4;font:16px/1.5 system-ui;margin:40px}a{color:#e5bf78}table{border-collapse:collapse;width:100%;margin:24px 0}td,th{border-bottom:1px solid #334155;padding:16px;text-align:left}th{color:#9dabc0}.fail{background:#652027;color:#fff}.pass{background:#163d34}small{color:#aebcd0}img{width:300px;max-width:100%;display:block}.cost{color:#e7bb66}h2{margin-top:55px}.note{max-width:1100px}</style>',
+        '<h1>LvD matchup results</h1>', POSTER_LINKS,
+        f'<p>Game {esc(report["revision"])} · {battles:,} active battles · {cells} matchup cells</p>',
+        '<p><a href="rules-table.html">Balance rules</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Rule definitions</a> · <a href="report.json">Validated results</a></p>',
+        '<details class="note"><summary>Test conditions and scoring</summary>',
+        '<p>Fixed open-field formations use eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
+        '<p>PASS means at least 75% observed success. “Uncertain” marks an interval that crosses 75%. A hold permits a draw or timeout. A survival target requires 180 seconds or a win. A win requires elimination.</p>',
+        '<p>Wood counts as half gold. Existing infrastructure and research are included only where a matchup explicitly charges for them. U0/U1/U2 refer to passive upgrades.</p>',
+        '</details>']
+    parts.extend(render_matchups(active))
+    if archived:
+        parts.append(f'<details><summary>Archived matchups ({len(archived)})</summary>')
+        parts.extend(render_matchups(archived))
+        parts.append('</details>')
     return '\n'.join(parts)
 
 

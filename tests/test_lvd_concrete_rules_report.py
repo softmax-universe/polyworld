@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools" / "lvd"
+EXPORT = Path(__file__).resolve().parents[1] / "docs" / "lvd-balance"
 sys.path.insert(0, str(TOOLS))
 spec = importlib.util.spec_from_file_location("concrete_rules_report", TOOLS / "concrete_rules_report.py")
 report = importlib.util.module_from_spec(spec)
@@ -99,19 +100,33 @@ class ConcreteRulesTest(unittest.TestCase):
         cases[0]["passed"] = False
         self.assertNotEqual(report.rule_catalog(manifest, cases)[0]["status"], "PASS")
 
-    def test_complete_inventory_covers_every_primary_case(self):
+    def test_inventory_covers_every_active_primary_case(self):
         manifest = json.loads((TOOLS / "balance_rules.json").read_text())
         cases = [dict(c, passed=False) for c in manifest["cases"]]
         catalog = report.rule_catalog(manifest, cases)
         covered = {id for group in catalog for id in group["case_ids"]}
         primary = {c["id"] for c in cases if not c.get("diagnostic")}
-        self.assertEqual(covered, primary)
+        archived = {c["id"] for c in cases if c.get("archived")}
+        self.assertEqual(covered, primary - archived)
         self.assertEqual({c["id"] for c in cases if c["poster"]}, primary)
         for kind in ["Soldiers", "Archers", "Riders", "Catapults"]:
             self.assertEqual({c["a"]["count"] for c in cases if c["section"] == "Upgrade value"
                               and c["a"]["kind"] == kind}, {15, 30})
         self.assertTrue(any(c["a"].get("summon") == "DaemonSpell" for c in cases if c["poster"]))
         self.assertTrue(any(c["a"].get("summon") == "SpidersSpell" for c in cases if c["poster"]))
+
+    def test_removed_healing_cases_are_archived_outside_active_rules(self):
+        evidence = json.loads((EXPORT / "report.json").read_text())
+        rules = report.render_rule_table(evidence)
+        active, archive = report.render_html(evidence).split("<summary>Archived matchups (3)</summary>")
+        for case_id in ("healer5-catapults", "healing-unlock-35", "healing-unlock-50"):
+            self.assertNotIn(case_id, rules)
+            self.assertNotIn(case_id, active)
+            self.assertIn(case_id, archive)
+        for title in ("Soldiers + archers + healer", "Costly, rewarding tech"):
+            self.assertNotIn(title, rules)
+        healer_rule = next(group for group in evidence["rule_catalog"] if group["id"] == "healer-value")
+        self.assertEqual(healer_rule["case_ids"], ["healer5-soldiers", "healer5-archers"])
 
 
 if __name__ == "__main__":

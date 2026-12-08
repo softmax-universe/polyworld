@@ -683,6 +683,7 @@
       },
       {
         "id": "healer5-catapults",
+        "archived": true,
         "section": "Healing and mixed armies",
         "title": "One healer supports five troops",
         "a": {
@@ -708,6 +709,7 @@
       },
       {
         "id": "healing-unlock-35",
+        "archived": true,
         "section": "Healing and mixed armies",
         "title": "Large armies justify healing research",
         "a": {
@@ -740,6 +742,7 @@
       },
       {
         "id": "healing-unlock-50",
+        "archived": true,
         "section": "Healing and mixed armies",
         "title": "Large armies justify healing research",
         "a": {
@@ -2381,12 +2384,12 @@
       },
       {
         "id": "double-spending-towers",
-        "title": "Double-spending troops take towers, including riders",
+        "title": "Troops at 2\u00d7 tower cost take towers",
         "aggregation": "all"
       },
       {
         "id": "rider-towers",
-        "title": "Double-spending riders defeat both tower types",
+        "title": "Riders at 2\u00d7 tower cost take both tower types",
         "aggregation": "all",
         "case_ids": [
           "riders-take-guard",
@@ -2395,17 +2398,12 @@
       },
       {
         "id": "siege-towers",
-        "title": "Catapults beat towers worth about twice their cost",
+        "title": "Catapults at half tower cost take towers",
         "aggregation": "all"
       },
       {
         "id": "healer-value",
-        "title": "One healer per five troops earns its cost",
-        "aggregation": "all"
-      },
-      {
-        "id": "healer-unlock",
-        "title": "750-gold healing unlock pays for large archer armies",
+        "title": "One healer supports five soldiers or archers",
         "aggregation": "all"
       },
       {
@@ -2464,12 +2462,14 @@
       },
       {
         "id": "healing-trio",
+        "archived": true,
         "title": "Soldiers + archers + healer",
         "description": "The mixed trio should earn its added healer cost.",
         "status": "UNMEASURED"
       },
       {
         "id": "tech-progression",
+        "archived": true,
         "title": "Costly, rewarding tech",
         "description": "T1 foot troops; T2 riders/siege/healing; T3 summons. Payback target unmeasured.",
         "status": "UNMEASURED"
@@ -2658,7 +2658,7 @@
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.24526213492208654,
+            0.2452621349220865,
             0.894953957419412
           ],
           "seed_sd": 0.23145502494313785,
@@ -2684,8 +2684,8 @@
             0.1686438481249714,
             0.9026294935826994
           ],
-          "seed_sd": 0.32043497223082784,
-          "seed_se": 0.1132908708968707,
+          "seed_sd": 0.3204349722308279,
+          "seed_se": 0.11329087089687072,
           "outcome_counts": {
             "timeout": 7,
             "A": 9
@@ -3296,7 +3296,7 @@
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0337727008729172,
+            0.033772700872917186,
             0.6834645233702427
           ],
           "seed_sd": 0.2672612419124244,
@@ -4406,7 +4406,7 @@
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.06597428946111558,
+            0.06597428946111555,
             0.7914790271235428
           ],
           "seed_sd": 0.5175491695067657,
@@ -5192,6 +5192,7 @@
     },
     {
       "id": "healer5-catapults",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "One healer supports five troops",
       "a": {
@@ -5298,6 +5299,7 @@
     },
     {
       "id": "healing-unlock-35",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "Large armies justify healing research",
       "a": {
@@ -5411,6 +5413,7 @@
     },
     {
       "id": "healing-unlock-50",
+      "archived": true,
       "section": "Healing and mixed armies",
       "title": "Large armies justify healing research",
       "a": {
@@ -7749,8 +7752,8 @@
             0.022085677222997764,
             0.6941988429447647
           ],
-          "seed_sd": 0.3779644730092272,
-          "seed_se": 0.13363062095621217,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
             "B": 12,
             "A": 4
@@ -8222,8 +8225,8 @@
             0.1686438481249714,
             0.9026294935826994
           ],
-          "seed_sd": 0.32043497223082784,
-          "seed_se": 0.1132908708968707,
+          "seed_sd": 0.3204349722308279,
+          "seed_se": 0.11329087089687072,
           "outcome_counts": {
             "B": 7,
             "A": 9
@@ -9452,7 +9455,7 @@
     },
     {
       "id": "double-spending-towers",
-      "title": "Double-spending troops take towers, including riders",
+      "title": "Troops at 2\u00d7 tower cost take towers",
       "aggregation": "all",
       "status": "PARTIAL",
       "met": 2,
@@ -9469,7 +9472,7 @@
     },
     {
       "id": "rider-towers",
-      "title": "Double-spending riders defeat both tower types",
+      "title": "Riders at 2\u00d7 tower cost take both tower types",
       "aggregation": "all",
       "case_ids": [
         "riders-take-guard",
@@ -9482,7 +9485,7 @@
     },
     {
       "id": "siege-towers",
-      "title": "Catapults beat towers worth about twice their cost",
+      "title": "Catapults at half tower cost take towers",
       "aggregation": "all",
       "status": "PASS",
       "met": 2,
@@ -9495,29 +9498,15 @@
     },
     {
       "id": "healer-value",
-      "title": "One healer per five troops earns its cost",
-      "aggregation": "all",
-      "status": "PASS",
-      "met": 3,
-      "target": 3,
-      "cases": 3,
-      "case_ids": [
-        "healer5-soldiers",
-        "healer5-archers",
-        "healer5-catapults"
-      ]
-    },
-    {
-      "id": "healer-unlock",
-      "title": "750-gold healing unlock pays for large archer armies",
+      "title": "One healer supports five soldiers or archers",
       "aggregation": "all",
       "status": "PASS",
       "met": 2,
       "target": 2,
       "cases": 2,
       "case_ids": [
-        "healing-unlock-35",
-        "healing-unlock-50"
+        "healer5-soldiers",
+        "healer5-archers"
       ]
     },
     {
@@ -9669,12 +9658,14 @@
     },
     {
       "id": "healing-trio",
+      "archived": true,
       "title": "Soldiers + archers + healer",
       "description": "The mixed trio should earn its added healer cost.",
       "status": "UNMEASURED"
     },
     {
       "id": "tech-progression",
+      "archived": true,
       "title": "Costly, rewarding tech",
       "description": "T1 foot troops; T2 riders/siege/healing; T3 summons. Payback target unmeasured.",
       "status": "UNMEASURED"
@@ -9727,9 +9718,9 @@
       "soldiers-weapon-2-n30-u0"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "2d599f259065d6f324771cd2294fc104d1f3c262ff00c68db234352f09a62321",
+      "tools/lvd/concrete_rules_report.py": "6d1872179ea9e93830d2eb2c9bab98bea8d783e121a566889d44656da137b1ba",
       "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-      "tools/lvd/stitch_poster.nim": "7cba588401ece6609e5437a757b93642040ae8db51c04bd7f0f9236e421b1985",
+      "tools/lvd/stitch_poster.nim": "bc01121382968f143da9cd932ba825088b658efa233b63134947989d6d35f99b",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
     },
     "scoring_updates": [
@@ -9760,7 +9751,7 @@
         ]
       }
     ],
-    "rule_manifest_sha256": "0458e82bfdebec766e5cf53214c1b8449591cfe3272780d5b91bf8201312e2d7",
+    "rule_manifest_sha256": "d899ff1581b1e544bef3b997dcd88c94c53afdd9b846a56b7e617f922349bbcc",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
   }
 }

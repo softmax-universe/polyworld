@@ -39,9 +39,9 @@
     "soldiers-weapon-2-n30-u0"
   ],
   "tool_sources": {
-    "tools/lvd/concrete_rules_report.py": "2d599f259065d6f324771cd2294fc104d1f3c262ff00c68db234352f09a62321",
+    "tools/lvd/concrete_rules_report.py": "6d1872179ea9e93830d2eb2c9bab98bea8d783e121a566889d44656da137b1ba",
     "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-    "tools/lvd/stitch_poster.nim": "7cba588401ece6609e5437a757b93642040ae8db51c04bd7f0f9236e421b1985",
+    "tools/lvd/stitch_poster.nim": "bc01121382968f143da9cd932ba825088b658efa233b63134947989d6d35f99b",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
   },
   "scoring_updates": [
@@ -72,6 +72,6 @@
       ]
     }
   ],
-  "rule_manifest_sha256": "0458e82bfdebec766e5cf53214c1b8449591cfe3272780d5b91bf8201312e2d7",
+  "rule_manifest_sha256": "d899ff1581b1e544bef3b997dcd88c94c53afdd9b846a56b7e617f922349bbcc",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
 }

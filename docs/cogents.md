@@ -19,8 +19,12 @@ in aide-sdk.
 The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
 `nim` directory of [aide-sdk](https://github.com/softmax-universe/aide-sdk).
 It needs the AIDE 2 Nim client with `AideLink.processPending()` for
-host-driven networking (aide-sdk `main` at `6a58acf` or later). A build
-against an older one stops with an error that says so. On machines with a
+host-driven networking, and the wire format where every frame has an `id`
+(SDK 0.6.0, aide-sdk `main` at `e65f9ce` or later). A build against a client
+without `processPending()` stops with an error that says so. A build against
+`6a58acf` to `e65f9ce^` compiles and connects, but it cannot tell the
+relay's and the cogent's notifications from requests, so the cogent's
+messages do not show. Pull aide-sdk and build again. On machines with a
 `~/p` workspace, use `~/p/aide-sdk/nim/src`. Elsewhere, clone `aide-sdk`
 beside this repository or set `SOFTMAX_AIDE_PATH` to its `nim/src`. Only
 builds with `-d:cogent` need the SDK.

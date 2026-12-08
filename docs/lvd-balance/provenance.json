@@ -7,7 +7,7 @@
   "battles": 2800,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": true,
+  "gameplay_changed": false,
   "game_sources": {
     "games/light_vs_dark/content.nim": "94e11657faac68a559dfabe1ade85946125143440c0948d3e780431aea64e6ed",
     "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
@@ -15,14 +15,120 @@
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 48,
-  "reused_battles": 2752,
+  "retested_battles": 1744,
+  "reused_battles": 1056,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Refreshed the mixed army versus ten Soldiers after the close sword range change, with Archers supporting their engaged Soldier screen from behind. Other matchup results are historical.",
+  "reuse_reason": "Refreshed all displayed battle matchups on the current simulator. The 48 mixed army versus Soldiers battles already used this simulator. Matchups outside the tier posters retain their recorded results.",
   "retested_matchups": [
-    "mixed-vs-soldiers-u0",
-    "mixed-vs-soldiers-u1",
-    "mixed-vs-soldiers-u2"
+    "archers-take-cannon-u0",
+    "archers-take-cannon-u1",
+    "archers-take-cannon-u2",
+    "archers-take-guard-u0",
+    "archers-take-guard-u1",
+    "archers-take-guard-u2",
+    "archers7-soldiers8-u0",
+    "archers7-soldiers8-u1",
+    "archers7-soldiers8-u2",
+    "cannon-holds-archers-u0",
+    "cannon-holds-archers-u1",
+    "cannon-holds-archers-u2",
+    "cannon-holds-riders-u0",
+    "cannon-holds-riders-u1",
+    "cannon-holds-riders-u2",
+    "cannon-holds-soldiers-u0",
+    "cannon-holds-soldiers-u1",
+    "cannon-holds-soldiers-u2",
+    "catapult-counter-archers-u0",
+    "catapult-counter-archers-u1",
+    "catapult-counter-archers-u2",
+    "catapult-counter-riders-u0",
+    "catapult-counter-riders-u1",
+    "catapult-counter-riders-u2",
+    "catapult-counter-soldiers-u0",
+    "catapult-counter-soldiers-u1",
+    "catapult-counter-soldiers-u2",
+    "catapults3-guards5-u0",
+    "catapults3-guards5-u1",
+    "catapults3-guards5-u2",
+    "catapults5-cannons6-u0",
+    "catapults5-cannons6-u1",
+    "catapults5-cannons6-u2",
+    "daemon-cannons-u0",
+    "daemon-cannons-u1",
+    "daemon-cannons-u2",
+    "daemon-guards-u0",
+    "daemon-guards-u1",
+    "daemon-guards-u2",
+    "daemon-skeleton-package-u0",
+    "daemon-skeleton-package-u1",
+    "daemon-skeleton-package-u2",
+    "daemon-spider-package-u0",
+    "daemon-spider-package-u1",
+    "daemon-spider-package-u2",
+    "fully-upgraded-archers15-riders13-u0",
+    "guard-holds-archers-u0",
+    "guard-holds-archers-u1",
+    "guard-holds-archers-u2",
+    "guard-holds-riders-u0",
+    "guard-holds-riders-u1",
+    "guard-holds-riders-u2",
+    "guard-holds-soldiers-u0",
+    "guard-holds-soldiers-u1",
+    "guard-holds-soldiers-u2",
+    "healer-screen-riders-u0",
+    "healer-screen-riders-u1",
+    "healer-screen-riders-u2",
+    "healer5-archers-u0",
+    "healer5-archers-u1",
+    "healer5-archers-u2",
+    "healer5-soldiers-u0",
+    "healer5-soldiers-u1",
+    "healer5-soldiers-u2",
+    "mixed-vs-archers-u0",
+    "mixed-vs-archers-u1",
+    "mixed-vs-archers-u2",
+    "riders-take-cannon-u0",
+    "riders-take-cannon-u1",
+    "riders-take-cannon-u2",
+    "riders-take-guard-u0",
+    "riders-take-guard-u1",
+    "riders-take-guard-u2",
+    "riders5-archers9-u0",
+    "riders5-archers9-u1",
+    "riders5-archers9-u2",
+    "skeleton-package-archers-u0",
+    "skeleton-package-archers-u1",
+    "skeleton-package-archers-u2",
+    "skeleton-package-catapults-u0",
+    "skeleton-package-catapults-u1",
+    "skeleton-package-catapults-u2",
+    "skeleton-package-riders-u0",
+    "skeleton-package-riders-u1",
+    "skeleton-package-riders-u2",
+    "skeleton-package-soldiers-u0",
+    "skeleton-package-soldiers-u1",
+    "skeleton-package-soldiers-u2",
+    "soldiers-take-cannon-u0",
+    "soldiers-take-cannon-u1",
+    "soldiers-take-cannon-u2",
+    "soldiers-take-guard-u0",
+    "soldiers-take-guard-u1",
+    "soldiers-take-guard-u2",
+    "soldiers17-archers7-u0",
+    "soldiers17-archers7-u1",
+    "soldiers17-archers7-u2",
+    "spider-package-archers-u0",
+    "spider-package-archers-u1",
+    "spider-package-archers-u2",
+    "spider-package-catapults-u0",
+    "spider-package-catapults-u1",
+    "spider-package-catapults-u2",
+    "spider-package-riders-u0",
+    "spider-package-riders-u1",
+    "spider-package-riders-u2",
+    "spider-package-soldiers-u0",
+    "spider-package-soldiers-u1",
+    "spider-package-soldiers-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
@@ -436,53 +542,37 @@
         "mixed-vs-archers-u1",
         "mixed-vs-archers-u2"
       ]
+    },
+    {
+      "game_revision": "3d4b54f9",
+      "game_commit": "3d4b54f9ac879c424852053e37bcc9755034882f",
+      "scenario_commit": "b615992c7906e806b7af270ff9a0952c31f26302",
+      "refreshed_scope": "Tier 1 mixed army support versus Soldiers",
+      "retested_battles": 48,
+      "reused_battles": 2752,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Refreshed the mixed army versus ten Soldiers after the close sword range change, with Archers supporting their engaged Soldier screen from behind. Other matchup results are historical.",
+      "retested_matchups": [
+        "mixed-vs-soldiers-u0",
+        "mixed-vs-soldiers-u1",
+        "mixed-vs-soldiers-u2"
+      ]
     }
   ],
   "rule_manifest_sha256": "8dcb897948b7f8b0e4027e60c570c55a3a106607dc93371a05c3ff5e56977ae8",
-  "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
+  "poster_format": "Three tier posters with unit renders and validated matchup results.",
   "game_commit": "3d4b54f9ac879c424852053e37bcc9755034882f",
-  "refreshed_scope": "Tier 1 mixed army support versus Soldiers",
+  "refreshed_scope": "Displayed Tier 1\u20133 matchups",
   "retained_scopes": [
     {
-      "scope": "Other Tier 2 matchups",
-      "game_revision": "a15acc4c"
-    },
-    {
-      "scope": "Other retained matchups",
-      "game_revision": "3af367d"
-    },
-    {
-      "scope": "Tier 3 and near-cost Spider controls",
-      "game_revision": "3e547a03"
-    },
-    {
-      "scope": "Mixed army vs Riders",
-      "game_revision": "9608b083"
-    },
-    {
-      "scope": "Tier 2 tower and healer matchups",
-      "game_revision": "8406a681"
-    },
-    {
-      "scope": "Tier 2 Necrolyte support",
-      "game_revision": "2dc9fd4a"
-    },
-    {
-      "scope": "Tier 1 Archer line versus Soldiers",
-      "game_revision": "ab031fb2"
-    },
-    {
-      "scope": "Tier 1 matchup removal",
-      "game_revision": "ab031fb2"
-    },
-    {
-      "scope": "Tier 1 coordinated Archers versus 17 Soldiers",
-      "game_revision": "81db28a6"
-    },
-    {
-      "scope": "Tier 1 mixed army versus kiting Archers",
-      "game_revision": "5336154a"
+      "scope": "Matchups outside the tier posters",
+      "game_revision": "historical revisions in simulation history"
     }
   ],
-  "scenario_commit": "b615992c7906e806b7af270ff9a0952c31f26302"
+  "scenario_commit": "b615992c7906e806b7af270ff9a0952c31f26302",
+  "reused_current_matchups": [
+    "mixed-vs-soldiers-u0",
+    "mixed-vs-soldiers-u1",
+    "mixed-vs-soldiers-u2"
+  ]
 }

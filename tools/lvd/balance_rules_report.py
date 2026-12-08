@@ -7,9 +7,74 @@ import collections
 import csv
 import html
 import json
+import math
+import statistics
 from pathlib import Path
 
 MIN_WIN_RATE = 0.75
+
+
+def seed_uncertainty(cells, success):
+    """Use seeds as independent blocks; retain mirrors/shared seeds together."""
+    by_seed = collections.defaultdict(list)
+    for rows in cells:
+        for row in rows:
+            by_seed[int(row["seed"])].append(float(success(row)))
+    means = [statistics.mean(values) for values in by_seed.values()]
+    sd = statistics.stdev(means) if len(means) > 1 else None
+    return dict(seed_count=len(means), seed_sd=sd,
+                seed_se=sd / math.sqrt(len(means)) if sd is not None else None)
+
+
+def exact_binomial_interval(wins, trials, alpha=0.05):
+    """Clopper-Pearson limits by inversion of binomial tails; no dependencies."""
+    if not 0 <= wins <= trials or trials < 1 or not 0 < alpha < 1:
+        raise ValueError("Invalid binomial interval arguments")
+    weights = [math.factorial(trials) // (math.factorial(j) * math.factorial(trials - j))
+               for j in range(trials + 1)]
+    def tail(p, start, end):
+        return sum(weights[j] * p ** j * (1 - p) ** (trials - j)
+                   for j in range(start, end + 1))
+    lower, upper = 0.0, 1.0
+    if wins:
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            if tail(mid, wins, trials) < alpha / 2: lo = mid
+            else: hi = mid
+        lower = (lo + hi) / 2
+    if wins < trials:
+        lo, hi = 0.0, 1.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            if tail(mid, 0, wins) > alpha / 2: lo = mid
+            else: hi = mid
+        upper = (lo + hi) / 2
+    return lower, upper
+
+
+def mirrored_interval(rows, success, alpha=0.05):
+    """Conservative per-cell CI without assuming independent mirrored games.
+
+    Compute exact (1-alpha/2) intervals in each owner assignment, then average
+    endpoints. Bonferroni gives at least 1-alpha coverage for their mean even
+    if outcomes in the two assignments correlate within each seed. This is a
+    per-matchup interval, not simultaneous coverage across the entire catalog.
+    """
+    bounds = []
+    for mirror in (0, 1):
+        selected = [r for r in rows if int(r["mirror"]) == mirror]
+        bounds.append(exact_binomial_interval(sum(map(success, selected)), len(selected), alpha / 2))
+    return tuple(statistics.mean(bound[i] for bound in bounds) for i in (0, 1))
+
+
+def rate_label(rate, se):
+    spread = f"{se * 100:.1f} pp" if se is not None else "unavailable"
+    return f"{rate:.1%} ± {spread} SE"
+
+
+def interval_label(interval):
+    return f"{interval[0]:.1%}–{interval[1]:.1%}"
 
 
 def load(path):
@@ -69,10 +134,16 @@ def summarize(groups):
         met = sum(sum(map(success, rs)) / len(rs) >= MIN_WIN_RATE for rs in cells)
         rate = sum(sum(map(success, rs)) for rs in cells) / count if count else 0
         timeouts = sum(r["outcome"] == "timeout" for rs in cells for r in rs)
+        cell_rates = [sum(map(success, rs)) / len(rs) for rs in cells]
+        intervals = [mirrored_interval(rs, success) for rs in cells]
+        uncertain = sum(lo <= MIN_WIN_RATE <= hi for lo, hi in intervals)
         status = "Untested" if not cells else "Pass" if met == len(cells) else "Partial" if met else "Fail"
         result.append(dict(rule=title, status=status, met=met, cells=len(cells), rate=rate,
                            criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "wins",
-                           battles=count, timeouts=timeouts))
+                           battles=count, timeouts=timeouts, uncertain_cells=uncertain,
+                           case_rate_min=min(cell_rates) if cell_rates else None,
+                           case_rate_max=max(cell_rates) if cell_rates else None,
+                           **seed_uncertainty(cells, success)))
     return result
 
 
@@ -97,12 +168,16 @@ def main():
              "<h1>LvD balance rules audit</h1>",
              f"<p>Baseline {html.escape(args.revision)}. {total:,} battles, {len(groups)} matchup cells. Gold-equivalent cost = gold + wood / 2. Current game balance only.</p>",
              "<p>Open field; 24-tile approach; actual attack, movement, mana, cooldown, fog, misses, projectiles, splash and catapult dodging. Archers kite visible melee and close inside catapult minimum range. Riders accelerate through the approach normally. Mixed formations start with soldiers two tiles ahead of archers, then use ordinary soldier attack-move and the same archer controller. No coordinated formation-holding micro is added.</p>",
-             "<p>16 seeds and both side assignments per cell in the full study. Battles end after elimination or 180 simulation seconds. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Two army sizes and tech levels 0/1/2 are tested.</p>",
+             "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Two army sizes and tech levels 0/1/2 are tested.</p>",
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
+             "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
+             '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
              "<p>All Necrolytes in the primary comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the explicitly charged first-unlock study. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Caster spells other than healing, workers, free summons, repairs and tower support armies are outside this audit. Necrolytes are not treated as a separate core troop type for the 1:5 healer rule.</p>",
              "<h2>Rule results</h2>",
-             table(["Rule", "Status", "Cells meeting 75%", "Overall criterion rate", "Timeouts / trials"],
-                   [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{r["rate"]:.1%} {r["criterion"]}', f'{r["timeouts"]}/{r["battles"]}') for r in summary])]
+             table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
+                   [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{rate_label(r["rate"], r["seed_se"])} {r["criterion"]}',
+                     interval_label((r["case_rate_min"], r["case_rate_max"])) if r["cells"] else "unavailable",
+                     f'{r["uncertain_cells"]}/{r["cells"]}', f'{r["timeouts"]}/{r["battles"]}') for r in summary])]
     stats = list(csv.DictReader(Path(args.stats).open())) if args.stats else []
     if stats:
         growth = []
@@ -115,22 +190,33 @@ def main():
         parts += ["<h2>Damage-upgrade progression</h2><p>Nominal successful-hit damage against zero armor. Armor changes effective basic damage by target, so these percentages are not universal DPS gains. Catapults have no weapon upgrade. Target: first +20–30%, second +40–60%.</p>",
                   table(["Unit", "Damage by tier", "First increase", "Second increase", "Target"], growth)]
     parts.append("<h2>Detailed matchup cells</h2>")
+    matchups = []
     for rule in dict.fromkeys(k[0] for k in groups):
         details = []
         for (kind, label), rs in groups.items():
             if kind != rule: continue
             r = rs[0]
             outcomes = collections.Counter(x["outcome"] for x in rs)
-            details.append((label, f'{r["cost_a"]} / {r["cost_b"]}', outcomes["A"], outcomes["B"], outcomes["timeout"], outcomes["draw"], f'{sum(int(x["healed"]) for x in rs)/len(rs):.1f}'))
-        parts += [f"<h3>{html.escape(rule)}</h3>", table(["Matchup (A first)", "Cost A / B", "A wins", "B wins", "Timeout", "Draw", "Recorded support HP healed"], details)]
+            a = seed_uncertainty([rs], lambda x: x["outcome"] == "A")
+            b = seed_uncertainty([rs], lambda x: x["outcome"] == "B")
+            a_ci = mirrored_interval(rs, lambda x: x["outcome"] == "A")
+            b_ci = mirrored_interval(rs, lambda x: x["outcome"] == "B")
+            a_rate, b_rate = outcomes["A"] / len(rs), outcomes["B"] / len(rs)
+            sd_label = " / ".join(f'{x["seed_sd"] * 100:.1f}' if x["seed_sd"] is not None else "unavailable" for x in (a, b))
+            details.append((label, f'{r["cost_a"]} / {r["cost_b"]}', f'{outcomes["A"]}/{len(rs)}', rate_label(a_rate, a["seed_se"]), interval_label(a_ci),
+                            f'{outcomes["B"]}/{len(rs)}', rate_label(b_rate, b["seed_se"]), interval_label(b_ci), sd_label,
+                            outcomes["timeout"], outcomes["draw"], f'{sum(int(x["healed"]) for x in rs)/len(rs):.1f}'))
+            matchups.append(dict(rule=kind, label=label, trials=len(rs), outcomes=outcomes,
+                                 a=dict(rate=a_rate, ci95=a_ci, **a), b=dict(rate=b_rate, ci95=b_ci, **b)))
+        parts += [f"<h3>{html.escape(rule)}</h3>", table(["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"], details)]
     parts.append("</html>")
     Path(args.html).write_text("\n".join(parts))
-    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), summary=summary), indent=2))
+    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), summary=summary, matchups=matchups), indent=2))
     print(f"{total:,} battles; {len(groups)} cells; {len(next(iter(groups.values())))} trials per cell")
-    print("| Rule | Status | Cells meeting 75% | Criterion rate |")
+    print("| Rule | Status | Cells meeting 75% | Criterion rate ± seed SE |")
     print("|---|---|---:|---:|")
     for r in summary:
-        print(f'| {r["rule"]} | {r["status"]} | {r["met"]}/{r["cells"]} | {r["rate"]:.1%} {r["criterion"]} |')
+        print(f'| {r["rule"]} | {r["status"]} | {r["met"]}/{r["cells"]} | {rate_label(r["rate"], r["seed_se"])} {r["criterion"]} |')
 
 
 if __name__ == "__main__":

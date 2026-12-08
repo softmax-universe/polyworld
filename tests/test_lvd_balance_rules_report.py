@@ -1,0 +1,72 @@
+"""Check uncertainty boundaries and independence assumptions in balance reports."""
+import importlib.util
+import math
+from pathlib import Path
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[1] / "tools/lvd/balance_rules_report.py"
+SPEC = importlib.util.spec_from_file_location("balance_rules_report", SOURCE)
+REPORT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(REPORT)
+
+
+def cell(pairs):
+    return [dict(seed=str(seed), mirror=str(mirror), outcome=outcome)
+            for seed, pair in enumerate(pairs, 1) for mirror, outcome in enumerate(pair)]
+
+
+def win(row):
+    return row["outcome"] == "A"
+
+
+class BalanceUncertaintyTests(unittest.TestCase):
+    def test_same_seed_mirrors_and_repeated_matchups_are_not_independent(self):
+        rows = cell([("A", "A"), ("B", "B")])
+        one = REPORT.seed_uncertainty([rows], win)
+        repeated = REPORT.seed_uncertainty([rows] * 100, win)
+        self.assertEqual(one, repeated)
+        self.assertEqual(one["seed_count"], 2)
+        self.assertAlmostEqual(one["seed_sd"], math.sqrt(.5))
+        self.assertAlmostEqual(one["seed_se"], .5)
+
+    def test_owner_assignment_difference_is_not_seed_noise(self):
+        rows = cell([("A", "B")] * 16)
+        stats = REPORT.seed_uncertainty([rows], win)
+        self.assertEqual(stats["seed_se"], 0)
+        lower, upper = REPORT.mirrored_interval(rows, win)
+        self.assertLess(lower, .5)
+        self.assertGreater(upper, .5)
+
+    def test_zero_observed_variance_does_not_give_zero_width_interval(self):
+        rows = cell([("B", "B")] * 16)
+        self.assertEqual(REPORT.seed_uncertainty([rows], win)["seed_se"], 0)
+        lower, upper = REPORT.mirrored_interval(rows, win)
+        self.assertEqual(lower, 0)
+        self.assertAlmostEqual(upper, 1 - .0125 ** (1 / 16))
+        self.assertGreater(upper, REPORT.exact_binomial_interval(0, 32)[1])
+        all_wins = REPORT.mirrored_interval(cell([("A", "A")] * 16), win)
+        self.assertAlmostEqual(all_wins[0], 1 - upper)
+        self.assertEqual(all_wins[1], 1)
+
+    def test_exact_interval_known_one_trial_boundary(self):
+        self.assertAlmostEqual(REPORT.exact_binomial_interval(0, 1)[1], .975)
+        self.assertAlmostEqual(REPORT.exact_binomial_interval(1, 1)[0], .025)
+
+    def test_exact_interval_coverage_at_small_sample_sizes(self):
+        for trials in (2, 4, 16):
+            intervals = [REPORT.exact_binomial_interval(k, trials, alpha=.025)
+                         for k in range(trials + 1)]
+            for p in (.01, .1, .25, .5, .75, .9, .99):
+                coverage = 0
+                for k, (lower, upper) in enumerate(intervals):
+                    if lower <= p <= upper:
+                        ways = math.factorial(trials) // (math.factorial(k) * math.factorial(trials - k))
+                        coverage += ways * p ** k * (1 - p) ** (trials - k)
+                self.assertGreaterEqual(coverage + 1e-12, .975)
+
+    def test_single_seed_error_is_unavailable(self):
+        self.assertIsNone(REPORT.seed_uncertainty([cell([("A", "B")])], win)["seed_se"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2176,
-  "cells": 136,
+  "battles": 2464,
+  "cells": 154,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -14,7 +14,7 @@
     "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; healing research costs 750 gold.",
     "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
     "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
-    "poster_policy": "Show upgrade-level 0 in each ordinary row, with compact U1/U2 results. Upgrade-purchase rows display their exact category levels. Red means observed criterion below 75%, not a claim of statistical certainty.",
+    "poster_policy": "One complete multi-panel poster. Every primary concrete case appears once; the adjacent-count sensitivity is in the full table. Fractions are goal successes, main result U0 unless named research; red means a shown upgrade level misses 75%. Detailed uncertainty stays in the table.",
     "cases": [
       {
         "id": "archers7-soldiers8",
@@ -36,7 +36,9 @@
         ],
         "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "archers-kite"
       },
       {
         "id": "archers7-soldiers9",
@@ -58,7 +60,10 @@
         ],
         "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
         "poster": false,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "archers-kite",
+        "diagnostic": true
       },
       {
         "id": "soldiers17-archers7",
@@ -80,7 +85,9 @@
         ],
         "note": "17 soldiers spend 2.05 times the archer cost. Survive 180s or win earlier.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "soldiers-double"
       },
       {
         "id": "soldiers25-archers7",
@@ -102,7 +109,9 @@
         ],
         "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "soldiers-triple"
       },
       {
         "id": "catapult-counter-soldiers",
@@ -124,7 +133,9 @@
         ],
         "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "troops-catapults"
       },
       {
         "id": "catapult-counter-archers",
@@ -146,7 +157,9 @@
         ],
         "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "troops-catapults"
       },
       {
         "id": "catapult-counter-riders",
@@ -168,7 +181,9 @@
         ],
         "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "troops-catapults"
       },
       {
         "id": "riders5-archers9",
@@ -190,7 +205,9 @@
         ],
         "note": "4,250 versus 4,275 gold-equivalent; archers have a 25-value advantage.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "rider-archers"
       },
       {
         "id": "fully-upgraded-archers7-riders9",
@@ -231,7 +248,9 @@
         ],
         "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "archer-research"
       },
       {
         "id": "fully-upgraded-archers15-riders13",
@@ -272,7 +291,9 @@
         ],
         "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "archer-research"
       },
       {
         "id": "guard-holds-soldiers",
@@ -294,7 +315,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "tower-hold"
       },
       {
         "id": "soldiers-take-guard",
@@ -316,7 +339,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "guard-holds-archers",
@@ -338,7 +363,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "tower-hold"
       },
       {
         "id": "archers-take-guard",
@@ -360,7 +387,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "guard-holds-riders",
@@ -382,7 +411,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "tower-hold"
       },
       {
         "id": "riders-take-guard",
@@ -404,7 +435,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "cannon-holds-soldiers",
@@ -426,7 +459,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "tower-hold"
       },
       {
         "id": "soldiers-take-cannon",
@@ -448,7 +483,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "cannon-holds-archers",
@@ -470,7 +507,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "tower-hold"
       },
       {
         "id": "archers-take-cannon",
@@ -492,7 +531,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "cannon-holds-riders",
@@ -514,7 +555,9 @@
         ],
         "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "tower-hold"
       },
       {
         "id": "riders-take-cannon",
@@ -536,7 +579,9 @@
         ],
         "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Cavalry / Riders",
+        "rule_id": "double-spending-towers"
       },
       {
         "id": "catapults3-guards5",
@@ -558,7 +603,9 @@
         ],
         "note": "Guard towers cost 2.04 times the catapult army.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "siege-towers"
       },
       {
         "id": "catapults5-cannons6",
@@ -580,7 +627,9 @@
         ],
         "note": "Cannon towers cost 2.16 times the catapult army.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Towers & Siege",
+        "rule_id": "siege-towers"
       },
       {
         "id": "healer5-soldiers",
@@ -603,7 +652,9 @@
         ],
         "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Healers",
+        "rule_id": "healer-value"
       },
       {
         "id": "healer5-archers",
@@ -626,7 +677,9 @@
         ],
         "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Healers",
+        "rule_id": "healer-value"
       },
       {
         "id": "healer5-catapults",
@@ -649,7 +702,9 @@
         ],
         "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Healers",
+        "rule_id": "healer-value"
       },
       {
         "id": "healing-unlock-35",
@@ -679,7 +734,9 @@
         ],
         "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Healers",
+        "rule_id": "healer-unlock"
       },
       {
         "id": "healing-unlock-50",
@@ -708,8 +765,10 @@
           2
         ],
         "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
-        "poster": false,
-        "rule": "concrete"
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Healers",
+        "rule_id": "healer-unlock"
       },
       {
         "id": "mixed-vs-soldiers",
@@ -732,7 +791,9 @@
         ],
         "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "mixed-soldiers"
       },
       {
         "id": "mixed-vs-archers",
@@ -755,7 +816,9 @@
         ],
         "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Archers & Soldiers",
+        "rule_id": "mixed-archers"
       },
       {
         "id": "soldiers-weapon-1",
@@ -790,7 +853,9 @@
         ],
         "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "soldiers-weapon-2",
@@ -825,7 +890,9 @@
         ],
         "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "soldiers-armor-1",
@@ -860,7 +927,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "soldiers-armor-2",
@@ -895,7 +964,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "archers-weapon-1",
@@ -930,7 +1001,9 @@
         ],
         "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "archers-weapon-2",
@@ -965,7 +1038,9 @@
         ],
         "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "archers-armor-1",
@@ -1000,7 +1075,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "archers-armor-2",
@@ -1035,7 +1112,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-weapon-1",
@@ -1070,7 +1149,9 @@
         ],
         "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-weapon-2",
@@ -1105,7 +1186,9 @@
         ],
         "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-armor-1",
@@ -1140,7 +1223,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-armor-2",
@@ -1175,7 +1260,9 @@
         ],
         "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-speed-1",
@@ -1210,7 +1297,9 @@
         ],
         "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "riders-speed-2",
@@ -1245,7 +1334,9 @@
         ],
         "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
       },
       {
         "id": "spiders4-soldiers",
@@ -1267,7 +1358,9 @@
         ],
         "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spiders-numbers"
       },
       {
         "id": "spider-package-soldiers",
@@ -1297,7 +1390,9 @@
         ],
         "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
         "poster": true,
-        "rule": "spider-summoners"
+        "rule": "spider-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spider-production"
       },
       {
         "id": "spiders4-archers",
@@ -1319,7 +1414,9 @@
         ],
         "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spiders-numbers"
       },
       {
         "id": "spider-package-archers",
@@ -1349,7 +1446,9 @@
         ],
         "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
         "poster": true,
-        "rule": "spider-summoners"
+        "rule": "spider-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spider-production"
       },
       {
         "id": "spiders4-riders",
@@ -1371,7 +1470,9 @@
         ],
         "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spiders-numbers"
       },
       {
         "id": "spider-package-riders",
@@ -1401,7 +1502,9 @@
         ],
         "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
         "poster": true,
-        "rule": "spider-summoners"
+        "rule": "spider-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spider-production"
       },
       {
         "id": "spiders4-catapults",
@@ -1423,7 +1526,9 @@
         ],
         "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
         "poster": true,
-        "rule": "concrete"
+        "rule": "concrete",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spiders-numbers"
       },
       {
         "id": "spider-package-catapults",
@@ -1453,7 +1558,9 @@
         ],
         "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
         "poster": true,
-        "rule": "spider-summoners"
+        "rule": "spider-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "spider-production"
       },
       {
         "id": "daemon-spider-package",
@@ -1491,7 +1598,9 @@
         ],
         "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
         "poster": true,
-        "rule": "daemon-spiders"
+        "rule": "daemon-spiders",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "daemon-spiders"
       },
       {
         "id": "daemon-guards",
@@ -1521,7 +1630,9 @@
         ],
         "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
         "poster": true,
-        "rule": "daemon-towers"
+        "rule": "daemon-towers",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "daemon-towers"
       },
       {
         "id": "daemon-cannons",
@@ -1551,7 +1662,823 @@
         ],
         "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
         "poster": true,
-        "rule": "daemon-towers"
+        "rule": "daemon-towers",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "daemon-towers"
+      },
+      {
+        "id": "soldiers-weapon-1-n30",
+        "section": "Upgrade value",
+        "title": "30 soldiers: weapon upgrade 1",
+        "a": {
+          "kind": "Soldiers",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "TemperedEdges": 1
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 32,
+          "upgrade": 0,
+          "levels": {
+            "TemperedEdges": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "soldiers-weapon-2-n30",
+        "section": "Upgrade value",
+        "title": "30 soldiers: weapon upgrade 2",
+        "a": {
+          "kind": "Soldiers",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "TemperedEdges": 2
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 34,
+          "upgrade": 1,
+          "levels": {
+            "TemperedEdges": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "soldiers-armor-1-n30",
+        "section": "Upgrade value",
+        "title": "30 soldiers: armor upgrade 1",
+        "a": {
+          "kind": "Soldiers",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 32,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "soldiers-armor-2-n30",
+        "section": "Upgrade value",
+        "title": "30 soldiers: armor upgrade 2",
+        "a": {
+          "kind": "Soldiers",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 34,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "archers-weapon-1-n30",
+        "section": "Upgrade value",
+        "title": "30 archers: weapon upgrade 1",
+        "a": {
+          "kind": "Archers",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "KeenflightArrows": 1
+          },
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 32,
+          "upgrade": 0,
+          "levels": {
+            "KeenflightArrows": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "archers-weapon-2-n30",
+        "section": "Upgrade value",
+        "title": "30 archers: weapon upgrade 2",
+        "a": {
+          "kind": "Archers",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "KeenflightArrows": 2
+          },
+          "purchases": [
+            {
+              "research": "KeenflightArrows",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 33,
+          "upgrade": 1,
+          "levels": {
+            "KeenflightArrows": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "archers-armor-1-n30",
+        "section": "Upgrade value",
+        "title": "30 archers: armor upgrade 1",
+        "a": {
+          "kind": "Archers",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 32,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "archers-armor-2-n30",
+        "section": "Upgrade value",
+        "title": "30 archers: armor upgrade 2",
+        "a": {
+          "kind": "Archers",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 33,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-weapon-1-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: weapon upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "TemperedEdges": 1
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 31,
+          "upgrade": 0,
+          "levels": {
+            "TemperedEdges": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-weapon-2-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: weapon upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "TemperedEdges": 2
+          },
+          "purchases": [
+            {
+              "research": "TemperedEdges",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 32,
+          "upgrade": 1,
+          "levels": {
+            "TemperedEdges": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-armor-1-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: armor upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 31,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-armor-2-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: armor upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 32,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-speed-1-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: speed upgrade 1",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "WindrunnerTraining": 1
+          },
+          "purchases": [
+            {
+              "research": "WindrunnerTraining",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 31,
+          "upgrade": 0,
+          "levels": {
+            "WindrunnerTraining": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "riders-speed-2-n30",
+        "section": "Upgrade value",
+        "title": "30 riders: speed upgrade 2",
+        "a": {
+          "kind": "Riders",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "WindrunnerTraining": 2
+          },
+          "purchases": [
+            {
+              "research": "WindrunnerTraining",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 32,
+          "upgrade": 1,
+          "levels": {
+            "WindrunnerTraining": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "catapults-armor-1-n15",
+        "section": "Upgrade value",
+        "title": "15 catapults: armor upgrade 1",
+        "a": {
+          "kind": "Catapults",
+          "count": 15,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 16,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
+      },
+      {
+        "id": "catapults-armor-2-n15",
+        "section": "Upgrade value",
+        "title": "15 catapults: armor upgrade 2",
+        "a": {
+          "kind": "Catapults",
+          "count": 15,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 17,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 15 troops",
+        "rule_id": "upgrades-15"
+      },
+      {
+        "id": "catapults-armor-1-n30",
+        "section": "Upgrade value",
+        "title": "30 catapults: armor upgrade 1",
+        "a": {
+          "kind": "Catapults",
+          "count": 30,
+          "upgrade": 1,
+          "research_gold": 750,
+          "levels": {
+            "RunedPlating": 1
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 31,
+          "upgrade": 0,
+          "levels": {
+            "RunedPlating": 0
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      },
+      {
+        "id": "catapults-armor-2-n30",
+        "section": "Upgrade value",
+        "title": "30 catapults: armor upgrade 2",
+        "a": {
+          "kind": "Catapults",
+          "count": 30,
+          "upgrade": 2,
+          "research_gold": 1500,
+          "levels": {
+            "RunedPlating": 2
+          },
+          "purchases": [
+            {
+              "research": "RunedPlating",
+              "level": 2
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 32,
+          "upgrade": 1,
+          "levels": {
+            "RunedPlating": 1
+          }
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0
+        ],
+        "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+        "poster": true,
+        "rule": "concrete",
+        "poster_panel": "Upgrades \u00b7 30 troops",
+        "rule_id": "upgrades-30"
+      }
+    ],
+    "poster_panels": [
+      "Archers & Soldiers",
+      "Cavalry / Riders",
+      "Towers & Siege",
+      "Healers",
+      "Upgrades \u00b7 15 troops",
+      "Upgrades \u00b7 30 troops",
+      "Spiders & Daemons",
+      "Design goals"
+    ],
+    "rule_groups": [
+      {
+        "id": "archers-kite",
+        "title": "Archers beat equal-spending soldiers",
+        "aggregation": "all"
+      },
+      {
+        "id": "soldiers-double",
+        "title": "Double-spending soldiers survive 3 minutes",
+        "aggregation": "all"
+      },
+      {
+        "id": "soldiers-triple",
+        "title": "Triple-spending soldiers survive 3 minutes",
+        "aggregation": "all"
+      },
+      {
+        "id": "rider-archers",
+        "title": "Riders beat archers",
+        "aggregation": "all"
+      },
+      {
+        "id": "archer-research",
+        "title": "Base riders cannot defeat fully upgraded archers",
+        "aggregation": "all"
+      },
+      {
+        "id": "troops-catapults",
+        "title": "Soldiers, archers and riders beat catapults",
+        "aggregation": "all"
+      },
+      {
+        "id": "tower-hold",
+        "title": "Towers hold against near-equal spending",
+        "aggregation": "all"
+      },
+      {
+        "id": "double-spending-towers",
+        "title": "Double-spending troops take towers, including riders",
+        "aggregation": "all"
+      },
+      {
+        "id": "rider-towers",
+        "title": "Double-spending riders defeat both tower types",
+        "aggregation": "all",
+        "case_ids": [
+          "riders-take-guard",
+          "riders-take-cannon"
+        ]
+      },
+      {
+        "id": "siege-towers",
+        "title": "Catapults beat towers worth about twice their cost",
+        "aggregation": "all"
+      },
+      {
+        "id": "healer-value",
+        "title": "One healer per five troops earns its cost",
+        "aggregation": "all"
+      },
+      {
+        "id": "healer-unlock",
+        "title": "750-gold healing unlock pays for large archer armies",
+        "aggregation": "all"
+      },
+      {
+        "id": "mixed-soldiers",
+        "title": "Mixed armies outlast pure soldiers for 3 minutes",
+        "aggregation": "all"
+      },
+      {
+        "id": "mixed-archers",
+        "title": "Mixed armies outlast pure archers for 3 minutes",
+        "aggregation": "all"
+      },
+      {
+        "id": "upgrades-15",
+        "title": "Upgrades earn their cost with 15 troops",
+        "aggregation": "all"
+      },
+      {
+        "id": "upgrades-30",
+        "title": "Upgrades earn their cost with 30 troops",
+        "aggregation": "all"
+      },
+      {
+        "id": "spiders-numbers",
+        "title": "Spiders beat at least 3 of 4 types at equal numbers",
+        "aggregation": "majority"
+      },
+      {
+        "id": "spider-production",
+        "title": "Four full mages produce a cost-effective spider army",
+        "aggregation": "all"
+      },
+      {
+        "id": "daemon-spiders",
+        "title": "Daemon packages beat spider packages",
+        "aggregation": "all"
+      },
+      {
+        "id": "daemon-towers",
+        "title": "Daemon packages beat expensive towers",
+        "aggregation": "all"
+      }
+    ],
+    "design_goals": [
+      {
+        "id": "territory",
+        "title": "Soldiers gain territory",
+        "description": "Push archers back and threaten worker lines.",
+        "status": "UNMEASURED"
+      },
+      {
+        "id": "frontline",
+        "title": "Soldiers tank; archers deal damage",
+        "description": "Reward holding useful ground with a combined force.",
+        "status": "UNMEASURED"
+      },
+      {
+        "id": "healing-trio",
+        "title": "Soldiers + archers + healer",
+        "description": "The mixed trio should earn its added healer cost.",
+        "status": "UNMEASURED"
+      },
+      {
+        "id": "tech-progression",
+        "title": "Costly, rewarding tech",
+        "description": "T1 foot troops; T2 riders/siege/healing; T3 summons. Payback target unmeasured.",
+        "status": "UNMEASURED"
+      },
+      {
+        "id": "skeletons",
+        "title": "Skeletons",
+        "description": "Tech 3 summon; no combat matchup target specified.",
+        "status": "UNSPECIFIED"
       }
     ]
   },
@@ -1587,6 +2514,8 @@
       "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "archers-kite",
       "results": [
         {
           "upgrade": 0,
@@ -1693,6 +2622,9 @@
       "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
       "poster": false,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "archers-kite",
+      "diagnostic": true,
       "results": [
         {
           "upgrade": 0,
@@ -1799,6 +2731,8 @@
       "note": "17 soldiers spend 2.05 times the archer cost. Survive 180s or win earlier.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "soldiers-double",
       "results": [
         {
           "upgrade": 0,
@@ -1904,6 +2838,8 @@
       "note": "25 soldiers spend 3.01 times the archer cost. Survive 180s or win earlier.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "soldiers-triple",
       "results": [
         {
           "upgrade": 0,
@@ -2010,6 +2946,8 @@
       "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "troops-catapults",
       "results": [
         {
           "upgrade": 0,
@@ -2113,6 +3051,8 @@
       "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "troops-catapults",
       "results": [
         {
           "upgrade": 0,
@@ -2216,6 +3156,8 @@
       "note": "Nearest whole-unit purchase to four catapults (4,000 gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "troops-catapults",
       "results": [
         {
           "upgrade": 0,
@@ -2319,6 +3261,8 @@
       "note": "4,250 versus 4,275 gold-equivalent; archers have a 25-value advantage.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "rider-archers",
       "results": [
         {
           "upgrade": 0,
@@ -2445,6 +3389,8 @@
       "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "archer-research",
       "results": [
         {
           "upgrade": 0,
@@ -2524,6 +3470,8 @@
       "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "archer-research",
       "results": [
         {
           "upgrade": 0,
@@ -2583,6 +3531,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -2686,6 +3636,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -2790,6 +3742,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -2893,6 +3847,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -2996,6 +3952,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -3099,6 +4057,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -3202,6 +4162,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -3305,6 +4267,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -3408,6 +4372,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -3512,6 +4478,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -3615,6 +4583,8 @@
       "note": "Nearest whole-unit purchase to two completed towers. A hold includes a timeout; it is not an elimination win.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "tower-hold",
       "results": [
         {
           "upgrade": 0,
@@ -3718,6 +4688,8 @@
       "note": "Nearest whole-unit purchase to twice the tower budget; actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Cavalry / Riders",
+      "rule_id": "double-spending-towers",
       "results": [
         {
           "upgrade": 0,
@@ -3821,6 +4793,8 @@
       "note": "Guard towers cost 2.04 times the catapult army.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "siege-towers",
       "results": [
         {
           "upgrade": 0,
@@ -3924,6 +4898,8 @@
       "note": "Cannon towers cost 2.16 times the catapult army.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Towers & Siege",
+      "rule_id": "siege-towers",
       "results": [
         {
           "upgrade": 0,
@@ -4028,6 +5004,8 @@
       "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Healers",
+      "rule_id": "healer-value",
       "results": [
         {
           "upgrade": 0,
@@ -4135,6 +5113,8 @@
       "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Healers",
+      "rule_id": "healer-value",
       "results": [
         {
           "upgrade": 0,
@@ -4242,6 +5222,8 @@
       "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Healers",
+      "rule_id": "healer-value",
       "results": [
         {
           "upgrade": 0,
@@ -4353,6 +5335,8 @@
       "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Healers",
+      "rule_id": "healer-unlock",
       "results": [
         {
           "upgrade": 0,
@@ -4462,8 +5446,10 @@
         2
       ],
       "note": "Includes every healer and the first 750-gold Flesh Bind unlock; existing Church. Full-building payback is a separate economic question.",
-      "poster": false,
+      "poster": true,
       "rule": "concrete",
+      "poster_panel": "Healers",
+      "rule_id": "healer-unlock",
       "results": [
         {
           "upgrade": 0,
@@ -4568,6 +5554,8 @@
       "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "mixed-soldiers",
       "results": [
         {
           "upgrade": 0,
@@ -4677,6 +5665,8 @@
       "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Archers & Soldiers",
+      "rule_id": "mixed-archers",
       "results": [
         {
           "upgrade": 0,
@@ -4794,6 +5784,8 @@
       "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -4867,6 +5859,8 @@
       "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -4939,6 +5933,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5012,6 +6008,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5085,6 +6083,8 @@
       "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5158,6 +6158,8 @@
       "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5231,6 +6233,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5303,6 +6307,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5375,6 +6381,8 @@
       "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5448,6 +6456,8 @@
       "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5521,6 +6531,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5593,6 +6605,8 @@
       "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5667,6 +6681,8 @@
       "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5740,6 +6756,8 @@
       "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
       "results": [
         {
           "upgrade": 0,
@@ -5799,6 +6817,8 @@
       "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spiders-numbers",
       "results": [
         {
           "upgrade": 0,
@@ -5910,6 +6930,8 @@
       "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
       "poster": true,
       "rule": "spider-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spider-production",
       "results": [
         {
           "upgrade": 0,
@@ -6013,6 +7035,8 @@
       "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spiders-numbers",
       "results": [
         {
           "upgrade": 0,
@@ -6125,6 +7149,8 @@
       "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
       "poster": true,
       "rule": "spider-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spider-production",
       "results": [
         {
           "upgrade": 0,
@@ -6231,6 +7257,8 @@
       "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spiders-numbers",
       "results": [
         {
           "upgrade": 0,
@@ -6342,6 +7370,8 @@
       "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
       "poster": true,
       "rule": "spider-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spider-production",
       "results": [
         {
           "upgrade": 0,
@@ -6445,6 +7475,8 @@
       "note": "Standalone summon strength, not an equal-spending test: spiders have no purchase price. Majority target is at least 3 of these 4 opponent types.",
       "poster": true,
       "rule": "concrete",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spiders-numbers",
       "results": [
         {
           "upgrade": 0,
@@ -6559,6 +7591,8 @@
       "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
       "poster": true,
       "rule": "spider-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "spider-production",
       "results": [
         {
           "upgrade": 0,
@@ -6678,6 +7712,8 @@
       "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
       "poster": true,
       "rule": "daemon-spiders",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "daemon-spiders",
       "results": [
         {
           "upgrade": 0,
@@ -6790,6 +7826,8 @@
       "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
       "poster": true,
       "rule": "daemon-towers",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "daemon-towers",
       "results": [
         {
           "upgrade": 0,
@@ -6901,6 +7939,8 @@
       "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
       "poster": true,
       "rule": "daemon-towers",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "daemon-towers",
       "results": [
         {
           "upgrade": 0,
@@ -6972,6 +8012,1678 @@
       "passed": false,
       "status": "FAIL",
       "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-weapon-1-n30",
+      "section": "Upgrade value",
+      "title": "30 soldiers: weapon upgrade 1",
+      "a": {
+        "kind": "Soldiers",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 1
+          }
+        ],
+        "gold": 12750,
+        "wood": 0,
+        "equivalent": 12750.0,
+        "description": "30 soldiers",
+        "image": "soldiers-weapon-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 32,
+        "upgrade": 0,
+        "levels": {
+          "TemperedEdges": 0
+        },
+        "gold": 12800,
+        "wood": 0,
+        "equivalent": 12800.0,
+        "description": "32 soldiers",
+        "image": "soldiers-weapon-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 14,
+          "rate": 0.875,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.4420243204134281,
+            0.9889571613885011
+          ],
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
+          "outcome_counts": {
+            "A": 14,
+            "B": 2
+          },
+          "median_seconds": 25.689999999999998,
+          "median_winning_seconds": 25.025,
+          "median_left_a": 13.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-weapon-2-n30",
+      "section": "Upgrade value",
+      "title": "30 soldiers: weapon upgrade 2",
+      "a": {
+        "kind": "Soldiers",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "TemperedEdges": 2
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 2
+          }
+        ],
+        "gold": 13500,
+        "wood": 0,
+        "equivalent": 13500.0,
+        "description": "30 soldiers",
+        "image": "soldiers-weapon-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 34,
+        "upgrade": 1,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "gold": 13600,
+        "wood": 0,
+        "equivalent": 13600.0,
+        "description": "34 soldiers",
+        "image": "soldiers-weapon-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 21.165,
+          "median_winning_seconds": 24.67,
+          "median_left_a": 0.0,
+          "median_left_b": 14.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-armor-1-n30",
+      "section": "Upgrade value",
+      "title": "30 soldiers: armor upgrade 1",
+      "a": {
+        "kind": "Soldiers",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 12750,
+        "wood": 0,
+        "equivalent": 12750.0,
+        "description": "30 soldiers",
+        "image": "soldiers-armor-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 32,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 12800,
+        "wood": 0,
+        "equivalent": 12800.0,
+        "description": "32 soldiers",
+        "image": "soldiers-armor-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 9,
+          "rate": 0.5625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.1686438481249714,
+            0.9026294935826994
+          ],
+          "seed_sd": 0.32043497223082784,
+          "seed_se": 0.1132908708968707,
+          "outcome_counts": {
+            "B": 7,
+            "A": 9
+          },
+          "median_seconds": 36.54,
+          "median_winning_seconds": 35.04,
+          "median_left_a": 7.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "soldiers-armor-2-n30",
+      "section": "Upgrade value",
+      "title": "30 soldiers: armor upgrade 2",
+      "a": {
+        "kind": "Soldiers",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 13500,
+        "wood": 0,
+        "equivalent": 13500.0,
+        "description": "30 soldiers",
+        "image": "soldiers-armor-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 34,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 13600,
+        "wood": 0,
+        "equivalent": 13600.0,
+        "description": "34 soldiers",
+        "image": "soldiers-armor-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 34.56,
+          "median_winning_seconds": 34.56,
+          "median_left_a": 15.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-weapon-1-n30",
+      "section": "Upgrade value",
+      "title": "30 archers: weapon upgrade 1",
+      "a": {
+        "kind": "Archers",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "KeenflightArrows": 1
+        },
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 1
+          }
+        ],
+        "gold": 14250,
+        "wood": 1500,
+        "equivalent": 15000.0,
+        "description": "30 archers",
+        "image": "archers-weapon-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 32,
+        "upgrade": 0,
+        "levels": {
+          "KeenflightArrows": 0
+        },
+        "gold": 14400,
+        "wood": 1600,
+        "equivalent": 15200.0,
+        "description": "32 archers",
+        "image": "archers-weapon-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 36.165,
+          "median_winning_seconds": 36.165,
+          "median_left_a": 12.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-weapon-2-n30",
+      "section": "Upgrade value",
+      "title": "30 archers: weapon upgrade 2",
+      "a": {
+        "kind": "Archers",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "KeenflightArrows": 2
+        },
+        "purchases": [
+          {
+            "research": "KeenflightArrows",
+            "level": 2
+          }
+        ],
+        "gold": 15000,
+        "wood": 1500,
+        "equivalent": 15750.0,
+        "description": "30 archers",
+        "image": "archers-weapon-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 33,
+        "upgrade": 1,
+        "levels": {
+          "KeenflightArrows": 1
+        },
+        "gold": 14850,
+        "wood": 1650,
+        "equivalent": 15675.0,
+        "description": "33 archers",
+        "image": "archers-weapon-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only KeenflightArrows changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 34.795,
+          "median_winning_seconds": 34.795,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-armor-1-n30",
+      "section": "Upgrade value",
+      "title": "30 archers: armor upgrade 1",
+      "a": {
+        "kind": "Archers",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 14250,
+        "wood": 1500,
+        "equivalent": 15000.0,
+        "description": "30 archers",
+        "image": "archers-armor-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 32,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 14400,
+        "wood": 1600,
+        "equivalent": 15200.0,
+        "description": "32 archers",
+        "image": "archers-armor-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 46.185,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "archers-armor-2-n30",
+      "section": "Upgrade value",
+      "title": "30 archers: armor upgrade 2",
+      "a": {
+        "kind": "Archers",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 15000,
+        "wood": 1500,
+        "equivalent": 15750.0,
+        "description": "30 archers",
+        "image": "archers-armor-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 33,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 14850,
+        "wood": 1650,
+        "equivalent": 15675.0,
+        "description": "33 archers",
+        "image": "archers-armor-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 42.75,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 13.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-weapon-1-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: weapon upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 1
+          }
+        ],
+        "gold": 26250,
+        "wood": 0,
+        "equivalent": 26250.0,
+        "description": "30 riders",
+        "image": "riders-weapon-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 31,
+        "upgrade": 0,
+        "levels": {
+          "TemperedEdges": 0
+        },
+        "gold": 26350,
+        "wood": 0,
+        "equivalent": 26350.0,
+        "description": "31 riders",
+        "image": "riders-weapon-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 23.145000000000003,
+          "median_winning_seconds": 23.145000000000003,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-weapon-2-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: weapon upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "TemperedEdges": 2
+        },
+        "purchases": [
+          {
+            "research": "TemperedEdges",
+            "level": 2
+          }
+        ],
+        "gold": 27000,
+        "wood": 0,
+        "equivalent": 27000.0,
+        "description": "30 riders",
+        "image": "riders-weapon-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 32,
+        "upgrade": 1,
+        "levels": {
+          "TemperedEdges": 1
+        },
+        "gold": 27200,
+        "wood": 0,
+        "equivalent": 27200.0,
+        "description": "32 riders",
+        "image": "riders-weapon-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only TemperedEdges changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.36517556871914636,
+            0.9881716052461417
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 25.955,
+          "median_winning_seconds": 25.62,
+          "median_left_a": 4.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-armor-1-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: armor upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 26250,
+        "wood": 0,
+        "equivalent": 26250.0,
+        "description": "30 riders",
+        "image": "riders-armor-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 31,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 26350,
+        "wood": 0,
+        "equivalent": 26350.0,
+        "description": "31 riders",
+        "image": "riders-armor-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 25.38,
+          "median_winning_seconds": 25.38,
+          "median_left_a": 12.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-armor-2-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: armor upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 27000,
+        "wood": 0,
+        "equivalent": 27000.0,
+        "description": "30 riders",
+        "image": "riders-armor-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 32,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 27200,
+        "wood": 0,
+        "equivalent": 27200.0,
+        "description": "32 riders",
+        "image": "riders-armor-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only RunedPlating changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5013987320773392,
+            0.9992144438576406
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "A": 15,
+            "timeout": 1
+          },
+          "median_seconds": 31.205,
+          "median_winning_seconds": 30.83,
+          "median_left_a": 12.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-speed-1-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: speed upgrade 1",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "WindrunnerTraining": 1
+        },
+        "purchases": [
+          {
+            "research": "WindrunnerTraining",
+            "level": 1
+          }
+        ],
+        "gold": 26250,
+        "wood": 0,
+        "equivalent": 26250.0,
+        "description": "30 riders",
+        "image": "riders-speed-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 31,
+        "upgrade": 0,
+        "levels": {
+          "WindrunnerTraining": 0
+        },
+        "gold": 26350,
+        "wood": 0,
+        "equivalent": 26350.0,
+        "description": "31 riders",
+        "image": "riders-speed-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 29.835,
+          "median_winning_seconds": 32.92,
+          "median_left_a": 0.0,
+          "median_left_b": 6.5
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "riders-speed-2-n30",
+      "section": "Upgrade value",
+      "title": "30 riders: speed upgrade 2",
+      "a": {
+        "kind": "Riders",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "WindrunnerTraining": 2
+        },
+        "purchases": [
+          {
+            "research": "WindrunnerTraining",
+            "level": 2
+          }
+        ],
+        "gold": 27000,
+        "wood": 0,
+        "equivalent": 27000.0,
+        "description": "30 riders",
+        "image": "riders-speed-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 32,
+        "upgrade": 1,
+        "levels": {
+          "WindrunnerTraining": 1
+        },
+        "gold": 27200,
+        "wood": 0,
+        "equivalent": 27200.0,
+        "description": "32 riders",
+        "image": "riders-speed-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only WindrunnerTraining changes. Both sides own the previous level; charge only the newly purchased tier. All other research stays at zero.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0007855561423594059,
+            0.49860126792266085
+          ],
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
+          "outcome_counts": {
+            "B": 15,
+            "A": 1
+          },
+          "median_seconds": 25.0,
+          "median_winning_seconds": 36.0,
+          "median_left_a": 0.0,
+          "median_left_b": 11.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults-armor-1-n15",
+      "section": "Upgrade value",
+      "title": "15 catapults: armor upgrade 1",
+      "a": {
+        "kind": "Catapults",
+        "count": 15,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 14250,
+        "wood": 3000,
+        "equivalent": 15750.0,
+        "description": "15 catapults",
+        "image": "catapults-armor-1-n15-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 16,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 14400,
+        "wood": 3200,
+        "equivalent": 16000.0,
+        "description": "16 catapults",
+        "image": "catapults-armor-1-n15-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "draw": 8,
+            "B": 8
+          },
+          "median_seconds": 13.920000000000002,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults-armor-2-n15",
+      "section": "Upgrade value",
+      "title": "15 catapults: armor upgrade 2",
+      "a": {
+        "kind": "Catapults",
+        "count": 15,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 15000,
+        "wood": 3000,
+        "equivalent": 16500.0,
+        "description": "15 catapults",
+        "image": "catapults-armor-2-n15-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 17,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 15300,
+        "wood": 3400,
+        "equivalent": 17000.0,
+        "description": "17 catapults",
+        "image": "catapults-armor-2-n15-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 15 troops",
+      "rule_id": "upgrades-15",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "draw": 8,
+            "B": 8
+          },
+          "median_seconds": 13.920000000000002,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults-armor-1-n30",
+      "section": "Upgrade value",
+      "title": "30 catapults: armor upgrade 1",
+      "a": {
+        "kind": "Catapults",
+        "count": 30,
+        "upgrade": 1,
+        "research_gold": 750,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 1
+          }
+        ],
+        "gold": 27750,
+        "wood": 6000,
+        "equivalent": 30750.0,
+        "description": "30 catapults",
+        "image": "catapults-armor-1-n30-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 31,
+        "upgrade": 0,
+        "levels": {
+          "RunedPlating": 0
+        },
+        "gold": 27900,
+        "wood": 6200,
+        "equivalent": 31000.0,
+        "description": "31 catapults",
+        "image": "catapults-armor-1-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "draw": 8,
+            "B": 8
+          },
+          "median_seconds": 22.04,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 0.5
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "catapults-armor-2-n30",
+      "section": "Upgrade value",
+      "title": "30 catapults: armor upgrade 2",
+      "a": {
+        "kind": "Catapults",
+        "count": 30,
+        "upgrade": 2,
+        "research_gold": 1500,
+        "levels": {
+          "RunedPlating": 2
+        },
+        "purchases": [
+          {
+            "research": "RunedPlating",
+            "level": 2
+          }
+        ],
+        "gold": 28500,
+        "wood": 6000,
+        "equivalent": 31500.0,
+        "description": "30 catapults",
+        "image": "catapults-armor-2-n30-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 32,
+        "upgrade": 1,
+        "levels": {
+          "RunedPlating": 1
+        },
+        "gold": 28800,
+        "wood": 6400,
+        "equivalent": 32000.0,
+        "description": "32 catapults",
+        "image": "catapults-armor-2-n30-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0
+      ],
+      "note": "Only Runed Plating changes. Both sides own the previous level; only the new tier is charged. Nearest whole-unit replacement cost.",
+      "poster": true,
+      "rule": "concrete",
+      "poster_panel": "Upgrades \u00b7 30 troops",
+      "rule_id": "upgrades-30",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 8,
+          "rate": 0.5,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.28912374188581047,
+            0.7108762581141896
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "draw": 8,
+            "A": 8
+          },
+          "median_seconds": 21.455,
+          "median_winning_seconds": 24.33,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    }
+  ],
+  "rule_catalog": [
+    {
+      "id": "archers-kite",
+      "title": "Archers beat equal-spending soldiers",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "archers7-soldiers8"
+      ]
+    },
+    {
+      "id": "soldiers-double",
+      "title": "Double-spending soldiers survive 3 minutes",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 1,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "soldiers17-archers7"
+      ]
+    },
+    {
+      "id": "soldiers-triple",
+      "title": "Triple-spending soldiers survive 3 minutes",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 1,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "soldiers25-archers7"
+      ]
+    },
+    {
+      "id": "rider-archers",
+      "title": "Riders beat archers",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "riders5-archers9"
+      ]
+    },
+    {
+      "id": "archer-research",
+      "title": "Base riders cannot defeat fully upgraded archers",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 1,
+      "target": 2,
+      "cases": 2,
+      "case_ids": [
+        "fully-upgraded-archers7-riders9",
+        "fully-upgraded-archers15-riders13"
+      ]
+    },
+    {
+      "id": "troops-catapults",
+      "title": "Soldiers, archers and riders beat catapults",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 3,
+      "target": 3,
+      "cases": 3,
+      "case_ids": [
+        "catapult-counter-soldiers",
+        "catapult-counter-archers",
+        "catapult-counter-riders"
+      ]
+    },
+    {
+      "id": "tower-hold",
+      "title": "Towers hold against near-equal spending",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 4,
+      "target": 6,
+      "cases": 6,
+      "case_ids": [
+        "guard-holds-soldiers",
+        "guard-holds-archers",
+        "guard-holds-riders",
+        "cannon-holds-soldiers",
+        "cannon-holds-archers",
+        "cannon-holds-riders"
+      ]
+    },
+    {
+      "id": "double-spending-towers",
+      "title": "Double-spending troops take towers, including riders",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 2,
+      "target": 6,
+      "cases": 6,
+      "case_ids": [
+        "soldiers-take-guard",
+        "archers-take-guard",
+        "riders-take-guard",
+        "soldiers-take-cannon",
+        "archers-take-cannon",
+        "riders-take-cannon"
+      ]
+    },
+    {
+      "id": "rider-towers",
+      "title": "Double-spending riders defeat both tower types",
+      "aggregation": "all",
+      "case_ids": [
+        "riders-take-guard",
+        "riders-take-cannon"
+      ],
+      "status": "FAIL",
+      "met": 0,
+      "target": 2,
+      "cases": 2
+    },
+    {
+      "id": "siege-towers",
+      "title": "Catapults beat towers worth about twice their cost",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 2,
+      "target": 2,
+      "cases": 2,
+      "case_ids": [
+        "catapults3-guards5",
+        "catapults5-cannons6"
+      ]
+    },
+    {
+      "id": "healer-value",
+      "title": "One healer per five troops earns its cost",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 3,
+      "target": 3,
+      "cases": 3,
+      "case_ids": [
+        "healer5-soldiers",
+        "healer5-archers",
+        "healer5-catapults"
+      ]
+    },
+    {
+      "id": "healer-unlock",
+      "title": "750-gold healing unlock pays for large archer armies",
+      "aggregation": "all",
+      "status": "PASS",
+      "met": 2,
+      "target": 2,
+      "cases": 2,
+      "case_ids": [
+        "healing-unlock-35",
+        "healing-unlock-50"
+      ]
+    },
+    {
+      "id": "mixed-soldiers",
+      "title": "Mixed armies outlast pure soldiers for 3 minutes",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "mixed-vs-soldiers"
+      ]
+    },
+    {
+      "id": "mixed-archers",
+      "title": "Mixed armies outlast pure archers for 3 minutes",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "mixed-vs-archers"
+      ]
+    },
+    {
+      "id": "upgrades-15",
+      "title": "Upgrades earn their cost with 15 troops",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 3,
+      "target": 16,
+      "cases": 16,
+      "case_ids": [
+        "soldiers-weapon-1",
+        "soldiers-weapon-2",
+        "soldiers-armor-1",
+        "soldiers-armor-2",
+        "archers-weapon-1",
+        "archers-weapon-2",
+        "archers-armor-1",
+        "archers-armor-2",
+        "riders-weapon-1",
+        "riders-weapon-2",
+        "riders-armor-1",
+        "riders-armor-2",
+        "riders-speed-1",
+        "riders-speed-2",
+        "catapults-armor-1-n15",
+        "catapults-armor-2-n15"
+      ]
+    },
+    {
+      "id": "upgrades-30",
+      "title": "Upgrades earn their cost with 30 troops",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 8,
+      "target": 16,
+      "cases": 16,
+      "case_ids": [
+        "soldiers-weapon-1-n30",
+        "soldiers-weapon-2-n30",
+        "soldiers-armor-1-n30",
+        "soldiers-armor-2-n30",
+        "archers-weapon-1-n30",
+        "archers-weapon-2-n30",
+        "archers-armor-1-n30",
+        "archers-armor-2-n30",
+        "riders-weapon-1-n30",
+        "riders-weapon-2-n30",
+        "riders-armor-1-n30",
+        "riders-armor-2-n30",
+        "riders-speed-1-n30",
+        "riders-speed-2-n30",
+        "catapults-armor-1-n30",
+        "catapults-armor-2-n30"
+      ]
+    },
+    {
+      "id": "spiders-numbers",
+      "title": "Spiders beat at least 3 of 4 types at equal numbers",
+      "aggregation": "majority",
+      "status": "FAIL",
+      "met": 0,
+      "target": 3,
+      "cases": 4,
+      "case_ids": [
+        "spiders4-soldiers",
+        "spiders4-archers",
+        "spiders4-riders",
+        "spiders4-catapults"
+      ]
+    },
+    {
+      "id": "spider-production",
+      "title": "Four full mages produce a cost-effective spider army",
+      "aggregation": "all",
+      "status": "PARTIAL",
+      "met": 1,
+      "target": 4,
+      "cases": 4,
+      "case_ids": [
+        "spider-package-soldiers",
+        "spider-package-archers",
+        "spider-package-riders",
+        "spider-package-catapults"
+      ]
+    },
+    {
+      "id": "daemon-spiders",
+      "title": "Daemon packages beat spider packages",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "daemon-spider-package"
+      ]
+    },
+    {
+      "id": "daemon-towers",
+      "title": "Daemon packages beat expensive towers",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 2,
+      "cases": 2,
+      "case_ids": [
+        "daemon-guards",
+        "daemon-cannons"
+      ]
+    }
+  ],
+  "design_goals": [
+    {
+      "id": "territory",
+      "title": "Soldiers gain territory",
+      "description": "Push archers back and threaten worker lines.",
+      "status": "UNMEASURED"
+    },
+    {
+      "id": "frontline",
+      "title": "Soldiers tank; archers deal damage",
+      "description": "Reward holding useful ground with a combined force.",
+      "status": "UNMEASURED"
+    },
+    {
+      "id": "healing-trio",
+      "title": "Soldiers + archers + healer",
+      "description": "The mixed trio should earn its added healer cost.",
+      "status": "UNMEASURED"
+    },
+    {
+      "id": "tech-progression",
+      "title": "Costly, rewarding tech",
+      "description": "T1 foot troops; T2 riders/siege/healing; T3 summons. Payback target unmeasured.",
+      "status": "UNMEASURED"
+    },
+    {
+      "id": "skeletons",
+      "title": "Skeletons",
+      "description": "Tech 3 summon; no combat matchup target specified.",
+      "status": "UNSPECIFIED"
     }
   ],
   "provenance": {
@@ -6980,32 +9692,44 @@
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2176,
+    "battles": 2464,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "4a06769ae7d035ac119897a8deb529419334902bc4e9f282efe938a6d5c81b31",
       "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
       "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
     },
     "research_gold": 750,
-    "retested_battles": 96,
-    "reused_battles": 2080,
-    "reused_from_game_revision": "ac28975",
-    "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+    "retested_battles": 288,
+    "reused_battles": 2176,
+    "reused_from_game_revision": "3af367d",
+    "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
     "retested_matchups": [
-      "healing-unlock-35-u0",
-      "healing-unlock-35-u1",
-      "healing-unlock-35-u2",
-      "healing-unlock-50-u0",
-      "healing-unlock-50-u1",
-      "healing-unlock-50-u2"
+      "archers-armor-1-n30-u0",
+      "archers-armor-2-n30-u0",
+      "archers-weapon-1-n30-u0",
+      "archers-weapon-2-n30-u0",
+      "catapults-armor-1-n15-u0",
+      "catapults-armor-1-n30-u0",
+      "catapults-armor-2-n15-u0",
+      "catapults-armor-2-n30-u0",
+      "riders-armor-1-n30-u0",
+      "riders-armor-2-n30-u0",
+      "riders-speed-1-n30-u0",
+      "riders-speed-2-n30-u0",
+      "riders-weapon-1-n30-u0",
+      "riders-weapon-2-n30-u0",
+      "soldiers-armor-1-n30-u0",
+      "soldiers-armor-2-n30-u0",
+      "soldiers-weapon-1-n30-u0",
+      "soldiers-weapon-2-n30-u0"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "6bbf78ae9166ba7fd492f4daa9f9b2c85baab467a229c3cedf4fa671d80e4bac",
+      "tools/lvd/concrete_rules_report.py": "2d599f259065d6f324771cd2294fc104d1f3c262ff00c68db234352f09a62321",
       "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-      "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a",
+      "tools/lvd/stitch_poster.nim": "7cba588401ece6609e5437a757b93642040ae8db51c04bd7f0f9236e421b1985",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
     },
     "scoring_updates": [
@@ -7019,6 +9743,24 @@
         "rerun_battles": 0,
         "gameplay_changed": false
       }
-    ]
+    ],
+    "simulation_history": [
+      {
+        "retested_battles": 96,
+        "reused_battles": 2080,
+        "reused_from_game_revision": "ac28975",
+        "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+        "retested_matchups": [
+          "healing-unlock-35-u0",
+          "healing-unlock-35-u1",
+          "healing-unlock-35-u2",
+          "healing-unlock-50-u0",
+          "healing-unlock-50-u1",
+          "healing-unlock-50-u2"
+        ]
+      }
+    ],
+    "rule_manifest_sha256": "0458e82bfdebec766e5cf53214c1b8449591cfe3272780d5b91bf8201312e2d7",
+    "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
   }
 }

@@ -90,6 +90,29 @@ class ConcreteRulesTest(unittest.TestCase):
                 row.update(outcome="A", seconds="40", left_b="0")
             self.assertTrue(report.summarize(case, rows, 0, manifest)["passed"])
 
+    def test_spider_majority_requires_three_types_rather_than_all_four(self):
+        manifest = {"rule_groups": [dict(id="spiders", title="Spiders", aggregation="majority")]}
+        cases = [dict(id=str(i), rule_id="spiders", passed=i < 3) for i in range(4)]
+        result = report.rule_catalog(manifest, cases)[0]
+        self.assertEqual(result["target"], 3)
+        self.assertEqual(result["status"], "PASS")
+        cases[0]["passed"] = False
+        self.assertNotEqual(report.rule_catalog(manifest, cases)[0]["status"], "PASS")
+
+    def test_complete_inventory_covers_every_primary_case(self):
+        manifest = json.loads((TOOLS / "balance_rules.json").read_text())
+        cases = [dict(c, passed=False) for c in manifest["cases"]]
+        catalog = report.rule_catalog(manifest, cases)
+        covered = {id for group in catalog for id in group["case_ids"]}
+        primary = {c["id"] for c in cases if not c.get("diagnostic")}
+        self.assertEqual(covered, primary)
+        self.assertEqual({c["id"] for c in cases if c["poster"]}, primary)
+        for kind in ["Soldiers", "Archers", "Riders", "Catapults"]:
+            self.assertEqual({c["a"]["count"] for c in cases if c["section"] == "Upgrade value"
+                              and c["a"]["kind"] == kind}, {15, 30})
+        self.assertTrue(any(c["a"].get("summon") == "DaemonSpell" for c in cases if c["poster"]))
+        self.assertTrue(any(c["a"].get("summon") == "SpidersSpell" for c in cases if c["poster"]))
+
 
 if __name__ == "__main__":
     unittest.main()

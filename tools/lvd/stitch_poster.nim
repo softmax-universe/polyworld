@@ -1,33 +1,36 @@
-## Pixie-only poster compositor. Army images are game-engine screenshots.
-## nim c -r tools/lvd/stitch_poster.nim [tmp/lvd-balance-poster]
-import std/[json, math, os, strformat, strutils, tables]
+## Complete, compact Pixie poster using the game's army screenshots.
+## nim c -r tools/lvd/stitch_poster.nim [docs/lvd-balance]
+import std/[json, math, os, strutils, tables]
 import pixie, chroma, vmath
 
 const
-  Width = 1920
-  Header = 400
-  RowHeight = 380
-  SectionHeight = 100
-  Footer = 210
-  Margin = 72
-  Left = 592
-  Middle = 544
-  Gap = 24
-  CenterX = Margin + Left + Gap
-  RightX = CenterX + Middle + Gap
+  Margin = 56
+  PanelGap = 24
+  PanelWidth = 1106
+  PanelHeader = 72
+  RowHeight = 196
+  GoalHeight = 164
+  Header = 196
+  Footer = 112
+  ArmyWidth = 388
+  CenterWidth = 266
 
 let
   background = parseHtmlColor("#0b1119")
-  card = parseHtmlColor("#0e141c")
-  white = parseHtmlColor("#eef1f8")
+  card = parseHtmlColor("#0e151f")
+  white = parseHtmlColor("#eff3f9")
   muted = parseHtmlColor("#a4b3c8")
   gold = parseHtmlColor("#e5bf78")
-  red = parseHtmlColor("#ff7a83")
-  redBackground = parseHtmlColor("#651f2b")
-  green = parseHtmlColor("#80d3ae")
-  greenBackground = parseHtmlColor("#133b31")
+  red = parseHtmlColor("#ff8290")
+  redBackground = parseHtmlColor("#632332")
+  green = parseHtmlColor("#8bdfb5")
+  greenBackground = parseHtmlColor("#153f34")
 
 var regular, bold: Font
+
+type Panel = object
+  name: string
+  cases, goals: seq[JsonNode]
 
 proc box(image: Image, x, y, width, height: int, tint: Color) =
   let ctx = newContext(image)
@@ -39,152 +42,150 @@ proc text(image: Image, value: string, x, y, width: int, size: float32,
   let font = if strong: bold else: regular
   font.size = size
   font.paint.color = tint
-  let arrangement = font.typeset(value, vec2(width.float32, 250),
-    hAlign = if centered: CenterAlign else: LeftAlign)
-  image.fillText(arrangement, translate(vec2(x.float32, y.float32)))
+  image.fillText(font.typeset(value, vec2(width.float32, 160),
+    hAlign = if centered: CenterAlign else: LeftAlign),
+    translate(vec2(x.float32, y.float32)))
 
 proc whole(n: int): string =
-  ## Group resource digits without depending on locale settings.
   let raw = $n
   for i, ch in raw:
     if i > 0 and (raw.len - i) mod 3 == 0: result.add ','
     result.add ch
 
-proc armyCard(image: Image, army: JsonNode, x, y: int, root: string) =
-  image.box(x, y, Left, RowHeight - 16, card)
-  let screenshot = readImage(root / "armies" / army["image"].getStr)
-  image.draw(screenshot.resize(Left, 222), translate(vec2(x.float32, y.float32)))
-  image.text(army["description"].getStr, x + 20, y + 216, Left - 40, 31, strong = true)
-  image.text(whole(army["gold"].getInt) & " gold  +  " & whole(army["wood"].getInt) & " wood",
-    x + 20, y + 264, Left - 40, 27, gold)
-  let equivalent = army["equivalent"].getFloat
-  let equivalentText = if equivalent == equivalent.int.float: whole(equivalent.int) else: &"{equivalent:.1f}"
-  var detail = equivalentText & " gold-equivalent"
-  if army.getOrDefault("research_gold").getInt > 0:
-    detail.add " · incl. " & whole(army["research_gold"].getInt) & " research"
-  elif army["kind"].getStr == "Spiders":
-    detail = "SUMMON TEST · no standalone price"
-  image.text(detail, x + 20, y + 309, Left - 40, 21, muted)
+proc armyLabel(army: JsonNode): string =
+  result = army["description"].getStr.replace(" → ", ": ")
   if army.hasKey("levels"):
-    var label: seq[string]
     for kind, level in army["levels"]:
-      let category = case kind
-        of "TemperedEdges", "KeenflightArrows": "weapon"
-        of "RunedPlating": "armor"
-        of "WindrunnerTraining": "speed"
-        else: kind
-      label.add category & " " & $level.getInt
-    image.text(label.join(" · ") & " · other research 0", x + 20, y + 338, Left - 40, 17, muted)
+      let short = case kind
+        of "TemperedEdges", "KeenflightArrows": "W"
+        of "RunedPlating": "A"
+        of "WindrunnerTraining": "S"
+        else: ""
+      if short.len > 0: result.add " " & short & $level.getInt
   elif army.hasKey("upgrade"):
-    image.text("Passive upgrade level " & $army["upgrade"].getInt, x + 20, y + 338, Left - 40, 18, muted)
+    result.add " U" & $army["upgrade"].getInt
 
-proc row(image: Image, spec: JsonNode, y: int, root: string) =
-  image.armyCard(spec["a"], Margin, y, root)
-  image.armyCard(spec["b"], RightX, y, root)
-  let first = spec["results"][0]
+proc armyCard(image: Image, army: JsonNode, x, y: int, root: string) =
+  image.box(x, y, ArmyWidth, RowHeight - 8, card)
+  let shot = readImage(root / "armies" / army["image"].getStr)
+  image.draw(shot.resize(336, 126), translate(vec2((x + 26).float32, y.float32)))
+  image.text(army.armyLabel, x + 16, y + 124, ArmyWidth - 32, 24, strong = true)
+  var price = whole(army["gold"].getInt) & "g  " & whole(army["wood"].getInt) & "w"
+  if army["kind"].getStr == "Spiders": price = "summoned"
+  elif army.getOrDefault("research_gold").getInt > 0: price.add " *"
+  image.text(price, x + 16, y + 157, ArmyWidth - 32, 22, gold)
+
+proc matchup(image: Image, spec: JsonNode, x, y: int, root: string) =
+  let ax = x + 16
+  let cx = ax + ArmyWidth + 16
+  let bx = cx + CenterWidth + 16
+  image.armyCard(spec["a"], ax, y, root)
+  image.armyCard(spec["b"], bx, y, root)
   let passed = spec["passed"].getBool
   let tint = if passed: green else: red
-  image.box(CenterX, y, Middle, RowHeight - 16, if passed: greenBackground else: redBackground)
-  image.box(CenterX, y, Middle, 5, tint)
-  image.text("WANTED: " & spec["goal_text"].getStr, CenterX + 18, y + 17, Middle - 36, 22, white, centered = true)
-  image.text(if passed: "PASS TODAY" else: "FAIL TODAY", CenterX + 18, y + 54,
-    Middle - 36, 54, tint, strong = true, centered = true)
-  let title = spec["title"].getStr
-  image.text(title, CenterX + 20, y + 126, Middle - 40, 21, white, centered = true)
-  let
-    met = first["met"].getInt
-    trials = first["trials"].getInt
-    rate = first["rate"].getFloat * 100
-    lo = first["ci95"][0].getFloat * 100
-    hi = first["ci95"][1].getFloat * 100
-    sd = first["seed_sd"].getFloat * 100
-    counts = first["outcome_counts"]
-    wins = counts.getOrDefault("A").getInt
-    losses = counts.getOrDefault("B").getInt
-    timeouts = counts.getOrDefault("timeout").getInt
-    draws = counts.getOrDefault("draw").getInt
-    seconds = first["median_seconds"].getFloat
-    percent = int(round(rate))
-    lower = int(round(lo))
-    upper = int(round(hi))
-  let prefix = if spec["results"].len > 1: "U0 goal" else: "Goal"
-  image.text(&"{prefix} {met}/{trials} ({percent}%) · 95% CI {lower}–{upper}%",
-    CenterX + 14, y + 183, Middle - 28, 23, white, centered = true)
-  image.text(&"Seed SD ±{sd:.1f} pp · median {seconds:.1f}s",
-    CenterX + 14, y + 219, Middle - 28, 22, muted, centered = true)
-  image.text(&"{wins} wins · {losses} losses · {timeouts} timeouts · {draws} draws",
-    CenterX + 14, y + 254, Middle - 28, 20, white, centered = true)
+  image.box(cx, y, CenterWidth, RowHeight - 8, if passed: greenBackground else: redBackground)
+  image.box(cx, y, CenterWidth, 4, tint)
+  let relation = case spec["goal"].getStr
+    of "winA": "BEATS"
+    of "surviveA": "LASTS 3 MIN"
+    of "holdA": "HOLDS"
+    else: "RESISTS"
+  image.text(relation, cx + 10, y + 10, CenterWidth - 20, 22, white, centered = true)
+  image.text(if passed: "PASS" else: "FAIL", cx + 10, y + 41,
+    CenterWidth - 20, 36, tint, strong = true, centered = true)
+  let first = spec["results"][0]
+  let main = (if spec["results"].len > 1: "U0 " else: "") &
+    $first["met"].getInt & "/" & $first["trials"].getInt & " ±" &
+    $int(round(first["seed_sd"].getFloat * 100))
+  image.text(main, cx + 10, y + 91, CenterWidth - 20, 22, centered = true)
   if spec["results"].len > 1:
+    var higher: seq[string]
     for i in 1 ..< spec["results"].len:
       let r = spec["results"][i]
-      let upgrade = r["upgrade"].getInt
-      let status = r["status"].getStr
-      let n = r["met"].getInt
-      let total = r["trials"].getInt
-      let spread = r["seed_sd"].getFloat * 100
-      image.text(&"U{upgrade}: {status} {n}/{total} · SD ±{spread:.1f} pp",
-        CenterX + 14, y + 293 + (i - 1) * 29, Middle - 28, 19,
-        if r["passed"].getBool: green else: red, centered = true)
-  else:
-    image.text("Exact research levels shown under each army",
-      CenterX + 14, y + 313, Middle - 28, 18, muted, centered = true)
+      higher.add "U" & $r["upgrade"].getInt & " " & $r["met"].getInt & "/" & $r["trials"].getInt
+    image.text(higher.join("  ·  "), cx + 8, y + 123, CenterWidth - 16, 17, centered = true)
+  image.text($int(round(first["median_seconds"].getFloat)) & "s", cx + 10,
+    y + 153, CenterWidth - 20, 20, muted, centered = true)
 
-proc makePoster(report: JsonNode, cases: seq[JsonNode], root, name, title: string) =
-  var sections = 0
-  var section = ""
-  for spec in cases:
-    if spec["section"].getStr != section:
-      section = spec["section"].getStr
-      inc sections
-  let image = newImage(Width, Header + sections * SectionHeight + cases.len * RowHeight + Footer)
+proc panelHeight(panel: Panel): int =
+  PanelHeader + (if panel.goals.len > 0: panel.goals.len * GoalHeight else: panel.cases.len * RowHeight)
+
+proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
+    root, name, title: string, overview = false) =
+  let rows = (panels.len + columns - 1) div columns
+  var rowHeights = newSeq[int](rows)
+  for i, panel in panels: rowHeights[i div columns] = max(rowHeights[i div columns], panel.panelHeight)
+  let width = Margin * 2 + columns * PanelWidth + (columns - 1) * PanelGap
+  var height = Header + Footer + max(0, rows - 1) * PanelGap
+  for h in rowHeights: height += h
+  let image = newImage(width, height)
   image.fill(background)
-  image.text("LIGHT vs DARK  /  BALANCE CONTRACT", Margin, 42, Width - Margin * 2, 24, gold, strong = true)
-  image.text(title, Margin, 92, Width - Margin * 2, 58, white, strong = true)
-  let revision = report["revision"].getStr
-  image.text(&"Game {revision} · 8 independent seeds × 2 sides · 180 simulation seconds",
-    Margin, 179, Width - Margin * 2, 26, muted)
-  image.text("RED = at least one shown upgrade level is below the 75% goal. PASS is observed; confidence intervals may remain wide.",
-    Margin, 226, Width - Margin * 2, 24, white)
-  image.text("Main result is U0 unless research is named. U1/U2 appear below. The audit values wood at half gold; totals show both resources.",
-    Margin, 267, Width - Margin * 2, 23, muted)
-  image.text("ARMY A", Margin + 20, 342, Left - 40, 23, gold, strong = true)
-  image.text("REQUIRED OUTCOME / TODAY", CenterX, 342, Middle, 23, gold, strong = true, centered = true)
-  image.text("ARMY B", RightX + 20, 342, Left - 40, 23, gold, strong = true)
-  var y = Header
-  section = ""
-  for spec in cases:
-    if spec["section"].getStr != section:
-      section = spec["section"].getStr
-      image.box(Margin, y + 14, Width - Margin * 2, 2, parseHtmlColor("#344154"))
-      image.text(section.toUpperAscii, Margin, y + 35, Width - Margin * 2, 29, gold, strong = true)
-      y += SectionHeight
-    image.row(spec, y, root)
-    y += RowHeight
-  image.text("Timeout ≠ win. Holds/non-loss goals allow timeouts; outlast means survive 180s or win earlier.",
-    Margin, y + 25, Width - Margin * 2, 24, white)
-  image.text("Costs include named research, exclude existing production buildings. Full-mana mages summon once and leave; Auto Heal is on.",
-    Margin, y + 70, Width - Margin * 2, 22, muted)
-  image.text("Real game-model screenshots · Pixie composition · Exact rounding, all upgrade cases and 95% intervals: report.html / report.json",
-    Margin, y + 112, Width - Margin * 2, 22, muted)
+  image.text("LIGHT vs DARK  /  " & title, Margin, 24, width - Margin * 2, 42, gold, strong = true)
+  var shown = 0
+  for panel in panels: shown += panel.cases.len
+  image.text("Game " & report["revision"].getStr & " · " & $shown &
+    " matchups shown · 8 seeds × 2 sides · 180s limit", Margin, 84, width - Margin * 2, 23, muted)
+  image.text("RED: misses 75% at a shown level. GREEN: target met. GRAY: unmeasured.",
+    Margin, 122, width - Margin * 2, 21)
+  image.text("Fractions = goal successes. 3 MIN = survive 180s or win earlier.",
+    Margin, 153, width - Margin * 2, 20, muted)
+  var layout = %*{"width": width, "height": height, "cases": [], "design_goals": []}
+  for i, panel in panels:
+    let x = Margin + (i mod columns) * (PanelWidth + PanelGap)
+    var top = Header
+    for row in 0 ..< i div columns: top += rowHeights[row] + PanelGap
+    image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
+    image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
+    for j, spec in panel.cases:
+      let y = top + PanelHeader + j * RowHeight
+      image.matchup(spec, x, y, root)
+      layout["cases"].add %*{"id": spec["id"].getStr, "panel": panel.name,
+        "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
+    for j, goal in panel.goals:
+      let y = top + PanelHeader + j * GoalHeight
+      image.box(x + 16, y, PanelWidth - 32, GoalHeight - 12, parseHtmlColor("#1b2533"))
+      image.text(goal["title"].getStr, x + 36, y + 15, PanelWidth - 72, 29, strong = true)
+      image.text(goal["status"].getStr, x + 36, y + 57, PanelWidth - 72, 21, gold)
+      image.text(goal["description"].getStr, x + 36, y + 90, PanelWidth - 72, 21, muted)
+      layout["design_goals"].add %*{"id": goal["id"].getStr, "panel": panel.name,
+        "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
+  image.text("g gold · w wood (half value) · * research included · bare spiders: number test",
+    Margin, height - 100, width - Margin * 2, 20, muted)
+  image.text("U/W/A/S: all/weapon/armor/riding · ± seed SD (pp) · time: median",
+    Margin, height - 68, width - Margin * 2, 20, muted)
+  image.text("Mages summon then leave · Auto Heal ON · Full statistics: rules-table.html",
+    Margin, height - 36, width - Margin * 2, 20, muted)
   image.writeFile(root / name)
-  if name == "poster.png":
-    image.subImage(0, 0, Width, min(1260, image.height)).writeFile(root / "poster-preview.png")
-  echo root / name, " ", image.width, "×", image.height
+  if overview:
+    image.resize(1920, int(height.float * 1920 / width.float)).writeFile(root / "poster-preview.png")
+    writeFile(root / "poster-layout.json", layout.pretty & "\n")
+  echo root / name, " ", width, "×", height
 
 proc main() =
-  let root = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster"
+  let root = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance"
   let report = parseFile(root / "report.json")
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
-  var cases: seq[JsonNode]
-  var groups: OrderedTable[string, seq[JsonNode]]
+  var grouped: OrderedTable[string, Panel]
+  for name in report["manifest"]["poster_panels"]:
+    grouped[name.getStr] = Panel(name: name.getStr)
   for spec in report["cases"]:
-    if not spec["poster"].getBool: continue
-    cases.add spec
-    groups.mgetOrPut(spec["section"].getStr, @[]).add spec
-  makePoster(report, cases, root, "poster.png", "Exact armies. Current balance.")
-  for section, rows in groups:
-    let name = "poster-" & section.toLowerAscii.replace(" ", "-") & ".png"
-    makePoster(report, rows, root, name, section)
+    if spec["poster"].getBool: grouped[spec["poster_panel"].getStr].cases.add spec
+  for goal in report["design_goals"]: grouped["Design goals"].goals.add goal
+  var panels: seq[Panel]
+  for panel in grouped.values: panels.add panel
+  renderSheet(report, panels, 4, root, "poster.png", "ALL BALANCE RULES", overview = true)
+  for panel in panels:
+    let slug = panel.name.toLowerAscii.replace(" / ", "-").replace(" & ", "-").replace(" · ", "-").replace(" ", "-")
+    renderSheet(report, @[panel], 1, root, "poster-" & slug & ".png", panel.name)
+  # Retain existing shared links with the new concise layout.
+  var mixed = Panel(name: "Mixed armies")
+  for spec in report["cases"]:
+    if spec["id"].getStr.startsWith("mixed-vs-"): mixed.cases.add spec
+  renderSheet(report, @[grouped["Archers & Soldiers"]], 1, root, "poster-field-combat.png", "Archers & Soldiers")
+  renderSheet(report, @[grouped["Towers & Siege"]], 1, root, "poster-tower-defenses.png", "Towers & Siege")
+  renderSheet(report, @[grouped["Healers"], mixed], 2, root, "poster-healing-and-mixed-armies.png", "Healing & Mixed Armies")
+  renderSheet(report, @[grouped["Upgrades · 15 troops"], grouped["Upgrades · 30 troops"]], 2, root, "poster-upgrade-value.png", "Upgrade Value")
+  renderSheet(report, @[grouped["Spiders & Daemons"]], 1, root, "poster-tech-3-summons.png", "Spiders & Daemons")
 
 main()

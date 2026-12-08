@@ -4,32 +4,44 @@
   "seeds": 8,
   "side_assignments": 2,
   "duration_seconds": 180,
-  "battles": 2176,
+  "battles": 2464,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": true,
+  "gameplay_changed": false,
   "game_sources": {
     "games/light_vs_dark/content.nim": "4a06769ae7d035ac119897a8deb529419334902bc4e9f282efe938a6d5c81b31",
     "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
     "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
   },
   "research_gold": 750,
-  "retested_battles": 96,
-  "reused_battles": 2080,
-  "reused_from_game_revision": "ac28975",
-  "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+  "retested_battles": 288,
+  "reused_battles": 2176,
+  "reused_from_game_revision": "3af367d",
+  "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
   "retested_matchups": [
-    "healing-unlock-35-u0",
-    "healing-unlock-35-u1",
-    "healing-unlock-35-u2",
-    "healing-unlock-50-u0",
-    "healing-unlock-50-u1",
-    "healing-unlock-50-u2"
+    "archers-armor-1-n30-u0",
+    "archers-armor-2-n30-u0",
+    "archers-weapon-1-n30-u0",
+    "archers-weapon-2-n30-u0",
+    "catapults-armor-1-n15-u0",
+    "catapults-armor-1-n30-u0",
+    "catapults-armor-2-n15-u0",
+    "catapults-armor-2-n30-u0",
+    "riders-armor-1-n30-u0",
+    "riders-armor-2-n30-u0",
+    "riders-speed-1-n30-u0",
+    "riders-speed-2-n30-u0",
+    "riders-weapon-1-n30-u0",
+    "riders-weapon-2-n30-u0",
+    "soldiers-armor-1-n30-u0",
+    "soldiers-armor-2-n30-u0",
+    "soldiers-weapon-1-n30-u0",
+    "soldiers-weapon-2-n30-u0"
   ],
   "tool_sources": {
-    "tools/lvd/concrete_rules_report.py": "6bbf78ae9166ba7fd492f4daa9f9b2c85baab467a229c3cedf4fa671d80e4bac",
+    "tools/lvd/concrete_rules_report.py": "2d599f259065d6f324771cd2294fc104d1f3c262ff00c68db234352f09a62321",
     "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-    "tools/lvd/stitch_poster.nim": "a09d23fbd7ac11251f508891ac919abe5599e92456c56fe97bdb2cea685b9b2a",
+    "tools/lvd/stitch_poster.nim": "7cba588401ece6609e5437a757b93642040ae8db51c04bd7f0f9236e421b1985",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
   },
   "scoring_updates": [
@@ -43,5 +55,23 @@
       "rerun_battles": 0,
       "gameplay_changed": false
     }
-  ]
+  ],
+  "simulation_history": [
+    {
+      "retested_battles": 96,
+      "reused_battles": 2080,
+      "reused_from_game_revision": "ac28975",
+      "reuse_reason": "Only the Flesh Bind research purchase price changed. Other skirmishes start with research already owned and retain identical armies, orders, combat rules and unit prices.",
+      "retested_matchups": [
+        "healing-unlock-35-u0",
+        "healing-unlock-35-u1",
+        "healing-unlock-35-u2",
+        "healing-unlock-50-u0",
+        "healing-unlock-50-u1",
+        "healing-unlock-50-u2"
+      ]
+    }
+  ],
+  "rule_manifest_sha256": "0458e82bfdebec766e5cf53214c1b8449591cfe3272780d5b91bf8201312e2d7",
+  "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
 }

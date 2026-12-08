@@ -101,10 +101,16 @@ print queuedOrderKind({worker.id}, 0) = {ActionRepair}
 print queuedOrderFirst({worker.id}, 0) = {hall}
 print repair({worker.id}, {enemyHall}) = 0
 print attackUnit({worker.id}, {enemyHall}) = 0
-print attackMove({worker.id}, 22, 20) = 0
+print attackMove({worker.id}, -1, 20) = 0
 print queuedOrderCount({worker.id}) = 1
 """).allTrue()
   doAssert worker.state in {UnitToRepair, UnitRepairing}
+  game.execute(&"""
+print attackMove({worker.id}, 22, 20)
+print queuedOrderCount({worker.id}) = 0
+""").allTrue()
+  doAssert worker.state == UnitMoving and worker.attackMove
+  doAssert worker.attackMoveGoal == tile2(22, 20)
 
 block churchCastersAndTowerUpgradeCommands:
   let

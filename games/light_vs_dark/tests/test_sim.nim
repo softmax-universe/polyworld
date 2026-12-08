@@ -569,14 +569,19 @@ block woodFlowsAndTreesFall:
     "the felled tree still blocks its tile"
   doAssert gained >= int32(WoodPerTree),
     &"a tree yielded {gained} wood instead of at least {WoodPerTree}"
-  ## The grove still has trees, so the peon should keep chopping nearby.
-  let index = w.unitIndex(peon)
-  doAssert not w.units[index].orderFailed,
+  # The last load is credited on entry. The worker resumes harvesting on exit.
+  let worker = w.units[w.unitIndex(peon)]
+  doAssert worker.state == UnitInHall
+  w.run(DepositTicks)
+  doAssert not worker.orderFailed,
     "an exhausted tree idled instead of taking the next tree"
-  doAssert w.units[index].state in {
-    UnitToTree, UnitChopping, UnitToDropWood, UnitDepositWood
-  } or w.units[index].carryWood > 0,
+  doAssert worker.state in {UnitToTree, UnitChopping},
     "after felling one tree the peon was not assigned another"
+  doAssert worker.harvestCenter == tile2(treeIndex mod map.side, treeIndex div map.side),
+    "resuming work changed the harvest center"
+  doAssert w.map.inGrid(worker.targetTile) and
+    w.treeWood[w.map.tileIndex(worker.targetTile)] > 0,
+    "the worker did not switch to a standing tree"
 
 echo "Testing wood drop-off uses the closest hall or lumber mill"
 block woodGoesToClosestDepot:

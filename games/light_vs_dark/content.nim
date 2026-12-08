@@ -29,6 +29,8 @@ const
   DefaultSeed* = 2026'i32
   DefaultPlayerCount* = 2
   FactionCount* = 2
+  MovingRiderRulesVersion = 1'i32
+    ## Replay compatibility for mounted attacks without stopping.
   LightPlayer* = 0'i32
   DarkPlayer* = 1'i32
 
@@ -190,6 +192,10 @@ proc isCaster*(kind: UnitKind): bool =
 proc isRanged*(kind: UnitKind): bool =
   ## Identifies units whose ordinary attacks launch projectiles.
   kind in {ArcherUnit, MageUnit, ClericUnit, SummonUnit, CatapultUnit}
+
+proc canAttackOnMove*(kind: UnitKind): bool =
+  ## Riders swing in passing; ranged units pause to fire.
+  kind == KnightUnit or kind.isRanged
 
 proc isSummon*(kind: UnitKind): bool =
   ## Conjured units have magic decay and never consume food.
@@ -670,6 +676,7 @@ type
 proc contentHash*(): uint64 =
   ## Hashes every tuning value that can change how a match plays out.
   var hash = HashySeed
+  hash.addHashy(MovingRiderRulesVersion)
   hash.addHashy(DefaultMapSize)
   hash.addHashy(TickRate)
   hash.addHashy(DecisionTicks)

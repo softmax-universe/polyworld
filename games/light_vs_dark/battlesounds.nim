@@ -217,7 +217,9 @@ proc observeBattleSounds*(
           result.addBattleSound BattleSound(cue: ChopSound, position: position)
         if unit.hp < previous.hp:
           result.addBattleSound BattleSound(cue: ImpactSound, position: position)
-        if unit.state == UnitAttacking and unit.cooldown > previous.cooldown:
+        if (unit.state == UnitAttacking or
+            (unit.kind == KnightUnit and unit.mountedAttackTick == world.tick)) and
+            unit.cooldown > previous.cooldown:
           result.addBattleSound BattleSound(
             cue: attackSound(unit.kind), position: position)
         if unit.castSerial > previous.castSerial:

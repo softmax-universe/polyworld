@@ -90,6 +90,8 @@ type
     stateTicks*: int32
       ## Countdown shared by mining, chopping, building, and depositing.
     cooldown*: int32
+    mountedAttackTick*, mountedAttackTarget*: int32
+      ## Last rider swing, retained independently of movement/combat orders.
     mana*, manaRegenTicks*, castSerial*: int32
       ## Caster mana or summoned lifetime, separate from movement orders.
     healingDoneHp*: int32
@@ -134,7 +136,7 @@ type
     selfPreservation*: bool
       ## Allows the unit to dodge incoming catapult stones.
     fireOnMove*: bool
-      ## Allows a ranged unit to pause for a shot during a regular Move.
+      ## Allows attacks during Move: riders keep riding, ranged units pause.
     fireOnMoveUntil: int32
       ## First tick on which a quick shot can give way to travel again.
     groundAttack*: bool
@@ -1710,7 +1712,9 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     state: UnitIdle,
     autoHeal: kind == ClericUnit,
     autoRaise: kind == ClericUnit,
-    fireOnMove: kind == ArcherUnit,
+    fireOnMove: kind in {ArcherUnit, KnightUnit},
+    mountedAttackTick: -1,
+    mountedAttackTarget: NoEntity,
     selfPreservation: kind.canDodgeCatapultShots,
     targetId: NoEntity,
     sourceId: NoEntity,
@@ -3507,13 +3511,16 @@ proc beginTargetAttack(w: World, index, target, cooldown: int32,
   if unit.kind.isCaster:
     unit.mana -= CasterAttackManaCost
   unit.cooldown = cooldown
+  if unit.kind == KnightUnit:
+    unit.mountedAttackTick = w.tick
+    unit.mountedAttackTarget = target
   unit.animation = if (unit.id + w.tick) mod 2 == 0: AttackAnimation
     else: AttackAlternateAnimation
   unit.animationTicks = 0
   w.strikeTarget(index, target, opportunistic = opportunistic)
 
 proc tryFireOnMove(w: World, index: int32): bool =
-  ## Pauses a regular Move for one attack without replacing its route or queue.
+  ## Attacks during Move without replacing its route or queue. Only shots pause.
   let unit = w.units[index]
   if not unit.fireOnMove or unit.holdFire or unit.attackMove or
       unit.autoAttacking or not unit.hasGoal:
@@ -3526,6 +3533,10 @@ proc tryFireOnMove(w: World, index: int32): bool =
   let target = w.acquireTarget(unit, inRangeOnly = true)
   if target == NoEntity:
     return false
+  if unit.kind == KnightUnit:
+    w.beginTargetAttack(index, target, unitOf(unit.owner, unit.kind).cooldownTicks,
+      opportunistic = true)
+    return false # Keep travelling on this very tick, without snapping the horse's aim.
   if not w.aimTarget(unit, target):
     unit.animation = IdleAnimation
     return true
@@ -3726,11 +3737,14 @@ proc handleCombat(w: World, index: int32, rescan = true) =
         w.startAttackMoveFallback(index, target):
       return
     w.units[index].state = UnitAttacking
-    w.units[index].hasGoal = false
-    w.units[index].clearPath()
-    if not w.aimTarget(unit, target):
-      unit.animation = IdleAnimation
-      return
+    let riding = unit.kind == KnightUnit and unit.fireOnMove and
+      not unit.standGround and target.isUnitId
+    if not riding:
+      w.units[index].hasGoal = false
+      w.units[index].clearPath()
+      if not w.aimTarget(unit, target):
+        unit.animation = IdleAnimation
+        return
     if unit.cooldown <= 0:
       if not unit.hasAttackMana:
         unit.animation = IdleAnimation
@@ -4257,7 +4271,22 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
 
   let before = unit.body.pos
   let velocity = unit.knightVelocity
-  w.advanceMovement(index)
+  var riding = false
+  if unit.kind == KnightUnit and unit.fireOnMove and not unit.standGround and
+      not unit.pursuingLastSeen and unit.state in {UnitChasing, UnitAttacking} and
+      unit.targetId.isUnitId:
+    let targetIndex = w.unitIndex(unit.targetId)
+    if targetIndex >= 0:
+      let target = w.units[targetIndex]
+      if target.hp > 0 and w.entityVisible(unit.owner, target.id) and
+          w.routeSegmentOpen(unit, target.body.pos):
+        # Follow a visible moving body rather than braking at its stale tile.
+        # Normal steering still enforces acceleration, turns and collisions.
+        let toward = target.body.pos - unit.body.pos
+        w.steerUnit(index, toward, nextSegment = toward)
+        riding = true
+  if not riding:
+    w.advanceMovement(index)
   if warnings.len > 0 and unit.selfPreservation and unit.kind.canDodgeCatapultShots and unit.body.pos != before:
     # A unit already clear can let a landing stone pass before crossing the edge.
     # Mounted units must have room to brake with their existing velocity.
@@ -5009,7 +5038,7 @@ proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
   true
 
 proc applyFireOnMove*(w: World, player, unitId: int32, enabled: bool): bool =
-  ## Toggles opportunistic fire on a living ranged unit owned by the player.
+  ## Toggles attacks on the move for a living eligible unit owned by the player.
   if w == nil or player < 0 or player >= w.players.len or
       w.players[player].defeated:
     return false
@@ -5017,7 +5046,7 @@ proc applyFireOnMove*(w: World, player, unitId: int32, enabled: bool): bool =
   if index < 0:
     return false
   let unit = w.units[index]
-  if not unit.kind.isRanged or unit.hp <= 0 or unit.isInsideBuilding:
+  if not unit.kind.canAttackOnMove or unit.hp <= 0 or unit.isInsideBuilding:
     return false
   unit.fireOnMove = enabled
   if not enabled:
@@ -6156,6 +6185,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(int32(unit.state.ord))
     hash.addHashy(unit.stateTicks)
     hash.addHashy(unit.cooldown)
+    hash.addHashy(unit.mountedAttackTick)
+    hash.addHashy(unit.mountedAttackTarget)
     hash.addHashy(unit.mana)
     hash.addHashy(unit.manaRegenTicks)
     hash.addHashy(unit.castSerial)

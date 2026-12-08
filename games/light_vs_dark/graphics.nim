@@ -2923,21 +2923,23 @@ proc runGraphics*(network: NetworkMatch = nil,
         of SiegeStone: CatapultImpact
       particles.emitParticleBurst(kind, projectileDestination(shot), owner = shot.owner)
     for unit in run.world.units:
+      if unit.kind == KnightUnit:
+        if unit.mountedAttackTick == run.world.tick:
+          let target = particleTargetPosition(unit.mountedAttackTarget)
+          if target.found:
+            let model = unitModels[unit.owner][unit.kind]
+            mountedBattles.recordMountedAttack(unit.id, unit.owner, run.world.tick,
+              unit.kind, target.position, unitYaw(unit),
+              model.clipDuration(unitClips[unit.owner][unit.kind][AttackAnimation]), 0)
+        continue
       if unit.state != UnitAttacking or
-          unit.kind notin {PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit}:
+          unit.kind notin {PeonUnit, SoldierUnit, SkeletonUnit, SpiderUnit}:
         continue
       let stats = unitOf(unit.owner, unit.kind)
       if unit.cooldown != stats.cooldownTicks or
           oldUnitCooldowns.getOrDefault(unit.id, -1) == unit.cooldown:
         continue
-      if unit.kind == KnightUnit:
-        let target = particleTargetPosition(unit.targetId)
-        if target.found:
-          let model = unitModels[unit.owner][unit.kind]
-          mountedBattles.recordMountedAttack(unit.id, unit.owner, run.world.tick,
-            unit.kind, target.position, unitYaw(unit),
-            model.clipDuration(unitClips[unit.owner][unit.kind][AttackAnimation]), 0)
-      elif shownUnit(unit):
+      if shownUnit(unit):
         let target = particleTargetPosition(unit.targetId, true)
         if target.found:
           particles.emitParticleBurst(CombatSparks, target.position, owner = unit.owner)

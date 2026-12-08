@@ -32,7 +32,7 @@ block everyUnitExposesItsStances:
     doAssert unit.selfPreservation == kind.canDodgeCatapultShots
     doAssert (world.selectedUnitStance(0, [id], SelfPreservationStance) == StanceOn) ==
       kind.canDodgeCatapultShots
-    doAssert (FireOnMoveShortcut in actions) == kind.isRanged
+    doAssert (FireOnMoveShortcut in actions) == kind.canAttackOnMove
     doAssert (AttackGroundShortcut in actions) == (kind == CatapultUnit)
     doAssert world.performShortcut(0, [id], HoldFireShortcut)
     doAssert world.performShortcut(0, [id], HoldPositionShortcut)

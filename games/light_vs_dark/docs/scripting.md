@@ -116,8 +116,10 @@ Both settings persist through direct movement, work orders, and Stop. Read
 them with `unitHoldFire(id)` and `unitHoldPosition(id)`, which return `0` or `1`.
 
 `setFireOnMove(id, 1)` lets a ranged unit pause a regular move to fire at an
-eligible target and then resume moving. Archers start with it enabled. Read it
-with `unitFireOnMove(id)`. `setAutoHeal(id, enabled)` and
+eligible target, or lets a Rider strike in passing without stopping or changing
+its route. Riders also keep moving while pursuing visible troops. Archers and
+Riders start with it enabled; all attacks use normal cooldowns. Read it with
+`unitFireOnMove(id)`. `setAutoHeal(id, enabled)` and
 `setAutoRaise(id, enabled)` control the Necrolyte's automatic spellcasting.
 Read them with `unitAutoHeal(id)` and `unitAutoRaise(id)`.
 All stance setters take `0` to disable or `1` to enable. Unsupported or

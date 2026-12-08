@@ -75,9 +75,12 @@ Default matches are **FFA**: other players are enemies immediately, independent 
 
 Automatic attacks and attack-move prioritize military units, then Workers, then Towers, then other buildings. Units reconsider targets as they fight. Melee units can leave their position to engage a higher-priority enemy in sight. Ranged units prioritize enemies up to 25% beyond their firing range over buildings and move closer to fire. Hold Position limits automatic attacks to targets already in range.
 
-Archers start with **Fire on the Move** enabled. They briefly stop during a
-regular Move to shoot an enemy already in range, then continue to their
-destination. Press **Q** to toggle it for selected ranged units.
+Archers and Riders start with **Fire on the Move** enabled. During a regular
+Move, Archers briefly pause to shoot enemies already in range; Riders strike
+nearby enemies without stopping or changing their route. Riders also keep
+moving while pursuing and attacking visible troops. Attacks use the normal
+weapon cooldown. Press **Q** to toggle it for selected ranged units and Riders;
+Hold Fire suppresses automatic attacks.
 
 Workers can fight or attack-move when ordered. Otherwise they flee when hurt, retaining carried
 resources. Use military units to protect them while they harvest, build, or repair.

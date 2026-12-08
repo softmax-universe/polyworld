@@ -10,6 +10,26 @@ proc hasCue(events: BattleSoundEvents, cue: SoundCue): bool =
     if event.cue == cue:
       return true
 
+block movingRiderSwingsAreAudible:
+  let
+    world = trafficFixture(0, "open").world
+    riderId = world.spawnUnit(0, KnightUnit, tile2(30, 30))
+    enemyId = world.spawnUnit(1, ArcherUnit, tile2(30, 31))
+    rider = world.units[world.unitIndex(riderId)]
+    enemy = world.units[world.unitIndex(enemyId)]
+    start = rider.body.pos
+  enemy.holdFire = true
+  enemy.standGround = true
+  world.rebuildVision()
+  var state: BattleSounds
+  discard state.observeBattleSounds(world, 0)
+  doAssert world.applyMove(0, riderId, 40, 30)
+  world.tickWorld(nil)
+  doAssert rider.state == UnitMoving and rider.body.pos != start
+  doAssert rider.mountedAttackTick == world.tick
+  doAssert state.observeBattleSounds(world, 0).hasCue(SwordSound)
+  doAssert not state.observeBattleSounds(world, 0).hasCue(SwordSound)
+
 block hallDelivery:
   for wood in [false, true]:
     for viewMode in 0'i32 .. 2'i32:

@@ -113,7 +113,7 @@ proc selectedUnitStance*(world: World, player: int32,
   for id in selected:
     if world.commandableUnit(player, id):
       let unit = world.units[world.unitIndex(id)]
-      if kind == FireOnMoveStance and not unit.kind.isRanged: continue
+      if kind == FireOnMoveStance and not unit.kind.canAttackOnMove: continue
       if kind == SelfPreservationStance and not unit.kind.canDodgeCatapultShots: continue
       if kind in {AutoHealStance, AutoRaiseStance} and
           unit.kind != ClericUnit: continue

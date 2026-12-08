@@ -314,7 +314,7 @@ proc contextualActions*(world: World, player: int32,
     result.incl HoldPositionShortcut
     if unit.kind.canDodgeCatapultShots:
       result.incl SelfPreservationShortcut
-    if unit.kind.isRanged:
+    if unit.kind.canAttackOnMove:
       result.incl FireOnMoveShortcut
     if unit.kind == ClericUnit:
       result.incl AutoHealShortcut

@@ -1942,7 +1942,7 @@ proc drawUi*(
           of FireOnMoveShortcut:
             (FireOnMoveStance, FireOnMoveCommandTooltip, "bow",
               "Fire on the Move", "Move fire",
-              "Briefly stop to fire at an enemy already in range, then resume the current Move order. Enabled for new Archers. Hold Fire suppresses these shots.")
+              "Attack enemies already in range during a Move order. Riders swing without stopping; ranged units briefly pause to shoot. Enabled for new Archers and Riders. Hold Fire suppresses these attacks.")
           of SelfPreservationShortcut:
             (SelfPreservationStance, SelfPreservationCommandTooltip, "defend",
               "Self Preservation", "Dodge",
@@ -1964,7 +1964,7 @@ proc drawUi*(
         hoveredIcon = icon
         hoveredDetails = DetailTooltip(title: label,
           subtitle: if kind in {AutoHealStance, AutoRaiseStance}: "Selected Necrolytes"
-            elif kind == FireOnMoveStance: "Selected ranged units"
+            elif kind == FireOnMoveStance: "Selected ranged units and Riders"
             else: "Selected units",
           description: description,
           rows: @[("Current stance", status),

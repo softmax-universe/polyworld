@@ -122,6 +122,24 @@ proc writeTechCosts(output: string) =
   f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
+  if suite in ["rider-pilot", "rider-target", "rider-controls"]:
+    for s in scenarios("field"):
+      if suite != "rider-controls" and s.rule == "riders-archers":
+        if suite != "rider-pilot" or s.b.count * Archers.cost2 >= s.a.count * Riders.cost2:
+          result.add s
+      if suite != "rider-controls" and s.rule == "upgraded-archers-base-riders":
+        if suite != "rider-pilot" or s.a.researchCharge == 4500: result.add s
+      if suite == "rider-controls" and s.rule == "units-catapult" and s.a.kind == Riders:
+        result.add s
+    if suite == "rider-controls":
+      for s in scenarios("towers"):
+        if s.a.kind == Riders: result.add s
+      for upgrade in 0 .. 2:
+        for n in [5, 10]:
+          for count in bracket(n * Riders.cost2, Soldiers.cost2):
+            result.add Scenario(rule: "rider-soldier-control", label: &"riders{n}-vs-soldiers{count}-u{upgrade}",
+              a: army(Riders, n, upgrade), b: army(Soldiers, count, upgrade))
+    return
   if suite == "healer-price":
     # Diagnostic only: alter the accounting price/opponent count, never game data.
     let sizes = studyInts("--healer-sizes=", @[5, 10, 15, 20, 25, 30, 35])
@@ -405,7 +423,7 @@ when isMainModule:
   for argument in commandLineParams():
     if not argument.startsWith("--"): positional.add argument
   if positional.len < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
   let suite = positional[0]
   let output = positional[1]
   if suite == "tech-costs":

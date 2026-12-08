@@ -153,7 +153,7 @@ block everyUnitKindAcceptsPersistentIndependentStances:
     let
       w = trafficFixture(0, "open").world
       unit = w.addUnit(0, kind, tile2(30, 30))
-    doAssert unit.fireOnMove == (kind == ArcherUnit)
+    doAssert unit.fireOnMove == (kind in {ArcherUnit, KnightUnit})
     doAssert w.applyHoldPosition(0, unit.id, true)
     doAssert w.applyHoldFire(0, unit.id, true)
     doAssert unit.standGround and unit.holdFire

@@ -18,7 +18,7 @@
   "retested_battles": 96,
   "reused_battles": 2704,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Refreshed the Tier 1 mixed-army battles using retreating volleys and Soldier interception against melee, plus rank advances and regrouping against Archers. Other matchup results are historical.",
+  "reuse_reason": "Refreshed both Tier 1 mixed-army matchups with the front ranks starting 11 tiles apart and renewed Archer retreats when melee breaks through. Other matchup results are historical.",
   "retested_matchups": [
     "mixed-vs-archers-u0",
     "mixed-vs-archers-u1",
@@ -33,7 +33,7 @@
     "tools/lvd/stitch_poster.nim": "9fa89513703fb91ecb744ae6f36ccb4e6591381ae91453a13cf9712eb31fd1f2",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
     "tools/lvd/balance_rules.nim": "e87a5100a603c3ade01ba94844e5a843b098f5dc9076af216aa1c91681ea6458",
-    "tools/lvd/cost_analysis.nim": "5f41e861a0ff4869eb3f10bf7c7621574a29ace09c7cca77abfb3945f6e08fa6"
+    "tools/lvd/cost_analysis.nim": "72e71b906434f614213ee64a17584fa4647bf88ae081bb5ce1a8b59c0199eb29"
   },
   "scoring_updates": [
     {
@@ -391,12 +391,29 @@
         "mixed-vs-soldiers-u1",
         "mixed-vs-soldiers-u2"
       ]
+    },
+    {
+      "game_revision": "5336154a",
+      "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+      "refreshed_scope": "Tier 1 mixed-army skirmishes",
+      "retested_battles": 96,
+      "reused_battles": 2704,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Refreshed the Tier 1 mixed-army battles using retreating volleys and Soldier interception against melee, plus rank advances and regrouping against Archers. Other matchup results are historical.",
+      "retested_matchups": [
+        "mixed-vs-archers-u0",
+        "mixed-vs-archers-u1",
+        "mixed-vs-archers-u2",
+        "mixed-vs-soldiers-u0",
+        "mixed-vs-soldiers-u1",
+        "mixed-vs-soldiers-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "6e770500615e30ceb5e5a94a56859536b72ef42569b7c5e95a3f2664e8441243",
+  "rule_manifest_sha256": "be91a3508ac44682e123a5277b3c68a54c1d88d73cb9fb81af287f1fc3a8ff17",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
   "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
-  "refreshed_scope": "Tier 1 mixed-army skirmishes",
+  "refreshed_scope": "Tier 1 mixed-army skirmishes at 11 tiles",
   "retained_scopes": [
     {
       "scope": "Other Tier 2 matchups",

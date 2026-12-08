@@ -726,13 +726,14 @@ block cancellingRefunds:
 
 echo "Testing the reference overlord grows its opening economy"
 block openingEconomy:
-  ## Starting food is already supplied; bots first gather and train workers.
+  # The opening gathers wood, builds a Barracks, and trains its first troops.
+  const OpeningTicks = 120 * TickRate
   let source = readFile("games/light_vs_dark/players/base.bas")
-  var game = newGame(map, TickRate * 90)
+  var game = newGame(map, OpeningTicks)
   loadBots(game, [source, source])
   proc decide(w: World) =
     runBotDecisions(game)
-  for _ in 1 .. TickRate * 90:
+  for _ in 1 .. OpeningTicks:
     game.world.tickWorld(decide)
   for player in 0'i32 ..< DefaultPlayerCount:
     doAssert game.brains[player] != nil and game.brains[player].ready,

@@ -1,5 +1,5 @@
 {
-  "game_revision": "5336154a",
+  "game_revision": "3d4b54f9",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -7,10 +7,10 @@
   "battles": 2800,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": false,
+  "gameplay_changed": true,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "3cbf584e643e98f601628127341ecf62e55f3a64174abf5b8f0feb5a27d99f15",
-    "games/light_vs_dark/sim.nim": "3a9c68f5c4ffd078ae14ae9039b11e0f98d2459c74a354ab59d268c647a3e8f2",
+    "games/light_vs_dark/content.nim": "94e11657faac68a559dfabe1ade85946125143440c0948d3e780431aea64e6ed",
+    "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
@@ -18,11 +18,11 @@
   "retested_battles": 48,
   "reused_battles": 2752,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Refreshed the mixed army versus eight Archers with the mixed Archers opening fire and the opposing Archers kiting together. Other matchup results are retained.",
+  "reuse_reason": "Refreshed the mixed army versus ten Soldiers after the close sword range change, with Archers supporting their engaged Soldier screen from behind. Other matchup results are historical.",
   "retested_matchups": [
-    "mixed-vs-archers-u0",
-    "mixed-vs-archers-u1",
-    "mixed-vs-archers-u2"
+    "mixed-vs-soldiers-u0",
+    "mixed-vs-soldiers-u1",
+    "mixed-vs-soldiers-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
@@ -30,7 +30,7 @@
     "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
     "tools/lvd/balance_rules.nim": "074d82a4264a82274d76c66e4ba88366eaf5c3f9c43b1b2ad40d1e74585b590b",
-    "tools/lvd/cost_analysis.nim": "be6636f911a2ef6a6161c01539ec762ee74f81830a40e621c120f4b20d453920"
+    "tools/lvd/cost_analysis.nim": "63edd84ec0c4bf7b82e59b0b1984ac6430c60ec39ce7fb0a6d031bcf68453e57"
   },
   "scoring_updates": [
     {
@@ -422,12 +422,26 @@
         "mixed-vs-soldiers-u1",
         "mixed-vs-soldiers-u2"
       ]
+    },
+    {
+      "game_revision": "5336154a",
+      "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+      "refreshed_scope": "Tier 1 mixed army versus kiting Archers",
+      "retested_battles": 48,
+      "reused_battles": 2752,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Refreshed the mixed army versus eight Archers with the mixed Archers opening fire and the opposing Archers kiting together. Other matchup results are retained.",
+      "retested_matchups": [
+        "mixed-vs-archers-u0",
+        "mixed-vs-archers-u1",
+        "mixed-vs-archers-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "2665b00789e7a03b24f5ac6a8483edb8ff14a0d40d7c463c3c75fe042a651180",
+  "rule_manifest_sha256": "8dcb897948b7f8b0e4027e60c570c55a3a106607dc93371a05c3ff5e56977ae8",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-  "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
-  "refreshed_scope": "Tier 1 mixed army versus kiting Archers",
+  "game_commit": "3d4b54f9ac879c424852053e37bcc9755034882f",
+  "refreshed_scope": "Tier 1 mixed army support versus Soldiers",
   "retained_scopes": [
     {
       "scope": "Other Tier 2 matchups",
@@ -466,8 +480,9 @@
       "game_revision": "81db28a6"
     },
     {
-      "scope": "Tier 1 mixed army versus Soldiers at 11 tiles",
+      "scope": "Tier 1 mixed army versus kiting Archers",
       "game_revision": "5336154a"
     }
-  ]
+  ],
+  "scenario_commit": "b615992c7906e806b7af270ff9a0952c31f26302"
 }

@@ -1,5 +1,5 @@
 {
-  "game_revision": "c0b2cde2",
+  "game_revision": "768d2783",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -7,22 +7,52 @@
   "battles": 2832,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": false,
+  "gameplay_changed": true,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "ce0a6640f45be022a0a02a8e0a1bcad7bba5d17bb8301060cafe3ec388d714da",
+    "games/light_vs_dark/content.nim": "244644d4286ce9f43527fd74c915bf8bef8207a839bfae129d4fb32541b00678",
     "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 48,
-  "reused_battles": 2784,
+  "retested_battles": 528,
+  "reused_battles": 2304,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "The Tier 2 cavalry panel now compares eleven Soldiers with five Riders. The new matchup replaces the fifteen upgraded Archers versus thirteen Riders case and its sixteen trials. The simulation retains all other matchup data.",
+  "reuse_reason": "Spider maximum health decreased from 45 to 40. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
   "retested_matchups": [
-    "soldiers11-riders5-u0",
-    "soldiers11-riders5-u1",
-    "soldiers11-riders5-u2"
+    "daemon-spider-package-u0",
+    "daemon-spider-package-u1",
+    "daemon-spider-package-u2",
+    "spider-near-budget-riders-u0",
+    "spider-near-budget-riders-u1",
+    "spider-near-budget-riders-u2",
+    "spider-near-budget-soldiers-u0",
+    "spider-near-budget-soldiers-u1",
+    "spider-near-budget-soldiers-u2",
+    "spider-package-archers-u0",
+    "spider-package-archers-u1",
+    "spider-package-archers-u2",
+    "spider-package-catapults-u0",
+    "spider-package-catapults-u1",
+    "spider-package-catapults-u2",
+    "spider-package-riders-u0",
+    "spider-package-riders-u1",
+    "spider-package-riders-u2",
+    "spider-package-soldiers-u0",
+    "spider-package-soldiers-u1",
+    "spider-package-soldiers-u2",
+    "spiders4-archers-u0",
+    "spiders4-archers-u1",
+    "spiders4-archers-u2",
+    "spiders4-catapults-u0",
+    "spiders4-catapults-u1",
+    "spiders4-catapults-u2",
+    "spiders4-riders-u0",
+    "spiders4-riders-u1",
+    "spiders4-riders-u2",
+    "spiders4-soldiers-u0",
+    "spiders4-soldiers-u1",
+    "spiders4-soldiers-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -725,12 +755,28 @@
         "soldiers-take-guard-u1",
         "soldiers-take-guard-u2"
       ]
+    },
+    {
+      "game_revision": "c0b2cde2",
+      "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
+      "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+      "refreshed_scope": "Eleven Soldiers versus five Riders",
+      "gameplay_changed": false,
+      "retested_battles": 48,
+      "reused_battles": 2784,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "The Tier 2 cavalry panel now compares eleven Soldiers with five Riders. The new matchup replaces the fifteen upgraded Archers versus thirteen Riders case and its sixteen trials. The simulation retains all other matchup data.",
+      "retested_matchups": [
+        "soldiers11-riders5-u0",
+        "soldiers11-riders5-u1",
+        "soldiers11-riders5-u2"
+      ]
     }
   ],
   "rule_manifest_sha256": "ad13547eb96d5b0535e4312e7c1b86a484d3e840c65da39c0dc04368b9b627ca",
   "poster_format": "Three tier posters with unit renders and validated matchup results.",
-  "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
-  "refreshed_scope": "Eleven Soldiers versus five Riders",
+  "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
+  "refreshed_scope": "Spider matchups with 40 HP",
   "retained_scopes": [
     {
       "scope": "Other matchups outside the tier posters",
@@ -741,15 +787,15 @@
       "game_revision": "3d4b54f9"
     },
     {
-      "scope": "Spider matchups",
-      "game_revision": "a49c93a7"
-    },
-    {
       "scope": "Daemon versus Skeletons",
       "game_revision": "e3545bcd"
     },
     {
       "scope": "Guard and Cannon Tower matchups",
+      "game_revision": "c0b2cde2"
+    },
+    {
+      "scope": "Eleven Soldiers versus five Riders",
       "game_revision": "c0b2cde2"
     }
   ],

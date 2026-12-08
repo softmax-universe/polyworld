@@ -6985,48 +6985,48 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
+          "met": 12,
+          "rate": 0.75,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
+            0.31653547662975734,
+            0.9662272991270828
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
-            "A": 15,
-            "B": 1
+            "A": 12,
+            "B": 4
           },
-          "median_seconds": 12.71,
-          "median_winning_seconds": 12.46,
-          "median_left_a": 4.0,
+          "median_seconds": 12.440000000000001,
+          "median_winning_seconds": 12.17,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
-          "passed": true,
-          "status": "PASS",
+          "met": 8,
+          "rate": 0.5,
+          "passed": false,
+          "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.1639434171391165,
+            0.8360565828608835
           ],
-          "seed_sd": 0.37201190457142247,
-          "seed_se": 0.1315260702022878,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "A": 8,
+            "B": 8
           },
-          "median_seconds": 14.54,
-          "median_winning_seconds": 14.12,
-          "median_left_a": 4.0,
-          "median_left_b": 0.0
+          "median_seconds": 12.895,
+          "median_winning_seconds": 12.42,
+          "median_left_a": 0.5,
+          "median_left_b": 0.5
         },
         {
           "upgrade": 2,
@@ -7045,10 +7045,10 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 11.23,
+          "median_seconds": 11.855,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_left_b": 2.5
         }
       ],
       "passed": false,
@@ -7109,9 +7109,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 9.58,
-          "median_winning_seconds": 9.58,
-          "median_left_a": 16.0,
+          "median_seconds": 9.684999999999999,
+          "median_winning_seconds": 9.684999999999999,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         },
         {
@@ -7131,9 +7131,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 10.059999999999999,
-          "median_winning_seconds": 10.059999999999999,
-          "median_left_a": 16.0,
+          "median_seconds": 10.04,
+          "median_winning_seconds": 10.04,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         },
         {
@@ -7153,9 +7153,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 10.309999999999999,
-          "median_winning_seconds": 10.309999999999999,
-          "median_left_a": 13.0,
+          "median_seconds": 10.625,
+          "median_winning_seconds": 10.625,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         }
       ],
@@ -7311,73 +7311,71 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 11,
-          "rate": 0.6875,
+          "met": 10,
+          "rate": 0.625,
           "passed": false,
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.3221108866163682,
-            0.8957395135617714
+            0.3001665804973094,
+            0.8470994214723824
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "A": 11,
-            "timeout": 5
+            "A": 10,
+            "timeout": 6
           },
-          "median_seconds": 15.025000000000002,
+          "median_seconds": 16.335,
           "median_winning_seconds": 13.54,
-          "median_left_a": 3.5,
+          "median_left_a": 3.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 5,
-          "rate": 0.3125,
+          "met": 6,
+          "rate": 0.375,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.1042604864382286,
-            0.6778891133836318
+            0.07542620029824168,
+            0.7827160597856395
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.44320263021395917,
+          "seed_se": 0.15669579263200217,
           "outcome_counts": {
-            "A": 5,
-            "timeout": 10,
-            "B": 1
+            "A": 6,
+            "timeout": 7,
+            "B": 3
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 19.38,
+          "median_seconds": 23.25,
+          "median_winning_seconds": 19.42,
           "median_left_a": 2.0,
           "median_left_b": 1.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 4,
-          "rate": 0.25,
+          "met": 0,
+          "rate": 0.0,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.033772700872917186,
-            0.6834645233702427
+            0.0,
+            0.42175251622837917
           ],
-          "seed_sd": 0.37796447300922725,
-          "seed_se": 0.1336306209562122,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 9,
-            "timeout": 3,
-            "A": 4
+            "B": 16
           },
-          "median_seconds": 18.939999999999998,
-          "median_winning_seconds": 20.94,
+          "median_seconds": 14.21,
+          "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_left_b": 3.0
         }
       ],
       "passed": false,
@@ -7460,8 +7458,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 14.775,
-          "median_winning_seconds": 14.775,
+          "median_seconds": 14.46,
+          "median_winning_seconds": 14.46,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -7480,11 +7478,12 @@
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "A": 16
+            "A": 14,
+            "timeout": 2
           },
-          "median_seconds": 15.13,
-          "median_winning_seconds": 15.13,
-          "median_left_a": 15.5,
+          "median_seconds": 16.54,
+          "median_winning_seconds": 15.835,
+          "median_left_a": 15.0,
           "median_left_b": 0.0
         }
       ],
@@ -7765,9 +7764,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 8.73,
-          "median_winning_seconds": 8.73,
-          "median_left_a": 12.5,
+          "median_seconds": 8.92,
+          "median_winning_seconds": 8.92,
+          "median_left_a": 13.0,
           "median_left_b": 0.0
         },
         {
@@ -7787,8 +7786,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 8.71,
-          "median_winning_seconds": 8.71,
+          "median_seconds": 8.79,
+          "median_winning_seconds": 8.79,
           "median_left_a": 13.0,
           "median_left_b": 0.0
         },
@@ -7809,8 +7808,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 8.38,
-          "median_winning_seconds": 8.38,
+          "median_seconds": 8.579999999999998,
+          "median_winning_seconds": 8.579999999999998,
           "median_left_a": 13.0,
           "median_left_b": 0.0
         }
@@ -8306,9 +8305,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 11.415,
-          "median_winning_seconds": 11.415,
-          "median_left_a": 11.5,
+          "median_seconds": 11.605,
+          "median_winning_seconds": 11.605,
+          "median_left_a": 8.5,
           "median_left_b": 0.0
         },
         {
@@ -8328,33 +8327,33 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 12.704999999999998,
-          "median_winning_seconds": 12.704999999999998,
-          "median_left_a": 11.0,
+          "median_seconds": 12.52,
+          "median_winning_seconds": 12.52,
+          "median_left_a": 8.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 9,
-          "rate": 0.5625,
+          "met": 4,
+          "rate": 0.25,
           "passed": false,
           "status": "FAIL",
-          "confidence": "uncertain",
+          "confidence": "confirmed",
           "ci95": [
-            0.1686438481249714,
-            0.9026294935826994
+            0.033772700872917186,
+            0.6834645233702427
           ],
-          "seed_sd": 0.4172614801981401,
-          "seed_se": 0.14752421108802058,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
-            "A": 9,
-            "B": 7
+            "A": 4,
+            "B": 12
           },
-          "median_seconds": 14.625,
-          "median_winning_seconds": 13.08,
-          "median_left_a": 2.5,
-          "median_left_b": 0.0
+          "median_seconds": 16.46,
+          "median_winning_seconds": 17.52,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
         }
       ],
       "passed": false,
@@ -8414,9 +8413,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 10.46,
-          "median_winning_seconds": 10.46,
-          "median_left_a": 7.0,
+          "median_seconds": 10.835,
+          "median_winning_seconds": 10.835,
+          "median_left_a": 8.0,
           "median_left_b": 0.0
         },
         {
@@ -8436,9 +8435,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 10.440000000000001,
-          "median_winning_seconds": 10.440000000000001,
-          "median_left_a": 7.0,
+          "median_seconds": 10.559999999999999,
+          "median_winning_seconds": 10.559999999999999,
+          "median_left_a": 8.0,
           "median_left_b": 0.0
         },
         {
@@ -8458,9 +8457,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 9.835,
-          "median_winning_seconds": 9.835,
-          "median_left_a": 7.0,
+          "median_seconds": 9.98,
+          "median_winning_seconds": 9.98,
+          "median_left_a": 8.0,
           "median_left_b": 0.0
         }
       ],
@@ -10584,7 +10583,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "c0b2cde2",
+    "game_revision": "768d2783",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10592,22 +10591,52 @@
     "battles": 2832,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": false,
+    "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "ce0a6640f45be022a0a02a8e0a1bcad7bba5d17bb8301060cafe3ec388d714da",
+      "games/light_vs_dark/content.nim": "244644d4286ce9f43527fd74c915bf8bef8207a839bfae129d4fb32541b00678",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 48,
-    "reused_battles": 2784,
+    "retested_battles": 528,
+    "reused_battles": 2304,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "The Tier 2 cavalry panel now compares eleven Soldiers with five Riders. The new matchup replaces the fifteen upgraded Archers versus thirteen Riders case and its sixteen trials. The simulation retains all other matchup data.",
+    "reuse_reason": "Spider maximum health decreased from 45 to 40. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
     "retested_matchups": [
-      "soldiers11-riders5-u0",
-      "soldiers11-riders5-u1",
-      "soldiers11-riders5-u2"
+      "daemon-spider-package-u0",
+      "daemon-spider-package-u1",
+      "daemon-spider-package-u2",
+      "spider-near-budget-riders-u0",
+      "spider-near-budget-riders-u1",
+      "spider-near-budget-riders-u2",
+      "spider-near-budget-soldiers-u0",
+      "spider-near-budget-soldiers-u1",
+      "spider-near-budget-soldiers-u2",
+      "spider-package-archers-u0",
+      "spider-package-archers-u1",
+      "spider-package-archers-u2",
+      "spider-package-catapults-u0",
+      "spider-package-catapults-u1",
+      "spider-package-catapults-u2",
+      "spider-package-riders-u0",
+      "spider-package-riders-u1",
+      "spider-package-riders-u2",
+      "spider-package-soldiers-u0",
+      "spider-package-soldiers-u1",
+      "spider-package-soldiers-u2",
+      "spiders4-archers-u0",
+      "spiders4-archers-u1",
+      "spiders4-archers-u2",
+      "spiders4-catapults-u0",
+      "spiders4-catapults-u1",
+      "spiders4-catapults-u2",
+      "spiders4-riders-u0",
+      "spiders4-riders-u1",
+      "spiders4-riders-u2",
+      "spiders4-soldiers-u0",
+      "spiders4-soldiers-u1",
+      "spiders4-soldiers-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -11310,12 +11339,28 @@
           "soldiers-take-guard-u1",
           "soldiers-take-guard-u2"
         ]
+      },
+      {
+        "game_revision": "c0b2cde2",
+        "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
+        "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+        "refreshed_scope": "Eleven Soldiers versus five Riders",
+        "gameplay_changed": false,
+        "retested_battles": 48,
+        "reused_battles": 2784,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "The Tier 2 cavalry panel now compares eleven Soldiers with five Riders. The new matchup replaces the fifteen upgraded Archers versus thirteen Riders case and its sixteen trials. The simulation retains all other matchup data.",
+        "retested_matchups": [
+          "soldiers11-riders5-u0",
+          "soldiers11-riders5-u1",
+          "soldiers11-riders5-u2"
+        ]
       }
     ],
     "rule_manifest_sha256": "ad13547eb96d5b0535e4312e7c1b86a484d3e840c65da39c0dc04368b9b627ca",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
-    "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
-    "refreshed_scope": "Eleven Soldiers versus five Riders",
+    "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
+    "refreshed_scope": "Spider matchups with 40 HP",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
@@ -11326,15 +11371,15 @@
         "game_revision": "3d4b54f9"
       },
       {
-        "scope": "Spider matchups",
-        "game_revision": "a49c93a7"
-      },
-      {
         "scope": "Daemon versus Skeletons",
         "game_revision": "e3545bcd"
       },
       {
         "scope": "Guard and Cannon Tower matchups",
+        "game_revision": "c0b2cde2"
+      },
+      {
+        "scope": "Eleven Soldiers versus five Riders",
         "game_revision": "c0b2cde2"
       }
     ],

@@ -3,6 +3,9 @@
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+
+from tools.lvd import upgrade_matchups
 
 
 EXPORT = Path(__file__).resolve().parents[1] / "docs/lvd-balance"
@@ -58,6 +61,33 @@ class UpgradeMatchupTests(unittest.TestCase):
             self.assertEqual(added_to_series, row["additionalBattles"])
             added += added_to_series
         self.assertEqual(added, self.report["additionalBattles"])
+
+    def test_later_batch_winner_cannot_hide_smaller_army(self):
+        study = upgrade_matchups.STUDIES[0]
+        rows = [row for row in self.archive["rows"] if (row["unit"], row["upgrade"]) == study[2:]]
+        series = [dict(count=count, wins=0, trials=6, draws=0, timeouts=0) for count in range(1, 9)]
+        archive = dict(self.archive, maximum=8, rows=[dict(row, series=series) for row in rows])
+
+        def measure_chunk(engine, directory, study, old, first, last, seeds):
+            points = []
+            for count in range(first, last + 1):
+                won = old["tier"] == 1 and count in {2, 5}
+                points.append({**{key: old[key] for key in upgrade_matchups.BUDGET_FIELDS},
+                               "count": count, "wins": 9 if won else 0, "trials": 16 if won else 8,
+                               "draws": 0, "timeouts": 0})
+                if won:
+                    break
+            return points
+
+        with patch.object(upgrade_matchups, "STUDIES", (study,)), \
+                patch.object(upgrade_matchups, "measure_chunk", side_effect=measure_chunk), \
+                patch.object(upgrade_matchups, "as_completed", side_effect=reversed), \
+                patch("builtins.print"):
+            report = upgrade_matchups.build_report(None, archive, jobs=2)
+        first, second = report["rows"]
+        self.assertEqual(first["count"], 2)
+        self.assertEqual(first["additionalBattles"], 12)
+        self.assertIsNone(second["count"])
 
 
 if __name__ == "__main__":

@@ -1,11 +1,17 @@
 """Find the first same-budget matchup the upgraded army wins in a majority of trials."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+
+if __package__:
+    from .poster_workers import default_jobs
+else:
+    from poster_workers import default_jobs
 
 
 # The study index matches UpgradeStudies in balance_rules.nim.
@@ -18,6 +24,7 @@ STUDIES = (
 )
 TRIAL_FIELDS = ("count", "wins", "trials")
 BUDGET_FIELDS = ("unit", "upgrade", "tier", "researchGold", "researchWood", "unitGold", "unitWood", "extraUnits")
+SIZES_PER_BATCH = 4
 
 
 def summarize(study_id, archive, observed, maximum, total_trials):
@@ -58,20 +65,20 @@ def summarize(study_id, archive, observed, maximum, total_trials):
     )
 
 
-def study_matchup(engine, directory, study, archive, maximum, seeds):
+def measure_chunk(engine, directory, study, archive, first, last, seeds):
     index, name, _, _ = study
     tier = archive["tier"]
     study_id = f"{name}-{tier}"
-    prefix = directory / f"{study_id}-prefix.json"
-    output = directory / f"{study_id}.jsonl"
-    prefix.write_text(json.dumps(archive["series"]))
-    subprocess.run([str(engine), "upgrade-matchup", str(output), str(index), str(tier), "1",
-                    str(maximum), str(seeds), str(prefix)], check=True)
-    result = summarize(study_id, archive, [json.loads(line) for line in output.read_text().splitlines()],
-                       maximum, seeds * 2)
-    print(f"{study_id}: {result['count']} vs {result['opponentCount']}, {result['wins']}/{result['trials']} wins, "
-          f"searched through {result['examinedThrough']}, {result['additionalBattles']} new trials", flush=True)
-    return result
+    prefix = directory / f"{study_id}-{first}-prefix.json"
+    output = directory / f"{study_id}-{first}.jsonl"
+    prefix.write_text(json.dumps(archive["series"][first - 1:last]))
+    subprocess.run([str(engine), "upgrade-matchup", str(output), str(index), str(tier), str(first),
+                    str(last), str(seeds), str(prefix)], check=True)
+    return [json.loads(line) for line in output.read_text().splitlines()]
+
+
+def first_majority(points, seeds):
+    return next((point["count"] for point in points if point["wins"] > seeds), None)
 
 
 def build_report(engine, archive, jobs):
@@ -82,11 +89,41 @@ def build_report(engine, archive, jobs):
     previous = {(row["unit"], row["upgrade"], row["tier"]): row for row in archive["rows"]}
     if any(len(row["series"]) != maximum for row in previous.values()):
         raise ValueError("Each archived series must contain all army sizes")
+    studies = {f"{study[1]}-{tier}": (study, previous[study[2:] + (tier,)])
+               for tier in (1, 2) for study in STUDIES}
+    # Existing wins can bound the search. Earlier sizes may still win after resuming.
+    limits = {key: first_majority(old["series"], seeds) or maximum for key, (_, old) in studies.items()}
+    measured = defaultdict(list)
     with TemporaryDirectory(prefix="lvd-upgrade-matchups-") as tmp, ThreadPoolExecutor(jobs) as workers:
         directory = Path(tmp)
-        futures = [workers.submit(study_matchup, engine, directory, study, previous[study[2:] + (tier,)],
-                                  maximum, seeds) for tier in (1, 2) for study in STUDIES]
-        rows = [future.result() for future in futures]
+        pending = {
+            workers.submit(measure_chunk, engine, directory, study, old, first,
+                           min(first + SIZES_PER_BATCH - 1, limits[key]), seeds): (key, first)
+            for first in range(1, maximum + 1, SIZES_PER_BATCH)
+            for key, (study, old) in studies.items() if first <= limits[key]
+        }
+        for future in as_completed(pending):
+            if future.cancelled():
+                continue
+            key, _ = pending[future]
+            points = future.result()
+            measured[key].extend(points)
+            winner = first_majority(points, seeds)
+            if winner is not None and winner < limits[key]:
+                limits[key] = winner
+                for later, (study_id, batch_start) in pending.items():
+                    if study_id == key and batch_start > winner:
+                        later.cancel()
+
+    rows = []
+    for key, (_, old) in studies.items():
+        # Concurrent batches can finish out of order or beyond the first winner.
+        observed = sorted((point for point in measured[key] if point["count"] <= limits[key]),
+                          key=lambda point: point["count"])
+        result = summarize(key, old, observed, maximum, seeds * 2)
+        rows.append(result)
+        print(f"{key}: {result['count']} vs {result['opponentCount']}, {result['wins']}/{result['trials']} wins, "
+              f"searched through {result['examinedThrough']}, {result['additionalBattles']} new trials", flush=True)
     return {"minimum": 1, "maximum": maximum, "seedCount": seeds, "mirrors": 2,
             "trials": seeds * 2, "additionalBattles": sum(row["additionalBattles"] for row in rows),
             "rows": rows}
@@ -97,8 +134,10 @@ def main():
     parser.add_argument("engine", type=Path)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--jobs", type=int, default=default_jobs(), help="Concurrent match workers")
     args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("jobs must be positive")
     report = build_report(args.engine.resolve(), json.loads(args.archive.read_text()), args.jobs)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
 

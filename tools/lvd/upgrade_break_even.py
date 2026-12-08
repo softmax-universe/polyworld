@@ -8,6 +8,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+if __package__:
+    from .poster_workers import default_jobs
+else:
+    from poster_workers import default_jobs
+
 
 STUDIES = 8  # In the same order as UpgradeStudies in balance_rules.nim.
 
@@ -76,7 +81,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--maximum", type=int, default=65)
     parser.add_argument("--seeds", type=int, default=8)
-    parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--jobs", type=int, default=default_jobs(), help="Concurrent match workers")
     args = parser.parse_args()
     if not 1 <= args.maximum <= 100 or args.seeds < 1 or args.jobs < 1:
         parser.error("maximum must be 1–100 and seeds/jobs must be positive")

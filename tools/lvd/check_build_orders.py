@@ -9,6 +9,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+if __package__:
+    from .poster_workers import default_jobs
+else:
+    from poster_workers import default_jobs
+
 
 def order_key(plan):
     settings = dict(builderResource="gold", priorityMode="opportunistic", workerRally=[],
@@ -73,6 +78,24 @@ def replay(engine, scenario, batch, temp, index):
     return json.loads(measured.read_text())
 
 
+def candidate_batches(goals, jobs):
+    """Spread each goal's candidates across workers, including single-goal searches."""
+    total = sum(len(goal["candidates"]) for goal in goals)
+    # Two batches per worker give peers work to pick up when a replay runs long.
+    size = min(total, jobs * 2 if jobs > 1 else 1)
+    shards = [{} for _ in range(size)]
+    index = 0
+    for goal in goals:
+        goal_id = goal["id"]
+        for candidate in goal["candidates"]:
+            shard = shards[index % size]
+            if goal_id not in shard:
+                shard[goal_id] = dict(goal, candidates=[])
+            shard[goal_id]["candidates"].append(candidate)
+            index += 1
+    return [list(shard.values()) for shard in shards]
+
+
 def best_runs(runs):
     return sorted((run for run in runs if run["completed"]), key=lambda run: run["seconds"])
 
@@ -112,14 +135,19 @@ def check_builds(engine, model, seed_count, alternatives, rounds, jobs):
 
     def measure(batch, temp, pool):
         nonlocal measured_scenario
-        size = min(len(batch), jobs)
-        pending = [pool.submit(replay, engine, scenario, batch[index::size], temp, index)
-                   for index in range(size)]
+        pending = [pool.submit(replay, engine, scenario, shard, temp, index)
+                   for index, shard in enumerate(candidate_batches(batch, jobs))]
+        by_plan = {}
         for process in pending:
             measured = process.result()
             measured_scenario = measured["scenario"]
             for goal in measured["goals"]:
-                runs[goal["id"]].extend(goal["runs"])
+                for run in goal["runs"]:
+                    by_plan[goal["id"], run["planId"]] = run
+        # Equal times favor the earlier registered candidate, independent of sharding.
+        for goal in batch:
+            goal_id = goal["id"]
+            runs[goal_id].extend(by_plan[goal_id, plan["planId"]] for plan in goal["candidates"])
 
     with TemporaryDirectory(prefix="lvd-build-orders-") as directory, ThreadPoolExecutor(jobs) as pool:
         temp = Path(directory)
@@ -216,7 +244,8 @@ def main():
     parser.add_argument("--seeds", type=int, default=8, help="Number of modeled candidates per goal")
     parser.add_argument("--alternatives", type=int, default=24, help="Candidates per goal per search round")
     parser.add_argument("--rounds", type=int, default=2)
-    parser.add_argument("--jobs", type=int, default=4, help="Parallel game runner processes")
+    parser.add_argument("--jobs", type=int, default=default_jobs(),
+                        help="Parallel game runner processes (default: all available CPUs)")
     args = parser.parse_args()
     if args.seeds < 1 or args.alternatives < 1 or args.rounds < 0 or args.jobs < 1:
         parser.error("seeds, alternatives, and jobs must be positive and rounds non-negative")

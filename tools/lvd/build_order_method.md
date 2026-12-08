@@ -49,7 +49,7 @@ nim c -d:release --out:/tmp/lvd-build-order-plan tools/lvd/build_order_plan.nim
 /tmp/lvd-build-order-plan /tmp/lvd-build-order-battle.json 24
 nim c -d:headless --out:/tmp/lvd-build-order-sim tools/lvd/build_order_sim.nim
 python3 tools/lvd/check_build_orders.py /tmp/lvd-build-order-sim /tmp/lvd-build-order-battle.json \
-  docs/lvd-balance/build-orders.json --seeds 28 --alternatives 40 --rounds 2 --jobs 5
+  docs/lvd-balance/build-orders.json --seeds 28 --alternatives 40 --rounds 2
 nim c -r --out:/tmp/lvd-build-army-render tools/lvd/render_armies.nim \
   docs/lvd-balance/build-armies --build-goals docs/lvd-balance/build-orders.json
 nim c -r --out:/tmp/lvd-build-order-poster tools/lvd/build_order_poster.nim docs/lvd-balance/build-orders.json
@@ -62,6 +62,11 @@ The measured search first replays modeled candidates in each economy group.
 Two refinement rounds test changes to the mine and wood split, reserve spending,
 production priority, and spell timing. These results apply to the tested
 openings on this map seed.
+
+The replay search distributes candidates across the available CPU cores, even
+when benchmarking one goal. Each worker runs an isolated game process. Pass
+`--jobs N` to cap concurrency or `--jobs 1` for a serial run. Candidate order
+and tie-breaking are shared across serial and parallel runs.
 
 The plan command accepts a candidate count, an optional `all` or goal ID filter,
 a JSON economy profile (or `-` for defaults), and an optional `both`, `one-base`,

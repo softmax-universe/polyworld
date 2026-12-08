@@ -134,3 +134,6 @@ python3 -m unittest discover -s tests -p 'test_lvd_upgrade_*.py'
 To rebuild the historical scan, run `python3 tools/lvd/upgrade_break_even.py
 /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json` before generating
 the new report.
+
+Both upgrade drivers distribute army sizes across the available CPU cores.
+Use `--jobs N` to cap concurrent game processes or `--jobs 1` for a serial run.

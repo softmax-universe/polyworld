@@ -92,6 +92,21 @@ class PosterCoverageTests(unittest.TestCase):
             with self.subTest(tier=tier["tier"]):
                 self.assertLessEqual(topics, {row["id"] for row in tier["cases"] + tier["design_goals"]})
 
+    def test_tier_two_groups_attacks_and_defenses_by_tower_type(self):
+        tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
+        columns = {}
+        for row in sorted(tiers[1]["cases"], key=lambda row: (row["x"], row["y"])):
+            columns.setdefault(row["x"], []).append(row["id"])
+        self.assertEqual(list(columns.values()), [
+            ["riders5-archers9", "fully-upgraded-archers7-riders9", "fully-upgraded-archers15-riders13",
+             "catapult-counter-soldiers", "catapult-counter-archers", "catapult-counter-riders",
+             "healer5-soldiers", "healer5-archers"],
+            ["soldiers-take-guard", "archers-take-guard", "riders-take-guard", "catapults3-guards5",
+             "guard-holds-soldiers", "guard-holds-archers", "guard-holds-riders"],
+            ["soldiers-take-cannon", "archers-take-cannon", "riders-take-cannon", "catapults5-cannons6",
+             "cannon-holds-soldiers", "cannon-holds-archers", "cannon-holds-riders"],
+        ])
+
     def test_tier_three_shows_paid_packages_and_daemons(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
         tier = tiers[2]

@@ -21,14 +21,19 @@ const
 let
   background = parseHtmlColor("#0b1119")
   card = parseHtmlColor("#0e151f")
+  tierTwoBackground = parseHtmlColor("#0a0f17")
+  tierTwoCard = parseHtmlColor("#0f1722")
+  tierTwoHeading = parseHtmlColor("#1a2534")
   white = parseHtmlColor("#eff3f9")
   muted = parseHtmlColor("#a4b3c8")
   gold = parseHtmlColor("#e5bf78")
   goldBackground = parseHtmlColor("#463522")
   red = parseHtmlColor("#ff8290")
   redBackground = parseHtmlColor("#632332")
+  tierTwoRedBackground = parseHtmlColor("#6d2737")
   green = parseHtmlColor("#8bdfb5")
   greenBackground = parseHtmlColor("#153f34")
+  tierTwoGreenBackground = parseHtmlColor("#174539")
 
 var regular, bold: Font
 
@@ -72,9 +77,14 @@ proc armyLabel(army: JsonNode, showInvestment: bool): string =
     result.add " U" & $army["upgrade"].getInt
 
 proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark: string,
-    showInvestment: bool) =
-  image.box(x, y, ArmyWidth, RowHeight - 8, card)
+    showInvestment, tierTwo: bool) =
+  image.box(x, y, ArmyWidth, RowHeight - 8, if tierTwo: tierTwoCard else: card)
   let shot = readImage(root / "armies" / army["image"].getStr)
+  if tierTwo:
+    # The game renders have an opaque matte. Match it to the brighter card.
+    let matte = rgbx(14, 20, 28, 255)
+    for pixel in shot.data.mitems:
+      if pixel == matte: pixel = rgbx(15, 23, 34, 255)
   image.draw(shot.resize(336, 126), translate(vec2((x + 26).float32, y.float32)))
   image.text(army.armyLabel(showInvestment), x + 16, y + 124, ArmyWidth - 32, 24, strong = true)
   var price = whole(army["gold"].getInt) & "g  " & whole(army["wood"].getInt) & "w"
@@ -88,17 +98,18 @@ proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark:
     image.text("BUDGET", badgeX, y + 164, 104, 15, muted, strong = true, centered = true)
 
 proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: string,
-    showInvestment: bool) =
+    showInvestment, tierTwo: bool) =
   let ax = x + 16
   let cx = ax + ArmyWidth + 16
   let bx = cx + CenterWidth + 16
-  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment)
-  image.armyCard(spec["b"], bx, y, root, "", showInvestment)
+  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo)
+  image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo)
   let passed = spec["passed"].getBool
   let partial = showInvestment and not passed and spec["results"].getElems.anyIt(it["passed"].getBool)
-  let (status, tint, fill) = if passed: ("PASS", green, greenBackground)
+  let (status, tint, fill) = if passed:
+      ("PASS", green, (if tierTwo: tierTwoGreenBackground else: greenBackground))
     elif partial: ("PARTIAL", gold, goldBackground)
-    else: ("FAIL", red, redBackground)
+    else: ("FAIL", red, (if tierTwo: tierTwoRedBackground else: redBackground))
   image.box(cx, y, CenterWidth, RowHeight - 8, fill)
   image.box(cx, y, CenterWidth, 4, tint)
   let relation = case spec["goal"].getStr
@@ -139,15 +150,19 @@ proc towerBudgetMark(spec: JsonNode): string =
   else: ""
 
 proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: JsonNode,
-    towerBudgets = false, showInvestment = false) =
-  image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
-  image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
+    tierTwo = false, showInvestment = false) =
+  if tierTwo:
+    image.box(x + 16, top + 8, PanelWidth - 32, 52, tierTwoHeading)
+    image.text(panel.name.toUpperAscii, x + 30, top + 17, PanelWidth - 60, 32, gold, strong = true)
+  else:
+    image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
+    image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
   if panel.caption.len > 0:
     image.text(panel.caption, x + PanelWidth - 388, top + 31, 370, 20, muted, centered = true)
   for j, spec in panel.cases:
     let y = top + PanelHeader + j * RowHeight
-    let budgetMark = if towerBudgets: towerBudgetMark(spec) else: ""
-    image.matchup(spec, x, y, root, budgetMark, showInvestment)
+    let budgetMark = if tierTwo: towerBudgetMark(spec) else: ""
+    image.matchup(spec, x, y, root, budgetMark, showInvestment, tierTwo)
     let row = %*{"id": spec["id"].getStr, "panel": panel.name,
       "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
     if budgetMark.len > 0: row["attacker_budget"] = %budgetMark
@@ -159,8 +174,8 @@ proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: Js
       "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
     y += GoalHeight
 
-proc sheetTitle(image: Image, title: string) =
-  image.fill(background)
+proc sheetTitle(image: Image, title: string, fill = background) =
+  image.fill(fill)
   image.text("LIGHT vs DARK  /  " & title, Margin, 24, image.width - Margin * 2, 42,
     gold, strong = true)
 
@@ -240,7 +255,7 @@ proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
   let name = "poster-tier-" & $tier & ".png"
   let image = newImage(width, height)
   let title = "TIER " & $tier
-  if compact: image.sheetTitle(title)
+  if compact: image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
   else: image.sheetHeader(report, title, shown, subtitle)
   result = %*{"tier": tier, "image": name, "width": width, "height": height,
     "cases": [], "design_goals": []}
@@ -248,7 +263,7 @@ proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
     let x = Margin + i * (PanelWidth + PanelGap)
     var top = headerHeight
     for panel in column:
-      image.drawPanel(panel, x, top, root, result, towerBudgets = tier == 2,
+      image.drawPanel(panel, x, top, root, result, tierTwo = tier == 2,
         showInvestment = tier == 3)
       top += panel.panelHeight + PanelGap
   if not compact: image.sheetFooter(tier)
@@ -271,9 +286,10 @@ proc renderTiers(report: JsonNode, root: string) =
     mixed = Panel(name: "Mixed armies")
     pushing = Panel(name: "Pushing & territory")
     riders = Panel(name: "Riders against foot troops")
-    guards = Panel(name: "Guard towers")
-    cannons = Panel(name: "Cannon towers")
-    breaches = Panel(name: "Siege against towers")
+    attackGuards = Panel(name: "Attacking Guard Towers")
+    defendGuards = Panel(name: "Guard Towers Defending")
+    attackCannons = Panel(name: "Attacking Cannon Towers")
+    defendCannons = Panel(name: "Cannon Towers Defending")
     siege = Panel(name: "Catapults")
     healing = Panel(name: "Flesh Bind & healing")
     spiderPackages = Panel(name: "Spiders · Warlock investment")
@@ -291,10 +307,14 @@ proc renderTiers(report: JsonNode, root: string) =
       elif id.startsWith("skeleton-package-"): skeletonPackages.cases.add spec
       elif not id.startsWith("spiders4-"): raise newException(ValueError, "No summon panel for " & id)
     else:
-      if id.startsWith("catapults"): breaches.cases.add spec
+      if spec.getOrDefault("rule_id").getStr in ["double-spending-towers", "siege-towers"]:
+        case spec["b"]["kind"].getStr
+        of "GuardTowers": attackGuards.cases.add spec
+        of "CannonTowers": attackCannons.cases.add spec
+        else: raise newException(ValueError, "No defending tower for " & id)
       elif id.startsWith("catapult"): siege.cases.add spec
-      elif id.startsWith("guard-holds-") or id.endsWith("-take-guard"): guards.cases.add spec
-      elif id.startsWith("cannon-holds-") or id.endsWith("-take-cannon"): cannons.cases.add spec
+      elif id.startsWith("guard-holds-"): defendGuards.cases.add spec
+      elif id.startsWith("cannon-holds-"): defendCannons.cases.add spec
       elif id.startsWith("mixed-vs-"): mixed.cases.add spec
       elif spec["poster_panel"].getStr == "Cavalry / Riders": riders.cases.add spec
       elif spec["poster_panel"].getStr == "Archers & Soldiers": swords.cases.add spec
@@ -315,8 +335,8 @@ proc renderTiers(report: JsonNode, root: string) =
   let tiers = newJArray()
   tiers.add renderTier(report, [@[swords, mixed, pushing]],
     root, 1, "Swords, archers, mixed armies & pushing")
-  tiers.add renderTier(report, [@[riders, siege], @[guards, healing], @[cannons, breaches]],
-    root, 2, "")
+  tiers.add renderTier(report, [@[riders, siege, healing], @[attackGuards, defendGuards],
+    @[attackCannons, defendCannons]], root, 2, "")
   tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3, "")
   writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
 

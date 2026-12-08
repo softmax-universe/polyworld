@@ -69,7 +69,7 @@
     "tier": 2,
     "image": "poster-tier-2.png",
     "width": 3478,
-    "height": 1852,
+    "height": 1948,
     "cases": [
       {
         "id": "riders5-archers9",
@@ -120,83 +120,93 @@
         "height": 196
       },
       {
-        "id": "guard-holds-soldiers",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 160,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "soldiers-take-guard",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 356,
-        "width": 1106,
-        "height": 196,
-        "attacker_budget": "2×"
-      },
-      {
-        "id": "guard-holds-archers",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 552,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "archers-take-guard",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 748,
-        "width": 1106,
-        "height": 196,
-        "attacker_budget": "2×"
-      },
-      {
-        "id": "guard-holds-riders",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 944,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "riders-take-guard",
-        "panel": "Guard towers",
-        "x": 1186,
-        "y": 1140,
-        "width": 1106,
-        "height": 196,
-        "attacker_budget": "2×"
-      },
-      {
         "id": "healer5-soldiers",
         "panel": "Flesh Bind & healing",
-        "x": 1186,
-        "y": 1432,
+        "x": 56,
+        "y": 1528,
         "width": 1106,
         "height": 196
       },
       {
         "id": "healer5-archers",
         "panel": "Flesh Bind & healing",
-        "x": 1186,
-        "y": 1628,
+        "x": 56,
+        "y": 1724,
         "width": 1106,
         "height": 196
       },
       {
-        "id": "cannon-holds-soldiers",
-        "panel": "Cannon towers",
-        "x": 2316,
+        "id": "soldiers-take-guard",
+        "panel": "Attacking Guard Towers",
+        "x": 1186,
         "y": 160,
+        "width": 1106,
+        "height": 196,
+        "attacker_budget": "2×"
+      },
+      {
+        "id": "archers-take-guard",
+        "panel": "Attacking Guard Towers",
+        "x": 1186,
+        "y": 356,
+        "width": 1106,
+        "height": 196,
+        "attacker_budget": "2×"
+      },
+      {
+        "id": "riders-take-guard",
+        "panel": "Attacking Guard Towers",
+        "x": 1186,
+        "y": 552,
+        "width": 1106,
+        "height": 196,
+        "attacker_budget": "2×"
+      },
+      {
+        "id": "catapults3-guards5",
+        "panel": "Attacking Guard Towers",
+        "x": 1186,
+        "y": 748,
+        "width": 1106,
+        "height": 196,
+        "attacker_budget": "½×"
+      },
+      {
+        "id": "guard-holds-soldiers",
+        "panel": "Guard Towers Defending",
+        "x": 1186,
+        "y": 1040,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "guard-holds-archers",
+        "panel": "Guard Towers Defending",
+        "x": 1186,
+        "y": 1236,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "guard-holds-riders",
+        "panel": "Guard Towers Defending",
+        "x": 1186,
+        "y": 1432,
         "width": 1106,
         "height": 196
       },
       {
         "id": "soldiers-take-cannon",
-        "panel": "Cannon towers",
+        "panel": "Attacking Cannon Towers",
+        "x": 2316,
+        "y": 160,
+        "width": 1106,
+        "height": 196,
+        "attacker_budget": "2×"
+      },
+      {
+        "id": "archers-take-cannon",
+        "panel": "Attacking Cannon Towers",
         "x": 2316,
         "y": 356,
         "width": 1106,
@@ -204,56 +214,46 @@
         "attacker_budget": "2×"
       },
       {
-        "id": "cannon-holds-archers",
-        "panel": "Cannon towers",
+        "id": "riders-take-cannon",
+        "panel": "Attacking Cannon Towers",
         "x": 2316,
         "y": 552,
         "width": 1106,
-        "height": 196
+        "height": 196,
+        "attacker_budget": "2×"
       },
       {
-        "id": "archers-take-cannon",
-        "panel": "Cannon towers",
+        "id": "catapults5-cannons6",
+        "panel": "Attacking Cannon Towers",
         "x": 2316,
         "y": 748,
         "width": 1106,
         "height": 196,
-        "attacker_budget": "2×"
+        "attacker_budget": "½×"
       },
       {
-        "id": "cannon-holds-riders",
-        "panel": "Cannon towers",
+        "id": "cannon-holds-soldiers",
+        "panel": "Cannon Towers Defending",
         "x": 2316,
-        "y": 944,
+        "y": 1040,
         "width": 1106,
         "height": 196
       },
       {
-        "id": "riders-take-cannon",
-        "panel": "Cannon towers",
+        "id": "cannon-holds-archers",
+        "panel": "Cannon Towers Defending",
         "x": 2316,
-        "y": 1140,
+        "y": 1236,
         "width": 1106,
-        "height": 196,
-        "attacker_budget": "2×"
+        "height": 196
       },
       {
-        "id": "catapults3-guards5",
-        "panel": "Siege against towers",
+        "id": "cannon-holds-riders",
+        "panel": "Cannon Towers Defending",
         "x": 2316,
         "y": 1432,
         "width": 1106,
-        "height": 196,
-        "attacker_budget": "½×"
-      },
-      {
-        "id": "catapults5-cannons6",
-        "panel": "Siege against towers",
-        "x": 2316,
-        "y": 1628,
-        "width": 1106,
-        "height": 196,
-        "attacker_budget": "½×"
+        "height": 196
       }
     ],
     "design_goals": []

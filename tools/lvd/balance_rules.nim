@@ -5,6 +5,8 @@
 ## tmp/lvd_rules tech-costs tmp/lvd-tech-costs.csv
 ## python3 tools/lvd/balance_rules_report.py tmp/lvd-rules.csv tmp/lvd-rules.html --stats tmp/lvd-rule-stats.csv --tech-costs tmp/lvd-tech-costs.csv
 ## 16 seeds, mirrored owners, 180-second limit, no timeout counted as a win.
+## Soldiers spending 2x/3x pass by surviving 180s or winning earlier;
+## equal-cost archers still need an elimination win within that limit.
 ## Tech 1 = soldiers/archers; Tech 2 = riders/catapults/healing;
 ## Tech 3 = spiders/daemons/skeletons. Passive upgrade levels remain 0/1/2.
 ## Research is unlocked before combat except explicitly charged unlock studies.

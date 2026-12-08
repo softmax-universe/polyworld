@@ -15,6 +15,16 @@ from pathlib import Path
 MIN_WIN_RATE = 0.75
 EXCLUDED_COMBAT_FORCES = {"Mages", "Necrolytes"}
 EXCLUDED_COMBAT_STATS = {"MageUnit", "ClericUnit"}
+SOLDIER_SURVIVAL_SECONDS = 180
+
+
+def soldiers_outlast_archers(row):
+    """A = archers, B = soldiers. Early elimination or 180s survival passes."""
+    if int(row["left_b"]) <= 0:
+        return False
+    if row["outcome"] == "B" and int(row["left_a"]) == 0:
+        return True
+    return row["outcome"] == "timeout" and float(row["seconds"]) >= SOLDIER_SURVIVAL_SECONDS
 
 
 def normalize_upgrade_terms(row):
@@ -160,8 +170,8 @@ def load(path):
 def summarize(groups):
     definitions = [
         ("Archers beat soldiers at equal cost", "archers-soldiers", lambda r: r["label"].startswith("1x-"), "A"),
-        ("Soldiers at 2x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("2x-"), "B"),
-        ("Soldiers at 3x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("3x-"), "B"),
+        ("Soldiers at 2x cost outlast archers for 3 minutes", "archers-soldiers", lambda r: r["label"].startswith("2x-"), "outlast"),
+        ("Soldiers at 3x cost outlast archers for 3 minutes", "archers-soldiers", lambda r: r["label"].startswith("3x-"), "outlast"),
         ("Soldiers, archers and riders beat catapults at cost", "units-catapult", lambda r: True, "A"),
         ("Catapults beat towers worth 2x their cost", "siege-towers", lambda r: "-x0-" in r["label"], "A"),
         ("Towers hold against non-siege at equal cost", "units-towers", lambda r: "-x1-" in r["label"], "hold"),
@@ -185,6 +195,7 @@ def summarize(groups):
         def success(r):
             if goal == "hold": return r["outcome"] != "A"
             if goal == "not-B": return r["outcome"] != "B"
+            if goal == "outlast": return soldiers_outlast_archers(r)
             return r["outcome"] == goal
         count = sum(len(rs) for rs in cells)
         met = sum(sum(map(success, rs)) / len(rs) >= MIN_WIN_RATE for rs in cells)
@@ -201,7 +212,7 @@ def summarize(groups):
             passing_types = sum(all(values) for values in by_type.values())
             status = "Pass" if passing_types > len(by_type) / 2 else "Partial" if passing_types else "Fail"
         result.append(dict(rule=title, status=status, met=met, cells=len(cells), rate=rate,
-                           criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "wins",
+                           criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "survival successes" if goal == "outlast" else "wins",
                            battles=count, timeouts=timeouts, uncertain_cells=uncertain,
                            case_rate_min=min(cell_rates) if cell_rates else None,
                            case_rate_max=max(cell_rates) if cell_rates else None,
@@ -238,6 +249,7 @@ def main():
              "<p><strong>Progression guideline:</strong> reaching higher tech should require meaningful building and research investment and reward that investment. Combat after a path is unlocked and the full cost of reaching it are separate comparisons. The current skirmishes measure the former, charging named spell research where specified; they do not establish economic payback for a complete tech-up. The unlock-cost table records actual prerequisites without inventing new in-game gates.</p>",
              "<p>Open field; 24-tile approach; actual attack, movement, mana, cooldown, fog, misses, projectiles, splash and catapult dodging. Archers kite visible melee and close inside catapult minimum range. Riders accelerate through the approach normally. Mixed formations start with soldiers two tiles ahead of archers, then use ordinary soldier attack-move and the same archer controller. No coordinated formation-holding micro is added.</p>",
              "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Army sizes vary by rule; passive upgrade levels 0/1/2 are tested.</p>",
+             "<p><strong>Archer/soldier rules:</strong> at equal purchase cost, archers must eliminate the soldiers within 180 seconds; merely kiting until timeout does not pass. At 2x or 3x soldier spending, the soldiers instead pass by surviving to 180 seconds with at least one soldier alive, or by eliminating the archers earlier while retaining a survivor. A 180-second timeout counts as a survival success for those two rules, while remaining a timeout in all raw win/loss tables. Mutual elimination and premature timeouts do not pass.</p>",
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested upgrade level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
@@ -293,6 +305,16 @@ def main():
                                  tech_stage_a=stage_a, tech_stage_b=stage_b,
                                  upgrade_preset_a=r["upgrade_a"], upgrade_preset_b=r["upgrade_b"],
                                  a=dict(rate=a_rate, ci95=a_ci, **a), b=dict(rate=b_rate, ci95=b_ci, **b)))
+            if kind == "archers-soldiers":
+                survival_goal = label.startswith(("2x-", "3x-"))
+                objective = soldiers_outlast_archers if survival_goal else lambda x: x["outcome"] == "A"
+                met = sum(map(objective, rs))
+                goal_rate = met / len(rs)
+                goal_error = seed_uncertainty([rs], objective)
+                goal_ci = mirrored_interval(rs, objective)
+                details[-1] += (f'{met}/{len(rs)} · {rate_label(goal_rate, goal_error["seed_se"])}', interval_label(goal_ci))
+                matchups[-1].update(goal="soldier_survival_180s_or_early_win" if survival_goal else "archer_elimination_win",
+                                    goal_met=met, goal_rate=goal_rate, goal_ci95=goal_ci, goal_seed_se=goal_error["seed_se"])
             if kind == "spider-summoners":
                 summoned = statistics.mean(int(x["spiders_summoned"]) for x in rs)
                 casts = statistics.mean(int(x["spider_casts"]) for x in rs)
@@ -308,6 +330,7 @@ def main():
                                     mean_mages_alive_a=mages_a, mean_mages_alive_b=mages_b)
         headers = ["Matchup (A first; u = upgrade level)", "Cost A / B", "Tech stage A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"]
         if rule == "spider-summoners": headers += ["Mage starting mana", "Mean spiders spawned", "Mean summon casts"]
+        if rule == "archers-soldiers": headers += ["Rule met / trials · rate ± SE", "Rule 95% CI"]
         if rule in {"daemon-spiders", "daemon-towers"}: headers += ["Daemons cast (A)", "Spiders cast (B)", "Withdrawn mages alive A / B"]
         parts += [f"<h3>{html.escape(rule)}</h3>", table(headers, details)]
     parts.append("</html>")

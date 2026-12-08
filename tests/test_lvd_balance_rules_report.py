@@ -22,6 +22,36 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_soldier_survival_requires_the_full_limit_or_an_early_win(self):
+        for outcome, seconds, a, b, expected in [
+                ("timeout", 180, 2, 1, True),
+                ("B", 45, 0, 3, True),
+                ("timeout", 179.99, 2, 1, False),
+                ("A", 70, 1, 0, False),
+                ("draw", 180, 0, 0, False)]:
+            self.assertEqual(REPORT.soldiers_outlast_archers(dict(outcome=outcome,
+                             seconds=str(seconds), left_a=str(a), left_b=str(b))), expected)
+
+    def test_only_two_and_three_times_soldiers_get_survival_credit(self):
+        groups = {}
+        for multiple in [1, 2, 3]:
+            rows = cell([("timeout", "timeout"), ("B", "A")])
+            for row in rows:
+                outcome = row["outcome"]
+                row.update(rule="archers-soldiers", label=f"{multiple}x-u0-a7-s8",
+                           seconds="180" if outcome == "timeout" else "60",
+                           left_a="0" if outcome == "B" else "1",
+                           left_b="0" if outcome == "A" else "1")
+            groups[("archers-soldiers", rows[0]["label"])] = rows
+        summary = REPORT.summarize(groups)
+        self.assertEqual(summary[0]["rate"], .25)
+        self.assertEqual(summary[0]["criterion"], "wins")
+        for result in summary[1:3]:
+            self.assertEqual(result["rate"], .75)
+            self.assertEqual(result["criterion"], "survival successes")
+            self.assertEqual(result["status"], "Pass")
+            self.assertEqual(result["timeouts"], 2)
+
     def test_tech_stages_are_separate_from_passive_upgrade_levels(self):
         row = REPORT.normalize_upgrade_terms(dict(label="1x-t2-a7-s8", tech_a="2", tech_b="1"))
         self.assertEqual(row["label"], "1x-u2-a7-s8")

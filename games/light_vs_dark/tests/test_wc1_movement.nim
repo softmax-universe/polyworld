@@ -9,7 +9,7 @@ const
   MoveMilliTiles: array[UnitKind, int32] = [
     PeonUnit: 1224'i32,
     SoldierUnit: 1046'i32,
-    ArcherUnit: 1224'i32,
+    ArcherUnit: 1046'i32,
     MageUnit: 1046'i32,
     KnightUnit: 1469'i32,
     CatapultUnit: 562'i32,
@@ -66,7 +66,7 @@ block knightsAccelerateAndArcWhileArchersTurnImmediately:
     archerTop = world.unitMoveSpeed(0, ArcherUnit)
     start = knight.body.pos
   knight.body.facing = FixedZero
-  doAssert (knightTop / archerTop) in 1.195'fx .. 1.205'fx
+  doAssert (knightTop / archerTop) in 1.4'fx .. 1.41'fx
   doAssert world.applyMove(0, knight.id, 45, 20)
   doAssert world.applyMove(0, archer.id, 45, 20)
   world.run(1)

@@ -23,7 +23,7 @@ armor reduces basic damage, including direct catapult hits; piercing attacks
 and unit siege splash bypass it. Cannon Tower splash is separately reduced
 by each target's armor. Towers start with 20 base armor, so shields raise them
 to 22 and 24. Selected buildings show their current armor.
-Cavalry starts with a 20% higher cruising speed than Archers and retains the
+Cavalry starts with a cruising speed about 40% higher than Archers and retains the
 original speed increments between research tiers. Riders build speed on
 straight runs, carry momentum into turns, and coast to a halt after a Stop order.
 A third speed upgrade cannot be purchased. Unit movement uses fixed-point
@@ -40,7 +40,7 @@ include the higher cruising speed. Displayed top speeds are rounded.
 |---|---:|---:|---:|
 | Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* | 1.469 / 1.255* |
 | Soldier / Grunt | 7 | 1.046 | 1.255 |
-| Archer / Spearman | 8 | 1.224 | 1.469 |
+| Archer / Spearman | 8 | 1.224 | 1.255 |
 | Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.763 / 1.949 / 2.249 |
 | Catapult | 4 | 0.562 | 0.674 |
 | Necrolyte / Warlock | 6 | 0.874 | 1.255 |
@@ -66,6 +66,7 @@ units. The baseline calibration targets **Fast**, not Fastest. Other WC1 timers 
 use a shared Fast calibration instead of the previous mixed speed assumptions.
 
 `unitMoveMilliTiles` owns baseline travel rates, cargo penalty and mounted upgrades.
+Archers, Necrolytes and Warlocks use the Soldier's base rate of 1.046 tiles/s.
 Spiders use a tuned base rate of 1.900 tiles/s before the shared multiplier.
 `passiveMoveSpeed` converts thousandths of tiles per second to Q16.16, applies
 `UnitMoveSpeedPercent = 120`, then converts the result to distance per tick.

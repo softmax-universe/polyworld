@@ -94,8 +94,8 @@ block passiveCombatAndMovement:
         let
           speed = w.unitMoveSpeed(player, kind)
           milliTilesPerSecond = case kind
-            of PeonUnit, ArcherUnit: 1224'i32
-            of SoldierUnit, MageUnit, ClericUnit: 1046'i32
+            of PeonUnit: 1224'i32
+            of SoldierUnit, ArcherUnit, MageUnit, ClericUnit: 1046'i32
             of SummonUnit: 1121'i32
             of KnightUnit: (if level == 1: 1624'i32 else: 1874'i32)
             of CatapultUnit: 562'i32

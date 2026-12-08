@@ -86,7 +86,12 @@ proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark:
     for pixel in shot.data.mitems:
       if pixel == matte: pixel = rgbx(15, 23, 34, 255)
   image.draw(shot.resize(336, 126), translate(vec2((x + 26).float32, y.float32)))
-  image.text(army.armyLabel(showInvestment), x + 16, y + 124, ArmyWidth - 32, 24, strong = true)
+  let
+    label = army.armyLabel(showInvestment)
+    labelWidth = ArmyWidth - 32
+  bold.size = 24
+  let labelSize = min(24'f, floor(24'f * labelWidth.float32 / max(1'f, bold.layoutBounds(label).x)))
+  image.text(label, x + 16, y + 124, labelWidth, labelSize, strong = true)
   var price = whole(army["gold"].getInt) & "g  " & whole(army["wood"].getInt) & "w"
   if army["kind"].getStr == "Spiders": price = "summoned"
   elif army.getOrDefault("research_gold").getInt > 0:
@@ -306,7 +311,9 @@ proc renderTiers(report: JsonNode, root: string) =
         spec["section"].getStr == "Upgrade value": continue
     let id = spec["id"].getStr
     case spec["poster_panel"].getStr
-    of "Healers": healing.cases.add spec
+    of "Healers":
+      healing.cases.add spec
+      if id == "healer-screen-riders": healing.caption = "Hold Position · Soldier contact slow"
     of "Spiders & Daemons":
       if id.startsWith("daemon-"): daemons.cases.add spec
       elif id.startsWith("spider-package-"): spiderPackages.cases.add spec

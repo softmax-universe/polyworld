@@ -678,6 +678,32 @@
       "rule_id": "healer-value"
     },
     {
+      "id": "healer-screen-riders",
+      "section": "Healing and mixed armies",
+      "title": "Soldiers screen Archers and healers against Riders",
+      "a": {
+        "kind": "Archers",
+        "count": 6,
+        "soldiers": 6,
+        "healers": 2
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 8
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "The mixed formation holds position with Soldiers screening the Archers and two Auto Heal Necrolytes. Soldier contact and landed melee strikes halve Rider travel speed and attack cooldown recovery for 2 seconds. Flesh Bind is already owned. The mixed army costs 6,650 gold-equivalent versus 6,800 gold for eight Riders.",
+      "poster": true,
+      "rule": "healer-screen",
+      "poster_panel": "Healers",
+      "rule_id": "healer-screen-riders"
+    },
+    {
       "id": "healer5-catapults",
       "archived": true,
       "section": "Healing and mixed armies",
@@ -2546,6 +2572,11 @@
     {
       "id": "healer-value",
       "title": "One healer supports five soldiers or archers",
+      "aggregation": "all"
+    },
+    {
+      "id": "healer-screen-riders",
+      "title": "Mixed frontline and healers defeat near-cost Riders",
       "aggregation": "all"
     },
     {

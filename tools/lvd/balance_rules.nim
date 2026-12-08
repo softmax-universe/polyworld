@@ -377,6 +377,7 @@ proc archerMirrorOrders(w: World) =
 
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   let w = trafficFixture(0, "open", withMine = s.rule != "upgrade-break-even").world
+  let holdScreen = s.rule == "healer-screen"
   w.protectArenaHalls()
   w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
@@ -453,7 +454,10 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
-        doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
+        if holdScreen and side == 0:
+          doAssert w.applyHoldPosition(owner, id, true)
+        else:
+          doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
   # Summoners pay for one initial cast, then leave. Only the summoned force
   # participates in elimination, so surviving producers cannot force a timeout.
   for side in 0 .. 1:
@@ -500,7 +504,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var a = remaining(0)
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
-    if s.rule != "upgrade-break-even": costMicro
+    if holdScreen: nil
+    elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders
     else: nil
   while not w.over and w.tick < 180 * TickRate and a.n > 0 and b.n > 0:

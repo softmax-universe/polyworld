@@ -69,7 +69,7 @@
     "tier": 2,
     "image": "poster-tier-2.png",
     "width": 3478,
-    "height": 1752,
+    "height": 1948,
     "cases": [
       {
         "id": "riders5-archers9",
@@ -124,6 +124,14 @@
         "panel": "Flesh Bind & healing",
         "x": 56,
         "y": 1528,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healer-screen-riders",
+        "panel": "Flesh Bind & healing",
+        "x": 56,
+        "y": 1724,
         "width": 1106,
         "height": 196
       },

@@ -2699,8 +2699,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 26.355,
-          "median_winning_seconds": 26.355,
+          "median_seconds": 29.335,
+          "median_winning_seconds": 29.335,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2721,8 +2721,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.105,
-          "median_winning_seconds": 22.105,
+          "median_seconds": 27.0,
+          "median_winning_seconds": 27.0,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -2806,8 +2806,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.02,
-          "median_winning_seconds": 30.02,
+          "median_seconds": 34.185,
+          "median_winning_seconds": 34.185,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2828,8 +2828,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 23.939999999999998,
-          "median_winning_seconds": 23.939999999999998,
+          "median_seconds": 30.565,
+          "median_winning_seconds": 30.565,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -2898,52 +2898,50 @@
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "A": 16
           },
-          "median_seconds": 32.165,
-          "median_winning_seconds": 31.62,
-          "median_left_a": 6.5,
+          "median_seconds": 31.44,
+          "median_winning_seconds": 31.44,
+          "median_left_a": 8.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 1,
-          "rate": 0.0625,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0007855561423594059,
-            0.49860126792266085
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 15,
-            "A": 1
+            "A": 16
           },
-          "median_seconds": 32.644999999999996,
-          "median_winning_seconds": 30.58,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 27.21,
+          "median_winning_seconds": 27.21,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "OUTLASTS 180s"
     },
     {
@@ -3124,8 +3122,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 28.979999999999997,
-          "median_winning_seconds": 28.979999999999997,
+          "median_seconds": 30.88,
+          "median_winning_seconds": 30.88,
           "median_left_a": 6.5,
           "median_left_b": 0.0
         },
@@ -3146,9 +3144,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.395,
-          "median_winning_seconds": 22.395,
-          "median_left_a": 8.0,
+          "median_seconds": 28.979999999999997,
+          "median_winning_seconds": 28.979999999999997,
+          "median_left_a": 6.5,
           "median_left_b": 0.0
         }
       ],
@@ -3337,30 +3335,29 @@
           },
           "median_seconds": 11.42,
           "median_winning_seconds": 11.42,
-          "median_left_a": 3.0,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 12,
-          "rate": 0.75,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.30580115705523525,
-            0.9779143227770022
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.4629100498862757,
-          "seed_se": 0.16366341767699427,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 12,
-            "B": 4
+            "A": 16
           },
-          "median_seconds": 12.96,
-          "median_winning_seconds": 12.96,
-          "median_left_a": 1.5,
+          "median_seconds": 11.29,
+          "median_winning_seconds": 11.29,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         }
       ],
@@ -3439,7 +3436,7 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 17.295,
+          "median_seconds": 17.189999999999998,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 9.0
@@ -3861,9 +3858,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 39.08,
-          "median_winning_seconds": 39.08,
-          "median_left_a": 1.0,
+          "median_seconds": 37.71,
+          "median_winning_seconds": 37.71,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         }
       ],
@@ -3944,9 +3941,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 24.42,
-          "median_winning_seconds": 24.42,
-          "median_left_a": 14.0,
+          "median_seconds": 26.439999999999998,
+          "median_winning_seconds": 26.439999999999998,
+          "median_left_a": 13.0,
           "median_left_b": 0.0
         },
         {
@@ -3966,8 +3963,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.04,
-          "median_winning_seconds": 22.04,
+          "median_seconds": 24.42,
+          "median_winning_seconds": 24.42,
           "median_left_a": 14.0,
           "median_left_b": 0.0
         }
@@ -4479,24 +4476,23 @@
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 14,
-          "rate": 0.875,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.42454998038305747,
-            0.9984288877152812
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 14,
-            "B": 2
+            "A": 16
           },
-          "median_seconds": 42.92,
-          "median_winning_seconds": 42.92,
-          "median_left_a": 1.0,
+          "median_seconds": 37.88,
+          "median_winning_seconds": 37.88,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         }
       ],
@@ -4577,9 +4573,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 24.165,
-          "median_winning_seconds": 24.165,
-          "median_left_a": 20.0,
+          "median_seconds": 25.62,
+          "median_winning_seconds": 25.62,
+          "median_left_a": 21.0,
           "median_left_b": 0.0
         },
         {
@@ -4599,8 +4595,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.04,
-          "median_winning_seconds": 22.04,
+          "median_seconds": 24.25,
+          "median_winning_seconds": 24.25,
           "median_left_a": 21.0,
           "median_left_b": 0.0
         }
@@ -5129,9 +5125,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 15.940000000000001,
-          "median_winning_seconds": 15.940000000000001,
-          "median_left_a": 5.0,
+          "median_seconds": 15.29,
+          "median_winning_seconds": 15.29,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         }
       ],
@@ -5177,6 +5173,28 @@
         {
           "upgrade": 0,
           "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 31.855,
+          "median_winning_seconds": 31.855,
+          "median_left_a": 5.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
           "met": 15,
           "rate": 0.9375,
           "passed": true,
@@ -5189,63 +5207,40 @@
           "seed_sd": 0.1767766952966369,
           "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 1,
-            "A": 15
+            "A": 15,
+            "B": 1
           },
-          "median_seconds": 33.5,
-          "median_winning_seconds": 33.5,
-          "median_left_a": 4.0,
+          "median_seconds": 27.5,
+          "median_winning_seconds": 27.5,
+          "median_left_a": 5.0,
           "median_left_b": 0.0
-        },
-        {
-          "upgrade": 1,
-          "trials": 16,
-          "met": 8,
-          "rate": 0.5,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "uncertain",
-          "ci95": [
-            0.13724763116878638,
-            0.8627523688312136
-          ],
-          "seed_sd": 0.4629100498862757,
-          "seed_se": 0.16366341767699427,
-          "outcome_counts": {
-            "B": 8,
-            "A": 8
-          },
-          "median_seconds": 27.04,
-          "median_winning_seconds": 28.085,
-          "median_left_a": 0.5,
-          "median_left_b": 0.5
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2085209728764572,
-            0.9340257105388845
+            0.36517556871914636,
+            0.9881716052461417
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.37201190457142247,
+          "seed_se": 0.1315260702022878,
           "outcome_counts": {
-            "A": 10,
-            "B": 6
+            "B": 3,
+            "A": 13
           },
-          "median_seconds": 23.83,
-          "median_winning_seconds": 23.854999999999997,
-          "median_left_a": 2.0,
+          "median_seconds": 25.04,
+          "median_winning_seconds": 25.04,
+          "median_left_a": 5.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -5288,25 +5283,25 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 8,
-          "rate": 0.5,
-          "passed": false,
-          "status": "FAIL",
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.13724763116878638,
-            0.8627523688312136
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.37796447300922725,
-          "seed_se": 0.1336306209562122,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 8,
-            "A": 8
+            "A": 15,
+            "B": 1
           },
-          "median_seconds": 24.98,
-          "median_winning_seconds": 25.085,
-          "median_left_a": 2.0,
-          "median_left_b": 1.0
+          "median_seconds": 22.145,
+          "median_winning_seconds": 22.46,
+          "median_left_a": 7.5,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
@@ -5325,9 +5320,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 17.69,
-          "median_winning_seconds": 17.69,
-          "median_left_a": 10.0,
+          "median_seconds": 17.165,
+          "median_winning_seconds": 17.165,
+          "median_left_a": 12.0,
           "median_left_b": 0.0
         },
         {
@@ -5347,14 +5342,14 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 9.145,
-          "median_winning_seconds": 9.145,
+          "median_seconds": 9.725,
+          "median_winning_seconds": 9.725,
           "median_left_a": 14.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -5410,9 +5405,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 26.724999999999998,
-          "median_winning_seconds": 26.724999999999998,
-          "median_left_a": 2.5,
+          "median_seconds": 15.565000000000001,
+          "median_winning_seconds": 15.565000000000001,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
@@ -5432,9 +5427,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 26.724999999999998,
-          "median_winning_seconds": 26.724999999999998,
-          "median_left_a": 2.5,
+          "median_seconds": 15.565000000000001,
+          "median_winning_seconds": 15.565000000000001,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
@@ -5454,9 +5449,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 26.724999999999998,
-          "median_winning_seconds": 26.724999999999998,
-          "median_left_a": 2.5,
+          "median_seconds": 15.565000000000001,
+          "median_winning_seconds": 15.565000000000001,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         }
       ],
@@ -5524,9 +5519,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 41.0,
-          "median_winning_seconds": 41.0,
-          "median_left_a": 26.0,
+          "median_seconds": 39.025000000000006,
+          "median_winning_seconds": 39.025000000000006,
+          "median_left_a": 31.0,
           "median_left_b": 0.0
         },
         {
@@ -5546,9 +5541,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 34.875,
-          "median_winning_seconds": 34.875,
-          "median_left_a": 23.0,
+          "median_seconds": 34.815,
+          "median_winning_seconds": 34.815,
+          "median_left_a": 32.5,
           "median_left_b": 0.0
         },
         {
@@ -5568,9 +5563,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.565,
-          "median_winning_seconds": 30.565,
-          "median_left_a": 23.0,
+          "median_seconds": 32.71,
+          "median_winning_seconds": 32.71,
+          "median_left_a": 32.0,
           "median_left_b": 0.0
         }
       ],
@@ -5638,9 +5633,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 45.33,
-          "median_winning_seconds": 45.33,
-          "median_left_a": 34.0,
+          "median_seconds": 43.480000000000004,
+          "median_winning_seconds": 43.480000000000004,
+          "median_left_a": 41.5,
           "median_left_b": 0.0
         },
         {
@@ -5660,9 +5655,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 38.56,
-          "median_winning_seconds": 38.56,
-          "median_left_a": 32.0,
+          "median_seconds": 38.644999999999996,
+          "median_winning_seconds": 38.644999999999996,
+          "median_left_a": 43.0,
           "median_left_b": 0.0
         },
         {
@@ -5682,9 +5677,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 34.230000000000004,
-          "median_winning_seconds": 34.230000000000004,
-          "median_left_a": 29.0,
+          "median_seconds": 36.415,
+          "median_winning_seconds": 36.415,
+          "median_left_a": 41.5,
           "median_left_b": 0.0
         }
       ],
@@ -5767,8 +5762,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 25.92,
-          "median_winning_seconds": 25.92,
+          "median_seconds": 29.56,
+          "median_winning_seconds": 29.56,
           "median_left_a": 4.0,
           "median_left_b": 0.0
         },
@@ -5789,8 +5784,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.29,
-          "median_winning_seconds": 22.29,
+          "median_seconds": 27.665,
+          "median_winning_seconds": 27.665,
           "median_left_a": 4.0,
           "median_left_b": 0.0
         }
@@ -5838,73 +5833,72 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 29.67,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_seconds": 15.27,
+          "median_winning_seconds": 15.27,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 23.355,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_seconds": 15.475,
+          "median_winning_seconds": 15.475,
+          "median_left_a": 6.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.011042838611498882,
-            0.557975679586572
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 2,
-            "B": 14
+            "A": 16
           },
-          "median_seconds": 17.6,
-          "median_winning_seconds": 22.54,
-          "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_seconds": 11.420000000000002,
+          "median_winning_seconds": 11.420000000000002,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "OUTLASTS 180s"
     },
     {
@@ -6256,28 +6250,29 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 1,
+          "rate": 0.0625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.0007855561423594059,
+            0.49860126792266085
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "A": 16
+            "B": 15,
+            "A": 1
           },
-          "median_seconds": 35.0,
-          "median_winning_seconds": 35.0,
-          "median_left_a": 5.0,
-          "median_left_b": 0.0
+          "median_seconds": 39.25,
+          "median_winning_seconds": 38.04,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
         }
       ],
-      "passed": true,
-      "status": "PASS",
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "BEATS"
     },
     {
@@ -6330,25 +6325,24 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
+          "met": 0,
+          "rate": 0.0,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.011042838611498882,
-            0.557975679586572
+            0.0,
+            0.42175251622837917
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 2,
-            "B": 14
+            "B": 16
           },
-          "median_seconds": 29.29,
-          "median_winning_seconds": 36.19,
+          "median_seconds": 29.955,
+          "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 4.5
+          "median_left_b": 7.0
         }
       ],
       "passed": false,
@@ -7339,6 +7333,30 @@
         {
           "upgrade": 1,
           "trials": 16,
+          "met": 9,
+          "rate": 0.5625,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.2233178288030276,
+            0.846313865330023
+          ],
+          "seed_sd": 0.3204349722308279,
+          "seed_se": 0.11329087089687072,
+          "outcome_counts": {
+            "timeout": 6,
+            "A": 9,
+            "B": 1
+          },
+          "median_seconds": 23.25,
+          "median_winning_seconds": 18.62,
+          "median_left_a": 3.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
           "met": 5,
           "rate": 0.3125,
           "passed": false,
@@ -7359,30 +7377,6 @@
           "median_winning_seconds": 18.42,
           "median_left_a": 1.5,
           "median_left_b": 1.0
-        },
-        {
-          "upgrade": 2,
-          "trials": 16,
-          "met": 1,
-          "rate": 0.0625,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
-          "ci95": [
-            0.0007855561423594059,
-            0.49860126792266085
-          ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
-          "outcome_counts": {
-            "B": 11,
-            "timeout": 4,
-            "A": 1
-          },
-          "median_seconds": 17.205,
-          "median_winning_seconds": 19.25,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
         }
       ],
       "passed": false,
@@ -7465,8 +7459,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 14.125,
-          "median_winning_seconds": 14.125,
+          "median_seconds": 13.73,
+          "median_winning_seconds": 13.73,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -7485,12 +7479,11 @@
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "A": 15,
-            "timeout": 1
+            "A": 16
           },
-          "median_seconds": 14.79,
-          "median_winning_seconds": 14.5,
-          "median_left_a": 15.0,
+          "median_seconds": 14.125,
+          "median_winning_seconds": 14.125,
+          "median_left_a": 16.0,
           "median_left_b": 0.0
         }
       ],
@@ -7580,30 +7573,30 @@
           },
           "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 2.5,
+          "median_left_a": 3.5,
           "median_left_b": 9.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 12,
-          "rate": 0.75,
+          "met": 15,
+          "rate": 0.9375,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.35350710357255327,
-            0.9356166383132571
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "timeout": 12,
-            "B": 4
+            "timeout": 15,
+            "B": 1
           },
           "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 2.0,
+          "median_left_a": 2.5,
           "median_left_b": 9.0
         }
       ],
@@ -8516,75 +8509,75 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2085209728764572,
-            0.9340257105388845
+            0.3933842283240391,
+            0.9670128552694423
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
-            "A": 10,
-            "B": 6
+            "B": 3,
+            "A": 13
           },
-          "median_seconds": 19.625,
-          "median_winning_seconds": 20.189999999999998,
+          "median_seconds": 18.835,
+          "median_winning_seconds": 18.92,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2085209728764572,
-            0.9340257105388845
+            0.3933842283240391,
+            0.9670128552694423
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
-            "A": 10,
-            "B": 6
+            "B": 3,
+            "A": 13
           },
-          "median_seconds": 19.625,
-          "median_winning_seconds": 20.189999999999998,
+          "median_seconds": 18.835,
+          "median_winning_seconds": 18.92,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2085209728764572,
-            0.9340257105388845
+            0.3933842283240391,
+            0.9670128552694423
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
-            "A": 10,
-            "B": 6
+            "B": 3,
+            "A": 13
           },
-          "median_seconds": 19.625,
-          "median_winning_seconds": 20.189999999999998,
+          "median_seconds": 18.835,
+          "median_winning_seconds": 18.92,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -8645,8 +8638,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.625,
-          "median_winning_seconds": 30.625,
+          "median_seconds": 29.355,
+          "median_winning_seconds": 29.355,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -8667,8 +8660,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.625,
-          "median_winning_seconds": 30.625,
+          "median_seconds": 29.355,
+          "median_winning_seconds": 29.355,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -8689,8 +8682,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.625,
-          "median_winning_seconds": 30.625,
+          "median_seconds": 29.355,
+          "median_winning_seconds": 29.355,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
@@ -8739,75 +8732,72 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 4,
-          "rate": 0.25,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.022085677222997764,
-            0.6941988429447647
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.4629100498862757,
-          "seed_se": 0.16366341767699427,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 12,
-            "A": 4
+            "A": 16
           },
-          "median_seconds": 58.205,
-          "median_winning_seconds": 58.92,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 56.5,
+          "median_winning_seconds": 56.5,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 4,
-          "rate": 0.25,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.022085677222997764,
-            0.6941988429447647
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.4629100498862757,
-          "seed_se": 0.16366341767699427,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 12,
-            "A": 4
+            "A": 16
           },
-          "median_seconds": 58.205,
-          "median_winning_seconds": 58.92,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 56.5,
+          "median_winning_seconds": 56.5,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 4,
-          "rate": 0.25,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.022085677222997764,
-            0.6941988429447647
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.4629100498862757,
-          "seed_se": 0.16366341767699427,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 12,
-            "A": 4
+            "A": 16
           },
-          "median_seconds": 58.205,
-          "median_winning_seconds": 58.92,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 56.5,
+          "median_winning_seconds": 56.5,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -8864,8 +8854,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 46.62,
-          "median_winning_seconds": 46.62,
+          "median_seconds": 39.25,
+          "median_winning_seconds": 39.25,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -8886,8 +8876,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 50.37,
-          "median_winning_seconds": 50.37,
+          "median_seconds": 39.25,
+          "median_winning_seconds": 39.25,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -8908,8 +8898,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 50.37,
-          "median_winning_seconds": 50.37,
+          "median_seconds": 43.21,
+          "median_winning_seconds": 43.21,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
@@ -9267,23 +9257,24 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
+          "met": 15,
+          "rate": 0.9375,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "A": 16
+            "A": 15,
+            "B": 1
           },
-          "median_seconds": 34.21,
-          "median_winning_seconds": 34.21,
-          "median_left_a": 13.0,
+          "median_seconds": 42.06,
+          "median_winning_seconds": 41.79,
+          "median_left_a": 8.5,
           "median_left_b": 0.0
         }
       ],
@@ -9341,29 +9332,29 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
+          "met": 5,
+          "rate": 0.3125,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
           "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
+            0.1042604864382286,
+            0.6778891133836318
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
           "outcome_counts": {
-            "A": 15,
-            "B": 1
+            "B": 11,
+            "A": 5
           },
-          "median_seconds": 34.644999999999996,
-          "median_winning_seconds": 34.25,
-          "median_left_a": 7.0,
-          "median_left_b": 0.0
+          "median_seconds": 42.019999999999996,
+          "median_winning_seconds": 43.46,
+          "median_left_a": 0.0,
+          "median_left_b": 6.0
         }
       ],
-      "passed": true,
-      "status": "PASS",
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "BEATS"
     },
     {
@@ -10280,8 +10271,8 @@
       "id": "soldiers-double",
       "title": "Double-spending soldiers survive 3 minutes",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10388,8 +10379,8 @@
       "id": "healer-value",
       "title": "One healer supports five soldiers or archers",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 1,
+      "status": "PASS",
+      "met": 2,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10401,8 +10392,8 @@
       "id": "healer-screen-riders",
       "title": "Mixed frontline and healers defeat near-cost Riders",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10425,8 +10416,8 @@
       "id": "mixed-archers",
       "title": "Mixed armies outlast pure archers for 3 minutes",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10438,7 +10429,7 @@
       "title": "Upgrades earn their cost with 15 troops",
       "aggregation": "all",
       "status": "PARTIAL",
-      "met": 3,
+      "met": 2,
       "target": 16,
       "cases": 16,
       "case_ids": [
@@ -10465,7 +10456,7 @@
       "title": "Upgrades earn their cost with 30 troops",
       "aggregation": "all",
       "status": "PARTIAL",
-      "met": 8,
+      "met": 7,
       "target": 16,
       "cases": 16,
       "case_ids": [
@@ -10521,8 +10512,8 @@
       "id": "daemon-spiders",
       "title": "Daemon packages beat spider packages",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10545,8 +10536,8 @@
       "id": "daemon-towers",
       "title": "One Daemon against towers",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 1,
+      "status": "PASS",
+      "met": 2,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10591,7 +10582,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "52281c82",
+    "game_revision": "140416d1",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10601,16 +10592,16 @@
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "3d1458671ee4bde440fd5d1989a71ee68c3da35971a7633f309c5f62e49968d5",
+      "games/light_vs_dark/content.nim": "978b9da79ed2cf66d8ca6b6648f86ed87cd7037d57619571d2931959abb7e1cc",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
-      "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
+      "games/light_vs_dark/passiveresearch.nim": "baeebaa1b1fd45b3a8290a5360b7d1730e3b3239f2e87a7651cb1ba0ea7a2d8d",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 1008,
-    "reused_battles": 1824,
+    "retested_battles": 1296,
+    "reused_battles": 1536,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Archer maximum health decreased from 60 to 54. Replayed every concrete matchup with Archers on either side. Trials without Archers were retained.",
+    "reuse_reason": "Replayed affected matchups after tuning arrow upgrades, Flesh Bind, and Daemon damage and cooldown. The staged Archer line waits longer before kiting a combined-arms force. Original matchup goals and pass threshold were used.",
     "retested_matchups": [
       "archers-armor-1-n30-u0",
       "archers-armor-1-u0",
@@ -10638,6 +10629,18 @@
       "catapult-counter-archers-u0",
       "catapult-counter-archers-u1",
       "catapult-counter-archers-u2",
+      "daemon-cannons-u0",
+      "daemon-cannons-u1",
+      "daemon-cannons-u2",
+      "daemon-guards-u0",
+      "daemon-guards-u1",
+      "daemon-guards-u2",
+      "daemon-skeleton-package-u0",
+      "daemon-skeleton-package-u1",
+      "daemon-skeleton-package-u2",
+      "daemon-spider-package-u0",
+      "daemon-spider-package-u1",
+      "daemon-spider-package-u2",
       "fully-upgraded-archers7-riders9-u0",
       "guard-holds-archers-u0",
       "guard-holds-archers-u1",
@@ -10648,6 +10651,12 @@
       "healer5-archers-u0",
       "healer5-archers-u1",
       "healer5-archers-u2",
+      "healer5-catapults-u0",
+      "healer5-catapults-u1",
+      "healer5-catapults-u2",
+      "healer5-soldiers-u0",
+      "healer5-soldiers-u1",
+      "healer5-soldiers-u2",
       "healing-unlock-35-u0",
       "healing-unlock-35-u1",
       "healing-unlock-35-u2",
@@ -10683,7 +10692,7 @@
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
       "tools/lvd/balance_rules.nim": "cb458fadf602b87f571e8b6b36db903b06508d35f93a71be9ef5e9976948dee8",
       "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793",
-      "tools/lvd/matchup_lines.nim": "f1e7240ac2cb357f2a24ffd47a52d7fb7eea5cd7a9ff748f77e8ed896a48e712",
+      "tools/lvd/matchup_lines.nim": "dddc22e7d5593fe1c9aa0224095a545e968cede3ebcec5e542256c9125a6c92e",
       "tools/lvd/capture_matchup_lines.nim": "dc89288cb1d3a33f9586fdbdecc40374c17c6ff19ff8679ce91d7fb89086e1c0"
     },
     "scoring_updates": [
@@ -11525,47 +11534,95 @@
           "soldiers17-archers7-u1",
           "soldiers17-archers7-u2"
         ]
+      },
+      {
+        "game_revision": "52281c82",
+        "game_commit": "52281c8291214f8f37b1230305878588a65f12ba",
+        "scenario_commit": "caedc484479b701a1cc97ee036b0bfd55fd1adf2",
+        "refreshed_scope": "Archer matchups at 54 HP",
+        "gameplay_changed": true,
+        "retested_battles": 1008,
+        "reused_battles": 1824,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Archer maximum health decreased from 60 to 54. Replayed every concrete matchup with Archers on either side. Trials without Archers were retained.",
+        "retested_matchups": [
+          "archers-armor-1-n30-u0",
+          "archers-armor-1-u0",
+          "archers-armor-2-n30-u0",
+          "archers-armor-2-u0",
+          "archers-take-cannon-u0",
+          "archers-take-cannon-u1",
+          "archers-take-cannon-u2",
+          "archers-take-guard-u0",
+          "archers-take-guard-u1",
+          "archers-take-guard-u2",
+          "archers-weapon-1-n30-u0",
+          "archers-weapon-1-u0",
+          "archers-weapon-2-n30-u0",
+          "archers-weapon-2-u0",
+          "archers7-soldiers8-u0",
+          "archers7-soldiers8-u1",
+          "archers7-soldiers8-u2",
+          "archers7-soldiers9-u0",
+          "archers7-soldiers9-u1",
+          "archers7-soldiers9-u2",
+          "cannon-holds-archers-u0",
+          "cannon-holds-archers-u1",
+          "cannon-holds-archers-u2",
+          "catapult-counter-archers-u0",
+          "catapult-counter-archers-u1",
+          "catapult-counter-archers-u2",
+          "fully-upgraded-archers7-riders9-u0",
+          "guard-holds-archers-u0",
+          "guard-holds-archers-u1",
+          "guard-holds-archers-u2",
+          "healer-screen-riders-u0",
+          "healer-screen-riders-u1",
+          "healer-screen-riders-u2",
+          "healer5-archers-u0",
+          "healer5-archers-u1",
+          "healer5-archers-u2",
+          "healing-unlock-35-u0",
+          "healing-unlock-35-u1",
+          "healing-unlock-35-u2",
+          "healing-unlock-50-u0",
+          "healing-unlock-50-u1",
+          "healing-unlock-50-u2",
+          "mixed-vs-archers-u0",
+          "mixed-vs-archers-u1",
+          "mixed-vs-archers-u2",
+          "mixed-vs-soldiers-u0",
+          "mixed-vs-soldiers-u1",
+          "mixed-vs-soldiers-u2",
+          "riders5-archers9-u0",
+          "riders5-archers9-u1",
+          "riders5-archers9-u2",
+          "skeleton-package-archers-u0",
+          "skeleton-package-archers-u1",
+          "skeleton-package-archers-u2",
+          "soldiers17-archers7-u0",
+          "soldiers17-archers7-u1",
+          "soldiers17-archers7-u2",
+          "spider-package-archers-u0",
+          "spider-package-archers-u1",
+          "spider-package-archers-u2",
+          "spiders4-archers-u0",
+          "spiders4-archers-u1",
+          "spiders4-archers-u2"
+        ]
       }
     ],
     "rule_manifest_sha256": "cbc23c4024879215e64ad2b5207654c6b2b44e1371aa0faede8fb3b63b352549",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
-    "game_commit": "52281c8291214f8f37b1230305878588a65f12ba",
-    "refreshed_scope": "Archer matchups at 54 HP",
+    "game_commit": "140416d1997d16c6980aca5578c83b64f2af1a2c",
+    "refreshed_scope": "Archer, healing and Daemon balance",
     "retained_scopes": [
       {
-        "scope": "Other matchups outside the tier posters",
-        "game_revision": "historical revisions in simulation history"
-      },
-      {
-        "scope": "Other displayed matchups without towers, Spiders, or Daemons",
-        "game_revision": "3d4b54f9"
-      },
-      {
-        "scope": "Daemon versus Skeletons",
-        "game_revision": "e3545bcd"
-      },
-      {
-        "scope": "Guard Tower matchups",
-        "game_revision": "c0b2cde2"
-      },
-      {
-        "scope": "Eleven Soldiers versus five Riders",
-        "game_revision": "c0b2cde2"
-      },
-      {
-        "scope": "Spider matchups with 40 HP",
-        "game_revision": "768d2783"
-      },
-      {
-        "scope": "Cannon Tower matchups at 387 HP",
-        "game_revision": "ea5220ca"
-      },
-      {
-        "scope": "Shared rank matchups",
-        "game_revision": "ea5220ca"
+        "scope": "Other matchups",
+        "game_revision": "recorded revisions in simulation history"
       }
     ],
-    "scenario_commit": "caedc484479b701a1cc97ee036b0bfd55fd1adf2",
+    "scenario_commit": "140416d1997d16c6980aca5578c83b64f2af1a2c",
     "price_update": {
       "game_revision": "b9802c70",
       "game_commit": "b9802c703cd003f35ccdc219489a7c36824278df",

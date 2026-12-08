@@ -122,8 +122,8 @@ omitted because its value depends on movement and matchups across unit types.
 
 The historical `upgrade-break-even.json` scan rounded the opposing army down
 and stopped when 12 wins became impossible. The current `upgrade-matchups.json`
-uses the Archer studies at 54 HP and the Soldier studies with close sword
-reach. The report records the trials used to rule out every earlier size and
+uses the Archer studies at 54 HP with +1 piercing damage per arrow tier and
+the Soldier studies with close sword reach. The report records the trials used to rule out every earlier size and
 the complete 16-trial result for each winning size.
 
 ```sh

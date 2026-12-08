@@ -14,6 +14,7 @@ type
     name*, token*, error*, status*: string
     participant*, match*, applied*, serverTick*: uint32
     connected*, welcomed*, catchupPending*, began*: bool
+    leavingRoom*: bool
     snapshot*, initialSnapshot*: RoomMessage
     appliedSeats*: seq[Seat]
     takenTick: uint32
@@ -56,6 +57,14 @@ proc send*(client: RoomClient, message: RoomMessage) =
   client.outgoing.add packet.encode()
   client.receiptPending = false
 
+proc requestLeaveRoom*(client: RoomClient) =
+  ## Retains the leave intent until the relay confirms it or membership expires.
+  if client.leavingRoom or client.snapshot.room.len == 0:
+    return
+  if client.connected and client.welcomed:
+    client.send(RoomMessage(kind: LeaveRoom))
+  client.leavingRoom = true
+
 proc opened*(client: RoomClient) =
   ## Identifies this connection without persisting the private reconnect token.
   client.connected = true
@@ -83,7 +92,7 @@ proc lost*(client: RoomClient) =
 
 proc requestHistory*(client: RoomClient, recovery = true) =
   ## Requests recovery or probes the live edge without blocking gameplay.
-  if not client.welcomed or not client.began:
+  if not client.welcomed or not client.began or client.leavingRoom:
     return
   if recovery:
     client.recoveryReplyPending = true
@@ -115,7 +124,7 @@ proc lastSubmissionSequence*(client: RoomClient): uint64 =
 
 proc submit*(client: RoomClient, seat: uint32, payload: string): bool =
   ## Reports queue acceptance only, never gameplay success.
-  if not client.began or payload.len > MaxCommandBytes or
+  if not client.began or client.leavingRoom or payload.len > MaxCommandBytes or
     client.pending.len >= MaxClientCommands or
     seat >= uint32(client.snapshot.seats.len) or
     client.snapshot.seats[seat].owner != client.participant or
@@ -160,6 +169,10 @@ proc accept*(client: RoomClient, bytes: string) =
     client.received = message.delivery
     client.receiptPending = true
   client.timing = message.timing
+  if client.leavingRoom and message.kind in
+      {BeginMatch, TickPacket, CommandAck, CaughtUp, MatchStatus}:
+    # Keep acknowledging transport while waiting for the membership update.
+    return
   case message.kind
   of Welcome:
     if client.participant != 0 and client.participant != message.participant:
@@ -180,12 +193,15 @@ proc accept*(client: RoomClient, bytes: string) =
       client.awaitingRoomState = false
       client.welcomed = true
       client.snapshot = RoomMessage(kind: RoomState)
+      client.leavingRoom = false
       client.clearMatch()
-      client.status = "The previous room is no longer available."
+      client.status = "You are no longer in the previous room."
   of RoomState:
     let resume = client.awaitingRoomState and client.began and
       message.room == client.snapshot.room and message.match == client.match and
       message.phase != Lobby
+    if message.room != client.snapshot.room:
+      client.leavingRoom = false
     client.snapshot = message
     if message.phase == Lobby or message.room.len == 0 or
         (client.awaitingRoomState and not resume):
@@ -194,12 +210,14 @@ proc accept*(client: RoomClient, bytes: string) =
       client.awaitingRoomState = false
       client.welcomed = true
       client.status = "Connected"
-    if resume:
-      client.flushCommands()
-      if client.lastHash.kind == ReportHash:
-        client.send(client.lastHash)
-      if client.finalHash.kind == FinishMatch:
-        client.send(client.finalHash)
+      if client.leavingRoom:
+        client.send(RoomMessage(kind: LeaveRoom))
+      elif resume:
+        client.flushCommands()
+        if client.lastHash.kind == ReportHash:
+          client.send(client.lastHash)
+        if client.finalHash.kind == FinishMatch:
+          client.send(client.finalHash)
   of BeginMatch:
     if message.hash != message.setupHash():
       reject("Initial setup hash does not match the received configuration")

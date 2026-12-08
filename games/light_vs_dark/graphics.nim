@@ -886,7 +886,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     window.syncRuneInput(false)
   startGameProfile()
   var
-    leaveMatch, quitToMenu, leaveRequested: bool
+    leaveMatch, quitToMenu: bool
     surrenderPending = false
     battleAudio: BattleSounds
     attackAlerts: AttackAlerts
@@ -3114,32 +3114,30 @@ proc runGraphics*(network: NetworkMatch = nil,
         connection.stats.tickRate = network.relayTickRate
         connection.pump()
         if network.reopenedLobby() or network.client.events.len > 0:
-          leaveMatch = true
-          return
-        if quitToMenu:
-          if network.client.snapshot.room.len == 0:
+          if not quitToMenu or network.client.snapshot.room.len == 0:
             leaveMatch = true
-          elif not leaveRequested and network.client.snapshot.phase in {rooms.Ended, Desynced}:
-            network.client.send(RoomMessage(kind: LeaveRoom))
-            leaveRequested = true
-        transport.playing = not network.finished and network.client.snapshot.phase == rooms.Playing
+            return
+        transport.playing = not quitToMenu and not network.finished and
+          network.client.snapshot.phase == rooms.Playing
         transport.setSpeed(0)
         run.historyPlayback = false
         networkPresentation.startFrame(dt)
-        try:
-          network.flushSubmissions()
-          var packet: RoomMessage
-          let started = epochTime()
-          while not network.finished and
-              connection.takeTick(packet, network.relayTickRate):
-            advanceRenderedMatch(packet)
-            inc connection.stats.playedTicks
-            networkPresentation.appliedTick()
-            if epochTime() - started > 0.012: break
-        except RoomsError as error:
-          network.abort(error.msg)
+        if not quitToMenu:
+          try:
+            network.flushSubmissions()
+            var packet: RoomMessage
+            let started = epochTime()
+            while not network.finished and
+                connection.takeTick(packet, network.relayTickRate):
+              advanceRenderedMatch(packet)
+              inc connection.stats.playedTicks
+              networkPresentation.appliedTick()
+              if epochTime() - started > 0.012: break
+          except RoomsError as error:
+            network.abort(error.msg)
         connection.pump()
-        network.resumeControllers()
+        if not quitToMenu:
+          network.resumeControllers()
         let assignedSlot = int32(network.humanPlayerFor(network.client.participant) + 1)
         if options.playerSlot != assignedSlot:
           options.playerSlot = assignedSlot
@@ -3556,13 +3554,8 @@ proc runGraphics*(network: NetworkMatch = nil,
                     matchExitAction = ReturnToLobby
               if network != nil and sk.lobbyButton("Quit to main menu",
                 origin + vec2(0, if activeMatch: exitY else: exitY + 56), 464):
+                network.client.requestLeaveRoom()
                 quitToMenu = true
-                if network == nil: leaveMatch = true
-                elif controller and activeMatch:
-                  network.abort("Match ended by a player quitting to the main menu")
-                else:
-                  network.client.send(RoomMessage(kind: LeaveRoom))
-                  leaveRequested = true
               sk.menuLabel(if network == nil: "Use Pause match to stop the game."
                 else: "Unused slots join next match; existing kingdoms can change controllers.",
                 origin + vec2(0, helpY), 464)

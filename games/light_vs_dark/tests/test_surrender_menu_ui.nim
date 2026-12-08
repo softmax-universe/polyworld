@@ -92,7 +92,7 @@ proc main() =
     scene: CharacterScene
     actionCam = initActionCam(subjectMode = true)
     surrenderPending = false
-    leaveMatch, quitToMenu, leaveRequested: bool
+    leaveMatch, quitToMenu: bool
     menuRows: seq[GameUiPanel]
   let hooks = GraphicsHooks()
   proc playerMode(): bool =
@@ -258,6 +258,14 @@ proc main() =
   network.finished = true
   doAssert not canSurrenderMatch(network)
   network.finished = false
+  network.client.snapshot.room = "Active room"
+  hudResultsNetwork = network
+  discard clickButton(origin + vec2(232, 352))
+  doAssert quitToMenu and network.client.leavingRoom
+  doAssert network.client.outgoing.len == 1
+  doAssert decode(network.client.outgoing[0]).kind == LeaveRoom
+  quitToMenu = false
+  hudResultsNetwork = nil
   network.client.connected = false
   doAssert not canSurrenderMatch(network)
   network = nil
@@ -283,7 +291,7 @@ proc main() =
     "Surrender should retain the player's match view"
   doAssert matchExitAction == NoMatchExit,
     "Surrender must not send the player to a lobby or main menu"
-  doAssert not leaveMatch and not quitToMenu and not leaveRequested
+  doAssert not leaveMatch and not quitToMenu
   echo "Surrender confirmation, input, and paused execution passed"
 
 main()

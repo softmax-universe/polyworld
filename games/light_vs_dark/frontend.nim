@@ -219,9 +219,10 @@ proc runFrontend*() =
           client.snapshot.room.len == 0 and networkTime() >= nextRoomRefresh:
         client.send(RoomMessage(kind: ListRooms))
         nextRoomRefresh = networkTime() + RoomRefreshSeconds
-      let joinedSeat = joiningSeat.claimJoiningSeat(client)
-      if joinedSeat.updated:
-        multiplayerHuman = joinedSeat.seat
+      if not client.leavingRoom:
+        let joinedSeat = joiningSeat.claimJoiningSeat(client)
+        if joinedSeat.updated:
+          multiplayerHuman = joinedSeat.seat
       if client.welcomed and not editingPlayer and
         confirmedPlayerName(preferences.name) and joinRequested and invite.len > 0 and
         client.snapshot.room.len == 0:
@@ -229,7 +230,9 @@ proc runFrontend*() =
         joinRequested = false
       if client.snapshot.room.len == 0 and
           (page == LobbyMenu or viewedRevision != 0 or prepared != nil):
-        if page == LobbyMenu: page = MultiplayerMenu
+        if page == LobbyMenu:
+          page = MultiplayerMenu
+          lobbyUi.scroll = 0
         prepared = nil
         preparedRevision = 0
         viewedRevision = 0
@@ -255,7 +258,7 @@ proc runFrontend*() =
             except CatchableError as problem:
               error = problem.msg
           viewedRevision = client.snapshot.revision
-      if rematchPending and client.snapshot.phase == rooms.Lobby:
+      if rematchPending and client.snapshot.phase == rooms.Lobby and not client.leavingRoom:
         rematchPending = false
         if client.snapshot.participant == client.participant:
           try:
@@ -265,7 +268,7 @@ proc runFrontend*() =
             preparedRevision = prepared.revision
           except CatchableError as problem:
             error = problem.msg
-      if client.events.len > 0:
+      if client.events.len > 0 and not client.leavingRoom:
         let event = client.events[0]
         client.events.delete(0)
         try:
@@ -602,7 +605,7 @@ proc runFrontend*() =
             online = page == LobbyMenu
             client = if online: connection.client else: nil
             snapshot = if online: client.snapshot else: RoomMessage()
-            editable = not online or snapshot.phase == rooms.Lobby
+            editable = not online or (snapshot.phase == rooms.Lobby and not client.leavingRoom)
             owner = not online or snapshot.participant == client.participant
             canChangeTeam = owner and editable and not config.diplomacySettings.enabled
             contextBlocked = participantMenu.isOpen or teamPicker.isOpen or
@@ -795,25 +798,17 @@ proc runFrontend*() =
                   prepared = client.requestStart(sources)
                   preparedRevision = prepared.revision
             if sk.lobbyButton(
-              if owner and snapshot.phase in {rooms.Ended, Desynced}:
+              if client.leavingRoom: "Leaving room..."
+              elif owner and snapshot.phase in {rooms.Ended, Desynced}:
                 "Return to lobby" else: "Leave room",
-              layout.footer, 190, "arrow_left", not modal
+              layout.footer, 190, "arrow_left", not modal and not client.leavingRoom
             ):
               if owner and snapshot.phase in {rooms.Ended, Desynced}:
                 client.send(RoomMessage(kind: ReturnLobby))
                 client.error = ""
                 error = ""
               else:
-                client.send(RoomMessage(kind: LeaveRoom))
-                page = MultiplayerMenu
-                prepared = nil
-                preparedRevision = 0
-                viewedRevision = 0
-                viewedPayload = ""
-                roster = RosterState()
-                multiplayerHuman = -1
-                networkPolicies = newSeq[LocalPolicy](config.playerCount)
-                lobbyUi.scroll = 0
+                client.requestLeaveRoom()
           else:
             if sk.lobbyButton("Back", layout.footer, 190, "arrow_left", not modal):
               page = HomeMenu

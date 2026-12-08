@@ -77,6 +77,7 @@ proc frame(f: Fixture, i: int) =
     # The renderer must yield to the frontend on authoritative Lobby, even
     # when this participant has not clicked the Esc return control.
     let network = f.sessions[i]
+    let quitToMenu = false
     var leaveMatch = false
     proc renderedFrame() =
       rendererLobbyReturn()

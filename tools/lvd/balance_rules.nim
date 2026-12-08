@@ -41,7 +41,7 @@ type
   Scenario = object
     rule, label: string
     a, b: Army
-    splitRiders, archerLine: bool
+    splitRiders, archerLine, compactFormations: bool
 
 const Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, SpiderUnit, MageUnit, ClericUnit]
 proc cost2(f: Force): int =
@@ -198,13 +198,14 @@ proc scenarios(suite: string): seq[Scenario] =
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
       let formation = spec.getOrDefault("formation").getStr
-      doAssert formation in ["", "split-riders", "archer-line"], "Unknown battle formation: " & formation
+      doAssert formation in ["", "split-riders", "archer-line", "compact"], "Unknown battle formation: " & formation
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
         result.add Scenario(rule: rule,
           label: spec["id"].getStr & "-u" & $level,
           a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level),
-          splitRiders: formation == "split-riders", archerLine: formation == "archer-line")
+          splitRiders: formation == "split-riders", archerLine: formation == "archer-line",
+          compactFormations: formation == "compact")
     return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
     for s in scenarios("field"):
@@ -381,7 +382,7 @@ proc archerMirrorOrders(w: World) =
       discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
 
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
-  let useMine = s.rule != "upgrade-break-even" and not s.archerLine
+  let useMine = s.rule != "upgrade-break-even" and not (s.archerLine or s.compactFormations)
   let w = trafficFixture(0, "open", withMine = useMine).world
   let holdScreen = s.rule == "healer-screen"
   w.protectArenaHalls()
@@ -397,6 +398,12 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     let owner = (side xor mirror).int32
     let a = armies[side]
     w.players[owner].researchLevels = a.levels
+    if s.compactFormations:
+      doAssert a.kind in {Soldiers, Archers} and a.healers == 0
+      let soldiers = a.soldiers + (if a.kind == Soldiers: a.count else: 0)
+      let archers = if a.kind == Archers: a.count else: 0
+      ids[side] = w.spawnCompactArmy(owner, soldiers, archers)
+      continue
     if a.kind == Necrolytes and not a.isSummoner:
       w.players[owner].researchLevels[FleshBindResearch] = 1
     for rank in 0 ..< a.count:
@@ -470,7 +477,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
-        if s.archerLine and side == archerSide: continue
+        if s.compactFormations or (s.archerLine and side == archerSide): continue
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
         else:
@@ -523,6 +530,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
     if holdScreen: nil
+    elif s.compactFormations: mixedFormationMicro()
     elif s.archerLine: archerLineMicro((archerSide xor mirror).int32)
     elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders

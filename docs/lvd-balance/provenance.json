@@ -1,5 +1,5 @@
 {
-  "game_revision": "81db28a6",
+  "game_revision": "5336154a",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -10,27 +10,30 @@
   "gameplay_changed": false,
   "game_sources": {
     "games/light_vs_dark/content.nim": "3cbf584e643e98f601628127341ecf62e55f3a64174abf5b8f0feb5a27d99f15",
-    "games/light_vs_dark/sim.nim": "c8509d5ac177ba727940eb8b8121a81d8f2ebf0656975853521c6e155c1ff05f",
+    "games/light_vs_dark/sim.nim": "3a9c68f5c4ffd078ae14ae9039b11e0f98d2459c74a354ab59d268c647a3e8f2",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 48,
-  "reused_battles": 2752,
+  "retested_battles": 96,
+  "reused_battles": 2704,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Refreshed the 17-Soldier matchup with equal movement speed and the seven Archers kiting together in one-tile lanes. Other matchup results are historical.",
+  "reuse_reason": "Both Tier 1 mixed-army cases were refreshed using compact ranks with Soldiers screening Archers. Other matchup results are historical.",
   "retested_matchups": [
-    "soldiers17-archers7-u0",
-    "soldiers17-archers7-u1",
-    "soldiers17-archers7-u2"
+    "mixed-vs-archers-u0",
+    "mixed-vs-archers-u1",
+    "mixed-vs-archers-u2",
+    "mixed-vs-soldiers-u0",
+    "mixed-vs-soldiers-u1",
+    "mixed-vs-soldiers-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
     "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-    "tools/lvd/stitch_poster.nim": "c1e58a281badada242b8dfbd1bdd3b4b4c99164ec3a72ddc52bd81be063b2a2a",
+    "tools/lvd/stitch_poster.nim": "c4c5c2ebdbbf32a0bddab5db7cd5d3507b3f2ca9f075027671e22fbe8d6d5393",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-    "tools/lvd/balance_rules.nim": "a654cdebd0479487c042ceac27f40fafa5aa3333f526c2fa404c906a76516a1f",
-    "tools/lvd/cost_analysis.nim": "7757d95d7e70de82e0298ba9354600ba632a0bf8d6da91c649a09849e52f2c4a"
+    "tools/lvd/balance_rules.nim": "867dc0e58ee852f4901ce1dc151f334c40c9908ace325cc620eb18a4c098b9ab",
+    "tools/lvd/cost_analysis.nim": "8cb9022dd51f0ac9facb3ee86e1b70d63441ec0fc186562350e69ae5d411ed02"
   },
   "scoring_updates": [
     {
@@ -357,12 +360,26 @@
       "reused_from_game_revision": "3af367d",
       "reuse_reason": "Removed the 25-Soldier matchup against seven Archers and its 48 recorded trials. All other published results are retained.",
       "retested_matchups": []
+    },
+    {
+      "game_revision": "81db28a6",
+      "game_commit": "81db28a6af6d7b2e608ac5be5512ff36bc0ffa66",
+      "refreshed_scope": "Tier 1 coordinated Archers versus 17 Soldiers",
+      "retested_battles": 48,
+      "reused_battles": 2752,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Refreshed the 17-Soldier matchup with equal movement speed and the seven Archers kiting together in one-tile lanes. Other matchup results are historical.",
+      "retested_matchups": [
+        "soldiers17-archers7-u0",
+        "soldiers17-archers7-u1",
+        "soldiers17-archers7-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "1d41645628698d1f604d142d0ef501018816d2a5eaa8991073cdc3aed5234ac5",
+  "rule_manifest_sha256": "e0ba904cfb4a0f70d67349b2ef14d908a0a5dc72395b92da5d16ee363402f252",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-  "game_commit": "81db28a6af6d7b2e608ac5be5512ff36bc0ffa66",
-  "refreshed_scope": "Tier 1 coordinated Archers versus 17 Soldiers",
+  "game_commit": "5336154aa60f9a6528553a8dc4e0065ac77fcd85",
+  "refreshed_scope": "Tier 1 compact mixed-army matchups",
   "retained_scopes": [
     {
       "scope": "Other Tier 2 matchups",
@@ -395,6 +412,10 @@
     {
       "scope": "Tier 1 matchup removal",
       "game_revision": "ab031fb2"
+    },
+    {
+      "scope": "Tier 1 coordinated Archers versus 17 Soldiers",
+      "game_revision": "81db28a6"
     }
   ]
 }

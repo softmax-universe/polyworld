@@ -780,6 +780,7 @@
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure soldiers for 3 minutes",
+      "formation": "compact",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -795,7 +796,7 @@
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
+      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -805,6 +806,7 @@
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure archers for 3 minutes",
+      "formation": "compact",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -820,7 +822,7 @@
         1,
         2
       ],
-      "note": "4 archers + 5 soldiers = 3,900 gold-equivalent. Pure opponents are the nearest whole-unit counts. Survive 180 seconds with at least one unit from the mixed army alive, or win earlier. Either troop type can survive.",
+      "note": "Both armies move in compact ranks. Soldiers screen the mixed army's archers. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

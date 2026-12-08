@@ -86,6 +86,91 @@ proc archerMicro(w: World, kiteMelee: bool) =
 
 proc costMicro*(w: World) = archerMicro(w, true)
 
+const
+  CompactSpacing = 0.498'fx
+    ## Leave a small margin under one tile when one slot is empty.
+  CompactStep = 0.22'fx
+  CompactRankWidth = 4
+
+proc compactAnchor(owner: int32): FixedVec2 =
+  fixedVec2((if owner == 0: 28.5'fx else: 52.5'fx), 40.5'fx)
+
+proc compactSlot(owner: int32, anchor: FixedVec2,
+    rank, count, rowsAhead: int): FixedVec2 =
+  let
+    row = rank div CompactRankWidth
+    column = rank mod CompactRankWidth
+    rowCount = min(CompactRankWidth, count - row * CompactRankWidth)
+    behind = if owner == 0: -FixedOne else: FixedOne
+  anchor + fixedVec2(behind * fixed((row + rowsAhead).int32) * CompactSpacing,
+    (fixed(column.int32) - fixed((rowCount - 1).int32) * FixedHalf) * CompactSpacing)
+
+proc spawnCompactArmy*(w: World, owner: int32, soldiers, archers: int): seq[int32] =
+  ## Starts with the Soldiers screening the Archers, all in one compact block.
+  let anchor = compactAnchor(owner)
+  let soldierRows = (soldiers + CompactRankWidth - 1) div CompactRankWidth
+  for (kind, count, rowsAhead) in [(SoldierUnit, soldiers, 0), (ArcherUnit, archers, soldierRows)]:
+    for rank in 0 ..< count:
+      let position = compactSlot(owner, anchor, rank, count, rowsAhead)
+      let id = w.spawnUnit(owner, kind, tile2(whole(position.x), whole(position.y)))
+      let u = w.units[w.unitIndex(id)]
+      u.body.pos = position
+      u.body.facing = if owner == 0: FixedZero else: FixedPi
+      doAssert w.applyHoldPosition(owner, id, true)
+      if kind == ArcherUnit:
+        doAssert w.applyFireOnMove(owner, id, false)
+      result.add id
+
+proc mixedFormationMicro*(): proc(w: World) {.closure.} =
+  ## Both armies advance in short steps, then fire from their formation slots.
+  var anchors = [compactAnchor(0), compactAnchor(1)]
+  var searchX = [54.5'fx, 26.5'fx]
+  result = proc(w: World) =
+    if w.tick mod 2 != 0: return
+    var troops: array[2, array[2, seq[Unit]]]
+    for unit in w.units:
+      if unit.hp > 0:
+        troops[unit.owner][ord(unit.kind == ArcherUnit)].add unit
+    for owner in 0'i32 .. 1'i32:
+      let soldierCount = troops[owner][0].len
+      let soldierRows = (soldierCount + CompactRankWidth - 1) div CompactRankWidth
+      var slots: seq[tuple[unit: Unit, offset: FixedVec2]]
+      var settled = true
+      for role, rankUnits in troops[owner]:
+        for rank, unit in rankUnits:
+          let offset = compactSlot(owner, FixedVec2Zero, rank, rankUnits.len, role * soldierRows)
+          slots.add (unit, offset)
+          if unit.state == UnitMoving or length(anchors[owner] + offset - unit.body.pos) > 0.08'fx:
+            settled = false
+      if slots.len == 0: continue
+      if settled:
+        var visibleCenter = FixedVec2Zero
+        var visibleCount = 0
+        var inRange = false
+        let frontline = troops[owner][ord(soldierCount == 0)]
+        for rankUnits in troops[owner xor 1]:
+          for enemy in rankUnits:
+            if not w.unitVisible(owner, enemy): continue
+            visibleCenter += enemy.body.pos
+            inc visibleCount
+            for unit in frontline:
+              if unit.targetInAttackRange(enemy, unitOf(owner, unit.kind).rangeTiles):
+                inRange = true
+        if not inRange:
+          if visibleCount == 0 and abs(anchors[owner].x - searchX[owner]) <= CompactStep:
+            searchX[owner] = if searchX[owner] == 54.5'fx: 26.5'fx else: 54.5'fx
+          let destination = if visibleCount > 0: visibleCenter / fixed(visibleCount.int32)
+            else: fixedVec2(searchX[owner], 40.5'fx)
+          let toward = destination - anchors[owner]
+          anchors[owner] += normalize(toward) * min(CompactStep, length(toward))
+      for (unit, offset) in slots:
+        let destination = anchors[owner] + offset
+        if length(destination - unit.body.pos) <= 0.08'fx: continue
+        let x = whole(destination.x)
+        let y = whole(destination.y)
+        let subtile = destination - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
+        discard w.applyMove(owner, unit.id, x, y, subtile)
+
 proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.
   const

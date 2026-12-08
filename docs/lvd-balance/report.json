@@ -71,7 +71,7 @@
         "id": "soldiers17-archers7",
         "section": "Field combat",
         "title": "Soldiers outlast archers",
-        "formation": "archer-line",
+        "formation": "close-archer-line",
         "a": {
           "kind": "Soldiers",
           "count": 17
@@ -86,7 +86,7 @@
           1,
           2
         ],
-        "note": "17 soldiers spend 2.05 times the archer cost. The archers kite together in one-tile lanes in an unobstructed arena. The soldiers must survive 180 seconds or win earlier.",
+        "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -2839,7 +2839,7 @@
       "id": "soldiers17-archers7",
       "section": "Field combat",
       "title": "Soldiers outlast archers",
-      "formation": "archer-line",
+      "formation": "close-archer-line",
       "a": {
         "kind": "Soldiers",
         "count": 17,
@@ -2864,7 +2864,7 @@
         1,
         2
       ],
-      "note": "17 soldiers spend 2.05 times the archer cost. The archers kite together in one-tile lanes in an unobstructed arena. The soldiers must survive 180 seconds or win earlier.",
+      "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -2887,9 +2887,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 34.935,
-          "median_winning_seconds": 34.935,
-          "median_left_a": 13.5,
+          "median_seconds": 30.04,
+          "median_winning_seconds": 30.04,
+          "median_left_a": 10.0,
           "median_left_b": 0.0
         },
         {
@@ -2909,33 +2909,33 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 39.56,
-          "median_winning_seconds": 39.56,
-          "median_left_a": 9.5,
+          "median_seconds": 44.17,
+          "median_winning_seconds": 44.17,
+          "median_left_a": 5.5,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 9,
-          "rate": 0.5625,
+          "met": 6,
+          "rate": 0.375,
           "passed": false,
           "status": "FAIL",
           "confidence": "uncertain",
           "ci95": [
-            0.1686438481249714,
-            0.9026294935826994
+            0.07542620029824168,
+            0.7827160597856395
           ],
-          "seed_sd": 0.49551560448255744,
-          "seed_se": 0.17519122205668378,
+          "seed_sd": 0.44320263021395917,
+          "seed_se": 0.15669579263200217,
           "outcome_counts": {
-            "B": 7,
-            "A": 9
+            "B": 10,
+            "A": 6
           },
-          "median_seconds": 52.875,
-          "median_winning_seconds": 37.12,
-          "median_left_a": 2.0,
-          "median_left_b": 0.0
+          "median_seconds": 38.08,
+          "median_winning_seconds": 39.269999999999996,
+          "median_left_a": 0.0,
+          "median_left_b": 1.5
         }
       ],
       "passed": false,
@@ -10591,7 +10591,7 @@
     "battles": 2832,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "244644d4286ce9f43527fd74c915bf8bef8207a839bfae129d4fb32541b00678",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
@@ -10599,52 +10599,22 @@
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 528,
-    "reused_battles": 2304,
+    "retested_battles": 48,
+    "reused_battles": 2784,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Spider maximum health decreased from 45 to 40. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
+    "reuse_reason": "Replayed the 17 Soldiers versus seven Archers benchmark with a five-tile start and close ranks. Soldiers stay on direct attacks when wounded and the Archer line closes gaps after casualties. Other trials are retained.",
     "retested_matchups": [
-      "daemon-spider-package-u0",
-      "daemon-spider-package-u1",
-      "daemon-spider-package-u2",
-      "spider-near-budget-riders-u0",
-      "spider-near-budget-riders-u1",
-      "spider-near-budget-riders-u2",
-      "spider-near-budget-soldiers-u0",
-      "spider-near-budget-soldiers-u1",
-      "spider-near-budget-soldiers-u2",
-      "spider-package-archers-u0",
-      "spider-package-archers-u1",
-      "spider-package-archers-u2",
-      "spider-package-catapults-u0",
-      "spider-package-catapults-u1",
-      "spider-package-catapults-u2",
-      "spider-package-riders-u0",
-      "spider-package-riders-u1",
-      "spider-package-riders-u2",
-      "spider-package-soldiers-u0",
-      "spider-package-soldiers-u1",
-      "spider-package-soldiers-u2",
-      "spiders4-archers-u0",
-      "spiders4-archers-u1",
-      "spiders4-archers-u2",
-      "spiders4-catapults-u0",
-      "spiders4-catapults-u1",
-      "spiders4-catapults-u2",
-      "spiders4-riders-u0",
-      "spiders4-riders-u1",
-      "spiders4-riders-u2",
-      "spiders4-soldiers-u0",
-      "spiders4-soldiers-u1",
-      "spiders4-soldiers-u2"
+      "soldiers17-archers7-u0",
+      "soldiers17-archers7-u1",
+      "soldiers17-archers7-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
       "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "074d82a4264a82274d76c66e4ba88366eaf5c3f9c43b1b2ad40d1e74585b590b",
-      "tools/lvd/cost_analysis.nim": "5f5e76d1b45180fb1ca9ba4d4bd79bac873a56dffea69b17f773afff5e30f281"
+      "tools/lvd/balance_rules.nim": "8a6c59fd7d6f706ea4b64b7316f78c509cb20579e2a8cc089ccdd05a7feb493e",
+      "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793"
     },
     "scoring_updates": [
       {
@@ -11355,12 +11325,58 @@
           "soldiers11-riders5-u1",
           "soldiers11-riders5-u2"
         ]
+      },
+      {
+        "game_revision": "768d2783",
+        "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
+        "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+        "refreshed_scope": "Spider matchups with 40 HP",
+        "gameplay_changed": true,
+        "retested_battles": 528,
+        "reused_battles": 2304,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Spider maximum health decreased from 45 to 40. Replayed all eleven matchups that include Spiders or their summoners on either side at all three upgrade levels. All other battles retain their recorded results.",
+        "retested_matchups": [
+          "daemon-spider-package-u0",
+          "daemon-spider-package-u1",
+          "daemon-spider-package-u2",
+          "spider-near-budget-riders-u0",
+          "spider-near-budget-riders-u1",
+          "spider-near-budget-riders-u2",
+          "spider-near-budget-soldiers-u0",
+          "spider-near-budget-soldiers-u1",
+          "spider-near-budget-soldiers-u2",
+          "spider-package-archers-u0",
+          "spider-package-archers-u1",
+          "spider-package-archers-u2",
+          "spider-package-catapults-u0",
+          "spider-package-catapults-u1",
+          "spider-package-catapults-u2",
+          "spider-package-riders-u0",
+          "spider-package-riders-u1",
+          "spider-package-riders-u2",
+          "spider-package-soldiers-u0",
+          "spider-package-soldiers-u1",
+          "spider-package-soldiers-u2",
+          "spiders4-archers-u0",
+          "spiders4-archers-u1",
+          "spiders4-archers-u2",
+          "spiders4-catapults-u0",
+          "spiders4-catapults-u1",
+          "spiders4-catapults-u2",
+          "spiders4-riders-u0",
+          "spiders4-riders-u1",
+          "spiders4-riders-u2",
+          "spiders4-soldiers-u0",
+          "spiders4-soldiers-u1",
+          "spiders4-soldiers-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "ad13547eb96d5b0535e4312e7c1b86a484d3e840c65da39c0dc04368b9b627ca",
+    "rule_manifest_sha256": "437098645329e9e68970282c65f35ff943427598f3b63d5c9d6a1f025910867b",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
     "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
-    "refreshed_scope": "Spider matchups with 40 HP",
+    "refreshed_scope": "Seventeen Soldiers versus seven Archers",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
@@ -11381,9 +11397,13 @@
       {
         "scope": "Eleven Soldiers versus five Riders",
         "game_revision": "c0b2cde2"
+      },
+      {
+        "scope": "Spider matchups with 40 HP",
+        "game_revision": "768d2783"
       }
     ],
-    "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+    "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
     "price_update": {
       "game_revision": "b9802c70",
       "game_commit": "b9802c703cd003f35ccdc219489a7c36824278df",

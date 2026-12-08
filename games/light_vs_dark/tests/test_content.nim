@@ -194,7 +194,7 @@ block summonedCombatStats:
       spider = UnitTable[player][SpiderUnit]
       skeleton = UnitTable[player][SkeletonUnit]
       daemon = UnitTable[player][SummonUnit]
-    doAssert spider.hp == 50 and spider.basicTenths == 30 and spider.piercingTenths == 70
+    doAssert spider.hp == 45 and spider.basicTenths == 30 and spider.piercingTenths == 70
     doAssert spider.cooldownTicks == 12
     doAssert skeleton.hp == 65 and skeleton.armorTenths == 50
     doAssert skeleton.basicTenths == 40 and skeleton.piercingTenths == 90

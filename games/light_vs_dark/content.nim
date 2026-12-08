@@ -397,7 +397,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   SpiderUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 50, armorTenths: 0, piercingTenths: 70, basicTenths: 30, splash: 0,
+    hp: 45, armorTenths: 0, piercingTenths: 70, basicTenths: 30, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(25),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}

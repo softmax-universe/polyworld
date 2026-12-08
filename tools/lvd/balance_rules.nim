@@ -32,7 +32,7 @@ type
   Army = object
     kind: Force
     count, healers, soldiers, upgrade, researchCharge, infrastructureCharge: int
-    heal: bool
+    heal, healersPrepared: bool
     summonSpiders: bool
     summonDaemon: bool
     corpses: int
@@ -41,6 +41,7 @@ type
   Scenario = object
     rule, label: string
     a, b: Army
+    splitRiders: bool
 
 const Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, SpiderUnit, MageUnit, ClericUnit]
 proc cost2(f: Force): int =
@@ -104,6 +105,7 @@ proc manifestArmy(node: JsonNode, upgrade: int): Army =
   result = army(parseEnum[Force](node["kind"].getStr), node["count"].getInt, level,
     node.getOrDefault("healers").getInt, node.getOrDefault("healers").getInt > 0)
   result.soldiers = node.getOrDefault("soldiers").getInt
+  result.healersPrepared = node.getOrDefault("healers_prepared").getBool
   result.researchCharge = node.getOrDefault("research_gold").getInt
   if node.hasKey("levels"):
     for kind in ResearchKind: result.levels[kind] = 0
@@ -195,11 +197,14 @@ proc scenarios(suite: string): seq[Scenario] =
       let rule = spec["rule"].getStr
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
+      let formation = spec.getOrDefault("formation").getStr
+      doAssert formation in ["", "split-riders"], "Unknown battle formation: " & formation
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
         result.add Scenario(rule: rule,
           label: spec["id"].getStr & "-u" & $level,
-          a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level))
+          a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level),
+          splitRiders: formation == "split-riders")
     return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
     for s in scenarios("field"):
@@ -394,9 +399,16 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       w.players[owner].researchLevels[FleshBindResearch] = 1
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
-        let lane = if a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
+        var lane = if a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
           else: (rank mod 7 - min(6, a.count - 1) div 2).int32
-        let depth = (rank div 7).int32
+        var depth = (rank div 7).int32
+        if s.splitRiders and side == 0:
+          # Two four-wide groups leave two lanes empty to reduce overlapping splash.
+          const WingWidth = 4
+          let wing = if rank mod 2 == 0: -3 else: 3
+          let position = rank div 2
+          lane = (wing + position mod WingWidth - WingWidth div 2).int32
+          depth = (position div WingWidth).int32
         let x = if owner == 0: 28 - depth else: 52 + depth
         let id = w.spawnUnit(owner, Kinds[a.kind.ord], tile2(x, 40 + lane))
         let u = w.units[w.unitIndex(id)]
@@ -431,6 +443,9 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       u.autoHeal = a.heal
       u.autoRaise = false
       doAssert u.mana == CasterStartingMana
+      if a.healersPrepared:
+        u.mana = CasterMaxMana
+        u.holdFire = true
       ids[side].add id
       medics.add u
   for side in 0 .. 1:
@@ -457,7 +472,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
         else:
-          doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
+          let y = if s.splitRiders and side == 0: w.units[w.unitIndex(id)].tile.y.int32 else: 40'i32
+          doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, y)
   # Summoners pay for one initial cast, then leave. Only the summoned force
   # participates in elimination, so surviving producers cannot force a timeout.
   for side in 0 .. 1:

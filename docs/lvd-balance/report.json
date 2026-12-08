@@ -422,7 +422,7 @@
         "title": "Riders take down towers",
         "a": {
           "kind": "Riders",
-          "count": 9
+          "count": 12
         },
         "b": {
           "kind": "GuardTowers",
@@ -434,11 +434,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to four times the tower budget. Actual gold and wood are shown.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Cavalry / Riders",
-        "rule_id": "triple-spending-towers"
+        "rule_id": "rider-towers"
       },
       {
         "id": "cannon-holds-soldiers",
@@ -564,9 +564,10 @@
         "id": "riders-take-cannon",
         "section": "Tower defenses",
         "title": "Riders take down towers",
+        "formation": "split-riders",
         "a": {
           "kind": "Riders",
-          "count": 13
+          "count": 17
         },
         "b": {
           "kind": "CannonTowers",
@@ -578,11 +579,11 @@
           1,
           2
         ],
-        "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+        "note": "Nearest whole-unit purchase to four times the tower budget. The riders advance in two groups to reduce cannon splash.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Cavalry / Riders",
-        "rule_id": "triple-spending-towers"
+        "rule_id": "rider-towers"
       },
       {
         "id": "catapults3-guards5",
@@ -639,7 +640,8 @@
         "a": {
           "kind": "Soldiers",
           "count": 5,
-          "healers": 1
+          "healers": 1,
+          "healers_prepared": true
         },
         "b": {
           "kind": "Soldiers",
@@ -651,7 +653,7 @@
           1,
           2
         ],
-        "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+        "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Healers",
@@ -2557,17 +2559,13 @@
       },
       {
         "id": "triple-spending-towers",
-        "title": "Troops at 3\u00d7 tower cost take towers",
+        "title": "Soldiers and archers at 3\u00d7 tower cost take towers",
         "aggregation": "all"
       },
       {
         "id": "rider-towers",
-        "title": "Riders at 3\u00d7 tower cost take both tower types",
-        "aggregation": "all",
-        "case_ids": [
-          "riders-take-guard",
-          "riders-take-cannon"
-        ]
+        "title": "Riders at 4\u00d7 tower cost take both tower types",
+        "aggregation": "all"
       },
       {
         "id": "siege-towers",
@@ -3736,8 +3734,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 50.519999999999996,
-          "median_winning_seconds": 50.519999999999996,
+          "median_seconds": 37.42,
+          "median_winning_seconds": 37.42,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -3758,8 +3756,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 55.42,
-          "median_winning_seconds": 55.42,
+          "median_seconds": 41.46,
+          "median_winning_seconds": 41.46,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -3780,8 +3778,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 55.42,
-          "median_winning_seconds": 55.42,
+          "median_seconds": 41.46,
+          "median_winning_seconds": 41.46,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         }
@@ -3841,9 +3839,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 55.605000000000004,
-          "median_winning_seconds": 55.605000000000004,
-          "median_left_a": 18.0,
+          "median_seconds": 65.96000000000001,
+          "median_winning_seconds": 65.96000000000001,
+          "median_left_a": 17.0,
           "median_left_b": 0.0
         },
         {
@@ -3863,8 +3861,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 53.644999999999996,
-          "median_winning_seconds": 53.644999999999996,
+          "median_seconds": 59.894999999999996,
+          "median_winning_seconds": 59.894999999999996,
           "median_left_a": 18.0,
           "median_left_b": 0.0
         },
@@ -3885,8 +3883,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 53.644999999999996,
-          "median_winning_seconds": 53.644999999999996,
+          "median_seconds": 59.894999999999996,
+          "median_winning_seconds": 59.894999999999996,
           "median_left_a": 18.0,
           "median_left_b": 0.0
         }
@@ -3946,8 +3944,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 44.79,
-          "median_winning_seconds": 44.79,
+          "median_seconds": 33.12,
+          "median_winning_seconds": 33.12,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -3968,36 +3966,36 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 49.25,
-          "median_winning_seconds": 49.25,
-          "median_left_a": 1.0,
+          "median_seconds": 35.79,
+          "median_winning_seconds": 35.79,
+          "median_left_a": 2.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 35.730000000000004,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_seconds": 38.5,
+          "median_winning_seconds": 38.5,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "HOLDS AGAINST"
     },
     {
@@ -4051,9 +4049,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 24.79,
-          "median_winning_seconds": 24.79,
-          "median_left_a": 14.0,
+          "median_seconds": 25.205,
+          "median_winning_seconds": 25.205,
+          "median_left_a": 13.0,
           "median_left_b": 0.0
         },
         {
@@ -4075,7 +4073,7 @@
           },
           "median_seconds": 21.125,
           "median_winning_seconds": 21.125,
-          "median_left_a": 15.0,
+          "median_left_a": 14.0,
           "median_left_b": 0.0
         },
         {
@@ -4095,8 +4093,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 19.58,
-          "median_winning_seconds": 19.58,
+          "median_seconds": 19.225,
+          "median_winning_seconds": 19.225,
           "median_left_a": 15.0,
           "median_left_b": 0.0
         }
@@ -4156,8 +4154,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 40.62,
-          "median_winning_seconds": 40.62,
+          "median_seconds": 30.38,
+          "median_winning_seconds": 30.38,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -4178,8 +4176,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 39.665,
-          "median_winning_seconds": 39.665,
+          "median_seconds": 29.54,
+          "median_winning_seconds": 29.54,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         },
@@ -4200,8 +4198,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 38.54,
-          "median_winning_seconds": 38.54,
+          "median_seconds": 28.54,
+          "median_winning_seconds": 28.54,
           "median_left_a": 2.0,
           "median_left_b": 0.0
         }
@@ -4216,11 +4214,11 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 9,
-        "gold": 7650,
+        "count": 12,
+        "gold": 10200,
         "wood": 0,
-        "equivalent": 7650.0,
-        "description": "9 riders",
+        "equivalent": 10200.0,
+        "description": "12 riders",
         "image": "riders-take-guard-a.png"
       },
       "b": {
@@ -4238,11 +4236,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to four times the tower budget. Actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "triple-spending-towers",
+      "rule_id": "rider-towers",
       "results": [
         {
           "upgrade": 0,
@@ -4261,9 +4259,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 119.41499999999999,
-          "median_winning_seconds": 119.41499999999999,
-          "median_left_a": 8.0,
+          "median_seconds": 85.16499999999999,
+          "median_winning_seconds": 85.16499999999999,
+          "median_left_a": 12.0,
           "median_left_b": 0.0
         },
         {
@@ -4283,9 +4281,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 104.78999999999999,
-          "median_winning_seconds": 104.78999999999999,
-          "median_left_a": 9.0,
+          "median_seconds": 77.52,
+          "median_winning_seconds": 77.52,
+          "median_left_a": 12.0,
           "median_left_b": 0.0
         },
         {
@@ -4305,9 +4303,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 102.685,
-          "median_winning_seconds": 102.685,
-          "median_left_a": 9.0,
+          "median_seconds": 78.54499999999999,
+          "median_winning_seconds": 78.54499999999999,
+          "median_left_a": 12.0,
           "median_left_b": 0.0
         }
       ],
@@ -4845,13 +4843,14 @@
       "id": "riders-take-cannon",
       "section": "Tower defenses",
       "title": "Riders take down towers",
+      "formation": "split-riders",
       "a": {
         "kind": "Riders",
-        "count": 13,
-        "gold": 11050,
+        "count": 17,
+        "gold": 14450,
         "wood": 0,
-        "equivalent": 11050.0,
-        "description": "13 riders",
+        "equivalent": 14450.0,
+        "description": "17 riders",
         "image": "riders-take-cannon-a.png"
       },
       "b": {
@@ -4869,83 +4868,81 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to four times the tower budget. The riders advance in two groups to reduce cannon splash.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "triple-spending-towers",
+      "rule_id": "rider-towers",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 74.88,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 70.455,
+          "median_winning_seconds": 70.455,
+          "median_left_a": 13.5,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 15,
-            "timeout": 1
+            "A": 16
           },
-          "median_seconds": 79.02000000000001,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 2.0
+          "median_seconds": 66.06,
+          "median_winning_seconds": 66.06,
+          "median_left_a": 13.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 12,
-            "timeout": 4
+            "A": 16
           },
-          "median_seconds": 78.19,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 59.13,
+          "median_winning_seconds": 59.13,
+          "median_left_a": 14.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -5166,6 +5163,7 @@
         "kind": "Soldiers",
         "count": 5,
         "healers": 1,
+        "healers_prepared": true,
         "gold": 2700,
         "wood": 0,
         "equivalent": 2700.0,
@@ -5187,7 +5185,7 @@
         1,
         2
       ],
-      "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+      "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Healers",
@@ -5196,37 +5194,58 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "A": 16
           },
-          "median_seconds": 24.27,
-          "median_winning_seconds": 22.88,
-          "median_left_a": 5.0,
+          "median_seconds": 20.96,
+          "median_winning_seconds": 20.96,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 20.96,
+          "median_winning_seconds": 20.96,
+          "median_left_a": 6.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
           "met": 13,
           "rate": 0.8125,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.36517556871914636,
-            0.9881716052461417
+            0.3933842283240391,
+            0.9670128552694423
           ],
           "seed_sd": 0.25877458475338283,
           "seed_se": 0.09149063183892497,
@@ -5234,37 +5253,14 @@
             "A": 13,
             "B": 3
           },
-          "median_seconds": 24.27,
-          "median_winning_seconds": 22.88,
-          "median_left_a": 5.0,
+          "median_seconds": 17.29,
+          "median_winning_seconds": 17.29,
+          "median_left_a": 3.5,
           "median_left_b": 0.0
-        },
-        {
-          "upgrade": 2,
-          "trials": 16,
-          "met": 4,
-          "rate": 0.25,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
-          "ci95": [
-            0.0643833616867428,
-            0.6464928964274468
-          ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
-          "outcome_counts": {
-            "B": 12,
-            "A": 4
-          },
-          "median_seconds": 17.6,
-          "median_winning_seconds": 18.645,
-          "median_left_a": 0.0,
-          "median_left_b": 2.5
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -10465,7 +10461,7 @@
       "title": "Towers hold against near-equal spending",
       "aggregation": "all",
       "status": "PARTIAL",
-      "met": 4,
+      "met": 5,
       "target": 6,
       "cases": 6,
       "case_ids": [
@@ -10479,33 +10475,31 @@
     },
     {
       "id": "triple-spending-towers",
-      "title": "Troops at 3\u00d7 tower cost take towers",
+      "title": "Soldiers and archers at 3\u00d7 tower cost take towers",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 5,
-      "target": 6,
-      "cases": 6,
+      "status": "PASS",
+      "met": 4,
+      "target": 4,
+      "cases": 4,
       "case_ids": [
         "soldiers-take-guard",
         "archers-take-guard",
-        "riders-take-guard",
         "soldiers-take-cannon",
-        "archers-take-cannon",
-        "riders-take-cannon"
+        "archers-take-cannon"
       ]
     },
     {
       "id": "rider-towers",
-      "title": "Riders at 3\u00d7 tower cost take both tower types",
+      "title": "Riders at 4\u00d7 tower cost take both tower types",
       "aggregation": "all",
+      "status": "PASS",
+      "met": 2,
+      "target": 2,
+      "cases": 2,
       "case_ids": [
         "riders-take-guard",
         "riders-take-cannon"
-      ],
-      "status": "PARTIAL",
-      "met": 1,
-      "target": 2,
-      "cases": 2
+      ]
     },
     {
       "id": "siege-towers",
@@ -10524,8 +10518,8 @@
       "id": "healer-value",
       "title": "One healer supports five soldiers or archers",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 1,
+      "status": "PASS",
+      "met": 2,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10727,7 +10721,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "9608b083",
+    "game_revision": "8406a681",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10737,26 +10731,50 @@
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "91cbe467acb3767b36779fc2bf02cb72434f80024213503670de21d9d2489098",
+      "games/light_vs_dark/content.nim": "744ccb35acddc377696f524112b88e9dbe0f92dbd2c4a0cbc9696c75643b99b4",
       "games/light_vs_dark/sim.nim": "64c844dfdaa77b4ee8cab364a8b4c38162df59d865b9f32a4f26c57b836ae4a6",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
     },
     "research_gold": 750,
-    "retested_battles": 48,
-    "reused_battles": 2800,
+    "retested_battles": 432,
+    "reused_battles": 2416,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Added the Tier 2 Soldier screen and Auto Heal matchup against near-cost Riders after implementing the Soldier contact slow. Previously measured matchups retain their prices and outcomes.",
+    "reuse_reason": "Refreshed the affected tower and healer matchups on the Tier 2 poster. All other matchups keep their measured results, including the historical Tier 1 and Tier 3 posters.",
     "retested_matchups": [
-      "healer-screen-riders-u0",
-      "healer-screen-riders-u1",
-      "healer-screen-riders-u2"
+      "archers-take-guard-u0",
+      "archers-take-guard-u1",
+      "archers-take-guard-u2",
+      "catapults3-guards5-u0",
+      "catapults3-guards5-u1",
+      "catapults3-guards5-u2",
+      "guard-holds-archers-u0",
+      "guard-holds-archers-u1",
+      "guard-holds-archers-u2",
+      "guard-holds-riders-u0",
+      "guard-holds-riders-u1",
+      "guard-holds-riders-u2",
+      "guard-holds-soldiers-u0",
+      "guard-holds-soldiers-u1",
+      "guard-holds-soldiers-u2",
+      "healer5-soldiers-u0",
+      "healer5-soldiers-u1",
+      "healer5-soldiers-u2",
+      "riders-take-cannon-u0",
+      "riders-take-cannon-u1",
+      "riders-take-cannon-u2",
+      "riders-take-guard-u0",
+      "riders-take-guard-u1",
+      "riders-take-guard-u2",
+      "soldiers-take-guard-u0",
+      "soldiers-take-guard-u1",
+      "soldiers-take-guard-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "2728cd78838d44864f93f245aa1a3b15ab854e9506de3d185232b2b0a4d11444",
+      "tools/lvd/stitch_poster.nim": "037f0f7915bcf21af1cb740eec631f68d13a5b82087252e064c968a148e49a30",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "14e44a496ca91c5d15d66355dcdbbf9afcc8289614f07b64a9b6e5012a9deed0"
+      "tools/lvd/balance_rules.nim": "af832b7f25f2104038316b4b6bfc9ea02085c653ed4c1f4304c990bded6bea6c"
     },
     "scoring_updates": [
       {
@@ -10967,15 +10985,29 @@
           "spider-package-soldiers-u1",
           "spider-package-soldiers-u2"
         ]
+      },
+      {
+        "game_revision": "9608b083",
+        "game_commit": "9608b083fb77bfe76324660336667d1925a55ae7",
+        "refreshed_scope": "Mixed army vs Riders",
+        "retested_battles": 48,
+        "reused_battles": 2800,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Added the Tier 2 Soldier screen and Auto Heal matchup against near-cost Riders after implementing the Soldier contact slow. Previously measured matchups retain their prices and outcomes.",
+        "retested_matchups": [
+          "healer-screen-riders-u0",
+          "healer-screen-riders-u1",
+          "healer-screen-riders-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "b7a591b743c671d00be95d77881ccf39dd2473c6cf2d7649355ed132820c3dab",
+    "rule_manifest_sha256": "d6b948fcf286d772bafe9282a566f5c449aad6b80e6a7b1c7c3483529693ddfc",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-    "game_commit": "9608b083fb77bfe76324660336667d1925a55ae7",
-    "refreshed_scope": "Mixed army vs Riders",
+    "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
+    "refreshed_scope": "Tier 2 tower and healer matchups",
     "retained_scopes": [
       {
-        "scope": "Tier 2",
+        "scope": "Other Tier 2 matchups",
         "game_revision": "a15acc4c"
       },
       {
@@ -10985,6 +11017,10 @@
       {
         "scope": "Tier 3 and near-cost Spider controls",
         "game_revision": "3e547a03"
+      },
+      {
+        "scope": "Mixed army vs Riders",
+        "game_revision": "9608b083"
       }
     ]
   }

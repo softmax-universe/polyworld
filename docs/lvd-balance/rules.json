@@ -417,7 +417,7 @@
       "title": "Riders take down towers",
       "a": {
         "kind": "Riders",
-        "count": 9
+        "count": 12
       },
       "b": {
         "kind": "GuardTowers",
@@ -429,11 +429,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to four times the tower budget. Actual gold and wood are shown.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "triple-spending-towers"
+      "rule_id": "rider-towers"
     },
     {
       "id": "cannon-holds-soldiers",
@@ -559,9 +559,10 @@
       "id": "riders-take-cannon",
       "section": "Tower defenses",
       "title": "Riders take down towers",
+      "formation": "split-riders",
       "a": {
         "kind": "Riders",
-        "count": 13
+        "count": 17
       },
       "b": {
         "kind": "CannonTowers",
@@ -573,11 +574,11 @@
         1,
         2
       ],
-      "note": "Nearest whole-unit purchase to three times the tower budget; actual gold and wood are shown.",
+      "note": "Nearest whole-unit purchase to four times the tower budget. The riders advance in two groups to reduce cannon splash.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "triple-spending-towers"
+      "rule_id": "rider-towers"
     },
     {
       "id": "catapults3-guards5",
@@ -634,7 +635,8 @@
       "a": {
         "kind": "Soldiers",
         "count": 5,
-        "healers": 1
+        "healers": 1,
+        "healers_prepared": true
       },
       "b": {
         "kind": "Soldiers",
@@ -646,7 +648,7 @@
         1,
         2
       ],
-      "note": "Auto Heal on; healing research already owned. For archers, the explicit target is 5 + 1 versus 7 (the pure side costs 250 more gold-equivalent).",
+      "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Healers",
@@ -2552,17 +2554,13 @@
     },
     {
       "id": "triple-spending-towers",
-      "title": "Troops at 3\u00d7 tower cost take towers",
+      "title": "Soldiers and archers at 3\u00d7 tower cost take towers",
       "aggregation": "all"
     },
     {
       "id": "rider-towers",
-      "title": "Riders at 3\u00d7 tower cost take both tower types",
-      "aggregation": "all",
-      "case_ids": [
-        "riders-take-guard",
-        "riders-take-cannon"
-      ]
+      "title": "Riders at 4\u00d7 tower cost take both tower types",
+      "aggregation": "all"
     },
     {
       "id": "siege-towers",

@@ -76,7 +76,7 @@ proc armyLabel(army: JsonNode, showInvestment: bool): string =
     result.add " U" & $army["upgrade"].getInt
 
 proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark: string,
-    showInvestment, tierTwo: bool) =
+    showInvestment, tierTwo: bool, setup = "") =
   image.box(x, y, ArmyWidth, RowHeight - 8, if tierTwo: tierTwoCard else: card)
   let shot = readImage(root / "armies" / army["image"].getStr)
   if tierTwo:
@@ -95,6 +95,10 @@ proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark:
   if army["kind"].getStr == "Spiders": price = "summoned"
   elif army.getOrDefault("research_gold").getInt > 0:
     price.add(if showInvestment: " · incl. research" else: " *")
+  if tierTwo and army.getOrDefault("healers_prepared").getBool:
+    price.add " · Full mana · Hold Fire"
+  if setup.len > 0:
+    price.add " · " & setup
   image.text(price, x + 16, y + 157, ArmyWidth - 32, 22, gold)
   if budgetMark.len > 0:
     let badgeX = x + ArmyWidth - 120
@@ -106,7 +110,11 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
   let ax = x + 16
   let cx = ax + ArmyWidth + 16
   let bx = cx + CenterWidth + 16
-  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo)
+  let setup =
+    if tierTwo and spec.getOrDefault("formation").getStr == "split-riders": "Split lanes"
+    elif tierTwo and spec["id"].getStr == "healer-screen-riders": "Hold Position"
+    else: ""
+  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)
   image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo)
   let passed = spec["passed"].getBool
   let partial = showInvestment and not passed and spec["results"].getElems.anyIt(it["passed"].getBool)
@@ -151,6 +159,7 @@ proc towerBudgetMark(spec: JsonNode): string =
   case spec.getOrDefault("rule_id").getStr
   of "double-spending-towers": "2×"
   of "triple-spending-towers": "3×"
+  of "rider-towers": "4×"
   of "siege-towers": "½×"
   else: ""
 
@@ -298,7 +307,6 @@ proc renderTiers(report: JsonNode, root: string) =
     case spec["poster_panel"].getStr
     of "Healers":
       healing.cases.add spec
-      if id == "healer-screen-riders": healing.caption = "Hold Position · Soldier contact slow"
     of "Spiders & Daemons":
       if id.startsWith("daemon-"): daemons.cases.add spec
       elif id.startsWith("spider-package-"): spiderPackages.cases.add spec

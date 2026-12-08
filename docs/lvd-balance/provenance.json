@@ -1,5 +1,5 @@
 {
-  "game_revision": "9608b083",
+  "game_revision": "8406a681",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -9,26 +9,50 @@
   "composition": "Pixie; native Nim; exact labels from validated report.json",
   "gameplay_changed": true,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "91cbe467acb3767b36779fc2bf02cb72434f80024213503670de21d9d2489098",
+    "games/light_vs_dark/content.nim": "744ccb35acddc377696f524112b88e9dbe0f92dbd2c4a0cbc9696c75643b99b4",
     "games/light_vs_dark/sim.nim": "64c844dfdaa77b4ee8cab364a8b4c38162df59d865b9f32a4f26c57b836ae4a6",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
   },
   "research_gold": 750,
-  "retested_battles": 48,
-  "reused_battles": 2800,
+  "retested_battles": 432,
+  "reused_battles": 2416,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Added the Tier 2 Soldier screen and Auto Heal matchup against near-cost Riders after implementing the Soldier contact slow. Previously measured matchups retain their prices and outcomes.",
+  "reuse_reason": "Refreshed the affected tower and healer matchups on the Tier 2 poster. All other matchups keep their measured results, including the historical Tier 1 and Tier 3 posters.",
   "retested_matchups": [
-    "healer-screen-riders-u0",
-    "healer-screen-riders-u1",
-    "healer-screen-riders-u2"
+    "archers-take-guard-u0",
+    "archers-take-guard-u1",
+    "archers-take-guard-u2",
+    "catapults3-guards5-u0",
+    "catapults3-guards5-u1",
+    "catapults3-guards5-u2",
+    "guard-holds-archers-u0",
+    "guard-holds-archers-u1",
+    "guard-holds-archers-u2",
+    "guard-holds-riders-u0",
+    "guard-holds-riders-u1",
+    "guard-holds-riders-u2",
+    "guard-holds-soldiers-u0",
+    "guard-holds-soldiers-u1",
+    "guard-holds-soldiers-u2",
+    "healer5-soldiers-u0",
+    "healer5-soldiers-u1",
+    "healer5-soldiers-u2",
+    "riders-take-cannon-u0",
+    "riders-take-cannon-u1",
+    "riders-take-cannon-u2",
+    "riders-take-guard-u0",
+    "riders-take-guard-u1",
+    "riders-take-guard-u2",
+    "soldiers-take-guard-u0",
+    "soldiers-take-guard-u1",
+    "soldiers-take-guard-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
     "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-    "tools/lvd/stitch_poster.nim": "2728cd78838d44864f93f245aa1a3b15ab854e9506de3d185232b2b0a4d11444",
+    "tools/lvd/stitch_poster.nim": "037f0f7915bcf21af1cb740eec631f68d13a5b82087252e064c968a148e49a30",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-    "tools/lvd/balance_rules.nim": "14e44a496ca91c5d15d66355dcdbbf9afcc8289614f07b64a9b6e5012a9deed0"
+    "tools/lvd/balance_rules.nim": "af832b7f25f2104038316b4b6bfc9ea02085c653ed4c1f4304c990bded6bea6c"
   },
   "scoring_updates": [
     {
@@ -239,15 +263,29 @@
         "spider-package-soldiers-u1",
         "spider-package-soldiers-u2"
       ]
+    },
+    {
+      "game_revision": "9608b083",
+      "game_commit": "9608b083fb77bfe76324660336667d1925a55ae7",
+      "refreshed_scope": "Mixed army vs Riders",
+      "retested_battles": 48,
+      "reused_battles": 2800,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Added the Tier 2 Soldier screen and Auto Heal matchup against near-cost Riders after implementing the Soldier contact slow. Previously measured matchups retain their prices and outcomes.",
+      "retested_matchups": [
+        "healer-screen-riders-u0",
+        "healer-screen-riders-u1",
+        "healer-screen-riders-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "b7a591b743c671d00be95d77881ccf39dd2473c6cf2d7649355ed132820c3dab",
+  "rule_manifest_sha256": "d6b948fcf286d772bafe9282a566f5c449aad6b80e6a7b1c7c3483529693ddfc",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-  "game_commit": "9608b083fb77bfe76324660336667d1925a55ae7",
-  "refreshed_scope": "Mixed army vs Riders",
+  "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
+  "refreshed_scope": "Tier 2 tower and healer matchups",
   "retained_scopes": [
     {
-      "scope": "Tier 2",
+      "scope": "Other Tier 2 matchups",
       "game_revision": "a15acc4c"
     },
     {
@@ -257,6 +295,10 @@
     {
       "scope": "Tier 3 and near-cost Spider controls",
       "game_revision": "3e547a03"
+    },
+    {
+      "scope": "Mixed army vs Riders",
+      "game_revision": "9608b083"
     }
   ]
 }

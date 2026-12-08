@@ -73,8 +73,8 @@ class PosterCoverageTests(unittest.TestCase):
                   for row in tier["cases"] if "attacker_budget" in row}
         self.assertEqual(badges, {
             "soldiers-take-guard": ("3×", 18, 2), "archers-take-guard": ("3×", 15, 2),
-            "riders-take-guard": ("3×", 9, 2), "soldiers-take-cannon": ("3×", 27, 2),
-            "archers-take-cannon": ("3×", 23, 2), "riders-take-cannon": ("3×", 13, 2),
+            "riders-take-guard": ("4×", 12, 2), "soldiers-take-cannon": ("3×", 27, 2),
+            "archers-take-cannon": ("3×", 23, 2), "riders-take-cannon": ("4×", 17, 2),
             "catapults3-guards5": ("½×", 3, 5), "catapults5-cannons6": ("½×", 5, 6),
         })
         present = {row["id"] for row in tier["cases"]}

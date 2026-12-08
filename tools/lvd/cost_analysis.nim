@@ -327,7 +327,65 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
       else:
         w.rallyStragglers(owner, units, attackWithSoldiers = versusSoldiers)
 
-proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
+proc spawnCloseLine*(w: World, owner: int32, kind: UnitKind, count: int): seq[int32] =
+  ## Front ranks start five tiles apart, with enough width for the Archer line.
+  for rank in 0 ..< count:
+    let depth = (rank div 7).int32
+    let rankSize = min(7, count - depth.int * 7)
+    let lane = fixed((rank mod 7).int32) - fixed((rankSize - 1).int32) * FixedHalf
+    let x = if owner == 0: 38.5'fx - fixed(depth) * CompactSpacing
+      else: 43.5'fx + fixed(depth) * CompactSpacing
+    let pos = fixedVec2(x, 40.5'fx + lane * CompactSpacing)
+    let id = w.spawnUnit(owner, kind, tile2(whole(pos.x), whole(pos.y)))
+    let unit = w.units[w.unitIndex(id)]
+    unit.body.pos = pos
+    unit.body.facing = if owner == 0: FixedZero else: FixedPi
+    unit.selfPreservation = true
+    unit.autoRaise = false
+    result.add id
+
+proc pressArcherLine(w: World, owner: int32, soldiers, archers: openArray[Unit]) =
+  let center = rankCenter(archers)
+  var lead: Unit
+  var leadDistance = Fixed.high
+  for archer in archers:
+    if not w.unitVisible(owner, archer): continue
+    let distance = length(archer.body.pos - center)
+    if distance < leadDistance:
+      lead = archer
+      leadDistance = distance
+  if lead == nil: return
+  for soldier in soldiers:
+    let (closest, distance) = w.nearestSkirmishThreat(owner, [soldier], archers)
+    let target = if distance <= 1'fx: closest else: lead
+    var nearest: Unit
+    var gap = Fixed.high
+    for ally in soldiers:
+      if ally.id == soldier.id: continue
+      let separation = length(ally.body.pos - soldier.body.pos)
+      if separation < gap:
+        nearest = ally
+        gap = separation
+    let pursuit = target.body.pos - soldier.body.pos
+    if nearest != nil and gap > 1.15'fx and distance > SoldierSwordReach:
+      let toAlly = nearest.body.pos - soldier.body.pos
+      if dot(normalize(toAlly), normalize(pursuit)) < -0.1'fx:
+        # Rejoin the line when the chase would take this Soldier farther from it.
+        let post = nearest.body.pos - normalize(toAlly) * 0.8'fx
+        let x = whole(post.x)
+        let y = whole(post.y)
+        let offset = post - fixedVec2(fixed(x) + FixedHalf, fixed(y) + FixedHalf)
+        discard w.applyMove(owner, soldier.id, x, y, offset)
+        continue
+    if soldier.targetId == target.id: continue
+    # Direct attacks pursue and keep fighting even below the attack-move retreat threshold.
+    discard w.applyAttack(owner, soldier.id, target.id)
+
+proc archerLane(rank, count: int, centerY: int32): Fixed =
+  fixed(centerY) + FixedHalf +
+    (fixed(rank.int32) - fixed((count - 1).int32) * FixedHalf) * CompactSpacing
+
+proc archerLineMicro*(owner: int32, closeDuel = false): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.
   const
     RetreatStep = 3'i32
@@ -338,23 +396,32 @@ proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
     retreatX = -1'i32
     centerY = 40'i32
   result = proc(w: World) =
-    if w.tick mod 12 != 0: return
+    if w.tick mod 12 != 0 and (not closeDuel or w.tick mod 6 != 0): return
     var
       archers: seq[Unit]
       enemies: seq[Unit]
+      soldiers: seq[Unit]
       rearX = if owner == 0: int32.high else: int32.low
     for unit in w.units:
+      if closeDuel and unit.owner != owner and unit.kind == SoldierUnit and unit.hp > 0:
+        soldiers.add unit
       if unit.owner != owner or unit.kind != ArcherUnit or unit.hp <= 0: continue
       archers.add unit
       let x = unit.tile.x.int32
       rearX = if owner == 0: min(rearX, x) else: max(rearX, x)
     if archers.len == 0: return
+    if closeDuel:
+      w.pressArcherLine(owner xor 1, soldiers, archers)
+    if w.tick mod 12 != 0: return
 
     let halfWidth = (archers.len.int32 - 1) div 2
     let lastLane = archers.len.int32 - 1 - halfWidth
     var reachedRetreat = retreatX >= 0
     for rank, archer in archers:
-      if archer.tile != tile2(retreatX, centerY + rank.int32 - halfWidth):
+      if closeDuel:
+        let post = fixedVec2(fixed(retreatX) + FixedHalf, archerLane(rank, archers.len, centerY))
+        if length(archer.body.pos - post) > 0.2'fx: reachedRetreat = false
+      elif archer.tile != tile2(retreatX, centerY + rank.int32 - halfWidth):
         reachedRetreat = false
 
     var nearestMelee = int32.high
@@ -402,7 +469,14 @@ proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
       let y = centerY + rank.int32 - halfWidth
       if not archer.standGround:
         discard w.applyHoldPosition(owner, archer.id, true)
-      if archer.tile != tile2(goalX, y):
+      if closeDuel:
+        let lane = archerLane(rank, archers.len, centerY)
+        let row = whole(lane)
+        let post = fixedVec2(fixed(goalX) + FixedHalf, lane)
+        if length(archer.body.pos - post) > 0.08'fx:
+          discard w.applyMove(owner, archer.id, goalX, row,
+            fixedVec2(FixedZero, lane - fixed(row) - FixedHalf))
+      elif archer.tile != tile2(goalX, y):
         # A regular Move lets the bow fire in range without chasing a target.
         discard w.applyMove(owner, archer.id, goalX, y)
 

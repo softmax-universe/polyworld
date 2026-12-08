@@ -41,7 +41,7 @@ type
   Scenario = object
     rule, label: string
     a, b: Army
-    splitRiders, archerLine, compactFormations: bool
+    splitRiders, archerLine, closeArcherLine, compactFormations: bool
 
 const Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, SpiderUnit, MageUnit, ClericUnit]
 proc cost2(f: Force): int =
@@ -198,13 +198,16 @@ proc scenarios(suite: string): seq[Scenario] =
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
       let formation = spec.getOrDefault("formation").getStr
-      doAssert formation in ["", "split-riders", "archer-line", "compact"], "Unknown battle formation: " & formation
+      doAssert formation in ["", "split-riders", "archer-line", "close-archer-line", "compact"],
+        "Unknown battle formation: " & formation
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
         result.add Scenario(rule: rule,
           label: spec["id"].getStr & "-u" & $level,
           a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level),
-          splitRiders: formation == "split-riders", archerLine: formation == "archer-line",
+          splitRiders: formation == "split-riders",
+          archerLine: formation in ["archer-line", "close-archer-line"],
+          closeArcherLine: formation == "close-archer-line",
           compactFormations: formation == "compact")
     return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
@@ -398,6 +401,9 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     let owner = (side xor mirror).int32
     let a = armies[side]
     w.players[owner].researchLevels = a.levels
+    if s.closeArcherLine:
+      ids[side] = w.spawnCloseLine(owner, Kinds[a.kind.ord], a.count)
+      continue
     if s.compactFormations:
       doAssert a.kind in {Soldiers, Archers} and a.healers == 0
       let soldiers = a.soldiers + (if a.kind == Soldiers: a.count else: 0)
@@ -477,7 +483,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
-        if s.compactFormations or (s.archerLine and side == archerSide): continue
+        if s.compactFormations or s.closeArcherLine or (s.archerLine and side == archerSide):
+          continue
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
         else:
@@ -531,7 +538,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   let orders: proc(w: World) {.closure.} =
     if holdScreen: nil
     elif s.compactFormations: mixedFormationMicro(mirror.int32, s.b.kind == Soldiers)
-    elif s.archerLine: archerLineMicro((archerSide xor mirror).int32)
+    elif s.archerLine: archerLineMicro((archerSide xor mirror).int32, s.closeArcherLine)
     elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders
     else: nil

@@ -66,7 +66,7 @@
       "id": "soldiers17-archers7",
       "section": "Field combat",
       "title": "Soldiers outlast archers",
-      "formation": "archer-line",
+      "formation": "close-archer-line",
       "a": {
         "kind": "Soldiers",
         "count": 17
@@ -81,7 +81,7 @@
         1,
         2
       ],
-      "note": "17 soldiers spend 2.05 times the archer cost. The archers kite together in one-tile lanes in an unobstructed arena. The soldiers must survive 180 seconds or win earlier.",
+      "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

@@ -2,7 +2,7 @@
 import ../[content, maps, sim], fixxy
 
 let map = generateMap(DefaultSeed)
-const Duration = TickRate * 120
+const Duration = TickRate * 140
 proc arena(x, y: int32): Tile2 = tile2(map.side div 2 + x, map.side div 2 + y)
 
 proc fixture(): World =
@@ -37,7 +37,8 @@ proc occupiedEntranceTrace(): seq[uint64] =
   for i in 0 .. 1:
     doAssert w.applyHarvest(0, w.units[i].id, target, 1)
   var deposits: array[2, int]
-  for tick in 0 ..< TickRate * 100:
+  # Each load takes 30 seconds to chop, plus the long walk to the town hall.
+  for tick in 0 ..< Duration:
     let carried = [w.units[0].carryWood, w.units[1].carryWood]
     let before = [w.units[0].body.pos, w.units[1].body.pos]
     w.tickWorld(nil)

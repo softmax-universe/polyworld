@@ -18,8 +18,10 @@ proc guarded(text, marker, guard: string): bool =
           if guard in lines[j]: return true
           level = indentation(lines[j])
       return false
-for marker in ["\"Add player\", rosterAt", "\"Remove slot \"", "\"Fill empty slots\"", "\"Shuffle players\""]:
-  doAssert frontend.guarded(marker, "if owner:")
+for marker in ["sk.lobbyButton(if step == 2: \"Add 2 players\"",
+    "sk.lobbyButton(if step == 2: \"Remove 2 slots\"",
+    "sk.lobbyButton(\"Fill \" & $emptyCount", "sk.lobbyButton(\"Shuffle players\""]:
+  doAssert frontend.guarded(marker, "if owner:"), marker
 doAssert "Shuffle mine" notin frontend
 doAssert "The host manages all slots" in frontend
 doAssert "Apply Settings" notin frontend

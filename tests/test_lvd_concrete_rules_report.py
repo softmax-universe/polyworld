@@ -143,7 +143,7 @@ class ConcreteRulesTest(unittest.TestCase):
         healer_rule = next(group for group in evidence["rule_catalog"] if group["id"] == "healer-value")
         self.assertEqual(healer_rule["case_ids"], ["healer5-soldiers", "healer5-archers"])
 
-    def test_paid_summoners_share_budget_and_opponents(self):
+    def test_summon_deployments_use_current_costs_and_fixed_opponents(self):
         evidence = json.loads((EXPORT / "report.json").read_text())
         cases = {case["id"]: case for case in evidence["cases"]}
         rules = report.render_rule_table(evidence)
@@ -153,9 +153,11 @@ class ConcreteRulesTest(unittest.TestCase):
             with self.subTest(opponent=opponent):
                 spiders = cases[f"spider-package-{opponent}"]
                 skeletons = cases[f"skeleton-package-{opponent}"]
-                for case, cost in ((spiders, 4350), (skeletons, 4250)):
-                    self.assertEqual(case["budget_gold_equivalent"], 4350)
+                for case, cost, unlock in ((spiders, 6000, 66_000), (skeletons, 3500, 750)):
+                    self.assertNotIn("budget_gold_equivalent", case)
                     self.assertEqual(case["a"]["equivalent"], cost)
+                    self.assertEqual(case["a"]["unlock_gold"], unlock)
+                    self.assertEqual(case["goal"], "surviveA" if opponent == "archers" else "winA")
                     self.assertEqual(case["b"]["count"], count)
                     self.assertIn(case["id"], active)
                     self.assertIn(case["id"], rules)
@@ -164,17 +166,27 @@ class ConcreteRulesTest(unittest.TestCase):
                 self.assertNotIn(bare, rules)
                 self.assertNotIn(bare, active)
                 self.assertIn(bare, archive)
+        for force, count, cost in (("soldiers", 11, 4400), ("riders", 5, 4250)):
+            case = cases[f"spider-near-budget-{force}"]
+            self.assertTrue(case["diagnostic"])
+            self.assertFalse(case["poster"])
+            self.assertEqual(case["a"]["count"], 3)
+            self.assertEqual(case["a"]["equivalent"], 4500)
+            self.assertEqual(case["b"]["count"], count)
+            self.assertEqual(case["b"]["equivalent"], cost)
 
-    def test_daemon_vs_raise_dead_uses_the_daemon_budget(self):
+    def test_daemon_vs_raise_dead_lists_unlocks_separately(self):
         evidence = json.loads((EXPORT / "report.json").read_text())
         case = next(case for case in evidence["cases"] if case["id"] == "daemon-skeleton-package")
-        self.assertEqual(case["budget_gold_equivalent"], 3900)
+        self.assertNotIn("budget_gold_equivalent", case)
         self.assertEqual(case["a"]["count"], 1)
         self.assertEqual(case["a"]["summon"], "DaemonSpell")
-        self.assertEqual(case["a"]["equivalent"], 3900)
+        self.assertEqual(case["a"]["equivalent"], 1500)
+        self.assertEqual(case["a"]["unlock_gold"], 68_000)
         self.assertEqual(case["b"]["count"], 4)
         self.assertEqual(case["b"]["summon"], "RaiseDeadSpell")
-        self.assertEqual(case["b"]["equivalent"], 3550)
+        self.assertEqual(case["b"]["equivalent"], 2800)
+        self.assertEqual(case["b"]["unlock_gold"], 750)
         self.assertEqual(case["b"]["corpses"], 12)
         self.assertEqual([(result["upgrade"], result["trials"]) for result in case["results"]],
                          [(0, 16), (1, 16), (2, 16)])

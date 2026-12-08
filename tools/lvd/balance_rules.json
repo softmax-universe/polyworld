@@ -8,7 +8,7 @@
   "revision": "3af367d",
   "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; healing research costs 750 gold.",
   "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
-  "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
+  "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level. Displayed Tier 3 deployments use fielded-army costs with separately listed spell unlocks already owned.",
   "poster_policy": "One complete multi-panel poster. Every primary concrete case appears once; the adjacent-count sensitivity is in the full table. Fractions are goal successes, main result U0 unless named research; red means a shown upgrade level misses 75%. Detailed uncertainty stays in the table.",
   "cases": [
     {
@@ -1365,18 +1365,11 @@
     {
       "id": "spider-package-soldiers",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
-        "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ]
+        "summon": "SpidersSpell"
       },
       "b": {
         "kind": "Soldiers",
@@ -1388,29 +1381,22 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "skeleton-package-soldiers",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
-        "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ]
+        "corpses": 15
       },
       "b": {
         "kind": "Soldiers",
@@ -1422,13 +1408,13 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "spiders4-archers",
@@ -1458,70 +1444,56 @@
     {
       "id": "spider-package-archers",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
-        "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ]
+        "summon": "SpidersSpell"
       },
       "b": {
         "kind": "Archers",
         "count": 9
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "skeleton-package-archers",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
-        "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ]
+        "corpses": 15
       },
       "b": {
         "kind": "Archers",
         "count": 9
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "spiders4-riders",
@@ -1551,18 +1523,11 @@
     {
       "id": "spider-package-riders",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
-        "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ]
+        "summon": "SpidersSpell"
       },
       "b": {
         "kind": "Riders",
@@ -1574,29 +1539,22 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "skeleton-package-riders",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
-        "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ]
+        "corpses": 15
       },
       "b": {
         "kind": "Riders",
@@ -1608,13 +1566,13 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "spiders4-catapults",
@@ -1644,18 +1602,11 @@
     {
       "id": "spider-package-catapults",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
-        "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ]
+        "summon": "SpidersSpell"
       },
       "b": {
         "kind": "Catapults",
@@ -1667,29 +1618,22 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
     },
     {
       "id": "skeleton-package-catapults",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
-        "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ]
+        "corpses": 15
       },
       "b": {
         "kind": "Catapults",
@@ -1701,13 +1645,63 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350
+      "price_basis": "current"
+    },
+    {
+      "id": "spider-near-budget-soldiers",
+      "diagnostic": true,
+      "section": "Tech 3 summons",
+      "title": "Spiders versus soldiers at close fielded costs",
+      "a": {
+        "kind": "Mages",
+        "count": 3,
+        "summon": "SpidersSpell"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 11
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+      "poster": false,
+      "rule": "spider-summoners",
+      "price_basis": "current"
+    },
+    {
+      "id": "spider-near-budget-riders",
+      "diagnostic": true,
+      "section": "Tech 3 summons",
+      "title": "Spiders versus riders at close fielded costs",
+      "a": {
+        "kind": "Mages",
+        "count": 3,
+        "summon": "SpidersSpell"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 5
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+      "poster": false,
+      "rule": "spider-summoners",
+      "price_basis": "current"
     },
     {
       "id": "daemon-spider-package",
@@ -1716,26 +1710,12 @@
       "a": {
         "kind": "Mages",
         "count": 1,
-        "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ]
+        "summon": "DaemonSpell"
       },
       "b": {
         "kind": "Mages",
         "count": 3,
-        "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ]
+        "summon": "SpidersSpell"
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -1743,11 +1723,12 @@
         1,
         2
       ],
-      "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
+      "note": "A Warlock summons one Daemon and three Warlocks summon 12 spiders. Both sides cast once at full mana and withdraw.",
       "poster": true,
       "rule": "daemon-spiders",
       "poster_panel": "Spiders & Daemons",
-      "rule_id": "daemon-spiders"
+      "rule_id": "daemon-spiders",
+      "price_basis": "current"
     },
     {
       "id": "daemon-skeleton-package",
@@ -1756,27 +1737,13 @@
       "a": {
         "kind": "Mages",
         "count": 1,
-        "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ]
+        "summon": "DaemonSpell"
       },
       "b": {
         "kind": "Necrolytes",
         "count": 4,
         "summon": "RaiseDeadSpell",
-        "corpses": 12,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ]
+        "corpses": 12
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -1784,29 +1751,22 @@
         1,
         2
       ],
-      "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+      "note": "A Warlock summons one Daemon and four Necrolytes raise 12 skeletons from staged corpses. Both sides cast once at full mana and withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "daemon-skeletons",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "daemon-skeletons",
-      "budget_gold_equivalent": 3900
+      "price_basis": "current"
     },
     {
       "id": "daemon-guards",
       "section": "Tech 3 summons",
-      "title": "Daemon breaks expensive guard towers",
+      "title": "Daemon attacks Guard Towers",
       "a": {
         "kind": "Mages",
         "count": 1,
-        "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ]
+        "summon": "DaemonSpell"
       },
       "b": {
         "kind": "GuardTowers",
@@ -1818,27 +1778,21 @@
         1,
         2
       ],
-      "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
+      "note": "One full-mana Warlock summons one Daemon, then withdraws.",
       "poster": true,
       "rule": "daemon-towers",
       "poster_panel": "Spiders & Daemons",
-      "rule_id": "daemon-towers"
+      "rule_id": "daemon-towers",
+      "price_basis": "current"
     },
     {
       "id": "daemon-cannons",
       "section": "Tech 3 summons",
-      "title": "Daemon breaks expensive cannon towers",
+      "title": "Daemon attacks Cannon Towers",
       "a": {
         "kind": "Mages",
         "count": 1,
-        "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ]
+        "summon": "DaemonSpell"
       },
       "b": {
         "kind": "CannonTowers",
@@ -1850,11 +1804,12 @@
         1,
         2
       ],
-      "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
+      "note": "One full-mana Warlock summons one Daemon, then withdraws.",
       "poster": true,
       "rule": "daemon-towers",
       "poster_panel": "Spiders & Daemons",
-      "rule_id": "daemon-towers"
+      "rule_id": "daemon-towers",
+      "price_basis": "current"
     },
     {
       "id": "soldiers-weapon-1-n30",
@@ -2615,12 +2570,12 @@
     },
     {
       "id": "spider-production",
-      "title": "Warlocks and Spider research pay off under the 4,350 cap",
+      "title": "Spider deployments against field armies",
       "aggregation": "all"
     },
     {
       "id": "skeleton-production",
-      "title": "Necrolytes and Raise Dead research pay off under the 4,350 cap",
+      "title": "Skeleton deployments against field armies",
       "aggregation": "all"
     },
     {
@@ -2630,12 +2585,12 @@
     },
     {
       "id": "daemon-skeletons",
-      "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
+      "title": "One Daemon versus twelve skeletons",
       "aggregation": "all"
     },
     {
       "id": "daemon-towers",
-      "title": "Daemon packages beat expensive towers",
+      "title": "One Daemon against towers",
       "aggregation": "all"
     }
   ],

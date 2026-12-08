@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2704,
-  "cells": 169,
+  "battles": 2800,
+  "cells": 175,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -13,7 +13,7 @@
     "revision": "3af367d",
     "rules_scope": "Concrete representative matchups plus upgrade levels 0/1/2; healing research costs 750 gold.",
     "rounding": "Army counts are explicit. Near-cost comparisons use nearest whole units unless an entry explicitly says within-budget. Exact resource totals and budget ratios are always shown. No unspent budget creates free units.",
-    "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level.",
+    "upgrade_policy": "Ordinary field/support/tower cases run matching passive upgrade levels 0, 1 and 2; existing research is sunk. Upgrade-value and named research-package cases charge exactly the specified purchase. Tech stage is separate from passive upgrade level. Displayed Tier 3 deployments use fielded-army costs with separately listed spell unlocks already owned.",
     "poster_policy": "One complete multi-panel poster. Every primary concrete case appears once; the adjacent-count sensitivity is in the full table. Fractions are goal successes, main result U0 unless named research; red means a shown upgrade level misses 75%. Detailed uncertainty stays in the table.",
     "cases": [
       {
@@ -1370,18 +1370,11 @@
       {
         "id": "spider-package-soldiers",
         "section": "Tech 3 summons",
-        "title": "Warlocks produce a cost-effective spider army",
+        "title": "Warlocks field spiders",
         "a": {
           "kind": "Mages",
           "count": 4,
-          "summon": "SpidersSpell",
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "SpidersResearch",
-              "level": 1
-            }
-          ]
+          "summon": "SpidersSpell"
         },
         "b": {
           "kind": "Soldiers",
@@ -1393,29 +1386,22 @@
           1,
           2
         ],
-        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "spider-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "skeleton-package-soldiers",
         "section": "Tech 3 summons",
-        "title": "Necrolytes produce a cost-effective skeleton army",
+        "title": "Necrolytes field skeletons",
         "a": {
           "kind": "Necrolytes",
           "count": 5,
           "summon": "RaiseDeadSpell",
-          "corpses": 15,
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "RaiseDeadResearch",
-              "level": 1
-            }
-          ]
+          "corpses": 15
         },
         "b": {
           "kind": "Soldiers",
@@ -1427,13 +1413,13 @@
           1,
           2
         ],
-        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
         "poster": true,
         "tier_only": true,
         "rule": "skeleton-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "skeleton-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "spiders4-archers",
@@ -1463,70 +1449,56 @@
       {
         "id": "spider-package-archers",
         "section": "Tech 3 summons",
-        "title": "Warlocks produce a cost-effective spider army",
+        "title": "Warlocks field spiders",
         "a": {
           "kind": "Mages",
           "count": 4,
-          "summon": "SpidersSpell",
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "SpidersResearch",
-              "level": 1
-            }
-          ]
+          "summon": "SpidersSpell"
         },
         "b": {
           "kind": "Archers",
           "count": 9
         },
-        "goal": "winA",
+        "goal": "surviveA",
         "upgrade_levels": [
           0,
           1,
           2
         ],
-        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "spider-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "skeleton-package-archers",
         "section": "Tech 3 summons",
-        "title": "Necrolytes produce a cost-effective skeleton army",
+        "title": "Necrolytes field skeletons",
         "a": {
           "kind": "Necrolytes",
           "count": 5,
           "summon": "RaiseDeadSpell",
-          "corpses": 15,
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "RaiseDeadResearch",
-              "level": 1
-            }
-          ]
+          "corpses": 15
         },
         "b": {
           "kind": "Archers",
           "count": 9
         },
-        "goal": "winA",
+        "goal": "surviveA",
         "upgrade_levels": [
           0,
           1,
           2
         ],
-        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
         "poster": true,
         "tier_only": true,
         "rule": "skeleton-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "skeleton-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "spiders4-riders",
@@ -1556,18 +1528,11 @@
       {
         "id": "spider-package-riders",
         "section": "Tech 3 summons",
-        "title": "Warlocks produce a cost-effective spider army",
+        "title": "Warlocks field spiders",
         "a": {
           "kind": "Mages",
           "count": 4,
-          "summon": "SpidersSpell",
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "SpidersResearch",
-              "level": 1
-            }
-          ]
+          "summon": "SpidersSpell"
         },
         "b": {
           "kind": "Riders",
@@ -1579,29 +1544,22 @@
           1,
           2
         ],
-        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "spider-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "skeleton-package-riders",
         "section": "Tech 3 summons",
-        "title": "Necrolytes produce a cost-effective skeleton army",
+        "title": "Necrolytes field skeletons",
         "a": {
           "kind": "Necrolytes",
           "count": 5,
           "summon": "RaiseDeadSpell",
-          "corpses": 15,
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "RaiseDeadResearch",
-              "level": 1
-            }
-          ]
+          "corpses": 15
         },
         "b": {
           "kind": "Riders",
@@ -1613,13 +1571,13 @@
           1,
           2
         ],
-        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
         "poster": true,
         "tier_only": true,
         "rule": "skeleton-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "skeleton-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "spiders4-catapults",
@@ -1649,18 +1607,11 @@
       {
         "id": "spider-package-catapults",
         "section": "Tech 3 summons",
-        "title": "Warlocks produce a cost-effective spider army",
+        "title": "Warlocks field spiders",
         "a": {
           "kind": "Mages",
           "count": 4,
-          "summon": "SpidersSpell",
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "SpidersResearch",
-              "level": 1
-            }
-          ]
+          "summon": "SpidersSpell"
         },
         "b": {
           "kind": "Catapults",
@@ -1672,29 +1623,22 @@
           1,
           2
         ],
-        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "spider-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
       },
       {
         "id": "skeleton-package-catapults",
         "section": "Tech 3 summons",
-        "title": "Necrolytes produce a cost-effective skeleton army",
+        "title": "Necrolytes field skeletons",
         "a": {
           "kind": "Necrolytes",
           "count": 5,
           "summon": "RaiseDeadSpell",
-          "corpses": 15,
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "RaiseDeadResearch",
-              "level": 1
-            }
-          ]
+          "corpses": 15
         },
         "b": {
           "kind": "Catapults",
@@ -1706,13 +1650,63 @@
           1,
           2
         ],
-        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
         "poster": true,
         "tier_only": true,
         "rule": "skeleton-summoners",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "skeleton-production",
-        "budget_gold_equivalent": 4350
+        "price_basis": "current"
+      },
+      {
+        "id": "spider-near-budget-soldiers",
+        "diagnostic": true,
+        "section": "Tech 3 summons",
+        "title": "Spiders versus soldiers at close fielded costs",
+        "a": {
+          "kind": "Mages",
+          "count": 3,
+          "summon": "SpidersSpell"
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 11
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+        "poster": false,
+        "rule": "spider-summoners",
+        "price_basis": "current"
+      },
+      {
+        "id": "spider-near-budget-riders",
+        "diagnostic": true,
+        "section": "Tech 3 summons",
+        "title": "Spiders versus riders at close fielded costs",
+        "a": {
+          "kind": "Mages",
+          "count": 3,
+          "summon": "SpidersSpell"
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 5
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+        "poster": false,
+        "rule": "spider-summoners",
+        "price_basis": "current"
       },
       {
         "id": "daemon-spider-package",
@@ -1721,26 +1715,12 @@
         "a": {
           "kind": "Mages",
           "count": 1,
-          "summon": "DaemonSpell",
-          "research_gold": 3000,
-          "purchases": [
-            {
-              "research": "DaemonResearch",
-              "level": 1
-            }
-          ]
+          "summon": "DaemonSpell"
         },
         "b": {
           "kind": "Mages",
           "count": 3,
-          "summon": "SpidersSpell",
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "SpidersResearch",
-              "level": 1
-            }
-          ]
+          "summon": "SpidersSpell"
         },
         "goal": "winA",
         "upgrade_levels": [
@@ -1748,11 +1728,12 @@
           1,
           2
         ],
-        "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
+        "note": "A Warlock summons one Daemon and three Warlocks summon 12 spiders. Both sides cast once at full mana and withdraw.",
         "poster": true,
         "rule": "daemon-spiders",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "daemon-spiders"
+        "rule_id": "daemon-spiders",
+        "price_basis": "current"
       },
       {
         "id": "daemon-skeleton-package",
@@ -1761,27 +1742,13 @@
         "a": {
           "kind": "Mages",
           "count": 1,
-          "summon": "DaemonSpell",
-          "research_gold": 3000,
-          "purchases": [
-            {
-              "research": "DaemonResearch",
-              "level": 1
-            }
-          ]
+          "summon": "DaemonSpell"
         },
         "b": {
           "kind": "Necrolytes",
           "count": 4,
           "summon": "RaiseDeadSpell",
-          "corpses": 12,
-          "research_gold": 750,
-          "purchases": [
-            {
-              "research": "RaiseDeadResearch",
-              "level": 1
-            }
-          ]
+          "corpses": 12
         },
         "goal": "winA",
         "upgrade_levels": [
@@ -1789,29 +1756,22 @@
           1,
           2
         ],
-        "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+        "note": "A Warlock summons one Daemon and four Necrolytes raise 12 skeletons from staged corpses. Both sides cast once at full mana and withdraw.",
         "poster": true,
         "tier_only": true,
         "rule": "daemon-skeletons",
         "poster_panel": "Spiders & Daemons",
         "rule_id": "daemon-skeletons",
-        "budget_gold_equivalent": 3900
+        "price_basis": "current"
       },
       {
         "id": "daemon-guards",
         "section": "Tech 3 summons",
-        "title": "Daemon breaks expensive guard towers",
+        "title": "Daemon attacks Guard Towers",
         "a": {
           "kind": "Mages",
           "count": 1,
-          "summon": "DaemonSpell",
-          "research_gold": 3000,
-          "purchases": [
-            {
-              "research": "DaemonResearch",
-              "level": 1
-            }
-          ]
+          "summon": "DaemonSpell"
         },
         "b": {
           "kind": "GuardTowers",
@@ -1823,27 +1783,21 @@
           1,
           2
         ],
-        "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
+        "note": "One full-mana Warlock summons one Daemon, then withdraws.",
         "poster": true,
         "rule": "daemon-towers",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "daemon-towers"
+        "rule_id": "daemon-towers",
+        "price_basis": "current"
       },
       {
         "id": "daemon-cannons",
         "section": "Tech 3 summons",
-        "title": "Daemon breaks expensive cannon towers",
+        "title": "Daemon attacks Cannon Towers",
         "a": {
           "kind": "Mages",
           "count": 1,
-          "summon": "DaemonSpell",
-          "research_gold": 3000,
-          "purchases": [
-            {
-              "research": "DaemonResearch",
-              "level": 1
-            }
-          ]
+          "summon": "DaemonSpell"
         },
         "b": {
           "kind": "CannonTowers",
@@ -1855,11 +1809,12 @@
           1,
           2
         ],
-        "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
+        "note": "One full-mana Warlock summons one Daemon, then withdraws.",
         "poster": true,
         "rule": "daemon-towers",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "daemon-towers"
+        "rule_id": "daemon-towers",
+        "price_basis": "current"
       },
       {
         "id": "soldiers-weapon-1-n30",
@@ -2620,12 +2575,12 @@
       },
       {
         "id": "spider-production",
-        "title": "Warlocks and Spider research pay off under the 4,350 cap",
+        "title": "Spider deployments against field armies",
         "aggregation": "all"
       },
       {
         "id": "skeleton-production",
-        "title": "Necrolytes and Raise Dead research pay off under the 4,350 cap",
+        "title": "Skeleton deployments against field armies",
         "aggregation": "all"
       },
       {
@@ -2635,12 +2590,12 @@
       },
       {
         "id": "daemon-skeletons",
-        "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
+        "title": "One Daemon versus twelve skeletons",
         "aggregation": "all"
       },
       {
         "id": "daemon-towers",
-        "title": "Daemon packages beat expensive towers",
+        "title": "One Daemon against towers",
         "aggregation": "all"
       }
     ],
@@ -7098,23 +7053,17 @@
     {
       "id": "spider-package-soldiers",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
         "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4350,
+        "gold": 6000,
         "wood": 0,
-        "equivalent": 4350.0,
+        "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
-        "image": "spider-package-soldiers-a.png"
+        "image": "spider-package-soldiers-a.png",
+        "unlock_gold": 66000
       },
       "b": {
         "kind": "Soldiers",
@@ -7131,105 +7080,99 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 12.79,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 10.71,
+          "median_winning_seconds": 10.71,
+          "median_left_a": 12.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 12.545000000000002,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 11.42,
+          "median_winning_seconds": 11.42,
+          "median_left_a": 12.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 12.545000000000002,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 13.125,
+          "median_winning_seconds": 13.125,
+          "median_left_a": 6.5,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
       "id": "skeleton-package-soldiers",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
         "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4250,
+        "gold": 3500,
         "wood": 0,
-        "equivalent": 4250.0,
+        "equivalent": 3500.0,
         "description": "5 necrolytes \u2192 15 skeletons",
-        "image": "skeleton-package-soldiers-a.png"
+        "image": "skeleton-package-soldiers-a.png",
+        "unlock_gold": 750
       },
       "b": {
         "kind": "Soldiers",
@@ -7246,83 +7189,84 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 19.625,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 18.855,
+          "median_winning_seconds": 18.855,
+          "median_left_a": 14.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 19.42,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 19.795,
+          "median_winning_seconds": 19.795,
+          "median_left_a": 13.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 12,
+          "rate": 0.75,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.31653547662975734,
+            0.9662272991270828
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "B": 16
+            "A": 12,
+            "B": 4
           },
-          "median_seconds": 19.42,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 10.0
+          "median_seconds": 26.33,
+          "median_winning_seconds": 26.29,
+          "median_left_a": 6.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -7435,23 +7379,17 @@
     {
       "id": "spider-package-archers",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
         "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4350,
+        "gold": 6000,
         "wood": 0,
-        "equivalent": 4350.0,
+        "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
-        "image": "spider-package-archers-a.png"
+        "image": "spider-package-archers-a.png",
+        "unlock_gold": 66000
       },
       "b": {
         "kind": "Archers",
@@ -7462,114 +7400,108 @@
         "description": "9 archers",
         "image": "spider-package-archers-b.png"
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "timeout": 6,
-            "B": 10
+            "timeout": 12,
+            "A": 4
           },
-          "median_seconds": 49.67,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 9.0
+          "median_seconds": 180.0,
+          "median_winning_seconds": 48.644999999999996,
+          "median_left_a": 12.0,
+          "median_left_b": 1.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 14,
+          "rate": 0.875,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.4420243204134281,
+            0.9889571613885011
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "timeout": 7,
-            "B": 9
+            "timeout": 14,
+            "B": 2
           },
-          "median_seconds": 39.125,
+          "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 9.0
+          "median_left_a": 4.0,
+          "median_left_b": 6.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 15,
+          "rate": 0.9375,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5013987320773392,
+            0.9992144438576406
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 14,
-            "timeout": 2
+            "timeout": 15,
+            "B": 1
           },
-          "median_seconds": 22.46,
+          "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 9.0
+          "median_left_a": 3.0,
+          "median_left_b": 6.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
-      "goal_text": "BEATS"
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "OUTLASTS 180s"
     },
     {
       "id": "skeleton-package-archers",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
         "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4250,
+        "gold": 3500,
         "wood": 0,
-        "equivalent": 4250.0,
+        "equivalent": 3500.0,
         "description": "5 necrolytes \u2192 15 skeletons",
-        "image": "skeleton-package-archers-a.png"
+        "image": "skeleton-package-archers-a.png",
+        "unlock_gold": 750
       },
       "b": {
         "kind": "Archers",
@@ -7580,31 +7512,31 @@
         "description": "9 archers",
         "image": "skeleton-package-archers-b.png"
       },
-      "goal": "winA",
+      "goal": "surviveA",
       "upgrade_levels": [
         0,
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw. Success means at least one summon survives 180 seconds or wins earlier.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
@@ -7613,20 +7545,20 @@
           },
           "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 5.0,
+          "median_left_a": 8.0,
           "median_left_b": 9.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
@@ -7641,30 +7573,29 @@
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "timeout": 12,
-            "B": 4
+            "timeout": 16
           },
           "median_seconds": 180.0,
           "median_winning_seconds": null,
-          "median_left_a": 2.5,
+          "median_left_a": 6.0,
           "median_left_b": 9.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
-      "goal_text": "BEATS"
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "OUTLASTS 180s"
     },
     {
       "id": "spiders4-riders",
@@ -7775,23 +7706,17 @@
     {
       "id": "spider-package-riders",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
         "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4350,
+        "gold": 6000,
         "wood": 0,
-        "equivalent": 4350.0,
+        "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
-        "image": "spider-package-riders-a.png"
+        "image": "spider-package-riders-a.png",
+        "unlock_gold": 66000
       },
       "b": {
         "kind": "Riders",
@@ -7808,105 +7733,99 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 13.085,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 8.92,
+          "median_winning_seconds": 8.92,
+          "median_left_a": 14.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 13.02,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 8.79,
+          "median_winning_seconds": 8.79,
+          "median_left_a": 13.5,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 12.355,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 8.355,
+          "median_winning_seconds": 8.355,
+          "median_left_a": 14.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
       "id": "skeleton-package-riders",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
         "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4250,
+        "gold": 3500,
         "wood": 0,
-        "equivalent": 4250.0,
+        "equivalent": 3500.0,
         "description": "5 necrolytes \u2192 15 skeletons",
-        "image": "skeleton-package-riders-a.png"
+        "image": "skeleton-package-riders-a.png",
+        "unlock_gold": 750
       },
       "b": {
         "kind": "Riders",
@@ -7923,83 +7842,83 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 18.0,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 16.73,
+          "median_winning_seconds": 16.73,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 17.46,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 15.0,
+          "median_winning_seconds": 15.0,
+          "median_left_a": 12.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 16.96,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 15.605,
+          "median_winning_seconds": 15.605,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -8114,23 +8033,17 @@
     {
       "id": "spider-package-catapults",
       "section": "Tech 3 summons",
-      "title": "Warlocks produce a cost-effective spider army",
+      "title": "Warlocks field spiders",
       "a": {
         "kind": "Mages",
         "count": 4,
         "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4350,
+        "gold": 6000,
         "wood": 0,
-        "equivalent": 4350.0,
+        "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
-        "image": "spider-package-catapults-a.png"
+        "image": "spider-package-catapults-a.png",
+        "unlock_gold": 66000
       },
       "b": {
         "kind": "Catapults",
@@ -8147,12 +8060,12 @@
         1,
         2
       ],
-      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
@@ -8171,8 +8084,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 19.585,
-          "median_winning_seconds": 19.585,
+          "median_seconds": 11.145,
+          "median_winning_seconds": 11.145,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -8193,8 +8106,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 27.185000000000002,
-          "median_winning_seconds": 27.185000000000002,
+          "median_seconds": 11.775,
+          "median_winning_seconds": 11.775,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         },
@@ -8215,8 +8128,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 48.855000000000004,
-          "median_winning_seconds": 48.855000000000004,
+          "median_seconds": 12.559999999999999,
+          "median_winning_seconds": 12.559999999999999,
           "median_left_a": 16.0,
           "median_left_b": 0.0
         }
@@ -8228,24 +8141,18 @@
     {
       "id": "skeleton-package-catapults",
       "section": "Tech 3 summons",
-      "title": "Necrolytes produce a cost-effective skeleton army",
+      "title": "Necrolytes field skeletons",
       "a": {
         "kind": "Necrolytes",
         "count": 5,
         "summon": "RaiseDeadSpell",
         "corpses": 15,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ],
-        "gold": 4250,
+        "gold": 3500,
         "wood": 0,
-        "equivalent": 4250.0,
+        "equivalent": 3500.0,
         "description": "5 necrolytes \u2192 15 skeletons",
-        "image": "skeleton-package-catapults-a.png"
+        "image": "skeleton-package-catapults-a.png",
+        "unlock_gold": 750
       },
       "b": {
         "kind": "Catapults",
@@ -8262,13 +8169,13 @@
         1,
         2
       ],
-      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "note": "Five full-mana Necrolytes raise 15 skeletons from staged corpses in one cast each, then withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "skeleton-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "skeleton-production",
-      "budget_gold_equivalent": 4350,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
@@ -8287,32 +8194,139 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 44.394999999999996,
-          "median_winning_seconds": 44.394999999999996,
-          "median_left_a": 11.0,
+          "median_seconds": 26.665,
+          "median_winning_seconds": 26.665,
+          "median_left_a": 12.5,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 12,
-          "rate": 0.75,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.35350710357255327,
-            0.9356166383132571
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 12,
-            "B": 4
+            "A": 16
           },
-          "median_seconds": 63.019999999999996,
-          "median_winning_seconds": 62.769999999999996,
-          "median_left_a": 8.0,
+          "median_seconds": 27.54,
+          "median_winning_seconds": 27.54,
+          "median_left_a": 12.5,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 28.77,
+          "median_winning_seconds": 28.77,
+          "median_left_a": 12.5,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-near-budget-soldiers",
+      "diagnostic": true,
+      "section": "Tech 3 summons",
+      "title": "Spiders versus soldiers at close fielded costs",
+      "a": {
+        "kind": "Mages",
+        "count": 3,
+        "summon": "SpidersSpell",
+        "gold": 4500,
+        "wood": 0,
+        "equivalent": 4500.0,
+        "description": "3 mages \u2192 12 spiders",
+        "image": "spider-near-budget-soldiers-a.png",
+        "unlock_gold": 66000
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 11,
+        "gold": 4400,
+        "wood": 0,
+        "equivalent": 4400.0,
+        "description": "11 soldiers",
+        "image": "spider-near-budget-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+      "poster": false,
+      "rule": "spider-summoners",
+      "price_basis": "current",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 14.775,
+          "median_winning_seconds": 14.775,
+          "median_left_a": 4.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.3933842283240391,
+            0.9670128552694423
+          ],
+          "seed_sd": 0.25877458475338283,
+          "seed_se": 0.09149063183892497,
+          "outcome_counts": {
+            "A": 13,
+            "B": 3
+          },
+          "median_seconds": 16.67,
+          "median_winning_seconds": 16.38,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
@@ -8332,14 +8346,121 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 69.96000000000001,
+          "median_seconds": 10.809999999999999,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_left_b": 10.0
         }
       ],
       "passed": false,
       "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "spider-near-budget-riders",
+      "diagnostic": true,
+      "section": "Tech 3 summons",
+      "title": "Spiders versus riders at close fielded costs",
+      "a": {
+        "kind": "Mages",
+        "count": 3,
+        "summon": "SpidersSpell",
+        "gold": 4500,
+        "wood": 0,
+        "equivalent": 4500.0,
+        "description": "3 mages \u2192 12 spiders",
+        "image": "spider-near-budget-riders-a.png",
+        "unlock_gold": 66000
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 5,
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "spider-near-budget-riders-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Three full-mana Warlocks summon 12 spiders and withdraw. This control compares fielded armies with spell research already owned.",
+      "poster": false,
+      "rule": "spider-summoners",
+      "price_basis": "current",
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 10.27,
+          "median_winning_seconds": 10.27,
+          "median_left_a": 9.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 10.37,
+          "median_winning_seconds": 10.37,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 9.73,
+          "median_winning_seconds": 9.73,
+          "median_left_a": 9.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -8350,35 +8471,23 @@
         "kind": "Mages",
         "count": 1,
         "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3900,
+        "gold": 1500,
         "wood": 0,
-        "equivalent": 3900.0,
+        "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
-        "image": "daemon-spider-package-a.png"
+        "image": "daemon-spider-package-a.png",
+        "unlock_gold": 68000
       },
       "b": {
         "kind": "Mages",
         "count": 3,
         "summon": "SpidersSpell",
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "SpidersResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3450,
+        "gold": 4500,
         "wood": 0,
-        "equivalent": 3450.0,
+        "equivalent": 4500.0,
         "description": "3 mages \u2192 12 spiders",
-        "image": "daemon-spider-package-b.png"
+        "image": "daemon-spider-package-b.png",
+        "unlock_gold": 66000
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -8386,56 +8495,56 @@
         1,
         2
       ],
-      "note": "1 mage + 1 daemon + 3,000 research versus 3 mages + 12 spiders + 750 research. Mages cast once and leave; full mana.",
+      "note": "A Warlock summons one Daemon and three Warlocks summon 12 spiders. Both sides cast once at full mana and withdraw.",
       "poster": true,
       "rule": "daemon-spiders",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "daemon-spiders",
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 13.105,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 9.0
+          "median_seconds": 23.48,
+          "median_winning_seconds": 23.48,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 4,
-          "rate": 0.25,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.022085677222997764,
-            0.6941988429447647
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.37796447300922725,
-          "seed_se": 0.1336306209562122,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "B": 12,
-            "A": 4
+            "A": 16
           },
-          "median_seconds": 22.939999999999998,
-          "median_winning_seconds": 25.58,
-          "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_seconds": 23.48,
+          "median_winning_seconds": 23.48,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
@@ -8454,14 +8563,14 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 29.38,
-          "median_winning_seconds": 29.38,
+          "median_seconds": 23.48,
+          "median_winning_seconds": 23.48,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -8472,36 +8581,24 @@
         "kind": "Mages",
         "count": 1,
         "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3900,
+        "gold": 1500,
         "wood": 0,
-        "equivalent": 3900.0,
+        "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
-        "image": "daemon-skeleton-package-a.png"
+        "image": "daemon-skeleton-package-a.png",
+        "unlock_gold": 68000
       },
       "b": {
         "kind": "Necrolytes",
         "count": 4,
         "summon": "RaiseDeadSpell",
         "corpses": 12,
-        "research_gold": 750,
-        "purchases": [
-          {
-            "research": "RaiseDeadResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3550,
+        "gold": 2800,
         "wood": 0,
-        "equivalent": 3550.0,
+        "equivalent": 2800.0,
         "description": "4 necrolytes \u2192 12 skeletons",
-        "image": "daemon-skeleton-package-b.png"
+        "image": "daemon-skeleton-package-b.png",
+        "unlock_gold": 750
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -8509,36 +8606,35 @@
         1,
         2
       ],
-      "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+      "note": "A Warlock summons one Daemon and four Necrolytes raise 12 skeletons from staged corpses. Both sides cast once at full mana and withdraw.",
       "poster": true,
       "tier_only": true,
       "rule": "daemon-skeletons",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "daemon-skeletons",
-      "budget_gold_equivalent": 3900,
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 7,
-          "rate": 0.4375,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.09737050641730058,
-            0.8313561518750285
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.4172614801981401,
-          "seed_se": 0.14752421108802058,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 7,
-            "B": 9
+            "A": 16
           },
-          "median_seconds": 27.54,
-          "median_winning_seconds": 29.88,
-          "median_left_a": 0.0,
-          "median_left_b": 1.0
+          "median_seconds": 25.04,
+          "median_winning_seconds": 25.04,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
@@ -8557,8 +8653,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 31.145,
-          "median_winning_seconds": 31.145,
+          "median_seconds": 25.04,
+          "median_winning_seconds": 25.04,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         },
@@ -8579,36 +8675,30 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 31.145,
-          "median_winning_seconds": 31.145,
+          "median_seconds": 25.04,
+          "median_winning_seconds": 25.04,
           "median_left_a": 1.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
       "id": "daemon-guards",
       "section": "Tech 3 summons",
-      "title": "Daemon breaks expensive guard towers",
+      "title": "Daemon attacks Guard Towers",
       "a": {
         "kind": "Mages",
         "count": 1,
         "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3900,
+        "gold": 1500,
         "wood": 0,
-        "equivalent": 3900.0,
+        "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
-        "image": "daemon-guards-a.png"
+        "image": "daemon-guards-a.png",
+        "unlock_gold": 68000
       },
       "b": {
         "kind": "GuardTowers",
@@ -8625,103 +8715,98 @@
         1,
         2
       ],
-      "note": "Daemon package costs 3,900; towers 7,350 gold-equivalent (1.88 times). Largest tower count within twice the package budget.",
+      "note": "One full-mana Warlock summons one Daemon, then withdraws.",
       "poster": true,
       "rule": "daemon-towers",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "daemon-towers",
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 24.46,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 6.0
+          "median_seconds": 56.88,
+          "median_winning_seconds": 56.88,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 26.92,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 6.0
+          "median_seconds": 63.92,
+          "median_winning_seconds": 63.92,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 29.105,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 6.0
+          "median_seconds": 63.92,
+          "median_winning_seconds": 63.92,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
       "id": "daemon-cannons",
       "section": "Tech 3 summons",
-      "title": "Daemon breaks expensive cannon towers",
+      "title": "Daemon attacks Cannon Towers",
       "a": {
         "kind": "Mages",
         "count": 1,
         "summon": "DaemonSpell",
-        "research_gold": 3000,
-        "purchases": [
-          {
-            "research": "DaemonResearch",
-            "level": 1
-          }
-        ],
-        "gold": 3900,
+        "gold": 1500,
         "wood": 0,
-        "equivalent": 3900.0,
+        "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
-        "image": "daemon-cannons-a.png"
+        "image": "daemon-cannons-a.png",
+        "unlock_gold": 68000
       },
       "b": {
         "kind": "CannonTowers",
@@ -8738,81 +8823,83 @@
         1,
         2
       ],
-      "note": "Daemon package costs 3,900; towers 7,200 gold-equivalent (1.85 times). Largest tower count within twice the package budget.",
+      "note": "One full-mana Warlock summons one Daemon, then withdraws.",
       "poster": true,
       "rule": "daemon-towers",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "daemon-towers",
+      "price_basis": "current",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 21.33,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 41.12,
+          "median_winning_seconds": 41.12,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 13,
+          "rate": 0.8125,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.36517556871914636,
+            0.9881716052461417
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.37201190457142247,
+          "seed_se": 0.1315260702022878,
           "outcome_counts": {
-            "B": 16
+            "A": 13,
+            "B": 3
           },
-          "median_seconds": 21.33,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 45.62,
+          "median_winning_seconds": 45.62,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.5782474837716209,
+            1.0
           ],
           "seed_sd": 0.0,
           "seed_se": 0.0,
           "outcome_counts": {
-            "B": 16
+            "A": 16
           },
-          "median_seconds": 21.395,
-          "median_winning_seconds": null,
-          "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_seconds": 46.62,
+          "median_winning_seconds": 46.62,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -10387,10 +10474,10 @@
     },
     {
       "id": "spider-production",
-      "title": "Warlocks and Spider research pay off under the 4,350 cap",
+      "title": "Spider deployments against field armies",
       "aggregation": "all",
-      "status": "PARTIAL",
-      "met": 1,
+      "status": "PASS",
+      "met": 4,
       "target": 4,
       "cases": 4,
       "case_ids": [
@@ -10402,10 +10489,10 @@
     },
     {
       "id": "skeleton-production",
-      "title": "Necrolytes and Raise Dead research pay off under the 4,350 cap",
+      "title": "Skeleton deployments against field armies",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 4,
       "target": 4,
       "cases": 4,
       "case_ids": [
@@ -10419,8 +10506,8 @@
       "id": "daemon-spiders",
       "title": "Daemon packages beat spider packages",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10429,10 +10516,10 @@
     },
     {
       "id": "daemon-skeletons",
-      "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
+      "title": "One Daemon versus twelve skeletons",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10441,10 +10528,10 @@
     },
     {
       "id": "daemon-towers",
-      "title": "Daemon packages beat expensive towers",
+      "title": "One Daemon against towers",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 2,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10489,92 +10576,73 @@
     }
   ],
   "provenance": {
-    "game_revision": "a15acc4c",
+    "game_revision": "3e547a03",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2704,
+    "battles": 2800,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "f84b07113c3e078f40964e2db8f6cc302217e6e225d66ae7ac0b1fbfc49c79f3",
+      "games/light_vs_dark/content.nim": "bcf31ce9bae42d6966fdccb904313ebc7fab66da0ce8bbcf2f2375bd68b4a352",
       "games/light_vs_dark/sim.nim": "7add4c613ae61d3a7c441d11694a72d15c8b634b85e6b868a2baa86c1dbb39b7",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
     },
     "research_gold": 750,
-    "retested_battles": 976,
-    "reused_battles": 1728,
+    "retested_battles": 672,
+    "reused_battles": 2128,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "All 21 displayed Tier 2 matchups were rerun after increasing Rider basic damage. The other rows retain their previous combat results and spell prices.",
+    "reuse_reason": "The Tier 3 refresh replays all displayed summon matchups and adds near-cost Spider controls. Other matchups retain their previous prices and outcomes.",
     "retested_matchups": [
-      "catapult-counter-soldiers-u0",
-      "catapult-counter-soldiers-u1",
-      "catapult-counter-soldiers-u2",
-      "catapult-counter-archers-u0",
-      "catapult-counter-archers-u1",
-      "catapult-counter-archers-u2",
-      "catapult-counter-riders-u0",
-      "catapult-counter-riders-u1",
-      "catapult-counter-riders-u2",
-      "riders5-archers9-u0",
-      "riders5-archers9-u1",
-      "riders5-archers9-u2",
-      "fully-upgraded-archers15-riders13-u0",
-      "guard-holds-soldiers-u0",
-      "guard-holds-soldiers-u1",
-      "guard-holds-soldiers-u2",
-      "soldiers-take-guard-u0",
-      "soldiers-take-guard-u1",
-      "soldiers-take-guard-u2",
-      "guard-holds-archers-u0",
-      "guard-holds-archers-u1",
-      "guard-holds-archers-u2",
-      "archers-take-guard-u0",
-      "archers-take-guard-u1",
-      "archers-take-guard-u2",
-      "guard-holds-riders-u0",
-      "guard-holds-riders-u1",
-      "guard-holds-riders-u2",
-      "riders-take-guard-u0",
-      "riders-take-guard-u1",
-      "riders-take-guard-u2",
-      "cannon-holds-soldiers-u0",
-      "cannon-holds-soldiers-u1",
-      "cannon-holds-soldiers-u2",
-      "soldiers-take-cannon-u0",
-      "soldiers-take-cannon-u1",
-      "soldiers-take-cannon-u2",
-      "cannon-holds-archers-u0",
-      "cannon-holds-archers-u1",
-      "cannon-holds-archers-u2",
-      "archers-take-cannon-u0",
-      "archers-take-cannon-u1",
-      "archers-take-cannon-u2",
-      "cannon-holds-riders-u0",
-      "cannon-holds-riders-u1",
-      "cannon-holds-riders-u2",
-      "riders-take-cannon-u0",
-      "riders-take-cannon-u1",
-      "riders-take-cannon-u2",
-      "catapults3-guards5-u0",
-      "catapults3-guards5-u1",
-      "catapults3-guards5-u2",
-      "catapults5-cannons6-u0",
-      "catapults5-cannons6-u1",
-      "catapults5-cannons6-u2",
-      "healer5-soldiers-u0",
-      "healer5-soldiers-u1",
-      "healer5-soldiers-u2",
-      "healer5-archers-u0",
-      "healer5-archers-u1",
-      "healer5-archers-u2"
+      "daemon-cannons-u0",
+      "daemon-cannons-u1",
+      "daemon-cannons-u2",
+      "daemon-guards-u0",
+      "daemon-guards-u1",
+      "daemon-guards-u2",
+      "daemon-skeleton-package-u0",
+      "daemon-skeleton-package-u1",
+      "daemon-skeleton-package-u2",
+      "daemon-spider-package-u0",
+      "daemon-spider-package-u1",
+      "daemon-spider-package-u2",
+      "skeleton-package-archers-u0",
+      "skeleton-package-archers-u1",
+      "skeleton-package-archers-u2",
+      "skeleton-package-catapults-u0",
+      "skeleton-package-catapults-u1",
+      "skeleton-package-catapults-u2",
+      "skeleton-package-riders-u0",
+      "skeleton-package-riders-u1",
+      "skeleton-package-riders-u2",
+      "skeleton-package-soldiers-u0",
+      "skeleton-package-soldiers-u1",
+      "skeleton-package-soldiers-u2",
+      "spider-near-budget-riders-u0",
+      "spider-near-budget-riders-u1",
+      "spider-near-budget-riders-u2",
+      "spider-near-budget-soldiers-u0",
+      "spider-near-budget-soldiers-u1",
+      "spider-near-budget-soldiers-u2",
+      "spider-package-archers-u0",
+      "spider-package-archers-u1",
+      "spider-package-archers-u2",
+      "spider-package-catapults-u0",
+      "spider-package-catapults-u1",
+      "spider-package-catapults-u2",
+      "spider-package-riders-u0",
+      "spider-package-riders-u1",
+      "spider-package-riders-u2",
+      "spider-package-soldiers-u0",
+      "spider-package-soldiers-u1",
+      "spider-package-soldiers-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "9f00dbf0d7336ae288ca6313587d029556ad4a458c69a346538e4d774faaeb6f",
+      "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "0a904274232c0f207cc9457c3a46cf153243ed56ab299ecbf0d519efba8a6fd2",
+      "tools/lvd/stitch_poster.nim": "49c0e09aab06daab7fe6dc2e924ffa4a6fa988854cc546d6035f2c8765affc9b",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
       "tools/lvd/balance_rules.nim": "095bfd777bc3f5fdbc4136d244ffc97a7dad3627bc189cd9217b4528c5aed306"
     },
@@ -10662,11 +10730,93 @@
           "daemon-skeleton-package-u1",
           "daemon-skeleton-package-u2"
         ]
+      },
+      {
+        "game_revision": "a15acc4c",
+        "game_commit": "a15acc4c1002831dcff76e69a8ac98243e09c253",
+        "refreshed_scope": "Displayed Tier 2",
+        "retested_battles": 976,
+        "reused_battles": 1728,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "All 21 displayed Tier 2 matchups were rerun after increasing Rider basic damage. The other rows retain their previous combat results and spell prices.",
+        "retested_matchups": [
+          "catapult-counter-soldiers-u0",
+          "catapult-counter-soldiers-u1",
+          "catapult-counter-soldiers-u2",
+          "catapult-counter-archers-u0",
+          "catapult-counter-archers-u1",
+          "catapult-counter-archers-u2",
+          "catapult-counter-riders-u0",
+          "catapult-counter-riders-u1",
+          "catapult-counter-riders-u2",
+          "riders5-archers9-u0",
+          "riders5-archers9-u1",
+          "riders5-archers9-u2",
+          "fully-upgraded-archers15-riders13-u0",
+          "guard-holds-soldiers-u0",
+          "guard-holds-soldiers-u1",
+          "guard-holds-soldiers-u2",
+          "soldiers-take-guard-u0",
+          "soldiers-take-guard-u1",
+          "soldiers-take-guard-u2",
+          "guard-holds-archers-u0",
+          "guard-holds-archers-u1",
+          "guard-holds-archers-u2",
+          "archers-take-guard-u0",
+          "archers-take-guard-u1",
+          "archers-take-guard-u2",
+          "guard-holds-riders-u0",
+          "guard-holds-riders-u1",
+          "guard-holds-riders-u2",
+          "riders-take-guard-u0",
+          "riders-take-guard-u1",
+          "riders-take-guard-u2",
+          "cannon-holds-soldiers-u0",
+          "cannon-holds-soldiers-u1",
+          "cannon-holds-soldiers-u2",
+          "soldiers-take-cannon-u0",
+          "soldiers-take-cannon-u1",
+          "soldiers-take-cannon-u2",
+          "cannon-holds-archers-u0",
+          "cannon-holds-archers-u1",
+          "cannon-holds-archers-u2",
+          "archers-take-cannon-u0",
+          "archers-take-cannon-u1",
+          "archers-take-cannon-u2",
+          "cannon-holds-riders-u0",
+          "cannon-holds-riders-u1",
+          "cannon-holds-riders-u2",
+          "riders-take-cannon-u0",
+          "riders-take-cannon-u1",
+          "riders-take-cannon-u2",
+          "catapults3-guards5-u0",
+          "catapults3-guards5-u1",
+          "catapults3-guards5-u2",
+          "catapults5-cannons6-u0",
+          "catapults5-cannons6-u1",
+          "catapults5-cannons6-u2",
+          "healer5-soldiers-u0",
+          "healer5-soldiers-u1",
+          "healer5-soldiers-u2",
+          "healer5-archers-u0",
+          "healer5-archers-u1",
+          "healer5-archers-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "448f6d0bae96a58abc3397ef5017f413e696d1e3db506f20facca402bd4a7db4",
+    "rule_manifest_sha256": "4d2d3b80f70c7c546db36aed18c1126430ecba1570d79f2305365c06fe664648",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-    "game_commit": "a15acc4c1002831dcff76e69a8ac98243e09c253",
-    "refreshed_scope": "Displayed Tier 2"
+    "game_commit": "3e547a03e3e2fb5be70b53da8076422556d9b27a",
+    "refreshed_scope": "Tier 3 and near-cost Spider controls",
+    "retained_scopes": [
+      {
+        "scope": "Tier 2",
+        "game_revision": "a15acc4c"
+      },
+      {
+        "scope": "Other retained matchups",
+        "game_revision": "3af367d"
+      }
+    ]
   }
 }

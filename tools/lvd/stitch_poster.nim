@@ -114,7 +114,7 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
   image.box(cx, y, CenterWidth, 4, tint)
   let relation = case spec["goal"].getStr
     of "winA": "BEATS"
-    of "surviveA": "LASTS 3 MIN"
+    of "surviveA": (if showInvestment: "OUTLASTS" else: "LASTS 3 MIN")
     of "holdA": "HOLDS"
     else: "RESISTS"
   image.text(relation, cx + 10, y + 10, CenterWidth - 20, 22, white, centered = true)
@@ -256,7 +256,10 @@ proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
   let name = "poster-tier-" & $tier & ".png"
   let image = newImage(width, height)
   let title = "TIER " & $tier
-  if compact: image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
+  if compact:
+    image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
+    if subtitle.len > 0:
+      image.text(subtitle, 690, 39, width - 690 - Margin, 23, muted)
   else: image.sheetHeader(report, title, shown, subtitle)
   result = %*{"tier": tier, "image": name, "width": width, "height": height,
     "cases": [], "design_goals": []}
@@ -276,6 +279,8 @@ proc packageCaption(panel: Panel): string =
   let first = panel.cases[0]
   let cap = first.getOrDefault("budget_gold_equivalent").getInt
   if cap > 0: result = whole(cap) & "g eq. cap"
+  let unlock = first["a"].getOrDefault("unlock_gold").getInt
+  if unlock > 0: result = whole(unlock) & "g unlock"
   let corpses = first["a"].getOrDefault("corpses").getInt
   if corpses > 0:
     if result.len > 0: result.add " · "
@@ -333,12 +338,17 @@ proc renderTiers(report: JsonNode, root: string) =
     else: raise newException(ValueError, "No design tier for " & goal["id"].getStr)
   spiderPackages.caption = spiderPackages.packageCaption
   skeletonPackages.caption = skeletonPackages.packageCaption
+  daemons.caption = daemons.packageCaption
   let tiers = newJArray()
   tiers.add renderTier(report, [@[swords, mixed, pushing]],
     root, 1, "Swords, archers, mixed armies & pushing")
   tiers.add renderTier(report, [@[riders, siege, healing], @[defendGuards, attackGuards],
     @[defendCannons, attackCannons]], root, 2, "")
-  tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3, "")
+  let summonSubtitle = if spiderPackages.cases.anyIt(it["a"].hasKey("unlock_gold")):
+      "Army costs shown · Spell unlocks already owned · OUTLASTS means survive 180s or win"
+    else: ""
+  tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3,
+    summonSubtitle)
   writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
 
 proc main() =

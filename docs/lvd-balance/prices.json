@@ -128,5 +128,137 @@
         "wood": 0
       }
     ]
+  },
+  "current": {
+    "forces": {
+      "Soldiers": {
+        "gold": 400,
+        "wood": 0
+      },
+      "Archers": {
+        "gold": 450,
+        "wood": 50
+      },
+      "Riders": {
+        "gold": 850,
+        "wood": 0
+      },
+      "Catapults": {
+        "gold": 900,
+        "wood": 200
+      },
+      "Spiders": {
+        "gold": 0,
+        "wood": 0
+      },
+      "Mages": {
+        "gold": 1500,
+        "wood": 0
+      },
+      "Necrolytes": {
+        "gold": 700,
+        "wood": 0
+      },
+      "GuardTowers": {
+        "gold": 1050,
+        "wood": 350
+      },
+      "CannonTowers": {
+        "gold": 1550,
+        "wood": 500
+      }
+    },
+    "research": {
+      "KeenflightArrows": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        },
+        {
+          "level": 2,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "TemperedEdges": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        },
+        {
+          "level": 2,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "RunedPlating": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        },
+        {
+          "level": 2,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "WindrunnerTraining": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        },
+        {
+          "level": 2,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "RaiseDeadResearch": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        }
+      ],
+      "DarkVisionResearch": [
+        {
+          "level": 1,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "FleshBindResearch": [
+        {
+          "level": 1,
+          "gold": 750,
+          "wood": 0
+        }
+      ],
+      "SpidersResearch": [
+        {
+          "level": 1,
+          "gold": 66000,
+          "wood": 0
+        }
+      ],
+      "PoisonCloudResearch": [
+        {
+          "level": 1,
+          "gold": 1500,
+          "wood": 0
+        }
+      ],
+      "DaemonResearch": [
+        {
+          "level": 1,
+          "gold": 68000,
+          "wood": 0
+        }
+      ]
+    }
   }
 }

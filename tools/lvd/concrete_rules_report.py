@@ -1,6 +1,7 @@
 """Validate concrete matchups and produce poster data plus a complete HTML table.
 
-Rebuild with nimby.lock dependencies and a materialized polyworld_art checkout:
+Rebuild a single-revision report with matching game, manifest and prices, nimby.lock
+dependencies and a materialized polyworld_art checkout:
   nim c -d:headless --out:tmp/lvd_rules tools/lvd/balance_rules.nim
   mkdir -p tmp/lvd-balance-poster
   cp tools/lvd/balance_rules.json tmp/lvd-balance-poster/rules.json
@@ -12,6 +13,11 @@ Rebuild with nimby.lock dependencies and a materialized polyworld_art checkout:
 
 The battle runner uses all available CPU cores by default. Pass --jobs=1 for a
 serial run or --jobs=N to cap the number of isolated game processes.
+
+For the checked-in mixed-revision report, keep the retained CSV rows and root
+price table. Run the refreshed cases with --concrete-manifest=PATH, replace only
+their CSV rows, and put the matching price export under prices.json's "current"
+key for cases marked with that price basis.
 """
 import collections
 import csv
@@ -155,23 +161,28 @@ def build(manifest, prices, rows):
     cases = []
     for spec in manifest["cases"]:
         case = dict(spec)
+        current = spec.get("price_basis") == "current"
+        case_prices = prices["current"] if current else prices
         for side in ("a", "b"):
             army = dict(spec[side])
             charged = 0
             for purchase in army.get("purchases", []):
-                tiers = prices["research"][purchase["research"]]
+                tiers = case_prices["research"][purchase["research"]]
                 price = next(t for t in tiers if t["level"] == purchase["level"])
                 if price["wood"]:
                     raise ValueError("Research wood needs explicit resource accounting")
                 charged += price["gold"]
             if charged != army.get("research_gold", 0):
                 raise ValueError("Research purchases do not match authoritative prices")
-            gold, wood = resources(army, prices)
+            gold, wood = resources(army, case_prices)
             army.update(gold=gold, wood=wood, equivalent=gold + wood / 2,
                         description=description(army), image=spec["id"] + "-" + side + ".png")
+            if current and army.get("summon") and not charged:
+                research = army["summon"].removesuffix("Spell") + "Research"
+                army["unlock_gold"] = case_prices["research"][research][0]["gold"]
             if "budget_gold_equivalent" in spec:
                 cap = spec["budget_gold_equivalent"]
-                unit = prices["forces"][army["kind"]]
+                unit = case_prices["forces"][army["kind"]]
                 if not army["equivalent"] <= cap < army["equivalent"] + unit["gold"] + unit["wood"] / 2:
                     raise ValueError(f'{spec["id"]} {side} must field the largest army within budget')
             case[side] = army
@@ -256,6 +267,7 @@ def render_matchups(cases):
             label = esc(description(a, current_labels=True))
             text = f'<img src="armies/{esc(a["image"])}" alt="Game render: {label}"><strong>{label}</strong><div class="cost">{a["gold"]:,} gold + {a["wood"]:,} wood</div><small>{a["equivalent"]:,.0f} gold-equivalent'
             if a.get("research_gold"): text += f' · includes {a["research_gold"]:,} research gold'
+            if a.get("unlock_gold"): text += f' · {a["unlock_gold"]:,} gold unlock already owned'
             if a["kind"] == "Spiders": text += ' · unpriced summon test; no independent purchase price'
             if a.get("levels") is not None: text += ' · ' + esc(research_label(a))
             return '<td>' + text + '</small></td>'
@@ -276,6 +288,10 @@ def revision_summary(report):
         return f'Game {html.escape(report["revision"])}'
     scope = html.escape(provenance["refreshed_scope"])
     updated = html.escape(provenance["game_revision"])
+    if provenance.get("retained_scopes"):
+        retained = " · ".join(f'{html.escape(entry["scope"])}: {html.escape(entry["game_revision"])}'
+                              for entry in provenance["retained_scopes"])
+        return f'{scope} tested on {updated} · {retained}'
     previous = html.escape(provenance["reused_from_game_revision"])
     return f'{scope} tested on {updated} · retained matchups use {previous} balance and prices'
 
@@ -294,6 +310,7 @@ def render_html(report):
         '<p>Fixed open-field formations use eight seeds and both faction assignments. The arena excludes new production, reinforcements and tower repairs. Auto Heal, archer kiting and catapult dodging are enabled. Summoners cast once at full mana and leave.</p>',
         '<p>PASS means at least 75% observed success. “Uncertain” marks an interval that crosses 75%. A hold permits a draw or timeout. A survival target requires 180 seconds or a win. A win requires elimination.</p>',
         '<p>Wood counts as half gold. Existing infrastructure and research are included only where a matchup explicitly charges for them. U0/U1/U2 refer to passive upgrades.</p>',
+        '<p>Displayed Tier 3 matches use fixed formations and current fielded-army prices. One-time spell unlocks are already owned and listed separately.</p>',
         '</details>']
     parts.extend(render_matchups(active))
     if archived:

@@ -240,6 +240,23 @@ block eligibilityAndPlayerWideLocks:
   doAssert not w.researchInProgress(0, TemperedEdges)
   doAssert w.researchInProgress(0, RunedPlating)
 
+block healingUnlockCosts750Gold:
+  let w = laboratory()
+  let id = w.smith()
+  w.buildings[w.buildingIndex(id)].kind = ChurchBuilding
+  let cost = researchStats(FleshBindResearch, 1)
+  doAssert cost.gold == 750 and cost.wood == 0
+  doAssert researchStats(DaemonResearch, 1).gold == 3000
+  w.players[0].gold = 749
+  w.players[0].wood = 0
+  doAssert not w.canResearch(0, id, FleshBindResearch)
+  doAssert not w.applyResearch(0, id, FleshBindResearch.ord.int32)
+  w.players[0].gold = 750
+  doAssert w.applyResearch(0, id, FleshBindResearch.ord.int32)
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+  w.run(cost.ticks)
+  doAssert w.researchLevel(0, FleshBindResearch) == 1
+
 block categoriesUseTheirOwnResearchLimit:
   for category in ResearchKind:
     let w = laboratory()

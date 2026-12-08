@@ -180,7 +180,7 @@ proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
   if level notin 1'i32 .. researchMaxLevel(kind): return
   result.ticks = wc1Ticks(ResearchFrames[kind])
   if kind >= RaiseDeadResearch:
-    const Prices = [750'i32, 1500, 3000, 750, 1500, 3000]
+    const Prices = [750'i32, 1500, 750, 750, 1500, 3000]
     result.gold = Prices[kind.ord - RaiseDeadResearch.ord]
   else:
     result.gold = 750 * level

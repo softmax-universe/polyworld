@@ -4,7 +4,7 @@ All players and both factions have the same four passive research categories.
 These are multiplayer technology rules, **not campaign-level unlocks**.
 They also have six independent spell unlocks described in
 [Spellcasting and healing](healing.md). Spell unlocks have one level, and use their own
-750/1500/3000-gold prices with no wood cost.
+750/1500/3000-gold prices with no wood cost. Flesh Bind healing costs 750 gold.
 
 | Category | Completed producer | Effect per completed tier |
 |---|---|---|

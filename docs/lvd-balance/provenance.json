@@ -1,5 +1,5 @@
 {
-  "game_revision": "768d2783",
+  "game_revision": "ea5220ca",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -7,22 +7,43 @@
   "battles": 2832,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": false,
+  "gameplay_changed": true,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "244644d4286ce9f43527fd74c915bf8bef8207a839bfae129d4fb32541b00678",
+    "games/light_vs_dark/content.nim": "e29557952ac0be2fd89930ad788548e8ebacfca5da70efb6dcb07988b0157202",
     "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 48,
-  "reused_battles": 2784,
+  "retested_battles": 384,
+  "reused_battles": 2448,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Replayed the 17 Soldiers versus seven Archers benchmark with a five-tile start and close ranks. Soldiers stay on direct attacks when wounded and the Archer line closes gaps after casualties. Other trials are retained.",
+  "reuse_reason": "Only Cannon Tower maximum health changed, from 352 to 387. Replayed all eight Cannon Tower matchups at all three upgrade levels.",
   "retested_matchups": [
-    "soldiers17-archers7-u0",
-    "soldiers17-archers7-u1",
-    "soldiers17-archers7-u2"
+    "archers-take-cannon-u0",
+    "archers-take-cannon-u1",
+    "archers-take-cannon-u2",
+    "cannon-holds-archers-u0",
+    "cannon-holds-archers-u1",
+    "cannon-holds-archers-u2",
+    "cannon-holds-riders-u0",
+    "cannon-holds-riders-u1",
+    "cannon-holds-riders-u2",
+    "cannon-holds-soldiers-u0",
+    "cannon-holds-soldiers-u1",
+    "cannon-holds-soldiers-u2",
+    "catapults5-cannons6-u0",
+    "catapults5-cannons6-u1",
+    "catapults5-cannons6-u2",
+    "daemon-cannons-u0",
+    "daemon-cannons-u1",
+    "daemon-cannons-u2",
+    "riders-take-cannon-u0",
+    "riders-take-cannon-u1",
+    "riders-take-cannon-u2",
+    "soldiers-take-cannon-u0",
+    "soldiers-take-cannon-u1",
+    "soldiers-take-cannon-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -787,12 +808,28 @@
         "spiders4-soldiers-u1",
         "spiders4-soldiers-u2"
       ]
+    },
+    {
+      "game_revision": "768d2783",
+      "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
+      "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
+      "refreshed_scope": "Seventeen Soldiers versus seven Archers",
+      "gameplay_changed": false,
+      "retested_battles": 48,
+      "reused_battles": 2784,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Replayed the 17 Soldiers versus seven Archers benchmark with a five-tile start and close ranks. Soldiers stay on direct attacks when wounded and the Archer line closes gaps after casualties. Other trials are retained.",
+      "retested_matchups": [
+        "soldiers17-archers7-u0",
+        "soldiers17-archers7-u1",
+        "soldiers17-archers7-u2"
+      ]
     }
   ],
   "rule_manifest_sha256": "437098645329e9e68970282c65f35ff943427598f3b63d5c9d6a1f025910867b",
   "poster_format": "Three tier posters with unit renders and validated matchup results.",
-  "game_commit": "768d2783cea0f2cf0a7907ca40f807e34c6c7cba",
-  "refreshed_scope": "Seventeen Soldiers versus seven Archers",
+  "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
+  "refreshed_scope": "Cannon Tower matchups at 387 HP",
   "retained_scopes": [
     {
       "scope": "Other matchups outside the tier posters",
@@ -807,7 +844,7 @@
       "game_revision": "e3545bcd"
     },
     {
-      "scope": "Guard and Cannon Tower matchups",
+      "scope": "Guard Tower matchups",
       "game_revision": "c0b2cde2"
     },
     {
@@ -816,6 +853,10 @@
     },
     {
       "scope": "Spider matchups with 40 HP",
+      "game_revision": "768d2783"
+    },
+    {
+      "scope": "Seventeen Soldiers versus seven Archers",
       "game_revision": "768d2783"
     }
   ],

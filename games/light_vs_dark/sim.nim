@@ -3830,16 +3830,16 @@ proc handleCombat(w: World, index: int32, rescan = true) =
     if unit.autoAttacking or unit.attackMove:
       w.finishCombat(index, false)
     return
-  # Let Riders finish useful routes around terrain. Once they reach the
-  # destination, a target outside melee reach needs a new route immediately.
-  let riderReachedGoal = unit.kind == KnightUnit and target.isUnitId and
-    unit.hasGoal and unit.tile == unit.goal and unit.arrivedAt(unit.goal)
-  if unit.repathCooldown > 0 and not riderReachedGoal:
+  # A moving target may have left melee reach without crossing the normal
+  # repath threshold. Soldiers can settle off-center within their old goal tile.
+  let reachedMeleeGoal = target.isUnitId and unit.hasGoal and unit.tile == unit.goal and
+    (unit.kind == SoldierUnit or (unit.kind == KnightUnit and unit.arrivedAt(unit.goal)))
+  if unit.repathCooldown > 0 and not reachedMeleeGoal:
     return
   let targetTile = w.entityTile(target)
   if not unit.hasGoal or not w.map.inGrid(unit.pathGoal) or
       tileDistance(targetTile, unit.pathGoal) > 4 or
-      (riderReachedGoal and tileDistance(targetTile, unit.goal) > stats.rangeTiles):
+      (reachedMeleeGoal and tileDistance(targetTile, unit.goal) > stats.rangeTiles):
     if target.isBuildingId:
       let
         structure = w.buildingIndex(target)

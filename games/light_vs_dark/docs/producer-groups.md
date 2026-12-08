@@ -2,7 +2,8 @@
 
 - Shift-click toggles buildings; drag-box selects owned visible units, or buildings when no selectable units are inside the box.
 - Double-clicking a building selects owned buildings of its type whose projected centres are on screen and currently visible. The second release cannot collapse the group.
-- The selection grid includes clickable building portraits.
+- Each selected building has a row. The active recruit, research, construction, or tower upgrade shows its progress on the item icon. Waiting recruits appear in order to its right and gain a progress bar when training starts.
+- Click a building portrait to inspect it, or right-click a recruit in its row to cancel that exact order. Scroll over the panel to see additional rows in large selections.
 - With multiple building types selected, Tab cycles the active type and keeps the full selection. The command panel, hotkeys, and queue counts follow that type.
 - Training uses `controls.queueSelectedTrain` across all eligible selected buildings of the active type.
 - Choose the smallest `queueLength + pending` load (queue slot zero is active). Equal loads rotate after the last chosen producer in stable selection order. HUD badges aggregate accepted and pending selected production.

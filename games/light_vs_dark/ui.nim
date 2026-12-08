@@ -1813,7 +1813,8 @@ proc drawUi*(
         hoveredTarget = buildingTooltipTarget(kind, player)
         hoveredIcon = buildingPortraitKey(player, kind)
         hoveredDetails = buildingDetails(kind, player)
-        hoveredDetails.rows.add ("Payment", "When the worker starts construction")
+        hoveredDetails.rows.add ("First building", "Pay when ordered")
+        hoveredDetails.rows.add ("Later payments", "As each building finishes")
     elif action <= TrainSummonShortcut:
       let
         kind = UnitKind(action.ord - TrainPeonShortcut.ord)

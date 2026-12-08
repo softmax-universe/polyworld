@@ -109,11 +109,13 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
 - **Escape:** cancel an armed command or formation drag before opening the match menu.
 
-Placing a building gives the Worker a destination marked by a ghost. Other units can walk through the ghost. The Worker walks to the site even if you are short of resources and waits there until you have enough gold and wood. Once the Worker is beside or inside the clear footprint and you can afford the building, the foundation appears and you pay the full cost. The building starts providing sight when construction finishes. The Worker continues to provide its own sight.
+Placing a building marks its site with a ghost that units can walk through. You pay for the first building in each Worker's orders as soon as you place it, even if the Worker is still walking or gathering. When that building finishes, you pay for the next building in the queue. The Worker carries out all orders in sequence, including moves and harvests between buildings. If you're short of gold or wood when a payment is due, both resources are deducted together as soon as you have enough.
+
+Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 
 You can place or queue a ghost in fog. If you or an ally with shared vision spots an enemy unit or building overlapping the site, that ghost disappears and the Worker keeps its other orders. An enemy that passes through unseen leaves the plan in place.
 
-Stop the Worker to discard its unpaid plans. Once there is a foundation, interrupting the Worker pauses construction. Right-click the unfinished building with another Worker to resume it. A Worker inside the footprint exits onto free perimeter ground when construction finishes or is interrupted.
+Stop the Worker to discard its plans. Dropping a paid plan before the foundation appears returns its full cost. Once there is a foundation, interrupting the Worker pauses construction. Right-click the unfinished building with another Worker to resume it. A Worker inside the footprint exits onto free perimeter ground when construction finishes or is interrupted.
 
 Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit. Invalid future targets are skipped. Multiplayer clients need matching network protocol versions. Recordings require a viewer that supports their gameplay version.
 

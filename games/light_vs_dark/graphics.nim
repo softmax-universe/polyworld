@@ -2530,7 +2530,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     glDepthFunc(depthFunction.GLenum)
 
   proc drawQueuedBuildGhosts(viewProjection: Mat4) =
-    ## Draws all unpaid sites for the current player or spectator perspective.
+    ## Draws planned sites before their foundations appear.
     let owner =
       if playerMode(): options.playerSlot - 1
       elif viewMode > 0: viewMode - 1

@@ -315,7 +315,8 @@ block aLivingHallAllowsAnotherHall:
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30
   )
   doAssert world.livingHalls() == 1
-  doAssert world.players[0].gold == initialGold and world.players[0].wood == initialWood
+  doAssert world.players[0].gold == initialGold - price.gold
+  doAssert world.players[0].wood == initialWood - price.wood
   let hall = world.awaitFoundation(0, TownHallBuilding, 30, 30)
   doAssert world.livingHalls() == 2
   doAssert world.players[0].gold == initialGold - price.gold
@@ -361,27 +362,29 @@ block additionalHallSitesAllowMoreConstructionAndBuilderChanges:
   doAssert world.players[0].gold == paidGold
   doAssert world.players[0].wood == paidWood
 
-block queuedAdditionalHallsBothStartAndChargeTheirOwnCosts:
+block eachIdleWorkerPrepaysItsFirstQueuedHall:
   let
     fixture = fixture()
     world = fixture.world
-    secondWorker = world.spawnUnit(0, PeonUnit, tile2(36, 30))
+    secondWorker = world.spawnUnit(0, PeonUnit, tile2(34, 27))
     initialGold = world.players[0].gold
     initialWood = world.players[0].wood
     price = BuildingTable[TownHallBuilding]
   doAssert world.applyBuild(
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30, true
   )
+  doAssert world.players[0].gold == initialGold - price.gold
+  doAssert world.players[0].wood == initialWood - price.wood
   doAssert world.applyBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 37, 30, true
   )
   doAssert world.livingHalls() == 1
-  doAssert world.players[0].gold == initialGold
-  doAssert world.players[0].wood == initialWood
+  doAssert world.players[0].gold == initialGold - 2 * price.gold
+  doAssert world.players[0].wood == initialWood - 2 * price.wood
   discard world.awaitFoundation(0, TownHallBuilding, 37, 30)
   doAssert world.livingHalls() == 2
-  doAssert world.players[0].gold == initialGold - price.gold
-  doAssert world.players[0].wood == initialWood - price.wood
+  doAssert world.players[0].gold == initialGold - 2 * price.gold
+  doAssert world.players[0].wood == initialWood - 2 * price.wood
   discard world.awaitFoundation(0, TownHallBuilding, 30, 30)
   doAssert world.livingHalls() == 3,
     "Both queued halls must start while the original Hall remains alive"

@@ -282,11 +282,8 @@ while index < obsCount
     end if
     if what = PeonKind then
       peonCount = peonCount + 1
-      plan = plannedBuildKind(obsId(index))
-      if plan >= 0 then
+      if plannedBuildKind(obsId(index)) >= 0 then
         busySites = busySites + 1
-        spendGold = spendGold - buildCostGold(plan)
-        spendWood = spendWood - buildCostWood(plan)
       end if
     end if
     if what = SoldierKind then

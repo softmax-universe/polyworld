@@ -876,12 +876,12 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   discard result.addFunction("canPlaceFor", 4, canPlaceForProc, 20)
 
   let canQueueBuildProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Checks an unpaid plan against the same queue and placement rules as Shift.
+    ## Checks the same queue and placement rules as Shift.
     int32(game.canQueueBuild(playerId, args[0], args[1], args[2], args[3]))
   discard result.addFunction("canQueueBuild", 4, canQueueBuildProc, 40)
 
   let plannedBuildKindProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Exposes the active unpaid build while the worker walks or waits on site.
+    ## Exposes an active plan until its worker lays the foundation.
     let index = game.scriptUnit(playerId, args[0])
     if index < 0 or not game.units[index].hasBuildPlan: return -1
     game.units[index].pendingBuildKind.ord.int32
@@ -1182,7 +1182,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   discard result.addFunction("castSpell", 4, castSpellProc, 120)
 
   template buildCommand(name: string, appendOrder: static bool) =
-    ## Starts a building or queues an unpaid plan for the same worker.
+    ## Issues a direct or queued construction order to the same worker.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
       int32(activeGame.applyBuild(playerId, args[0], args[1], args[2], args[3],
         append = appendOrder))

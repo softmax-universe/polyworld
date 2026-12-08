@@ -12,7 +12,7 @@ proc plan(x, y: int32, kind = FarmBuilding): UnitOrder =
   UnitOrder(kind: ActionBuild, first: kind.ord.int32, second: x, third: y)
 
 proc ghost(x, y: int32, kind = FarmBuilding, owner = 0'i32): BuildMarker =
-  ## Builds an expected marker for a worker's unpaid construction.
+  ## Builds an expected marker for a worker's planned construction site.
   BuildMarker(owner: owner, kind: kind, origin: tile2(x, y))
 
 block ownerAndSpectatorScope:

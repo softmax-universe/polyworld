@@ -58,6 +58,8 @@ const
 type
   UnitOrder* = object
     kind*: uint8
+    buildPaid*: bool
+      ## Construction can be funded before intervening orders finish.
     first*, second*, third*: int32
     offset*: FixedVec2
 
@@ -100,7 +102,9 @@ type
     hasAttackLastSeen*, pursuingLastSeen*: bool
       ## Direct unit attacks remember visible positions, never hidden movement.
     pendingBuildKind*: BuildingKind
-      ## Active unpaid build at targetTile while UnitToBuild has no targetId.
+      ## Active build at targetTile while UnitToBuild has no foundation.
+    buildPlanPaid*: bool
+      ## Both resources have been spent on the active ghost.
     constructionSiteId*: int32
       ## Exact shell containing this builder; retained across interrupted orders
       ## until a legal exit is available. Never grants general walkability.
@@ -347,10 +351,11 @@ proc hasBuildPlan*(unit: Unit): bool =
   unit.state == UnitToBuild and unit.targetId == NoEntity
 
 iterator plannedBuilds*(unit: Unit): UnitOrder =
-  ## Lists the active ghost followed by unpaid build orders in FIFO order.
+  ## Lists the active ghost followed by construction plans in FIFO order.
   if unit.hasBuildPlan:
     yield UnitOrder(kind: ActionBuild, first: unit.pendingBuildKind.ord.int32,
-      second: unit.targetTile.x.int32, third: unit.targetTile.y.int32)
+      second: unit.targetTile.x.int32, third: unit.targetTile.y.int32,
+      buildPaid: unit.buildPlanPaid)
   for order in unit.orderQueue:
     if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32:
       yield order
@@ -1054,9 +1059,28 @@ proc holdAttackMoveFallback(unit: Unit) =
   unit.animation = IdleAnimation
   unit.clearPath()
 
-proc clearOrder(unit: Unit, failed: bool, keepPath = false,
+proc refundBuildCost(w: World, owner: int32, kind: BuildingKind) =
+  let stats = BuildingTable[kind]
+  w.players[owner].gold += stats.gold
+  w.players[owner].wood += stats.wood
+
+proc refundBuildPlan(w: World, unit: Unit) =
+  ## Returns the cost of an abandoned ghost before a foundation takes ownership.
+  if unit.buildPlanPaid:
+    w.refundBuildCost(unit.owner, unit.pendingBuildKind)
+    unit.buildPlanPaid = false
+
+proc discardQueuedOrders(w: World, unit: Unit) =
+  ## An order behind travel or work may already have paid for a building.
+  for order in unit.orderQueue:
+    if order.buildPaid:
+      w.refundBuildCost(unit.owner, BuildingKind(order.first))
+  unit.orderQueue.setLen(0)
+
+proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
     keepMomentum = false) =
   ## Drops whatever the unit was doing and returns it to idle.
+  w.refundBuildPlan(unit)
   if not keepMomentum:
     unit.knightVelocity = FixedVec2Zero
   unit.state = UnitIdle
@@ -1213,7 +1237,7 @@ proc footprintGoal(w: World, index: int32, origin: Tile2,
     origin, size, w.units[index].tile, w.units[index].id
   )
   if not w.map.inGrid(approach):
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
     return false
   w.setGoal(index, approach)
   true
@@ -1348,7 +1372,7 @@ proc returnFromAutoAttack(w: World, index: int32): bool =
   let
     origin = unit.autoAttackOrigin
     destination = tile2(whole(origin.x), whole(origin.y))
-  unit.clearOrder(false)
+  w.clearOrder(unit, false)
   if not unit.standGround and length(unit.body.pos - origin) > 0.001'fx:
     unit.autoAttacking = true
     unit.autoAttackOrigin = origin
@@ -1710,7 +1734,8 @@ proc killUnit(w: World, index: int32) =
     let tile = w.map.tileIndex(w.units[index].tile)
     if w.occupancy[tile] == w.units[index].id:
       w.occupancy[tile] = 0
-  w.units[index].orderQueue.setLen(0)
+  w.refundBuildPlan(w.units[index])
+  w.discardQueuedOrders(w.units[index])
   w.units[index].state = UnitDying
   w.units[index].knightVelocity = FixedVec2Zero
   w.units[index].rangedRetreatUntil = 0
@@ -1776,7 +1801,7 @@ proc razeBuilding(w: World, index: int32) =
     let builderIndex = w.unitIndex(builder)
     if builderIndex >= 0 and w.units[builderIndex].state == UnitBuilding and
         w.units[builderIndex].targetId == w.buildings[index].id:
-      w.units[builderIndex].clearOrder(true)
+      w.clearOrder(w.units[builderIndex], true)
   w.buildings[index].builderId = NoEntity
   w.releaseFootprint(w.buildings[index].origin, w.buildings[index].footprint)
   ## Interior workers retry safe release on their next tick. Keep the rubble
@@ -1830,8 +1855,8 @@ proc fleeWorker(w: World, index, attacker: int32, origin: Tile2) =
       if distance > bestDistance:
         bestDistance = distance
         destination = candidate
-  unit.orderQueue.setLen(0)
-  unit.clearOrder(false)
+  w.discardQueuedOrders(unit)
+  w.clearOrder(unit, false)
   if destination != NoTile:
     unit.holdPosition = true
     unit.workerFleeing = true
@@ -2326,7 +2351,7 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
       elif unit.attackMoveFallingBack:
         unit.holdAttackMoveFallback()
       elif not w.returnFromAutoAttack(index):
-        unit.clearOrder(true)
+        w.clearOrder(unit, true)
   else:
     unit.blockedTicks = 0
     unit.animation = RunAnimation
@@ -2521,7 +2546,7 @@ proc advanceMovement(w: World, index: int32) =
     if unit.attackMoveFallingBack:
       unit.holdAttackMoveFallback()
     else:
-      unit.clearOrder(false)
+      w.clearOrder(unit, false)
     return
   if length(toward) <= 1.5'fx and w.routeSegmentOpen(unit, target):
     w.steerUnit(index, toward)
@@ -2602,7 +2627,7 @@ proc solvePath(w: World, index: int32) =
       if unit.attackMoveFallingBack:
         unit.holdAttackMoveFallback()
       elif not w.returnFromAutoAttack(index):
-        unit.clearOrder(true)
+        w.clearOrder(unit, true)
         unit.holdPosition = hold
     else:
       unit.repathCooldown =
@@ -2647,7 +2672,7 @@ proc beginMineTrip(w: World, index, mineId: int32) =
   ## Sends a peon to a gold mine, or fails the order when it cannot be used.
   let mine = w.buildingIndex(mineId)
   if mine < 0 or w.buildings[mine].goldLeft <= 0:
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
     return
   if not w.footprintGoal(index, w.buildings[mine].origin,
       w.buildings[mine].footprint):
@@ -2662,7 +2687,7 @@ proc beginTreeTrip(w: World, index, treeIndex: int32) =
   ## Sends a peon to a standing tree.
   if treeIndex < 0 or treeIndex >= w.treeWood.len or
     w.treeWood[treeIndex] <= 0:
-      w.units[index].clearOrder(true)
+      w.clearOrder(w.units[index], true)
       return
   ## A tree fills its own tile, so the goal is the ring around it.
   let tile = tile2(treeIndex mod w.map.side, treeIndex div w.map.side)
@@ -2675,7 +2700,7 @@ proc beginTreeTrip(w: World, index, treeIndex: int32) =
   if w.map.inGrid(approach):
     w.setGoal(index, approach)
   elif not w.recoverTreeApproach(index):
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
 
 proc beginDropOff(w: World, index: int32, wantWood: bool,
     depotId = NoEntity) =
@@ -2687,7 +2712,7 @@ proc beginDropOff(w: World, index: int32, wantWood: bool,
     target = if depotId != NoEntity: depotId
       else: w.nearestDropOff(owner, w.units[index].tile, wantWood)
   if not w.acceptsDeposit(w.units[index], target, wantWood):
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
     return
   let structure = w.buildingIndex(target)
   if not w.footprintGoal(index, w.buildings[structure].origin,
@@ -2711,7 +2736,7 @@ proc resumeTreeWork(w: World, index: int32) =
   if w.units[index].carryWood > 0:
     w.beginDropOff(index, true)
   else:
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
 
 proc followRally(w: World, index: int32, building: Building) =
   ## Sends new peons to their resource assignment, or follows a ground rally.
@@ -2927,11 +2952,11 @@ proc handleInHall(w: World, index: int32) =
     w.beginDropOff(index, remainingWood, target)
   elif unit.orderQueue.len > 0:
     # Finish a harvest cycle at its deposit, never strand a miner or lose cargo.
-    w.units[index].clearOrder(false)
+    w.clearOrder(w.units[index], false)
   elif unit.sourceId != NoEntity or w.map.inGrid(unit.targetTile):
     w.resumeHarvest(index)
   else:
-    unit.clearOrder(false)
+    w.clearOrder(unit, false)
   w.rebuildVision()
 
 proc handleMineArrival(w: World, index: int32) =
@@ -2942,7 +2967,7 @@ proc handleMineArrival(w: World, index: int32) =
     return
   let mine = w.buildingIndex(w.units[index].sourceId)
   if mine < 0 or w.buildings[mine].goldLeft <= 0:
-    w.units[index].clearOrder(true)
+    w.clearOrder(w.units[index], true)
     return
   if w.buildings[mine].minersInside >= MinersPerMine:
     return
@@ -3015,7 +3040,7 @@ proc finishCombat(w: World, index: int32, failed: bool) =
     w.units[index].blockedTicks = 0
     w.setGoal(index, dest, w.units[index].attackMoveOffset)
     return
-  w.units[index].clearOrder(failed)
+  w.clearOrder(w.units[index], failed)
 
 proc entityArmor(w: World, id: int32): int32 =
   ## Returns live unit armor or structure base armor plus completed shields.
@@ -3155,7 +3180,7 @@ proc advanceProjectiles(w: World) =
           let source = w.units[w.unitIndex(shot.sourceId)]
           if source.groundAttack and source.groundAttackPoint == shot.destination and
               source.orderQueue.len > 0:
-            source.clearOrder(false)
+            w.clearOrder(source, false)
       if not targetAlive and shot.kind != SiegeStone:
         shot.targetId = NoEntity
     if shot.impactTick > w.tick:
@@ -3571,6 +3596,7 @@ proc handleCombat(w: World, index: int32, rescanAttackMove = true) =
       w.units[index].repathCooldown = RepathCooldownTicks
 
 proc startNextOrder(w: World, index: int32)
+proc fundNextBuild(w: World, unit: Unit)
 
 proc readyToHeal(w: World, caster: Unit): bool =
   ## Manual and automatic healing share research, mana and cooldown rules.
@@ -3664,13 +3690,13 @@ proc handleRepair(w: World, index: int32) =
     unit = w.units[index]
     target = w.repairTarget(unit, unit.targetId)
   if target < 0:
-    unit.clearOrder(true)
+    w.clearOrder(unit, true)
     return
   let
     structure = w.buildings[target]
     maximum = structure.maxHp
   if structure.hp >= maximum:
-    unit.clearOrder(false)
+    w.clearOrder(unit, false)
     return
   if not adjacentToFootprint(structure.origin, structure.footprint,
       unit.tile.x.int32, unit.tile.y.int32):
@@ -3697,13 +3723,13 @@ proc handleRepair(w: World, index: int32) =
       return
   if w.players[unit.owner].gold < WorkerRepairGold or
       w.players[unit.owner].wood < WorkerRepairWood:
-    unit.clearOrder(true)
+    w.clearOrder(unit, true)
     return
   w.players[unit.owner].gold -= WorkerRepairGold
   w.players[unit.owner].wood -= WorkerRepairWood
   w.buildings[target].hp = min(maximum, structure.hp + WorkerRepairHp)
   if w.buildings[target].hp >= maximum:
-    unit.clearOrder(false)
+    w.clearOrder(unit, false)
   else:
     unit.stateTicks = WorkerRepairTicks
     unit.animation = AttackAnimation
@@ -3906,6 +3932,8 @@ proc returnToDodgePost(w: World, index: int32, shots: openArray[StoneWarning]): 
 proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
   ## Runs one unit for one tick.
   let unit = w.units[index]
+  if unit.kind == PeonUnit and (unit.hasBuildPlan or unit.orderQueue.len > 0):
+    w.fundNextBuild(unit)
   w.advanceMagic(unit)
   if unit.constructionSiteId != NoEntity:
     if not w.workingConstructionOccupant(unit) and
@@ -3961,7 +3989,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
   of UnitBuilding:
     let site = w.buildingIndex(w.units[index].targetId)
     if site < 0 or w.buildings[site].state != BuildingUnderConstruction:
-      w.units[index].clearOrder(site < 0)
+      w.clearOrder(w.units[index], site < 0)
     else:
       w.units[index].animation = AttackAnimation
     return
@@ -3995,14 +4023,14 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
     elif unit.movementArrived(unit.goal):
       # A completed Move is idle, not a permanent Hold. Queued successors
       # start before idle acquisition on the next tick.
-      w.units[index].clearOrder(false)
+      w.clearOrder(w.units[index], false)
       return
     elif w.tryFireOnMove(index):
       return
   of UnitToMine:
     let mine = w.buildingIndex(w.units[index].sourceId)
     if mine < 0:
-      w.units[index].clearOrder(true)
+      w.clearOrder(w.units[index], true)
       return
     if adjacentToFootprint(
       w.buildings[mine].origin,
@@ -4042,7 +4070,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       let site = w.buildingIndex(unit.targetId)
       if site < 0 or w.buildings[site].state != BuildingUnderConstruction or
           w.buildings[site].builderId != unit.id:
-        unit.clearOrder(true)
+        w.clearOrder(unit, true)
       elif constructionInRange(w.buildings[site], unit):
         unit.state = UnitBuilding
         unit.hasGoal = false
@@ -4185,8 +4213,13 @@ proc advanceBuilding(w: World, index: int32): bool =
       w.buildings[index].state = BuildingComplete
       w.buildings[index].builderId = NoEntity
       inc w.players[w.buildings[index].owner].buildingsBuilt
-      w.units[builderIndex].clearOrder(false)
+      w.clearOrder(w.units[builderIndex], false)
       w.recomputeFoodCap(w.buildings[index].owner)
+      let worker = w.units[builderIndex]
+      if worker.orderQueue.len > 0:
+        if worker.orderQueue[0].kind == ActionBuild:
+          w.startNextOrder(builderIndex)
+        w.fundNextBuild(worker)
       return true
     return
 
@@ -4493,7 +4526,7 @@ proc resumableSite(w: World, worker: Unit, kind: BuildingKind, origin: Tile2): i
 
 proc canPlanBuildAt*(w: World, player, peonId, kindValue, x, y: int32,
     append = false): bool =
-  ## A ghost claims space among friendly plans, without blocking paths or charging.
+  ## Checks the proposed footprint and friendly plans independently of funds.
   if w == nil: return false
   let index = w.ownedUnit(player, peonId)
   if index < 0 or kindValue notin 0'i32 .. BuildableHigh.ord.int32:
@@ -4560,13 +4593,20 @@ proc clearSpottedBuildPlans(w: World) =
 
   for worker in w.units:
     if worker.kind != PeonUnit or worker.state == UnitDying: continue
+    var removed = false
     if worker.hasBuildPlan and spotted(worker.owner, worker.pendingBuildKind, worker.targetTile):
-      worker.clearOrder(true)
+      w.clearOrder(worker, true)
+      removed = true
     for i in countdown(worker.orderQueue.high, 0):
       let order = worker.orderQueue[i]
       if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32 and
           spotted(worker.owner, BuildingKind(order.first), tile2(order.second, order.third)):
+        if order.buildPaid:
+          w.refundBuildCost(worker.owner, BuildingKind(order.first))
         worker.orderQueue.delete(i)
+        removed = true
+    if removed:
+      w.fundNextBuild(worker)
 
 proc hasRouteToFollow(unit: Unit): bool =
   ## Allows an ordinary move to keep steering until its replacement is ready.
@@ -4577,9 +4617,9 @@ proc hasRouteToFollow(unit: Unit): bool =
 proc busyForQueuedOrder(unit: Unit): bool =
   unit.state != UnitIdle or unit.orderQueue.len > 0 or unit.hasDodgePost or unit.dodgeUntil != 0
 
-proc replaceUnitOrders(unit: Unit) =
+proc replaceUnitOrders(w: World, unit: Unit) =
   ## A new direct order supersedes both queued work and a pending return to post.
-  unit.orderQueue.setLen(0)
+  w.discardQueuedOrders(unit)
   unit.hasDodgePost = false
 
 proc applyMove*(w: World, player, unitId, x, y: int32,
@@ -4599,14 +4639,14 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
   let
     unit = w.units[index]
     goal = tile2(x, y)
-  unit.replaceUnitOrders()
+  w.replaceUnitOrders(unit)
   if unit.state == UnitMoving and unit.hasGoal and unit.holdPosition and
       not unit.attackMove and not unit.workerFleeing and unit.goal == goal and
       unit.goalOffset == w.legalGoalOffset(unit, goal, offset):
     return true
   let keepPath = unit.hasRouteToFollow()
   unit.orderFailed = false
-  unit.clearOrder(false, keepPath, keepMomentum = true)
+  w.clearOrder(unit, false, keepPath, keepMomentum = true)
   unit.holdPosition = true
   unit.state = UnitMoving
   w.setGoal(index, goal, offset, keepPath = keepPath)
@@ -4630,13 +4670,13 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
   let
     unit = w.units[index]
     dest = tile2(x, y)
-  unit.replaceUnitOrders()
+  w.replaceUnitOrders(unit)
   if unit.attackMove and unit.attackMoveGoal == dest and
       unit.attackMoveOffset == offset:
     return true
   let keepPath = unit.hasRouteToFollow()
   unit.orderFailed = false
-  unit.clearOrder(false, keepPath, keepMomentum = true)
+  w.clearOrder(unit, false, keepPath, keepMomentum = true)
   unit.attackMove = true
   unit.attackMoveGoal = dest
   unit.attackMoveOffset = offset
@@ -4664,9 +4704,9 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
     if w.units[index].orderQueue.len >= MaxUnitOrders: return false
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttack, first: targetId)
     return true
-  w.units[index].replaceUnitOrders()
+  w.replaceUnitOrders(w.units[index])
   w.units[index].orderFailed = false
-  w.units[index].clearOrder(false, keepMomentum = true)
+  w.clearOrder(w.units[index], false, keepMomentum = true)
   w.units[index].state = UnitChasing
   w.units[index].targetId = targetId
   if targetId.isUnitId:
@@ -4691,9 +4731,9 @@ proc applyAttackGround*(w: World, player, unitId, x, y: int32,
     unit.orderQueue.add UnitOrder(kind: ActionAttackGround,
       first: x, second: y, offset: offset)
     return true
-  unit.replaceUnitOrders()
+  w.replaceUnitOrders(unit)
   unit.orderFailed = false
-  unit.clearOrder(false)
+  w.clearOrder(unit, false)
   unit.groundAttack = true
   unit.groundAttackPoint = tileCenter(tile2(x, y)) + offset
   unit.state = UnitChasing
@@ -4785,7 +4825,7 @@ proc applyHoldPosition*(w: World, player, unitId: int32, enabled: bool): bool =
   if enabled:
     if unit.workerFleeing or
         (unit.autoAttacking and unit.state == UnitMoving):
-      unit.clearOrder(false)
+      w.clearOrder(unit, false)
     elif unit.attackMoveFallingBack:
       unit.stopCombatMovement()
       unit.attackMoveFallingBack = false
@@ -4840,7 +4880,9 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionHarvest,
       first: target, second: isTree)
     return true
-  w.units[index].replaceUnitOrders()
+  w.replaceUnitOrders(w.units[index])
+  # A loaded worker can go straight to a depot without clearing its order.
+  w.refundBuildPlan(w.units[index])
   w.units[index].orderFailed = false
   if isTree == 0:
     if carrying:
@@ -4849,7 +4891,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       w.units[index].harvestCenter = NoTile
       w.beginDropOff(index, w.units[index].carryWood > 0)
     else:
-      w.units[index].clearOrder(false)
+      w.clearOrder(w.units[index], false)
       w.beginMineTrip(index, target)
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
@@ -4860,7 +4902,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       w.units[index].harvestCenter = center
       w.beginDropOff(index, true)
     else:
-      w.units[index].clearOrder(false)
+      w.clearOrder(w.units[index], false)
       w.units[index].harvestCenter = center
       w.beginTreeTrip(index, target)
   ## The unit may still fail to reach it, which shows up as `orderFailed`
@@ -4883,9 +4925,9 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
     tree = unit.targetTile
     center = unit.harvestCenter
     wantWood = w.acceptsDeposit(unit, depotId, true)
-  unit.replaceUnitOrders()
+  w.replaceUnitOrders(unit)
   unit.orderFailed = false
-  unit.clearOrder(false)
+  w.clearOrder(unit, false)
   unit.sourceId = source
   unit.targetTile = tree
   unit.harvestCenter = center
@@ -4917,9 +4959,9 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
       return false
     unit.orderQueue.add UnitOrder(kind: ActionRepair, first: buildingId)
     return true
-  unit.replaceUnitOrders()
+  w.replaceUnitOrders(unit)
   unit.orderFailed = false
-  unit.clearOrder(false)
+  w.clearOrder(unit, false)
   if w.footprintGoal(index, w.buildings[target].origin,
       w.buildings[target].footprint):
     unit.state = UnitToRepair
@@ -5076,13 +5118,37 @@ proc applyCast*(w: World, player, casterId, spellValue: int32,
       result = true
   if result:
     inc caster.castSerial
-    caster.replaceUnitOrders()
-    caster.clearOrder(false)
+    w.replaceUnitOrders(caster)
+    w.clearOrder(caster, false)
     caster.animation = AttackAnimation
     caster.animationTicks = 0
 
+proc payBuildCost(w: World, owner: int32, kind: BuildingKind, origin: Tile2): bool =
+  let cost = BuildingTable[kind]
+  if w.players[owner].gold < cost.gold or w.players[owner].wood < cost.wood or
+      not w.canPlanBuild(owner, kind) or not w.openBuildGround(origin, kind, owner):
+    return false
+  w.players[owner].gold -= cost.gold
+  w.players[owner].wood -= cost.wood
+  true
+
+proc fundNextBuild(w: World, unit: Unit) =
+  ## Fund at most one building per worker, keeping all orders in FIFO order.
+  if unit.hasBuildPlan:
+    if not unit.buildPlanPaid:
+      unit.buildPlanPaid = w.payBuildCost(unit.owner, unit.pendingBuildKind, unit.targetTile)
+    return
+  if unit.state in {UnitToBuild, UnitBuilding}: return # Working on a paid foundation.
+  for order in unit.orderQueue.mitems:
+    if order.kind != ActionBuild: continue
+    if not order.buildPaid and order.first in 0'i32 .. BuildableHigh.ord.int32 and
+        w.map.inGrid(order.second, order.third):
+      order.buildPaid = w.payBuildCost(unit.owner, BuildingKind(order.first),
+        tile2(order.second, order.third))
+    break
+
 proc updateBuildPlan(w: World, index: int32) =
-  ## Materialize and charge for the foundation together, only within building range.
+  ## Lay the funded foundation as soon as the worker reaches its footprint.
   let
     unit = w.units[index]
     kind = unit.pendingBuildKind
@@ -5101,15 +5167,14 @@ proc updateBuildPlan(w: World, index: int32) =
   unit.clearPath()
   unit.animation = IdleAnimation
   if not w.canPlanBuild(unit.owner, kind) or not w.openBuildGround(origin, kind, unit.owner):
-    unit.clearOrder(true)
+    w.clearOrder(unit, true)
     return
-  if w.players[unit.owner].gold < stats.gold or w.players[unit.owner].wood < stats.wood or
+  if not unit.buildPlanPaid or
       not w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
     return
 
   let id = w.nextBuildingId
-  w.players[unit.owner].gold -= stats.gold
-  w.players[unit.owner].wood -= stats.wood
+  unit.buildPlanPaid = false
   inc w.nextBuildingId
   w.registerBuilding Building(id: id, owner: unit.owner, kind: kind,
     origin: origin, footprint: size, hp: 1, maxHp: stats.hp,
@@ -5123,22 +5188,28 @@ proc updateBuildPlan(w: World, index: int32) =
   if kind == TownHallBuilding:
     w.refreshHallDeadline(unit.owner)
 
-proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2) =
+proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
+    prepaid = false) =
   ## Promote an accepted order, even when its worker cannot yet pay for it.
   let
     worker = w.units[index]
     site = w.resumableSite(worker, kind, origin)
     size = BuildingTable[kind].footprint
-  worker.clearOrder(false)
+  w.clearOrder(worker, false)
   worker.orderFailed = false
-  if not w.canPlanBuild(worker.owner, kind) or
-      (site < 0 and not w.openBuildGround(origin, kind, worker.owner)):
+  let valid = w.canPlanBuild(worker.owner, kind) and
+    (site >= 0 or w.openBuildGround(origin, kind, worker.owner))
+  if prepaid and (not valid or site >= 0):
+    w.refundBuildCost(worker.owner, kind)
+  if not valid:
     worker.orderFailed = true
     return
   worker.state = UnitToBuild
   if site < 0:
     worker.pendingBuildKind = kind
+    worker.buildPlanPaid = prepaid
     worker.targetTile = origin
+    w.fundNextBuild(worker)
     w.updateBuildPlan(index)
   else:
     worker.targetId = w.buildings[site].id
@@ -5179,27 +5250,33 @@ proc startNextOrder(w: World, index: int32) =
     of ActionRepair:
       discard w.applyRepair(unit.owner, unit.id, order.first)
     of ActionBuild:
-      if order.first in 0'i32 .. BuildableHigh.ord.int32 and
-          w.map.inGrid(order.second, order.third):
-        w.beginBuildOrder(index, BuildingKind(order.first), tile2(order.second, order.third))
+      if order.first in 0'i32 .. BuildableHigh.ord.int32:
+        let kind = BuildingKind(order.first)
+        if w.map.inGrid(order.second, order.third):
+          w.beginBuildOrder(index, kind, tile2(order.second, order.third), order.buildPaid)
+        elif order.buildPaid:
+          w.refundBuildCost(unit.owner, kind)
     else: discard
     unit.orderQueue = remaining
 
 proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
     append = false): bool =
-  ## Issues an unpaid build order. A funded worker already on site can start now.
+  ## The first building in the worker's orders can spend resources immediately.
   if not w.canPlanBuildAt(player, peonId, kindValue, x, y, append):
     return false
   let
     index = w.unitIndex(peonId)
     worker = w.units[index]
-  if append:
+  if append and worker.busyForQueuedOrder():
     worker.orderQueue.add UnitOrder(kind: ActionBuild, first: kindValue, second: x, third: y)
+    w.fundNextBuild(worker)
   else:
-    worker.replaceUnitOrders()
+    w.replaceUnitOrders(worker)
     if not worker.hasBuildPlan or worker.pendingBuildKind != BuildingKind(kindValue) or
         worker.targetTile != tile2(x, y):
       w.beginBuildOrder(index, BuildingKind(kindValue), tile2(x, y))
+    else:
+      w.fundNextBuild(worker)
   true
 
 proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
@@ -5270,28 +5347,26 @@ proc applyCancelTraining*(w: World, player, buildingId, ticket: int32): bool =
       return true
 
 proc applyCancel*(w: World, player, entityId: int32): bool =
-  ## Stops a unit or building job; only queued units and build sites refund.
+  ## Stops a unit or building job and refunds its paid, cancellable work.
   if entityId.isUnitId:
     let index = w.ownedUnit(player, entityId)
     if index < 0 or w.units[index].isInsideBuilding:
       return false
-    w.units[index].replaceUnitOrders()
+    w.replaceUnitOrders(w.units[index])
     w.units[index].orderFailed = false
-    w.units[index].clearOrder(false, keepMomentum = true)
+    w.clearOrder(w.units[index], false, keepMomentum = true)
     return true
 
   let index = w.ownedBuilding(player, entityId)
   if index < 0:
     return false
   if w.buildings[index].state == BuildingUnderConstruction:
-    # Sites pay the fixed content cost once on creation; adopting one never
-    # pays again. Cancellation returns that full cost regardless of progress.
-    let stats = BuildingTable[w.buildings[index].kind]
-    w.players[player].gold += stats.gold
-    w.players[player].wood += stats.wood
+    # The foundation owns the payment, even if another worker adopts it.
+    # Cancellation returns the full cost regardless of progress.
+    w.refundBuildCost(player, w.buildings[index].kind)
     let builderIndex = w.activeBuilderFor(w.buildings[index])
     if builderIndex >= 0 and w.units[builderIndex].targetId == w.buildings[index].id:
-      w.units[builderIndex].clearOrder(true)
+      w.clearOrder(w.units[builderIndex], true)
     w.releaseFootprint(w.buildings[index].origin, w.buildings[index].footprint)
     w.buildings[index].state = BuildingDying
     w.buildings[index].deathTicks = 0
@@ -5884,6 +5959,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.pursuingLastSeen)
     if unit.hasBuildPlan:
       hash.addHashy(unit.pendingBuildKind.ord.int32)
+      hash.addHashy(unit.buildPlanPaid)
     hash.addHashy(unit.constructionSiteId)
     hash.addHashy(unit.sourceId)
     hash.mixTile(unit.targetTile)
@@ -5931,6 +6007,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.orderQueue.len)
     for order in unit.orderQueue:
       hash.addHashy(order.kind)
+      if order.kind == ActionBuild:
+        hash.addHashy(order.buildPaid)
       hash.addHashy(order.first)
       hash.addHashy(order.second)
       hash.addHashy(order.third)

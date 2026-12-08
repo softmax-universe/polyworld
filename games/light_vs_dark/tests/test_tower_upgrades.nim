@@ -72,7 +72,7 @@ block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
   world.players[0].wood = 200
   let worker = world.addUnit(0, PeonUnit, tile2(20, 20))
   doAssert world.applyBuild(0, worker.id, TowerBuilding.ord.int32, 22, 20)
-  doAssert world.players[0].gold == 550 and world.players[0].wood == 200
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
   discard world.awaitFoundation(0, TowerBuilding, 22, 20)
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0
   doAssert world.buildings[^1].buildTotal == 15 * TickRate

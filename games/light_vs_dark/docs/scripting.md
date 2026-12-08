@@ -191,16 +191,23 @@ the `unitLimit()` cap can still launch if the next target would exceed its
 available firepower.
 
 `build` and `queueBuild` accept valid sites even when the player is short of
-gold or wood. The worker walks to the active plan and waits there for the
-full cost. A plan leaves the footprint walkable. When the worker is beside or
-inside a clear footprint and both resources are available, the foundation
-appears, blocks the footprint, and charges the full cost once. The building
-begins supplying vision at completion. Stopping the worker discards its
-unpaid plans. A paid site can be resumed by calling `build` with its kind
-and origin. Later queued orders wait behind the active plan.
+gold or wood. The first building in each worker's orders is charged as soon
+as you issue it, even if a move or harvest comes first. Each later building
+is charged when the previous building finishes. The worker executes all
+orders in sequence. If a payment is due and either resource is short, the
+full cost is deducted once both are available.
+
+A plan leaves its footprint walkable. Once the site is paid for, the worker
+lays the foundation from beside or inside the clear footprint. The foundation
+blocks movement, and the building grants vision at completion. Stopping the
+worker clears its plans. Any payment for a discarded plan is refunded in
+full before the foundation is laid. To resume an existing foundation, call
+`build` with its kind and origin. Resuming is free, and the next queued
+building is charged when that foundation is complete.
+
 Plans can overlap unseen opponents. If the player or an ally with shared
-vision spots an opponent on the footprint, the worker drops that plan
-without spending resources and keeps its remaining orders in sequence.
+vision spots an opponent on the footprint, the worker drops that plan and
+keeps its remaining orders in sequence.
 Each player starts with one completed Town Hall and no Farm. The five opening
 workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
@@ -339,7 +346,7 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 
 | Query | Meaning |
 |---|---|
-| `plannedBuildKind(peon)` | Building kind for an owned worker’s active unpaid plan, or `-1` when it has none |
+| `plannedBuildKind(peon)` | Building kind for an owned worker’s active plan before the foundation appears, or `-1` when it has none |
 | `queuedOrderCount(unit)` | Pending FIFO length, excluding the active order |
 | `queuedOrderKind(unit, slot)` | Pending action kind; zero-based slot |
 | `queuedOrderFirst/Second/Third(unit, slot)` | The action payload described below |

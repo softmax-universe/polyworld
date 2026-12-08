@@ -71,6 +71,7 @@ block acceptDirectOrderWithoutFunds:
   doAssert action.kind == ActionBuild and not action.append
   let waiting = world.units[world.unitIndex(worker.id)]
   doAssert waiting.hasBuildPlan and waiting.pendingBuildKind == FarmBuilding
+  doAssert not waiting.buildPlanPaid
   doAssert waiting.targetTile == origin
   doAssert world.buildings.len == before
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0

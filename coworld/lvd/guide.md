@@ -27,9 +27,13 @@ Building footprints are rectangular. Use `buildWidth(kind)` and
 X/Y corner; `buildFootprint(kind)` returns the larger dimension for compatibility.
 The bundled baseline leaves a walking lane around each building.
 
-Workers can take build orders before you can afford them. A worker travels
-to the planned site and waits for enough gold and wood. Both resources are
-spent when it lays the foundation. The building grants vision once complete.
+The first building in each worker's orders is paid for immediately, even
+when queued behind a move or harvest. When construction finishes, you pay
+for the next building. The worker executes every order in sequence. If a
+payment is due and either resource is short, the full cost is deducted as
+soon as both are available. The worker lays the foundation on arrival once the
+site is clear and paid for. Discarding a plan before the foundation appears
+refunds any payment in full. The building grants vision once complete.
 You can plan in fog. If your side spots an enemy unit or building on a
 planned site, the worker drops that site and keeps the rest of its orders.
 

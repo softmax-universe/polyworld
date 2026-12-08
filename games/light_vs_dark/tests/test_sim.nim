@@ -643,8 +643,8 @@ block basesGrow:
   doAssert w.applyBuild(LightPlayer, peon, int32(FarmBuilding.ord),
     int32(site.x), int32(site.y)), "a farm order was rejected"
   doAssert not w.units[0].orderFailed
-  doAssert w.players[LightPlayer].gold == goldBefore
-  doAssert w.players[LightPlayer].wood == woodBefore
+  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
+  doAssert w.players[LightPlayer].wood == woodBefore - stats.wood
   let farmId = w.awaitFoundation(LightPlayer, FarmBuilding, site.x, site.y)
   doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
   doAssert w.players[LightPlayer].wood == woodBefore - stats.wood

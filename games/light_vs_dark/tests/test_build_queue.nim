@@ -13,7 +13,7 @@ proc peon(w: World, x = 20'i32, y = 20'i32): Unit =
   w.units[w.unitIndex(id)]
 
 proc plan(w: World, unit: Unit, x, y: int32): bool =
-  ## Appends a farm without starting construction immediately.
+  ## Issues a Shift-build for a farm.
   w.applyBuild(0, unit.id, FarmBuilding.ord.int32, x, y, append = true)
 
 proc inFarmRange(unit: Unit, origin: Tile2): bool =
@@ -119,20 +119,24 @@ block temporaryOccupancyWaitsButStaticObstructionsSkip:
   doAssert w.buildings.len == buildingsBefore + 1
   doAssert unit.orderQueue.len == 0
   doAssert w.applyCancel(0, unit.id)
+  let
+    gold = w.players[0].gold
+    wood = w.players[0].wood
+  doAssert w.applyMove(0, unit.id, 21, 20)
   doAssert w.plan(unit, 28, 20)
   doAssert w.applyMove(0, unit.id, 16, 20, append = true)
   w.blocker[w.map.tileIndex(28, 20)] = TreeBlocker
-  w.players[0].gold = 0
-  w.players[0].wood = 0
-  for tick in 0 ..< TickRate * 10: w.tickWorld(nil)
+  for tick in 0 ..< TickRate * 20: w.tickWorld(nil)
   doAssert w.buildings.len == buildingsBefore + 1
   doAssert unit.orderQueue.len == 0 and unit.tile == tile2(16, 20)
+  doAssert w.players[0].gold == gold and w.players[0].wood == wood
 
 block queueCapacityOverlapAndThirdCoordinateHash:
   let
     w = buildingWorld()
     unit = w.peon(12, 12)
     other = w.peon(14, 12)
+  doAssert w.applyMove(0, unit.id, 15, 12)
   doAssert w.plan(unit, 20, 20)
   doAssert not w.plan(other, 21, 20)
   let hashBefore = Game(world: w).stateHash()
@@ -233,7 +237,7 @@ block alliesRevealBlockedPlansBeforeTheWorkerArrives:
     w.tickWorld(nil)
     doAssert worker.hasBuildPlan and worker.targetTile == buildingSite
     doAssert worker.orderQueue.len == 3
-    doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+    doAssert w.players[0].gold == 0 and w.players[0].wood == 0
 
   # Only the allied scout sees the enemy on the last tile of the queued farm.
   w.place(scout, tile2(55, 27))
@@ -257,7 +261,7 @@ block alliesRevealBlockedPlansBeforeTheWorkerArrives:
     doAssert tile2(ghost.second, ghost.third) == clearSite
   doAssert not w.plan(worker, buildingSite.x, buildingSite.y)
   doAssert w.buildings.len == before
-  doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+  # The revealed site frees the budget for the next unblocked plan.
   let site = w.waitForSite(worker, clearSite)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
   w.finishConstruction(site.id)
@@ -314,51 +318,161 @@ block arrivalCannotRevealOrBuildOverAnOccludedBuilding:
   for tick in 0 ..< TickRate:
     w.tickWorld(nil)
     doAssert worker.hasBuildPlan and w.buildings.len == before
-    doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+    doAssert w.players[0].gold == 0 and w.players[0].wood == 0
   discard w.spawnUnit(0, PeonUnit, tile2(45, 30))
   w.tickWorld(nil)
   doAssert w.buildingVisible(0, w.buildings[w.buildingIndex(enemy)])
   doAssert not worker.hasBuildPlan and w.buildings.len == before
   doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
 
-block pendingPlansDoNotReserveProductionResources:
+block humanProductionBudgetFollowsTheActiveBuild:
   let
     w = buildingWorld()
+    game = Game(world: w)
     unit = w.peon()
     stats = unitOf(0, PeonUnit)
+    farm = BuildingTable[FarmBuilding]
   var hallId = NoEntity
   for building in w.buildings:
     if building.owner == 0 and building.kind == TownHallBuilding:
       hallId = building.id
-  w.players[0].gold = stats.gold
-  w.players[0].wood = stats.wood
+  w.players[0].gold = farm.gold + stats.gold
+  w.players[0].wood = farm.wood + stats.wood
   w.players[0].foodUsed = 1
   w.players[0].foodCap = 5
   clearPlayerCommands()
-  doAssert w.selectedProducer(0, [hallId], PeonUnit) == hallId
   queueBuild(0, unit.id, FarmBuilding.ord.int32, 24, 20, append = true)
+  queueBuild(0, unit.id, FarmBuilding.ord.int32, 32, 20, append = true)
+  game.flushPlayerCommands()
+  doAssert unit.hasBuildPlan and unit.orderQueue.len == 1
+  doAssert w.purchaseShortfall(0, farm.gold, farm.wood) ==
+    (int64(farm.gold - stats.gold), int64(farm.wood - stats.wood), 0'i64)
   doAssert w.selectedProducer(0, [hallId], PeonUnit) == hallId
-  clearPlayerCommands()
-  queueBuild(0, unit.id, FarmBuilding.ord.int32, 24, 20)
-  doAssert w.selectedProducer(0, [hallId], PeonUnit) == hallId
+  doAssert w.queueSelectedTrain(0, [hallId], PeonUnit)
+  doAssert w.selectedProducer(0, [hallId], PeonUnit) == NoEntity
   clearPlayerCommands()
 
-block distantConstructionPaysOnArrival:
+block consecutiveBuildingsPayWhenTheyBecomeActive:
+  for shiftFirst in [false, true]:
+    let
+      w = buildingWorld()
+      worker = w.peon()
+      price = BuildingTable[FarmBuilding]
+      sites = [tile2(32, 20), tile2(44, 20), tile2(48, 30)]
+      before = w.buildings.len
+    w.players[0].gold = 3 * price.gold
+    w.players[0].wood = 3 * price.wood
+    doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, sites[0].x, sites[0].y, shiftFirst)
+    doAssert worker.hasBuildPlan and worker.orderQueue.len == 0
+    doAssert w.players[0].gold == 2 * price.gold and w.players[0].wood == 2 * price.wood
+    for origin in sites[1 .. ^1]:
+      doAssert w.plan(worker, origin.x, origin.y)
+    for index, origin in sites:
+      let remaining = sites.high.int32 - index.int32
+      doAssert worker.hasBuildPlan and worker.targetTile == origin
+      doAssert worker.orderQueue.len == remaining
+      doAssert not worker.inFarmRange(origin) and w.tileOpen(origin)
+      doAssert w.buildings.len == before + index
+      doAssert w.players[0].gold == remaining * price.gold
+      doAssert w.players[0].wood == remaining * price.wood
+      let
+        foundation = w.waitForSite(worker, origin)
+        site = w.buildingIndex(foundation.id)
+        ticksLeft = foundation.buildTicks
+      for tick in 0 ..< ticksLeft - 1:
+        w.tickWorld(nil)
+        doAssert w.buildings[site].state == BuildingUnderConstruction
+        doAssert w.players[0].gold == remaining * price.gold
+        doAssert w.players[0].wood == remaining * price.wood
+      w.tickWorld(nil)
+      doAssert w.buildings[site].state == BuildingComplete
+    doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+
+block mixedQueuePaysTheFirstBuildingAndKeepsItsMovementOrders:
+  let
+    w = buildingWorld()
+    worker = w.peon()
+    price = BuildingTable[FarmBuilding]
+    first = tile2(32, 20)
+    waypoint = tile2(33, 27)
+    second = tile2(42, 28)
+    before = w.buildings.len
+  w.players[0].gold = price.gold * 2
+  w.players[0].wood = price.wood * 2
+  doAssert w.applyMove(0, worker.id, 24, 20)
+  doAssert w.applyMove(0, worker.id, 24, 24, append = true)
+  doAssert w.plan(worker, first.x, first.y)
+  doAssert worker.state == UnitMoving and worker.goal == tile2(24, 20)
+  doAssert worker.orderQueue.len == 2 and worker.orderQueue[0].kind == ActionMove
+  doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+  doAssert w.applyMove(0, worker.id, waypoint.x, waypoint.y, append = true)
+  doAssert w.plan(worker, second.x, second.y)
+  doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+  let site = w.waitForSite(worker, first)
+  doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
+  w.finishConstruction(site.id)
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+  doAssert w.buildings.len == before + 1 and w.tileOpen(second)
+  var visitedWaypoint = false
+  for tick in 0 ..< TickRate * 60:
+    w.tickWorld(nil)
+    if worker.tile == waypoint: visitedWaypoint = true
+    if w.buildings.len == before + 2: break
+  doAssert visitedWaypoint and w.buildings.len == before + 2
+  doAssert w.buildings[^1].origin == second
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+
+block spottingABlockerTransfersTheQueuedPaymentWhileHarvesting:
+  let
+    w = buildingWorld()
+    worker = w.peon()
+    scout = w.peon(20, 32)
+    enemy = w.spawnUnit(1, SoldierUnit, tile2(40, 36))
+    tree = w.map.tileIndex(23, 20)
+    barracks = BuildingTable[BarracksBuilding]
+    farm = BuildingTable[FarmBuilding]
+  w.blocker[tree] = TreeBlocker
+  w.treeWood[tree] = WoodPerTree
+  w.players[0].gold = barracks.gold
+  w.players[0].wood = barracks.wood
+  w.rebuildVision()
+  doAssert not w.visible(0, 40, 36)
+  doAssert w.applyHarvest(0, worker.id, tree, 1)
+  doAssert w.applyBuild(0, worker.id, BarracksBuilding.ord, 39, 35, append = true)
+  doAssert w.plan(worker, 30, 36)
+  doAssert worker.state == UnitToTree and worker.orderQueue.len == 2
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+  w.place(scout, tile2(44, 36))
+  w.rebuildVision()
+  doAssert w.unitVisible(0, w.units[w.unitIndex(enemy)])
+  w.tickWorld(nil)
+  doAssert worker.state in {UnitToTree, UnitChopping} and worker.orderQueue.len == 1
+  doAssert worker.orderQueue[0].first == FarmBuilding.ord
+  doAssert w.players[0].gold == barracks.gold - farm.gold
+  doAssert w.players[0].wood == barracks.wood - farm.wood
+
+block unfundedSuccessorTakesPaymentWhenIncomeArrivesDuringTravel:
   let
     w = buildingWorld()
     worker = w.peon()
     origin = tile2(32, 20)
     price = BuildingTable[FarmBuilding]
+  w.players[0].gold = 2 * price.gold
+  w.players[0].wood = 2 * price.wood - 1
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 20, 20)
+  let
+    first = worker.targetId
     before = w.buildings.len
-  w.players[0].gold = price.gold
-  w.players[0].wood = price.wood
-  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord.int32, 32, 20)
-  for tick in 0 ..< 60 * TickRate:
-    if worker.inFarmRange(origin): break
-    doAssert w.buildings.len == before and w.tileOpen(origin)
-    doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
-    w.tickWorld(nil)
-  doAssert worker.inFarmRange(origin)
+  doAssert w.plan(worker, origin.x, origin.y)
+  w.finishConstruction(first)
+  w.tickWorld(nil)
+  doAssert worker.hasBuildPlan and worker.targetTile == origin
+  doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood - 1
+  inc w.players[0].wood
+  w.tickWorld(nil)
+  doAssert not worker.inFarmRange(origin)
+  doAssert w.buildings.len == before and w.tileOpen(origin)
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
   let site = w.waitForSite(worker, origin)
   doAssert site.state == BuildingUnderConstruction and not w.tileOpen(origin)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
@@ -366,16 +480,39 @@ block distantConstructionPaysOnArrival:
   doAssert w.players[0].gold == price.gold and w.players[0].wood == price.wood
   doAssert not w.applyCancel(0, site.id)
 
-block cancelledGhostCostsNothing:
+block discardedOrdersRefundOnlyTheFirstConstructionPayment:
+  for busy in [false, true]:
+    for killed in [false, true]:
+      let
+        w = buildingWorld()
+        worker = w.peon()
+        before = w.buildings.len
+        price = BuildingTable[FarmBuilding]
+      if busy: doAssert w.applyMove(0, worker.id, 22, 20)
+      doAssert w.plan(worker, 32, 20)
+      doAssert w.plan(worker, 40, 20)
+      doAssert w.players[0].gold == 10000 - price.gold and w.players[0].wood == 10000 - price.wood
+      if killed:
+        w.damageEntity(worker.id, worker.hp)
+      else:
+        doAssert w.applyCancel(0, worker.id)
+      doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
+      for tick in 0 ..< TickRate * 20: w.tickWorld(nil)
+      doAssert w.buildings.len == before and w.tileOpen(32, 20) and w.tileOpen(40, 20)
+      doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
+
+block replacingAPrepaidPlanChargesOnlyTheNewBuilding:
   let
     w = buildingWorld()
     worker = w.peon()
-    before = w.buildings.len
-  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord.int32, 32, 20)
-  w.tickWorld(nil)
-  doAssert w.applyCancel(0, worker.id)
-  for tick in 0 ..< TickRate * 20: w.tickWorld(nil)
-  doAssert w.buildings.len == before and w.tileOpen(32, 20)
+    farm = BuildingTable[FarmBuilding]
+    barracks = BuildingTable[BarracksBuilding]
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 32, 20)
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 32, 20)
+  doAssert w.players[0].gold == 10000 - farm.gold and w.players[0].wood == 10000 - farm.wood
+  doAssert w.applyBuild(0, worker.id, BarracksBuilding.ord, 39, 20)
+  doAssert w.players[0].gold == 10000 - barracks.gold and w.players[0].wood == 10000 - barracks.wood
+  doAssert w.applyMove(0, worker.id, 18, 20)
   doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
 
 block unfundedWorkersTravelAndCompeteForOneBudget:

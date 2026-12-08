@@ -72,15 +72,15 @@ block queuedPlansUseTheSameClearance:
     valid = mine.nearestOffset(4, 4)
     invalid = mine.nearestOffset(3, 4)
     count = w.buildings.len
+  w.players[0].gold = 0
+  w.players[0].wood = 0
+  doAssert w.applyMove(0, worker.id, 22, 20)
   doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord.int32,
     valid.x, valid.y, append = true)
   doAssert worker.orderQueue.len == 1 and w.buildings.len == count
-  doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
   worker.orderQueue[0].second = invalid.x.int32
   worker.orderQueue[0].third = invalid.y.int32
   doAssert w.applyMove(0, worker.id, 24, 20, append = true)
-  w.players[0].gold = 0
-  w.players[0].wood = 0
   for tick in 0 ..< TickRate * 10: w.tickWorld(nil)
   doAssert worker.orderQueue.len == 0 and worker.tile == tile2(24, 20),
     "An invalidated build must skip instead of waiting forever for resources"
@@ -97,7 +97,8 @@ block diagonalPlansCanStartOutsideTheCircle:
     doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord.int32,
       origin.x, origin.y, append = append)
     doAssert w.buildings.len == count
-    doAssert w.players[0].gold == 10000 and w.players[0].wood == 10000
+    doAssert w.players[0].gold == 10000 - price.gold
+    doAssert w.players[0].wood == 10000 - price.wood
     discard w.awaitFoundation(0, TownHallBuilding, origin.x, origin.y)
     doAssert w.buildings.len == count + 1
     doAssert w.buildings[^1].origin == origin

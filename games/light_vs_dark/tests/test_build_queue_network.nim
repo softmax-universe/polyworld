@@ -58,13 +58,13 @@ var
   first = NoTile
   second = NoTile
   destination = NoTile
-let size = BuildingTable[FarmBuilding].footprint
 for unit in world.units:
   if unit.owner != 0:
     continue
-  for y in unit.tile.y.int32 - size.depth + 1 .. unit.tile.y.int32:
-    for x in unit.tile.x.int32 - size.width + 1 .. unit.tile.x.int32:
-      if world.canPlace(0, FarmBuilding, x, y, unit.id):
+  for y in unit.tile.y.int32 - 6 .. unit.tile.y.int32 + 6:
+    for x in unit.tile.x.int32 - 6 .. unit.tile.x.int32 + 6:
+      if tileDistance(unit.tile, tile2(x, y)) == 6 and
+          world.canPlace(0, FarmBuilding, x, y, unit.id):
         builder = unit
         first = tile2(x, y)
         break
@@ -89,7 +89,8 @@ doAssert second != NoTile
 for y in second.y.int32 - 3 .. second.y.int32 + 3:
   for x in second.x.int32 - 3 .. second.x.int32 + 3:
     if world.tileFree(x, y) and
-      not first.covers(size, x, y) and
+      tileDistance(first, tile2(x, y)) >= 4 and
+      tileDistance(builder.tile, tile2(x, y)) >= 3 and
       not second.covers(BuildingTable[LumberMillBuilding].footprint, x, y):
         destination = tile2(x, y)
         break
@@ -121,8 +122,9 @@ for building in world.buildings:
 doAssert mine != NoEntity and tree >= 0
 doAssert enemyHall.id != NoEntity and not world.buildingVisible(0, enemyHall)
 
+queueMove(0, builder.id, destination.x.int32, destination.y.int32)
 queueBuild(0, builder.id, FarmBuilding.ord.int32,
-  first.x.int32, first.y.int32)
+  first.x.int32, first.y.int32, append = true)
 queueBuild(0, builder.id, LumberMillBuilding.ord.int32,
   second.x.int32, second.y.int32, append = true)
 queueMove(0, builder.id, destination.x.int32, destination.y.int32,
@@ -130,11 +132,11 @@ queueMove(0, builder.id, destination.x.int32, destination.y.int32,
 queueBuild(0, scoutBuilder.id, FarmBuilding.ord.int32,
   enemyHall.origin.x, enemyHall.origin.y)
 var commands = a.takeCommands()
-doAssert commands.len == 4
+doAssert commands.len == 5
 let
-  immediate = decodeSubmission(commands[0].payload)
-  appended = decodeSubmission(commands[1].payload)
-doAssert immediate.kind == ActionBuild and not immediate.append
+  firstOrder = decodeSubmission(commands[1].payload)
+  appended = decodeSubmission(commands[2].payload)
+doAssert firstOrder.kind == ActionBuild and firstOrder.append
 doAssert appended.kind == ActionBuild and appended.append
 doAssert appended.entityId == builder.id
 doAssert appended.first == LumberMillBuilding.ord.int32
@@ -142,7 +144,7 @@ doAssert appended.second == second.x.int32
 doAssert appended.third == second.y.int32
 doAssert decodeSubmission(appended.encodeSubmission()) == appended
 var
-  started, waited, supplied, completed: bool
+  travellingToPaidFarm, started, waited, supplied, completed: bool
   plannedInFog, discoveredHall: bool
   waitingTicks = 0
   waitingClone: World
@@ -168,6 +170,26 @@ for tick in 1'u32 .. uint32(Duration):
   let
     farm = world.buildingAt(first)
     mill = world.buildingAt(second)
+  if tick == uint32(DecisionTicks):
+    doAssert farm.id == NoEntity and mill.id == NoEntity
+    doAssert builder.state == UnitMoving
+    doAssert builder.orderQueue[0].buildPaid and not builder.orderQueue[1].buildPaid
+    doAssert not scoutBuilder.buildPlanPaid
+    doAssert world.players[0].gold == StartingGold - BuildingTable[FarmBuilding].gold
+    doAssert world.players[0].wood == StartingWood - BuildingTable[FarmBuilding].wood
+    let snapshot = world.clone()
+    let savedBuilder = snapshot.units[snapshot.unitIndex(builder.id)]
+    doAssert savedBuilder.orderQueue[0].buildPaid
+    doAssert Game(world: snapshot).stateHash() == a.game.stateHash()
+    savedBuilder.orderQueue[0].buildPaid = false
+    doAssert Game(world: snapshot).stateHash() != a.game.stateHash()
+  if not travellingToPaidFarm and builder.hasBuildPlan and builder.targetTile == first:
+    travellingToPaidFarm = true
+    doAssert builder.buildPlanPaid and farm.id == NoEntity
+    let snapshot = world.clone()
+    doAssert Game(world: snapshot).stateHash() == a.game.stateHash()
+    snapshot.units[snapshot.unitIndex(builder.id)].buildPlanPaid = false
+    doAssert Game(world: snapshot).stateHash() != a.game.stateHash()
   if not started and farm.id != NoEntity:
     started = true
     doAssert farm.kind == FarmBuilding
@@ -216,20 +238,19 @@ for tick in 1'u32 .. uint32(Duration):
       break
   commands = a.takeCommands()
 doAssert discoveredHall, "Scouting the enemy Town Hall must clear the farm ghost"
-doAssert started and waited and completed,
+doAssert travellingToPaidFarm and started and waited and completed,
   "Queued builds must resume after harvesting and finish their final move"
 doAssert world.players[0].goldGathered >= GoldPerTrip
 doAssert world.players[0].woodGathered >= WoodPerTrip
 
 let data = decodeReplay(encodeReplay(a.game.recorder.data))
-doAssert data.actions.len == 6
-doAssert data.actions[0].kind == ActionBuild
-doAssert not data.actions[0].append
-doAssert data.actions[1].kind == ActionBuild
-doAssert data.actions[1].append
-doAssert data.actions[1].third == second.y.int32
-doAssert data.actions[2].kind == ActionMove and data.actions[2].append
-doAssert data.actions[3].kind == ActionBuild and data.actions[3].entityId == scoutBuilder.id
+doAssert data.actions.len == 7
+doAssert data.actions[0].kind == ActionMove and not data.actions[0].append
+doAssert data.actions[1].kind == ActionBuild and data.actions[1].append
+doAssert data.actions[2].kind == ActionBuild and data.actions[2].append
+doAssert data.actions[2].third == second.y.int32
+doAssert data.actions[3].kind == ActionMove and data.actions[3].append
+doAssert data.actions[4].kind == ActionBuild and data.actions[4].entityId == scoutBuilder.id
 let
   playback = newGame(world.map, Duration, data.header.setup.diplomacySettings)
   cursor = initReplayPlayer(data)

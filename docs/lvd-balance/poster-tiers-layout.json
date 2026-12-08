@@ -337,7 +337,7 @@
         "height": 196
       },
       {
-        "id": "daemon-guards",
+        "id": "daemon-skeleton-package",
         "panel": "Daemons",
         "x": 2316,
         "y": 356,
@@ -345,10 +345,18 @@
         "height": 196
       },
       {
-        "id": "daemon-cannons",
+        "id": "daemon-guards",
         "panel": "Daemons",
         "x": 2316,
         "y": 552,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "daemon-cannons",
+        "panel": "Daemons",
+        "x": 2316,
+        "y": 748,
         "width": 1106,
         "height": 196
       }

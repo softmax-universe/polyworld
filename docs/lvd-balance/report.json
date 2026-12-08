@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2656,
-  "cells": 166,
+  "battles": 2704,
+  "cells": 169,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -1754,6 +1754,49 @@
         "rule_id": "daemon-spiders"
       },
       {
+        "id": "daemon-skeleton-package",
+        "section": "Tech 3 summons",
+        "title": "Daemon package beats Raise Dead package",
+        "a": {
+          "kind": "Mages",
+          "count": 1,
+          "summon": "DaemonSpell",
+          "research_gold": 3000,
+          "purchases": [
+            {
+              "research": "DaemonResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Necrolytes",
+          "count": 4,
+          "summon": "RaiseDeadSpell",
+          "corpses": 12,
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "RaiseDeadResearch",
+              "level": 1
+            }
+          ]
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+        "poster": true,
+        "tier_only": true,
+        "rule": "daemon-skeletons",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "daemon-skeletons",
+        "budget_gold_equivalent": 3900
+      },
+      {
         "id": "daemon-guards",
         "section": "Tech 3 summons",
         "title": "Daemon breaks expensive guard towers",
@@ -2587,6 +2630,11 @@
       {
         "id": "daemon-spiders",
         "title": "Daemon packages beat spider packages",
+        "aggregation": "all"
+      },
+      {
+        "id": "daemon-skeletons",
+        "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
         "aggregation": "all"
       },
       {
@@ -8414,6 +8462,131 @@
       "goal_text": "BEATS"
     },
     {
+      "id": "daemon-skeleton-package",
+      "section": "Tech 3 summons",
+      "title": "Daemon package beats Raise Dead package",
+      "a": {
+        "kind": "Mages",
+        "count": 1,
+        "summon": "DaemonSpell",
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "DaemonResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3900,
+        "wood": 0,
+        "equivalent": 3900.0,
+        "description": "1 mage \u2192 1 daemon",
+        "image": "daemon-skeleton-package-a.png"
+      },
+      "b": {
+        "kind": "Necrolytes",
+        "count": 4,
+        "summon": "RaiseDeadSpell",
+        "corpses": 12,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ],
+        "gold": 3550,
+        "wood": 0,
+        "equivalent": 3550.0,
+        "description": "4 necrolytes \u2192 12 skeletons",
+        "image": "daemon-skeleton-package-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "daemon-skeletons",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "daemon-skeletons",
+      "budget_gold_equivalent": 3900,
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 7,
+          "rate": 0.4375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.09737050641730058,
+            0.8313561518750285
+          ],
+          "seed_sd": 0.4172614801981401,
+          "seed_se": 0.14752421108802058,
+          "outcome_counts": {
+            "A": 7,
+            "B": 9
+          },
+          "median_seconds": 27.54,
+          "median_winning_seconds": 29.88,
+          "median_left_a": 0.0,
+          "median_left_b": 1.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 31.145,
+          "median_winning_seconds": 31.145,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 31.145,
+          "median_winning_seconds": 31.145,
+          "median_left_a": 1.0,
+          "median_left_b": 0.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
       "id": "daemon-guards",
       "section": "Tech 3 summons",
       "title": "Daemon breaks expensive guard towers",
@@ -10253,6 +10426,18 @@
       ]
     },
     {
+      "id": "daemon-skeletons",
+      "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 1,
+      "cases": 1,
+      "case_ids": [
+        "daemon-skeleton-package"
+      ]
+    },
+    {
       "id": "daemon-towers",
       "title": "Daemon packages beat expensive towers",
       "aggregation": "all",
@@ -10307,7 +10492,7 @@
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2656,
+    "battles": 2704,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": false,
@@ -10317,30 +10502,21 @@
       "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
     },
     "research_gold": 750,
-    "retested_battles": 192,
-    "reused_battles": 2464,
+    "retested_battles": 48,
+    "reused_battles": 2656,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Existing matchups reuse their results. Added four paid Raise Dead matchups with 15 staged corpses and one cast per Necrolyte.",
+    "reuse_reason": "Existing results reused. Measured the Daemon and Raise Dead armies on the same 3,900 gold cap.",
     "retested_matchups": [
-      "skeleton-package-soldiers-u0",
-      "skeleton-package-soldiers-u1",
-      "skeleton-package-soldiers-u2",
-      "skeleton-package-archers-u0",
-      "skeleton-package-archers-u1",
-      "skeleton-package-archers-u2",
-      "skeleton-package-riders-u0",
-      "skeleton-package-riders-u1",
-      "skeleton-package-riders-u2",
-      "skeleton-package-catapults-u0",
-      "skeleton-package-catapults-u1",
-      "skeleton-package-catapults-u2"
+      "daemon-skeleton-package-u0",
+      "daemon-skeleton-package-u1",
+      "daemon-skeleton-package-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "86b43da3c77f51041b09788b101a07bab190c9ef208e2fe6abfc74a6bed1e430",
+      "tools/lvd/concrete_rules_report.py": "5d650171b08db2276300f7967fdb52050a3a3da53c88f23057683d393a06970d",
       "tools/lvd/render_armies.nim": "ff43dcba5636b36044f6357de7176a79d052b8318d1da61ac41caa9bd41d9a76",
       "tools/lvd/stitch_poster.nim": "1f685dcfed8d79ca9b42ba5415834025f0b472db9a80bae34cfa084048663340",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "ff7346327462190c813dd6f38d64a656f08328cd13fe6b9ddd50268a15ee299b"
+      "tools/lvd/balance_rules.nim": "a7834c500c06d769852cfd58f80eba21b61a2ebd5b80aa47f598221724771e93"
     },
     "scoring_updates": [
       {
@@ -10394,9 +10570,29 @@
           "soldiers-weapon-1-n30-u0",
           "soldiers-weapon-2-n30-u0"
         ]
+      },
+      {
+        "retested_battles": 192,
+        "reused_battles": 2464,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Existing matchups reuse their results. Added four paid Raise Dead matchups with 15 staged corpses and one cast per Necrolyte.",
+        "retested_matchups": [
+          "skeleton-package-soldiers-u0",
+          "skeleton-package-soldiers-u1",
+          "skeleton-package-soldiers-u2",
+          "skeleton-package-archers-u0",
+          "skeleton-package-archers-u1",
+          "skeleton-package-archers-u2",
+          "skeleton-package-riders-u0",
+          "skeleton-package-riders-u1",
+          "skeleton-package-riders-u2",
+          "skeleton-package-catapults-u0",
+          "skeleton-package-catapults-u1",
+          "skeleton-package-catapults-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "642c40646f21097be9864fe1101af701ad27a0109c581a8218938c3f0ce001d4",
+    "rule_manifest_sha256": "fe6bc2da8c445e935fe7b75d0b5874fb083c77bcd46d1bcf9a5cb9df34c77541",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
   }
 }

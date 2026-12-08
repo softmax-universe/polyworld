@@ -112,7 +112,7 @@ class PosterCoverageTests(unittest.TestCase):
         tier = tiers[2]
         opponents = ("soldiers", "archers", "riders", "catapults")
         packages = {f"{kind}-package-{opponent}" for kind in ("spider", "skeleton") for opponent in opponents}
-        daemons = {"daemon-spider-package", "daemon-guards", "daemon-cannons"}
+        daemons = {"daemon-spider-package", "daemon-skeleton-package", "daemon-guards", "daemon-cannons"}
         self.assertEqual({row["id"] for row in tier["cases"]}, packages | daemons)
         self.assertEqual(tier["design_goals"], [])
 

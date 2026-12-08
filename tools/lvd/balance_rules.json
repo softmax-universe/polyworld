@@ -1749,6 +1749,49 @@
       "rule_id": "daemon-spiders"
     },
     {
+      "id": "daemon-skeleton-package",
+      "section": "Tech 3 summons",
+      "title": "Daemon package beats Raise Dead package",
+      "a": {
+        "kind": "Mages",
+        "count": 1,
+        "summon": "DaemonSpell",
+        "research_gold": 3000,
+        "purchases": [
+          {
+            "research": "DaemonResearch",
+            "level": 1
+          }
+        ]
+      },
+      "b": {
+        "kind": "Necrolytes",
+        "count": 4,
+        "summon": "RaiseDeadSpell",
+        "corpses": 12,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ]
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "The Daemon package sets a 3,900 gold cap. The Raise Dead package spends 3,550 gold on four Necrolytes and research. Both sides cast once at full mana and withdraw. Raise Dead starts with 12 staged corpses.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "daemon-skeletons",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "daemon-skeletons",
+      "budget_gold_equivalent": 3900
+    },
+    {
       "id": "daemon-guards",
       "section": "Tech 3 summons",
       "title": "Daemon breaks expensive guard towers",
@@ -2582,6 +2625,11 @@
     {
       "id": "daemon-spiders",
       "title": "Daemon packages beat spider packages",
+      "aggregation": "all"
+    },
+    {
+      "id": "daemon-skeletons",
+      "title": "Daemon package beats Raise Dead under the same 3,900 gold cap",
       "aggregation": "all"
     },
     {

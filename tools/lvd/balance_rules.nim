@@ -183,11 +183,12 @@ proc writeTechCosts(output: string) =
   f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
-  if suite in ["concrete", "skeleton-packages"]:
+  if suite in ["concrete", "skeleton-packages", "daemon-skeletons"]:
     let manifest = parseFile(currentSourcePath().parentDir / "balance_rules.json")
     for spec in manifest["cases"]:
       let rule = spec["rule"].getStr
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
+      if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
         result.add Scenario(rule: rule,
@@ -723,7 +724,7 @@ when isMainModule:
   for argument in commandLineParams():
     if not argument.startsWith("--"): positional.add argument
   if positional.len < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END] [--jobs=N]\nSuites: concrete, skeleton-packages, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nCSV suites default to all available CPUs. Use --jobs=1 for a serial run.\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END] [--jobs=N]\nSuites: concrete, skeleton-packages, daemon-skeletons, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nCSV suites default to all available CPUs. Use --jobs=1 for a serial run.\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
   let suite = positional[0]
   let output = positional[1]
   if suite == "prices":
@@ -776,10 +777,12 @@ when isMainModule:
     seen.incl s.label
     doAssert s.a.count > 0 and s.b.count > 0
     doAssert (s.a.kind notin {Mages, Necrolytes} or
-      (s.rule in ["spider-summoners", "daemon-spiders", "daemon-towers"] and s.a.kind == Mages and s.a.isSummoner) or
+      (s.rule in ["spider-summoners", "daemon-spiders", "daemon-towers", "daemon-skeletons"] and
+        s.a.kind == Mages and s.a.isSummoner) or
       (s.rule == "skeleton-summoners" and s.a.kind == Necrolytes and s.a.corpses > 0)) and
       (s.b.kind notin {Mages, Necrolytes} or
-       (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
+       (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders) or
+       (s.rule == "daemon-skeletons" and s.b.kind == Necrolytes and s.b.corpses > 0)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let batch = BattleBatch(firstScenario: startIndex, endScenario: endIndex, seedStart: seedStart, seeds: seeds)
   let range = studyInts("--battle-range=", @[])

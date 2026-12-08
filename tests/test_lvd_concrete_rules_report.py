@@ -165,6 +165,20 @@ class ConcreteRulesTest(unittest.TestCase):
                 self.assertNotIn(bare, active)
                 self.assertIn(bare, archive)
 
+    def test_daemon_vs_raise_dead_uses_the_daemon_budget(self):
+        evidence = json.loads((EXPORT / "report.json").read_text())
+        case = next(case for case in evidence["cases"] if case["id"] == "daemon-skeleton-package")
+        self.assertEqual(case["budget_gold_equivalent"], 3900)
+        self.assertEqual(case["a"]["count"], 1)
+        self.assertEqual(case["a"]["summon"], "DaemonSpell")
+        self.assertEqual(case["a"]["equivalent"], 3900)
+        self.assertEqual(case["b"]["count"], 4)
+        self.assertEqual(case["b"]["summon"], "RaiseDeadSpell")
+        self.assertEqual(case["b"]["equivalent"], 3550)
+        self.assertEqual(case["b"]["corpses"], 12)
+        self.assertEqual([(result["upgrade"], result["trials"]) for result in case["results"]],
+                         [(0, 16), (1, 16), (2, 16)])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,6 +24,7 @@ type
     count, healers, soldiers, tier, researchCharge: int
     heal: bool
     summonSpiders: bool
+    summonDaemon: bool
     startingMana: int32
     levels: array[ResearchKind, int32]
   Scenario = object
@@ -49,11 +50,48 @@ proc bracket(numerator, denominator: int): seq[int] =
   result.add numerator div denominator
   if numerator mod denominator != 0: result.add (numerator + denominator - 1) div denominator
 
+proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon
+
+proc summonSpell(a: Army): SpellKind =
+  if a.summonDaemon: DaemonSpell else: SpidersSpell
+
+proc summonerArmy(spell: SpellKind, count, tier: int): Army =
+  result = army(Mages, count, tier)
+  result.startingMana = CasterMaxMana
+  result.summonSpiders = spell == SpidersSpell
+  result.summonDaemon = spell == DaemonSpell
+  result.levels[spellResearch(spell)] = 1
+  let research = researchStats(spellResearch(spell), 1)
+  result.researchCharge = (2 * research.gold + research.wood).int div 2
+
 proc scenarios(suite: string): seq[Scenario] =
   if suite == "all":
-    for base in ["field", "towers", "healers", "upgrades", "siege-armor", "mixed", "healer-unlock", "spiders"]:
+    for base in ["field", "towers", "healers", "upgrades", "siege-armor", "mixed", "healer-unlock", "spiders", "daemons"]:
       result.add scenarios(base)
     return
+  if suite == "spider-withdrawal":
+    for s in scenarios("spiders"):
+      let ca = s.a.count * s.a.kind.cost2 + 2 * s.a.researchCharge
+      if s.rule == "spider-summoners" and s.a.startingMana == CasterMaxMana and
+          s.b.count * s.b.kind.cost2 <= ca:
+        result.add s
+    return
+  if suite == "daemons":
+    for tier in 0 .. 2:
+      let a = summonerArmy(DaemonSpell, 1, tier)
+      let budget = a.count * Mages.cost2 + 2 * a.researchCharge
+      let spiderResearch = researchStats(SpidersResearch, 1)
+      let spiderCharge = (2 * spiderResearch.gold + spiderResearch.wood).int
+      for count in bracket(budget - spiderCharge, Mages.cost2):
+        result.add Scenario(rule: "daemon-spiders", label: &"daemon1-vs-spider-mages{count}-t{tier}",
+          a: a, b: summonerArmy(SpidersSpell, count, tier))
+      for count in [1, 4]:
+        let daemons = summonerArmy(DaemonSpell, count, tier)
+        let budget = count * Mages.cost2 + 2 * daemons.researchCharge
+        for tower in [GuardTowers, CannonTowers]:
+          for towers in bracket(2 * budget, tower.cost2):
+            result.add Scenario(rule: "daemon-towers", label: &"daemon-mages{count}-vs-{tower}{towers}-t{tier}",
+              a: daemons, b: army(tower, towers, tier))
   if suite == "spiders":
     for tier in 0 .. 2:
       for opponent in [Soldiers, Archers, Catapults, Riders]:
@@ -159,8 +197,8 @@ proc battle(s: Scenario, seed, mirror: int): string =
   w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
   var medics: seq[Unit]
-  var summoners: seq[Unit]
-  var spidersSummoned, spiderCasts: int
+  var summoners: array[2, seq[Unit]]
+  var spidersSummoned, daemonsSummoned, summonCasts: array[2, int]
   let armies = [s.a, s.b]
   for side in 0 .. 1:
     let owner = (side xor mirror).int32
@@ -169,7 +207,7 @@ proc battle(s: Scenario, seed, mirror: int): string =
     if a.kind == Necrolytes: w.players[owner].researchLevels[FleshBindResearch] = 1
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
-        let lane = if a.summonSpiders: (rank * 3 - 4).int32
+        let lane = if a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
           else: (rank mod 7 - min(6, a.count - 1) div 2).int32
         let depth = (rank div 7).int32
         let x = if owner == 0: 28 - depth else: 52 + depth
@@ -179,11 +217,12 @@ proc battle(s: Scenario, seed, mirror: int): string =
         u.autoHeal = a.kind == Necrolytes
         u.autoRaise = false
         u.selfPreservation = true
-        if a.summonSpiders:
+        if a.isSummoner:
           u.mana = a.startingMana
           u.holdFire = true
-          summoners.add u
-        ids[side].add id
+          summoners[side].add u
+        else:
+          ids[side].add id
       else:
         let x = if owner == 0: 28'i32 else: 51'i32
         let y = 40 - ((a.count - 1) * 3 div 2).int32 + rank.int32 * 3
@@ -210,62 +249,33 @@ proc battle(s: Scenario, seed, mirror: int): string =
   w.rebuildVision()
   for side in 0 .. 1:
     for id in ids[side]:
-      if id.isUnitId and not armies[side].summonSpiders:
+      if id.isUnitId:
         let owner = (side xor mirror).int32
         doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
-  proc spiderOrders(world: World) =
-    if world.tick mod 12 != 0: return
-    for caster in summoners:
-      if caster.hp <= 0 or caster.state == UnitDying: continue
-      let before = world.units.len
+  # Mages pay for one initial cast, then leave. Only the summoned force
+  # participates in elimination, so surviving producers cannot force a timeout.
+  for side in 0 .. 1:
+    let spell = armies[side].summonSpell
+    let kind = if spell == DaemonSpell: SummonUnit else: SpiderUnit
+    for rank, caster in summoners[side]:
+      let before = w.units.len
       let mana = caster.mana
-      if world.applyCast(caster.owner, caster.id, SpidersSpell.ord.int32):
-        inc spiderCasts
-        let added = world.units.len - before
-        doAssert added in 1 .. 4
-        doAssert mana - caster.mana == added.int32 * spellMana(SpidersSpell)
-        for i in before ..< world.units.len:
-          let spider = world.units[i]
-          doAssert spider.kind == SpiderUnit and spider.owner == caster.owner
-          ids[0].add spider.id
-          inc spidersSummoned
-          doAssert world.applyAttackMove(spider.owner, spider.id, if spider.owner == 0: 58 else: 22, 40)
-    # Mages are mobile producers: preserve mana and stay three tiles behind
-    # their live spiders, retreating from nearby melee when no screen remains.
-    for rank, caster in summoners:
-      if caster.hp <= 0 or caster.state == UnitDying: continue
-      var sx, sy, n: int32
-      var nearest: Unit
-      var distance = int32.high
-      for u in world.units:
-        if u.hp <= 0 or u.state == UnitDying: continue
-        if u.owner == caster.owner and u.kind == SpiderUnit:
-          sx += u.tile.x.int32
-          sy += u.tile.y.int32
-          inc n
-        elif u.owner != caster.owner and world.unitVisible(caster.owner, u):
-          let d = chebyshev(caster.tile, u.tile)
-          if d < distance:
-            distance = d
-            nearest = u
-      var x = caster.tile.x.int32
-      var y = caster.tile.y.int32
-      if nearest != nil and distance <= 4:
-        x += 3 * cmp(caster.tile.x, nearest.tile.x).int32
-        y += 3 * cmp(caster.tile.y, nearest.tile.y).int32
-      elif n > 0:
-        x = sx div n + (if caster.owner == 0: -3 else: 3)
-        y = sy div n + rank.int32 * 2 - 3
-      x = clamp(x, 12'i32, 67'i32)
-      y = clamp(y, 12'i32, 67'i32)
-      if chebyshev(caster.tile, tile2(x, y)) > 1 and world.terrainOpen(x, y):
-        discard world.applyMove(caster.owner, caster.id, x, y)
-  proc decide(world: World) =
-    world.spiderOrders()
-    costMicro(world)
-  if summoners.len > 0:
-    w.spiderOrders()
-    doAssert spidersSummoned == summoners.len * (s.a.startingMana div spellMana(SpidersSpell)).int
+      doAssert w.applyCast(caster.owner, caster.id, spell.ord.int32)
+      inc summonCasts[side]
+      let added = w.units.len - before
+      doAssert added == min(4, (mana div spellMana(spell)).int)
+      doAssert mana - caster.mana == added.int32 * spellMana(spell)
+      for i in before ..< w.units.len:
+        let summon = w.units[i]
+        doAssert summon.kind == kind and summon.owner == caster.owner
+        ids[side].add summon.id
+        if kind == SpiderUnit: inc spidersSummoned[side]
+        else: inc daemonsSummoned[side]
+        doAssert w.applyAttackMove(summon.owner, summon.id, if summon.owner == 0: 58 else: 22, 40)
+      doAssert caster.holdFire
+      let exitX = if caster.owner == 0: 12'i32 else: 67'i32
+      doAssert w.applyMove(caster.owner, caster.id, exitX,
+        40 + (rank * 3 - (summoners[side].len - 1) * 3 div 2).int32)
   proc remaining(side: int): tuple[n, hp: int] =
     for id in ids[side]:
       if id.isUnitId:
@@ -281,26 +291,39 @@ proc battle(s: Scenario, seed, mirror: int): string =
   var a = remaining(0)
   var b = remaining(1)
   while not w.over and w.tick < 180 * TickRate and a.n > 0 and b.n > 0:
-    if summoners.len > 0: w.tickWorld(decide)
-    else: w.tickWorld(costMicro)
+    w.tickWorld(costMicro)
     a = remaining(0)
     b = remaining(1)
   doAssert not w.over or a.n == 0 or b.n == 0, "Premature economic victory: " & s.label
   var healed = 0
   for u in medics: healed += u.healingDoneHp
   if not s.a.heal: doAssert healed == 0
-  var spidersAlive: int
+  var spidersAlive, daemonsAlive, magesAlive: array[2, int]
   for u in w.units:
-    if u.owner == mirror.int32 and u.kind == SpiderUnit and u.hp > 0 and u.state != UnitDying:
-      inc spidersAlive
+    if u.hp <= 0 or u.state == UnitDying: continue
+    let side = (u.owner xor mirror.int32).int
+    if u.kind == SpiderUnit: inc spidersAlive[side]
+    if u.kind == SummonUnit: inc daemonsAlive[side]
+    if u.kind == MageUnit: inc magesAlive[side]
+  for side in 0 .. 1:
+    if armies[side].isSummoner:
+      doAssert remaining(side).n == spidersAlive[side] + daemonsAlive[side],
+        "Withdrawn mages must not count as combat survivors"
+      for caster in summoners[side]:
+        doAssert caster.holdFire and caster.castSerial == 1,
+          "Mages cast once and withdraw without firing or resummoning"
   let outcome = if a.n == 0 and b.n == 0: "draw" elif b.n == 0: "A" elif a.n == 0: "B" else: "timeout"
   let ca = (s.a.count * s.a.kind.cost2 + s.a.healers * Necrolytes.cost2 + s.a.soldiers * Soldiers.cost2).float / 2 + s.a.researchCharge.float
   let cb = (s.b.count * s.b.kind.cost2 + s.b.healers * Necrolytes.cost2 + s.b.soldiers * Soldiers.cost2).float / 2 + s.b.researchCharge.float
-  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.tier},{s.b.tier},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned},{spidersAlive},{spiderCasts}"
+  let spellA = if s.a.isSummoner: $s.a.summonSpell else: "none"
+  let spellB = if s.b.isSummoner: $s.b.summonSpell else: "none"
+  let magesWithdraw = s.a.isSummoner or s.b.isSummoner
+  let spiderCastsA = if s.a.summonSpiders: summonCasts[0] else: 0
+  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.tier},{s.b.tier},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]}"
 
 when isMainModule:
   if paramCount() < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons", 0)
   let suite = paramStr(1)
   let output = paramStr(2)
   if suite == "stats":
@@ -326,11 +349,12 @@ when isMainModule:
     seen.incl s.label
     doAssert s.a.count > 0 and s.b.count > 0
     doAssert (s.a.kind notin {Mages, Necrolytes} or
-      (s.rule == "spider-summoners" and s.a.kind == Mages and s.a.count == 4 and s.a.summonSpiders)) and
-      s.b.kind notin {Mages, Necrolytes},
+      (s.rule in ["spider-summoners", "daemon-spiders", "daemon-towers"] and s.a.kind == Mages and s.a.isSummoner)) and
+      (s.b.kind notin {Mages, Necrolytes} or
+       (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,tech_a,tech_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts"
+  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,tech_a,tech_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a"
   for i, s in all:
     if i < startIndex or i >= endIndex: continue
     for seed in 1 .. seeds:

@@ -32,7 +32,9 @@ class BalanceUncertaintyTests(unittest.TestCase):
             for row in cell(pairs):
                 rows.append(dict(row, rule=rule, label=label, a="Mages", b="Soldiers",
                                  count_a="4", mage_start_mana=mana, cost_a="4350",
-                                 cost_b="5100" if label == "over-budget" else "4000"))
+                                 cost_b="5100" if label == "over-budget" else "4000", mages_withdraw="true"))
+        stale = dict(rows[4], mages_withdraw="false")
+        rows.insert(0, stale)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "results.csv"
             with path.open("w") as f:
@@ -44,6 +46,32 @@ class BalanceUncertaintyTests(unittest.TestCase):
         summoner_rule = next(r for r in REPORT.summarize(groups) if r["rule"].startswith("Four full-mana"))
         self.assertEqual(summoner_rule["battles"], 4)
         self.assertEqual(summoner_rule["rate"], 1)
+
+    def test_daemons_keep_both_summoner_sides_and_score_only_within_budget(self):
+        rows = []
+        for label, rule, opponent, cost_b, outcomes in [
+                ("spiders-under", "daemon-spiders", "Mages", "3450", [("A", "A")]),
+                ("spiders-over", "daemon-spiders", "Mages", "4350", [("B", "B")]),
+                ("towers-under", "daemon-towers", "GuardTowers", "7350", [("A", "A")]),
+                ("towers-over", "daemon-towers", "GuardTowers", "8575", [("B", "B")])]:
+            for row in cell(outcomes):
+                rows.append(dict(row, rule=rule, label=label, a="Mages", b=opponent,
+                                 count_a="1", count_b="3", mage_start_mana="255", mage_start_mana_b="255",
+                                 cost_a="3900", cost_b=cost_b, mages_withdraw="true",
+                                 summon_spell_a="DaemonSpell", summon_spell_b="SpidersSpell"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.csv"
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            groups = REPORT.load(path)
+        self.assertEqual(len(groups), 4)
+        summaries = REPORT.summarize(groups)
+        for name in ["One daemon summoner", "Daemons beat towers"]:
+            result = next(r for r in summaries if r["rule"].startswith(name))
+            self.assertEqual(result["battles"], 2)
+            self.assertEqual(result["rate"], 1)
 
     def test_equal_number_spider_rule_requires_most_types_not_all(self):
         groups = {}

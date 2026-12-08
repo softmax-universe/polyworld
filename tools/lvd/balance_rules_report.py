@@ -86,9 +86,6 @@ def load(path):
         records = list(csv.DictReader(source))
     for row in records:
         key = (row["rule"], row["label"], int(row["seed"]), int(row["mirror"]))
-        if key in seen:
-            raise ValueError(f"Duplicate trial: {key}")
-        seen.add(key)
         if row["outcome"] not in {"A", "B", "timeout", "draw"}:
             raise ValueError(f"Invalid outcome: {row['outcome']}")
         if key[3] not in (0, 1):
@@ -98,12 +95,26 @@ def load(path):
         summoner_study = (row["rule"] == "spider-summoners" and row["a"] == "Mages"
                           and int(row["count_a"]) == 4
                           and row.get("mage_start_mana") in {"85", "255"}
-                          and row["b"] in {"Soldiers", "Archers", "Catapults", "Riders"})
-        if ((row["a"] in EXCLUDED_COMBAT_FORCES and not summoner_study)
-                or row["b"] in EXCLUDED_COMBAT_FORCES):
+                          and row["b"] in {"Soldiers", "Archers", "Catapults", "Riders"}
+                          and row.get("mages_withdraw") == "true")
+        daemon_spiders = (row["rule"] == "daemon-spiders" and row["a"] == row["b"] == "Mages"
+                          and int(row["count_a"]) == 1
+                          and row.get("summon_spell_a") == "DaemonSpell"
+                          and row.get("summon_spell_b") == "SpidersSpell"
+                          and row.get("mage_start_mana") == row.get("mage_start_mana_b") == "255"
+                          and row.get("mages_withdraw") == "true")
+        daemon_towers = (row["rule"] == "daemon-towers" and row["a"] == "Mages"
+                        and row["b"] in {"GuardTowers", "CannonTowers"}
+                        and row.get("summon_spell_a") == "DaemonSpell"
+                        and row.get("mage_start_mana") == "255" and row.get("mages_withdraw") == "true")
+        if ((row["a"] in EXCLUDED_COMBAT_FORCES and not (summoner_study or daemon_spiders or daemon_towers))
+                or (row["b"] in EXCLUDED_COMBAT_FORCES and not daemon_spiders)):
             continue
         if row["rule"] == "healer-unlock" and int(row["count_a"]) < 35:
             continue
+        if key in seen:
+            raise ValueError(f"Duplicate trial: {key}")
+        seen.add(key)
         groups[key[:2]].append(row)
     samples = {}
     for key, rows in groups.items():
@@ -141,6 +152,8 @@ def summarize(groups):
         ("Mixed soldiers/archers beat pure archers", "mixed-army", lambda r: r["b"] == "Archers", "A"),
         ("Spiders beat most conventional types at equal numbers", "spider-numbers", lambda r: True, "A"),
         ("Four full-mana mages + Spider research beat conventional armies at cost", "spider-summoners", lambda r: r.get("mage_start_mana") == "255" and float(r["cost_b"]) <= float(r["cost_a"]), "A"),
+        ("One daemon summoner beats equal-cost spider summoners", "daemon-spiders", lambda r: float(r["cost_b"]) <= float(r["cost_a"]), "A"),
+        ("Daemons beat towers worth 2x total summoner cost", "daemon-towers", lambda r: float(r["cost_b"]) <= 2 * float(r["cost_a"]), "A"),
     ]
     result = []
     for title, rule, select, goal in definitions:
@@ -199,8 +212,9 @@ def main():
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested tech level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
-             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as pure armies and from pure upgrade/damage-progression tests. Necrolytes appear only as added healers. Mages enter only the explicit spider-summoning study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, repairs and tower support armies are outside this audit.</p>",
-             "<p><strong>Spider rule:</strong> four mages cost 3,600 gold and Spider research costs 750, paid once: 4,350 gold-equivalent total. The rule uses the largest conventional army within that budget; the next whole-unit count above budget is a separate sensitivity check in the detail table. Full-mana mages start at 255 and initially summon 16 spiders; fresh 85-mana controls initially summon four. Mages hold fire to reserve mana, summon again when mana and space permit, follow three tiles behind the live spider screen, and retreat from nearby enemies. Spiders attack-move; enemy archers use the standard kiting policy. Actual mana regeneration, summon decay, collision, dodging and spell-order resets apply. A win requires eliminating the whole opposing force; live mages and all their spiders count as survivors. Equal-number 4-spider vs 4-unit tests are separate and do not assign a purchase price to a free summon. Daemons, poison, pre-battle armies of spiders and new production buildings are not bundled into this rule.</p>",
+             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as pure armies and from pure upgrade/damage-progression tests. Necrolytes appear only as added healers. Mages enter only explicit spider/daemon summoning studies. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, repairs and tower support armies are outside this audit.</p>",
+             "<p><strong>Spider rule:</strong> four mages cost 3,600 gold and Spider research costs 750, paid once: 4,350 gold-equivalent total. The rule uses the largest conventional army within that budget; the next whole-unit count above budget is a separate sensitivity check in the detail table. Full-mana mages start at 255 and initially summon 16 spiders; fresh 85-mana controls initially summon four. Mages cast exactly once before combat, hold fire, then withdraw toward their own arena edge. They do not stay, reinforce, or participate in combat. Spiders attack-move; enemy archers use the standard kiting policy. Actual mana regeneration, summon decay, collision, dodging and spell-order resets apply. Only the summoned forces count toward elimination: losing every summon is an immediate loss even when the mage survives. Withdrawn mages never turn a defeated summon army into a timeout. Historical results with mages following and resummoning are excluded. Equal-number 4-spider vs 4-unit tests are separate and do not assign a purchase price to a free summon. Poison, accumulated pre-battle armies of summons and new production buildings are not bundled into this rule.</p>",
+             "<p><strong>Daemon rules:</strong> one full mage (900 gold) + Daemon research (3,000, paid once) costs 3,900, and casts one daemon. The closest spider force within that budget is three full mages + Spider research (3,450), initially casting 12 spiders. Four spider mages at 4,350 are an above-budget sensitivity check. Tower tests use one or four full mages, sharing the 3,000 research cost: packages cost 3,900 or 6,600. Guard/Cannon Tower armies spend up to twice that amount; the next tower above budget is diagnostic. All mages on both sides cast once and withdraw. Research/building prerequisites and waiting to fill mana are not simulated; the stated mage/research purchase costs are charged.</p>",
              "<h2>Rule results</h2>",
              table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
                    [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{rate_label(r["rate"], r["seed_se"])} {r["criterion"]}',
@@ -242,8 +256,17 @@ def main():
                 casts = statistics.mean(int(x["spider_casts"]) for x in rs)
                 details[-1] += (r["mage_start_mana"], f"{summoned:.1f}", f"{casts:.1f}")
                 matchups[-1].update(mage_start_mana=int(r["mage_start_mana"]), mean_spiders_summoned=summoned, mean_spider_casts=casts)
+            if kind in {"daemon-spiders", "daemon-towers"}:
+                def mean_int(field): return statistics.mean(int(x[field]) for x in rs)
+                daemons = mean_int("daemons_summoned_a")
+                spiders = mean_int("spiders_summoned_b")
+                mages_a, mages_b = mean_int("mages_alive_a"), mean_int("mages_alive_b")
+                details[-1] += (f"{daemons:.1f}", f"{spiders:.1f}", f"{mages_a:.1f} / {mages_b:.1f}")
+                matchups[-1].update(mean_daemons_summoned_a=daemons, mean_spiders_summoned_b=spiders,
+                                    mean_mages_alive_a=mages_a, mean_mages_alive_b=mages_b)
         headers = ["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"]
         if rule == "spider-summoners": headers += ["Mage starting mana", "Mean spiders spawned", "Mean summon casts"]
+        if rule in {"daemon-spiders", "daemon-towers"}: headers += ["Daemons cast (A)", "Spiders cast (B)", "Withdrawn mages alive A / B"]
         parts += [f"<h3>{html.escape(rule)}</h3>", table(headers, details)]
     parts.append("</html>")
     Path(args.html).write_text("\n".join(parts))

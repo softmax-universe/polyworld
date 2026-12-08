@@ -159,7 +159,8 @@ proc runFrontend*() =
   let bots = @[
     bundledBot("Base bot", "base"),
     bundledBot("Beliy", "beliy"),
-    bundledBot("Macromackie (Dec 5)", "macromackie-dec-5")
+    bundledBot("Macromackie (Dec 5)", "macromackie-dec-5"),
+    bundledBot("James Botts (Dec 7)", "james-botts-dec-7")
   ]
   let base = bots[0]
 

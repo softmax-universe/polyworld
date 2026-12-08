@@ -445,7 +445,6 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       doAssert u.mana == CasterStartingMana
       if a.healersPrepared:
         u.mana = CasterMaxMana
-        u.holdFire = true
       ids[side].add id
       medics.add u
   for side in 0 .. 1:

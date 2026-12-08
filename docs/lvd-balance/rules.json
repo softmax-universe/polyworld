@@ -650,7 +650,7 @@
         1,
         2
       ],
-      "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
+      "note": "Flesh Bind is already researched. The full-mana Necrolyte attack-moves behind the Soldiers, using Auto Heal and its normal ranged attack.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Healers",

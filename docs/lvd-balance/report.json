@@ -655,7 +655,7 @@
           1,
           2
         ],
-        "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
+        "note": "Flesh Bind is already researched. The full-mana Necrolyte attack-moves behind the Soldiers, using Auto Heal and its normal ranged attack.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Healers",
@@ -5183,7 +5183,7 @@
         1,
         2
       ],
-      "note": "Flesh Bind is already researched. Both Soldier lines advance. The healer enters at full mana with Auto Heal and Hold Fire enabled.",
+      "note": "Flesh Bind is already researched. The full-mana Necrolyte attack-moves behind the Soldiers, using Auto Heal and its normal ranged attack.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Healers",
@@ -5206,8 +5206,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 20.96,
-          "median_winning_seconds": 20.96,
+          "median_seconds": 19.915,
+          "median_winning_seconds": 19.915,
           "median_left_a": 6.0,
           "median_left_b": 0.0
         },
@@ -5228,32 +5228,32 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 20.96,
-          "median_winning_seconds": 20.96,
+          "median_seconds": 19.915,
+          "median_winning_seconds": 19.915,
           "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 13,
-          "rate": 0.8125,
+          "met": 12,
+          "rate": 0.75,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.3933842283240391,
-            0.9670128552694423
+            0.35350710357255327,
+            0.9356166383132571
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "A": 13,
-            "B": 3
+            "B": 4,
+            "A": 12
           },
-          "median_seconds": 17.29,
-          "median_winning_seconds": 17.29,
-          "median_left_a": 3.5,
+          "median_seconds": 17.0,
+          "median_winning_seconds": 16.665,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         }
       ],
@@ -5299,50 +5299,28 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
+          "met": 14,
+          "rate": 0.875,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.42454998038305747,
+            0.9984288877152812
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
           "outcome_counts": {
-            "A": 16
+            "A": 14,
+            "B": 2
           },
-          "median_seconds": 38.519999999999996,
-          "median_winning_seconds": 38.519999999999996,
+          "median_seconds": 38.46,
+          "median_winning_seconds": 38.46,
           "median_left_a": 3.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
-          "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
-          "passed": true,
-          "status": "PASS",
-          "confidence": "uncertain",
-          "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
-          ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
-          "outcome_counts": {
-            "A": 15,
-            "B": 1
-          },
-          "median_seconds": 30.605,
-          "median_winning_seconds": 30.0,
-          "median_left_a": 2.5,
-          "median_left_b": 0.0
-        },
-        {
-          "upgrade": 2,
           "trials": 16,
           "met": 12,
           "rate": 0.75,
@@ -5353,21 +5331,43 @@
             0.31653547662975734,
             0.9662272991270828
           ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
             "A": 12,
-            "B": 3,
-            "draw": 1
+            "B": 4
           },
-          "median_seconds": 25.17,
-          "median_winning_seconds": 24.565,
-          "median_left_a": 2.0,
+          "median_seconds": 30.0,
+          "median_winning_seconds": 30.04,
+          "median_left_a": 1.5,
           "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 6,
+          "rate": 0.375,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "uncertain",
+          "ci95": [
+            0.06597428946111555,
+            0.7914790271235428
+          ],
+          "seed_sd": 0.3535533905932738,
+          "seed_se": 0.125,
+          "outcome_counts": {
+            "A": 6,
+            "B": 10
+          },
+          "median_seconds": 25.33,
+          "median_winning_seconds": 25.17,
+          "median_left_a": 0.0,
+          "median_left_b": 1.0
         }
       ],
-      "passed": true,
-      "status": "PASS",
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "BEATS"
     },
     {
@@ -10516,8 +10516,8 @@
       "id": "healer-value",
       "title": "One healer supports five soldiers or archers",
       "aggregation": "all",
-      "status": "PASS",
-      "met": 2,
+      "status": "PARTIAL",
+      "met": 1,
       "target": 2,
       "cases": 2,
       "case_ids": [
@@ -10719,7 +10719,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "8406a681",
+    "game_revision": "2dc9fd4a",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10727,31 +10727,35 @@
     "battles": 2848,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": false,
+    "gameplay_changed": true,
     "game_sources": {
-      "games/light_vs_dark/content.nim": "744ccb35acddc377696f524112b88e9dbe0f92dbd2c4a0cbc9696c75643b99b4",
-      "games/light_vs_dark/sim.nim": "64c844dfdaa77b4ee8cab364a8b4c38162df59d865b9f32a4f26c57b836ae4a6",
-      "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
+      "games/light_vs_dark/content.nim": "442628b0e8002007c3b9e85e7e8929ab4e0f51dd2cd7973f2a7c2f8d87f28ba3",
+      "games/light_vs_dark/sim.nim": "35c8eab18da78bd319e62783d9736caef5ea77ceb16d7bedc91b1dbd66a7e4fe",
+      "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
+      "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 96,
-    "reused_battles": 2752,
+    "retested_battles": 144,
+    "reused_battles": 2704,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers using a coordinated retreat. All other matchup results are retained.",
+    "reuse_reason": "Refreshed the three Tier 2 healing matchups using equal Soldier and caster movement speeds and the Necrolyte\u2019s backline attack-move. All other matchup results are retained.",
     "retested_matchups": [
-      "archers7-soldiers8-u0",
-      "archers7-soldiers8-u1",
-      "archers7-soldiers8-u2",
-      "archers7-soldiers9-u0",
-      "archers7-soldiers9-u1",
-      "archers7-soldiers9-u2"
+      "healer-screen-riders-u0",
+      "healer-screen-riders-u1",
+      "healer-screen-riders-u2",
+      "healer5-archers-u0",
+      "healer5-archers-u1",
+      "healer5-archers-u2",
+      "healer5-soldiers-u0",
+      "healer5-soldiers-u1",
+      "healer5-soldiers-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "f57f891365716b80219fb830f27ae732a833357f2d77e85861643de08a0e48c6",
+      "tools/lvd/stitch_poster.nim": "1fc1e802417561b9f852556040710a9375d3b618a5d3b7ee5668ca8748c4e933",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "1b9eac3603bfa46461024a349d1209b8f2c31831b809d89db97d135af113b92f",
+      "tools/lvd/balance_rules.nim": "c4f40c7a4c141d569da89aeff10789bb6900ba2dc29f73ae8b80ab580ab6d46c",
       "tools/lvd/cost_analysis.nim": "c387fcb2453b32cba7c6ff2c15116fe597d79fd4ae0b3cafa712a78a9f94c5b5"
     },
     "scoring_updates": [
@@ -11015,12 +11019,29 @@
           "soldiers-take-guard-u1",
           "soldiers-take-guard-u2"
         ]
+      },
+      {
+        "game_revision": "8406a681",
+        "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
+        "refreshed_scope": "Tier 1 Archer line versus Soldiers",
+        "retested_battles": 96,
+        "reused_battles": 2752,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers using a coordinated retreat. All other matchup results are retained.",
+        "retested_matchups": [
+          "archers7-soldiers8-u0",
+          "archers7-soldiers8-u1",
+          "archers7-soldiers8-u2",
+          "archers7-soldiers9-u0",
+          "archers7-soldiers9-u1",
+          "archers7-soldiers9-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "693a2f7ed5c4424d469118860c22a3f61b710cf031942152a2e6d7f3a93958f2",
+    "rule_manifest_sha256": "1af8e69a63cf3244b83b4610d318d78e5b5d74f3d13716eeb09d3c55c59a1233",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-    "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
-    "refreshed_scope": "Tier 1 Archer line versus Soldiers",
+    "game_commit": "2dc9fd4a0b45c0d21d5dd422cf8a0acbcd12722d",
+    "refreshed_scope": "Tier 2 Necrolyte support",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",
@@ -11040,6 +11061,10 @@
       },
       {
         "scope": "Tier 2 tower and healer matchups",
+        "game_revision": "8406a681"
+      },
+      {
+        "scope": "Tier 1 Archer line versus Soldiers",
         "game_revision": "8406a681"
       }
     ]

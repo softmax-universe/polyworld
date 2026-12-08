@@ -96,7 +96,7 @@ proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark:
   elif army.getOrDefault("research_gold").getInt > 0:
     price.add(if showInvestment: " · incl. research" else: " *")
   if tierTwo and army.getOrDefault("healers_prepared").getBool:
-    price.add " · Full mana · Hold Fire"
+    price.add " · Full mana · Backline"
   if setup.len > 0:
     price.add " · " & setup
   image.text(price, x + 16, y + 157, ArmyWidth - 32, 22, gold)

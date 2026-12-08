@@ -112,7 +112,7 @@ def interval_label(interval):
     return f"{interval[0]:.1%}–{interval[1]:.1%}"
 
 
-def load(path):
+def load(path, balanced_within_rule=True):
     groups = collections.defaultdict(list)
     seen = set()
     with Path(path).open() as source:
@@ -156,11 +156,11 @@ def load(path):
         expected = {(s, m) for s in range(1, max(s for s, _ in pairs) + 1) for m in (0, 1)}
         if pairs != expected:
             raise ValueError(f"Incomplete mirrored seed set: {key}")
-        # Different rule suites can use different repeat budgets. Within a rule
-        # keep seeds balanced so summary seed means cover the same fixed cases.
+        # Core rule summaries need balanced seeds for the same fixed case set.
+        # Independent-case diagnostics may opt out for adaptive repeat budgets.
         if key[0] not in samples:
             samples[key[0]] = pairs
-        elif pairs != samples[key[0]]:
+        elif balanced_within_rule and pairs != samples[key[0]]:
             raise ValueError(f"Inconsistent samples within rule: {key}")
     if not groups:
         raise ValueError("No completed battles")

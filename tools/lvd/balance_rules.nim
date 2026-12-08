@@ -3,6 +3,7 @@
 ## tmp/lvd_rules all tmp/lvd-rules.csv 16
 ## tmp/lvd_rules stats tmp/lvd-rule-stats.csv
 ## tmp/lvd_rules tech-costs tmp/lvd-tech-costs.csv
+## tmp/lvd_rules healer-price tmp/healing-prices.csv 4 --healer-sizes=15,25 --healer-prices=1500,3000
 ## python3 tools/lvd/balance_rules_report.py tmp/lvd-rules.csv tmp/lvd-rules.html --stats tmp/lvd-rule-stats.csv --tech-costs tmp/lvd-tech-costs.csv
 ## 16 seeds, mirrored owners, 180-second limit, no timeout counted as a win.
 ## Soldiers spending 2x/3x pass by surviving 180s or winning earlier;
@@ -15,6 +16,8 @@
 ## measure their support roles. Full mages start at 255 mana, fresh ones at 85.
 ## Adjacent whole-unit counts bracket non-integral equal-resource opponents.
 ## Completed scenarios flush independently; FIRST/END support parallel batches.
+## Hypothetical healer-price diagnostics default to four seeds; --seed-start
+## appends extra repeats without rerunning earlier seeds. They are not in `all`.
 import std/[os, strutils, strformat, sets]
 import polyworld/rngs
 import ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
@@ -26,7 +29,7 @@ type
     Soldiers, Archers, Riders, Catapults, Spiders, Mages, Necrolytes, GuardTowers, CannonTowers
   Army = object
     kind: Force
-    count, healers, soldiers, upgrade, researchCharge: int
+    count, healers, soldiers, upgrade, researchCharge, infrastructureCharge: int
     heal: bool
     summonSpiders: bool
     summonDaemon: bool
@@ -54,6 +57,14 @@ proc army(f: Force, count, upgrade: int, healers = 0, heal = false): Army =
 proc bracket(numerator, denominator: int): seq[int] =
   result.add numerator div denominator
   if numerator mod denominator != 0: result.add (numerator + denominator - 1) div denominator
+
+proc studyInts(prefix: string, defaults: seq[int]): seq[int] =
+  for argument in commandLineParams():
+    if argument.startsWith(prefix):
+      for value in argument[prefix.len .. ^1].split(','):
+        result.add parseInt(value)
+      return
+  defaults
 
 proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon
 
@@ -111,6 +122,28 @@ proc writeTechCosts(output: string) =
   f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
+  if suite == "healer-price":
+    # Diagnostic only: alter the accounting price/opponent count, never game data.
+    let sizes = studyInts("--healer-sizes=", @[5, 10, 15, 20, 25, 30, 35])
+    let prices = studyInts("--healer-prices=", @[750, 1500, 3000])
+    let church = BuildingTable[ChurchBuilding]
+    let infrastructure = if "--new-church" in commandLineParams():
+      (2 * church.gold + church.wood).int div 2 else: 0
+    for upgrade in 0 .. 2:
+      for n in sizes:
+        doAssert n > 0 and n mod 5 == 0, "Use positive multiples of five archers"
+        let h = n div 5
+        for price in prices:
+          doAssert price >= 0
+          var a = army(Archers, n, upgrade, h, true)
+          a.researchCharge = price
+          a.infrastructureCharge = infrastructure
+          let budget = n * Archers.cost2 + h * Necrolytes.cost2 + 2 * (price + infrastructure)
+          let count = budget div Archers.cost2
+          result.add Scenario(rule: "healing-price-study",
+            label: &"research{price}-church{infrastructure}-a{n}-h{h}-vs{count}-u{upgrade}",
+            a: a, b: army(Archers, count, upgrade))
+    return
   if suite == "all":
     for base in ["field", "towers", "healers", "upgrades", "siege-armor", "mixed", "healer-unlock", "spiders", "daemons"]:
       result.add scenarios(base)
@@ -359,19 +392,22 @@ proc battle(s: Scenario, seed, mirror: int): string =
         doAssert caster.holdFire and caster.castSerial == 1,
           "Mages cast once and withdraw without firing or resummoning"
   let outcome = if a.n == 0 and b.n == 0: "draw" elif b.n == 0: "A" elif a.n == 0: "B" else: "timeout"
-  let ca = (s.a.count * s.a.kind.cost2 + s.a.healers * Necrolytes.cost2 + s.a.soldiers * Soldiers.cost2).float / 2 + s.a.researchCharge.float
-  let cb = (s.b.count * s.b.kind.cost2 + s.b.healers * Necrolytes.cost2 + s.b.soldiers * Soldiers.cost2).float / 2 + s.b.researchCharge.float
+  let ca = (s.a.count * s.a.kind.cost2 + s.a.healers * Necrolytes.cost2 + s.a.soldiers * Soldiers.cost2).float / 2 + s.a.researchCharge.float + s.a.infrastructureCharge.float
+  let cb = (s.b.count * s.b.kind.cost2 + s.b.healers * Necrolytes.cost2 + s.b.soldiers * Soldiers.cost2).float / 2 + s.b.researchCharge.float + s.b.infrastructureCharge.float
   let spellA = if s.a.isSummoner: $s.a.summonSpell else: "none"
   let spellB = if s.b.isSummoner: $s.b.summonSpell else: "none"
   let magesWithdraw = s.a.isSummoner or s.b.isSummoner
   let spiderCastsA = if s.a.summonSpiders: summonCasts[0] else: 0
-  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]}"
+  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge}"
 
 when isMainModule:
-  if paramCount() < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons", 0)
-  let suite = paramStr(1)
-  let output = paramStr(2)
+  var positional: seq[string]
+  for argument in commandLineParams():
+    if not argument.startsWith("--"): positional.add argument
+  if positional.len < 2:
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+  let suite = positional[0]
+  let output = positional[1]
   if suite == "tech-costs":
     writeTechCosts(output)
     quit(0)
@@ -387,10 +423,13 @@ when isMainModule:
         f.writeLine &"{kind},{upgrade},{s.gold},{s.wood},{s.gold.float + s.wood.float / 2:.1f},{t.basicTenths},{t.piercingTenths},{t.armorTenths},{unitMoveMilliTiles(kind, cavalryLevel = upgrade)},{t.cooldownTicks}"
     f.close()
     quit(0)
-  let seeds = if paramCount() >= 3: parseInt(paramStr(3)) else: 16
+  let seeds = if positional.len >= 3: parseInt(positional[2])
+    elif suite == "healer-price": 4 else: 16
+  let seedStart = studyInts("--seed-start=", @[1])[0]
+  doAssert seeds >= 0 and seedStart > 0
   let all = scenarios(suite)
-  let startIndex = if paramCount() >= 4: parseInt(paramStr(4)) else: 0
-  let endIndex = if paramCount() >= 5: parseInt(paramStr(5)) else: all.len
+  let startIndex = if positional.len >= 4: parseInt(positional[3]) else: 0
+  let endIndex = if positional.len >= 5: parseInt(positional[4]) else: all.len
   doAssert all.len > 0
   var seen: HashSet[string]
   for s in all:
@@ -403,10 +442,10 @@ when isMainModule:
        (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a"
+  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b"
   for i, s in all:
     if i < startIndex or i >= endIndex: continue
-    for seed in 1 .. seeds:
+    for seed in seedStart ..< seedStart + seeds:
       for mirror in 0 .. 1: f.writeLine battle(s, seed, mirror)
     f.flushFile()
     echo &"{suite} {i+1}/{all.len}: {s.label}"

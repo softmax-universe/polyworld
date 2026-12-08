@@ -22,6 +22,23 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_adaptive_diagnostics_allow_different_complete_seed_budgets(self):
+        rows = []
+        for label, pairs in [("short", [("A", "B")]), ("refined", [("A", "B")] * 2)]:
+            for row in cell(pairs):
+                rows.append(dict(row, rule="healing-price-study", label=label, a="Archers", b="Archers"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.csv"
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader(); writer.writerows(rows)
+            with self.assertRaises(ValueError): REPORT.load(path)
+            self.assertEqual(len(REPORT.load(path, balanced_within_rule=False)), 2)
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader(); writer.writerows(rows[:-1])
+            with self.assertRaises(ValueError): REPORT.load(path, balanced_within_rule=False)
+
     def test_riders_must_destroy_both_tower_types_at_two_times_cost(self):
         groups = {}
         for label, force, tower, pair in [

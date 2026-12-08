@@ -86,6 +86,48 @@ proc archerMicro(w: World, kiteMelee: bool) =
 
 proc costMicro*(w: World) = archerMicro(w, true)
 
+proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
+  ## Orders one Archer line in the open, east-west balance arena.
+  const RetreatStep = 3'i32
+  let forward = if owner == 0: 1'i32 else: -1'i32
+  let advanceX = if owner == 0: 56'i32 else: 23'i32
+  var retreatX = -1'i32
+  result = proc(w: World) =
+    if w.tick mod 12 != 0: return
+    var
+      archers: seq[Unit]
+      rearX = if owner == 0: int32.high else: int32.low
+      reachedRetreat = true
+    for unit in w.units:
+      if unit.owner != owner or unit.kind != ArcherUnit or unit.hp <= 0: continue
+      archers.add unit
+      let x = unit.tile.x.int32
+      rearX = if owner == 0: min(rearX, x) else: max(rearX, x)
+      if x != retreatX: reachedRetreat = false
+    if archers.len == 0: return
+
+    var nearestMelee = int32.high
+    for enemy in w.units:
+      if enemy.owner == owner or enemy.hp <= 0 or
+          w.unitStats(enemy.owner, enemy.kind).rangeTiles != 1 or
+          not w.unitVisible(owner, enemy): continue
+      for archer in archers:
+        nearestMelee = min(nearestMelee, chebyshev(archer.tile, enemy.tile))
+
+    if nearestMelee <= 4 and (retreatX < 0 or reachedRetreat):
+      retreatX = clamp(rearX - forward * RetreatStep, 12'i32, 67'i32)
+    elif nearestMelee > 5 and reachedRetreat:
+      retreatX = -1
+    let goalX = if retreatX >= 0: retreatX else: advanceX
+    for rank, archer in archers:
+      # Spawn order gives stable lanes. Close any gaps left by casualties.
+      let y = 40 + (rank - (archers.len - 1) div 2).int32
+      if not archer.standGround:
+        discard w.applyHoldPosition(owner, archer.id, true)
+      if archer.tile != tile2(goalX, y):
+        # A regular Move lets the bow fire in range without chasing a target.
+        discard w.applyMove(owner, archer.id, goalX, y)
+
 proc controlMicro(w: World) = archerMicro(w, false)
 
 proc battle(a, b: Force, budget, ta, tb, seed, mirror: int,

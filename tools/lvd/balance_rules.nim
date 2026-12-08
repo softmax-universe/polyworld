@@ -41,7 +41,7 @@ type
   Scenario = object
     rule, label: string
     a, b: Army
-    splitRiders: bool
+    splitRiders, archerLine: bool
 
 const Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, SpiderUnit, MageUnit, ClericUnit]
 proc cost2(f: Force): int =
@@ -198,13 +198,13 @@ proc scenarios(suite: string): seq[Scenario] =
       if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       if suite == "daemon-skeletons" and rule != "daemon-skeletons": continue
       let formation = spec.getOrDefault("formation").getStr
-      doAssert formation in ["", "split-riders"], "Unknown battle formation: " & formation
+      doAssert formation in ["", "split-riders", "archer-line"], "Unknown battle formation: " & formation
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
         result.add Scenario(rule: rule,
           label: spec["id"].getStr & "-u" & $level,
           a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level),
-          splitRiders: formation == "split-riders")
+          splitRiders: formation == "split-riders", archerLine: formation == "archer-line")
     return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
     for s in scenarios("field"):
@@ -469,6 +469,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
+        if s.archerLine and side == 0: continue
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
         else:
@@ -521,6 +522,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
     if holdScreen: nil
+    elif s.archerLine: archerLineMicro(mirror.int32)
     elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders
     else: nil

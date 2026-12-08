@@ -110,8 +110,10 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
   let ax = x + 16
   let cx = ax + ArmyWidth + 16
   let bx = cx + CenterWidth + 16
+  let formation = spec.getOrDefault("formation").getStr
   let setup =
-    if tierTwo and spec.getOrDefault("formation").getStr == "split-riders": "Split lanes"
+    if formation == "archer-line": "1-tile lanes"
+    elif tierTwo and formation == "split-riders": "Split lanes"
     elif tierTwo and spec["id"].getStr == "healer-screen-riders": "Hold Position"
     else: ""
   image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)

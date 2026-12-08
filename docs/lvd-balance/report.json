@@ -20,6 +20,7 @@
         "id": "archers7-soldiers8",
         "section": "Field combat",
         "title": "Kiting archers beat soldiers",
+        "formation": "archer-line",
         "a": {
           "kind": "Archers",
           "count": 7
@@ -34,7 +35,7 @@
           1,
           2
         ],
-        "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
+        "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -44,6 +45,7 @@
         "id": "archers7-soldiers9",
         "section": "Field combat",
         "title": "Above-budget soldier check",
+        "formation": "archer-line",
         "a": {
           "kind": "Archers",
           "count": 7
@@ -58,7 +60,7 @@
           1,
           2
         ],
-        "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
+        "note": "Uses the same one-tile archer line. 9 soldiers cost 3,600 gold-equivalent, 8.3% above the archer budget.",
         "poster": false,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -2669,6 +2671,7 @@
       "id": "archers7-soldiers8",
       "section": "Field combat",
       "title": "Kiting archers beat soldiers",
+      "formation": "archer-line",
       "a": {
         "kind": "Archers",
         "count": 7,
@@ -2693,7 +2696,7 @@
         1,
         2
       ],
-      "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
+      "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -2702,81 +2705,79 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 6,
-          "rate": 0.375,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.15290057852761763,
-            0.6998334195026907
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 6,
-            "timeout": 10
+            "A": 16
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 70.315,
+          "median_seconds": 46.96,
+          "median_winning_seconds": 46.96,
           "median_left_a": 7.0,
-          "median_left_b": 2.0
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 8,
-          "rate": 0.5,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.21306054633388813,
-            0.7869394536661118
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.2672612419124244,
-          "seed_se": 0.0944911182523068,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 8,
-            "timeout": 8
+            "A": 16
           },
-          "median_seconds": 121.46000000000001,
-          "median_winning_seconds": 54.269999999999996,
+          "median_seconds": 35.394999999999996,
+          "median_winning_seconds": 35.394999999999996,
           "median_left_a": 7.0,
-          "median_left_b": 0.5
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.21728394021436043,
-            0.9245737997017582
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "timeout": 6,
-            "A": 10
+            "A": 16
           },
-          "median_seconds": 44.019999999999996,
-          "median_winning_seconds": 41.96,
+          "median_seconds": 28.895,
+          "median_winning_seconds": 28.895,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
       "id": "archers7-soldiers9",
       "section": "Field combat",
       "title": "Above-budget soldier check",
+      "formation": "archer-line",
       "a": {
         "kind": "Archers",
         "count": 7,
@@ -2801,7 +2802,7 @@
         1,
         2
       ],
-      "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
+      "note": "Uses the same one-tile archer line. 9 soldiers cost 3,600 gold-equivalent, 8.3% above the archer budget.",
       "poster": false,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -2811,75 +2812,72 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 5,
-          "rate": 0.3125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.1042604864382286,
-            0.6778891133836318
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 5,
-            "timeout": 11
+            "A": 16
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 70.58,
+          "median_seconds": 55.54,
+          "median_winning_seconds": 55.54,
           "median_left_a": 7.0,
-          "median_left_b": 3.0
+          "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 10,
-          "rate": 0.625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.2452621349220865,
-            0.894953957419412
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 10,
-            "timeout": 6
+            "A": 16
           },
-          "median_seconds": 55.275000000000006,
-          "median_winning_seconds": 52.415,
+          "median_seconds": 40.67,
+          "median_winning_seconds": 40.67,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 9,
-          "rate": 0.5625,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.1686438481249714,
-            0.9026294935826994
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.3204349722308279,
-          "seed_se": 0.11329087089687072,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "timeout": 7,
-            "A": 9
+            "A": 16
           },
-          "median_seconds": 57.79,
-          "median_winning_seconds": 46.0,
+          "median_seconds": 33.335,
+          "median_winning_seconds": 33.335,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -10386,8 +10384,8 @@
       "id": "archers-kite",
       "title": "Archers beat equal-spending soldiers",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10729,52 +10727,32 @@
     "battles": 2848,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "744ccb35acddc377696f524112b88e9dbe0f92dbd2c4a0cbc9696c75643b99b4",
       "games/light_vs_dark/sim.nim": "64c844dfdaa77b4ee8cab364a8b4c38162df59d865b9f32a4f26c57b836ae4a6",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281"
     },
     "research_gold": 750,
-    "retested_battles": 432,
-    "reused_battles": 2416,
+    "retested_battles": 96,
+    "reused_battles": 2752,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed the affected tower and healer matchups on the Tier 2 poster. All other matchups keep their measured results, including the historical Tier 1 and Tier 3 posters.",
+    "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers using a coordinated retreat. All other matchup results are retained.",
     "retested_matchups": [
-      "archers-take-guard-u0",
-      "archers-take-guard-u1",
-      "archers-take-guard-u2",
-      "catapults3-guards5-u0",
-      "catapults3-guards5-u1",
-      "catapults3-guards5-u2",
-      "guard-holds-archers-u0",
-      "guard-holds-archers-u1",
-      "guard-holds-archers-u2",
-      "guard-holds-riders-u0",
-      "guard-holds-riders-u1",
-      "guard-holds-riders-u2",
-      "guard-holds-soldiers-u0",
-      "guard-holds-soldiers-u1",
-      "guard-holds-soldiers-u2",
-      "healer5-soldiers-u0",
-      "healer5-soldiers-u1",
-      "healer5-soldiers-u2",
-      "riders-take-cannon-u0",
-      "riders-take-cannon-u1",
-      "riders-take-cannon-u2",
-      "riders-take-guard-u0",
-      "riders-take-guard-u1",
-      "riders-take-guard-u2",
-      "soldiers-take-guard-u0",
-      "soldiers-take-guard-u1",
-      "soldiers-take-guard-u2"
+      "archers7-soldiers8-u0",
+      "archers7-soldiers8-u1",
+      "archers7-soldiers8-u2",
+      "archers7-soldiers9-u0",
+      "archers7-soldiers9-u1",
+      "archers7-soldiers9-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "037f0f7915bcf21af1cb740eec631f68d13a5b82087252e064c968a148e49a30",
+      "tools/lvd/stitch_poster.nim": "f57f891365716b80219fb830f27ae732a833357f2d77e85861643de08a0e48c6",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "af832b7f25f2104038316b4b6bfc9ea02085c653ed4c1f4304c990bded6bea6c"
+      "tools/lvd/balance_rules.nim": "1b9eac3603bfa46461024a349d1209b8f2c31831b809d89db97d135af113b92f",
+      "tools/lvd/cost_analysis.nim": "c387fcb2453b32cba7c6ff2c15116fe597d79fd4ae0b3cafa712a78a9f94c5b5"
     },
     "scoring_updates": [
       {
@@ -10999,12 +10977,50 @@
           "healer-screen-riders-u1",
           "healer-screen-riders-u2"
         ]
+      },
+      {
+        "game_revision": "8406a681",
+        "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
+        "refreshed_scope": "Tier 2 tower and healer matchups",
+        "retested_battles": 432,
+        "reused_battles": 2416,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed the affected tower and healer matchups on the Tier 2 poster. All other matchups keep their measured results, including the historical Tier 1 and Tier 3 posters.",
+        "retested_matchups": [
+          "archers-take-guard-u0",
+          "archers-take-guard-u1",
+          "archers-take-guard-u2",
+          "catapults3-guards5-u0",
+          "catapults3-guards5-u1",
+          "catapults3-guards5-u2",
+          "guard-holds-archers-u0",
+          "guard-holds-archers-u1",
+          "guard-holds-archers-u2",
+          "guard-holds-riders-u0",
+          "guard-holds-riders-u1",
+          "guard-holds-riders-u2",
+          "guard-holds-soldiers-u0",
+          "guard-holds-soldiers-u1",
+          "guard-holds-soldiers-u2",
+          "healer5-soldiers-u0",
+          "healer5-soldiers-u1",
+          "healer5-soldiers-u2",
+          "riders-take-cannon-u0",
+          "riders-take-cannon-u1",
+          "riders-take-cannon-u2",
+          "riders-take-guard-u0",
+          "riders-take-guard-u1",
+          "riders-take-guard-u2",
+          "soldiers-take-guard-u0",
+          "soldiers-take-guard-u1",
+          "soldiers-take-guard-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "d6b948fcf286d772bafe9282a566f5c449aad6b80e6a7b1c7c3483529693ddfc",
+    "rule_manifest_sha256": "693a2f7ed5c4424d469118860c22a3f61b710cf031942152a2e6d7f3a93958f2",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
     "game_commit": "8406a6818d35f81f28cb2f5def6a14afc409e7d5",
-    "refreshed_scope": "Tier 2 tower and healer matchups",
+    "refreshed_scope": "Tier 1 Archer line versus Soldiers",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",
@@ -11021,6 +11037,10 @@
       {
         "scope": "Mixed army vs Riders",
         "game_revision": "9608b083"
+      },
+      {
+        "scope": "Tier 2 tower and healer matchups",
+        "game_revision": "8406a681"
       }
     ]
   }

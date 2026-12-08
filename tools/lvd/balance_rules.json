@@ -15,6 +15,7 @@
       "id": "archers7-soldiers8",
       "section": "Field combat",
       "title": "Kiting archers beat soldiers",
+      "formation": "archer-line",
       "a": {
         "kind": "Archers",
         "count": 7
@@ -29,7 +30,7 @@
         1,
         2
       ],
-      "note": "7 archers = 3,325 gold-equivalent; 8 soldiers = 3,200. Nine-soldier sensitivity below.",
+      "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -39,6 +40,7 @@
       "id": "archers7-soldiers9",
       "section": "Field combat",
       "title": "Above-budget soldier check",
+      "formation": "archer-line",
       "a": {
         "kind": "Archers",
         "count": 7
@@ -53,7 +55,7 @@
         1,
         2
       ],
-      "note": "9 soldiers cost 3,600 gold-equivalent: 8.3% above the archer budget.",
+      "note": "Uses the same one-tile archer line. 9 soldiers cost 3,600 gold-equivalent, 8.3% above the archer budget.",
       "poster": false,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

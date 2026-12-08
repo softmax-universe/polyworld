@@ -102,12 +102,14 @@ match counts and hover details.
 ## Upgrade break-even poster
 
 At each army size N, one side fields N units with the selected upgrade. The
-other spends the same budget on whole units of the same type and keeps the
+other spends the closest whole-unit budget on the same type and keeps the
 preceding upgrade level. For tier I the comparison is against unupgraded units.
 For tier II both sides already own tier I and the price is just the tier II
 purchase. The calculation uses gold + half wood, as in the balance rules
-audit. An unspent remainder buys no fraction of a unit. Buildings, training,
-research time and other upgrades are outside this comparison.
+audit. Round to the nearest whole unit, with half-unit ties rounded up.
+The opponent can spend slightly more or less than the upgraded army.
+Buildings, training, research time and other upgrades are outside this
+comparison.
 
 Both sides use attack-move in open terrain without a mine in either deployment
 area. The poster shows the first size whose upgraded army won more than half
@@ -115,25 +117,29 @@ of 16 elimination trials, mirrored over eight seeds. Draws and timeouts are
 nonwins. The search starts at one unit and runs through 65 unless it finds a
 winning size first. Larger armies can give different results as their
 formations and movement change. Runed Plating adds armor to Archers. The
-piercing damage in an Archer mirror bypasses that armor.
+piercing damage in an Archer mirror bypasses that armor. Rider Speed is
+omitted because its value depends on movement and matchups across unit types.
 
-The historical `upgrade-break-even.json` scan used a 12-win cutoff and saved
-the completed trial count at each size. The new report, `upgrade-matchups.json`,
-continues those deterministic seed pairs only where their outcomes leave a
-majority possible. It records the counts used to rule out every earlier size
-and the complete 16-trial result for each winning size.
+The historical `upgrade-break-even.json` scan rounded the opposing army down
+and stopped when 12 wins became impossible. The current report,
+`upgrade-matchups.json`, resumes the archived Tier II Archer studies because
+they have the same troop counts and combat stats. All other rows run under
+the current rules from scratch. The report records the trials used to rule out
+every earlier size and the complete 16-trial result for each winning size.
 
 ```sh
 nim c -d:headless --out:/tmp/lvd-upgrade-rules tools/lvd/balance_rules.nim
-python3 tools/lvd/upgrade_matchups.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json docs/lvd-balance/upgrade-matchups.json
+python3 tools/lvd/upgrade_matchups.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json docs/lvd-balance/upgrade-matchups.json \
+  --reuse-archived archer-arrows-2 --reuse-archived archer-armor-2
 nim c -r tools/lvd/render_armies.nim docs/lvd-balance/upgrade-armies --upgrade-matchups docs/lvd-balance/upgrade-matchups.json
 nim c -r tools/lvd/upgrade_break_even_poster.nim docs/lvd-balance/upgrade-matchups.json
 python3 -m unittest discover -s tests -p 'test_lvd_upgrade_*.py'
 ```
 
-To rebuild the historical scan, run `python3 tools/lvd/upgrade_break_even.py
-/tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json` before generating
-the new report.
+To run a new study with the old rounding and win threshold, run
+`python3 tools/lvd/upgrade_break_even.py /tmp/lvd-upgrade-rules /tmp/lvd-break-even.json`.
+Keep the historical scan for reference. Omit `--reuse-archived` to measure
+all current matchups from scratch, for example after an Archer balance change.
 
 Both upgrade drivers distribute army sizes across the available CPU cores.
 Use `--jobs N` to cap concurrent game processes or `--jobs 1` for a serial run.

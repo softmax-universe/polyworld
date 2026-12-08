@@ -1,4 +1,4 @@
-"""Find the first same-budget matchup the upgraded army wins in a majority of trials."""
+"""Find the first matchup the upgraded army wins against the nearest-budget force."""
 
 import argparse
 from collections import defaultdict
@@ -20,11 +20,27 @@ STUDIES = (
     (1, "soldier-sword", "Soldiers", "Tempered Edges"),
     (2, "soldier-armor", "Soldiers", "Runed Plating"),
     (3, "archer-armor", "Archers", "Runed Plating"),
-    (6, "rider-speed", "Riders", "Windrunner Training"),
 )
 TRIAL_FIELDS = ("count", "wins", "trials")
 BUDGET_FIELDS = ("unit", "upgrade", "tier", "researchGold", "researchWood", "unitGold", "unitWood", "extraUnits")
 SIZES_PER_BATCH = 4
+
+
+def nearest_extra_units(budget):
+    unit_cost = 2 * budget["unitGold"] + budget["unitWood"]
+    research_cost = 2 * budget["researchGold"] + budget["researchWood"]
+    return (research_cost + unit_cost // 2) // unit_cost
+
+
+def matchup_prefix(archive, reuse_archive):
+    extra = nearest_extra_units(archive)
+    if reuse_archive:
+        if archive["extraUnits"] != extra:
+            raise ValueError("Cannot reuse archive with a different opposing army size")
+        return archive
+    series = [dict(count=point["count"], wins=0, trials=0, draws=0, timeouts=0)
+              for point in archive["series"]]
+    return dict(archive, extraUnits=extra, series=series)
 
 
 def summarize(study_id, archive, observed, maximum, total_trials):
@@ -81,7 +97,7 @@ def first_majority(points, seeds):
     return next((point["count"] for point in points if point["wins"] > seeds), None)
 
 
-def build_report(engine, archive, jobs):
+def build_report(engine, archive, jobs, reuse_archived=()):
     maximum = archive["maximum"]
     seeds = archive["seedCount"]
     if archive["minimum"] != 1 or archive["mirrors"] != 2 or archive["trials"] != seeds * 2:
@@ -91,6 +107,10 @@ def build_report(engine, archive, jobs):
         raise ValueError("Each archived series must contain all army sizes")
     studies = {f"{study[1]}-{tier}": (study, previous[study[2:] + (tier,)])
                for tier in (1, 2) for study in STUDIES}
+    if set(reuse_archived) - studies.keys():
+        raise ValueError("Unknown upgrade study requested for archive reuse")
+    studies = {key: (study, matchup_prefix(old, key in reuse_archived))
+               for key, (study, old) in studies.items()}
     # Existing wins can bound the search. Earlier sizes may still win after resuming.
     limits = {key: first_majority(old["series"], seeds) or maximum for key, (_, old) in studies.items()}
     measured = defaultdict(list)
@@ -125,7 +145,9 @@ def build_report(engine, archive, jobs):
         print(f"{key}: {result['count']} vs {result['opponentCount']}, {result['wins']}/{result['trials']} wins, "
               f"searched through {result['examinedThrough']}, {result['additionalBattles']} new trials", flush=True)
     return {"minimum": 1, "maximum": maximum, "seedCount": seeds, "mirrors": 2,
-            "trials": seeds * 2, "additionalBattles": sum(row["additionalBattles"] for row in rows),
+            "trials": seeds * 2, "budgetRounding": "nearest-whole-unit",
+            "reusedArchiveStudies": sorted(reuse_archived),
+            "additionalBattles": sum(row["additionalBattles"] for row in rows),
             "rows": rows}
 
 
@@ -135,10 +157,13 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=default_jobs(), help="Concurrent match workers")
+    parser.add_argument("--reuse-archived", action="append", default=[], metavar="STUDY-ID",
+                        help="Reuse archived seed pairs for a matchup with unchanged budget and combat stats")
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("jobs must be positive")
-    report = build_report(args.engine.resolve(), json.loads(args.archive.read_text()), args.jobs)
+    report = build_report(args.engine.resolve(), json.loads(args.archive.read_text()), args.jobs,
+                          reuse_archived=args.reuse_archived)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
 
 

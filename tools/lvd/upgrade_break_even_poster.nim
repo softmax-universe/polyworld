@@ -110,8 +110,7 @@ proc main() =
     root = source.parentDir / "upgrade-armies"
     maximum = report["maximum"].getInt
     paths = [("archer-arrows", "Archer damage"), ("soldier-sword", "Swordsman damage"),
-      ("soldier-armor", "Soldier armor"), ("archer-armor", "Archer armor"),
-      ("rider-speed", "Rider speed")]
+      ("soldier-armor", "Soldier armor"), ("archer-armor", "Archer armor")]
     height = HeaderHeight + SectionHeader + RowHeight * paths.len + 28
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")

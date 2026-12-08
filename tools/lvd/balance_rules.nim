@@ -542,12 +542,16 @@ const UpgradeStudies = [
   (Riders, WindrunnerTraining), (Riders, TemperedEdges)]
 
 proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
-    previous: JsonNode = nil) =
+    previous: JsonNode = nil, complete = false) =
   ## Budget the next research tier. Both sides already own all earlier tiers.
   let (kind, research) = UpgradeStudies[study]
   let price = researchStats(research, tier.int32)
   let unit = unitOf(0, Kinds[kind.ord])
-  let extra = (2 * price.gold + price.wood).int div kind.cost2
+  let unitCost2 = kind.cost2
+  let researchCost2 = (2 * price.gold + price.wood).int
+  # The historical study capped spend. The matchup poster uses the nearest
+  # whole-unit purchase, with half-unit ties rounded up.
+  let extra = (researchCost2 + (if previous.isNil: 0 else: unitCost2 div 2)) div unitCost2
   let required = if previous.isNil: (2 * seeds * 3 + 3) div 4 else: seeds + 1
   let totalTrials = 2 * seeds
   let f = open(output, fmWrite)
@@ -571,7 +575,7 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
       doAssert min(wins, min(draws, timeouts)) >= 0 and wins + draws + timeouts <= trials
     let completedPairs = trials div 2
     block runTrials:
-      if wins + totalTrials - trials < required: break runTrials
+      if not complete and wins + totalTrials - trials < required: break runTrials
       for seed in completedPairs + 1 .. seeds:
         for mirror in 0 .. 1:
           let outcome = scenario.battle(seed, mirror, outcomeOnly = true)
@@ -582,7 +586,7 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
           of "timeout": inc timeouts
           else: discard
         # Once the target is out of reach, no extra simulation can change a miss.
-        if wins + totalTrials - trials < required: break runTrials
+        if not complete and wins + totalTrials - trials < required: break runTrials
     let row = %*{"unit": $kind, "upgrade": researchName(research), "tier": tier,
       "researchGold": price.gold, "researchWood": price.wood, "unitGold": unit.gold,
       "unitWood": unit.wood, "extraUnits": extra, "count": count, "wins": wins,
@@ -590,7 +594,7 @@ proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int,
       "status": (if wins >= required: "clears" else: "misses")}
     f.writeLine $row
     f.flushFile()
-    if not previous.isNil and wins >= required: break
+    if not complete and not previous.isNil and wins >= required: break
 
 const BattleCsvHeader =
   "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b," &
@@ -737,7 +741,7 @@ when isMainModule:
     let majority = suite == "upgrade-matchup"
     if positional.len != (if majority: 8 else: 7):
       quit("Usage: balance_rules break-even OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS\n" &
-        "       balance_rules upgrade-matchup OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS PREFIX.json")
+        "       balance_rules upgrade-matchup OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS PREFIX.json [--complete]")
     let study = parseInt(positional[2])
     let tier = parseInt(positional[3])
     let first = parseInt(positional[4])
@@ -749,7 +753,8 @@ when isMainModule:
     let previous = if majority: parseFile(positional[7]) else: nil
     if majority and previous.len != last - first + 1:
       quit("Resume data must include every army size in the search range")
-    writeUpgradeBreakEven(output, study, tier, first, last, seeds, previous)
+    let complete = majority and "--complete" in commandLineParams()
+    writeUpgradeBreakEven(output, study, tier, first, last, seeds, previous, complete)
     quit(0)
   if suite == "stats":
     let f = open(output, fmWrite)

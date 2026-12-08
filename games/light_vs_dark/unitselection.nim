@@ -61,7 +61,8 @@ proc nextTownHall*(world: World, owner, after: int32): int32 =
       result = building.id
   if result == NoEntity: result = first
 
-proc matchingUnitIds*(world: World, clicked, owner: int32): seq[int32] =
+proc matchingUnitIds*(world: World, clicked, owner: int32,
+    inView: proc(unit: Unit): bool = nil): seq[int32] =
   ## A negative owner is the existing omniscient spectator selection scope.
   ## Keep the clicked unit first so group selection preserves its primary.
   if world == nil:
@@ -72,11 +73,12 @@ proc matchingUnitIds*(world: World, clicked, owner: int32): seq[int32] =
   let target = world.units[index]
   if target.hp <= 0 or target.state == UnitDying or
       target.state.isInsideBuilding or
-      (owner >= 0 and target.owner != owner):
+      (owner >= 0 and target.owner != owner) or
+      (inView != nil and not inView(target)):
     return
   result.add clicked
   for unit in world.units:
     if unit.id != clicked and unit.kind == target.kind and unit.hp > 0 and
         unit.state != UnitDying and not unit.state.isInsideBuilding and
-        (owner < 0 or unit.owner == owner):
+        (owner < 0 or unit.owner == owner) and (inView == nil or inView(unit)):
       result.add unit.id

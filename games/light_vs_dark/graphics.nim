@@ -513,6 +513,9 @@ proc renderPoint(unit: Unit): Vec3 =
     frameAlpha
   )
 
+proc unitSelectionCentre(unit: Unit): Vec3 =
+  renderPoint(unit) + vec3(0, UnitHeights[unit.kind] * 0.5'f32, 0)
+
 proc renderMountedSample(unit: Unit): MountedSample =
   ## Keeps a captured attack coherent even when its victim dies or retargets.
   if unit.kind notin {KnightUnit, CatapultUnit} or
@@ -1446,12 +1449,9 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
     ## Finds the nearest visible unit or structure under the pointer.
     var bestDistance = 28.0'f32
-    template consider(id: int32, position: Vec3, height: float32) =
+    template consider(id: int32, centre: Vec3) =
       block:
-        let distance = (
-          screenPosition(position + vec3(0, height, 0), viewProjection) -
-          point
-        ).length
+        let distance = (screenPosition(centre, viewProjection) - point).length
         if distance < bestDistance:
           bestDistance = distance
           result = id
@@ -1459,7 +1459,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if unit.state == UnitDying or unit.state.isInsideBuilding or
           not shownUnit(unit):
         continue
-      consider(unit.id, renderPoint(unit), UnitHeights[unit.kind] * 0.5'f32)
+      consider(unit.id, unitSelectionCentre(unit))
     if result == NoEntity:
       let (origin, direction) = mouseRay(
         point, window.size.vec2, viewProjection
@@ -1484,7 +1484,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if structure.state == BuildingDying or
           not shownBuilding(structure):
         continue
-      consider(structure.id, buildingCentre(structure), 1.4'f32)
+      consider(structure.id, buildingCentre(structure) + vec3(0, 1.4'f32, 0))
       for y in 0'i32 ..< structure.footprint.depth:
         for x in 0'i32 ..< structure.footprint.width:
           let
@@ -1493,8 +1493,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             world = tileCentreXZ(tile2(tileX, tileY))
           consider(
             structure.id,
-            vec3(world.x, surfaceHeight(world.x, world.y), world.y),
-            0.6'f32
+            vec3(world.x, surfaceHeight(world.x, world.y) + 0.6'f32, world.y)
           )
 
   proc pickSelectionEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
@@ -1571,11 +1570,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       if not shownUnit(unit):
         continue
-      let point = screenPosition(
-        renderPoint(unit) +
-          vec3(0, UnitHeights[unit.kind] * 0.5'f32, 0),
-        viewProjection
-      )
+      let point = screenPosition(unitSelectionCentre(unit), viewProjection)
       if insideBox(point, origin, size):
         result.add unit.id
     if result.len > 0:
@@ -1797,6 +1792,14 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updateWorldSelection(viewProjection: Mat4) =
     ## Commit complete gestures in event order. Live motion only draws the box.
+    proc centreInView(centre: Vec3): bool =
+      let clip = viewProjection * vec4(centre.x, centre.y, centre.z, 1)
+      clip.w > 0 and abs(clip.x) <= clip.w and abs(clip.y) <= clip.w and
+        abs(clip.z) <= clip.w
+
+    proc unitInView(unit: Unit): bool =
+      shownUnit(unit) and centreInView(unitSelectionCentre(unit))
+
     for gesture in selectionGestures:
       let
         delta = gesture.last - gesture.first
@@ -1817,7 +1820,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           if playerMode(): options.playerSlot - 1
           elif viewMode > 0: viewMode - 1
           else: -1'i32
-        var ids = run.world.matchingUnitIds(clicked, owner)
+        var ids = run.world.matchingUnitIds(clicked, owner, unitInView)
         if clicked.isBuildingId and run.world.hasBuilding(clicked):
           let source = run.world.buildings[run.world.buildingIndex(clicked)]
           if owner < 0 or source.owner == owner:
@@ -1825,9 +1828,9 @@ proc runGraphics*(network: NetworkMatch = nil,
               if structure.kind != source.kind or structure.owner != source.owner or
                   structure.hp <= 0 or structure.state == BuildingDying or
                   not shownBuilding(structure): continue
-              let point = screenPosition(buildingArt.buildingSelectionCentre(structure,
-                buildingCentre(structure)), viewProjection)
-              if insideBox(point, vec2(0), window.size.vec2): ids.add structure.id
+              if centreInView(buildingArt.buildingSelectionCentre(structure,
+                  buildingCentre(structure))):
+                ids.add structure.id
         if ids.len > 0: selectBox(ids, gesture.additive)
       elif clicked != NoEntity:
         selectEntity(clicked, gesture.additive)

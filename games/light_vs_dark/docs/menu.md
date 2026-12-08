@@ -98,7 +98,7 @@ In a network match, F9 opens shared debug tools. The Network tab includes traffi
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
-- **Double-click or Ctrl+click a unit:** select all available owned units of that type; Shift adds them to the selection. On a building, both select every building of that kind on screen.
+- **Double-click or Ctrl+click** a unit or building to select all of yours of that type in the current view. Hold Shift to add them to your selection.
 - **Bars over buildings:** a building at work shows a progress bar under its health: gold for construction and Tower upgrades, cyan while training a unit, violet while researching an upgrade. The selected building's HUD queue uses the same colours.
 - **S:** stop selected units and cancel queued work at selected buildings.
 - **Right-click:** dismiss a placement preview, leaving an open Build menu open. Otherwise, right-click to move, attack, harvest, or resume an owned unfinished building.

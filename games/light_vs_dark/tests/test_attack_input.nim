@@ -902,6 +902,32 @@ proc main() =
       check primaryId == other
 
   suite "LvD nearby selection":
+    test "double click expands the clicked type only within the presented view":
+      fixture()
+      let
+        half = run.world.map.side div 2
+        distant = run.world.spawnUnit(0, SoldierUnit, tile2(half + 32, half))
+        distantCentre = renderPoint(run.world.units[run.world.unitIndex(distant)]) +
+          vec3(0, UnitHeights[SoldierUnit] * 0.5'f, 0)
+        clickedCentre = renderPoint(run.world.units[run.world.unitIndex(other)]) +
+          vec3(0, UnitHeights[SoldierUnit] * 0.5'f, 0)
+        zoomedOut = perspective(45'f32, 1.6, 0.1, 1000) *
+          lookAt(vec3(0, 55, 45), vec3(0), vec3(0, 1, 0))
+      require screenPosition(distantCentre, vp).x > window.size.x.float32
+      require insideBox(screenPosition(distantCentre, zoomedOut), vec2(0), window.size.vec2)
+      presentedSize = window.size
+      for projection in [vp, zoomedOut]:
+        presentedProjection = projection
+        pointAt(screenPosition(clickedCentre, projection))
+        leftClick()
+        inputFrame({MouseLeft, DoubleClick})
+        inputFrame(released = {MouseLeft, DoubleClick})
+        if projection == vp:
+          check selectedIds == @[other, soldier]
+        else:
+          check selectedIds == @[other, soldier, distant]
+        check primaryId == other
+
     test "nearby ground single and double clicks use the same unit":
       fixture()
       pointNearUnit(soldier, vec2(1.8, 0))
@@ -923,6 +949,7 @@ proc main() =
         half = run.world.map.side div 2
         archer = run.world.spawnUnit(0, ArcherUnit, tile2(half - 6, half + 4))
         enemy = run.world.spawnUnit(1, SoldierUnit, tile2(half - 6, half - 4))
+      discard run.world.spawnUnit(0, SoldierUnit, tile2(half - 32, half))
       pointAtUnit(soldier)
       selectedIds = @[archer]
       primaryId = archer

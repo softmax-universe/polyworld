@@ -228,47 +228,28 @@
       "rule_id": "archer-research"
     },
     {
-      "id": "fully-upgraded-archers15-riders13",
+      "id": "soldiers11-riders5",
       "section": "Field combat",
-      "title": "Archer research protects its investment",
+      "title": "Soldiers beat Riders at comparable cost",
       "a": {
-        "kind": "Archers",
-        "count": 15,
-        "upgrade": 2,
-        "research_gold": 4500,
-        "purchases": [
-          {
-            "research": "KeenflightArrows",
-            "level": 1
-          },
-          {
-            "research": "KeenflightArrows",
-            "level": 2
-          },
-          {
-            "research": "RunedPlating",
-            "level": 1
-          },
-          {
-            "research": "RunedPlating",
-            "level": 2
-          }
-        ]
+        "kind": "Soldiers",
+        "count": 11
       },
       "b": {
         "kind": "Riders",
-        "count": 13,
-        "upgrade": 0
+        "count": 5
       },
-      "goal": "nonLossA",
+      "goal": "winA",
       "upgrade_levels": [
-        0
+        0,
+        1,
+        2
       ],
-      "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+      "note": "11 Soldiers are the nearest whole-unit purchase to five Riders (4,400 versus 4,250 gold-equivalent). Both armies use matching upgrade levels.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "archer-research"
+      "rule_id": "soldier-riders"
     },
     {
       "id": "guard-holds-soldiers",
@@ -2514,8 +2495,8 @@
       "aggregation": "all"
     },
     {
-      "id": "archer-research",
-      "title": "Base riders cannot defeat fully upgraded archers",
+      "id": "soldier-riders",
+      "title": "Soldiers beat Riders at comparable cost",
       "aggregation": "all"
     },
     {

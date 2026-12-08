@@ -99,7 +99,7 @@ class PosterCoverageTests(unittest.TestCase):
         for row in sorted(tiers[1]["cases"], key=lambda row: (row["x"], row["y"])):
             columns.setdefault(row["x"], []).append(row["id"])
         self.assertEqual(list(columns.values()), [
-            ["riders5-archers9", "fully-upgraded-archers15-riders13",
+            ["riders5-archers9", "soldiers11-riders5",
              "catapult-counter-soldiers", "catapult-counter-archers", "catapult-counter-riders",
              "healer5-soldiers", "healer5-archers", "healer-screen-riders"],
             ["guard-holds-soldiers", "guard-holds-archers", "guard-holds-riders",

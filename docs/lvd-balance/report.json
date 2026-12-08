@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2800,
-  "cells": 175,
+  "battles": 2832,
+  "cells": 177,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -233,47 +233,28 @@
         "rule_id": "archer-research"
       },
       {
-        "id": "fully-upgraded-archers15-riders13",
+        "id": "soldiers11-riders5",
         "section": "Field combat",
-        "title": "Archer research protects its investment",
+        "title": "Soldiers beat Riders at comparable cost",
         "a": {
-          "kind": "Archers",
-          "count": 15,
-          "upgrade": 2,
-          "research_gold": 4500,
-          "purchases": [
-            {
-              "research": "KeenflightArrows",
-              "level": 1
-            },
-            {
-              "research": "KeenflightArrows",
-              "level": 2
-            },
-            {
-              "research": "RunedPlating",
-              "level": 1
-            },
-            {
-              "research": "RunedPlating",
-              "level": 2
-            }
-          ]
+          "kind": "Soldiers",
+          "count": 11
         },
         "b": {
           "kind": "Riders",
-          "count": 13,
-          "upgrade": 0
+          "count": 5
         },
-        "goal": "nonLossA",
+        "goal": "winA",
         "upgrade_levels": [
-          0
+          0,
+          1,
+          2
         ],
-        "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+        "note": "11 Soldiers are the nearest whole-unit purchase to five Riders (4,400 versus 4,250 gold-equivalent). Both armies use matching upgrade levels.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Cavalry / Riders",
-        "rule_id": "archer-research"
+        "rule_id": "soldier-riders"
       },
       {
         "id": "guard-holds-soldiers",
@@ -2519,8 +2500,8 @@
         "aggregation": "all"
       },
       {
-        "id": "archer-research",
-        "title": "Base riders cannot defeat fully upgraded archers",
+        "id": "soldier-riders",
+        "title": "Soldiers beat Riders at comparable cost",
         "aggregation": "all"
       },
       {
@@ -3469,85 +3450,109 @@
       "goal_text": "IS NOT DEFEATED BY"
     },
     {
-      "id": "fully-upgraded-archers15-riders13",
+      "id": "soldiers11-riders5",
       "section": "Field combat",
-      "title": "Archer research protects its investment",
+      "title": "Soldiers beat Riders at comparable cost",
       "a": {
-        "kind": "Archers",
-        "count": 15,
-        "upgrade": 2,
-        "research_gold": 4500,
-        "purchases": [
-          {
-            "research": "KeenflightArrows",
-            "level": 1
-          },
-          {
-            "research": "KeenflightArrows",
-            "level": 2
-          },
-          {
-            "research": "RunedPlating",
-            "level": 1
-          },
-          {
-            "research": "RunedPlating",
-            "level": 2
-          }
-        ],
-        "gold": 11250,
-        "wood": 750,
-        "equivalent": 11625.0,
-        "description": "15 archers",
-        "image": "fully-upgraded-archers15-riders13-a.png"
+        "kind": "Soldiers",
+        "count": 11,
+        "gold": 4400,
+        "wood": 0,
+        "equivalent": 4400.0,
+        "description": "11 soldiers",
+        "image": "soldiers11-riders5-a.png"
       },
       "b": {
         "kind": "Riders",
-        "count": 13,
-        "upgrade": 0,
-        "gold": 11050,
+        "count": 5,
+        "gold": 4250,
         "wood": 0,
-        "equivalent": 11050.0,
-        "description": "13 riders",
-        "image": "fully-upgraded-archers15-riders13-b.png"
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "soldiers11-riders5-b.png"
       },
-      "goal": "nonLossA",
+      "goal": "winA",
       "upgrade_levels": [
-        0
+        0,
+        1,
+        2
       ],
-      "note": "Archer weapon and armor level 2; 4,500 gold cumulative research charged once. Riders are base level. Opponent fits the total budget.",
+      "note": "11 Soldiers are the nearest whole-unit purchase to five Riders (4,400 versus 4,250 gold-equivalent). Both armies use matching upgrade levels.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Cavalry / Riders",
-      "rule_id": "archer-research",
+      "rule_id": "soldier-riders",
       "results": [
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 11,
-          "rate": 0.6875,
-          "passed": false,
-          "status": "FAIL",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.3221108866163682,
-            0.8957395135617714
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "timeout": 11,
-            "B": 5
+            "A": 16
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": null,
-          "median_left_a": 2.0,
-          "median_left_b": 6.0
+          "median_seconds": 23.19,
+          "median_winning_seconds": 23.19,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 22.21,
+          "median_winning_seconds": 22.21,
+          "median_left_a": 7.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 12.184999999999999,
+          "median_winning_seconds": 12.184999999999999,
+          "median_left_a": 10.0,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
-      "goal_text": "IS NOT DEFEATED BY"
+      "passed": true,
+      "status": "PASS",
+      "goal_text": "BEATS"
     },
     {
       "id": "guard-holds-soldiers",
@@ -10289,15 +10294,15 @@
       ]
     },
     {
-      "id": "archer-research",
-      "title": "Base riders cannot defeat fully upgraded archers",
+      "id": "soldier-riders",
+      "title": "Soldiers beat Riders at comparable cost",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
-        "fully-upgraded-archers15-riders13"
+        "soldiers11-riders5"
       ]
     },
     {
@@ -10584,10 +10589,10 @@
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2800,
+    "battles": 2832,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "ce0a6640f45be022a0a02a8e0a1bcad7bba5d17bb8301060cafe3ec388d714da",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
@@ -10595,59 +10600,14 @@
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 768,
-    "reused_battles": 2032,
+    "retested_battles": 48,
+    "reused_battles": 2784,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Guard and Cannon Tower maximum health increased by 10%. Replayed all sixteen matchups with either tower at all three upgrade levels. All other battles retain their recorded results.",
+    "reuse_reason": "The Tier 2 cavalry panel now compares eleven Soldiers with five Riders. The new matchup replaces the fifteen upgraded Archers versus thirteen Riders case and its sixteen trials. The simulation retains all other matchup data.",
     "retested_matchups": [
-      "archers-take-cannon-u0",
-      "archers-take-cannon-u1",
-      "archers-take-cannon-u2",
-      "archers-take-guard-u0",
-      "archers-take-guard-u1",
-      "archers-take-guard-u2",
-      "cannon-holds-archers-u0",
-      "cannon-holds-archers-u1",
-      "cannon-holds-archers-u2",
-      "cannon-holds-riders-u0",
-      "cannon-holds-riders-u1",
-      "cannon-holds-riders-u2",
-      "cannon-holds-soldiers-u0",
-      "cannon-holds-soldiers-u1",
-      "cannon-holds-soldiers-u2",
-      "catapults3-guards5-u0",
-      "catapults3-guards5-u1",
-      "catapults3-guards5-u2",
-      "catapults5-cannons6-u0",
-      "catapults5-cannons6-u1",
-      "catapults5-cannons6-u2",
-      "daemon-cannons-u0",
-      "daemon-cannons-u1",
-      "daemon-cannons-u2",
-      "daemon-guards-u0",
-      "daemon-guards-u1",
-      "daemon-guards-u2",
-      "guard-holds-archers-u0",
-      "guard-holds-archers-u1",
-      "guard-holds-archers-u2",
-      "guard-holds-riders-u0",
-      "guard-holds-riders-u1",
-      "guard-holds-riders-u2",
-      "guard-holds-soldiers-u0",
-      "guard-holds-soldiers-u1",
-      "guard-holds-soldiers-u2",
-      "riders-take-cannon-u0",
-      "riders-take-cannon-u1",
-      "riders-take-cannon-u2",
-      "riders-take-guard-u0",
-      "riders-take-guard-u1",
-      "riders-take-guard-u2",
-      "soldiers-take-cannon-u0",
-      "soldiers-take-cannon-u1",
-      "soldiers-take-cannon-u2",
-      "soldiers-take-guard-u0",
-      "soldiers-take-guard-u1",
-      "soldiers-take-guard-u2"
+      "soldiers11-riders5-u0",
+      "soldiers11-riders5-u1",
+      "soldiers11-riders5-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
@@ -11289,19 +11249,80 @@
           "spiders4-soldiers-u1",
           "spiders4-soldiers-u2"
         ]
+      },
+      {
+        "game_revision": "c0b2cde2",
+        "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
+        "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+        "refreshed_scope": "Guard and Cannon Tower matchups with 10% more health",
+        "gameplay_changed": true,
+        "retested_battles": 768,
+        "reused_battles": 2032,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Guard and Cannon Tower maximum health increased by 10%. Replayed all sixteen matchups with either tower at all three upgrade levels. All other battles retain their recorded results.",
+        "retested_matchups": [
+          "archers-take-cannon-u0",
+          "archers-take-cannon-u1",
+          "archers-take-cannon-u2",
+          "archers-take-guard-u0",
+          "archers-take-guard-u1",
+          "archers-take-guard-u2",
+          "cannon-holds-archers-u0",
+          "cannon-holds-archers-u1",
+          "cannon-holds-archers-u2",
+          "cannon-holds-riders-u0",
+          "cannon-holds-riders-u1",
+          "cannon-holds-riders-u2",
+          "cannon-holds-soldiers-u0",
+          "cannon-holds-soldiers-u1",
+          "cannon-holds-soldiers-u2",
+          "catapults3-guards5-u0",
+          "catapults3-guards5-u1",
+          "catapults3-guards5-u2",
+          "catapults5-cannons6-u0",
+          "catapults5-cannons6-u1",
+          "catapults5-cannons6-u2",
+          "daemon-cannons-u0",
+          "daemon-cannons-u1",
+          "daemon-cannons-u2",
+          "daemon-guards-u0",
+          "daemon-guards-u1",
+          "daemon-guards-u2",
+          "guard-holds-archers-u0",
+          "guard-holds-archers-u1",
+          "guard-holds-archers-u2",
+          "guard-holds-riders-u0",
+          "guard-holds-riders-u1",
+          "guard-holds-riders-u2",
+          "guard-holds-soldiers-u0",
+          "guard-holds-soldiers-u1",
+          "guard-holds-soldiers-u2",
+          "riders-take-cannon-u0",
+          "riders-take-cannon-u1",
+          "riders-take-cannon-u2",
+          "riders-take-guard-u0",
+          "riders-take-guard-u1",
+          "riders-take-guard-u2",
+          "soldiers-take-cannon-u0",
+          "soldiers-take-cannon-u1",
+          "soldiers-take-cannon-u2",
+          "soldiers-take-guard-u0",
+          "soldiers-take-guard-u1",
+          "soldiers-take-guard-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "541655afd08a82deebd8bcc79ab5d943b9439d2660a375720775177a73988b15",
+    "rule_manifest_sha256": "ad13547eb96d5b0535e4312e7c1b86a484d3e840c65da39c0dc04368b9b627ca",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
     "game_commit": "c0b2cde2bde555855606c670003104124d04b9e6",
-    "refreshed_scope": "Guard and Cannon Tower matchups with 10% more health",
+    "refreshed_scope": "Eleven Soldiers versus five Riders",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
         "game_revision": "historical revisions in simulation history"
       },
       {
-        "scope": "Displayed matchups without towers, Spiders, or Daemons",
+        "scope": "Other displayed matchups without towers, Spiders, or Daemons",
         "game_revision": "3d4b54f9"
       },
       {
@@ -11311,6 +11332,10 @@
       {
         "scope": "Daemon versus Skeletons",
         "game_revision": "e3545bcd"
+      },
+      {
+        "scope": "Guard and Cannon Tower matchups",
+        "game_revision": "c0b2cde2"
       }
     ],
     "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",

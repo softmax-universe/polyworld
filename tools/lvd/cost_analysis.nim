@@ -37,6 +37,22 @@ proc remaining(w: World, ids: seq[int32]): tuple[n: int, hp: int] =
         inc result.n
         result.hp += w.buildings[i].hp
 
+proc protectArenaHalls*(w: World) =
+  ## Keep the required economic victory objects outside an isolated skirmish.
+  for b in w.buildings.mitems:
+    if b.kind != TownHallBuilding: continue
+    for blocker in w.blocker.mitems:
+      if blocker == b.id: blocker = 0
+    b.origin = tile2(if b.owner == 0: 0 else: w.map.side - 4, 0)
+    w.map.hallOrigin[b.owner] = b.origin
+    for y in 0 ..< b.footprint.depth:
+      for x in 0 ..< b.footprint.width:
+        w.blocker[w.map.tileIndex(b.origin.x.int32 + x, y)] = b.id
+  for y in 0'i32 .. 11'i32:
+    for x in 0'i32 ..< w.map.side:
+      let i = w.map.tileIndex(x, y)
+      if w.blocker[i] == 0: w.blocker[i] = TreeBlocker
+
 proc archerMicro(w: World, kiteMelee: bool) =
   # Fire-on-move pauses for real shots, then resumes the retreat. No stat edits.
   if w.tick mod 12 != 0: return
@@ -73,8 +89,9 @@ proc costMicro*(w: World) = archerMicro(w, true)
 proc controlMicro(w: World) = archerMicro(w, false)
 
 proc battle(a, b: Force, budget, ta, tb, seed, mirror: int,
-    kiteMelee = true): string =
+    kiteMelee = true, safeArena = false): string =
   let w = trafficFixture(0, "open").world
+  if safeArena: w.protectArenaHalls()
   w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
   let forces = [a, b]
@@ -109,10 +126,12 @@ proc battle(a, b: Force, budget, ta, tb, seed, mirror: int,
         doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
   var ra = w.remaining(ids[0])
   var rb = w.remaining(ids[1])
-  while w.tick < Limit and ra.n > 0 and rb.n > 0:
+  while not w.over and w.tick < Limit and ra.n > 0 and rb.n > 0:
     w.tickWorld(if kiteMelee: costMicro else: controlMicro)
     ra = w.remaining(ids[0])
     rb = w.remaining(ids[1])
+  doAssert not w.over or ra.n == 0 or rb.n == 0,
+    &"Combat arena ended early: {a} vs {b}, budget {budget}, tiers {ta}/{tb}, seed {seed}, mirror {mirror}, tick {w.tick}"
   let winner = if ra.n == 0 and rb.n == 0: "draw" elif rb.n == 0: "A" elif ra.n == 0: "B" else: "timeout"
   &"{budget},{ta},{tb},{seed},{mirror},{a},{b},{count(a,budget)},{count(b,budget)},{winner},{w.tick.float / TickRate.float:.2f},{ra.n},{rb.n},{ra.hp},{rb.hp}"
 
@@ -123,9 +142,11 @@ when isMainModule:
   let archersOnly = control or "--archers-only" in commandLineParams()
   let towersOnly = "--towers-only" in commandLineParams()
   let ridersOnly = "--riders-only" in commandLineParams()
+  let safeArena = "--safe-arena" in commandLineParams()
   createDir(output.parentDir)
   let file = open(output, fmWrite)
   file.writeLine "budget,tech_a,tech_b,seed,mirror,a,b,count_a,count_b,winner,seconds,left_a,left_b,hp_a,hp_b"
+  file.flushFile()
   var matches = 0
   for budget in [4400, 8800]:
     for tier in 0 .. 2:
@@ -137,7 +158,7 @@ when isMainModule:
           if ridersOnly and a != Riders and b != Riders: continue
           for seed in 1 .. seeds:
             for mirror in 0 .. 1:
-              file.writeLine battle(a, b, budget, tier, tier, seed, mirror, not control)
+              file.writeLine battle(a, b, budget, tier, tier, seed, mirror, not control, safeArena)
               inc matches
       file.flushFile()
       echo &"budget {budget}, tech {tier}: {matches} matches"
@@ -149,7 +170,7 @@ when isMainModule:
       if archersOnly and a != Archers and b != Archers: continue
       for seed in 1 .. seeds:
         for mirror in 0 .. 1:
-          file.writeLine battle(a, b, 8800, 2, 0, seed, mirror, not control)
+          file.writeLine battle(a, b, 8800, 2, 0, seed, mirror, not control, safeArena)
           inc matches
   file.close()
   echo &"Wrote {matches} battles to {output}"

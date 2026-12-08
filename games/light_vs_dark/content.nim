@@ -29,8 +29,8 @@ const
   DefaultSeed* = 2026'i32
   DefaultPlayerCount* = 2
   FactionCount* = 2
-  MovingRiderRulesVersion = 2'i32
-    ## Replay compatibility for mounted pursuit and attacks without stopping.
+  MovingRiderRulesVersion = 3'i32
+    ## Replay compatibility for mounted pursuit, attacks and contact slows.
   LightPlayer* = 0'i32
   DarkPlayer* = 1'i32
 
@@ -650,6 +650,8 @@ const
   AbandonAfterTicks* = 120'i32
   RepathCooldownTicks* = 60'i32
   ShortPathCooldownTicks* = 6'i32
+  SoldierContactRiderSpeedPercent* = 50'i32
+  SoldierContactSlowTicks* = 2 * TickRate
   AcquireStagger* = 3'i32
     ## Ticks between target sweeps for one idle unit. Sweeping every unit
     ## every tick is quadratic and dominates the simulation; an eighth of a
@@ -785,6 +787,7 @@ proc contentHash*(): uint64 =
     CasterMaxMana, CasterStartingMana, CasterManaRegenTicks,
     CasterAttackManaCost, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,
+    SoldierContactRiderSpeedPercent, SoldierContactSlowTicks,
     FleshBindManaScale, FleshBindManaPerHpTenths, FleshBindMaxHeal,
     FleshBindCooldownTicks, FleshBindEffectTicks, DarkVisionRadius,
     CorpseDelayTicks, CorpseTicks, PoisonCloudRadius, PoisonCloudDamage,

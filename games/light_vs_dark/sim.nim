@@ -82,6 +82,8 @@ type
     body*: Body
     knightVelocity: FixedVec2
       ## Last mounted travel step, carried between movement orders.
+    soldierSlowUntil: int32
+      ## Hostile Soldier contact restricts mounted travel and attacks.
     stepTicks*, stepTotal*: int32
       ## Kept for replay hashing. Movement no longer counts these down.
     facingX*, facingY*: int8
@@ -2177,10 +2179,38 @@ proc routeSegmentOpen(w: World, unit: Unit, finish: FixedVec2): bool =
     return footprintLineClear(unit.body.pos, finish, unit.body.radius, lvdBuildPathWalkable)
   w.routeSegmentOpen(unit.body.pos, finish, unit.body.radius)
 
+proc slowedBySoldier(w: World, unit: Unit): bool {.inline.} =
+  unit.kind == KnightUnit and w.tick < unit.soldierSlowUntil
+
 proc moveSpeed(w: World, unit: Unit): Fixed =
-  ## Never round the research bonus to whole step ticks.
-  w.unitMoveSpeed(unit.owner, unit.kind,
+  ## Keep research and the contact slow in fixed-point tile speed.
+  let speed = w.unitMoveSpeed(unit.owner, unit.kind,
     unit.carryGold > 0 or unit.carryWood > 0)
+  if w.slowedBySoldier(unit):
+    speed * SoldierContactRiderSpeedPercent / 100'i32
+  else:
+    speed
+
+proc applySoldierContactSlow(w: World, rider: Unit) =
+  ## Solid enemies stop just short of overlap. Allow one mounted step of
+  ## clearance so physical contact can slow a Rider even without intersection.
+  if not trafficGrid.onlyOwner(rider.owner):
+    for index in trafficGrid.neighbors(rider.body.pos):
+      let soldier = w.units[index]
+      if soldier.kind != SoldierUnit or soldier.hp <= 0 or
+          soldier.state == UnitDying or soldier.isInsideBuilding or
+          not w.atWar(rider.owner, soldier.owner):
+        continue
+      let contact = rider.body.radius + soldier.body.radius + KnightFastestSpeed
+      if targetDistanceSquared(rider.body.pos, soldier.body.pos) <= squaredRadius(contact):
+        rider.soldierSlowUntil = w.tick + SoldierContactSlowTicks
+        break
+  if w.slowedBySoldier(rider):
+    let
+      limit = w.moveSpeed(rider)
+      speed = length(rider.knightVelocity)
+    if speed > limit:
+      rider.knightVelocity *= limit / speed
 
 proc waypointPosition(unit: Unit, tile: Tile2): FixedVec2 =
   ## Returns the exact order destination when this is the active goal tile.
@@ -3484,6 +3514,10 @@ proc strikeTarget(w: World, index: int32, target: int32,
     if not missed:
       let damage = attackDamageTenths(stats, w.entityArmorTenths(target))
       w.damageEntity(target, w.roundCombatDamage(damage), unit.owner, unit.tile)
+      if unit.kind == SoldierUnit and target.isUnitId:
+        let riderIndex = w.unitIndex(target)
+        if riderIndex >= 0 and w.units[riderIndex].kind == KnightUnit:
+          w.units[riderIndex].soldierSlowUntil = w.tick + SoldierContactSlowTicks
     if target.isUnitId:
       w.startRangedRetreat(target, unit)
 
@@ -4139,12 +4173,16 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
     dec w.units[index].deathTicks
     return
 
+  if unit.kind == KnightUnit:
+    w.applySoldierContactSlow(unit)
   if unit.hasAttackLastSeen and w.entityVisible(unit.owner, unit.targetId):
     # Keep sightings current even during a weapon windup or ranged retreat.
     unit.attackLastSeen = w.units[w.unitIndex(unit.targetId)].body.pos
   inc w.units[index].animationTicks
   if unit.cooldown > 0:
-    dec unit.cooldown
+    # Recover every other tick during contact, then resume the same cooldown.
+    if not w.slowedBySoldier(unit) or w.tick mod 2 == 0:
+      dec unit.cooldown
     # The stone leaves at the end of the tick. Keep the chassis aimed until
     # then, even if a new order arrives during the Fire animation.
     if unit.kind == CatapultUnit and
@@ -6218,6 +6256,7 @@ proc hashWorld(w: World): uint64 =
     if unit.kind == KnightUnit:
       hash.addHashy(int32(unit.knightVelocity.x))
       hash.addHashy(int32(unit.knightVelocity.y))
+      hash.addHashy(unit.soldierSlowUntil)
     hash.mixTile(unit.goal)
     hash.addHashy(int32(unit.goalOffset.x))
     hash.addHashy(int32(unit.goalOffset.y))

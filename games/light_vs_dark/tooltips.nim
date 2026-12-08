@@ -243,7 +243,8 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     of PeonUnit:
       "Mines gold, chops wood, constructs and repairs buildings. Can fight with a weak melee attack when ordered; otherwise flees when hurt. Carries resources more slowly. Delivers gold to Town Halls and wood to Town Halls or Lumber Mills."
     of SoldierUnit:
-      "A frontline melee fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
+      "A frontline melee fighter. Body contact and melee hits slow enemy Riders' movement and attack rate for " &
+        tooltipSeconds(SoldierContactSlowTicks) & ". Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of ArcherUnit:
       "A ranged fighter whose piercing attacks ignore armor. Keep behind tougher troops."
     of MageUnit:

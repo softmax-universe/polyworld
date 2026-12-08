@@ -22,6 +22,42 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_only_explicit_mage_summoning_study_is_retained_and_full_mana_is_primary(self):
+        rows = []
+        for label, rule, mana, pairs in [
+                ("plain-mages", "units-catapult", "255", [("A", "A")] * 2),
+                ("full-spiders", "spider-summoners", "255", [("A", "A")] * 2),
+                ("over-budget", "spider-summoners", "255", [("B", "B")] * 2),
+                ("fresh-spiders", "spider-summoners", "85", [("B", "B")] * 2)]:
+            for row in cell(pairs):
+                rows.append(dict(row, rule=rule, label=label, a="Mages", b="Soldiers",
+                                 count_a="4", mage_start_mana=mana, cost_a="4350",
+                                 cost_b="5100" if label == "over-budget" else "4000"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.csv"
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            groups = REPORT.load(path)
+        self.assertEqual(len(groups), 3)
+        summoner_rule = next(r for r in REPORT.summarize(groups) if r["rule"].startswith("Four full-mana"))
+        self.assertEqual(summoner_rule["battles"], 4)
+        self.assertEqual(summoner_rule["rate"], 1)
+
+    def test_equal_number_spider_rule_requires_most_types_not_all(self):
+        groups = {}
+        for enemy in ["Soldiers", "Archers", "Riders", "Catapults"]:
+            for tier in [0, 1, 2]:
+                rows = cell([("B", "B")] if enemy == "Riders" else [("A", "A")])
+                for row in rows:
+                    row.update(rule="spider-numbers", label=f"{enemy}-{tier}", a="Spiders", b=enemy)
+                groups[("spider-numbers", f"{enemy}-{tier}")] = rows
+        result = next(r for r in REPORT.summarize(groups) if r["rule"].startswith("Spiders beat most"))
+        self.assertEqual(result["status"], "Pass")
+        self.assertEqual(result["met"], 9)
+        self.assertEqual(result["cells"], 12)
+
     def test_healer_unlock_uses_large_armies_and_allows_a_smaller_screening_budget(self):
         rows = []
         for label, rule, size, pairs in [

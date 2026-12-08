@@ -95,7 +95,12 @@ def load(path):
             raise ValueError(f"Invalid side assignment: {key}")
         # Apply the current scope to historical CSVs as well as new runs.
         # Added healers are a separate column; they remain in scope.
-        if row["a"] in EXCLUDED_COMBAT_FORCES or row["b"] in EXCLUDED_COMBAT_FORCES:
+        summoner_study = (row["rule"] == "spider-summoners" and row["a"] == "Mages"
+                          and int(row["count_a"]) == 4
+                          and row.get("mage_start_mana") in {"85", "255"}
+                          and row["b"] in {"Soldiers", "Archers", "Catapults", "Riders"})
+        if ((row["a"] in EXCLUDED_COMBAT_FORCES and not summoner_study)
+                or row["b"] in EXCLUDED_COMBAT_FORCES):
             continue
         if row["rule"] == "healer-unlock" and int(row["count_a"]) < 35:
             continue
@@ -134,6 +139,8 @@ def summarize(groups):
         ("Base riders cannot beat fully upgraded archers at total cost", "upgraded-archers-base-riders", lambda r: True, "not-B"),
         ("Mixed soldiers/archers beat pure soldiers", "mixed-army", lambda r: r["b"] == "Soldiers", "A"),
         ("Mixed soldiers/archers beat pure archers", "mixed-army", lambda r: r["b"] == "Archers", "A"),
+        ("Spiders beat most conventional types at equal numbers", "spider-numbers", lambda r: True, "A"),
+        ("Four full-mana mages + Spider research beat conventional armies at cost", "spider-summoners", lambda r: r.get("mage_start_mana") == "255" and float(r["cost_b"]) <= float(r["cost_a"]), "A"),
     ]
     result = []
     for title, rule, select, goal in definitions:
@@ -150,6 +157,12 @@ def summarize(groups):
         intervals = [mirrored_interval(rs, success) for rs in cells]
         uncertain = sum(lo <= MIN_WIN_RATE <= hi for lo, hi in intervals)
         status = "Untested" if not cells else "Pass" if met == len(cells) else "Partial" if met else "Fail"
+        if rule == "spider-numbers" and cells:
+            by_type = collections.defaultdict(list)
+            for rs, cell_rate in zip(cells, cell_rates):
+                by_type[rs[0]["b"]].append(cell_rate >= MIN_WIN_RATE)
+            passing_types = sum(all(values) for values in by_type.values())
+            status = "Pass" if passing_types > len(by_type) / 2 else "Partial" if passing_types else "Fail"
         result.append(dict(rule=title, status=status, met=met, cells=len(cells), rate=rate,
                            criterion="holds" if goal == "hold" else "non-losses" if goal == "not-B" else "wins",
                            battles=count, timeouts=timeouts, uncertain_cells=uncertain,
@@ -183,10 +196,11 @@ def main():
              f"<p>Baseline {html.escape(args.revision)}. {total:,} battles, {len(groups)} matchup cells. Gold-equivalent cost = gold + wood / 2. Current game balance only.</p>",
              "<p>Open field; 24-tile approach; actual attack, movement, mana, cooldown, fog, misses, projectiles, splash and catapult dodging. Archers kite visible melee and close inside catapult minimum range. Riders accelerate through the approach normally. Mixed formations start with soldiers two tiles ahead of archers, then use ordinary soldier attack-move and the same archer controller. No coordinated formation-holding micro is added.</p>",
              "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Two army sizes and tech levels 0/1/2 are tested.</p>",
-             "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
+             "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested tech level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
-             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as core armies, including from pure upgrade tests and damage-progression tables. Necrolytes appear only as added healers; mage value as mobile daemon/spider summoning infrastructure needs a separate study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, free summons, repairs and tower support armies are outside this audit.</p>",
+             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as pure armies and from pure upgrade/damage-progression tests. Necrolytes appear only as added healers. Mages enter only the explicit spider-summoning study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, repairs and tower support armies are outside this audit.</p>",
+             "<p><strong>Spider rule:</strong> four mages cost 3,600 gold and Spider research costs 750, paid once: 4,350 gold-equivalent total. The rule uses the largest conventional army within that budget; the next whole-unit count above budget is a separate sensitivity check in the detail table. Full-mana mages start at 255 and initially summon 16 spiders; fresh 85-mana controls initially summon four. Mages hold fire to reserve mana, summon again when mana and space permit, follow three tiles behind the live spider screen, and retreat from nearby enemies. Spiders attack-move; enemy archers use the standard kiting policy. Actual mana regeneration, summon decay, collision, dodging and spell-order resets apply. A win requires eliminating the whole opposing force; live mages and all their spiders count as survivors. Equal-number 4-spider vs 4-unit tests are separate and do not assign a purchase price to a free summon. Daemons, poison, pre-battle armies of spiders and new production buildings are not bundled into this rule.</p>",
              "<h2>Rule results</h2>",
              table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
                    [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{rate_label(r["rate"], r["seed_se"])} {r["criterion"]}',
@@ -223,7 +237,14 @@ def main():
                             outcomes["timeout"], outcomes["draw"], f'{sum(int(x["healed"]) for x in rs)/len(rs):.1f}'))
             matchups.append(dict(rule=kind, label=label, trials=len(rs), outcomes=outcomes,
                                  a=dict(rate=a_rate, ci95=a_ci, **a), b=dict(rate=b_rate, ci95=b_ci, **b)))
-        parts += [f"<h3>{html.escape(rule)}</h3>", table(["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"], details)]
+            if kind == "spider-summoners":
+                summoned = statistics.mean(int(x["spiders_summoned"]) for x in rs)
+                casts = statistics.mean(int(x["spider_casts"]) for x in rs)
+                details[-1] += (r["mage_start_mana"], f"{summoned:.1f}", f"{casts:.1f}")
+                matchups[-1].update(mage_start_mana=int(r["mage_start_mana"]), mean_spiders_summoned=summoned, mean_spider_casts=casts)
+        headers = ["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"]
+        if rule == "spider-summoners": headers += ["Mage starting mana", "Mean spiders spawned", "Mean summon casts"]
+        parts += [f"<h3>{html.escape(rule)}</h3>", table(headers, details)]
     parts.append("</html>")
     Path(args.html).write_text("\n".join(parts))
     Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), trial_counts=trial_counts, summary=summary, matchups=matchups), indent=2))

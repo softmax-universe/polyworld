@@ -35,7 +35,7 @@
           1,
           2
         ],
-        "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
+        "note": "In an unobstructed arena, the archers fall back together in one-tile lanes and sidestep when they reach the edge. They fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -2696,7 +2696,7 @@
         1,
         2
       ],
-      "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
+      "note": "In an unobstructed arena, the archers fall back together in one-tile lanes and sidestep when they reach the edge. They fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -2719,8 +2719,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 46.96,
-          "median_winning_seconds": 46.96,
+          "median_seconds": 40.5,
+          "median_winning_seconds": 40.5,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2741,8 +2741,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 35.394999999999996,
-          "median_winning_seconds": 35.394999999999996,
+          "median_seconds": 30.04,
+          "median_winning_seconds": 30.04,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2763,8 +2763,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 28.895,
-          "median_winning_seconds": 28.895,
+          "median_seconds": 26.5,
+          "median_winning_seconds": 26.5,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -2826,8 +2826,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 55.54,
-          "median_winning_seconds": 55.54,
+          "median_seconds": 49.585,
+          "median_winning_seconds": 49.585,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2848,8 +2848,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 40.67,
-          "median_winning_seconds": 40.67,
+          "median_seconds": 31.875,
+          "median_winning_seconds": 31.875,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         },
@@ -2870,8 +2870,8 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 33.335,
-          "median_winning_seconds": 33.335,
+          "median_seconds": 29.665,
+          "median_winning_seconds": 29.665,
           "median_left_a": 7.0,
           "median_left_b": 0.0
         }
@@ -10719,7 +10719,7 @@
     }
   ],
   "provenance": {
-    "game_revision": "2dc9fd4a",
+    "game_revision": "ab031fb2",
     "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
     "seeds": 8,
     "side_assignments": 2,
@@ -10730,33 +10730,30 @@
     "gameplay_changed": true,
     "game_sources": {
       "games/light_vs_dark/content.nim": "442628b0e8002007c3b9e85e7e8929ab4e0f51dd2cd7973f2a7c2f8d87f28ba3",
-      "games/light_vs_dark/sim.nim": "35c8eab18da78bd319e62783d9736caef5ea77ceb16d7bedc91b1dbd66a7e4fe",
+      "games/light_vs_dark/sim.nim": "c8509d5ac177ba727940eb8b8121a81d8f2ebf0656975853521c6e155c1ff05f",
       "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 144,
-    "reused_battles": 2704,
+    "retested_battles": 96,
+    "reused_battles": 2752,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Refreshed the three Tier 2 healing matchups using equal Soldier and caster movement speeds and the Necrolyte\u2019s backline attack-move. All other matchup results are retained.",
+    "reuse_reason": "Refreshed the seven-Archer matchups against eight and nine Soldiers after refreshing stale melee pursuit routes and restoring arena Soldiers to the advance when they lose contact. All other matchup results are historical.",
     "retested_matchups": [
-      "healer-screen-riders-u0",
-      "healer-screen-riders-u1",
-      "healer-screen-riders-u2",
-      "healer5-archers-u0",
-      "healer5-archers-u1",
-      "healer5-archers-u2",
-      "healer5-soldiers-u0",
-      "healer5-soldiers-u1",
-      "healer5-soldiers-u2"
+      "archers7-soldiers8-u0",
+      "archers7-soldiers8-u1",
+      "archers7-soldiers8-u2",
+      "archers7-soldiers9-u0",
+      "archers7-soldiers9-u1",
+      "archers7-soldiers9-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
       "tools/lvd/stitch_poster.nim": "1fc1e802417561b9f852556040710a9375d3b618a5d3b7ee5668ca8748c4e933",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "c4f40c7a4c141d569da89aeff10789bb6900ba2dc29f73ae8b80ab580ab6d46c",
-      "tools/lvd/cost_analysis.nim": "c387fcb2453b32cba7c6ff2c15116fe597d79fd4ae0b3cafa712a78a9f94c5b5"
+      "tools/lvd/balance_rules.nim": "e7a0e94154c3bdbb7fca9e590ff6e740841d2dbac48822e452489ed69b1dd8fb",
+      "tools/lvd/cost_analysis.nim": "7757d95d7e70de82e0298ba9354600ba632a0bf8d6da91c649a09849e52f2c4a"
     },
     "scoring_updates": [
       {
@@ -11036,12 +11033,32 @@
           "archers7-soldiers9-u1",
           "archers7-soldiers9-u2"
         ]
+      },
+      {
+        "game_revision": "2dc9fd4a",
+        "game_commit": "2dc9fd4a0b45c0d21d5dd422cf8a0acbcd12722d",
+        "refreshed_scope": "Tier 2 Necrolyte support",
+        "retested_battles": 144,
+        "reused_battles": 2704,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Refreshed the three Tier 2 healing matchups using equal Soldier and caster movement speeds and the Necrolyte\u2019s backline attack-move. All other matchup results are retained.",
+        "retested_matchups": [
+          "healer-screen-riders-u0",
+          "healer-screen-riders-u1",
+          "healer-screen-riders-u2",
+          "healer5-archers-u0",
+          "healer5-archers-u1",
+          "healer5-archers-u2",
+          "healer5-soldiers-u0",
+          "healer5-soldiers-u1",
+          "healer5-soldiers-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "1af8e69a63cf3244b83b4610d318d78e5b5d74f3d13716eeb09d3c55c59a1233",
+    "rule_manifest_sha256": "a16086631cbee2428172d9a10a2a2e38bbe11ff5c93a800f7444e073d0f46c7b",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-    "game_commit": "2dc9fd4a0b45c0d21d5dd422cf8a0acbcd12722d",
-    "refreshed_scope": "Tier 2 Necrolyte support",
+    "game_commit": "ab031fb27b2317dad4cbb2f30487dcb55c5a89fc",
+    "refreshed_scope": "Tier 1 Archer line versus Soldiers",
     "retained_scopes": [
       {
         "scope": "Other Tier 2 matchups",
@@ -11064,8 +11081,8 @@
         "game_revision": "8406a681"
       },
       {
-        "scope": "Tier 1 Archer line versus Soldiers",
-        "game_revision": "8406a681"
+        "scope": "Tier 2 Necrolyte support",
+        "game_revision": "2dc9fd4a"
       }
     ]
   }

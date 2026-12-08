@@ -30,7 +30,7 @@
         1,
         2
       ],
-      "note": "The archers fall back together in one-tile lanes and fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
+      "note": "In an unobstructed arena, the archers fall back together in one-tile lanes and sidestep when they reach the edge. They fire on the move. 7 archers cost 3,325 gold-equivalent; 8 soldiers cost 3,200. Nine-soldier sensitivity below.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

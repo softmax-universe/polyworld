@@ -88,40 +88,77 @@ proc costMicro*(w: World) = archerMicro(w, true)
 
 proc archerLineMicro*(owner: int32): proc(w: World) {.closure.} =
   ## Orders one Archer line in the open, east-west balance arena.
-  const RetreatStep = 3'i32
+  const
+    RetreatStep = 3'i32
+    SideStep = 5'i32
   let forward = if owner == 0: 1'i32 else: -1'i32
-  let advanceX = if owner == 0: 56'i32 else: 23'i32
-  var retreatX = -1'i32
+  var
+    advanceX = if owner == 0: 56'i32 else: 23'i32
+    retreatX = -1'i32
+    centerY = 40'i32
   result = proc(w: World) =
     if w.tick mod 12 != 0: return
     var
       archers: seq[Unit]
+      enemies: seq[Unit]
       rearX = if owner == 0: int32.high else: int32.low
-      reachedRetreat = true
     for unit in w.units:
       if unit.owner != owner or unit.kind != ArcherUnit or unit.hp <= 0: continue
       archers.add unit
       let x = unit.tile.x.int32
       rearX = if owner == 0: min(rearX, x) else: max(rearX, x)
-      if x != retreatX: reachedRetreat = false
     if archers.len == 0: return
+
+    let halfWidth = (archers.len.int32 - 1) div 2
+    let lastLane = archers.len.int32 - 1 - halfWidth
+    var reachedRetreat = retreatX >= 0
+    for rank, archer in archers:
+      if archer.tile != tile2(retreatX, centerY + rank.int32 - halfWidth):
+        reachedRetreat = false
 
     var nearestMelee = int32.high
     for enemy in w.units:
       if enemy.owner == owner or enemy.hp <= 0 or
           w.unitStats(enemy.owner, enemy.kind).rangeTiles != 1 or
           not w.unitVisible(owner, enemy): continue
+      enemies.add enemy
       for archer in archers:
         nearestMelee = min(nearestMelee, chebyshev(archer.tile, enemy.tile))
 
     if nearestMelee <= 4 and (retreatX < 0 or reachedRetreat):
-      retreatX = clamp(rearX - forward * RetreatStep, 12'i32, 67'i32)
+      retreatX = clamp(rearX - forward * RetreatStep, 3'i32, w.map.side - 4)
+      if retreatX < 12 or retreatX >= w.map.side - 12:
+        # Turn the retreat along open ground, keeping the same one-tile lanes.
+        var bestY = centerY
+        var bestClearance = -1'i32
+        for offset in [-SideStep, SideStep]:
+          let candidateY = clamp(centerY + offset, 12 + halfWidth, w.map.side - 4 - lastLane)
+          if candidateY == centerY: continue
+          var clearance = int32.high
+          for enemy in enemies:
+            let endLane = clamp(enemy.tile.y.int32, candidateY - halfWidth, candidateY + lastLane)
+            let dx = enemy.tile.x.int32 - retreatX
+            let dy = enemy.tile.y.int32 - endLane
+            clearance = min(clearance, dx * dx + dy * dy)
+          if clearance > bestClearance:
+            bestY = candidateY
+            bestClearance = clearance
+        centerY = bestY
     elif nearestMelee > 5 and reachedRetreat:
       retreatX = -1
+    if retreatX < 0 and enemies.len == 0:
+      # Regroup in the central lanes and look for the other army after losing sight.
+      centerY = 40
+      var reachedSearchEnd = true
+      for rank, archer in archers:
+        if archer.tile != tile2(advanceX, centerY + rank.int32 - halfWidth):
+          reachedSearchEnd = false
+      if reachedSearchEnd:
+        advanceX = if advanceX == 56: 23'i32 else: 56'i32
     let goalX = if retreatX >= 0: retreatX else: advanceX
     for rank, archer in archers:
       # Spawn order gives stable lanes. Close any gaps left by casualties.
-      let y = 40 + (rank - (archers.len - 1) div 2).int32
+      let y = centerY + rank.int32 - halfWidth
       if not archer.standGround:
         discard w.applyHoldPosition(owner, archer.id, true)
       if archer.tile != tile2(goalX, y):

@@ -381,7 +381,8 @@ proc archerMirrorOrders(w: World) =
       discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
 
 proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
-  let w = trafficFixture(0, "open", withMine = s.rule != "upgrade-break-even").world
+  let useMine = s.rule != "upgrade-break-even" and not s.archerLine
+  let w = trafficFixture(0, "open", withMine = useMine).world
   let holdScreen = s.rule == "healer-screen"
   w.protectArenaHalls()
   w.rng = initRng(seed.int32)

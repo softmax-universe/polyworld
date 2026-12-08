@@ -505,12 +505,12 @@ proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
     result = TowerUpgradeStats(hp: BuildingTable[TowerBuilding].hp, armor: 20)
   of GuardTowerUpgrade:
     result = TowerUpgradeStats(gold: 500, wood: 150, ticks: 30 * TickRate,
-      hp: 260, armor: 20, basic: 4, piercing: 12,
+      hp: 286, armor: 20, basic: 4, piercing: 12,
       damage: 16, cooldownTicks: 32, rangeTiles: 6,
       requires: {LumberMillBuilding})
   of CannonTowerUpgrade:
     result = TowerUpgradeStats(gold: 1000, wood: 300, ticks: 40 * TickRate,
-      hp: 320, armor: 20, basic: 50, piercing: 0, splashDivisor: 3,
+      hp: 352, armor: 20, basic: 50, piercing: 0, splashDivisor: 3,
       damage: 50, splash: 16, cooldownTicks: 5 * TickRate,
       rangeTiles: 7, minRangeTiles: 2, requires: {BlacksmithBuilding})
 

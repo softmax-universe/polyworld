@@ -174,7 +174,7 @@ block upgradePaysOnceRemainsSilentAndCompletesOnTheExactTick:
     assertRolledDamage(health - enemy.hp, world.weaponMaximumTenths(kind, enemy))
 
 block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
-  for (kind, upgradedHp) in [(GuardTowerUpgrade, 260'i32), (CannonTowerUpgrade, 320'i32)]:
+  for (kind, upgradedHp) in [(GuardTowerUpgrade, 286'i32), (CannonTowerUpgrade, 352'i32)]:
     let
       arena = fixture()
       world = arena.world

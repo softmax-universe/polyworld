@@ -12,6 +12,8 @@ import statistics
 from pathlib import Path
 
 MIN_WIN_RATE = 0.75
+EXCLUDED_COMBAT_FORCES = {"Mages", "Necrolytes"}
+EXCLUDED_COMBAT_STATS = {"MageUnit", "ClericUnit"}
 
 
 def seed_uncertainty(cells, success):
@@ -80,7 +82,9 @@ def interval_label(interval):
 def load(path):
     groups = collections.defaultdict(list)
     seen = set()
-    for row in csv.DictReader(Path(path).open()):
+    with Path(path).open() as source:
+        records = list(csv.DictReader(source))
+    for row in records:
         key = (row["rule"], row["label"], int(row["seed"]), int(row["mirror"]))
         if key in seen:
             raise ValueError(f"Duplicate trial: {key}")
@@ -89,6 +93,10 @@ def load(path):
             raise ValueError(f"Invalid outcome: {row['outcome']}")
         if key[3] not in (0, 1):
             raise ValueError(f"Invalid side assignment: {key}")
+        # Apply the current scope to historical CSVs as well as new runs.
+        # Added healers are a separate column; they remain in scope.
+        if row["a"] in EXCLUDED_COMBAT_FORCES or row["b"] in EXCLUDED_COMBAT_FORCES:
+            continue
         groups[key[:2]].append(row)
     samples = None
     for key, rows in groups.items():
@@ -110,7 +118,7 @@ def summarize(groups):
         ("Archers beat soldiers at equal cost", "archers-soldiers", lambda r: r["label"].startswith("1x-"), "A"),
         ("Soldiers at 2x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("2x-"), "B"),
         ("Soldiers at 3x cost beat archers", "archers-soldiers", lambda r: r["label"].startswith("3x-"), "B"),
-        ("Every mobile combat type beats catapults at cost", "units-catapult", lambda r: True, "A"),
+        ("Soldiers, archers and riders beat catapults at cost", "units-catapult", lambda r: True, "A"),
         ("Catapults beat towers worth 2x their cost", "siege-towers", lambda r: "-x0-" in r["label"], "A"),
         ("Towers hold against non-siege at equal cost", "units-towers", lambda r: "-x1-" in r["label"], "hold"),
         ("Non-siege at 2x cost can take towers", "units-towers", lambda r: "-x2-" in r["label"], "A"),
@@ -172,13 +180,14 @@ def main():
              "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
-             "<p>All Necrolytes in the primary comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the explicitly charged first-unlock study. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Caster spells other than healing, workers, free summons, repairs and tower support armies are outside this audit. Necrolytes are not treated as a separate core troop type for the 1:5 healer rule.</p>",
+             "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as core armies, including from pure upgrade tests and damage-progression tables. Necrolytes appear only as added healers; mage value as mobile daemon/spider summoning infrastructure needs a separate study. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the explicitly charged first-unlock study. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, free summons, repairs and tower support armies are outside this audit.</p>",
              "<h2>Rule results</h2>",
              table(["Rule", "Observed status", "Cells meeting 75%", "Criterion rate ± seed SE", "Range across matchups", "Uncertain at 75%", "Timeouts / trials"],
                    [(r["rule"], r["status"], f'{r["met"]}/{r["cells"]}', f'{rate_label(r["rate"], r["seed_se"])} {r["criterion"]}',
                      interval_label((r["case_rate_min"], r["case_rate_max"])) if r["cells"] else "unavailable",
                      f'{r["uncertain_cells"]}/{r["cells"]}', f'{r["timeouts"]}/{r["battles"]}') for r in summary])]
     stats = list(csv.DictReader(Path(args.stats).open())) if args.stats else []
+    stats = [r for r in stats if r["kind"] not in EXCLUDED_COMBAT_STATS]
     if stats:
         growth = []
         for kind in dict.fromkeys(r["kind"] for r in stats):

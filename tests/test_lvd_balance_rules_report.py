@@ -1,7 +1,9 @@
 """Check uncertainty boundaries and independence assumptions in balance reports."""
 import importlib.util
+import csv
 import math
 from pathlib import Path
+import tempfile
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[1] / "tools/lvd/balance_rules_report.py"
@@ -20,6 +22,28 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_caster_core_armies_are_excluded_but_added_healers_are_retained(self):
+        rows = []
+        for label, a, b, healers in [("mage-core", "Mages", "Catapults", "0"),
+                                     ("necro-core", "Necrolytes", "Archers", "0"),
+                                     ("necro-opponent", "Soldiers", "Necrolytes", "0"),
+                                     ("archers-with-healer", "Archers", "Archers", "1")]:
+            for row in cell([("A", "B"), ("A", "A")]):
+                rows.append(dict(row, rule="healer-value", label=label, a=a, b=b,
+                                 healers=healers, healing="true"))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "results.csv"
+            with path.open("w") as f:
+                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            groups = REPORT.load(path)
+        self.assertEqual(list(groups), [("healer-value", "archers-with-healer")])
+        self.assertEqual(len(next(iter(groups.values()))), 4)
+        healer_rule = next(r for r in REPORT.summarize(groups) if r["rule"].startswith("1 healer"))
+        self.assertEqual(healer_rule["battles"], 4)
+        self.assertEqual(healer_rule["rate"], .75)
+
     def test_same_seed_mirrors_and_repeated_matchups_are_not_independent(self):
         rows = cell([("A", "A"), ("B", "B")])
         one = REPORT.seed_uncertainty([rows], win)

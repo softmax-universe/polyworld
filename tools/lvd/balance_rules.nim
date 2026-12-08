@@ -6,6 +6,7 @@
 ## 16 seeds, mirrored owners, 180-second limit, no timeout counted as a win.
 ## Research is unlocked before combat except explicitly charged unlock studies.
 ## All Necrolytes auto-heal; heal-off support rows are diagnostic controls only.
+## Pure combat excludes mages and Necrolytes; Necrolytes appear only as healers.
 ## Adjacent whole-unit counts bracket non-integral equal-resource opponents.
 ## Completed scenarios flush independently; FIRST/END support parallel batches.
 import std/[os, strutils, strformat, sets]
@@ -50,11 +51,6 @@ proc scenarios(suite: string): seq[Scenario] =
     for base in ["field", "towers", "healers", "upgrades", "siege-armor", "mixed", "healer-unlock"]:
       result.add scenarios(base)
     return
-  if suite == "autoheal":
-    for base in ["field", "towers", "upgrades"]:
-      for s in scenarios(base):
-        if s.a.kind == Necrolytes: result.add s
-    return
   if suite == "healer-unlock":
     for tier in 0 .. 2:
       for n in [5, 15]:
@@ -84,7 +80,7 @@ proc scenarios(suite: string): seq[Scenario] =
             result.add Scenario(rule: "archers-soldiers", label: &"{multiple}x-t{tier}-a{n}-s{count}",
               a: army(Archers, n, tier), b: army(Soldiers, count, tier))
       for budget in [4400, 8800]:
-        for f in [Soldiers, Archers, Riders, Mages, Necrolytes]:
+        for f in [Soldiers, Archers, Riders]:
           result.add Scenario(rule: "units-catapult", label: &"{f}-{budget}-t{tier}",
             a: army(f, 2*budget div f.cost2, tier), b: army(Catapults, 2*budget div Catapults.cost2, tier))
       for n in [5, 10]:
@@ -105,7 +101,7 @@ proc scenarios(suite: string): seq[Scenario] =
         for scale in [1, 2]:
           let count = (if tower == GuardTowers: 3 else: 2) * scale
           let towerCost = count * tower.cost2
-          for f in [Soldiers, Archers, Riders, Mages, Necrolytes, Catapults]:
+          for f in [Soldiers, Archers, Riders, Catapults]:
             for multiple in (if f == Catapults: @[0, 1] else: @[1, 2]):
               # Siege at half cost means the opposing towers are worth 2x.
               let unitBudget = if multiple == 0: towerCost div 2 else: towerCost * multiple
@@ -115,7 +111,7 @@ proc scenarios(suite: string): seq[Scenario] =
                   a: army(f, units, tier), b: army(tower, count, tier))
   if suite == "healers":
     for tier in 0 .. 2:
-      for f in [Soldiers, Archers, Riders, Catapults, Mages]:
+      for f in [Soldiers, Archers, Riders, Catapults]:
         for n in [5, 15]:
           let h = n div 5
           for extra in bracket(h * Necrolytes.cost2, f.cost2):
@@ -123,7 +119,7 @@ proc scenarios(suite: string): seq[Scenario] =
               result.add Scenario(rule: "healer-value", label: &"{f}-n{n}-h{h}-extra{extra}-t{tier}-heal{healing}",
                 a: army(f, n, tier, h, healing), b: army(f, n + extra, tier))
   if suite in ["upgrades", "siege-armor"]:
-    for f in (if suite == "siege-armor": @[Catapults] else: @[Soldiers, Archers, Riders, Mages, Necrolytes]):
+    for f in (if suite == "siege-armor": @[Catapults] else: @[Soldiers, Archers, Riders]):
       let weapon = if f == Archers: KeenflightArrows else: TemperedEdges
       for r in (if f == Catapults: @[RunedPlating] elif f == Riders: @[weapon, RunedPlating, WindrunnerTraining] else: @[weapon, RunedPlating]):
         for tier in 1 .. 2:
@@ -225,7 +221,7 @@ when isMainModule:
   if suite == "stats":
     let f = open(output, fmWrite)
     f.writeLine "kind,tier,gold,wood,gold_equivalent,basic_tenths,piercing_tenths,armor_tenths,move_milli,cooldown_ticks"
-    for kind in Kinds:
+    for kind in [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit]:
       let s = unitOf(0, kind)
       for tier in 0'i32 .. 2'i32:
         var levels: array[ResearchKind, int32]
@@ -244,6 +240,8 @@ when isMainModule:
     doAssert s.label notin seen
     seen.incl s.label
     doAssert s.a.count > 0 and s.b.count > 0
+    doAssert s.a.kind notin {Mages, Necrolytes} and s.b.kind notin {Mages, Necrolytes},
+      "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
   f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,tech_a,tech_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b"
   for i, s in all:

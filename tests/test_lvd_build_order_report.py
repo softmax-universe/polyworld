@@ -51,16 +51,17 @@ class BuildOrderReportTests(unittest.TestCase):
                 self.assertEqual(sorted(event["tick"] for event in run["events"]),
                                  [event["tick"] for event in run["events"]])
 
-    def test_summons_finish_near_ten_minutes_using_both_expansion_mines(self):
+    def test_summon_costs_and_mine_assignments(self):
+        minimum_gold = {"spiders": 10_400, "daemon": 10_900}
         for goal in self.report["goals"]:
-            if goal["id"] not in {"spiders", "daemon"}:
+            if goal["id"] not in minimum_gold:
                 continue
             with self.subTest(goal=goal["id"]):
+                self.assertEqual(goal["minimumCost"]["gold"], minimum_gold[goal["id"]])
+                self.assertEqual(set(goal["bestByEconomy"]), {"oneHall", "twoHalls"})
                 result = goal["bestByEconomy"]["twoHalls"]
                 plan = result["plan"]
                 run = next(run for run in goal["runs"] if run["planId"] == plan["planId"])
-                self.assertGreaterEqual(run["seconds"], 9.5 * 60)
-                self.assertLessEqual(run["seconds"], 10.5 * 60)
                 expansion = run["expansion"]
                 workers = plan["workerRally"].count("expansionGold") + plan.get("expandGoldWorkers", 0)
                 self.assertEqual(expansion["workersArrived"], workers)

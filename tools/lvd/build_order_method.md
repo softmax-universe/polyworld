@@ -45,10 +45,10 @@ replay, the fastest observed order, and the best replay in each economy group.
 The recorded Warlock move orders make room to summon eight live Spiders.
 The poster leaves out those positioning commands. On this opening, workers
 sent toward the trees reveal a valid harvest target before they start chopping.
-The current summon benchmarks use a 1,500-gold Warlock, 66,000-gold Spider
-research, and 68,000-gold Daemon research. The starting mine holds 45,000 gold
-and cannot fund either unlock from the home economy alone. The combat posters
-retain the prices and matchups from their recorded benchmark revision.
+The current summon benchmarks use a 1,500-gold Warlock, 6,000-gold Spider
+research, and 8,000-gold Daemon research. The starting mine holds enough gold
+to fund both home economy openings. The two-Hall alternatives measure whether
+the extra mines offset the cost and time of expanding.
 
 ```sh
 nim c -d:release --out:/tmp/lvd-build-order-plan tools/lvd/build_order_plan.nim

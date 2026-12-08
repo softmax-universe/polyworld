@@ -23,7 +23,7 @@ class PosterCoverageTests(unittest.TestCase):
 
     def test_every_primary_matchup_and_design_goal_appears_once(self):
         self.assertCountEqual([r["id"] for r in self.layout["cases"]],
-                              [c["id"] for c in self.manifest["cases"] if c["poster"]])
+                              [c["id"] for c in self.manifest["cases"] if c["poster"] and not c.get("tier_only")])
         self.assertCountEqual([r["id"] for r in self.layout["design_goals"]],
                               [g["id"] for g in self.manifest["design_goals"]])
         panels = {r["panel"] for r in self.layout["cases"] + self.layout["design_goals"]}
@@ -86,11 +86,20 @@ class PosterCoverageTests(unittest.TestCase):
         expected = [
             {"archers7-soldiers8", "mixed-vs-soldiers", "territory"},
             {"riders5-archers9", "catapult-counter-soldiers", "guard-holds-riders", "healer5-soldiers"},
-            {"spiders4-soldiers", "skeletons", "daemon-guards"},
+            {"spider-package-soldiers", "skeleton-package-soldiers", "daemon-guards"},
         ]
         for tier, topics in zip(tiers, expected, strict=True):
             with self.subTest(tier=tier["tier"]):
                 self.assertLessEqual(topics, {row["id"] for row in tier["cases"] + tier["design_goals"]})
+
+    def test_tier_three_shows_paid_packages_and_daemons(self):
+        tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
+        tier = tiers[2]
+        opponents = ("soldiers", "archers", "riders", "catapults")
+        packages = {f"{kind}-package-{opponent}" for kind in ("spider", "skeleton") for opponent in opponents}
+        daemons = {"daemon-spider-package", "daemon-guards", "daemon-cannons"}
+        self.assertEqual({row["id"] for row in tier["cases"]}, packages | daemons)
+        self.assertEqual(tier["design_goals"], [])
 
 
 if __name__ == "__main__":

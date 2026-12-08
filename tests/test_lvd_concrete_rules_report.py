@@ -38,6 +38,21 @@ class ConcreteRulesTest(unittest.TestCase):
             "summon": "SpidersSpell", "research_gold": 750}, self.prices), (4350, 0))
         self.assertEqual(report.description({"kind": "Mages", "count": 1,
             "summon": "DaemonSpell"}), "1 mage → 1 daemon")
+        self.assertEqual(report.description({"kind": "Mages", "count": 4,
+            "summon": "SpidersSpell"}, current_labels=True), "4 warlocks → 16 spiders")
+        necrolytes = {"kind": "Necrolytes", "count": 5, "summon": "RaiseDeadSpell", "research_gold": 750}
+        self.assertEqual(report.resources(necrolytes, self.prices), (4250, 0))
+        self.assertEqual(report.description(necrolytes), "5 necrolytes → 15 skeletons")
+
+    def test_raise_dead_audit_checks_corpse_count_casts_and_survivors(self):
+        army = {"kind": "Necrolytes", "count": 5, "summon": "RaiseDeadSpell", "corpses": 15}
+        row = dict(mages_withdraw="true", summon_casts_a="5", summon_spell_a="RaiseDeadSpell",
+                   corpses_staged_a="15", skeletons_a="15", live_skeletons_a="4", left_a="4")
+        report.validate_summon(row, army, "a")
+        for field, bad in {"mages_withdraw": "false", "summon_casts_a": "4",
+                           "corpses_staged_a": "14", "skeletons_a": "14", "left_a": "5"}.items():
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                report.validate_summon(dict(row, **{field: bad}), army, "a")
 
     def test_timeout_only_passes_the_correct_goals(self):
         row = dict(outcome="timeout", seconds="180", left_a="1", left_b="1")
@@ -118,7 +133,7 @@ class ConcreteRulesTest(unittest.TestCase):
     def test_removed_healing_cases_are_archived_outside_active_rules(self):
         evidence = json.loads((EXPORT / "report.json").read_text())
         rules = report.render_rule_table(evidence)
-        active, archive = report.render_html(evidence).split("<summary>Archived matchups (3)</summary>")
+        active, archive = report.render_html(evidence).split("<summary>Archived matchups (")
         for case_id in ("healer5-catapults", "healing-unlock-35", "healing-unlock-50"):
             self.assertNotIn(case_id, rules)
             self.assertNotIn(case_id, active)
@@ -127,6 +142,28 @@ class ConcreteRulesTest(unittest.TestCase):
             self.assertNotIn(title, rules)
         healer_rule = next(group for group in evidence["rule_catalog"] if group["id"] == "healer-value")
         self.assertEqual(healer_rule["case_ids"], ["healer5-soldiers", "healer5-archers"])
+
+    def test_paid_summoners_share_budget_and_opponents(self):
+        evidence = json.loads((EXPORT / "report.json").read_text())
+        cases = {case["id"]: case for case in evidence["cases"]}
+        rules = report.render_rule_table(evidence)
+        active, archive = report.render_html(evidence).split("<summary>Archived matchups (")
+        opponents = {"soldiers": 10, "archers": 9, "riders": 5, "catapults": 4}
+        for opponent, count in opponents.items():
+            with self.subTest(opponent=opponent):
+                spiders = cases[f"spider-package-{opponent}"]
+                skeletons = cases[f"skeleton-package-{opponent}"]
+                for case, cost in ((spiders, 4350), (skeletons, 4250)):
+                    self.assertEqual(case["budget_gold_equivalent"], 4350)
+                    self.assertEqual(case["a"]["equivalent"], cost)
+                    self.assertEqual(case["b"]["count"], count)
+                    self.assertIn(case["id"], active)
+                    self.assertIn(case["id"], rules)
+                self.assertEqual(skeletons["a"]["corpses"], 15)
+                bare = f"spiders4-{opponent}"
+                self.assertNotIn(bare, rules)
+                self.assertNotIn(bare, active)
+                self.assertIn(bare, archive)
 
 
 if __name__ == "__main__":

@@ -261,107 +261,98 @@
   {
     "tier": 3,
     "image": "poster-tier-3.png",
-    "width": 2348,
-    "height": 1914,
+    "width": 3478,
+    "height": 972,
     "cases": [
-      {
-        "id": "spiders4-soldiers",
-        "panel": "Spiders · summoned units",
-        "x": 56,
-        "y": 306,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "spiders4-archers",
-        "panel": "Spiders · summoned units",
-        "x": 56,
-        "y": 502,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "spiders4-riders",
-        "panel": "Spiders · summoned units",
-        "x": 56,
-        "y": 698,
-        "width": 1106,
-        "height": 196
-      },
-      {
-        "id": "spiders4-catapults",
-        "panel": "Spiders · summoned units",
-        "x": 56,
-        "y": 894,
-        "width": 1106,
-        "height": 196
-      },
       {
         "id": "spider-package-soldiers",
         "panel": "Spiders · Warlock investment",
-        "x": 1186,
-        "y": 306,
+        "x": 56,
+        "y": 160,
         "width": 1106,
         "height": 196
       },
       {
         "id": "spider-package-archers",
         "panel": "Spiders · Warlock investment",
-        "x": 1186,
-        "y": 502,
+        "x": 56,
+        "y": 356,
         "width": 1106,
         "height": 196
       },
       {
         "id": "spider-package-riders",
         "panel": "Spiders · Warlock investment",
-        "x": 1186,
-        "y": 698,
+        "x": 56,
+        "y": 552,
         "width": 1106,
         "height": 196
       },
       {
         "id": "spider-package-catapults",
         "panel": "Spiders · Warlock investment",
+        "x": 56,
+        "y": 748,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "skeleton-package-soldiers",
+        "panel": "Skeletons · Necrolyte investment",
         "x": 1186,
-        "y": 894,
+        "y": 160,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "skeleton-package-archers",
+        "panel": "Skeletons · Necrolyte investment",
+        "x": 1186,
+        "y": 356,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "skeleton-package-riders",
+        "panel": "Skeletons · Necrolyte investment",
+        "x": 1186,
+        "y": 552,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "skeleton-package-catapults",
+        "panel": "Skeletons · Necrolyte investment",
+        "x": 1186,
+        "y": 748,
         "width": 1106,
         "height": 196
       },
       {
         "id": "daemon-spider-package",
         "panel": "Daemons",
-        "x": 1186,
-        "y": 1186,
+        "x": 2316,
+        "y": 160,
         "width": 1106,
         "height": 196
       },
       {
         "id": "daemon-guards",
         "panel": "Daemons",
-        "x": 1186,
-        "y": 1382,
+        "x": 2316,
+        "y": 356,
         "width": 1106,
         "height": 196
       },
       {
         "id": "daemon-cannons",
         "panel": "Daemons",
-        "x": 1186,
-        "y": 1578,
+        "x": 2316,
+        "y": 552,
         "width": 1106,
         "height": 196
       }
     ],
-    "design_goals": [
-      {
-        "id": "skeletons",
-        "panel": "Skeletons",
-        "x": 72,
-        "y": 1186,
-        "width": 1074,
-        "height": 320
-      }
-    ]
+    "design_goals": []
   }
 ]

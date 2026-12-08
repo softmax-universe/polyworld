@@ -4,7 +4,7 @@
   "seeds": 8,
   "side_assignments": 2,
   "duration_seconds": 180,
-  "battles": 2464,
+  "battles": 2656,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
   "gameplay_changed": false,
@@ -14,35 +14,30 @@
     "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
   },
   "research_gold": 750,
-  "retested_battles": 288,
-  "reused_battles": 2176,
+  "retested_battles": 192,
+  "reused_battles": 2464,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
+  "reuse_reason": "Existing matchups reuse their results. Added four paid Raise Dead matchups with 15 staged corpses and one cast per Necrolyte.",
   "retested_matchups": [
-    "archers-armor-1-n30-u0",
-    "archers-armor-2-n30-u0",
-    "archers-weapon-1-n30-u0",
-    "archers-weapon-2-n30-u0",
-    "catapults-armor-1-n15-u0",
-    "catapults-armor-1-n30-u0",
-    "catapults-armor-2-n15-u0",
-    "catapults-armor-2-n30-u0",
-    "riders-armor-1-n30-u0",
-    "riders-armor-2-n30-u0",
-    "riders-speed-1-n30-u0",
-    "riders-speed-2-n30-u0",
-    "riders-weapon-1-n30-u0",
-    "riders-weapon-2-n30-u0",
-    "soldiers-armor-1-n30-u0",
-    "soldiers-armor-2-n30-u0",
-    "soldiers-weapon-1-n30-u0",
-    "soldiers-weapon-2-n30-u0"
+    "skeleton-package-soldiers-u0",
+    "skeleton-package-soldiers-u1",
+    "skeleton-package-soldiers-u2",
+    "skeleton-package-archers-u0",
+    "skeleton-package-archers-u1",
+    "skeleton-package-archers-u2",
+    "skeleton-package-riders-u0",
+    "skeleton-package-riders-u1",
+    "skeleton-package-riders-u2",
+    "skeleton-package-catapults-u0",
+    "skeleton-package-catapults-u1",
+    "skeleton-package-catapults-u2"
   ],
   "tool_sources": {
-    "tools/lvd/concrete_rules_report.py": "6d1872179ea9e93830d2eb2c9bab98bea8d783e121a566889d44656da137b1ba",
-    "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-    "tools/lvd/stitch_poster.nim": "bc01121382968f143da9cd932ba825088b658efa233b63134947989d6d35f99b",
-    "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
+    "tools/lvd/concrete_rules_report.py": "86b43da3c77f51041b09788b101a07bab190c9ef208e2fe6abfc74a6bed1e430",
+    "tools/lvd/render_armies.nim": "ff43dcba5636b36044f6357de7176a79d052b8318d1da61ac41caa9bd41d9a76",
+    "tools/lvd/stitch_poster.nim": "1f685dcfed8d79ca9b42ba5415834025f0b472db9a80bae34cfa084048663340",
+    "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
+    "tools/lvd/balance_rules.nim": "ff7346327462190c813dd6f38d64a656f08328cd13fe6b9ddd50268a15ee299b"
   },
   "scoring_updates": [
     {
@@ -70,8 +65,34 @@
         "healing-unlock-50-u1",
         "healing-unlock-50-u2"
       ]
+    },
+    {
+      "retested_battles": 288,
+      "reused_battles": 2176,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
+      "retested_matchups": [
+        "archers-armor-1-n30-u0",
+        "archers-armor-2-n30-u0",
+        "archers-weapon-1-n30-u0",
+        "archers-weapon-2-n30-u0",
+        "catapults-armor-1-n15-u0",
+        "catapults-armor-1-n30-u0",
+        "catapults-armor-2-n15-u0",
+        "catapults-armor-2-n30-u0",
+        "riders-armor-1-n30-u0",
+        "riders-armor-2-n30-u0",
+        "riders-speed-1-n30-u0",
+        "riders-speed-2-n30-u0",
+        "riders-weapon-1-n30-u0",
+        "riders-weapon-2-n30-u0",
+        "soldiers-armor-1-n30-u0",
+        "soldiers-armor-2-n30-u0",
+        "soldiers-weapon-1-n30-u0",
+        "soldiers-weapon-2-n30-u0"
+      ]
     }
   ],
-  "rule_manifest_sha256": "d899ff1581b1e544bef3b997dcd88c94c53afdd9b846a56b7e617f922349bbcc",
+  "rule_manifest_sha256": "642c40646f21097be9864fe1101af701ad27a0109c581a8218938c3f0ce001d4",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
 }

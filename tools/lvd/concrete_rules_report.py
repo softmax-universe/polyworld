@@ -24,6 +24,8 @@ from balance_rules_report import army_outlasts, mirrored_interval, seed_uncertai
 NAMES = {"Soldiers": "soldiers", "Archers": "archers", "Riders": "riders",
          "Catapults": "catapults", "Spiders": "spiders", "Mages": "mages",
          "Necrolytes": "healers", "GuardTowers": "guard towers", "CannonTowers": "cannon towers"}
+SUMMONS = {"SpidersSpell": ("spiders", 4), "DaemonSpell": ("daemon", 1),
+           "RaiseDeadSpell": ("skeletons", 3)}
 GOALS = {"winA": "BEATS", "surviveA": "OUTLASTS 180s", "holdA": "HOLDS AGAINST", "nonLossA": "IS NOT DEFEATED BY"}
 POSTER_LINKS = (
     '<p><a href="poster-tier-1.png">Tier 1 battle poster</a> · '
@@ -54,15 +56,20 @@ def resources(army, prices):
     return gold + army.get("research_gold", 0), wood
 
 
-def description(army):
+def description(army, current_labels=False):
     name = NAMES[army["kind"]]
+    spell = army.get("summon")
+    if spell == "RaiseDeadSpell":
+        name = "necrolytes"
+    elif spell and current_labels:
+        name = "warlocks"
     parts = [f'{army["count"]} {name if army["count"] != 1 else name.rstrip("s")}']
     for key, name in [("soldiers", "soldiers"), ("healers", "healer")]:
         if army.get(key):
             parts.append(f'{army[key]} {name if army[key] == 1 else name.rstrip("s") + "s"}')
-    if army.get("summon"):
-        summoned = army["count"] * (4 if army["summon"] == "SpidersSpell" else 1)
-        return parts[0] + f' → {summoned} ' + ("spiders" if army["summon"] == "SpidersSpell" else "daemon")
+    if spell:
+        summon, per_caster = SUMMONS[spell]
+        return f'{parts[0]} → {army["count"] * per_caster} {summon}'
     return " + ".join(parts)
 
 
@@ -114,6 +121,25 @@ def rule_catalog(manifest, cases):
     return result
 
 
+def validate_summon(row, army, side):
+    spell = army.get("summon")
+    if not spell:
+        return
+    if row["mages_withdraw"] != "true" or int(row[f"summon_casts_{side}"]) != army["count"]:
+        raise ValueError("Summoners must cast once and withdraw")
+    if row[f"summon_spell_{side}"] != spell:
+        raise ValueError("Wrong summon")
+    if spell == "RaiseDeadSpell":
+        expected = army["count"] * SUMMONS[spell][1]
+        if int(row[f"corpses_staged_{side}"]) != army["corpses"] or army["corpses"] != expected:
+            raise ValueError("Wrong staged corpse count")
+        if int(row[f"skeletons_{side}"]) != expected:
+            raise ValueError("Every staged corpse must produce one skeleton")
+        survivors = int(row[f"live_skeletons_{side}"])
+        if not 0 <= survivors <= expected or survivors != int(row[f"left_{side}"]):
+            raise ValueError("Only skeletons may count as survivors of the Raise Dead army")
+
+
 def build(manifest, prices, rows):
     if manifest["wood_gold_equivalent"] != .5 or manifest["duration_seconds"] != 180:
         raise ValueError("This audit requires wood = half gold and a 180-second limit")
@@ -140,6 +166,11 @@ def build(manifest, prices, rows):
             gold, wood = resources(army, prices)
             army.update(gold=gold, wood=wood, equivalent=gold + wood / 2,
                         description=description(army), image=spec["id"] + "-" + side + ".png")
+            if "budget_gold_equivalent" in spec:
+                cap = spec["budget_gold_equivalent"]
+                unit = prices["forces"][army["kind"]]
+                if not army["equivalent"] <= cap < army["equivalent"] + unit["gold"] + unit["wood"] / 2:
+                    raise ValueError(f'{spec["id"]} {side} must field the largest army within budget')
             case[side] = army
         case["results"] = []
         for upgrade in spec["upgrade_levels"]:
@@ -157,15 +188,11 @@ def build(manifest, prices, rows):
                         raise ValueError("Upgrade level mismatch")
                     if int(row["research_" + side]) != army.get("research_gold", 0):
                         raise ValueError("Research charge mismatch")
+                    validate_summon(row, army, side)
                 if int(row["healers"]) != spec["a"].get("healers", 0):
                     raise ValueError("Healer count mismatch")
                 if spec["a"].get("healers", 0) and row["healing"] != "true":
                     raise ValueError("Auto Heal must be on")
-                if spec["a"].get("summon"):
-                    if row["mages_withdraw"] != "true" or int(row["summon_casts_a"]) != spec["a"]["count"]:
-                        raise ValueError("Summoners must cast once and withdraw")
-                    if row["summon_spell_a"] != spec["a"]["summon"]:
-                        raise ValueError("Wrong summon")
             case["results"].append(summarize(spec, selected, upgrade, manifest))
         case["passed"] = all(result["passed"] for result in case["results"])
         case["status"] = "PASS" if case["passed"] else "FAIL"
@@ -189,7 +216,7 @@ def render_rule_table(report):
              '<h1>Balance rules</h1>',
              POSTER_LINKS,
              '<p><a href="report.html">Matchup results and costs</a> · <a href="poster.png">Archived combined poster</a></p>',
-             '<p>PASS requires 75% at every shown upgrade level. The spider-number rule requires three of four matchups.</p>',
+             '<p>PASS requires 75% at every shown upgrade level.</p>',
              '<table><tr><th>Rule</th><th>Exact armies / required outcome</th><th>Today</th></tr>']
     for group in report.get('rule_catalog', []):
         entries=[]
@@ -197,7 +224,7 @@ def render_rule_table(report):
             c=cases[id]
             def army_label(side):
                 tag=research_label(c[side])
-                return c[side]['description'] + (' [' + tag + ']' if tag else '')
+                return description(c[side], current_labels=True) + (' [' + tag + ']' if tag else '')
             label=army_label('a')+' '+c['goal_text'].lower()+' '+army_label('b')
             entries.append(f'<li><a href="report.html#{esc(id)}">{esc(label)}</a></li>')
         matchups='<ul>'+''.join(entries)+'</ul>'
@@ -222,7 +249,8 @@ def render_matchups(cases):
             parts.append(f'<h2>{esc(section)}</h2><table><thead><tr><th>Army A</th><th>Required relation and current results</th><th>Army B</th></tr></thead><tbody>')
         def army_cell(side):
             a = case[side]
-            text = f'<img src="armies/{esc(a["image"])}" alt="Game render: {esc(a["description"])}"><strong>{esc(a["description"])}</strong><div class="cost">{a["gold"]:,} gold + {a["wood"]:,} wood</div><small>{a["equivalent"]:,.0f} gold-equivalent'
+            label = esc(description(a, current_labels=True))
+            text = f'<img src="armies/{esc(a["image"])}" alt="Game render: {label}"><strong>{label}</strong><div class="cost">{a["gold"]:,} gold + {a["wood"]:,} wood</div><small>{a["equivalent"]:,.0f} gold-equivalent'
             if a.get("research_gold"): text += f' · includes {a["research_gold"]:,} research gold'
             if a["kind"] == "Spiders": text += ' · unpriced summon test; no independent purchase price'
             if a.get("levels") is not None: text += ' · ' + esc(research_label(a))

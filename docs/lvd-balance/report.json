@@ -1,8 +1,8 @@
 {
   "revision": "3af367d",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
-  "battles": 2464,
-  "cells": 154,
+  "battles": 2656,
+  "cells": 166,
   "manifest": {
     "schema_version": 1,
     "wood_gold_equivalent": 0.5,
@@ -1343,6 +1343,7 @@
       },
       {
         "id": "spiders4-soldiers",
+        "archived": true,
         "section": "Tech 3 summons",
         "title": "Spiders win at equal numbers",
         "a": {
@@ -1368,7 +1369,7 @@
       {
         "id": "spider-package-soldiers",
         "section": "Tech 3 summons",
-        "title": "Four full mages reward their cost",
+        "title": "Warlocks produce a cost-effective spider army",
         "a": {
           "kind": "Mages",
           "count": 4,
@@ -1391,14 +1392,51 @@
           1,
           2
         ],
-        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "spider-production"
+        "rule_id": "spider-production",
+        "budget_gold_equivalent": 4350
+      },
+      {
+        "id": "skeleton-package-soldiers",
+        "section": "Tech 3 summons",
+        "title": "Necrolytes produce a cost-effective skeleton army",
+        "a": {
+          "kind": "Necrolytes",
+          "count": 5,
+          "summon": "RaiseDeadSpell",
+          "corpses": 15,
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "RaiseDeadResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Soldiers",
+          "count": 10
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "poster": true,
+        "tier_only": true,
+        "rule": "skeleton-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "skeleton-production",
+        "budget_gold_equivalent": 4350
       },
       {
         "id": "spiders4-archers",
+        "archived": true,
         "section": "Tech 3 summons",
         "title": "Spiders win at equal numbers",
         "a": {
@@ -1424,7 +1462,7 @@
       {
         "id": "spider-package-archers",
         "section": "Tech 3 summons",
-        "title": "Four full mages reward their cost",
+        "title": "Warlocks produce a cost-effective spider army",
         "a": {
           "kind": "Mages",
           "count": 4,
@@ -1447,14 +1485,51 @@
           1,
           2
         ],
-        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "spider-production"
+        "rule_id": "spider-production",
+        "budget_gold_equivalent": 4350
+      },
+      {
+        "id": "skeleton-package-archers",
+        "section": "Tech 3 summons",
+        "title": "Necrolytes produce a cost-effective skeleton army",
+        "a": {
+          "kind": "Necrolytes",
+          "count": 5,
+          "summon": "RaiseDeadSpell",
+          "corpses": 15,
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "RaiseDeadResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Archers",
+          "count": 9
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "poster": true,
+        "tier_only": true,
+        "rule": "skeleton-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "skeleton-production",
+        "budget_gold_equivalent": 4350
       },
       {
         "id": "spiders4-riders",
+        "archived": true,
         "section": "Tech 3 summons",
         "title": "Spiders win at equal numbers",
         "a": {
@@ -1480,7 +1555,7 @@
       {
         "id": "spider-package-riders",
         "section": "Tech 3 summons",
-        "title": "Four full mages reward their cost",
+        "title": "Warlocks produce a cost-effective spider army",
         "a": {
           "kind": "Mages",
           "count": 4,
@@ -1503,14 +1578,51 @@
           1,
           2
         ],
-        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "spider-production"
+        "rule_id": "spider-production",
+        "budget_gold_equivalent": 4350
+      },
+      {
+        "id": "skeleton-package-riders",
+        "section": "Tech 3 summons",
+        "title": "Necrolytes produce a cost-effective skeleton army",
+        "a": {
+          "kind": "Necrolytes",
+          "count": 5,
+          "summon": "RaiseDeadSpell",
+          "corpses": 15,
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "RaiseDeadResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Riders",
+          "count": 5
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "poster": true,
+        "tier_only": true,
+        "rule": "skeleton-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "skeleton-production",
+        "budget_gold_equivalent": 4350
       },
       {
         "id": "spiders4-catapults",
+        "archived": true,
         "section": "Tech 3 summons",
         "title": "Spiders win at equal numbers",
         "a": {
@@ -1536,7 +1648,7 @@
       {
         "id": "spider-package-catapults",
         "section": "Tech 3 summons",
-        "title": "Four full mages reward their cost",
+        "title": "Warlocks produce a cost-effective spider army",
         "a": {
           "kind": "Mages",
           "count": 4,
@@ -1559,11 +1671,47 @@
           1,
           2
         ],
-        "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+        "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
         "poster": true,
         "rule": "spider-summoners",
         "poster_panel": "Spiders & Daemons",
-        "rule_id": "spider-production"
+        "rule_id": "spider-production",
+        "budget_gold_equivalent": 4350
+      },
+      {
+        "id": "skeleton-package-catapults",
+        "section": "Tech 3 summons",
+        "title": "Necrolytes produce a cost-effective skeleton army",
+        "a": {
+          "kind": "Necrolytes",
+          "count": 5,
+          "summon": "RaiseDeadSpell",
+          "corpses": 15,
+          "research_gold": 750,
+          "purchases": [
+            {
+              "research": "RaiseDeadResearch",
+              "level": 1
+            }
+          ]
+        },
+        "b": {
+          "kind": "Catapults",
+          "count": 4
+        },
+        "goal": "winA",
+        "upgrade_levels": [
+          0,
+          1,
+          2
+        ],
+        "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+        "poster": true,
+        "tier_only": true,
+        "rule": "skeleton-summoners",
+        "poster_panel": "Spiders & Daemons",
+        "rule_id": "skeleton-production",
+        "budget_gold_equivalent": 4350
       },
       {
         "id": "daemon-spider-package",
@@ -2427,13 +2575,13 @@
         "aggregation": "all"
       },
       {
-        "id": "spiders-numbers",
-        "title": "Spiders beat at least 3 of 4 types at equal numbers",
-        "aggregation": "majority"
+        "id": "spider-production",
+        "title": "Warlocks and Spider research pay off under the 4,350 cap",
+        "aggregation": "all"
       },
       {
-        "id": "spider-production",
-        "title": "Four full mages produce a cost-effective spider army",
+        "id": "skeleton-production",
+        "title": "Necrolytes and Raise Dead research pay off under the 4,350 cap",
         "aggregation": "all"
       },
       {
@@ -2476,6 +2624,7 @@
       },
       {
         "id": "skeletons",
+        "archived": true,
         "title": "Skeletons",
         "description": "Tech 3 summon; no combat matchup target specified.",
         "status": "UNSPECIFIED"
@@ -6791,6 +6940,7 @@
     },
     {
       "id": "spiders4-soldiers",
+      "archived": true,
       "section": "Tech 3 summons",
       "title": "Spiders win at equal numbers",
       "a": {
@@ -6897,7 +7047,7 @@
     {
       "id": "spider-package-soldiers",
       "section": "Tech 3 summons",
-      "title": "Four full mages reward their cost",
+      "title": "Warlocks produce a cost-effective spider army",
       "a": {
         "kind": "Mages",
         "count": 4,
@@ -6930,11 +7080,12 @@
         1,
         2
       ],
-      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
+      "budget_gold_equivalent": 4350,
       "results": [
         {
           "upgrade": 0,
@@ -7008,7 +7159,124 @@
       "goal_text": "BEATS"
     },
     {
+      "id": "skeleton-package-soldiers",
+      "section": "Tech 3 summons",
+      "title": "Necrolytes produce a cost-effective skeleton army",
+      "a": {
+        "kind": "Necrolytes",
+        "count": 5,
+        "summon": "RaiseDeadSpell",
+        "corpses": 15,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 necrolytes \u2192 15 skeletons",
+        "image": "skeleton-package-soldiers-a.png"
+      },
+      "b": {
+        "kind": "Soldiers",
+        "count": 10,
+        "gold": 4000,
+        "wood": 0,
+        "equivalent": 4000.0,
+        "description": "10 soldiers",
+        "image": "skeleton-package-soldiers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "skeleton-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "skeleton-production",
+      "budget_gold_equivalent": 4350,
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 19.625,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 19.42,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 19.42,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 10.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
       "id": "spiders4-archers",
+      "archived": true,
       "section": "Tech 3 summons",
       "title": "Spiders win at equal numbers",
       "a": {
@@ -7116,7 +7384,7 @@
     {
       "id": "spider-package-archers",
       "section": "Tech 3 summons",
-      "title": "Four full mages reward their cost",
+      "title": "Warlocks produce a cost-effective spider army",
       "a": {
         "kind": "Mages",
         "count": 4,
@@ -7149,11 +7417,12 @@
         1,
         2
       ],
-      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
+      "budget_gold_equivalent": 4350,
       "results": [
         {
           "upgrade": 0,
@@ -7230,7 +7499,125 @@
       "goal_text": "BEATS"
     },
     {
+      "id": "skeleton-package-archers",
+      "section": "Tech 3 summons",
+      "title": "Necrolytes produce a cost-effective skeleton army",
+      "a": {
+        "kind": "Necrolytes",
+        "count": 5,
+        "summon": "RaiseDeadSpell",
+        "corpses": 15,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 necrolytes \u2192 15 skeletons",
+        "image": "skeleton-package-archers-a.png"
+      },
+      "b": {
+        "kind": "Archers",
+        "count": 9,
+        "gold": 4050,
+        "wood": 450,
+        "equivalent": 4275.0,
+        "description": "9 archers",
+        "image": "skeleton-package-archers-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "skeleton-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "skeleton-production",
+      "budget_gold_equivalent": 4350,
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 16
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 5.0,
+          "median_left_b": 9.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 16
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 5.0,
+          "median_left_b": 9.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "timeout": 12,
+            "B": 4
+          },
+          "median_seconds": 180.0,
+          "median_winning_seconds": null,
+          "median_left_a": 2.5,
+          "median_left_b": 9.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
       "id": "spiders4-riders",
+      "archived": true,
       "section": "Tech 3 summons",
       "title": "Spiders win at equal numbers",
       "a": {
@@ -7337,7 +7724,7 @@
     {
       "id": "spider-package-riders",
       "section": "Tech 3 summons",
-      "title": "Four full mages reward their cost",
+      "title": "Warlocks produce a cost-effective spider army",
       "a": {
         "kind": "Mages",
         "count": 4,
@@ -7370,11 +7757,12 @@
         1,
         2
       ],
-      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
+      "budget_gold_equivalent": 4350,
       "results": [
         {
           "upgrade": 0,
@@ -7448,7 +7836,124 @@
       "goal_text": "BEATS"
     },
     {
+      "id": "skeleton-package-riders",
+      "section": "Tech 3 summons",
+      "title": "Necrolytes produce a cost-effective skeleton army",
+      "a": {
+        "kind": "Necrolytes",
+        "count": 5,
+        "summon": "RaiseDeadSpell",
+        "corpses": 15,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 necrolytes \u2192 15 skeletons",
+        "image": "skeleton-package-riders-a.png"
+      },
+      "b": {
+        "kind": "Riders",
+        "count": 5,
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 riders",
+        "image": "skeleton-package-riders-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "skeleton-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "skeleton-production",
+      "budget_gold_equivalent": 4350,
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 18.0,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 17.46,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 16.96,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 5.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
+      "goal_text": "BEATS"
+    },
+    {
       "id": "spiders4-catapults",
+      "archived": true,
       "section": "Tech 3 summons",
       "title": "Spiders win at equal numbers",
       "a": {
@@ -7558,7 +8063,7 @@
     {
       "id": "spider-package-catapults",
       "section": "Tech 3 summons",
-      "title": "Four full mages reward their cost",
+      "title": "Warlocks produce a cost-effective spider army",
       "a": {
         "kind": "Mages",
         "count": 4,
@@ -7591,11 +8096,12 @@
         1,
         2
       ],
-      "note": "4 full-mana mages summon 16 spiders once, then leave. Includes 750-gold Spider research; opponent is the largest army within 4,350 gold-equivalent.",
+      "note": "Four full-mana Warlocks summon 16 spiders in one cast each, then withdraw. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
       "poster": true,
       "rule": "spider-summoners",
       "poster_panel": "Spiders & Daemons",
       "rule_id": "spider-production",
+      "budget_gold_equivalent": 4350,
       "results": [
         {
           "upgrade": 0,
@@ -7666,6 +8172,123 @@
       ],
       "passed": true,
       "status": "PASS",
+      "goal_text": "BEATS"
+    },
+    {
+      "id": "skeleton-package-catapults",
+      "section": "Tech 3 summons",
+      "title": "Necrolytes produce a cost-effective skeleton army",
+      "a": {
+        "kind": "Necrolytes",
+        "count": 5,
+        "summon": "RaiseDeadSpell",
+        "corpses": 15,
+        "research_gold": 750,
+        "purchases": [
+          {
+            "research": "RaiseDeadResearch",
+            "level": 1
+          }
+        ],
+        "gold": 4250,
+        "wood": 0,
+        "equivalent": 4250.0,
+        "description": "5 necrolytes \u2192 15 skeletons",
+        "image": "skeleton-package-catapults-a.png"
+      },
+      "b": {
+        "kind": "Catapults",
+        "count": 4,
+        "gold": 3600,
+        "wood": 800,
+        "equivalent": 4000.0,
+        "description": "4 catapults",
+        "image": "skeleton-package-catapults-b.png"
+      },
+      "goal": "winA",
+      "upgrade_levels": [
+        0,
+        1,
+        2
+      ],
+      "note": "Five full-mana Necrolytes raise 15 pre-existing corpses in one cast each, then withdraw. One corpse yields one skeleton. Only the casters and shared 750-gold research count toward the 4,350 gold-equivalent cap.",
+      "poster": true,
+      "tier_only": true,
+      "rule": "skeleton-summoners",
+      "poster_panel": "Spiders & Daemons",
+      "rule_id": "skeleton-production",
+      "budget_gold_equivalent": 4350,
+      "results": [
+        {
+          "upgrade": 0,
+          "trials": 16,
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.5782474837716209,
+            1.0
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "A": 16
+          },
+          "median_seconds": 44.394999999999996,
+          "median_winning_seconds": 44.394999999999996,
+          "median_left_a": 11.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 1,
+          "trials": 16,
+          "met": 12,
+          "rate": 0.75,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
+          "ci95": [
+            0.35350710357255327,
+            0.9356166383132571
+          ],
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
+          "outcome_counts": {
+            "A": 12,
+            "B": 4
+          },
+          "median_seconds": 63.019999999999996,
+          "median_winning_seconds": 62.769999999999996,
+          "median_left_a": 8.0,
+          "median_left_b": 0.0
+        },
+        {
+          "upgrade": 2,
+          "trials": 16,
+          "met": 0,
+          "rate": 0.0,
+          "passed": false,
+          "status": "FAIL",
+          "confidence": "confirmed",
+          "ci95": [
+            0.0,
+            0.42175251622837917
+          ],
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
+          "outcome_counts": {
+            "B": 16
+          },
+          "median_seconds": 69.96000000000001,
+          "median_winning_seconds": null,
+          "median_left_a": 0.0,
+          "median_left_b": 4.0
+        }
+      ],
+      "passed": false,
+      "status": "FAIL",
       "goal_text": "BEATS"
     },
     {
@@ -9588,23 +10211,8 @@
       ]
     },
     {
-      "id": "spiders-numbers",
-      "title": "Spiders beat at least 3 of 4 types at equal numbers",
-      "aggregation": "majority",
-      "status": "FAIL",
-      "met": 0,
-      "target": 3,
-      "cases": 4,
-      "case_ids": [
-        "spiders4-soldiers",
-        "spiders4-archers",
-        "spiders4-riders",
-        "spiders4-catapults"
-      ]
-    },
-    {
       "id": "spider-production",
-      "title": "Four full mages produce a cost-effective spider army",
+      "title": "Warlocks and Spider research pay off under the 4,350 cap",
       "aggregation": "all",
       "status": "PARTIAL",
       "met": 1,
@@ -9615,6 +10223,21 @@
         "spider-package-archers",
         "spider-package-riders",
         "spider-package-catapults"
+      ]
+    },
+    {
+      "id": "skeleton-production",
+      "title": "Necrolytes and Raise Dead research pay off under the 4,350 cap",
+      "aggregation": "all",
+      "status": "FAIL",
+      "met": 0,
+      "target": 4,
+      "cases": 4,
+      "case_ids": [
+        "skeleton-package-soldiers",
+        "skeleton-package-archers",
+        "skeleton-package-riders",
+        "skeleton-package-catapults"
       ]
     },
     {
@@ -9672,6 +10295,7 @@
     },
     {
       "id": "skeletons",
+      "archived": true,
       "title": "Skeletons",
       "description": "Tech 3 summon; no combat matchup target specified.",
       "status": "UNSPECIFIED"
@@ -9683,7 +10307,7 @@
     "seeds": 8,
     "side_assignments": 2,
     "duration_seconds": 180,
-    "battles": 2464,
+    "battles": 2656,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
     "gameplay_changed": false,
@@ -9693,35 +10317,30 @@
       "games/light_vs_dark/passiveresearch.nim": "e84647af080695a6dadda04da5d07735b5570c5c34f71d8a995c71b3937ca368"
     },
     "research_gold": 750,
-    "retested_battles": 288,
-    "reused_battles": 2176,
+    "retested_battles": 192,
+    "reused_battles": 2464,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
+    "reuse_reason": "Existing matchups reuse their results. Added four paid Raise Dead matchups with 15 staged corpses and one cast per Necrolyte.",
     "retested_matchups": [
-      "archers-armor-1-n30-u0",
-      "archers-armor-2-n30-u0",
-      "archers-weapon-1-n30-u0",
-      "archers-weapon-2-n30-u0",
-      "catapults-armor-1-n15-u0",
-      "catapults-armor-1-n30-u0",
-      "catapults-armor-2-n15-u0",
-      "catapults-armor-2-n30-u0",
-      "riders-armor-1-n30-u0",
-      "riders-armor-2-n30-u0",
-      "riders-speed-1-n30-u0",
-      "riders-speed-2-n30-u0",
-      "riders-weapon-1-n30-u0",
-      "riders-weapon-2-n30-u0",
-      "soldiers-armor-1-n30-u0",
-      "soldiers-armor-2-n30-u0",
-      "soldiers-weapon-1-n30-u0",
-      "soldiers-weapon-2-n30-u0"
+      "skeleton-package-soldiers-u0",
+      "skeleton-package-soldiers-u1",
+      "skeleton-package-soldiers-u2",
+      "skeleton-package-archers-u0",
+      "skeleton-package-archers-u1",
+      "skeleton-package-archers-u2",
+      "skeleton-package-riders-u0",
+      "skeleton-package-riders-u1",
+      "skeleton-package-riders-u2",
+      "skeleton-package-catapults-u0",
+      "skeleton-package-catapults-u1",
+      "skeleton-package-catapults-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "6d1872179ea9e93830d2eb2c9bab98bea8d783e121a566889d44656da137b1ba",
-      "tools/lvd/render_armies.nim": "906a78319e6a4875ea3391170b81aaa7c445865b986be5e92d968a9dbd29c2d9",
-      "tools/lvd/stitch_poster.nim": "bc01121382968f143da9cd932ba825088b658efa233b63134947989d6d35f99b",
-      "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83"
+      "tools/lvd/concrete_rules_report.py": "86b43da3c77f51041b09788b101a07bab190c9ef208e2fe6abfc74a6bed1e430",
+      "tools/lvd/render_armies.nim": "ff43dcba5636b36044f6357de7176a79d052b8318d1da61ac41caa9bd41d9a76",
+      "tools/lvd/stitch_poster.nim": "1f685dcfed8d79ca9b42ba5415834025f0b472db9a80bae34cfa084048663340",
+      "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
+      "tools/lvd/balance_rules.nim": "ff7346327462190c813dd6f38d64a656f08328cd13fe6b9ddd50268a15ee299b"
     },
     "scoring_updates": [
       {
@@ -9749,9 +10368,35 @@
           "healing-unlock-50-u1",
           "healing-unlock-50-u2"
         ]
+      },
+      {
+        "retested_battles": 288,
+        "reused_battles": 2176,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Existing armies and gameplay are unchanged. Added 30-unit upgrade-value cases and catapult-armor cases; only these new matchups needed new battles.",
+        "retested_matchups": [
+          "archers-armor-1-n30-u0",
+          "archers-armor-2-n30-u0",
+          "archers-weapon-1-n30-u0",
+          "archers-weapon-2-n30-u0",
+          "catapults-armor-1-n15-u0",
+          "catapults-armor-1-n30-u0",
+          "catapults-armor-2-n15-u0",
+          "catapults-armor-2-n30-u0",
+          "riders-armor-1-n30-u0",
+          "riders-armor-2-n30-u0",
+          "riders-speed-1-n30-u0",
+          "riders-speed-2-n30-u0",
+          "riders-weapon-1-n30-u0",
+          "riders-weapon-2-n30-u0",
+          "soldiers-armor-1-n30-u0",
+          "soldiers-armor-2-n30-u0",
+          "soldiers-weapon-1-n30-u0",
+          "soldiers-weapon-2-n30-u0"
+        ]
       }
     ],
-    "rule_manifest_sha256": "d899ff1581b1e544bef3b997dcd88c94c53afdd9b846a56b7e617f922349bbcc",
+    "rule_manifest_sha256": "642c40646f21097be9864fe1101af701ad27a0109c581a8218938c3f0ce001d4",
     "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics."
   }
 }

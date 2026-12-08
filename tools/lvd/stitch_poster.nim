@@ -1,8 +1,7 @@
 ## Pixie posters using the game's army screenshots.
 ## nim c -r tools/lvd/stitch_poster.nim [docs/lvd-balance] [--tiers-only]
-import std/[json, math, os, strutils, tables]
+import std/[json, math, os, sequtils, strutils, tables]
 import pixie, chroma, vmath
-import ../../games/light_vs_dark/content
 
 const
   Margin = 56
@@ -11,12 +10,11 @@ const
   PanelHeader = 72
   RowHeight = 196
   GoalHeight = 164
-  SkeletonHeight = 320
   Header = 196
   Footer = 112
   TierFooter = Footer + 28
-  TierTwoHeader = 88
-  TierTwoFooter = 28
+  CompactTierHeader = 88
+  CompactTierFooter = 28
   ArmyWidth = 388
   CenterWidth = 266
 
@@ -26,6 +24,7 @@ let
   white = parseHtmlColor("#eff3f9")
   muted = parseHtmlColor("#a4b3c8")
   gold = parseHtmlColor("#e5bf78")
+  goldBackground = parseHtmlColor("#463522")
   red = parseHtmlColor("#ff8290")
   redBackground = parseHtmlColor("#632332")
   green = parseHtmlColor("#8bdfb5")
@@ -34,9 +33,8 @@ let
 var regular, bold: Font
 
 type Panel = object
-  name: string
+  name, caption: string
   cases, goals: seq[JsonNode]
-  skeletonCard: JsonNode
 
 proc box(image: Image, x, y, width, height: int, tint: Color) =
   let ctx = newContext(image)
@@ -58,8 +56,10 @@ proc whole(n: int): string =
     if i > 0 and (raw.len - i) mod 3 == 0: result.add ','
     result.add ch
 
-proc armyLabel(army: JsonNode): string =
+proc armyLabel(army: JsonNode, showInvestment: bool): string =
   result = army["description"].getStr.replace(" → ", ": ")
+  if showInvestment and army["kind"].getStr == "Mages":
+    result = result.replace(" mages", " warlocks").replace(" mage", " warlock")
   if army.hasKey("levels"):
     for kind, level in army["levels"]:
       let short = case kind
@@ -71,29 +71,35 @@ proc armyLabel(army: JsonNode): string =
   elif army.hasKey("upgrade"):
     result.add " U" & $army["upgrade"].getInt
 
-proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark = "") =
+proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark: string,
+    showInvestment: bool) =
   image.box(x, y, ArmyWidth, RowHeight - 8, card)
   let shot = readImage(root / "armies" / army["image"].getStr)
   image.draw(shot.resize(336, 126), translate(vec2((x + 26).float32, y.float32)))
-  image.text(army.armyLabel, x + 16, y + 124, ArmyWidth - 32, 24, strong = true)
+  image.text(army.armyLabel(showInvestment), x + 16, y + 124, ArmyWidth - 32, 24, strong = true)
   var price = whole(army["gold"].getInt) & "g  " & whole(army["wood"].getInt) & "w"
   if army["kind"].getStr == "Spiders": price = "summoned"
-  elif army.getOrDefault("research_gold").getInt > 0: price.add " *"
+  elif army.getOrDefault("research_gold").getInt > 0:
+    price.add(if showInvestment: " · incl. research" else: " *")
   image.text(price, x + 16, y + 157, ArmyWidth - 32, 22, gold)
   if budgetMark.len > 0:
     let badgeX = x + ArmyWidth - 120
     image.text(budgetMark, badgeX, y + 112, 104, 52, gold, strong = true, centered = true)
     image.text("BUDGET", badgeX, y + 164, 104, 15, muted, strong = true, centered = true)
 
-proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark = "") =
+proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: string,
+    showInvestment: bool) =
   let ax = x + 16
   let cx = ax + ArmyWidth + 16
   let bx = cx + CenterWidth + 16
-  image.armyCard(spec["a"], ax, y, root, budgetMark)
-  image.armyCard(spec["b"], bx, y, root)
+  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment)
+  image.armyCard(spec["b"], bx, y, root, "", showInvestment)
   let passed = spec["passed"].getBool
-  let tint = if passed: green else: red
-  image.box(cx, y, CenterWidth, RowHeight - 8, if passed: greenBackground else: redBackground)
+  let partial = showInvestment and not passed and spec["results"].getElems.anyIt(it["passed"].getBool)
+  let (status, tint, fill) = if passed: ("PASS", green, greenBackground)
+    elif partial: ("PARTIAL", gold, goldBackground)
+    else: ("FAIL", red, redBackground)
+  image.box(cx, y, CenterWidth, RowHeight - 8, fill)
   image.box(cx, y, CenterWidth, 4, tint)
   let relation = case spec["goal"].getStr
     of "winA": "BEATS"
@@ -101,8 +107,8 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark =
     of "holdA": "HOLDS"
     else: "RESISTS"
   image.text(relation, cx + 10, y + 10, CenterWidth - 20, 22, white, centered = true)
-  image.text(if passed: "PASS" else: "FAIL", cx + 10, y + 41,
-    CenterWidth - 20, 36, tint, strong = true, centered = true)
+  image.text(status, cx + 10, y + 41, CenterWidth - 20, 36, tint,
+    strong = true, centered = true)
   let first = spec["results"][0]
   let main = (if spec["results"].len > 1: "U0 " else: "") &
     $first["met"].getInt & "/" & $first["trials"].getInt & " ±" &
@@ -118,34 +124,13 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark =
     y + 153, CenterWidth - 20, 20, muted, centered = true)
 
 proc panelHeight(panel: Panel): int =
-  PanelHeader + panel.cases.len * RowHeight + panel.goals.len * GoalHeight +
-    (if panel.skeletonCard.isNil: 0 else: SkeletonHeight)
+  PanelHeader + panel.cases.len * RowHeight + panel.goals.len * GoalHeight
 
 proc goalCard(image: Image, goal: JsonNode, x, y: int) =
   image.box(x + 16, y, PanelWidth - 32, GoalHeight - 12, parseHtmlColor("#1b2533"))
   image.text(goal["title"].getStr, x + 36, y + 15, PanelWidth - 72, 29, strong = true)
   image.text(goal["status"].getStr, x + 36, y + 57, PanelWidth - 72, 21, gold)
   image.text(goal["description"].getStr, x + 36, y + 90, PanelWidth - 72, 21, muted)
-
-proc skeletonCard(image: Image, goal: JsonNode, x, y: int, root: string) =
-  let stats = unitOf(0, SkeletonUnit)
-  let spell = spellStats(RaiseDeadSpell)
-  let research = researchStats(spell.research, 1)
-  image.box(x + 16, y, PanelWidth - 32, SkeletonHeight - 8, card)
-  let shot = readImage(root / "armies" / "skeleton-card-a.png")
-  image.draw(shot.resize(440, 165), translate(vec2((x + 31).float32, (y + 26).float32)))
-  image.text($stats.hp & " HP  ·  " & $stats.sightTiles & "-tile sight  ·  " &
-    $stats.food & " food", x + 31, y + 196, 440, 27, gold, strong = true, centered = true)
-  image.text("Temporary summon", x + 31, y + 239, 440, 23, muted, centered = true)
-  let tx = x + 495
-  let tw = PanelWidth - 527
-  image.text("Raise Dead", tx, y + 24, tw, 32, gold, strong = true)
-  image.text(whole(research.gold) & "g research at the Sanctum", tx, y + 71, tw, 23)
-  image.text($spell.mana & " mana per corpse  ·  " & $spell.rangeTiles & "-tile range",
-    tx, y + 106, tw, 23)
-  image.text("Up to 3 visible, mature corpses per cast", tx, y + 141, tw, 23)
-  image.text("Auto Raise starts on and needs the research", tx, y + 176, tw, 23)
-  image.text("COMBAT MATCHUP " & goal["status"].getStr, tx, y + 233, tw, 21, muted, strong = true)
 
 proc towerBudgetMark(spec: JsonNode): string =
   case spec.getOrDefault("rule_id").getStr
@@ -154,13 +139,15 @@ proc towerBudgetMark(spec: JsonNode): string =
   else: ""
 
 proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: JsonNode,
-    towerBudgets = false) =
+    towerBudgets = false, showInvestment = false) =
   image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
   image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
+  if panel.caption.len > 0:
+    image.text(panel.caption, x + PanelWidth - 388, top + 31, 370, 20, muted, centered = true)
   for j, spec in panel.cases:
     let y = top + PanelHeader + j * RowHeight
     let budgetMark = if towerBudgets: towerBudgetMark(spec) else: ""
-    image.matchup(spec, x, y, root, budgetMark)
+    image.matchup(spec, x, y, root, budgetMark, showInvestment)
     let row = %*{"id": spec["id"].getStr, "panel": panel.name,
       "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
     if budgetMark.len > 0: row["attacker_budget"] = %budgetMark
@@ -171,10 +158,6 @@ proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: Js
     layout["design_goals"].add %*{"id": goal["id"].getStr, "panel": panel.name,
       "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
     y += GoalHeight
-  if not panel.skeletonCard.isNil:
-    image.skeletonCard(panel.skeletonCard, x, y, root)
-    layout["design_goals"].add %*{"id": panel.skeletonCard["id"].getStr, "panel": panel.name,
-      "x": x + 16, "y": y, "width": PanelWidth - 32, "height": SkeletonHeight}
 
 proc sheetTitle(image: Image, title: string) =
   image.fill(background)
@@ -200,7 +183,7 @@ proc sheetFooter(image: Image, tier = 0) =
   let width = image.width - Margin * 2
   let top = image.height - (if tier == 0: Footer else: TierFooter)
   let prices = "g gold · w wood (half value) · * research included"
-  image.text(prices & (if tier in {0, 3}: " · bare spiders: number test" else: ""),
+  image.text(prices & (if tier == 0: " · bare spiders: number test" else: ""),
     Margin, top + 12, width, 20, muted)
   let upgradeLegend = if tier == 0: "U/W/A/S: all/weapon/armor/riding"
     else: "U: passive upgrade level"
@@ -208,7 +191,6 @@ proc sheetFooter(image: Image, tier = 0) =
     Margin, top + 44, width, 20, muted)
   let conditions = case tier
     of 1: "Open-field matches · Archer kiting enabled"
-    of 3: "Warlocks summon then leave"
     else: "Mages summon then leave · Auto Heal ON"
   image.text(conditions & " · Full statistics: rules-table.html",
     Margin, top + 76, width, 20, muted)
@@ -243,8 +225,8 @@ proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
 
 proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
     tier: int, subtitle: string): JsonNode =
-  let compact = tier == 2
-  let headerHeight = if compact: TierTwoHeader else: Header + 38
+  let compact = tier in {2, 3}
+  let headerHeight = if compact: CompactTierHeader else: Header + 38
   let width = Margin * 2 + columns.len * PanelWidth + (columns.len - 1) * PanelGap
   var height = 0
   var shown = 0
@@ -254,7 +236,7 @@ proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
       columnHeight += panel.panelHeight
       shown += panel.cases.len
     height = max(height, columnHeight)
-  height += headerHeight + (if compact: TierTwoFooter else: TierFooter)
+  height += headerHeight + (if compact: CompactTierFooter else: TierFooter)
   let name = "poster-tier-" & $tier & ".png"
   let image = newImage(width, height)
   let title = "TIER " & $tier
@@ -266,11 +248,22 @@ proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
     let x = Margin + i * (PanelWidth + PanelGap)
     var top = headerHeight
     for panel in column:
-      image.drawPanel(panel, x, top, root, result, towerBudgets = compact)
+      image.drawPanel(panel, x, top, root, result, towerBudgets = tier == 2,
+        showInvestment = tier == 3)
       top += panel.panelHeight + PanelGap
   if not compact: image.sheetFooter(tier)
   image.writeFile(root / name)
   echo root / name, " ", width, "×", height
+
+proc packageCaption(panel: Panel): string =
+  if panel.cases.len == 0: return
+  let first = panel.cases[0]
+  let cap = first.getOrDefault("budget_gold_equivalent").getInt
+  if cap > 0: result = whole(cap) & "g eq. cap"
+  let corpses = first["a"].getOrDefault("corpses").getInt
+  if corpses > 0:
+    if result.len > 0: result.add " · "
+    result.add $corpses & " staged corpses"
 
 proc renderTiers(report: JsonNode, root: string) =
   var
@@ -283,10 +276,9 @@ proc renderTiers(report: JsonNode, root: string) =
     breaches = Panel(name: "Siege against towers")
     siege = Panel(name: "Catapults")
     healing = Panel(name: "Flesh Bind & healing")
-    spiders = Panel(name: "Spiders · summoned units")
     spiderPackages = Panel(name: "Spiders · Warlock investment")
+    skeletonPackages = Panel(name: "Skeletons · Necrolyte investment")
     daemons = Panel(name: "Daemons")
-    skeletons = Panel(name: "Skeletons")
   for spec in report["cases"]:
     if not spec["poster"].getBool or spec.getOrDefault("archived").getBool or
         spec["section"].getStr == "Upgrade value": continue
@@ -296,7 +288,8 @@ proc renderTiers(report: JsonNode, root: string) =
     of "Spiders & Daemons":
       if id.startsWith("daemon-"): daemons.cases.add spec
       elif id.startsWith("spider-package-"): spiderPackages.cases.add spec
-      else: spiders.cases.add spec
+      elif id.startsWith("skeleton-package-"): skeletonPackages.cases.add spec
+      elif not id.startsWith("spiders4-"): raise newException(ValueError, "No summon panel for " & id)
     else:
       if id.startsWith("catapults"): breaches.cases.add spec
       elif id.startsWith("catapult"): siege.cases.add spec
@@ -315,15 +308,16 @@ proc renderTiers(report: JsonNode, root: string) =
       pushing.goals.add note
     of "frontline": mixed.goals.add goal
     of "healing-trio", "tech-progression": healing.goals.add goal
-    of "skeletons": skeletons.skeletonCard = goal
+    of "skeletons": discard
     else: raise newException(ValueError, "No design tier for " & goal["id"].getStr)
+  spiderPackages.caption = spiderPackages.packageCaption
+  skeletonPackages.caption = skeletonPackages.packageCaption
   let tiers = newJArray()
   tiers.add renderTier(report, [@[swords, mixed, pushing]],
     root, 1, "Swords, archers, mixed armies & pushing")
   tiers.add renderTier(report, [@[riders, siege], @[guards, healing], @[cannons, breaches]],
     root, 2, "")
-  tiers.add renderTier(report, [@[spiders, skeletons], @[spiderPackages, daemons]],
-    root, 3, "Spiders, skeletons & daemons")
+  tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3, "")
   writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
 
 proc main() =
@@ -337,7 +331,8 @@ proc main() =
   for name in report["manifest"]["poster_panels"]:
     grouped[name.getStr] = Panel(name: name.getStr)
   for spec in report["cases"]:
-    if spec["poster"].getBool: grouped[spec["poster_panel"].getStr].cases.add spec
+    if spec["poster"].getBool and not spec.getOrDefault("tier_only").getBool:
+      grouped[spec["poster_panel"].getStr].cases.add spec
   for goal in report["design_goals"]: grouped["Design goals"].goals.add goal
   var panels: seq[Panel]
   for panel in grouped.values: panels.add panel

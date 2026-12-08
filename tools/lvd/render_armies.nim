@@ -33,10 +33,14 @@ proc close(target: var Target) =
 
 proc main() =
   let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
-  let skeletonCardOnly = paramCount() > 1 and paramStr(2) == "--skeleton-card"
-  let cases = if skeletonCardOnly: newJArray()
-    else: parseFile("tools/lvd/balance_rules.json")["cases"]
-  cases.add %*{"id": "skeleton-card", "a": {"kind": "Skeletons", "count": 3}}
+  let mode = if paramCount() > 1: paramStr(2) else: ""
+  let cases = newJArray()
+  if mode != "--skeleton-card":
+    for spec in parseFile("tools/lvd/balance_rules.json")["cases"]:
+      if mode != "--skeleton-packages" or spec["a"].getOrDefault("summon").getStr == $RaiseDeadSpell:
+        cases.add spec
+  if mode != "--skeleton-packages":
+    cases.add %*{"id": "skeleton-card", "a": {"kind": "Skeletons", "count": 3}}
   createDir(output)
   let window = newWindow("LvD balance army screenshots", ivec2(Width, Height),
     visible = false, vsync = false, msaa = msaa4x)
@@ -63,9 +67,11 @@ proc main() =
     for (side, player) in [("a", 0), ("b", 1)]:
       let army = spec.getOrDefault(side)
       if army.isNil: continue
+      let summon = army.getOrDefault("summon").getStr
+      let corpses = army.getOrDefault("corpses").getInt
       let key = $player & ":" & army["kind"].getStr & ":" & $army["count"].getInt &
         ":" & $army.getOrDefault("healers").getInt & ":" &
-        $army.getOrDefault("soldiers").getInt & ":" & army.getOrDefault("summon").getStr
+        $army.getOrDefault("soldiers").getInt & ":" & summon & ":" & $corpses
       let path = output / (spec["id"].getStr & "-" & side & ".png")
       if key in cache:
         cache[key].writeFile(path)
@@ -120,10 +126,14 @@ proc main() =
           of "Spiders": SpiderUnit
           of "Mages": MageUnit
           else: raise newException(ValueError, "Unknown army")
-        if army.hasKey("summon"):
-          troops(if army["summon"].getStr == "SpidersSpell": SpiderUnit else: SummonUnit,
-            if army["summon"].getStr == "SpidersSpell": count * 4 else: count, player)
+        case summon
+        of $SpidersSpell: troops(SpiderUnit, count * 4, player)
+        of $DaemonSpell: troops(SummonUnit, count, player)
+        of "", $RaiseDeadSpell: discard
+        else: raise newException(ValueError, "Unknown summon: " & summon)
         troops(kind, count, player)
+        if summon == $RaiseDeadSpell:
+          troops(SkeletonUnit, corpses, player)
         troops(ClericUnit, army.getOrDefault("healers").getInt, player)
       let center = (low + high) / 2
       let eye = center + normalize(vec3(4, 6, 9)) * 90

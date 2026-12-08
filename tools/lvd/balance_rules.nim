@@ -35,6 +35,7 @@ type
     heal: bool
     summonSpiders: bool
     summonDaemon: bool
+    corpses: int
     startingMana: int32
     levels: array[ResearchKind, int32]
   Scenario = object
@@ -68,10 +69,12 @@ proc studyInts(prefix: string, defaults: seq[int]): seq[int] =
       return
   defaults
 
-proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon
+proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon or a.corpses > 0
 
 proc summonSpell(a: Army): SpellKind =
-  if a.summonDaemon: DaemonSpell else: SpidersSpell
+  if a.corpses > 0: RaiseDeadSpell
+  elif a.summonDaemon: DaemonSpell
+  else: SpidersSpell
 
 proc resources(a: Army): tuple[gold, wood: int] =
   ## Preserve the actual resource split, including paid spell/upgrade research.
@@ -113,6 +116,9 @@ proc manifestArmy(node: JsonNode, upgrade: int): Army =
     result.summonDaemon = spell == DaemonSpell
     result.startingMana = CasterMaxMana
     result.levels[spellResearch(spell)] = 1
+    if spell == RaiseDeadSpell:
+      result.corpses = node["corpses"].getInt
+      doAssert result.corpses == result.count * (CasterMaxMana div spellMana(spell)).int
 
 proc writePrices(output: string) =
   var data = %*{"forces": {}, "research": {}}
@@ -177,12 +183,14 @@ proc writeTechCosts(output: string) =
   f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
-  if suite == "concrete":
+  if suite in ["concrete", "skeleton-packages"]:
     let manifest = parseFile(currentSourcePath().parentDir / "balance_rules.json")
     for spec in manifest["cases"]:
+      let rule = spec["rule"].getStr
+      if suite == "skeleton-packages" and rule != "skeleton-summoners": continue
       for upgrade in spec["upgrade_levels"]:
         let level = upgrade.getInt
-        result.add Scenario(rule: spec["rule"].getStr,
+        result.add Scenario(rule: rule,
           label: spec["id"].getStr & "-u" & $level,
           a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level))
     return
@@ -367,13 +375,15 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var ids: array[2, seq[int32]]
   var medics: seq[Unit]
   var summoners: array[2, seq[Unit]]
-  var spidersSummoned, daemonsSummoned, summonCasts: array[2, int]
+  var spidersSummoned, daemonsSummoned, skeletonsSummoned, summonCasts: array[2, int]
+  var stagedCorpses: array[2, seq[Unit]]
   let armies = [s.a, s.b]
   for side in 0 .. 1:
     let owner = (side xor mirror).int32
     let a = armies[side]
     w.players[owner].researchLevels = a.levels
-    if a.kind == Necrolytes: w.players[owner].researchLevels[FleshBindResearch] = 1
+    if a.kind == Necrolytes and not a.isSummoner:
+      w.players[owner].researchLevels[FleshBindResearch] = 1
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
         let lane = if a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
@@ -383,7 +393,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
         let id = w.spawnUnit(owner, Kinds[a.kind.ord], tile2(x, 40 + lane))
         let u = w.units[w.unitIndex(id)]
         u.body.facing = if owner == 0: FixedZero else: FixedPi
-        u.autoHeal = a.kind == Necrolytes
+        u.autoHeal = a.kind == Necrolytes and not a.isSummoner
         u.autoRaise = false
         u.selfPreservation = true
         if a.isSummoner:
@@ -415,17 +425,36 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       doAssert u.mana == CasterStartingMana
       ids[side].add id
       medics.add u
+  for side in 0 .. 1:
+    if armies[side].corpses == 0: continue
+    for caster in summoners[side]:
+      # Use the first three neighboring tiles the spider spell would fill.
+      # Mature remains are an input to this isolated investment test.
+      for dx in -1'i32 .. 1'i32:
+        let tile = tile2(caster.tile.x.int32 + dx, caster.tile.y.int32 - 1)
+        doAssert w.tileFree(tile.x, tile.y)
+        let id = w.spawnUnit(caster.owner, SoldierUnit, tile)
+        let corpse = w.units[w.unitIndex(id)]
+        w.players[caster.owner].foodUsed += unitOf(caster.owner, SoldierUnit).food
+        w.damageEntity(id, corpse.hp)
+        corpse.deathTicks = CorpseTicks - CorpseDelayTicks
+        doAssert w.corpseReadyToRaise(corpse)
+        stagedCorpses[side].add corpse
+    doAssert stagedCorpses[side].len == armies[side].corpses
   w.rebuildVision()
   for side in 0 .. 1:
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
         doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
-  # Mages pay for one initial cast, then leave. Only the summoned force
+  # Summoners pay for one initial cast, then leave. Only the summoned force
   # participates in elimination, so surviving producers cannot force a timeout.
   for side in 0 .. 1:
     let spell = armies[side].summonSpell
-    let kind = if spell == DaemonSpell: SummonUnit else: SpiderUnit
+    let kind = case spell
+      of DaemonSpell: SummonUnit
+      of RaiseDeadSpell: SkeletonUnit
+      else: SpiderUnit
     for rank, caster in summoners[side]:
       let before = w.units.len
       let mana = caster.mana
@@ -438,13 +467,17 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
         let summon = w.units[i]
         doAssert summon.kind == kind and summon.owner == caster.owner
         ids[side].add summon.id
-        if kind == SpiderUnit: inc spidersSummoned[side]
+        case kind
+        of SpiderUnit: inc spidersSummoned[side]
+        of SkeletonUnit: inc skeletonsSummoned[side]
         else: inc daemonsSummoned[side]
         doAssert w.applyAttackMove(summon.owner, summon.id, if summon.owner == 0: 58 else: 22, 40)
       doAssert caster.holdFire
       let exitX = if caster.owner == 0: 12'i32 else: 67'i32
       doAssert w.applyMove(caster.owner, caster.id, exitX,
         40 + (rank * 3 - (summoners[side].len - 1) * 3 div 2).int32)
+    for corpse in stagedCorpses[side]:
+      doAssert corpse.deathTicks == 0, "Each staged corpse must be raised exactly once"
   proc remaining(side: int): tuple[n, hp: int] =
     for id in ids[side]:
       if id.isUnitId:
@@ -471,20 +504,21 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var healed = 0
   for u in medics: healed += u.healingDoneHp
   if not s.a.heal: doAssert healed == 0
-  var spidersAlive, daemonsAlive, magesAlive: array[2, int]
+  var spidersAlive, daemonsAlive, skeletonsAlive, magesAlive: array[2, int]
   for u in w.units:
     if u.hp <= 0 or u.state == UnitDying: continue
     let side = (u.owner xor mirror.int32).int
     if u.kind == SpiderUnit: inc spidersAlive[side]
     if u.kind == SummonUnit: inc daemonsAlive[side]
+    if u.kind == SkeletonUnit: inc skeletonsAlive[side]
     if u.kind == MageUnit: inc magesAlive[side]
   for side in 0 .. 1:
     if armies[side].isSummoner:
-      doAssert remaining(side).n == spidersAlive[side] + daemonsAlive[side],
-        "Withdrawn mages must not count as combat survivors"
+      doAssert remaining(side).n == spidersAlive[side] + daemonsAlive[side] + skeletonsAlive[side],
+        "Withdrawn casters must not count as combat survivors"
       for caster in summoners[side]:
-        doAssert caster.holdFire and caster.castSerial == 1,
-          "Mages cast once and withdraw without firing or resummoning"
+        doAssert caster.holdFire and not caster.autoRaise and not caster.autoHeal and
+          caster.castSerial == 1, "Casters cast once and withdraw without firing or healing"
   let outcome = if a.n == 0 and b.n == 0: "draw" elif b.n == 0: "A" elif a.n == 0: "B" else: "timeout"
   if outcomeOnly: return outcome
   let ca = (s.a.count * s.a.kind.cost2 + s.a.healers * Necrolytes.cost2 + s.a.soldiers * Soldiers.cost2).float / 2 + s.a.researchCharge.float + s.a.infrastructureCharge.float
@@ -497,7 +531,8 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   let rb = s.b.resources
   doAssert ra.gold.float + ra.wood.float / 2 == ca
   doAssert rb.gold.float + rb.wood.float / 2 == cb
-  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge},{ra.gold},{ra.wood},{rb.gold},{rb.wood}"
+  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge},{ra.gold},{ra.wood},{rb.gold},{rb.wood}" &
+    &",{skeletonsSummoned[0]},{skeletonsSummoned[1]},{skeletonsAlive[0]},{skeletonsAlive[1]},{stagedCorpses[0].len},{stagedCorpses[1].len}"
 
 const UpgradeStudies = [
   (Archers, KeenflightArrows), (Soldiers, TemperedEdges),
@@ -548,7 +583,7 @@ when isMainModule:
   for argument in commandLineParams():
     if not argument.startsWith("--"): positional.add argument
   if positional.len < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: concrete, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: concrete, skeleton-packages, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
   let suite = positional[0]
   let output = positional[1]
   if suite == "prices":
@@ -596,12 +631,14 @@ when isMainModule:
     seen.incl s.label
     doAssert s.a.count > 0 and s.b.count > 0
     doAssert (s.a.kind notin {Mages, Necrolytes} or
-      (s.rule in ["spider-summoners", "daemon-spiders", "daemon-towers"] and s.a.kind == Mages and s.a.isSummoner)) and
+      (s.rule in ["spider-summoners", "daemon-spiders", "daemon-towers"] and s.a.kind == Mages and s.a.isSummoner) or
+      (s.rule == "skeleton-summoners" and s.a.kind == Necrolytes and s.a.corpses > 0)) and
       (s.b.kind notin {Mages, Necrolytes} or
        (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b"
+  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b," &
+    "skeletons_a,skeletons_b,live_skeletons_a,live_skeletons_b,corpses_staged_a,corpses_staged_b"
   for i, s in all:
     if i < startIndex or i >= endIndex: continue
     for seed in seedStart ..< seedStart + seeds:

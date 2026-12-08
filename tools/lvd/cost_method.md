@@ -121,16 +121,14 @@ piercing damage in an Archer mirror bypasses that armor. Rider Speed is
 omitted because its value depends on movement and matchups across unit types.
 
 The historical `upgrade-break-even.json` scan rounded the opposing army down
-and stopped when 12 wins became impossible. The current report,
-`upgrade-matchups.json`, resumes the archived Tier II Archer studies because
-they have the same troop counts and combat stats. All other rows run under
-the current rules from scratch. The report records the trials used to rule out
-every earlier size and the complete 16-trial result for each winning size.
+and stopped when 12 wins became impossible. The refreshed `upgrade-matchups.json`
+remeasures all displayed rows with the current Archer movement and Soldier melee
+rules. The report records the trials used to rule out every earlier size and the
+complete 16-trial result for each winning size.
 
 ```sh
 nim c -d:headless --out:/tmp/lvd-upgrade-rules tools/lvd/balance_rules.nim
-python3 tools/lvd/upgrade_matchups.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json docs/lvd-balance/upgrade-matchups.json \
-  --reuse-archived archer-arrows-2 --reuse-archived archer-armor-2
+python3 tools/lvd/upgrade_matchups.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json docs/lvd-balance/upgrade-matchups.json
 nim c -r tools/lvd/render_armies.nim docs/lvd-balance/upgrade-armies --upgrade-matchups docs/lvd-balance/upgrade-matchups.json
 nim c -r tools/lvd/upgrade_break_even_poster.nim docs/lvd-balance/upgrade-matchups.json
 python3 -m unittest discover -s tests -p 'test_lvd_upgrade_*.py'
@@ -138,8 +136,8 @@ python3 -m unittest discover -s tests -p 'test_lvd_upgrade_*.py'
 
 To run a new study with the old rounding and win threshold, run
 `python3 tools/lvd/upgrade_break_even.py /tmp/lvd-upgrade-rules /tmp/lvd-break-even.json`.
-Keep the historical scan for reference. Omit `--reuse-archived` to measure
-all current matchups from scratch, for example after an Archer balance change.
+Keep the historical scan for reference. Use `--reuse-archived` for a study only
+when its army sizes, stats and combat behavior match the historical scan.
 
 Both upgrade drivers distribute army sizes across the available CPU cores.
 Use `--jobs N` to cap concurrent game processes or `--jobs 1` for a serial run.

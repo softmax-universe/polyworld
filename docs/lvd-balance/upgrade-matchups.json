@@ -5,11 +5,8 @@
   "mirrors": 2,
   "trials": 16,
   "budgetRounding": "nearest-whole-unit",
-  "reusedArchiveStudies": [
-    "archer-armor-2",
-    "archer-arrows-2"
-  ],
-  "additionalBattles": 1704,
+  "reusedArchiveStudies": [],
+  "additionalBattles": 1740,
   "rows": [
     {
       "unit": "Archers",
@@ -21,12 +18,12 @@
       "unitWood": 50,
       "extraUnits": 2,
       "id": "archer-arrows-1",
-      "count": 9,
-      "opponentCount": 11,
+      "count": 8,
+      "opponentCount": 10,
       "wins": 10,
       "trials": 16,
-      "examinedThrough": 9,
-      "additionalBattles": 88,
+      "examinedThrough": 8,
+      "additionalBattles": 82,
       "observations": [
         {
           "count": 1,
@@ -55,21 +52,16 @@
         },
         {
           "count": 6,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 7,
           "wins": 2,
           "trials": 10
         },
         {
-          "count": 8,
-          "wins": 6,
-          "trials": 14
+          "count": 7,
+          "wins": 8,
+          "trials": 16
         },
         {
-          "count": 9,
+          "count": 8,
           "wins": 10,
           "trials": 16
         }
@@ -85,12 +77,12 @@
       "unitWood": 0,
       "extraUnits": 2,
       "id": "soldier-sword-1",
-      "count": 24,
-      "opponentCount": 26,
-      "wins": 10,
+      "count": 8,
+      "opponentCount": 10,
+      "wins": 13,
       "trials": 16,
-      "examinedThrough": 24,
-      "additionalBattles": 224,
+      "examinedThrough": 8,
+      "additionalBattles": 76,
       "observations": [
         {
           "count": 1,
@@ -119,97 +111,17 @@
         },
         {
           "count": 6,
-          "wins": 0,
-          "trials": 8
+          "wins": 2,
+          "trials": 10
         },
         {
           "count": 7,
-          "wins": 0,
-          "trials": 8
+          "wins": 2,
+          "trials": 10
         },
         {
           "count": 8,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 9,
-          "wins": 2,
-          "trials": 10
-        },
-        {
-          "count": 10,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 11,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 12,
-          "wins": 2,
-          "trials": 10
-        },
-        {
-          "count": 13,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 14,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 15,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 16,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 17,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 18,
-          "wins": 8,
-          "trials": 16
-        },
-        {
-          "count": 19,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 20,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 21,
-          "wins": 6,
-          "trials": 14
-        },
-        {
-          "count": 22,
-          "wins": 2,
-          "trials": 10
-        },
-        {
-          "count": 23,
-          "wins": 2,
-          "trials": 10
-        },
-        {
-          "count": 24,
-          "wins": 10,
+          "wins": 13,
           "trials": 16
         }
       ]
@@ -224,12 +136,12 @@
       "unitWood": 0,
       "extraUnits": 2,
       "id": "soldier-armor-1",
-      "count": 30,
-      "opponentCount": 32,
+      "count": 12,
+      "opponentCount": 14,
       "wins": 12,
       "trials": 16,
-      "examinedThrough": 30,
-      "additionalBattles": 278,
+      "examinedThrough": 12,
+      "additionalBattles": 120,
       "observations": [
         {
           "count": 1,
@@ -268,116 +180,26 @@
         },
         {
           "count": 8,
-          "wins": 0,
-          "trials": 8
+          "wins": 3,
+          "trials": 12
         },
         {
           "count": 9,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 10,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 11,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 12,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 13,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 14,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 15,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 16,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 17,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 18,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 19,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 20,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 21,
           "wins": 5,
           "trials": 14
         },
         {
-          "count": 22,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 23,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 24,
-          "wins": 6,
-          "trials": 14
-        },
-        {
-          "count": 25,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 26,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 27,
+          "count": 10,
           "wins": 2,
           "trials": 10
         },
         {
-          "count": 28,
-          "wins": 2,
-          "trials": 10
+          "count": 11,
+          "wins": 3,
+          "trials": 12
         },
         {
-          "count": 29,
-          "wins": 6,
-          "trials": 14
-        },
-        {
-          "count": 30,
+          "count": 12,
           "wins": 12,
           "trials": 16
         }
@@ -398,7 +220,7 @@
       "wins": null,
       "trials": 16,
       "examinedThrough": 65,
-      "additionalBattles": 530,
+      "additionalBattles": 524,
       "observations": [
         {
           "count": 1,
@@ -572,8 +394,8 @@
         },
         {
           "count": 35,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 36,
@@ -582,8 +404,8 @@
         },
         {
           "count": 37,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 38,
@@ -637,8 +459,8 @@
         },
         {
           "count": 48,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 49,
@@ -677,13 +499,13 @@
         },
         {
           "count": 56,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 57,
-          "wins": 1,
-          "trials": 10
+          "wins": 0,
+          "trials": 8
         },
         {
           "count": 58,
@@ -717,13 +539,13 @@
         },
         {
           "count": 64,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 65,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         }
       ]
     },
@@ -737,12 +559,12 @@
       "unitWood": 50,
       "extraUnits": 3,
       "id": "archer-arrows-2",
-      "count": 21,
-      "opponentCount": 24,
-      "wins": 12,
+      "count": 22,
+      "opponentCount": 25,
+      "wins": 10,
       "trials": 16,
-      "examinedThrough": 21,
-      "additionalBattles": 40,
+      "examinedThrough": 22,
+      "additionalBattles": 204,
       "observations": [
         {
           "count": 1,
@@ -816,37 +638,42 @@
         },
         {
           "count": 15,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 16,
           "wins": 0,
           "trials": 8
         },
         {
-          "count": 16,
+          "count": 17,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 18,
           "wins": 4,
           "trials": 12
         },
         {
-          "count": 17,
-          "wins": 6,
-          "trials": 14
+          "count": 19,
+          "wins": 7,
+          "trials": 16
         },
         {
-          "count": 18,
+          "count": 20,
           "wins": 0,
           "trials": 8
         },
         {
-          "count": 19,
+          "count": 21,
           "wins": 6,
           "trials": 14
         },
         {
-          "count": 20,
-          "wins": 8,
-          "trials": 16
-        },
-        {
-          "count": 21,
-          "wins": 12,
+          "count": 22,
+          "wins": 10,
           "trials": 16
         }
       ]
@@ -861,12 +688,12 @@
       "unitWood": 0,
       "extraUnits": 4,
       "id": "soldier-sword-2",
-      "count": 19,
-      "opponentCount": 23,
-      "wins": 11,
+      "count": 7,
+      "opponentCount": 11,
+      "wins": 10,
       "trials": 16,
-      "examinedThrough": 19,
-      "additionalBattles": 188,
+      "examinedThrough": 7,
+      "additionalBattles": 66,
       "observations": [
         {
           "count": 1,
@@ -895,72 +722,12 @@
         },
         {
           "count": 6,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 7,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 8,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 9,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 10,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 11,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 12,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 13,
           "wins": 1,
           "trials": 10
         },
         {
-          "count": 14,
-          "wins": 7,
-          "trials": 16
-        },
-        {
-          "count": 15,
-          "wins": 4,
-          "trials": 12
-        },
-        {
-          "count": 16,
-          "wins": 2,
-          "trials": 10
-        },
-        {
-          "count": 17,
-          "wins": 8,
-          "trials": 16
-        },
-        {
-          "count": 18,
-          "wins": 4,
-          "trials": 12
-        },
-        {
-          "count": 19,
-          "wins": 11,
+          "count": 7,
+          "wins": 10,
           "trials": 16
         }
       ]
@@ -975,12 +742,12 @@
       "unitWood": 0,
       "extraUnits": 4,
       "id": "soldier-armor-2",
-      "count": 24,
-      "opponentCount": 28,
-      "wins": 14,
+      "count": 15,
+      "opponentCount": 19,
+      "wins": 13,
       "trials": 16,
-      "examinedThrough": 24,
-      "additionalBattles": 226,
+      "examinedThrough": 15,
+      "additionalBattles": 146,
       "observations": [
         {
           "count": 1,
@@ -1034,72 +801,27 @@
         },
         {
           "count": 11,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 12,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 13,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 14,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 15,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 16,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 17,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 18,
-          "wins": 0,
-          "trials": 8
-        },
-        {
-          "count": 19,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 20,
-          "wins": 1,
-          "trials": 10
-        },
-        {
-          "count": 21,
-          "wins": 7,
-          "trials": 16
-        },
-        {
-          "count": 22,
-          "wins": 4,
+          "wins": 3,
           "trials": 12
         },
         {
-          "count": 23,
-          "wins": 7,
+          "count": 13,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 14,
+          "wins": 8,
           "trials": 16
         },
         {
-          "count": 24,
-          "wins": 14,
+          "count": 15,
+          "wins": 13,
           "trials": 16
         }
       ]
@@ -1119,7 +841,7 @@
       "wins": null,
       "trials": 16,
       "examinedThrough": 65,
-      "additionalBattles": 130,
+      "additionalBattles": 522,
       "observations": [
         {
           "count": 1,
@@ -1428,8 +1150,8 @@
         },
         {
           "count": 62,
-          "wins": 0,
-          "trials": 8
+          "wins": 1,
+          "trials": 10
         },
         {
           "count": 63,

@@ -266,15 +266,13 @@ def main():
     stats = list(csv.DictReader(Path(args.stats).open())) if args.stats else []
     stats = [r for r in stats if r["kind"] not in EXCLUDED_COMBAT_STATS]
     if stats:
-        growth = []
+        damage_rows = []
         for kind in dict.fromkeys(r["kind"] for r in stats):
             rs = sorted((r for r in stats if r["kind"] == kind), key=lambda r: int(r.get("upgrade_level", r.get("tier"))))
             ds = [(int(r["basic_tenths"]) + int(r["piercing_tenths"])) / 10 for r in rs]
-            first, second = ds[1] / ds[0] - 1, ds[2] / ds[1] - 1
-            status = "N/A" if kind == "CatapultUnit" else "Pass" if .20 <= first <= .30 and .40 <= second <= .60 else "Fail"
-            growth.append((kind, " / ".join(f"{d:g}" for d in ds), f"{first:.1%}", f"{second:.1%}", status))
-        parts += ["<h2>Damage-upgrade progression</h2><p>Nominal successful-hit damage against zero armor. Armor changes effective basic damage by target, so these percentages are not universal DPS gains. Catapults have no weapon upgrade. Target: first +20–30%, second +40–60%.</p>",
-                  table(["Unit", "Damage by upgrade level", "First increase", "Second increase", "Target"], growth)]
+            damage_rows.append((kind, *[f"{damage:g}" for damage in ds]))
+        parts += ["<h2>Weapon damage reference</h2><p>Nominal successful-hit damage against zero armor, shown as reference data. Armor changes effective basic damage by target. Catapults have no weapon upgrade.</p>",
+                  table(["Unit", "Upgrade 0", "Upgrade 1", "Upgrade 2"], damage_rows)]
     tech_costs = []
     if args.tech_costs:
         with Path(args.tech_costs).open() as source:

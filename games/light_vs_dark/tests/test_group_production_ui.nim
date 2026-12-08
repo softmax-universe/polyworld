@@ -319,6 +319,71 @@ proc main() =
   doAssert w.applyReplayAction(cancellation)
   doAssert w.buildings[queueIndex].queueLength == 1
   doAssert w.buildings[queueIndex].queueTickets[0] == tickets[2]
+
+  block rightClickTrainingPortrait:
+    clearPlayerCommands()
+    selectedIds = churches
+    primaryId = churches[0]
+    run.networked = false
+    let
+      snapshot = w.clone()
+      mageCard = build.slots[0].origin + vec2(12)
+      first = w.buildingIndex(churches[0])
+      second = w.buildingIndex(churches[1])
+      mage = unitOf(0, MageUnit)
+
+    proc rightClickMage() =
+      drawHud(mageCard)
+      trainingQueueClick = false
+      window.onButtonPress(MouseRight)
+      doAssert trainingQueueClick and not rightOrderStarted
+      window.onButtonRelease(MouseRight)
+
+    # A right click between a left click and the decision tick undoes the addition.
+    let before = run.stateHash()
+    drawHud(mageCard, {MouseLeft})
+    doAssert w.selectedTrainingCount(0, churches, MageUnit) == 1
+    rightClickMage()
+    run.flushPlayerCommands()
+    doAssert run.stateHash() == before
+
+    # Both waiting Mages are older than the active Mage in the other Sanctum.
+    for kind in [ClericUnit, MageUnit, MageUnit, ClericUnit]:
+      doAssert w.applyTrain(0, churches[0], kind.ord.int32)
+    doAssert w.applyTrain(0, churches[1], MageUnit.ord.int32)
+    let tickets = w.buildings[first].queueTickets
+    w.players[0].gold = 0
+    w.buildings[first].trainTicks = 9
+    let foodBefore = w.players[0].foodUsed
+    let woodBefore = w.players[0].wood
+    rightClickMage()
+    run.flushPlayerCommands()
+    doAssert w.buildings[first].queueLength == 3
+    doAssert w.buildings[first].queueTickets[1] == tickets[1]
+    doAssert w.buildings[first].queueTickets[2] == tickets[3]
+    doAssert w.buildings[second].queueLength == 1
+    doAssert w.players[0].gold == mage.gold and w.players[0].wood == woodBefore + mage.wood
+    doAssert w.players[0].foodUsed == foodBefore - mage.food
+
+    # Two fast presses remove the last waiting Mage and then the active Mage.
+    rightClickMage()
+    doAssert w.selectedTrainingCount(0, churches, MageUnit) == 1
+    rightClickMage()
+    doAssert w.selectedTrainingCount(0, churches, MageUnit) == 0
+    run.flushPlayerCommands()
+    doAssert w.buildings[first].queueLength == 2 and w.buildings[first].trainTicks == 9
+    doAssert w.buildings[first].queueTickets[0] == tickets[0]
+    doAssert w.buildings[first].queueTickets[1] == tickets[3]
+    doAssert w.buildings[second].queueLength == 0
+    doAssert w.players[0].gold == 3 * mage.gold and w.players[0].wood == woodBefore + 3 * mage.wood
+    doAssert w.players[0].foodUsed == foodBefore - 3 * mage.food
+    let empty = run.stateHash()
+    rightClickMage()
+    run.flushPlayerCommands()
+    doAssert run.stateHash() == empty
+    w.restore(snapshot)
+    run.networked = true
+
   # Cancel unfinished sites through the same HUD and X key; no demolition.
   clearPlayerCommands()
   let site = barracks[0]

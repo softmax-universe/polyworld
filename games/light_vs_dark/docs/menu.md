@@ -92,7 +92,9 @@ hide this panel entirely, including its mouse-input area.
 
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 
-The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded. Training buttons use the player's faction-color background and show the selected producer's per-type queue count at bottom-right, including active training; zero counts are hidden.
+The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded.
+
+Left-click a unit's training portrait to queue one. Right-click the same portrait to remove one of that type and refund its cost. With several buildings selected, waiting units are removed first. The number on each portrait counts both waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 

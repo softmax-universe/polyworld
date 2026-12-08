@@ -48,6 +48,8 @@ type
   ProductionReservation = object
     world: World
     command: PlayerCommand
+    sequence: uint64
+    cancelOnAcceptance: bool
 
 var
   pending: seq[PlayerCommand]
@@ -87,7 +89,7 @@ proc purchaseFeedback*(world: World, player: int32): string =
 
 proc purchaseCosts(world: World, command: PlayerCommand):
     tuple[gold, wood, food: int32] =
-  ## Resolves bounded purchase kinds; unpaid plans and resumed sites cost zero.
+  ## Returns the cost the HUD reserves for a pending production command.
   if world == nil or command.player < 0 or
       command.player >= world.players.len:
     return
@@ -383,6 +385,13 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
       result = id
       bestLoad = load
 
+proc cancellingTicket(world: World, player, buildingId, ticket: int32): bool =
+  let cancel = PlayerCommand(kind: CommandCancelTraining, player: player,
+    entityId: buildingId, first: ticket)
+  if cancel in pending: return true
+  for reservation in inFlight:
+    if reservation.world == world and reservation.command == cancel: return true
+
 proc selectedTrainingCount*(world: World, player: int32,
     selected: openArray[int32], kind: UnitKind): int =
   ## Badges count accepted and pending work across the selected producer union.
@@ -393,13 +402,16 @@ proc selectedTrainingCount*(world: World, player: int32,
     let b = world.buildings[index]
     if b.owner != player or b.hp <= 0 or b.state != BuildingComplete: continue
     for slot in 0 ..< b.queueLength.int:
-      if b.queue[slot] == uint8(kind.ord + 1): inc result
+      if b.queue[slot] == uint8(kind.ord + 1) and
+          not world.cancellingTicket(player, id, b.queueTickets[slot]):
+        inc result
     for command in pending:
       if command.kind == CommandTrain and command.player == player and
           command.entityId == id and command.first == kind.ord.int32: inc result
     for reservation in inFlight:
       let command = reservation.command
-      if reservation.world == world and command.kind == CommandTrain and
+      if reservation.world == world and not reservation.cancelOnAcceptance and
+          command.kind == CommandTrain and
           command.player == player and command.entityId == id and
           command.first == kind.ord.int32: inc result
 
@@ -474,6 +486,45 @@ proc queueCancel*(player, entityId: int32) =
 proc queueCancelTraining*(player, buildingId, ticket: int32) =
   pending.add PlayerCommand(kind: CommandCancelTraining, player: player,
     entityId: buildingId, first: ticket)
+
+proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int32],
+    kind: UnitKind): bool =
+  ## Undo the newest request, preferring waiting units over active training.
+  if world == nil or player < 0 or player >= world.players.len: return false
+  template matchingTrain(command: PlayerCommand): bool =
+    command.kind == CommandTrain and command.player == player and
+      command.first == kind.ord.int32 and command.entityId in selected and
+      world.buildingOwner(command.entityId) == player
+  for i in countdown(pending.high, 0):
+    if matchingTrain(pending[i]):
+      pending.delete(i)
+      return true
+  for i in countdown(inFlight.high, 0):
+    if inFlight[i].world == world and not inFlight[i].cancelOnAcceptance and
+        matchingTrain(inFlight[i].command):
+      inFlight[i].cancelOnAcceptance = true
+      return true
+
+  var bestTicket, bestBuilding: int32
+  var bestWaiting = false
+  for id in selected:
+    let index = world.buildingIndex(id)
+    if index < 0: continue
+    let building = world.buildings[index]
+    if building.owner != player or building.hp <= 0 or
+        building.state != BuildingComplete: continue
+    for slot in 0 ..< building.queueLength:
+      let ticket = building.queueTickets[slot]
+      if building.queue[slot] != uint8(kind.ord + 1) or ticket <= 0 or
+          world.cancellingTicket(player, id, ticket): continue
+      let waiting = slot > 0
+      if (waiting and not bestWaiting) or (waiting == bestWaiting and ticket > bestTicket):
+        bestTicket = ticket
+        bestBuilding = id
+        bestWaiting = waiting
+  if bestTicket == 0: return false
+  queueCancelTraining(player, bestBuilding, bestTicket)
+  true
 
 proc applyCommand(game: Game, command: PlayerCommand): bool =
   ## Applies one queued command through the recording wrappers.
@@ -558,7 +609,7 @@ proc flushPlayerCommands*(game: Game) =
   for command in commands:
     if game.applyCommand(command):
       if game.networked and
-          command.kind in {CommandTrain, CommandResearch, CommandUpgradeTower}:
+          command.kind in {CommandTrain, CommandResearch, CommandUpgradeTower, CommandCancelTraining}:
         inFlight.add ProductionReservation(world: game.world, command: command)
     else:
       let kind = case command.kind
@@ -572,19 +623,41 @@ proc flushPlayerCommands*(game: Game) =
           first: command.first, second: command.second, third: command.third,
           append: command.append))
 
-proc retireProductionReservation*(world: World, action: ReplayAction) =
-  ## Release only when authority applies (or rejects) this exact command, not
-  ## when transport sends it or acknowledges a future decision-tick packet.
+proc reservationIndex(world: World, action: ReplayAction, sequence: uint64): int =
   let kind = case action.kind
     of ActionTrain: CommandTrain
     of ActionResearch: CommandResearch
     of ActionUpgradeTower: CommandUpgradeTower
-    else: return
+    of ActionCancelTraining: CommandCancelTraining
+    else: return -1
   for i, reservation in inFlight:
     let command = reservation.command
-    if reservation.world == world and command.kind == kind and
+    if reservation.world == world and reservation.sequence == sequence and command.kind == kind and
         command.player == action.playerId and command.entityId == action.entityId and
         command.first == action.first and command.second == action.second and
         command.third == action.third and command.append == action.append:
-      inFlight.delete(i)
-      return
+      return i
+  -1
+
+proc tagProductionSubmission*(world: World, action: ReplayAction, sequence: uint64) =
+  ## Identical train requests can receive different relay outcomes.
+  let i = world.reservationIndex(action, 0)
+  if i >= 0: inFlight[i].sequence = sequence
+
+proc retireProductionReservation*(world: World, action: ReplayAction,
+    sequence = 0'u64): bool {.discardable.} =
+  ## Retire a rejected or applied request and report a deferred right-click.
+  let i = world.reservationIndex(action, sequence)
+  if i < 0: return false
+  result = inFlight[i].cancelOnAcceptance
+  inFlight.delete(i)
+
+proc settleProductionReservation*(game: Game, action: ReplayAction,
+    sequence: uint64, accepted: bool) =
+  if game.world.retireProductionReservation(action, sequence) and accepted:
+    # This train just appended its authoritative ticket; later slots can move.
+    let building = game.world.buildings[game.world.buildingIndex(action.entityId)]
+    let cancel = PlayerCommand(kind: CommandCancelTraining, player: action.playerId,
+      entityId: building.id, first: building.queueTickets[building.queueLength - 1])
+    if game.applyCommand(cancel):
+      inFlight.add ProductionReservation(world: game.world, command: cancel)

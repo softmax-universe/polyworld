@@ -246,7 +246,7 @@ proc flushSubmissions*(session: NetworkMatch) =
     var reader = PacketReader(data: rejected.payload)
     if reader.get32() != 0:
       session.game.world.retireProductionReservation(
-        rejected.payload.decodeSubmission())
+        rejected.payload.decodeSubmission(), rejected.sequence)
   session.game.flushPlayerCommands()
   if not session.client.connected or not session.client.welcomed or
       session.client.catchingUp or
@@ -269,6 +269,7 @@ proc flushSubmissions*(session: NetworkMatch) =
       continue
     if not session.client.submit(seat, action.encodeSubmission()):
       reject("Unable to queue a local LvD command")
+    session.game.world.tagProductionSubmission(action, session.client.lastSubmissionSequence)
   session.game.submissions.setLen(0)
   if session.client.snapshot.phase != Playing:
     session.game.chatSubmissions.setLen(0)
@@ -312,6 +313,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       reject("LvD received an unexpected simulation tick")
   var
     actions: seq[ReplayAction]
+    localSequences = newSeq[uint64](game.networkActions.len)
     chatCount = game.recorder.chatCount
   for command in packet.commands:
     # The relay authenticates ownership when accepting each command. Later
@@ -330,6 +332,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
         except ReplayError as error:
           reject(error.msg)
         actions.add chat
+        localSequences.add 0
         inc chatCount
       continue
     var action = decodeSubmission(command.payload)
@@ -351,13 +354,14 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
           game.world.buildingOwner(action.entityId) != action.playerId):
             reject("LvD entity belongs to another player")
     actions.add action
+    localSequences.add(if command.participant == client.participant: command.sequence else: 0'u64)
   if chatCount > MaxReplayChats:
     reject("LvD replay chat limit exceeded")
   if game.recorder.data.actions.len + actions.len > MaxReplayActions:
     reject("LvD replay action limit exceeded")
   game.networkActions.add actions
   proc apply(w: World) =
-    for pending in game.networkActions:
+    for i, pending in game.networkActions:
       var action = pending
       action.tick = packet.tick
       if action.kind == ActionChat:
@@ -367,12 +371,14 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
         discard game.deliverMapPing(action.playerId, action.first,
           action.second, int32(packet.tick))
       else:
-        if w.applyReplayAction(action):
+        let accepted = w.applyReplayAction(action)
+        if accepted:
           game.recorder.record(action)
           game.metrics.command(int(action.playerId), w.tick)
         elif action.playerId == int32(session.humanPlayerFor(client.participant)):
           w.reportPurchaseFailure(action)
-        w.retireProductionReservation(action)
+        if localSequences[i] != 0:
+          game.settleProductionReservation(action, localSequences[i], accepted)
     game.networkActions.setLen(0)
   game.world.tickWorld(apply)
   if packet.tick mod uint32(DecisionTicks) != 0:

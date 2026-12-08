@@ -50,6 +50,8 @@ var
   hudBuildMenuRequest*: HudBuildMenuUpdate
   trainingQueueWorld: World
   trainingQueueTargets: seq[TrainingQueueTarget]
+  trainingCards: seq[tuple[panel: GameUiPanel, kind: UnitKind]]
+  trainingCardProducers: seq[int32]
   productionScrollRows: float32
   productionScrollSelection: seq[int32]
   hudNetwork*: NetworkMatch
@@ -508,6 +510,8 @@ proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
 proc clearTrainingQueueTargets*() =
   trainingQueueWorld = nil
   trainingQueueTargets.setLen(0)
+  trainingCards.setLen(0)
+  trainingCardProducers.setLen(0)
 
 proc cancelTrainingAt*(window: Window, mouse: Vec2): bool =
   ## Uses the cards from the displayed frame, before the next sim tick can
@@ -521,6 +525,13 @@ proc cancelTrainingAt*(window: Window, mouse: Vec2): bool =
     if target.panel.contains(mouse):
       queueCancelTraining(options.playerSlot - 1, target.buildingId, target.ticket)
       playSound(CancelSound)
+      return true
+  for card in trainingCards:
+    if card.panel.contains(mouse):
+      if run.world.queueSelectedUntrain(options.playerSlot - 1,
+          trainingCardProducers, card.kind):
+        playSound(CancelSound)
+      # The portrait owns the gesture even when its queue is empty.
       return true
 
 proc currentChrome(window: Window): HudChrome =
@@ -1457,8 +1468,8 @@ proc drawUi*(
   ## Draws every Silky HUD panel for the current frame.
   hudControlGroupRequest = -1
   hudBuildMenuRequest = KeepBuildMenu
+  clearTrainingQueueTargets()
   trainingQueueWorld = run.world
-  trainingQueueTargets.setLen(0)
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
     matchResultsVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
@@ -1822,6 +1833,10 @@ proc drawUi*(
         enabled =
           run.world.selectedProducer(player, commandIds, kind) != NoEntity
         icon = sk.trainingPortrait(player, kind)
+      if canCommand:
+        if trainingCards.len == 0:
+          trainingCardProducers = commandIds
+        trainingCards.add (slot, kind)
       sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
         modelPortrait = icon != unitSymbolKey(kind))
       sk.hoverSound(slot, hoverCommands and enabled)
@@ -1834,6 +1849,7 @@ proc drawUi*(
         if icon == unitSymbolKey(kind):
           hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
+        hoveredDetails.rows.add ("Right-click", "Remove one from queue")
     elif action.isSpellShortcut:
       const ManaHeaderHeight = 19'f32
       let

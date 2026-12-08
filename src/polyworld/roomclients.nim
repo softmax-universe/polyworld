@@ -109,6 +109,10 @@ proc hasPendingCommand*(client: RoomClient, seat: uint32): bool =
     if pending.message.seat == seat:
       return true
 
+proc lastSubmissionSequence*(client: RoomClient): uint64 =
+  ## Identifies the last successful submission on this client.
+  client.sequence
+
 proc submit*(client: RoomClient, seat: uint32, payload: string): bool =
   ## Reports queue acceptance only, never gameplay success.
   if not client.began or payload.len > MaxCommandBytes or

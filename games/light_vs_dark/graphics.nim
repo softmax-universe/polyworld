@@ -3629,7 +3629,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     checkAttackSelection()
     if button == MouseRight and matchMenu == HiddenMatchMenu and
         not bindingCapture and window.cancelTrainingAt(
-          window.mousePos.vec2 / max(sk.uiScale, 0.001'f)):
+          eventPoint / max(sk.uiScale, 0.001'f)):
       cancelGameplayGestures()
       trainingQueueClick = true
       return

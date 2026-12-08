@@ -15,10 +15,12 @@
 ## Pure combat excludes mages and Necrolytes; explicit summoner/healer suites
 ## measure their support roles. Full mages start at 255 mana, fresh ones at 85.
 ## Adjacent whole-unit counts bracket non-integral equal-resource opponents.
+## The concrete suite reads fixed army counts from balance_rules.json.
+## prices exports authoritative gold/wood prices for the poster validator.
 ## Completed scenarios flush independently; FIRST/END support parallel batches.
 ## Hypothetical healer-price diagnostics default to four seeds; --seed-start
 ## appends extra repeats without rerunning earlier seeds. They are not in `all`.
-import std/[os, strutils, strformat, sets]
+import std/[os, strutils, strformat, sets, json]
 import polyworld/rngs
 import ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
 import cost_analysis
@@ -71,6 +73,59 @@ proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon
 proc summonSpell(a: Army): SpellKind =
   if a.summonDaemon: DaemonSpell else: SpidersSpell
 
+proc resources(a: Army): tuple[gold, wood: int] =
+  ## Preserve the actual resource split, including paid spell/upgrade research.
+  var gold, wood: int
+  if a.kind <= Necrolytes:
+    let unit = unitOf(0, Kinds[a.kind.ord])
+    gold = a.count * unit.gold.int
+    wood = a.count * unit.wood.int
+  else:
+    let tower = BuildingTable[TowerBuilding]
+    let upgrade = towerUpgradeStats(if a.kind == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
+    gold = a.count * (tower.gold + upgrade.gold).int
+    wood = a.count * (tower.wood + upgrade.wood).int
+  let healer = unitOf(0, ClericUnit)
+  let soldier = unitOf(0, SoldierUnit)
+  gold += a.healers * healer.gold.int + a.soldiers * soldier.gold.int + a.researchCharge
+  wood += a.healers * healer.wood.int + a.soldiers * soldier.wood.int
+  if a.infrastructureCharge > 0:
+    let church = BuildingTable[ChurchBuilding]
+    doAssert a.infrastructureCharge * 2 == (2 * church.gold + church.wood).int
+    gold += church.gold.int
+    wood += church.wood.int
+  (gold, wood)
+
+proc manifestArmy(node: JsonNode, upgrade: int): Army =
+  let level = if node.hasKey("upgrade"): node["upgrade"].getInt else: upgrade
+  result = army(parseEnum[Force](node["kind"].getStr), node["count"].getInt, level,
+    node.getOrDefault("healers").getInt, node.getOrDefault("healers").getInt > 0)
+  result.soldiers = node.getOrDefault("soldiers").getInt
+  result.researchCharge = node.getOrDefault("research_gold").getInt
+  if node.hasKey("levels"):
+    for kind in ResearchKind: result.levels[kind] = 0
+    for name, value in node["levels"]:
+      result.levels[parseEnum[ResearchKind](name)] = value.getInt.int32
+    if result.healers > 0: result.levels[FleshBindResearch] = 1
+  if node.hasKey("summon"):
+    let spell = parseEnum[SpellKind](node["summon"].getStr)
+    result.summonSpiders = spell == SpidersSpell
+    result.summonDaemon = spell == DaemonSpell
+    result.startingMana = CasterMaxMana
+    result.levels[spellResearch(spell)] = 1
+
+proc writePrices(output: string) =
+  var data = %*{"forces": {}, "research": {}}
+  for kind in Force:
+    let price = army(kind, 1, 0).resources
+    data["forces"][$kind] = %*{"gold": price.gold, "wood": price.wood}
+  for kind in ResearchKind:
+    data["research"][$kind] = newJArray()
+    for level in 1'i32 .. researchMaxLevel(kind):
+      let price = researchStats(kind, level)
+      data["research"][$kind].add %*{"level": level, "gold": price.gold, "wood": price.wood}
+  writeFile(output, data.pretty)
+
 proc summonerArmy(spell: SpellKind, count, upgrade: int): Army =
   result = army(Mages, count, upgrade)
   result.startingMana = CasterMaxMana
@@ -122,6 +177,15 @@ proc writeTechCosts(output: string) =
   f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
+  if suite == "concrete":
+    let manifest = parseFile(currentSourcePath().parentDir / "balance_rules.json")
+    for spec in manifest["cases"]:
+      for upgrade in spec["upgrade_levels"]:
+        let level = upgrade.getInt
+        result.add Scenario(rule: spec["rule"].getStr,
+          label: spec["id"].getStr & "-u" & $level,
+          a: manifestArmy(spec["a"], level), b: manifestArmy(spec["b"], level))
+    return
   if suite in ["rider-pilot", "rider-target", "rider-controls"]:
     for s in scenarios("field"):
       if suite != "rider-controls" and s.rule == "riders-archers":
@@ -416,16 +480,23 @@ proc battle(s: Scenario, seed, mirror: int): string =
   let spellB = if s.b.isSummoner: $s.b.summonSpell else: "none"
   let magesWithdraw = s.a.isSummoner or s.b.isSummoner
   let spiderCastsA = if s.a.summonSpiders: summonCasts[0] else: 0
-  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge}"
+  let ra = s.a.resources
+  let rb = s.b.resources
+  doAssert ra.gold.float + ra.wood.float / 2 == ca
+  doAssert rb.gold.float + rb.wood.float / 2 == cb
+  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge},{ra.gold},{ra.wood},{rb.gold},{rb.wood}"
 
 when isMainModule:
   var positional: seq[string]
   for argument in commandLineParams():
     if not argument.startsWith("--"): positional.add argument
   if positional.len < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: concrete, prices, all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons, healer-price, rider-pilot, rider-target, rider-controls\nPrice study: --healer-sizes=5,15,25 --healer-prices=750,1500,3000 [--new-church]\nAppend repeats without rerunning old seeds: --seed-start=5", 0)
   let suite = positional[0]
   let output = positional[1]
+  if suite == "prices":
+    writePrices(output)
+    quit(0)
   if suite == "tech-costs":
     writeTechCosts(output)
     quit(0)
@@ -460,7 +531,7 @@ when isMainModule:
        (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b"
+  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a,infrastructure_a,infrastructure_b,gold_a,wood_a,gold_b,wood_b"
   for i, s in all:
     if i < startIndex or i >= endIndex: continue
     for seed in seedStart ..< seedStart + seeds:

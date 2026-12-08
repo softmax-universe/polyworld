@@ -1,0 +1,158 @@
+## Offscreen screenshots of complete armies through the actual LvD renderers.
+## Run from the repository root; requires the ordinary polyworld_art checkout.
+import std/[json, math, os, tables]
+import chroma, gltf, opengl, pixie, vmath, windy
+import polyworld/[characters, chargen, groves, shadows, quadterrain, toon]
+import polyworld/assets as sharedAssets
+import ../../games/light_vs_dark/[appearances, assets, buildings, content, sim]
+
+const Width = 800
+const Height = 300
+
+type Target = object
+  framebuffer, color, depth: GLuint
+
+proc createTarget(): Target =
+  glGenFramebuffers(1, result.framebuffer.addr)
+  glBindFramebuffer(GL_FRAMEBUFFER, result.framebuffer)
+  glGenRenderbuffers(1, result.color.addr)
+  glBindRenderbuffer(GL_RENDERBUFFER, result.color)
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, Width, Height)
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, result.color)
+  glGenRenderbuffers(1, result.depth.addr)
+  glBindRenderbuffer(GL_RENDERBUFFER, result.depth)
+  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, Width, Height)
+  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, result.depth)
+  doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
+  glBindFramebuffer(GL_FRAMEBUFFER, 0)
+
+proc close(target: var Target) =
+  glDeleteRenderbuffers(1, target.depth.addr)
+  glDeleteRenderbuffers(1, target.color.addr)
+  glDeleteFramebuffers(1, target.framebuffer.addr)
+
+proc main() =
+  let manifest = parseFile("tools/lvd/balance_rules.json")
+  let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
+  createDir(output)
+  let window = newWindow("LvD balance army screenshots", ivec2(Width, Height),
+    visible = false, vsync = false, msaa = msaa4x)
+  defer: window.close()
+  window.makeContextCurrent()
+  loadExtensions()
+  var target = createTarget()
+  defer: target.close()
+  initSunShadows(lightRadius = 60, lightDistance = 120)
+  initTerrain(NoTrees, GeneratedTerrain, NoRocks,
+    settings = TerrainAssets(size: 32))
+  let
+    scene = newCharacterScene(window)
+    library = readManifest(ChargenLibrary)
+    roster = readCharacterRoster()
+    art = loadBuildingArt(Grove(), factions = roster.factions)
+  scene.useToonShading()
+  scene.setToonHour(12)
+  let palette = paletteAtHour(12)
+  setEnvironmentPalette(palette.highlight, palette.shadow, -sunDirection)
+  var models: array[2, array[UnitKind, CharacterModel]]
+  var cache: Table[string, Image]
+  for spec in manifest["cases"]:
+    for (side, player) in [("a", 0), ("b", 1)]:
+      let army = spec[side]
+      let key = $player & ":" & army["kind"].getStr & ":" & $army["count"].getInt &
+        ":" & $army.getOrDefault("healers").getInt & ":" &
+        $army.getOrDefault("soldiers").getInt & ":" & army.getOrDefault("summon").getStr
+      let path = output / (spec["id"].getStr & "-" & side & ".png")
+      if key in cache:
+        cache[key].writeFile(path)
+        continue
+      var poses: seq[CharacterPose]
+      var parts: seq[BuildingPart]
+      var low = vec3(1e6'f)
+      var high = vec3(-1e6'f)
+      var z = 0'f
+      proc troops(kind: UnitKind, count, owner: int) =
+        if count <= 0: return
+        if models[owner][kind] == nil:
+          models[owner][kind] = loadUnitModel(library, roster.players[owner][kind.ord], kind)
+        let model = models[owner][kind]
+        let spacing = if kind in {KnightUnit, CatapultUnit}: 3.0'f else: 1.35'f
+        let cols = max(1, min(count, int(ceil(sqrt(count.float * 2.7)))))
+        for i in 0 ..< count:
+          let position = vec3((i mod cols).float32 * spacing - (cols - 1).float32 * spacing / 2,
+            0, z + (i div cols).float32 * spacing)
+          var pose: CharacterPose
+          let facing = if kind in {KnightUnit, CatapultUnit}: 1.25'f else: 0.35'f
+          scene.prepareCharacter(pose, model, position, facing,
+            model.clipIndex(kind.unitClip(IdleAnimation)), 0.35'f + (i mod 7).float32 * 0.11'f)
+          low = min(low, pose.toon.bounds.min)
+          high = max(high, pose.toon.bounds.max)
+          poses.add pose
+        z += ((count + cols - 1) div cols).float32 * spacing + 1.0'f
+      let count = army["count"].getInt
+      case army["kind"].getStr
+      of "GuardTowers", "CannonTowers":
+        let upgrade = if army["kind"].getStr == "GuardTowers": GuardTowerUpgrade else: CannonTowerUpgrade
+        let cols = max(1, int(ceil(sqrt(count.float * 2))))
+        for i in 0 ..< count:
+          parts.add art.buildingParts(TowerBuilding,
+            vec3((i mod cols).float32 * 4 - (cols - 1).float32 * 2, 0, (i div cols).float32 * 4),
+            owner = player.int32, towerUpgrade = upgrade)
+        for part in parts:
+          let size = part.pack.propSize(part.name) * part.scale
+          let halfWidth = (abs(cos(part.rotation)) * size.x + abs(sin(part.rotation)) * size.z) / 2
+          let halfDepth = (abs(sin(part.rotation)) * size.x + abs(cos(part.rotation)) * size.z) / 2
+          low = min(low, part.position - vec3(halfWidth, 0, halfDepth))
+          high = max(high, part.position + vec3(halfWidth, size.y, halfDepth))
+      else:
+        troops(SoldierUnit, army.getOrDefault("soldiers").getInt, player)
+        let kind = case army["kind"].getStr
+          of "Soldiers": SoldierUnit
+          of "Archers": ArcherUnit
+          of "Riders": KnightUnit
+          of "Catapults": CatapultUnit
+          of "Necrolytes": ClericUnit
+          of "Spiders": SpiderUnit
+          of "Mages": MageUnit
+          else: raise newException(ValueError, "Unknown army")
+        if army.hasKey("summon"):
+          troops(if army["summon"].getStr == "SpidersSpell": SpiderUnit else: SummonUnit,
+            if army["summon"].getStr == "SpidersSpell": count * 4 else: count, player)
+        troops(kind, count, player)
+        troops(ClericUnit, army.getOrDefault("healers").getInt, player)
+      let center = (low + high) / 2
+      let eye = center + normalize(vec3(4, 6, 9)) * 90
+      let view = lookAt(eye, center, vec3(0, 1, 0))
+      var extent = 0.1'f
+      let aspect = Width.float32 / Height.float32
+      for x in [low.x, high.x]:
+        for y in [low.y, high.y]:
+          for z in [low.z, high.z]:
+            let p = view * vec4(x, y, z, 1)
+            extent = max(extent, max(abs(p.x) / aspect, abs(p.y)))
+      extent *= 1.13'f
+      let projection = ortho(-extent * aspect, extent * aspect, -extent, extent, 0.05'f, 200'f)
+      for frame in 0 ..< 3:
+        sunDepthPasses(window.size):
+          scene.sunDepthPass = true
+          for pose in poses.mitems: scene.drawCharacter(pose)
+          for part in parts: part.pack.drawPropSunDepth(part.name, part.position, part.rotation, part.scale)
+        scene.sunDepthPass = false
+        scene.beginCharacters(window, view, projection, eye)
+        glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer)
+        glViewport(0, 0, Width, Height)
+        glClearColor(0.055, 0.08, 0.11, 1)
+        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        for pose in poses.mitems: scene.drawCharacter(pose)
+        for part in parts: part.pack.drawProp(part.name, part.position, part.rotation, part.scale, projection * view)
+        scene.finishCharacters()
+        if frame == 2:
+          let image = newImage(Width, Height)
+          glReadPixels(0, 0, Width, Height, GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr)
+          image.flipVertical()
+          image.writeFile(path)
+          cache[key] = image
+        window.swapBuffers()
+        pollEvents()
+      echo path
+main()

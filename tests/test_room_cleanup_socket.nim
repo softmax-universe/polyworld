@@ -76,16 +76,36 @@ proc main() {.async.} =
   await observer.send(RoomMessage(kind: JoinRoom, room: secondInvite))
   discard await observer.until(Failure)
   host = await connect(url, token)
-  discard await host.create()
-  # Leave the sole participant completely inactive; keep the outside observer alive.
+  let timeoutInvite = await host.create()
+  await host.send(RoomMessage(kind: ClaimSeat, seat: 0, name: "Human"))
+  discard await host.until(RoomState)
+  await host.send(RoomMessage(kind: ClaimSeat, seat: 1, name: "Private bot",
+    seatKind: BotSeat))
+  discard await host.until(RoomState)
+  await watcher.send(RoomMessage(kind: JoinRoom, room: timeoutInvite))
+  let setup = await watcher.until(RoomState)
+  doAssert setup.seats[0].owner == host.id and setup.seats[1].owner == host.id
+  # Leave the controller inactive while another person remains in the room.
   for second in 0 ..< 17:
     await sleepAsync(1000)
     await observer.send(RoomMessage(kind: Keepalive))
     discard await observer.until(Keepalive)
-  doAssert (await observer.listings()).len == 0, "15-second timeout must delete room"
+    await watcher.send(RoomMessage(kind: Keepalive))
+    discard await watcher.until(Keepalive)
+  let rooms = await observer.listings()
+  doAssert rooms.len == 1 and rooms[0].occupied == 0,
+    "A timed-out player's seats must be empty while the room remains open"
+  await watcher.send(RoomMessage(kind: ClaimSeat, seat: 0, name: "Replacement"))
+  let reclaimed = await watcher.until(RoomState)
+  doAssert reclaimed.participant == watcher.id
+  doAssert reclaimed.seats[0].owner == watcher.id
+  doAssert reclaimed.seats[1] == Seat()
+  await watcher.send(RoomMessage(kind: LeaveRoom))
+  discard await watcher.until(RoomState, emptyRoom = true)
+  doAssert (await observer.listings()).len == 0
   observer.socket.hangup()
   watcher.socket.hangup()
   host.socket.hangup()
-  echo "Socket cleanup passed: spectator retention, Leave, disconnect, timeout, listing disappearance, stale invites and reconnect non-resurrection"
+  echo "Socket cleanup passed: spectator retention, Leave, disconnect, timeout, seat reclamation, stale invites and reconnect non-resurrection"
 
 waitFor main()

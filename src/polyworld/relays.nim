@@ -10,6 +10,7 @@ const
   MaxUnacknowledgedBytes* = 512 * 1024
   MaxInputBytesPerSecond* = 256 * 1024
   CatchupBatch* = 16
+  InactivitySeconds = 15.0
 
 type
   Delivery = object
@@ -398,27 +399,34 @@ proc catchup(relay: Relay, guest: Guest, room: RelayRoom, tick: uint32) =
     kind: CaughtUp, match: room.match, tick: last, number: edge
   ))
 
-proc removeGuest(relay: Relay, room: RelayRoom, guest: Guest) =
-  ## Removes membership and releases owned slots in every room phase.
+proc detachGuest(relay: Relay, room: RelayRoom, guest: Guest): bool =
+  ## Removes membership and reports whether routing or ownership changed.
   relay.logEvent("room.left", guest.connection, room,
     "player=" & $guest.id)
   guest.clearMembership()
-  var seatsChanged = false
   for seat in room.seats.mitems:
     if seat.owner == guest.id:
       seat = Seat()
-      seatsChanged = true
+      result = true
   for i in 0 ..< room.participants.len:
     if room.participants[i] == guest.id:
       room.participants.delete(i)
       break
   if room.owner == guest.id:
-    if room.participants.len > 0:
-      room.owner = room.participants[0]
+    room.owner = 0
+    for id in room.participants:
+      if relay.guest(id).connection != 0:
+        room.owner = id
+        break
+    result = true
+
+proc removeGuest(relay: Relay, room: RelayRoom, guest: Guest) =
+  ## Releases the participant's slots and publishes the resulting room state.
+  let routingChanged = relay.detachGuest(room, guest)
   relay.send(guest, RoomMessage(kind: RoomState))
   if relay.closeIfUnwatched(room):
     return
-  if seatsChanged:
+  if routingChanged:
     relay.changed(room)
   else:
     relay.publish(room)
@@ -766,6 +774,10 @@ proc receive*(
   of ReturnLobby:
     if guest.id != room.owner or room.phase notin {Ended, Desynced}:
       reject("Only the owner can reopen a completed room")
+    for i in countdown(room.participants.high, 0):
+      let member = relay.guest(room.participants[i])
+      if member.connection == 0 and now - member.lastSeen > InactivitySeconds:
+        discard relay.detachGuest(room, member)
     room.phase = Lobby
     room.initial = RoomMessage()
     relay.logEvent("room.reopened", connection, room)
@@ -789,11 +801,16 @@ proc advance*(relay: Relay, now: float64) =
   ## Emits ticks independently of client progress; hashes are checked on receipt.
   relay.now = now
   for guest in relay.guests:
-    if guest.connection != 0 and now - guest.lastSeen > 15:
+    if now - guest.lastSeen <= InactivitySeconds:
+      continue
+    if guest.connection != 0:
       let connection = guest.connection
       relay.logEvent("connection.timeout", connection)
       relay.outgoing.add Outgoing(connection: connection, close: true)
       relay.disconnect(connection)
+    let room = relay.room(guest.room)
+    if room != nil and room.phase notin {Playing, Waiting}:
+      relay.removeGuest(room, guest)
   for room in relay.rooms:
     if room.phase notin {Playing, Waiting}:
       continue

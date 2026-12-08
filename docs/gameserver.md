@@ -157,7 +157,11 @@ The host or a controller can pause or resume tick production. Already issued tic
 immutable, queued commands stay queued, and acknowledgements and hash checks
 continue. Resume resets the scheduling deadline without producing a burst of
 missed wall-clock ticks. Leaving or being removed releases assignments; the
-remaining participants can continue. An explicit `AbortMatch` reports a fatal
+remaining participants can continue. Disconnected controllers in an active
+match can reconnect while the room exists. In the lobby or after the match,
+the server removes disconnected participants and releases their assignments
+after 15 seconds without traffic. When the owner is removed, the first
+connected participant takes over. An explicit `AbortMatch` reports a fatal
 client-side failure and stops the match.
 
 There is no fixed match-duration or history-tick ceiling. Resource limits

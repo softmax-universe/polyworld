@@ -10,6 +10,7 @@ const
   BuildSearchRadius = 16'i32
   WoodSearchRadius = 22'i32
   BuildTravelLimit = 12 * TickRate
+  SummonRallyRadius = 8'i32
 
 type
   Job = enum
@@ -41,6 +42,7 @@ type
     expansionWorkers, expandGoldWorkers, expandedFromMain: int
     actions: seq[Action]
     jobs: Table[int32, Job]
+    summonRallies: Table[int32, Tile2]
     events: JsonNode
     seenUnits, seenBuildings, seenUpgrades, woodScouts: HashSet[int32]
     seenResearch: array[ResearchKind, int32]
@@ -484,6 +486,46 @@ proc issue(opening: var Opening, action: var Action): bool =
         return true
   of Cast: discard
 
+proc summonSpace(w: World, tile: Tile2): int =
+  for y in tile.y.int32 - 1 .. tile.y.int32 + 1:
+    for x in tile.x.int32 - 1 .. tile.x.int32 + 1:
+      if (x != tile.x or y != tile.y) and w.tileFree(x, y):
+        inc result
+
+proc rallyForSummons(opening: var Opening, caster: Unit) =
+  ## Spread out Warlocks as they train, while the other casters and research
+  ## are in the queue. Spiders emerge only on the caster's immediate ring.
+  let w = opening.world
+  let oldRally = opening.summonRallies.getOrDefault(caster.id, NoTile)
+  if oldRally != NoTile and (caster.state == UnitMoving or
+      (caster.tile == oldRally and w.summonSpace(oldRally) >= 4)):
+    return
+  opening.summonRallies.del(caster.id)
+  var rally = NoTile
+  var best = high(int32)
+  for y in caster.tile.y.int32 - SummonRallyRadius .. caster.tile.y.int32 + SummonRallyRadius:
+    for x in caster.tile.x.int32 - SummonRallyRadius .. caster.tile.x.int32 + SummonRallyRadius:
+      let tile = tile2(x, y)
+      if not w.tileOpen(tile) or not w.explored(Seat, x, y) or
+          (tile != caster.tile and not w.tileFree(x, y)) or w.summonSpace(tile) < 4:
+        continue
+      var overlaps = false
+      for other in opening.summonRallies.values:
+        if chebyshev(other, tile) <= 2:
+          overlaps = true
+          break
+      if overlaps: continue
+      let cost = octileDistance(x, y, caster.tile.x.int32, caster.tile.y.int32)
+      if cost < best:
+        rally = tile
+        best = cost
+  if rally == NoTile: return
+  if rally == caster.tile:
+    opening.summonRallies[caster.id] = rally
+  elif w.applyMove(Seat, caster.id, rally.x, rally.y):
+    opening.summonRallies[caster.id] = rally
+    opening.record("move", $MageUnit, %*{"entity": caster.id, "x": rally.x, "y": rally.y})
+
 proc castSummons(opening: var Opening) =
   let w = opening.world
   var pending: seq[int]
@@ -505,10 +547,16 @@ proc castSummons(opening: var Opening) =
     if unit.owner == Seat and unit.kind == spell.spellCaster and unit.hp > 0:
       casters.add unit
   if casters.len == 0: return
+  let stageSpiders = spell == SpidersSpell and required > 4
+  if stageSpiders:
+    for caster in casters:
+      opening.rallyForSummons(caster)
   var approved: seq[Unit]
   if opening.earliestCast or living > 0:
     var need = required - living
     for caster in casters:
+      if stageSpiders and caster.tile != opening.summonRallies.getOrDefault(caster.id, NoTile):
+        continue
       if w.canCast(Seat, caster.id, spell.ord.int32):
         approved.add caster
         need -= min(4, int(caster.mana div price))
@@ -526,6 +574,7 @@ proc castSummons(opening: var Opening) =
       if count == 0: continue
       let caster = casters[i]
       if count > 4 or caster.mana < count * price or
+          (stageSpiders and caster.tile != opening.summonRallies.getOrDefault(caster.id, NoTile)) or
           not w.canCast(Seat, caster.id, spell.ord.int32): return
       approved.add caster
   var total = living

@@ -7,7 +7,9 @@ const
   Gap = 28
   CardWidth = 1300
   HeaderHeight = 176
-  CardHeader = 158
+  CardHeader = 294
+  FormationWidth = 520
+  FormationHeight = 195
   LineHeight = 34
   ColumnWidth = (CardWidth - 3 * Gap) div 2
   FooterHeight = 108
@@ -28,7 +30,7 @@ type
     count: int
 
   BuildCard = object
-    title, tag, note: string
+    id, title, tag, note: string
     measured: float
     comparison: string
     production, economy: seq[Step]
@@ -79,44 +81,45 @@ proc addStep(steps: var seq[Step], event: JsonNode, action, item: string) =
   else:
     steps.add Step(action: action, item: item, first: second, last: second, count: 1)
 
-proc buildCard(goal: JsonNode, planId = ""): BuildCard =
+proc buildCard(goal: JsonNode): BuildCard =
+  let economy = goal["bestByEconomy"]
+  if not economy.hasKey("oneHall"):
+    raise newException(ValueError, "No one-Hall result for " & goal["id"].getStr)
+  let planId = economy["oneHall"]["plan"]["planId"].getStr
   let runs = goal["runs"]
-  var fastest: JsonNode
+  var measured: JsonNode
   for run in runs:
-    if (planId.len == 0 or run["planId"].getStr == planId) and run["completed"].getBool and
-        (fastest == nil or run["seconds"].getFloat < fastest["seconds"].getFloat):
-      fastest = run
-  if fastest == nil:
-    raise newException(ValueError, "No measured completion for " & goal["id"].getStr)
+    if run["planId"].getStr == planId and run["completed"].getBool:
+      measured = run
+      break
+  if measured == nil or measured["finalCounts"]["TownHallBuilding"].getInt != 1:
+    raise newException(ValueError, "No one-Hall replay for " & goal["id"].getStr)
+  result.id = goal["id"].getStr
   result.title = goal["title"].getStr
-  let tier = case goal["id"].getStr
+  let tier = case result.id
     of "archers", "soldiers": 1
     of "spiders", "daemon": 3
     else: 2
   result.tag = "TIER " & $tier
   let planned = goal["plannedSeconds"].getFloat
-  result.measured = fastest["seconds"].getFloat
+  result.measured = measured["seconds"].getFloat
   let trials = goal.getOrDefault("testedCandidates").getInt(runs.len)
-  result.note = "MODEL  " & planned.clock(tenths = true) & "    ·    " & $trials & " tested"
-  let economy = goal.getOrDefault("bestByEconomy")
-  if economy != nil and economy.hasKey("twoHalls"):
-    result.comparison = "2 Halls  " & economy["twoHalls"]["seconds"].getFloat.clock(tenths = true)
-    if economy.hasKey("oneHall"):
-      result.comparison = "1 Hall  " & economy["oneHall"]["seconds"].getFloat.clock(tenths = true) &
-        "    ·    " & result.comparison
+  result.note = "MODEL " & planned.clock(tenths = true) & " · " & $trials & " tested"
+  if economy.hasKey("twoHalls"):
+    result.comparison = "2 HALLS  " & economy["twoHalls"]["seconds"].getFloat.clock(tenths = true)
   var gatheringJobs: Table[int, string]
-  for event in fastest["events"]:
+  for event in measured["events"]:
     let kind = event["kind"].getStr
     let item = event.getOrDefault("item").getStr
     case kind
     of "build", "train", "research", "upgrade", "cast":
       if kind == "train" and item == "PeonUnit":
         result.economy.addStep(event, "Train", "worker")
-      elif kind == "build" and item == "TownHallBuilding":
-        let site = "Town Hall at (" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
-        result.production.addStep(event, "Build", site)
       else:
         result.production.addStep(event, kind.capitalizeAscii, item.itemName)
+    of "move":
+      let destination = item.itemName & " to (" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
+      result.production.addStep(event, "Move", destination)
     of "gather":
       let worker = event["worker"].getInt
       let order = if worker in gatheringJobs: "Switch" else: "Send"
@@ -153,19 +156,23 @@ proc drawSteps(image: Image, steps: seq[Step], title: string, x, y: int) =
     image.text(timing, x, baseline, 118, 20, muted)
     image.text(step.stepLabel, x + 124, baseline - 2, ColumnWidth - 124, 25)
 
-proc drawCard(image: Image, data: BuildCard, x, y, height: int) =
+proc drawCard(image: Image, data: BuildCard, root: string, x, y, height: int) =
   image.box(x, y, CardWidth, height, card)
   image.box(x, y, CardWidth, 3, rule)
   image.text(data.tag, x + Gap, y + 20, CardWidth - Gap * 2, 20, gold,
     strong = true)
-  image.text(data.title, x + Gap, y + 49, CardWidth - Gap * 2 - 200, 39, strong = true)
-  image.text("GAME  " & data.measured.clock(tenths = true), x + CardWidth - Gap - 238,
-    y + 36, 238, 33, green, strong = true)
-  image.text(data.note, x + Gap, y + 106, ColumnWidth, 22, muted)
+  let timingX = x + CardWidth - Gap - 275
+  image.text(data.title, x + Gap, y + 49, timingX - x - Gap * 2, 39, strong = true)
+  let formation = readImage(root / (data.id & ".png"))
+  image.draw(formation.resize(FormationWidth, FormationHeight),
+    translate(vec2((x + Gap).float32, (y + 91).float32)))
+  image.text("1 HALL  " & data.measured.clock(tenths = true), timingX,
+    y + 42, 275, 36, green, strong = true)
   if data.comparison.len > 0:
-    image.text(data.comparison, x + 2 * Gap + ColumnWidth, y + 106, ColumnWidth, 23, gold)
-  image.box(x + Gap, y + 143, CardWidth - 2 * Gap, 2, rule)
-  image.drawSteps(data.production, "BUILD · TRAIN · RESEARCH · CAST", x + Gap, y + CardHeader)
+    image.text(data.comparison, timingX, y + 94, 275, 25, gold)
+  image.text(data.note, timingX, y + 140, 275, 20, muted)
+  image.box(x + Gap, y + CardHeader - 14, CardWidth - 2 * Gap, 2, rule)
+  image.drawSteps(data.production, "BUILD ORDER", x + Gap, y + CardHeader)
   image.drawSteps(data.economy, "MINE · WOOD · WORKERS", x + 2 * Gap + ColumnWidth,
     y + CardHeader)
 
@@ -173,34 +180,16 @@ proc main() =
   let source = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance/build-orders.json"
   let report = parseFile(source)
   let scenario = report["scenario"]
+  let root = source.parentDir / "build-armies"
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
-  var cards, variants: seq[BuildCard]
+  var goals = initTable[string, JsonNode]()
   for goal in report["goals"]:
-    let data = goal.buildCard
-    case goal["id"].getStr
-    of "daemon":
-      cards.add data
-      let economy = goal.getOrDefault("bestByEconomy")
-      if economy != nil and economy.hasKey("oneHall") and economy.hasKey("twoHalls"):
-        let expansion = economy["twoHalls"]
-        let expansionWins = expansion["seconds"].getFloat < economy["oneHall"]["seconds"].getFloat
-        let alternative = economy[if expansionWins: "oneHall" else: "twoHalls"]
-        var variant = goal.buildCard(alternative["plan"]["planId"].getStr)
-        variant.title = if expansionWins: "Daemon with one Town Hall" else: "Daemon with an expansion"
-        variant.tag = "ALTERNATIVE OPENING"
-        variant.note = if expansionWins: "Home mine opening" else: "3 new workers across 2 expansion mines"
-        variant.comparison = ""
-        variants.insert(variant, 0)
-    of "guard-towers":
-      var variant = data
-      variant.tag = "ARMED TOWER VARIANT"
-      variants.add variant
-    else:
-      cards.add data
-  if cards.len != 8:
-    raise newException(ValueError, "Expected eight completed build goals")
-  cards.add variants
+    goals[goal["id"].getStr] = goal
+  var cards: seq[BuildCard]
+  for id in ["archers", "soldiers", "mixed", "riders", "guard-towers", "cannon-towers",
+      "catapults", "spiders", "daemon"]:
+    cards.add goals[id].buildCard
   let width = 2 * CardWidth + 2 * Margin + Gap
   var height = HeaderHeight + FooterHeight
   var rowHeights: seq[int]
@@ -220,13 +209,15 @@ proc main() =
   image.text(start, Margin, 104, width - 2 * Margin, 27, gold)
   var top = HeaderHeight
   for i, rowHeight in rowHeights:
-    image.drawCard(cards[2 * i], Margin, top, rowHeight)
-    if 2 * i < cards.high:
-      image.drawCard(cards[2 * i + 1], Margin + CardWidth + Gap, top, rowHeight)
+    let paired = 2 * i < cards.high
+    image.drawCard(cards[2 * i], root, if paired: Margin else: (width - CardWidth) div 2,
+      top, rowHeight)
+    if paired:
+      image.drawCard(cards[2 * i + 1], root, Margin + CardWidth + Gap, top, rowHeight)
     top += rowHeight + Gap
-  image.text("MODEL  Resource and prerequisite search     GAME  Fastest observed completion on the match clock",
+  image.text("Each build order uses one Town Hall. Two-Hall times show the best measured expansion routes.",
     Margin, top + 2, width - 2 * Margin, 25, white)
-  image.text("Order times show whole seconds. Ranges cover repeated orders. Base Towers are unarmed.",
+  image.text("Times use the match clock. Farms are included wherever the build needs food capacity.",
     Margin, top + 42, width - 2 * Margin, 23, muted)
   let target = source.parentDir / "poster-build-orders.png"
   image.writeFile(target)

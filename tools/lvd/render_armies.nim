@@ -2,7 +2,9 @@
 ## Run from the repository root; requires the ordinary polyworld_art checkout.
 ## nim c -r tools/lvd/render_armies.nim docs/lvd-balance/upgrade-armies \
 ##   --upgrade-matchups docs/lvd-balance/upgrade-matchups.json
-import std/[json, math, os, tables]
+## nim c -r tools/lvd/render_armies.nim docs/lvd-balance/build-armies \
+##   --build-goals docs/lvd-balance/build-orders.json
+import std/[json, math, os, strutils, tables]
 import chroma, gltf, opengl, pixie, vmath, windy
 import polyworld/[characters, chargen, groves, shadows, quadterrain, toon]
 import polyworld/assets as sharedAssets
@@ -58,14 +60,40 @@ proc upgradeCases(source, output: string): JsonNode =
     result.add %*{"id": id, "a": {"kind": unit, "count": count},
       "b": {"kind": unit, "count": opponentCount}}
 
+proc buildCases(source: string): JsonNode =
+  result = newJArray()
+  for goal in parseFile(source)["goals"]:
+    let id = goal["id"].getStr
+    let targets = goal["targets"]
+    if targets.hasKey($TowerBuilding): continue
+    let guards = targets.getOrDefault($GuardTowerUpgrade).getInt
+    let cannons = targets.getOrDefault($CannonTowerUpgrade).getInt
+    let army = if guards > 0:
+      %*{"kind": "GuardTowers", "count": guards}
+    elif cannons > 0:
+      %*{"kind": "CannonTowers", "count": cannons}
+    else:
+      let units = newJObject()
+      for kind in [ArcherUnit, SoldierUnit, ClericUnit, KnightUnit, CatapultUnit, SpiderUnit, SummonUnit]:
+        let count = targets.getOrDefault($kind).getInt
+        if count > 0: units[$kind] = %count
+      if units.len == 0:
+        raise newException(ValueError, "No renderable build targets for " & id)
+      %*{"kind": "BuildLineup", "units": units}
+    result.add %*{"id": id, "a": army}
+
 proc main() =
   let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
   let mode = if paramCount() > 1: paramStr(2) else: ""
+  let buildMode = mode == "--build-goals"
   createDir(output)
   var cases = newJArray()
   if mode == "--upgrade-matchups":
     let source = if paramCount() > 2: paramStr(3) else: "docs/lvd-balance/upgrade-matchups.json"
     cases = upgradeCases(source, output)
+  elif buildMode:
+    let source = if paramCount() > 2: paramStr(3) else: "docs/lvd-balance/build-orders.json"
+    cases = buildCases(source)
   else:
     if mode != "--skeleton-card":
       for spec in parseFile("tools/lvd/balance_rules.json")["cases"]:
@@ -101,10 +129,13 @@ proc main() =
       if army.isNil: continue
       let summon = army.getOrDefault("summon").getStr
       let corpses = army.getOrDefault("corpses").getInt
-      let key = $player & ":" & army["kind"].getStr & ":" & $army["count"].getInt &
+      let count = army.getOrDefault("count").getInt
+      let units = army.getOrDefault("units")
+      let key = $player & ":" & army["kind"].getStr & ":" & $count &
         ":" & $army.getOrDefault("healers").getInt & ":" &
-        $army.getOrDefault("soldiers").getInt & ":" & summon & ":" & $corpses
-      let path = output / (spec["id"].getStr & "-" & side & ".png")
+        $army.getOrDefault("soldiers").getInt & ":" & summon & ":" & $corpses &
+        (if buildMode and not units.isNil: ":" & $units else: "")
+      let path = output / (spec["id"].getStr & (if buildMode: "" else: "-" & side) & ".png")
       if key in cache:
         cache[key].writeFile(path)
         continue
@@ -113,16 +144,22 @@ proc main() =
       var low = vec3(1e6'f)
       var high = vec3(-1e6'f)
       var z = 0'f
+      let rowAxis = normalize(vec3(9, 0, -4))
+      let depthAxis = normalize(vec3(4, 0, 9))
       proc troops(kind: UnitKind, count, owner: int) =
         if count <= 0: return
         if models[owner][kind] == nil:
           models[owner][kind] = loadUnitModel(library, roster.players[owner][kind.ord], kind)
         let model = models[owner][kind]
-        let spacing = if kind in {KnightUnit, CatapultUnit}: 3.0'f else: 1.35'f
-        let cols = max(1, min(count, int(ceil(sqrt(count.float * 2.7)))))
+        let spacing = if kind in {KnightUnit, CatapultUnit}: 3.0'f
+          elif buildMode: 1.65'f
+          else: 1.35'f
+        let cols = if buildMode: count else: max(1, min(count, int(ceil(sqrt(count.float * 2.7)))))
         for i in 0 ..< count:
-          let position = vec3((i mod cols).float32 * spacing - (cols - 1).float32 * spacing / 2,
-            0, z + (i div cols).float32 * spacing)
+          let lateral = (i mod cols).float32 * spacing - (cols - 1).float32 * spacing / 2
+          let depth = z + (i div cols).float32 * spacing
+          let position = if buildMode: rowAxis * lateral + depthAxis * depth
+            else: vec3(lateral, 0, depth)
           var pose: CharacterPose
           let facing = if kind in {KnightUnit, CatapultUnit}: 1.25'f else: 0.35'f
           scene.prepareCharacter(pose, model, position, facing,
@@ -130,8 +167,7 @@ proc main() =
           low = min(low, pose.toon.bounds.min)
           high = max(high, pose.toon.bounds.max)
           poses.add pose
-        z += ((count + cols - 1) div cols).float32 * spacing + 1.0'f
-      let count = army["count"].getInt
+        z += (if buildMode: 4.1'f else: ((count + cols - 1) div cols).float32 * spacing + 1.0'f)
       case army["kind"].getStr
       of "GuardTowers", "CannonTowers":
         let upgrade = if army["kind"].getStr == "GuardTowers": GuardTowerUpgrade else: CannonTowerUpgrade
@@ -146,6 +182,9 @@ proc main() =
           let halfDepth = (abs(sin(part.rotation)) * size.x + abs(cos(part.rotation)) * size.z) / 2
           low = min(low, part.position - vec3(halfWidth, 0, halfDepth))
           high = max(high, part.position + vec3(halfWidth, size.y, halfDepth))
+      of "BuildLineup":
+        for kind, amount in units:
+          troops(parseEnum[UnitKind](kind), amount.getInt, player)
       else:
         troops(SoldierUnit, army.getOrDefault("soldiers").getInt, player)
         let kind = case army["kind"].getStr
@@ -188,7 +227,10 @@ proc main() =
         scene.beginCharacters(window, view, projection, eye)
         glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer)
         glViewport(0, 0, Width, Height)
-        glClearColor(0.055, 0.08, 0.11, 1)
+        if buildMode:
+          glClearColor(20.0'f / 255, 30.0'f / 255, 43.0'f / 255, 1)
+        else:
+          glClearColor(0.055, 0.08, 0.11, 1)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         for pose in poses.mitems: scene.drawCharacter(pose)
         for part in parts: part.pack.drawProp(part.name, part.position, part.rotation, part.scale, projection * view)

@@ -12,10 +12,10 @@ TARGETS = {
     "mixed": {"ArcherUnit": 6, "SoldierUnit": 6, "ClericUnit": 2, "FleshBindResearch": 1},
     "riders": {"KnightUnit": 5},
     "catapults": {"CatapultUnit": 2},
-    "towers": {"TowerBuilding": 2},
-    "spiders": {"SpiderUnit": 4},
+    "spiders": {"SpiderUnit": 8},
     "daemon": {"SummonUnit": 1},
     "guard-towers": {"GuardTowerUpgrade": 2},
+    "cannon-towers": {"CannonTowerUpgrade": 2},
 }
 
 
@@ -63,6 +63,23 @@ class BuildOrderReportTests(unittest.TestCase):
                 self.assertEqual(run["expansion"]["workersArrived"], 3)
                 self.assertCountEqual([mine["workers"] for mine in run["expansion"]["mines"]], [1, 2])
                 self.assertTrue(all(mine["goldGathered"] > 0 for mine in run["expansion"]["mines"]))
+
+    def test_poster_routes_use_one_town_hall_and_count_farm_capacity(self):
+        for goal in self.report["goals"]:
+            with self.subTest(goal=goal["id"]):
+                route = goal["bestByEconomy"]["oneHall"]
+                run = next(run for run in goal["runs"] if run["planId"] == route["plan"]["planId"])
+                self.assertEqual(run["finalCounts"]["TownHallBuilding"], 1)
+                self.assertEqual(run["seconds"], route["seconds"])
+                self.assertEqual(run["foodCap"], 10 + 4 * run["finalCounts"]["FarmBuilding"])
+                self.assertLessEqual(run["foodUsed"], run["foodCap"])
+                for item, count in goal["targets"].items():
+                    self.assertGreaterEqual(run["finalCounts"][item], count)
+                self.assertFalse(any(event["kind"] == "build" and event["item"] == "TownHallBuilding"
+                                     for event in run["events"]))
+                asset = EXPORT / "build-armies" / (goal["id"] + ".png")
+                with asset.open("rb") as image:
+                    self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
 
 
 if __name__ == "__main__":

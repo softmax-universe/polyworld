@@ -1,6 +1,6 @@
 ## The analytical search must expose every requested milestone and account for
 ## food, production prerequisites, required research and the actual mana timer.
-import std/[json, math, strutils, tables]
+import std/[json, math, sets, strutils, tables]
 import ../games/light_vs_dark/content
 import ../tools/lvd/build_order_plan
 
@@ -11,8 +11,8 @@ doAssert scenario["map"].getStr == "Battle Map"
 let expected = {"archers": "ArcherUnit=7", "soldiers": "SoldierUnit=8",
   "mixed": "ArcherUnit=6 SoldierUnit=6 ClericUnit=2 FleshBindResearch=1",
   "riders": "KnightUnit=5", "catapults": "CatapultUnit=2",
-  "towers": "TowerBuilding=2", "spiders": "SpiderUnit=4", "daemon": "SummonUnit=1",
-  "guard-towers": "GuardTowerUpgrade=2"}.toTable
+  "spiders": "SpiderUnit=8", "daemon": "SummonUnit=1",
+  "guard-towers": "GuardTowerUpgrade=2", "cannon-towers": "CannonTowerUpgrade=2"}.toTable
 
 proc atTick(action: JsonNode): int =
   int(round(action["second"].getFloat * TickRate.float))
@@ -41,7 +41,9 @@ for goal in goals:
       trainedWorkers, expansionPeons, expansionHalls: int
       foodUsed = StartingPeons.int
       summoned = 0
-      guards = 0
+      towerUpgrades: CountTable[TowerUpgrade]
+      upgradedTowers = 0
+      casters: HashSet[int]
     for action in actions:
       let
         whenAt = atTick(action)
@@ -82,15 +84,19 @@ for goal in goals:
         researchDone[research] = whenAt + researchStats(research, 1).ticks.int
       of "upgrade":
         let upgrade = parseEnum[TowerUpgrade](name)
-        doAssert buildingDone[TowerBuilding][guards] <= whenAt
+        doAssert buildingDone[TowerBuilding][upgradedTowers] <= whenAt
         for need in towerUpgradeStats(upgrade).requires:
           doAssert buildingDone[need][0] <= whenAt
-        inc guards
+        towerUpgrades.inc upgrade
+        inc upgradedTowers
       of "cast":
         let spell = parseEnum[SpellKind](name)
         let count = action["count"].getInt
         let caster = action["casterIndex"].getInt
         let manaWait = max(0, count * spellMana(spell).int - CasterStartingMana.int)
+        doAssert count in 1 .. 4 and count * spellMana(spell).int <= CasterMaxMana.int
+        doAssert caster notin casters
+        casters.incl caster
         doAssert researchDone[spellResearch(spell)] <= whenAt
         doAssert trainingDone[MageUnit][caster] + manaWait * CasterManaRegenTicks.int <= whenAt
         summoned += count
@@ -102,17 +108,23 @@ for goal in goals:
       let count = amount.getInt
       if name in ["SpiderUnit", "SummonUnit"]:
         doAssert summoned == count
-      elif name == "GuardTowerUpgrade":
-        doAssert guards == count
+      elif name.endsWith("Upgrade"):
+        doAssert towerUpgrades[parseEnum[TowerUpgrade](name)] == count
       elif name.endsWith("Research"):
         doAssert parseEnum[ResearchKind](name) in researchDone
       elif name.endsWith("Building"):
         doAssert buildingDone[parseEnum[BuildingKind](name)].len == count
       else:
         doAssert trainingDone[parseEnum[UnitKind](name)].len == count
-  if id == "towers":
-    let price = BuildingTable[TowerBuilding]
-    doAssert goal["minimumCost"]["gold"].getInt == 2 * price.gold
-    doAssert goal["minimumCost"]["wood"].getInt == 2 * price.wood
+  let minimum = goal["minimumCost"]["items"]
+  if id == "guard-towers":
+    doAssert minimum["TowerBuilding"].getInt == 2
+    doAssert minimum["LumberMillBuilding"].getInt == 1
+  elif id == "cannon-towers":
+    doAssert minimum["TowerBuilding"].getInt == 2
+    doAssert minimum["BarracksBuilding"].getInt == 1
+    doAssert minimum["BlacksmithBuilding"].getInt == 1
+  elif id == "spiders":
+    doAssert minimum["MageUnit"].getInt == 2
 
 echo "LvD build-order model milestones, dependencies, food, and summon mana passed"

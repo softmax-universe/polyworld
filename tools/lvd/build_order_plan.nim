@@ -8,10 +8,10 @@ type
   Item = enum
     Farm, Barracks, Mill, Stables, Church, Blacksmith, Tower, ExpansionHall,
     Worker, Soldier, Archer, Rider, Catapult, Healer, Warlock,
-    Healing, Spiders, Daemon, Guard
+    Healing, Spiders, Daemon, Guard, Cannon
   Store = enum Gold, Wood
   Count = array[Item, int]
-  Target = tuple[id, title: string, items: Count]
+  Target = tuple[id, title: string, items: Count, spiders: int]
   Price = tuple[gold, wood, ticks: int]
   Order = object
     kind, item: string
@@ -65,12 +65,13 @@ const
   ExpansionPeons = 3
   ResearchKinds: array[Healing .. Daemon, ResearchKind] = [
     FleshBindResearch, SpidersResearch, DaemonResearch]
+  TowerUpgrades: array[Guard .. Cannon, TowerUpgrade] = [GuardTowerUpgrade, CannonTowerUpgrade]
 
 func seconds(ticks: int): float = ticks.float / TickRate.float
 func ticks(seconds: float): int = ceil(seconds * TickRate.float).int
 
-proc target(id, title: string, entries: openArray[(Item, int)]): Target =
-  result = (id, title, default(Count))
+proc target(id, title: string, entries: openArray[(Item, int)], spiders = 0): Target =
+  result = (id, title, default(Count), spiders)
   for (item, count) in entries:
     result.items[item] = count
 
@@ -83,24 +84,24 @@ proc milestones(): seq[Target] =
       (Soldier, 6), (Healer, 2), (Healing, 1)]),
     target("riders", "5 Riders", [(Rider, 5)]),
     target("catapults", "2 Catapults", [(Catapult, 2)]),
-    target("towers", "2 base Towers", [(Tower, 2)]),
-    target("spiders", "4 Spiders", [(Spiders, 1)]),
-    target("daemon", "1 Daemon", [(Daemon, 1)]),
-    target("guard-towers", "2 Guard Towers", [(Guard, 2)])]
+    target("guard-towers", "2 Guard Towers", [(Guard, 2)]),
+    target("cannon-towers", "2 Cannon Towers", [(Cannon, 2)]),
+    target("spiders", "8 Spiders", [(Spiders, 1)], spiders = 8),
+    target("daemon", "1 Daemon", [(Daemon, 1)])]
 
 func name(item: Item): string =
   case item
   of FirstBuilding .. LastBuilding: $BuildingKinds[item]
   of FirstUnit .. LastUnit: $UnitKinds[item]
   of Healing .. Daemon: $ResearchKinds[item]
-  of Guard: $GuardTowerUpgrade
+  of Guard .. Cannon: $TowerUpgrades[item]
 
 func action(item: Item): string =
   case item
   of FirstBuilding .. LastBuilding: "build"
   of FirstUnit .. LastUnit: "train"
   of Healing .. Daemon: "research"
-  of Guard: "upgrade"
+  of Guard .. Cannon: "upgrade"
 
 proc price(item: Item): Price =
   case item
@@ -113,8 +114,8 @@ proc price(item: Item): Price =
   of Healing .. Daemon:
     let stats = researchStats(ResearchKinds[item], 1)
     (stats.gold.int, stats.wood.int, stats.ticks.int)
-  of Guard:
-    let stats = towerUpgradeStats(GuardTowerUpgrade)
+  of Guard .. Cannon:
+    let stats = towerUpgradeStats(TowerUpgrades[item])
     (stats.gold.int, stats.wood.int, stats.ticks.int)
 
 proc requirements(item: Item): set[BuildingKind] =
@@ -122,13 +123,13 @@ proc requirements(item: Item): set[BuildingKind] =
   of FirstBuilding .. LastBuilding: BuildingTable[BuildingKinds[item]].requires
   of FirstUnit .. LastUnit: unitOf(LightPlayer, UnitKinds[item]).requires
   of Healing .. Daemon: BuildingTable[researchBuilding(ResearchKinds[item])].requires
-  of Guard: towerUpgradeStats(GuardTowerUpgrade).requires
+  of Guard .. Cannon: towerUpgradeStats(TowerUpgrades[item]).requires
 
 proc producer(item: Item): BuildingKind =
   case item
   of FirstUnit .. LastUnit: unitOf(LightPlayer, UnitKinds[item]).trainedAt
   of Healing .. Daemon: researchBuilding(ResearchKinds[item])
-  of Guard: TowerBuilding
+  of Guard .. Cannon: TowerBuilding
   else: TownHallBuilding
 
 proc ready(item: Item, state: State, policy: Policy): bool =
@@ -153,7 +154,8 @@ proc ready(item: Item, state: State, policy: Policy): bool =
     return true
   for building in FirstBuilding .. LastBuilding:
     if BuildingKinds[building] == producer(item):
-      let used = state.busy[building] + (if item == Guard: state.complete[Guard] else: 0)
+      let upgraded = if building == Tower: state.complete[Guard] + state.complete[Cannon] else: 0
+      let used = state.busy[building] + upgraded
       return state.complete[building] > used
   false
 
@@ -166,7 +168,7 @@ proc parts(target: Target, policy: Policy): Count =
     result[Worker] += ExpansionPeons
   if result[Spiders] > 0 or result[Daemon] > 0:
     result[Warlock] = policy.warlocks
-  if result[Guard] > 0: result[Tower] = result[Guard]
+  result[Tower] = max(result[Tower], result[Guard] + result[Cannon])
   var previous: Count
   while result != previous:
     previous = result
@@ -228,7 +230,7 @@ proc settle(state: var State, economy: Economy) =
         else: gatherDelay(job.rally, state, economy)
       state.workers.add WorkerSlot(store: job.rally, availableAt: state.tick,
         gatherAt: state.tick + delay, expansionMine: job.expansionMine)
-    of Soldier .. Guard:
+    of Soldier .. Cannon:
       for building in FirstBuilding .. LastBuilding:
         if producer(job.item) == BuildingKinds[building]:
           dec state.busy[building]
@@ -298,7 +300,7 @@ proc priority(item: Item, state: State, policy: Policy): int =
   of Warlock, Healer: (if policy.spellsFirst: 25 else: 16)
   of Soldier: (if policy.archerFirst: 24 else: 19)
   of Archer: (if policy.archerFirst: 19 else: 24)
-  of Rider, Catapult, Guard: 21
+  of Rider, Catapult, Guard, Cannon: 21
 
 proc start(item: Item, state: var State, plan: var Plan, economy: Economy) =
   let price = price(item)
@@ -328,7 +330,7 @@ proc start(item: Item, state: var State, plan: var Plan, economy: Economy) =
     else:
       if goldWorkers >= plan.policy.goldStaff: rally = Wood
       plan.rallies.add if rally == Gold: "gold" else: "wood"
-  of Soldier .. Guard:
+  of Soldier .. Cannon:
     for building in FirstBuilding .. LastBuilding:
       if producer(item) == BuildingKinds[building]:
         inc state.busy[building]
@@ -344,22 +346,30 @@ proc start(item: Item, state: var State, plan: var Plan, economy: Economy) =
 proc castDelay(spell: SpellKind, count: int): int =
   max(0, spellMana(spell).int * count - CasterStartingMana.int) * CasterManaRegenTicks.int
 
+proc spidersPerCast(): int = min(4, (CasterMaxMana div spellMana(SpidersSpell)).int)
+
+proc minimumWarlocks(target: Target): int =
+  let capacity = spidersPerCast()
+  max(1, (target.spiders + capacity - 1) div capacity)
+
 proc addSummons(target: Target, state: State, plan: var Plan) =
   if target.items[Daemon] == 1:
     plan.time = max(state.tick, state.warlockReady[0] + castDelay(DaemonSpell, 1))
     plan.orders.add Order(kind: "cast", item: $DaemonSpell, count: 1,
       casterIndex: 0, second: seconds(plan.time))
-  elif target.items[Spiders] == 1:
-    # Cast simultaneously. Allocate each of four spiders to the Warlock who
-    # next reaches another 60 mana. This minimizes the final ready time for
-    # the fixed Warlock finish times by merging their ascending slot times.
+  elif target.spiders > 0:
+    # Cast simultaneously. Give each spider to the Warlock who can next afford
+    # it. A Warlock cannot spend more than a full mana bar in one cast.
     var load = newSeq[int](state.warlockReady.len)
-    for _ in 1 .. 4:
-      var best = 0
-      for index in 1 ..< load.len:
-        if state.warlockReady[index] + castDelay(SpidersSpell, load[index] + 1) <
+    let capacity = spidersPerCast()
+    for _ in 1 .. target.spiders:
+      var best = -1
+      for index in 0 ..< load.len:
+        if load[index] >= capacity: continue
+        if best < 0 or state.warlockReady[index] + castDelay(SpidersSpell, load[index] + 1) <
             state.warlockReady[best] + castDelay(SpidersSpell, load[best] + 1):
           best = index
+      doAssert best >= 0
       inc load[best]
     for index, count in load:
       if count > 0:
@@ -451,11 +461,11 @@ iterator investments(target: Target, minimum: Count): tuple[
       if minimum[Archer] + minimum[Soldier] >= 6: 3
       elif minimum[Rider] + minimum[Catapult] >= 2: 2
       else: 1
-    maxChurches = if minimum[Church] > 0: 2 else: 1
-    maxWarlocks = if target.items[Spiders] == 1: 4 else: 1
+    maxChurches = if target.spiders > 0: 3 elif minimum[Church] > 0: 2 else: 1
+    maxWarlocks = max(1, target.spiders)
   for barracks in 1 .. maxBarracks:
     for churches in 1 .. maxChurches:
-      for warlocks in 1 .. maxWarlocks:
+      for warlocks in target.minimumWarlocks .. maxWarlocks:
         for buildFrom in Store:
           yield (barracks, churches, warlocks, buildFrom, false)
           if minimum[Mill] == 0: yield (barracks, churches, warlocks, buildFrom, true)
@@ -473,7 +483,7 @@ iterator priorities(minimum: Count, workers: int, expansion: bool): tuple[
 proc candidates(target: Target, economy: Economy, limit: int, expansion = false): seq[Plan] =
   ## Enumerate economy and production investments. Rank the feasible schedules
   ## and include openings which trade off modeled time for different bottlenecks.
-  let minimum = parts(target, Policy(barracks: 1, churches: 1, warlocks: 1))
+  let minimum = parts(target, Policy(barracks: 1, churches: 1, warlocks: target.minimumWarlocks))
   var ranked: seq[Plan]
   var fastest: int = Horizon
   for opening in openings():
@@ -518,13 +528,13 @@ proc targetJson(target: Target): JsonNode =
   for item, amount in target.items:
     if amount == 0: continue
     case item
-    of Spiders: result[$SpiderUnit] = %4
+    of Spiders: result[$SpiderUnit] = %target.spiders
     of Daemon: result[$SummonUnit] = %1
     else: result[name(item)] = %amount
 
 proc budgetFloor(target: Target): JsonNode =
   ## Minimum upfront bill, before harvest, with one of each required facility.
-  let minimum = parts(target, Policy(barracks: 1, churches: 1, warlocks: 1))
+  let minimum = parts(target, Policy(barracks: 1, churches: 1, warlocks: target.minimumWarlocks))
   var
     gold, wood: int
     items = newJObject()
@@ -566,7 +576,7 @@ proc buildOrderReport(limit: int, filter: string, economy: Economy, mode: string
     if filter != "all" and filter != target.id: continue
     var choices = newJArray()
     let main = if mode == "expansion": @[] else: candidates(target, economy, limit)
-    let highTier = target.id in ["mixed", "riders", "catapults", "spiders", "daemon", "guard-towers"]
+    let highTier = target.id in ["mixed", "riders", "catapults", "spiders", "daemon", "guard-towers", "cannon-towers"]
     let expanded = if mode == "expansion" or (highTier and mode == "both"):
         candidates(target, economy, if mode == "expansion": limit else: max(4, limit div 2), expansion = true)
       else: @[]

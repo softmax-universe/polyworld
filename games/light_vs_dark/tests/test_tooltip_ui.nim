@@ -13,6 +13,7 @@ window.makeContextCurrent()
 loadExtensions()
 pollEvents()
 let atlas = newHudAtlas(4096)
+atlas.addOrderIcons()
 let badges = loadUnitSymbols()
 for kind in UnitKind:
   doAssert atlas.addImage(unitSymbolKey(kind), badges[kind])

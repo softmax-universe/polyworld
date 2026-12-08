@@ -449,6 +449,7 @@ proc mapHalf(): float32 =
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
   ## Packs command icons, grayscale unit symbols, portraits, and the theme logo.
   builder.addThemeLogo(LogoPath)
+  builder.addOrderIcons()
   let
     holdFire = readImage(IconDir & "bow.png")
     slash = parsePath("M 31 24 L 96 100")
@@ -460,6 +461,9 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
     raise newException(GraphicsError, "The UI atlas is too small for Hold Fire.")
   if not builder.addImage("lvd_flesh_bind", fleshBindIcon()):
     raise newException(GraphicsError, "The UI atlas is too small for Flesh Bind.")
+  let grass = newGrassPortraitField()
+  if not builder.addImage(GrassPortraitKey, grass):
+    raise newException(GraphicsError, "The UI atlas is too small for the portrait background.")
   let badges = loadUnitSymbols()
   for kind in UnitKind:
     if not builder.addImage(unitSymbolKey(kind), badges[kind]):
@@ -471,14 +475,16 @@ proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
     for kind in BuildingKind:
       if kind == GoldMineBuilding and player != LightPlayer:
         continue
-      let portrait = readImage(buildingPortraitPath(factions[player], kind))
+      let path = buildingPortraitPath(factions[player], kind)
+      let portrait = if kind == GoldMineBuilding: readImage(path)
+        else: readGrassBuildingPortrait(path, grass)
       if not builder.addImage(buildingPortraitSlotKey(player, kind), portrait):
         raise newException(
           GraphicsError,
           "the UI atlas is too small for building portraits"
         )
       if kind == TowerBuilding:
-        builder.addTowerUpgradePortraits(player, factions[player])
+        builder.addTowerUpgradePortraits(player, factions[player], grass)
 
 proc tileCentreXZ(tile: Tile2): Vec2 =
   ## Converts a tile coordinate to the world-space centre of that tile.

@@ -1714,8 +1714,13 @@ proc drawUi*(
   let hoverCommands = canCommand and not tooltipsBlocked and
     not commandHover.tooltipContains(sk.mousePos)
 
+  const
+    CaptionInset = 20'f32
+    # Different transparent margins yield similarly sized marks between the badge and caption.
+    StopIconSize = 32'f32
+    CancelIconSize = 40'f32
   proc drawCommandCaption(slot: GameUiPanel, label: string, enabled: bool) =
-    let caption = GameUiPanel(origin: slot.origin + vec2(2, slot.size.y - 20),
+    let caption = GameUiPanel(origin: slot.origin + vec2(2, slot.size.y - CaptionInset),
       size: vec2(slot.size.x - 4, 18))
     sk.drawRect(caption.origin, caption.size, CostFill)
     sk.drawLabel(sk.fittedLabel(label, caption.size.x, "Small"),
@@ -1743,18 +1748,20 @@ proc drawUi*(
     let
       slot = build.footer[0]
       key = if workerBuildMenu: "" else: actionLabel(StopInput)
-    sk.drawBuildPortrait(slot, "stop", true)
+      hasKey = key.len > 0 and key != "-"
+      keyPanel = commandKeyPanel(slot, false)
+    sk.drawBuildPortrait(slot, StopOrderIcon, true, iconSize = StopIconSize)
     sk.hoverSound(slot, hoverCommands)
     drawCommandCaption(slot, "Stop", true)
-    if key.len > 0 and key != "-":
-      sk.drawCommandKey(commandKeyPanel(slot, false), key)
+    if hasKey:
+      sk.drawCommandKey(keyPanel, key)
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredTarget = TooltipTarget(kind: StopCommandTooltip, player: player)
-      hoveredIcon = "stop"
+      hoveredIcon = StopOrderIcon
       hoveredDetails = DetailTooltip(title: "Stop", subtitle: "Selected units",
         description: "Clear the current order and queued orders for selected units.")
-      if key.len > 0 and key != "-":
+      if hasKey:
         hoveredDetails.subtitle.add " / Shortcut: " & key
     if window.hudClicked(sk, slot) and
         run.world.queueSelectedStop(player, commandIds):
@@ -1868,13 +1875,16 @@ proc drawUi*(
       sk.hoverSound(slot, hoverCommands and enabled)
       sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, ManaHeaderHeight),
         rgbx(12, 14, 20, 230))
-      let manaLabel = if spell == FleshBindSpell:
-          $FleshBindManaPerHp & " mana/HP"
-        elif spell == RaiseDeadSpell: $spellMana(spell) & "/each"
-        else: $spellMana(spell) & " mana"
-      sk.drawLabel(manaLabel, slot.origin + vec2(3, 1),
-        vec2(slot.size.x - 6, 18), rgbx(150, 188, 255, 255),
-        "Small", CenterAlign)
+      let
+        cost = $spellMana(spell)
+        textWidth = sk.getTextSize("Small", cost).x
+        manaTint = rgbx(150, 188, 255, 255)
+        iconSide = 16'f32
+        gap = 2'f32
+        left = slot.origin.x + (slot.size.x - iconSide - gap - textWidth) / 2
+      sk.drawSprite("mana", vec2(left, slot.origin.y + 3), vec2(iconSide), manaTint)
+      sk.drawLabel(cost, vec2(left + iconSide + gap, slot.origin.y + 2),
+        vec2(textWidth, ManaHeaderHeight), manaTint, "Small")
       if hovered:
         hoveredTarget = spellTooltipTarget(spell, player)
         hoveredIcon = icon
@@ -1975,13 +1985,11 @@ proc drawUi*(
           rows: @[("Firing range", $CatapultMinRangeTiles & "-" &
             $unitOf(player, CatapultUnit).rangeTiles & " tiles")])
     elif action == RepairShortcut:
-      let icon = unitSymbolKey(PeonUnit)
-      sk.drawTrainPortrait(slot, icon, teamColors[player], true, 0)
+      sk.drawBuildPortrait(slot, RepairOrderIcon, true)
       sk.hoverSound(slot, hoverCommands)
       if hovered:
         hoveredTarget = TooltipTarget(kind: RepairCommandTooltip, player: player)
-        hoveredIcon = icon
-        hoveredTint = teamColors[player]
+        hoveredIcon = RepairOrderIcon
         hoveredDetails.title = "Repair building"
         hoveredDetails.subtitle = "Selected workers"
         hoveredDetails.description =
@@ -1994,12 +2002,12 @@ proc drawUi*(
         hoveredDetails.requirements =
           "An owned completed building with missing health. Repair stops when you cannot pay."
     elif action == CancelSiteShortcut:
-      sk.drawBuildPortrait(slot, "stop", true)
+      sk.drawBuildPortrait(slot, "cancel", true, iconSize = CancelIconSize)
       sk.hoverSound(slot, hoverCommands)
       drawCommandCaption(slot, "Cancel", true)
       if hovered:
         hoveredTarget = TooltipTarget(kind: CancelCommandTooltip, player: player)
-        hoveredIcon = "stop"
+        hoveredIcon = "cancel"
         hoveredDetails.title = "Cancel construction"
         hoveredDetails.subtitle = "Unfinished selected sites"
         hoveredDetails.description = "Remove your selected unfinished buildings. Completed buildings are never demolished."
@@ -2073,14 +2081,14 @@ proc drawUi*(
     let
       slot = build.slots[paletteIndex]
       enabled = ralliesToClear.len > 0
-    sk.drawBuildPortrait(slot, "stop", enabled)
+    sk.drawBuildPortrait(slot, "cancel", enabled, iconSize = CancelIconSize)
     drawCommandCaption(slot, "Clear rally", enabled)
     sk.hoverSound(slot, hoverCommands and enabled)
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredTarget = TooltipTarget(kind: ClearRallyCommandTooltip,
         player: player)
-      hoveredIcon = "stop"
+      hoveredIcon = "cancel"
       hoveredDetails = DetailTooltip(title: "Clear Rally Point",
         subtitle: "Selected production buildings",
         description: "Remove the rally destination for newly trained units.")

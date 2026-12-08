@@ -1,5 +1,5 @@
 ## Live selection presentation; never caches cargo or reads player stockpiles.
-import attackorders, content, sim
+import attackorders, content, sim, symbols
 import chroma, pixie, silky, vmath
 import polyworld/[chrome, gameuis]
 
@@ -29,13 +29,13 @@ proc drawCommandBorder*(sk: Silky, slot: GameUiPanel, ready: bool) =
     vec2(thickness, slot.size.y), edge)
 
 proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
-    veilAlpha = 200'u8) =
+    veilAlpha = 200'u8, iconSize = 64'f32) =
   ## Preserve the authored colors when available. Fade the entire unavailable
   ## well, not just the sprite: the dark atlas art otherwise disappears into
   ## equally bright chrome. Silky uses premultiplied GL_ONE blending, so the
   ## neutral veil's RGB must already be premultiplied (not RGB 255 + low alpha).
   sk.drawWellImage(slot, key,
-    iconSize = min(64'f32, min(slot.size.x, slot.size.y)))
+    iconSize = min(iconSize, min(slot.size.x, slot.size.y)))
   if not ready:
     sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, veilAlpha))
   sk.drawCommandBorder(slot, ready)
@@ -47,6 +47,10 @@ proc drawStancePortrait*(sk: Silky, slot: GameUiPanel, icon, status: string,
   sk.drawCommandBorder(slot, true)
   let
     iconSize = 36'f32
+    iconOpacity = case stance
+      of StanceOff: 64'u8
+      of StanceMixed: 153'u8
+      of StanceOn: 255'u8
     badgeSize = vec2(34, 16)
     badgeOrigin = slot.origin + vec2(slot.size.x - badgeSize.x - 2, 2)
     badgeColor = case stance
@@ -54,7 +58,7 @@ proc drawStancePortrait*(sk: Silky, slot: GameUiPanel, icon, status: string,
       of StanceMixed: rgbx(229, 204, 150, 255)
       of StanceOn: rgbx(178, 220, 175, 255)
   sk.drawSprite(icon, slot.origin + vec2((slot.size.x - iconSize) / 2, 13),
-    vec2(iconSize))
+    vec2(iconSize), rgba(255, 255, 255, iconOpacity).rgbx)
   sk.drawRect(badgeOrigin, badgeSize, badgeColor)
   sk.drawLabel(status, badgeOrigin, badgeSize, rgbx(0, 0, 0, 255), "Small",
     CenterAlign)
@@ -72,19 +76,18 @@ proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
     tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false,
     portraitTopPadding = 0'f32) =
-  ## Gives the full-color model a dark faction well with an unobscured badge.
+  ## Frames full-color models with grass and preserves faction colors for symbols.
   sk.drawSlot(slot)
   let inner = slot.inset(2)
   let
-    field =
-      if modelPortrait:
-        rgbx(16 + tint.r div 5, 19 + tint.g div 5, 24 + tint.b div 5, 255)
-      else: tint
     padding = vec2(0, portraitTopPadding)
     artSize = inner.size - padding
     side = min(artSize.x, artSize.y)
     iconSize = if modelPortrait: side else: min(64'f, side)
-  sk.drawRect(inner.origin, inner.size, field)
+  if modelPortrait:
+    sk.drawSprite(GrassPortraitKey, inner.origin, inner.size)
+  else:
+    sk.drawRect(inner.origin, inner.size, tint)
   sk.drawSprite(key, inner.origin + padding + (artSize - vec2(iconSize)) * 0.5'f32,
     vec2(iconSize), rgbx(255, 255, 255, 255))
   if not ready:

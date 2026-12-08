@@ -28,6 +28,7 @@ for kind, key in TemporaryResearchIcons:
              else: readImage("../polyworld_art/icons/" & key & ".png")
   doAssert atlas.addImage(key, icon)
 atlas.addDefaultFonts(subpixelText = true)
+atlas.addOrderIcons()
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
 var config = defaultConfig(2)
@@ -62,6 +63,27 @@ proc frame(at: Vec2): Image =
   result = newImage(window.size.x, window.size.y)
   glReadPixels(0,0,window.size.x,window.size.y,GL_RGBA,GL_UNSIGNED_BYTE,result.data[0].addr)
   result.flipVertical()
+
+block stanceIconOpacity:
+  # Compare the same point on the skull against its unobstructed slot background.
+  sk.uiScale = 1
+  sk.beginUi(window, window.size)
+  var slot = GameUiPanel(origin: vec2(8, 8), size: vec2(64))
+  sk.drawSlot(slot)
+  for stance in [StanceOff, StanceMixed, StanceOn]:
+    slot.origin.x += 64
+    sk.drawStancePortrait(slot, "skull", "", stance)
+  sk.endUi()
+  var red: array[4, int]
+  for i in 0 ..< red.len:
+    var pixel: ColorRGBX
+    glReadPixels(GLint(40 + i * 64), window.size.y - 33, 1, 1,
+      GL_RGBA, GL_UNSIGNED_BYTE, pixel.addr)
+    red[i] = int(pixel.r)
+  let contrast = red[3] - red[0]
+  doAssert contrast > 100
+  doAssert abs(red[1] - red[0] - contrast * 64 div 255) <= 2
+  doAssert abs(red[2] - red[0] - contrast * 153 div 255) <= 2
 
 let workerId = run.world.units[0].id
 var

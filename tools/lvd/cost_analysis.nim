@@ -119,7 +119,8 @@ proc battle(a, b: Force, budget, ta, tb, seed, mirror: int,
 when isMainModule:
   let output = paramStr(1)
   let seeds = if paramCount() >= 2: parseInt(paramStr(2)) else: 4
-  let control = paramCount() >= 3 and paramStr(3) == "--archers-no-kite"
+  let control = "--archers-no-kite" in commandLineParams()
+  let archersOnly = control or "--archers-only" in commandLineParams()
   createDir(output.parentDir)
   let file = open(output, fmWrite)
   file.writeLine "budget,tech_a,tech_b,seed,mirror,a,b,count_a,count_b,winner,seconds,left_a,left_b,hp_a,hp_b"
@@ -129,7 +130,7 @@ when isMainModule:
       for a in Force:
         for b in Force:
           if a >= b or (a >= GuardTowers and b >= GuardTowers): continue
-          if control and a != Archers and b != Archers: continue
+          if archersOnly and a != Archers and b != Archers: continue
           for seed in 1 .. seeds:
             for mirror in 0 .. 1:
               file.writeLine battle(a, b, budget, tier, tier, seed, mirror, not control)
@@ -139,7 +140,7 @@ when isMainModule:
   # Cross-tech holds army purchase spending fixed, excluding research costs.
   for a in Soldiers .. Catapults:
     for b in Soldiers .. Catapults:
-      if control and a != Archers and b != Archers: continue
+      if archersOnly and a != Archers and b != Archers: continue
       for seed in 1 .. seeds:
         for mirror in 0 .. 1:
           file.writeLine battle(a, b, 8800, 2, 0, seed, mirror, not control)

@@ -42,10 +42,11 @@ archers stays **14.4** per successful hit: +2 basic damage and +2 armor per tier
 cancel. Ten riders also face seventeen archers at the same 8,500 purchase cost.
 There is no rider charge damage bonus; the run-up only builds movement speed.
 
-The first balance experiment to try is **+1 rather than +2 arrow damage per
-research tier**, yielding 4.5/5.5/6.5. This is a proposed experiment, not a tested
-nerf or a game change. Test it against riders, siege and towers before deciding;
-base-tech kiting strength would remain a separate movement/control question.
+The **+1 rather than +2 arrow damage per research tier** experiment is now
+[tested separately](lvd-arrow-upgrade-experiment.md). It improves the tech-1
+rider matchup somewhat but tech-2 archers still beat riders in all larger-army
+runs, while their Cannon Tower win rate drops from 94% to 0%. The tables in this
+document remain the current +2 baseline; the game balance has not changed.
 
 Catapults still beat both tower types in every tested combination, and towers
 still beat unsupported soldiers and riders in every tested combination. At the

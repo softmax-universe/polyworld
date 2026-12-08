@@ -352,8 +352,16 @@ proc scenarios(suite: string): seq[Scenario] =
               b.levels[r] = (upgrade - 1).int32
               result.add Scenario(rule: "upgrade-value", label: &"{f}-{r}-upgrade{upgrade}-n{n}-extra{extra}", a: a, b: b)
 
-proc battle(s: Scenario, seed, mirror: int): string =
-  let w = trafficFixture(0, "open").world
+proc archerMirrorOrders(w: World) =
+  # Same attack-move renewal as costMicro. An archer mirror has neither
+  # melee threats to kite nor a catapult to close with.
+  if w.tick mod 12 != 0: return
+  for u in w.units:
+    if u.kind == ArcherUnit and u.hp > 0 and u.state != UnitDying and not u.attackMove:
+      discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
+
+proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
+  let w = trafficFixture(0, "open", withMine = s.rule != "upgrade-break-even").world
   w.protectArenaHalls()
   w.rng = initRng(seed.int32)
   var ids: array[2, seq[int32]]
@@ -451,8 +459,12 @@ proc battle(s: Scenario, seed, mirror: int): string =
           result.hp += w.buildings[i].hp
   var a = remaining(0)
   var b = remaining(1)
+  let orders: proc(w: World) {.closure.} =
+    if s.rule != "upgrade-break-even": costMicro
+    elif s.a.kind == Archers: archerMirrorOrders
+    else: nil
   while not w.over and w.tick < 180 * TickRate and a.n > 0 and b.n > 0:
-    w.tickWorld(costMicro)
+    w.tickWorld(orders)
     a = remaining(0)
     b = remaining(1)
   doAssert not w.over or a.n == 0 or b.n == 0, "Premature economic victory: " & s.label
@@ -474,6 +486,7 @@ proc battle(s: Scenario, seed, mirror: int): string =
         doAssert caster.holdFire and caster.castSerial == 1,
           "Mages cast once and withdraw without firing or resummoning"
   let outcome = if a.n == 0 and b.n == 0: "draw" elif b.n == 0: "A" elif a.n == 0: "B" else: "timeout"
+  if outcomeOnly: return outcome
   let ca = (s.a.count * s.a.kind.cost2 + s.a.healers * Necrolytes.cost2 + s.a.soldiers * Soldiers.cost2).float / 2 + s.a.researchCharge.float + s.a.infrastructureCharge.float
   let cb = (s.b.count * s.b.kind.cost2 + s.b.healers * Necrolytes.cost2 + s.b.soldiers * Soldiers.cost2).float / 2 + s.b.researchCharge.float + s.b.infrastructureCharge.float
   let spellA = if s.a.isSummoner: $s.a.summonSpell else: "none"
@@ -485,6 +498,50 @@ proc battle(s: Scenario, seed, mirror: int): string =
   doAssert ra.gold.float + ra.wood.float / 2 == ca
   doAssert rb.gold.float + rb.wood.float / 2 == cb
   &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]},{s.a.infrastructureCharge},{s.b.infrastructureCharge},{ra.gold},{ra.wood},{rb.gold},{rb.wood}"
+
+const UpgradeStudies = [
+  (Archers, KeenflightArrows), (Soldiers, TemperedEdges),
+  (Soldiers, RunedPlating), (Archers, RunedPlating),
+  (Riders, RunedPlating), (Catapults, RunedPlating),
+  (Riders, WindrunnerTraining), (Riders, TemperedEdges)]
+
+proc writeUpgradeBreakEven(output: string, study, tier, first, last, seeds: int) =
+  ## Budget the next research tier. Both sides already own all earlier tiers.
+  let (kind, research) = UpgradeStudies[study]
+  let price = researchStats(research, tier.int32)
+  let unit = unitOf(0, Kinds[kind.ord])
+  let extra = (2 * price.gold + price.wood).int div kind.cost2
+  let required = (2 * seeds * 3 + 3) div 4
+  let totalTrials = 2 * seeds
+  let f = open(output, fmWrite)
+  defer: f.close()
+  for count in first .. last:
+    var a = army(kind, count, 0)
+    var b = army(kind, count + extra, 0)
+    a.levels[research] = tier.int32
+    b.levels[research] = tier.int32 - 1
+    let scenario = Scenario(rule: "upgrade-break-even",
+      label: &"{kind}-{research}-tier{tier}-n{count}", a: a, b: b)
+    var wins, draws, timeouts, trials: int
+    block runTrials:
+      for seed in 1 .. seeds:
+        for mirror in 0 .. 1:
+          let outcome = scenario.battle(seed, mirror, outcomeOnly = true)
+          inc trials
+          case outcome
+          of "A": inc wins
+          of "draw": inc draws
+          of "timeout": inc timeouts
+          else: discard
+        # Once the target is out of reach, no extra simulation can change a miss.
+        if wins + totalTrials - trials < required: break runTrials
+    let row = %*{"unit": $kind, "upgrade": researchName(research), "tier": tier,
+      "researchGold": price.gold, "researchWood": price.wood, "unitGold": unit.gold,
+      "unitWood": unit.wood, "extraUnits": extra, "count": count, "wins": wins,
+      "draws": draws, "timeouts": timeouts, "trials": trials,
+      "status": (if wins >= required: "clears" else: "misses")}
+    f.writeLine $row
+    f.flushFile()
 
 when isMainModule:
   var positional: seq[string]
@@ -499,6 +556,19 @@ when isMainModule:
     quit(0)
   if suite == "tech-costs":
     writeTechCosts(output)
+    quit(0)
+  if suite == "break-even":
+    if positional.len != 7:
+      quit("Usage: balance_rules break-even OUTPUT.jsonl STUDY TIER FIRST LAST SEEDS")
+    let study = parseInt(positional[2])
+    let tier = parseInt(positional[3])
+    let first = parseInt(positional[4])
+    let last = parseInt(positional[5])
+    let seeds = parseInt(positional[6])
+    if study notin 0 .. UpgradeStudies.high or tier notin 1 .. 2 or first < 1 or
+        last < first or last > 100 or seeds < 1:
+      quit("Invalid upgrade study, tier, count range or seed count")
+    writeUpgradeBreakEven(output, study, tier, first, last, seeds)
     quit(0)
   if suite == "stats":
     let f = open(output, fmWrite)

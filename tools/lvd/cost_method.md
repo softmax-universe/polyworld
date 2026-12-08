@@ -98,3 +98,30 @@ nim c -r -d:headless --out:tmp/test_lvd_cost_analysis tests/test_lvd_cost_analys
 The raw CSV records starting counts, winner, duration, survivors and remaining HP
 for each battle. The standalone HTML contains the same win-rate matrices, with
 match counts and hover details.
+
+## Upgrade break-even poster
+
+At each army size N, one side fields N units with the selected upgrade. The
+other spends the same budget on whole units of the same type and keeps the
+preceding upgrade level. For tier I the comparison is against unupgraded units.
+For tier II both sides already own tier I and the price is just the tier II
+purchase. The calculation uses gold + half wood, as in the balance rules
+audit. An unspent remainder buys no fraction of a unit. Buildings, training,
+research time and other upgrades are outside this comparison.
+
+Both sides use attack-move in open terrain without a mine in either deployment
+area. The published scan covers each size from 1 to 65, using eight seeds in
+both seat assignments. A size clears
+the poster's target with at least 12 elimination wins in 16 trials. Timeouts
+and draws count toward the remaining trials. A miss may stop after a mirrored
+seed pair if the remaining trials could no longer reach 12. The JSON preserves
+the trial count for those points. The first passing size and the point after
+which every larger tested size passes can differ. These open-field mirrors
+measure combat with the selected order and formation.
+
+```sh
+nim c -d:headless --out:/tmp/lvd-upgrade-rules tools/lvd/balance_rules.nim
+python3 tools/lvd/upgrade_break_even.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json
+nim c -r --out:/tmp/lvd-upgrade-poster tools/lvd/upgrade_break_even_poster.nim docs/lvd-balance/upgrade-break-even.json
+python3 -m unittest discover -s tests -p test_lvd_upgrade_break_even.py
+```

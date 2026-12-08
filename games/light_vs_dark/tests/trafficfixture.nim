@@ -24,9 +24,10 @@ proc openTrafficMap*(players = 2): MapData =
     layer.tiles[i].flags = TileExists or TileConnectedEast or TileConnectedSouth
   result.terrain = @[layer]
 
-proc trafficFixture*(count: int, scenario: string): TrafficFixture =
+proc trafficFixture*(count: int, scenario: string, withMine = true): TrafficFixture =
   ## Creates the selected movement workload on the fixed inland map.
-  let map = openTrafficMap()
+  var map = openTrafficMap()
+  if not withMine: map.mines.setLen(0)
   let w = newWorld(map, 100000)
   # Remove opening peons; retain real buildings, lookup tables and victory rules.
   w.units.setLen(0)

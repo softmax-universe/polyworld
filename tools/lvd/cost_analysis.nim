@@ -89,6 +89,7 @@ proc costMicro*(w: World) = archerMicro(w, true)
 const
   CompactSpacing = 0.8'fx
   CompactRankWidth = 4
+  ScreenRetreatRange = 2.9'fx
 
 proc compactAnchor(owner: int32): FixedVec2 =
   fixedVec2((if owner == 0: 35'fx else: 46'fx), 40.5'fx)
@@ -193,6 +194,39 @@ proc continueSkirmishRetreat(w: World, owner: int32, bows: openArray[Unit],
   w.orderSkirmishRank(owner, bows, retreatGoal, attack = false)
   retreatTick = w.tick
 
+proc supportSoldierScreen(w: World, owner: int32, bows, soldiers, enemies: openArray[Unit],
+    threat: Unit, forward: Fixed, retreatTick: var int32, retreatGoal: FixedVec2,
+    supportTick: var int32) =
+  ## Shorten a withdrawal once the reserve has stopped the enemy advance.
+  if supportTick >= 0 and w.tick - supportTick < TickRate: return
+  let center = rankCenter(bows)
+  var screened = false
+  for soldier in soldiers:
+    if (soldier.body.pos.x - center.x) * forward > FixedZero and
+        length(soldier.body.pos - threat.body.pos) <= 1.5'fx:
+      screened = true
+      break
+  if not screened: return
+
+  let reach = rangedUnitRadius(unitOf(owner, ArcherUnit).rangeTiles)
+  let post = fixedVec2(threat.body.pos.x - forward * (reach - 0.85'fx), center.y)
+  var needsMove = false
+  for rank, bow in bows:
+    let slot = compactSlot(owner, post, rank, bows.len, 0)
+    if length(slot - threat.body.pos) > reach: return
+    for enemy in enemies:
+      if w.unitVisible(owner, enemy) and length(slot - enemy.body.pos) <= ScreenRetreatRange:
+        return
+    let overshooting = retreatTick >= 0 and bow.state == UnitMoving and
+      (post.x - retreatGoal.x) * forward > 0.75'fx
+    let fallingOutOfRange = (post.x - center.x) * forward > 0.75'fx and
+      length(bow.body.pos - threat.body.pos) > reach - 0.25'fx
+    if overshooting or fallingOutOfRange: needsMove = true
+  if needsMove:
+    w.orderSkirmishRank(owner, bows, post, attack = false)
+    supportTick = w.tick
+    retreatTick = -1
+
 proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: World) {.closure.} =
   ## Give each rank a sustained order and intervene only at tactical transitions.
   let opponent = mixedOwner xor 1
@@ -203,6 +237,7 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
   var retreatTick = [-1'i32, -1'i32]
   var retreatGoal: array[2, FixedVec2]
   var screenCommitted = false
+  var supportTick = -1'i32
   result = proc(w: World) =
     if w.tick mod 6 != 0: return
     var troops: array[2, array[2, seq[Unit]]]
@@ -234,8 +269,12 @@ proc mixedFormationMicro*(mixedOwner: int32, versusSoldiers: bool): proc(w: Worl
         let retreatAge = w.tick - retreatTick[mixedOwner]
         commitScreen = bows.len == 0 or (retreatTick[mixedOwner] >= 0 and retreatAge >= TickRate and
           (threatDistance <= 3.25'fx or retreatAge >= 2 * TickRate))
-      elif threat != nil and threatDistance <= (if soldiers.len == 0: 4.2'fx else: 2.9'fx):
-        w.continueSkirmishRetreat(mixedOwner, bows, threat, retreatTick[mixedOwner], retreatGoal[mixedOwner])
+      elif threat != nil:
+        if threatDistance <= (if soldiers.len == 0: 4.2'fx else: ScreenRetreatRange):
+          w.continueSkirmishRetreat(mixedOwner, bows, threat, retreatTick[mixedOwner], retreatGoal[mixedOwner])
+        elif soldiers.len > 0:
+          w.supportSoldierScreen(mixedOwner, bows, soldiers, troops[opponent][0], threat,
+            forward, retreatTick[mixedOwner], retreatGoal[mixedOwner], supportTick)
     else:
       if not screenCommitted:
         commitScreen = bows.len == 0

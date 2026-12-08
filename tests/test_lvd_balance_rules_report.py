@@ -22,6 +22,26 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_riders_must_destroy_both_tower_types_at_two_times_cost(self):
+        groups = {}
+        for label, force, tower, pair in [
+                ("riders-guard-x2-", "Riders", "GuardTowers", ("timeout", "B")),
+                ("riders-cannon-x2-", "Riders", "CannonTowers", ("A", "A")),
+                ("archers-guard-x2-", "Archers", "GuardTowers", ("A", "A")),
+                ("riders-guard-x1-", "Riders", "GuardTowers", ("A", "A"))]:
+            rows = cell([pair])
+            for row in rows:
+                row.update(rule="units-towers", label=label, a=force, b=tower)
+            groups[("units-towers", label)] = rows
+        result = next(r for r in REPORT.summarize(groups) if r["rule"].startswith("Riders at 2x cost"))
+        self.assertEqual(result["battles"], 4)
+        self.assertEqual(result["rate"], .5)
+        self.assertEqual(result["met"], 1)
+        self.assertEqual(result["cells"], 2)
+        self.assertEqual(result["status"], "Partial")
+        self.assertEqual(result["timeouts"], 1)
+        self.assertEqual(result["criterion"], "wins")
+
     def test_soldier_survival_requires_the_full_limit_or_an_early_win(self):
         for outcome, seconds, a, b, expected in [
                 ("timeout", 180, 2, 1, True),

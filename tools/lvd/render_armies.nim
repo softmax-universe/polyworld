@@ -32,8 +32,11 @@ proc close(target: var Target) =
   glDeleteFramebuffers(1, target.framebuffer.addr)
 
 proc main() =
-  let manifest = parseFile("tools/lvd/balance_rules.json")
   let output = if paramCount() > 0: paramStr(1) else: "tmp/lvd-balance-poster/armies"
+  let skeletonCardOnly = paramCount() > 1 and paramStr(2) == "--skeleton-card"
+  let cases = if skeletonCardOnly: newJArray()
+    else: parseFile("tools/lvd/balance_rules.json")["cases"]
+  cases.add %*{"id": "skeleton-card", "a": {"kind": "Skeletons", "count": 3}}
   createDir(output)
   let window = newWindow("LvD balance army screenshots", ivec2(Width, Height),
     visible = false, vsync = false, msaa = msaa4x)
@@ -56,9 +59,10 @@ proc main() =
   setEnvironmentPalette(palette.highlight, palette.shadow, -sunDirection)
   var models: array[2, array[UnitKind, CharacterModel]]
   var cache: Table[string, Image]
-  for spec in manifest["cases"]:
+  for spec in cases:
     for (side, player) in [("a", 0), ("b", 1)]:
-      let army = spec[side]
+      let army = spec.getOrDefault(side)
+      if army.isNil: continue
       let key = $player & ":" & army["kind"].getStr & ":" & $army["count"].getInt &
         ":" & $army.getOrDefault("healers").getInt & ":" &
         $army.getOrDefault("soldiers").getInt & ":" & army.getOrDefault("summon").getStr
@@ -112,6 +116,7 @@ proc main() =
           of "Riders": KnightUnit
           of "Catapults": CatapultUnit
           of "Necrolytes": ClericUnit
+          of "Skeletons": SkeletonUnit
           of "Spiders": SpiderUnit
           of "Mages": MageUnit
           else: raise newException(ValueError, "Unknown army")

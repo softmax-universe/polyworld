@@ -25,6 +25,13 @@ NAMES = {"Soldiers": "soldiers", "Archers": "archers", "Riders": "riders",
          "Catapults": "catapults", "Spiders": "spiders", "Mages": "mages",
          "Necrolytes": "healers", "GuardTowers": "guard towers", "CannonTowers": "cannon towers"}
 GOALS = {"winA": "BEATS", "surviveA": "OUTLASTS 180s", "holdA": "HOLDS AGAINST", "nonLossA": "IS NOT DEFEATED BY"}
+POSTER_LINKS = (
+    '<p><a href="poster-tier-1.png">Tier 1 battle poster</a> · '
+    '<a href="poster-tier-2.png">Tier 2 battle poster</a> · '
+    '<a href="poster-tier-3.png">Tier 3 battle poster</a> · '
+    '<a href="poster-build-orders.png">Build orders poster</a> · '
+    '<a href="poster-upgrades-break-even.png">Upgrade break-even poster</a></p>'
+)
 
 
 def research_label(army):
@@ -180,7 +187,8 @@ def render_rule_table(report):
     parts = ['<!doctype html><meta charset="utf-8"><title>Complete LvD rules</title>',
              '<style>body{font:16px/1.45 system-ui;background:#0c131c;color:#edf1f7;margin:36px}a{color:#e8be72}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #344154;padding:14px;text-align:left;vertical-align:top}.PASS{color:#7ed3aa}.FAIL{color:#ff7a83}.PARTIAL{color:#e8be72}.unmeasured{color:#aab6c9}li{margin:5px 0}</style>',
              '<h1>Complete balance rules</h1>',
-             '<p><a href="poster.png">Complete poster</a> · <a href="report.html">Every matchup, cost and confidence interval</a></p>',
+             POSTER_LINKS,
+             '<p><a href="poster.png">Archived combined poster</a> · <a href="report.html">Every matchup, cost and confidence interval</a></p>',
              '<p>PASS requires the observed 75% goal at every shown upgrade level. PARTIAL means some concrete matchups pass. The spider-number rule requires at least three of four enemy types. Design intentions without a numerical test are shown separately.</p>',
              '<table><tr><th>Rule</th><th>Exact armies / required outcome</th><th>Today</th></tr>']
     for group in report.get('rule_catalog', []):
@@ -217,8 +225,9 @@ def render_html(report):
         '<p class="note">Fixed open-field starting formations. Seeds vary combat RNG; side assignments mirror the factions. These are controlled skirmishes, with no randomized maps, economy, new production, tower repairs or reinforcements.</p>',
         '<p class="note">Wood counts as half gold for purchasing comparisons. Both resource totals below are actual gold and wood. Counts are explicit; whole-unit prices rarely permit perfect equality. Existing infrastructure and research are sunk unless specifically charged. U0/U1/U2 are passive upgrade levels, separate from Tech 1/2/3.</p>',
         '<p class="note"><strong>Red FAIL</strong> means the observed criterion is below 75%. PASS is an observed target, not proof of the true win rate. Every result shows a conservative mirrored 95% interval, plus the standard deviation of seed-pair success rates. “Uncertain” means the interval crosses the 75% threshold. A timeout at 180 seconds is never an elimination win. Holds and non-loss goals explicitly allow it; survival goals require 180s or an earlier victory. No forced enemy reacquisition after losing sight.</p>',
-        '<p><a href="rules-table.html">Complete rule inventory</a> · <a href="poster.png">Full poster PNG</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Exact rules</a> · <a href="report.json">Validated results</a></p>',
-        '<p>Section posters: ' + ' · '.join(f'<a href="poster-{section.lower().replace(" ", "-")}.png">{esc(section)}</a>' for section in dict.fromkeys(c['section'] for c in report['cases'])) + '</p>']
+        '<p><a href="rules-table.html">Complete rule inventory</a> · <a href="poster.png">Archived combined poster</a> · <a href="battles.csv">Raw battles</a> · <a href="rules.json">Exact rules</a> · <a href="report.json">Validated results</a></p>',
+        POSTER_LINKS,
+        '<p>Archived section posters: ' + ' · '.join(f'<a href="poster-{section.lower().replace(" ", "-")}.png">{esc(section)}</a>' for section in dict.fromkeys(c['section'] for c in report['cases'])) + '</p>']
     section = None
     for case in report["cases"]:
         if case["section"] != section:

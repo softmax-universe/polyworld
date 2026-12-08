@@ -1,0 +1,400 @@
+[
+  {
+    "tier": 1,
+    "image": "poster-tier-1.png",
+    "width": 1218,
+    "height": 1946,
+    "cases": [
+      {
+        "id": "archers7-soldiers8",
+        "panel": "Swords & archers",
+        "x": 56,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "soldiers17-archers7",
+        "panel": "Swords & archers",
+        "x": 56,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "soldiers25-archers7",
+        "panel": "Swords & archers",
+        "x": 56,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "mixed-vs-soldiers",
+        "panel": "Mixed armies",
+        "x": 56,
+        "y": 990,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "mixed-vs-archers",
+        "panel": "Mixed armies",
+        "x": 56,
+        "y": 1186,
+        "width": 1106,
+        "height": 196
+      }
+    ],
+    "design_goals": [
+      {
+        "id": "frontline",
+        "panel": "Mixed armies",
+        "x": 72,
+        "y": 1382,
+        "width": 1074,
+        "height": 164
+      },
+      {
+        "id": "territory",
+        "panel": "Pushing & territory",
+        "x": 72,
+        "y": 1642,
+        "width": 1074,
+        "height": 164
+      }
+    ]
+  },
+  {
+    "tier": 2,
+    "image": "poster-tier-2.png",
+    "width": 3478,
+    "height": 2438,
+    "cases": [
+      {
+        "id": "riders5-archers9",
+        "panel": "Riders against foot troops",
+        "x": 56,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "fully-upgraded-archers7-riders9",
+        "panel": "Riders against foot troops",
+        "x": 56,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "fully-upgraded-archers15-riders13",
+        "panel": "Riders against foot troops",
+        "x": 56,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "guard-holds-soldiers",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 990,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "soldiers-take-guard",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 1186,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "guard-holds-archers",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 1382,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "archers-take-guard",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 1578,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "guard-holds-riders",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 1774,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "riders-take-guard",
+        "panel": "Guard towers",
+        "x": 56,
+        "y": 1970,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "cannon-holds-soldiers",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "soldiers-take-cannon",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "cannon-holds-archers",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "archers-take-cannon",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 894,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "cannon-holds-riders",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 1090,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "riders-take-cannon",
+        "panel": "Cannon towers",
+        "x": 1186,
+        "y": 1286,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "catapults3-guards5",
+        "panel": "Siege against towers",
+        "x": 1186,
+        "y": 1578,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "catapults5-cannons6",
+        "panel": "Siege against towers",
+        "x": 1186,
+        "y": 1774,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "catapult-counter-soldiers",
+        "panel": "Catapults",
+        "x": 2316,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "catapult-counter-archers",
+        "panel": "Catapults",
+        "x": 2316,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "catapult-counter-riders",
+        "panel": "Catapults",
+        "x": 2316,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healer5-soldiers",
+        "panel": "Flesh Bind & healing",
+        "x": 2316,
+        "y": 990,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healer5-archers",
+        "panel": "Flesh Bind & healing",
+        "x": 2316,
+        "y": 1186,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healer5-catapults",
+        "panel": "Flesh Bind & healing",
+        "x": 2316,
+        "y": 1382,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healing-unlock-35",
+        "panel": "Flesh Bind & healing",
+        "x": 2316,
+        "y": 1578,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "healing-unlock-50",
+        "panel": "Flesh Bind & healing",
+        "x": 2316,
+        "y": 1774,
+        "width": 1106,
+        "height": 196
+      }
+    ],
+    "design_goals": [
+      {
+        "id": "healing-trio",
+        "panel": "Flesh Bind & healing",
+        "x": 2332,
+        "y": 1970,
+        "width": 1074,
+        "height": 164
+      },
+      {
+        "id": "tech-progression",
+        "panel": "Flesh Bind & healing",
+        "x": 2332,
+        "y": 2134,
+        "width": 1074,
+        "height": 164
+      }
+    ]
+  },
+  {
+    "tier": 3,
+    "image": "poster-tier-3.png",
+    "width": 2348,
+    "height": 1914,
+    "cases": [
+      {
+        "id": "spiders4-soldiers",
+        "panel": "Spiders · summoned units",
+        "x": 56,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spiders4-archers",
+        "panel": "Spiders · summoned units",
+        "x": 56,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spiders4-riders",
+        "panel": "Spiders · summoned units",
+        "x": 56,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spiders4-catapults",
+        "panel": "Spiders · summoned units",
+        "x": 56,
+        "y": 894,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spider-package-soldiers",
+        "panel": "Spiders · Warlock investment",
+        "x": 1186,
+        "y": 306,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spider-package-archers",
+        "panel": "Spiders · Warlock investment",
+        "x": 1186,
+        "y": 502,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spider-package-riders",
+        "panel": "Spiders · Warlock investment",
+        "x": 1186,
+        "y": 698,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "spider-package-catapults",
+        "panel": "Spiders · Warlock investment",
+        "x": 1186,
+        "y": 894,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "daemon-spider-package",
+        "panel": "Daemons",
+        "x": 1186,
+        "y": 1186,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "daemon-guards",
+        "panel": "Daemons",
+        "x": 1186,
+        "y": 1382,
+        "width": 1106,
+        "height": 196
+      },
+      {
+        "id": "daemon-cannons",
+        "panel": "Daemons",
+        "x": 1186,
+        "y": 1578,
+        "width": 1106,
+        "height": 196
+      }
+    ],
+    "design_goals": [
+      {
+        "id": "skeletons",
+        "panel": "Skeletons",
+        "x": 72,
+        "y": 1186,
+        "width": 1074,
+        "height": 320
+      }
+    ]
+  }
+]

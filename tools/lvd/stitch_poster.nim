@@ -1,7 +1,8 @@
-## Complete, compact Pixie poster using the game's army screenshots.
-## nim c -r tools/lvd/stitch_poster.nim [docs/lvd-balance]
+## Pixie posters using the game's army screenshots.
+## nim c -r tools/lvd/stitch_poster.nim [docs/lvd-balance] [--tiers-only]
 import std/[json, math, os, strutils, tables]
 import pixie, chroma, vmath
+import ../../games/light_vs_dark/content
 
 const
   Margin = 56
@@ -10,8 +11,10 @@ const
   PanelHeader = 72
   RowHeight = 196
   GoalHeight = 164
+  SkeletonHeight = 320
   Header = 196
   Footer = 112
+  TierFooter = Footer + 28
   ArmyWidth = 388
   CenterWidth = 266
 
@@ -31,6 +34,7 @@ var regular, bold: Font
 type Panel = object
   name: string
   cases, goals: seq[JsonNode]
+  skeletonCard: JsonNode
 
 proc box(image: Image, x, y, width, height: int, tint: Color) =
   let ctx = newContext(image)
@@ -108,7 +112,90 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string) =
     y + 153, CenterWidth - 20, 20, muted, centered = true)
 
 proc panelHeight(panel: Panel): int =
-  PanelHeader + (if panel.goals.len > 0: panel.goals.len * GoalHeight else: panel.cases.len * RowHeight)
+  PanelHeader + panel.cases.len * RowHeight + panel.goals.len * GoalHeight +
+    (if panel.skeletonCard.isNil: 0 else: SkeletonHeight)
+
+proc goalCard(image: Image, goal: JsonNode, x, y: int) =
+  image.box(x + 16, y, PanelWidth - 32, GoalHeight - 12, parseHtmlColor("#1b2533"))
+  image.text(goal["title"].getStr, x + 36, y + 15, PanelWidth - 72, 29, strong = true)
+  image.text(goal["status"].getStr, x + 36, y + 57, PanelWidth - 72, 21, gold)
+  image.text(goal["description"].getStr, x + 36, y + 90, PanelWidth - 72, 21, muted)
+
+proc skeletonCard(image: Image, goal: JsonNode, x, y: int, root: string) =
+  let stats = unitOf(0, SkeletonUnit)
+  let spell = spellStats(RaiseDeadSpell)
+  let research = researchStats(spell.research, 1)
+  image.box(x + 16, y, PanelWidth - 32, SkeletonHeight - 8, card)
+  let shot = readImage(root / "armies" / "skeleton-card-a.png")
+  image.draw(shot.resize(440, 165), translate(vec2((x + 31).float32, (y + 26).float32)))
+  image.text($stats.hp & " HP  ·  " & $stats.sightTiles & "-tile sight  ·  " &
+    $stats.food & " food", x + 31, y + 196, 440, 27, gold, strong = true, centered = true)
+  image.text("Temporary summon", x + 31, y + 239, 440, 23, muted, centered = true)
+  let tx = x + 495
+  let tw = PanelWidth - 527
+  image.text("Raise Dead", tx, y + 24, tw, 32, gold, strong = true)
+  image.text(whole(research.gold) & "g research at the Sanctum", tx, y + 71, tw, 23)
+  image.text($spell.mana & " mana per corpse  ·  " & $spell.rangeTiles & "-tile range",
+    tx, y + 106, tw, 23)
+  image.text("Up to 3 visible, mature corpses per cast", tx, y + 141, tw, 23)
+  image.text("Auto Raise starts on and needs the research", tx, y + 176, tw, 23)
+  image.text("COMBAT MATCHUP " & goal["status"].getStr, tx, y + 233, tw, 21, muted, strong = true)
+
+proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: JsonNode) =
+  image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
+  image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
+  for j, spec in panel.cases:
+    let y = top + PanelHeader + j * RowHeight
+    image.matchup(spec, x, y, root)
+    layout["cases"].add %*{"id": spec["id"].getStr, "panel": panel.name,
+      "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
+  var y = top + PanelHeader + panel.cases.len * RowHeight
+  for goal in panel.goals:
+    image.goalCard(goal, x, y)
+    layout["design_goals"].add %*{"id": goal["id"].getStr, "panel": panel.name,
+      "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
+    y += GoalHeight
+  if not panel.skeletonCard.isNil:
+    image.skeletonCard(panel.skeletonCard, x, y, root)
+    layout["design_goals"].add %*{"id": panel.skeletonCard["id"].getStr, "panel": panel.name,
+      "x": x + 16, "y": y, "width": PanelWidth - 32, "height": SkeletonHeight}
+
+proc sheetHeader(image: Image, report: JsonNode, title: string, shown: int, subtitle = "") =
+  let width = image.width - Margin * 2
+  image.fill(background)
+  image.text("LIGHT vs DARK  /  " & title, Margin, 24, width, 42, gold, strong = true)
+  var y = 84
+  if subtitle.len > 0:
+    image.text(subtitle, Margin, y - 2, width, 27)
+    y += 38
+  image.text("Game " & report["revision"].getStr & " · " & $shown &
+    " matchups shown · 8 seeds × 2 sides · 180s limit", Margin, y, width, 23, muted)
+  let legend = "RED: misses 75% at a shown level. GREEN: target met."
+  image.text(legend & (if subtitle.len == 0: " GRAY: unmeasured." else: ""),
+    Margin, y + 38, width, 21)
+  image.text("Fractions = goal successes. 3 MIN = survive 180s or win earlier.",
+    Margin, y + 69, width, 20, muted)
+
+proc sheetFooter(image: Image, tier = 0) =
+  let width = image.width - Margin * 2
+  let top = image.height - (if tier == 0: Footer else: TierFooter)
+  let prices = "g gold · w wood (half value) · * research included"
+  image.text(prices & (if tier in {0, 3}: " · bare spiders: number test" else: ""),
+    Margin, top + 12, width, 20, muted)
+  let upgradeLegend = if tier == 0: "U/W/A/S: all/weapon/armor/riding"
+    else: "U: passive upgrade level"
+  image.text(upgradeLegend & " · ± seed SD (pp) · time: median",
+    Margin, top + 44, width, 20, muted)
+  let conditions = case tier
+    of 1: "Open-field matches · Archer kiting enabled"
+    of 2: "Unrepaired towers · Auto Heal ON"
+    of 3: "Warlocks summon then leave"
+    else: "Mages summon then leave · Auto Heal ON"
+  image.text(conditions & " · Full statistics: rules-table.html",
+    Margin, top + 76, width, 20, muted)
+  if tier != 0:
+    image.text("Upgrade break-even: poster-upgrades-break-even.png",
+      Margin, top + 108, width, 20, gold)
 
 proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
     root, name, title: string, overview = false) =
@@ -119,53 +206,109 @@ proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
   var height = Header + Footer + max(0, rows - 1) * PanelGap
   for h in rowHeights: height += h
   let image = newImage(width, height)
-  image.fill(background)
-  image.text("LIGHT vs DARK  /  " & title, Margin, 24, width - Margin * 2, 42, gold, strong = true)
   var shown = 0
   for panel in panels: shown += panel.cases.len
-  image.text("Game " & report["revision"].getStr & " · " & $shown &
-    " matchups shown · 8 seeds × 2 sides · 180s limit", Margin, 84, width - Margin * 2, 23, muted)
-  image.text("RED: misses 75% at a shown level. GREEN: target met. GRAY: unmeasured.",
-    Margin, 122, width - Margin * 2, 21)
-  image.text("Fractions = goal successes. 3 MIN = survive 180s or win earlier.",
-    Margin, 153, width - Margin * 2, 20, muted)
-  var layout = %*{"width": width, "height": height, "cases": [], "design_goals": []}
+  image.sheetHeader(report, title, shown)
+  let layout = %*{"width": width, "height": height, "cases": [], "design_goals": []}
   for i, panel in panels:
     let x = Margin + (i mod columns) * (PanelWidth + PanelGap)
     var top = Header
     for row in 0 ..< i div columns: top += rowHeights[row] + PanelGap
-    image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
-    image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
-    for j, spec in panel.cases:
-      let y = top + PanelHeader + j * RowHeight
-      image.matchup(spec, x, y, root)
-      layout["cases"].add %*{"id": spec["id"].getStr, "panel": panel.name,
-        "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
-    for j, goal in panel.goals:
-      let y = top + PanelHeader + j * GoalHeight
-      image.box(x + 16, y, PanelWidth - 32, GoalHeight - 12, parseHtmlColor("#1b2533"))
-      image.text(goal["title"].getStr, x + 36, y + 15, PanelWidth - 72, 29, strong = true)
-      image.text(goal["status"].getStr, x + 36, y + 57, PanelWidth - 72, 21, gold)
-      image.text(goal["description"].getStr, x + 36, y + 90, PanelWidth - 72, 21, muted)
-      layout["design_goals"].add %*{"id": goal["id"].getStr, "panel": panel.name,
-        "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
-  image.text("g gold · w wood (half value) · * research included · bare spiders: number test",
-    Margin, height - 100, width - Margin * 2, 20, muted)
-  image.text("U/W/A/S: all/weapon/armor/riding · ± seed SD (pp) · time: median",
-    Margin, height - 68, width - Margin * 2, 20, muted)
-  image.text("Mages summon then leave · Auto Heal ON · Full statistics: rules-table.html",
-    Margin, height - 36, width - Margin * 2, 20, muted)
+    image.drawPanel(panel, x, top, root, layout)
+  image.sheetFooter()
   image.writeFile(root / name)
   if overview:
     image.resize(1920, int(height.float * 1920 / width.float)).writeFile(root / "poster-preview.png")
     writeFile(root / "poster-layout.json", layout.pretty & "\n")
   echo root / name, " ", width, "×", height
 
+proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
+    tier: int, subtitle: string): JsonNode =
+  let headerHeight = Header + 38
+  let width = Margin * 2 + columns.len * PanelWidth + (columns.len - 1) * PanelGap
+  var height = 0
+  var shown = 0
+  for column in columns:
+    var columnHeight = (column.len - 1) * PanelGap
+    for panel in column:
+      columnHeight += panel.panelHeight
+      shown += panel.cases.len
+    height = max(height, columnHeight)
+  height += headerHeight + TierFooter
+  let name = "poster-tier-" & $tier & ".png"
+  let image = newImage(width, height)
+  image.sheetHeader(report, "TIER " & $tier, shown, subtitle)
+  result = %*{"tier": tier, "image": name, "width": width, "height": height,
+    "cases": [], "design_goals": []}
+  for i, column in columns:
+    let x = Margin + i * (PanelWidth + PanelGap)
+    var top = headerHeight
+    for panel in column:
+      image.drawPanel(panel, x, top, root, result)
+      top += panel.panelHeight + PanelGap
+  image.sheetFooter(tier)
+  image.writeFile(root / name)
+  echo root / name, " ", width, "×", height
+
+proc renderTiers(report: JsonNode, root: string) =
+  var
+    swords = Panel(name: "Swords & archers")
+    mixed = Panel(name: "Mixed armies")
+    pushing = Panel(name: "Pushing & territory")
+    riders = Panel(name: "Riders against foot troops")
+    guards = Panel(name: "Guard towers")
+    cannons = Panel(name: "Cannon towers")
+    breaches = Panel(name: "Siege against towers")
+    siege = Panel(name: "Catapults")
+    healing = Panel(name: "Flesh Bind & healing")
+    spiders = Panel(name: "Spiders · summoned units")
+    spiderPackages = Panel(name: "Spiders · Warlock investment")
+    daemons = Panel(name: "Daemons")
+    skeletons = Panel(name: "Skeletons")
+  for spec in report["cases"]:
+    if not spec["poster"].getBool or spec["section"].getStr == "Upgrade value": continue
+    let id = spec["id"].getStr
+    case spec["poster_panel"].getStr
+    of "Healers": healing.cases.add spec
+    of "Spiders & Daemons":
+      if id.startsWith("daemon-"): daemons.cases.add spec
+      elif id.startsWith("spider-package-"): spiderPackages.cases.add spec
+      else: spiders.cases.add spec
+    else:
+      if id.startsWith("catapults"): breaches.cases.add spec
+      elif id.startsWith("catapult"): siege.cases.add spec
+      elif id.startsWith("guard-holds-") or id.endsWith("-take-guard"): guards.cases.add spec
+      elif id.startsWith("cannon-holds-") or id.endsWith("-take-cannon"): cannons.cases.add spec
+      elif id.startsWith("mixed-vs-"): mixed.cases.add spec
+      elif spec["poster_panel"].getStr == "Cavalry / Riders": riders.cases.add spec
+      elif spec["poster_panel"].getStr == "Archers & Soldiers": swords.cases.add spec
+      else: raise newException(ValueError, "No battle tier for " & id)
+  for goal in report["design_goals"]:
+    case goal["id"].getStr
+    of "territory":
+      let note = goal.copy()
+      note["description"] = %"Push archers back and threaten worker lines. The arena tracks survival and wins only."
+      pushing.goals.add note
+    of "frontline": mixed.goals.add goal
+    of "healing-trio", "tech-progression": healing.goals.add goal
+    of "skeletons": skeletons.skeletonCard = goal
+    else: raise newException(ValueError, "No design tier for " & goal["id"].getStr)
+  let tiers = newJArray()
+  tiers.add renderTier(report, [@[swords, mixed, pushing]],
+    root, 1, "Swords, archers, mixed armies & pushing")
+  tiers.add renderTier(report, [@[riders, guards], @[cannons, breaches], @[siege, healing]],
+    root, 2, "Riders, catapults, towers & healing")
+  tiers.add renderTier(report, [@[spiders, skeletons], @[spiderPackages, daemons]],
+    root, 3, "Spiders, skeletons & daemons")
+  writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
+
 proc main() =
   let root = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance"
   let report = parseFile(root / "report.json")
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
+  renderTiers(report, root)
+  if paramCount() > 1 and paramStr(2) == "--tiers-only": return
   var grouped: OrderedTable[string, Panel]
   for name in report["manifest"]["poster_panels"]:
     grouped[name.getStr] = Panel(name: name.getStr)

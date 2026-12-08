@@ -1,4 +1,4 @@
-## Compare paired +2 and +1 arrow-upgrade runs from cost_analysis.
+## Compare paired archer balance runs from cost_analysis.
 ## nim r tools/lvd/compare_archer_costs.nim BASELINE.csv CANDIDATE.csv
 import std/[os, parsecsv, strutils, strformat, tables]
 
@@ -19,6 +19,18 @@ var seen = initTable[string, bool]()
 var seeds = initTable[string, bool]()
 var summaries: array[2, Table[string, Summary]]
 var matched, identicalBaseTech: int
+var changedBaseTech, unchangedRequiredTier: int
+let allowBaseChange = "--allow-base-change" in commandLineParams()
+var baselineLabel = "+2"
+var candidateLabel = "+1"
+var requiredSameTier = ""
+for argument in commandLineParams():
+  if argument.startsWith("--baseline-label="):
+    baselineLabel = argument.split('=', 1)[1]
+  elif argument.startsWith("--candidate-label="):
+    candidateLabel = argument.split('=', 1)[1]
+  elif argument.startsWith("--require-same-tier="):
+    requiredSameTier = argument.split('=', 1)[1]
 for variant in 0 .. 1:
   var p: CsvParser
   p.open(paramStr(variant + 1))
@@ -39,8 +51,14 @@ for variant in 0 .. 1:
       inc matched
       seeds[p.rowEntry("seed")] = true
       if p.rowEntry("tech_a") == "0" and p.rowEntry("tech_b") == "0":
-        doAssert rows[k] == row, "Base-tech result changed despite no arrow upgrades"
-        inc identicalBaseTech
+        if not allowBaseChange:
+          doAssert rows[k] == row, "Base-tech result changed despite no arrow upgrades"
+        if rows[k] == row: inc identicalBaseTech
+        else: inc changedBaseTech
+      if requiredSameTier.len > 0 and p.rowEntry("tech_a") == requiredSameTier and
+          p.rowEntry("tech_b") == requiredSameTier:
+        doAssert rows[k] == row, "Required unchanged tier has different battle results"
+        inc unchangedRequiredTier
     let
       isA = a == "Archers"
       ownTech = p.rowEntry(if isA: "tech_a" else: "tech_b")
@@ -57,7 +75,10 @@ for variant in 0 .. 1:
   p.close()
 doAssert matched == rows.len, "Candidate is missing baseline archer battles"
 echo &"{matched} paired battles; {identicalBaseTech} base-tech outcomes exactly unchanged."
-echo "\nEach cell shows baseline +2 → candidate +1 archer win rate. T = timeout count. D = mutual elimination count."
+if allowBaseChange: echo &"{changedBaseTech} base-tech records changed."
+if requiredSameTier.len > 0: echo &"{unchangedRequiredTier} tier-{requiredSameTier} records verified byte-identical."
+if requiredSameTier.len > 0: doAssert unchangedRequiredTier > 0
+echo &"\nEach cell shows baseline {baselineLabel} → candidate {candidateLabel} archer win rate. T = timeout count. D = mutual elimination count."
 
 proc label(s: Summary): string =
   result = $(100.0 * s.wins.float / s.games.float + 0.5).int & "%"

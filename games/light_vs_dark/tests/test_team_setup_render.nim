@@ -2,8 +2,9 @@
 
 import
   std/[importutils, os],
+  bumpy,
   opengl, pixie, silky, vmath, windy, windy/internal,
-  polyworld/viewers,
+  polyworld/[chrome, viewers],
   ../[homes, lobbies, presets]
 
 privateAccess(Window)
@@ -14,6 +15,9 @@ window.makeContextCurrent()
 loadExtensions()
 pollEvents()
 doAssert not window.visible
+# Keep fixture positions in framebuffer pixels on standard and Retina displays.
+uiScaleMode = CustomUiScale
+uiScalePercent = int(100.0'f / window.uiDensity + 0.5'f)
 
 let builder = newHudAtlas(4096)
 builder.addDefaultFonts()
@@ -50,11 +54,12 @@ for i in 0 ..< config.playerCount:
     "Avery", "Casey", "Jordan", "Taylor"][i]
 
 proc frame(point: Vec2, pressed = false, released = false,
-    right = false, escape = false): bool =
+    right = false, escape = false, wheel = 0.0'f): bool =
   ## Drives normal pointer frames while keeping the native window hidden.
   window.state.perFrame = PerFrame()
   window.state.buttonDown = {}
   window.state.mousePos = point.ivec2
+  window.state.perFrame.scrollDelta.y = wheel
   if pressed:
     window.state.perFrame.buttonPressed.incl MouseLeft
     window.state.buttonDown.incl MouseLeft
@@ -300,6 +305,35 @@ discard click(modePoint)
 doAssert config.diplomacySettings.enabled
 discard frame(vec2(0))
 discard capture(getCurrentDir() / "output/lvd-diplomacy-setup.png")
+
+echo "Testing roster scrolling keeps the Battle Setup title and page in place"
+window.size = ivec2(1000, 970)
+config = smallConfig
+ui.scroll = 0
+rosterScroll.scrollPos = vec2(0)
+discard frame(vec2(0))
+doAssert layout.compact
+
+proc titlePixels(): seq[uint8] =
+  let height = int32(120 * sk.uiScale)
+  result = newSeq[uint8](window.size.x * height * 4)
+  glReadPixels(0, window.size.y - height, window.size.x, height,
+    GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+
+let
+  rosterPoint = (rosterViewport(layout).xy + vec2(20)) * sk.uiScale
+  titleBefore = titlePixels()
+  pageBefore = layout
+  wheelDown = 40.0'f / ScrollSpeed.float32
+discard frame(rosterPoint, wheel = wheelDown)
+doAssert rosterScroll.scrollPos.y > 0
+doAssert ui.scroll == 0 and layout == pageBefore
+doAssert titlePixels() == titleBefore
+
+echo "Testing the compact page still scrolls outside the roster"
+discard frame(vec2(0), wheel = wheelDown)
+doAssert ui.scroll > 0 and layout.origin.y < pageBefore.origin.y
+doAssert titlePixels() != titleBefore
 
 glDeleteTextures(1, colorTexture.addr)
 glDeleteFramebuffers(1, framebuffer.addr)

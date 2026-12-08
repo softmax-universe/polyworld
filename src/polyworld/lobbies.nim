@@ -292,12 +292,13 @@ proc lobbyNumber*[T: SomeNumber](
 
 proc beginLobby*(
     sk: Silky, window: Window, ui: var LobbyUi,
-    title: string, multiplayer = false, useHudScale = false
+    title: string, multiplayer = false, useHudScale = false,
+    nestedOwnsScroll: proc(layout: LobbyLayout, mouse: Vec2): bool = nil
 ): LobbyLayout =
   ## Fits landscape layouts and stacks panels with scrolling in tall windows.
-  result.compact = window.size.x.float32 / window.size.y.float32 < 1.3
-  let canvas = if result.compact: vec2(1000, 1722) else: LobbyCanvas
-  let reference = if result.compact: vec2(canvas.x, 1) else: canvas
+  let compact = window.size.x.float32 / window.size.y.float32 < 1.3
+  let canvas = if compact: vec2(1000, 1722) else: LobbyCanvas
+  let reference = if compact: vec2(canvas.x, 1) else: canvas
   sk.uiScale = window.menuUiScale(reference, useHudScale)
   sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
@@ -305,38 +306,38 @@ proc beginLobby*(
     view = window.size.vec2 / sk.uiScale
     height = max(canvas.y, view.y)
     top = if multiplayer: 238.0'f else: 150.0'f
-    leftWidth = if result.compact: 936.0'f else: 930.0'f
+    leftWidth = if compact: 936.0'f else: 930.0'f
     panelHeight = max(
       if multiplayer: 622.0'f else: LobbyPanelHeight,
-      if result.compact: (height - top - 24 - 110) / 2
+      if compact: (height - top - 24 - 110) / 2
       else: height - top - 110
     )
-    roomList = rect(
-      (view.x - canvas.x) / 2 + 54,
-      444 - ui.scroll,
-      leftWidth - 44,
-      panelHeight - 268
-    )
-    scrollingRooms = multiplayer and ui.roomListOverflow and
-      overlaps(sk.mousePos, roomList)
-  if not scrollingRooms and not ui.fillBotMenu.open and not ui.seatBotMenu.open:
-    ui.scroll += window.scrollDelta.y * ScrollSpeed.float32
-  ui.scroll = clamp(ui.scroll, 0.0'f, max(0.0'f, canvas.y - view.y))
-  result.origin = vec2((view.x - canvas.x) / 2, -ui.scroll)
+    maxScroll = max(0.0'f, canvas.y - view.y)
+    wheel = window.scrollDelta.y
+  proc layoutAtScroll(scroll: float32): LobbyLayout =
+    result = LobbyLayout(compact: compact, leftWidth: leftWidth,
+      rightWidth: (if compact: 936.0'f else: 500.0'f), panelHeight: panelHeight)
+    result.origin = vec2((view.x - canvas.x) / 2, -scroll)
+    result.left = result.origin + vec2(32, top)
+    result.right =
+      if compact: result.left + vec2(0, panelHeight + 24)
+      else: result.origin + vec2(982, top)
+    result.footer = vec2(result.left.x, result.right.y + panelHeight + 30)
+    result.primary = vec2(result.right.x + result.rightWidth - 250, result.footer.y)
+
+  ui.scroll = clamp(ui.scroll, 0.0'f, maxScroll)
+  result = layoutAtScroll(ui.scroll)
+  let scrollingRooms = multiplayer and ui.roomListOverflow and
+    overlaps(sk.mousePos, rect(result.origin + vec2(54, 444),
+      vec2(leftWidth - 44, panelHeight - 268)))
+  # Determine which panel owns the wheel before drawing the page.
+  if wheel != 0 and not scrollingRooms and not ui.fillBotMenu.open and
+      not ui.seatBotMenu.open and
+      (nestedOwnsScroll == nil or not nestedOwnsScroll(result, sk.mousePos)):
+    ui.scroll = clamp(ui.scroll + wheel * ScrollSpeed.float32, 0.0'f, maxScroll)
+    result = layoutAtScroll(ui.scroll)
   sk.drawHomeBackground(window)
   sk.lobbyTitle(title, "battle", result.origin + vec2(canvas.x / 2, 72))
-  result.left = result.origin + vec2(32, top)
-  result.leftWidth = if result.compact: 936 else: 930
-  result.rightWidth = if result.compact: 936 else: 500
-  result.panelHeight = panelHeight
-  result.right =
-    if result.compact: result.left + vec2(0, panelHeight + 24)
-    else: result.origin + vec2(982, top)
-  result.footer = vec2(result.left.x, result.right.y + panelHeight + 30)
-  result.primary = vec2(
-    result.right.x + result.rightWidth - 250,
-    result.footer.y
-  )
 
 proc rosterPanel*(sk: Silky, layout: LobbyLayout) =
   ## Draws the team headings over the ten-seat grid.

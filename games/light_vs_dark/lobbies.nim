@@ -259,20 +259,11 @@ when not defined(headless):
 
   proc beginLvdBattle*(sk: Silky, window: Window, ui: var LobbyUi,
     rosterHeight: float32, contextOpen = false): LobbyLayout =
-    ## The nested roster consumes its wheel gesture, not the portrait page.
-    let previousScroll = ui.scroll
-    result = sk.beginLobby(window, ui, "BATTLE SETUP", useHudScale = true)
-    let correction = vec2(0, ui.scroll - previousScroll)
-    var previousLayout = result
-    previousLayout.left += correction
-    if window.scrollDelta.y != 0 and (contextOpen or ui.selectedSeat != -1 or
-      rosterOwnsScroll(previousLayout, rosterHeight, sk.mousePos)):
-      ui.scroll = previousScroll
-      result.origin += correction
-      result.left += correction
-      result.right += correction
-      result.footer += correction
-      result.primary += correction
+    ## Keeps wheel input within the roster or active popup.
+    let popupActive = contextOpen or ui.selectedSeat != -1
+    sk.beginLobby(window, ui, "BATTLE SETUP", useHudScale = true,
+      nestedOwnsScroll = proc(layout: LobbyLayout, mouse: Vec2): bool =
+        popupActive or rosterOwnsScroll(layout, rosterHeight, mouse))
 
   proc beginRoster*(sk: Silky, window: Window, layout: LobbyLayout,
     state: FrameState, height: float32, enabled: bool) =

@@ -66,6 +66,7 @@
       "id": "soldiers17-archers7",
       "section": "Field combat",
       "title": "Soldiers outlast archers",
+      "formation": "archer-line",
       "a": {
         "kind": "Soldiers",
         "count": 17
@@ -80,7 +81,7 @@
         1,
         2
       ],
-      "note": "17 soldiers spend 2.05 times the archer cost. Survive 180s or win earlier.",
+      "note": "17 soldiers spend 2.05 times the archer cost. The archers kite together in one-tile lanes in an unobstructed arena. The soldiers must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",

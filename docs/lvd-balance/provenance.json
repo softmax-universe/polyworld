@@ -1,5 +1,5 @@
 {
-  "game_revision": "ab031fb2",
+  "game_revision": "81db28a6",
   "art_revision": "ec3412a0cc3cbe0b24ba43f16e931d38d3334329",
   "seeds": 8,
   "side_assignments": 2,
@@ -9,23 +9,27 @@
   "composition": "Pixie; native Nim; exact labels from validated report.json",
   "gameplay_changed": false,
   "game_sources": {
-    "games/light_vs_dark/content.nim": "442628b0e8002007c3b9e85e7e8929ab4e0f51dd2cd7973f2a7c2f8d87f28ba3",
+    "games/light_vs_dark/content.nim": "3cbf584e643e98f601628127341ecf62e55f3a64174abf5b8f0feb5a27d99f15",
     "games/light_vs_dark/sim.nim": "c8509d5ac177ba727940eb8b8121a81d8f2ebf0656975853521c6e155c1ff05f",
     "games/light_vs_dark/passiveresearch.nim": "2f68a355f1ee8344a0198f2fb92468473f28bda5396af9fafb8b1eba4dfeb281",
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 0,
-  "reused_battles": 2800,
+  "retested_battles": 48,
+  "reused_battles": 2752,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Removed the 25-Soldier matchup against seven Archers and its 48 recorded trials. All other published results are retained.",
-  "retested_matchups": [],
+  "reuse_reason": "Refreshed the 17-Soldier matchup with equal movement speed and the seven Archers kiting together in one-tile lanes. Other matchup results are historical.",
+  "retested_matchups": [
+    "soldiers17-archers7-u0",
+    "soldiers17-archers7-u1",
+    "soldiers17-archers7-u2"
+  ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
     "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-    "tools/lvd/stitch_poster.nim": "5a6bf73e5063e8c304ac1d638d42722836fe736a1a7a4ee411f678629c8e9a04",
+    "tools/lvd/stitch_poster.nim": "c1e58a281badada242b8dfbd1bdd3b4b4c99164ec3a72ddc52bd81be063b2a2a",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-    "tools/lvd/balance_rules.nim": "e7a0e94154c3bdbb7fca9e590ff6e740841d2dbac48822e452489ed69b1dd8fb",
+    "tools/lvd/balance_rules.nim": "a654cdebd0479487c042ceac27f40fafa5aa3333f526c2fa404c906a76516a1f",
     "tools/lvd/cost_analysis.nim": "7757d95d7e70de82e0298ba9354600ba632a0bf8d6da91c649a09849e52f2c4a"
   },
   "scoring_updates": [
@@ -343,12 +347,22 @@
         "archers7-soldiers9-u1",
         "archers7-soldiers9-u2"
       ]
+    },
+    {
+      "game_revision": "ab031fb2",
+      "game_commit": "ab031fb27b2317dad4cbb2f30487dcb55c5a89fc",
+      "refreshed_scope": "Tier 1 matchup removal",
+      "retested_battles": 0,
+      "reused_battles": 2800,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Removed the 25-Soldier matchup against seven Archers and its 48 recorded trials. All other published results are retained.",
+      "retested_matchups": []
     }
   ],
-  "rule_manifest_sha256": "02ff7ac026d91d97d40ffe07f6ccf6171d8f4d2b9a8175a2efa604c0c15f5c81",
+  "rule_manifest_sha256": "1d41645628698d1f604d142d0ef501018816d2a5eaa8991073cdc3aed5234ac5",
   "poster_format": "Complete 8-panel Pixie sheet; full-image preview; compact labels and statistics.",
-  "game_commit": "ab031fb27b2317dad4cbb2f30487dcb55c5a89fc",
-  "refreshed_scope": "Tier 1 matchup removal",
+  "game_commit": "81db28a6af6d7b2e608ac5be5512ff36bc0ffa66",
+  "refreshed_scope": "Tier 1 coordinated Archers versus 17 Soldiers",
   "retained_scopes": [
     {
       "scope": "Other Tier 2 matchups",
@@ -376,6 +390,10 @@
     },
     {
       "scope": "Tier 1 Archer line versus Soldiers",
+      "game_revision": "ab031fb2"
+    },
+    {
+      "scope": "Tier 1 matchup removal",
       "game_revision": "ab031fb2"
     }
   ]

@@ -392,6 +392,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var spidersSummoned, daemonsSummoned, skeletonsSummoned, summonCasts: array[2, int]
   var stagedCorpses: array[2, seq[Unit]]
   let armies = [s.a, s.b]
+  let archerSide = if s.a.kind == Archers: 0 else: 1
   for side in 0 .. 1:
     let owner = (side xor mirror).int32
     let a = armies[side]
@@ -469,7 +470,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
     for id in ids[side]:
       if id.isUnitId:
         let owner = (side xor mirror).int32
-        if s.archerLine and side == 0: continue
+        if s.archerLine and side == archerSide: continue
         if holdScreen and side == 0:
           doAssert w.applyHoldPosition(owner, id, true)
         else:
@@ -522,7 +523,7 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
   var b = remaining(1)
   let orders: proc(w: World) {.closure.} =
     if holdScreen: nil
-    elif s.archerLine: archerLineMicro(mirror.int32)
+    elif s.archerLine: archerLineMicro((archerSide xor mirror).int32)
     elif s.rule != "upgrade-break-even": costMicro
     elif s.a.kind == Archers: archerMirrorOrders
     else: nil

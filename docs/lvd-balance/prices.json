@@ -241,7 +241,7 @@
       "SpidersResearch": [
         {
           "level": 1,
-          "gold": 66000,
+          "gold": 6000,
           "wood": 0
         }
       ],
@@ -255,7 +255,7 @@
       "DaemonResearch": [
         {
           "level": 1,
-          "gold": 68000,
+          "gold": 8000,
           "wood": 0
         }
       ]

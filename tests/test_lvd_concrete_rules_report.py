@@ -153,7 +153,7 @@ class ConcreteRulesTest(unittest.TestCase):
             with self.subTest(opponent=opponent):
                 spiders = cases[f"spider-package-{opponent}"]
                 skeletons = cases[f"skeleton-package-{opponent}"]
-                for case, cost, unlock in ((spiders, 6000, 66_000), (skeletons, 3500, 750)):
+                for case, cost, unlock in ((spiders, 6000, 6_000), (skeletons, 3500, 750)):
                     self.assertNotIn("budget_gold_equivalent", case)
                     self.assertEqual(case["a"]["equivalent"], cost)
                     self.assertEqual(case["a"]["unlock_gold"], unlock)
@@ -182,7 +182,7 @@ class ConcreteRulesTest(unittest.TestCase):
         self.assertEqual(case["a"]["count"], 1)
         self.assertEqual(case["a"]["summon"], "DaemonSpell")
         self.assertEqual(case["a"]["equivalent"], 1500)
-        self.assertEqual(case["a"]["unlock_gold"], 68_000)
+        self.assertEqual(case["a"]["unlock_gold"], 8_000)
         self.assertEqual(case["b"]["count"], 4)
         self.assertEqual(case["b"]["summon"], "RaiseDeadSpell")
         self.assertEqual(case["b"]["equivalent"], 2800)

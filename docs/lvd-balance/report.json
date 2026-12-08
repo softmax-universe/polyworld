@@ -7061,7 +7061,7 @@
         "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
         "image": "spider-package-soldiers-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Soldiers",
@@ -7386,7 +7386,7 @@
         "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
         "image": "spider-package-archers-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Archers",
@@ -7713,7 +7713,7 @@
         "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
         "image": "spider-package-riders-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Riders",
@@ -8040,7 +8040,7 @@
         "equivalent": 6000.0,
         "description": "4 mages \u2192 16 spiders",
         "image": "spider-package-catapults-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Catapults",
@@ -8259,7 +8259,7 @@
         "equivalent": 4500.0,
         "description": "3 mages \u2192 12 spiders",
         "image": "spider-near-budget-soldiers-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Soldiers",
@@ -8367,7 +8367,7 @@
         "equivalent": 4500.0,
         "description": "3 mages \u2192 12 spiders",
         "image": "spider-near-budget-riders-a.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "b": {
         "kind": "Riders",
@@ -8473,7 +8473,7 @@
         "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
         "image": "daemon-spider-package-a.png",
-        "unlock_gold": 68000
+        "unlock_gold": 8000
       },
       "b": {
         "kind": "Mages",
@@ -8484,7 +8484,7 @@
         "equivalent": 4500.0,
         "description": "3 mages \u2192 12 spiders",
         "image": "daemon-spider-package-b.png",
-        "unlock_gold": 66000
+        "unlock_gold": 6000
       },
       "goal": "winA",
       "upgrade_levels": [
@@ -8586,7 +8586,7 @@
         "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
         "image": "daemon-skeleton-package-a.png",
-        "unlock_gold": 68000
+        "unlock_gold": 8000
       },
       "b": {
         "kind": "Necrolytes",
@@ -8698,7 +8698,7 @@
         "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
         "image": "daemon-guards-a.png",
-        "unlock_gold": 68000
+        "unlock_gold": 8000
       },
       "b": {
         "kind": "GuardTowers",
@@ -8809,7 +8809,7 @@
         "equivalent": 1500.0,
         "description": "1 mage \u2192 1 daemon",
         "image": "daemon-cannons-a.png",
-        "unlock_gold": 68000
+        "unlock_gold": 8000
       },
       "b": {
         "kind": "CannonTowers",
@@ -10611,7 +10611,7 @@
       "daemon-spider-package-u2"
     ],
     "tool_sources": {
-      "tools/lvd/concrete_rules_report.py": "588152cb1adaad0fb5e2a36c21ac00185e24613096fe4cb1c6cd8d0aaefb7f6c",
+      "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
       "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
@@ -11195,6 +11195,19 @@
         "game_revision": "3d4b54f9"
       }
     ],
-    "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e"
+    "scenario_commit": "bf51ffc8b00a8b173b1dae9073ed32e851ae401e",
+    "price_update": {
+      "game_revision": "b9802c70",
+      "game_commit": "b9802c703cd003f35ccdc219489a7c36824278df",
+      "game_source": "games/light_vs_dark/content.nim",
+      "source_sha256": "c3f8ea1028ae7ed1fc49e1f1337300ed4f2e57e9dbdc17f4e4c7ea8acad66583",
+      "research_gold": {
+        "SpidersResearch": 6000,
+        "DaemonResearch": 8000
+      },
+      "retested_battles": 0,
+      "reused_battles": 2800,
+      "reuse_reason": "Displayed Tier 3 armies start with their spell unlocks already owned, so the lowered unlock prices do not affect the recorded battles."
+    }
   }
 }

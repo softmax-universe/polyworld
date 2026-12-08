@@ -288,12 +288,18 @@ def revision_summary(report):
         return f'Game {html.escape(report["revision"])}'
     scope = html.escape(provenance["refreshed_scope"])
     updated = html.escape(provenance["game_revision"])
+    summary = f'{scope} tested on {updated}'
     if provenance.get("retained_scopes"):
         retained = " · ".join(f'{html.escape(entry["scope"])}: {html.escape(entry["game_revision"])}'
                               for entry in provenance["retained_scopes"])
-        return f'{scope} tested on {updated} · {retained}'
-    previous = html.escape(provenance["reused_from_game_revision"])
-    return f'{scope} tested on {updated} · retained matchups use {previous} balance and prices'
+        summary += f' · {retained}'
+    else:
+        previous = html.escape(provenance["reused_from_game_revision"])
+        summary += f' · retained matchups use {previous} balance and prices'
+    if price_update := provenance.get("price_update"):
+        price_revision = html.escape(price_update["game_revision"])
+        summary += f' · Tier 3 unlock prices from {price_revision} shown with recorded battle results'
+    return summary
 
 
 def render_html(report):

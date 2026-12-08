@@ -381,22 +381,22 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   SummonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 300, armorTenths: 0, piercingTenths: 0, basicTenths: 650, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
-    rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 0,
+    hp: 550, armorTenths: 40, piercingTenths: 0, basicTenths: 850, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(50),
+    rangeTiles: 2, sightTiles: 8, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SkeletonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 40, armorTenths: 10, piercingTenths: 10, basicTenths: 40, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(80),
+    hp: 65, armorTenths: 50, piercingTenths: 90, basicTenths: 40, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(55),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   ),
   SpiderUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 30, armorTenths: 0, piercingTenths: 10, basicTenths: 30, splash: 0,
-    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(30),
+    hp: 50, armorTenths: 0, piercingTenths: 70, basicTenths: 30, splash: 0,
+    missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(25),
     rangeTiles: 1, sightTiles: 5, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}
   )
@@ -584,6 +584,7 @@ proc unitMoveMilliTiles*(kind: UnitKind, carrying = false,
   if kind == PeonUnit and carrying: LoadedWorkerMoveMilliTiles
   elif kind == KnightUnit:
     CavalryMoveMilliTiles[clamp(cavalryLevel, 0'i32, CavalryResearchLevels)]
+  elif kind == SpiderUnit: 1900'i32
   else: Wc1FastMoveMilliTiles[kind]
 
 proc maxMana*(kind: UnitKind): int32 =

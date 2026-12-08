@@ -53,10 +53,14 @@ orders. Manual Raise Dead retains its normal cast-and-stop behavior.
 Summons cannot be trained or purchased and consume no food. Their initial magic
 is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;
 after magic runs out, each interval removes five HP. The existing Elemental role
-now uses Daemon rules and is named Daemon. Skeletons and spiders have separate
-unit kinds and procedural models. Daemons have six tiles of sight; Skeletons and
-Spiders have five. These summoned units and both casters receive three extra
-tiles of sight over their original LvD values.
+now uses Daemon rules and is named Daemon. Skeletons and Spiders have separate
+unit kinds and procedural models.
+
+| Summon | HP | Armor | Basic / piercing damage | Attack range / sight (tiles) |
+|---|---:|---:|---:|---:|
+| Spider | 50 | 0 | 3 / 7 | 1 / 5 |
+| Skeleton | 65 | 5 | 4 / 9 | 1 / 5 |
+| Daemon | 550 | 4 | 85 / 0 | 2 / 8 |
 
 ## Flesh Bind and Auto Heal
 

@@ -16,7 +16,7 @@ const
     ClericUnit: 874'i32,
     SummonUnit: 1121'i32,
     SkeletonUnit: 747'i32,
-    SpiderUnit: 1629'i32
+    SpiderUnit: 1900'i32
   ]
 
 proc run(world: World, ticks: int32) =

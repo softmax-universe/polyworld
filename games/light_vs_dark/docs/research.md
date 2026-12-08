@@ -46,7 +46,7 @@ include the higher cruising speed. Displayed top speeds are rounded.
 | Necrolyte / Warlock | 6 | 0.874 | 1.049 |
 | Daemon | 7 | 1.121 | 1.345 |
 | Skeleton | 5 | 0.747* | 0.896* |
-| Spider | 10 | 1.629 | 1.955 |
+| Spider | 10 | 1.629 | 2.280 |
 
 The baseline rates come from [timed original-game movement measurements](https://www.youtube.com/watch?v=xkKdzEUxILE&t=109s):
 six horizontal tiles, a 60-fps recording timer, and an explicit Fast-setting
@@ -66,6 +66,7 @@ units. The baseline calibration targets **Fast**, not Fastest. Other WC1 timers 
 use a shared Fast calibration instead of the previous mixed speed assumptions.
 
 `unitMoveMilliTiles` owns baseline travel rates, cargo penalty and mounted upgrades.
+Spiders use a tuned base rate of 1.900 tiles/s before the shared multiplier.
 `passiveMoveSpeed` converts thousandths of tiles per second to Q16.16, applies
 `UnitMoveSpeedPercent = 120`, then converts the result to distance per tick.
 `unitMoveSpeed` supplies that value to movement and the selected-unit HUD.

@@ -182,16 +182,26 @@ block wc1SideDifferences:
       doAssert UnitTable[player][kind].sightTiles == 6
     doAssert UnitTable[player][ClericUnit].cooldownTicks == wc1Ticks(50)
     doAssert UnitTable[player][MageUnit].cooldownTicks == wc1Ticks(60)
-  doAssert UnitTable[LightPlayer][SummonUnit].hp == 300
-  doAssert UnitTable[DarkPlayer][SummonUnit].hp == 300
-  doAssert UnitTable[LightPlayer][SummonUnit].rangeTiles == 1
-  doAssert UnitTable[DarkPlayer][SummonUnit].rangeTiles == 1
   doAssert UnitTable[LightPlayer][CatapultUnit].splash == 63
   doAssert UnitTable[LightPlayer][CatapultUnit].missPercent == 0
   doAssert combatStatLabel(45) == "4.5"
   doAssert combatStatLabel(50) == "5"
   doAssert attackDamageTenths(UnitTable[LightPlayer][SoldierUnit], 20) == 80
-  doAssert attackDamageTenths(UnitTable[DarkPlayer][SummonUnit], 0) == 650
+
+block summonedCombatStats:
+  for player in 0 ..< FactionCount:
+    let
+      spider = UnitTable[player][SpiderUnit]
+      skeleton = UnitTable[player][SkeletonUnit]
+      daemon = UnitTable[player][SummonUnit]
+    doAssert spider.hp == 50 and spider.basicTenths == 30 and spider.piercingTenths == 70
+    doAssert spider.cooldownTicks == 12
+    doAssert skeleton.hp == 65 and skeleton.armorTenths == 50
+    doAssert skeleton.basicTenths == 40 and skeleton.piercingTenths == 90
+    doAssert skeleton.cooldownTicks == 27
+    doAssert daemon.hp == 550 and daemon.armorTenths == 40
+    doAssert attackDamageTenths(daemon, 0) == 850 and daemon.cooldownTicks == 24
+    doAssert daemon.rangeTiles == 2 and daemon.sightTiles == 8
 
 ## Diagonal steps must cost more than orthogonal ones but less than two.
 

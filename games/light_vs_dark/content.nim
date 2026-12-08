@@ -29,8 +29,8 @@ const
   DefaultSeed* = 2026'i32
   DefaultPlayerCount* = 2
   FactionCount* = 2
-  MovingRiderRulesVersion = 1'i32
-    ## Replay compatibility for mounted attacks without stopping.
+  MovingRiderRulesVersion = 2'i32
+    ## Replay compatibility for mounted pursuit and attacks without stopping.
   LightPlayer* = 0'i32
   DarkPlayer* = 1'i32
 

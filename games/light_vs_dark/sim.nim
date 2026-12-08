@@ -3758,12 +3758,16 @@ proc handleCombat(w: World, index: int32, rescan = true) =
     if unit.autoAttacking or unit.attackMove:
       w.finishCombat(index, false)
     return
-  if w.units[index].repathCooldown > 0:
+  # Let Riders finish useful routes around terrain. Once they reach the
+  # destination, a target outside melee reach needs a new route immediately.
+  let riderReachedGoal = unit.kind == KnightUnit and target.isUnitId and
+    unit.hasGoal and unit.tile == unit.goal and unit.arrivedAt(unit.goal)
+  if unit.repathCooldown > 0 and not riderReachedGoal:
     return
   let targetTile = w.entityTile(target)
-  if not w.units[index].hasGoal or
-      not w.map.inGrid(w.units[index].pathGoal) or
-      tileDistance(targetTile, w.units[index].pathGoal) > 4:
+  if not unit.hasGoal or not w.map.inGrid(unit.pathGoal) or
+      tileDistance(targetTile, unit.pathGoal) > 4 or
+      (riderReachedGoal and tileDistance(targetTile, unit.goal) > stats.rangeTiles):
     if target.isBuildingId:
       let
         structure = w.buildingIndex(target)
@@ -3778,7 +3782,7 @@ proc handleCombat(w: World, index: int32, rescan = true) =
       w.units[index].targetId = target
     else:
       w.setGoal(index, targetTile)
-      w.units[index].repathCooldown = RepathCooldownTicks
+      unit.repathCooldown = RepathCooldownTicks
 
 proc startNextOrder(w: World, index: int32)
 proc fundNextBuild(w: World, unit: Unit)

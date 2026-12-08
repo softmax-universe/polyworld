@@ -7,7 +7,7 @@
   "battles": 2832,
   "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
   "composition": "Pixie; native Nim; exact labels from validated report.json",
-  "gameplay_changed": true,
+  "gameplay_changed": false,
   "game_sources": {
     "games/light_vs_dark/content.nim": "e29557952ac0be2fd89930ad788548e8ebacfca5da70efb6dcb07988b0157202",
     "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
@@ -15,43 +15,39 @@
     "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
   },
   "research_gold": 750,
-  "retested_battles": 384,
-  "reused_battles": 2448,
+  "retested_battles": 288,
+  "reused_battles": 2544,
   "reused_from_game_revision": "3af367d",
-  "reuse_reason": "Only Cannon Tower maximum health changed, from 352 to 387. Replayed all eight Cannon Tower matchups at all three upgrade levels.",
+  "reuse_reason": "Replayed six field matchups with coordinated ranks, short openings, and the new melee approach and wrapping orders. Other trials retain their recorded results and scenario.",
   "retested_matchups": [
-    "archers-take-cannon-u0",
-    "archers-take-cannon-u1",
-    "archers-take-cannon-u2",
-    "cannon-holds-archers-u0",
-    "cannon-holds-archers-u1",
-    "cannon-holds-archers-u2",
-    "cannon-holds-riders-u0",
-    "cannon-holds-riders-u1",
-    "cannon-holds-riders-u2",
-    "cannon-holds-soldiers-u0",
-    "cannon-holds-soldiers-u1",
-    "cannon-holds-soldiers-u2",
-    "catapults5-cannons6-u0",
-    "catapults5-cannons6-u1",
-    "catapults5-cannons6-u2",
-    "daemon-cannons-u0",
-    "daemon-cannons-u1",
-    "daemon-cannons-u2",
-    "riders-take-cannon-u0",
-    "riders-take-cannon-u1",
-    "riders-take-cannon-u2",
-    "soldiers-take-cannon-u0",
-    "soldiers-take-cannon-u1",
-    "soldiers-take-cannon-u2"
+    "healer-screen-riders-u0",
+    "healer-screen-riders-u1",
+    "healer-screen-riders-u2",
+    "mixed-vs-archers-u0",
+    "mixed-vs-archers-u1",
+    "mixed-vs-archers-u2",
+    "mixed-vs-soldiers-u0",
+    "mixed-vs-soldiers-u1",
+    "mixed-vs-soldiers-u2",
+    "riders5-archers9-u0",
+    "riders5-archers9-u1",
+    "riders5-archers9-u2",
+    "soldiers11-riders5-u0",
+    "soldiers11-riders5-u1",
+    "soldiers11-riders5-u2",
+    "soldiers17-archers7-u0",
+    "soldiers17-archers7-u1",
+    "soldiers17-archers7-u2"
   ],
   "tool_sources": {
     "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
     "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-    "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
+    "tools/lvd/stitch_poster.nim": "6839b49e1578b1fdb90e3f1ad9afb9c5cb1bbe113e883098f8f8f35e4ebfca84",
     "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-    "tools/lvd/balance_rules.nim": "8a6c59fd7d6f706ea4b64b7316f78c509cb20579e2a8cc089ccdd05a7feb493e",
-    "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793"
+    "tools/lvd/balance_rules.nim": "cb458fadf602b87f571e8b6b36db903b06508d35f93a71be9ef5e9976948dee8",
+    "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793",
+    "tools/lvd/matchup_lines.nim": "f1e7240ac2cb357f2a24ffd47a52d7fb7eea5cd7a9ff748f77e8ed896a48e712",
+    "tools/lvd/capture_matchup_lines.nim": "dc89288cb1d3a33f9586fdbdecc40374c17c6ff19ff8679ce91d7fb89086e1c0"
   },
   "scoring_updates": [
     {
@@ -824,12 +820,49 @@
         "soldiers17-archers7-u1",
         "soldiers17-archers7-u2"
       ]
+    },
+    {
+      "game_revision": "ea5220ca",
+      "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
+      "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
+      "refreshed_scope": "Cannon Tower matchups at 387 HP",
+      "gameplay_changed": true,
+      "retested_battles": 384,
+      "reused_battles": 2448,
+      "reused_from_game_revision": "3af367d",
+      "reuse_reason": "Only Cannon Tower maximum health changed, from 352 to 387. Replayed all eight Cannon Tower matchups at all three upgrade levels.",
+      "retested_matchups": [
+        "archers-take-cannon-u0",
+        "archers-take-cannon-u1",
+        "archers-take-cannon-u2",
+        "cannon-holds-archers-u0",
+        "cannon-holds-archers-u1",
+        "cannon-holds-archers-u2",
+        "cannon-holds-riders-u0",
+        "cannon-holds-riders-u1",
+        "cannon-holds-riders-u2",
+        "cannon-holds-soldiers-u0",
+        "cannon-holds-soldiers-u1",
+        "cannon-holds-soldiers-u2",
+        "catapults5-cannons6-u0",
+        "catapults5-cannons6-u1",
+        "catapults5-cannons6-u2",
+        "daemon-cannons-u0",
+        "daemon-cannons-u1",
+        "daemon-cannons-u2",
+        "riders-take-cannon-u0",
+        "riders-take-cannon-u1",
+        "riders-take-cannon-u2",
+        "soldiers-take-cannon-u0",
+        "soldiers-take-cannon-u1",
+        "soldiers-take-cannon-u2"
+      ]
     }
   ],
-  "rule_manifest_sha256": "437098645329e9e68970282c65f35ff943427598f3b63d5c9d6a1f025910867b",
+  "rule_manifest_sha256": "cbc23c4024879215e64ad2b5207654c6b2b44e1371aa0faede8fb3b63b352549",
   "poster_format": "Three tier posters with unit renders and validated matchup results.",
   "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
-  "refreshed_scope": "Cannon Tower matchups at 387 HP",
+  "refreshed_scope": "Shared rank matchups",
   "retained_scopes": [
     {
       "scope": "Other matchups outside the tier posters",
@@ -856,11 +889,11 @@
       "game_revision": "768d2783"
     },
     {
-      "scope": "Seventeen Soldiers versus seven Archers",
-      "game_revision": "768d2783"
+      "scope": "Cannon Tower matchups at 387 HP",
+      "game_revision": "ea5220ca"
     }
   ],
-  "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
+  "scenario_commit": "caedc484479b701a1cc97ee036b0bfd55fd1adf2",
   "price_update": {
     "game_revision": "b9802c70",
     "game_commit": "b9802c703cd003f35ccdc219489a7c36824278df",

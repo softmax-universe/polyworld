@@ -71,7 +71,7 @@
         "id": "soldiers17-archers7",
         "section": "Field combat",
         "title": "Soldiers outlast archers",
-        "formation": "close-archer-line",
+        "formation": "lines",
         "a": {
           "kind": "Soldiers",
           "count": 17
@@ -86,7 +86,7 @@
           1,
           2
         ],
-        "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
+        "note": "The armies close from just outside bow range. Soldiers keep attacking when wounded. Archers kite as a line. Soldiers must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -168,6 +168,7 @@
         "id": "riders5-archers9",
         "section": "Field combat",
         "title": "Riders beat kiting archers",
+        "formation": "lines",
         "a": {
           "kind": "Riders",
           "count": 5
@@ -236,6 +237,7 @@
         "id": "soldiers11-riders5",
         "section": "Field combat",
         "title": "Soldiers beat Riders at comparable cost",
+        "formation": "lines",
         "a": {
           "kind": "Soldiers",
           "count": 11
@@ -648,6 +650,7 @@
         "id": "healer-screen-riders",
         "section": "Healing and mixed armies",
         "title": "Soldiers screen Archers and healers against Riders",
+        "formation": "lines",
         "a": {
           "kind": "Archers",
           "count": 6,
@@ -664,7 +667,7 @@
           1,
           2
         ],
-        "note": "The mixed formation holds position with Soldiers screening the Archers and two Auto Heal Necrolytes. Soldier contact and landed melee strikes halve Rider travel speed and attack cooldown recovery for 2 seconds. Flesh Bind is already owned. The mixed army costs 6,650 gold-equivalent versus 6,800 gold for eight Riders.",
+        "note": "Soldiers lead, Archers fire from behind, and two Auto Heal Necrolytes follow. Soldier contact slows Riders. Flesh Bind is already owned. Army costs are 6,650 versus 6,800 gold-equivalent.",
         "poster": true,
         "rule": "healer-screen",
         "poster_panel": "Healers",
@@ -766,7 +769,7 @@
         "id": "mixed-vs-soldiers",
         "section": "Healing and mixed armies",
         "title": "Mixed army outlasts pure soldiers for 3 minutes",
-        "formation": "compact",
+        "formation": "lines",
         "a": {
           "kind": "Archers",
           "count": 4,
@@ -782,7 +785,7 @@
           1,
           2
         ],
-        "note": "The front ranks start 11 tiles apart. The mixed archers open with a retreating volley, fire from behind their soldiers once the screen engages, and withdraw again if melee breaks through. Wounded soldiers on either side resume attacking visible enemies. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+        "note": "Mixed Archers open with a volley, then kite behind the Soldier line as it intercepts. Soldiers keep attacking when wounded. The mixed army must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -792,7 +795,7 @@
         "id": "mixed-vs-archers",
         "section": "Healing and mixed armies",
         "title": "Mixed army outlasts pure archers for 3 minutes",
-        "formation": "compact",
+        "formation": "lines",
         "a": {
           "kind": "Archers",
           "count": 4,
@@ -808,7 +811,7 @@
           1,
           2
         ],
-        "note": "The front ranks start 11 tiles apart. The four mixed archers open fire, then their soldiers pursue the eight opposing archers, who kite together. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+        "note": "Mixed Archers lead with the first volley, then the Soldier line advances to pressure enemy Archers. The mixed army must survive 180 seconds or win earlier.",
         "poster": true,
         "rule": "concrete",
         "poster_panel": "Archers & Soldiers",
@@ -2839,7 +2842,7 @@
       "id": "soldiers17-archers7",
       "section": "Field combat",
       "title": "Soldiers outlast archers",
-      "formation": "close-archer-line",
+      "formation": "lines",
       "a": {
         "kind": "Soldiers",
         "count": 17,
@@ -2864,7 +2867,7 @@
         1,
         2
       ],
-      "note": "Front ranks start five tiles apart. Archers kite in one-tile lanes. Soldiers use direct attacks to keep pursuing when wounded and regroup if their chase pulls them away from the line. Soldiers must survive 180 seconds or win earlier.",
+      "note": "The armies close from just outside bow range. Soldiers keep attacking when wounded. Archers kite as a line. Soldiers must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -2887,55 +2890,56 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 30.04,
-          "median_winning_seconds": 30.04,
-          "median_left_a": 10.0,
+          "median_seconds": 29.38,
+          "median_winning_seconds": 29.38,
+          "median_left_a": 11.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
+          "met": 12,
+          "rate": 0.75,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.31653547662975734,
+            0.9662272991270828
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.2672612419124244,
+          "seed_se": 0.0944911182523068,
           "outcome_counts": {
-            "A": 16
+            "A": 12,
+            "B": 4
           },
-          "median_seconds": 44.17,
-          "median_winning_seconds": 44.17,
-          "median_left_a": 5.5,
+          "median_seconds": 41.04,
+          "median_winning_seconds": 35.335,
+          "median_left_a": 5.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 6,
-          "rate": 0.375,
+          "met": 1,
+          "rate": 0.0625,
           "passed": false,
           "status": "FAIL",
-          "confidence": "uncertain",
+          "confidence": "confirmed",
           "ci95": [
-            0.07542620029824168,
-            0.7827160597856395
+            0.0007855561423594059,
+            0.49860126792266085
           ],
-          "seed_sd": 0.44320263021395917,
-          "seed_se": 0.15669579263200217,
+          "seed_sd": 0.1767766952966369,
+          "seed_se": 0.0625,
           "outcome_counts": {
-            "B": 10,
-            "A": 6
+            "B": 15,
+            "A": 1
           },
-          "median_seconds": 38.08,
-          "median_winning_seconds": 39.269999999999996,
+          "median_seconds": 32.644999999999996,
+          "median_winning_seconds": 30.58,
           "median_left_a": 0.0,
-          "median_left_b": 1.5
+          "median_left_b": 5.0
         }
       ],
       "passed": false,
@@ -3261,6 +3265,7 @@
       "id": "riders5-archers9",
       "section": "Field combat",
       "title": "Riders beat kiting archers",
+      "formation": "lines",
       "a": {
         "kind": "Riders",
         "count": 5,
@@ -3294,77 +3299,73 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 15,
-            "timeout": 1
+            "A": 16
           },
-          "median_seconds": 26.375,
-          "median_winning_seconds": 25.75,
+          "median_seconds": 11.29,
+          "median_winning_seconds": 11.29,
           "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 2,
-          "rate": 0.125,
-          "passed": false,
-          "status": "FAIL",
-          "confidence": "confirmed",
+          "met": 16,
+          "rate": 1.0,
+          "passed": true,
+          "status": "PASS",
+          "confidence": "uncertain",
           "ci95": [
-            0.011042838611498882,
-            0.557975679586572
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.23145502494313785,
-          "seed_se": 0.08183170883849714,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 2,
-            "timeout": 13,
-            "B": 1
+            "A": 16
           },
-          "median_seconds": 180.0,
-          "median_winning_seconds": 24.75,
+          "median_seconds": 11.42,
+          "median_winning_seconds": 11.42,
           "median_left_a": 3.0,
-          "median_left_b": 3.0
+          "median_left_b": 0.0
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 6,
-          "rate": 0.375,
-          "passed": false,
-          "status": "FAIL",
+          "met": 12,
+          "rate": 0.75,
+          "passed": true,
+          "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.07542620029824168,
-            0.7827160597856395
+            0.30580115705523525,
+            0.9779143227770022
           ],
-          "seed_sd": 0.3535533905932738,
-          "seed_se": 0.125,
+          "seed_sd": 0.4629100498862757,
+          "seed_se": 0.16366341767699427,
           "outcome_counts": {
-            "timeout": 7,
-            "B": 3,
-            "A": 6
+            "A": 12,
+            "B": 4
           },
-          "median_seconds": 32.54,
-          "median_winning_seconds": 25.04,
-          "median_left_a": 2.0,
-          "median_left_b": 2.0
+          "median_seconds": 12.96,
+          "median_winning_seconds": 12.96,
+          "median_left_a": 1.5,
+          "median_left_b": 0.0
         }
       ],
-      "passed": false,
-      "status": "FAIL",
+      "passed": true,
+      "status": "PASS",
       "goal_text": "BEATS"
     },
     {
@@ -3453,6 +3454,7 @@
       "id": "soldiers11-riders5",
       "section": "Field combat",
       "title": "Soldiers beat Riders at comparable cost",
+      "formation": "lines",
       "a": {
         "kind": "Soldiers",
         "count": 11,
@@ -3500,31 +3502,32 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 23.19,
-          "median_winning_seconds": 23.19,
-          "median_left_a": 7.0,
+          "median_seconds": 20.98,
+          "median_winning_seconds": 20.98,
+          "median_left_a": 6.0,
           "median_left_b": 0.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 16,
-          "rate": 1.0,
+          "met": 14,
+          "rate": 0.875,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5782474837716209,
-            1.0
+            0.42454998038305747,
+            0.9984288877152812
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "A": 16
+            "B": 2,
+            "A": 14
           },
-          "median_seconds": 22.21,
-          "median_winning_seconds": 22.21,
-          "median_left_a": 7.0,
+          "median_seconds": 21.915,
+          "median_winning_seconds": 21.705,
+          "median_left_a": 5.5,
           "median_left_b": 0.0
         },
         {
@@ -3544,9 +3547,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 12.184999999999999,
-          "median_winning_seconds": 12.184999999999999,
-          "median_left_a": 10.0,
+          "median_seconds": 6.29,
+          "median_winning_seconds": 6.29,
+          "median_left_a": 11.0,
           "median_left_b": 0.0
         }
       ],
@@ -5250,6 +5253,7 @@
       "id": "healer-screen-riders",
       "section": "Healing and mixed armies",
       "title": "Soldiers screen Archers and healers against Riders",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 6,
@@ -5276,7 +5280,7 @@
         1,
         2
       ],
-      "note": "The mixed formation holds position with Soldiers screening the Archers and two Auto Heal Necrolytes. Soldier contact and landed melee strikes halve Rider travel speed and attack cooldown recovery for 2 seconds. Flesh Bind is already owned. The mixed army costs 6,650 gold-equivalent versus 6,800 gold for eight Riders.",
+      "note": "Soldiers lead, Archers fire from behind, and two Auto Heal Necrolytes follow. Soldier contact slows Riders. Flesh Bind is already owned. Army costs are 6,650 versus 6,800 gold-equivalent.",
       "poster": true,
       "rule": "healer-screen",
       "poster_panel": "Healers",
@@ -5285,46 +5289,45 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 3,
-          "rate": 0.1875,
+          "met": 8,
+          "rate": 0.5,
           "passed": false,
           "status": "FAIL",
-          "confidence": "confirmed",
+          "confidence": "uncertain",
           "ci95": [
-            0.03298714473055778,
-            0.606615771675961
+            0.13724763116878638,
+            0.8627523688312136
           ],
-          "seed_sd": 0.25877458475338283,
-          "seed_se": 0.09149063183892497,
+          "seed_sd": 0.37796447300922725,
+          "seed_se": 0.1336306209562122,
           "outcome_counts": {
-            "A": 3,
-            "B": 13
+            "B": 8,
+            "A": 8
           },
-          "median_seconds": 45.269999999999996,
-          "median_winning_seconds": 41.08,
-          "median_left_a": 0.0,
-          "median_left_b": 5.0
+          "median_seconds": 24.98,
+          "median_winning_seconds": 25.085,
+          "median_left_a": 2.0,
+          "median_left_b": 1.0
         },
         {
           "upgrade": 1,
           "trials": 16,
-          "met": 15,
-          "rate": 0.9375,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.5013987320773392,
-            0.9992144438576406
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.1767766952966369,
-          "seed_se": 0.0625,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 15,
-            "B": 1
+            "A": 16
           },
-          "median_seconds": 33.46,
-          "median_winning_seconds": 33.21,
+          "median_seconds": 17.69,
+          "median_winning_seconds": 17.69,
           "median_left_a": 10.0,
           "median_left_b": 0.0
         },
@@ -5345,9 +5348,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 22.185,
-          "median_winning_seconds": 22.185,
-          "median_left_a": 13.5,
+          "median_seconds": 9.17,
+          "median_winning_seconds": 9.17,
+          "median_left_a": 14.0,
           "median_left_b": 0.0
         }
       ],
@@ -5694,7 +5697,7 @@
       "id": "mixed-vs-soldiers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure soldiers for 3 minutes",
-      "formation": "compact",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -5720,7 +5723,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. The mixed archers open with a retreating volley, fire from behind their soldiers once the screen engages, and withdraw again if melee breaks through. Wounded soldiers on either side resume attacking visible enemies. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers open with a volley, then kite behind the Soldier line as it intercepts. Soldiers keep attacking when wounded. The mixed army must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -5729,24 +5732,23 @@
         {
           "upgrade": 0,
           "trials": 16,
-          "met": 12,
-          "rate": 0.75,
+          "met": 16,
+          "rate": 1.0,
           "passed": true,
           "status": "PASS",
           "confidence": "uncertain",
           "ci95": [
-            0.30580115705523525,
-            0.9779143227770022
+            0.5782474837716209,
+            1.0
           ],
-          "seed_sd": 0.37796447300922725,
-          "seed_se": 0.1336306209562122,
+          "seed_sd": 0.0,
+          "seed_se": 0.0,
           "outcome_counts": {
-            "A": 12,
-            "B": 4
+            "A": 16
           },
-          "median_seconds": 45.894999999999996,
-          "median_winning_seconds": 45.31,
-          "median_left_a": 2.0,
+          "median_seconds": 35.5,
+          "median_winning_seconds": 35.5,
+          "median_left_a": 3.0,
           "median_left_b": 0.0
         },
         {
@@ -5766,9 +5768,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 33.25,
-          "median_winning_seconds": 33.25,
-          "median_left_a": 3.0,
+          "median_seconds": 25.92,
+          "median_winning_seconds": 25.92,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         },
         {
@@ -5788,9 +5790,9 @@
           "outcome_counts": {
             "A": 16
           },
-          "median_seconds": 26.02,
-          "median_winning_seconds": 26.02,
-          "median_left_a": 3.5,
+          "median_seconds": 22.29,
+          "median_winning_seconds": 22.29,
+          "median_left_a": 4.0,
           "median_left_b": 0.0
         }
       ],
@@ -5802,7 +5804,7 @@
       "id": "mixed-vs-archers",
       "section": "Healing and mixed armies",
       "title": "Mixed army outlasts pure archers for 3 minutes",
-      "formation": "compact",
+      "formation": "lines",
       "a": {
         "kind": "Archers",
         "count": 4,
@@ -5828,7 +5830,7 @@
         1,
         2
       ],
-      "note": "The front ranks start 11 tiles apart. The four mixed archers open fire, then their soldiers pursue the eight opposing archers, who kite together. The mixed force spends 3,900 gold-equivalent and must survive 180 seconds or win earlier.",
+      "note": "Mixed Archers lead with the first volley, then the Soldier line advances to pressure enemy Archers. The mixed army must survive 180 seconds or win earlier.",
       "poster": true,
       "rule": "concrete",
       "poster_panel": "Archers & Soldiers",
@@ -5851,7 +5853,7 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 61.56,
+          "median_seconds": 27.38,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
           "median_left_b": 5.0
@@ -5873,32 +5875,33 @@
           "outcome_counts": {
             "B": 16
           },
-          "median_seconds": 44.085,
+          "median_seconds": 23.23,
           "median_winning_seconds": null,
           "median_left_a": 0.0,
-          "median_left_b": 3.0
+          "median_left_b": 3.5
         },
         {
           "upgrade": 2,
           "trials": 16,
-          "met": 0,
-          "rate": 0.0,
+          "met": 2,
+          "rate": 0.125,
           "passed": false,
           "status": "FAIL",
           "confidence": "confirmed",
           "ci95": [
-            0.0,
-            0.42175251622837917
+            0.011042838611498882,
+            0.557975679586572
           ],
-          "seed_sd": 0.0,
-          "seed_se": 0.0,
+          "seed_sd": 0.23145502494313785,
+          "seed_se": 0.08183170883849714,
           "outcome_counts": {
-            "B": 16
+            "A": 2,
+            "B": 14
           },
-          "median_seconds": 30.665,
-          "median_winning_seconds": null,
+          "median_seconds": 18.185,
+          "median_winning_seconds": 25.04,
           "median_left_a": 0.0,
-          "median_left_b": 4.0
+          "median_left_b": 3.5
         }
       ],
       "passed": false,
@@ -10288,8 +10291,8 @@
       "id": "rider-archers",
       "title": "Riders beat archers",
       "aggregation": "all",
-      "status": "FAIL",
-      "met": 0,
+      "status": "PASS",
+      "met": 1,
       "target": 1,
       "cases": 1,
       "case_ids": [
@@ -10595,7 +10598,7 @@
     "battles": 2832,
     "renderer": "LvD CharacterScene + BuildingArt + toon/OpenGL offscreen framebuffer, 800x300",
     "composition": "Pixie; native Nim; exact labels from validated report.json",
-    "gameplay_changed": true,
+    "gameplay_changed": false,
     "game_sources": {
       "games/light_vs_dark/content.nim": "e29557952ac0be2fd89930ad788548e8ebacfca5da70efb6dcb07988b0157202",
       "games/light_vs_dark/sim.nim": "fc0fc50ae88ea66faca4fa505ef954d4febae0a2297bbcac7cdb3167188a1895",
@@ -10603,43 +10606,39 @@
       "games/light_vs_dark/localgrid.nim": "2afd5ac691834eaf2d78cde09311c128c46239ec01beb4d05c03fa038b10642b"
     },
     "research_gold": 750,
-    "retested_battles": 384,
-    "reused_battles": 2448,
+    "retested_battles": 288,
+    "reused_battles": 2544,
     "reused_from_game_revision": "3af367d",
-    "reuse_reason": "Only Cannon Tower maximum health changed, from 352 to 387. Replayed all eight Cannon Tower matchups at all three upgrade levels.",
+    "reuse_reason": "Replayed six field matchups with coordinated ranks, short openings, and the new melee approach and wrapping orders. Other trials retain their recorded results and scenario.",
     "retested_matchups": [
-      "archers-take-cannon-u0",
-      "archers-take-cannon-u1",
-      "archers-take-cannon-u2",
-      "cannon-holds-archers-u0",
-      "cannon-holds-archers-u1",
-      "cannon-holds-archers-u2",
-      "cannon-holds-riders-u0",
-      "cannon-holds-riders-u1",
-      "cannon-holds-riders-u2",
-      "cannon-holds-soldiers-u0",
-      "cannon-holds-soldiers-u1",
-      "cannon-holds-soldiers-u2",
-      "catapults5-cannons6-u0",
-      "catapults5-cannons6-u1",
-      "catapults5-cannons6-u2",
-      "daemon-cannons-u0",
-      "daemon-cannons-u1",
-      "daemon-cannons-u2",
-      "riders-take-cannon-u0",
-      "riders-take-cannon-u1",
-      "riders-take-cannon-u2",
-      "soldiers-take-cannon-u0",
-      "soldiers-take-cannon-u1",
-      "soldiers-take-cannon-u2"
+      "healer-screen-riders-u0",
+      "healer-screen-riders-u1",
+      "healer-screen-riders-u2",
+      "mixed-vs-archers-u0",
+      "mixed-vs-archers-u1",
+      "mixed-vs-archers-u2",
+      "mixed-vs-soldiers-u0",
+      "mixed-vs-soldiers-u1",
+      "mixed-vs-soldiers-u2",
+      "riders5-archers9-u0",
+      "riders5-archers9-u1",
+      "riders5-archers9-u2",
+      "soldiers11-riders5-u0",
+      "soldiers11-riders5-u1",
+      "soldiers11-riders5-u2",
+      "soldiers17-archers7-u0",
+      "soldiers17-archers7-u1",
+      "soldiers17-archers7-u2"
     ],
     "tool_sources": {
       "tools/lvd/concrete_rules_report.py": "c7552c475b699a5e2158b1a5ede0208b658e301eca537ddd2145d9384ff46e79",
       "tools/lvd/render_armies.nim": "f3c13a3caf94f2e6b3fb016158bd52cc439264390dbf7f1dad02fda4f7683724",
-      "tools/lvd/stitch_poster.nim": "0f7e12608bf2474aefeb4554f7e5fdc0caec544f7ff004ece75d8cdf2c4842d5",
+      "tools/lvd/stitch_poster.nim": "6839b49e1578b1fdb90e3f1ad9afb9c5cb1bbe113e883098f8f8f35e4ebfca84",
       "tools/lvd/balance_rules_report.py": "0a885a5f22958d84541ea67bb77821ae4a02053a3fe2140eb7b7e5dbcc4f2d83",
-      "tools/lvd/balance_rules.nim": "8a6c59fd7d6f706ea4b64b7316f78c509cb20579e2a8cc089ccdd05a7feb493e",
-      "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793"
+      "tools/lvd/balance_rules.nim": "cb458fadf602b87f571e8b6b36db903b06508d35f93a71be9ef5e9976948dee8",
+      "tools/lvd/cost_analysis.nim": "ddd822a0e917281eb0e16f91dc66e7cf2203952707a8b295156b34b8cf4ad793",
+      "tools/lvd/matchup_lines.nim": "f1e7240ac2cb357f2a24ffd47a52d7fb7eea5cd7a9ff748f77e8ed896a48e712",
+      "tools/lvd/capture_matchup_lines.nim": "dc89288cb1d3a33f9586fdbdecc40374c17c6ff19ff8679ce91d7fb89086e1c0"
     },
     "scoring_updates": [
       {
@@ -11412,12 +11411,49 @@
           "soldiers17-archers7-u1",
           "soldiers17-archers7-u2"
         ]
+      },
+      {
+        "game_revision": "ea5220ca",
+        "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
+        "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
+        "refreshed_scope": "Cannon Tower matchups at 387 HP",
+        "gameplay_changed": true,
+        "retested_battles": 384,
+        "reused_battles": 2448,
+        "reused_from_game_revision": "3af367d",
+        "reuse_reason": "Only Cannon Tower maximum health changed, from 352 to 387. Replayed all eight Cannon Tower matchups at all three upgrade levels.",
+        "retested_matchups": [
+          "archers-take-cannon-u0",
+          "archers-take-cannon-u1",
+          "archers-take-cannon-u2",
+          "cannon-holds-archers-u0",
+          "cannon-holds-archers-u1",
+          "cannon-holds-archers-u2",
+          "cannon-holds-riders-u0",
+          "cannon-holds-riders-u1",
+          "cannon-holds-riders-u2",
+          "cannon-holds-soldiers-u0",
+          "cannon-holds-soldiers-u1",
+          "cannon-holds-soldiers-u2",
+          "catapults5-cannons6-u0",
+          "catapults5-cannons6-u1",
+          "catapults5-cannons6-u2",
+          "daemon-cannons-u0",
+          "daemon-cannons-u1",
+          "daemon-cannons-u2",
+          "riders-take-cannon-u0",
+          "riders-take-cannon-u1",
+          "riders-take-cannon-u2",
+          "soldiers-take-cannon-u0",
+          "soldiers-take-cannon-u1",
+          "soldiers-take-cannon-u2"
+        ]
       }
     ],
-    "rule_manifest_sha256": "437098645329e9e68970282c65f35ff943427598f3b63d5c9d6a1f025910867b",
+    "rule_manifest_sha256": "cbc23c4024879215e64ad2b5207654c6b2b44e1371aa0faede8fb3b63b352549",
     "poster_format": "Three tier posters with unit renders and validated matchup results.",
     "game_commit": "ea5220ca56d7433fd6813583c241ad8ab4daf414",
-    "refreshed_scope": "Cannon Tower matchups at 387 HP",
+    "refreshed_scope": "Shared rank matchups",
     "retained_scopes": [
       {
         "scope": "Other matchups outside the tier posters",
@@ -11444,11 +11480,11 @@
         "game_revision": "768d2783"
       },
       {
-        "scope": "Seventeen Soldiers versus seven Archers",
-        "game_revision": "768d2783"
+        "scope": "Cannon Tower matchups at 387 HP",
+        "game_revision": "ea5220ca"
       }
     ],
-    "scenario_commit": "4ae21b35edc59a16e1fac550c259b599b16cef2b",
+    "scenario_commit": "caedc484479b701a1cc97ee036b0bfd55fd1adf2",
     "price_update": {
       "game_revision": "b9802c70",
       "game_commit": "b9802c703cd003f35ccdc219489a7c36824278df",

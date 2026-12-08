@@ -227,20 +227,20 @@ Click the **Dodge** shield or press **P** to toggle it for the selected units.
 Catapults keep their current orders through incoming fire.
 
 Towers use WC2-style defenses. The base costs 550 gold / 200 wood, takes 15
-seconds, has 100 HP and 20 base armor, and needs no technology building.
-It cannot attack; select it to choose Guard Tower or Cannon Tower.
+seconds, has 200 HP and 20 base armor, and needs no technology building.
+Select the base Tower to add a weapon with the Guard or Cannon upgrade.
 Guard costs an additional 500 gold / 150 wood and takes 30 seconds. It has
-130 HP and attacks every two seconds at range 6 with 4 basic / 12 piercing.
+260 HP and attacks every two seconds at range 6 with 4 basic / 12 piercing.
 Cannon costs an additional 1000 gold / 300 wood and takes 40 seconds. It has
-160 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
-damage. Each shot rolls half to full damage after target armor. Adjacent
-hostile targets take one third of a separate damage roll against their armor.
+320 HP and attacks every five seconds at range 7 (minimum 2) with 50 basic
+damage. Each shot rolls half to full damage after target armor. Cannon splash
+deals one third of a separate damage roll against each adjacent hostile target.
 Both upgrades retain 20 base armor, plus the usual shield research bonus.
-Guard requires a Lumber Mill; Cannon requires a Blacksmith. Each Tower can
-take only one path. Completing an upgrade adds maximum HP while preserving
-existing damage. Cancel stops unfinished upgrades without refunding their cost.
-The build/upgrade and attack intervals are rounded LvD tuning; prices,
-durability and weapon components follow WC2.
+Guard requires a Lumber Mill, and Cannon requires a Blacksmith. Each Tower can
+take only one path. Completing Guard adds 60 maximum HP, and completing Cannon
+adds 120. Both preserve existing damage. Cancelling an unfinished upgrade
+forfeits its cost. Prices and weapon components follow WC2, and LvD rounds
+construction and attack timings.
 
 When no selected building uses the key, **G** selects and centers on the next
 idle Worker, **R** arms Repair for selected Workers, and **A** arms attack-move.

@@ -246,7 +246,7 @@ suite "Attack-move siege":
       if not w.entityAlive(towers[0]) and not w.entityAlive(towers[1]) and
           unit.tile.x >= c + 12:
         break
-    check impacts == @towers
+    check impacts == @[towers[0], towers[0], towers[1], towers[1]]
     for tower in towers:
       check not w.entityAlive(tower)
     check unit.tile.x >= c + 12

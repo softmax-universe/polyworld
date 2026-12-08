@@ -447,7 +447,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
   ),
   TowerBuilding: BuildingStats(
     gold: 550, wood: 200, buildTicks: 15 * TickRate,
-    hp: 100, sightTiles: 9, footprint: (2, 2), foodProvided: 0,
+    hp: 200, sightTiles: 9, footprint: (2, 2), foodProvided: 0,
     requires: {}
   ),
   StablesBuilding: BuildingStats(
@@ -480,18 +480,18 @@ proc towerUpgradeName*(kind: TowerUpgrade): string =
   of CannonTowerUpgrade: "Cannon Tower"
 
 proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
-  ## Uses WC2 costs, durability and weapons with rounded LvD timings.
+  ## Uses WC2 costs and weapons with LvD durability and timings.
   case kind
   of NoTowerUpgrade:
     result = TowerUpgradeStats(hp: BuildingTable[TowerBuilding].hp, armor: 20)
   of GuardTowerUpgrade:
     result = TowerUpgradeStats(gold: 500, wood: 150, ticks: 30 * TickRate,
-      hp: 130, armor: 20, basic: 4, piercing: 12,
+      hp: 260, armor: 20, basic: 4, piercing: 12,
       damage: 16, cooldownTicks: 2 * TickRate, rangeTiles: 6,
       requires: {LumberMillBuilding})
   of CannonTowerUpgrade:
     result = TowerUpgradeStats(gold: 1000, wood: 300, ticks: 40 * TickRate,
-      hp: 160, armor: 20, basic: 50, piercing: 0, splashDivisor: 3,
+      hp: 320, armor: 20, basic: 50, piercing: 0, splashDivisor: 3,
       damage: 50, splash: 16, cooldownTicks: 5 * TickRate,
       rangeTiles: 7, minRangeTiles: 2, requires: {BlacksmithBuilding})
 

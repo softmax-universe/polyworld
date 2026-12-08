@@ -238,14 +238,14 @@ The Sanctum trains both Necrolytes and Warlocks and researches their three
 spells each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
 `MageUnit` is the Warlock. The
 Tower is purely defensive. Its WC2-style base costs 550 gold / 200 wood,
-takes 15 seconds, and has 100 HP and 20 base armor without a weapon. It needs
+takes 15 seconds, and has 200 HP and 20 base armor without a weapon. It needs
 no technology building. Each completed idle Tower can choose one permanent
 upgrade path, `1` Guard or `2` Cannon:
 
 | Path | Upgrade gold / wood | Time | HP | Attack interval / range |
 |---|---:|---:|---:|---|
-| Guard | 500 / 150 | 30s | 130 | 2s / 6 tiles |
-| Cannon | 1000 / 300 | 40s | 160 | 5s / 7 tiles, minimum 2 |
+| Guard | 500 / 150 | 30s | 260 | 2s / 6 tiles |
+| Cannon | 1000 / 300 | 40s | 320 | 5s / 7 tiles, minimum 2 |
 
 Guard requires a Lumber Mill; Cannon requires a Blacksmith. All tower forms
 have 20 base armor, plus completed shield bonuses. Guard has 4 basic and 12
@@ -256,8 +256,8 @@ determines the maximum, and the Tower rolls from half that value rounded up
 through the maximum. Cannon splash rolls separately against each adjacent
 hostile target's armor, then divides damage by three.
 
-Completing an upgrade adds 30 or 60 maximum HP while retaining existing damage;
-repair uses the upgraded maximum. The path cannot be switched after completion.
+Completing Guard adds 60 maximum HP, and completing Cannon adds 120. Both retain
+existing damage, and repairs use the upgraded maximum. The path is permanent.
 Cancelling an active upgrade keeps the base Tower without refunding its cost.
 
 `towerUpgrade(tower)` returns the completed path, `towerUpgradeTarget(tower)`

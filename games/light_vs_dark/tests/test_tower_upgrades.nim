@@ -79,7 +79,7 @@ block watchTowerCanBeBuiltWithItsExactPriceAndNoTechnology:
   discard world.awaitFoundation(0, TowerBuilding, 22, 20)
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0
   doAssert world.buildings[^1].buildTotal == 15 * TickRate
-  doAssert world.buildings[^1].maxHp == 100
+  doAssert world.buildings[^1].maxHp == 200
 
 block baseTowerIsUnarmedAndChurchOwnsMagic:
   let
@@ -173,21 +173,22 @@ block upgradePaysOnceRemainsSilentAndCompletesOnTheExactTick:
     assertRolledDamage(health - enemy.hp, world.weaponMaximumTenths(kind, enemy))
 
 block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
-  for kind in [GuardTowerUpgrade, CannonTowerUpgrade]:
+  for (kind, upgradedHp) in [(GuardTowerUpgrade, 260'i32), (CannonTowerUpgrade, 320'i32)]:
     let
       arena = fixture()
       world = arena.world
       index = world.buildingIndex(arena.tower)
       stats = towerUpgradeStats(kind)
-    doAssert world.buildings[index].hp == 100
+      baseHp = BuildingTable[TowerBuilding].hp
+    doAssert world.buildings[index].hp == baseHp
     world.damageEntity(arena.tower, 37)
     doAssert world.applyUpgradeTower(0, arena.tower, kind.ord.int32)
     world.run(stats.ticks - 1)
-    doAssert world.buildings[index].hp == 63
-    doAssert world.buildings[index].maxHp == 100
+    doAssert world.buildings[index].hp == baseHp - 37
+    doAssert world.buildings[index].maxHp == baseHp
     world.run(1)
-    doAssert world.buildings[index].maxHp == stats.hp
-    doAssert world.buildings[index].hp == stats.hp - 37
+    doAssert world.buildings[index].maxHp == upgradedHp
+    doAssert world.buildings[index].hp == upgradedHp - 37
     let
       worker = world.addUnit(0, PeonUnit, tile2(29, 30))
       gold = world.players[0].gold
@@ -195,7 +196,7 @@ block completedUpgradesPreserveDamageAndRepairsReachTheirNewMaximum:
     doAssert world.canRepair(0, worker.id, arena.tower)
     doAssert world.applyRepair(0, worker.id, arena.tower)
     world.run(5 * WorkerRepairTicks + 2)
-    doAssert world.buildings[index].hp == stats.hp
+    doAssert world.buildings[index].hp == upgradedHp
     doAssert world.players[0].gold == gold - 5 * WorkerRepairGold
     doAssert world.players[0].wood == wood - 5 * WorkerRepairWood
     doAssert not world.canRepair(0, worker.id, arena.tower)
@@ -235,8 +236,9 @@ block cancellationAndDestructionAbandonThePaidUpgrade:
     doAssert world.buildings[index].towerUpgradeTicks == 0
     doAssert world.buildings[index].towerUpgradeTotal == 0
     if not destroy:
-      doAssert world.buildings[index].hp == 63
-      doAssert world.buildings[index].maxHp == 100
+      let baseHp = BuildingTable[TowerBuilding].hp
+      doAssert world.buildings[index].hp == baseHp - 37
+      doAssert world.buildings[index].maxHp == baseHp
       let enemy = world.addUnit(1, KnightUnit, tile2(34, 30))
       let health = enemy.hp
       world.run(TickRate * 2)

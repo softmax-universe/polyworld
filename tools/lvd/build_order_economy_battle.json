@@ -1,0 +1,9 @@
+{
+  "hallGoldSeconds": 8.54,
+  "hallWoodSeconds": 43.43,
+  "millWoodSeconds": 32,
+  "goldCapPerSecond": 59,
+  "buildWalkSeconds": 3,
+  "expansionWalkSeconds": 15,
+  "expansionGoldSeconds": 5.67
+}

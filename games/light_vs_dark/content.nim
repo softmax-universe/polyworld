@@ -383,7 +383,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   SummonUnit: UnitStats(
     gold: 0, wood: 0, trainTicks: 0,
-    hp: 550, armorTenths: 40, piercingTenths: 0, basicTenths: 850, splash: 0,
+    hp: 660, armorTenths: 40, piercingTenths: 0, basicTenths: 850, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(50),
     rangeTiles: 2, sightTiles: 8, stepTicks: SpeedStepTicks, food: 0,
     trainedAt: ChurchBuilding, requires: {}

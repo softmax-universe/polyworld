@@ -199,7 +199,7 @@ block summonedCombatStats:
     doAssert skeleton.hp == 65 and skeleton.armorTenths == 50
     doAssert skeleton.basicTenths == 40 and skeleton.piercingTenths == 90
     doAssert skeleton.cooldownTicks == 27
-    doAssert daemon.hp == 550 and daemon.armorTenths == 40
+    doAssert daemon.hp == 660 and daemon.armorTenths == 40
     doAssert attackDamageTenths(daemon, 0) == 850 and daemon.cooldownTicks == 24
     doAssert daemon.rangeTiles == 2 and daemon.sightTiles == 8
 

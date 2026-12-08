@@ -358,7 +358,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   KnightUnit: UnitStats(
     gold: 850, wood: 0, trainTicks: wc1Ticks(800),
-    hp: 90, armorTenths: 55, piercingTenths: 11, basicTenths: 143, splash: 0,
+    hp: 90, armorTenths: 55, piercingTenths: 11, basicTenths: 153, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(40),
     rangeTiles: 1, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding,

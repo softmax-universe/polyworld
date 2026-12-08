@@ -95,7 +95,7 @@ block bothAppearancesUseSpearmanShots:
       damages.incl damage.uint8
     doAssert damages == {4'u8, 5'u8}
 
-block ridersDealTenPercentMoreDamage:
+block riderHitsUseFractionalDamage:
   for owner in 0'i32 .. 1'i32:
     let
       world = fixture()
@@ -110,10 +110,10 @@ block ridersDealTenPercentMoreDamage:
       while expected.chance(AttackMissPercent): discard
       let
         damage = world.hit(rider, enemy.id)
-        rounded = if expected.below(CombatStatScale) < 4: 16 else: 15
+        rounded = if expected.below(CombatStatScale) < 4: 17 else: 16
       doAssert world.rng.state == expected.state and damage == rounded
       damages.incl damage.uint8
-    doAssert damages == {15'u8, 16'u8}
+    doAssert damages == {16'u8, 17'u8}
 
 block catapultDirectHitsRespectMobileArmor:
   for owner in 0'i32 .. 1'i32:

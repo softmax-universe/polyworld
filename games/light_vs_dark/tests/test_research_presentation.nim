@@ -118,7 +118,7 @@ suite "Authoritative research HUD data":
       w.players[0].researchLevels[WindrunnerTraining] = 2
       let after = w.selectedResearchStats(0, KnightUnit)
       check after != before
-      check after[0] == "Basic: 18.3"
+      check after[0] == "Basic: 19.3"
       check after[1] == "Piercing: 1.1"
       check after[2] == "Armor: 9.5"
       check after[3] != before[3]

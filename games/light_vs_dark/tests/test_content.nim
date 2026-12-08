@@ -175,7 +175,7 @@ block wc1SideDifferences:
       archer = UnitTable[player][ArcherUnit]
       rider = UnitTable[player][KnightUnit]
     doAssert archer.basicTenths == 0 and archer.piercingTenths == 45
-    doAssert rider.basicTenths == 143 and rider.piercingTenths == 11
+    doAssert rider.basicTenths == 153 and rider.piercingTenths == 11
     doAssert rider.armorTenths == 55
     for kind in [ClericUnit, MageUnit]:
       doAssert UnitTable[player][kind].rangeTiles == 2

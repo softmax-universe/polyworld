@@ -58,6 +58,7 @@ var
   first = NoTile
   second = NoTile
   destination = NoTile
+  dropped = NoTile
 for unit in world.units:
   if unit.owner != 0:
     continue
@@ -97,6 +98,15 @@ for y in second.y.int32 - 3 .. second.y.int32 + 3:
   if destination != NoTile:
     break
 doAssert destination != NoTile
+for y in first.y.int32 - 10 .. first.y.int32 + 10:
+  for x in first.x.int32 - 10 .. first.x.int32 + 10:
+    let origin = tile2(x, y)
+    if tileDistance(first, origin) >= 6 and tileDistance(second, origin) >= 6 and
+        world.canPlace(0, FarmBuilding, x, y, builder.id):
+      dropped = origin
+      break
+  if dropped != NoTile: break
+doAssert dropped != NoTile
 var workers: seq[Unit]
 for unit in world.units:
   if unit.owner == 0 and unit.id != builder.id:
@@ -131,8 +141,10 @@ queueMove(0, builder.id, destination.x.int32, destination.y.int32,
   append = true)
 queueBuild(0, scoutBuilder.id, FarmBuilding.ord.int32,
   enemyHall.origin.x, enemyHall.origin.y)
+queueBuild(0, builder.id, FarmBuilding.ord.int32,
+  dropped.x.int32, dropped.y.int32, append = true)
 var commands = a.takeCommands()
-doAssert commands.len == 5
+doAssert commands.len == 6
 let
   firstOrder = decodeSubmission(commands[1].payload)
   appended = decodeSubmission(commands[2].payload)
@@ -146,6 +158,7 @@ doAssert decodeSubmission(appended.encodeSubmission()) == appended
 var
   travellingToPaidFarm, started, waited, supplied, completed: bool
   plannedInFog, discoveredHall: bool
+  droppedTicket: int32
   waitingTicks = 0
   waitingClone: World
 for tick in 1'u32 .. uint32(Duration):
@@ -177,12 +190,20 @@ for tick in 1'u32 .. uint32(Duration):
     doAssert not scoutBuilder.buildPlanPaid
     doAssert world.players[0].gold == StartingGold - BuildingTable[FarmBuilding].gold
     doAssert world.players[0].wood == StartingWood - BuildingTable[FarmBuilding].wood
+    doAssert builder.orderQueue.len == 4 and builder.orderQueue[^1].kind == ActionBuild
+    droppedTicket = builder.orderQueue[^1].buildTicket
+    doAssert droppedTicket > 0
+    doAssert a.game.applyCancelQueuedBuild(0, builder.id, droppedTicket)
+    doAssert builder.orderQueue[^1].buildTicket == droppedTicket
     let snapshot = world.clone()
     let savedBuilder = snapshot.units[snapshot.unitIndex(builder.id)]
     doAssert savedBuilder.orderQueue[0].buildPaid
     doAssert Game(world: snapshot).stateHash() == a.game.stateHash()
     savedBuilder.orderQueue[0].buildPaid = false
     doAssert Game(world: snapshot).stateHash() != a.game.stateHash()
+  if tick == 2 * uint32(DecisionTicks):
+    doAssert builder.orderQueue.len == 3 and builder.orderQueue[^1].kind == ActionMove
+    doAssert world.buildingAt(dropped).id == NoEntity
   if not travellingToPaidFarm and builder.hasBuildPlan and builder.targetTile == first:
     travellingToPaidFarm = true
     doAssert builder.buildPlanPaid and farm.id == NoEntity
@@ -244,13 +265,16 @@ doAssert world.players[0].goldGathered >= GoldPerTrip
 doAssert world.players[0].woodGathered >= WoodPerTrip
 
 let data = decodeReplay(encodeReplay(a.game.recorder.data))
-doAssert data.actions.len == 7
+doAssert data.actions.len == 9
 doAssert data.actions[0].kind == ActionMove and not data.actions[0].append
 doAssert data.actions[1].kind == ActionBuild and data.actions[1].append
 doAssert data.actions[2].kind == ActionBuild and data.actions[2].append
 doAssert data.actions[2].third == second.y.int32
 doAssert data.actions[3].kind == ActionMove and data.actions[3].append
 doAssert data.actions[4].kind == ActionBuild and data.actions[4].entityId == scoutBuilder.id
+doAssert data.actions[5].kind == ActionBuild and data.actions[5].entityId == builder.id
+doAssert data.actions[6].kind == ActionCancelQueuedBuild
+doAssert data.actions[6].entityId == builder.id and data.actions[6].first == droppedTicket
 let
   playback = newGame(world.map, Duration, data.header.setup.diplomacySettings)
   cursor = initReplayPlayer(data)

@@ -3,7 +3,8 @@
 Each script controls one player. Commands use the same ownership, resource,
 terrain, diplomacy, and queue validators as human orders, and accepted commands
 use the same replay path. Existing function names and argument counts remain
-valid.
+valid. Host function names are reserved case-insensitively, so use different
+names for variables, arrays, and subroutines.
 
 ## Gameplay parity audit
 
@@ -15,12 +16,16 @@ valid.
 | Aim catapult fire | `attackGround(id, x, y)`, `queueAttackGround(id, x, y)` |
 | Toggle unit automatic fire | `setHoldFire(id, enabled)`, `unitHoldFire(id)` |
 | Toggle unit combat movement | `setHoldPosition(id, enabled)`, `unitHoldPosition(id)` |
+| Fire opportunistically during a move | `setFireOnMove(id, enabled)`, `unitFireOnMove(id)` |
 | Toggle automatic catapult dodging | `setSelfPreservation(id, enabled)`, `unitSelfPreservation(id)` |
+| Toggle automatic Necrolyte casts | `setAutoHeal(id, enabled)`, `unitAutoHeal(id)`, `setAutoRaise(id, enabled)`, `unitAutoRaise(id)` |
 | Harvest or deliver carried resources | `harvest(peon, target, isTree)`, `deposit(peon, depot)` |
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
-| Queue training | `train(building, unitKind)` already appends production |
+| Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
+| Queue training | `train(building, unitKind)` |
+| Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
 | Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
 | Research the next upgrade tier | `research(building, researchKind)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
@@ -36,6 +41,7 @@ valid.
 | Apply local combat tactics | `combatMicro(unitId)` |
 | Balance gold assignments | `nearestUnsaturatedMine(maxDistance)`, `nearestUnassignedMine(x, y, maxDistance)`, `obsMineAssignment(i)` |
 | Diplomacy and player communication | Existing diplomacy, `sendChat`, and mailbox functions |
+| Ping the map for allies | `sendMapPing(x, y)`, `mapPingCount()`, `mapPingPlayer/X/Y/Tick(slot)` |
 
 Selection boxes, control groups, camera movement, menus, settings, and visual
 previews are UI conveniences. Scripts work with entity IDs and query their own
@@ -103,6 +109,14 @@ entity attacks and catapult ground attacks still work while holding fire.
 attacks within range; `setHoldPosition(id, 0)` restores combat movement.
 Both settings persist through direct movement, work orders, and Stop. Read
 them with `unitHoldFire(id)` and `unitHoldPosition(id)`, which return `0` or `1`.
+
+`setFireOnMove(id, 1)` lets a ranged unit pause a regular move to fire at an
+eligible target and then resume moving. Archers start with it enabled. Read it
+with `unitFireOnMove(id)`. `setAutoHeal(id, enabled)` and
+`setAutoRaise(id, enabled)` control the Necrolyte's automatic spellcasting.
+Read them with `unitAutoHeal(id)` and `unitAutoRaise(id)`.
+All stance setters take `0` to disable or `1` to enable. Unsupported or
+foreign units reject the command and return `0` from the reader.
 
 Catapults have a minimum range of four tiles and maximum range of eight.
 Each stone damages a circle 2.4 tiles across, centered on the exact aim point.
@@ -274,22 +288,58 @@ WC2 Fast-setting durations. Adjacent hostile-only splash is an LvD adaptation;
 its divisor follows the tower projectile in
 [Wargus](https://github.com/Wargus/wargus/blob/master/scripts/missiles.lua).
 
-`train` has a separate five-slot production queue, including the unit currently
-training. `cancel(unit)` stops it and clears its pending orders. For buildings,
-`cancel` cancels construction, active research, or the last queued trainee, as
-applicable. It follows the same refund rules as the human command.
+### Construction plans
 
-For example, with valid owned IDs and free building sites:
+`buildQueueCount(peon)` counts a worker's active construction ghost and
+later construction plans. The active ghost appears first when present, followed
+by pending build orders in execution order. Other kinds of worker orders are
+still available through `queuedOrder*`. Slots start at `0`. Read a plan's kind,
+origin, payment state, and stable ticket with `buildQueueKind`, `buildQueueX`,
+`buildQueueY`, `buildQueuePaid`, and `buildQueueTicket`, each taking the worker
+ID and slot. `buildQueuePaid` returns `1` for a paid plan and `0` otherwise.
+
+Use `cancelQueuedBuild(peon, ticket)` to remove a single plan while keeping the
+worker's other orders. Tickets are scoped to the calling player and follow
+their plans as slots shift.
+Paid plans are eligible for a full refund before the foundation is laid.
+Once a foundation exists, use its entity ID with `cancel(building)`. Missing or
+foreign workers and invalid slots give `0` for counts, payment states, and
+tickets, or `-1` for kinds and coordinates.
 
 ```basic
 accepted = moveUnit(peon, 20, 20)
 accepted = queueBuild(peon, 1, 24, 20)
 accepted = queueBuild(peon, 3, 28, 20)
 accepted = queueHarvest(peon, treeIndex, 1)
+ticket = buildQueueTicket(peon, 1)
+if ticket > 0 then removed = cancelQueuedBuild(peon, ticket)
 ```
 
 Do not resubmit this sequence every decision. Keep a script variable recording
 that it was issued, or inspect the unit's queue before changing it.
+
+### Training and other production
+
+`train(building, unitKind)` appends to a five-slot queue that includes the
+active trainee. Use `trainingCount(building)`, `trainingKind(building, slot)`,
+and `trainingTicks(building)` to read the queue and current trainee's remaining
+time. `trainingTicket(building, slot)` returns a positive ticket for a
+zero-based slot, or `0` if the building or slot is unavailable. Use
+`cancelTraining(building, ticket)` to remove any trainee, including the active
+one, under the same refund and progress rules as the HUD. Tickets are scoped
+to the calling player and follow their trainees as earlier slots clear.
+
+```basic
+accepted = train(barracks, soldierKind)
+accepted = train(barracks, archerKind)
+ticket = trainingTicket(barracks, 1)
+if ticket > 0 then removed = cancelTraining(barracks, ticket)
+```
+
+`cancel(unit)` stops the unit and clears its pending orders. For buildings,
+`cancel(building)` cancels a foundation, active research or tower upgrade, or
+the last queued trainee, as applicable. Research and tower upgrades use
+`research` and `upgradeTower` on an eligible idle building.
 
 ## Resource rallies and research
 
@@ -353,6 +403,8 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 | Query | Meaning |
 |---|---|
 | `plannedBuildKind(peon)` | Building kind for an owned worker’s active plan before the foundation appears, or `-1` when it has none |
+| `buildQueueCount(peon)` | Number of active ghosts and pending build orders on the worker |
+| `buildQueueKind/X/Y/Paid/Ticket(peon, slot)` | Details of one construction plan, including its stable cancellation ticket |
 | `queuedOrderCount(unit)` | Pending FIFO length, excluding the active order |
 | `queuedOrderKind(unit, slot)` | Pending action kind; zero-based slot |
 | `queuedOrderFirst/Second/Third(unit, slot)` | The action payload described below |
@@ -360,6 +412,7 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 | `carriedGold/Wood(unit)` | Current cargo, separated by resource |
 | `trainingCount(building)` | Production slots, including active training |
 | `trainingKind(building, slot)` | Unit kind in a zero-based production slot |
+| `trainingTicket(building, slot)` | Stable cancellation ticket for the selected trainee |
 | `trainingTicks(building)` | Remaining ticks for the active trainee |
 | `rallyKind(building)` | `0` move, `1` gold, `2` wood; `-1` if unset |
 | `rallyX/Y(building)` | Rally tile |
@@ -367,7 +420,7 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 | `researchTicks(building)` | Remaining research ticks |
 
 These queries only expose the caller's entities. Missing, foreign, or invalid
-subjects return `0` for counts, ticks, cargo, and `queuedOrderKind`; kinds,
+subjects return `0` for counts, ticks, cargo, tickets, and `queuedOrderKind`; kinds,
 coordinates, and payload fields otherwise return `-1` when unavailable.
 Observation readers (`obs*`) refer to the stable decision snapshot. Own-state
 queries describe current applied state. Local commands can be inspected
@@ -381,9 +434,20 @@ immediately; network submissions appear after their authoritative relay tick.
 | `4` build | Building kind | Origin X | Origin Y |
 | `11` deposit | Depot ID | Unused | Unused |
 | `14` repair | Building ID | Unused | Unused |
+| `19` attack ground | Tile X | Tile Y | Unused |
 
 Use `queuedOrderX/Y` for movement coordinates to preserve fractional offsets.
 The integer payload fields are useful when inspecting other command kinds.
+
+## Allied map pings
+
+`sendMapPing(x, y)` uses the same map coordinates, audience, and rate limit as
+the human ping. It returns `1` when accepted or submitted. Use `mapPingCount()`
+and `mapPingPlayer(slot)`, `mapPingX(slot)`, `mapPingY(slot)`, and
+`mapPingTick(slot)` to read the pings visible to the calling player. Indices
+start at `0`, and the field readers return `-1` for invalid slots. The list is
+fixed from the first read through the end of that decision, and includes pings
+that are still visible on the map.
 
 ## Line formations
 

@@ -60,6 +60,8 @@ type
     kind*: uint8
     buildPaid*: bool
       ## Construction can be funded before intervening orders finish.
+    buildTicket*: int32
+      ## A construction plan keeps its ticket when promoted to the active ghost.
     first*, second*, third*: int32
     offset*: FixedVec2
 
@@ -105,6 +107,7 @@ type
       ## Active build at targetTile while UnitToBuild has no foundation.
     buildPlanPaid*: bool
       ## Both resources have been spent on the active ghost.
+    buildPlanTicket: int32
     constructionSiteId*: int32
       ## Exact shell containing this builder; retained across interrupted orders
       ## until a legal exit is available. Never grants general walkability.
@@ -217,6 +220,8 @@ type
     defeated*, surrendered*: bool
     hallLossDeadline*: int32
       ## Zero while a living Town Hall/site exists; otherwise exact defeat tick.
+    lastTrainingTicket, lastBuildTicket: int32
+      ## Own-only sequences do not expose another player's queued orders.
 
   PathRequest* = object
     unitId*: int32
@@ -273,7 +278,6 @@ type
     units*: seq[Unit]                     # HASH: include, id ascending; refs
     buildings*: seq[Building]             # HASH: include, id ascending
     nextUnitId*, nextBuildingId*: int32   # HASH: include
-    lastTrainingTicket: int32             # HASH: include
     pathQueues*: seq[seq[PathRequest]]    # HASH: include, FIFO for each player
     terrainEdits*: seq[TileEdit]          # HASH: include
     rangedReveals*: seq[RangedReveal]     # HASH: include, insertion order
@@ -355,7 +359,7 @@ iterator plannedBuilds*(unit: Unit): UnitOrder =
   if unit.hasBuildPlan:
     yield UnitOrder(kind: ActionBuild, first: unit.pendingBuildKind.ord.int32,
       second: unit.targetTile.x.int32, third: unit.targetTile.y.int32,
-      buildPaid: unit.buildPlanPaid)
+      buildPaid: unit.buildPlanPaid, buildTicket: unit.buildPlanTicket)
   for order in unit.orderQueue:
     if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32:
       yield order
@@ -1069,6 +1073,14 @@ proc refundBuildPlan(w: World, unit: Unit) =
   if unit.buildPlanPaid:
     w.refundBuildCost(unit.owner, unit.pendingBuildKind)
     unit.buildPlanPaid = false
+  unit.buildPlanTicket = 0
+
+proc removeQueuedBuild(w: World, unit: Unit, slot: int) =
+  ## Retires one ghost and releases its prepaid resources, if any.
+  let order = unit.orderQueue[slot]
+  if order.buildPaid:
+    w.refundBuildCost(unit.owner, BuildingKind(order.first))
+  unit.orderQueue.delete(slot)
 
 proc discardQueuedOrders(w: World, unit: Unit) =
   ## An order behind travel or work may already have paid for a building.
@@ -4627,9 +4639,7 @@ proc clearSpottedBuildPlans(w: World) =
       let order = worker.orderQueue[i]
       if order.kind == ActionBuild and order.first in 0'i32 .. BuildableHigh.ord.int32 and
           spotted(worker.owner, BuildingKind(order.first), tile2(order.second, order.third)):
-        if order.buildPaid:
-          w.refundBuildCost(worker.owner, BuildingKind(order.first))
-        worker.orderQueue.delete(i)
+        w.removeQueuedBuild(worker, i)
         removed = true
     if removed:
       w.fundNextBuild(worker)
@@ -5201,6 +5211,7 @@ proc updateBuildPlan(w: World, index: int32) =
 
   let id = w.nextBuildingId
   unit.buildPlanPaid = false
+  unit.buildPlanTicket = 0
   inc w.nextBuildingId
   w.registerBuilding Building(id: id, owner: unit.owner, kind: kind,
     origin: origin, footprint: size, hp: 1, maxHp: stats.hp,
@@ -5215,7 +5226,7 @@ proc updateBuildPlan(w: World, index: int32) =
     w.refreshHallDeadline(unit.owner)
 
 proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
-    prepaid = false) =
+    ticket: int32, prepaid = false) =
   ## Promote an accepted order, even when its worker cannot yet pay for it.
   let
     worker = w.units[index]
@@ -5234,6 +5245,7 @@ proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
   if site < 0:
     worker.pendingBuildKind = kind
     worker.buildPlanPaid = prepaid
+    worker.buildPlanTicket = ticket
     worker.targetTile = origin
     w.fundNextBuild(worker)
     w.updateBuildPlan(index)
@@ -5279,7 +5291,8 @@ proc startNextOrder(w: World, index: int32) =
       if order.first in 0'i32 .. BuildableHigh.ord.int32:
         let kind = BuildingKind(order.first)
         if w.map.inGrid(order.second, order.third):
-          w.beginBuildOrder(index, kind, tile2(order.second, order.third), order.buildPaid)
+          w.beginBuildOrder(index, kind, tile2(order.second, order.third),
+            order.buildTicket, order.buildPaid)
         elif order.buildPaid:
           w.refundBuildCost(unit.owner, kind)
     else: discard
@@ -5294,16 +5307,36 @@ proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
     index = w.unitIndex(peonId)
     worker = w.units[index]
   if append and worker.busyForQueuedOrder():
-    worker.orderQueue.add UnitOrder(kind: ActionBuild, first: kindValue, second: x, third: y)
+    inc w.players[player].lastBuildTicket
+    worker.orderQueue.add UnitOrder(kind: ActionBuild, first: kindValue,
+      second: x, third: y, buildTicket: w.players[player].lastBuildTicket)
     w.fundNextBuild(worker)
   else:
     w.replaceUnitOrders(worker)
     if not worker.hasBuildPlan or worker.pendingBuildKind != BuildingKind(kindValue) or
         worker.targetTile != tile2(x, y):
-      w.beginBuildOrder(index, BuildingKind(kindValue), tile2(x, y))
+      inc w.players[player].lastBuildTicket
+      w.beginBuildOrder(index, BuildingKind(kindValue), tile2(x, y),
+        w.players[player].lastBuildTicket)
     else:
       w.fundNextBuild(worker)
   true
+
+proc applyCancelQueuedBuild*(w: World, player, workerId, ticket: int32): bool =
+  ## A ticket identifies the same ghost as a queued entry or an active plan.
+  let index = w.ownedUnit(player, workerId)
+  if index < 0 or ticket <= 0: return false
+  let worker = w.units[index]
+  if worker.kind != PeonUnit or worker.hp <= 0: return false
+  if worker.hasBuildPlan and worker.buildPlanTicket == ticket:
+    w.clearOrder(worker, false)
+    w.fundNextBuild(worker)
+    return true
+  for slot, order in worker.orderQueue:
+    if order.kind == ActionBuild and order.buildTicket == ticket:
+      w.removeQueuedBuild(worker, slot)
+      w.fundNextBuild(worker)
+      return true
 
 proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
   ## Queues one unit at a structure.
@@ -5320,9 +5353,9 @@ proc applyTrain*(w: World, player, buildingId, kindValue: int32): bool =
   if w.buildings[index].queueLength == 0:
     w.buildings[index].trainTicks = if w.instantTraining: 0'i32 else: stats.trainTicks
   let slot = w.buildings[index].queueLength
-  inc w.lastTrainingTicket
+  inc w.players[player].lastTrainingTicket
   w.buildings[index].queue[slot] = uint8(kindValue + 1)
-  w.buildings[index].queueTickets[slot] = w.lastTrainingTicket
+  w.buildings[index].queueTickets[slot] = w.players[player].lastTrainingTicket
   inc w.buildings[index].queueLength
   true
 
@@ -5547,6 +5580,11 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
         action.offset != FixedVec2Zero:
       return false
     w.applyCancelTraining(player, action.entityId, action.first)
+  of ActionCancelQueuedBuild:
+    if action.append or action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      return false
+    w.applyCancelQueuedBuild(player, action.entityId, action.first)
   else:
     raise newException(ReplayError, "replay action kind is invalid")
 
@@ -5841,6 +5879,14 @@ proc applyCancelTraining*(game: Game, player, buildingId, ticket: int32): bool =
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionCancelTraining, player, buildingId, ticket)
 
+proc applyCancelQueuedBuild*(game: Game, player, workerId, ticket: int32): bool =
+  if game.networked:
+    return game.queueNetworkAction(ActionCancelQueuedBuild, player, workerId, ticket)
+  result = game.world.applyCancelQueuedBuild(player, workerId, ticket)
+  if result:
+    game.metrics.command(int(player), game.world.tick)
+    game.record(ActionCancelQueuedBuild, player, workerId, ticket)
+
 ## Canonical state hash
 ##
 ## Everything that can influence a later tick is mixed in, in exactly this
@@ -5867,7 +5913,6 @@ proc hashWorld(w: World): uint64 =
   hash.addHashy(w.diplomacy)
   hash.addHashy(w.nextUnitId)
   hash.addHashy(w.nextBuildingId)
-  hash.addHashy(w.lastTrainingTicket)
   hash.addHashy(w.rangedReveals.len)
   for reveal in w.rangedReveals:
     hash.addHashy(reveal.sourceId)
@@ -5920,6 +5965,8 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(side.defeated)
     hash.addHashy(side.surrendered)
     hash.addHashy(side.hallLossDeadline)
+    hash.addHashy(side.lastTrainingTicket)
+    hash.addHashy(side.lastBuildTicket)
     hash.addHashy(w.exploredCount[player])
   hash.addHashy(w.buildings.len)
   for structure in w.buildings:
@@ -5986,6 +6033,7 @@ proc hashWorld(w: World): uint64 =
     if unit.hasBuildPlan:
       hash.addHashy(unit.pendingBuildKind.ord.int32)
       hash.addHashy(unit.buildPlanPaid)
+      hash.addHashy(unit.buildPlanTicket)
     hash.addHashy(unit.constructionSiteId)
     hash.addHashy(unit.sourceId)
     hash.mixTile(unit.targetTile)
@@ -6035,6 +6083,7 @@ proc hashWorld(w: World): uint64 =
       hash.addHashy(order.kind)
       if order.kind == ActionBuild:
         hash.addHashy(order.buildPaid)
+        hash.addHashy(order.buildTicket)
       hash.addHashy(order.first)
       hash.addHashy(order.second)
       hash.addHashy(order.third)

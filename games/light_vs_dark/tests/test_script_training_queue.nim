@@ -1,0 +1,105 @@
+## BASIC can inspect and cancel any trainee through the recorded human command.
+import std/strformat
+import bassy
+import constructionfixture, trafficfixture, ../[bots, replays]
+
+const Duration = TickRate * 120
+
+let
+  world = trafficFixture(0, "open").world
+  game = newGame(world.map, Duration)
+  church = world.addFixtureBuilding(0, ChurchBuilding, 24, 12)
+  enemyChurch = world.addFixtureBuilding(1, ChurchBuilding, 48, 48)
+  mage = unitOf(0, MageUnit)
+  cleric = unitOf(0, ClericUnit)
+world.maximumTicks = Duration
+game.world = world
+for player in world.players.mitems:
+  player.gold = 20000
+  player.wood = 20000
+  player.foodCap = 100
+doAssert world.applyTrain(1, enemyChurch, MageUnit.ord)
+doAssert world.applyTrain(0, church, MageUnit.ord)
+let
+  churchIndex = world.buildingIndex(church)
+  enemyIndex = world.buildingIndex(enemyChurch)
+  enemyTicket = world.buildings[enemyIndex].queueTickets[0]
+  before = world.players[0]
+  initial = world.clone()
+var setup = Setup(mapSeed: world.map.seed, tickRate: TickRate.uint16,
+  gridTiles: world.map.side.uint16, decisionTicks: DecisionTicks.uint16,
+  maximumTicks: world.maximumTicks.uint32, mapHash: 1, contentHash: contentHash())
+for player, origin in world.map.hallOrigin:
+  setup.players.add ReplayPlayerSetup(id: player.int32,
+    startX: origin.x.int32, startY: origin.y.int32)
+game.recorder = initReplayRecorder(setup)
+game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print trainingCount({church}) = 1
+  print canTrain({church}, {ClericUnit.ord})
+  print train({church}, {ClericUnit.ord})
+  print train({church}, {ClericUnit.ord})
+  print trainingCount({church}) = 3
+  print trainingKind({church}, 0) = {MageUnit.ord}
+  print trainingKind({church}, 1) = {ClericUnit.ord}
+  print trainingKind({church}, 2) = {ClericUnit.ord}
+  print trainingKind({church}, 3) = -1
+  print trainingTicket({church}, -1) = 0
+  print trainingTicket({church}, 3) = 0
+  print trainingCount({enemyChurch}) = 0
+  print trainingTicket({enemyChurch}, 0) = 0
+  print cancelTraining({enemyChurch}, {enemyTicket}) = 0
+  print cancelTraining({church}, 99) = 0
+  firstTicket = trainingTicket({church}, 0)
+  middleTicket = trainingTicket({church}, 1)
+  lastTicket = trainingTicket({church}, 2)
+  print firstTicket = 1
+  print middleTicket > firstTicket
+  print lastTicket > middleTicket
+  activeTicks = trainingTicks({church})
+  print activeTicks > 0
+  print cancelTraining({church}, middleTicket)
+  print cancelTraining({church}, middleTicket) = 0
+  print trainingCount({church}) = 2
+  print trainingTicket({church}, 1) = lastTicket
+  print trainingTicks({church}) = activeTicks
+  print cancelTraining({church}, firstTicket)
+  print trainingCount({church}) = 1
+  print trainingTicket({church}, 0) = lastTicket
+  print trainingTicks({church}) = unitTrainTicks({ClericUnit.ord})
+end if
+""", ""])
+var values: seq[int32]
+game.brains[0].output = proc(event: PrintEvent) =
+  if event.kind == ValuePrint: values.add event.value
+proc decide(w: World) = game.runBotDecisions()
+for tick in 0 ..< DecisionTicks + cleric.trainTicks + 4:
+  world.tickWorld(decide)
+  game.recorder.recordHash(game.stateHash())
+doAssert not game.brains[0].failed, game.brains[0].lastError
+doAssert values.len == 28
+for index, value in values:
+  doAssert value != 0, &"BASIC training assertion {index} returned {value}"
+doAssert world.players[0].gold == before.gold + mage.gold - cleric.gold
+doAssert world.players[0].wood == before.wood + mage.wood - cleric.wood
+doAssert world.players[0].foodUsed == before.foodUsed + cleric.food - mage.food
+doAssert world.players[0].unitsTrained == 1
+doAssert world.buildings[churchIndex].queueLength == 0
+
+let
+  data = decodeReplay(encodeReplay(game.recorder.data))
+  playback = Game(world: initial)
+  cursor = initReplayPlayer(data)
+doAssert data.actions.len == 4
+doAssert data.actions[0].kind == ActionTrain and data.actions[1].kind == ActionTrain
+doAssert data.actions[2].kind == ActionCancelTraining
+doAssert data.actions[3].kind == ActionCancelTraining
+proc replay(w: World) =
+  var action: ReplayAction
+  while cursor.takeActionAt(w.tick.uint32, action):
+    doAssert w.applyReplayAction(action)
+for hash in data.hashes:
+  playback.world.tickWorld(replay)
+  doAssert playback.stateHash() == hash
+doAssert cursor.finished
+echo "BASIC training queue inspection, cancellation, refunds and replay passed"

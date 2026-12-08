@@ -15,7 +15,7 @@ import
   bassy,
   polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
   content, maps,
-  sim, replays, scriptlines, fortifications, tactics
+  sim, replays, scriptlines, fortifications, tactics, mappings
 
 when defined(coworld):
   import polyworld/coworld
@@ -113,6 +113,8 @@ var
   activeGame: Game
   activePlayer: int32
   snapshot: seq[Observed]
+  pingSnapshot: seq[MapPing]
+  pingSnapshotReady: bool
   neighbors: seq[int32]
   ownUnitCount, ownBuildingCount: int32
   overlordDataIds: array[OverlordDataSlot, int32]
@@ -124,6 +126,13 @@ proc bindOverlordData(program: Program) =
     doAssert overlordDataIds[slot] >= 0, "missing host data " & name
 
 template game(): World = activeGame.world
+
+proc readPingSnapshot(player: int32): lent seq[MapPing] =
+  ## Lazily captures the visible pings when a policy first inspects them.
+  if not pingSnapshotReady:
+    pingSnapshot = activeGame.activeMapPings(player)
+    pingSnapshotReady = true
+  pingSnapshot
 
 ## Snapshot
 
@@ -594,6 +603,26 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   discard result.addFunction("mailboxCount", 0, mailboxCountProc, 4)
   discard result.addFunction("mailboxSelf", 0, mailboxSelfProc, 4)
   discard result.addFunction("mailboxPlayers", 0, mailboxPlayersProc, 4)
+
+  let sendMapPingProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(activeGame.sendMapPing(playerId, args[0], args[1]))
+  discard result.addFunction("sendMapPing", 2, sendMapPingProc, 60)
+
+  let mapPingCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(readPingSnapshot(playerId).len)
+  discard result.addQuery("mapPingCount", 0, mapPingCountProc, 8)
+
+  template pingReader(name: string, field: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let pings = readPingSnapshot(playerId)
+      if args[0] < 0 or args[0] >= pings.len: return -1
+      pings[args[0]].field
+    discard result.addQuery(name, 1, callback, 8)
+  pingReader("mapPingPlayer", player)
+  pingReader("mapPingX", x)
+  pingReader("mapPingY", y)
+  pingReader("mapPingTick", tick)
+
   for name in OverlordDataNames:
     discard result.addData(name)
 
@@ -887,6 +916,31 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     game.units[index].pendingBuildKind.ord.int32
   discard result.addFunction("plannedBuildKind", 1, plannedBuildKindProc, 4)
 
+  let buildQueueCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## Lists the owned worker's live ghost and queued construction plans.
+    let index = game.scriptUnit(playerId, args[0])
+    if index < 0: return 0
+    for _ in game.units[index].plannedBuilds:
+      inc result
+  discard result.addFunction("buildQueueCount", 1, buildQueueCountProc, 16)
+
+  template buildQueueReader(name: string, absent: int32, value: untyped) =
+    ## Reads one build plan in FIFO order, including the active ghost.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let index = game.scriptUnit(playerId, args[0])
+      if index < 0 or args[1] < 0: return absent
+      var slot = args[1]
+      for order {.inject.} in game.units[index].plannedBuilds:
+        if slot == 0: return value
+        dec slot
+      absent
+    discard result.addFunction(name, 2, callback, 16)
+  buildQueueReader("buildQueueKind", -1, order.first)
+  buildQueueReader("buildQueueX", -1, order.second)
+  buildQueueReader("buildQueueY", -1, order.third)
+  buildQueueReader("buildQueuePaid", 0, int32(order.buildPaid))
+  buildQueueReader("buildQueueTicket", 0, order.buildTicket)
+
   let queuedOrderCountProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Counts pending unit orders, excluding the active one.
     let index = game.scriptUnit(playerId, args[0])
@@ -936,22 +990,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   cargoReader("carriedGold", carryGold)
   cargoReader("carriedWood", carryWood)
 
-  let unitHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Reads the owned unit's persistent automatic-fire setting.
-    let index = game.scriptUnit(playerId, args[0])
-    if index < 0: 0 else: int32(game.units[index].holdFire)
-  discard result.addFunction("unitHoldFire", 1, unitHoldFireProc, 4)
-
-  let unitHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Reads the owned unit's persistent combat-movement setting.
-    let index = game.scriptUnit(playerId, args[0])
-    if index < 0: 0 else: int32(game.units[index].standGround)
-  discard result.addFunction("unitHoldPosition", 1, unitHoldPositionProc, 4)
-
-  let unitSelfPreservationProc: HostProc = proc(args: openArray[int32]): int32 =
-    let index = game.scriptUnit(playerId, args[0])
-    if index < 0: 0 else: int32(game.units[index].selfPreservation)
-  discard result.addFunction("unitSelfPreservation", 1, unitSelfPreservationProc, 4)
+  template stanceReader(name: string, field: untyped) =
+    ## Reads the owned unit's persistent stance, including earlier commands.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let index = game.scriptUnit(playerId, args[0])
+      if index < 0: 0 else: int32(game.units[index].field)
+    discard result.addFunction(name, 1, callback, 4)
+  stanceReader("unitHoldFire", holdFire)
+  stanceReader("unitHoldPosition", standGround)
+  stanceReader("unitSelfPreservation", selfPreservation)
+  stanceReader("unitFireOnMove", fireOnMove)
+  stanceReader("unitAutoHeal", autoHeal)
+  stanceReader("unitAutoRaise", autoRaise)
 
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
@@ -977,13 +1027,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
     building.towerUpgradeTarget.ord.int32)
   productionReader("towerUpgradeTicks", 0, building.towerUpgradeTicks)
 
-  let trainingKindProc: HostProc = proc(args: openArray[int32]): int32 =
+  template trainingSlotReader(name: string, absent: int32, value: untyped) =
     ## Reads a production slot, with slot zero being the unit in training.
-    let index = game.scriptBuilding(playerId, args[0])
-    if index < 0 or args[1] < 0 or args[1] >= game.buildings[index].queueLength:
-      return -1
-    game.buildings[index].queue[args[1]].int32 - 1
-  discard result.addFunction("trainingKind", 2, trainingKindProc, 4)
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let index = game.scriptBuilding(playerId, args[0])
+      let slot {.inject.} = args[1]
+      if index < 0 or slot < 0 or slot >= game.buildings[index].queueLength:
+        return absent
+      let building {.inject.} = game.buildings[index]
+      value
+    discard result.addFunction(name, 2, callback, 4)
+  trainingSlotReader("trainingKind", -1, building.queue[slot].int32 - 1)
+  trainingSlotReader("trainingTicket", 0, building.queueTickets[slot])
 
   let canResearchProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Checks costs, prerequisites, ownership, and ongoing research.
@@ -1133,22 +1188,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   groundAttackCommand("attackGround", false)
   groundAttackCommand("queueAttackGround", true)
 
-  let setHoldFireProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Changes automatic fire without changing explicit attack orders.
-    if args[1] notin 0'i32 .. 1'i32: return 0
-    int32(activeGame.applyHoldFire(playerId, args[0], args[1] == 1))
-  discard result.addFunction("setHoldFire", 2, setHoldFireProc, 12)
-
-  let setHoldPositionProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Changes combat movement while preserving direct movement and work.
-    if args[1] notin 0'i32 .. 1'i32: return 0
-    int32(activeGame.applyHoldPosition(playerId, args[0], args[1] == 1))
-  discard result.addFunction("setHoldPosition", 2, setHoldPositionProc, 12)
-
-  let setSelfPreservationProc: HostProc = proc(args: openArray[int32]): int32 =
-    if args[1] notin 0'i32 .. 1'i32: return 0
-    int32(activeGame.applySelfPreservation(playerId, args[0], args[1] == 1))
-  discard result.addFunction("setSelfPreservation", 2, setSelfPreservationProc, 12)
+  template stanceCommand(name: string, apply: untyped) =
+    ## Uses the same command and replay recording as the human stance button.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[1] notin 0'i32 .. 1'i32: return 0
+      int32(activeGame.apply(playerId, args[0], args[1] == 1))
+    discard result.addFunction(name, 2, callback, 12)
+  stanceCommand("setHoldFire", applyHoldFire)
+  stanceCommand("setHoldPosition", applyHoldPosition)
+  stanceCommand("setSelfPreservation", applySelfPreservation)
+  stanceCommand("setFireOnMove", applyFireOnMove)
+  stanceCommand("setAutoHeal", applyAutoHeal)
+  stanceCommand("setAutoRaise", applyAutoRaise)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.
@@ -1190,6 +1241,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   buildCommand("build", false)
   buildCommand("queueBuild", true)
 
+  let cancelQueuedBuildProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(activeGame.applyCancelQueuedBuild(playerId, args[0], args[1]))
+  discard result.addFunction("cancelQueuedBuild", 2, cancelQueuedBuildProc, 40)
+
   template depositCommand(name: string, appendOrder: static bool) =
     ## Delivers either resource through the shared Town Hall rules.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
@@ -1210,6 +1265,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   let trainProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(activeGame.applyTrain(playerId, arguments[0], arguments[1]))
   discard result.addFunction("train", 2, trainProc, 60)
+
+  let cancelTrainingProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## The ticket follows the trainee if earlier entries are removed.
+    int32(activeGame.applyCancelTraining(playerId, args[0], args[1]))
+  discard result.addFunction("cancelTraining", 2, cancelTrainingProc, 40)
 
   let setRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(activeGame.applySetRally(playerId, arguments[0], arguments[1],
@@ -1276,6 +1336,7 @@ proc runDecision(game: Game, player: int32) =
   if game.world.players[player].defeated:
     return
   buildSnapshot(game.world, player)
+  pingSnapshotReady = false
   activePlayer = player
 
   var home = tile2(game.world.map.side div 2, game.world.map.side div 2)

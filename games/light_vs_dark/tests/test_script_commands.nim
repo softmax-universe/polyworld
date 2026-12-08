@@ -1,7 +1,7 @@
 ## Real BASIC commands share the human validators, queues, and replay path.
 import std/strformat
-import bassy, polyworld/tapes
-import constructionfixture, trafficfixture, ../[bots, replays]
+import bassy
+import constructionfixture, trafficfixture, ../[bots, mappings, replays]
 
 const Duration = TickRate * 120
 
@@ -42,6 +42,55 @@ proc tree(world: World, x, y: int32): int32 =
   result = world.map.tileIndex(x, y)
   world.treeWood[result] = WoodPerTree
   world.blocker[result] = TreeBlocker
+
+block mapPingCommandsUseTheSameAudienceAndCooldownAsHumans:
+  let game = newGame(openTrafficMap(3), Duration,
+    DiplomacySettings(teams: @[0'i32, 0, 1]))
+  var setup = Setup(mapSeed: game.world.map.seed, tickRate: TickRate.uint16,
+    gridTiles: game.world.map.side.uint16, decisionTicks: DecisionTicks.uint16,
+    maximumTicks: Duration.uint32, mapHash: 1, contentHash: contentHash())
+  for player, origin in game.world.map.hallOrigin:
+    setup.players.add ReplayPlayerSetup(id: player.int32,
+      startX: origin.x.int32, startY: origin.y.int32)
+  game.recorder = initReplayRecorder(setup)
+  const Policy = """
+if worldTick = 0 then
+  if selfPlayer = 0 then
+    print sendMapPing(-1, 31) = 0
+    print sendMapPing(30, 31) = 1
+    print sendMapPing(32, 31) = 0
+  end if
+  if selfPlayer < 2 then
+    print mapPingCount() = 1
+    print mapPingPlayer(0) = 0
+    print mapPingX(0) = 30
+    print mapPingY(0) = 31
+    print mapPingTick(0) = 0
+  else
+    print mapPingCount() = 0
+  end if
+  print mapPingX(-1) = -1
+  print mapPingPlayer(1) = -1
+else
+  print mapPingCount() = 0
+end if
+"""
+  game.loadBots([Policy, Policy, Policy])
+  var values: seq[int32]
+  for brain in game.brains:
+    brain.output = proc(event: PrintEvent) =
+      if event.kind == ValuePrint: values.add event.value
+  game.runBotDecisions()
+  doAssert values.len == 20
+  values.allTrue()
+  let actions = game.recorder.data.actions
+  doAssert actions.len == 1 and actions[0].kind == ActionPing
+  doAssert actions[0].pingAudience() == 3'u64
+  game.world.tick = MapPingTicks
+  values.setLen(0)
+  game.runBotDecisions()
+  doAssert values.len == 3
+  values.allTrue()
 
 block placementQueriesUseTheBotsSight:
   let

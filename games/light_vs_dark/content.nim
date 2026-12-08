@@ -346,7 +346,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
   ),
   ArcherUnit: UnitStats(
     gold: 450, wood: 50, trainTicks: wc1Ticks(700),
-    hp: 60, armorTenths: 10, piercingTenths: 45, basicTenths: 0, splash: 0,
+    hp: 54, armorTenths: 10, piercingTenths: 45, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 4, sightTiles: ArcherSightTiles, stepTicks: SpeedStepTicks, food: 1,
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}

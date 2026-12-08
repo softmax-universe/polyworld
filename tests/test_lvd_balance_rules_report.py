@@ -22,6 +22,24 @@ def win(row):
 
 
 class BalanceUncertaintyTests(unittest.TestCase):
+    def test_tech_stages_are_separate_from_passive_upgrade_levels(self):
+        row = REPORT.normalize_upgrade_terms(dict(label="1x-t2-a7-s8", tech_a="2", tech_b="1"))
+        self.assertEqual(row["label"], "1x-u2-a7-s8")
+        self.assertEqual(row["upgrade_a"], "2")
+        self.assertNotIn("tech_a", row)
+        self.assertEqual(REPORT.tech_stage("Archers"), "Tech 1")
+        self.assertEqual(REPORT.tech_stage("Soldiers", 1), "Tech 2")
+        self.assertEqual(REPORT.tech_stage("Riders"), "Tech 2")
+        self.assertEqual(REPORT.tech_stage("Catapults"), "Tech 2")
+        self.assertEqual(REPORT.tech_stage("Spiders"), "Tech 3")
+        self.assertEqual(REPORT.tech_stage("Skeletons"), "Tech 3")
+        self.assertEqual(REPORT.tech_stage("Mages"), "Tech 3")
+        self.assertEqual(REPORT.tech_stage("GuardTowers"), "Defense")
+        research = REPORT.normalize_upgrade_terms(dict(label="Archers-KeenflightArrows-tier1-n15-extra2"))
+        self.assertEqual(research["label"], "Archers-KeenflightArrows-upgrade1-n15-extra2")
+        with self.assertRaises(ValueError):
+            REPORT.normalize_upgrade_terms(dict(label="conflict", tech_a="2", upgrade_a="0"))
+
     def test_only_explicit_mage_summoning_study_is_retained_and_full_mana_is_primary(self):
         rows = []
         for label, rule, mana, pairs in [

@@ -8,12 +8,35 @@ import csv
 import html
 import json
 import math
+import re
 import statistics
 from pathlib import Path
 
 MIN_WIN_RATE = 0.75
 EXCLUDED_COMBAT_FORCES = {"Mages", "Necrolytes"}
 EXCLUDED_COMBAT_STATS = {"MageUnit", "ClericUnit"}
+
+
+def normalize_upgrade_terms(row):
+    """Read historical 'tech' columns as passive upgrades, not tech stages."""
+    for side in ("a", "b"):
+        new, old = row.get(f"upgrade_{side}"), row.get(f"tech_{side}")
+        if new not in (None, "") and old not in (None, "") and new != old:
+            raise ValueError(f"Conflicting passive upgrade columns for side {side}")
+        row[f"upgrade_{side}"] = new if new not in (None, "") else old or ""
+        row.pop(f"tech_{side}", None)
+    row["label"] = re.sub(r"(?<=-)tier([012])(?=-|$)", r"upgrade\1", row["label"])
+    row["label"] = re.sub(r"(?<=-)t([012])(?=-|$)", r"u\1", row["label"])
+    return row
+
+
+def tech_stage(force, healers=0):
+    if force in {"GuardTowers", "CannonTowers"}: return "Defense"
+    stage = {"Soldiers": 1, "Archers": 1, "Riders": 2, "Catapults": 2,
+             "Necrolytes": 2, "Spiders": 3, "Mages": 3, "Daemons": 3, "Skeletons": 3}.get(force)
+    if stage is None: return "Unspecified"
+    if int(healers or 0): stage = max(stage, 2)
+    return f"Tech {stage}"
 
 
 def seed_uncertainty(cells, success):
@@ -85,6 +108,7 @@ def load(path):
     with Path(path).open() as source:
         records = list(csv.DictReader(source))
     for row in records:
+        row = normalize_upgrade_terms(row)
         key = (row["rule"], row["label"], int(row["seed"]), int(row["mirror"]))
         if row["outcome"] not in {"A", "B", "timeout", "draw"}:
             raise ValueError(f"Invalid outcome: {row['outcome']}")
@@ -196,6 +220,7 @@ def main():
     ap.add_argument("csv")
     ap.add_argument("html")
     ap.add_argument("--stats")
+    ap.add_argument("--tech-costs")
     ap.add_argument("--revision", default="unspecified")
     args = ap.parse_args()
     groups = load(args.csv)
@@ -207,9 +232,13 @@ def main():
              "<style>body{font:15px/1.5 system-ui;margin:32px;max-width:1500px;color:#20252b}table{border-collapse:collapse;margin:20px 0;width:100%}th,td{border:1px solid #d6dce1;padding:7px;text-align:left}th{background:#eef2f5}tbody tr:nth-child(even){background:#f8fafb}code{background:#eef2f5;padding:2px 4px}h2{margin-top:40px}</style>",
              "<h1>LvD balance rules audit</h1>",
              f"<p>Baseline {html.escape(args.revision)}. {total:,} battles, {len(groups)} matchup cells. Gold-equivalent cost = gold + wood / 2. Current game balance only.</p>",
+             "<h2>Tech stages and upgrade levels</h2>",
+             table(["Stage", "Role"], [("Tech 1", "Soldiers and archers"), ("Tech 2", "Riders, catapults and healing"), ("Tech 3", "Spiders, daemons and skeletons")]),
+             "<p>Tech stages describe army roles and progression. Passive damage, armor and riding research instead use <strong>upgrade levels 0/1/2</strong>, shown as u0/u1/u2 in matchup labels. Historical CSV fields named tech_a/tech_b are read as upgrade levels, not these stages. Towers are listed as Defense because no tech stage has been assigned to them.</p>",
+             "<p><strong>Progression guideline:</strong> reaching higher tech should require meaningful building and research investment and reward that investment. Combat after a path is unlocked and the full cost of reaching it are separate comparisons. The current skirmishes measure the former, charging named spell research where specified; they do not establish economic payback for a complete tech-up. The unlock-cost table records actual prerequisites without inventing new in-game gates.</p>",
              "<p>Open field; 24-tile approach; actual attack, movement, mana, cooldown, fog, misses, projectiles, splash and catapult dodging. Archers kite visible melee and close inside catapult minimum range. Riders accelerate through the approach normally. Mixed formations start with soldiers two tiles ahead of archers, then use ordinary soldier attack-move and the same archer controller. No coordinated formation-holding micro is added.</p>",
-             "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Two army sizes and tech levels 0/1/2 are tested.</p>",
-             "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested tech level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
+             "<p>Both side assignments are run for each independent seed. Battles end after elimination or <strong>180 simulation seconds (3 minutes)</strong>. A timeout is never an elimination win. Tower holds and the base-rider non-loss condition explicitly count failure to breach/defeat, with timeouts still shown separately. Adjacent whole-unit counts bracket nonintegral purchase budgets. Army sizes vary by rule; passive upgrade levels 0/1/2 are tested.</p>",
+             "<p>Pass means every tested cell reaches 75% for its stated criterion; partial means some cells do; fail means none do. The equal-number spider rule instead requires a majority of enemy unit types (at least 3 of 4) to meet 75% at every tested upgrade level. These are diagnostic soft targets, not universal game-win guarantees. Small mismatches around an indivisible unit price are visible in the detailed costs.</p>",
              "<p>Win rates show ± one <strong>standard error (SE), in percentage points</strong>. SD measures variation across independent seeds; SE = SD / sqrt(number of seeds) measures uncertainty in the mean. Mirrored games share a seed and are averaged before computing SD/SE. The summary keeps the same seed together across every matchup, so hundreds of related trials do not falsely imply hundreds of independent samples. Summary uncertainty describes repeat seeds for this fixed catalog; the separate matchup range shows differences across tech, units and sizes.</p>",
              '<p>Each detailed matchup also has a conservative <strong>95% confidence interval</strong>. We average exact 97.5% binomial bounds for the two side assignments; the Bonferroni construction allows correlation between mirrors. These are individual-matchup intervals, not simultaneous confidence across all matchups. <a href="https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm">Exact binomial method</a>. At 0% or 100%, observed SD/SE can be zero; the confidence interval still shows limited evidence. “Uncertain at 75%” means that interval crosses the target; status remains an observed-score label.</p>',
              "<p>Pure combat comparisons cover soldiers, archers, riders, catapults and armed towers. Mages and Necrolytes are excluded as pure armies and from pure upgrade/damage-progression tests. Necrolytes appear only as added healers. Mages enter only explicit spider/daemon summoning studies. Primary healer comparisons have Auto Heal enabled and healing unlocked. Heal-off support rows are separate diagnostic controls. Fresh mana is 85. Healing research is a sunk cost except in the first-unlock rule for large armies: 35 archers + 7 healers and 50 archers + 10 healers, charging the 3,000-gold unlock once plus every healer's purchase cost against an archer-only army. The former small-army first-unlock diagnostic is excluded. Repeat budgets may differ between rule suites; exact counts are shown in the matchup tables. Ordinary army costs exclude production buildings, queue time and existing passive research. Upgrade-value tests charge the newly purchased research and give both sides the previous level of that category. Other categories remain at zero in those tests. Workers, repairs and tower support armies are outside this audit.</p>",
@@ -225,13 +254,23 @@ def main():
     if stats:
         growth = []
         for kind in dict.fromkeys(r["kind"] for r in stats):
-            rs = sorted((r for r in stats if r["kind"] == kind), key=lambda r: int(r["tier"]))
+            rs = sorted((r for r in stats if r["kind"] == kind), key=lambda r: int(r.get("upgrade_level", r.get("tier"))))
             ds = [(int(r["basic_tenths"]) + int(r["piercing_tenths"])) / 10 for r in rs]
             first, second = ds[1] / ds[0] - 1, ds[2] / ds[1] - 1
             status = "N/A" if kind == "CatapultUnit" else "Pass" if .20 <= first <= .30 and .40 <= second <= .60 else "Fail"
             growth.append((kind, " / ".join(f"{d:g}" for d in ds), f"{first:.1%}", f"{second:.1%}", status))
         parts += ["<h2>Damage-upgrade progression</h2><p>Nominal successful-hit damage against zero armor. Armor changes effective basic damage by target, so these percentages are not universal DPS gains. Catapults have no weapon upgrade. Target: first +20–30%, second +40–60%.</p>",
-                  table(["Unit", "Damage by tier", "First increase", "Second increase", "Target"], growth)]
+                  table(["Unit", "Damage by upgrade level", "First increase", "Second increase", "Target"], growth)]
+    tech_costs = []
+    if args.tech_costs:
+        with Path(args.tech_costs).open() as source:
+            tech_costs = list(csv.DictReader(source))
+        parts += ["<h2>Actual building and research costs to unlock each path</h2>",
+                  "<p>Shared prerequisites are counted once. The opening Town Hall and economy are assumed to exist. The incremental column assumes Barracks and Lumber Mill already exist (Tech 1 archers unlocked); it charges only missing buildings plus the named spell research. Passive upgrades, farms, workers, build/research/train time, mana charging and corpse availability are excluded. These are access costs, not a simulated return-on-investment test.</p>",
+                  table(["Tech", "Path", "Required buildings", "Building cost", "Research cost", "Unlock total (gold-equivalent)", "New cost after archers unlocked", "Unlock + first unit/producer"],
+                        [(r["tech_stage"], r["path"], r["buildings"], f'{r["building_gold"]}g + {r["building_wood"]}w',
+                          f'{r["research_gold"]}g + {r["research_wood"]}w', r["unlock_gold_equivalent"], r["new_from_archers_gold_equivalent"],
+                          r["first_producer_gold_equivalent"]) for r in tech_costs])]
     parts.append("<h2>Detailed matchup cells</h2>")
     matchups = []
     for rule in dict.fromkeys(k[0] for k in groups):
@@ -246,10 +285,13 @@ def main():
             b_ci = mirrored_interval(rs, lambda x: x["outcome"] == "B")
             a_rate, b_rate = outcomes["A"] / len(rs), outcomes["B"] / len(rs)
             sd_label = " / ".join(f'{x["seed_sd"] * 100:.1f}' if x["seed_sd"] is not None else "unavailable" for x in (a, b))
-            details.append((label, f'{r["cost_a"]} / {r["cost_b"]}', f'{outcomes["A"]}/{len(rs)}', rate_label(a_rate, a["seed_se"]), interval_label(a_ci),
+            stage_a, stage_b = tech_stage(r["a"], r["healers"]), tech_stage(r["b"])
+            details.append((label, f'{r["cost_a"]} / {r["cost_b"]}', f"{stage_a} / {stage_b}", f'{outcomes["A"]}/{len(rs)}', rate_label(a_rate, a["seed_se"]), interval_label(a_ci),
                             f'{outcomes["B"]}/{len(rs)}', rate_label(b_rate, b["seed_se"]), interval_label(b_ci), sd_label,
                             outcomes["timeout"], outcomes["draw"], f'{sum(int(x["healed"]) for x in rs)/len(rs):.1f}'))
             matchups.append(dict(rule=kind, label=label, trials=len(rs), outcomes=outcomes,
+                                 tech_stage_a=stage_a, tech_stage_b=stage_b,
+                                 upgrade_preset_a=r["upgrade_a"], upgrade_preset_b=r["upgrade_b"],
                                  a=dict(rate=a_rate, ci95=a_ci, **a), b=dict(rate=b_rate, ci95=b_ci, **b)))
             if kind == "spider-summoners":
                 summoned = statistics.mean(int(x["spiders_summoned"]) for x in rs)
@@ -264,13 +306,13 @@ def main():
                 details[-1] += (f"{daemons:.1f}", f"{spiders:.1f}", f"{mages_a:.1f} / {mages_b:.1f}")
                 matchups[-1].update(mean_daemons_summoned_a=daemons, mean_spiders_summoned_b=spiders,
                                     mean_mages_alive_a=mages_a, mean_mages_alive_b=mages_b)
-        headers = ["Matchup (A first)", "Cost A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"]
+        headers = ["Matchup (A first; u = upgrade level)", "Cost A / B", "Tech stage A / B", "A wins", "A win rate ± SE", "A 95% CI", "B wins", "B win rate ± SE", "B 95% CI", "Seed SD A / B (pp)", "Timeout", "Draw", "Recorded support HP healed"]
         if rule == "spider-summoners": headers += ["Mage starting mana", "Mean spiders spawned", "Mean summon casts"]
         if rule in {"daemon-spiders", "daemon-towers"}: headers += ["Daemons cast (A)", "Spiders cast (B)", "Withdrawn mages alive A / B"]
         parts += [f"<h3>{html.escape(rule)}</h3>", table(headers, details)]
     parts.append("</html>")
     Path(args.html).write_text("\n".join(parts))
-    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), trial_counts=trial_counts, summary=summary, matchups=matchups), indent=2))
+    Path(args.html).with_suffix(".json").write_text(json.dumps(dict(revision=args.revision, battles=total, cells=len(groups), trial_counts=trial_counts, tech_costs=tech_costs, summary=summary, matchups=matchups), indent=2))
     print(f"{total:,} battles; {len(groups)} cells; {trial_label} trials per cell")
     print("| Rule | Status | Cells meeting 75% | Criterion rate ± seed SE |")
     print("|---|---|---:|---:|")

@@ -2,8 +2,11 @@
 ## nim c -d:headless --out:tmp/lvd_rules tools/lvd/balance_rules.nim
 ## tmp/lvd_rules all tmp/lvd-rules.csv 16
 ## tmp/lvd_rules stats tmp/lvd-rule-stats.csv
-## python3 tools/lvd/balance_rules_report.py tmp/lvd-rules.csv tmp/lvd-rules.html --stats tmp/lvd-rule-stats.csv
+## tmp/lvd_rules tech-costs tmp/lvd-tech-costs.csv
+## python3 tools/lvd/balance_rules_report.py tmp/lvd-rules.csv tmp/lvd-rules.html --stats tmp/lvd-rule-stats.csv --tech-costs tmp/lvd-tech-costs.csv
 ## 16 seeds, mirrored owners, 180-second limit, no timeout counted as a win.
+## Tech 1 = soldiers/archers; Tech 2 = riders/catapults/healing;
+## Tech 3 = spiders/daemons/skeletons. Passive upgrade levels remain 0/1/2.
 ## Research is unlocked before combat except explicitly charged unlock studies.
 ## All Necrolytes auto-heal; heal-off support rows are diagnostic controls only.
 ## Pure combat excludes mages and Necrolytes; explicit summoner/healer suites
@@ -21,7 +24,7 @@ type
     Soldiers, Archers, Riders, Catapults, Spiders, Mages, Necrolytes, GuardTowers, CannonTowers
   Army = object
     kind: Force
-    count, healers, soldiers, tier, researchCharge: int
+    count, healers, soldiers, upgrade, researchCharge: int
     heal: bool
     summonSpiders: bool
     summonDaemon: bool
@@ -40,10 +43,10 @@ proc cost2(f: Force): int =
   let u = towerUpgradeStats(if f == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
   (2 * (s.gold + u.gold) + s.wood + u.wood).int
 
-proc army(f: Force, count, tier: int, healers = 0, heal = false): Army =
-  result = Army(kind: f, count: count, healers: healers, tier: tier, heal: heal)
+proc army(f: Force, count, upgrade: int, healers = 0, heal = false): Army =
+  result = Army(kind: f, count: count, healers: healers, upgrade: upgrade, heal: heal)
   for r in [KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining]:
-    result.levels[r] = tier.int32
+    result.levels[r] = upgrade.int32
   if healers > 0: result.levels[FleshBindResearch] = 1
 
 proc bracket(numerator, denominator: int): seq[int] =
@@ -55,14 +58,55 @@ proc isSummoner(a: Army): bool = a.summonSpiders or a.summonDaemon
 proc summonSpell(a: Army): SpellKind =
   if a.summonDaemon: DaemonSpell else: SpidersSpell
 
-proc summonerArmy(spell: SpellKind, count, tier: int): Army =
-  result = army(Mages, count, tier)
+proc summonerArmy(spell: SpellKind, count, upgrade: int): Army =
+  result = army(Mages, count, upgrade)
   result.startingMana = CasterMaxMana
   result.summonSpiders = spell == SpidersSpell
   result.summonDaemon = spell == DaemonSpell
   result.levels[spellResearch(spell)] = 1
   let research = researchStats(spellResearch(spell), 1)
   result.researchCharge = (2 * research.gold + research.wood).int div 2
+
+proc addBuildingRequirements(kind: BuildingKind, required: var set[BuildingKind]) =
+  if kind in required: return
+  required.incl kind
+  for dependency in BuildingTable[kind].requires:
+    addBuildingRequirements(dependency, required)
+
+proc writeTechCosts(output: string) =
+  ## Shared prerequisites counted once; opening Town Hall/economy already exist.
+  let f = open(output, fmWrite)
+  f.writeLine "tech_stage,path,producer_unit,buildings,building_gold,building_wood,research_gold,research_wood,unlock_gold_equivalent,new_from_archers_gold_equivalent,first_producer_gold_equivalent"
+  for path in [(1, "Soldiers", SoldierUnit, -1), (1, "Archers", ArcherUnit, -1),
+      (2, "Riders", KnightUnit, -1), (2, "Catapults", CatapultUnit, -1),
+      (2, "Healing", ClericUnit, FleshBindResearch.ord),
+      (3, "Spiders", MageUnit, SpidersResearch.ord),
+      (3, "Daemons", MageUnit, DaemonResearch.ord),
+      (3, "Skeletons", ClericUnit, RaiseDeadResearch.ord)]:
+    let unit = unitOf(0, path[2])
+    var buildings: set[BuildingKind]
+    addBuildingRequirements(unit.trainedAt, buildings)
+    for required in unit.requires: addBuildingRequirements(required, buildings)
+    var research: ResearchStats
+    if path[3] >= 0:
+      let kind = ResearchKind(path[3])
+      addBuildingRequirements(researchBuilding(kind), buildings)
+      research = researchStats(kind, 1)
+    var gold, wood, newGold, newWood: int32
+    var names: seq[string]
+    for building in buildings:
+      let stats = BuildingTable[building]
+      gold += stats.gold
+      wood += stats.wood
+      names.add $building
+      if building notin {BarracksBuilding, LumberMillBuilding}:
+        newGold += stats.gold
+        newWood += stats.wood
+    let unlock = (gold + research.gold).float + (wood + research.wood).float / 2
+    let fromArchers = (newGold + research.gold).float + (newWood + research.wood).float / 2
+    let first = unlock + unit.gold.float + unit.wood.float / 2
+    f.writeLine &"{path[0]},{path[1]},{path[2]},{names.join(\" + \")},{gold},{wood},{research.gold},{research.wood},{unlock:.1f},{fromArchers:.1f},{first:.1f}"
+  f.close()
 
 proc scenarios(suite: string): seq[Scenario] =
   if suite == "all":
@@ -77,74 +121,74 @@ proc scenarios(suite: string): seq[Scenario] =
         result.add s
     return
   if suite == "daemons":
-    for tier in 0 .. 2:
-      let a = summonerArmy(DaemonSpell, 1, tier)
+    for upgrade in 0 .. 2:
+      let a = summonerArmy(DaemonSpell, 1, upgrade)
       let budget = a.count * Mages.cost2 + 2 * a.researchCharge
       let spiderResearch = researchStats(SpidersResearch, 1)
       let spiderCharge = (2 * spiderResearch.gold + spiderResearch.wood).int
       for count in bracket(budget - spiderCharge, Mages.cost2):
-        result.add Scenario(rule: "daemon-spiders", label: &"daemon1-vs-spider-mages{count}-t{tier}",
-          a: a, b: summonerArmy(SpidersSpell, count, tier))
+        result.add Scenario(rule: "daemon-spiders", label: &"daemon1-vs-spider-mages{count}-u{upgrade}",
+          a: a, b: summonerArmy(SpidersSpell, count, upgrade))
       for count in [1, 4]:
-        let daemons = summonerArmy(DaemonSpell, count, tier)
+        let daemons = summonerArmy(DaemonSpell, count, upgrade)
         let budget = count * Mages.cost2 + 2 * daemons.researchCharge
         for tower in [GuardTowers, CannonTowers]:
           for towers in bracket(2 * budget, tower.cost2):
-            result.add Scenario(rule: "daemon-towers", label: &"daemon-mages{count}-vs-{tower}{towers}-t{tier}",
-              a: daemons, b: army(tower, towers, tier))
+            result.add Scenario(rule: "daemon-towers", label: &"daemon-mages{count}-vs-{tower}{towers}-u{upgrade}",
+              a: daemons, b: army(tower, towers, upgrade))
   if suite == "spiders":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       for opponent in [Soldiers, Archers, Catapults, Riders]:
-        result.add Scenario(rule: "spider-numbers", label: &"spiders4-vs-{opponent}4-t{tier}",
-          a: army(Spiders, 4, tier), b: army(opponent, 4, tier))
+        result.add Scenario(rule: "spider-numbers", label: &"spiders4-vs-{opponent}4-u{upgrade}",
+          a: army(Spiders, 4, upgrade), b: army(opponent, 4, upgrade))
         let research = researchStats(SpidersResearch, 1)
         let charge = (2 * research.gold + research.wood).int
         for mana in [CasterMaxMana, CasterStartingMana]:
           for count in bracket(4 * Mages.cost2 + charge, opponent.cost2):
-            var a = army(Mages, 4, tier)
+            var a = army(Mages, 4, upgrade)
             a.researchCharge = charge div 2
             a.levels[SpidersResearch] = 1
             a.summonSpiders = true
             a.startingMana = mana
-            result.add Scenario(rule: "spider-summoners", label: &"mana{mana}-mages4-vs-{opponent}{count}-t{tier}",
-              a: a, b: army(opponent, count, tier))
+            result.add Scenario(rule: "spider-summoners", label: &"mana{mana}-mages4-vs-{opponent}{count}-u{upgrade}",
+              a: a, b: army(opponent, count, upgrade))
   if suite == "healer-unlock":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       # Amortize the first healing unlock over a large 1:5 support army.
       for n in [35, 50]:
         let h = n div 5
         let charge = researchStats(FleshBindResearch, 1).gold.int
         for count in bracket(n * Archers.cost2 + h * Necrolytes.cost2 + 2 * charge, Archers.cost2):
-          var a = army(Archers, n, tier, h, true)
+          var a = army(Archers, n, upgrade, h, true)
           a.researchCharge = charge
-          result.add Scenario(rule: "healer-unlock", label: &"a{n}-h{h}-vs{count}-t{tier}", a: a, b: army(Archers, count, tier))
+          result.add Scenario(rule: "healer-unlock", label: &"a{n}-h{h}-vs{count}-u{upgrade}", a: a, b: army(Archers, count, upgrade))
   if suite == "mixed":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       for scale in [1, 2]:
         let a = 4 * scale
         let s = 5 * scale
         let cost = a * Archers.cost2 + s * Soldiers.cost2
         for opponent in [Soldiers, Archers]:
           for count in bracket(cost, opponent.cost2):
-            var mixed = army(Archers, a, tier)
+            var mixed = army(Archers, a, upgrade)
             mixed.soldiers = s
-            result.add Scenario(rule: "mixed-army", label: &"a{a}-s{s}-vs{opponent}{count}-t{tier}",
-              a: mixed, b: army(opponent, count, tier))
+            result.add Scenario(rule: "mixed-army", label: &"a{a}-s{s}-vs{opponent}{count}-u{upgrade}",
+              a: mixed, b: army(opponent, count, upgrade))
   if suite == "field":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       for n in [7, 17]:
         for multiple in 1 .. 3:
           for count in bracket(n * Archers.cost2 * multiple, Soldiers.cost2):
-            result.add Scenario(rule: "archers-soldiers", label: &"{multiple}x-t{tier}-a{n}-s{count}",
-              a: army(Archers, n, tier), b: army(Soldiers, count, tier))
+            result.add Scenario(rule: "archers-soldiers", label: &"{multiple}x-u{upgrade}-a{n}-s{count}",
+              a: army(Archers, n, upgrade), b: army(Soldiers, count, upgrade))
       for budget in [4400, 8800]:
         for f in [Soldiers, Archers, Riders]:
-          result.add Scenario(rule: "units-catapult", label: &"{f}-{budget}-t{tier}",
-            a: army(f, 2*budget div f.cost2, tier), b: army(Catapults, 2*budget div Catapults.cost2, tier))
+          result.add Scenario(rule: "units-catapult", label: &"{f}-{budget}-u{upgrade}",
+            a: army(f, 2*budget div f.cost2, upgrade), b: army(Catapults, 2*budget div Catapults.cost2, upgrade))
       for n in [5, 10]:
         for count in bracket(n * Riders.cost2, Archers.cost2):
-          result.add Scenario(rule: "riders-archers", label: &"r{n}-a{count}-t{tier}",
-            a: army(Riders, n, tier), b: army(Archers, count, tier))
+          result.add Scenario(rule: "riders-archers", label: &"r{n}-a{count}-u{upgrade}",
+            a: army(Riders, n, upgrade), b: army(Archers, count, upgrade))
     for n in [7, 15]:
       for research in [2250, 4500]:
         for count in bracket(n * Archers.cost2 + 2 * research, Riders.cost2):
@@ -154,7 +198,7 @@ proc scenarios(suite: string): seq[Scenario] =
           result.add Scenario(rule: "upgraded-archers-base-riders", label: &"a{n}-r{count}-research{research}",
             a: a, b: army(Riders, count, 0))
   if suite == "towers":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       for tower in [GuardTowers, CannonTowers]:
         for scale in [1, 2]:
           let count = (if tower == GuardTowers: 3 else: 2) * scale
@@ -165,31 +209,31 @@ proc scenarios(suite: string): seq[Scenario] =
               let unitBudget = if multiple == 0: towerCost div 2 else: towerCost * multiple
               for units in bracket(unitBudget, f.cost2):
                 result.add Scenario(rule: (if f == Catapults: "siege-towers" else: "units-towers"),
-                  label: &"{f}-{tower}-x{multiple}-scale{scale}-t{tier}-n{units}",
-                  a: army(f, units, tier), b: army(tower, count, tier))
+                  label: &"{f}-{tower}-x{multiple}-scale{scale}-u{upgrade}-n{units}",
+                  a: army(f, units, upgrade), b: army(tower, count, upgrade))
   if suite == "healers":
-    for tier in 0 .. 2:
+    for upgrade in 0 .. 2:
       for f in [Soldiers, Archers, Riders, Catapults]:
         for n in [5, 15]:
           let h = n div 5
           for extra in bracket(h * Necrolytes.cost2, f.cost2):
             for healing in [false, true]:
-              result.add Scenario(rule: "healer-value", label: &"{f}-n{n}-h{h}-extra{extra}-t{tier}-heal{healing}",
-                a: army(f, n, tier, h, healing), b: army(f, n + extra, tier))
+              result.add Scenario(rule: "healer-value", label: &"{f}-n{n}-h{h}-extra{extra}-u{upgrade}-heal{healing}",
+                a: army(f, n, upgrade, h, healing), b: army(f, n + extra, upgrade))
   if suite in ["upgrades", "siege-armor"]:
     for f in (if suite == "siege-armor": @[Catapults] else: @[Soldiers, Archers, Riders]):
       let weapon = if f == Archers: KeenflightArrows else: TemperedEdges
       for r in (if f == Catapults: @[RunedPlating] elif f == Riders: @[weapon, RunedPlating, WindrunnerTraining] else: @[weapon, RunedPlating]):
-        for tier in 1 .. 2:
+        for upgrade in 1 .. 2:
           for n in [15, 30]:
-            let research = researchStats(r, tier.int32).gold.int
+            let research = researchStats(r, upgrade.int32).gold.int
             for extra in bracket(2 * research, f.cost2):
               var a = army(f, n, 0)
               var b = army(f, n + extra, 0)
-              a.levels[r] = tier.int32
+              a.levels[r] = upgrade.int32
               a.researchCharge = research
-              b.levels[r] = (tier - 1).int32
-              result.add Scenario(rule: "upgrade-value", label: &"{f}-{r}-tier{tier}-n{n}-extra{extra}", a: a, b: b)
+              b.levels[r] = (upgrade - 1).int32
+              result.add Scenario(rule: "upgrade-value", label: &"{f}-{r}-upgrade{upgrade}-n{n}-extra{extra}", a: a, b: b)
 
 proc battle(s: Scenario, seed, mirror: int): string =
   let w = trafficFixture(0, "open").world
@@ -319,23 +363,26 @@ proc battle(s: Scenario, seed, mirror: int): string =
   let spellB = if s.b.isSummoner: $s.b.summonSpell else: "none"
   let magesWithdraw = s.a.isSummoner or s.b.isSummoner
   let spiderCastsA = if s.a.summonSpiders: summonCasts[0] else: 0
-  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.tier},{s.b.tier},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]}"
+  &"{s.rule},{s.label},{s.a.kind},{s.b.kind},{s.a.count},{s.b.count},{s.a.healers},{s.a.heal},{s.a.upgrade},{s.b.upgrade},{ca:.1f},{cb:.1f},{seed},{mirror},{outcome},{w.tick.float / TickRate.float:.2f},{a.n},{b.n},{a.hp},{b.hp},{healed},{s.a.researchCharge},{s.b.researchCharge},{s.a.soldiers},{s.b.soldiers},{s.a.startingMana},{spidersSummoned[0]},{spidersAlive[0]},{spiderCastsA},{s.b.startingMana},{daemonsSummoned[0]},{daemonsSummoned[1]},{spidersSummoned[1]},{daemonsAlive[0]},{daemonsAlive[1]},{spidersAlive[1]},{summonCasts[1]},{magesAlive[0]},{magesAlive[1]},{magesWithdraw},{spellA},{spellB},{summonCasts[0]}"
 
 when isMainModule:
   if paramCount() < 2:
-    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons", 0)
+    quit("Usage: balance_rules SUITE OUTPUT.csv [SEEDS=16] [FIRST=0] [END]\nSuites: all, stats, tech-costs, field, towers, healers, upgrades, siege-armor, mixed, healer-unlock, spiders, spider-withdrawal, daemons", 0)
   let suite = paramStr(1)
   let output = paramStr(2)
+  if suite == "tech-costs":
+    writeTechCosts(output)
+    quit(0)
   if suite == "stats":
     let f = open(output, fmWrite)
-    f.writeLine "kind,tier,gold,wood,gold_equivalent,basic_tenths,piercing_tenths,armor_tenths,move_milli,cooldown_ticks"
+    f.writeLine "kind,upgrade_level,gold,wood,gold_equivalent,basic_tenths,piercing_tenths,armor_tenths,move_milli,cooldown_ticks"
     for kind in [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit]:
       let s = unitOf(0, kind)
-      for tier in 0'i32 .. 2'i32:
+      for upgrade in 0'i32 .. 2'i32:
         var levels: array[ResearchKind, int32]
-        for r in [KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining]: levels[r] = tier
+        for r in [KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining]: levels[r] = upgrade
         let t = passiveUnitStats(0, kind, levels)
-        f.writeLine &"{kind},{tier},{s.gold},{s.wood},{s.gold.float + s.wood.float / 2:.1f},{t.basicTenths},{t.piercingTenths},{t.armorTenths},{unitMoveMilliTiles(kind, cavalryLevel = tier)},{t.cooldownTicks}"
+        f.writeLine &"{kind},{upgrade},{s.gold},{s.wood},{s.gold.float + s.wood.float / 2:.1f},{t.basicTenths},{t.piercingTenths},{t.armorTenths},{unitMoveMilliTiles(kind, cavalryLevel = upgrade)},{t.cooldownTicks}"
     f.close()
     quit(0)
   let seeds = if paramCount() >= 3: parseInt(paramStr(3)) else: 16
@@ -354,7 +401,7 @@ when isMainModule:
        (s.rule == "daemon-spiders" and s.b.kind == Mages and s.b.summonSpiders)),
       "Casters belong in support/summoning studies, not pure combat armies"
   let f = open(output, fmWrite)
-  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,tech_a,tech_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a"
+  f.writeLine "rule,label,a,b,count_a,count_b,healers,healing,upgrade_a,upgrade_b,cost_a,cost_b,seed,mirror,outcome,seconds,left_a,left_b,hp_a,hp_b,healed,research_a,research_b,extra_soldiers_a,extra_soldiers_b,mage_start_mana,spiders_summoned,spiders_alive,spider_casts,mage_start_mana_b,daemons_summoned_a,daemons_summoned_b,spiders_summoned_b,daemons_alive_a,daemons_alive_b,spiders_alive_b,summon_casts_b,mages_alive_a,mages_alive_b,mages_withdraw,summon_spell_a,summon_spell_b,summon_casts_a"
   for i, s in all:
     if i < startIndex or i >= endIndex: continue
     for seed in 1 .. seeds:

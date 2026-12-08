@@ -2,6 +2,7 @@ import rooms
 
 const
   MaxClientCommands* = 4096
+  MaxOutgoingMessages = 1024
   MaxBufferedTicks* = 128
 
 type
@@ -49,7 +50,7 @@ proc send*(client: RoomClient, message: RoomMessage) =
     client.lastHash = message
   elif message.kind == FinishMatch:
     client.finalHash = message
-  if client.outgoing.len >= 1024:
+  if client.outgoing.len >= MaxOutgoingMessages:
     reject("Client outgoing queue exhausted")
   var packet = message
   packet.timing.echo = client.timing.server
@@ -121,6 +122,15 @@ proc hasPendingCommand*(client: RoomClient, seat: uint32): bool =
 proc lastSubmissionSequence*(client: RoomClient): uint64 =
   ## Identifies the last successful submission on this client.
   client.sequence
+
+proc submissionCapacity*(client: RoomClient): int =
+  ## Leaves room for tick acknowledgements and for resending after reconnect.
+  var unconfirmed = 0
+  for pending in client.pending:
+    if pending.echoedTick == 0:
+      inc unconfirmed
+  min(MaxClientCommands - client.pending.len,
+    MaxOutgoingMessages - MaxBufferedTicks - max(unconfirmed, client.outgoing.len))
 
 proc submit*(client: RoomClient, seat: uint32, payload: string): bool =
   ## Reports queue acceptance only, never gameplay success.

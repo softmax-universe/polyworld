@@ -7,6 +7,8 @@ proc addMover(world: World, owner, x, y: int32): Unit =
   let id = world.spawnUnit(owner, PeonUnit, tile2(x, y))
   world.units[world.unitIndex(id)]
 
+const SearchesPerSeat = 10
+
 block sixBusyPlayers:
   var map = trafficFixture(0, "open").world.map
   map.hallOrigin = @[tile2(3, 3), tile2(36, 3), tile2(72, 3),
@@ -22,8 +24,7 @@ block sixBusyPlayers:
     occupant = NoEntity
   const
     UnitsPerSeat = 52
-    Steps = (UnitsPerSeat + PathBudgetPerPlayerTick - 1) div
-      PathBudgetPerPlayerTick
+    Steps = (UnitsPerSeat + SearchesPerSeat - 1) div SearchesPerSeat
   var
     starts: seq[FixedVec2]
     sources: array[6, string]
@@ -41,11 +42,11 @@ block sixBusyPlayers:
   for step in 1 .. Steps + 1:
     let previousSearches = pathSearches
     world.tickWorld(proc(w: World) = game.runBotDecisions())
-    let served = min(PathBudgetPerPlayerTick,
-      max(0, UnitsPerSeat - (step - 1) * PathBudgetPerPlayerTick))
+    let served = min(SearchesPerSeat,
+      max(0, UnitsPerSeat - (step - 1) * SearchesPerSeat))
     doAssert pathSearches - previousSearches == sources.len * served
     for player in 0 ..< sources.len:
-      let waiting = max(0, UnitsPerSeat - step * PathBudgetPerPlayerTick)
+      let waiting = max(0, UnitsPerSeat - step * SearchesPerSeat)
       doAssert world.pathQueues[player].len == waiting
       let first = player * UnitsPerSeat
       for i in first ..< first + UnitsPerSeat - waiting:
@@ -54,6 +55,44 @@ block sixBusyPlayers:
     doAssert peer.stateHash() == game.stateHash()
   for brain in game.brains:
     doAssert not brain.failed, brain.lastError
+
+block noisyOpponent:
+  # Send the same orders to player 1 in two otherwise identical matches.
+  # Player 0 continually retargets 300 workers on a separate part of the map.
+  let world = trafficFixture(0, "open").world
+  var
+    opponents: seq[Unit]
+    workers: seq[Unit]
+  for x in countup(8'i32, 43'i32, 7):
+    for y in 10'i32 ..< 60'i32:
+      opponents.add world.addMover(0, x, y)
+  for y in 20'i32 ..< 41'i32:
+    workers.add world.addMover(1, 62, y)
+  let quiet = world.clone()
+  for tick in 1 .. 8:
+    for opponent in opponents:
+      let start = quiet.units[quiet.unitIndex(opponent.id)].tile
+      doAssert world.applyMove(0, opponent.id, start.x.int32 + 2 + int32(tick mod 2), start.y)
+    doAssert world.pathQueues[0].len == opponents.len
+    if tick == 2:
+      for worker in workers:
+        doAssert world.applyMove(1, worker.id, 72, worker.tile.y)
+        doAssert quiet.applyMove(1, worker.id, 72, worker.tile.y)
+    let waiting = world.pathQueues[1].len
+    let searchesBefore = pathSearches
+    world.tickWorld(nil)
+    doAssert pathSearches - searchesBefore ==
+      SearchesPerSeat + min(waiting, SearchesPerSeat)
+    quiet.tickWorld(nil)
+    doAssert world.pathQueues[1] == quiet.pathQueues[1]
+    doAssert world.pathQueues[1].len == max(0, waiting - SearchesPerSeat)
+    for i, worker in workers:
+      let undisturbed = quiet.units[quiet.unitIndex(worker.id)]
+      doAssert worker.body.pos == undisturbed.body.pos
+      doAssert worker.path == undisturbed.path
+      if tick >= 2 and i < workers.len - world.pathQueues[1].len:
+        doAssert worker.pathGoal == worker.goal
+        doAssert worker.body.pos.x > fixed(62) + FixedHalf
 
 block retargetWhileTravelling:
   let
@@ -67,12 +106,12 @@ block retargetWhileTravelling:
   let
     oldWaypoint = runner.routeWaypoint(runner.path.high)
     oldPosition = runner.body.pos
-  for y in 8'i32 .. 13'i32:
+  for y in 8'i32 ..< 8'i32 + SearchesPerSeat:
     let filler = world.addMover(0, 9, y)
     doAssert world.applyMove(0, filler.id, 16, y)
   doAssert world.applyMove(0, runner.id, 25, 56)
   doAssert world.applyMove(0, runner.id, 24, 55)
-  doAssert world.pathQueues[0].len == 7
+  doAssert world.pathQueues[0].len == SearchesPerSeat + 1
   doAssert world.pathQueues[0][^1] ==
     PathRequest(unitId: runner.id, goal: tile2(24, 55))
   doAssert runner.routeWaypoint(runner.path.high) == oldWaypoint
@@ -86,7 +125,7 @@ block repeatedAttackMoveAndStoppedRequests:
   let
     world = trafficFixture(0, "open").world
     mover = world.addMover(0, 18, 40)
-  for y in 8'i32 .. 13'i32:
+  for y in 8'i32 .. 8'i32 + SearchesPerSeat:
     let cancelled = world.addMover(0, 10, y)
     doAssert world.applyMove(0, cancelled.id, 17, y)
     doAssert world.applyCancel(0, cancelled.id)
@@ -100,4 +139,4 @@ block repeatedAttackMoveAndStoppedRequests:
   doAssert world.applyCancel(0, mover.id)
   doAssert mover.path.len == 0 and not mover.hasGoal
 
-echo "Per-player path budgets, BASIC move spam, and route replacement passed"
+echo "Independent 10-search player budgets, opponent spam, and route replacement passed"

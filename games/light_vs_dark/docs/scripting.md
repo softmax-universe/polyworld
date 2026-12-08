@@ -86,6 +86,10 @@ indices, building positions, and rally tiles require integers. `moveUnit`,
 integers name tile centers. `attackGround` and `queueAttackGround` also accept
 fractional coordinates.
 
+Each player has a separate queue for route searches. Up to 10 requests per
+player are served each simulation tick, even when every other player has a
+backlog. Units can keep following an existing route while a new one is pending.
+
 Units faster than a catapult start with Self Preservation enabled. Use
 `setSelfPreservation(id, 0)` to disable automatic dodging and
 `unitSelfPreservation(id)` to read the setting on an owned unit. A unit on

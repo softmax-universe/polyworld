@@ -625,7 +625,8 @@ const
     ## second of reaction delay is invisible next to any attack cooldown.
   TowerStagger* = 2'i32
   MaxPathExpansions* = 3000
-  PathBudgetPerPlayerTick* = 5
+  PathBudgetPerPlayerTick* = 10
+    ## Each player can start this many route searches per simulation tick.
   FieldsPerPlayer* = 8
   OccupiedTilePenalty* = 256'i32
 
@@ -743,7 +744,8 @@ proc contentHash*(): uint64 =
     MainMineGold, ExpansionMineGold, FoodCapMax, UnitsPerPlayer, DeathTicks,
     RubbleTicks, OrthogonalCost, DiagonalCost, ShoveAfterTicks,
     SwapAfterTicks, RepathAfterTicks, AbandonAfterTicks,
-    RepathCooldownTicks, ShortPathCooldownTicks, OccupiedTilePenalty,
+    RepathCooldownTicks, ShortPathCooldownTicks, PathBudgetPerPlayerTick,
+    OccupiedTilePenalty,
     AttackMissPercent, WorkerMoveRating, WorkerLoadedMoveRating,
     InfantryMoveRating, WorkerArmorLevels, WorkerRepairHp,
     WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks,

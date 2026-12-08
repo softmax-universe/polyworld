@@ -12,7 +12,6 @@ const
   GoalHeight = 164
   Header = 196
   Footer = 112
-  TierFooter = Footer + 28
   CompactTierHeader = 88
   CompactTierFooter = 28
   ArmyWidth = 388
@@ -156,7 +155,8 @@ proc towerBudgetMark(spec: JsonNode): string =
   else: ""
 
 proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: JsonNode,
-    tierTwo = false, showInvestment = false) =
+    tier = 0) =
+  let tierTwo = tier == 2
   if tierTwo:
     image.box(x + 16, top + 8, PanelWidth - 32, 52, tierTwoHeading)
     image.text(panel.name.toUpperAscii, x + 30, top + 17, PanelWidth - 60, 32, gold, strong = true)
@@ -167,8 +167,15 @@ proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: Js
     image.text(panel.caption, x + PanelWidth - 388, top + 31, 370, 20, muted, centered = true)
   for j, spec in panel.cases:
     let y = top + PanelHeader + j * RowHeight
-    let budgetMark = if tierTwo: towerBudgetMark(spec) else: ""
-    image.matchup(spec, x, y, root, budgetMark, showInvestment, tierTwo)
+    let budgetMark = case tier
+      of 1:
+        case spec.getOrDefault("rule_id").getStr
+        of "soldiers-double": "2×"
+        of "soldiers-triple": "3×"
+        else: ""
+      of 2: towerBudgetMark(spec)
+      else: ""
+    image.matchup(spec, x, y, root, budgetMark, tier == 3, tierTwo)
     let row = %*{"id": spec["id"].getStr, "panel": panel.name,
       "x": x, "y": y, "width": PanelWidth, "height": RowHeight}
     if budgetMark.len > 0: row["attacker_budget"] = %budgetMark
@@ -185,39 +192,26 @@ proc sheetTitle(image: Image, title: string, fill = background) =
   image.text("LIGHT vs DARK  /  " & title, Margin, 24, image.width - Margin * 2, 42,
     gold, strong = true)
 
-proc sheetHeader(image: Image, report: JsonNode, title: string, shown: int, subtitle = "") =
+proc sheetHeader(image: Image, report: JsonNode, title: string, shown: int) =
   let width = image.width - Margin * 2
   image.sheetTitle(title)
-  var y = 84
-  if subtitle.len > 0:
-    image.text(subtitle, Margin, y - 2, width, 27)
-    y += 38
+  let y = 84
   image.text("Game " & report["revision"].getStr & " · " & $shown &
     " matchups shown · 8 seeds × 2 sides · 180s limit", Margin, y, width, 23, muted)
-  let legend = "RED: misses 75% at a shown level. GREEN: target met."
-  image.text(legend & (if subtitle.len == 0: " GRAY: unmeasured." else: ""),
+  image.text("RED: misses 75% at a shown level. GREEN: target met. GRAY: unmeasured.",
     Margin, y + 38, width, 21)
   image.text("Fractions = goal successes. 3 MIN = survive 180s or win earlier.",
     Margin, y + 69, width, 20, muted)
 
-proc sheetFooter(image: Image, tier = 0) =
+proc sheetFooter(image: Image) =
   let width = image.width - Margin * 2
-  let top = image.height - (if tier == 0: Footer else: TierFooter)
-  let prices = "g gold · w wood (half value) · * research included"
-  image.text(prices & (if tier == 0: " · bare spiders: number test" else: ""),
+  let top = image.height - Footer
+  image.text("g gold · w wood (half value) · * research included · bare spiders: number test",
     Margin, top + 12, width, 20, muted)
-  let upgradeLegend = if tier == 0: "U/W/A/S: all/weapon/armor/riding"
-    else: "U: passive upgrade level"
-  image.text(upgradeLegend & " · ± seed SD (pp) · time: median",
+  image.text("U/W/A/S: all/weapon/armor/riding · ± seed SD (pp) · time: median",
     Margin, top + 44, width, 20, muted)
-  let conditions = case tier
-    of 1: "Open-field matches · Archer kiting enabled"
-    else: "Mages summon then leave · Auto Heal ON"
-  image.text(conditions & " · Full statistics: rules-table.html",
+  image.text("Mages summon then leave · Auto Heal ON · Full statistics: rules-table.html",
     Margin, top + 76, width, 20, muted)
-  if tier != 0:
-    image.text("Upgrade break-even: poster-upgrades-break-even.png",
-      Margin, top + 108, width, 20, gold)
 
 proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
     root, name, title: string, overview = false) =
@@ -244,38 +238,30 @@ proc renderSheet(report: JsonNode, panels: seq[Panel], columns: int,
     writeFile(root / "poster-layout.json", layout.pretty & "\n")
   echo root / name, " ", width, "×", height
 
-proc renderTier(report: JsonNode, columns: openArray[seq[Panel]], root: string,
+proc renderTier(columns: openArray[seq[Panel]], root: string,
     tier: int, subtitle: string): JsonNode =
-  let compact = tier in {2, 3}
-  let headerHeight = if compact: CompactTierHeader else: Header + 38
   let width = Margin * 2 + columns.len * PanelWidth + (columns.len - 1) * PanelGap
   var height = 0
-  var shown = 0
   for column in columns:
     var columnHeight = (column.len - 1) * PanelGap
     for panel in column:
       columnHeight += panel.panelHeight
-      shown += panel.cases.len
     height = max(height, columnHeight)
-  height += headerHeight + (if compact: CompactTierFooter else: TierFooter)
+  height += CompactTierHeader + CompactTierFooter
   let name = "poster-tier-" & $tier & ".png"
   let image = newImage(width, height)
   let title = "TIER " & $tier
-  if compact:
-    image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
-    if subtitle.len > 0:
-      image.text(subtitle, 690, 39, width - 690 - Margin, 23, muted)
-  else: image.sheetHeader(report, title, shown, subtitle)
+  image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
+  if subtitle.len > 0:
+    image.text(subtitle, 690, 39, width - 690 - Margin, 23, muted)
   result = %*{"tier": tier, "image": name, "width": width, "height": height,
     "cases": [], "design_goals": []}
   for i, column in columns:
     let x = Margin + i * (PanelWidth + PanelGap)
-    var top = headerHeight
+    var top = CompactTierHeader
     for panel in column:
-      image.drawPanel(panel, x, top, root, result, tierTwo = tier == 2,
-        showInvestment = tier == 3)
+      image.drawPanel(panel, x, top, root, result, tier)
       top += panel.panelHeight + PanelGap
-  if not compact: image.sheetFooter(tier)
   image.writeFile(root / name)
   echo root / name, " ", width, "×", height
 
@@ -295,7 +281,6 @@ proc renderTiers(report: JsonNode, root: string) =
   var
     swords = Panel(name: "Swords & archers")
     mixed = Panel(name: "Mixed armies")
-    pushing = Panel(name: "Pushing & territory")
     riders = Panel(name: "Riders against foot troops")
     attackGuards = Panel(name: "Attacking Guard Towers")
     defendGuards = Panel(name: "Guard Towers Defending")
@@ -335,26 +320,20 @@ proc renderTiers(report: JsonNode, root: string) =
   for goal in report["design_goals"]:
     if goal.getOrDefault("archived").getBool: continue
     case goal["id"].getStr
-    of "territory":
-      let note = goal.copy()
-      note["description"] = %"Push archers back and threaten worker lines. The arena tracks survival and wins only."
-      pushing.goals.add note
-    of "frontline": mixed.goals.add goal
+    of "territory", "frontline", "skeletons": discard
     of "healing-trio", "tech-progression": healing.goals.add goal
-    of "skeletons": discard
     else: raise newException(ValueError, "No design tier for " & goal["id"].getStr)
   spiderPackages.caption = spiderPackages.packageCaption
   skeletonPackages.caption = skeletonPackages.packageCaption
   daemons.caption = daemons.packageCaption
   let tiers = newJArray()
-  tiers.add renderTier(report, [@[swords, mixed, pushing]],
-    root, 1, "Swords, archers, mixed armies & pushing")
-  tiers.add renderTier(report, [@[riders, siege, healing], @[defendGuards, attackGuards],
+  tiers.add renderTier([@[swords], @[mixed]], root, 1, "")
+  tiers.add renderTier([@[riders, siege, healing], @[defendGuards, attackGuards],
     @[defendCannons, attackCannons]], root, 2, "")
   let summonSubtitle = if spiderPackages.cases.anyIt(it["a"].hasKey("unlock_gold")):
       "Army costs shown · Spell unlocks already owned · OUTLASTS means survive 180s or win"
     else: ""
-  tiers.add renderTier(report, [@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3,
+  tiers.add renderTier([@[spiderPackages], @[skeletonPackages], @[daemons]], root, 3,
     summonSubtitle)
   writeFile(root / "poster-tiers-layout.json", tiers.pretty & "\n")
 

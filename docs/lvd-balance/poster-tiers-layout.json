@@ -2,14 +2,14 @@
   {
     "tier": 1,
     "image": "poster-tier-1.png",
-    "width": 1218,
-    "height": 1946,
+    "width": 2348,
+    "height": 776,
     "cases": [
       {
         "id": "archers7-soldiers8",
         "panel": "Swords & archers",
         "x": 56,
-        "y": 306,
+        "y": 160,
         "width": 1106,
         "height": 196
       },
@@ -17,53 +17,38 @@
         "id": "soldiers17-archers7",
         "panel": "Swords & archers",
         "x": 56,
-        "y": 502,
+        "y": 356,
         "width": 1106,
-        "height": 196
+        "height": 196,
+        "attacker_budget": "2×"
       },
       {
         "id": "soldiers25-archers7",
         "panel": "Swords & archers",
         "x": 56,
-        "y": 698,
+        "y": 552,
         "width": 1106,
-        "height": 196
+        "height": 196,
+        "attacker_budget": "3×"
       },
       {
         "id": "mixed-vs-soldiers",
         "panel": "Mixed armies",
-        "x": 56,
-        "y": 990,
+        "x": 1186,
+        "y": 160,
         "width": 1106,
         "height": 196
       },
       {
         "id": "mixed-vs-archers",
         "panel": "Mixed armies",
-        "x": 56,
-        "y": 1186,
+        "x": 1186,
+        "y": 356,
         "width": 1106,
         "height": 196
       }
     ],
-    "design_goals": [
-      {
-        "id": "frontline",
-        "panel": "Mixed armies",
-        "x": 72,
-        "y": 1382,
-        "width": 1074,
-        "height": 164
-      },
-      {
-        "id": "territory",
-        "panel": "Pushing & territory",
-        "x": 72,
-        "y": 1642,
-        "width": 1074,
-        "height": 164
-      }
-    ]
+    "design_goals": []
   },
   {
     "tier": 2,

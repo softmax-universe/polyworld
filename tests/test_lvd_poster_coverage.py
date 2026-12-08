@@ -50,7 +50,7 @@ class PosterCoverageTests(unittest.TestCase):
         self.assertEqual((width, height), (self.layout["width"], self.layout["height"]))
         self.assertAlmostEqual(preview_w / width, preview_h / height, delta=1 / height)
 
-    def test_tiers_cover_all_active_primary_non_upgrade_matchups_and_goals_once(self):
+    def test_tiers_cover_all_active_primary_non_upgrade_matchups_once(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
         self.assertEqual([tier["tier"] for tier in tiers], [1, 2, 3])
         self.assertCountEqual(
@@ -58,10 +58,7 @@ class PosterCoverageTests(unittest.TestCase):
             [c["id"] for c in self.manifest["cases"]
              if c["poster"] and not c.get("archived") and c["section"] != "Upgrade value"],
         )
-        self.assertCountEqual(
-            [row["id"] for tier in tiers for row in tier["design_goals"]],
-            [goal["id"] for goal in self.manifest["design_goals"] if not goal.get("archived")],
-        )
+        self.assertEqual([row for tier in tiers for row in tier["design_goals"]], [])
         for tier in tiers:
             with self.subTest(tier=tier["tier"]):
                 self.assert_rectangles_fit(tier)
@@ -88,7 +85,7 @@ class PosterCoverageTests(unittest.TestCase):
     def test_requested_topics_are_in_their_tier(self):
         tiers = json.loads((EXPORT / "poster-tiers-layout.json").read_text())
         expected = [
-            {"archers7-soldiers8", "mixed-vs-soldiers", "territory"},
+            {"archers7-soldiers8", "mixed-vs-soldiers", "mixed-vs-archers"},
             {"riders5-archers9", "catapult-counter-soldiers", "guard-holds-riders", "healer5-soldiers"},
             {"spider-package-soldiers", "skeleton-package-soldiers", "daemon-guards"},
         ]
@@ -104,7 +101,7 @@ class PosterCoverageTests(unittest.TestCase):
         self.assertEqual(list(columns.values()), [
             ["riders5-archers9", "fully-upgraded-archers15-riders13",
              "catapult-counter-soldiers", "catapult-counter-archers", "catapult-counter-riders",
-             "healer5-soldiers", "healer5-archers"],
+             "healer5-soldiers", "healer5-archers", "healer-screen-riders"],
             ["guard-holds-soldiers", "guard-holds-archers", "guard-holds-riders",
              "soldiers-take-guard", "archers-take-guard", "riders-take-guard", "catapults3-guards5"],
             ["cannon-holds-soldiers", "cannon-holds-archers", "cannon-holds-riders",

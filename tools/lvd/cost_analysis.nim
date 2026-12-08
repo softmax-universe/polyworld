@@ -1,0 +1,132 @@
+## Reproducible equal-resource skirmishes against the authoritative LvD engine.
+## nim c -r -d:headless --out:tmp/lvd_cost tools/lvd/cost_analysis.nim OUTPUT [SEEDS]
+import
+  std/[os, strutils, strformat],
+  polyworld/rngs,
+  ../../games/light_vs_dark/tests/[trafficfixture, constructionfixture]
+
+type Force = enum
+  Soldiers, Archers, Riders, Catapults, Mages, Clerics, GuardTowers, CannonTowers
+const
+  Kinds = [SoldierUnit, ArcherUnit, KnightUnit, CatapultUnit, MageUnit, ClericUnit]
+  Limit = 180 * TickRate
+
+proc price(f: Force): tuple[gold, wood: int32] =
+  if f <= Clerics:
+    let s = unitOf(0, Kinds[f.ord])
+    (s.gold, s.wood)
+  else:
+    let s = BuildingTable[TowerBuilding]
+    let u = towerUpgradeStats(if f == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
+    (s.gold + u.gold, s.wood + u.wood)
+
+proc count(f: Force, budget: int): int =
+  let p = f.price
+  budget div (p.gold + p.wood)
+
+proc remaining(w: World, ids: seq[int32]): tuple[n: int, hp: int] =
+  for id in ids:
+    if id.isUnitId:
+      let i = w.unitIndex(id)
+      if i >= 0 and w.units[i].hp > 0 and w.units[i].state != UnitDying:
+        inc result.n
+        result.hp += w.units[i].hp
+    else:
+      let i = w.buildingIndex(id)
+      if i >= 0 and w.buildings[i].hp > 0:
+        inc result.n
+        result.hp += w.buildings[i].hp
+
+proc micro(w: World) =
+  # Fire-on-move pauses for real shots, then resumes the retreat. No stat edits.
+  if w.tick mod 12 != 0: return
+  for u in w.units:
+    if u.kind != ArcherUnit or u.hp <= 0 or u.state == UnitDying: continue
+    var nearest: Unit
+    var distance = int32.high
+    for e in w.units:
+      if e.owner == u.owner or e.hp <= 0 or e.state == UnitDying or
+          not w.unitVisible(u.owner, e): continue
+      let d = chebyshev(u.tile, e.tile)
+      if d < distance:
+        distance = d
+        nearest = e
+    if nearest != nil and distance <= 4 and
+        w.unitStats(nearest.owner, nearest.kind).rangeTiles == 1:
+      let dx = cmp(u.tile.x, nearest.tile.x).int32
+      let dy = cmp(u.tile.y, nearest.tile.y).int32
+      let x = clamp(u.tile.x.int32 + 3 * dx, 12'i32, 67'i32)
+      let y = clamp(u.tile.y.int32 + 3 * dy, 12'i32, 67'i32)
+      if w.tileFree(x, y): discard w.applyMove(u.owner, u.id, x, y)
+    elif not u.attackMove:
+      discard w.applyAttackMove(u.owner, u.id, if u.owner == 0: 58 else: 22, 40)
+
+proc battle(a, b: Force, budget, ta, tb, seed, mirror: int): string =
+  let w = trafficFixture(0, "open").world
+  w.rng = initRng(seed.int32)
+  var ids: array[2, seq[int32]]
+  let forces = [a, b]
+  let tiers = [ta, tb]
+  for side in 0 .. 1:
+    let owner = (side xor mirror).int32
+    for r in [KeenflightArrows, TemperedEdges, RunedPlating, WindrunnerTraining]:
+      w.players[owner].researchLevels[r] = tiers[side].int32
+    let f = forces[side]
+    for rank in 0 ..< count(f, budget):
+      let lane = (rank mod 7 - min(6, count(f, budget)-1) div 2).int32
+      let depth = (rank div 7).int32
+      if f <= Clerics:
+        let x = if owner == 0: 28 - depth else: 52 + depth
+        let id = w.spawnUnit(owner, Kinds[f.ord], tile2(x, 40 + lane))
+        ids[side].add id
+        let u = w.units[w.unitIndex(id)]
+        u.body.facing = if owner == 0: FixedZero else: FixedPi
+        u.selfPreservation = true
+        u.autoHeal = false
+        u.autoRaise = false
+      else:
+        let x = if owner == 0: 28 - depth * 3 else: 51 + depth * 3
+        ids[side].add w.addFixtureBuilding(owner, TowerBuilding, x,
+          40 - ((count(f, budget)-1) * 3 div 2).int32 + rank.int32 * 3, if f == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
+  doAssert w.atWar(0, 1)
+  w.rebuildVision()
+  for side in 0 .. 1:
+    for id in ids[side]:
+      if id.isUnitId:
+        let owner = (side xor mirror).int32
+        doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, 40)
+  var ra = w.remaining(ids[0])
+  var rb = w.remaining(ids[1])
+  while w.tick < Limit and ra.n > 0 and rb.n > 0:
+    w.tickWorld(micro)
+    ra = w.remaining(ids[0])
+    rb = w.remaining(ids[1])
+  let winner = if ra.n == 0 and rb.n == 0: "draw" elif rb.n == 0: "A" elif ra.n == 0: "B" else: "timeout"
+  &"{budget},{ta},{tb},{seed},{mirror},{a},{b},{count(a,budget)},{count(b,budget)},{winner},{w.tick.float / TickRate.float:.2f},{ra.n},{rb.n},{ra.hp},{rb.hp}"
+
+let output = paramStr(1)
+let seeds = if paramCount() >= 2: parseInt(paramStr(2)) else: 4
+createDir(output.parentDir)
+let file = open(output, fmWrite)
+file.writeLine "budget,tech_a,tech_b,seed,mirror,a,b,count_a,count_b,winner,seconds,left_a,left_b,hp_a,hp_b"
+var matches = 0
+for budget in [4400, 8800]:
+  for tier in 0 .. 2:
+    for a in Force:
+      for b in Force:
+        if a >= b or (a >= GuardTowers and b >= GuardTowers): continue
+        for seed in 1 .. seeds:
+          for mirror in 0 .. 1:
+            file.writeLine battle(a, b, budget, tier, tier, seed, mirror)
+            inc matches
+    file.flushFile()
+    echo &"budget {budget}, tech {tier}: {matches} matches"
+# Cross-tech isolates upgraded armies fighting a larger unupgraded budget peer.
+for a in Soldiers .. Catapults:
+  for b in Soldiers .. Catapults:
+    for seed in 1 .. seeds:
+      for mirror in 0 .. 1:
+        file.writeLine battle(a, b, 8800, 2, 0, seed, mirror)
+        inc matches
+file.close()
+echo &"Wrote {matches} battles to {output}"

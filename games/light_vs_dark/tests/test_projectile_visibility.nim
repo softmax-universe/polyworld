@@ -5,7 +5,7 @@ import opengl, vmath, windy
 import polyworld/characters
 import polyworld/particles as particlefx
 import polyworld/particleshaders
-import ../[rendervisibility, assets, buildings, mountedcombat]
+import ../[rendervisibility, assets, buildings, mountedcombat, siegesplashes]
 import trafficfixture
 
 const Size = 256
@@ -27,6 +27,7 @@ let run = Game(world: world)
 var viewMode = 1'i32
 var particles = initParticleSystem()
 var currentSight: seq[uint8]
+let frameAlpha = 0'f32
 # These scenarios exercise towers and archers; mounted state keeps the full
 # production emitter type-checked without loading unrelated character art.
 var
@@ -37,11 +38,10 @@ var
   )
 let catapultRelease = vec3(0)
 proc mapHalf(): float32 = world.map.side.float32 / 2
-proc renderPoint(u: Unit): Vec3 =
-  vec3(toFloat32(u.body.pos.x) - mapHalf(), 0, toFloat32(u.body.pos.y) - mapHalf())
-proc unitWorldPoint(u: Unit): Vec3 =
-  ## This flat fixture has no terrain displacement or interpolated positions.
-  renderPoint(u)
+proc movementMarkerPoint(position: FixedVec2): Vec3 =
+  ## This flat fixture has no terrain displacement.
+  vec3(toFloat32(position.x) - mapHalf(), 0, toFloat32(position.y) - mapHalf())
+proc renderPoint(u: Unit): Vec3 = movementMarkerPoint(u.body.pos)
 proc buildingCentre(b: Building): Vec3 =
   vec3(b.origin.x.float32 + b.footprint.width.float32 / 2 - mapHalf(), 0,
     b.origin.y.float32 + b.footprint.depth.float32 / 2 - mapHalf())
@@ -64,7 +64,8 @@ macro productionCombat(): untyped =
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
         if child.kind == nnkProcDef and child[0].repr in
-            ["particleTargetPosition", "expectedTowerTargets", "emitTickParticles"]:
+            ["particleTargetPosition", "projectileDestination", "shotYaw",
+              "projectileOrigin", "projectileFlights", "emitTickParticles"]:
           result.add child
 macro productionDraw(): untyped =
   proc find(n: NimNode): NimNode =
@@ -116,21 +117,20 @@ doAssert world.applyHoldPosition(0, victimId, true)
 world.rebuildVision()
 doAssert not shownBuilding(world.buildings[towerIndex])
 let initialHp = victim.hp
-for tick in 0 ..< 4:
+for _ in 0 ..< TickRate:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if victim.hp < initialHp: break
 doAssert victim.hp < initialHp, "Fixture must execute an authoritative tower strike"
-particles.advanceParticles(0.36'f32)
+particles.advanceParticles(0.10'f32)
 let incoming = draw()
 echo "real hidden tower -> own visible victim: ", incoming
-doAssert incoming.visible > 10, "Incoming fireball must draw inside current sight despite hidden source"
-doAssert incoming.hidden == 0, "Enemy fireball fragments must not leak through fog"
+doAssert incoming.visible > 10, "An incoming impact must draw inside current sight despite hidden source"
+doAssert incoming.hidden == 0, "Enemy impact fragments must not leak through fog"
 
 # Existing effects obey current sight every frame, including paused frames.
 for stamp in world.visibleStamp[0].mitems: stamp = 0
@@ -156,7 +156,6 @@ let beforeRanged = victim.hp
 for tick in 0 ..< 80:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
   # Model source reveal expiring or LOS changing before presentation. Keep
   # just the victim-side strip; this must not suppress the entire arrow.
@@ -167,7 +166,7 @@ for tick in 0 ..< 80:
           world.visionGeneration[0]
         else: 0
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if victim.hp < beforeRanged: break
 doAssert victim.hp < beforeRanged
@@ -209,20 +208,19 @@ let enemyId = world.spawnUnit(1, PeonUnit, tile2(41, 40))
 let enemy = world.units[world.unitIndex(enemyId)]
 let enemyHp = enemy.hp
 world.rebuildVision()
-for tick in 0 ..< 4:
+for _ in 0 ..< TickRate:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
   # Hide the victim for presentation only once the authoritative shot occurs.
   if enemy.hp < enemyHp:
     for stamp in world.visibleStamp[0].mitems: stamp = 0
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if enemy.hp < enemyHp: break
 doAssert enemy.hp < enemyHp
-particles.advanceParticles(0.36'f32)
+particles.advanceParticles(0.10'f32)
 let ownTower = draw()
 echo "real own tower with hidden victim: ", ownTower
 doAssert ownTower.hidden > 10

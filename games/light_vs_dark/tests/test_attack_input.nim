@@ -199,15 +199,19 @@ proc main() =
       check (action.first, action.second) == (x, y)
       check selectedIds == @[soldier] and primaryId == soldier
 
-      # Clear the submission to exercise the key repeat guard independently of
-      # the network's pending-ping deduplication.
-      run.submissions.setLen(0)
-      inputFrame({KeyBacktick})
-      check run.submissions.len == 0
-      inputFrame(released = {KeyBacktick})
       inputFrame({KeyBacktick})
       check run.submissions.len == 1
       inputFrame(released = {KeyBacktick})
+      inputFrame({KeyBacktick})
+      check run.submissions.len == 2
+      inputFrame(released = {KeyBacktick})
+
+      # Two taps received before the next frame still send both pings.
+      window.onButtonPress(KeyBacktick)
+      window.onButtonRelease(KeyBacktick)
+      window.onButtonPress(KeyBacktick)
+      inputFrame(released = {KeyBacktick})
+      check run.submissions.len == 4
 
     test "backtick pings the minimap without moving the camera or starting a drag":
       fixture()

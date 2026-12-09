@@ -1,23 +1,10 @@
 ## Allied map pings travel through the ordered replay tape, outside the world.
 import content, maps, replays, sim
 
-const
-  MapPingTicks* = TickRate * 4
-  MapPingCooldownTicks = TickRate
+const MapPingTicks* = TickRate * 4
 
 type MapPing* = object
   player*, x*, y*, tick*: int32
-
-proc recentPing(actions: openArray[ReplayAction], player, tick: int32): bool =
-  ## Limits one sender using accepted records, identically on every client.
-  var index = actions.len
-  while index > 0:
-    dec index
-    let action = actions[index]
-    if int64(action.tick) <= int64(tick) - MapPingCooldownTicks:
-      break
-    if action.kind == ActionPing and action.playerId == player:
-      return true
 
 proc canPing(game: Game, player, x, y, tick: int32): bool =
   ## Rejects spectators, finished games, invalid points, and excess pings.
@@ -29,14 +16,10 @@ proc canPing(game: Game, player, x, y, tick: int32): bool =
     not game.world.map.inGrid(x, y):
       return false
   if game.recorder != nil:
-    if game.recorder.pingCount >= MaxReplayPings or
-      game.recorder.data.actions.len >= MaxReplayActions or
-      game.recorder.data.actions.recentPing(player, tick):
-        return false
-  elif game.mapPingActions.len >= MaxReplayPings or
-    game.mapPingActions.recentPing(player, tick):
-      return false
-  true
+    game.recorder.pingCount < MaxReplayPings and
+      game.recorder.data.actions.len < MaxReplayActions
+  else:
+    game.mapPingActions.len < MaxReplayPings
 
 proc deliverMapPing*(game: Game, player, x, y: int32, tick = -1'i32): bool =
   ## Records a ping with the allies present when its ordered command applies.
@@ -74,9 +57,6 @@ proc sendMapPing*(game: Game, player, x, y: int32): bool =
     return game.deliverMapPing(player, x, y)
   if game.recorder == nil or game.submissions.len >= 4096:
     return false
-  for action in game.submissions:
-    if action.kind == ActionPing and action.playerId == player:
-      return false
   game.submissions.add ReplayAction(
     kind: ActionPing,
     playerId: player,

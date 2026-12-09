@@ -164,8 +164,7 @@ var
   attackLeftStarted = false
   buildCancelClick = false
   pingClickStarted = false
-  mapPingPending = false
-  mapPingPosition: Vec2
+  mapPingPositions: seq[Vec2]
 
 ## Presentation helpers
 
@@ -352,7 +351,7 @@ proc cancelGameplayGestures() =
   buildCancelClick = false
   attackLeftStarted = false
   pingClickStarted = false
-  mapPingPending = false
+  mapPingPositions.setLen(0)
   lineGesture.cancelLine()
   cancelAttackModifier()
   repairArmed = false
@@ -1736,8 +1735,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if inside and (onMinimap or not mouseOverUi(window, pressUi)):
         cancelGameplayGestures()
         pingClickStarted = true
-        mapPingPending = true
-        mapPingPosition = pressPoint
+        mapPingPositions.add pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
         (attackMoveArmed or attackGroundArmed or castArmed >= 0) and pendingBuild < 0
@@ -2083,10 +2081,11 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
-    if mapPingPending:
-      mapPingPending = false
+    if mapPingPositions.len > 0:
       if focused and playerMode() and not run.historyPlayback:
-        sendPointerPing(mapPingPosition, viewProjection)
+        for point in mapPingPositions:
+          sendPointerPing(point, viewProjection)
+      mapPingPositions.setLen(0)
     if trainingQueueClick:
       if not window.buttonDown[MouseRight]:
         trainingQueueClick = false
@@ -3769,8 +3768,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if button notin shortcutHeldButtons:
         shortcutHeldButtons.incl button
         shortcutFrameButtons.incl button
-        mapPingPending = true
-        mapPingPosition = eventPoint
+        mapPingPositions.add eventPoint
       return
     if matchMenu == HiddenMatchMenu and hooks.key != nil:
       if hooks.key(button, actionCam):

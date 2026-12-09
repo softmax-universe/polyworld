@@ -111,13 +111,9 @@ proc drawPingRing(sk: Silky, center: Vec2, radius, width: float32,
       tile.y.float32 + tile.height.float32 / 2)
     inner = max(0.0'f, radius - width / 2)
     outer = radius + width / 2
-  for index in 0 ..< PingRingSegments:
+  for index, direction0 in PingCircle:
     let
-      angle0 = index.float32 * (2.0'f * PI.float32 / PingRingSegments.float32)
-      angle1 = (index + 1).float32 *
-        (2.0'f * PI.float32 / PingRingSegments.float32)
-      direction0 = vec2(cos(angle0), sin(angle0))
-      direction1 = vec2(cos(angle1), sin(angle1))
+      direction1 = PingCircle[(index + 1) mod PingCircle.len]
       inner0 = center + direction0 * inner
       inner1 = center + direction1 * inner
       outer0 = center + direction0 * outer
@@ -128,12 +124,11 @@ proc drawPingRing(sk: Silky, center: Vec2, radius, width: float32,
       [tint, tint, tint])
 
 proc drawMinimapPing*(sk: Silky, center: Vec2, age: float32) =
-  ## A hot gold point stays anchored while a soft pulse travels outward.
+  ## The arrival ring contracts into the gold point, which stays marked.
   let opacity = pingOpacity(age)
   if opacity <= 0:
     return
   let
-    phase = age - floor(age)
     glow = faded(rgbx(236, 168, 18, 240), opacity)
     clear = rgbx(0, 0, 0, 0)
     whiteTile = sk.atlas.entries[WhiteTileKey]
@@ -143,8 +138,12 @@ proc drawMinimapPing*(sk: Silky, center: Vec2, age: float32) =
     let b = PingCircle[(index + 1) mod PingCircle.len]
     sk.drawTriangle([center, center + a * 10, center + b * 10], [uv, uv, uv],
       [glow, clear, clear])
-  sk.drawPingRing(center, 5.6'f + phase * 6.4'f, 1.2'f,
-    faded(rgbx(180, 132, 12, 190), opacity * (1.0'f - phase)))
+  let remaining = 1.0'f - age / 0.9'f
+  if remaining > 0:
+    let
+      radius = 3.0'f + 20.0'f * remaining * remaining
+      ringOpacity = opacity * min(1.0'f, remaining * 3.0'f)
+    sk.drawPingRing(center, radius, 1.5'f, faded(rgbx(232, 175, 38, 238), ringOpacity))
   sk.drawRect(center - vec2(2), vec2(4), faded(rgbx(255, 237, 122, 255), opacity))
   sk.drawRect(center - vec2(1), vec2(2), faded(rgbx(255, 255, 210, 255), opacity))
 

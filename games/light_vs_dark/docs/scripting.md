@@ -452,8 +452,8 @@ The integer payload fields are useful when inspecting other command kinds.
 
 ## Allied map pings
 
-`sendMapPing(x, y)` uses the same map coordinates, audience, and rate limit as
-the human ping. It returns `1` when accepted or submitted. Use `mapPingCount()`
+`sendMapPing(x, y)` uses the same map coordinates and audience as the human ping.
+It returns `1` when accepted or submitted. Use `mapPingCount()`
 and `mapPingPlayer(slot)`, `mapPingX(slot)`, `mapPingY(slot)`, and
 `mapPingTick(slot)` to read the pings visible to the calling player. Indices
 start at `0`, and the field readers return `-1` for invalid slots. The list is

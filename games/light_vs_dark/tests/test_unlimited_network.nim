@@ -35,7 +35,9 @@ block unlimitedRelayAndReplay:
   doAssert unit.owner == 0
   queueHoldPosition(0, unit.id, true)
   doAssert session.game.sendChat(0, -2, "Unlimited match") > 0
-  doAssert session.game.sendMapPing(0, unit.tile.x, unit.tile.y)
+  let pingX = int32(unit.tile.x)
+  doAssert session.game.sendMapPing(0, pingX, unit.tile.y)
+  doAssert session.game.sendMapPing(0, pingX + 1, unit.tile.y)
   session.flushSubmissions()
   network.exchange()
   for frame in 0 ..< TickRate:
@@ -49,12 +51,14 @@ block unlimitedRelayAndReplay:
     session.game.world.unitIndex(unit.id)].standGround
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   doAssert data.header.setup.maximumTicks == 0 and data.config.maxTicks == 0
-  var held, chatted, pinged = false
+  var held, chatted = false
+  var pingXs: seq[int32]
   for action in data.actions:
     held = held or action.kind == ActionHoldPosition
     chatted = chatted or action.kind == ActionChat
-    pinged = pinged or action.kind == ActionPing
-  doAssert held and chatted and pinged
+    if action.kind == ActionPing:
+      pingXs.add action.first
+  doAssert held and chatted and pingXs == @[pingX, pingX + 1]
   doAssert data.hashes == network.sessions[1].game.recorder.data.hashes
   doAssert data.actions == network.sessions[1].game.recorder.data.actions
   let

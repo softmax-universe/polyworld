@@ -282,9 +282,9 @@ independent of HUD scale.
 
 Press **Backtick** (`` ` ``) with the cursor over the battlefield or minimap to
 ping that location for you and your allies. **Alt + left-click** (Option on Mac)
-also pings. A golden flare on the battlefield and a matching minimap glow last
-four seconds without revealing fog or issuing unit orders. Pings are saved in
-replays and limited to one per player per second.
+also pings. Each tap sends a ping, including rapid taps. The minimap ring starts
+large and shrinks into a gold point. The point and battlefield flare last four
+seconds without revealing fog or issuing unit orders. Pings are saved in replays.
 
 When your units or buildings, or those of an ally, take combat damage, a red
 ring automatically pulses on your minimap for four seconds. Nearby hits share

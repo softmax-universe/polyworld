@@ -242,7 +242,7 @@ suite "LvD shortcut migration":
     for action in ShortcutAction.low .. IdlePeonShortcut:
       saved["bindings"][$action] = %previousKeys[action.ord]
     check decodeShortcuts($saved) == DefaultShortcuts
-    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 11
+    check parseJson(encodeShortcuts(DefaultShortcuts))["version"].getInt == 16
 
   test "version eight frees S for Stop while keeping valid custom keys":
     var prior = DefaultShortcuts
@@ -346,16 +346,18 @@ suite "LvD shortcut commands":
 
   test "catapult command keys override global keys only in their selection":
     var state: ShortcutState
+    let catapult = world.spawnUnit(LightPlayer, CatapultUnit, tile2(40, 40))
+    let actions = world.contextualActions(LightPlayer, [catapult])
     check state.pressShortcut(DefaultShortcuts, 'G', 0,
-      actions = CatapultActions + {IdlePeonShortcut}).action == AttackGroundShortcut.ord
+      actions = actions + {IdlePeonShortcut}).action == AttackGroundShortcut.ord
     state.releaseShortcut('G')
     check state.pressShortcut(DefaultShortcuts, 'G', 1,
       actions = {IdlePeonShortcut}).action == IdlePeonShortcut.ord
     state.resetShortcut()
     check state.pressShortcut(DefaultShortcuts, 'F', 2,
-      actions = CatapultActions).action == HoldFireShortcut.ord
+      actions = actions).action == HoldFireShortcut.ord
     var bindings = DefaultShortcuts
-    check bindings.setShortcut(HoldFireShortcut, "V") == ""
+    check bindings.setShortcut(HoldFireShortcut, "7") == ""
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings
     var old = parseJson(encodeShortcuts(bindings))
     old["version"] = %10
@@ -387,11 +389,14 @@ suite "LvD shortcut commands":
     world.units[0].hp = 0
     check not world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
     world.units[0].hp = 40
+    check not world.performShortcut(LightPlayer, [worker], BuildStablesShortcut)
+    check pendingBuild == -1
     world.players[LightPlayer].gold = 0
     check BuildTownHallShortcut in world.contextualActions(LightPlayer, [worker])
-    check not world.performShortcut(LightPlayer, [worker], BuildTownHallShortcut)
-    check not world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
-    check pendingBuild == -1
+    check world.performShortcut(LightPlayer, [worker], BuildTownHallShortcut)
+    check pendingBuild == TownHallBuilding.ord
+    check world.performShortcut(LightPlayer, [worker], BuildFarmShortcut)
+    check pendingBuild == FarmBuilding.ord
 
   test "train queues through controls and revalidates affordability at flush":
     var hall = NoEntity

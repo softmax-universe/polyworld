@@ -226,6 +226,25 @@ proc main() =
       upgradeArt = upgrade.inset(upgrade.size.x * 0.25'f)
       cannonPixels = pixelsIn(upgradeArt)
     doAssert barWidth(idle.items[0], TrainingBarColor) < 3
+    # Deferred work stays visible and cancellable while research occupies slot zero.
+    let church = w.buildingIndex(churches[1])
+    doAssert w.applyResearch(0, churches[1], RaiseDeadResearch.ord.int32)
+    doAssert w.applyTrain(0, churches[1], MageUnit.ord.int32, deferred = true)
+    w.buildings[church].researchTicks = w.buildings[church].researchTotal div 2
+    let deferredTicket = w.buildings[church].queueTickets[0]
+    drawHud(idle.items[1].origin + idle.items[1].size * 0.5'f)
+    doAssert barWidth(idle.items[0], ResearchBarColor) > 6
+    doAssert barWidth(idle.items[1], rgbx(119, 189, 240, 255)) > 6
+    doAssert barWidth(idle.items[1], TrainingBarColor) < 3
+    window.onButtonPress(MouseRight)
+    window.onButtonRelease(MouseRight)
+    run.flushPlayerCommands()
+    doAssert run.submissions[^1].kind == ActionCancelTraining
+    doAssert run.submissions[^1].entityId == churches[1]
+    doAssert run.submissions[^1].first == deferredTicket
+    doAssert w.applyReplayAction(run.submissions[^1])
+    doAssert w.buildings[church].queueLength == 0
+
     # Changing the product inside the same producer must change the artwork.
     w.buildings[first].queue[1] = uint8(SoldierUnit.ord + 1)
     w.buildings[w.buildingIndex(smith)].researchKind = KeenflightArrows
@@ -451,6 +470,55 @@ proc main() =
   doAssert run.submissions[^1].first == TemperedEdges.ord.int32
   doAssert w.buildings[w.buildingIndex(smith)].researchTicks == 0
   echo "PASS producer HUD, Tab cycling, hotkeys, cancel, and pending rotation"
+
+  block deferredProductionAndRepeat:
+    clearPlayerCommands()
+    let snapshot = w.clone()
+    discard placeGroup(StablesBuilding, 1)
+    let id = placeGroup(BarracksBuilding, 1)[0]
+    let producer = w.buildingIndex(id)
+    selectedIds = @[id]
+    primaryId = id
+    let
+      soldier = build.slots[0].origin + vec2(12)
+      repeatButton = build.slots[w.contextualActions(0, selectedIds).card + 1].origin + vec2(12)
+      before = run.submissions.len
+    w.players[0].gold = 0
+    w.players[0].wood = 0
+    drawHud(soldier, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == before
+
+    window.state.buttonDown = {KeyLeftShift}
+    drawHud(soldier, {MouseLeft})
+    window.onButtonPress(KeyX)
+    window.onButtonRelease(KeyX)
+    window.state.buttonDown = {}
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == before + 2
+    for index, kind in [SoldierUnit, KnightUnit]:
+      let action = run.submissions[before + index]
+      doAssert action.kind == ActionTrain and action.append
+      doAssert action.first == kind.ord.int32 and action.entityId == id
+      doAssert w.applyReplayAction(action)
+    doAssert w.buildings[producer].queueFunding[0] == TrainingWaiting
+    doAssert w.buildings[producer].buildingProgress().work == NoBuildingWork
+    doAssert w.players[0].gold == 0
+
+    let repeatBefore = run.submissions.len
+    # The pending toggle is visible before either press has gone to the relay.
+    for _ in 0 ..< 2:
+      drawHud(repeatButton, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == repeatBefore + 2
+    for index, enabled in [true, false]:
+      let action = run.submissions[repeatBefore + index]
+      doAssert action.kind == ActionRepeatTraining and action.entityId == id
+      doAssert action.first == int32(enabled) and w.applyReplayAction(action)
+      doAssert w.buildings[producer].repeatTraining == enabled
+    w.restore(snapshot)
+    clearPlayerCommands()
+    echo "PASS Shift-click, Shift+X and the repeat training toggle"
 
   resetControlGroupInput()
   let guard = w.spawnUnit(0, SoldierUnit, tile2(30, 30))

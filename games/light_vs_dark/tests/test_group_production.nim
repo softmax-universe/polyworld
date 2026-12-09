@@ -95,3 +95,55 @@ suite "selected producer command routing":
     check not g.world.applyReplayAction(action)
     g.world.retireProductionReservation(action)
     require g.world.queueSelectedTrain(0, @[selected[1]], SoldierUnit)
+
+  test "unpaid requests consume a slot but leave the direct purchase budget available":
+    let g = fixture()
+    let producer = @[selected[0]]
+    g.world.players[0].gold = unitOf(0, SoldierUnit).gold
+    require g.world.queueSelectedTrain(0, producer, SoldierUnit, deferred = true)
+    g.flushPlayerCommands()
+    require g.world.queueSelectedTrain(0, producer, SoldierUnit)
+    check not g.world.queueSelectedTrain(0, producer, SoldierUnit)
+    g.flushPlayerCommands()
+    require g.submissions.len == 2
+    check g.submissions[0].append
+    check not g.submissions[1].append
+
+  test "undoing a submitted direct train uses its ticket ahead of unpaid entries":
+    let
+      g = fixture()
+      producer = selected[0]
+      kind = SoldierUnit.ord.int32
+    require g.world.applyTrain(0, producer, kind, deferred = true)
+    let unpaid = g.world.buildings[0].queueTickets[0]
+    require g.world.queueSelectedTrain(0, @[producer], SoldierUnit)
+    g.flushPlayerCommands()
+    require g.submissions.len == 1
+    let train = g.submissions[0]
+    g.world.tagProductionSubmission(train, 1)
+    require g.world.queueSelectedUntrain(0, @[producer], SoldierUnit)
+    require g.world.applyReplayAction(train)
+    let paid = g.world.buildings[0].queueTickets[0]
+    require paid > unpaid and g.world.buildings[0].queueTickets[1] == unpaid
+    g.settleProductionReservation(train, 1, accepted = true)
+    require g.submissions.len == 2
+    check g.submissions[1].kind == ActionCancelTraining
+    check g.submissions[1].first == paid
+
+  test "repeat toggles use the latest local setting while waiting for the relay":
+    let
+      g = fixture()
+      producer = selected[0]
+    check not g.world.repeatTrainingEnabled(0, producer)
+    queueRepeatTraining(0, producer, true)
+    g.flushPlayerCommands()
+    check g.world.repeatTrainingEnabled(0, producer)
+    queueRepeatTraining(0, producer, false)
+    check not g.world.repeatTrainingEnabled(0, producer)
+    g.flushPlayerCommands()
+    require g.submissions.len == 2
+    for action in g.submissions:
+      check action.kind == ActionRepeatTraining
+      require g.world.applyReplayAction(action)
+      g.settleProductionReservation(action, 0, accepted = true)
+    check not g.world.repeatTrainingEnabled(0, producer)

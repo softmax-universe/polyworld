@@ -24,8 +24,9 @@ names for variables, arrays, and subroutines.
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
 | Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
-| Queue training | `train(building, unitKind)` |
-| Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
+| Pay for training now or queue it unpaid | `train(building, unitKind)`, `queueTrain(building, unitKind)` |
+| Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket/Paid/Deferred(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
+| Repeat deferred training | `setTrainingRepeat(building, enabled)`, `trainingRepeat(building)` |
 | Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
 | Research the next upgrade tier | `research(building, researchKind)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
@@ -215,20 +216,22 @@ waits for twice the firepower of the previous wave. A fully assembled army at
 the `unitLimit()` cap can still launch if the next target would exceed its
 available firepower.
 
-`build` and `queueBuild` accept valid sites even when the player is short of
-gold or wood. The first building in each worker's orders is charged as soon
-as you issue it, even if a move or harvest comes first. Each later building
-is charged when the previous building finishes. The worker executes all
-orders in sequence. If a payment is due and either resource is short, the
-full cost is deducted once both are available.
+`build(peon, kind, x, y)` pays for a new building immediately and sends the
+worker to its ghost. `queueBuild(peon, kind, x, y)` appends an unpaid ghost
+even if the player lacks gold or wood. The worker approaches the ghost in
+order and starts the foundation once the plan reaches the front of the
+player's shared funding queue and both resources are available.
+
+Unpaid construction and training use one funding queue per player. A cheaper
+deferred order waits behind an earlier expensive one. Direct construction
+and training commands spend available resources as soon as they are accepted.
 
 A plan leaves its footprint walkable. Once the site is paid for, the worker
 lays the foundation from beside or inside the clear footprint. The foundation
 blocks movement, and the building grants vision at completion. Stopping the
 worker clears its plans. Any payment for a discarded plan is refunded in
 full before the foundation is laid. To resume an existing foundation, call
-`build` with its kind and origin. Resuming is free, and the next queued
-building is charged when that foundation is complete.
+`build` with its kind and origin. Resuming is free.
 
 Plans can overlap unseen opponents. If the player or an ally with shared
 vision spots an opponent on the footprint, the worker drops that plan and
@@ -329,18 +332,30 @@ that it was issued, or inspect the unit's queue before changing it.
 
 ### Training and other production
 
-`train(building, unitKind)` appends to a five-slot queue that includes the
-active trainee. Use `trainingCount(building)`, `trainingKind(building, slot)`,
-and `trainingTicks(building)` to read the queue and current trainee's remaining
-time. `trainingTicket(building, slot)` returns a positive ticket for a
-zero-based slot, or `0` if the building or slot is unavailable. Use
-`cancelTraining(building, ticket)` to remove any trainee, including the active
-one, under the same refund and progress rules as the HUD. Tickets are scoped
-to the calling player and follow their trainees as earlier slots clear.
+`train(building, unitKind)` pays immediately and reserves the unit's food.
+`queueTrain(building, unitKind)` queues an unpaid trainee whose costs and
+food are reserved when training begins. Both use a five-slot queue that
+includes the active trainee. Paid trainees go ahead of unpaid trainees at the
+same producer. `trainingCount(building)`,
+`trainingKind(building, slot)`, and `trainingTicks(building)` read the queue and
+the current trainee's remaining time. For a zero-based slot,
+`trainingPaid(building, slot)` gives its funded state and
+`trainingDeferred(building, slot)` gives whether it was submitted with
+`queueTrain`. Both return `1` when true and `0` otherwise.
+
+`trainingTicket(building, slot)` returns a positive ticket, or `0` if the
+building or slot is unavailable. Use `cancelTraining(building, ticket)` to
+remove any trainee and refund its paid costs. Tickets are scoped to the
+calling player and follow their trainees as earlier slots clear.
+
+Use `setTrainingRepeat(building, 1)` to add each completed deferred trainee
+back to the end of the queue as a new unpaid entry. Pass `0` to turn Repeat
+off. `trainingRepeat(building)` reports whether Repeat is on.
 
 ```basic
 accepted = train(barracks, soldierKind)
-accepted = train(barracks, archerKind)
+accepted = queueTrain(barracks, archerKind)
+accepted = setTrainingRepeat(barracks, 1)
 ticket = trainingTicket(barracks, 1)
 if ticket > 0 then removed = cancelTraining(barracks, ticket)
 ```
@@ -409,7 +424,9 @@ timing limits.
 inside it. `canQueueBuild(peon, kind, x, y)` checks prerequisites, queue
 capacity, and overlap with friendly plans, even if the player is short of resources.
 `canBuild(kind)` checks current affordability and technology.
-`canTrain(building, unitKind)` checks production readiness.
+`canTrain(building, unitKind)` checks direct production readiness.
+`canQueueTrain(building, unitKind)` checks whether the producer can accept an
+unpaid trainee.
 
 | Query | Meaning |
 |---|---|
@@ -424,7 +441,10 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 | `trainingCount(building)` | Production slots, including active training |
 | `trainingKind(building, slot)` | Unit kind in a zero-based production slot |
 | `trainingTicket(building, slot)` | Stable cancellation ticket for the selected trainee |
+| `trainingPaid(building, slot)` | `1` once the trainee is funded, `0` otherwise |
+| `trainingDeferred(building, slot)` | `1` for a trainee ordered with `queueTrain`, `0` otherwise |
 | `trainingTicks(building)` | Remaining ticks for the active trainee |
+| `trainingRepeat(building)` | The producer's Repeat toggle, `1` on or `0` off |
 | `rallyKind(building)` | `0` move, `1` gold, `2` wood; `-1` if unset |
 | `rallyX/Y(building)` | Rally tile |
 | `researchKind(building)` | Active research category |

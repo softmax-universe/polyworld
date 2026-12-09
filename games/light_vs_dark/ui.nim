@@ -484,17 +484,20 @@ proc shortcutBlockReason(world: World, player: int32,
       result = "Need " & $spellMana(spell) & " mana"
 
 proc performAudibleShortcut*(world: World, player: int32,
-    selected: openArray[int32], action: ShortcutAction): bool =
+    selected: openArray[int32], action: ShortcutAction, deferred = false): bool =
   ## Gives mouse and keyboard production the same acceptance feedback.
-  let reason = world.shortcutBlockReason(player, selected, action)
+  let
+    deferredTraining = deferred and action in TrainPeonShortcut .. TrainSummonShortcut
+    reason = if deferredTraining: ""
+      else: world.shortcutBlockReason(player, selected, action)
   if reason.len > 0:
     world.setPurchaseFeedback(player, reason)
     playSound(ErrorSound)
     return false
-  result = world.performShortcut(player, selected, action)
+  result = world.performShortcut(player, selected, action, deferredTraining)
   if not result:
     playSound(ErrorSound)
-  elif action <= BuildBlacksmithShortcut or action == RepairShortcut or
+  elif deferredTraining or action <= BuildBlacksmithShortcut or action == RepairShortcut or
       action in CatapultActions + StanceActions or
       action.isSpellShortcut:
     playSound(SelectSound)
@@ -1118,21 +1121,12 @@ proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
 
 proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiPanel],
     teamColors: openArray[ColorRGBX], player: int32, canCommand: bool) =
-  ## Only slot zero is working. All other items keep their FIFO position.
-  let job = building.buildingProgress()
-  case job.work
-  of NoBuildingWork: return
-  of TrainingWork:
-    for i in 0 ..< min(building.queueLength.int, slots.len):
-      let
-        kind = UnitKind(building.queue[i] - 1)
-        icon = sk.trainingPortrait(building.owner, kind)
-      sk.drawTrainPortrait(slots[i], icon, teamColors[building.owner], true, 0,
-        modelPortrait = icon != unitSymbolKey(kind))
-      if canCommand and building.owner == player and building.queueTickets[i] > 0:
-        trainingQueueTargets.add TrainingQueueTarget(panel: slots[i],
-          buildingId: building.id, ticket: building.queueTickets[i])
-  of ResearchWork, TowerUpgradeWork, ConstructionWork:
+  ## An unpaid unit stays visible without a progress bar.
+  if slots.len == 0 or building.hp <= 0 or building.state == BuildingDying: return
+  let
+    job = building.buildingProgress()
+    firstTrainingSlot = ord(job.work in {ResearchWork, TowerUpgradeWork, ConstructionWork})
+  if firstTrainingSlot > 0:
     let
       well = slots[0]
       icon = case job.work
@@ -1143,8 +1137,21 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
         of TowerUpgradeWork: towerUpgradeIcon(building.owner, building.towerUpgradeTarget)
         else: "build"
     sk.drawPortrait(well, icon, min(SelectionIcon, well.size.x - 4))
-  sk.drawProductionProgress(slots[0], job.total - job.done, job.total,
-    building.progressBarColor(job.work))
+  for i in 0 ..< min(building.queueLength.int, slots.len - firstTrainingSlot):
+    let
+      slot = slots[firstTrainingSlot + i]
+      kind = UnitKind(building.queue[i] - 1)
+      icon = sk.trainingPortrait(building.owner, kind)
+      funding = building.queueFunding[i]
+    sk.drawTrainPortrait(slot, icon, teamColors[building.owner],
+      funding != TrainingWaiting, 0, modelPortrait = icon != unitSymbolKey(kind))
+    sk.drawTrainingFunding(slot, funding, building.repeatTraining)
+    if canCommand and building.owner == player and building.queueTickets[i] > 0:
+      trainingQueueTargets.add TrainingQueueTarget(panel: slot,
+        buildingId: building.id, ticket: building.queueTickets[i])
+  if job.work != NoBuildingWork:
+    sk.drawProductionProgress(slots[0], job.total - job.done, job.total,
+      building.progressBarColor(job.work))
 
 proc selectedProductionBuildings(ids: openArray[int32], viewMode: int32): seq[int32] =
   ## A building group keeps all visible producers, including idle ones.
@@ -1493,8 +1500,14 @@ proc drawUi*(
   var
     showClearRally = false
     ralliesToClear: seq[int32]
+    repeatProducers: seq[int32]
+    repeatingProducers = 0
   if canCommand and not workerSelected:
     for id in commandIds:
+      if run.world.canRepeatTraining(player, id):
+        repeatProducers.add id
+        if run.world.repeatTrainingEnabled(player, id):
+          inc repeatingProducers
       let index = run.world.rallyProducerIndex(player, id)
       if index < 0: continue
       showClearRally = true
@@ -1529,6 +1542,7 @@ proc drawUi*(
          workerSelected and not workerBuildMenu
        of WorkerBackCommandTooltip: workerBuildMenu
        of ClearRallyCommandTooltip: showClearRally
+       of RepeatTrainingCommandTooltip: repeatProducers.len > 0
        of NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
@@ -1551,6 +1565,7 @@ proc drawUi*(
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
     gridCount = (palette - footerActions).card + ord(showClearRally) +
+      ord(repeatProducers.len > 0) +
       (if workerBuildMenu: 1 elif workerSelected: 3 else: 0)
     build = buildPanel.buildPanels(gridCount,
       reserveFooter = showStop or footerActions != {})
@@ -1709,6 +1724,7 @@ proc drawUi*(
     hoveredTint = rgbx(255, 255, 255, 255)
   let hoverCommands = canCommand and not tooltipsBlocked and
     not commandHover.tooltipContains(sk.mousePos)
+  let shiftQueue = window.actionDown(ShiftInput)
 
   const
     CaptionInset = 20'f32
@@ -1823,18 +1839,20 @@ proc drawUi*(
       sk.hoverSound(slot, hoverCommands and enabled)
       sk.drawSlotCosts(slot, stats.gold, stats.wood)
       if hovered:
-        shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
+        if not shiftQueue:
+          shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
         hoveredTarget = buildingTooltipTarget(kind, player)
         hoveredIcon = buildingPortraitKey(player, kind)
         hoveredDetails = buildingDetails(kind, player)
-        hoveredDetails.rows.add ("First building", "Pay when ordered")
-        hoveredDetails.rows.add ("Later payments", "As each building finishes")
+        hoveredDetails.rows.add ("Click site", "Pay now")
+        hoveredDetails.rows.add ("Shift-click site", "Pay when the Worker starts")
     elif action <= TrainSummonShortcut:
       let
         kind = UnitKind(action.ord - TrainPeonShortcut.ord)
         stats = unitOf(player, kind)
         enabled =
-          run.world.selectedProducer(player, commandIds, kind) != NoEntity
+          run.world.selectedProducer(player, commandIds, kind,
+            deferred = shiftQueue) != NoEntity
         icon = sk.trainingPortrait(player, kind)
       if canCommand:
         if trainingCards.len == 0:
@@ -1844,14 +1862,17 @@ proc drawUi*(
         modelPortrait = icon != unitSymbolKey(kind))
       sk.hoverSound(slot, hoverCommands and enabled)
       if hovered:
-        shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood,
-          stats.food)
+        if not shiftQueue:
+          shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood,
+            stats.food)
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
         hoveredTarget = unitTooltipTarget(kind, player)
         hoveredIcon = icon
         if icon == unitSymbolKey(kind):
           hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
+        hoveredDetails.rows.add ("Click", "Pay now")
+        hoveredDetails.rows.add ("Shift-click", "Pay when training starts")
         hoveredDetails.rows.add ("Right-click", "Remove one from queue")
     elif action.isSpellShortcut:
       const ManaHeaderHeight = 19'f32
@@ -2067,7 +2088,8 @@ proc drawUi*(
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if canCommand and window.hudClicked(sk, slot):
       # The Worker menu stays open through placement and refused choices.
-      discard performAudibleShortcut(run.world, player, commandIds, action)
+      discard performAudibleShortcut(run.world, player, commandIds, action,
+        deferred = shiftQueue)
     if action in {TrainPeonShortcut .. TrainSummonShortcut}:
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
@@ -2077,6 +2099,7 @@ proc drawUi*(
     let
       slot = build.slots[paletteIndex]
       enabled = ralliesToClear.len > 0
+    inc paletteIndex
     sk.drawBuildPortrait(slot, "cancel", enabled, iconSize = CancelIconSize)
     drawCommandCaption(slot, "Clear rally", enabled)
     sk.hoverSound(slot, hoverCommands and enabled)
@@ -2092,6 +2115,29 @@ proc drawUi*(
       for id in ralliesToClear:
         queueClearRally(player, id)
       playSound(CancelSound)
+
+  if repeatProducers.len > 0:
+    const icon = "loop"
+    let
+      slot = build.slots[paletteIndex]
+      (stance, status) = if repeatingProducers == 0: (StanceOff, "Off")
+        elif repeatingProducers == repeatProducers.len: (StanceOn, "On")
+        else: (StanceMixed, "Mixed")
+    sk.drawStancePortrait(slot, icon, status, stance)
+    drawCommandCaption(slot, "Repeat", true)
+    sk.hoverSound(slot, hoverCommands)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = TooltipTarget(kind: RepeatTrainingCommandTooltip, player: player)
+      hoveredIcon = icon
+      hoveredDetails = DetailTooltip(title: "Repeat training",
+        subtitle: "Selected production buildings",
+        description: "When a Shift-queued unit finishes, add another copy to the end of the shared funding queue.",
+        rows: @[("Repeat", status)])
+    if window.hudClicked(sk, slot):
+      for id in repeatProducers:
+        queueRepeatTraining(player, id, stance != StanceOn)
+      playSound(SelectSound)
 
   if playbackControlsVisible():
     transport.drawTransport(

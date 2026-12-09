@@ -403,7 +403,7 @@ proc selectedTowerUpgradeProducer*(world: World, player: int32,
   if upgrading != NoEntity: result = upgrading
 
 proc performShortcut*(world: World, player: int32,
-    selected: openArray[int32], action: ShortcutAction): bool =
+    selected: openArray[int32], action: ShortcutAction, deferred = false): bool =
   ## Applies a selected command through the shared gameplay submission path.
   if action notin world.contextualActions(player, selected): return false
   if action <= BuildBlacksmithShortcut:
@@ -417,7 +417,7 @@ proc performShortcut*(world: World, player: int32,
     return true
   elif action <= TrainSummonShortcut:
     return world.queueSelectedTrain(player, selected,
-      UnitKind(action.ord - TrainPeonShortcut.ord))
+      UnitKind(action.ord - TrainPeonShortcut.ord), deferred)
   elif action == RepairShortcut:
     repairArmed = not repairArmed
     pendingBuild = -1

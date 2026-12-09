@@ -362,30 +362,29 @@ block additionalHallSitesAllowMoreConstructionAndBuilderChanges:
   doAssert world.players[0].gold == paidGold
   doAssert world.players[0].wood == paidWood
 
-block eachIdleWorkerPrepaysItsFirstQueuedHall:
+block eachIdleWorkerPaysForItsQueuedHallInOrderWhenOnSite:
   let
     fixture = fixture()
     world = fixture.world
-    secondWorker = world.spawnUnit(0, PeonUnit, tile2(34, 27))
+    secondWorker = world.spawnUnit(0, PeonUnit, tile2(36, 30))
     initialGold = world.players[0].gold
     initialWood = world.players[0].wood
     price = BuildingTable[TownHallBuilding]
   doAssert world.applyBuild(
     0, fixture.worker.id, TownHallBuilding.ord.int32, 30, 30, true
   )
-  doAssert world.players[0].gold == initialGold - price.gold
-  doAssert world.players[0].wood == initialWood - price.wood
+  doAssert world.players[0].gold == initialGold
+  doAssert world.players[0].wood == initialWood
   doAssert world.applyBuild(
     0, secondWorker, TownHallBuilding.ord.int32, 37, 30, true
   )
-  doAssert world.livingHalls() == 1
-  doAssert world.players[0].gold == initialGold - 2 * price.gold
-  doAssert world.players[0].wood == initialWood - 2 * price.wood
-  discard world.awaitFoundation(0, TownHallBuilding, 37, 30)
-  doAssert world.livingHalls() == 2
-  doAssert world.players[0].gold == initialGold - 2 * price.gold
-  doAssert world.players[0].wood == initialWood - 2 * price.wood
+  world.tickWorld(nil)
+  doAssert world.livingHalls() == 1,
+    "A later worker already on site must wait for the first queued hall"
+  doAssert world.players[0].gold == initialGold
+  doAssert world.players[0].wood == initialWood
   discard world.awaitFoundation(0, TownHallBuilding, 30, 30)
+  discard world.awaitFoundation(0, TownHallBuilding, 37, 30)
   doAssert world.livingHalls() == 3,
     "Both queued halls must start while the original Hall remains alive"
   doAssert fixture.worker.orderQueue.len == 0

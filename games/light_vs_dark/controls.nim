@@ -27,6 +27,7 @@ type
     CommandRepair
     CommandBuild
     CommandTrain
+    CommandRepeatTraining
     CommandResearch
     CommandCast
     CommandRally
@@ -94,8 +95,14 @@ proc purchaseCosts(world: World, command: PlayerCommand):
       command.player >= world.players.len:
     return
   case command.kind
+  of CommandBuild:
+    if command.append or command.first notin 0'i32 .. BuildableHigh.ord.int32:
+      return
+    let stats = BuildingTable[BuildingKind(command.first)]
+    result = (stats.gold, stats.wood, 0'i32)
   of CommandTrain:
-    if command.first notin 0'i32 .. UnitKind.high.ord.int32: return
+    if command.append or command.first notin 0'i32 .. UnitKind.high.ord.int32:
+      return
     let stats = unitOf(command.player, UnitKind(command.first))
     result = (stats.gold, stats.wood, stats.food)
   of CommandResearch:
@@ -163,8 +170,14 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
     first: action.first, second: action.second, third: action.third,
     append: action.append)
   case action.kind
+  of ActionBuild:
+    if action.append or not world.canPlanBuildAt(player, action.entityId,
+        action.first, action.second, action.third):
+      return
+    command.kind = CommandBuild
   of ActionTrain:
-    if action.first notin 0'i32 .. UnitKind.high.ord.int32: return
+    if action.append or action.first notin 0'i32 .. UnitKind.high.ord.int32:
+      return
     let index = world.buildingIndex(action.entityId)
     if index < 0: return
     let
@@ -362,17 +375,37 @@ proc queueCast*(player, casterId, spellValue: int32,
   pending.add PlayerCommand(kind: CommandCast, player: player,
     entityId: casterId, first: spellValue, second: first, third: second)
 
-proc queueTrain*(player, buildingId, kindValue: int32) =
-  ## Queues one unit from a building.
+proc queueTrain*(player, buildingId, kindValue: int32, deferred = false) =
+  ## Queues one unit for immediate purchase or deferred funding.
   pending.add PlayerCommand(
     kind: CommandTrain,
     player: player,
     entityId: buildingId,
-    first: kindValue
+    first: kindValue,
+    append: deferred
   )
 
+proc queueRepeatTraining*(player, buildingId: int32, enabled: bool) =
+  pending.add PlayerCommand(kind: CommandRepeatTraining, player: player,
+    entityId: buildingId, first: int32(enabled))
+
+proc repeatTrainingEnabled*(world: World, player, buildingId: int32): bool =
+  ## Reads the latest local toggle while its authoritative command is pending.
+  template matches(command: PlayerCommand): bool =
+    command.kind == CommandRepeatTraining and command.player == player and
+      command.entityId == buildingId
+  for i in countdown(pending.high, 0):
+    if matches(pending[i]): return pending[i].first == 1
+  for i in countdown(inFlight.high, 0):
+    let reservation = inFlight[i]
+    if reservation.world == world and matches(reservation.command):
+      return reservation.command.first == 1
+  let index = world.buildingIndex(buildingId)
+  index >= 0 and world.buildings[index].owner == player and
+    world.buildings[index].repeatTraining
+
 proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
-    kind: UnitKind): int32 =
+    kind: UnitKind, deferred = false): int32 =
   ## Read-only UI routing. Queue slot zero already includes active production.
   result = NoEntity
   if world == nil or player < 0 or player >= world.players.len: return
@@ -381,7 +414,7 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
     if reservation.world == world: commands.add reservation.command
   commands.add pending
   let stats = unitOf(player, kind)
-  if world.purchaseResourceReason(player, stats.gold, stats.wood,
+  if not deferred and world.purchaseResourceReason(player, stats.gold, stats.wood,
       stats.food).len > 0: return
   var start = 0
   if rotationWorld == world:
@@ -393,7 +426,8 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
     let index = world.buildingIndex(id)
     if index < 0: continue
     let structure = world.buildings[index]
-    if structure.owner != player or structure.hp <= 0 or not world.canTrain(id, kind): continue
+    if structure.owner != player or structure.hp <= 0 or
+        not world.canTrain(id, kind, deferred): continue
     var load = structure.queueLength.int
     for command in commands:
       if command.kind == CommandTrain and command.player == player and command.entityId == id:
@@ -433,10 +467,10 @@ proc selectedTrainingCount*(world: World, player: int32,
           command.first == kind.ord.int32: inc result
 
 proc queueSelectedTrain*(world: World, player: int32, selected: openArray[int32],
-    kind: UnitKind): bool =
-  let id = world.selectedProducer(player, selected, kind)
+    kind: UnitKind, deferred = false): bool =
+  let id = world.selectedProducer(player, selected, kind, deferred)
   if id == NoEntity: return false
-  queueTrain(player, id, kind.ord.int32)
+  queueTrain(player, id, kind.ord.int32, deferred)
   rotationWorld = world
   lastProducer = id
   true
@@ -534,7 +568,7 @@ proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int3
       let ticket = building.queueTickets[slot]
       if building.queue[slot] != uint8(kind.ord + 1) or ticket <= 0 or
           world.cancellingTicket(player, id, ticket): continue
-      let waiting = slot > 0
+      let waiting = slot > 0 or building.queueFunding[slot] == TrainingWaiting
       if (waiting and not bestWaiting) or (waiting == bestWaiting and ticket > bestTicket):
         bestTicket = ticket
         bestBuilding = id
@@ -598,7 +632,9 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
       append = command.append
     )
   of CommandTrain:
-    game.applyTrain(command.player, command.entityId, command.first)
+    game.applyTrain(command.player, command.entityId, command.first, command.append)
+  of CommandRepeatTraining:
+    game.applyRepeatTraining(command.player, command.entityId, command.first == 1)
   of CommandResearch:
     game.applyResearch(command.player, command.entityId, command.first)
   of CommandUpgradeTower:
@@ -626,10 +662,12 @@ proc flushPlayerCommands*(game: Game) =
   for command in commands:
     if game.applyCommand(command):
       if game.networked and
-          command.kind in {CommandTrain, CommandResearch, CommandUpgradeTower, CommandCancelTraining}:
+          command.kind in {CommandBuild, CommandTrain, CommandRepeatTraining, CommandResearch,
+            CommandUpgradeTower, CommandCancelTraining}:
         inFlight.add ProductionReservation(world: game.world, command: command)
     else:
       let kind = case command.kind
+        of CommandBuild: ActionBuild
         of CommandTrain: ActionTrain
         of CommandResearch: ActionResearch
         of CommandUpgradeTower: ActionUpgradeTower
@@ -642,7 +680,9 @@ proc flushPlayerCommands*(game: Game) =
 
 proc reservationIndex(world: World, action: ReplayAction, sequence: uint64): int =
   let kind = case action.kind
+    of ActionBuild: CommandBuild
     of ActionTrain: CommandTrain
+    of ActionRepeatTraining: CommandRepeatTraining
     of ActionResearch: CommandResearch
     of ActionUpgradeTower: CommandUpgradeTower
     of ActionCancelTraining: CommandCancelTraining
@@ -672,9 +712,12 @@ proc retireProductionReservation*(world: World, action: ReplayAction,
 proc settleProductionReservation*(game: Game, action: ReplayAction,
     sequence: uint64, accepted: bool) =
   if game.world.retireProductionReservation(action, sequence) and accepted:
-    # This train just appended its authoritative ticket; later slots can move.
+    # A direct purchase can be inserted ahead of deferred training.
     let building = game.world.buildings[game.world.buildingIndex(action.entityId)]
+    var ticket = 0'i32
+    for slot in 0 ..< building.queueLength:
+      ticket = max(ticket, building.queueTickets[slot])
     let cancel = PlayerCommand(kind: CommandCancelTraining, player: action.playerId,
-      entityId: building.id, first: building.queueTickets[building.queueLength - 1])
+      entityId: building.id, first: ticket)
     if game.applyCommand(cancel):
       inFlight.add ProductionReservation(world: game.world, command: cancel)

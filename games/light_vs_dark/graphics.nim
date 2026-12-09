@@ -60,6 +60,9 @@ const
     ## World-tile distance for selecting beside a unit or building.
   MapPingHoldTime = initDuration(milliseconds = 180)
   MapPingWheelDragPixels = 8.0'f
+  FundedBuildGhost = vec4(0.55, 0.95, 0.65, 0.42)
+  WaitingBuildGhost = vec4(0.44, 0.73, 1.0, 0.42)
+  InvalidBuildGhost = vec4(0.95, 0.28, 0.22, 0.42)
 
 type
   GraphicsHooks* = object
@@ -2233,12 +2236,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       let
         origin = buildGhostOrigin(viewProjection)
         append = window.actionDown(ShiftInput)
-        valid = run.world.canPlanBuildAt(player, selectedBuildWorker(), pendingBuild,
+        worker = selectedBuildWorker()
+        valid = run.world.canOrderBuild(player, worker, pendingBuild,
           origin[0], origin[1], append)
       if valid:
         queuePendingBuild(origin[0], origin[1], append)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:
+        if not append and run.world.canPlanBuildAt(player, worker, pendingBuild,
+            origin[0], origin[1]):
+          let stats = BuildingTable[BuildingKind(pendingBuild)]
+          let reason = run.world.purchaseResourceReason(player, stats.gold, stats.wood)
+          if reason.len > 0: run.world.setPurchaseFeedback(player, reason)
         playSound(ErrorSound)
       return
     # Minimap orders must precede generic HUD rejection. Tab owns its overlay.
@@ -2616,7 +2625,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       else: -1'i32
     for marker in run.world.plannedBuildMarkers(owner):
       drawBuildingGhost(marker.kind, marker.owner, marker.origin, viewProjection,
-        vec4(0.55, 0.95, 0.65, 0.42))
+        if marker.paid: FundedBuildGhost else: WaitingBuildGhost)
 
   proc drawBuildGhost(viewProjection: Mat4) =
     ## Follows the pointer with a transparent building while placing.
@@ -2626,15 +2635,14 @@ proc runGraphics*(network: NetworkMatch = nil,
     let
       kind = BuildingKind(pendingBuild)
       origin = buildGhostOrigin(viewProjection)
+      append = window.actionDown(ShiftInput)
     let
-      valid = run.world.canPlanBuildAt(options.playerSlot - 1,
-        selectedBuildWorker(), pendingBuild, origin[0], origin[1],
-        window.actionDown(ShiftInput))
+      valid = run.world.canOrderBuild(options.playerSlot - 1,
+        selectedBuildWorker(), pendingBuild, origin[0], origin[1], append)
       tint =
-        if valid:
-          vec4(0.55, 0.95, 0.65, 0.42)
-        else:
-          vec4(0.95, 0.28, 0.22, 0.42)
+        if not valid: InvalidBuildGhost
+        elif append: WaitingBuildGhost
+        else: FundedBuildGhost
     drawPlacementGrid(viewProjection, kind, tile2(origin[0], origin[1]), valid)
     drawBuildingGhost(kind, options.playerSlot - 1, tile2(origin[0], origin[1]),
       viewProjection, tint)
@@ -3630,7 +3638,8 @@ proc runGraphics*(network: NetworkMatch = nil,
             hudControlGroupRequest = -1
           checkAttackSelection()
           let commandHint =
-            if shortcutState.armed: "Build: choose a building / Esc cancels"
+            if pendingBuild >= 0: "Click to pay now / Shift-click to queue unpaid"
+            elif shortcutState.armed: "Build: choose a building / Esc cancels"
             elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
             elif repairArmed: "Repair a damaged building you own / Esc cancels"
@@ -3945,10 +3954,19 @@ proc runGraphics*(network: NetworkMatch = nil,
         targeting = pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
           repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
-        # Shift+X cancels queued work even when X trains a Rider.
+        shiftQueue = window.actionDown(ShiftInput)
+        shiftTrains = block:
+          var matches = false
+          if shiftQueue and button == KeyX and CancelSiteShortcut notin actions:
+            for action in actions * {TrainPeonShortcut .. TrainSummonShortcut}:
+              if currentShortcuts[action] == "X":
+                matches = true
+                break
+          matches
+        # Shift+X can queue the bound unit in a producer's training palette.
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
-            window.actionDown(ShiftInput))
+            (shiftQueue and not shiftTrains))
       if wasArmed and pendingBuild >= 0 and commandInput and not modified and
           currentShortcuts.buildMenuAction(key, actions) < 0:
         # Escape, Cancel or a stray key leaves placement for the open menu.
@@ -4006,7 +4024,8 @@ proc runGraphics*(network: NetworkMatch = nil,
             if cancelled: playSound(CancelSound)
           return
         if matched.action >= 0 and performAudibleShortcut(run.world,
-            options.playerSlot - 1, commandIds, ShortcutAction(matched.action)):
+            options.playerSlot - 1, commandIds, ShortcutAction(matched.action),
+            deferred = shiftQueue):
           selectionStarted = false
           minimapPanning = false
           lineGesture.cancelLine()

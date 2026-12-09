@@ -1,12 +1,13 @@
 ## Human build queues through authoritative packets and saved playback.
 import jsony, polyworld/[rooms, roomclients, tapes]
-import ../[multiplayer, presets, sim, replays, content, controls]
+import ../[multiplayer, presets, sim, replays, content, controls, maps]
 
 const
-  NeededWood = max(0'i32, BuildingTable[FarmBuilding].wood +
+  FarmCost = BuildingTable[FarmBuilding]
+  NeededWood = max(0'i32, FarmCost.wood +
     BuildingTable[LumberMillBuilding].wood - StartingWood)
   WoodTrips = (NeededWood + WoodPerTrip - 1) div WoodPerTrip
-  Duration = BuildingTable[FarmBuilding].buildTicks +
+  Duration = FarmCost.buildTicks +
     BuildingTable[LumberMillBuilding].buildTicks +
     WoodTrips * (ChopTicks + TickRate * 30) + TickRate * 30
 
@@ -43,6 +44,21 @@ proc buildingAt(w: World, origin: Tile2): Building =
   for building in w.buildings:
     if building.owner == 0 and building.origin == origin:
       return building
+
+proc replayMatches(map: MapData, data: ReplayData) =
+  let
+    playback = newGame(map, Duration, data.header.setup.diplomacySettings)
+    cursor = initReplayPlayer(data)
+  proc replay(w: World) =
+    ## Replays the recorded commands without injecting sites or resources.
+    var action: ReplayAction
+    while cursor.takeActionAt(uint32(w.tick), action):
+      doAssert w.applyReplayAction(action)
+  for hash in data.hashes:
+    playback.world.tickWorld(replay)
+    doAssert playback.stateHash() == hash,
+      "The saved production queue must reproduce every authoritative hash"
+  doAssert cursor.finished
 
 clearPlayerCommands()
 let
@@ -156,7 +172,7 @@ doAssert appended.second == second.x.int32
 doAssert appended.third == second.y.int32
 doAssert decodeSubmission(appended.encodeSubmission()) == appended
 var
-  travellingToPaidFarm, started, waited, supplied, completed: bool
+  travellingToFarm, started, waited, supplied, completed: bool
   plannedInFog, discoveredHall: bool
   droppedTicket: int32
   waitingTicks = 0
@@ -183,13 +199,19 @@ for tick in 1'u32 .. uint32(Duration):
   let
     farm = world.buildingAt(first)
     mill = world.buildingAt(second)
+  if tick >= uint32(DecisionTicks) and farm.id == NoEntity:
+    # The plain scout order is paid while the two deferred jobs retain their
+    # place in line, and its refund is available once the enemy hall is seen.
+    let
+      reservedGold = if scoutBuilder.hasBuildPlan: FarmCost.gold else: 0
+      reservedWood = if scoutBuilder.hasBuildPlan: FarmCost.wood else: 0
+    doAssert world.players[0].gold == StartingGold - reservedGold
+    doAssert world.players[0].wood == StartingWood - reservedWood
   if tick == uint32(DecisionTicks):
     doAssert farm.id == NoEntity and mill.id == NoEntity
     doAssert builder.state == UnitMoving
-    doAssert builder.orderQueue[0].buildPaid and not builder.orderQueue[1].buildPaid
-    doAssert not scoutBuilder.buildPlanPaid
-    doAssert world.players[0].gold == StartingGold - BuildingTable[FarmBuilding].gold
-    doAssert world.players[0].wood == StartingWood - BuildingTable[FarmBuilding].wood
+    doAssert not builder.orderQueue[0].buildPaid and not builder.orderQueue[1].buildPaid
+    doAssert scoutBuilder.buildPlanPaid
     doAssert builder.orderQueue.len == 4 and builder.orderQueue[^1].kind == ActionBuild
     droppedTicket = builder.orderQueue[^1].buildTicket
     doAssert droppedTicket > 0
@@ -197,29 +219,28 @@ for tick in 1'u32 .. uint32(Duration):
     doAssert builder.orderQueue[^1].buildTicket == droppedTicket
     let snapshot = world.clone()
     let savedBuilder = snapshot.units[snapshot.unitIndex(builder.id)]
-    doAssert savedBuilder.orderQueue[0].buildPaid
+    doAssert not savedBuilder.orderQueue[0].buildPaid
     doAssert Game(world: snapshot).stateHash() == a.game.stateHash()
-    savedBuilder.orderQueue[0].buildPaid = false
+    inc savedBuilder.orderQueue[0].buildTicket
     doAssert Game(world: snapshot).stateHash() != a.game.stateHash()
   if tick == 2 * uint32(DecisionTicks):
     doAssert builder.orderQueue.len == 3 and builder.orderQueue[^1].kind == ActionMove
     doAssert world.buildingAt(dropped).id == NoEntity
-  if not travellingToPaidFarm and builder.hasBuildPlan and builder.targetTile == first:
-    travellingToPaidFarm = true
-    doAssert builder.buildPlanPaid and farm.id == NoEntity
+  if not travellingToFarm and builder.hasBuildPlan and builder.targetTile == first:
+    travellingToFarm = true
+    doAssert not builder.buildPlanPaid and farm.id == NoEntity
     let snapshot = world.clone()
     doAssert Game(world: snapshot).stateHash() == a.game.stateHash()
-    snapshot.units[snapshot.unitIndex(builder.id)].buildPlanPaid = false
+    snapshot.units[snapshot.unitIndex(builder.id)].buildPlanPaid = true
     doAssert Game(world: snapshot).stateHash() != a.game.stateHash()
   if not started and farm.id != NoEntity:
     started = true
     doAssert farm.kind == FarmBuilding
+    doAssert discoveredHall, "The first deferred farm needs the scout's refund"
     doAssert mill.id == NoEntity,
       "A future plan must not create a site immediately"
-    doAssert world.players[0].gold == StartingGold -
-      BuildingTable[FarmBuilding].gold
-    doAssert world.players[0].wood == StartingWood -
-      BuildingTable[FarmBuilding].wood
+    doAssert world.players[0].gold == StartingGold - FarmCost.gold
+    doAssert world.players[0].wood == StartingWood - FarmCost.wood
     doAssert builder.orderQueue.len == 2
     doAssert builder.orderQueue[0].kind == ActionBuild
     doAssert builder.orderQueue[0].third == second.y.int32
@@ -237,8 +258,8 @@ for tick in 1'u32 .. uint32(Duration):
         waitingClone.tickWorld(nil)
         doAssert Game(world: waitingClone).stateHash() == a.game.stateHash(),
           "Clones at an unfunded site must preserve the pending build and move"
-    doAssert world.players[0].gold == StartingGold - BuildingTable[FarmBuilding].gold
-    doAssert world.players[0].wood == StartingWood - BuildingTable[FarmBuilding].wood
+    doAssert world.players[0].gold == StartingGold - FarmCost.gold
+    doAssert world.players[0].wood == StartingWood - FarmCost.wood
     if waitingTicks >= DecisionTicks * 2:
       waited = true
       queueHarvest(0, miner.id, mine, 0)
@@ -259,7 +280,7 @@ for tick in 1'u32 .. uint32(Duration):
       break
   commands = a.takeCommands()
 doAssert discoveredHall, "Scouting the enemy Town Hall must clear the farm ghost"
-doAssert travellingToPaidFarm and started and waited and completed,
+doAssert travellingToFarm and started and waited and completed,
   "Queued builds must resume after harvesting and finish their final move"
 doAssert world.players[0].goldGathered >= GoldPerTrip
 doAssert world.players[0].woodGathered >= WoodPerTrip
@@ -275,18 +296,7 @@ doAssert data.actions[4].kind == ActionBuild and data.actions[4].entityId == sco
 doAssert data.actions[5].kind == ActionBuild and data.actions[5].entityId == builder.id
 doAssert data.actions[6].kind == ActionCancelQueuedBuild
 doAssert data.actions[6].entityId == builder.id and data.actions[6].first == droppedTicket
-let
-  playback = newGame(world.map, Duration, data.header.setup.diplomacySettings)
-  cursor = initReplayPlayer(data)
-proc replay(w: World) =
-  ## Replays the recorded commands without injecting sites or resources.
-  var action: ReplayAction
-  while cursor.takeActionAt(uint32(w.tick), action):
-    doAssert w.applyReplayAction(action)
-for tick in 0 ..< data.hashes.len:
-  playback.world.tickWorld(replay)
-  doAssert playback.stateHash() == data.hashes[tick],
-    "Saved build queues must reproduce the authoritative hash every tick"
+replayMatches(world.map, data)
 
 block invalidBuildPayloadsAreRejected:
   var valid = appended
@@ -314,4 +324,86 @@ block invalidBuildPayloadsAreRejected:
       refused = true
     doAssert refused, "Invalid queued build payload must fail validation"
 
-echo "Build queues: human controls, resources, peers, FIFO and replay passed"
+block deferredTrainingSharesTheBuildQueueAndRepeatsOnBothPeers:
+  clearPlayerCommands()
+  let
+    alice = prepareNetworkMatch(clientFor(1), ["", ""])
+    bob = prepareNetworkMatch(clientFor(2), ["", ""])
+  alice.start(event)
+  bob.start(event)
+  let
+    w = alice.game.world
+    peonCost = unitOf(0, PeonUnit)
+    originalFood = w.players[0].foodUsed
+  doAssert FarmCost.gold + peonCost.gold <= StartingGold
+  doAssert FarmCost.gold + 2 * peonCost.gold > StartingGold
+  var hallIndex = -1
+  for index, building in w.buildings:
+    if building.owner == 0 and building.kind == TownHallBuilding:
+      hallIndex = index
+      break
+  doAssert hallIndex >= 0
+  let hall = w.buildings[hallIndex].id
+  queueBuild(0, builder.id, FarmBuilding.ord.int32,
+    first.x.int32, first.y.int32, append = true)
+  queueRepeatTraining(0, hall, true)
+  queueTrain(0, hall, PeonUnit.ord.int32, deferred = true)
+  var packets = alice.takeCommands()
+  doAssert packets.len == 3
+  let
+    switchOn = decodeSubmission(packets[1].payload)
+    deferredTrain = decodeSubmission(packets[2].payload)
+  doAssert switchOn.kind == ActionRepeatTraining and switchOn.first == 1
+  doAssert deferredTrain.kind == ActionTrain and deferredTrain.append
+  var
+    originalTicket, repeatTicket: int32
+    started, removedRepeat: bool
+  for tick in 1'u32 .. Duration.uint32:
+    let packet = RoomMessage(kind: TickPacket,
+      seats: alice.client.snapshot.seats, match: 1, tick: tick,
+      commands: packets)
+    alice.applyPacket(packet)
+    bob.applyPacket(packet)
+    bob.client.outgoing.setLen(0)
+    doAssert alice.game.stateHash() == bob.game.stateHash()
+    let
+      current = w.buildings[hallIndex]
+      farm = w.buildingAt(first)
+    if tick == DecisionTicks.uint32:
+      doAssert current.repeatTraining and current.queueLength == 1
+      doAssert current.queueFunding[0] == TrainingWaiting
+      originalTicket = current.queueTickets[0]
+      doAssert originalTicket > 0 and farm.id == NoEntity
+    if farm.id == NoEntity:
+      doAssert current.queueFunding[0] == TrainingWaiting
+      doAssert w.players[0].gold == StartingGold and w.players[0].wood == StartingWood
+      doAssert w.players[0].foodUsed == originalFood
+    if not started and current.queueFunding[0] == TrainingDeferredFunded:
+      started = true
+      doAssert farm.id != NoEntity and current.queueTickets[0] == originalTicket
+      doAssert w.players[0].gold == StartingGold - FarmCost.gold - peonCost.gold
+      doAssert w.players[0].wood == StartingWood - FarmCost.wood - peonCost.wood
+      doAssert w.players[0].foodUsed == originalFood + peonCost.food
+    if repeatTicket == 0 and w.players[0].unitsTrained == 1:
+      doAssert current.queueLength == 1 and current.queueFunding[0] == TrainingWaiting
+      repeatTicket = current.queueTickets[0]
+      doAssert repeatTicket > originalTicket
+      queueCancelTraining(0, hall, repeatTicket)
+      queueRepeatTraining(0, hall, false)
+    elif repeatTicket > 0 and current.queueLength == 0 and not current.repeatTraining:
+      removedRepeat = true
+      doAssert w.players[0].gold == StartingGold - FarmCost.gold - peonCost.gold
+      doAssert w.players[0].wood == StartingWood - FarmCost.wood - peonCost.wood
+      doAssert w.players[0].foodUsed == originalFood + peonCost.food
+      break
+    packets = alice.takeCommands()
+  doAssert started and repeatTicket > 0 and removedRepeat
+  let saved = decodeReplay(encodeReplay(alice.game.recorder.data))
+  doAssert saved.actions.len == 5
+  doAssert saved.actions[1].kind == ActionRepeatTraining and saved.actions[1].first == 1
+  doAssert saved.actions[2].kind == ActionTrain and saved.actions[2].append
+  doAssert saved.actions[3].kind == ActionCancelTraining and saved.actions[3].first == repeatTicket
+  doAssert saved.actions[4].kind == ActionRepeatTraining and saved.actions[4].first == 0
+  replayMatches(w.map, saved)
+
+echo "Build queues: human controls, shared funding, repeat, peers and replay passed"

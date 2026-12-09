@@ -1021,6 +1021,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     discard result.addFunction(name, 1, callback, 4)
   productionReader("trainingCount", 0, building.queueLength)
   productionReader("trainingTicks", 0, building.trainTicks)
+  productionReader("trainingRepeat", 0, int32(building.repeatTraining))
   productionReader("rallyKind", -1,
     (if building.hasRally: building.rallyKind.ord.int32 else: -1'i32))
   productionReader("rallyX", -1,
@@ -1047,6 +1048,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     discard result.addFunction(name, 2, callback, 4)
   trainingSlotReader("trainingKind", -1, building.queue[slot].int32 - 1)
   trainingSlotReader("trainingTicket", 0, building.queueTickets[slot])
+  trainingSlotReader("trainingPaid", 0,
+    int32(building.queueFunding[slot] != TrainingWaiting))
+  trainingSlotReader("trainingDeferred", 0,
+    int32(building.queueFunding[slot] != TrainingFunded))
 
   let canResearchProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Checks costs, prerequisites, ownership, and ongoing research.
@@ -1157,13 +1162,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     int32(game.canBuild(playerId, BuildingKind(arguments[0])))
   discard result.addFunction("canBuild", 1, canBuildProc, 8)
 
-  let canTrainProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    if arguments[1] < 0 or arguments[1] > int32(UnitKind.high.ord):
-      return 0
-    if game.buildingOwner(arguments[0]) != playerId:
-      return 0
-    int32(game.canTrain(arguments[0], UnitKind(arguments[1])))
-  discard result.addFunction("canTrain", 2, canTrainProc, 8)
+  template trainingValidator(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[1] notin 0'i32 .. UnitKind.high.ord.int32 or
+          game.buildingOwner(args[0]) != playerId:
+        return 0
+      int32(game.canTrain(args[0], UnitKind(args[1]), deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 8)
+  trainingValidator("canTrain", false)
+  trainingValidator("canQueueTrain", true)
 
   ## Commands. One per replay action kind, one per validator, each returning
   ## one on acceptance and zero on refusal, and each refusing outright if the
@@ -1270,9 +1277,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     int32(activeGame.applyUpgradeTower(playerId, args[0], args[1]))
   discard result.addFunction("upgradeTower", 2, upgradeTowerProc, 60)
 
-  let trainProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(activeGame.applyTrain(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("train", 2, trainProc, 60)
+  template trainCommand(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(activeGame.applyTrain(playerId, args[0], args[1],
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 60)
+  trainCommand("train", false)
+  trainCommand("queueTrain", true)
+
+  let setTrainingRepeatProc: HostProc = proc(args: openArray[int32]): int32 =
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyRepeatTraining(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setTrainingRepeat", 2, setTrainingRepeatProc, 40)
 
   let cancelTrainingProc: HostProc = proc(args: openArray[int32]): int32 =
     ## The ticket follows the trainee if earlier entries are removed.

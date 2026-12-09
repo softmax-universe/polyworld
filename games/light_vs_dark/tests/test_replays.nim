@@ -288,6 +288,22 @@ invalid.actions = commands
 invalid.actions[3].first = int32(UnitKind.high.ord) + 1
 invalid.rejects("training an unknown unit")
 
+block deferredTrainAndRepeat:
+  var tape = decoded
+  tape.actions = commands
+  tape.actions[3].append = true
+  doAssert decodeReplay(tape.encodeReplay()).actions[3].append
+
+  tape.actions[3].kind = ActionRepeatTraining
+  tape.actions[3].append = false
+  tape.actions[3].first = 1
+  doAssert decodeReplay(tape.encodeReplay()).actions[3].kind == ActionRepeatTraining
+  tape.actions[3].first = 2
+  tape.rejects("an invalid repeat mode")
+  tape.actions[3].first = 1
+  tape.actions[3].append = true
+  tape.rejects("an appended repeat command")
+
 invalid = decoded
 invalid.actions = commands
 invalid.actions[6].entityId = 10

@@ -95,6 +95,25 @@ proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
       rgbx(3, 4, 5, if modelPortrait: 116 else: 170))
   sk.drawTrainingCount(slot, queueCount)
 
+proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
+    funding: TrainingFunding, repeating: bool) =
+  ## A blue stripe marks an unfunded slot, including a blocked front slot.
+  if funding == TrainingWaiting:
+    let waiting = rgbx(119, 189, 240, 255)
+    sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 2), waiting)
+    if slot.size.x >= 42:
+      let
+        size = vec2(slot.size.x - 4, 14)
+        at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+      sk.drawRect(at, size, rgbx(13, 22, 35, 255))
+      sk.drawLabel("Unpaid", at, size, waiting, "Small", CenterAlign)
+  if repeating and funding != TrainingFunded:
+    let
+      side = min(14'f32, slot.size.x * 0.45'f32)
+      at = slot.origin + vec2(slot.size.x - side - 2, 4)
+    sk.drawRect(at, vec2(side), rgbx(13, 22, 35, 255))
+    sk.drawSprite("loop", at, vec2(side), rgbx(161, 225, 179, 255))
+
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =
   ## Unit costs occupy the upper two rows, leaving the lower-right count clear.
   ## Caller keeps the original full-slot hover test and tooltip anchor.

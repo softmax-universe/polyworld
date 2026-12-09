@@ -11,9 +11,10 @@ proc plan(x, y: int32, kind = FarmBuilding): UnitOrder =
   ## Encodes a future building's type and footprint origin.
   UnitOrder(kind: ActionBuild, first: kind.ord.int32, second: x, third: y)
 
-proc ghost(x, y: int32, kind = FarmBuilding, owner = 0'i32): BuildMarker =
+proc ghost(x, y: int32, kind = FarmBuilding, owner = 0'i32,
+    paid = false): BuildMarker =
   ## Builds an expected marker for a worker's planned construction site.
-  BuildMarker(owner: owner, kind: kind, origin: tile2(x, y))
+  BuildMarker(owner: owner, kind: kind, origin: tile2(x, y), paid: paid)
 
 block ownerAndSpectatorScope:
   let
@@ -42,8 +43,8 @@ block sharedVisionPlans:
     first = world.worker()
     ally = world.worker(owner = 1, x = 30, y = 33)
     enemy = world.worker(owner = 2, x = 30, y = 36)
-    alliedPlans = @[ghost(34, 30), ghost(38, 30, owner = 1)]
-    enemyPlans = @[ghost(42, 30, owner = 2)]
+    alliedPlans = @[ghost(34, 30, paid = true), ghost(38, 30, owner = 1)]
+    enemyPlans = @[ghost(42, 30, owner = 2, paid = true)]
   doAssert world.applyBuild(0, first.id, FarmBuilding.ord.int32, 34, 30)
   doAssert world.applyBuild(1, ally.id, FarmBuilding.ord.int32, 38, 30, append = true)
   doAssert world.applyBuild(2, enemy.id, FarmBuilding.ord.int32, 42, 30)
@@ -95,7 +96,8 @@ block buildQueueLifecycle:
     buildingsBefore = world.buildings.len
   world.players[0].gold = 0
   world.players[0].wood = 0
-  doAssert world.applyBuild(0, unit.id, FarmBuilding.ord.int32, 34, 30)
+  doAssert world.applyBuild(0, unit.id, FarmBuilding.ord.int32, 34, 30,
+    append = true)
   doAssert world.applyBuild(0, unit.id, FarmBuilding.ord.int32, 38, 30,
     append = true)
   doAssert world.buildings.len == buildingsBefore

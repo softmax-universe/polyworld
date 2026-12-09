@@ -387,10 +387,11 @@ block waitingBuildWorkersAreNotIdle:
   game.world.players[0].gold = 0
   game.world.players[0].wood = 0
   game.world.players[1].gold = 0
-  doAssert game.world.applyBuild(1, foreign, FarmBuilding.ord, 52, 50)
+  doAssert game.world.applyBuild(1, foreign, FarmBuilding.ord, 52, 50, append = true)
   game.execute(&"""
 print canBuild({FarmBuilding.ord}) = 0
-print build({worker.id}, {FarmBuilding.ord}, 24, 20)
+print build({worker.id}, {FarmBuilding.ord}, 24, 20) = 0
+print queueBuild({worker.id}, {FarmBuilding.ord}, 24, 20)
 print queueBuild({worker.id}, {FarmBuilding.ord}, 28, 20)
 """).allTrue()
   for _ in 0 ..< 15 * TickRate: game.world.tickWorld(nil)

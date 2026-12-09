@@ -101,7 +101,9 @@ Select workers, then right-click a tree's visible canopy or trunk to harvest woo
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded.
 
-Left-click a unit's training portrait to queue one. Right-click the same portrait to remove one of that type and refund its cost. With several buildings selected, waiting units are removed first. The number on each portrait counts both waiting units and units currently training.
+Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker. It takes its resources and food when training starts. Paid orders at the producer run before unpaid orders.
+
+Turn on **Repeat** at a producer to add each completed Shift-queued unit back to the end of the shared unpaid queue. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
@@ -118,7 +120,9 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
 - **Escape:** cancel an armed command or formation drag before opening the match menu.
 
-Placing a building marks its site with a ghost that units can walk through. You pay for the first building in each Worker's orders as soon as you place it, even if the Worker is still walking or gathering. When that building finishes, you pay for the next building in the queue. The Worker carries out all orders in sequence, including moves and harvests between buildings. If you're short of gold or wood when a payment is due, both resources are deducted together as soon as you have enough.
+Placing a building marks its site with a ghost that units can walk through. A plain click pays for the green ghost immediately. Shift-click adds a blue, unpaid ghost to the Worker's orders, even if you have no gold or wood. The Worker carries out orders in sequence, including moves and harvests between buildings. An unpaid ghost is charged when its Worker reaches the site and construction can start.
+
+Each player has one shared unpaid queue for construction and training. The oldest order goes first. Its Worker or producer waits for the required gold, wood, and food, and later unpaid orders wait behind it even if they cost less. Cancelling the oldest order lets the next one use the budget. Plain clicks still buy immediately from the resources you have.
 
 Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 
@@ -248,8 +252,8 @@ construction and attack timings.
 When no selected building uses the key, **G** selects and centers on the next
 idle Worker, **R** arms Repair for selected Workers, and **A** arms attack-move.
 **S** stops the selection or cancels queued work. **X** cancels an armed command or the selection's
-current work. At a building that trains Riders, **X** trains a Rider and
-**Shift+X** cancels queued work.
+current work. At a building that trains Riders, **X** buys a Rider and
+**Shift+X** queues an unpaid Rider.
 X also cancels selected owned unfinished sites and refunds their full paid gold
 and wood. It never demolishes completed buildings.
 Buildings gain health as construction progresses. Damage taken during

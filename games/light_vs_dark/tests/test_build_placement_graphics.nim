@@ -206,7 +206,7 @@ proc main() =
         let before = run.stateHash()
         drawBuildGhost(viewProjection)
         check ghostOrigin == tile2(origin[0], origin[1])
-        check ghostTint == vec4(0.95, 0.28, 0.22, 0.42)
+        check ghostTint == InvalidBuildGhost
         inputFrame({MouseLeft})
         inputFrame(released = {MouseLeft})
         run.flushPlayerCommands()
@@ -220,7 +220,7 @@ proc main() =
           TownHallMineRadius - 1, origin[1]))
         let outside = run.stateHash()
         drawBuildGhost(viewProjection)
-        check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
+        check ghostTint == (if append: WaitingBuildGhost else: FundedBuildGhost)
         inputFrame({MouseLeft})
         inputFrame(released = {MouseLeft})
         run.flushPlayerCommands()
@@ -230,12 +230,24 @@ proc main() =
         check run.submissions[0].append == append
         check run.stateHash() == outside
 
-    test "left click places an unfunded plan and release keeps the worker selected":
+    test "plain placement requires resources and keeps the worker selected":
       fixture()
       run.world.players[0].gold = 0
       run.world.players[0].wood = 0
       drawBuildGhost(viewProjection)
-      check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
+      check ghostTint == InvalidBuildGhost
+      inputFrame({MouseLeft})
+      inputFrame(released = {MouseLeft})
+      run.flushPlayerCommands()
+      check run.submissions.len == 0
+      check pendingBuild == FarmBuilding.ord.int32
+      check run.world.purchaseFeedback(0).len > 0
+      check selectedIds == @[worker]
+
+      run.world.players[0].gold = BuildingTable[FarmBuilding].gold
+      run.world.players[0].wood = BuildingTable[FarmBuilding].wood
+      drawBuildGhost(viewProjection)
+      check ghostTint == FundedBuildGhost
       let before = run.stateHash()
       inputFrame({MouseLeft})
       inputFrame(released = {MouseLeft})
@@ -263,6 +275,8 @@ proc main() =
       selectedIds.add other
       let firstOrigin = origin
       window.state.buttonDown.incl KeyLeftShift
+      drawBuildGhost(viewProjection)
+      check ghostTint == WaitingBuildGhost
       inputFrame({MouseLeft})
       inputFrame(released = {MouseLeft})
       run.flushPlayerCommands()
@@ -384,7 +398,7 @@ proc main() =
           if append: window.state.buttonDown.incl KeyLeftShift
           drawBuildGhost(viewProjection)
           check ghostOrigin == site
-          check ghostTint == vec4(0.55, 0.95, 0.65, 0.42)
+          check ghostTint == (if append: WaitingBuildGhost else: FundedBuildGhost)
           inputFrame({MouseLeft})
           inputFrame(released = {MouseLeft})
           run.flushPlayerCommands()
@@ -400,7 +414,7 @@ proc main() =
           pendingBuild = FarmBuilding.ord.int32
           attackMoveArmed = true
           drawBuildGhost(viewProjection)
-          check ghostTint == vec4(0.95, 0.28, 0.22, 0.42)
+          check ghostTint == InvalidBuildGhost
           inputFrame({MouseLeft})
           pointAt(targetMouse + vec2(80, 20))
           inputFrame(released = {MouseLeft})

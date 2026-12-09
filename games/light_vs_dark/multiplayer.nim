@@ -3,7 +3,7 @@ import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mai
   bots, content, controls, mappings, presets, replays, sim
 
 const
-  LvdNetworkProtocol* = 9'u32
+  LvdNetworkProtocol* = 10'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
   LiveMatchSpeed* =
     LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
@@ -74,7 +74,8 @@ proc decodeSubmission*(bytes: string): ReplayAction =
         uint32(ActionCancelTraining), uint32(ActionAttackGround),
         uint32(ActionHoldFire), uint32(ActionHoldPosition), uint32(ActionSurrender),
         uint32(ActionFireOnMove), uint32(ActionAutoHeal), uint32(ActionAutoRaise),
-        uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild)]):
+        uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild),
+        uint32(ActionRepeatTraining)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())

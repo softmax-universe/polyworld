@@ -16,7 +16,8 @@ type
     WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
     ClearRallyCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
     HoldPositionCommandTooltip, StopCommandTooltip, FireOnMoveCommandTooltip,
-    AutoHealCommandTooltip, AutoRaiseCommandTooltip, SelfPreservationCommandTooltip
+    AutoHealCommandTooltip, AutoRaiseCommandTooltip, SelfPreservationCommandTooltip,
+    RepeatTrainingCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind

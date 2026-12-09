@@ -103,3 +103,74 @@ for hash in data.hashes:
   doAssert playback.stateHash() == hash
 doAssert cursor.finished
 echo "BASIC training queue inspection, cancellation, refunds and replay passed"
+
+block deferredTrainingCanRepeatWithoutPrepaying:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    church = world.addFixtureBuilding(0, ChurchBuilding, 24, 12)
+    enemyChurch = world.addFixtureBuilding(1, ChurchBuilding, 48, 48)
+    index = world.buildingIndex(church)
+    kind = ClericUnit.ord
+    stats = unitOf(0, ClericUnit)
+    initialFood = world.players[0].foodUsed
+  game.world = world
+  world.maximumTicks = Duration
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  world.players[0].foodCap = 100
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print canTrain({church}, {kind}) = 0
+  print canQueueTrain({church}, {kind})
+  print canQueueTrain({enemyChurch}, {kind}) = 0
+  print train({church}, {kind}) = 0
+  print queueTrain({enemyChurch}, {kind}) = 0
+  print setTrainingRepeat({enemyChurch}, 1) = 0
+  print setTrainingRepeat({church}, 2) = 0
+  print trainingRepeat({church}) = 0
+  print setTrainingRepeat({church}, 1)
+  print trainingRepeat({church})
+  print queueTrain({church}, {kind})
+  print queueTrain({church}, {kind})
+  print trainingCount({church}) = 2
+  print trainingKind({church}, 0) = {kind}
+  print trainingTicks({church}) = 0
+  print trainingPaid({church}, 0) = 0
+  print trainingDeferred({church}, 0)
+  print trainingDeferred({church}, 4) = 0
+  print cancelTraining({church}, trainingTicket({church}, 1))
+  print trainingCount({church}) = 1
+end if
+if worldTick = {DecisionTicks * 3} then
+  print trainingPaid({church}, 0)
+  print trainingDeferred({church}, 0)
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideDeferred(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideDeferred)
+  doAssert values.len == 20, $values
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.players[0].foodUsed == initialFood
+  let firstTicket = world.buildings[index].queueTickets[0]
+  doAssert firstTicket > 0
+
+  world.players[0].gold = stats.gold
+  world.players[0].wood = stats.wood
+  for _ in 0 ..< stats.trainTicks + DecisionTicks * 2:
+    world.tickWorld(decideDeferred)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 22, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC deferred training assertion {index} returned {value}"
+  doAssert world.players[0].unitsTrained == 1
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.players[0].foodUsed == initialFood + stats.food
+  doAssert world.buildings[index].queueLength == 1
+  doAssert world.buildings[index].queueFunding[0] == TrainingWaiting
+  doAssert world.buildings[index].queueTickets[0] > firstTicket
+  echo "BASIC deferred training spends at start and repeats with a new unpaid ticket"

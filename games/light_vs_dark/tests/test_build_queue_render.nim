@@ -79,11 +79,13 @@ proc main() =
 
   selectedIds = @[]
   let empty = frame()
-  run.world.players[0].gold = 0
-  run.world.players[0].wood = 0
+  let cost = BuildingTable[FarmBuilding]
+  run.world.players[0].gold = cost.gold
+  run.world.players[0].wood = cost.wood
   let buildingsBefore = run.world.buildings.len
   doAssert run.world.applyBuild(0, first, FarmBuilding.ord.int32,
     farm.x.int32, farm.y.int32)
+  doAssert run.world.players[0].gold == 0 and run.world.players[0].wood == 0
   let travelling = frame()
   doAssert travelling.paintedPixels(false) > 300
   doAssert travelling.paintedPixels(true) == 0
@@ -94,6 +96,16 @@ proc main() =
       inc translucent
   doAssert translucent > 300, "The terrain must show through the textured model"
 
+  doAssert run.world.applyCancel(0, first)
+  doAssert run.world.applyBuild(0, first, FarmBuilding.ord.int32,
+    farm.x.int32, farm.y.int32, append = true)
+  doAssert run.world.players[0].gold == cost.gold and run.world.players[0].wood == cost.wood
+  let waiting = frame()
+  doAssert waiting.paintedPixels(false) > 300 and waiting.data != travelling.data
+  doAssert run.world.applyCancel(0, first)
+  doAssert run.world.applyBuild(0, first, FarmBuilding.ord.int32,
+    farm.x.int32, farm.y.int32)
+
   doAssert run.world.applyMove(0, second, half + 8, half + 5)
   doAssert run.world.applyBuild(0, second, BarracksBuilding.ord.int32,
     barracks.x.int32, barracks.y.int32, append = true)
@@ -102,7 +114,7 @@ proc main() =
   doAssert friendly.paintedPixels(true) > 300
   doAssert run.world.buildings.len == buildingsBefore
   doAssert run.world.applyBuild(1, enemy, FarmBuilding.ord.int32,
-    half - 1, half - 1)
+    half - 1, half - 1, append = true)
   for selection in [@[first], @[second], @[enemy], newSeq[int32]()]:
     selectedIds = selection
     doAssert frame().data == friendly.data
@@ -127,8 +139,6 @@ proc main() =
   viewMode = 1
   doAssert run.world.applyCancel(0, second)
   doAssert frame().data == travelling.data
-  run.world.players[0].gold = BuildingTable[FarmBuilding].gold
-  run.world.players[0].wood = BuildingTable[FarmBuilding].wood
   for tick in 0 ..< TickRate * 30:
     run.world.tickWorld(nil)
     if run.world.buildings.len > buildingsBefore:

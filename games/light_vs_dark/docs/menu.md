@@ -103,7 +103,9 @@ The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: E
 
 Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker. It takes its resources and food when training starts. Paid orders at the producer run before unpaid orders.
 
-Turn on **Repeat** at a producer to add each completed Shift-queued unit back to the end of that building's queue as an unpaid order. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
+Select a production blueprint or unfinished foundation to queue trainees before it opens. Training clicks and hotkeys at an unfinished producer add unpaid orders. The queue carries over to the completed building and can start as soon as its first order receives funding.
+
+Turn on **Repeat** at a producer or its blueprint to add each completed unpaid unit back to that building's queue as a new unpaid order. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 

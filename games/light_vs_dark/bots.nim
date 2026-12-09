@@ -341,15 +341,12 @@ proc scriptUnit(w: World, player, id: int32): int32 =
   if unit.owner != player or unit.hp <= 0 or unit.state == UnitDying: return -1
   index
 
-proc scriptBuilding(w: World, player, id: int32): int32 =
-  ## Limits live production and rally readers to this player's structures.
-  let index = w.buildingIndex(id)
-  if index < 0: return -1
-  let building = w.buildings[index]
-  if building.owner != player or building.hp <= 0 or
-      building.state == BuildingDying:
-    return -1
-  index
+proc scriptProduction(w: World, player, id: int32): Building =
+  ## Limits live production and rally readers to owned buildings and plans.
+  let building = w.productionSite(id)
+  if building.id != NoEntity and building.owner == player and building.hp > 0 and
+      building.state != BuildingDying:
+    result = building
 
 proc miningAssignments(game: Game, player: int32): CountTable[int32] =
   ## Counts owned workers throughout their round trip, including relay orders.
@@ -948,6 +945,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   buildQueueReader("buildQueueY", -1, order.third)
   buildQueueReader("buildQueuePaid", 0, int32(order.buildPaid))
   buildQueueReader("buildQueueTicket", 0, order.buildTicket)
+  buildQueueReader("buildQueueProducer", NoEntity, order.buildId)
 
   let queuedOrderCountProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Counts pending unit orders, excluding the active one.
@@ -1014,9 +1012,8 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      let index = game.scriptBuilding(playerId, args[0])
-      if index < 0: return absent
-      let building {.inject.} = game.buildings[index]
+      let building {.inject.} = game.scriptProduction(playerId, args[0])
+      if building.id == NoEntity: return absent
       value
     discard result.addFunction(name, 1, callback, 4)
   productionReader("trainingCount", 0, building.queueLength)
@@ -1039,11 +1036,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   template trainingSlotReader(name: string, absent: int32, value: untyped) =
     ## Reads a production slot, with slot zero being the unit in training.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      let index = game.scriptBuilding(playerId, args[0])
-      let slot {.inject.} = args[1]
-      if index < 0 or slot < 0 or slot >= game.buildings[index].queueLength:
+      let
+        building {.inject.} = game.scriptProduction(playerId, args[0])
+        slot {.inject.} = args[1]
+      if building.id == NoEntity or slot < 0 or slot >= building.queueLength:
         return absent
-      let building {.inject.} = game.buildings[index]
       value
     discard result.addFunction(name, 2, callback, 4)
   trainingSlotReader("trainingKind", -1, building.queue[slot].int32 - 1)
@@ -1165,7 +1162,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   template trainingValidator(name: string, deferredOrder: static bool) =
     let callback: HostProc = proc(args: openArray[int32]): int32 =
       if args[1] notin 0'i32 .. UnitKind.high.ord.int32 or
-          game.buildingOwner(args[0]) != playerId:
+          game.scriptProduction(playerId, args[0]).id == NoEntity:
         return 0
       int32(game.canTrain(args[0], UnitKind(args[1]), deferred = deferredOrder))
     discard result.addFunction(name, 2, callback, 8)

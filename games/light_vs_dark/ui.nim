@@ -487,8 +487,11 @@ proc performAudibleShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction, deferred = false): bool =
   ## Gives mouse and keyboard production the same acceptance feedback.
   let
-    deferredTraining = deferred and action in TrainPeonShortcut .. TrainSummonShortcut
-    reason = if deferredTraining: ""
+    trains = action in TrainPeonShortcut .. TrainSummonShortcut
+    deferredTraining = deferred and trains
+    paysLater = trains and world.selectedTrainingIsDeferred(player, selected,
+      UnitKind(action.ord - TrainPeonShortcut.ord), deferred)
+    reason = if paysLater: ""
       else: world.shortcutBlockReason(player, selected, action)
   if reason.len > 0:
     world.setPurchaseFeedback(player, reason)
@@ -497,7 +500,7 @@ proc performAudibleShortcut*(world: World, player: int32,
   result = world.performShortcut(player, selected, action, deferredTraining)
   if not result:
     playSound(ErrorSound)
-  elif deferredTraining or action <= BuildBlacksmithShortcut or action == RepairShortcut or
+  elif paysLater or action <= BuildBlacksmithShortcut or action == RepairShortcut or
       action in CatapultActions + StanceActions or
       action.isSpellShortcut:
     playSound(SelectSound)
@@ -919,6 +922,23 @@ proc shownBuilding(structure: Building, viewMode: int32): bool =
   ## Returns whether fog of war currently reveals this structure.
   run.world.renderBuildingVisible(viewMode, structure)
 
+proc selectedBuilding(id, viewMode: int32): Building =
+  ## A planned producer is only an inspectable site for its owner.
+  if not id.isBuildingId: return
+  let structure = run.world.productionSite(id)
+  if structure.id == NoEntity: return
+  if run.world.hasBuilding(id):
+    if shownBuilding(structure, viewMode): return structure
+  elif options.playerSlot > 0 and structure.owner == options.playerSlot - 1 and
+      not run.replayMode and not run.historyPlayback:
+    return structure
+
+proc blueprintPaid(world: World, blueprint: Building): bool =
+  let builderIndex = world.unitIndex(blueprint.builderId)
+  if builderIndex < 0: return false
+  for order in world.units[builderIndex].plannedBuilds():
+    if order.buildId == blueprint.id: return order.buildPaid
+
 proc minimapMap(panel: GameUiPanel): GameUiPanel =
   ## Returns the same stacked map rectangle used for rendering and input.
   panel.minimapPanels().map.fitMinimap(run.world.map.side, run.world.map.height)
@@ -1122,10 +1142,13 @@ proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
 proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiPanel],
     teamColors: openArray[ColorRGBX], player: int32, canCommand: bool) =
   ## An unpaid unit stays visible without a progress bar.
-  if slots.len == 0 or building.hp <= 0 or building.state == BuildingDying: return
+  let planned = not run.world.hasBuilding(building.id)
+  if slots.len == 0 or building.state == BuildingDying or
+      (building.hp <= 0 and not planned): return
   let
     job = building.buildingProgress()
-    firstTrainingSlot = ord(job.work in {ResearchWork, TowerUpgradeWork, ConstructionWork})
+    firstTrainingSlot =
+      ord(planned or job.work in {ResearchWork, TowerUpgradeWork, ConstructionWork})
   if firstTrainingSlot > 0:
     let
       well = slots[0]
@@ -1149,21 +1172,22 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
     if canCommand and building.owner == player and building.queueTickets[i] > 0:
       trainingQueueTargets.add TrainingQueueTarget(panel: slot,
         buildingId: building.id, ticket: building.queueTickets[i])
-  if job.work != NoBuildingWork:
+  if not planned and job.work != NoBuildingWork:
     sk.drawProductionProgress(slots[0], job.total - job.done, job.total,
       building.progressBarColor(job.work))
 
-proc selectedProductionBuildings(ids: openArray[int32], viewMode: int32): seq[int32] =
+proc selectedProductionBuildings(ids: openArray[int32], viewMode: int32): seq[Building] =
   ## A building group keeps all visible producers, including idle ones.
   if ids.len < 2: return
   for id in ids:
     if not id.isBuildingId: return @[]
-    let index = run.world.buildingIndex(id)
-    if index >= 0 and shownBuilding(run.world.buildings[index], viewMode):
-      result.add index
+    let building = selectedBuilding(id, viewMode)
+    if building.id != NoEntity:
+      result.add building
 
 proc drawProductionQueues(sk: Silky, window: Window, panel: GameUiPanel,
-    buildings, selected: openArray[int32], primary: int32, teamColors: openArray[ColorRGBX],
+    buildings: openArray[Building], selected: openArray[int32], primary: int32,
+    teamColors: openArray[ColorRGBX],
     player: int32, canCommand: bool): int32 =
   let
     layout = productionQueueLayout(panel, buildings.len)
@@ -1190,12 +1214,12 @@ proc drawProductionQueues(sk: Silky, window: Window, panel: GameUiPanel,
       sk.drawLabel(label, well.origin, well.size, heading, "Small")
   for i in first ..< min(first + layout.visibleRows, buildings.len):
     let
-      building = run.world.buildings[buildings[i]]
+      building = buildings[i]
       row = layout.productionQueueRow(i, first)
     sk.drawWellImage(row.producer, structurePortraitKey(building),
       rgbx(255, 255, 255, 255), selected = building.id == primary,
       iconSize = row.producer.size.x - 4)
-    if building.hp < building.maxHp:
+    if run.world.hasBuilding(building.id) and building.hp < building.maxHp:
       let tint = if building.owner >= 0: teamColors[building.owner] else: NeutralHealthColor
       sk.drawBar(row.producer.origin + vec2(2, row.producer.size.y - 1),
         vec2(row.producer.size.x - 4, 4), building.hp.float32, building.maxHp.float32, tint)
@@ -1228,7 +1252,7 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     canCommand: bool) =
   if primaryId == NoEntity or
       (not run.world.hasUnit(primaryId) and
-        not run.world.hasBuilding(primaryId)):
+        run.world.productionSite(primaryId).id == NoEntity):
     primaryId = NoEntity
   let producers = selectedProductionBuildings(selectedIds, viewMode)
   if producers.len >= 2:
@@ -1251,20 +1275,24 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     portraitTint = rgbx(255, 255, 255, 255)
     portraitWorker: Unit
     portraitCleric: Unit
+    portraitStructure: Building
   if portraitId.isUnitId and run.world.hasUnit(portraitId):
     if not run.world.selectedUnitVisible(viewMode,
         run.world.units[run.world.unitIndex(portraitId)]):
       portraitId = NoEntity
-  elif portraitId.isBuildingId and run.world.hasBuilding(portraitId):
-    if not shownBuilding(run.world.buildings[run.world.buildingIndex(portraitId)], viewMode):
+  elif portraitId.isBuildingId:
+    portraitStructure = selectedBuilding(portraitId, viewMode)
+    if portraitStructure.id == NoEntity:
       portraitId = NoEntity
   if portraitId == NoEntity:
     for id in selectedIds:
-      if (id.isUnitId and run.world.hasUnit(id) and
+      if id.isUnitId and run.world.hasUnit(id) and
           run.world.selectedUnitVisible(viewMode,
-            run.world.units[run.world.unitIndex(id)])) or
-          (id.isBuildingId and run.world.hasBuilding(id) and
-          shownBuilding(run.world.buildings[run.world.buildingIndex(id)], viewMode)):
+            run.world.units[run.world.unitIndex(id)]):
+        portraitId = id
+        break
+      portraitStructure = selectedBuilding(id, viewMode)
+      if portraitStructure.id != NoEntity:
         portraitId = id
         break
   if portraitId.isUnitId and run.world.hasUnit(portraitId):
@@ -1282,10 +1310,8 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     portraitOwner = unit.owner
     if unit.kind == PeonUnit: portraitWorker = unit
     if unit.kind in {ClericUnit, MageUnit}: portraitCleric = unit
-  elif portraitId != NoEntity and run.world.hasBuilding(portraitId):
-    let structure = run.world.buildings[
-      run.world.buildingIndex(portraitId)
-    ]
+  elif portraitStructure.id != NoEntity:
+    let structure = portraitStructure
     portraitKey = structurePortraitKey(structure)
     portraitHp = structure.hp
     portraitMax = max(structure.maxHp, 1)
@@ -1304,19 +1330,20 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     selectPortrait = selection.portrait
     selectBar = selection.hp
     selectName = selection.name
+    plannedPortrait = portraitStructure.id != NoEntity and
+      not run.world.hasBuilding(portraitId)
     healthColor =
       if portraitOwner >= 0 and portraitOwner < run.world.players.len:
         teamColors[portraitOwner]
       else:
         NeutralHealthColor
   sk.drawPortrait(selectPortrait, portraitKey, IconLarge, portraitTint)
-  sk.drawBar(
-    selectBar.origin,
-    selectBar.size,
-    portraitHp.float32,
-    portraitMax.float32,
-    healthColor
-  )
+  if plannedPortrait:
+    sk.drawLabel("Planned", selectBar.origin, selectBar.size,
+      rgbx(114, 179, 235, 255), "Small")
+  else:
+    sk.drawBar(selectBar.origin, selectBar.size,
+      portraitHp.float32, portraitMax.float32, healthColor)
   sk.drawLabel(
     sk.fittedLabel(portraitName, selectName.size.x, "Small"),
     selectName.origin,
@@ -1344,6 +1371,7 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     var
       key: string
       modelPortrait = false
+      planned = false
       owner, hp, maximum: int32
     if id.isUnitId and run.world.hasUnit(id):
       let unit = run.world.units[run.world.unitIndex(id)]
@@ -1358,12 +1386,11 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
       hp = unit.hp
       maximum = unitOf(owner, unit.kind).hp
     elif id.isBuildingId:
-      let structureIndex = run.world.buildingIndex(id)
-      if structureIndex < 0: continue
-      let structure = run.world.buildings[structureIndex]
-      if not shownBuilding(structure, viewMode): continue
+      let structure = selectedBuilding(id, viewMode)
+      if structure.id == NoEntity: continue
       key = structurePortraitKey(structure)
       modelPortrait = true
+      planned = not run.world.hasBuilding(id)
       owner = structure.owner
       hp = structure.hp
       maximum = max(structure.maxHp, 1)
@@ -1380,19 +1407,15 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
     sk.hoverSound(slot, not humanCommunicationBlocksGameplay() and
       not commandHover.tooltipContains(sk.mousePos) and
       not statsState.visible(window.statsTabHeld))
-    sk.drawBar(
-      slot.origin + vec2(padding, slot.size.y - hpHeight),
-      vec2(iconSize, hpHeight),
-      hp.float32, maximum.float32, tint
-    )
+    if not planned:
+      sk.drawBar(slot.origin + vec2(padding, slot.size.y - hpHeight),
+        vec2(iconSize, hpHeight), hp.float32, maximum.float32, tint)
     if window.hudClicked(sk, slot):
       clickedId = id
     inc shown
   window.inspectSelectionMember(clickedId, primaryId, selectedIds, actionCam)
-  if shown == 0 and portraitId.isBuildingId and run.world.hasBuilding(portraitId):
-    let structure = run.world.buildings[
-      run.world.buildingIndex(portraitId)
-    ]
+  if shown == 0 and portraitStructure.id != NoEntity:
+    let structure = portraitStructure
     if structure.kind == GoldMineBuilding:
       let details = selection.details
       sk.drawSprite("gold", details.origin + vec2(0, 4), vec2(IconTiny))
@@ -1446,10 +1469,11 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
           details.origin + vec2(0, i.float32 * 26),
           vec2(details.size.x, 24), rgbx(226, 230, 239, 255), "Small")
     else:
-      sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
-        selection.details.origin + vec2(0, selection.details.size.y - 24),
-        vec2(selection.details.size.x, 24),
-        rgbx(226, 230, 239, 255), "Small")
+      if not plannedPortrait:
+        sk.drawLabel(run.world.selectedBuildingResearchStats(structure),
+          selection.details.origin + vec2(0, selection.details.size.y - 24),
+          vec2(selection.details.size.x, 24),
+          rgbx(226, 230, 239, 255), "Small")
       sk.drawProductionItems(structure, selection.units, teamColors, player, canCommand)
 
 proc drawUi*(
@@ -1571,7 +1595,7 @@ proc drawUi*(
       reserveFooter = showStop or footerActions != {})
 
   if commandGroup.next != NoEntity:
-    let building = run.world.buildings[run.world.buildingIndex(commandIds[0])]
+    let building = run.world.productionSite(commandIds[0])
     sk.drawLabel(building.kind.buildingName(player) & " | Tab to switch",
       build.contents.origin + vec2(0, build.contents.size.y - 22),
       vec2(build.contents.size.x, 22), rgbx(226, 230, 239, 255), "Small")
@@ -1862,7 +1886,9 @@ proc drawUi*(
         modelPortrait = icon != unitSymbolKey(kind))
       sk.hoverSound(slot, hoverCommands and enabled)
       if hovered:
-        if not shiftQueue:
+        let paysLater = run.world.selectedTrainingIsDeferred(player, commandIds,
+          kind, deferred = shiftQueue)
+        if not paysLater:
           shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood,
             stats.food)
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
@@ -1871,8 +1897,12 @@ proc drawUi*(
         if icon == unitSymbolKey(kind):
           hoveredTint = teamColors[player]
         hoveredDetails = unitDetails(kind, player)
-        hoveredDetails.rows.add ("Click", "Pay now")
-        hoveredDetails.rows.add ("Shift-click", "Pay when training starts")
+        if paysLater and not shiftQueue:
+          hoveredDetails.rows.add ("Click", "Queue unpaid")
+          hoveredDetails.rows.add ("Training starts", "After construction")
+        else:
+          hoveredDetails.rows.add ("Click", "Pay now")
+          hoveredDetails.rows.add ("Shift-click", "Pay when training starts")
         hoveredDetails.rows.add ("Right-click", "Remove one from queue")
     elif action.isSpellShortcut:
       const ManaHeaderHeight = 19'f32
@@ -2027,18 +2057,17 @@ proc drawUi*(
         hoveredIcon = "cancel"
         hoveredDetails.title = "Cancel construction"
         hoveredDetails.subtitle = "Unfinished selected sites"
-        hoveredDetails.description = "Remove your selected unfinished buildings. Completed buildings are never demolished."
+        hoveredDetails.description = "Remove the selected building plans or unfinished buildings and refund any paid costs."
         var gold, wood: int32
         var sites, upgrades: int
         for id in commandIds:
-          let index = run.world.buildingIndex(id)
-          if index < 0: continue
-          let b = run.world.buildings[index]
-          if b.owner != player or b.hp <= 0: continue
+          let b = run.world.productionSite(id)
+          if b.id == NoEntity or b.owner != player or b.state == BuildingDying: continue
           if b.state == BuildingUnderConstruction:
-            let stats = BuildingTable[b.kind]
-            gold += stats.gold
-            wood += stats.wood
+            if run.world.hasBuilding(id) or run.world.blueprintPaid(b):
+              let stats = BuildingTable[b.kind]
+              gold += stats.gold
+              wood += stats.wood
             inc sites
           elif b.towerUpgradeTicks > 0:
             inc upgrades
@@ -2047,11 +2076,11 @@ proc drawUi*(
             else: "Cancel Tower upgrade"
           hoveredDetails.subtitle = "Selected work in progress"
           hoveredDetails.description =
-            "Stop selected Tower upgrades without a refund. Towers remain standing and can choose a path again. Selected unfinished buildings are removed and refunded."
+            "Stop selected Tower upgrades without a refund. Towers can choose a path again. Selected plans and unfinished buildings lose their site and return any paid costs."
         hoveredDetails.rows = @[("Gold refund", $gold), ("Wood refund", $wood)]
         if upgrades > 0:
           hoveredDetails.rows.add ("Upgrades canceled", $upgrades)
-        hoveredDetails.requirements = "Owned unfinished construction or active Tower upgrades only. Refund is calculated when the command executes."
+        hoveredDetails.requirements = "Owned building plans, unfinished buildings, or active Tower upgrades. Refunds are calculated when the command executes."
     elif action.isResearchShortcut:
       let kind = action.shortcutResearch
       let producer = run.world.selectedResearchProducer(player, commandIds, kind)
@@ -2074,16 +2103,21 @@ proc drawUi*(
           research: kind, producer: producer, player: player)
         hoveredIcon = card.icon
         hoveredDetails = researchDetails(kind, player, card, temporaryIcon)
-    let keyAtBottom = action > BuildBlacksmithShortcut and
-      action notin CatapultActions + StanceActions + footerActions and
-      not action.isTowerUpgradeShortcut
-    sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
-      currentShortcuts.commandKeyLabel(action, commandMenuArmed))
+    let
+      keyAtBottom = action > BuildBlacksmithShortcut and
+        action notin CatapultActions + StanceActions + footerActions and
+        not action.isTowerUpgradeShortcut
+      showCommandKey = action != CancelSiteShortcut or
+        not currentShortcuts.trainingUsesKey(palette, currentShortcuts[action])
+    if showCommandKey:
+      sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
+        currentShortcuts.commandKeyLabel(action, commandMenuArmed))
     if hovered:
       hoveredAnchor = slot
       hoveredDetails.showCostShortfalls(shortfall.gold, shortfall.wood,
         shortfall.food)
-      hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
+      if showCommandKey:
+        hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
       if action in BuildMenuActions:
         hoveredDetails.rows.add ("Build menu", currentShortcuts[BuildMenuShortcut])
     if canCommand and window.hudClicked(sk, slot):
@@ -2132,7 +2166,7 @@ proc drawUi*(
       hoveredIcon = icon
       hoveredDetails = DetailTooltip(title: "Repeat training",
         subtitle: "Selected production buildings",
-        description: "When a Shift-queued unit finishes, add another unpaid copy to this building's queue.",
+        description: "When a deferred unit finishes training, add another unpaid copy to this building's queue.",
         rows: @[("Repeat", status)])
     if window.hudClicked(sk, slot):
       for id in repeatProducers:

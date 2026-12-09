@@ -327,13 +327,11 @@ proc contextualActions*(world: World, player: int32,
   if result != {}:
     return
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.state == BuildingDying: continue
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying:
+      continue
     if b.state == BuildingUnderConstruction:
       result.incl CancelSiteShortcut
-      continue
     if b.kind == TowerBuilding and b.state == BuildingComplete and
         b.towerUpgrade == NoTowerUpgrade:
       result.incl TowerGuardShortcut
@@ -343,6 +341,7 @@ proc contextualActions*(world: World, player: int32,
     for kind in UnitKind:
       if kind.isTrainable and unitOf(player, kind).trainedAt == b.kind:
         result.incl ShortcutAction(TrainPeonShortcut.ord + kind.ord)
+    if b.state != BuildingComplete: continue
     for kind in ResearchKind:
       if researchBuilding(kind) == b.kind:
         result.incl researchShortcut(kind)
@@ -467,14 +466,12 @@ proc performShortcut*(world: World, player: int32,
       not world.selectedUnitsHoldFire(player, selected))
   elif action == CancelSiteShortcut:
     for id in selected:
-      let index = world.buildingIndex(id)
-      if index >= 0:
-        let b = world.buildings[index]
-        if b.owner == player and b.hp > 0 and
-            (b.state == BuildingUnderConstruction or
-             (b.state == BuildingComplete and b.towerUpgradeTicks > 0)):
-          queueCancel(player, id)
-          result = true
+      let b = world.productionSite(id)
+      if b.id != NoEntity and b.owner == player and b.hp > 0 and
+          (b.state == BuildingUnderConstruction or
+           (b.state == BuildingComplete and b.towerUpgradeTicks > 0)):
+        queueCancel(player, id)
+        result = true
   elif action.isTowerUpgradeShortcut:
     let kind = action.shortcutTowerUpgrade
     let id = world.selectedTowerUpgradeProducer(player, selected, kind)
@@ -513,6 +510,12 @@ proc buildMenuAction*(bindings: ShortcutBindings, key: char,
   for action in actions * BuildMenuActions:
     if bindings[action] == $key.toUpperAscii:
       return action.ord
+
+proc trainingUsesKey*(bindings: ShortcutBindings, actions: ShortcutActions,
+    key: string): bool =
+  ## An available training card claims its key when it shares one with Cancel.
+  for action in actions * {TrainPeonShortcut .. TrainSummonShortcut}:
+    if bindings[action] == key: return true
 
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,

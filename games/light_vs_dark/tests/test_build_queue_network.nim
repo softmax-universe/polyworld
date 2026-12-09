@@ -413,4 +413,123 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
   doAssert saved.actions[5].kind == ActionRepeatTraining and saved.actions[5].first == 0
   replayMatches(w.map, saved)
 
-echo "Build queues: human controls, funding rotation, repeat, peers and replay passed"
+block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
+  clearPlayerCommands()
+  let
+    alice = prepareNetworkMatch(clientFor(1), ["", ""])
+    bob = prepareNetworkMatch(clientFor(2), ["", ""])
+  alice.start(event)
+  bob.start(event)
+  let
+    w = alice.game.world
+    worker = w.units[w.unitIndex(builder.id)]
+    logger = w.units[w.unitIndex(woodcutter.id)]
+    tree = w.nearestTree(logger.tile)
+    barracksCost = BuildingTable[BarracksBuilding]
+    soldierCost = unitOf(0, SoldierUnit)
+    initialFood = w.players[0].foodUsed
+  doAssert tree >= 0
+  doAssert StartingWood < barracksCost.wood
+
+  var origin = NoTile
+  for radius in 6'i32 .. 10'i32:
+    for y in worker.tile.y.int32 - radius .. worker.tile.y.int32 + radius:
+      for x in worker.tile.x.int32 - radius .. worker.tile.x.int32 + radius:
+        if tileDistance(worker.tile, tile2(x, y)) == radius and
+            w.canPlace(0, BarracksBuilding, x, y, worker.id):
+          origin = tile2(x, y)
+          break
+      if origin != NoTile: break
+    if origin != NoTile: break
+  doAssert origin != NoTile
+  queueBuild(0, worker.id, BarracksBuilding.ord.int32,
+    origin.x.int32, origin.y.int32, append = true)
+  queueHarvest(0, logger.id, tree, 1)
+  var packets = alice.takeCommands()
+  doAssert packets.len == 2
+
+  var
+    producer, firstTicket, cancelledTicket: int32
+    completedAt: uint32
+    laidFoundation, startedTraining, repeated: bool
+  for tick in 1'u32 .. Duration.uint32:
+    let decision = tick mod DecisionTicks.uint32 == 0
+    let packet = RoomMessage(kind: TickPacket,
+      seats: alice.client.snapshot.seats, match: 1, tick: tick,
+      commands: (if decision: packets else: @[]))
+    alice.applyPacket(packet)
+    bob.applyPacket(packet)
+    alice.client.outgoing.setLen(0)
+    bob.client.outgoing.setLen(0)
+    if decision: packets.setLen(0)
+    doAssert alice.game.stateHash() == bob.game.stateHash()
+
+    if tick == DecisionTicks.uint32:
+      for order in worker.plannedBuilds:
+        if order.first == BarracksBuilding.ord and tile2(order.second, order.third) == origin:
+          producer = order.buildId
+      doAssert producer.isPlayerBuildingId and w.buildingIndex(producer) < 0
+      doAssert w.productionSite(producer).origin == origin
+      queueRepeatTraining(0, producer, true)
+      queueTrain(0, producer, SoldierUnit.ord.int32, deferred = true)
+      queueTrain(0, producer, SoldierUnit.ord.int32, deferred = true)
+      packets = alice.takeCommands()
+      doAssert packets.len == 3
+      for i, command in packets:
+        let action = decodeSubmission(command.payload)
+        doAssert action.entityId == producer
+        if i == 0:
+          doAssert action.kind == ActionRepeatTraining and action.first == 1
+        else:
+          doAssert action.kind == ActionTrain and action.append
+    if producer == NoEntity: continue
+    let site = w.productionSite(producer)
+    doAssert site.id == producer and site.origin == origin
+    if tick == 2 * DecisionTicks.uint32:
+      doAssert w.buildingIndex(producer) < 0
+      doAssert site.repeatTraining and site.queueLength == 2
+      firstTicket = site.queueTickets[0]
+      cancelledTicket = site.queueTickets[1]
+      doAssert firstTicket > 0 and cancelledTicket > firstTicket
+      queueCancelTraining(0, producer, cancelledTicket)
+      packets = alice.takeCommands()
+      doAssert packets.len == 1
+    if tick == 3 * DecisionTicks.uint32:
+      doAssert w.buildingIndex(producer) < 0
+      doAssert site.queueLength == 1 and site.queueTickets[0] == firstTicket
+      doAssert w.players[0].gold == StartingGold
+      doAssert w.players[0].wood == StartingWood
+    if tick < 2 * DecisionTicks.uint32: continue
+
+    doAssert site.repeatTraining
+    if w.buildingIndex(producer) < 0:
+      doAssert site.queueFunding[0] == TrainingWaiting and site.trainTicks == 0
+      doAssert w.players[0].gold == StartingGold and w.players[0].foodUsed == initialFood
+      continue
+    if site.state == BuildingComplete and completedAt == 0: completedAt = tick
+    if site.state == BuildingUnderConstruction:
+      laidFoundation = true
+      doAssert site.queueLength == 1 and site.queueTickets[0] == firstTicket
+      doAssert site.queueFunding[0] == TrainingWaiting and site.trainTicks == 0
+      doAssert w.players[0].gold == StartingGold - barracksCost.gold
+      doAssert w.players[0].foodUsed == initialFood
+    elif site.queueFunding[0] == TrainingDeferredFunded:
+      if not startedTraining:
+        doAssert completedAt > 0 and tick <= completedAt + 1
+      startedTraining = true
+      doAssert site.queueTickets[0] == firstTicket
+      doAssert w.players[0].gold == StartingGold - barracksCost.gold - soldierCost.gold
+      doAssert w.players[0].foodUsed == initialFood + soldierCost.food
+    elif w.players[0].unitsTrained == 1:
+      doAssert site.queueLength == 1 and site.queueFunding[0] == TrainingWaiting
+      doAssert site.queueTickets[0] > cancelledTicket
+      repeated = true
+      break
+  doAssert laidFoundation and startedTraining and repeated
+  let saved = decodeReplay(encodeReplay(alice.game.recorder.data))
+  doAssert saved.actions.len == 6
+  doAssert saved.actions[^1].kind == ActionCancelTraining
+  doAssert saved.actions[^1].entityId == producer and saved.actions[^1].first == cancelledTicket
+  replayMatches(w.map, saved)
+
+echo "Build queues: human controls, funding rotation, blueprint training, repeat, peers and replay passed"

@@ -403,7 +403,7 @@ proc main() =
     w.restore(snapshot)
     run.networked = true
 
-  # Cancel unfinished sites through the same HUD and X key; no demolition.
+  # Cancel unfinished sites through the HUD and Stop.
   clearPlayerCommands()
   let site = barracks[0]
   w.buildings[w.buildingIndex(site)].state = BuildingUnderConstruction
@@ -428,10 +428,8 @@ proc main() =
   primaryId = site2
   shortcutState.resetShortcut()
   let keyBefore = run.submissions.len
-  window.state.buttonDown.incl KeyLeftShift
-  window.onButtonPress(KeyX)
-  window.onButtonRelease(KeyX)
-  window.state.buttonDown.excl KeyLeftShift
+  window.onButtonPress(KeyS)
+  window.onButtonRelease(KeyS)
   run.flushPlayerCommands()
   doAssert run.submissions.len == keyBefore + 2
   doAssert run.submissions[keyBefore].entityId == site2
@@ -519,6 +517,104 @@ proc main() =
     w.restore(snapshot)
     clearPlayerCommands()
     echo "PASS Shift-click, Shift+X and the repeat training toggle"
+
+  block productionBeforeConstruction:
+    clearPlayerCommands()
+    let snapshot = w.clone()
+    var origin = NoTile
+    for y in 10'i32 ..< w.map.side - 10:
+      for x in 10'i32 ..< w.map.side - 10:
+        if w.canPlace(BarracksBuilding, x, y) and w.tileOpen(x - 1, y) and
+            w.occupancy[w.map.tileIndex(x - 1, y)] == NoEntity:
+          origin = tile2(x, y)
+          break
+      if origin != NoTile: break
+    doAssert origin != NoTile
+    let
+      x = origin.x.int32
+      y = origin.y.int32
+      builder = w.spawnUnit(0, PeonUnit, tile2(x - 1, y))
+      planned = w.nextBuildingId
+    w.players[0].gold = 0
+    w.players[0].wood = 0
+    doAssert w.applyBuild(0, builder, BarracksBuilding.ord.int32, x, y, append = true)
+    doAssert w.ghostProducer(planned).id == planned and not w.hasBuilding(planned)
+    selectedIds = @[planned]
+    primaryId = planned
+    let actions = w.contextualActions(0, selectedIds)
+    doAssert TrainSoldierShortcut in actions and CancelSiteShortcut in actions
+    sk.beginUi(window, window.size)
+    let ghostBuild = sk.beginFrame(currentLayout(window).panel(
+      GameUiRegion.BottomRight, PanelBuild)).buildPanels(actions.card, reserveFooter = true)
+    sk.endUi()
+    let
+      trainButton = ghostBuild.slots[0].origin + vec2(12)
+      repeatButton = ghostBuild.slots[actions.card - 1].origin + vec2(12)
+      before = run.submissions.len
+    for _ in 0 ..< 2:
+      drawHud(trainButton, {MouseLeft})
+    drawHud(repeatButton, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert primaryId == planned and run.submissions.len == before + 3
+    for action in run.submissions[before .. ^2]:
+      doAssert action.kind == ActionTrain and action.append and action.entityId == planned
+      doAssert w.applyReplayAction(action)
+      w.retireProductionReservation(action)
+    doAssert run.submissions[^1].kind == ActionRepeatTraining
+    doAssert w.applyReplayAction(run.submissions[^1])
+    w.retireProductionReservation(run.submissions[^1])
+    let tickets = w.ghostProducer(planned).queueTickets
+    doAssert w.ghostProducer(planned).repeatTraining and w.ghostProducer(planned).queueLength == 2
+
+    # Group queue rows can cancel a specific unpaid portrait on a planned site.
+    selectedIds.add churches[0]
+    let waiting = productionQueueLayout(selectionFrame, selectedIds.len)
+      .productionQueueRow(0).items[2]
+    drawHud(waiting.origin + waiting.size * 0.5'f)
+    window.onButtonPress(MouseRight)
+    window.onButtonRelease(MouseRight)
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == before + 4
+    let cancel = run.submissions[^1]
+    doAssert cancel.kind == ActionCancelTraining and cancel.entityId == planned
+    doAssert cancel.first == tickets[1] and w.applyReplayAction(cancel)
+    w.retireProductionReservation(cancel)
+    doAssert w.ghostProducer(planned).queueLength == 1 and w.players[0].gold == 0
+
+    selectedIds = @[planned]
+    w.players[0].gold = 20000
+    w.players[0].wood = 20000
+    let foundation = w.awaitFoundation(0, BarracksBuilding, x, y)
+    doAssert foundation == planned and w.ghostProducer(planned).id == NoEntity
+    doAssert w.productionSite(planned).queueTickets[0] == tickets[0]
+    let foundationBefore = run.submissions.len
+    drawHud(trainButton, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert primaryId == planned and run.submissions.len == foundationBefore + 1
+    doAssert run.submissions[^1].kind == ActionTrain and run.submissions[^1].append
+    doAssert w.applyReplayAction(run.submissions[^1])
+    w.retireProductionReservation(run.submissions[^1])
+    doAssert w.productionSite(planned).queueLength == 2
+    doAssert w.productionSite(planned).repeatTraining
+    doAssert w.productionSite(planned).buildingProgress().work == ConstructionWork
+    discard placeGroup(StablesBuilding, 1)
+    discard placeGroup(BlacksmithBuilding, 1)
+    doAssert w.contextualActions(0, selectedIds) == actions
+    doAssert w.selectedProducer(0, selectedIds, KnightUnit, deferred = true) == planned
+    shortcutState.resetShortcut()
+    let riderBefore = run.submissions.len
+    window.state.buttonDown = {KeyLeftShift}
+    window.onButtonPress(KeyX)
+    window.onButtonRelease(KeyX)
+    window.state.buttonDown = {}
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == riderBefore + 1
+    let rider = run.submissions[^1]
+    doAssert rider.kind == ActionTrain and rider.entityId == planned and rider.append
+    doAssert rider.first == KnightUnit.ord.int32 and w.applyReplayAction(rider)
+    w.restore(snapshot)
+    clearPlayerCommands()
+    echo "PASS planned and unfinished producers queue training, repeat, and exact cancellation"
 
   resetControlGroupInput()
   let guard = w.spawnUnit(0, SoldierUnit, tile2(30, 30))

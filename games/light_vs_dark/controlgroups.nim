@@ -31,11 +31,9 @@ proc groupMember(world: World, owner, id: int32): bool =
       let unit = world.units[index]
       return unit.owner == owner and unit.hp > 0 and unit.state != UnitDying
   elif id.isBuildingId:
-    let index = world.buildingIndex(id)
-    if index >= 0:
-      let building = world.buildings[index]
-      return building.owner == owner and building.hp > 0 and
-        building.state != BuildingDying
+    let building = world.productionSite(id)
+    return building.id != NoEntity and building.owner == owner and
+      building.hp > 0 and building.state != BuildingDying
 
 proc clearControlGroups*(groups: var ControlGroups) =
   ## Drops all saved selections when the local match or player changes.

@@ -14,6 +14,7 @@ type
     kind*: BuildingKind
     origin*: Tile2
     paid*: bool
+    buildId*: int32
   OrderTrailKind* = enum
     MoveTrail, AttackTrail, RallyTrail
   OrderTrail* = object
@@ -272,4 +273,4 @@ proc plannedBuildMarkers*(world: World, viewer: int32): seq[BuildMarker] =
       if key notin seen:
         seen.incl key
         result.add BuildMarker(owner: unit.owner, kind: kind,
-          origin: tile2(x, y), paid: order.buildPaid)
+          origin: tile2(x, y), paid: order.buildPaid, buildId: order.buildId)

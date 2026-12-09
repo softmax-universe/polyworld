@@ -174,3 +174,74 @@ end if
   doAssert world.buildings[index].queueFunding[0] == TrainingWaiting
   doAssert world.buildings[index].queueTickets[0] > firstTicket
   echo "BASIC deferred training spends at start and repeats with a new unpaid ticket"
+
+block trainingAndRepeatOnAnOwnedGhostFollowTheProducer:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    worker = world.spawnUnit(0, PeonUnit, tile2(20, 20))
+    opponent = world.spawnUnit(1, PeonUnit, tile2(40, 40))
+    building = BuildingTable[BarracksBuilding]
+    trainee = unitOf(0, SoldierUnit)
+  game.world = world
+  world.maximumTicks = Duration
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  doAssert world.applyBuild(1, opponent, BarracksBuilding.ord, 45, 40, append = true)
+  var enemyProducer: int32
+  for order in world.units[world.unitIndex(opponent)].plannedBuilds:
+    enemyProducer = order.buildId
+  doAssert enemyProducer.isPlayerBuildingId
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print buildQueueProducer({opponent}, 0) = 0
+  print canQueueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
+  print queueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
+  print setTrainingRepeat({enemyProducer}, 1) = 0
+  print queueBuild({worker}, {BarracksBuilding.ord}, 25, 20)
+  producer = buildQueueProducer({worker}, 0)
+  print producer > 0
+  print canTrain(producer, {SoldierUnit.ord}) = 0
+  print train(producer, {SoldierUnit.ord}) = 0
+  print canQueueTrain(producer, {SoldierUnit.ord})
+  print trainingRepeat(producer) = 0
+  print setTrainingRepeat(producer, 1)
+  print queueTrain(producer, {SoldierUnit.ord})
+  print queueTrain(producer, {SoldierUnit.ord})
+  print trainingCount(producer) = 2
+  print trainingDeferred(producer, 0)
+  print trainingPaid(producer, 0) = 0
+  print trainingTicks(producer) = 0
+  print cancelTraining(producer, trainingTicket(producer, 1))
+  print trainingCount(producer) = 1
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideBeforeConstruction(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideBeforeConstruction)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 19, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC prebuild training assertion {index} returned {value}"
+  var producer: int32
+  for order in world.units[world.unitIndex(worker)].plannedBuilds:
+    producer = order.buildId
+  doAssert producer.isPlayerBuildingId and world.buildingIndex(producer) < 0
+  let blueprint = world.productionSite(producer)
+  doAssert blueprint.repeatTraining and blueprint.queueLength == 1
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+  world.players[0].gold = building.gold + trainee.gold
+  world.players[0].wood = building.wood + trainee.wood
+  for _ in 0 ..< (building.buildTicks + trainee.trainTicks + TickRate * 10):
+    if world.players[0].unitsTrained != 0: break
+    world.tickWorld(decideBeforeConstruction)
+  doAssert world.players[0].unitsTrained == 1
+  let barracks = world.productionSite(producer)
+  doAssert barracks.state == BuildingComplete and barracks.repeatTraining
+  doAssert barracks.queueLength == 1 and barracks.queueFunding[0] == TrainingWaiting
+  doAssert barracks.queueTickets[0] > blueprint.queueTickets[0]
+  echo "BASIC prebuild training and Repeat follow a blueprint into completed production"

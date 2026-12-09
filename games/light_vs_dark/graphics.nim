@@ -805,6 +805,30 @@ proc shownBuilding*(structure: Building): bool =
   ## Returns whether fog of war currently reveals this structure.
   run.world.renderBuildingVisible(viewMode, structure)
 
+proc selectableBuilding(id: int32): Building =
+  ## Owned blueprints can be inspected without exposing anyone else's orders.
+  let index = run.world.buildingIndex(id)
+  if index >= 0:
+    let structure = run.world.buildings[index]
+    if structure.state != BuildingDying and shownBuilding(structure): return structure
+  elif options.playerSlot > 0 and not run.replayMode:
+    let ghost = run.world.ghostProducer(id)
+    if ghost.id != NoEntity and ghost.owner == options.playerSlot - 1: return ghost
+
+iterator selectableProducerGhosts(): Building =
+  if options.playerSlot > 0 and not run.replayMode:
+    let owner = options.playerSlot - 1
+    for marker in run.world.plannedBuildMarkers(owner):
+      if marker.owner != owner or marker.buildId == NoEntity: continue
+      let ghost = run.world.ghostProducer(marker.buildId)
+      if ghost.id != NoEntity: yield ghost
+
+proc selectedEntityOwner(world: World, id: int32): int32 =
+  ## Includes owned producer blueprints for selection cancellation only.
+  if id.isUnitId: return world.unitOwner(id)
+  let structure = world.productionSite(id)
+  if structure.id != NoEntity: structure.owner else: -1
+
 proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
   result = newHudAtlas(4096)
   addHudIcons(result, factions)
@@ -1374,9 +1398,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let unit = run.world.units[run.world.unitIndex(id)]
       if run.world.selectedUnitVisible(viewMode, unit):
         return SelectionTarget(found: true, position: renderPoint(unit))
-    elif id.isBuildingId and run.world.hasBuilding(id):
-      let structure = run.world.buildings[run.world.buildingIndex(id)]
-      if structure.state != BuildingDying and shownBuilding(structure):
+    elif id.isBuildingId:
+      let structure = selectableBuilding(id)
+      if structure.id != NoEntity:
         return SelectionTarget(
           found: true,
           position: buildingCentre(structure)
@@ -1526,7 +1550,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       )
 
   proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2,
-      footprintId: int32 = NoEntity): int32 =
+      footprintId: int32 = NoEntity, selectGhosts = false): int32 =
     ## Orders give the clicked building footprint priority over overlapping units.
     if footprintId != NoEntity: return footprintId
     var bestDistance = 28.0'f32
@@ -1546,19 +1570,27 @@ proc runGraphics*(network: NetworkMatch = nil,
         point, window.viewSize.vec2, viewProjection
       )
       var nearest = float32.high
-      for structure in run.world.buildings:
-        if structure.state == BuildingDying or not shownBuilding(structure):
-          continue
-        for part in buildingArt.buildingParts(
-          structure, buildingCentre(structure)
-        ):
+      template considerPart(id: int32, part: BuildingPart) =
+        block:
           let distance = part.pack.pickProp(
             part.name, origin, direction, part.position,
             part.rotation, part.scale
           )
           if distance > 0 and distance < nearest:
             nearest = distance
-            result = structure.id
+            result = id
+      for structure in run.world.buildings:
+        if structure.state == BuildingDying or not shownBuilding(structure):
+          continue
+        for part in buildingArt.buildingParts(
+          structure, buildingCentre(structure)
+        ):
+          considerPart(structure.id, part)
+      if selectGhosts:
+        for ghost in selectableProducerGhosts():
+          let part = buildingArt.completedBuildingPart(ghost.kind,
+            buildingCentre(ghost), ghost.owner)
+          considerPart(ghost.id, part)
       if result != NoEntity:
         return
     for structure in run.world.buildings:
@@ -1579,12 +1611,11 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc pickSelectionEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
     ## Keeps direct hits, then finds the closest visible entity within two tiles.
-    result = pickEntity(viewProjection, point)
+    result = pickEntity(viewProjection, point, selectGhosts = true)
     if result != NoEntity:
       if run.world.hasUnit(result):
         if run.world.units[run.world.unitIndex(result)].hp > 0: return
-      elif run.world.hasBuilding(result):
-        if run.world.buildings[run.world.buildingIndex(result)].hp > 0: return
+      elif selectableBuilding(result).hp > 0: return
       result = NoEntity
     let ground = pickGroundPoint(point, window.viewSize.vec2,
       viewProjection, cameraTarget.y)
@@ -1605,16 +1636,20 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let position = renderPoint(unit)
       consider(unit.id, position.x, position.z)
-    for structure in run.world.buildings:
-      if structure.hp <= 0 or structure.state == BuildingDying or
-          not shownBuilding(structure):
-        continue
+    template considerFootprint(structure: Building) =
       let
         left = structure.origin.x.float32 - mapHalf()
         top = structure.origin.y.float32 - mapHalf()
         x = clamp(ground.x, left, left + structure.footprint.width.float32)
         z = clamp(ground.z, top, top + structure.footprint.depth.float32)
       consider(structure.id, x, z)
+    for structure in run.world.buildings:
+      if structure.hp <= 0 or structure.state == BuildingDying or
+          not shownBuilding(structure):
+        continue
+      considerFootprint(structure)
+    for ghost in selectableProducerGhosts():
+      considerFootprint(ghost)
 
   proc structureAtTile(x, y: int32): int32 =
     ## Standing structure whose footprint contains this tile.
@@ -1664,6 +1699,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let point = screenPosition(buildingArt.buildingSelectionCentre(structure,
         buildingCentre(structure)), viewProjection)
       if insideBox(point, origin, size): result.add structure.id
+    for ghost in selectableProducerGhosts():
+      if insideBox(screenPosition(buildingCentre(ghost), viewProjection), origin, size):
+        result.add ghost.id
 
   proc selectBox(ids: seq[int32], additive: bool) =
     ## Replaces or extends the selection with boxed units.
@@ -1908,9 +1946,9 @@ proc runGraphics*(network: NetworkMatch = nil,
           elif viewMode > 0: viewMode - 1
           else: -1'i32
         var ids = run.world.matchingUnitIds(clicked, owner, unitInView)
-        if clicked.isBuildingId and run.world.hasBuilding(clicked):
-          let source = run.world.buildings[run.world.buildingIndex(clicked)]
-          if owner < 0 or source.owner == owner:
+        if clicked.isBuildingId:
+          let source = selectableBuilding(clicked)
+          if source.id != NoEntity and (owner < 0 or source.owner == owner):
             for structure in run.world.buildings:
               if structure.kind != source.kind or structure.owner != source.owner or
                   structure.hp <= 0 or structure.state == BuildingDying or
@@ -1918,6 +1956,10 @@ proc runGraphics*(network: NetworkMatch = nil,
               if centreInView(buildingArt.buildingSelectionCentre(structure,
                   buildingCentre(structure))):
                 ids.add structure.id
+            for ghost in selectableProducerGhosts():
+              if ghost.kind == source.kind and ghost.owner == source.owner and
+                  centreInView(buildingCentre(ghost)):
+                ids.add ghost.id
         if ids.len > 0: selectBox(ids, gesture.additive)
       elif clicked != NoEntity:
         selectEntity(clicked, gesture.additive)
@@ -2495,10 +2537,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         if unitPoseSlots[unitIndex] >= 0 and
           run.world.units[unitIndex].state != UnitDying:
           anyUnit = true
-      elif id.isBuildingId and run.world.hasBuilding(id):
-        let structure = run.world.buildings[run.world.buildingIndex(id)]
-        if shownBuilding(structure) and
-            structure.state != BuildingDying:
+      elif id.isBuildingId:
+        if selectableBuilding(id).id != NoEntity:
           anyBuilding = true
     if not anyUnit and not anyBuilding:
       return
@@ -2518,13 +2558,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       finishCharacters(scene)
     if anyBuilding:
       for id in selectedIds:
-        if not id.isBuildingId or not run.world.hasBuilding(id):
+        if not id.isBuildingId:
           continue
-        let structure = run.world.buildings[run.world.buildingIndex(id)]
-        if not shownBuilding(structure) or
-            structure.state == BuildingDying:
+        let structure = selectableBuilding(id)
+        if structure.id == NoEntity:
           continue
-        drawBuildingOutline(structure, viewProjection)
+        if run.world.hasBuilding(id):
+          drawBuildingOutline(structure, viewProjection)
+        else:
+          let part = buildingArt.completedBuildingPart(structure.kind,
+            buildingCentre(structure), structure.owner)
+          part.pack.drawProp(part.name, part.position,
+            part.rotation, part.scale, viewProjection)
     selectionOutline.drawOutline()
 
   proc drawTargetOutline(view, projection, viewProjection: Mat4) =
@@ -3955,14 +4000,8 @@ proc runGraphics*(network: NetworkMatch = nil,
           repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
         shiftQueue = window.actionDown(ShiftInput)
-        shiftTrains = block:
-          var matches = false
-          if shiftQueue and button == KeyX and CancelSiteShortcut notin actions:
-            for action in actions * {TrainPeonShortcut .. TrainSummonShortcut}:
-              if currentShortcuts[action] == "X":
-                matches = true
-                break
-          matches
+        shiftTrains = shiftQueue and button == KeyX and
+          currentShortcuts.trainingUsesKey(actions, "X")
         # Shift+X can queue the bound unit in a producer's training palette.
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
@@ -4017,8 +4056,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             let player = options.playerSlot - 1
             var cancelled = false
             for id in (if cancelOnly: selectedIds else: commandIds):
-              if run.world.unitOwner(id) == player or
-                  run.world.buildingOwner(id) == player:
+              if run.world.selectedEntityOwner(id) == player:
                 queueCancel(player, id)
                 cancelled = true
             if cancelled: playSound(CancelSound)
@@ -4103,8 +4141,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if playerMode():
         let player = options.playerSlot - 1
         for id in selectedIds:
-          if run.world.unitOwner(id) == player or
-              run.world.buildingOwner(id) == player:
+          if run.world.selectedEntityOwner(id) == player:
             queueCancel(player, id)
             playSound(CancelSound)
         pendingBuild = -1

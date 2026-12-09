@@ -23,7 +23,7 @@ names for variables, arrays, and subroutines.
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
-| Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
+| Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket/Producer(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
 | Pay for training now or queue it unpaid | `train(building, unitKind)`, `queueTrain(building, unitKind)` |
 | Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket/Paid/Deferred(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
 | Repeat deferred training | `setTrainingRepeat(building, enabled)`, `trainingRepeat(building)` |
@@ -312,14 +312,18 @@ still available through `queuedOrder*`. Slots start at `0`. Read a plan's kind,
 origin, payment state, and stable ticket with `buildQueueKind`, `buildQueueX`,
 `buildQueueY`, `buildQueuePaid`, and `buildQueueTicket`, each taking the worker
 ID and slot. `buildQueuePaid` returns `1` for a paid plan and `0` otherwise.
+`buildQueueProducer(peon, slot)` returns the planned producer's ID or `0` if
+the plan is missing or does not produce units. The ID stays the same when
+the foundation appears and construction finishes.
 
 Use `cancelQueuedBuild(peon, ticket)` to remove a single plan while keeping the
 worker's other orders. Tickets are scoped to the calling player and follow
 their plans as slots shift.
 Paid plans are eligible for a full refund before the foundation is laid.
-Once a foundation exists, use its entity ID with `cancel(building)`. Missing or
-foreign workers and invalid slots give `0` for counts, payment states, and
-tickets, or `-1` for kinds and coordinates.
+A producer ghost can also be cancelled with `cancel(building)` using its
+producer ID. Once a foundation exists, use its entity ID with that command.
+Missing or foreign workers and invalid slots give `0` for counts, payment
+states, and tickets, or `-1` for kinds and coordinates.
 
 ```basic
 accepted = moveUnit(peon, 20, 20)
@@ -337,14 +341,16 @@ that it was issued, or inspect the unit's queue before changing it.
 
 `train(building, unitKind)` pays immediately and reserves the unit's food.
 `queueTrain(building, unitKind)` queues an unpaid trainee whose costs and
-food are reserved when training begins. Both use a five-slot queue that
+food are reserved when training begins. You can queue unpaid training and set
+Repeat on an unfinished producer or the ID from `buildQueueProducer`. Training
+can start once the building is complete. Both commands use a five-slot queue that
 includes the active trainee. Paid trainees go ahead of unpaid trainees at the
 same producer. `trainingCount(building)`,
 `trainingKind(building, slot)`, and `trainingTicks(building)` read the queue and
 the current trainee's remaining time. For a zero-based slot,
 `trainingPaid(building, slot)` gives its funded state and
-`trainingDeferred(building, slot)` gives whether it was submitted with
-`queueTrain`. Both return `1` when true and `0` otherwise.
+`trainingDeferred(building, slot)` gives whether it entered the unpaid queue.
+Both return `1` when true and `0` otherwise.
 
 `trainingTicket(building, slot)` returns a positive ticket, or `0` if the
 building or slot is unavailable. Use `cancelTraining(building, ticket)` to
@@ -352,8 +358,10 @@ remove any trainee and refund its paid costs. Tickets are scoped to the
 calling player and follow their trainees as earlier slots clear.
 
 Use `setTrainingRepeat(building, 1)` to add each completed deferred trainee
-back to the end of that building's queue as a new unpaid entry. Pass `0` to turn
-Repeat off. `trainingRepeat(building)` reports whether Repeat is on.
+back to the end of that building's queue as a new unpaid entry. This includes
+units queued with `queueTrain` and ordinary player clicks or training hotkeys
+used before the building is complete. Pass `0` to turn Repeat off.
+`trainingRepeat(building)` reports whether Repeat is on.
 
 ```basic
 accepted = train(barracks, soldierKind)
@@ -429,13 +437,13 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 `canBuild(kind)` checks current affordability and technology.
 `canTrain(building, unitKind)` checks direct production readiness.
 `canQueueTrain(building, unitKind)` checks whether the producer can accept an
-unpaid trainee.
+unpaid trainee, including a producer ghost or unfinished building.
 
 | Query | Meaning |
 |---|---|
 | `plannedBuildKind(peon)` | Building kind for an owned worker’s active plan before the foundation appears, or `-1` when it has none |
 | `buildQueueCount(peon)` | Number of active ghosts and pending build orders on the worker |
-| `buildQueueKind/X/Y/Paid/Ticket(peon, slot)` | Details of one construction plan, including its stable cancellation ticket |
+| `buildQueueKind/X/Y/Paid/Ticket/Producer(peon, slot)` | Details of one construction plan, including its cancellation ticket and producer ID |
 | `queuedOrderCount(unit)` | Pending FIFO length, excluding the active order |
 | `queuedOrderKind(unit, slot)` | Pending action kind; zero-based slot |
 | `queuedOrderFirst/Second/Third(unit, slot)` | The action payload described below |
@@ -445,7 +453,7 @@ unpaid trainee.
 | `trainingKind(building, slot)` | Unit kind in a zero-based production slot |
 | `trainingTicket(building, slot)` | Stable cancellation ticket for the selected trainee |
 | `trainingPaid(building, slot)` | `1` once the trainee is funded, `0` otherwise |
-| `trainingDeferred(building, slot)` | `1` for a trainee ordered with `queueTrain`, `0` otherwise |
+| `trainingDeferred(building, slot)` | `1` for a trainee originally queued unpaid, `0` otherwise |
 | `trainingTicks(building)` | Remaining ticks for the active trainee |
 | `trainingRepeat(building)` | The producer's Repeat toggle, `1` on or `0` off |
 | `rallyKind(building)` | `0` move, `1` gold, `2` wood; `-1` if unset |

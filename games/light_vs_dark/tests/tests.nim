@@ -66,6 +66,7 @@ import
   test_script_build_queue,
   test_build_queue_network,
   test_global_build_queue,
+  test_prebuild_training,
   test_basic_stances,
   test_order_queue,
   test_move_priority,

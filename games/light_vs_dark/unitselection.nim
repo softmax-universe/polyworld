@@ -12,10 +12,8 @@ proc buildingCommandGroup*(world: World, player: int32,
     kinds: seq[BuildingKind]
   for id in selected:
     if id.isUnitId: return
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let building = world.buildings[index]
-    if building.owner != player or building.hp <= 0 or
+    let building = world.productionSite(id)
+    if building.id == NoEntity or building.owner != player or building.hp <= 0 or
         building.state == BuildingDying: continue
     if members[building.kind].len == 0:
       kinds.add building.kind

@@ -391,6 +391,9 @@ proc queueRepeatTraining*(player, buildingId: int32, enabled: bool) =
 
 proc repeatTrainingEnabled*(world: World, player, buildingId: int32): bool =
   ## Reads the latest local toggle while its authoritative command is pending.
+  if world == nil: return false
+  let building = world.productionSite(buildingId)
+  if building.id == NoEntity or building.owner != player: return false
   template matches(command: PlayerCommand): bool =
     command.kind == CommandRepeatTraining and command.player == player and
       command.entityId == buildingId
@@ -400,9 +403,7 @@ proc repeatTrainingEnabled*(world: World, player, buildingId: int32): bool =
     let reservation = inFlight[i]
     if reservation.world == world and matches(reservation.command):
       return reservation.command.first == 1
-  let index = world.buildingIndex(buildingId)
-  index >= 0 and world.buildings[index].owner == player and
-    world.buildings[index].repeatTraining
+  building.repeatTraining
 
 proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
     kind: UnitKind, deferred = false): int32 =
@@ -413,21 +414,24 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
   for reservation in inFlight:
     if reservation.world == world: commands.add reservation.command
   commands.add pending
-  let stats = unitOf(player, kind)
-  if not deferred and world.purchaseResourceReason(player, stats.gold, stats.wood,
-      stats.food).len > 0: return
+  let
+    stats = unitOf(player, kind)
+    canPayNow = not deferred and world.purchaseResourceReason(player, stats.gold,
+      stats.wood, stats.food).len == 0
   var start = 0
   if rotationWorld == world:
     for i, id in selected:
       if id == lastProducer: start = i + 1
   var bestLoad = int.high
   for offset in 0 ..< selected.len:
-    let id = selected[(start + offset) mod selected.len]
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let structure = world.buildings[index]
-    if structure.owner != player or structure.hp <= 0 or
-        not world.canTrain(id, kind, deferred): continue
+    let
+      id = selected[(start + offset) mod selected.len]
+      structure = world.productionSite(id)
+      queueUnpaid = deferred or structure.state == BuildingUnderConstruction
+    if structure.id == NoEntity or structure.owner != player or
+        structure.hp <= 0 or (not queueUnpaid and not canPayNow) or
+        not world.canTrain(id, kind, deferred = queueUnpaid):
+      continue
     var load = structure.queueLength.int
     for command in commands:
       if command.kind == CommandTrain and command.player == player and command.entityId == id:
@@ -435,6 +439,23 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
     if load < QueueSlots and load < bestLoad:
       result = id
       bestLoad = load
+
+proc selectedTrainingIsDeferred*(world: World, player: int32,
+    selected: openArray[int32], kind: UnitKind, deferred = false): bool =
+  ## The producer chosen by the ordinary shortcut determines whether it pays now.
+  if deferred: return true
+  if world == nil or player < 0 or player >= world.players.len: return false
+  let id = world.selectedProducer(player, selected, kind)
+  if id != NoEntity: return world.productionSite(id).state == BuildingUnderConstruction
+  # Keep an unavailable prebuild card free of resource warnings.
+  let kindProducer = unitOf(player, kind).trainedAt
+  for producer in selected:
+    let building = world.productionSite(producer)
+    if building.id == NoEntity or building.owner != player or building.kind != kindProducer or
+        building.hp <= 0 or building.state == BuildingDying:
+      continue
+    if building.state == BuildingComplete: return false
+    result = true
 
 proc cancellingTicket(world: World, player, buildingId, ticket: int32): bool =
   let cancel = PlayerCommand(kind: CommandCancelTraining, player: player,
@@ -448,10 +469,8 @@ proc selectedTrainingCount*(world: World, player: int32,
   ## Badges count accepted and pending work across the selected producer union.
   for i, id in selected:
     if id in selected.toOpenArray(0, i - 1): continue
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.state != BuildingComplete: continue
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying: continue
     for slot in 0 ..< b.queueLength.int:
       if b.queue[slot] == uint8(kind.ord + 1) and
           not world.cancellingTicket(player, id, b.queueTickets[slot]):
@@ -470,7 +489,8 @@ proc queueSelectedTrain*(world: World, player: int32, selected: openArray[int32]
     kind: UnitKind, deferred = false): bool =
   let id = world.selectedProducer(player, selected, kind, deferred)
   if id == NoEntity: return false
-  queueTrain(player, id, kind.ord.int32, deferred)
+  queueTrain(player, id, kind.ord.int32,
+    deferred or world.productionSite(id).state == BuildingUnderConstruction)
   rotationWorld = world
   lastProducer = id
   true
@@ -543,9 +563,13 @@ proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int3
   ## Undo the newest request, preferring waiting units over active training.
   if world == nil or player < 0 or player >= world.players.len: return false
   template matchingTrain(command: PlayerCommand): bool =
-    command.kind == CommandTrain and command.player == player and
-      command.first == kind.ord.int32 and command.entityId in selected and
-      world.buildingOwner(command.entityId) == player
+    block:
+      if command.kind == CommandTrain and command.player == player and
+          command.first == kind.ord.int32 and command.entityId in selected:
+        let building = world.productionSite(command.entityId)
+        building.id != NoEntity and building.owner == player
+      else:
+        false
   for i in countdown(pending.high, 0):
     if matchingTrain(pending[i]):
       pending.delete(i)
@@ -559,11 +583,9 @@ proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int3
   var bestTicket, bestBuilding: int32
   var bestWaiting = false
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let building = world.buildings[index]
-    if building.owner != player or building.hp <= 0 or
-        building.state != BuildingComplete: continue
+    let building = world.productionSite(id)
+    if building.id == NoEntity or building.owner != player or building.hp <= 0 or
+        building.state == BuildingDying: continue
     for slot in 0 ..< building.queueLength:
       let ticket = building.queueTickets[slot]
       if building.queue[slot] != uint8(kind.ord + 1) or ticket <= 0 or
@@ -713,7 +735,8 @@ proc settleProductionReservation*(game: Game, action: ReplayAction,
     sequence: uint64, accepted: bool) =
   if game.world.retireProductionReservation(action, sequence) and accepted:
     # A direct purchase can be inserted ahead of deferred training.
-    let building = game.world.buildings[game.world.buildingIndex(action.entityId)]
+    let building = game.world.productionSite(action.entityId)
+    if building.id == NoEntity or building.queueLength == 0: return
     var ticket = 0'i32
     for slot in 0 ..< building.queueLength:
       ticket = max(ticket, building.queueTickets[slot])

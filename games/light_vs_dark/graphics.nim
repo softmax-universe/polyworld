@@ -2721,8 +2721,9 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc addAirborneStoneWarnings()
 
-  proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3) =
-    ## Batches spell and splash shapes on the ground and in current sight.
+  proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3,
+      pings: openArray[MapPing]) =
+    ## Batches world effects, including signals addressed to this viewer.
     worldShapes.clear()
     addAirborneStoneWarnings()
     worldShapes.addCatapultSplashShapes(
@@ -2785,6 +2786,11 @@ proc runGraphics*(network: NetworkMatch = nil,
             0.18'f32
         worldShapes.addTriangle([centre, previous, point], [core, edge, edge])
         previous = point
+    if matchMenu == HiddenMatchMenu:
+      for ping in pings:
+        let ground = clickTilePoint(ping.x, ping.y, includeWater = true)
+        let age = (float32(run.world.tick - ping.tick) + frameAlpha) / TickRate.float32
+        worldShapes.addMapPingFlare(ground + vec3(0, 0.04'f, 0), cameraRight, age)
     worldShapes.draw(viewProjection)
 
   proc particleTargetPosition(id: int32, requireVisible = false): tuple[
@@ -3366,7 +3372,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         drawTargetOutline(view, projection, viewProjection)
         drawQueuedBuildGhosts(viewProjection)
         drawBuildGhost(viewProjection)
-        drawSpellEffects(viewProjection, barCameraRight, barCameraUp)
+        drawSpellEffects(viewProjection, barCameraRight, barCameraUp, visiblePings)
         particles.drawParticles(
           viewProjection,
           barCameraRight,
@@ -3439,15 +3445,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           menuOrigin = sk.beginLvdMatchMenu(window, matchMenu == MatchSettings)
         let beforeHud = transport
         if matchMenu == HiddenMatchMenu:
-          for ping in visiblePings:
-            if ping.player < 0 or ping.player >= teamColors.len:
-              continue
-            let point = screenPosition(clickTilePoint(ping.x, ping.y),
-              viewProjection)
-            if insideBox(point, vec2(0), window.size.vec2):
-              sk.drawMapPingMarker(point / sk.uiScale,
-                teamColors[ping.player],
-                (run.world.tick - ping.tick).float32 / TickRate.float32)
           block:
             let bindings = inputBindings
             defer: inputBindings = bindings

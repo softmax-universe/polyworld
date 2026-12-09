@@ -1671,15 +1671,12 @@ proc drawUi*(
   sk.drawMinimapCamera(window, area, cameraTarget, cameraDistance, cameraPitch)
   sk.pushClipRect(rect(area.origin, area.size))
   for ping in pings:
-    if ping.player < 0 or ping.player >= teamColors.len:
-      continue
     let point = minimapPoint(tile2(ping.x, ping.y), area) + vec2(cell / 2)
-    sk.drawMapPingMarker(point, teamColors[ping.player],
-      (run.world.tick - ping.tick).float32 / TickRate.float32, minimap = true)
+    sk.drawMinimapPing(point, (run.world.tick - ping.tick).float32 / TickRate.float32)
   for alert in alerts:
     let point = minimapPoint(alert.tile, area) + vec2(cell / 2)
-    sk.drawMapPingMarker(point, rgbx(255, 65, 55, 255),
-      (run.world.tick - alert.tick).float32 / TickRate.float32, minimap = true)
+    sk.drawAttackAlertMarker(point,
+      (run.world.tick - alert.tick).float32 / TickRate.float32)
   sk.popClipRect()
   let canSwitchView = options.playerSlot == 0 or run.replayMode
   for i, button in minimap.views:

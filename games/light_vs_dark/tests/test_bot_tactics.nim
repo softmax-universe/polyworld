@@ -219,8 +219,18 @@ block waveStrength:
     doAssert brain.runtime.getGlobal("sentCount") == size
     doAssert brain.runtime.getGlobal("sentStrength") == size * 100
 
-  # Ten Riders and one Archer still fall short of the next wave's 1600 firepower.
-  let waiting = world.recruit(KnightUnit, 10) & world.recruit(ArcherUnit, 1)
+  # Stage a mixed wave exactly one Rider below its firepower requirement.
+  let host = buildOverlordHost(0)
+  var firepower = initRuntime(compile(
+    "rider = unitFirepower(" & $KnightUnit.ord & ")\n" &
+    "archer = unitFirepower(" & $ArcherUnit.ord & ")\n", host), host)
+  discard firepower.run()
+  let
+    target = brain.runtime.getGlobal("waveTarget")
+    riderPower = firepower.getGlobal("rider")
+    archerPower = firepower.getGlobal("archer")
+    riderCount = (target - archerPower - 1) div riderPower
+    waiting = world.recruit(KnightUnit, riderCount) & world.recruit(ArcherUnit, 1)
   game.runBotDecisions()
   for id in waiting:
     doAssert not world.units[world.unitIndex(id)].attackMove
@@ -230,7 +240,7 @@ block waveStrength:
     doAssert world.units[world.unitIndex(id)].attackMove
   let strength = brain.runtime.getGlobal("sentStrength")
   doAssert not brain.failed, brain.lastError
-  doAssert strength >= 1600 and brain.runtime.getGlobal("sentCount") == waiting.len + last.len
+  doAssert strength >= target and brain.runtime.getGlobal("sentCount") == waiting.len + last.len
   doAssert brain.runtime.getGlobal("waveTarget") == strength * 2
 
 echo "Testing focus skips distant targets and wounded troops use nearby cover"

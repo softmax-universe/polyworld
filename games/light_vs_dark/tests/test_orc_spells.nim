@@ -45,14 +45,15 @@ block casterManaStartsRegeneratesAndCaps:
         patient = world.addUnit(player, SoldierUnit, tile2(22, 20))
       patient.hp = 10
       doAssert caster.mana == 85
-      world.run(CasterManaRegenTicks - 1)
+      let regenInterval = if kind == MageUnit: 40 else: 20
+      world.run(regenInterval - 1)
       doAssert caster.mana == 85
       world.run(1)
       doAssert caster.mana == 86
       doAssert patient.hp == 10, "Unresearched casters must not automatically heal"
       caster.mana = 254
       caster.manaRegenTicks = 0
-      world.run(CasterManaRegenTicks * 2)
+      world.run(regenInterval * 2)
       doAssert caster.mana == 255
 
 block bothCastersMatchSoldierMovement:

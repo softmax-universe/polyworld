@@ -3903,7 +3903,7 @@ proc advanceMagic(w: World, unit: Unit) =
   if isCaster(unit.kind):
     if unit.mana < CasterMaxMana:
       inc unit.manaRegenTicks
-      if unit.manaRegenTicks >= CasterManaRegenTicks:
+      if unit.manaRegenTicks >= casterManaRegenInterval(unit.kind):
         unit.mana = min(CasterMaxMana, unit.mana + 1)
         unit.manaRegenTicks = 0
     else:

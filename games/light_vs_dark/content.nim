@@ -520,6 +520,7 @@ const
   CasterMaxMana* = 255'i32
   CasterStartingMana* = 85'i32
   CasterManaRegenTicks* = wc1Ticks(40)
+  WarlockManaRegenTicks* = CasterManaRegenTicks * 2
   CasterAttackManaCost* = 5'i32
   CasterMoveRating* = 6'i32
   SummonDecayTicks* = wc1Ticks(45)
@@ -539,6 +540,9 @@ const
   PoisonCloudIntervalTicks* = TickRate div 4
   PoisonCloudDurationTicks* = TickRate * 10
     ## LvD effect tuning; WC1's cloud damage and duration remain unverified.
+
+proc casterManaRegenInterval*(kind: UnitKind): int32 =
+  if kind == MageUnit: WarlockManaRegenTicks else: CasterManaRegenTicks
 
 proc unitMoveRating*(kind: UnitKind, carrying = false): int32 =
   ## Returns the Orc walking rating shared by both player appearances.
@@ -791,7 +795,7 @@ proc contentHash*(): uint64 =
     AttackMissPercent, WorkerMoveRating, WorkerLoadedMoveRating,
     InfantryMoveRating, WorkerArmorLevels, WorkerRepairHp,
     WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks,
-    CasterMaxMana, CasterStartingMana, CasterManaRegenTicks,
+    CasterMaxMana, CasterStartingMana, CasterManaRegenTicks, WarlockManaRegenTicks,
     CasterAttackManaCost, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,
     SoldierContactRiderSpeedPercent, SoldierContactSlowTicks,

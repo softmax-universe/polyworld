@@ -346,7 +346,7 @@ proc start(item: Item, state: var State, plan: var Plan, economy: Economy) =
     second: seconds(state.tick), count: 1, casterIndex: -1)
 
 proc castDelay(spell: SpellKind, count: int): int =
-  max(0, spellMana(spell).int * count - CasterStartingMana.int) * CasterManaRegenTicks.int
+  max(0, spellMana(spell).int * count - CasterStartingMana.int) * WarlockManaRegenTicks.int
 
 proc spidersPerCast(): int = min(4, (CasterMaxMana div spellMana(SpidersSpell)).int)
 

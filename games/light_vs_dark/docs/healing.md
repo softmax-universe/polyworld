@@ -29,7 +29,8 @@ Position suppresses the automatic step back.
 |---|---:|
 | Starting mana | 85 |
 | Maximum mana | 255 |
-| Regeneration | 1 per 40 reference frames / 20 LvD ticks (about 0.833s) |
+| Necrolyte regeneration | 1 per 20 LvD ticks (about 0.83s) |
+| Warlock regeneration | 1 per 40 LvD ticks (about 1.67s) |
 | Basic attack | 5 mana |
 
 Research is an independent, one-time unlock. Each spell can be researched without

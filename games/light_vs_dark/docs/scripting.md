@@ -395,9 +395,10 @@ within six tiles with an available spawn tile and unit slot. It rejects hidden
 corpses even when they belong to the caster. Neither automatic spell follows a
 target or interrupts orders.
 
-Casters start with 85 of 255 mana, regenerate one every 20 simulation ticks
-(about 0.833 seconds), and spend five on basic attacks. Summons cannot be trained,
-cost no gold/wood or food, and instead consume casting mana. Unit kinds `7`, `8`, `9` are Daemon, Skeleton, and Spider.
+Casters start with 85 of 255 mana and spend five on basic attacks. Necrolytes
+regenerate one mana every 20 simulation ticks and Warlocks every 40.
+Summons cannot be trained, cost no gold/wood or food, and instead consume casting
+mana. Unit kinds `7`, `8`, `9` are Daemon, Skeleton, and Spider.
 See [Spellcasting and healing](healing.md) for research costs, casting rules and
 timing limits.
 

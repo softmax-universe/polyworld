@@ -294,7 +294,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Mana pool", $CasterMaxMana)
     result.rows.add ("Starting mana", $CasterStartingMana)
     result.rows.add ("Attack mana", $CasterAttackManaCost)
-    result.rows.add ("Mana regen", "1 per " & tooltipSeconds(CasterManaRegenTicks))
+    result.rows.add ("Mana regen", "1 per " & tooltipSeconds(casterManaRegenInterval(kind)))
   if stats.splash > 0: result.rows.add ("Splash damage", $stats.splash)
   if kind == CatapultUnit:
     result.rows.add ("Minimum range", $CatapultMinRangeTiles & " tiles")

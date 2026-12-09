@@ -58,6 +58,11 @@ const
     ## One hour is the largest finite time limit; zero means no time limit.
 
 type
+  MapPingKind* = enum
+    NeutralPing, AttackPing, DefendPing, WarningPing, FallbackPing, HeartPing,
+    BrokenHeartPing
+    ## Serialized by ordinal in the ping action's entity field. Keep zero neutral.
+
   ReplayPlayerSetup* = object
     id*: int32
       ## Zero-based player slot, independent of its faction.
@@ -89,7 +94,7 @@ type
     offset*: FixedVec2
       ## Movement and ground aim offsets from the named tile center.
     entityId*: int32
-      ## The owned acting entity, or zero for diplomacy, pings, and surrender.
+      ## The owned acting entity, a ping type, or zero for diplomacy and surrender.
     first*, second*, third*: int32
       ## Payload interpreted per kind:
       ##   Move      x, y, unused
@@ -188,6 +193,10 @@ proc pingAudience*(action: ReplayAction): uint64 =
   uint64(cast[uint32](action.third)) or
     (uint64(cast[uint32](action.target)) shl 32)
 
+proc pingKind*(action: ReplayAction): MapPingKind =
+  ## Interprets the entity field of a validated ping action.
+  MapPingKind(action.entityId)
+
 proc validatePing*(action: ReplayAction, setup: Setup,
     submission = false) =
   ## Validates pings independently of decision ticks and owned entities.
@@ -199,7 +208,7 @@ proc validatePing*(action: ReplayAction, setup: Setup,
   if action.first < 0 or action.first >= int32(setup.gridTiles) or
     action.second < 0 or action.second >= int32(setup.gridTiles):
       fail("replay ping names a tile outside the map")
-  if action.append or action.entityId != NoEntity or
+  if action.append or action.entityId notin 0'i32 .. int32(high(MapPingKind)) or
     action.offset != FixedVec2Zero or action.text.len > 0:
       fail("replay ping has an invalid command payload")
   let audience = action.pingAudience()

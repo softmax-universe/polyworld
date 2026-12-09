@@ -41,7 +41,7 @@ names for variables, arrays, and subroutines.
 | Apply local combat tactics | `combatMicro(unitId)` |
 | Balance gold assignments | `nearestUnsaturatedMine(maxDistance)`, `nearestUnassignedMine(x, y, maxDistance)`, `obsMineAssignment(i)` |
 | Diplomacy and player communication | Existing diplomacy, `sendChat`, and mailbox functions |
-| Ping the map for allies | `sendMapPing(x, y)`, `mapPingCount()`, `mapPingPlayer/X/Y/Tick(slot)` |
+| Ping the map for allies | `sendMapPing(x, y)`, `sendTypedMapPing(x, y, kind)`, `mapPingCount()`, `mapPingPlayer/X/Y/Tick/Kind(slot)` |
 
 Selection boxes, control groups, camera movement, menus, settings, and visual
 previews are UI conveniences. Scripts work with entity IDs and query their own
@@ -452,13 +452,25 @@ The integer payload fields are useful when inspecting other command kinds.
 
 ## Allied map pings
 
-`sendMapPing(x, y)` uses the same map coordinates and audience as the human ping.
-It returns `1` when accepted or submitted. Use `mapPingCount()`
-and `mapPingPlayer(slot)`, `mapPingX(slot)`, `mapPingY(slot)`, and
-`mapPingTick(slot)` to read the pings visible to the calling player. Indices
-start at `0`, and the field readers return `-1` for invalid slots. The list is
-fixed from the first read through the end of that decision, and includes pings
-that are still visible on the map.
+`sendMapPing(x, y)` sends a plain ping. `sendTypedMapPing(x, y, kind)` uses the
+same map coordinates and allied audience as the human ping wheel. Both return
+`1` when accepted or submitted.
+
+| Kind | Ping |
+| --- | --- |
+| `0` | Plain |
+| `1` | Attack |
+| `2` | Defend |
+| `3` | Warning |
+| `4` | Fall Back |
+| `5` | Heart |
+| `6` | Broken Heart |
+
+Use `mapPingCount()` and `mapPingPlayer(slot)`, `mapPingX(slot)`,
+`mapPingY(slot)`, `mapPingTick(slot)`, and `mapPingKind(slot)` to read the pings
+visible to the calling player. Indices start at `0`, and the field readers
+return `-1` for invalid slots. The list is fixed from the first read through
+the end of that decision and includes pings that are still visible on the map.
 
 ## Line formations
 

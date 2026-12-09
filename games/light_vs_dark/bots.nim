@@ -610,6 +610,11 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     int32(activeGame.sendMapPing(playerId, args[0], args[1]))
   discard result.addFunction("sendMapPing", 2, sendMapPingProc, 60)
 
+  let sendTypedMapPingProc: HostProc = proc(args: openArray[int32]): int32 =
+    if args[2] notin 0'i32 .. int32(high(MapPingKind)): return 0
+    int32(activeGame.sendMapPing(playerId, args[0], args[1], MapPingKind(args[2])))
+  discard result.addFunction("sendTypedMapPing", 3, sendTypedMapPingProc, 60)
+
   let mapPingCountProc: HostProc = proc(args: openArray[int32]): int32 =
     int32(readPingSnapshot(playerId).len)
   discard result.addQuery("mapPingCount", 0, mapPingCountProc, 8)
@@ -618,12 +623,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     let callback: HostProc = proc(args: openArray[int32]): int32 =
       let pings = readPingSnapshot(playerId)
       if args[0] < 0 or args[0] >= pings.len: return -1
-      pings[args[0]].field
+      int32(pings[args[0]].field)
     discard result.addQuery(name, 1, callback, 8)
   pingReader("mapPingPlayer", player)
   pingReader("mapPingX", x)
   pingReader("mapPingY", y)
   pingReader("mapPingTick", tick)
+  pingReader("mapPingKind", kind)
 
   for name in OverlordDataNames:
     discard result.addData(name)

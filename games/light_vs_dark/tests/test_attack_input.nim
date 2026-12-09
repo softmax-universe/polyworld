@@ -122,7 +122,9 @@ proc main() =
     pointAtTile(target)
 
   proc processInputFrame(focused = true) =
-    defer: worldSelectionButtons = {}
+    defer:
+      worldSelectionButtons = {}
+      mapPingPointerCaptured = false
     applyPresentedSelection(focused)
     updateCamera(0, focused = focused)
     if focused and matchMenu == HiddenMatchMenu and not humanCommunicationBlocksGameplay() and
@@ -192,9 +194,14 @@ proc main() =
         vp, cameraTarget.y)
       let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
       inputFrame({KeyBacktick})
+      check run.submissions.len == 0
+      inputFrame({KeyBacktick})
+      check run.submissions.len == 0
+      inputFrame(released = {KeyBacktick})
       require run.submissions.len == 1
       let action = run.submissions[0]
       check action.kind == ActionPing
+      check action.pingKind == NeutralPing
       check action.playerId == 0
       check (action.first, action.second) == (x, y)
       check selectedIds == @[soldier] and primaryId == soldier
@@ -202,9 +209,7 @@ proc main() =
       inputFrame({KeyBacktick})
       check run.submissions.len == 1
       inputFrame(released = {KeyBacktick})
-      inputFrame({KeyBacktick})
       check run.submissions.len == 2
-      inputFrame(released = {KeyBacktick})
 
       # Two taps received before the next frame still send both pings.
       window.onButtonPress(KeyBacktick)
@@ -224,6 +229,7 @@ proc main() =
         run.world.map.height)
       require tile != NoTile
       inputFrame({KeyBacktick})
+      inputFrame(released = {KeyBacktick})
       require run.submissions.len == 1
       let action = run.submissions[0]
       check action.kind == ActionPing
@@ -231,7 +237,73 @@ proc main() =
       check selectedIds == @[soldier] and primaryId == soldier
       check cameraTarget == startingCamera
       check not minimapPanning and not selectionStarted
+
+    test "hold and release selects each icon at the original battlefield tile":
+      for kind in AttackPing .. BrokenHeartPing:
+        fixture()
+        let ground = pickGroundPoint(window.mousePos.vec2, window.viewSize.vec2,
+          vp, cameraTarget.y)
+        let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
+        presentedProjection = vp
+        presentedSize = window.size
+        inputFrame({KeyBacktick})
+        require mapPingGesture.target.tile == tile2(x, y)
+        mapPingGesture.startedAt = getMonoTime() - MapPingHoldTime
+        check mapPingWheelOpen()
+        let angle = float32(kind.ord - AttackPing.ord) * PI.float32 / 3
+        pointAt((mapPingWheelCenter() + vec2(sin(angle), -cos(angle)) * 53) * sk.uiScale)
+        check mapPingWheelSelection(window.mousePos.vec2) == kind
+        inputFrame({KeyBacktick})
+        check run.submissions.len == 0
+        inputFrame(released = {KeyBacktick})
+        require run.submissions.len == 1
+        let action = run.submissions[0]
+        check action.kind == ActionPing and action.pingKind == kind
+        check (action.first, action.second) == (x, y)
+        check selectedIds == @[soldier] and primaryId == soldier
+
+    test "clamped minimap wheel chooses the visible sector and keeps the marked tile":
+      fixture()
+      let
+        layout = currentLayout(window)
+        minimap = attackMinimapArea(layout).fitMinimap(run.world.map.side, run.world.map.height)
+      pointAt((minimap.origin + minimap.size * vec2(0.96, 0.04)) * sk.uiScale)
+      let tile = attackMinimapTile(layout, sk.mousePos, run.world.map.side,
+        run.world.map.height)
+      require tile != NoTile
+      inputFrame({KeyBacktick})
+      mapPingGesture.startedAt = getMonoTime() - MapPingHoldTime
+      let center = mapPingWheelCenter()
+      check center != sk.mousePos
+      check mapPingWheelSelection(window.mousePos.vec2) == NeutralPing
+      pointAt((center + vec2(-46, -26)) * sk.uiScale)
       inputFrame(released = {KeyBacktick})
+      require run.submissions.len == 1
+      let action = run.submissions[0]
+      check action.kind == ActionPing and action.pingKind == BrokenHeartPing
+      check tile2(action.first, action.second) == tile
+      check not minimapPanning and not selectionStarted
+
+    test "center release, Escape and focus loss dismiss the wheel without a ping":
+      fixture()
+      inputFrame({KeyBacktick})
+      mapPingGesture.startedAt = getMonoTime() - MapPingHoldTime
+      inputFrame(released = {KeyBacktick})
+      check run.submissions.len == 0
+
+      for escape in [true, false]:
+        inputFrame({KeyBacktick})
+        mapPingGesture.startedAt = getMonoTime() - MapPingHoldTime
+        pointAt((mapPingWheelCenter() + vec2(0, -53)) * sk.uiScale)
+        if escape:
+          inputFrame({KeyEscape})
+          check matchMenu == HiddenMatchMenu
+          inputFrame(released = {KeyEscape})
+        else:
+          inputFrame(focused = false)
+        check not mapPingGesture.active
+        inputFrame(released = {KeyBacktick})
+        check run.submissions.len == 0
 
     test "Alt-left-click still pings without replacing selection":
       fixture()

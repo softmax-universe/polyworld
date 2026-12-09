@@ -43,7 +43,7 @@ proc tree(world: World, x, y: int32): int32 =
   world.treeWood[result] = WoodPerTree
   world.blocker[result] = TreeBlocker
 
-block mapPingCommandsKeepRapidPingsForTheSameAudience:
+block mapPingCommandsKeepRapidPingsAndTheirTypesForTheSameAudience:
   let game = newGame(openTrafficMap(3), Duration,
     DiplomacySettings(teams: @[0'i32, 0, 1]))
   var setup = Setup(mapSeed: game.world.map.seed, tickRate: TickRate.uint16,
@@ -58,7 +58,9 @@ if worldTick = 0 then
   if selfPlayer = 0 then
     print sendMapPing(-1, 31) = 0
     print sendMapPing(30, 31) = 1
-    print sendMapPing(32, 31) = 1
+    print sendTypedMapPing(32, 31, 3) = 1
+    print sendTypedMapPing(32, 31, -1) = 0
+    print sendTypedMapPing(32, 31, 7) = 0
   end if
   if selfPlayer < 2 then
     print mapPingCount() = 2
@@ -66,12 +68,15 @@ if worldTick = 0 then
     print mapPingX(0) = 30
     print mapPingY(0) = 31
     print mapPingTick(0) = 0
+    print mapPingKind(0) = 0
     print mapPingX(1) = 32
+    print mapPingKind(1) = 3
   else
     print mapPingCount() = 0
   end if
   print mapPingX(-1) = -1
   print mapPingPlayer(2) = -1
+  print mapPingKind(2) = -1
 else
   print mapPingCount() = 0
 end if
@@ -82,12 +87,14 @@ end if
     brain.output = proc(event: PrintEvent) =
       if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
-  doAssert values.len == 22
+  doAssert values.len == 31
   values.allTrue()
   let actions = game.recorder.data.actions
   doAssert actions.len == 2
   for action in actions:
     doAssert action.kind == ActionPing and action.pingAudience() == 3'u64
+  doAssert actions[0].pingKind() == NeutralPing
+  doAssert actions[1].pingKind() == WarningPing
   game.world.tick = MapPingTicks
   values.setLen(0)
   game.runBotDecisions()

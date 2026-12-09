@@ -58,6 +58,8 @@ const
   SmallSelectionBoxPixels = 100.0'f32
   SelectionReach = 2.0'f
     ## World-tile distance for selecting beside a unit or building.
+  MapPingHoldTime = initDuration(milliseconds = 180)
+  MapPingWheelDragPixels = 8.0'f
 
 type
   GraphicsHooks* = object
@@ -88,6 +90,14 @@ type
   SelectionGesture = object
     first, last: Vec2
     additive, doubleClick, quick: bool
+  MapPingTarget = object
+    point: Vec2
+    tile: Tile2
+    valid: bool
+  MapPingGesture = object
+    active: bool
+    startedAt: MonoTime
+    target: MapPingTarget
 
 var
   window*: Window
@@ -95,6 +105,8 @@ var
   cameraDistance* = DefaultCameraDistance
   cameraTarget* = vec3(0, 0, 0)
   cameraEye = vec3(0, 0, 0)
+  presentedProjection: Mat4
+  presentedSize: IVec2
   panning = false
   minimapPanning* = false
   viewMode* =
@@ -164,7 +176,9 @@ var
   attackLeftStarted = false
   buildCancelClick = false
   pingClickStarted = false
-  mapPingPositions: seq[Vec2]
+  mapPingGesture: MapPingGesture
+  pendingMapPings: seq[tuple[target: MapPingTarget, kind: MapPingKind]]
+  mapPingPointerCaptured = false
 
 ## Presentation helpers
 
@@ -351,7 +365,8 @@ proc cancelGameplayGestures() =
   buildCancelClick = false
   attackLeftStarted = false
   pingClickStarted = false
-  mapPingPositions.setLen(0)
+  mapPingGesture.active = false
+  pendingMapPings.setLen(0)
   lineGesture.cancelLine()
   cancelAttackModifier()
   repairArmed = false
@@ -451,8 +466,9 @@ proc mapHalf(): float32 =
   ## Returns the map's world-space radius for drawing and camera bounds.
   run.world.map.side.float32 / 2
 
-proc sendPointerPing(point: Vec2, viewProjection: Mat4) =
-  ## Uses the same map tile for the minimap marker and battlefield marker.
+proc mapPingTargetAt(point: Vec2): MapPingTarget =
+  ## Captures the minimap tile or the battlefield pointer at press time.
+  result = MapPingTarget(point: point, tile: NoTile)
   if point.x < 0 or point.y < 0 or
       point.x >= window.viewSize.x.float32 or point.y >= window.viewSize.y.float32:
     return
@@ -460,16 +476,36 @@ proc sendPointerPing(point: Vec2, viewProjection: Mat4) =
     mouse = point / sk.uiScale
     map = run.world.map
     mini = attackMinimapTile(currentLayout(window), mouse, map.side, map.height)
-    player = options.playerSlot - 1
   if mini != NoTile and not window.statsTabHeld:
-    discard run.sendMapPing(player, mini.x.int32, mini.y.int32)
+    result.valid = true
+    result.tile = mini
   elif not mouseOverUi(window, mouse):
-    let ground = pickGroundPoint(point, window.viewSize.vec2,
+    result.valid = true
+
+proc resolveMapPingTile(target: MapPingTarget, viewProjection: Mat4): Tile2 =
+  if target.tile != NoTile: return target.tile
+  let
+    ground = pickGroundPoint(target.point, window.viewSize.vec2,
       viewProjection, cameraTarget.y)
-    let half = mapHalf()
-    if ground.x >= -half and ground.x < half and ground.z >= -half and ground.z < half:
-      let (x, y) = groundTile(ground, half, map.side)
-      discard run.sendMapPing(player, x, y)
+    half = mapHalf()
+  if ground.x < -half or ground.x >= half or ground.z < -half or ground.z >= half:
+    return NoTile
+  let (x, y) = groundTile(ground, half, run.world.map.side)
+  if run.world.map.inGrid(x, y): tile2(x, y) else: NoTile
+
+proc mapPingWheelOpen(now = getMonoTime()): bool =
+  mapPingGesture.active and now - mapPingGesture.startedAt >= MapPingHoldTime
+
+proc mapPingWheelCenter(): Vec2 =
+  let
+    viewport = window.viewSize.vec2 / sk.uiScale
+    margin = min(vec2(MapPingWheelMargin), viewport * 0.5'f)
+  clamp(mapPingGesture.target.point / sk.uiScale, margin, viewport - margin)
+
+proc mapPingWheelSelection(point: Vec2): MapPingKind =
+  if length(point - mapPingGesture.target.point) < MapPingWheelDragPixels * sk.uiScale:
+    return NeutralPing
+  mapPingWheelChoice(point / sk.uiScale - mapPingWheelCenter())
 
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
   ## Packs command icons, grayscale unit symbols, portraits, and the theme logo.
@@ -930,8 +966,6 @@ proc runGraphics*(network: NetworkMatch = nil,
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
-    presentedProjection: Mat4
-    presentedSize: IVec2
   when not defined(emscripten):
     var replaySaving: ReplaySaveState
 
@@ -1706,6 +1740,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       controlGroupFocusPending = false
       cancelGameplayGestures()
       return
+    if mapPingGesture.active or mapPingPointerCaptured: return
     pruneSelection()
     if controlGroupFocusPending:
       controlGroupFocusPending = false
@@ -1727,15 +1762,11 @@ proc runGraphics*(network: NetworkMatch = nil,
     if not worldSelectionPress and playerMode() and not run.historyPlayback and
         window.buttonPressed[MouseLeft] and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]):
-      let
-        inside = pressPoint.x >= 0 and pressPoint.y >= 0 and
-          pressPoint.x < window.viewSize.x.float32 and pressPoint.y < window.viewSize.y.float32
-        onMinimap = attackMinimapTile(currentLayout(window), pressUi,
-          run.world.map.side, run.world.map.height) != NoTile and not window.statsTabHeld
-      if inside and (onMinimap or not mouseOverUi(window, pressUi)):
+      let target = mapPingTargetAt(pressPoint)
+      if target.valid:
         cancelGameplayGestures()
         pingClickStarted = true
-        mapPingPositions.add pressPoint
+        pendingMapPings.add (target, NeutralPing)
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
         (attackMoveArmed or attackGroundArmed or castArmed >= 0) and pendingBuild < 0
@@ -1933,6 +1964,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     let xz = tileCentreXZ(tile2(x, y))
     vec3(xz.x, surfaceHeight(xz.x, xz.y, includeWater), xz.y)
 
+  proc mapPingFlareGround(ping: MapPing): Vec3 =
+    clickTilePoint(ping.x, ping.y, includeWater = true) + vec3(0, 0.04'f, 0)
+
   proc drawSelectedOrderMarkers(viewProjection: Mat4) =
     ## Rebuilds looping destinations from the selected units' current orders.
     let owner =
@@ -2081,11 +2115,15 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
-    if mapPingPositions.len > 0:
+    if pendingMapPings.len > 0:
       if focused and playerMode() and not run.historyPlayback:
-        for point in mapPingPositions:
-          sendPointerPing(point, viewProjection)
-      mapPingPositions.setLen(0)
+        for ping in pendingMapPings:
+          let tile = resolveMapPingTile(ping.target, viewProjection)
+          if tile != NoTile:
+            discard run.sendMapPing(options.playerSlot - 1, tile.x.int32,
+              tile.y.int32, ping.kind)
+      pendingMapPings.setLen(0)
+    if mapPingGesture.active or mapPingPointerCaptured: return
     if trainingQueueClick:
       if not window.buttonDown[MouseRight]:
         trainingQueueClick = false
@@ -2796,9 +2834,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         previous = point
     if matchMenu == HiddenMatchMenu:
       for ping in pings:
-        let ground = clickTilePoint(ping.x, ping.y, includeWater = true)
         let age = (float32(run.world.tick - ping.tick) + frameAlpha) / TickRate.float32
-        worldShapes.addMapPingFlare(ground + vec3(0, 0.04'f, 0), cameraRight, age)
+        worldShapes.addMapPingFlare(mapPingFlareGround(ping), cameraRight, age)
     worldShapes.draw(viewProjection)
 
   proc particleTargetPosition(id: int32, requireVisible = false): tuple[
@@ -3192,7 +3229,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       leaveMatch = true
 
   window.onFrame = proc() =
-    defer: worldSelectionButtons = {}
+    defer:
+      worldSelectionButtons = {}
+      mapPingPointerCaptured = false
     applyPresentedSelection()
     pumpCogent(run, int(options.playerSlot) - 1)
     # AppKit can invoke the frame callback while restoring the window frame.
@@ -3537,15 +3576,30 @@ proc runGraphics*(network: NetworkMatch = nil,
         var menuOrigin: Vec2
         if matchMenu == HiddenMatchMenu:
           sk.beginPixelUi(window)
+          for ping in visiblePings:
+            if ping.kind == NeutralPing: continue
+            let
+              age = (float32(run.world.tick - ping.tick) + frameAlpha) / TickRate.float32
+              top = mapPingFlareTop(mapPingFlareGround(ping), barCameraRight, age)
+              point = screenPosition(top, viewProjection)
+            if point.x >= 0 and point.y >= 0 and
+                point.x < window.viewSize.x.float32 and point.y < window.viewSize.y.float32:
+              sk.drawMapPingBadge(point / sk.uiScale, ping.kind, age)
         else:
           menuOrigin = sk.beginLvdMatchMenu(window, matchMenu == MatchSettings)
         let beforeHud = transport
         if matchMenu == HiddenMatchMenu:
           block:
-            let bindings = inputBindings
-            defer: inputBindings = bindings
+            let
+              bindings = inputBindings
+              pointer = sk.mousePos
+            defer:
+              inputBindings = bindings
+              sk.mousePos = pointer
             if worldSelectionButtons != {}:
               inputBindings = maskShortcutBindings(bindings, worldSelectionButtons)
+            if mapPingGesture.active or mapPingPointerCaptured:
+              sk.mousePos = vec2(-10000)
             drawUi(
               sk,
               window,
@@ -3684,6 +3738,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         if matchMenu == HiddenMatchMenu and hooks.overlay != nil:
           hooks.overlay()
         sk.drawCogentPanel(window)
+        if matchMenu == HiddenMatchMenu and mapPingWheelOpen():
+          sk.drawMapPingWheel(mapPingWheelCenter(), mapPingWheelSelection(window.mousePos.vec2))
         sk.endUi()
         if matchMenu == HiddenMatchMenu:
           drawStatsOverlay(sk, window, teamColors)
@@ -3732,6 +3788,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     if button != DoubleClick:
       applyPresentedSelection()
     window.captureCursorConfinement(button)
+    if mapPingGesture.active:
+      if button == KeyEscape or MenuInput.matches(button):
+        mapPingGesture.active = false
+      if button in {MouseLeft, MouseRight, MouseMiddle}:
+        mapPingPointerCaptured = true
+      return
     checkAttackSelection()
     if button == MouseRight and matchMenu == HiddenMatchMenu and
         not bindingCapture and window.cancelTrainingAt(
@@ -3768,7 +3830,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       if button notin shortcutHeldButtons:
         shortcutHeldButtons.incl button
         shortcutFrameButtons.incl button
-        mapPingPositions.add eventPoint
+        var target = mapPingTargetAt(eventPoint)
+        if target.valid and target.tile == NoTile and presentedSize.x > 0 and
+            presentedSize == window.size:
+          target.tile = resolveMapPingTile(target, presentedProjection)
+          target.valid = target.tile != NoTile
+        if target.valid:
+          mapPingGesture = MapPingGesture(active: true, startedAt: pressedAt,
+            target: target)
       return
     if matchMenu == HiddenMatchMenu and hooks.key != nil:
       if hooks.key(button, actionCam):
@@ -4025,7 +4094,16 @@ proc runGraphics*(network: NetworkMatch = nil,
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
   window.onButtonRelease = proc(button: Button) =
-    captureSelectionRelease(button, window.selectionEventPoint(button))
+    let eventPoint = window.selectionEventPoint(button)
+    if button == KeyBacktick and mapPingGesture.active:
+      if matchMenu == HiddenMatchMenu and not bindingCapture and playerMode() and
+          not run.historyPlayback and not humanCommunicationBlocksGameplay():
+        let wheelOpen = mapPingWheelOpen()
+        let kind = if wheelOpen: mapPingWheelSelection(eventPoint) else: NeutralPing
+        if not wheelOpen or kind != NeutralPing:
+          pendingMapPings.add (mapPingGesture.target, kind)
+      mapPingGesture.active = false
+    captureSelectionRelease(button, eventPoint)
     when defined(linux) and not defined(emscripten):
       # Windy sends X11's double-click event just after the left-button release.
       if button != MouseLeft: applyPresentedSelection()

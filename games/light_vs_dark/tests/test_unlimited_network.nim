@@ -37,7 +37,7 @@ block unlimitedRelayAndReplay:
   doAssert session.game.sendChat(0, -2, "Unlimited match") > 0
   let pingX = int32(unit.tile.x)
   doAssert session.game.sendMapPing(0, pingX, unit.tile.y)
-  doAssert session.game.sendMapPing(0, pingX + 1, unit.tile.y)
+  doAssert session.game.sendMapPing(0, pingX + 1, unit.tile.y, BrokenHeartPing)
   session.flushSubmissions()
   network.exchange()
   for frame in 0 ..< TickRate:
@@ -52,17 +52,18 @@ block unlimitedRelayAndReplay:
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   doAssert data.header.setup.maximumTicks == 0 and data.config.maxTicks == 0
   var held, chatted = false
-  var pingXs: seq[int32]
+  var pings: seq[tuple[x: int32, kind: MapPingKind]]
   for action in data.actions:
     held = held or action.kind == ActionHoldPosition
     chatted = chatted or action.kind == ActionChat
     if action.kind == ActionPing:
-      pingXs.add action.first
-  doAssert held and chatted and pingXs == @[pingX, pingX + 1]
+      pings.add (action.first, action.pingKind())
+  doAssert held and chatted and pings == @[(pingX, NeutralPing),
+    (pingX + 1, BrokenHeartPing)]
   doAssert data.hashes == network.sessions[1].game.recorder.data.hashes
   doAssert data.actions == network.sessions[1].game.recorder.data.actions
   let
-    playback = Game(world: initial.clone())
+    playback = Game(world: initial.clone(), replayMode: true, replayData: data)
     cursor = initReplayPlayer(data)
   proc replay(world: World) =
     ## Applies only simulation commands from the recorded authoritative stream.
@@ -75,6 +76,10 @@ block unlimitedRelayAndReplay:
     doAssert playback.stateHash() == expected
   doAssert playback.world.tick == data.hashes.len
   doAssert not playback.world.over
+  let shown = playback.activeMapPings(0)
+  doAssert shown.len == 2 and shown[0].kind == NeutralPing and
+    shown[1].kind == BrokenHeartPing
+  doAssert playback.activeMapPings(1).len == 0
 echo "PASS unlimited relay matches remain active and replay every recorded tick"
 
 block commandsAfterFormerTimeLimits:

@@ -1,10 +1,12 @@
 ## Allied map pings travel through the ordered replay tape, outside the world.
 import content, maps, replays, sim
+export MapPingKind
 
 const MapPingTicks* = TickRate * 4
 
 type MapPing* = object
   player*, x*, y*, tick*: int32
+  kind*: MapPingKind
 
 proc canPing(game: Game, player, x, y, tick: int32): bool =
   ## Rejects spectators, finished games, invalid points, and excess pings.
@@ -21,7 +23,8 @@ proc canPing(game: Game, player, x, y, tick: int32): bool =
   else:
     game.mapPingActions.len < MaxReplayPings
 
-proc deliverMapPing*(game: Game, player, x, y: int32, tick = -1'i32): bool =
+proc deliverMapPing*(game: Game, player, x, y: int32, tick = -1'i32,
+    kind = NeutralPing): bool =
   ## Records a ping with the allies present when its ordered command applies.
   if game == nil or game.world == nil:
     return false
@@ -37,6 +40,7 @@ proc deliverMapPing*(game: Game, player, x, y: int32, tick = -1'i32): bool =
     kind: ActionPing,
     tick: uint32(acceptedTick),
     playerId: player,
+    entityId: int32(kind),
     first: x,
     second: y,
     third: cast[int32](uint32(audience and 0xffffffff'u64)),
@@ -48,18 +52,19 @@ proc deliverMapPing*(game: Game, player, x, y: int32, tick = -1'i32): bool =
     game.mapPingActions.add action
   true
 
-proc sendMapPing*(game: Game, player, x, y: int32): bool =
+proc sendMapPing*(game: Game, player, x, y: int32, kind = NeutralPing): bool =
   ## Sends an allied ping without selecting units or changing their orders.
   if game == nil or game.world == nil or
     not game.canPing(player, x, y, game.world.tick):
       return false
   if not game.networked:
-    return game.deliverMapPing(player, x, y)
+    return game.deliverMapPing(player, x, y, kind = kind)
   if game.recorder == nil or game.submissions.len >= 4096:
     return false
   game.submissions.add ReplayAction(
     kind: ActionPing,
     playerId: player,
+    entityId: int32(kind),
     first: x,
     second: y
   )
@@ -87,7 +92,7 @@ proc visiblePings(actions: openArray[ReplayAction], viewer,
       (viewer == -1 or
         (action.pingAudience() and (1'u64 shl viewer)) != 0):
           result.add MapPing(player: action.playerId, x: action.first,
-            y: action.second, tick: int32(action.tick))
+            y: action.second, tick: int32(action.tick), kind: action.pingKind())
 
 proc activeMapPings*(game: Game, viewer: int32): seq[MapPing] =
   ## Returns only pings addressed to this viewer; spectators see every ping.

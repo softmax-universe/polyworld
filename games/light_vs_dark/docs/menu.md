@@ -280,11 +280,16 @@ gameplay.
 Pointer travel below 10 screen pixels is a click; 10 or more is box selection,
 independent of HUD scale.
 
-Press **Backtick** (`` ` ``) with the cursor over the battlefield or minimap to
+Tap **Backtick** (`` ` ``) with the cursor over the battlefield or minimap to
 ping that location for you and your allies. **Alt + left-click** (Option on Mac)
-also pings. Each tap sends a ping, including rapid taps. The minimap ring starts
-large and shrinks into a gold point. The point and battlefield flare last four
-seconds without revealing fog or issuing unit orders. Pings are saved in replays.
+also sends a plain ping. Each tap sends a ping, including rapid taps.
+
+Hold **Backtick** to open the ping wheel. Drag toward **Attack**, **Defend**,
+**Warning**, **Fall Back**, **Heart**, or **Broken Heart** and release the key.
+The icon appears above the battlefield flare and on the minimap at the original
+cursor location. Release in the center or press **Esc** to cancel. The minimap
+ring starts large and shrinks into the marker. Pings last four seconds, are saved
+in replays, and leave fog and unit orders as they were.
 
 When your units or buildings, or those of an ally, take combat damage, a red
 ring automatically pulses on your minimap for four seconds. Nearby hits share

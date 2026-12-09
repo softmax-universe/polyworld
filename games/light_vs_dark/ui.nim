@@ -1670,7 +1670,8 @@ proc drawUi*(
   sk.pushClipRect(rect(area.origin, area.size))
   for ping in pings:
     let point = minimapPoint(tile2(ping.x, ping.y), area) + vec2(cell / 2)
-    sk.drawMinimapPing(point, (run.world.tick - ping.tick).float32 / TickRate.float32)
+    sk.drawMinimapPing(point, (run.world.tick - ping.tick).float32 / TickRate.float32,
+      ping.kind)
   for alert in alerts:
     let point = minimapPoint(alert.tile, area) + vec2(cell / 2)
     sk.drawAttackAlertMarker(point,

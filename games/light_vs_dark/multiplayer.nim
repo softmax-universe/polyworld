@@ -3,7 +3,7 @@ import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mai
   bots, content, controls, mappings, presets, replays, sim
 
 const
-  LvdNetworkProtocol* = 8'u32
+  LvdNetworkProtocol* = 9'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
   LiveMatchSpeed* =
     LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
@@ -410,7 +410,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
           action.text, int32(packet.tick))
       elif action.kind == ActionPing:
         discard game.deliverMapPing(action.playerId, action.first,
-          action.second, int32(packet.tick))
+          action.second, int32(packet.tick), action.pingKind())
       else:
         let accepted = w.applyReplayAction(action)
         if accepted:

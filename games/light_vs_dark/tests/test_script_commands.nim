@@ -201,6 +201,8 @@ print towerUpgradeTarget({tower}) = 0
 print towerUpgradeTicks({tower}) = 0
 print canUpgradeTower({tower}, 2) = 0
 """).allTrue()
+  for _ in guard.ticks ..< unitOf(0, MageUnit).trainTicks:
+    world.tickWorld(nil)
   doAssert world.units[^1].kind == MageUnit
   doAssert world.buildings[world.buildingIndex(mill)].queueLength == 0
   doAssert world.buildings[world.buildingIndex(barracks)].queueLength == 0

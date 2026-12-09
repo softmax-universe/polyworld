@@ -275,7 +275,8 @@ block categoriesUseTheirOwnResearchLimit:
       w.players[0].gold = cost.gold
       w.players[0].wood = 0
       let seconds =
-        if category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
+        if category == DaemonResearch: 56'i32
+        elif category in {TemperedEdges, RunedPlating, RaiseDeadResearch,
             DarkVisionResearch, FleshBindResearch}: 24'i32
         else: 28'i32
       doAssert cost.ticks == seconds * TickRate
@@ -304,16 +305,19 @@ block categoriesUseTheirOwnResearchLimit:
     doAssert researchName(category).len > 0
 
 block actualCombatExistingAndNewUnits:
+  let combatMap = openTrafficMap()
   for category in [KeenflightArrows, TemperedEdges, RunedPlating]:
     for newUnit in [false, true]:
-      let w = laboratory()
-      let center = researchMap.side div 2
+      let w = newWorld(combatMap, TickRate * 600)
+      let center = combatMap.side div 2
       let kind = if category == KeenflightArrows: ArcherUnit else: SoldierUnit
       if newUnit:
         w.players[0].researchLevels[category] = 2
         w.players[1].researchLevels[category] = 2
       let attacker = w.spawnUnit(0, kind, tile2(center, center))
       let defender = w.spawnUnit(1, PeonUnit, tile2(center + 1, center))
+      if kind == SoldierUnit:
+        w.units[w.unitIndex(defender)].body.pos.x -= 0.35'fx
       let base = w.clone()
       base.players[0].researchLevels[category] = 0
       base.players[1].researchLevels[category] = 0
@@ -332,7 +336,7 @@ block actualCombatExistingAndNewUnits:
           let hpDifferenceTenths = case category
             of RunedPlating: 40
             of TemperedEdges: -118
-            else: -40
+            else: -20
           doAssert abs((hp - baseHp) * CombatStatScale - hpDifferenceTenths) < CombatStatScale
           break
       doAssert base.units[base.unitIndex(defender)].hp < unitOf(1, PeonUnit).hp

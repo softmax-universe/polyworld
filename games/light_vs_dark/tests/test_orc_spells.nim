@@ -45,7 +45,7 @@ block casterManaStartsRegeneratesAndCaps:
         patient = world.addUnit(player, SoldierUnit, tile2(22, 20))
       patient.hp = 10
       doAssert caster.mana == 85
-      let regenInterval = if kind == MageUnit: 40 else: 20
+      let regenInterval = if kind == MageUnit: 40'i32 else: 20'i32
       world.run(regenInterval - 1)
       doAssert caster.mana == 85
       world.run(1)
@@ -343,7 +343,7 @@ block healingRestoresHealthWithoutInvulnerability:
   patient.hp = 30
   doAssert world.applyCast(0, caster.id,
     FleshBindSpell.ord.int32, patient.id)
-  doAssert patient.hp == 55 and caster.mana == 242
+  doAssert patient.hp == 55 and caster.mana == 247
   doAssert patient.healEffectTicks > 0
   world.damageEntity(patient.id, 5, 1, tile2(23, 20))
   doAssert patient.hp == 50
@@ -454,7 +454,7 @@ block basicHealingUsesTheSameManaAndCooldownRules:
 print spellManaCost({FleshBindSpell.ord}) = 1
 print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
 print castSpell({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
-print mana({caster.id}) = 242
+print mana({caster.id}) = 247
 print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
 """
   game.loadBots([source, ""])

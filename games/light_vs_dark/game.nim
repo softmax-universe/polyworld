@@ -195,7 +195,7 @@ proc initializeOptions*() =
     return
   when defined(coworld):
     mapSettings = hostedMapSettings(diplomacySettings)
-    options = coworldOptions(0)
+    options = coworldOptions(0, tickLimit = 40 * 60 * TickRate)
   else:
     when defined(headless):
       options = parseGameOptions(mapSettings, diplomacySettings)

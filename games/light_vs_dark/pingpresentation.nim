@@ -7,6 +7,7 @@ import
 const
   MapPingVisualSeconds* = 4.0'f
   PingRingSegments = 32
+  PingGlowLift = 0.20'f
   PingCircle = block:
     var directions: array[PingRingSegments, Vec2]
     for index in 0 ..< directions.len:
@@ -63,13 +64,14 @@ proc addMapPingFlare*(shapes: var ShapeRenderer, ground, right: Vec3, age: float
   let
     pulse = 0.93'f + 0.07'f * cos(age * TAU.float32)
     height = 5.3'f * (0.78'f + 0.22'f * min(1.0'f, age * 6.0'f))
+    glowCenter = ground + vec3(0, PingGlowLift, 0)
     pool = rgbx(255, 185, 30, 206)
     clear = pool.flareAlpha(0)
     radius = 0.94'f * pulse
   for index, a in PingCircle:
     let b = PingCircle[(index + 1) mod PingCircle.len]
-    shapes.addTriangle([ground, ground + vec3(a.x, 0, a.y) * radius,
-      ground + vec3(b.x, 0, b.y) * radius],
+    shapes.addTriangle([glowCenter, glowCenter + vec3(a.x, 0, a.y) * radius,
+      glowCenter + vec3(b.x, 0, b.y) * radius],
       [pool.flareAlpha(opacity), clear, clear])
 
   shapes.addFlareLayer(ground, right, height * 1.08'f, 1.10'f * pulse,

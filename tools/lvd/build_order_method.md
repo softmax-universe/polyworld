@@ -22,8 +22,9 @@ The search uses the game's production durations, food, prices, and mana. Each
 Church shares a slot between research and training. The Spider benchmark ends
 when eight Spiders are alive at once. The model searches schedules with two to
 eight Warlocks and one to three Churches, at 60 mana per Spider and a maximum
-of four Spiders per cast. A Daemon costs 255 mana and a Warlock starts at 85, so
-a full charge takes about 142 game seconds.
+of four Spiders per cast. Warlocks train in 36 game seconds. Summon Daemon takes
+56 game seconds to research and costs 255 mana to cast. A Warlock starts with
+85 mana, so a full charge takes about 142 game seconds.
 
 A separate expansion search covers the mixed army, Riders, Catapults, Guard
 Towers, Cannon Towers, Spiders, and Daemon. The model adds one Town Hall and

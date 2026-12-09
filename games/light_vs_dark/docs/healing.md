@@ -34,8 +34,8 @@ Position suppresses the automatic step back.
 
 Research is an independent, one-time unlock. Each spell can be researched without
 buying the others. All research costs zero wood. Necrolyte spell research takes
-1200 reference frames (24 LvD seconds); Warlock spell research takes 1400
-(28 LvD seconds), all at the Sanctum.
+24 seconds. Summon Spiders and Poison Cloud take 28 seconds, and Summon Daemon
+takes 56 seconds. The Sanctum handles all spell research.
 
 | Caster | Spell | Research gold | Cast mana | Target |
 |---|---|---:|---:|---|

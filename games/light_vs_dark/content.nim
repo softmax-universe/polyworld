@@ -143,8 +143,8 @@ const
   BuildingArmorLevels* = 2'i32
   CavalryResearchLevels* = 2'i32
   ResearchFrames: array[ResearchKind, int32] = [
-    1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 1400]
-    ## Expanded WC1 reference durations, converted with the shared Fast clock.
+    1400'i32, 1200, 1200, 1400, 1200, 1200, 1200, 1400, 1400, 2800]
+    ## Durations expressed in WC1 Fast frames.
     ## Both equipment tiers share their category's duration.
 
 proc researchBuilding*(kind: ResearchKind): BuildingKind =
@@ -353,7 +353,7 @@ const LightUnits: array[UnitKind, UnitStats] = [
     trainedAt: BarracksBuilding, requires: {LumberMillBuilding}
   ),
   MageUnit: UnitStats(
-    gold: 1500, wood: 0, trainTicks: wc1Ticks(900),
+    gold: 1500, wood: 0, trainTicks: wc1Ticks(1800),
     hp: 40, armorTenths: 0, piercingTenths: 60, basicTenths: 0, splash: 0,
     missPercent: AttackMissPercent, cooldownTicks: wc1Ticks(60),
     rangeTiles: 2, sightTiles: 6, stepTicks: SpeedStepTicks, food: 1,

@@ -103,7 +103,7 @@ This is the scheduled rate; slow original machines can fall behind it.
 | Worker training | 750 | 15s |
 | Soldier / ranged training | 600 / 700 | 12s / 14s |
 | Rider / Necrolyte training | 800 | 16s |
-| Warlock / Catapult training | 900 / 1000 | 18s / 20s |
+| Warlock / Catapult training | 1800 / 1000 | 36s / 20s |
 | Hall / Farm construction | 1000 | 20s |
 | Barracks / Mill / Lizard Den / Smith construction | 1500 | 30s |
 | Sanctum construction | 2000 | 40s |

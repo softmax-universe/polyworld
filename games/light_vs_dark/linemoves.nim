@@ -137,7 +137,6 @@ type LineConnectivity = object
   world: World
   side: int
   open: seq[bool]
-  solid: HashSet[int]
   occupants: seq[SlotBody]
   selected: seq[int32]
   labels, queue: seq[int]
@@ -146,23 +145,19 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
   ## Compare exact openness, occupants and eligible units so changes invalidate
   ## the preview even without a simulation tick or pointer movement.
   let side = world.map.side.int
-  var
-    solid = initHashSet[int]()
-    occupants: seq[SlotBody]
+  var occupants: seq[SlotBody]
   let selected = ids.toHashSet()
-  let owner = if ids.len > 0: world.units[world.unitIndex(ids[0])].owner else: -1
   for unit in world.units:
     if unit.state != UnitDying and not unit.state.isInsideBuilding and
         unit.hp > 0 and
         unit.id notin selected and world.map.inGrid(unit.tile):
-      let cell = world.map.tileIndex(unit.tile).int
       occupants.add SlotBody(position: unit.body.pos, radius: unit.body.radius)
-      # Friendlies can yield along a route. Foreign bodies block its tile.
-      if unit.owner != owner: solid.incl cell
-  result = cache.world != world or cache.side != side or
-    cache.solid != solid or cache.selected != ids
-  let occupantsMoved = cache.occupants != occupants
+  # Bodies reserve space at destinations. Only terrain and static blockers
+  # divide the map: opposing units in contact can share a walkable tile.
+  result = cache.world != world or cache.side != side
+  let slotsChanged = cache.occupants != occupants or cache.selected != ids
   cache.occupants = move(occupants)
+  cache.selected = ids
   if cache.open.len != side*side:
     cache.open = newSeq[bool](side*side)
     result = true
@@ -172,16 +167,14 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
     if cache.open[cell] != isOpen:
       cache.open[cell] = isOpen
       result = true
-  if not result: return occupantsMoved
+  if not result: return slotsChanged
   cache.world = world
   cache.side = side
-  cache.solid = move(solid)
-  cache.selected = ids
   cache.labels.setLen(side*side)
   inc lastLinePlanWork.connectivityBuilds
   for cell in 0 ..< cache.labels.len:
     inc lastLinePlanWork.connectivityCells
-    cache.labels[cell] = if cache.open[cell] and cell notin cache.solid: 0 else: -1
+    cache.labels[cell] = if cache.open[cell]: 0 else: -1
   var component = 0
   for index in 0 ..< cache.labels.len:
     inc lastLinePlanWork.connectivityCells

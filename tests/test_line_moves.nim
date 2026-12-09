@@ -90,13 +90,16 @@ suite "LvD legal formation plans":
       arenaTile(4,1).y.int32)] = TreeBlocker
     let plan = game.world.planLineMove(LightPlayer, ids, [point(4),point(4)])
     require plan.len == ids.len
-    var cells = initHashSet[int]()
-    for target in plan:
+    let enemy = game.world.units[game.world.unitIndex(occupied)]
+    for i, target in plan:
       check game.world.tileOpen(target.tile)
-      check target.tile != game.world.units[game.world.unitIndex(occupied)].tile
-      let cell = game.world.map.tileIndex(target.tile.x.int32,target.tile.y.int32).int
-      check cell notin cells
-      cells.incl cell
+      let unit = game.world.units[game.world.unitIndex(target.unitId)]
+      check length(target.destinationPosition() - enemy.body.pos) >=
+        unit.body.radius + enemy.body.radius
+      for j in 0 ..< i:
+        let peer = game.world.units[game.world.unitIndex(plan[j].unitId)]
+        check length(target.destinationPosition() - plan[j].destinationPosition()) >=
+          unit.body.radius + peer.body.radius
 
   test "unreachable open ground across a wall is never assigned":
     let game = fixture()
@@ -203,7 +206,7 @@ suite "LvD connectivity cache invalidation":
     gesture.updateLine(world, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(7,8)
 
-  test "moving nonselected occupants invalidate a cached narrow passage":
+  test "an enemy in a narrow passage leaves destinations beyond it available":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     let other = world.spawnUnit(1, SoldierUnit, tile2(15,15))
@@ -214,9 +217,34 @@ suite "LvD connectivity cache invalidation":
     gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(12,8)
-    world.units[world.unitIndex(other)].tile = tile2(8,8)
+    let enemy = world.units[world.unitIndex(other)]
+    enemy.tile = tile2(8,8)
+    enemy.body.pos = fixedVec2(8.5'fx, 8.5'fx)
     gesture.updateLine(world, [id], target, linePoint(100,0))
-    check gesture.targets[0].tile == tile2(7,8)
+    check gesture.targets[0].tile == tile2(12,8)
+    check lastLinePlanWork.connectivityBuilds == 0
+    check gesture.releaseLine(world, [id]) == LineCommitted
+
+  test "riders sharing enemy tiles receive their displayed formation orders":
+    let world = openWorld(16)
+    let game = Game(world: world)
+    let first = world.spawnUnit(0, KnightUnit, tile2(3,5))
+    let second = world.spawnUnit(0, KnightUnit, tile2(3,6))
+    let contact = world.spawnUnit(1, SoldierUnit, tile2(3,5))
+    world.units[world.unitIndex(contact)].body.pos = fixedVec2(3.95'fx, 5.5'fx)
+    var gesture: LineGesture
+    gesture.beginLine(world, 0, [first, second], linePoint(10,5), linePoint(0,0))
+    gesture.updateLine(world, [first, second], linePoint(10,8), linePoint(100,0))
+    let preview = gesture.targets
+    require preview.len == 2
+    let other = world.spawnUnit(1, SoldierUnit, tile2(3,6))
+    world.units[world.unitIndex(other)].body.pos = fixedVec2(3.95'fx, 6.5'fx)
+    require gesture.releaseLine(world, [first, second]) == LineCommitted
+    game.flushPlayerCommands()
+    for target in preview:
+      let rider = world.units[world.unitIndex(target.unitId)]
+      check rider.state == UnitMoving
+      check rider.goal == target.tile and rider.goalOffset == target.offset
 
   test "world switches cancel and a new gesture cannot reuse old connectivity":
     let first = openWorld(16)

@@ -55,8 +55,16 @@ block saturatedMines:
 
 echo "Testing that production can use income while a prepaid builder travels"
 block distantOpening:
-  const Beliy = staticRead("../players/beliy.bas")
-  for (policy, opening) in [(Policy, BarracksBuilding), (Beliy, FarmBuilding)]:
+  const FarmOpening = """
+farmKind = 1
+peonKind = 0
+if worldTick = 1 then
+  placed = build(obsId(ownBuildings), farmKind, 26, 16)
+elseif worldTick = 2 then
+  trained = train(obsId(0), peonKind)
+end if
+"""
+  for (policy, opening) in [(Policy, BarracksBuilding), (FarmOpening, FarmBuilding)]:
     let
       world = trafficFixture(0, "open").world
       game = newGame(world.map, 1000)

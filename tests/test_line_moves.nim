@@ -29,7 +29,7 @@ proc point(x: int32, y = 0'i32): LinePoint =
 
 proc openWorld(side: int32): World =
   ## Art-free empty terrain isolates planner work from map generation.
-  result = World(players: newSeq[Player](2),
+  result = World(players: newSeq[Player](2), pathQueues: newSeq[seq[PathRequest]](2),
     map: MapData(side: side, passable: newSeq[uint8](side*side)),
     blocker: newSeq[int32](side*side), occupancy: newSeq[int32](side*side),
     nextUnitId: FirstUnitId)

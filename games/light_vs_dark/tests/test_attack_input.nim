@@ -489,6 +489,100 @@ proc main() =
       check pendingBuild == -1
       check run.submissions.len == 0
 
+  suite "LvD worker repair input":
+    test "one click on a unit, healthy building or empty ground leaves Repair and selects normally":
+      for surface in ["unit", "building", "ground"]:
+        discard depotFixture(TownHallBuilding)
+        run.world.buildings[0].maxHp = run.world.buildings[0].hp
+        presentedProjection = vp
+        presentedSize = window.size
+        inputFrame({KeyR})
+        inputFrame(released = {KeyR})
+        require repairArmed
+        var expected: seq[int32]
+        case surface
+        of "unit":
+          pointAtUnit(other)
+          expected = @[other]
+        of "building": expected = @[FirstBuildingId]
+        else:
+          pointAtTile(tile2(target.x, target.y + 7))
+          require pickSelectionEntity(vp) == NoEntity
+        leftClick()
+        check not repairArmed
+        check selectedIds == expected
+        check run.submissions.len == 0
+
+    test "right-click ground or minimap immediately redirects a worker in single-player":
+      for minimap in [false, true]:
+        let peon = depotFixture(TownHallBuilding)
+        run.networked = false
+        run.world.buildings[0].maxHp = 600
+        require run.world.applyRepair(0, peon, FirstBuildingId)
+        inputFrame({KeyR})
+        inputFrame(released = {KeyR})
+        require repairArmed
+        let half = run.world.map.side div 2
+        let destination = tile2(half, half + 4)
+        if minimap:
+          let area = attackMinimapArea(currentLayout(window))
+          let relative = vec2(destination.x.float32 + 0.5, destination.y.float32 + 0.5) /
+            run.world.map.side.float32
+          pointAt((area.origin + area.size * relative) * sk.uiScale)
+        else:
+          pointAtTile(destination)
+        rightClick()
+        let worker = run.world.units[run.world.unitIndex(peon)]
+        check not repairArmed
+        check selectedIds == @[peon]
+        check worker.state == UnitMoving
+        check worker.goal == destination
+
+    test "either button repairs a damaged depot even with cargo and respects Shift":
+      for primary in [true, false]:
+        for append in [false, true]:
+          let peon = depotFixture(TownHallBuilding)
+          run.world.units[run.world.unitIndex(peon)].carryGold = 17
+          run.world.buildings[0].maxHp = 600
+          require run.world.performShortcut(0, selectedIds, RepairShortcut)
+          if append: inputFrame({KeyLeftShift})
+          if primary: leftClick()
+          else: rightClick()
+          require run.submissions.len == 1
+          let order = run.submissions[0]
+          check order.kind == ActionRepair
+          check order.entityId == peon and order.first == FirstBuildingId
+          check order.append == append
+          check not repairArmed
+          check selectedIds == @[peon]
+          check targetFlash.kind == RepairEntityFlash
+
+    test "choosing Repair again cancels targeting":
+      let peon = depotFixture(TownHallBuilding)
+      for armed in [true, false]:
+        inputFrame({KeyR})
+        inputFrame(released = {KeyR})
+        check repairArmed == armed
+      check selectedIds == @[peon]
+      check run.submissions.len == 0
+
+    test "a right drag while targeting Repair commits the selected group's line move":
+      let peon = depotFixture(TownHallBuilding)
+      selectedIds.add other
+      require run.world.performShortcut(0, selectedIds, RepairShortcut)
+      let half = run.world.map.side div 2
+      pointAtTile(tile2(half, half + 4))
+      inputFrame({MouseRight})
+      pointAtTile(tile2(half + 5, half + 4))
+      inputFrame()
+      require lineGesture.dragging and lineGesture.targets.len == 2
+      inputFrame(released = {MouseRight})
+      run.flushPlayerCommands()
+      require run.submissions.len == 2
+      check not repairArmed
+      check selectedIds == @[peon, other]
+      for order in run.submissions: check order.kind == ActionMove
+
   suite "LvD catapult ground targeting":
     test "manual ground aim preserves exact points over friendly bodies":
       fixture()

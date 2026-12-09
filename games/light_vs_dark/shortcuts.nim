@@ -419,7 +419,7 @@ proc performShortcut*(world: World, player: int32,
     return world.queueSelectedTrain(player, selected,
       UnitKind(action.ord - TrainPeonShortcut.ord))
   elif action == RepairShortcut:
-    repairArmed = true
+    repairArmed = not repairArmed
     pendingBuild = -1
     attackMoveArmed = false
     attackGroundArmed = false

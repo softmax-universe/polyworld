@@ -61,6 +61,10 @@ proc main() =
     options.playerSlot > 0 and not run.replayMode
   let hooks = GraphicsHooks()
   proc applyPresentedSelection() = discard
+  when defined(windows):
+    proc selectionEventPoint(current: Window, button: Button): Vec2 =
+      ## These callbacks receive synthetic clicks without a Win32 mouse message.
+      current.mousePos.vec2
   productionButtonHandler()
   let
     palette = currentLayout(window).buildCommandPanel().buildPanels()
@@ -103,6 +107,13 @@ proc main() =
       doAssert action.kind == ActionSelfPreservation and action.entityId == recipients[i]
       doAssert action.first == int32(enabled)
     acceptSubmissions()
+
+  click(3)
+  doAssert repairArmed and selectedIds == @workers
+  click(3)
+  doAssert not repairArmed and selectedIds == @workers
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == 0
 
   click(palette.footer[3])
   acceptDodgeToggle(false, workers)

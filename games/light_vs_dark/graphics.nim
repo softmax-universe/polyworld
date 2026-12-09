@@ -312,8 +312,7 @@ proc captureSelectionPress(button: Button, point: Vec2, pressedAt: MonoTime,
   worldSelectionButtons.excl button
   if pendingBuild >= 0 or (button == KeyA and window.actionDown(ControlInput)):
     return
-  if commandMode and (attackMoveArmed or attackGroundArmed or repairArmed or
-      castArmed >= 0 or
+  if commandMode and (attackMoveArmed or attackGroundArmed or castArmed >= 0 or
       (button == MouseLeft and not run.historyPlayback and
         (window.buttonDown[KeyLeftAlt] or window.buttonDown[KeyRightAlt]))):
     return
@@ -710,6 +709,15 @@ proc buildingCentre(structure: Building): Vec3 =
     z = structure.origin.y.float32 +
       structure.footprint.depth.float32 * 0.5'f - mapHalf()
   vec3(x, surfaceHeight(x, z), z)
+
+proc issueSelectedRepair(player, target: int32, append: bool,
+    marks: var ClickMarkSystem): bool =
+  if not run.world.queueFeedbackRepair(player, selectedIds, target, append):
+    return false
+  targetFlash.flashTarget(RepairEntityFlash, target, player)
+  playSound(MoveOrderSound)
+  marks.emitClickMark(buildingCentre(run.world.buildings[run.world.buildingIndex(target)]))
+  true
 
 proc movementMarkerPoint(position: FixedVec2, includeWater = false): Vec3 =
   ## Projects the actual movement destination onto the terrain for feedback.
@@ -1478,8 +1486,10 @@ proc runGraphics*(network: NetworkMatch = nil,
         anchor
       )
 
-  proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
-    ## Finds the nearest visible unit or structure under the pointer.
+  proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2,
+      footprintId: int32 = NoEntity): int32 =
+    ## Orders give the clicked building footprint priority over overlapping units.
+    if footprintId != NoEntity: return footprintId
     var bestDistance = 28.0'f32
     template consider(id: int32, centre: Vec3) =
       block:
@@ -1727,8 +1737,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         mapPingPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
-        (attackMoveArmed or attackGroundArmed or repairArmed or
-          castArmed >= 0) and pendingBuild < 0
+        (attackMoveArmed or attackGroundArmed or castArmed >= 0) and pendingBuild < 0
     elif not window.mouseDown(MouseLeft) and not window.mouseReleased(MouseLeft):
       attackLeftStarted = false
     if attackLeftStarted or pingClickStarted:
@@ -1836,6 +1845,17 @@ proc runGraphics*(network: NetworkMatch = nil,
       let
         delta = gesture.last - gesture.first
         dragged = delta.length >= SelectionDragPixels
+      if repairArmed:
+        repairArmed = false
+        if not dragged and playerMode():
+          let
+            ground = pickGroundPoint(gesture.first, window.size.vec2,
+              viewProjection, cameraTarget.y)
+            tile = groundTile(ground, mapHalf(), run.world.map.side)
+            target = pickEntity(viewProjection, gesture.first, structureAtTile(tile[0], tile[1]))
+          if issueSelectedRepair(options.playerSlot - 1, target,
+              gesture.additive, clickMarks):
+            continue
       if dragged:
         let
           ids = boxedUnits(viewProjection, gesture.first, gesture.last)
@@ -2097,8 +2117,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       rightOrderAppend = window.actionDown(ShiftInput)
       rightOrderStarted = inside and (not overUi or onMinimap)
       if rightOrderStarted and not overUi and not onMinimap and
-          pendingBuild < 0 and not attackGroundArmed and not repairArmed and
-          castArmed < 0:
+          pendingBuild < 0 and not attackGroundArmed and castArmed < 0:
         let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
           viewProjection, cameraTarget.y)
         lineGesture.beginLine(run.world, player, selectedIds,
@@ -2111,8 +2130,6 @@ proc runGraphics*(network: NetworkMatch = nil,
       attackClick = pendingBuild < 0 and attackMoveArmed and
         (rightOrder or leftAttack)
       groundAttackClick = pendingBuild < 0 and attackGroundArmed and
-        (rightOrder or leftAttack)
-      repairClick = pendingBuild < 0 and repairArmed and
         (rightOrder or leftAttack)
       castClick = pendingBuild < 0 and castArmed >= 0 and
         (rightOrder or leftAttack)
@@ -2136,6 +2153,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           lineGesture.updateLine(run.world, selectedIds,
             linePoint(ground.x + mapHalf(), ground.z + mapHalf()),
             linePoint(pointer.x, pointer.y))
+        if lineGesture.dragging: repairArmed = false
         if not lineGesture.active:
           rightOrderStarted = false
         elif rightOrder:
@@ -2160,7 +2178,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           lineGesture.cancelLine()
           rightOrderStarted = false
     if not rightOrder and not attackClick and not groundAttackClick and
-        not repairClick and not castClick and not buildClick:
+        not castClick and not buildClick:
       return
     if rightOrder:
       if not rightOrderStarted or not inside: return
@@ -2197,7 +2215,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         else:
           playSound(ErrorSound)
         return
-      if repairArmed: return
+      repairArmed = false
       if castArmed >= 0:
         if SpellKind(castArmed) in {DarkVisionSpell, PoisonCloudSpell} and
             issueSelectedCast(player, castArmed, mini.x.int32, mini.y.int32):
@@ -2293,7 +2311,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           movementMarkerPoint(destination.destinationPosition()))
       return
     let
-      picked = pickEntity(viewProjection)
       ground = pickGroundPoint(
         window.mousePos.vec2,
         window.size.vec2,
@@ -2305,23 +2322,10 @@ proc runGraphics*(network: NetworkMatch = nil,
         scenery, run.world.treeWood, window.mousePos.vec2, window.size.vec2,
         viewProjection, cameraTarget.y
       )
-      under = structureAtTile(tile[0], tile[1])
-      target =
-        if under != NoEntity:
-          under
-        else:
-          picked
-    if repairClick:
-      if run.world.queueFeedbackRepair(player, selectedIds, target,
-          append = appendOrder):
-        repairArmed = false
-        targetFlash.flashTarget(RepairEntityFlash, target, player)
-        playSound(MoveOrderSound)
-        clickMarks.emitClickMark(buildingCentre(
-          run.world.buildings[run.world.buildingIndex(target)]))
-      else:
-        playSound(ErrorSound)
-      return
+      target = pickEntity(viewProjection, footprintId = structureAtTile(tile[0], tile[1]))
+    if repairArmed:
+      repairArmed = false
+      if issueSelectedRepair(player, target, appendOrder, clickMarks): return
     if target != NoEntity:
       if run.world.hasBuilding(target):
         let structure = run.world.buildings[run.world.buildingIndex(target)]
@@ -2343,11 +2347,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           clickMarks.emitClickMark(buildingCentre(structure))
           attackMoveArmed = false
           return
-        if run.world.queueFeedbackRepair(player, selectedIds, target,
-            append = appendOrder):
-          targetFlash.flashTarget(RepairEntityFlash, target, player)
-          playSound(MoveOrderSound)
-          clickMarks.emitClickMark(buildingCentre(structure))
+        if issueSelectedRepair(player, target, appendOrder, clickMarks):
           attackMoveArmed = false
           return
         if structure.kind == GoldMineBuilding:
@@ -3489,6 +3489,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             if shortcutState.armed: "Build: choose a building / Esc cancels"
             elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
+            elif repairArmed: "Repair a damaged building you own / Esc cancels"
             else: ""
           sk.drawHudNotices(window, commandHint)
           drawSelectionBox(
@@ -3871,11 +3872,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         lineGesture.cancelLine()
         rightOrderStarted = false
         attackMoveArmed = false
+        repairArmed = false
         return
       rightOrderStarted = false
       if matchMenu == HiddenMatchMenu and
           (pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
             repairArmed or castArmed >= 0):
+        if repairArmed: cancelSelectionGesture()
         pendingBuild = -1
         attackMoveArmed = false
         attackGroundArmed = false

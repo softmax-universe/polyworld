@@ -362,7 +362,7 @@ block additionalHallSitesAllowMoreConstructionAndBuilderChanges:
   doAssert world.players[0].gold == paidGold
   doAssert world.players[0].wood == paidWood
 
-block eachIdleWorkerPaysForItsQueuedHallInOrderWhenOnSite:
+block aWorkerOnSiteStartsItsHallWhileAnotherWorkerTravels:
   let
     fixture = fixture()
     world = fixture.world
@@ -379,10 +379,11 @@ block eachIdleWorkerPaysForItsQueuedHallInOrderWhenOnSite:
     0, secondWorker, TownHallBuilding.ord.int32, 37, 30, true
   )
   world.tickWorld(nil)
-  doAssert world.livingHalls() == 1,
-    "A later worker already on site must wait for the first queued hall"
-  doAssert world.players[0].gold == initialGold
-  doAssert world.players[0].wood == initialWood
+  doAssert world.livingHalls() == 2 and world.tileOpen(30, 30) and
+    not world.tileOpen(37, 30),
+    "A worker already on site can start while the first builder is walking"
+  doAssert world.players[0].gold == initialGold - price.gold
+  doAssert world.players[0].wood == initialWood - price.wood
   discard world.awaitFoundation(0, TownHallBuilding, 30, 30)
   discard world.awaitFoundation(0, TownHallBuilding, 37, 30)
   doAssert world.livingHalls() == 3,

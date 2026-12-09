@@ -2132,7 +2132,7 @@ proc drawUi*(
       hoveredIcon = icon
       hoveredDetails = DetailTooltip(title: "Repeat training",
         subtitle: "Selected production buildings",
-        description: "When a Shift-queued unit finishes, add another copy to the end of the shared funding queue.",
+        description: "When a Shift-queued unit finishes, add another unpaid copy to this building's queue.",
         rows: @[("Repeat", status)])
     if window.hudClicked(sk, slot):
       for id in repeatProducers:

@@ -1,4 +1,4 @@
-## Construction and training share the player's order of deferred purchases.
+## Construction and training share a player budget through source rotation.
 import constructionfixture, trafficfixture
 
 proc hallFor(w: World, player: int32): int32 =
@@ -18,6 +18,11 @@ proc advance(w: World, ticks: int32) =
 proc firstBuildTicket(worker: Unit): int32 =
   for plan in worker.plannedBuilds:
     return plan.buildTicket
+
+proc waitingTraining(building: Building): int =
+  for slot in 0 ..< building.queueLength:
+    if building.queueFunding[slot] == TrainingWaiting:
+      inc result
 
 block directConstructionChargesBeforeTravelAndRefundsOnce:
   let
@@ -43,7 +48,7 @@ block directConstructionChargesBeforeTravelAndRefundsOnce:
   doAssert not w.applyCancelQueuedBuild(0, worker.id, ticket)
   doAssert w.players[0].gold == cost.gold and w.players[0].wood == cost.wood
 
-block oldestConstructionReceivesFundsBeforeEveryCheaperDeferredOrder:
+block walkingBuilderDoesNotDelayReadySources:
   let
     w = trafficFixture(0, "open").world
     worker = w.workerAt(20, 20)
@@ -61,11 +66,10 @@ block oldestConstructionReceivesFundsBeforeEveryCheaperDeferredOrder:
     farmOrigin = tile2(41, 35)
     site = Building(origin: siteOrigin, footprint: barracks.footprint)
     farmland = Building(origin: farmOrigin, footprint: farm.footprint)
-  w.players[0].gold = barracks.gold - 1
-  w.players[0].wood = barracks.wood + farm.wood
+  w.players[0].gold = barracks.gold + peon.gold + farm.gold
+  w.players[0].wood = barracks.wood + peon.wood + farm.wood
   w.players[1].gold = otherPeon.gold
   w.players[1].wood = otherPeon.wood
-  doAssert barracks.gold > peon.gold and barracks.gold > farm.gold
   doAssert w.applyBuild(0, worker.id, BarracksBuilding.ord, siteOrigin.x, siteOrigin.y,
     append = true)
   doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
@@ -77,39 +81,52 @@ block oldestConstructionReceivesFundsBeforeEveryCheaperDeferredOrder:
   doAssert constructionInRange(farmland, farmWorker)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
   doAssert w.players[0].foodUsed == foodBefore
-  w.advance(3)
-  doAssert w.buildings[otherHallIndex].queueFunding[0] == TrainingDeferredFunded
-  doAssert w.players[1].gold == 0
-  doAssert w.players[0].gold == barracks.gold - 1
-  inc w.players[0].gold
-  w.advance(2)
-  doAssert not constructionInRange(site, worker)
-  doAssert w.players[0].gold == barracks.gold,
-    "Travel time alone must not charge a deferred blueprint"
-  dec w.players[0].gold
-  for tick in 0 ..< 45 * TickRate:
-    if constructionInRange(site, worker): break
-    w.tickWorld(nil)
-  doAssert constructionInRange(site, worker)
-  w.advance(2)
-  doAssert w.players[0].gold == barracks.gold - 1
-  doAssert w.players[0].wood == barracks.wood + farm.wood
-  doAssert w.tileOpen(siteOrigin) and w.tileOpen(farmOrigin)
-  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
-  inc w.players[0].gold
-  discard w.awaitFoundation(0, BarracksBuilding, siteOrigin.x, siteOrigin.y)
-  doAssert w.players[0].gold == 0 and w.players[0].wood == farm.wood
-  doAssert w.tileOpen(farmOrigin)
-  w.players[0].gold = peon.gold
-  w.advance(2)
+  w.advance(1)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
-  doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore + peon.food
-  doAssert w.tileOpen(farmOrigin)
-  w.players[0].gold = farm.gold
-  discard w.awaitFoundation(0, FarmBuilding, farmOrigin.x, farmOrigin.y)
+  doAssert w.buildings[otherHallIndex].queueFunding[0] == TrainingDeferredFunded
+  doAssert w.players[0].gold == barracks.gold + farm.gold
+  doAssert w.players[1].gold == 0
+  doAssert w.tileOpen(farmOrigin), "Each player gets at most one deferred purchase per tick"
+  w.advance(1)
+  doAssert not constructionInRange(site, worker)
+  doAssert w.tileOpen(siteOrigin) and not w.tileOpen(farmOrigin)
+  doAssert w.players[0].gold == barracks.gold and w.players[0].wood == barracks.wood
+  doAssert w.players[0].foodUsed == foodBefore + peon.food
+  discard w.awaitFoundation(0, BarracksBuilding, siteOrigin.x, siteOrigin.y)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
 
-block aProducerAlreadyTrainingDelaysItsDeferredSlotBeforeLaterConstruction:
+block readyConstructionSavesForItsCostWithoutTyingUpSurplus:
+  for missingWood in [false, true]:
+    let
+      w = trafficFixture(0, "open").world
+      worker = w.workerAt(20, 20)
+      hall = w.hallFor(0)
+      hallIndex = w.buildingIndex(hall)
+      barracks = BuildingTable[BarracksBuilding]
+      peon = unitOf(0, PeonUnit)
+    w.players[0].gold = if missingWood: barracks.gold + peon.gold else: barracks.gold - 1
+    w.players[0].wood = barracks.wood - int32(missingWood)
+    doAssert barracks.gold > peon.gold and peon.wood == 0
+    doAssert w.applyBuild(0, worker.id, BarracksBuilding.ord, 21, 20, append = true)
+    doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+    w.advance(2)
+    doAssert w.tileOpen(21, 20)
+    if missingWood:
+      doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
+      doAssert w.players[0].gold == barracks.gold
+      inc w.players[0].wood
+    else:
+      doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
+      doAssert w.players[0].gold == barracks.gold - 1
+      inc w.players[0].gold
+    discard w.awaitFoundation(0, BarracksBuilding, 21, 20)
+    doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+    if not missingWood:
+      w.players[0].gold = peon.gold
+      w.advance(1)
+      doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
+
+block aBusyProducerDoesNotDelayReadyConstruction:
   let
     w = trafficFixture(0, "open").world
     worker = w.workerAt(20, 20)
@@ -125,12 +142,95 @@ block aProducerAlreadyTrainingDelaysItsDeferredSlotBeforeLaterConstruction:
   w.advance(3)
   doAssert w.buildings[hallIndex].queueLength == 2
   doAssert w.buildings[hallIndex].queueFunding[1] == TrainingWaiting
-  doAssert w.tileOpen(21, 20)
-  doAssert w.players[0].gold == peon.gold + farm.gold
-  discard w.awaitFoundation(0, FarmBuilding, 21, 20)
+  doAssert not w.tileOpen(21, 20)
+  doAssert w.players[0].gold == peon.gold
+  for tick in 0 ..< peon.trainTicks + 2:
+    if w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded: break
+    w.tickWorld(nil)
   doAssert w.players[0].unitsTrained == 1
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
   doAssert w.players[0].gold == 0
+
+block aBuilderTrappedAtItsOldSiteDoesNotBuyAnotherFoundation:
+  let
+    w = trafficFixture(0, "open").world
+    worker = w.workerAt(41, 40)
+    hall = w.hallFor(0)
+    hallIndex = w.buildingIndex(hall)
+    farm = BuildingTable[FarmBuilding]
+    peon = unitOf(0, PeonUnit)
+  w.players[0].gold = 2 * farm.gold + peon.gold
+  w.players[0].wood = 2 * farm.wood + peon.wood
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 40, 40)
+  let oldSite = worker.constructionSiteId
+  doAssert oldSite != NoEntity
+  doAssert w.applyCancel(0, worker.id)
+  # The worker's center has reached the outer ring but its body still touches
+  # the old foundation. Seal the ring while keeping the next footprint clear.
+  w.place(worker, tile2(42, 40))
+  worker.body.pos.x = 42.05'fx
+  for y in 39'i32 .. 42'i32:
+    for x in 39'i32 .. 42'i32:
+      if x in 40'i32 .. 41'i32 and y in 40'i32 .. 41'i32: continue
+      w.blocker[w.map.tileIndex(x, y)] = TreeBlocker
+  inc w.pathTerrainRevision
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 43, 40, append = true)
+  doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  w.advance(2)
+  doAssert worker.hasBuildPlan and worker.constructionSiteId == oldSite
+  doAssert w.tileOpen(43, 40)
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
+  doAssert w.players[0].gold == farm.gold and w.players[0].wood == farm.wood
+  w.blocker[w.map.tileIndex(42, 40)] = NoEntity
+  inc w.pathTerrainRevision
+  discard w.awaitFoundation(0, FarmBuilding, 43, 40)
+  doAssert worker.constructionSiteId == NoEntity
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+
+block eachWorkerAndProducerGetsItsOwnTurn:
+  let
+    w = trafficFixture(0, "open").world
+    firstWorker = w.workerAt(20, 20)
+    secondWorker = w.workerAt(36, 22)
+    hall = w.hallFor(0)
+    hallIndex = w.buildingIndex(hall)
+    barracks = w.addFixtureBuilding(0, BarracksBuilding, 26, 26)
+    barracksIndex = w.buildingIndex(barracks)
+    farm = BuildingTable[FarmBuilding]
+    peon = unitOf(0, PeonUnit)
+    soldier = unitOf(0, SoldierUnit)
+    initialGold = 3 * farm.gold + 2 * peon.gold + 2 * soldier.gold
+  w.instantTraining = true
+  w.players[0].foodCap = 30
+  w.players[0].gold = initialGold
+  w.players[0].wood = 3 * farm.wood + 2 * peon.wood + 2 * soldier.wood
+  doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  doAssert w.applyBuild(0, firstWorker.id, FarmBuilding.ord, 21, 20, append = true)
+  doAssert w.applyBuild(0, firstWorker.id, FarmBuilding.ord, 20, 18, append = true)
+  doAssert w.applyTrain(0, barracks, SoldierUnit.ord, deferred = true)
+  doAssert w.applyTrain(0, barracks, SoldierUnit.ord, deferred = true)
+  doAssert w.applyBuild(0, secondWorker.id, FarmBuilding.ord, 37, 22, append = true)
+  w.advance(1)
+  doAssert w.players[0].gold == initialGold - peon.gold
+  doAssert w.buildings[hallIndex].waitingTraining == 1
+  w.advance(1)
+  doAssert not w.tileOpen(21, 20) and w.tileOpen(20, 18)
+  doAssert w.buildings[hallIndex].waitingTraining == 1
+  w.advance(1)
+  doAssert w.buildings[barracksIndex].waitingTraining == 1
+  doAssert w.buildings[hallIndex].waitingTraining == 1
+  w.advance(1)
+  doAssert not w.tileOpen(37, 22) and w.tileOpen(20, 18)
+  doAssert w.buildings[hallIndex].waitingTraining == 1
+  doAssert w.buildings[barracksIndex].waitingTraining == 1
+  w.advance(1)
+  doAssert w.buildings[hallIndex].waitingTraining == 0
+  doAssert w.buildings[barracksIndex].waitingTraining == 1
+  w.advance(1)
+  doAssert w.buildings[barracksIndex].waitingTraining == 0
+  doAssert w.players[0].gold == farm.gold
+  doAssert firstWorker.orderQueue.len == 1
 
 block plainTrainingPrepaysAndCanCancelIndependentlyOfADeferredSlot:
   let
@@ -162,27 +262,30 @@ block plainTrainingPrepaysAndCanCancelIndependentlyOfADeferredSlot:
   doAssert w.players[0].gold == cleric.gold and w.players[0].wood == cleric.wood
   doAssert w.players[0].foodUsed == foodBefore
 
-block deferredTrainingWaitsForFoodBeforeSpending:
+block foodBlockedProducerDoesNotDelayItsFarm:
   let
     w = trafficFixture(0, "open").world
+    worker = w.workerAt(20, 20)
     hall = w.hallFor(0)
     hallIndex = w.buildingIndex(hall)
     peon = unitOf(0, PeonUnit)
+    farm = BuildingTable[FarmBuilding]
     foodBefore = w.players[0].foodUsed
   w.players[0].foodCap = foodBefore
-  w.players[0].gold = peon.gold
-  w.players[0].wood = peon.wood
+  w.players[0].gold = peon.gold + farm.gold
+  w.players[0].wood = peon.wood + farm.wood
   doAssert not w.applyTrain(0, hall, PeonUnit.ord)
   doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 21, 20, append = true)
   w.advance(2)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
   doAssert w.players[0].gold == peon.gold and w.players[0].foodUsed == foodBefore
-  discard w.addFixtureBuilding(0, FarmBuilding, 20, 20)
-  w.advance(2)
+  doAssert not w.tileOpen(21, 20)
+  w.advance(farm.buildTicks + 2)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
   doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore + peon.food
 
-block losingAProducerRemovesItsUnpaidHeadWithoutRefundingIt:
+block losingAProducerClearsItsWaitingOrdersWithoutRefundingThem:
   let
     w = trafficFixture(0, "open").world
     church = w.addFixtureBuilding(0, ChurchBuilding, 26, 22)
@@ -193,6 +296,7 @@ block losingAProducerRemovesItsUnpaidHeadWithoutRefundingIt:
   w.players[0].gold = peon.gold
   w.players[0].wood = peon.wood
   doAssert w.applyTrain(0, church, MageUnit.ord, deferred = true)
+  doAssert w.applyTrain(0, church, MageUnit.ord, deferred = true)
   doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
   w.advance(2)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
@@ -202,6 +306,30 @@ block losingAProducerRemovesItsUnpaidHeadWithoutRefundingIt:
   w.advance(2)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
   doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore + peon.food
+
+block cancellingOneDeferredOrderLeavesItsSourceEnrolled:
+  let
+    w = trafficFixture(0, "open").world
+    hall = w.hallFor(0)
+    hallIndex = w.buildingIndex(hall)
+    barracks = w.addFixtureBuilding(0, BarracksBuilding, 26, 22)
+    barracksIndex = w.buildingIndex(barracks)
+    peon = unitOf(0, PeonUnit)
+    soldier = unitOf(0, SoldierUnit)
+  w.players[0].gold = peon.gold + soldier.gold
+  w.players[0].wood = peon.wood + soldier.wood
+  doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  doAssert w.applyTrain(0, barracks, SoldierUnit.ord, deferred = true)
+  let cancelled = w.buildings[hallIndex].queueTickets[0]
+  doAssert w.applyCancelTraining(0, hall, cancelled)
+  doAssert not w.applyCancelTraining(0, hall, cancelled)
+  doAssert w.players[0].gold == peon.gold + soldier.gold
+  w.advance(1)
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
+  doAssert w.buildings[barracksIndex].queueFunding[0] == TrainingWaiting
+  w.advance(1)
+  doAssert w.buildings[barracksIndex].queueFunding[0] == TrainingDeferredFunded
 
 block repeatAddsAFreshDeferredOrderBehindAnExistingProducer:
   let
@@ -256,4 +384,4 @@ block repeatNeverCopiesAPrepaidUnit:
   doAssert w.buildings[hallIndex].queueLength == 0
   doAssert w.players[0].gold == peon.gold
 
-echo "Global build queue: prepayment, shared priority, cancellation and repeat passed"
+echo "Global build queue: prepayment, source rotation, cancellation and repeat passed"

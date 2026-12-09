@@ -228,7 +228,8 @@ type
     goldLeft*, minersInside*: int32
     deathTicks*: int32
 
-  DeferredPurchase = tuple[action: uint8, ticket: int32]
+  DeferredSource = object
+    entityId, waiting: int32
 
   Player* = object
     researchLevels*: array[ResearchKind, int32]
@@ -241,8 +242,8 @@ type
       ## Zero while a living Town Hall/site exists; otherwise exact defeat tick.
     lastTrainingTicket, lastBuildTicket: int32
       ## Own-only sequences do not expose another player's queued orders.
-    deferredPurchases: seq[DeferredPurchase]
-      ## Unpaid construction and training in the player's accepted order.
+    deferredSources: seq[DeferredSource]
+      ## Workers and producers in funding order, with one turn per source.
 
   PathRequest* = object
     unitId*: int32
@@ -1123,40 +1124,49 @@ proc refundBuildCost(w: World, owner: int32, kind: BuildingKind) =
   w.players[owner].gold += stats.gold
   w.players[owner].wood += stats.wood
 
-proc deferPurchase(w: World, player: int32, action: uint8, ticket: int32) =
-  w.players[player].deferredPurchases.add (action, ticket)
+proc deferredSourceIndex(side: Player, entityId: int32): int =
+  for index, source in side.deferredSources:
+    if source.entityId == entityId: return index
+  -1
 
-proc firstDeferredPurchase(w: World, player: int32, action: uint8,
-    ticket: int32): bool =
-  let queue = addr w.players[player].deferredPurchases
-  queue[].len > 0 and queue[][0] == (action, ticket)
+proc deferPurchase(w: World, player, entityId: int32) =
+  let
+    side = addr w.players[player]
+    index = side[].deferredSourceIndex(entityId)
+  if index < 0:
+    side.deferredSources.add DeferredSource(entityId: entityId, waiting: 1)
+  else:
+    inc side.deferredSources[index].waiting
 
-proc retireDeferredPurchase(w: World, player: int32, action: uint8, ticket: int32) =
-  if ticket <= 0: return
-  let index = w.players[player].deferredPurchases.find((action, ticket))
+proc retireDeferredPurchase(w: World, player, entityId: int32) =
+  let
+    side = addr w.players[player]
+    index = side[].deferredSourceIndex(entityId)
   if index >= 0:
-    w.players[player].deferredPurchases.delete(index)
+    dec side.deferredSources[index].waiting
+    if side.deferredSources[index].waiting == 0:
+      side.deferredSources.delete(index)
 
 proc refundBuildPlan(w: World, unit: Unit) =
   ## Returns the cost of an abandoned ghost before a foundation takes ownership.
   if unit.buildPlanPaid:
     w.refundBuildCost(unit.owner, unit.pendingBuildKind)
     unit.buildPlanPaid = false
-  else:
-    w.retireDeferredPurchase(unit.owner, ActionBuild, unit.buildPlanTicket)
+  elif unit.buildPlanTicket > 0:
+    w.retireDeferredPurchase(unit.owner, unit.id)
   unit.buildPlanTicket = 0
 
 proc removeQueuedBuild(w: World, unit: Unit, slot: int) =
   ## Retires an unpaid build behind other worker orders.
-  let order = unit.orderQueue[slot]
-  w.retireDeferredPurchase(unit.owner, ActionBuild, order.buildTicket)
+  if unit.orderQueue[slot].buildTicket > 0:
+    w.retireDeferredPurchase(unit.owner, unit.id)
   unit.orderQueue.delete(slot)
 
 proc discardQueuedOrders(w: World, unit: Unit) =
-  ## Removing worker orders also releases their place in the shared queue.
+  ## Removing worker orders also releases their source's requests for funds.
   for order in unit.orderQueue:
-    if order.kind == ActionBuild:
-      w.retireDeferredPurchase(unit.owner, ActionBuild, order.buildTicket)
+    if order.kind == ActionBuild and order.buildTicket > 0:
+      w.retireDeferredPurchase(unit.owner, unit.id)
   unit.orderQueue.setLen(0)
 
 proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
@@ -1888,7 +1898,7 @@ proc razeBuilding(w: World, index: int32) =
   inc w.players[owner].buildingsLost
   for slot in 0 ..< w.buildings[index].queueLength:
     if w.buildings[index].queueFunding[slot] == TrainingWaiting:
-      w.retireDeferredPurchase(owner, ActionTrain, w.buildings[index].queueTickets[slot])
+      w.retireDeferredPurchase(owner, w.buildings[index].id)
     else:
       let kind = UnitKind(w.buildings[index].queue[slot] - 1)
       w.players[owner].foodUsed -= unitOf(owner, kind).food
@@ -4008,7 +4018,7 @@ proc handleRepair(w: World, index: int32) =
     unit.animation = AttackAnimation
     unit.animationTicks = 0
 
-proc updateBuildPlan(w: World, index: int32, allowFunding = true)
+proc updateBuildPlan(w: World, index: int32)
 
 type StoneWarning = object
   center: FixedVec2
@@ -4528,7 +4538,7 @@ proc queueTraining(w: World, index: int32, kind: UnitKind, funding: TrainingFund
   building.queueFunding[slot] = funding
   inc building.queueLength
   if funding == TrainingWaiting:
-    w.deferPurchase(owner, ActionTrain, ticket)
+    w.deferPurchase(owner, building.id)
   if slot == 0:
     building[].resetTrainingClock(w.instantTraining)
 
@@ -4545,22 +4555,11 @@ proc removeTrainingSlot(w: World, index, slot: int32) =
   if slot == 0:
     building[].resetTrainingClock(w.instantTraining)
 
-proc fundDeferredTraining(w: World, index: int32): bool =
+proc fundDeferredTraining(w: World, index: int32, stats: UnitStats) =
   let building = addr w.buildings[index]
-  if building.queueFunding[0] != TrainingWaiting:
-    return true
-  let owner = building.owner
-  if building.researchTicks > 0 or
-      not w.firstDeferredPurchase(owner, ActionTrain, building.queueTickets[0]):
-    return false
-  let stats = unitOf(owner, UnitKind(building.queue[0] - 1))
-  if not w.canFundTraining(owner, stats):
-    return false
-  w.payTrainingCost(owner, stats)
-  w.players[owner].deferredPurchases.delete(0)
+  w.payTrainingCost(building.owner, stats)
   building.queueFunding[0] = TrainingDeferredFunded
   building[].resetTrainingClock(w.instantTraining)
-  true
 
 proc canTrain*(w: World, buildingId: int32, kind: UnitKind, deferred = false): bool
 
@@ -4621,7 +4620,8 @@ proc advanceBuilding(w: World, index: int32): bool =
         building.researchLevel
       w.buildings[index].clearResearch()
 
-  if w.buildings[index].queueLength > 0 and w.fundDeferredTraining(index):
+  if w.buildings[index].queueLength > 0 and
+      w.buildings[index].queueFunding[0] != TrainingWaiting:
     if w.buildings[index].trainTicks > 0:
       dec w.buildings[index].trainTicks
     if w.buildings[index].trainTicks <= 0:
@@ -5528,53 +5528,114 @@ proc spendBuildCost(w: World, owner: int32, kind: BuildingKind) =
   w.players[owner].gold -= cost.gold
   w.players[owner].wood -= cost.wood
 
-proc updateBuildPlan(w: World, index: int32, allowFunding = true) =
-  ## A worker can approach an unpaid ghost but can only fund the oldest purchase.
+proc arrivedAtBuildPlan(unit: Unit): bool =
   let
-    unit = w.units[index]
+    origin = unit.targetTile
+    size = BuildingTable[unit.pendingBuildKind].footprint
+    x = unit.tile.x.int32
+    y = unit.tile.y.int32
+  covers(origin, size, x, y) or adjacentToFootprint(origin, size, x, y)
+
+proc layFoundation(w: World, unit: Unit) =
+  ## Converts a ready, funded plan into a foundation.
+  let
     kind = unit.pendingBuildKind
     stats = BuildingTable[kind]
     origin = unit.targetTile
-    size = stats.footprint
-    inside = covers(origin, size, unit.tile.x.int32, unit.tile.y.int32)
-  if not inside and not adjacentToFootprint(origin, size, unit.tile.x.int32, unit.tile.y.int32):
-    # The ghost is traversable. Aim into its footprint so pathfinding can
-    # approach from any open side, then stop on the first perimeter tile.
-    if not unit.hasGoal:
-      w.setGoal(index, origin)
-    return
-
+    id = w.nextBuildingId
+  unit.buildPlanPaid = false
+  unit.buildPlanTicket = 0
   unit.hasGoal = false
   unit.clearPath()
   unit.animation = IdleAnimation
-  if not w.canPlanBuild(unit.owner, kind) or not w.openBuildGround(origin, kind, unit.owner):
-    w.clearOrder(unit, true)
-    return
-  if not w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
-    return
-  if not unit.buildPlanPaid:
-    let side = addr w.players[unit.owner]
-    if not allowFunding or not w.firstDeferredPurchase(unit.owner, ActionBuild,
-        unit.buildPlanTicket) or side.gold < stats.gold or side.wood < stats.wood:
-      return
-    w.spendBuildCost(unit.owner, kind)
-    w.players[unit.owner].deferredPurchases.delete(0)
-
-  let id = w.nextBuildingId
-  unit.buildPlanPaid = false
-  unit.buildPlanTicket = 0
   inc w.nextBuildingId
   w.registerBuilding Building(id: id, owner: unit.owner, kind: kind,
-    origin: origin, footprint: size, hp: 1, maxHp: stats.hp,
+    origin: origin, footprint: stats.footprint, hp: 1, maxHp: stats.hp,
     state: BuildingUnderConstruction, buildTicks: stats.buildTicks,
     buildTotal: stats.buildTicks, builderId: unit.id, rally: NoTile)
   unit.state = UnitBuilding
   unit.targetId = id
   unit.targetTile = NoTile
-  if inside:
+  if covers(origin, stats.footprint, unit.tile.x.int32, unit.tile.y.int32):
     unit.constructionSiteId = id
   if kind == TownHallBuilding:
     w.refreshHallDeadline(unit.owner)
+
+proc updateBuildPlan(w: World, index: int32) =
+  ## Walks to a ghost and leaves unpaid work for the funding scheduler.
+  let
+    unit = w.units[index]
+    origin = unit.targetTile
+    kind = unit.pendingBuildKind
+  if not unit.arrivedAtBuildPlan():
+    # The traversable ghost lets pathfinding approach from any open side.
+    if not unit.hasGoal: w.setGoal(index, origin)
+    return
+  unit.hasGoal = false
+  unit.clearPath()
+  unit.animation = IdleAnimation
+  if not w.canPlanBuild(unit.owner, kind) or not w.openBuildGround(origin, kind, unit.owner):
+    w.clearOrder(unit, true)
+  elif unit.buildPlanPaid and
+      w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
+    w.layFoundation(unit)
+
+proc fundDeferredPurchases(w: World) =
+  ## Give each player one turn among sources whose next job is ready to start.
+  for player in 0'i32 ..< w.players.len.int32:
+    let side = addr w.players[player]
+    if side.defeated: continue
+    var
+      gold = side.gold
+      wood = side.wood
+      livingUnits = -1'i32
+    for turn, source in side.deferredSources:
+      let
+        isWorker = source.entityId.isUnitId
+        index = if isWorker: w.unitIndex(source.entityId)
+          else: w.buildingIndex(source.entityId)
+      if index < 0: continue
+      var
+        cost: tuple[gold, wood: int32]
+        training: UnitStats
+      if isWorker:
+        let
+          unit = w.units[index]
+          origin = unit.targetTile
+          kind = unit.pendingBuildKind
+        if not unit.hasBuildPlan or unit.buildPlanPaid or unit.dodgeUntil != 0 or
+            unit.constructionSiteId != NoEntity or not unit.arrivedAtBuildPlan() or
+            not w.bodyGroundOpen(unit, unit.body.pos) or not w.canPlanBuild(player, kind) or
+            not w.canPlace(player, kind, origin.x.int32, origin.y.int32, unit.id):
+          continue
+        cost = (BuildingTable[kind].gold, BuildingTable[kind].wood)
+      else:
+        let building = addr w.buildings[index]
+        if building.state != BuildingComplete or building.hp <= 0 or
+            building.researchTicks > 0 or building.towerUpgradeTicks > 0 or
+            building.queueLength == 0 or building.queueFunding[0] != TrainingWaiting:
+          continue
+        training = unitOf(player, UnitKind(building.queue[0] - 1))
+        if side.foodUsed + training.food > side.foodCap: continue
+        if livingUnits < 0: livingUnits = w.unitCount(player)
+        if livingUnits >= UnitsPerPlayer: continue
+        cost = (training.gold, training.wood)
+      if gold < cost.gold or wood < cost.wood:
+        # Protect this ready job's share while letting later jobs spend surplus.
+        gold = max(0'i32, gold - cost.gold)
+        wood = max(0'i32, wood - cost.wood)
+        continue
+      if isWorker:
+        let unit = w.units[index]
+        w.spendBuildCost(player, unit.pendingBuildKind)
+        w.layFoundation(unit)
+      else:
+        w.fundDeferredTraining(index, training)
+      let remaining = DeferredSource(entityId: source.entityId, waiting: source.waiting - 1)
+      side.deferredSources.delete(turn)
+      if remaining.waiting > 0:
+        side.deferredSources.add remaining
+      break
 
 proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
     ticket: int32, deferred: bool) =
@@ -5588,7 +5649,7 @@ proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
   let valid = w.canPlanBuild(worker.owner, kind) and
     (site >= 0 or w.openBuildGround(origin, kind, worker.owner))
   if deferred and (not valid or site >= 0):
-    w.retireDeferredPurchase(worker.owner, ActionBuild, ticket)
+    w.retireDeferredPurchase(worker.owner, worker.id)
   if not valid:
     worker.orderFailed = true
     return
@@ -5600,7 +5661,7 @@ proc beginBuildOrder(w: World, index: int32, kind: BuildingKind, origin: Tile2,
     worker.buildPlanPaid = not deferred
     worker.buildPlanTicket = ticket
     worker.targetTile = origin
-    w.updateBuildPlan(index, allowFunding = false)
+    w.updateBuildPlan(index)
   else:
     worker.targetId = w.buildings[site].id
     w.buildings[site].builderId = worker.id
@@ -5644,14 +5705,14 @@ proc startNextOrder(w: World, index: int32) =
           w.map.inGrid(order.second, order.third):
         w.beginBuildOrder(index, BuildingKind(order.first), tile2(order.second, order.third),
           order.buildTicket, deferred = true)
-      else:
-        w.retireDeferredPurchase(unit.owner, ActionBuild, order.buildTicket)
+      elif order.buildTicket > 0:
+        w.retireDeferredPurchase(unit.owner, unit.id)
     else: discard
     unit.orderQueue = remaining
 
 proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
     append = false): bool =
-  ## A direct placement prepays its ghost; Shift joins the player's shared queue.
+  ## A direct placement prepays its ghost; Shift joins the worker's unpaid queue.
   if not w.canOrderBuild(player, peonId, kindValue, x, y, append):
     return false
   let
@@ -5667,7 +5728,7 @@ proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
   inc w.players[player].lastBuildTicket
   let ticket = w.players[player].lastBuildTicket
   if append:
-    w.deferPurchase(player, ActionBuild, ticket)
+    w.deferPurchase(player, worker.id)
   if append and worker.busyForQueuedOrder():
     worker.orderQueue.add UnitOrder(kind: ActionBuild, first: kindValue,
       second: x, third: y, buildTicket: ticket)
@@ -5691,7 +5752,7 @@ proc applyCancelQueuedBuild*(w: World, player, workerId, ticket: int32): bool =
 
 proc applyTrain*(w: World, player, buildingId, kindValue: int32,
     deferred = false): bool =
-  ## Prepay a direct trainee or put a deferred trainee in the player's shared queue.
+  ## Prepay a direct trainee or add one to this producer's unpaid queue.
   let index = w.ownedBuilding(player, buildingId)
   if index < 0 or kindValue < 0 or kindValue > int32(UnitKind.high.ord):
     return false
@@ -5740,7 +5801,7 @@ proc applyClearRally*(w: World, player, buildingId: int32): bool =
 
 proc cancelTrainingSlot(w: World, player, index, slot: int32) =
   if w.buildings[index].queueFunding[slot] == TrainingWaiting:
-    w.retireDeferredPurchase(player, ActionTrain, w.buildings[index].queueTickets[slot])
+    w.retireDeferredPurchase(player, w.buildings[index].id)
   else:
     let stats = unitOf(player, UnitKind(w.buildings[index].queue[slot] - 1))
     w.players[player].gold += stats.gold
@@ -6340,10 +6401,10 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(side.hallLossDeadline)
     hash.addHashy(side.lastTrainingTicket)
     hash.addHashy(side.lastBuildTicket)
-    hash.addHashy(side.deferredPurchases.len)
-    for purchase in side.deferredPurchases:
-      hash.addHashy(purchase.action)
-      hash.addHashy(purchase.ticket)
+    hash.addHashy(side.deferredSources.len)
+    for source in side.deferredSources:
+      hash.addHashy(source.entityId)
+      hash.addHashy(source.waiting)
     hash.addHashy(w.exploredCount[player])
   hash.addHashy(w.buildings.len)
   for structure in w.buildings:
@@ -6802,6 +6863,8 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     # After movement/contact bookkeeping so newly raised units join next tick.
     # Automatic healing has already had first use of each caster's mana.
     w.autoRaiseCorpses()
+  profileBlock "deferredFunding":
+    w.fundDeferredPurchases()
   profileBlock "buildings":
     var constructionCompleted = false
     for index in 0 ..< w.buildings.len:

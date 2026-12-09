@@ -103,7 +103,7 @@ The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: E
 
 Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker. It takes its resources and food when training starts. Paid orders at the producer run before unpaid orders.
 
-Turn on **Repeat** at a producer to add each completed Shift-queued unit back to the end of the shared unpaid queue. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
+Turn on **Repeat** at a producer to add each completed Shift-queued unit back to the end of that building's queue as an unpaid order. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
@@ -122,7 +122,7 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 
 Placing a building marks its site with a ghost that units can walk through. A plain click pays for the green ghost immediately. Shift-click adds a blue, unpaid ghost to the Worker's orders, even if you have no gold or wood. The Worker carries out orders in sequence, including moves and harvests between buildings. An unpaid ghost is charged when its Worker reaches the site and construction can start.
 
-Each player has one shared unpaid queue for construction and training. The oldest order goes first. Its Worker or producer waits for the required gold, wood, and food, and later unpaid orders wait behind it even if they cost less. Cancelling the oldest order lets the next one use the budget. Plain clicks still buy immediately from the resources you have.
+Each Worker and each production building has its own queue. Funding takes turns among yours, so a Town Hall can train Workers while another Worker builds your base. Each queue keeps its own order. The rotation skips Workers who are traveling or building and producers who are busy or need more food. If the next ready order is short of gold or wood, other unpaid orders can use resources beyond what that order needs. For example, a Town Hall can use spare gold while a Worker waits for wood.
 
 Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 

@@ -219,12 +219,15 @@ available firepower.
 `build(peon, kind, x, y)` pays for a new building immediately and sends the
 worker to its ghost. `queueBuild(peon, kind, x, y)` appends an unpaid ghost
 even if the player lacks gold or wood. The worker approaches the ghost in
-order and starts the foundation once the plan reaches the front of the
-player's shared funding queue and both resources are available.
+order and starts the foundation once the worker gets a funding turn and
+both resources are available.
 
-Unpaid construction and training use one funding queue per player. A cheaper
-deferred order waits behind an earlier expensive one. Direct construction
-and training commands spend available resources as soon as they are accepted.
+Each player funds at most one unpaid order per simulation tick. Funding rotates
+among the player's Workers and production buildings, and each source keeps its
+own queue order. A source waits while traveling, working, or short on food.
+If the next ready order is short of gold or wood, later orders can only spend
+resources beyond its cost. Direct construction and training commands spend
+available resources as soon as they are accepted.
 
 A plan leaves its footprint walkable. Once the site is paid for, the worker
 lays the foundation from beside or inside the clear footprint. The foundation
@@ -349,8 +352,8 @@ remove any trainee and refund its paid costs. Tickets are scoped to the
 calling player and follow their trainees as earlier slots clear.
 
 Use `setTrainingRepeat(building, 1)` to add each completed deferred trainee
-back to the end of the queue as a new unpaid entry. Pass `0` to turn Repeat
-off. `trainingRepeat(building)` reports whether Repeat is on.
+back to the end of that building's queue as a new unpaid entry. Pass `0` to turn
+Repeat off. `trainingRepeat(building)` reports whether Repeat is on.
 
 ```basic
 accepted = train(barracks, soldierKind)

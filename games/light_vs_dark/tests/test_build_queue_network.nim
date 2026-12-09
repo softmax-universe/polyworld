@@ -200,8 +200,8 @@ for tick in 1'u32 .. uint32(Duration):
     farm = world.buildingAt(first)
     mill = world.buildingAt(second)
   if tick >= uint32(DecisionTicks) and farm.id == NoEntity:
-    # The plain scout order is paid while the two deferred jobs retain their
-    # place in line, and its refund is available once the enemy hall is seen.
+    # The plain scout order prepays. Its refund becomes available once the
+    # enemy hall is seen.
     let
       reservedGold = if scoutBuilder.hasBuildPlan: FarmCost.gold else: 0
       reservedWood = if scoutBuilder.hasBuildPlan: FarmCost.wood else: 0
@@ -324,7 +324,7 @@ block invalidBuildPayloadsAreRejected:
       refused = true
     doAssert refused, "Invalid queued build payload must fail validation"
 
-block deferredTrainingSharesTheBuildQueueAndRepeatsOnBothPeers:
+block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
   clearPlayerCommands()
   let
     alice = prepareNetworkMatch(clientFor(1), ["", ""])
@@ -337,27 +337,32 @@ block deferredTrainingSharesTheBuildQueueAndRepeatsOnBothPeers:
     originalFood = w.players[0].foodUsed
   doAssert FarmCost.gold + peonCost.gold <= StartingGold
   doAssert FarmCost.gold + 2 * peonCost.gold > StartingGold
+  doAssert 2 * FarmCost.gold + peonCost.gold > StartingGold
   var hallIndex = -1
   for index, building in w.buildings:
     if building.owner == 0 and building.kind == TownHallBuilding:
       hallIndex = index
       break
   doAssert hallIndex >= 0
-  let hall = w.buildings[hallIndex].id
+  let
+    hall = w.buildings[hallIndex].id
+    worker = w.units[w.unitIndex(builder.id)]
   queueBuild(0, builder.id, FarmBuilding.ord.int32,
     first.x.int32, first.y.int32, append = true)
+  queueBuild(0, builder.id, FarmBuilding.ord.int32,
+    second.x.int32, second.y.int32, append = true)
   queueRepeatTraining(0, hall, true)
   queueTrain(0, hall, PeonUnit.ord.int32, deferred = true)
   var packets = alice.takeCommands()
-  doAssert packets.len == 3
+  doAssert packets.len == 4
   let
-    switchOn = decodeSubmission(packets[1].payload)
-    deferredTrain = decodeSubmission(packets[2].payload)
+    switchOn = decodeSubmission(packets[2].payload)
+    deferredTrain = decodeSubmission(packets[3].payload)
   doAssert switchOn.kind == ActionRepeatTraining and switchOn.first == 1
   doAssert deferredTrain.kind == ActionTrain and deferredTrain.append
   var
     originalTicket, repeatTicket: int32
-    started, removedRepeat: bool
+    startedTraining, startedConstruction, removedRepeat: bool
   for tick in 1'u32 .. Duration.uint32:
     let packet = RoomMessage(kind: TickPacket,
       seats: alice.client.snapshot.seats, match: 1, tick: tick,
@@ -371,19 +376,21 @@ block deferredTrainingSharesTheBuildQueueAndRepeatsOnBothPeers:
       farm = w.buildingAt(first)
     if tick == DecisionTicks.uint32:
       doAssert current.repeatTraining and current.queueLength == 1
-      doAssert current.queueFunding[0] == TrainingWaiting
       originalTicket = current.queueTickets[0]
       doAssert originalTicket > 0 and farm.id == NoEntity
-    if farm.id == NoEntity:
-      doAssert current.queueFunding[0] == TrainingWaiting
-      doAssert w.players[0].gold == StartingGold and w.players[0].wood == StartingWood
-      doAssert w.players[0].foodUsed == originalFood
-    if not started and current.queueFunding[0] == TrainingDeferredFunded:
-      started = true
-      doAssert farm.id != NoEntity and current.queueTickets[0] == originalTicket
+    if not startedTraining and current.queueFunding[0] == TrainingDeferredFunded:
+      startedTraining = true
+      doAssert farm.id == NoEntity and worker.hasBuildPlan and worker.targetTile == first,
+        "An earlier construction plan must let the ready Town Hall fund a worker"
+      doAssert current.queueTickets[0] == originalTicket
+      doAssert w.players[0].gold == StartingGold - peonCost.gold
+      doAssert w.players[0].wood == StartingWood - peonCost.wood
+      doAssert w.players[0].foodUsed == originalFood + peonCost.food
+    if not startedConstruction and farm.id != NoEntity:
+      startedConstruction = true
+      doAssert startedTraining and w.buildingAt(second).id == NoEntity
       doAssert w.players[0].gold == StartingGold - FarmCost.gold - peonCost.gold
       doAssert w.players[0].wood == StartingWood - FarmCost.wood - peonCost.wood
-      doAssert w.players[0].foodUsed == originalFood + peonCost.food
     if repeatTicket == 0 and w.players[0].unitsTrained == 1:
       doAssert current.queueLength == 1 and current.queueFunding[0] == TrainingWaiting
       repeatTicket = current.queueTickets[0]
@@ -397,13 +404,13 @@ block deferredTrainingSharesTheBuildQueueAndRepeatsOnBothPeers:
       doAssert w.players[0].foodUsed == originalFood + peonCost.food
       break
     packets = alice.takeCommands()
-  doAssert started and repeatTicket > 0 and removedRepeat
+  doAssert startedTraining and startedConstruction and repeatTicket > 0 and removedRepeat
   let saved = decodeReplay(encodeReplay(alice.game.recorder.data))
-  doAssert saved.actions.len == 5
-  doAssert saved.actions[1].kind == ActionRepeatTraining and saved.actions[1].first == 1
-  doAssert saved.actions[2].kind == ActionTrain and saved.actions[2].append
-  doAssert saved.actions[3].kind == ActionCancelTraining and saved.actions[3].first == repeatTicket
-  doAssert saved.actions[4].kind == ActionRepeatTraining and saved.actions[4].first == 0
+  doAssert saved.actions.len == 6
+  doAssert saved.actions[2].kind == ActionRepeatTraining and saved.actions[2].first == 1
+  doAssert saved.actions[3].kind == ActionTrain and saved.actions[3].append
+  doAssert saved.actions[4].kind == ActionCancelTraining and saved.actions[4].first == repeatTicket
+  doAssert saved.actions[5].kind == ActionRepeatTraining and saved.actions[5].first == 0
   replayMatches(w.map, saved)
 
-echo "Build queues: human controls, shared funding, repeat, peers and replay passed"
+echo "Build queues: human controls, funding rotation, repeat, peers and replay passed"

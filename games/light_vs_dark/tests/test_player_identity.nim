@@ -1,7 +1,7 @@
 ## Execute production frontend gates; no sockets, browser, or game startup.
 import std/[macros, strutils, unittest, os, unicode, importutils]
 import chroma, opengl, silky, vmath, windy, windy/internal
-import polyworld/[chrome, menus, rooms, roomclients, viewers]
+import polyworld/[chrome, gameviews, menus, rooms, roomclients, viewers]
 import ../[lobbies, homes]
 privateAccess(Window)
 
@@ -16,6 +16,9 @@ proc presentFrame(window: Window, rate: int) = discard
 proc reportReplayFrame(tick, maximum: int) = discard
 proc presentMenu() =
   ## Avoids native presentation while exercising the production modal branch.
+  discard
+proc drawCogentPanel(sk: Silky, window: Window) =
+  ## The cogent's side panel is not part of the identity modal.
   discard
 const framePaceHz = 0
 

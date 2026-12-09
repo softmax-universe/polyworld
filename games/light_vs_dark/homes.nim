@@ -1,4 +1,5 @@
 ## Game-specific art and startup routing over the shared main menu.
+import polyworld/gameviews
 proc opensMultiplayer*(room: string, configuredServer = ""): bool =
   ## Explicit server launches and room invites open the multiplayer menu.
   room.len > 0 or configuredServer.len > 0
@@ -12,17 +13,46 @@ when not defined(headless):
 
   const
     HomeSize = vec2(1672, 941)
-    DesktopLabels = ["Single Player", "Multiplayer", "Replays", "Settings", "Exit"]
-    DesktopImages = [
-      "button-single-player", "button-multiplayer", "button-settings",
-      "button-settings", "button-exit"
-    ]
 
   type LvdHomeAction* = enum
     LvdStayHome, LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays,
-    LvdOpenSettings, LvdExitGame
+    LvdOpenSettings, LvdOpenSoftmax, LvdExitGame
 
-  proc drawLvdHome*(sk: Silky, window: Window, focus: var int): LvdHomeAction =
+  # A build with a cogent (`-d:cogent`) has one more button, for Softmax.
+  when defined(cogent):
+    const
+      DesktopLabels = [
+        "Single Player", "Multiplayer", "Replays", "Settings",
+        "Connect with Softmax", "Exit"
+      ]
+      DesktopImages = [
+        "button-single-player", "button-multiplayer", "button-settings",
+        "button-settings", "button-settings", "button-exit"
+      ]
+      DesktopActions = [
+        LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays, LvdOpenSettings,
+        LvdOpenSoftmax, LvdExitGame
+      ]
+      # Six buttons fit the canvas at this step.
+      DesktopStep = 74.0'f
+  else:
+    const
+      DesktopLabels = [
+        "Single Player", "Multiplayer", "Replays", "Settings", "Exit"
+      ]
+      DesktopImages = [
+        "button-single-player", "button-multiplayer", "button-settings",
+        "button-settings", "button-exit"
+      ]
+      DesktopActions = [
+        LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays, LvdOpenSettings,
+        LvdExitGame
+      ]
+      DesktopStep = 80.0'f
+
+  proc drawLvdHome*(
+    sk: Silky, window: Window, focus: var int, softmaxSignedIn = false
+  ): LvdHomeAction =
     ## Keeps LvD's compact branding and exposes the replay library on desktop.
     when defined(emscripten):
       case sharedHomes.drawHome(sk, window, focus, compact = true, useHudScale = true)
@@ -36,7 +66,7 @@ when not defined(headless):
       sk.beginPixelUi(window)
       sk.mousePos = window.mousePos.vec2 / sk.uiScale
       let
-        view = window.size.vec2 / sk.uiScale
+        view = window.viewSize.vec2 / sk.uiScale
         origin = (view - HomeSize) * 0.5'f
       sk.drawHomeBackground(window)
       sk.drawSprite("home-shade", origin + vec2(386, 95), vec2(900, 850))
@@ -48,9 +78,13 @@ when not defined(headless):
       if window.buttonPressed[KeyDown] or window.buttonPressed[KeyTab]:
         focus = (focus + 1) mod DesktopLabels.len
         playSound(SelectSound)
-      for index, label in DesktopLabels:
+      for index, desktopLabel in DesktopLabels:
         let
-          at = origin + vec2(596, 490 + index.float32 * 80)
+          label =
+            if softmaxSignedIn and DesktopActions[index] == LvdOpenSoftmax:
+              "Softmax"
+            else: desktopLabel
+          at = origin + vec2(596, 490 + index.float32 * DesktopStep)
           size = vec2(480, 70)
           panel = GameUiPanel(origin: at, size: size)
           hovered = panel.contains(sk.mousePos)
@@ -67,7 +101,7 @@ when not defined(headless):
         sk.drawLabel(label, at, size, ink, "H1", CenterAlign)
         if (hovered and window.buttonReleased[MouseLeft]) or
           (focus == index and window.buttonPressed[KeyEnter]):
-            result = LvdHomeAction(index + 1)
+            result = DesktopActions[index]
             playSound(ClickSound)
 
   proc effectivePreferences*(stored: Preferences, queryServer,

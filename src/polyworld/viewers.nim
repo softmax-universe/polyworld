@@ -1,5 +1,6 @@
 ## Shared graphical viewer bootstrap for Polyworld games.
 
+import gameviews
 import
   std/[math, os, strutils, times],
   chroma, opengl, pixie, silky, vmath, windy,
@@ -193,7 +194,7 @@ proc drawSplash*(
     let
       uv = sk.atlas.entries[name]
       src = vec2(uv.width.float32, uv.height.float32)
-      view = window.size.vec2 / sk.uiScale
+      view = window.viewSize.vec2 / sk.uiScale
       area = view * 0.78
       scale = min(area.x / max(src.x, 1), area.y / max(src.y, 1))
       dest = src * scale

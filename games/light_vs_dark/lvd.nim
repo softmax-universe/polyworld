@@ -17,7 +17,7 @@ when defined(headless):
 else:
   import windy, polyworld/[menus, pointers, keygrabs, sounds, viewers],
     game, graphics, frontend,
-    lobbies, assets, resultsactions, cogentchat
+    lobbies, assets, resultsactions, cogentchat, cogentpanels
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,
@@ -29,7 +29,8 @@ else:
       preferences.fxVolume, preferences.uiVolume, preferences.musicVolume
     )
     initSounds(MusicPath)
-    startCogent()
+    startCogent(live = not captureActive())
+    restoreCogentPanel()
     if playerNameOverride.len > 0:
       preferences.name = playerNameOverride
       preferences.savePreferences("Polyworld LvD")

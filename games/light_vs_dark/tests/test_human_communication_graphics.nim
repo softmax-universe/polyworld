@@ -37,7 +37,7 @@ macro productionRoutine(name: static[string]): untyped =
 macro finishProductionUi(): untyped =
   proc search(node: NimNode): NimNode =
     if node.kind == nnkIfStmt and node.repr.contains(
-        "window.syncRuneInput(humanCommunicationTyping() and window.focused)") and
+        "syncRuneInput((humanCommunicationTyping() or cogentPanelTyping()) and") and
         node[0][0].repr == "matchMenu == HiddenMatchMenu": return node
     for child in node:
       let found = search(child)

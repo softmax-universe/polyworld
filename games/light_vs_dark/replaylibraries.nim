@@ -19,6 +19,13 @@ const Library* = ReplayLibrary(
   inspect: replayTicks
 )
 
+const PolicyLogExt* = "policy.jsonl"
+  ## What a policy printed and annotated in a match is saved beside the
+  ## match's replay, under the replay's name with this extension.
+
+var replaySaved*: proc(path: string, data: ReplayData)
+  ## Called with each replay saved to the library, for what is kept beside it.
+
 proc replayDirectory*(): string =
   ## Returns this game's replay folder in the current user's application data.
   sharedLibraries.replayDirectory(Library)
@@ -39,7 +46,10 @@ proc saveLibraryReplay*(
   data: ReplayData, directory = replayDirectory()
 ): string =
   ## Validates and saves the complete match under a unique library filename.
-  sharedLibraries.saveLibraryReplay(Library, encodeReplay(data), directory)
+  result = sharedLibraries.saveLibraryReplay(
+    Library, encodeReplay(data), directory)
+  if replaySaved != nil:
+    replaySaved(result, data)
 
 proc importReplay*(source: string, directory = replayDirectory()): string =
   ## Copies a LvD recording, preserving unsupported versions and the source.

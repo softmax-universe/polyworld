@@ -13,7 +13,8 @@
 import
   std/[algorithm, tables],
   bassy,
-  polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
+  polyworld/[annotations, policyhosts, llms, mailboxes, bodies, metrics,
+    profiles],
   content, maps,
   sim, replays, scriptlines, fortifications, tactics, mappings
 
@@ -560,7 +561,8 @@ proc shouldSurrender*(w: World, player: int32): bool =
   own.fighters <= 2 and visibleFighters >= 8 and
     visibleHp >= own.fighterHp * 8
 
-proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1): Host =
+proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
+    annotations: AnnotationSink = nil): Host =
   ## Builds the complete world-query and command interface for one player.
   ##
   ## The same builder makes both the compile-time schema and each player's
@@ -572,7 +574,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
   ## then rounded to something memorable. Commands that queue a path search
   ## cost far more than their own cycles, so a script's budget prices its
   ## demand on the simulation rather than only its own arithmetic.
-  result = initPolicyHost(policySlot)
+  result = initPolicyHost(policySlot, annotations)
   let services = if llm == nil: newLlmClient(0, LlmConfig()) else: llm
   services.addFunctions(result)
   result.bindLineCommands(playerId, proc(): Game = activeGame)
@@ -1297,8 +1299,10 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1):
 
 ## Lifecycle
 
-proc loadBot*(game: Game, player: int, source: string) =
+proc loadBot*(game: Game, player: int, source: string,
+    annotations: AnnotationSink = nil) =
   ## Replaces one local controller without changing simulation or inbox state.
+  ## `annotations` takes what the controller annotates on a desktop host.
   doAssert player in 0 ..< game.world.players.len
   game.brains[player] = nil
   when not defined(coworld):
@@ -1311,7 +1315,8 @@ proc loadBot*(game: Game, player: int, source: string) =
       when defined(coworld): compilePlayer(source, schema, limits, player)
       else: compile(source, schema, limits)
   game.brains[player] = OverlordVm(
-    runtime: initRuntime(program, buildOverlordHost(player.int32, llm, player), limits),
+    runtime: initRuntime(program,
+      buildOverlordHost(player.int32, llm, player, annotations), limits),
     ready: true,
     prepareDecision: llm.decisionCallback(),
     pollRequests: llm.requestPoller()

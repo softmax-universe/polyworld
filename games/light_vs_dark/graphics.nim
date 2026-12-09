@@ -163,8 +163,8 @@ var
   attackLeftStarted = false
   buildCancelClick = false
   pingClickStarted = false
-  pingClickPending = false
-  pingClickPosition: Vec2
+  mapPingPending = false
+  mapPingPosition: Vec2
 
 ## Presentation helpers
 
@@ -346,7 +346,7 @@ proc cancelGameplayGestures() =
   buildCancelClick = false
   attackLeftStarted = false
   pingClickStarted = false
-  pingClickPending = false
+  mapPingPending = false
   lineGesture.cancelLine()
   cancelAttackModifier()
   repairArmed = false
@@ -445,6 +445,26 @@ proc attackMinimapTile*(layout: GameUiLayout, mouse: Vec2, side: int32,
 proc mapHalf(): float32 =
   ## Returns the map's world-space radius for drawing and camera bounds.
   run.world.map.side.float32 / 2
+
+proc sendPointerPing(point: Vec2, viewProjection: Mat4) =
+  ## Uses the same map tile for the minimap marker and battlefield marker.
+  if point.x < 0 or point.y < 0 or
+      point.x >= window.size.x.float32 or point.y >= window.size.y.float32:
+    return
+  let
+    mouse = point / sk.uiScale
+    map = run.world.map
+    mini = attackMinimapTile(currentLayout(window), mouse, map.side, map.height)
+    player = options.playerSlot - 1
+  if mini != NoTile and not window.statsTabHeld:
+    discard run.sendMapPing(player, mini.x.int32, mini.y.int32)
+  elif not mouseOverUi(window, mouse):
+    let ground = pickGroundPoint(point, window.size.vec2,
+      viewProjection, cameraTarget.y)
+    let half = mapHalf()
+    if ground.x >= -half and ground.x < half and ground.z >= -half and ground.z < half:
+      let (x, y) = groundTile(ground, half, map.side)
+      discard run.sendMapPing(player, x, y)
 
 proc addHudIcons(builder: AtlasBuilder, factions: openArray[Faction]) =
   ## Packs command icons, grayscale unit symbols, portraits, and the theme logo.
@@ -1697,8 +1717,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       if inside and (onMinimap or not mouseOverUi(window, pressUi)):
         cancelGameplayGestures()
         pingClickStarted = true
-        pingClickPending = true
-        pingClickPosition = pressPoint
+        mapPingPending = true
+        mapPingPosition = pressPoint
     if window.mousePressed(MouseLeft) and not pingClickStarted:
       attackLeftStarted = not worldSelectionPress and playerMode() and
         (attackMoveArmed or attackGroundArmed or repairArmed or
@@ -2034,6 +2054,10 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc updatePlayerOrder(viewProjection: Mat4, focused = window.focused) =
     ## Armed clicks attack; otherwise left places and right moves.
+    if mapPingPending:
+      mapPingPending = false
+      if focused and playerMode() and not run.historyPlayback:
+        sendPointerPing(mapPingPosition, viewProjection)
     if trainingQueueClick:
       if not window.buttonDown[MouseRight]:
         trainingQueueClick = false
@@ -3236,20 +3260,6 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutHeldButtons + shortcutFrameButtons)
       if matchMenu == HiddenMatchMenu and window.focused and not bindingCapture and
           not humanCommunicationBlocksGameplay():
-        if pingClickPending:
-          pingClickPending = false
-          let mini = attackMinimapTile(currentLayout(window),
-            pingClickPosition / sk.uiScale, run.world.map.side, run.world.map.height)
-          if mini != NoTile:
-            discard run.sendMapPing(options.playerSlot - 1,
-              mini.x.int32, mini.y.int32)
-          else:
-            let ground = pickGroundPoint(pingClickPosition, window.size.vec2,
-              viewProjection, cameraTarget.y)
-            if ground.x >= -mapHalf() and ground.x < mapHalf() and
-                ground.z >= -mapHalf() and ground.z < mapHalf():
-              let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
-              discard run.sendMapPing(options.playerSlot - 1, x, y)
         # A new or resized window may not have presented a matching viewport yet.
         updateWorldSelection(viewProjection)
         updatePlayerOrder(viewProjection)
@@ -3655,6 +3665,16 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     if matchMenu == HiddenMatchMenu and humanCommunicationBlocksGameplay():
       cancelGameplayGestures()
+      return
+    if button == KeyBacktick and matchMenu == HiddenMatchMenu and playerMode() and
+        not run.historyPlayback and not window.scaleModifier and
+        not window.actionDown(ControlInput) and
+        not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
+      if button notin shortcutHeldButtons:
+        shortcutHeldButtons.incl button
+        shortcutFrameButtons.incl button
+        mapPingPending = true
+        mapPingPosition = eventPoint
       return
     if matchMenu == HiddenMatchMenu and hooks.key != nil:
       if hooks.key(button, actionCam):

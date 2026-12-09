@@ -280,10 +280,11 @@ gameplay.
 Pointer travel below 10 screen pixels is a click; 10 or more is box selection,
 independent of HUD scale.
 
-**Alt + left-click** (Option on Mac) on the battlefield or minimap pings that
-location for you and your allies. A ring in the sender's color pulses for four
-seconds on both views, without revealing fog or issuing unit orders. Pings are
-saved in replays and limited to one per player per second.
+Press **Backtick** (`` ` ``) with the cursor over the battlefield or minimap to
+ping that location for you and your allies. **Alt + left-click** (Option on Mac)
+also pings. A ring in the sender's color pulses for four seconds on both views,
+without revealing fog or issuing unit orders. Pings are saved in replays and
+limited to one per player per second.
 
 When your units or buildings, or those of an ally, take combat damage, a red
 ring automatically pulses on your minimap for four seconds. Nearby hits share

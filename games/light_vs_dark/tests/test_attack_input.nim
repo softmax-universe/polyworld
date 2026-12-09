@@ -184,6 +184,59 @@ proc main() =
     let size = BuildingTable[kind].footprint
     pointAtTile(tile2(half+2+size.width div 2, half-1+size.depth div 2))
 
+  suite "LvD map ping input":
+    test "backtick pings the battlefield without changing selection":
+      fixture()
+      pointAt(screenPosition(vec3(4.23, cameraTarget.y, 0.74), vp))
+      let ground = pickGroundPoint(window.mousePos.vec2, window.size.vec2,
+        vp, cameraTarget.y)
+      let (x, y) = groundTile(ground, mapHalf(), run.world.map.side)
+      inputFrame({KeyBacktick})
+      require run.submissions.len == 1
+      let action = run.submissions[0]
+      check action.kind == ActionPing
+      check action.playerId == 0
+      check (action.first, action.second) == (x, y)
+      check selectedIds == @[soldier] and primaryId == soldier
+
+      # Clear the submission to exercise the key repeat guard independently of
+      # the network's pending-ping deduplication.
+      run.submissions.setLen(0)
+      inputFrame({KeyBacktick})
+      check run.submissions.len == 0
+      inputFrame(released = {KeyBacktick})
+      inputFrame({KeyBacktick})
+      check run.submissions.len == 1
+      inputFrame(released = {KeyBacktick})
+
+    test "backtick pings the minimap without moving the camera or starting a drag":
+      fixture()
+      let
+        layout = currentLayout(window)
+        minimap = attackMinimapArea(layout).fitMinimap(run.world.map.side, run.world.map.height)
+        startingCamera = cameraTarget
+      pointAt((minimap.origin + minimap.size * vec2(0.31, 0.41)) * sk.uiScale)
+      let tile = attackMinimapTile(layout, sk.mousePos, run.world.map.side,
+        run.world.map.height)
+      require tile != NoTile
+      inputFrame({KeyBacktick})
+      require run.submissions.len == 1
+      let action = run.submissions[0]
+      check action.kind == ActionPing
+      check tile2(action.first, action.second) == tile
+      check selectedIds == @[soldier] and primaryId == soldier
+      check cameraTarget == startingCamera
+      check not minimapPanning and not selectionStarted
+      inputFrame(released = {KeyBacktick})
+
+    test "Alt-left-click still pings without replacing selection":
+      fixture()
+      inputFrame({KeyLeftAlt, MouseLeft})
+      require run.submissions.len == 1
+      check run.submissions[0].kind == ActionPing
+      check selectedIds == @[soldier] and primaryId == soldier
+      inputFrame(released = {KeyLeftAlt, MouseLeft})
+
   suite "LvD right-click queue replacement":
     test "ground clicks send the fractional destination through the wire":
       for attack in [false, true]:

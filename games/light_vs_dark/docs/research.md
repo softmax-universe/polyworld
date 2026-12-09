@@ -33,8 +33,9 @@ step ticks. Armor reduces basic damage, not piercing.
 ## Walking speed
 
 Both player appearances use original WC1's **Fast** setting as a baseline,
-then apply a **20% movement boost** to every unit. The LvD cavalry rates also
-include the higher cruising speed. Displayed top speeds are rounded.
+then apply a shared **20% movement boost**. LvD adjusts unit speeds before
+applying that boost, including the Daemon's 20% reduction and cavalry's higher
+cruising speed. Displayed top speeds are rounded.
 
 | Unit | Speed rating | WC1 baseline tiles/s | LvD top speed (tiles/s) |
 |---|---:|---:|---:|
@@ -44,7 +45,7 @@ include the higher cruising speed. Displayed top speeds are rounded.
 | Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.763 / 1.949 / 2.249 |
 | Catapult | 4 | 0.562 | 0.674 |
 | Necrolyte / Warlock | 6 | 0.874 | 1.255 |
-| Daemon | 7 | 1.121 | 1.345 |
+| Daemon | 7 | 1.121 | 1.076 |
 | Skeleton | 5 | 0.747* | 0.896* |
 | Spider | 10 | 1.629 | 2.280 |
 

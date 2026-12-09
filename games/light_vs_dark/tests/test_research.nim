@@ -96,7 +96,7 @@ block passiveCombatAndMovement:
           milliTilesPerSecond = case kind
             of PeonUnit: 1224'i32
             of SoldierUnit, ArcherUnit, MageUnit, ClericUnit: 1046'i32
-            of SummonUnit: 1121'i32
+            of SummonUnit: 897'i32
             of KnightUnit: (if level == 1: 1624'i32 else: 1874'i32)
             of CatapultUnit: 562'i32
             of SkeletonUnit: 747'i32

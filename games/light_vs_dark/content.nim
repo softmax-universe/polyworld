@@ -588,6 +588,7 @@ proc unitMoveMilliTiles*(kind: UnitKind, carrying = false,
   elif kind == KnightUnit:
     CavalryMoveMilliTiles[clamp(cavalryLevel, 0'i32, CavalryResearchLevels)]
   elif kind == ArcherUnit or kind.isCaster: Wc1FastMoveMilliTiles[SoldierUnit]
+  elif kind == SummonUnit: (Wc1FastMoveMilliTiles[SummonUnit] * 80 + 50) div 100
   elif kind == SpiderUnit: 1900'i32
   else: Wc1FastMoveMilliTiles[kind]
 

@@ -14,7 +14,7 @@ const
     KnightUnit: 1469'i32,
     CatapultUnit: 562'i32,
     ClericUnit: 1046'i32,
-    SummonUnit: 1121'i32,
+    SummonUnit: 897'i32,
     SkeletonUnit: 747'i32,
     SpiderUnit: 1900'i32
   ]

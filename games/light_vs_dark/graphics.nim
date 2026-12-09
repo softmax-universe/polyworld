@@ -217,9 +217,15 @@ proc checkAttackSelection() =
   ## Keeps keyboard targeting bound to the selection that armed it.
   if shortcutState.armed and selectedIds != shortcutSelection:
     shortcutState.cancelShortcut()
-  if attackMoveArmed and
-      (selectedIds != attackSelection or pendingBuild >= 0):
-    cancelAttackModifier()
+  if attackMoveArmed:
+    if pendingBuild >= 0:
+      cancelAttackModifier()
+    elif selectedIds != attackSelection:
+      if run.world.matchesOrderSelection(attackSelection, selectedIds) and
+          run.world.hasSelectedMilitary(options.playerSlot - 1, selectedIds):
+        attackSelection = selectedIds
+      else:
+        cancelAttackModifier()
   if attackGroundArmed:
     if groundAttackSelection.len == 0:
       groundAttackSelection = selectedIds

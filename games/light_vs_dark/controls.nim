@@ -215,6 +215,23 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
   world.setPurchaseFeedback(player, world.purchaseResourceReason(player,
     costs.gold, costs.wood, costs.food, includePending = false))
 
+proc matchesOrderSelection*(world: World, original, current: openArray[int32]): bool =
+  ## Pruning casualties preserves an order for the surviving selection.
+  if current.len == original.len: return current == original
+  if current.len == 0 or current.len > original.len: return false
+  var next = 0
+  for id in original:
+    if next < current.len and id == current[next]:
+      inc next
+    elif id.isUnitId:
+      let index = world.unitIndex(id)
+      if index >= 0 and world.units[index].hp > 0 and
+          world.units[index].state != UnitDying:
+        return false
+    elif world.entityAlive(id):
+      return false
+  next == current.len
+
 proc clearPlayerCommands*() =
   ## Prevent menu transitions from carrying stale orders into another world.
   pending.setLen(0)

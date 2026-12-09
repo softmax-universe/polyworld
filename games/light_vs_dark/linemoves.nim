@@ -353,7 +353,8 @@ proc beginLine*(gesture: var LineGesture, world: World, player: int32,
     attackMove: attackMove)
 
 proc validGesture(gesture: LineGesture, world: World, selected: openArray[int32]): bool =
-  gesture.active and gesture.world == world and gesture.selection == selectionKey(selected)
+  gesture.active and gesture.world == world and
+    world.matchesOrderSelection(gesture.selection, selectionKey(selected))
 
 proc fitsDragFormation(stroke: openArray[LinePoint], count: int): bool =
   ## Applies the same column spacing as the formation planner.

@@ -238,6 +238,30 @@ proc main() =
       inputFrame(released = {KeyLeftAlt, MouseLeft})
 
   suite "LvD right-click queue replacement":
+    test "a casualty during a click or formation drag preserves the survivors' order":
+      for attack in [false, true]:
+        for drag in [false, true]:
+          fixture()
+          run.networked = false
+          selectedIds.add other
+          if attack: inputFrame({KeyA})
+          inputFrame({MouseRight})
+          var destination = target
+          if drag:
+            pointAtTile(tile2(target.x.int32, target.y.int32 + 4))
+            inputFrame()
+            require lineGesture.dragging and lineGesture.targets.len == 2
+            for slot in lineGesture.targets:
+              if slot.unitId == other: destination = slot.tile
+          run.world.damageEntity(soldier, 1000)
+          inputFrame(released = {MouseRight})
+          require selectedIds == @[other]
+          run.flushPlayerCommands()
+          let survivor = run.world.units[run.world.unitIndex(other)]
+          check survivor.state == UnitMoving
+          check survivor.goal == destination
+          check survivor.attackMove == attack
+
     test "ground clicks send the fractional destination through the wire":
       for attack in [false, true]:
         fixture()
@@ -788,8 +812,6 @@ proc main() =
     test "selection changes cancel held A until release and a fresh press":
       for change in 0 .. 6:
         fixture()
-        if change == 4:
-          selectedIds.add other
         inputFrame({KeyA})
         require attackMoveArmed
         case change

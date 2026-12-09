@@ -15,6 +15,11 @@ const
   MaxItems = 40
   MaxColumns* = 4
   MaxRows = 40
+  MaxGifs* = 4
+  MaxGifData = 1_400_000
+    ## Characters of base64. A view travels in one frame of at most 1 MiB, so
+    ## a GIF given as data is about 700 KiB at the most.
+  MaxAddress = 2000
   Tones* = ["normal", "muted", "good", "bad"]
   ItemStates* = ["todo", "doing", "done", "failed"]
 
@@ -105,6 +110,17 @@ proc checkNode(node: JsonNode): string =
   of "button":
     discard node.text("label", result, limit = 40)
     discard node.text("message", result, limit = 500)
+  of "gif":
+    let
+      url = node.text("url", result, needed = false, limit = MaxAddress)
+      data = node.text("data", result, needed = false, limit = MaxGifData)
+    discard node.text("caption", result, needed = false, limit = 200)
+    if result.len == 0:
+      if (url.len > 0) == (data.len > 0):
+        result = "give `url` or `data`, and not both"
+      elif url.len > 0 and (not url.startsWith("https://") or
+          url.contains(Whitespace)):
+        result = "`url` must be an https address"
   of "divider":
     discard
   else:
@@ -123,10 +139,15 @@ proc checkView*(view: JsonNode): string =
     return "`body` must be a list with at least one node."
   if body.len > MaxNodes:
     return "`body` has more than " & $MaxNodes & " nodes."
+  var gifs = 0
   for index, node in body.getElems:
     let problem = checkNode(node)
     if problem.len > 0:
       return "Node " & $(index + 1) & " of `body`: " & problem & "."
+    if node{"type"}.getStr == "gif":
+      inc gifs
+  if gifs > MaxGifs:
+    return "A view shows at most " & $MaxGifs & " GIFs."
 
 proc heading(body: JsonNode, text: string) =
   body.add %*{"type": "heading", "text": text}

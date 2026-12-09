@@ -80,6 +80,7 @@ const steps = {
       playback: { subscribe: { reports: 'state', min_interval_ms: 1000 }, pull: true },
       client_events: { subscribe: { reports: 'events', min_interval_ms: 250 }, pull: false },
       todos: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
+      view_gifs: { subscribe: null, pull: true },
     }), `the sensors are ${show(sensors.map(sensor => [sensor.name, parts(sensor)]))}`)
     // The player's own switch is not the cogent's to use, and what only reads is a sensor.
     const names = actuators.map(actuator => actuator.name).sort()
@@ -193,6 +194,13 @@ const steps = {
     const refused = await peer.act('display_view', { version: 1, body: [{ type: 'chart' }] })
     expectKind(refused, 'invalid', 'a view with an unknown component')
     check(refused.error.message.includes('Node 1') && refused.error.message.includes('chart'), `the refusal said ${show(refused.error.message)}`)
+    // A GIF sent as data is decoded before the answer, and the cogent reads back how it is doing.
+    const gif = 'R0lGODlhEAAQAPEAAMgoKCg8yPDw8AAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAEAAQAAACJoQhKYfKug58TlYzLUyU64hdjReSI3gyHZqVrNim3xrX8G3auVgAACH5BAAeAAAALAAAAAAQABAAAAImjCMph8q6DnxOVjMtTJTriF2NF5IjeDIdmpWs2KbfGtfwbdq5WAAAOw=='
+    expectResult(await peer.act('display_view', { version: 1, title: 'Last match', body: [{ type: 'gif', data: gif, caption: 'The fight' }] }), { result: { shown: true } }, 'a view with a GIF')
+    expectResult(await peer.pull('view_gifs'), { value: { gifs: [{ source: 'data', state: 'ready', width: 16, height: 16, frames: 2, seconds: 0.5 }] } }, 'pull view_gifs')
+    const unread = await peer.act('display_view', { version: 1, body: [{ type: 'gif', data: 'bm90IGEgZ2lm' }] })
+    expectKind(unread, 'invalid', 'a view with data that is no GIF')
+    check(unread.error.message.includes('Node 1'), `the refusal said ${show(unread.error.message)}`)
   },
   async replays() {
     expectResult(await peer.pull('playback'), { value: { screen: 'other' } }, 'pull playback')

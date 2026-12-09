@@ -16,7 +16,7 @@
 ## build these procs do nothing, so their callers need no conditions.
 
 import std/[json, strutils]
-import sim, cogentpilot, cogenttodos, cogentviews
+import sim, cogentgifs, cogentpilot, cogenttodos, cogentviews
 
 const
   CogentClientId* = "polyworld-lvd"
@@ -232,7 +232,11 @@ when defined(cogent):
     ## The actuator the cogent's view writer sends a view to. One that breaks
     ## the component guide is refused with what is wrong, so the writer can
     ## write it again.
-    let problem = checkView(args)
+    var problem = checkView(args)
+    if problem.len == 0:
+      # A GIF given as data is decoded now, so one that cannot be shown is
+      # refused here. One given by address is fetched after the answer.
+      problem = showGifs(args)
     if problem.len > 0:
       raise newAideError("invalid", problem)
     view = args
@@ -443,11 +447,27 @@ when defined(cogent):
         "body": {"type": "array", "minItems": 1, "maxItems": MaxNodes,
           "items": {"type": "object", "properties": {"type": {"enum": [
             "heading", "text", "list", "checklist", "stats", "table",
-            "progress", "code", "divider", "button"]}},
+            "progress", "code", "divider", "button", "gif"]}},
             "required": ["type"]}}},
         "required": ["version", "body"]},
       returns = %*{"type": "object",
         "properties": {"shown": {"type": "boolean"}}})
+    discard link.sensor("view_gifs",
+      "How each GIF of the view on show is doing, in the view's order. A " &
+        "GIF given by `url` is fetched after `display_view` answers, so " &
+        "pull this to learn whether it arrived.",
+      pull = aidePull(proc(args: JsonNode): JsonNode = gifsJson()),
+      value = %*{"type": "object", "properties": {"gifs": {"type": "array",
+        "items": {"type": "object", "properties": {
+          "source": {"type": "string",
+            "description": "The GIF's `url`, or `data`."},
+          "state": {"enum": ["loading", "ready", "failed"]},
+          "error": {"type": "string"},
+          "width": {"type": "integer"}, "height": {"type": "integer"},
+          "frames": {"type": "integer"},
+          "seconds": {"type": "number",
+            "description": "How long one run through the frames takes."}},
+          "required": ["source", "state"]}}}, "required": ["gifs"]})
 
   proc disconnect() =
     cogent.close()
@@ -528,6 +548,7 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1) =
       addLine(LineNotice, told)
     pumpReplays(account.token, account.player)
     pumpOpponents(account.token)
+    pumpGifs()
     for notice in takeOpponentNotices():
       addLine(LineNotice, notice)
     # An event that happens while the cogent is not following them is
@@ -629,6 +650,8 @@ proc takeCogentViewNews*(): bool =
 proc scriptCogentBoard*(view, plan: JsonNode) =
   ## For tests that draw the panel: the view and the plan to show.
   scriptedView = view
+  if view != nil:
+    discard showGifs(view)
   scriptedPlan = plan
   scriptedNews = view != nil
   inc scriptedBoard

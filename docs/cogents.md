@@ -110,7 +110,7 @@ It is there on the menu, in a match and while a replay plays.
     workspace: the cogent's guide tells it to keep this one true.
   - **View** is a view the cogent shows: a document made of this client's
     own components (headings, text, lists, checklists, figures, tables,
-    progress bars, code, buttons). The game registers an actuator named
+    progress bars, code, buttons, GIFs). The game registers an actuator named
     `display_view`, the name the cogent's view tool looks for. Its
     description is the guide to the components,
     [`cogentcomponents.md`](../games/light_vs_dark/cogentcomponents.md), and
@@ -121,6 +121,18 @@ It is there on the menu, in a match and while a replay plays.
     it written once more. A new view comes to the front. A button in a view
     sends its message to the cogent as the player's. Neither side keeps a
     view: the tab is empty again after the game restarts.
+  - A view can play GIFs, at most 4. A `gif` node names its file by `url`,
+    an https address the game fetches with no credential, or holds it as
+    base64 in `data`. A view is one frame of at most 1 MiB, so `data` is
+    for a file up to about 700 KB, and the cogent sends such a view with
+    its own `act`, since the view writer cannot copy a file. `cogentgifs.nim`
+    decodes every frame up front with Pixie, so a file is at most 4 MiB,
+    1024 pixels a side and 32 million pixels over all its frames. The panel
+    plays it in a loop at its own size, or smaller to fit, and frees it
+    when a view without it is shown. A GIF sent as `data` that cannot be
+    read refuses the view as `invalid`. One sent by `url` is fetched after
+    the answer, so the sensor `view_gifs` says how each GIF is doing, and
+    the panel shows why one failed in its place.
   - To add a component: draw it in `layOut` and `drawPage`
     (`cogentpanels.nim`), check it in `checkNode` (`cogentviews.nim`),
     describe it in `cogentcomponents.md`, and add it to
@@ -175,6 +187,7 @@ explains how to use them
 | `todo_create`, `todo_update`, `todo_done`, `todo_remove` | actuators | Change the to-do list under the Plan tab. |
 | `todos` | sensor, subscribed to or pulled | The to-do list. |
 | `display_view` | actuator | Shows a view under the View tab. Its arguments are the view. |
+| `view_gifs` | sensor, pulled | For each GIF of the view on show: its `source`, its `state` (`loading`, `ready`, `failed`), and `error` or its `width`, `height`, `frames` and `seconds`. |
 | `replay_download`, `replay_upload`, `replay_open`, `replay_control`, `replay_camera`, `replay_close` | actuators | See [cogent-replays.md](cogent-replays.md). |
 | `replay_library`, `replay_log` | sensors, pulled | The replay library, and a policy's log of a match. |
 | `playback` | sensor, subscribed to or pulled | What is on the player's screen. |
@@ -247,6 +260,7 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the to-do list as a view (`planView`). It draws nothing. |
 | `games/light_vs_dark/cogenttodos.nim` | The to-do list: what each change takes and refuses, and the list as it is kept. It knows nothing of the connection. |
+| `games/light_vs_dark/cogentgifs.nim` | The GIFs of the view on show: fetches or decodes each into frames and says which frame plays when. It draws nothing. |
 | `games/light_vs_dark/cogentcomponents.md` | The guide to the components, as the cogent's view writer reads it. |
 | `games/light_vs_dark/cogentreplays.nim` | The replay actuators, sensors and events. See [cogent-replays.md](cogent-replays.md). |
 | `games/light_vs_dark/cogentopponents.nim` | League policies to play against. See [cogent-opponents.md](cogent-opponents.md). |
@@ -279,6 +293,7 @@ nim r games/light_vs_dark/tests/test_cogent_replays.nim
 nim r games/light_vs_dark/tests/test_cogent_opponents.nim
 nim r games/light_vs_dark/tests/test_cogent_todos.nim
 nim r games/light_vs_dark/tests/test_cogent_views.nim
+nim r games/light_vs_dark/tests/test_cogent_gifs.nim
 nim r games/light_vs_dark/tests/test_cogent_markdown.nim
 nim r -d:cogent tests/test_softmaxaccounts.nim
 nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png screen.png
@@ -313,8 +328,15 @@ game, in its window, against a scripted workspace.
   Text in the Plan and View tabs cannot be selected. Opening a link from
   the chat was not checked on screen: the render test checks that the link
   is there, not the click.
-- A view has no charts or images, a button can only send a message, and a
-  view is gone after a restart.
+- A view has no charts and no images but GIFs, a button can only send a
+  message, and a view is gone after a restart.
+- GIFs play under the View tab only. A reply in the chat cannot hold one.
+  A GIF is decoded on the frame it arrives, which can hold the game for a
+  moment for a large one. Its address is fetched as the cogent gave it,
+  from the player's machine, with no check of where it leads beyond https.
+  A hosted cogent showed a GIF by address, and read `view_gifs`, in a game
+  with no window. A GIF sent as `data` was tried with the test peer only,
+  and a GIF from a hosted cogent was not looked at in the panel.
 - A hosted cogent used the to-do actuators, showed a view and read the
   pulled sensors from a game with no window (2026-12-07). How its view and
   its to-dos look in the panel was checked only against the scripted

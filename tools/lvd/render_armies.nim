@@ -47,15 +47,14 @@ proc upgradeCases(source, output: string): JsonNode =
       id = row["id"].getStr
       kind = upgradeResearch(row["upgrade"].getStr)
       tier = row["tier"].getInt.int32
-      count = row["count"]
+      count = row["count"].getInt(row["examinedThrough"].getInt)
+      opponentCount = row["opponentCount"].getInt(count + row["extraUnits"].getInt)
       unit = row["unit"]
     if tier notin 1 .. researchMaxLevel(kind):
       raise newException(ValueError, "Invalid research tier for " & id)
     let icon = readImage(researchIconPath(kind, tier)).resize(128, 128)
     icon.writeFile(output / (id & "-icon.png"))
-    if count.kind == JNull: continue
-    let opponentCount = row["opponentCount"].getInt
-    if count.getInt < 1 or opponentCount < 1:
+    if count < 1 or opponentCount < 1:
       raise newException(ValueError, "Invalid army count for " & id)
     result.add %*{"id": id, "a": {"kind": unit, "count": count},
       "b": {"kind": unit, "count": opponentCount}}

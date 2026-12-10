@@ -51,10 +51,9 @@ proc resources(gold, wood: int): string =
 proc art(image: Image, path: string, x, y, width, height: int) =
   image.draw(readImage(path).resize(width, height), translate(vec2(x.float32, y.float32)))
 
-proc armyCard(image: Image, row: JsonNode, root: string, x, y: int, upgraded: bool) =
+proc armyCard(image: Image, row: JsonNode, root: string, x, y, count: int, upgraded: bool) =
   let
     id = row["id"].getStr
-    count = row[if upgraded: "count" else: "opponentCount"].getInt
     unit = row["unit"].getStr.toLowerAscii
     label = $count & " " & (if count == 1: unit[0 .. ^2] else: unit)
     unitGold = row["unitGold"].getInt * count
@@ -74,41 +73,38 @@ proc armyCard(image: Image, row: JsonNode, root: string, x, y: int, upgraded: bo
   image.text(resources(unitGold + researchGold, unitWood + researchWood),
     x + 16, y + 161, ArmyWidth - 32, 21, gold)
 
-proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y, maximum: int) =
+proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y: int) =
   let left = x + CardGap
   let top = y + 33
   image.text(effect.toUpperAscii, left, y, SectionWidth - 2 * CardGap, 24, gold, strong = true)
-  if data["count"].kind == JNull:
-    image.box(left, top, SectionWidth - 2 * CardGap, 188, card)
-    image.art(root / (data["id"].getStr & "-icon.png"), left + 22, top + 33, 102, 102)
-    let textX = left + 151
-    let textWidth = SectionWidth - 2 * CardGap - 176
-    let archerArmor = data["id"].getStr.startsWith("archer-armor-")
-    var research = "+" & resources(data["researchGold"].getInt, data["researchWood"].getInt) &
-      " " & data["upgrade"].getStr
-    if archerArmor: research.add " · +2 armor per tier · arrows pierce armor"
-    image.text("No majority win up to " & $maximum & " units",
-      textX, top + 37, textWidth, 34, green, strong = true)
-    image.text(research, textX, top + 88, textWidth, 23, muted)
-    return
-
-  let center = left + ArmyWidth + CardGap
-  let right = center + ResultWidth + CardGap
-  image.armyCard(data, root, left, top, upgraded = true)
-  image.armyCard(data, root, right, top, upgraded = false)
+  if data["id"].getStr.startsWith("archer-armor-"):
+    image.text("Arrows pierce armor", left, y + 3, SectionWidth - 2 * CardGap,
+      20, muted, align = RightAlign)
+  let
+    hasMajorityWin = data["count"].kind != JNull
+    count = data["count"].getInt(data["examinedThrough"].getInt)
+    opponentCount = data["opponentCount"].getInt(count + data["extraUnits"].getInt)
+    center = left + ArmyWidth + CardGap
+    right = center + ResultWidth + CardGap
+  image.armyCard(data, root, left, top, count, upgraded = true)
+  image.armyCard(data, root, right, top, opponentCount, upgraded = false)
   image.box(center, top, ResultWidth, 188, greenBackground)
   image.box(center, top, ResultWidth, 4, green)
-  image.text(">", center, top + 4, ResultWidth, 110, green, strong = true,
+  image.text(if hasMajorityWin: ">" else: "=", center, top + 4, ResultWidth, 110, green, strong = true,
     align = CenterAlign)
-  image.text($data["wins"].getInt & "/" & $data["trials"].getInt & " wins",
-    center, top + 122, ResultWidth, 28, align = CenterAlign)
+  if hasMajorityWin:
+    image.text($data["wins"].getInt & "/" & $data["trials"].getInt & " wins",
+      center, top + 122, ResultWidth, 28, align = CenterAlign)
+  else:
+    image.text("No majority win", center, top + 114, ResultWidth, 25, align = CenterAlign)
+    image.text("Through " & $count & " " & data["unit"].getStr.toLowerAscii,
+      center, top + 147, ResultWidth, 21, muted, align = CenterAlign)
 
 proc main() =
   let source = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance/upgrade-matchups.json"
   let
     report = parseFile(source)
     root = source.parentDir / "upgrade-armies"
-    maximum = report["maximum"].getInt
     paths = [("archer-arrows", "Archer damage"), ("soldier-sword", "Swordsman damage"),
       ("soldier-armor", "Soldier armor"), ("archer-armor", "Archer armor")]
     height = HeaderHeight + SectionHeader + RowHeight * paths.len + 28
@@ -130,7 +126,7 @@ proc main() =
       SectionWidth - 2 * CardGap, 23, muted, align = RightAlign)
     for index, (path, effect) in paths:
       let y = HeaderHeight + SectionHeader + index * RowHeight
-      image.drawRow(rows[path & "-" & $tier], effect, root, x, y, maximum)
+      image.drawRow(rows[path & "-" & $tier], effect, root, x, y)
   let output = source.parentDir / "poster-upgrades-break-even.png"
   image.writeFile(output)
   echo output, " ", Width, "×", height

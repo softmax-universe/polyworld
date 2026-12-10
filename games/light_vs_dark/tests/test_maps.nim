@@ -969,6 +969,77 @@ block woodlandChokepoint:
     elif origin.x.int32 != frontX:
       doAssert origin.x.int32 < gateX and not reached[map.tileIndex(origin)]
 
+echo "Testing compact Chokepoint dimensions, gates, and expansion sites"
+block compactChokepoint:
+  let
+    legacy = MapSettings(layout: WoodlandChokepointLayout)
+    settings = MapSettings(layout: CompactChokepointLayout)
+    mineSize = BuildingTable[GoldMineBuilding].footprint
+
+  proc fieldWidth(map: MapData): int32 =
+    ## At the gate row, the grass field ends at the road through each entrance.
+    let
+      middle = map.side div 2
+      row = map.topRow + map.height div 2
+    var left = middle
+    while left > 0 and map.kinds[map.tileIndex(left - 1, row)] == uint8(GrassTile):
+      dec left
+    2 * (middle - left)
+
+  for players in [2, 4, 6, 8, 10, 12, 20]:
+    let
+      oldMap = generateMap(DefaultSeed, players, legacy)
+      map = generateMap(DefaultSeed, players, settings)
+      width = map.fieldWidth()
+      leftGate = (map.side - width) div 2 - 1
+      gateY = map.topRow + map.height div 2
+    doAssert abs(5 * map.side - 4 * oldMap.side) <= 20
+    doAssert abs(5 * map.height - 4 * oldMap.height) <= 20
+    doAssert abs(2 * width - oldMap.fieldWidth()) <= 2
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    doAssert map.hallOrigin.len == players and map.mines.len == oldMap.mines.len
+
+    var gateRows: seq[int32]
+    for y in map.topRow + 1 ..< map.topRow + map.height - 1:
+      let
+        gate = map.tileIndex(leftGate, y)
+        mirror = map.tileIndex(map.side - 1 - leftGate, y)
+      doAssert map.passable[gate] == map.passable[mirror]
+      doAssert map.treeWood[gate] == map.treeWood[mirror]
+      if map.passable[gate] != 0 and map.treeWood[gate] == 0:
+        gateRows.add y
+    doAssert gateY in gateRows and gateRows.len < map.height div 2
+    doAssert gateRows[^1] - gateRows[0] + 1 == gateRows.len
+
+    for i, mine in map.mines:
+      doAssert mine.gold == oldMap.mines[i].gold
+      let mirror = tile2(map.side - mineSize.width - mine.origin.x.int32, mine.origin.y.int32)
+      var foundMirror = false
+      for other in map.mines:
+        foundMirror = foundMirror or (other.origin == mirror and other.gold == mine.gold)
+      doAssert foundMirror
+
+    if players in [2, 6, 12]:
+      let world = newWorld(map, TickRate * 60)
+      for i, node in map.nodes:
+        let mine = map.mines[i]
+        if node.kind == SpawnNode:
+          doAssert world.buildingVisible(node.player, world.buildings[world.buildingIndex(mine.id)])
+          continue
+        var hallFits = false
+        for y in mine.origin.y.int32 - 9 .. mine.origin.y.int32 + 9:
+          for x in mine.origin.x.int32 - 9 .. mine.origin.x.int32 + 9:
+            if world.canPlace(TownHallBuilding, x, y):
+              hallFits = true
+              break
+          if hallFits: break
+        doAssert hallFits, "Each compact expansion needs room for a Town Hall."
+
+  let distant = MapSettings(layout: CompactChokepointLayout, minDistance: 98)
+  for players in [2, 6, 12]:
+    let map = generateMap(42, players, distant)
+    doAssert map.side == generatedMapSide(42, players, distant)
+
 echo "Testing radial Gold Rush starts, rear expansions, and contested gold"
 block goldRush:
   let

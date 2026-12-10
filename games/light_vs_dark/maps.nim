@@ -44,6 +44,8 @@ const
   ChokepointBaseRadius = 13'i32
   ChokepointExpansionRadius = 12'i32
   ChokepointForestWidth = 8'i32
+  CompactChokepointRearMargin = 16'i32
+  CompactChokepointMinRearX = 17'i32
   GoldRushRearDistance = 28'i32
   GoldRushRearMargin = 22'i32
   GoldRushBaseRadius = 13'i32
@@ -59,7 +61,8 @@ type
     SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring",
     ChokepointLayout = "Chokepoint", IslandLayout = "Island",
     WoodlandChokepointLayout = "WoodlandChokepoint", GoldRushLayout = "GoldRush",
-    MeadowLayout = "Meadow", CoastalIslandLayout = "CoastalIsland"
+    MeadowLayout = "Meadow", CoastalIslandLayout = "CoastalIsland",
+    CompactChokepointLayout = "CompactChokepoint"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -106,7 +109,8 @@ proc layoutLabel*(layout: MapLayout): string =
   of NvnLayout: "Battle Map"
   of RingLayout: "Ring"
   of ChokepointLayout: "Chokepoint (classic)"
-  of WoodlandChokepointLayout: "Chokepoint"
+  of WoodlandChokepointLayout: "Chokepoint (woodland)"
+  of CompactChokepointLayout: "Chokepoint"
   of IslandLayout: "Island (classic)"
   of CoastalIslandLayout: "Island"
   of GoldRushLayout: "Gold Rush"
@@ -114,10 +118,14 @@ proc layoutLabel*(layout: MapLayout): string =
 
 proc requiresEqualTeams*(layout: MapLayout): bool =
   layout in {NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-    WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout}
+    WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout,
+    CompactChokepointLayout}
 
 proc isIsland(layout: MapLayout): bool =
   layout in {IslandLayout, CoastalIslandLayout}
+
+proc isWoodlandChokepoint(layout: MapLayout): bool =
+  layout in {WoodlandChokepointLayout, CompactChokepointLayout}
 
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
@@ -134,8 +142,8 @@ proc validate*(settings: MapSettings, players: int) =
   let
     mineLimit = LastMineId - FirstMineId + 1
     tooManyMines = case settings.layout
-      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout:
-        players > mineLimit div 3
+      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout,
+          CompactChokepointLayout: players > mineLimit div 3
       of RingLayout, ChokepointLayout: players > mineLimit div 2
       of MeadowLayout: players > (mineLimit - 1) div 2
       of SpokeLayout, RandomLayout, NvnLayout:
@@ -284,7 +292,8 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1)
             )
           of NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-              WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout:
+              WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout,
+              CompactChokepointLayout:
             raise newException(LvdError, settings.layout.layoutLabel & " has separate spawn placement.")
         var separated = true
         for other in spawns:
@@ -713,12 +722,43 @@ proc carveIslandOcean(map: MapData, land: openArray[bool], corners: var seq[int1
     if not dry:
       result.tiles[index] = Tile(flags: TileExists, tops: Surface, bottoms: Surface)
 
-type ChokepointPlan = object
-  fieldLeft, gateRow: int32
-  paths: seq[tuple[first, second: Tile2]]
+type
+  ChokepointPlan = object
+    fieldLeft, gateRow, gateDepth: int32
+    paths: seq[tuple[first, second: Tile2]]
+  ChokepointDimensions = object
+    side, height, flankDepth, pitch, gateDepth, rearStagger, middleGapExtra: int32
 
-proc chokepointDimensions(players: int, settings: MapSettings):
-    tuple[side, height, flankDepth, pitch: int32] =
+proc compactChokepointDimensions(settings: MapSettings, teamSize, oldSide, oldHeight,
+    oldFieldWidth, oldPitch: int64): ChokepointDimensions =
+  ## Halves the field and fits the rear bases into shorter staggered rows.
+  proc smallerEven(tiles: int64): int64 = 2 * ((2 * tiles + 2) div 5)
+  let
+    minDistance = int64(settings.minDistance)
+    rearCount = teamSize - 1
+    fieldWidth = 2 * ((oldFieldWidth + 2) div 4)
+    gateDepth = max(int64(ChokepointGateDepth), (minDistance - fieldWidth + 2) div 2)
+    pitch = smallerEven(oldPitch)
+    middlePitch = max(pitch, minDistance + minDistance mod 2)
+    middleGapExtra = if rearCount > 0 and rearCount mod 2 == 0: middlePitch - pitch else: 0
+    staggerSquared = max(0'i64, minDistance * minDistance - pitch * pitch)
+  var stagger = int64(integerSqrt(staggerSquared))
+  if stagger * stagger < staggerSquared: inc stagger
+  let
+    height = max(smallerEven(oldHeight), 2 * CompactChokepointRearMargin +
+      max(0'i64, rearCount - 1) * pitch + middleGapExtra)
+    minFlank = gateDepth + (if rearCount == 0: 30'i64
+      else: CompactChokepointMinRearX + max(45'i64, max(minDistance, 2 * stagger)))
+    width = max(max(int64(settings.size), smallerEven(oldSide)),
+      max(height + 4, 2 * minFlank + fieldWidth))
+    side = width + width mod 2
+  if side > MaximumMapSide:
+    raise newException(LvdError, "Chokepoint roster and spacing require a map wider than 4096 tiles.")
+  ChokepointDimensions(side: int32(side), height: int32(height),
+    flankDepth: int32((side - fieldWidth) div 2), pitch: int32(pitch),
+    gateDepth: int32(gateDepth), rearStagger: int32(stagger), middleGapExtra: int32(middleGapExtra))
+
+proc chokepointDimensions(players: int, settings: MapSettings): ChokepointDimensions =
   ## The field grows with the teams. The rear rows can also grow vertically
   ## to preserve starting separation when the teams have many players.
   let
@@ -731,14 +771,20 @@ proc chokepointDimensions(players: int, settings: MapSettings):
     fieldWidth = max(64 + (teamSize - 1) * 10, minDistance + 10)
     side = max(int64(settings.size), max(height + 4, 2 * flankDepth + fieldWidth))
     evenSide = side + side mod 2
+  if settings.layout == CompactChokepointLayout:
+    return compactChokepointDimensions(settings, teamSize, evenSide, height,
+      evenSide - 2 * flankDepth, pitch)
   if evenSide > MaximumMapSide:
     raise newException(LvdError,
       "Chokepoint roster and spacing require a map wider than 4096 tiles.")
-  (int32(evenSide), int32(height), int32(flankDepth), int32(pitch))
+  ChokepointDimensions(side: int32(evenSide), height: int32(height),
+    flankDepth: int32(flankDepth), pitch: int32(pitch), gateDepth: ChokepointGateDepth)
 
 proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
     teams: openArray[int32], plan: var ChokepointPlan): MapData =
-  let dims = chokepointDimensions(players, settings)
+  let
+    dims = chokepointDimensions(players, settings)
+    compact = settings.layout == CompactChokepointLayout
   var map = MapData(seed: seed, side: dims.side, playableHeight: dims.height,
     settings: settings, hallOrigin: newSeq[Tile2](players),
     nodes: newSeq[MapNode](2 * players), mines: newSeq[MineSpot](2 * players),
@@ -746,9 +792,12 @@ proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
   let sides = map.placeTeamSides(players, teams)
   plan.fieldLeft = dims.flankDepth
   plan.gateRow = map.topRow + map.height div 2
+  plan.gateDepth = dims.gateDepth
   let
-    front = tile2(plan.fieldLeft - ChokepointGateDepth, plan.gateRow)
-    rearX = plan.fieldLeft - max(50'i32, settings.minDistance + 6)
+    front = tile2(plan.fieldLeft - plan.gateDepth, plan.gateRow)
+    rearX = if compact:
+      min(24'i32, front.x.int32 - max(45'i32, max(settings.minDistance, 2 * dims.rearStagger)))
+    else: plan.fieldLeft - max(50'i32, settings.minDistance + 6)
     rearCount = int32(sides[0].len - 1)
   var
     rng = initRng(seed, 0x43484F4B45504F49'u64)
@@ -760,11 +809,18 @@ proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
     tile2(map.side - 1 - tile.x.int32, tile.y.int32)
 
   for rank in 0 .. rearCount:
+    var home = front
+    if rank > 0:
+      let
+        lane = rank - 1
+        offset = (2 * lane - (rearCount - 1)) * dims.pitch div 2
+        gap = if offset < 0: -dims.middleGapExtra div 2 else: dims.middleGapExtra div 2
+        fromMiddle = max((rearCount - 1) div 2 - lane, lane - rearCount div 2)
+      home = tile2(rearX + (fromMiddle mod 2) * dims.rearStagger,
+        plan.gateRow + offset + gap)
     let
-      home = if rank == 0: front else: tile2(rearX,
-        plan.gateRow + (2 * (rank - 1) - (rearCount - 1)) * dims.pitch div 2)
       expansion = if rank == 0: frontExpansion
-        else: tile2(rearX + 20, home.y.int32)
+        else: tile2(home.x.int32 + 20, home.y.int32)
       mine = tile2(home.x.int32 - 8, home.y.int32)
       hallX = home.x.int32 - HallFootprint.width div 2
       hallY = home.y.int32 - HallFootprint.depth div 2
@@ -790,22 +846,26 @@ proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
       map.mines[player] = centredMine(mainMine, player, MainMineGold)
       map.mines[expansionIndex] = centredMine(expansionCentre, expansionIndex, ExpansionMineGold)
 
-  if settings.layout == WoodlandChokepointLayout:
+  if settings.layout.isWoodlandChokepoint:
     let
       teamSize = int32(sides[0].len)
-      maxOffset = min(24'i32, map.side div 2 - plan.fieldLeft - 18)
+      halfField = map.side div 2 - plan.fieldLeft
+      minOffset = if compact: 8'i32 else: 11'i32
+      maxOffset = if compact: min(24'i32, halfField - 7) else: min(24'i32, halfField - 18)
     for pair in 0 ..< teamSize:
       let
         row = map.topRow + (2 * pair + 1) * map.height div (2 * teamSize)
-        left = tile2(map.side div 2 - rng.between(11, maxOffset),
+        left = tile2(map.side div 2 - rng.between(minOffset, maxOffset),
           row + rng.between(-3, 3))
       for centre in [left, left.mirror()]:
         map.mines.add centredMine(centre, int32(map.nodes.len), CentralMineGold)
         map.nodes.add MapNode(kind: CentralExpansionNode, player: -1,
           centre: centre, parent: -1)
     let firstMine = map.mines[2 * players].origin
-    map.centralHallOrigin = tile2(
-      firstMine.x.int32 + MineFootprint.width + GeneratedMineGap, firstMine.y.int32)
+    map.centralHallOrigin = if compact:
+      tile2(firstMine.x.int32, firstMine.y.int32 + MineFootprint.depth + GeneratedMineGap)
+    else:
+      tile2(firstMine.x.int32 + MineFootprint.width + GeneratedMineGap, firstMine.y.int32)
   map
 
 proc paintChokepointDisk(map: MapData, tiles: var seq[bool], centre: Tile2,
@@ -826,8 +886,9 @@ proc paintChokepointDisk(map: MapData, tiles: var seq[bool], centre: Tile2,
 proc carveChokepoint(map: MapData, plan: ChokepointPlan,
     clear, paths, groves: var seq[bool]) =
   let
-    woodland = map.settings.layout == WoodlandChokepointLayout
-    gateLeft = plan.fieldLeft - ChokepointGateDepth
+    woodland = map.settings.layout.isWoodlandChokepoint
+    compact = map.settings.layout == CompactChokepointLayout
+    gateLeft = plan.fieldLeft - plan.gateDepth
     bank = gateLeft - 1
     inset = if woodland: 0'i32 else: ChokepointFieldInset
     fieldTop = map.topRow + inset
@@ -844,7 +905,7 @@ proc carveChokepoint(map: MapData, plan: ChokepointPlan,
         rough = valueNoise(map.seed, 0x4252555348454447'u64, 0, y.int, 4)
         shift = max(0'i32, 5 + (5 * bend + 2 * rough) div MapBlendScale)
         taper = clamp(abs(y - plan.gateRow) - ChokepointGateRadius, 0'i32, 10'i32)
-      left += shift * taper div 10
+      left += shift * taper div (if compact: 20 else: 10)
     for x in left .. map.side - 1 - left:
       clear[map.tileIndex(x, y)] = true
   for y in plan.gateRow - ChokepointGateRadius .. plan.gateRow + ChokepointGateRadius:
@@ -1095,7 +1156,7 @@ proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 
   of RingLayout, IslandLayout, CoastalIslandLayout:
     settings.validate(players)
     ringSide(players, settings)
-  of ChokepointLayout, WoodlandChokepointLayout:
+  of ChokepointLayout, WoodlandChokepointLayout, CompactChokepointLayout:
     settings.validate(players)
     chokepointDimensions(players, settings).side
   of GoldRushLayout:
@@ -1124,8 +1185,8 @@ proc mapProblem*(map: MapData): string =
       of NvnLayout: map.hallOrigin.len div 2 * 11
       of RingLayout, ChokepointLayout: map.hallOrigin.len * 2
       of MeadowLayout: map.hallOrigin.len * 2 + 1
-      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout:
-        map.hallOrigin.len * 3
+      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout,
+          CompactChokepointLayout: map.hallOrigin.len * 3
       of SpokeLayout, RandomLayout: map.hallOrigin.len * (map.settings.expansions + 1) + 1
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
       (hasCentralExpansion and map.nodes[^1].kind != CentralExpansionNode):
@@ -1136,7 +1197,7 @@ proc mapProblem*(map: MapData): string =
       return "Ring must have one main mine per player and one expansion per gap."
     of ChokepointLayout:
       return "Chokepoint must have one main mine and one expansion per player."
-    of WoodlandChokepointLayout:
+    of WoodlandChokepointLayout, CompactChokepointLayout:
       return "Chokepoint must have one main, one personal and one contested mine per player."
     of IslandLayout, CoastalIslandLayout:
       return "Island must have one main mine per player and two mines per expansion."
@@ -1499,7 +1560,7 @@ proc generateMap*(
     island = settings.layout.isIsland
     coastalIsland = settings.layout == CoastalIslandLayout
     ring = island or settings.layout == RingLayout
-    woodlandChoke = settings.layout == WoodlandChokepointLayout
+    woodlandChoke = settings.layout.isWoodlandChokepoint
     choke = woodlandChoke or settings.layout == ChokepointLayout
     solidBorders = ring or choke
   var
@@ -1513,7 +1574,7 @@ proc generateMap*(
     of NvnLayout: placeNvnNodes(seed, players, settings, teams, plan)
     of RingLayout, IslandLayout, CoastalIslandLayout:
       placeRingNodes(seed, players, settings, teams, ringPlan)
-    of ChokepointLayout, WoodlandChokepointLayout:
+    of ChokepointLayout, WoodlandChokepointLayout, CompactChokepointLayout:
       placeChokepointNodes(seed, players, settings, teams, chokePlan)
     of GoldRushLayout:
       placeGoldRushNodes(seed, players, settings, teams, goldRushHubRadius)

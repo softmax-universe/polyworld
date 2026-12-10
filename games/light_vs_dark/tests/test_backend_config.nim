@@ -150,7 +150,8 @@ block fixedTeamLayoutDraftAndGrowth:
   for (layout, label) in [(CoastalIslandLayout, "Island"),
       (IslandLayout, "Island (classic)"), (RingLayout, "Ring"),
       (ChokepointLayout, "Chokepoint (classic)"),
-      (WoodlandChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush"),
+      (WoodlandChokepointLayout, "Chokepoint (woodland)"),
+      (CompactChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush"),
       (MeadowLayout, "Meadow")]:
     doAssert layout.layoutLabel() == label
     var config = defaultLobbyConfig(3)
@@ -181,10 +182,16 @@ block islandLayoutConfigCompatibility:
 block chokepointLayoutConfigCompatibility:
   let classic = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"Chokepoint"}}""")
   let woodland = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"WoodlandChokepoint"}}""")
+  let compact = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"CompactChokepoint"}}""")
   doAssert classic.mapSettings.layout == ChokepointLayout
   doAssert woodland.mapSettings.layout == WoodlandChokepointLayout
   doAssert previewMap(classic).mines.len == 12
-  doAssert previewMap(woodland).mines.len == 18
+  doAssert compact.mapSettings.layout == CompactChokepointLayout
+  let
+    woodlandMap = previewMap(woodland)
+    compactMap = previewMap(compact)
+  doAssert compactMap.mines.len == 18 and woodlandMap.mines.len == 18
+  doAssert compactMap.side < woodlandMap.side and compactMap.height < woodlandMap.height
 
 block openFieldLayoutConfigs:
   for (name, layout, mines) in [("GoldRush", GoldRushLayout, 12), ("Meadow", MeadowLayout, 9)]:

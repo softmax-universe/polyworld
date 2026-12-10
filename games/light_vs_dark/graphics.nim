@@ -273,6 +273,8 @@ proc checkAttackSelection() =
   if attackMoveArmed:
     if pendingBuild >= 0:
       cancelAttackModifier()
+    elif attackSelection.len == 0:
+      attackSelection = selectedIds
     elif selectedIds != attackSelection:
       if run.world.matchesOrderSelection(attackSelection, selectedIds) and
           run.world.canArmAttackMove(options.playerSlot - 1, selectedIds):

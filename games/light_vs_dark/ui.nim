@@ -1589,6 +1589,8 @@ proc drawUi*(
     footerActions = palette * ((StanceActions - {AutoHealShortcut, AutoRaiseShortcut}) +
       {CancelSiteShortcut})
     showStop = canCommand and (contextual * StanceActions) != {}
+    showAttackMove = canCommand and not workerBuildMenu and
+      run.world.canArmAttackMove(player, selectedIds)
   var
     showClearRally = false
     ralliesToClear: seq[int32]
@@ -1634,6 +1636,7 @@ proc drawUi*(
          workerSelected and not workerBuildMenu
        of WorkerBackCommandTooltip: workerBuildMenu
        of ClearRallyCommandTooltip: showClearRally
+       of AttackMoveCommandTooltip: showAttackMove
        of RepeatTrainingCommandTooltip: repeatProducers.len > 0
        of NoCommandTooltip: false)
     if not valid:
@@ -1656,8 +1659,8 @@ proc drawUi*(
     light = run.world.players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
-    gridCount = (palette - footerActions).card + ord(showClearRally) +
-      ord(repeatProducers.len > 0) +
+    gridCount = (palette - footerActions).card + ord(showAttackMove) +
+      ord(showClearRally) + ord(repeatProducers.len > 0) +
       (if workerBuildMenu: 1 elif workerSelected: 3 else: 0)
     build = buildPanel.buildPanels(gridCount,
       reserveFooter = showStop or footerActions != {})
@@ -2209,6 +2212,39 @@ proc drawUi*(
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
         run.world.selectedTrainingCount(player, commandIds, kind))
+
+  if showAttackMove:
+    let
+      slot = build.slots[paletteIndex]
+      key = actionLabel(AttackMoveInput)
+      hasKey = key.len > 0 and key != "-"
+      producerOnly = not run.world.hasSelectedMilitary(player, selectedIds)
+      caption = if producerOnly: "Attack rally" else: "Attack"
+    inc paletteIndex
+    sk.drawBuildPortrait(slot, "attack", true)
+    drawCommandCaption(slot, caption, true)
+    if hasKey:
+      sk.drawCommandKey(commandKeyPanel(slot, false), key)
+    sk.hoverSound(slot, hoverCommands)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = TooltipTarget(kind: AttackMoveCommandTooltip,
+        player: player)
+      hoveredIcon = "attack"
+      hoveredDetails =
+        if producerOnly:
+          DetailTooltip(title: "Attack-Move Rally",
+            subtitle: "Selected production buildings",
+            description: "Click ground, the minimap, or an enemy so newly trained units attack-move toward that destination.")
+        else:
+          DetailTooltip(title: "Attack",
+            subtitle: "Selected units",
+            description: "Click an enemy to attack it, or click ground or the minimap to attack-move there.")
+      if hasKey:
+        hoveredDetails.subtitle.add " / Shortcut: " & key
+    if window.hudClicked(sk, slot):
+      if run.world.armSelectedAttackMove(player, selectedIds):
+        playSound(SelectSound)
 
   if showClearRally:
     let

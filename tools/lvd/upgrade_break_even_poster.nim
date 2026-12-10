@@ -1,6 +1,7 @@
 ## nim c -r tools/lvd/upgrade_break_even_poster.nim docs/lvd-balance/upgrade-matchups.json
 import std/[json, os, strutils]
 import pixie, chroma, vmath
+import upgrade_poster_rows
 
 const
   Margin = 56
@@ -81,9 +82,10 @@ proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y: int) =
     image.text("Arrows pierce armor", left, y + 3, SectionWidth - 2 * CardGap,
       20, muted, align = RightAlign)
   let
-    hasMajorityWin = data["count"].kind != JNull
-    count = data["count"].getInt(data["examinedThrough"].getInt)
-    opponentCount = data["opponentCount"].getInt(count + data["extraUnits"].getInt)
+    showsSpeed = data.hasKey("speedBefore")
+    hasMajorityWin = not showsSpeed and data["count"].kind != JNull
+    count = data["count"].getInt(data.getOrDefault("examinedThrough").getInt)
+    opponentCount = data["opponentCount"].getInt(count + data.getOrDefault("extraUnits").getInt)
     center = left + ArmyWidth + CardGap
     right = center + ResultWidth + CardGap
   image.armyCard(data, root, left, top, count, upgraded = true)
@@ -92,7 +94,13 @@ proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y: int) =
   image.box(center, top, ResultWidth, 4, green)
   image.text(if hasMajorityWin: ">" else: "=", center, top + 4, ResultWidth, 110, green, strong = true,
     align = CenterAlign)
-  if hasMajorityWin:
+  if showsSpeed:
+    let before = formatFloat(data["speedBefore"].getFloat, ffDecimal, 2)
+    let after = formatFloat(data["speedAfter"].getFloat, ffDecimal, 2)
+    image.text("Same damage & armor", center, top + 114, ResultWidth, 22, align = CenterAlign)
+    image.text(before & " to " & after & " tiles/s", center, top + 147, ResultWidth, 21,
+      muted, align = CenterAlign)
+  elif hasMajorityWin:
     image.text($data["wins"].getInt & "/" & $data["trials"].getInt & " wins",
       center, top + 122, ResultWidth, 28, align = CenterAlign)
   else:
@@ -103,10 +111,10 @@ proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y: int) =
 proc main() =
   let source = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance/upgrade-matchups.json"
   let
-    report = parseFile(source)
     root = source.parentDir / "upgrade-armies"
     paths = [("archer-arrows", "Archer damage"), ("soldier-sword", "Swordsman damage"),
-      ("soldier-armor", "Soldier armor"), ("archer-armor", "Archer armor")]
+      ("soldier-armor", "Soldier armor"), ("archer-armor", "Archer armor"),
+      ("rider-speed", "Rider speed")]
     height = HeaderHeight + SectionHeader + RowHeight * paths.len + 28
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
@@ -115,7 +123,7 @@ proc main() =
   image.text("LIGHT vs DARK  /  UPGRADES", Margin, 24, Width - 2 * Margin, 42, gold,
     strong = true)
   var rows = newJObject()
-  for row in report["rows"]:
+  for row in upgradePosterRows(source):
     rows[row["id"].getStr] = row
   for tier in 1 .. 2:
     let x = Margin + (tier - 1) * (SectionWidth + SectionGap)

@@ -9,6 +9,7 @@ import chroma, gltf, opengl, pixie, vmath, windy
 import polyworld/[characters, chargen, groves, shadows, quadterrain, toon]
 import polyworld/assets as sharedAssets
 import ../../games/light_vs_dark/[appearances, assets, buildings, content, sim]
+import upgrade_poster_rows
 
 const Width = 800
 const Height = 300
@@ -42,13 +43,13 @@ proc upgradeResearch(name: string): ResearchKind =
 
 proc upgradeCases(source, output: string): JsonNode =
   result = newJArray()
-  for row in parseFile(source)["rows"]:
+  for row in upgradePosterRows(source):
     let
       id = row["id"].getStr
       kind = upgradeResearch(row["upgrade"].getStr)
       tier = row["tier"].getInt.int32
-      count = row["count"].getInt(row["examinedThrough"].getInt)
-      opponentCount = row["opponentCount"].getInt(count + row["extraUnits"].getInt)
+      count = row["count"].getInt(row.getOrDefault("examinedThrough").getInt)
+      opponentCount = row["opponentCount"].getInt(count + row.getOrDefault("extraUnits").getInt)
       unit = row["unit"]
     if tier notin 1 .. researchMaxLevel(kind):
       raise newException(ValueError, "Invalid research tier for " & id)

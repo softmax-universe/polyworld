@@ -135,8 +135,8 @@ snapshot bodies.
 
 | ID | Message | Direction | Body |
 | --- | --- | --- | --- |
-| 0 | `Hello` | Client to server | `identity: GameIdentity`, `name: string`, `token: string` |
-| 1 | `Welcome` | Server to client | `participant: uint32`, `token: string` |
+| 0 | `Hello` | Client to server | `identity: GameIdentity`, `name: string`, `token: string`, optional `restart: uint32` |
+| 1 | `Welcome` | Server to client | `participant: uint32`, `token: string`, optional `lastSequence: uint64` |
 | 2 | `ListRooms` | Client to server | Header only |
 | 3 | `RoomList` | Server to client | `rooms: seq[RoomListing]` |
 | 4 | `CreateRoom` | Client to server | Settings body |
@@ -170,10 +170,21 @@ snapshot bodies.
 ### Connection and membership
 
 `Hello` with an empty token creates a participant. A nonempty token restores
-that participant after an identity comparison; a replacement connection
+that participant after an identity comparison. A replacement connection
 closes the old connection. `Welcome` returns the private token, at most
-64 bytes. Tokens are never broadcast. A restored live client retains its
-private VM and simulation state; reconnecting does not start a new match.
+64 bytes, to that participant. A living client reconnects in memory with
+its private VM state and applied simulation tick.
+
+A client that lost its runtime state can append `restart = 1` to `Hello` with
+its saved token. The relay requires existing room membership and a closed
+previous socket. It rewinds that participant's applied tick to zero. The
+response appends `lastSequence`, which counts every recorded submission,
+including discarded orders and orders waiting for the next tick.
+`Welcome.match` identifies the match for this sequence, or is zero in a lobby.
+`RoomState` follows, along with `BeginMatch` for an existing match. Then the
+client can request catch-up from zero. Socket reconnects and new sessions use
+the same packet bodies as before. The restart extension requires an updated
+relay.
 
 `ListRooms` returns at most 64 compatible public rooms. `CreateRoom` creates
 a room and gives its creator ownership. `JoinRoom` joins a compatible room

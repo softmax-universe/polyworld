@@ -204,6 +204,9 @@ block reconnectMembership:
       relay.receive(2, RoomMessage(kind: JoinRoom, room: room), 0)
       pump(1)
     doAssert client.submit(0, "queued during disconnect")
+    if not retained:
+      relay.receive(1, RoomMessage(kind: AbortMatch, match: client.match,
+        detail: "Test completion"), 0)
     relay.disconnect(1)
     client.lost()
     client.opened()

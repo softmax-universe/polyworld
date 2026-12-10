@@ -5,12 +5,12 @@ import windy/filesystem
 import polyworld/tapes
 import replaylibraries, replays
 
-export filesystem.BrowserFileRequest, filesystem.pending, filesystem.pollFileRequest,
+export filesystem.FileStoreRequest, filesystem.pending, filesystem.pollFileRequest,
   filesystem.discardFileRequest, filesystem.downloadBrowserFile
 
 const
-  ReplayStore = BrowserFileStore(database: "polyworld-replays")
-  ReplayLimits = BrowserFileLimits(maxFiles: 40, maxBytes: 64 * 1024 * 1024,
+  ReplayStore = FileStore(database: "polyworld-replays")
+  ReplayLimits = FileStoreLimits(maxFiles: 40, maxBytes: 64 * 1024 * 1024,
     evictOldestOnQuota: true)
   BrowserReplayLibrary* = "This browser | " & $ReplayLimits.maxFiles &
     " replays or " & $(ReplayLimits.maxBytes div (1024 * 1024)) & " MiB, oldest removed first"
@@ -22,7 +22,7 @@ type
     ticks: int
 
 var
-  saveRequest: BrowserFileRequest
+  saveRequest: FileStoreRequest
   saveBytes, saveName: string
   browserReplaySaveStatus*: string
   browserReplaySaveFailed*: bool
@@ -73,13 +73,13 @@ proc downloadUnsavedBrowserReplay*(): bool =
   saveName = ""
   true
 
-proc beginBrowserReplayList*(): BrowserFileRequest =
+proc beginBrowserReplayList*(): FileStoreRequest =
   ReplayStore.beginFileList(ReplayGame)
 
-proc beginBrowserReplayLoad*(id: string): BrowserFileRequest =
+proc beginBrowserReplayLoad*(id: string): FileStoreRequest =
   ReplayStore.beginFileRead(ReplayGame, id, maxBytes = MaxReplayBytes)
 
-proc browserReplayEntries*(files: openArray[BrowserFileEntry]): seq[ReplayEntry] =
+proc browserReplayEntries*(files: openArray[FileStoreEntry]): seq[ReplayEntry] =
   ## The replay browser reads metadata only. The selected tape is read on demand.
   for stored in files:
     var entry = ReplayEntry(path: stored.name, name: "LvD.replay",

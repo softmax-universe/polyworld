@@ -163,7 +163,7 @@ proc runFrontend*() =
     replayAction: ReplayBrowserResult
   when defined(emscripten):
     var
-      listRequest, loadRequest: BrowserFileRequest
+      listRequest, loadRequest: FileStoreRequest
       replayRead: ReplayBrowserResult
   else:
     var

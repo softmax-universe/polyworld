@@ -57,8 +57,8 @@ block battleMapLaunch:
     doAssert settings.layout == NvnLayout
 
 block fixedTeamLayoutLaunch:
-  for (name, layout) in [("island", IslandLayout), ("ring", IslandLayout),
-      ("Ring Map", IslandLayout), ("chokepoint", WoodlandChokepointLayout),
+  for (name, layout) in [("island", CoastalIslandLayout), ("ring", CoastalIslandLayout),
+      ("Ring Map", CoastalIslandLayout), ("chokepoint", WoodlandChokepointLayout),
       ("Choke", WoodlandChokepointLayout), ("gold-rush", GoldRushLayout),
       ("goldrush", GoldRushLayout), ("Gold Rush", GoldRushLayout),
       ("meadow", MeadowLayout)]:

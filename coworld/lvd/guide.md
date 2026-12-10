@@ -77,8 +77,8 @@ them. The `expansions` setting applies to spoke and random maps.
 Island places two equal fixed teams on opposite halves of a wavy loop. Base
 notches mirror across the diagonal, with two shared gold mines at each
 expansion between neighboring bases. Water surrounds the island and blocks
-movement. The interior is wooded with scattered rocks. The loop grows with
-the roster.
+movement. The outer shore is open with a few rocks. The interior is wooded
+with scattered rocks. The loop grows with the roster.
 
 Chokepoint gives two equal fixed teams mirrored starts on the left and right.
 An open field reaches the north and south edges of the playable map.

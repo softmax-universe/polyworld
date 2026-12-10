@@ -147,7 +147,8 @@ block battleMapSettingsRoundTripAndGrowth:
   doAssert previewMap(converted).mines.len == 22
 
 block fixedTeamLayoutDraftAndGrowth:
-  for (layout, label) in [(IslandLayout, "Island"), (RingLayout, "Ring"),
+  for (layout, label) in [(CoastalIslandLayout, "Island"),
+      (IslandLayout, "Island (classic)"), (RingLayout, "Ring"),
       (ChokepointLayout, "Chokepoint (classic)"),
       (WoodlandChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush"),
       (MeadowLayout, "Meadow")]:
@@ -168,6 +169,14 @@ block fixedTeamLayoutDraftAndGrowth:
     doAssert grown.teams == first.teams & @[0'i32, 1]
     doAssert grown.hallOrigin.len == 6
     doAssert grown.side > first.side or grown.height > first.height
+
+block islandLayoutConfigCompatibility:
+  let classic = parseConfig("""{"playerCount":4,"mapSettings":{"layout":"Island"}}""")
+  let coast = parseConfig("""{"playerCount":4,"mapSettings":{"layout":"CoastalIsland"}}""")
+  doAssert classic.mapSettings.layout == IslandLayout
+  doAssert coast.mapSettings.layout == CoastalIslandLayout
+  doAssert previewMap(classic).mines.len == 12
+  doAssert previewMap(coast).mines.len == 12
 
 block chokepointLayoutConfigCompatibility:
   let classic = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"Chokepoint"}}""")

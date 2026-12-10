@@ -59,7 +59,7 @@ type
     SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring",
     ChokepointLayout = "Chokepoint", IslandLayout = "Island",
     WoodlandChokepointLayout = "WoodlandChokepoint", GoldRushLayout = "GoldRush",
-    MeadowLayout = "Meadow"
+    MeadowLayout = "Meadow", CoastalIslandLayout = "CoastalIsland"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -107,13 +107,17 @@ proc layoutLabel*(layout: MapLayout): string =
   of RingLayout: "Ring"
   of ChokepointLayout: "Chokepoint (classic)"
   of WoodlandChokepointLayout: "Chokepoint"
-  of IslandLayout: "Island"
+  of IslandLayout: "Island (classic)"
+  of CoastalIslandLayout: "Island"
   of GoldRushLayout: "Gold Rush"
   of MeadowLayout: "Meadow"
 
 proc requiresEqualTeams*(layout: MapLayout): bool =
   layout in {NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-    WoodlandChokepointLayout, GoldRushLayout, MeadowLayout}
+    WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout}
+
+proc isIsland(layout: MapLayout): bool =
+  layout in {IslandLayout, CoastalIslandLayout}
 
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
@@ -130,7 +134,8 @@ proc validate*(settings: MapSettings, players: int) =
   let
     mineLimit = LastMineId - FirstMineId + 1
     tooManyMines = case settings.layout
-      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout: players > mineLimit div 3
+      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout:
+        players > mineLimit div 3
       of RingLayout, ChokepointLayout: players > mineLimit div 2
       of MeadowLayout: players > (mineLimit - 1) div 2
       of SpokeLayout, RandomLayout, NvnLayout:
@@ -279,7 +284,7 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1)
             )
           of NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-              WoodlandChokepointLayout, GoldRushLayout, MeadowLayout:
+              WoodlandChokepointLayout, GoldRushLayout, MeadowLayout, CoastalIslandLayout:
             raise newException(LvdError, settings.layout.layoutLabel & " has separate spawn placement.")
         var separated = true
         for other in spawns:
@@ -508,7 +513,7 @@ proc ringSide(players: int, settings: MapSettings): int32 =
   let
     ringMinimum = 2 * (radiusForChord(max(56'i32, settings.minDistance + 4), chord) +
       RingBaseInset + RingMaxWave + RingMargin)
-    minimum = if settings.layout == IslandLayout:
+    minimum = if settings.layout.isIsland:
       # Aim for 80% of the old side, rounded to an even tile count.
       let
         compact = 2 * ((2 * ringMinimum + 2) div 5)
@@ -576,7 +581,7 @@ proc islandMinePair(centre, hub: Tile2): array[2, Tile2] =
 proc placeRingNodes(seed: int32, players: int, settings: MapSettings,
     teams: openArray[int32], plan: var RingPlan): MapData =
   let
-    island = settings.layout == IslandLayout
+    island = settings.layout.isIsland
     side = ringSide(players, settings)
     baseInset = if island: IslandBaseInset else: RingBaseInset
     expansionOutset = if island: IslandExpansionOutset else: RingExpansionOutset
@@ -654,7 +659,7 @@ proc paintRingDisk(map: MapData, tiles: var seq[bool], centre: Tile2, radius: in
 proc carveRing(map: MapData, plan: RingPlan, clear, paths, groves: var seq[bool]) =
   ## Sweeps a continuous corridor, with pocket bases inside and expansions outside.
   let
-    island = map.settings.layout == IslandLayout
+    island = map.settings.layout.isIsland
     halfWidth = if island: IslandHalfWidth else: RingHalfWidth
     forestWidth = if island: IslandForestWidth else: RingForestWidth
     baseRadius = if island: IslandBaseRadius else: RingBaseRadius
@@ -670,23 +675,23 @@ proc carveRing(map: MapData, plan: RingPlan, clear, paths, groves: var seq[bool]
     let radius = if node.kind == SpawnNode: baseRadius else: expansionRadius
     map.paintRingDisk(clear, node.centre, radius)
     map.paintRingDisk(groves, node.centre, radius + forestWidth)
-  if island:
-    # The swept forest band encloses the interior. Fill it with harvestable
-    # woodland and leave the rest of the grid for the sea.
-    var frontier = @[plan.centre]
-    groves[map.tileIndex(plan.centre)] = true
-    while frontier.len > 0:
-      let tile = frontier.pop()
-      for i in [0, 2, 4, 6]:
-        let
-          (dx, dy) = StepOffsets[i]
-          neighbour = tile2(tile.x.int32 + dx, tile.y.int32 + dy)
-        if not map.inGrid(neighbour):
-          continue
-        let index = map.tileIndex(neighbour)
-        if not groves[index]:
-          groves[index] = true
-          frontier.add neighbour
+
+proc fillIslandInterior(map: MapData, centre: Tile2, tiles: var seq[bool]) =
+  ## Fills the interior up to the painted ring.
+  var frontier = @[centre]
+  tiles[map.tileIndex(centre)] = true
+  while frontier.len > 0:
+    let tile = frontier.pop()
+    for i in [0, 2, 4, 6]:
+      let
+        (dx, dy) = StepOffsets[i]
+        neighbour = tile2(tile.x.int32 + dx, tile.y.int32 + dy)
+      if not map.inGrid(neighbour):
+        continue
+      let index = map.tileIndex(neighbour)
+      if not tiles[index]:
+        tiles[index] = true
+        frontier.add neighbour
 
 proc carveIslandOcean(map: MapData, land: openArray[bool], corners: var seq[int16]): QuadLayer =
   ## Keeps the surface below dry shore corners and above the outer seabed.
@@ -1087,7 +1092,7 @@ proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 
   of NvnLayout:
     settings.validate(players)
     nvnDimensions(players, settings).side
-  of RingLayout, IslandLayout:
+  of RingLayout, IslandLayout, CoastalIslandLayout:
     settings.validate(players)
     ringSide(players, settings)
   of ChokepointLayout, WoodlandChokepointLayout:
@@ -1119,7 +1124,8 @@ proc mapProblem*(map: MapData): string =
       of NvnLayout: map.hallOrigin.len div 2 * 11
       of RingLayout, ChokepointLayout: map.hallOrigin.len * 2
       of MeadowLayout: map.hallOrigin.len * 2 + 1
-      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout: map.hallOrigin.len * 3
+      of IslandLayout, WoodlandChokepointLayout, GoldRushLayout, CoastalIslandLayout:
+        map.hallOrigin.len * 3
       of SpokeLayout, RandomLayout: map.hallOrigin.len * (map.settings.expansions + 1) + 1
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
       (hasCentralExpansion and map.nodes[^1].kind != CentralExpansionNode):
@@ -1132,7 +1138,7 @@ proc mapProblem*(map: MapData): string =
       return "Chokepoint must have one main mine and one expansion per player."
     of WoodlandChokepointLayout:
       return "Chokepoint must have one main, one personal and one contested mine per player."
-    of IslandLayout:
+    of IslandLayout, CoastalIslandLayout:
       return "Island must have one main mine per player and two mines per expansion."
     of GoldRushLayout:
       return "Gold Rush must have one main, one rear and one contested mine per player."
@@ -1287,6 +1293,32 @@ proc scatterIslandBoulders(map: var MapData, ground: var QuadLayer) =
           map.treeWood[index + map.side] == 0 or map.treeWood[index + map.side + 1] == 0:
         continue
       map.placeBoulder(ground, index)
+      if x != y:
+        map.placeBoulder(ground, map.tileIndex(y, x))
+
+proc scatterCoastalBoulders(map: var MapData, ground: var QuadLayer,
+    land, interior: openArray[bool]) =
+  ## Keeps shoreline rocks clear of the road and leaves room to walk around them.
+  var rng = initRng(map.seed, 0x434F415354524F43'u64)
+  for y in 2'i32 ..< map.side - BoulderSide - 1:
+    for x in y ..< map.side - BoulderSide - 1:
+      let anchor = map.tileIndex(x, y)
+      if x - y == 1 or not land[anchor] or interior[anchor] or rng.below(24) != 0:
+        continue
+      var
+        fits = true
+        nearWater = false
+      for row in y - 2 .. y + BoulderSide + 1:
+        for col in x - 2 .. x + BoulderSide + 1:
+          let index = map.tileIndex(col, row)
+          nearWater = nearWater or not land[index]
+          if row in y - 1 .. y + BoulderSide and col in x - 1 .. x + BoulderSide:
+            fits = fits and map.passable[index] == 1 and map.treeWood[index] == 0
+            if row in y ..< y + BoulderSide and col in x ..< x + BoulderSide:
+              fits = fits and not interior[index]
+      if not fits or not nearWater:
+        continue
+      map.placeBoulder(ground, anchor)
       if x != y:
         map.placeBoulder(ground, map.tileIndex(y, x))
 
@@ -1464,8 +1496,9 @@ proc generateMap*(
     goldRush = settings.layout == GoldRushLayout
     meadow = settings.layout == MeadowLayout
     forestOutsideClearings = nvn or goldRush
-    island = settings.layout == IslandLayout
-    ring = settings.layout in {RingLayout, IslandLayout}
+    island = settings.layout.isIsland
+    coastalIsland = settings.layout == CoastalIslandLayout
+    ring = island or settings.layout == RingLayout
     woodlandChoke = settings.layout == WoodlandChokepointLayout
     choke = woodlandChoke or settings.layout == ChokepointLayout
     solidBorders = ring or choke
@@ -1478,7 +1511,8 @@ proc generateMap*(
   if settings.layout.requiresEqualTeams: settings.validate(players)
   var map = case settings.layout
     of NvnLayout: placeNvnNodes(seed, players, settings, teams, plan)
-    of RingLayout, IslandLayout: placeRingNodes(seed, players, settings, teams, ringPlan)
+    of RingLayout, IslandLayout, CoastalIslandLayout:
+      placeRingNodes(seed, players, settings, teams, ringPlan)
     of ChokepointLayout, WoodlandChokepointLayout:
       placeChokepointNodes(seed, players, settings, teams, chokePlan)
     of GoldRushLayout:
@@ -1571,7 +1605,7 @@ proc generateMap*(
         right = first.right + int32(roundDivision(int64(next.right - first.right) * progress, span))
       for x in left + taper + curve .. right - taper + curve:
         clear[map.tileIndex(x, y)] = true
-  var groves: seq[bool]
+  var groves, islandLand: seq[bool]
   if nvn:
     for zone in plan.clearings:
       clearing(zone.centre, zone.radius)
@@ -1581,6 +1615,14 @@ proc generateMap*(
   elif ring:
     groves = newSeq[bool](cells)
     carveRing(map, ringPlan, clear, paths, groves)
+    if island:
+      map.fillIslandInterior(ringPlan.centre, groves)
+    if coastalIsland:
+      # Preserve the shoreline outline. The cleared road separates the
+      # interior woods from the grass on the seaward side.
+      islandLand = move(groves)
+      groves = clear
+      map.fillIslandInterior(ringPlan.centre, groves)
   elif choke:
     groves = newSeq[bool](cells)
     carveChokepoint(map, chokePlan, clear, paths, groves)
@@ -1643,6 +1685,7 @@ proc generateMap*(
           4 div MapBlendScale
       )
   let water = if nvn: carveBattleRiver(map, plan, corners, clear)
+    elif coastalIsland: carveIslandOcean(map, islandLand, corners)
     elif island: carveIslandOcean(map, groves, corners)
     else: nil
   var ground = QuadLayer(
@@ -1663,7 +1706,8 @@ proc generateMap*(
         tops = [corners[corner], corners[corner + 1],
           corners[corner + side + 1], corners[corner + side + 2]]
         edge = x == 0 or y == top or x == side - 1 or y == bottom
-        solid = edge or (solidBorders and not clear[index] and not groves[index])
+        solid = edge or (solidBorders and
+          (if coastalIsland: not islandLand[index] else: not clear[index] and not groves[index]))
       ground.tiles[index] = Tile(
         flags: TileExists or TileConnectedEast or TileConnectedSouth,
         kind: GrassTile,
@@ -1708,6 +1752,8 @@ proc generateMap*(
     map.scatterFrontClumps(ground, plan)
   elif island:
     map.scatterIslandBoulders(ground)
+    if coastalIsland:
+      map.scatterCoastalBoulders(ground, islandLand, groves)
   map.terrain = @[ground]
   if water != nil:
     map.terrain.add water

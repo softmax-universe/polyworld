@@ -654,6 +654,67 @@ block islandLayout:
   doAssert first.hash == repeated.hash and first.mines == repeated.mines
   doAssert first.nodes == repeated.nodes and first.kinds == repeated.kinds
 
+echo "Testing Island's open shore and preserved interior forest"
+block coastalIsland:
+  let settings = MapSettings(layout: CoastalIslandLayout)
+  for players in [2, 4, 8, 20]:
+    let
+      classic = generateMap(DefaultSeed, players, MapSettings(layout: IslandLayout))
+      map = generateMap(DefaultSeed, players, settings)
+      middle = map.side div 2
+    doAssert map.side == classic.side
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    doAssert map.nodes == classic.nodes and map.mines == classic.mines
+    doAssert map.hallOrigin == classic.hallOrigin and map.teams == classic.teams
+    doAssert map.centralHallOrigin == classic.centralHallOrigin
+    doAssert map.heights == classic.heights
+
+    # The old road and its clearings separate the inside trees from the coast.
+    var
+      interior = newSeq[bool](map.passable.len)
+      frontier = @[tile2(middle, middle)]
+    interior[map.tileIndex(middle, middle)] = true
+    while frontier.len > 0:
+      let current = frontier.pop()
+      for direction in [0, 2, 4, 6]:
+        let
+          (dx, dy) = StepOffsets[direction]
+          x = current.x.int32 + dx
+          y = current.y.int32 + dy
+        if not map.inGrid(x, y): continue
+        let index = map.tileIndex(x, y)
+        if interior[index] or classic.kinds[index] notin [uint8(TreeTile), uint8(RockTile)]:
+          continue
+        interior[index] = true
+        frontier.add tile2(x, y)
+
+    var
+      coastalGrass = 0
+      coastalRocks = 0
+      interiorTrees = 0
+    for y in 0 ..< map.side:
+      for x in 0 ..< map.side:
+        let
+          index = map.tileIndex(x, y)
+          mirrored = map.tileIndex(y, x)
+          kind = map.kinds[index]
+          oldKind = classic.kinds[index]
+        doAssert kind == map.kinds[mirrored]
+        doAssert map.treeWood[index] == map.treeWood[mirrored]
+        doAssert map.passable[index] == map.passable[mirrored]
+        doAssert (map.passable[index] != 0) == isWalkable(0, x, y)
+        doAssert map.terrain[1].tiles[index].exists == classic.terrain[1].tiles[index].exists
+        if interior[index] or oldKind notin [uint8(TreeTile), uint8(RockTile)]:
+          doAssert kind == oldKind and map.treeWood[index] == classic.treeWood[index]
+          if interior[index] and map.treeWood[index] > 0: inc interiorTrees
+        else:
+          doAssert map.treeWood[index] == 0
+          doAssert kind in [uint8(GrassTile), uint8(RockTile)]
+          doAssert (map.passable[index] != 0) == (kind == uint8(GrassTile))
+          if kind == uint8(GrassTile): inc coastalGrass
+          else: inc coastalRocks
+    doAssert interiorTrees > 0 and coastalRocks > 0 and coastalGrass > 3 * coastalRocks
+
 echo "Testing Chokepoint team halves, opening economies, and the single approach"
 block chokepointLayout:
   let

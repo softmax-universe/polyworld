@@ -58,7 +58,7 @@ when defined(coworld):
     of "spoke", "spokes": result.layout = SpokeLayout
     of "random": result.layout = RandomLayout
     of "battle", "battle map", "nvn": result.layout = NvnLayout
-    of "island", "ring", "ring map": result.layout = IslandLayout
+    of "island", "ring", "ring map": result.layout = CoastalIslandLayout
     of "chokepoint", "choke": result.layout = WoodlandChokepointLayout
     of "gold-rush", "goldrush", "gold rush": result.layout = GoldRushLayout
     of "meadow": result.layout = MeadowLayout
@@ -144,7 +144,7 @@ proc parseGameOptions*(
         of "spoke", "spokes": settings.layout = SpokeLayout
         of "random": settings.layout = RandomLayout
         of "battle", "battle map", "nvn": settings.layout = NvnLayout
-        of "island", "ring", "ring map": settings.layout = IslandLayout
+        of "island", "ring", "ring map": settings.layout = CoastalIslandLayout
         of "chokepoint", "choke": settings.layout = WoodlandChokepointLayout
         of "gold-rush", "goldrush", "gold rush": settings.layout = GoldRushLayout
         of "meadow": settings.layout = MeadowLayout

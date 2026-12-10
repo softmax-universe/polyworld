@@ -674,7 +674,8 @@ when not defined(headless):
       var selected = config.mapSettings.layout.layoutLabel()
       var labels: seq[string]
       for layout in MapLayout:
-        if layout notin {RingLayout, ChokepointLayout} or layout == config.mapSettings.layout:
+        if layout notin {RingLayout, ChokepointLayout, IslandLayout} or
+            layout == config.mapSettings.layout:
           labels.add layout.layoutLabel()
       sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
       if selected != config.mapSettings.layout.layoutLabel():
@@ -691,7 +692,7 @@ when not defined(headless):
       of RingLayout:
         sk.lobbyLabel("One shared expansion between neighboring bases",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
-      of IslandLayout:
+      of IslandLayout, CoastalIslandLayout:
         sk.lobbyLabel("Two mines at each shared expansion",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of WoodlandChokepointLayout:

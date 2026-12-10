@@ -107,7 +107,7 @@ proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
         at = slot.origin + vec2(2, slot.size.y - size.y - 2)
       sk.drawRect(at, size, rgbx(13, 22, 35, 255))
       sk.drawLabel("Unpaid", at, size, waiting, "Small", CenterAlign)
-  if repeating and funding != TrainingFunded:
+  if repeating:
     let
       side = min(14'f32, slot.size.x * 0.45'f32)
       at = slot.origin + vec2(slot.size.x - side - 2, 4)

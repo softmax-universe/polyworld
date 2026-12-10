@@ -4887,7 +4887,7 @@ proc advanceTraining(w: World, building: var Building) =
   let spawn = w.freeTileAround(building.origin, building.footprint)
   if not w.map.inGrid(spawn): return
   let
-    repeat = building.repeatTraining and building.queueFunding[0] == TrainingDeferredFunded
+    repeat = building.repeatTraining
     id = w.spawnUnit(owner, kind, spawn)
   w.players[owner].foodUsed += unitOf(owner, kind).food
   inc w.players[owner].unitsTrained

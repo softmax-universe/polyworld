@@ -416,19 +416,30 @@ block repeatAddsAFreshDeferredOrderBehindAnExistingProducer:
   doAssert w.players[0].unitsTrained == 3
   doAssert w.buildings[barracksIndex].queueLength == 0
 
-block repeatNeverCopiesAPrepaidUnit:
+block repeatCopiesAPrepaidUnitAsDeferred:
   let
     w = trafficFixture(0, "open").world
     hall = w.hallFor(0)
     hallIndex = w.buildingIndex(hall)
     peon = unitOf(0, PeonUnit)
-  w.players[0].gold = peon.gold * 2
-  w.players[0].wood = peon.wood * 2
+  w.players[0].gold = peon.gold
+  w.players[0].wood = peon.wood
   doAssert w.applyRepeatTraining(0, hall, true)
   doAssert w.applyTrain(0, hall, PeonUnit.ord)
-  w.advance(peon.trainTicks * 2 + TickRate)
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingFunded
+  let firstTicket = w.buildings[hallIndex].queueTickets[0]
+  w.advance(peon.trainTicks)
   doAssert w.players[0].unitsTrained == 1
-  doAssert w.buildings[hallIndex].queueLength == 0
-  doAssert w.players[0].gold == peon.gold
+  doAssert w.buildings[hallIndex].queueLength == 1
+  doAssert w.buildings[hallIndex].queueTickets[0] > firstTicket
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
+  doAssert w.players[0].gold == 0
+  w.players[0].gold = peon.gold
+  w.players[0].wood = peon.wood
+  w.advance(peon.trainTicks + 2)
+  doAssert w.players[0].unitsTrained == 2
+  doAssert w.buildings[hallIndex].queueLength == 1
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
+  doAssert w.players[0].gold == 0
 
 echo "Global build queue: prepayment, source rotation, cancellation and repeat passed"

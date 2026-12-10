@@ -14,6 +14,9 @@ can read from it), and the two chat. The whole protocol is
 [`PROTOCOL.md`](https://github.com/softmax-universe/aide-sdk/blob/main/PROTOCOL.md)
 in aide-sdk.
 
+While a policy runs, the cogent steers it by sending it text to read or by
+replacing its code without restarting it.
+
 ## Build and run
 
 The connection uses the Softmax SDK's Nim client, `softmax_aide`, from the
@@ -168,7 +171,8 @@ explains how to use them
 
 | Name | Kind | What it is |
 | --- | --- | --- |
-| `submit_policy` | actuator | Takes a `name` and a `source` and answers `{name, version}`. |
+| `submit_policy` | actuator | Takes a `name` and a `source`, or `edits` to the source held under that name, and answers `{name, version}`. |
+| `steer_policy` | actuator | Takes `text`, which the game puts in the inbox of the policy that runs, and answers `{name, version, unread}`. |
 | `policies` | sensor, pulled | The policies the game holds, each with its `version` and whether it is the `active` one. With a `name`, that policy and its `source`. |
 | `match` | sensor, subscribed to or pulled | Whether a match is on, and in one its `tick`, `players`, the player's `seat` and name, and whether it is `networked`. |
 | `policy_status` | sensor, subscribed to or pulled | The `state` of the policy that runs (`none`, `held`, `running`, `off`, `stopped`), why it stopped, what it used of its budget, and its last `PRINT` lines. |
@@ -196,6 +200,9 @@ BASIC, the same language and host functions as the game's bots.
 
 - A new name creates a policy at version 1. A name the game holds replaces
   that policy, with the next version.
+- `edits` in place of `source` patches the held source: a list of
+  `{old, new}`, each replacing the one place `old` occurs. The result is a
+  submission like any other.
 - The game compiles a submitted policy and plays it for two seconds in a
   scratch match. One that does not compile is refused with the error
   `invalid`, and one the game stops in that trial with the error `failed`,
@@ -205,6 +212,17 @@ BASIC, the same language and host functions as the game's bots.
 - The newest policy runs on the player's own seat, beside the player, on every
   simulation tick of a local match. Its orders go through the path every bot's
   do, so a replay records them and needs no source.
+- A new version of the policy that is running takes over in the same match
+  with the globals and arrays of the same names as the old one left them.
+  A policy under another name and a new match start clean, and a policy
+  the game stopped hands nothing on.
+- `steer_policy` puts text in the policy's inbox, which the policy reads
+  with `pullMailbox$()`, so the cogent changes what a policy does without
+  changing its code. What the text says is the cogent's to decide, in the
+  policy it wrote: the game checks its size and no more. It arrives as a
+  direct message from the policy's own seat, so `mailboxId() = mailboxSelf()`
+  tells it from other players' chat. It is delivered once, and is not
+  recorded or relayed as chat is.
 - A policy that breaks its budget or errs is stopped by the game for the rest
   of the match. The panel says so, and `policy_status` says why, so a
   cogent subscribed to it learns without the player saying anything.
@@ -223,7 +241,10 @@ BASIC, the same language and host functions as the game's bots.
   ([cogent-replays.md](cogent-replays.md)). A replay written with `--record`
   gets no log.
 - `/policy off` and `/policy on` in the panel, or `/cogent off` and
-  `/cogent on` in the match chat, are the player's switch.
+  `/cogent on` in the match chat, are the player's switch. The cogent has no
+  actuator for it, and sees it as the state `off`. Off, the policy does not
+  run and keeps what it knows; on, it goes on from there. Off and on starts
+  a policy the game stopped again.
 - The game keeps submitted policies, and the switch, in its settings folder as
   `cogent_policies.json`, so a policy is still in force after a restart.
 
@@ -243,7 +264,7 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentguide.md` | The client guide: what the cogent is told about this client. Compiled into the game. |
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
-| `games/light_vs_dark/cogentpilot.nim` | Checks a policy and runs it on the player's seat. It knows nothing of the cogent. |
+| `games/light_vs_dark/cogentpilot.nim` | Checks a policy, runs it on the player's seat, puts text in its inbox and hands its state to the next version. It knows nothing of the cogent. |
 | `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the to-do list as a view (`planView`). It draws nothing. |
 | `games/light_vs_dark/cogenttodos.nim` | The to-do list: what each change takes and refuses, and the list as it is kept. It knows nothing of the connection. |
@@ -292,13 +313,18 @@ panel and the Softmax screen in a hidden window. The last runs the game's
 integration, in a short match without a window, against the AIDE 2 test peer
 every SDK client is tested with (`tests/system/cogent-peer.mjs` in aide-sdk).
 `tests/cogent_peer_script.mjs` plays the cogent: it checks the registration,
-holds a conversation with a question, submits good and bad policies, reads
+holds a conversation with a question, submits good and bad policies, steers and patches one while it runs, reads
 and follows the sensors, changes the to-do list, shows a view, and uses the
 replay and opponent actuators. It needs an aide-sdk checkout that has had
 `npm ci` and Node 24, and no network.
 
 [cogent-replays.md](cogent-replays.md) has an end-to-end check of the real
 game, in its window, against a scripted workspace.
+
+These run windowless: the client's own build, with no window opened. None
+takes `-d:headless`. A headless build is the server's, for matches run in
+bulk with no one beside them. It has no cogent, and `-d:cogent` with
+`-d:headless` does not compile.
 
 ## Not done yet
 

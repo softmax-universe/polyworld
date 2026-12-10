@@ -110,7 +110,7 @@ for step in report["steps"]:
   if not step["ok"].getBool:
     echo "FAIL ", step["name"].getStr, ": ", step["error"].getStr
 doAssert report["ok"].getBool, "the script did not pass; shown: " & $shown
-doAssert report["steps"].len == 13
+doAssert report["steps"].len == 14
 doAssert typed == 2, "the player's two messages, each shown once"
 # Two messages from the person, each taken once, on one connection that
 # carried the credential in its first frame and opened on the relay's path.
@@ -159,8 +159,8 @@ for path in walkDirRec(home):
 doAssert todos != nil, "the game kept no cogent_todos.json under " & home
 doAssert todos["todos"].len == 1 and
   todos["todos"][0]["text"].getStr == "Scout earlier"
-doAssert kept["off"].getBool == false and kept["policies"].len == 3
-doAssert kept["policies"][2]["name"].getStr == "late" and
+doAssert kept["off"].getBool == false and kept["policies"].len == 4
+doAssert kept["policies"][3]["name"].getStr == "late" and
   kept["policies"][0] == %*{"name": "miner",
     "text": kept["policies"][0]["text"].getStr, "version": 2}
 startCogent()

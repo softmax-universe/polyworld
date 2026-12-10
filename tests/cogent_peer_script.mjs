@@ -33,6 +33,17 @@ while index < obsCount
 wend
 print worldTick
 `
+// Told its quota through its inbox. Each tick it prints the quota and a count, in that order.
+const knobs = miner + `if quota = 0 then quota = 5
+message$ = pullMailbox$()
+while message$ <> ""
+  if mailboxId() = mailboxSelf() and left$(message$, 6) = "quota " then quota = asc(mid$(message$, 7, 1)) - 48
+  message$ = pullMailbox$()
+wend
+ticks = ticks + 1
+print quota
+print ticks
+`
 // Passes the 48 ticks of its trial, and breaks its budget in a longer match.
 const late = 'if worldTick > 60 then\n  while 1 = 1\n  wend\nend if\n'
 
@@ -84,9 +95,9 @@ const steps = {
     // The player's own switch is not the cogent's to use, and what only reads is a sensor.
     const names = actuators.map(actuator => actuator.name).sort()
     check(isDeepStrictEqual(names, ['display_view', 'opponent_download', 'opponent_find', 'replay_camera', 'replay_close', 'replay_control', 'replay_download',
-      'replay_open', 'replay_upload', 'submit_policy', 'todo_create', 'todo_done', 'todo_remove', 'todo_update']), `the actuators are ${show(names)}`)
+      'replay_open', 'replay_upload', 'steer_policy', 'submit_policy', 'todo_create', 'todo_done', 'todo_remove', 'todo_update']), `the actuators are ${show(names)}`)
     const named = name => actuators.find(actuator => actuator.name === name)
-    check(isDeepStrictEqual(named('submit_policy').args.required, ['name', 'source']) && named('submit_policy').result.properties.version, 'submit_policy has no schemas')
+    check(isDeepStrictEqual(named('submit_policy').args.required, ['name']) && named('submit_policy').args.properties.edits && named('submit_policy').result.properties.version, 'submit_policy has no schemas')
     // The cogent's view writer reads the guide to the components from the actuator's description, and the view's shape from its arguments.
     check(named('display_view').description.includes('"type": "checklist"') && named('display_view').args.properties.body.maxItems === 80, 'display_view does not carry the component guide')
     for (const item of [...sensors, ...actuators]) check(item.description.length > 0, `${item.name} has no description`)
@@ -148,6 +159,33 @@ const steps = {
     expectResult(await submit('scout', miner), { result: { name: 'scout', version: 1 } }, 'submit scout')
     expectResult(await peer.pull('policies'), { value: { policies: [{ name: 'miner', version: 2, active: false }, { name: 'scout', version: 1, active: true }] } }, 'pull policies')
     await reads('policy_status', value => value.name === 'scout' && value.state === 'running', 'the newer policy to run')
+  },
+  async steering() {
+    const printed = value => value.prints?.slice(-2).map(Number) ?? []
+    expectResult(await submit('knobs', knobs), { result: { name: 'knobs', version: 1 } }, 'submit knobs')
+    const own = await reads('policy_status', value => value.name === 'knobs' && value.state === 'running' && value.decisions > 0, 'the policy with a knob to run')
+    check(printed(own)[0] === 5, `policy_status is ${show(own)}`)
+    // Steering: no new code. The text waits in the policy's inbox, and the policy reads it on its next tick.
+    expectKind(await peer.act('steer_policy', { text: '' }), 'invalid', 'steer with no text')
+    expectResult(await peer.act('steer_policy', { text: 'quota 9' }), { result: { name: 'knobs', version: 1, unread: 1 } }, 'steer knobs')
+    await reads('policy_status', value => printed(value)[0] === 9, 'the policy to read what it was told')
+    // A patch is a submission. The new version goes on from the old one's count, and from what it was told.
+    const before = printed((await peer.pull('policy_status')).result.value)[1]
+    expectResult(await peer.act('submit_policy', { name: 'knobs', edits: [{ old: 'ticks = ticks + 1', new: 'ticks = ticks + 1000' }] }),
+      { result: { name: 'knobs', version: 2 } }, 'patch knobs')
+    const swapped = await reads('policy_status', value => value.version === 2 && value.state === 'running' && value.decisions > 0, 'the patched policy to run')
+    const [quota, ticks] = printed(swapped)
+    check(quota === 9, `what it was told did not hold through the swap: ${show(swapped)}`)
+    check(ticks > 1000 && ticks % 1000 >= before, `the count did not carry over from ${before}: ${show(swapped)}`)
+    expectResult(await peer.pull('policies', { name: 'knobs' }), { value: { name: 'knobs', version: 2, active: true, source: knobs.replace('ticks + 1', 'ticks + 1000') } }, 'pull the patched source')
+    // A patch is refused like a source, and for not landing in one place. What was held stays.
+    expectKind(await peer.act('submit_policy', { name: 'knobs', edits: [{ old: 'no such line', new: '' }] }), 'invalid', 'an edit that matches nothing')
+    expectKind(await peer.act('submit_policy', { name: 'knobs', edits: [{ old: 'quota', new: 'q' }] }), 'invalid', 'an edit that matches twice')
+    expectKind(await peer.act('submit_policy', { name: 'knobs', source: knobs, edits: [{ old: 'print ticks', new: '' }] }), 'invalid', 'a source with edits')
+    expectKind(await peer.act('submit_policy', { name: 'nope', edits: [{ old: 'a', new: 'b' }] }), 'not_found', 'edits to a policy the game does not hold')
+    // The later steps are about the policy named scout.
+    expectResult(await submit('scout', miner), { result: { name: 'scout', version: 2 } }, 'submit scout again')
+    await reads('policy_status', value => value.name === 'scout' && value.state === 'running', 'scout to run again')
   },
   async player_switch() {
     // The switch is the player's, typed in the game. The cogent sees its effect.

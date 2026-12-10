@@ -5,7 +5,9 @@
 ## sees it.
 ##
 ## The cogent can play: it submits a policy, a BASIC program like the game's
-## own bots, and `cogentpilot` runs it on the player's seat. It can also
+## own bots, and `cogentpilot` runs it on the player's seat. It steers that
+## policy as it runs, with text for its inbox or a new version that keeps
+## its state. It can also
 ## fetch and show replays (`cogentreplays`), fetch league policies to fight
 ## (`cogentopponents`), keep a to-do list the panel shows (`cogenttodos`)
 ## and show a view it writes from this client's components (`cogentviews`).
@@ -15,7 +17,8 @@
 ## The connection exists only in builds made with `-d:cogent`. In any other
 ## build these procs do nothing, so their callers need no conditions.
 
-import std/[json, strutils]
+import std/[json, options, strutils]
+import jsony
 import sim, cogentpilot, cogenttodos, cogentviews
 
 const
@@ -79,9 +82,67 @@ proc viewCogentChat*(visible: bool) =
   if visible:
     unread = false
 
+type
+  # What the game answers the cogent with. Each is written to the wire by
+  # `wire`: its fields in snake case, and a field that is none left out.
+  Submitted = object
+    name: string
+    version: int
+  Steered = object
+    name: string
+    version: int
+    unread: int ## Messages waiting in the policy's inbox.
+  PolicyEntry = object
+    name: string
+    version: int
+    active: bool ## This is the policy that runs.
+    source: Option[string]
+  PolicyList = object
+    policies: seq[PolicyEntry]
+  MatchReading = object
+    inMatch: bool
+    tick: Option[int]
+    players: Option[seq[string]] ## Every player's name, by player index.
+    networked: Option[bool]
+    seat: Option[int] ## None when the player watches.
+    player: Option[string]
+  Reading = Submitted | Steered | PolicyEntry | PolicyList | MatchReading |
+    PilotStatus
+
+proc dumpHook(bytes: var string, value: Reading) =
+  ## Writes a reading with snake case field names, and without the fields
+  ## that are none.
+  bytes.add '{'
+  var first = true
+  for name, field in value.fieldPairs:
+    when field is Option:
+      let skip = field.isNone
+    else:
+      const skip = false
+    if not skip:
+      if not first:
+        bytes.add ','
+      first = false
+      var wireName: string
+      for character in name:
+        if character in {'A' .. 'Z'}:
+          wireName.add '_'
+        wireName.add character.toLowerAscii
+      bytes.add wireName.toJson()
+      bytes.add ':'
+      when field is Option:
+        bytes.add field.get.toJson()
+      else:
+        bytes.add field.toJson()
+  bytes.add '}'
+
+proc wire(value: Reading): JsonNode =
+  ## A reading as the SDK takes it.
+  value.toJson().fromJson()
+
 when defined(cogent):
-  import windy, jsony
-  import polyworld/[cogents, configs, softmaxaccounts]
+  import windy
+  import polyworld/[cogents, configs, mailboxes, softmaxaccounts]
   import cogentopponents, cogentreplays
 
   const
@@ -102,6 +163,8 @@ when defined(cogent):
     PushMs = 250
     # A replay's tick changes on every frame it plays.
     PlaybackPushMs = 1000
+    # As much of what the cogent told its policy as the player's feed shows.
+    ToldLength = 80
 
   type
     HeldPolicy = object
@@ -134,14 +197,29 @@ when defined(cogent):
     except CatchableError:
       discard
 
-  proc submitPolicy(args: JsonNode): JsonNode =
+  proc submitPolicy*(args: JsonNode): JsonNode =
     ## The actuator: checks a policy, holds it and puts it to work. A
     ## refusal leaves what was held in force, and tells the cogent why.
-    let
-      name = args{"name"}.getStr
-      source = args{"source"}.getStr
+    let name = args{"name"}.getStr
     if name.len notin 1 .. 64:
       raise newAideError("invalid", "name must be 1 to 64 characters.")
+    var before = -1
+    for index, policy in held:
+      if policy.name == name:
+        before = index
+    var source = args{"source"}.getStr
+    if args{"edits"} != nil:
+      # A patch is a submission: the edited source is checked, held and run
+      # as a whole file is.
+      if args{"source"} != nil:
+        raise newAideError("invalid", "Send source or edits, not both.")
+      if before < 0:
+        raise newAideError("not_found", "The game holds no policy named " &
+          name & " to edit. Submit its source.")
+      try:
+        source = patched(held[before].text, args["edits"])
+      except ValueError as error:
+        raise newAideError("invalid", error.msg)
     var
       kind = "invalid"
       problem = compileProblem(source)
@@ -153,50 +231,75 @@ when defined(cogent):
         "run. It has been told why: " & problem)
       raise newAideError(kind, problem)
     var policy = HeldPolicy(name: name, text: source, version: 1)
-    for index, before in held:
-      if before.name == name:
-        policy.version = before.version + 1
-        held.delete(index)
-        break
+    if before >= 0:
+      policy.version = held[before].version + 1
+      held.delete(before)
     held.add policy
     setPilot(name, source, policy.version)
     save()
     addLine(LineNotice, "Your cogent's policy " & name & " is now version " &
       $policy.version & ".")
-    %*{"name": name, "version": policy.version}
+    wire Submitted(name: name, version: policy.version)
 
-  proc readPolicies(args: JsonNode): JsonNode =
+  proc steerPolicy*(args: JsonNode): JsonNode =
+    ## The actuator: puts text in the inbox of the policy that runs. What
+    ## it says is between the cogent and the policy it wrote: the game
+    ## checks its size and no more.
+    let text = args{"text"}
+    if text == nil or text.kind != JString or
+        text.getStr.len notin 1 .. MaxChatBytes:
+      raise newAideError("invalid",
+        "text must be a string of 1 to " & $MaxChatBytes & " bytes.")
+    if held.len == 0:
+      raise newAideError("not_found",
+        "The game holds no policy to steer. Submit one first.")
+    let problem = tellPilot(text.getStr)
+    if problem.len > 0:
+      raise newAideError("failed", problem)
+    var told = strutils.splitWhitespace(text.getStr).join(" ")
+    if told.len > ToldLength:
+      told = told[0 ..< ToldLength] & " ..."
+    addLine(LineNotice, "Your cogent told its policy " & held[^1].name &
+      ": " & told)
+    wire Steered(name: held[^1].name, version: held[^1].version,
+      unread: pilotUnread())
+
+  proc readPolicies*(args: JsonNode): JsonNode =
     ## The policies sensor: what is held, or one policy with its source.
-    proc entry(index: int): JsonNode =
-      %*{"name": held[index].name, "version": held[index].version,
-        "active": index == held.high}
+    proc entry(index: int): PolicyEntry =
+      PolicyEntry(name: held[index].name, version: held[index].version,
+        active: index == held.high)
     if args{"name"} != nil:
       for index, policy in held:
         if policy.name == args{"name"}.getStr:
-          result = entry(index)
-          result["source"] = %policy.text
-          return
+          var found = entry(index)
+          found.source = some(policy.text)
+          return wire found
       raise newAideError("not_found",
         "The game holds no policy named " & $args{"name"} & ".")
-    let listed = newJArray()
+    var list: PolicyList
     for index in 0 .. held.high:
-      listed.add entry(index)
-    %*{"policies": listed}
+      list.policies.add entry(index)
+    wire list
 
-  proc readMatch(): JsonNode =
+  proc readMatch*(): JsonNode =
     ## The match sensor: what is on screen, as far as a policy's author
     ## needs it. A replay is not a match that is on.
-    result = %*{"in_match": false}
-    if match == nil or match.world == nil or match.replayMode:
-      return
-    let players = newJArray()
-    for index, player in match.config.players:
-      players.add %player.displayName(index)
-    result = %*{"in_match": true, "tick": match.world.tick,
-      "players": players, "networked": match.networked}
-    if seat in 0 ..< players.len:
-      result["seat"] = %seat
-      result["player"] = players[seat]
+    var reading: MatchReading
+    if match != nil and match.world != nil and not match.replayMode:
+      var players: seq[string]
+      for index, player in match.config.players:
+        players.add player.displayName(index)
+      reading = MatchReading(inMatch: true, tick: some(int(match.world.tick)),
+        players: some(players), networked: some(match.networked))
+      if seat in 0 ..< players.len:
+        reading.seat = some(seat)
+        reading.player = some(players[seat])
+    wire reading
+
+  proc readStatus*(): JsonNode =
+    ## The policy_status sensor: how the policy that runs is doing.
+    wire pilotStatus()
 
   proc clientAct(kind: string): AideRun =
     ## An actuator or a pulled sensor that `cogentreplays` or
@@ -252,18 +355,45 @@ when defined(cogent):
         "source": text}, "required": ["name", "version", "active"]}
     discard link.actuator("submit_policy",
       "Gives the game a policy to run on the user's seat: BASIC source " &
-        "under a name. A new name creates it, a held name replaces it. " &
-        "Refused as invalid when it does not compile and as failed when " &
-        "the game stops it in a 48-tick trial.",
+        "under a name, or edits to the source held under that name. A new " &
+        "name creates it, a held name replaces it, and a replacement of " &
+        "the running policy keeps its globals and arrays. Refused as " &
+        "invalid when it does not compile and as failed when the game " &
+        "stops it in a 48-tick trial.",
       submitPolicy,
       args = %*{"type": "object", "properties": {
         "name": {"type": "string", "minLength": 1, "maxLength": 64},
         "source": {"type": "string", "minLength": 1,
-          "description": "One file of BASIC, like players/base.bas."}},
-        "required": ["name", "source"]},
+          "description": "One file of BASIC, like players/base.bas. " &
+            "Send this or edits."},
+        "edits": {"type": "array", "minItems": 1,
+          "description": "Replacements applied in order to the source " &
+            "held under this name, in place of source.",
+          "items": {"type": "object", "properties": {
+            "old": {"type": "string", "minLength": 1,
+              "description": "Text that occurs exactly once."},
+            "new": text}, "required": ["old", "new"]}}},
+        "required": ["name"]},
       returns = %*{"type": "object", "properties": {"name": text,
         "version": {"type": "integer", "minimum": 1}},
         "required": ["name", "version"]})
+    discard link.actuator("steer_policy",
+      "Sends text to the policy that runs: a way to steer it without new " &
+        "code. The game puts it in the policy's inbox as it is, and the " &
+        "policy reads it with pullMailbox$() and makes of it what you " &
+        "wrote it to. Refused as failed when no local match is on.",
+      steerPolicy,
+      args = %*{"type": "object", "properties": {
+        "text": {"type": "string", "minLength": 1,
+          "maxLength": MaxChatBytes,
+          "description": "Anything the policy you wrote can read."}},
+        "required": ["text"]},
+      returns = %*{"type": "object", "properties": {"name": text,
+        "version": {"type": "integer", "minimum": 1},
+        "unread": {"type": "integer", "minimum": 0,
+          "description": "Messages waiting in the policy's inbox, this " &
+            "one included."}},
+        "required": ["name", "version", "unread"]})
     discard link.sensor("policies",
       "The policies the game holds. With a name, that one and its source.",
       pull = aidePull(readPolicies, args = %*{"type": "object", "properties": {
@@ -291,8 +421,8 @@ when defined(cogent):
     statusSensor = link.sensor("policy_status",
       "How the policy that runs is doing: its state, why it stopped, what " &
         "it used of its budget, and what it printed.",
-      subscribe = aideState(PushMs, pilotStatus),
-      pull = aidePull(proc(args: JsonNode): JsonNode = pilotStatus()),
+      subscribe = aideState(PushMs, readStatus),
+      pull = aidePull(proc(args: JsonNode): JsonNode = readStatus()),
       value = %*{"type": "object", "properties": {
         "state": {"enum": ["none", "held", "running", "off", "stopped"]},
         "name": text,
@@ -300,7 +430,7 @@ when defined(cogent):
         "error": {"type": "string",
           "description": "Why it stopped, when the state is stopped."},
         "decisions": {"type": "integer", "minimum": 0,
-          "description": "Ticks it has run in this match."},
+          "description": "Ticks this version has run in this match."},
         "last_instructions": whole, "last_work": whole,
         "prints": {"type": "array", "items": text,
           "description": "The last lines it wrote with PRINT."},
@@ -708,7 +838,7 @@ proc sayToCogent*(text: string, context: JsonNode) =
 
 proc cogentPolicyStatus*(): JsonNode =
   ## How the cogent's policy is doing, for the context of a message to it.
-  pilotStatus()
+  wire pilotStatus()
 
 proc cogentPlan*(): JsonNode =
   ## The cogent's to-do list for this game, and what it is doing now, as a

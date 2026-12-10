@@ -49,6 +49,8 @@ when not defined(emscripten):
 when defined(cogent):
   when defined(emscripten):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
+  when defined(headless) or defined(coworld):
+    {.error: "A headless build is the server's and has no cogent. Build the client, without -d:headless: its tests run without a window.".}
   if useCheckoutRoot:
     let aideSource = checkoutRoot / "aide-sdk" / "nim" / "src"
     if not dirExists(aideSource):

@@ -176,6 +176,8 @@ explains how to use them
 | `policies` | sensor, pulled | The policies the game holds, each with its `version` and whether it is the `active` one. With a `name`, that policy and its `source`. |
 | `match` | sensor, subscribed to or pulled | Whether a match is on, and in one its `tick`, `players`, the player's `seat` and name, and whether it is `networked`. |
 | `policy_status` | sensor, subscribed to or pulled | The `state` of the policy that runs (`none`, `held`, `running`, `off`, `stopped`), why it stopped, what it used of its budget, and its last `PRINT` lines. |
+| `policy_state` | sensor, pulled | The loaded policy's `globals` and `arrays` by name, on `tick`: what the policy knows of the match. With `names`, only those. |
+| `policy_prints` | sensor, subscribed to | Each line the policy writes with `PRINT`, with its tick, as it is written. |
 | `todo_create`, `todo_update`, `todo_done`, `todo_remove` | actuators | Change the to-do list under the Plan tab. |
 | `todos` | sensor, subscribed to or pulled | The to-do list. |
 | `display_view` | actuator | Shows a view under the View tab. Its arguments are the view. |
@@ -189,7 +191,15 @@ explains how to use them
 
 A subscription to `match`, `policy_status` or `todos` is pushed when the
 value changes, at most four times a second; `playback` at most once a
-second. What only reads is a sensor: a pull changes nothing in the game.
+second. `policy_prints` pushes every line, together and in order, at most
+four times a second. What only reads is a sensor: a pull changes nothing in
+the game.
+
+The cogent does not see the map. The policy does, and `policy_state` and
+`policy_prints` make it the cogent's eyes. The policy plays on while the
+cogent, which takes seconds a turn, reads what it keeps in its globals and
+what it prints, and answers with text for it or a new version. Reading needs
+nothing of a policy, and works on one that is switched off or stopped.
 
 ## The cogent's policy
 
@@ -264,6 +274,7 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentguide.md` | The client guide: what the cogent is told about this client. Compiled into the game. |
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
+| `src/polyworld/policyhosts.nim` | For any BASIC game: `readGlobals` reports a runtime's globals and arrays by name, as JSON. |
 | `games/light_vs_dark/cogentpilot.nim` | Checks a policy, runs it on the player's seat, puts text in its inbox and hands its state to the next version. It knows nothing of the cogent. |
 | `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the to-do list as a view (`planView`). It draws nothing. |
@@ -313,7 +324,7 @@ panel and the Softmax screen in a hidden window. The last runs the game's
 integration, in a short match without a window, against the AIDE 2 test peer
 every SDK client is tested with (`tests/system/cogent-peer.mjs` in aide-sdk).
 `tests/cogent_peer_script.mjs` plays the cogent: it checks the registration,
-holds a conversation with a question, submits good and bad policies, steers and patches one while it runs, reads
+holds a conversation with a question, submits good and bad policies, steers and patches one while it runs, reads its globals and its prints, reads
 and follows the sensors, changes the to-do list, shows a view, and uses the
 replay and opponent actuators. It needs an aide-sdk checkout that has had
 `npm ci` and Node 24, and no network.

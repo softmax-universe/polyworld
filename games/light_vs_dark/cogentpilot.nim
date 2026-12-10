@@ -15,20 +15,29 @@
 ## Text its author sends goes into its seat's inbox, for the policy to pull
 ## and read as it likes. And a new version of the policy that is running
 ## takes over with the old one's globals and arrays.
+##
+## Those globals are what its author sees of the match: `pilotState` reads
+## them back, and each line it prints is handed on with its tick.
 
 import std/[json, options, os, strutils]
 import bassy
-import polyworld/[annotations, mailboxes]
+import polyworld/[annotations, mailboxes, policyhosts]
 import bots, maps, sim, replays, replaylibraries
 
 const
   MaxPrintLines = 12
   MaxPrintLength = 200
+  MaxFreshPrints = 256
   TrialTicks = 48 ## Two seconds of a match.
   MaxLogBytes = 4 * 1024 * 1024
     ## The most one match's log holds. Annotations have their own limit, the
     ## hosted game's: 1000 records or 2 MiB a match.
   MaxLogLine = 2000 ## The most of one PRINT line that is kept.
+
+type PilotPrint* = object
+  ## A line the policy wrote with PRINT, and the tick it wrote it on.
+  tick*: int
+  text*: string
 
 type PilotStatus* = object
   ## How the policy is doing. What does not apply is none: a policy that is
@@ -38,7 +47,7 @@ type PilotStatus* = object
   version*: Option[int]
   error*: Option[string] ## Why it stopped.
   decisions*, lastInstructions*, lastWork*: Option[int]
-  prints*: Option[seq[string]]
+  prints*: Option[seq[PilotPrint]]
   logLines*: Option[int] ## Lines in the match's log, when it has any.
   annotations*: Option[int] ## ANNOTATE records among them.
 
@@ -56,7 +65,8 @@ type Pilot = object
                     ## the player has it switched off.
   fault: string   ## Why it stopped, once it has.
   networkTold: bool
-  prints: seq[string]
+  prints: seq[PilotPrint]
+  fresh: seq[PilotPrint] ## Printed since `takePilotPrints`.
   line: string
   log: seq[string]
     ## The match's log, oldest first: one JSON object a line.
@@ -214,10 +224,21 @@ proc printed(event: PrintEvent) =
   of NewlinePrint:
     if pilot.prints.len >= MaxPrintLines:
       pilot.prints.delete(0)
-    pilot.prints.add pilot.line[0 ..< min(pilot.line.len, MaxPrintLength)]
+    let line = PilotPrint(tick: tick(),
+      text: pilot.line[0 ..< min(pilot.line.len, MaxPrintLength)])
+    pilot.prints.add line
+    # Nobody may be taking these: keep no more than a reader could want.
+    if pilot.fresh.len >= MaxFreshPrints:
+      pilot.fresh.delete(0)
+    pilot.fresh.add line
     record($(%*{"time": tick(),
       "print": pilot.line[0 ..< min(pilot.line.len, MaxLogLine)]}))
     pilot.line = ""
+
+proc takePilotPrints*(): seq[PilotPrint] =
+  ## The lines the policy printed since the last call, oldest first.
+  result = move pilot.fresh
+  pilot.fresh = @[]
 
 proc recorded(data: ReplayData): bool =
   ## True for a replay of the match the log is of: the same map, and the
@@ -355,3 +376,16 @@ proc pilotStatus*(): PilotStatus =
   if pilot.log.len > 0:
     result.logLines = some(pilot.log.len)
     result.annotations = some(pilot.annotated)
+
+proc pilotState*(names: seq[string] = @[], most = 64): JsonNode =
+  ## What the policy that is loaded holds in its globals and arrays, as
+  ## `readGlobals` reports it, with the tick it was read on: what the policy
+  ## knows of the match, for its author to see. nil when none is loaded.
+  ## A policy that is switched off, or that the game stopped, still holds
+  ## what it held.
+  if pilot.brain == nil or pilot.game == nil or pilot.game.world == nil:
+    return nil
+  result = readGlobals(pilot.brain.runtime, names, most)
+  result["name"] = %pilot.loadedName
+  result["version"] = %pilot.loadedVersion
+  result["tick"] = %tick()

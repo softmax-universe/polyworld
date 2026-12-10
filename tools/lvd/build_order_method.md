@@ -40,13 +40,14 @@ then measures the schedules with real placement, travel, discrete deliveries,
 congestion, and cast readiness. The reported times use the fastest measured
 opening in each tested group. The opponent stays idle to isolate the opening.
 The measurements use the match clock. Each poster card renders the goal lineup
-and shows the orders from the fastest measured opening, with one Hall preferred
-when the times tie. Cards also show the other Town Hall count's time when that
-route completed. The report retains the model's top plan, its first game
-replay, the fastest observed order, and the best replay in each economy group.
-The recorded Warlock move orders make room to summon eight live Spiders.
-The poster leaves out those positioning commands. On this opening, workers
-sent toward the trees reveal a valid harvest target before they start chopping.
+and the key production steps from the fastest measured opening, with one Hall
+preferred when the times tie. The icon sequence reads from right to left.
+Resource badges show each worker's opening assignment, new worker destinations,
+and later switches. A green spark identifies a spell cast. The report retains
+the exact timestamps and orders, the top model plan, and the best replay in
+each economy group. The recorded Warlock positioning orders make room to summon
+eight live Spiders. Workers sent toward the trees reveal a valid harvest target
+before they start chopping.
 The current summon benchmarks use a 1,500-gold Warlock, 6,000-gold Spider
 research, and 8,000-gold Daemon research. The starting mine holds enough gold
 to fund both home economy openings. The two-Hall alternatives measure whether

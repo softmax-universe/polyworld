@@ -65,6 +65,7 @@ proc itemName(item: string): string =
   of "ClericUnit": "Necrolyte"
   of "MageUnit": "Warlock"
   of "KnightUnit": "Rider"
+  of "StablesBuilding": "Lizard Den"
   of "LumberMillBuilding": "Lumber Mill"
   of "TownHallBuilding": "Town Hall"
   of "SpidersResearch", "SpidersSpell": "Summon Spiders"

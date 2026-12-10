@@ -1224,6 +1224,8 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
         portrait = if icon in sk.atlas.entries: icon
           else: TemporaryResearchIcons[order.kind]
       sk.drawPortrait(slot, portrait, min(SelectionIcon, slot.size.x - 4))
+      sk.drawRect(slot.origin + vec2(2), slot.size - vec2(4),
+        rgbx(119, 189, 240, 56))
       sk.drawTrainingFunding(slot, TrainingWaiting, false)
       if canCommand and building.owner == player:
         productionQueueTargets.add ProductionQueueTarget(panel: slot,
@@ -2190,8 +2192,19 @@ proc drawUi*(
         if card.researchEnabled and shortfall != default(PurchaseShortfall):
           card.allowed = false
           card.reason = "Need resources"
-      sk.drawBuildPortrait(slot, card.icon, card.researchEnabled,
+      let site = run.world.productionSite(producer)
+      var queuedHere = card.queued
+      if not queuedHere and site.id != NoEntity:
+        for order in site.researchQueue:
+          if order.kind == kind:
+            queuedHere = true
+            break
+      sk.drawBuildPortrait(slot, card.icon, card.researchEnabled or queuedHere,
         veilAlpha = 145)
+      if queuedHere and not card.active:
+        sk.drawRect(slot.origin + vec2(2), slot.size - vec2(4),
+          rgbx(119, 189, 240, 56))
+        sk.drawTrainingFunding(slot, TrainingWaiting, false)
       if canCommand:
         commandCardProducers = commandIds
         researchCards.add (slot, kind)

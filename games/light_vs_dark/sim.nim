@@ -5963,24 +5963,88 @@ proc applyDiplomacy*(
   if result and shared != w.diplomacy.sharesVision(player, other):
     w.rebuildVision()
 
+proc score*(w: World, player: int32): int64
+
+proc surrenderRecipient(w: World, player: int32): int32 =
+  ## Picks one living recipient by hostility, current score, then seat order.
+  result = -1
+  var best = (-1, -1'i64)
+  for other, side in w.players:
+    if other == player.int or side.defeated:
+      continue
+    let
+      priority =
+        if w.atWar(player, other.int32): 2
+        elif w.diplomacy.sharesVision(player, other.int32): 0
+        else: 1
+      rank = (priority, w.score(other.int32))
+    if rank > best:
+      best = rank
+      result = other.int32
+
+proc transferSurrenderedForces(w: World, player, recipient: int32) =
+  ## Retains on-map assets and drops the previous owner's uncompleted orders.
+  for unit in w.units:
+    if unit.owner != player or unit.state == UnitDying:
+      continue
+    let
+      state = unit.state
+      source = unit.sourceId
+      target = unit.targetId
+    w.replaceUnitOrders(unit)
+    w.clearOrder(unit, false)
+    # Interior handlers own the occupancy and mining reservation on exit.
+    if state == UnitInMine:
+      unit.state = state
+      unit.sourceId = source
+    elif state == UnitInHall:
+      unit.state = state
+      unit.targetId = target
+    unit.stateTicks = 0
+    unit.dodgeUntil = 0
+    unit.dodgeMoveUntil = 0
+    unit.repathCooldown = 0
+    unit.orderFailed = false
+    unit.owner = recipient
+    w.players[recipient].foodUsed += unitOf(recipient, unit.kind).food
+  for structure in w.buildings.mitems:
+    if structure.owner != player or structure.state == BuildingDying:
+      continue
+    w.discardTrainingQueue(structure)
+    structure.clearResearch()
+    structure.clearTowerUpgrade()
+    structure.builderId = NoEntity
+    structure.hasRally = false
+    structure.owner = recipient
+  w.recomputeFoodCap(recipient)
+  w.refreshHallDeadline(recipient)
+
 proc applySurrender*(w: World, player: int32): bool =
-  ## Eliminates one player and its forces; victory resolves after all commands.
+  ## Concedes a kingdom and hands its forces over before resolving victory.
   if w == nil or w.over or player < 0 or player >= w.players.len or
       w.players[player].defeated:
     return false
+  let recipient = w.surrenderRecipient(player)
   w.players[player].surrendered = true
   w.players[player].defeated = true
   w.players[player].hallLossDeadline = 0
   w.diplomacy.eliminate(player)
-  for index, unit in w.units:
-    if unit.owner == player and unit.state != UnitDying:
-      unit.hp = 0
-      w.killUnit(index.int32)
-  for index in 0 ..< w.buildings.len:
-    if w.buildings[index].owner == player and
-        w.buildings[index].state != BuildingDying:
-      w.buildings[index].hp = 0
-      w.razeBuilding(index.int32)
+  if recipient >= 0:
+    w.transferSurrenderedForces(player, recipient)
+  else:
+    for index, unit in w.units:
+      if unit.owner == player and unit.state != UnitDying:
+        unit.hp = 0
+        w.killUnit(index.int32)
+    for index in 0 ..< w.buildings.len:
+      if w.buildings[index].owner == player and
+          w.buildings[index].state != BuildingDying:
+        w.buildings[index].hp = 0
+        w.razeBuilding(index.int32)
+  w.players[player].foodUsed = 0
+  w.players[player].deferredSources.setLen(0)
+  w.pathQueues[player].setLen(0)
+  w.recomputeFoodCap(player)
   for index in countdown(w.projectiles.high, 0):
     if w.projectiles[index].owner == player:
       w.projectiles.delete(index)
@@ -5993,7 +6057,7 @@ proc applySurrender*(w: World, player: int32): bool =
 proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   ## Re-executes one recorded command through the same validators.
   let player = int32(action.playerId)
-  if player < 0 or player >= w.players.len:
+  if player < 0 or player >= w.players.len or w.players[player].surrendered:
     return false
   case action.kind
   of ActionChat, ActionPing:
@@ -6126,7 +6190,13 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
     action.validateAction(game.recorder.data.header.setup)
   except ReplayError:
     return false
-  if game.submissions.len >= 4096: return false
+  if kind == ActionSurrender:
+    # A full local action queue must still allow one concession per player.
+    for pending in game.submissions:
+      if pending.kind == ActionSurrender and pending.playerId == player:
+        return true
+  elif game.submissions.len >= 4096:
+    return false
   game.submissions.add action
   true
 

@@ -365,6 +365,50 @@ suite "LvD live controller changes":
     require room.pending.len == 1
     check decodeSubmission(room.pending[0].payload).kind == ActionMove
 
+  test "paused surrender waits for command capacity":
+    let
+      f = newFixture()
+    f.begin()
+    let
+      session = f.sessions[0]
+      client = session.client
+      room = f.relay.rooms[0]
+    client.send(RoomMessage(kind: PauseMatch, match: client.match, flag: true))
+    f.exchange()
+    require client.snapshot.flag
+    for _ in 0 ..< client.submissionCapacity():
+      client.send(RoomMessage(kind: Keepalive))
+    require client.submissionCapacity() == 0
+
+    queueSurrender(0)
+    session.flushSubmissions()
+    check client.lastSubmissionSequence() == 0
+    require session.game.submissions.len == 1
+    check session.game.submissions[0].kind == ActionSurrender
+
+    f.exchange()
+    session.flushSubmissions()
+    require session.game.submissions.len == 0
+    require client.lastSubmissionSequence() == 1
+    f.exchange()
+    require room.pending.len == 1
+    check decodeSubmission(room.pending[0].payload).kind == ActionSurrender
+
+  test "a full local action queue leaves room for one surrender":
+    let f = newFixture()
+    f.begin()
+    let
+      game = f.sessions[0].game
+      unit = game.world.units[0]
+    for _ in 0 ..< 4096:
+      require game.applyMove(0, unit.id, int32(unit.tile.x), int32(unit.tile.y))
+    check not game.applyMove(0, unit.id, int32(unit.tile.x), int32(unit.tile.y))
+    require game.applySurrender(0)
+    check game.submissions.len == 4097
+    check game.submissions[^1].kind == ActionSurrender
+    check game.applySurrender(0)
+    check game.submissions.len == 4097
+
   test "wire ownership rejection retires the exact pending production reservation":
     let f = newFixture()
     f.begin()

@@ -297,9 +297,10 @@ proc flushSubmissions*(session: NetworkMatch) =
     if not session.controlsSubmissionSeat(seat):
       session.game.world.retireProductionReservation(action)
       continue
-    let canSend = client.snapshot.phase == Playing and
-      capacity > 0 and (not limited or session.submittedAtEdge < batchSize)
-    if not canSend and action.kind != ActionSurrender:
+    let canSend = capacity > 0 and (action.kind == ActionSurrender or
+      (client.snapshot.phase == Playing and
+        (not limited or session.submittedAtEdge < batchSize)))
+    if not canSend:
       session.game.submissions[kept] = action
       inc kept
       continue
@@ -388,7 +389,10 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender}:
+    # Orders in flight can still name surrendered assets after their transfer.
+    # The simulation discards orders from the former player.
+    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender} and
+        not game.world.players[action.playerId].surrendered:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and

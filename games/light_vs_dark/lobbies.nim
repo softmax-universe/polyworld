@@ -345,8 +345,8 @@ when not defined(headless):
     if empty: rgbx(65, 65, 65, 255) else: faction
 
   proc teamControlsOrigin*(at: Vec2, gameName = false): Vec2 =
-    ## Places team setup immediately below Max ticks in the main settings.
-    at + vec2(22, (if gameName: 74'f32 else: 22'f32) + 318)
+    ## Places team setup immediately below Time limit in the main settings.
+    at + vec2(22, (if gameName: 74'f32 else: 22'f32) + 362)
 
   proc diplomacyControlRect*(at: Vec2, width: float32): Rect =
     ## Fits the mode checkbox to the match settings column.
@@ -645,6 +645,25 @@ when not defined(headless):
         enabled and ticks < TickRate * 3600, height = 40):
       ticks = min(TickRate * 3600, ticks + TickRate * 60)
 
+  proc mapLayoutControl*(sk: Silky, window: Window, config: var LvdConfig,
+      at: Vec2, width: float32, enabled: bool, occupied: openArray[int] = [],
+      label = "Map") =
+    ## Selects the match map layout from the active layout roster.
+    sk.lobbyLabel(label, at, 190)
+    var selected = config.mapSettings.layout.layoutLabel()
+    var labels: seq[string]
+    for layout in MapLayout:
+      if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout,
+          GoldRushLayout, MeadowLayout} or
+          layout == config.mapSettings.layout:
+        labels.add layout.layoutLabel()
+    sk.lobbySelect(window, selected, labels, at + vec2(196, 0), width - 196, enabled)
+    if selected != config.mapSettings.layout.layoutLabel():
+      for layout in MapLayout:
+        if layout.layoutLabel() == selected:
+          config.useLayout(layout, occupied)
+          break
+
   proc configPanel*(sk: Silky, window: Window, ui: var LobbyUi,
     config: var LvdConfig, at: Vec2, width, height: float32,
     enabled: bool, showControls = true, gameName: ptr string = nil,
@@ -665,32 +684,21 @@ when not defined(headless):
     if page == 0:
       sk.drawMapPreview(config, p + vec2(0, 64), w)
       if showControls:
-        sk.lobbyNumber("Map seed", config.seed, p + vec2(0, 214), w,
+        sk.mapLayoutControl(window, config, p + vec2(0, 206), w, enabled, occupied)
+        sk.lobbyNumber("Map seed", config.seed, p + vec2(0, 258), w,
           0'i32, int32.high - 1, 1'i32, enabled)
-        sk.timeLimitControl(config.maxTicks, p + vec2(0, 266), w, enabled)
+        sk.timeLimitControl(config.maxTicks, p + vec2(0, 310), w, enabled)
       else:
-        sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 214), w)
+        sk.lobbyLabel("Map: " & config.mapSettings.layout.layoutLabel(),
+          p + vec2(0, 206), w)
+        sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 258), w)
         sk.lobbyLabel("Time limit: " & config.maxTicks.timeLimitLabel(),
-          p + vec2(0, 266), w)
-        sk.lobbyLabel("Layout: " & config.mapSettings.layout.layoutLabel(),
-          p + vec2(0, 418), w)
+          p + vec2(0, 310), w)
       discard sk.teamControls(window, config,
         teamControlsOrigin(at, gameName != nil), w, enabled, occupied)
     elif page == 1:
-      sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
-      var selected = config.mapSettings.layout.layoutLabel()
-      var labels: seq[string]
-      for layout in MapLayout:
-        if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout,
-            GoldRushLayout, MeadowLayout} or
-            layout == config.mapSettings.layout:
-          labels.add layout.layoutLabel()
-      sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
-      if selected != config.mapSettings.layout.layoutLabel():
-        for layout in MapLayout:
-          if layout.layoutLabel() == selected:
-            config.useLayout(layout, occupied)
-            break
+      sk.mapLayoutControl(window, config, p + vec2(0, 64), w, enabled, occupied,
+        label = "Layout")
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
       case config.mapSettings.layout

@@ -42,14 +42,18 @@ const
     TowerGuardShortcut, TowerCannonShortcut}
   DirectCommandActions* = ProducerActions + SpellActions + CatapultActions +
     StanceActions
-  ShortcutSettingsVersion = 16
+  ShortcutSettingsVersion = 17
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
-    "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
+    "W", "H", "R", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
     "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V", "Q", "E", "T", "P"
   ]
-  PreviousProducerShortcuts = block:
+  PreviousArcherShortcuts = block:
     var bindings = DefaultShortcuts
+    bindings[TrainArcherShortcut] = "A"
+    bindings
+  PreviousProducerShortcuts = block:
+    var bindings = PreviousArcherShortcuts
     bindings[TrainSoldierShortcut] = "S"
     bindings
   PreviousShortcuts: ShortcutBindings = [
@@ -219,7 +223,8 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
       version = root["version"].getInt
       migrating = version < ShortcutSettingsVersion
       previousDefaults =
-        if version >= 9: DefaultShortcuts
+        if version >= 17: DefaultShortcuts
+        elif version >= 9: PreviousArcherShortcuts
         elif version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts

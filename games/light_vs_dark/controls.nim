@@ -508,29 +508,14 @@ proc queueSetRally*(player, buildingId, x, y: int32) =
     second: y
   )
 
-proc rallyProducerIndex*(world: World, player, id: int32): int32 =
-  ## Only completed, owned training buildings have a rally command.
-  if world == nil or player < 0 or player >= world.players.len:
-    return -1
-  let index = world.buildingIndex(id)
-  if index < 0: return -1
-  let building = world.buildings[index]
-  if building.owner != player or building.hp <= 0 or
-      building.state != BuildingComplete:
-    return -1
-  for kind in UnitKind:
-    if unitOf(player, kind).trainedAt == building.kind:
-      return index
-  -1
-
 proc queueSelectedRally*(world: World, player: int32,
     selected: openArray[int32], x, y: int32): bool =
-  ## Rallies selected completed producers through the ordinary command queue.
+  ## Rallies selected producers, including blueprints, through the command queue.
   if world == nil or player < 0 or player >= world.players.len or
       not world.terrainOpen(x, y):
     return false
   for id in selected:
-    if world.rallyProducerIndex(player, id) >= 0:
+    if world.rallyProducer(player, id).id != NoEntity:
       queueSetRally(player, id, x, y)
       result = true
 

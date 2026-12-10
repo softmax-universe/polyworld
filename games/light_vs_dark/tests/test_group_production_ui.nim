@@ -569,11 +569,25 @@ proc main() =
     doAssert TrainSoldierShortcut in actions and CancelSiteShortcut in actions
     sk.beginUi(window, window.size)
     let ghostBuild = sk.beginFrame(currentLayout(window).panel(
-      GameUiRegion.BottomRight, PanelBuild)).buildPanels(actions.card, reserveFooter = true)
+      GameUiRegion.BottomRight, PanelBuild)).buildPanels(actions.card + 1, reserveFooter = true)
     sk.endUi()
     let
       trainButton = ghostBuild.slots[0].origin + vec2(12)
-      repeatButton = ghostBuild.slots[actions.card - 1].origin + vec2(12)
+      clearButton = ghostBuild.slots[actions.card - 1].origin + vec2(12)
+      repeatButton = ghostBuild.slots[actions.card].origin + vec2(12)
+      clearBefore = run.submissions.len
+    drawHud(clearButton, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == clearBefore
+    doAssert w.applySetRally(0, planned, x - 1, y)
+    drawHud(clearButton, {MouseLeft})
+    run.flushPlayerCommands()
+    doAssert run.submissions.len == clearBefore + 1
+    let clear = run.submissions[^1]
+    doAssert clear.kind == ActionClearRally and clear.entityId == planned
+    doAssert w.applyReplayAction(clear)
+    doAssert not w.productionSite(planned).hasRally
+    let
       before = run.submissions.len
     for _ in 0 ..< 2:
       drawHud(trainButton, {MouseLeft})

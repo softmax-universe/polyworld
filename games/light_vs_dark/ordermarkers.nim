@@ -138,11 +138,9 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
     if id in seen: continue
     seen.incl id
     if id.isBuildingId:
-      let index = world.buildingIndex(id)
-      if index < 0: continue
-      let building = world.buildings[index]
+      let building = world.productionSite(id)
       if building.owner < 0 or (owner >= 0 and building.owner != owner) or
-          building.state != BuildingComplete or building.hp <= 0 or
+          building.state == BuildingDying or building.hp <= 0 or
           not building.hasRally or not world.map.inGrid(building.rally):
         continue
       let spawn = world.freeTileAround(building.origin, building.footprint)

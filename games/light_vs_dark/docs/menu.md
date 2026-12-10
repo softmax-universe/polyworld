@@ -106,6 +106,8 @@ Left-click a unit's training portrait to pay for it and add it to the producer's
 
 Select a production blueprint or unfinished foundation to queue trainees before it opens. Training clicks and hotkeys at an unfinished producer add unpaid orders. The queue carries over to the completed building and can start as soon as its first order receives funding.
 
+With a blueprint or foundation selected, right-click to set its rally point. The rally carries through construction and applies to the first unit trained. Use **Clear rally** to remove it.
+
 Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each time a unit from its unpaid queue leaves the building. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.

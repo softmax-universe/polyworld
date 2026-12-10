@@ -175,7 +175,7 @@ end if
   doAssert world.buildings[index].queueTickets[0] > firstTicket
   echo "BASIC deferred training spends at start and repeats with a new unpaid ticket"
 
-block trainingAndRepeatOnAnOwnedGhostFollowTheProducer:
+block trainingRepeatAndRallyOnAnOwnedGhostFollowTheProducer:
   let
     world = trafficFixture(0, "open").world
     game = newGame(world.map, Duration)
@@ -192,12 +192,16 @@ block trainingAndRepeatOnAnOwnedGhostFollowTheProducer:
   for order in world.units[world.unitIndex(opponent)].plannedBuilds:
     enemyProducer = order.buildId
   doAssert enemyProducer.isPlayerBuildingId
+  doAssert world.applySetRally(1, enemyProducer, 48, 35)
   game.loadBots([&"""
 if worldTick = {DecisionTicks} then
   print buildQueueProducer({opponent}, 0) = 0
   print canQueueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
   print queueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
   print setTrainingRepeat({enemyProducer}, 1) = 0
+  print rallyX({enemyProducer}) = -1
+  print setRally({enemyProducer}, 30, 20) = 0
+  print clearRally({enemyProducer}) = 0
   print queueBuild({worker}, {BarracksBuilding.ord}, 25, 20)
   producer = buildQueueProducer({worker}, 0)
   print producer > 0
@@ -214,6 +218,12 @@ if worldTick = {DecisionTicks} then
   print trainingTicks(producer) = 0
   print cancelTraining(producer, trainingTicket(producer, 1))
   print trainingCount(producer) = 1
+  print setRally(producer, 30, 20)
+  print rallyKind(producer) = {RallyMove.ord}
+  print rallyX(producer) = 30 and rallyY(producer) = 20
+  print clearRally(producer)
+  print rallyKind(producer) = -1
+  print setRally(producer, 32, 20)
 end if
 """, ""])
   var values: seq[int32]
@@ -223,7 +233,7 @@ end if
   for _ in 0 ..< DecisionTicks:
     world.tickWorld(decideBeforeConstruction)
   doAssert not game.brains[0].failed, game.brains[0].lastError
-  doAssert values.len == 19, $values
+  doAssert values.len == 28, $values
   for index, value in values:
     doAssert value != 0, &"BASIC prebuild training assertion {index} returned {value}"
   var producer: int32
@@ -232,6 +242,8 @@ end if
   doAssert producer.isPlayerBuildingId and world.buildingIndex(producer) < 0
   let blueprint = world.productionSite(producer)
   doAssert blueprint.repeatTraining and blueprint.queueLength == 1
+  doAssert blueprint.hasRally and blueprint.rally == tile2(32, 20)
+  doAssert world.productionSite(enemyProducer).rally == tile2(48, 35)
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0
 
   world.players[0].gold = building.gold + trainee.gold
@@ -242,6 +254,9 @@ end if
   doAssert world.players[0].unitsTrained == 1
   let barracks = world.productionSite(producer)
   doAssert barracks.state == BuildingComplete and barracks.repeatTraining
+  doAssert barracks.hasRally and barracks.rally == blueprint.rally
   doAssert barracks.queueLength == 1 and barracks.queueFunding[0] == TrainingWaiting
   doAssert barracks.queueTickets[0] > blueprint.queueTickets[0]
-  echo "BASIC prebuild training and Repeat follow a blueprint into completed production"
+  let trained = world.units[^1]
+  doAssert trained.kind == SoldierUnit and trained.goal == blueprint.rally
+  echo "BASIC prebuild training, Repeat, and rallies follow the blueprint into production"

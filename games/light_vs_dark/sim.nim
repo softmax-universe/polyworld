@@ -4949,6 +4949,12 @@ proc canProduceUnits(player: int32, producer: BuildingKind): bool =
     if not isSummon(kind) and unitOf(player, kind).trainedAt == producer:
       return true
 
+proc rallyProducer*(w: World, player, buildingId: int32): Building =
+  ## Finds a selectable production site at any stage of construction.
+  let site = w.ownedProducer(player, buildingId)
+  if site != nil and canProduceUnits(player, site.kind):
+    result = site[]
+
 proc canRepeatTraining*(w: World, player, buildingId: int32): bool =
   ## Repeat can be set as soon as the build order exists.
   let structure = w.ownedProducer(player, buildingId)
@@ -5603,7 +5609,7 @@ proc reserveGhostProducer(w: World, worker: Unit, kind: BuildingKind, origin: Ti
   site.id
 
 proc layFoundation(w: World, unit: Unit) =
-  ## Transfers a producer's ID and unpaid queue into the foundation.
+  ## Transfers a producer's ID, rally and unpaid queue into the foundation.
   var site = w.ghostProducer(unit.buildPlanId)
   if site.id == NoEntity:
     site = w.newBuildSite(unit, unit.pendingBuildKind, unit.targetTile)
@@ -5844,31 +5850,31 @@ proc applyRepeatTraining*(w: World, player, buildingId: int32, enabled: bool): b
 
 proc applySetRally*(w: World, player, buildingId, x, y: int32): bool =
   ## Assigns newly trained units a destination or a peon's harvesting area.
-  let index = w.ownedBuilding(player, buildingId)
-  if index < 0 or not w.map.inGrid(x, y) or not w.terrainOpen(x, y):
+  let site = w.ownedProducer(player, buildingId)
+  if site == nil or not w.map.inGrid(x, y) or not w.terrainOpen(x, y):
     return false
-  w.buildings[index].rally = tile2(x, y)
-  w.buildings[index].hasRally = true
-  w.buildings[index].rallyKind = RallyMove
+  site.rally = tile2(x, y)
+  site.hasRally = true
+  site.rallyKind = RallyMove
   let tileIndex = w.map.tileIndex(x, y)
   if w.treeWood[tileIndex] > 0:
-    w.buildings[index].rallyKind = RallyWood
+    site.rallyKind = RallyWood
   else:
     let mine = w.buildingIndex(w.blocker[tileIndex])
     if mine >= 0 and w.buildings[mine].kind == GoldMineBuilding and
         w.buildings[mine].state == BuildingComplete and
         w.buildings[mine].hp > 0 and w.buildings[mine].goldLeft > 0:
-      w.buildings[index].rallyKind = RallyGold
+      site.rallyKind = RallyGold
   true
 
 proc applyClearRally*(w: World, player, buildingId: int32): bool =
   ## Clears the assignment for future spawns.
-  let index = w.ownedBuilding(player, buildingId)
-  if index < 0 or not w.buildings[index].hasRally:
+  let site = w.ownedProducer(player, buildingId)
+  if site == nil or not site.hasRally:
     return false
-  w.buildings[index].hasRally = false
-  w.buildings[index].rally = NoTile
-  w.buildings[index].rallyKind = RallyMove
+  site.hasRally = false
+  site.rally = NoTile
+  site.rallyKind = RallyMove
   true
 
 proc cancelTrainingSlot(w: World, building: var Building, slot: int32) =
@@ -6177,7 +6183,8 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
     if entityId.isUnitId:
       let index = game.world.unitIndex(entityId)
       if index < 0 or game.world.units[index].owner != player: return false
-    elif kind in {ActionTrain, ActionRepeatTraining, ActionCancelTraining, ActionCancel}:
+    elif kind in {ActionTrain, ActionRepeatTraining, ActionCancelTraining, ActionCancel,
+        ActionSetRally, ActionClearRally}:
       if game.world.ownedProducer(player, entityId) == nil: return false
     elif game.world.buildingOwner(entityId) != player:
       return false
@@ -6494,6 +6501,11 @@ proc mixTraining(hash: var uint32, structure: Building) =
   hash.addHashy(structure.repeatTraining)
   hash.addHashy(structure.trainTicks)
 
+proc mixRally(hash: var uint32, structure: Building) =
+  hash.mixTile(structure.rally)
+  hash.addHashy(structure.hasRally)
+  hash.addHashy(structure.rallyKind.ord.int32)
+
 proc hashWorld(w: World): uint64 =
   ## Hashes all authoritative state that can affect later simulation ticks.
   var hash = HashySeed
@@ -6576,6 +6588,7 @@ proc hashWorld(w: World): uint64 =
     hash.mixTile(site.origin)
     hash.addHashy(site.builderId)
     hash.mixTraining(site)
+    hash.mixRally(site)
   hash.addHashy(w.buildings.len)
   for structure in w.buildings:
     hash.addHashy(structure.id)
@@ -6599,9 +6612,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(structure.towerUpgradeTarget.ord.int32)
     hash.addHashy(structure.towerUpgradeTicks)
     hash.addHashy(structure.towerUpgradeTotal)
-    hash.mixTile(structure.rally)
-    hash.addHashy(structure.hasRally)
-    hash.addHashy(structure.rallyKind.ord.int32)
+    hash.mixRally(structure)
     hash.addHashy(structure.cooldown)
     hash.addHashy(structure.goldLeft)
     hash.addHashy(structure.minersInside)

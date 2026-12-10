@@ -421,7 +421,7 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
   doAssert saved.actions[5].kind == ActionRepeatTraining and saved.actions[5].first == 0
   replayMatches(w.map, saved, initialFoodCap = originalFood)
 
-block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
+block aBarracksBlueprintKeepsTrainingRepeatAndRallyOnBothPeers:
   clearPlayerCommands()
   let
     alice = prepareNetworkMatch(clientFor(1), ["", ""])
@@ -450,6 +450,15 @@ block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
       if origin != NoTile: break
     if origin != NoTile: break
   doAssert origin != NoTile
+  var rally = NoTile
+  for y in origin.y.int32 - 4 .. origin.y.int32 + 4:
+    for x in origin.x.int32 - 4 .. origin.x.int32 + 4:
+      let tile = tile2(x, y)
+      if tileDistance(origin, tile) == 4 and w.tileFree(x, y):
+        rally = tile
+        break
+    if rally != NoTile: break
+  doAssert rally != NoTile
   queueBuild(0, worker.id, BarracksBuilding.ord.int32,
     origin.x.int32, origin.y.int32, append = true)
   queueHarvest(0, logger.id, tree, 1)
@@ -481,13 +490,17 @@ block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
       queueRepeatTraining(0, producer, true)
       queueTrain(0, producer, SoldierUnit.ord.int32, deferred = true)
       queueTrain(0, producer, SoldierUnit.ord.int32, deferred = true)
+      queueSetRally(0, producer, rally.x, rally.y)
       packets = alice.takeCommands()
-      doAssert packets.len == 3
+      doAssert packets.len == 4
       for i, command in packets:
         let action = decodeSubmission(command.payload)
         doAssert action.entityId == producer
         if i == 0:
           doAssert action.kind == ActionRepeatTraining and action.first == 1
+        elif i == 3:
+          doAssert action.kind == ActionSetRally
+          doAssert tile2(action.first, action.second) == rally
         else:
           doAssert action.kind == ActionTrain and action.append
     if producer == NoEntity: continue
@@ -496,17 +509,25 @@ block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
     if tick == 2 * DecisionTicks.uint32:
       doAssert w.buildingIndex(producer) < 0
       doAssert site.repeatTraining and site.queueLength == 2
+      doAssert site.hasRally and site.rally == rally
       firstTicket = site.queueTickets[0]
       cancelledTicket = site.queueTickets[1]
       doAssert firstTicket > 0 and cancelledTicket > firstTicket
       queueCancelTraining(0, producer, cancelledTicket)
+      queueClearRally(0, producer)
       packets = alice.takeCommands()
-      doAssert packets.len == 1
+      doAssert packets.len == 2
     if tick == 3 * DecisionTicks.uint32:
       doAssert w.buildingIndex(producer) < 0
       doAssert site.queueLength == 1 and site.queueTickets[0] == firstTicket
+      doAssert not site.hasRally and site.rally == NoTile
       doAssert w.players[0].gold == StartingGold
       doAssert w.players[0].wood == StartingWood
+      queueSetRally(0, producer, rally.x, rally.y)
+      packets = alice.takeCommands()
+      doAssert packets.len == 1
+    if tick >= 4 * DecisionTicks.uint32:
+      doAssert site.hasRally and site.rally == rally
     if tick < 2 * DecisionTicks.uint32: continue
 
     doAssert site.repeatTraining
@@ -532,13 +553,17 @@ block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
       doAssert site.queueLength == 1 and site.queueFunding[0] == TrainingWaiting
       doAssert site.queueTickets[0] > cancelledTicket
       doAssert w.players[0].foodUsed == initialFood + soldierCost.food
+      let trainee = w.units[^1]
+      doAssert trainee.kind == SoldierUnit and trainee.hasGoal and trainee.goal == rally
       repeated = true
       break
   doAssert laidFoundation and startedTraining and repeated
   let saved = decodeReplay(encodeReplay(alice.game.recorder.data))
-  doAssert saved.actions.len == 6
-  doAssert saved.actions[^1].kind == ActionCancelTraining
-  doAssert saved.actions[^1].entityId == producer and saved.actions[^1].first == cancelledTicket
+  doAssert saved.actions.len == 9
+  doAssert saved.actions[^3].kind == ActionCancelTraining
+  doAssert saved.actions[^3].entityId == producer and saved.actions[^3].first == cancelledTicket
+  doAssert saved.actions[^2].kind == ActionClearRally and saved.actions[^2].entityId == producer
+  doAssert saved.actions[^1].kind == ActionSetRally and saved.actions[^1].entityId == producer
   replayMatches(w.map, saved)
 
 echo "Build queues: human controls, funding rotation, blueprint training, repeat, peers and replay passed"

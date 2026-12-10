@@ -32,6 +32,8 @@ block blueprintKeepsItsTrainingQueueAndRepeatThroughConstruction:
     peon = unitOf(0, PeonUnit)
     hall = w.hallFor(0)
     foodBefore = w.players[0].foodUsed
+    rally = tile2(40, 24)
+    updatedRally = tile2(42, 22)
   discard w.addFixtureBuilding(0, LumberMillBuilding, 16, 20)
   w.players[0].gold = 0
   w.players[0].wood = 0
@@ -48,12 +50,18 @@ block blueprintKeepsItsTrainingQueueAndRepeatThroughConstruction:
   doAssert w.applyTrain(0, id, SoldierUnit.ord, deferred = true)
   doAssert w.applyTrain(0, id, SoldierUnit.ord, deferred = true)
   doAssert w.applyRepeatTraining(0, id, true)
+  doAssert not w.applyClearRally(0, id)
+  doAssert not w.applySetRally(0, id, -1, rally.y)
+  doAssert not w.applySetRally(1, id, rally.x, rally.y)
+  doAssert w.applySetRally(0, id, rally.x, rally.y)
+  doAssert not w.applyClearRally(1, id)
   let
     ghost = w.productionSite(id)
     firstTicket = ghost.queueTickets[0]
     removedTicket = ghost.queueTickets[1]
   doAssert firstTicket > 0 and removedTicket > firstTicket
   doAssert ghost.repeatTraining and ghost.queueLength == 2
+  doAssert ghost.hasRally and ghost.rally == rally and ghost.rallyKind == RallyMove
   doAssert ghost.queueFunding[0] == TrainingWaiting and ghost.trainTicks == 0
   doAssert not w.applyCancelTraining(1, id, removedTicket)
   doAssert w.applyCancelTraining(0, id, removedTicket)
@@ -68,6 +76,11 @@ block blueprintKeepsItsTrainingQueueAndRepeatThroughConstruction:
   w.players[0].wood = barracks.wood + peon.wood + soldier.wood + archer.wood
   doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
   let snapshot = w.clone()
+  doAssert snapshot.applyClearRally(0, id)
+  doAssert Game(world: snapshot).stateHash() != Game(world: w).stateHash()
+  doAssert w.productionSite(id).rally == rally
+  doAssert snapshot.applySetRally(0, id, rally.x, rally.y)
+  doAssert Game(world: snapshot).stateHash() == Game(world: w).stateHash()
   doAssert snapshot.applyRepeatTraining(0, id, false)
   doAssert Game(world: snapshot).stateHash() != Game(world: w).stateHash()
   doAssert w.productionSite(id).repeatTraining
@@ -85,6 +98,14 @@ block blueprintKeepsItsTrainingQueueAndRepeatThroughConstruction:
   doAssert w.productionSite(id).state == BuildingUnderConstruction
   doAssert w.productionSite(id).queueTickets[0] == firstTicket
   doAssert w.productionSite(id).repeatTraining
+  doAssert w.productionSite(id).hasRally and w.productionSite(id).rally == rally
+  doAssert not w.applySetRally(1, id, updatedRally.x, updatedRally.y)
+  doAssert not w.applyClearRally(1, id)
+  for world in [w, snapshot]:
+    doAssert world.applyClearRally(0, id)
+    doAssert not world.productionSite(id).hasRally
+    doAssert world.productionSite(id).rally == NoTile
+    doAssert world.applySetRally(0, id, updatedRally.x, updatedRally.y)
   doAssert w.players[0].gold == soldier.gold + archer.gold
   doAssert w.players[0].wood == soldier.wood + archer.wood
   doAssert not w.applyTrain(0, id, ArcherUnit.ord)
@@ -111,6 +132,10 @@ block blueprintKeepsItsTrainingQueueAndRepeatThroughConstruction:
   doAssert afterSoldier.queue[1] == uint8(SoldierUnit.ord + 1)
   doAssert w.players[0].unitsTrained == 2 and w.players[0].gold == archer.gold
   doAssert w.players[0].foodUsed == foodBefore + peon.food + soldier.food
+  doAssert afterSoldier.hasRally and afterSoldier.rally == updatedRally
+  let firstSoldier = w.units[^1]
+  doAssert firstSoldier.kind == SoldierUnit and firstSoldier.hasGoal
+  doAssert firstSoldier.goal == updatedRally and firstSoldier.state == UnitMoving
   w.tickTogether(snapshot)
   let afterArcher = w.productionSite(id)
   doAssert afterArcher.queueLength == 2
@@ -138,6 +163,7 @@ block cancelledOrLostBlueprintDiscardsItsUnpaidTraining:
     doAssert not worker.hasBuildPlan and plan.buildId.isPlayerBuildingId
     doAssert w.applyTrain(0, plan.buildId, SoldierUnit.ord, deferred = true)
     doAssert w.applyRepeatTraining(0, plan.buildId, true)
+    doAssert w.applySetRally(0, plan.buildId, 44, 20)
     let ticket = w.productionSite(plan.buildId).queueTickets[0]
     if killed:
       w.damageEntity(worker.id, worker.hp)
@@ -148,6 +174,8 @@ block cancelledOrLostBlueprintDiscardsItsUnpaidTraining:
     doAssert not w.applyCancelTraining(0, plan.buildId, ticket)
     doAssert not w.applyTrain(0, plan.buildId, SoldierUnit.ord, deferred = true)
     doAssert not w.applyRepeatTraining(0, plan.buildId, true)
+    doAssert not w.applySetRally(0, plan.buildId, 44, 20)
+    doAssert not w.applyClearRally(0, plan.buildId)
     doAssert w.players[0].gold == 0 and w.players[0].wood == 0
     let releasedFood = if killed: peon.food else: 0'i32
     doAssert w.players[0].foodUsed == foodBefore - releasedFood
@@ -159,9 +187,39 @@ block cancelledOrLostBlueprintDiscardsItsUnpaidTraining:
     doAssert newId != plan.buildId
     doAssert w.productionSite(newId).queueLength == 0
     doAssert not w.productionSite(newId).repeatTraining
+    doAssert not w.productionSite(newId).hasRally
     doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
     w.tickWorld(nil)
     doAssert w.productionSite(hall).queueFunding[0] == TrainingDeferredFunded
+
+block firstWorkerFollowsTheBlueprintGoldRally:
+  let
+    w = trafficFixture(0, "open").world
+    worker = w.workerAt(28, 35)
+    mine = w.buildings[w.buildingIndex(FirstMineId)]
+    hall = BuildingTable[TownHallBuilding]
+    peon = unitOf(0, PeonUnit)
+  w.players[0].gold = 0
+  w.players[0].wood = 0
+  doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord, 32, 35, append = true)
+  let id = worker.planAt(32, 35).buildId
+  doAssert w.buildingIndex(id) < 0 and w.ghostProducer(id).id == id
+  doAssert w.applySetRally(0, id, mine.origin.x, mine.origin.y)
+  doAssert w.ghostProducer(id).rallyKind == RallyGold
+  doAssert w.applyTrain(0, id, PeonUnit.ord, deferred = true)
+  w.players[0].gold = hall.gold + peon.gold
+  w.players[0].wood = hall.wood + peon.wood
+  w.instantTraining = true
+  doAssert w.awaitFoundation(0, TownHallBuilding, 32, 35) == id
+  doAssert w.productionSite(id).rallyKind == RallyGold
+  for tick in 0 ..< hall.buildTicks + TickRate:
+    if w.players[0].unitsTrained > 0: break
+    w.tickWorld(nil)
+  doAssert w.players[0].unitsTrained == 1
+  let trainee = w.units[^1]
+  doAssert trainee.kind == PeonUnit and trainee.state == UnitToMine
+  doAssert trainee.sourceId == mine.id and trainee.targetId == mine.id
+  doAssert w.productionSite(id).hasRally and w.productionSite(id).rally == mine.origin
 
 block cancelledUnfinishedProducerRefundsOnlyItsFoundation:
   let
@@ -176,6 +234,7 @@ block cancelledUnfinishedProducerRefundsOnlyItsFoundation:
   doAssert w.productionSite(id).state == BuildingUnderConstruction
   doAssert w.applyTrain(0, id, SoldierUnit.ord, deferred = true)
   doAssert w.applyRepeatTraining(0, id, true)
+  doAssert w.applySetRally(0, id, 44, 20)
   let ticket = w.productionSite(id).queueTickets[0]
   doAssert w.applyCancel(0, id)
   doAssert w.players[0].gold == barracks.gold and w.players[0].wood == barracks.wood
@@ -183,6 +242,8 @@ block cancelledUnfinishedProducerRefundsOnlyItsFoundation:
   doAssert not w.applyCancelTraining(0, id, ticket)
   doAssert not w.applyTrain(0, id, SoldierUnit.ord, deferred = true)
   doAssert not w.applyRepeatTraining(0, id, true)
+  doAssert not w.applySetRally(0, id, 44, 20)
+  doAssert not w.applyClearRally(0, id)
   w.tickWorld(nil)
   doAssert w.players[0].unitsTrained == 0
 
@@ -212,4 +273,4 @@ block producersCanLayFoundationsOutOfBlueprintOrder:
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
   doAssert w.players[0].unitsTrained == 0
 
-echo "Production blueprints: unpaid orders, stable IDs, Repeat, clone determinism and cancellation passed"
+echo "Production blueprints: unpaid orders, rally points, stable IDs, Repeat, clone determinism and cancellation passed"

@@ -1546,10 +1546,10 @@ proc drawUi*(
         repeatProducers.add id
         if run.world.repeatTrainingEnabled(player, id):
           inc repeatingProducers
-      let index = run.world.rallyProducerIndex(player, id)
-      if index < 0: continue
+      let producer = run.world.rallyProducer(player, id)
+      if producer.id == NoEntity: continue
       showClearRally = true
-      if run.world.buildings[index].hasRally:
+      if producer.hasRally:
         ralliesToClear.add id
   # Retire tooltips when their action leaves the selected catalog.
   if commandHover.target.kind != NoCommandTooltip:

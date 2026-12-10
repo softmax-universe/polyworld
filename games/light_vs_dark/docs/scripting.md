@@ -381,6 +381,12 @@ the last queued trainee, as applicable. Research and tower upgrades use
 
 ## Resource rallies and research
 
+Use `setRally(building, x, y)` with an owned producer's ID at any stage of
+construction. For a blueprint, get the ID from
+`buildQueueProducer(peon, slot)`. The destination survives construction and
+applies to the first unit trained there. The same ID works with
+`rallyKind`, `rallyX`, `rallyY`, and `clearRally`.
+
 Set a town hall's rally to a tile within a gold mine's footprint or to a standing
 tree. Newly trained workers start gathering that resource. Wood rallies remember
 the original tile and use nearby trees after it is depleted. Clicking cleared

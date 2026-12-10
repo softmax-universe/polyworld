@@ -1316,7 +1316,7 @@ proc main() =
       check pickSelectionEntity(vp) == NoEntity
 
   suite "LvD production blueprint selection":
-    test "an own blueprint receives a training hotkey and stays selected at foundation":
+    test "an own blueprint accepts training and rally orders and stays selected at foundation":
       let w = trafficFixture(0, "open", withMine = false).world
       fixture(w)
       let
@@ -1351,12 +1351,31 @@ proc main() =
       check w.ghostProducer(id).queueLength == 1
       check w.players[0].gold == 0 and w.players[0].wood == 0
 
+      let destination = tile2(half, half + 4)
+      pointAtTile(destination)
+      rightClick()
+      require run.submissions.len == 2
+      let rally = run.submissions[1]
+      require rally.kind == ActionSetRally and rally.entityId == id
+      check tile2(rally.first, rally.second) == destination
+      require w.applyReplayAction(rally)
+      var trails: OrderTrailCache
+      let ghostTrails = trails.selectedOrderTrails(w, selectedIds, 0)
+      require ghostTrails.len == 1 and ghostTrails[0].kind == RallyTrail
+      check ghostTrails[0].points[^1] == fixedVec2(
+        fixed(destination.x.int32) + FixedHalf,
+        fixed(destination.y.int32) + FixedHalf)
+
       w.players[0].gold = cost.gold
       w.players[0].wood = cost.wood
       require w.awaitFoundation(0, BarracksBuilding, site.x, site.y) == id
       inputFrame()
       check selectedIds == @[id] and primaryId == id
       check w.buildings[w.buildingIndex(id)].queueLength == 1
+      check w.productionSite(id).rally == destination
+      let foundationTrails = trails.selectedOrderTrails(w, selectedIds, 0)
+      require foundationTrails.len == 1 and foundationTrails[0].kind == RallyTrail
+      check foundationTrails[0].points[^1] == ghostTrails[0].points[^1]
 
     test "selection drops a cancelled blueprint and ignores a foreign one":
       for owner in 0'i32 .. 1'i32:

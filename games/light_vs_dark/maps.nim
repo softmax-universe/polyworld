@@ -49,13 +49,17 @@ const
   GoldRushBaseRadius = 13'i32
   GoldRushExpansionRadius = 12'i32
   GoldRushHubApron = 13'i32
+  MeadowHomeClearance = 11'i32
+  MeadowExpansionClearance = 12'i32
+  MeadowWoodRadius = 7'i32
 
 type
   LvdError* = object of CatchableError
   MapLayout* = enum
     SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring",
     ChokepointLayout = "Chokepoint", IslandLayout = "Island",
-    WoodlandChokepointLayout = "WoodlandChokepoint", GoldRushLayout = "GoldRush"
+    WoodlandChokepointLayout = "WoodlandChokepoint", GoldRushLayout = "GoldRush",
+    MeadowLayout = "Meadow"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -105,10 +109,11 @@ proc layoutLabel*(layout: MapLayout): string =
   of WoodlandChokepointLayout: "Chokepoint"
   of IslandLayout: "Island"
   of GoldRushLayout: "Gold Rush"
+  of MeadowLayout: "Meadow"
 
 proc requiresEqualTeams*(layout: MapLayout): bool =
   layout in {NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-    WoodlandChokepointLayout, GoldRushLayout}
+    WoodlandChokepointLayout, GoldRushLayout, MeadowLayout}
 
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
@@ -127,6 +132,7 @@ proc validate*(settings: MapSettings, players: int) =
     tooManyMines = case settings.layout
       of IslandLayout, WoodlandChokepointLayout, GoldRushLayout: players > mineLimit div 3
       of RingLayout, ChokepointLayout: players > mineLimit div 2
+      of MeadowLayout: players > (mineLimit - 1) div 2
       of SpokeLayout, RandomLayout, NvnLayout:
         int64(players) * (int64(settings.expansions) + 1) + 1 > mineLimit
   if settings.expansions < 0 or tooManyMines:
@@ -273,7 +279,7 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1)
             )
           of NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
-              WoodlandChokepointLayout, GoldRushLayout:
+              WoodlandChokepointLayout, GoldRushLayout, MeadowLayout:
             raise newException(LvdError, settings.layout.layoutLabel & " has separate spawn placement.")
         var separated = true
         for other in spawns:
@@ -923,6 +929,157 @@ proc placeGoldRushNodes(seed: int32, players: int, settings: MapSettings,
   map.centralHallOrigin = map.centralHallSite(map.mines[^1].origin)
   map
 
+type
+  MeadowZone = tuple[centre: Tile2, radius: int32]
+  MeadowGrove = tuple[centre: Tile2, radiusX, radiusY: int32]
+
+proc meadowPairFits(zones: openArray[MeadowZone], side: int32,
+    centre: Tile2, radius: int32): bool =
+  ## Keeps both reflected clearances within bounds and separated by grass.
+  let
+    x = centre.x.int32
+    y = centre.y.int32
+    mirrorGap = int64(2 * radius + 2)
+  if y >= x or y - radius < 2 or x + radius >= side - 2 or
+      distanceSquared(centre, centre.transpose()) < mirrorGap * mirrorGap:
+    return false
+  for zone in zones:
+    let gap = int64(radius + zone.radius + 2)
+    if distanceSquared(centre, zone.centre) < gap * gap:
+      return false
+  true
+
+proc reserveMeadowPair(zones: var seq[MeadowZone], centre: Tile2, radius: int32) =
+  zones.add (centre, radius)
+  zones.add (centre.transpose(), radius)
+
+proc meadowNeighbour(zones: openArray[MeadowZone], rng: var Rng, home: Tile2,
+    side, radius, near, far: int32): Tile2 =
+  for attempt in 0 ..< 32:
+    let
+      angle = Fixed(rng.below(int32(FixedTau)))
+      centre = ringPoint(home, rng.between(near, far), angle)
+    if zones.meadowPairFits(side, centre, radius):
+      return centre
+  tile2(-1, -1)
+
+proc placeMeadowNodes(seed: int32, players: int, settings: MapSettings,
+    teams: openArray[int32], groves: var seq[MeadowGrove]): MapData =
+  let
+    baseline = int64(max(settings.size, max(112'i32, 2 * settings.minDistance + 24)))
+    area = baseline * baseline * max(players, 2) div 2
+    spacing = int64(settings.minDistance) * settings.minDistance
+  var side = int32(integerSqrt(area))
+  if side.int64 * side < area: inc side
+  side += side mod 2
+  var
+    rng = initRng(seed, 0x4D4541444F574D50'u64)
+    map = MapData(seed: seed, settings: settings)
+  let teamsBySide = map.placeTeamSides(players, teams)
+  for growth in 0 ..< 16:
+    if side > MaximumMapSide:
+      raise newException(LvdError, "Meadow roster and spacing require a map wider than 4096 tiles.")
+    map.side = side
+    map.hallOrigin.setLen(players)
+    map.nodes.setLen(2 * players)
+    map.mines.setLen(2 * players)
+    groves.setLen(0)
+    let
+      diagonal = side div 2 + rng.between(-side div 10, side div 10)
+      shared = tile2(diagonal, diagonal)
+    var
+      zones: seq[MeadowZone] = @[(shared, MeadowExpansionClearance)]
+      starts: seq[Tile2]
+    for pair in 0 ..< teamsBySide[0].len:
+      for attempt in 0 ..< 160:
+        let home = tile2(rng.between(18, side - 19), rng.between(18, side - 19))
+        if not zones.meadowPairFits(side, home, MeadowHomeClearance) or
+            distanceSquared(home, home.transpose()) < spacing:
+          continue
+        var separated = true
+        for other in starts:
+          if distanceSquared(home, other) < spacing:
+            separated = false
+            break
+        if not separated: continue
+
+        let savedZones = zones.len
+        zones.reserveMeadowPair(home, MeadowHomeClearance)
+        let wood = zones.meadowNeighbour(rng, home, side, MeadowWoodRadius, 20, 20)
+        if wood.x < 0:
+          zones.setLen(savedZones)
+          continue
+        zones.reserveMeadowPair(wood, MeadowWoodRadius)
+        let expansion = zones.meadowNeighbour(rng, home, side, MeadowExpansionClearance, 26, 33)
+        if expansion.x < 0:
+          zones.setLen(savedZones)
+          continue
+        zones.reserveMeadowPair(expansion, MeadowExpansionClearance)
+        groves.add (wood, MeadowWoodRadius, MeadowWoodRadius)
+        starts.add home
+        starts.add home.transpose()
+
+        let mine = ringMainMine(home, expansion)
+        for flank in 0 .. 1:
+          let
+            player = int32(teamsBySide[flank][pair])
+            expansionIndex = players.int32 + player
+            centre = if flank == 0: home else: home.transpose()
+            mainMine = if flank == 0: mine else: mine.transpose()
+            expansionCentre = if flank == 0: expansion else: expansion.transpose()
+          map.hallOrigin[player] = tile2(centre.x.int32 - HallFootprint.width div 2,
+            centre.y.int32 - HallFootprint.depth div 2)
+          map.nodes[player] = MapNode(kind: SpawnNode, player: player,
+            centre: centre, parent: -1)
+          map.nodes[expansionIndex] = MapNode(kind: ExpansionNode, player: player,
+            centre: expansionCentre, parent: player)
+          map.mines[player] = centredMine(mainMine, player, MainMineGold)
+          map.mines[expansionIndex] = centredMine(expansionCentre, expansionIndex, ExpansionMineGold)
+        break
+      if starts.len != 2 * (pair + 1): break
+    if starts.len == players:
+      map.nodes.add MapNode(kind: CentralExpansionNode, player: -1, centre: shared, parent: -1)
+      map.mines.add centredMine(shared, 2 * players.int32, CentralMineGold)
+      map.centralHallOrigin = map.centralHallSite(map.mines[^1].origin)
+      if map.centralHallOrigin.x >= 0:
+        for group in 0 ..< max(3, 1 + 2 * players div 3):
+          for attempt in 0 ..< 48:
+            let
+              radiusX = rng.between(6, 12)
+              radiusY = rng.between(6, 12)
+              radius = max(radiusX, radiusY)
+              centre = tile2(rng.between(radius + 2, side - radius - 3),
+                rng.between(radius + 2, side - radius - 3))
+            if not zones.meadowPairFits(side, centre, radius): continue
+            zones.reserveMeadowPair(centre, radius)
+            groves.add (centre, radiusX, radiusY)
+            break
+        return map
+    side += max(12'i32, side div 10)
+    side += side mod 2
+  raise newException(LvdError, "Could not place mirrored Meadow starts.")
+
+proc paintMeadowGroves(map: MapData, groves: openArray[MeadowGrove], tiles: var seq[bool]) =
+  ## Varies the tips of each row while keeping the grove free of enclosed gaps.
+  for (centre, radiusX, radiusY) in groves:
+    let
+      cx = centre.x.int32
+      heightSquared = radiusY * radiusY
+    for dy in -radiusY .. radiusY:
+      let
+        y = centre.y.int32 + dy
+        halfWidth = int32(integerSqrt(int64(radiusX * radiusX *
+          (heightSquared - dy * dy) div heightSquared)))
+        leftNoise = valueNoise(map.seed, 0x4D4541444F575452'u64,
+          (cx - halfWidth).int, y.int, 3)
+        rightNoise = valueNoise(map.seed, 0x4D4541444F575452'u64,
+          (cx + halfWidth).int, y.int, 3)
+        left = min(cx, cx - halfWidth + int32(leftNoise < -MapBlendScale div 4))
+        right = max(cx, cx + halfWidth - int32(rightNoise < -MapBlendScale div 4))
+      for x in left .. right:
+        tiles[map.tileIndex(x, y)] = true
+        tiles[map.tileIndex(y, x)] = true
+
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
   ## Runs the exact seeded placement/growth pass without allocating cell grids.
   ## Keep sizing shared with generateMap, including expansion placement retries.
@@ -939,6 +1096,11 @@ proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 
   of GoldRushLayout:
     settings.validate(players)
     goldRushDimensions(players, settings).side
+  of MeadowLayout:
+    settings.validate(players)
+    var groves: seq[MeadowGrove]
+    # The lobby can hold an odd draft roster until an opposing slot is added.
+    placeMeadowNodes(seed, players + players mod 2, settings, [], groves).side
   of SpokeLayout, RandomLayout:
     placeNodes(seed, players, settings).side
 
@@ -956,6 +1118,7 @@ proc mapProblem*(map: MapData): string =
     expectedMines = case layout
       of NvnLayout: map.hallOrigin.len div 2 * 11
       of RingLayout, ChokepointLayout: map.hallOrigin.len * 2
+      of MeadowLayout: map.hallOrigin.len * 2 + 1
       of IslandLayout, WoodlandChokepointLayout, GoldRushLayout: map.hallOrigin.len * 3
       of SpokeLayout, RandomLayout: map.hallOrigin.len * (map.settings.expansions + 1) + 1
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
@@ -973,6 +1136,8 @@ proc mapProblem*(map: MapData): string =
       return "Island must have one main mine per player and two mines per expansion."
     of GoldRushLayout:
       return "Gold Rush must have one main, one rear and one contested mine per player."
+    of MeadowLayout:
+      return "Meadow must have one main and one personal mine per player plus a contested mine."
     of SpokeLayout, RandomLayout:
       return "Map must have one main mine and N expansions per player plus a central mine."
   var occupied = newSeq[bool](cells)
@@ -1297,6 +1462,7 @@ proc generateMap*(
   let
     nvn = settings.layout == NvnLayout
     goldRush = settings.layout == GoldRushLayout
+    meadow = settings.layout == MeadowLayout
     forestOutsideClearings = nvn or goldRush
     island = settings.layout == IslandLayout
     ring = settings.layout in {RingLayout, IslandLayout}
@@ -1308,6 +1474,7 @@ proc generateMap*(
     ringPlan: RingPlan
     chokePlan: ChokepointPlan
     goldRushHubRadius: int32
+    meadowGroves: seq[MeadowGrove]
   if settings.layout.requiresEqualTeams: settings.validate(players)
   var map = case settings.layout
     of NvnLayout: placeNvnNodes(seed, players, settings, teams, plan)
@@ -1316,6 +1483,8 @@ proc generateMap*(
       placeChokepointNodes(seed, players, settings, teams, chokePlan)
     of GoldRushLayout:
       placeGoldRushNodes(seed, players, settings, teams, goldRushHubRadius)
+    of MeadowLayout:
+      placeMeadowNodes(seed, players, settings, teams, meadowGroves)
     of SpokeLayout, RandomLayout: placeNodes(seed, players, settings)
   let
     side = map.side
@@ -1428,6 +1597,9 @@ proc generateMap*(
       of SpawnNode: connect(node.centre, hub, 9)
       of ExpansionNode: connect(node.centre, map.nodes[node.parent].centre)
       of CentralExpansionNode: discard
+  elif meadow:
+    groves = newSeq[bool](cells)
+    map.paintMeadowGroves(meadowGroves, groves)
   else:
     let centre = tile2(side div 2, side div 2)
     # Leave a forest rim on the smallest maps after clearing the new site.
@@ -1464,8 +1636,8 @@ proc generateMap*(
   for y in 0 .. side:
     for x in 0 .. side:
       let
-        noiseX = if nvn or choke: min(x, side - x) elif ring: min(x, y) else: x
-        noiseY = if ring: max(x, y) else: y
+        noiseX = if nvn or choke: min(x, side - x) elif ring or meadow: min(x, y) else: x
+        noiseY = if ring or meadow: max(x, y) else: y
       corners[y * (side + 1) + x] = int16(
         valueNoise(seed, 0xA0761D6478BD642F'u64, noiseX.int, noiseY.int, 16) *
           4 div MapBlendScale
@@ -1502,7 +1674,7 @@ proc generateMap*(
       map.heights[index] = int16(
         (int32(tops[0]) + tops[1] + tops[2] + tops[3]) div 4
       )
-      let wooded = forestOutsideClearings or groves[index] or (not solidBorders and valueNoise(
+      let wooded = forestOutsideClearings or groves[index] or (not solidBorders and not meadow and valueNoise(
         seed, 0xD1B54A32D192ED03'u64, int(x), int(y), 7
       ) > 160)
       if clear[index]:
@@ -1517,7 +1689,7 @@ proc generateMap*(
           water.tiles[(y - top) * water.width + x - waterStart].exists:
         ground.tiles[index].kind = MarshTile
       map.kinds[index] = uint8(ground.tiles[index].kind)
-  if not solidBorders and not goldRush:
+  if not solidBorders and not goldRush and not meadow:
     var forestTiles = 0
     for index in 0 ..< cells:
       if map.treeWood[index] > 0:

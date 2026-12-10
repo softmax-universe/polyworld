@@ -58,7 +58,7 @@ positions with room for their mines and paths, avoiding edges and buildings.
 Roads have gentle random bends that smooth out at each node. The same seed
 and settings reproduce the same map. Use these local settings:
 
-- `--map-layout spoke|random|battle|island|chokepoint|gold-rush` selects the map layout.
+- `--map-layout spoke|random|battle|island|chokepoint|gold-rush|meadow` selects the map layout.
 - `--map-size N` sets the baseline side length for two players (default 90).
 - `--expansions N` sets nearby expansion mines per player, including zero.
 - `--min-distance N` sets minimum spawn separation in tiles (default 45).
@@ -90,6 +90,11 @@ player pair adds two mirrored neutral gold mines in the field.
 Gold Rush seats two equal teams in alternating order around a central
 clearing. Every player has one personal expansion mine farther from the
 center than their base. The clearing has one contested gold mine per player.
+
+Meadow gives two equal fixed teams mirrored starts across the northwest to
+southeast diagonal. Irregular tree clumps dot an otherwise open field.
+Each player has one personal expansion mine, and one neutral mine sits on
+the diagonal.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

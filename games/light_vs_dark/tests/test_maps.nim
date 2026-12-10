@@ -993,6 +993,100 @@ block goldRush:
     cardinal.add direction
   doAssert cardinal.len == 4
 
+echo "Testing Meadow's mirrored starts, open ground, and scattered groves"
+block meadowLayout:
+  let
+    settings = MapSettings(layout: MeadowLayout)
+    roster = @[7'i32, 7, 3, 3, 7, 3]
+    map = generateMap(DefaultSeed, roster.len, settings, roster)
+    repeated = generateMap(DefaultSeed, roster.len, settings, roster)
+    varied = generateMap(47, roster.len, settings, roster)
+    world = newWorld(map, TickRate * 60)
+  doAssert map.teams == roster
+  doAssert map.hash == repeated.hash and map.nodes == repeated.nodes
+  doAssert map.mines == repeated.mines
+  doAssert map.nodes != varied.nodes and map.treeWood != varied.treeWood
+  doAssert map.side == generatedMapSide(DefaultSeed, roster.len, settings)
+  doAssert map.side > generatedMapSide(DefaultSeed, 2, settings)
+  doAssert map.side < generatedMapSide(DefaultSeed, 16, settings)
+  doAssert map.mines.len == 2 * roster.len + 1 and map.mines.len == map.nodes.len
+
+  var
+    grass, clumps: int
+    seen = newSeq[bool](map.passable.len)
+  for y in 0'i32 ..< map.side:
+    for x in 0'i32 ..< map.side:
+      let
+        index = map.tileIndex(x, y)
+        reflected = map.tileIndex(y, x)
+      doAssert map.passable[index] == map.passable[reflected]
+      doAssert map.kinds[index] == map.kinds[reflected]
+      doAssert map.treeWood[index] == map.treeWood[reflected]
+      doAssert map.heights[index] == map.heights[reflected]
+      if map.kinds[index] == uint8(GrassTile) and map.passable[index] != 0: inc grass
+      if map.treeWood[index] == 0 or seen[index]: continue
+      inc clumps
+      seen[index] = true
+      var frontier = @[tile2(x, y)]
+      while frontier.len > 0:
+        let current = frontier.pop()
+        for direction in [0, 2, 4, 6]:
+          let
+            (dx, dy) = StepOffsets[direction]
+            neighbour = tile2(current.x.int32 + dx, current.y.int32 + dy)
+          if not map.inGrid(neighbour): continue
+          let next = map.tileIndex(neighbour)
+          if not seen[next] and map.treeWood[next] > 0:
+            seen[next] = true
+            frontier.add neighbour
+  doAssert grass * 3 > map.passable.len * 2
+  doAssert clumps >= roster.len
+
+  var expansions = newSeq[int](roster.len)
+  for index, node in map.nodes:
+    let
+      mine = map.mines[index]
+      reflectedCentre = tile2(node.centre.y.int32, node.centre.x.int32)
+      reflectedMine = tile2(mine.origin.y.int32, mine.origin.x.int32)
+      building = world.buildings[world.buildingIndex(mine.id)]
+    if node.kind == CentralExpansionNode:
+      doAssert node == map.nodes[^1] and node.player == -1
+      doAssert node.centre == reflectedCentre and mine.origin == reflectedMine
+      doAssert building.owner == -1
+    else:
+      var mirrored = false
+      for otherIndex, other in map.nodes:
+        if other.kind == node.kind and other.centre == reflectedCentre and
+            map.mines[otherIndex].origin == reflectedMine:
+          doAssert roster[node.player] != roster[other.player]
+          doAssert mine.gold == map.mines[otherIndex].gold
+          mirrored = true
+          break
+      doAssert mirrored
+    case node.kind
+    of SpawnNode:
+      let aboveDiagonal = node.centre.x.int32 > node.centre.y.int32
+      let firstSpawn = map.nodes[0].centre
+      doAssert aboveDiagonal == ((firstSpawn.x.int32 > firstSpawn.y.int32) ==
+        (roster[node.player] == roster[0]))
+      doAssert mine.gold == MainMineGold and world.buildingVisible(node.player, building)
+    of ExpansionNode:
+      inc expansions[node.player]
+      let parent = map.nodes[node.parent]
+      doAssert parent.kind == SpawnNode and parent.player == node.player
+      doAssert mine.gold == ExpansionMineGold
+    of CentralExpansionNode: discard
+    if node.kind != SpawnNode:
+      var hallFits = false
+      for hallY in mine.origin.y.int32 - 9 .. mine.origin.y.int32 + 9:
+        for hallX in mine.origin.x.int32 - 9 .. mine.origin.x.int32 + 9:
+          if world.canPlace(TownHallBuilding, hallX, hallY):
+            hallFits = true
+            break
+        if hallFits: break
+      doAssert hallFits, "Every Meadow expansion should support a Town Hall."
+  for count in expansions: doAssert count == 1
+
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),
   MapSettings(minDistance: 0), MapSettings(size: MaximumMapSide + 1)]:

@@ -189,7 +189,7 @@ block sparseNetworkTeamsAndReplay:
 
 block sparseNetworkFixedTeamReplay:
   for layout in [IslandLayout, RingLayout, ChokepointLayout, WoodlandChokepointLayout,
-      GoldRushLayout]:
+      GoldRushLayout, MeadowLayout]:
     var config = defaultConfig(6)
     config.useLayout(layout)
     config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 1, 0]

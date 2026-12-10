@@ -60,7 +60,8 @@ block fixedTeamLayoutLaunch:
   for (name, layout) in [("island", IslandLayout), ("ring", IslandLayout),
       ("Ring Map", IslandLayout), ("chokepoint", WoodlandChokepointLayout),
       ("Choke", WoodlandChokepointLayout), ("gold-rush", GoldRushLayout),
-      ("goldrush", GoldRushLayout), ("Gold Rush", GoldRushLayout)]:
+      ("goldrush", GoldRushLayout), ("Gold Rush", GoldRushLayout),
+      ("meadow", MeadowLayout)]:
     var
       settings = MapSettings()
       diplomacy = DiplomacySettings()

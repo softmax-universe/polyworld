@@ -362,6 +362,7 @@ when not defined(headless):
         of ChokepointLayout, WoodlandChokepointLayout:
           "The first player on each team guards the entrance."
         of GoldRushLayout: "The teams alternate around the central clearing."
+        of MeadowLayout: "The teams mirror each other across the diagonal."
         else: "Adding two slots gives each team one player."
       sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
@@ -698,6 +699,9 @@ when not defined(headless):
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of GoldRushLayout:
         sk.lobbyLabel("One rear expansion per base, plus shared central gold",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of MeadowLayout:
+        sk.lobbyLabel("One personal expansion per player, plus a shared mine",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of ChokepointLayout:
         sk.lobbyLabel("One expansion mine per player",

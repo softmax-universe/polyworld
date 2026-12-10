@@ -19,27 +19,29 @@ proc main() =
     opponent = readFile(paramStr(2))
     output = if paramCount() == 3: paramStr(3)
       else: currentSourcePath().parentDir.parentDir / "tmp" / "natisk40" / "results.json"
-    teams = @[0'i32, 0, 0, 1, 1, 1]
+    teams = @[0'i32, 1]
   var
     games = newJArray()
     wins, losses, draws: int
   for index in 0 ..< 20:
     let
       seed = (20261210 + index div 2).int32
-      seat = (index mod 2) * 3
+      seat = index mod 2
       settings = DiplomacySettings(teams: teams)
-      map = generateMap(seed, 6, MapSettings(layout: NvnLayout), teams)
+      map = generateMap(seed, 2, MapSettings(layout: NvnLayout), teams)
       game = newGame(map, MatchTicks, settings)
-    var sources = newSeq[string](6)
-    for slot in 0 ..< 6: sources[slot] = "discarded = surrender()\nend\n"
+    var sources = newSeq[string](2)
     sources[seat] = candidate
-    sources[3 - seat] = opponent
+    sources[1 - seat] = opponent
     game.loadBots(sources)
     var peakHalls: int
     while not game.world.over and game.world.tick < MatchTicks:
       game.world.tickWorld(proc(w: World) = game.runBotDecisions())
       for brain in game.brains:
         doAssert not brain.failed, brain.lastError
+      # A surrender can transfer the opponent's bases after the game is won.
+      # Measure organic base growth before that terminal handover.
+      if game.world.over: break
       var halls: int
       for building in game.world.buildings:
         if building.owner == seat and building.state == BuildingComplete and
@@ -63,7 +65,7 @@ proc main() =
     "candidateSha256":digest(candidate),"opponentSha256":digest(opponent),
     "durationMinutes":40,"maximumTicks":MatchTicks,"gameplayVersion":ReplayGameVersion,
     "contentHash": $contentHash(),
-    "format":"two active bots on the six-spawn battle map, four immediate surrenders",
+    "format":"true two-player battle map, one bot per side; no dummy seats or surrender inheritance",
     "gamesPerPair":20,"gamesPerSide":10,"wins":wins,"losses":losses,"draws":draws,
     "winPercent":wins * 5,"games":games}
   createDir(output.parentDir)

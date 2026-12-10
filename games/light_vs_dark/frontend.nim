@@ -205,6 +205,7 @@ proc runFrontend*() =
     bundled = @[base, bundledBot("Beliy (v11)", "beliy"),
       bundledBot("Podlyanka (proxy rush)", "podlyanka"),
       bundledBot("Natisk (Soldier rush)", "natisk"),
+      bundledBot("Chernoknizhnik (Daemon rush)", "chernoknizhnik"),
       bundledBot("Macromackie (Dec 5)", "macromackie-dec-5"),
       bundledBot("James Botts (Dec 7)", "james-botts-dec-7")]
   var

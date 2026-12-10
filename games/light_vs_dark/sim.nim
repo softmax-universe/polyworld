@@ -1191,6 +1191,11 @@ proc discardProductionQueue(w: World, building: var Building) =
       w.retireDeferredPurchase(building.owner, building.id)
   for _ in building.researchQueue:
     w.retireDeferredPurchase(building.owner, building.id)
+  if building.towerUpgradeTarget != NoTowerUpgrade and
+      building.towerUpgradeTicks == 0:
+    w.retireDeferredPurchase(building.owner, building.id)
+    building.towerUpgradeTarget = NoTowerUpgrade
+    building.towerUpgradeTotal = 0
   building.researchQueue.setLen(0)
   building.queueLength = 0
   building.queue = default(typeof(building.queue))
@@ -4753,39 +4758,51 @@ proc techMet*(w: World, player: int32, requires: set[BuildingKind]): bool =
       return false
   true
 
-proc canUpgradeTower*(w: World, player, buildingId, upgradeValue: int32): bool =
-  ## Allows one permanent weapon choice on an idle, completed, owned tower.
+proc ownedProducer(w: World, player, buildingId: int32): ptr Building
+
+proc canUpgradeTower*(w: World, player, buildingId, upgradeValue: int32,
+    deferred = false): bool =
+  ## Allows one permanent weapon choice on an owned base tower, or queues it
+  ## unpaid via deferred funding (including while under construction).
   if w == nil or player < 0 or player >= w.players.len or w.over or
       w.players[player].defeated or
       upgradeValue notin 1'i32 .. TowerUpgrade.high.ord.int32:
     return false
-  let index = w.buildingIndex(buildingId)
-  if index < 0: return false
-  let building = w.buildings[index]
-  if building.owner != player or building.hp <= 0 or
-      building.state != BuildingComplete or building.kind != TowerBuilding or
+  let building = w.ownedProducer(player, buildingId)
+  if building == nil or building.kind != TowerBuilding or
       building.towerUpgrade != NoTowerUpgrade or
       building.towerUpgradeTarget != NoTowerUpgrade or
-      building.towerUpgradeTicks > 0 or building.researchTicks > 0 or
+      building.towerUpgradeTicks > 0:
+    return false
+  if deferred:
+    return true
+  if building.state != BuildingComplete or building.researchTicks > 0 or
       building.queueLength > 0:
     return false
   let stats = towerUpgradeStats(TowerUpgrade(upgradeValue))
   w.players[player].gold >= stats.gold and w.players[player].wood >= stats.wood and
     w.techMet(player, stats.requires)
 
-proc applyUpgradeTower*(w: World, player, buildingId, upgradeValue: int32): bool =
-  ## Pays once and starts work; cancellation follows the research no-refund rule.
-  if not w.canUpgradeTower(player, buildingId, upgradeValue): return false
+proc applyUpgradeTower*(w: World, player, buildingId, upgradeValue: int32,
+    deferred = false): bool =
+  ## Pays once and starts work, or queues unpaid funding when deferred.
+  if not w.canUpgradeTower(player, buildingId, upgradeValue, deferred): return false
   let
-    index = w.buildingIndex(buildingId)
+    building = w.ownedProducer(player, buildingId)
     upgrade = TowerUpgrade(upgradeValue)
-    stats = towerUpgradeStats(upgrade)
+  if deferred:
+    building.towerUpgradeTarget = upgrade
+    building.towerUpgradeTicks = 0
+    building.towerUpgradeTotal = 0
+    w.deferPurchase(player, buildingId)
+    return true
+  let stats = towerUpgradeStats(upgrade)
   w.players[player].gold -= stats.gold
   w.players[player].wood -= stats.wood
-  w.buildings[index].towerUpgradeTarget = upgrade
-  w.buildings[index].towerUpgradeTicks = stats.ticks
-  w.buildings[index].towerUpgradeTotal = stats.ticks
-  w.buildings[index].cooldown = 0
+  building.towerUpgradeTarget = upgrade
+  building.towerUpgradeTicks = stats.ticks
+  building.towerUpgradeTotal = stats.ticks
+  building.cooldown = 0
   true
 
 proc researchLevel*(w: World, player: int32, kind: ResearchKind): int32 =
@@ -4827,8 +4844,6 @@ proc nextResearchLevel*(w: World, player: int32, kind: ResearchKind,
         inc planned
   if planned < maximum:
     result = (if deferred: planned else: current) + 1
-
-proc ownedProducer(w: World, player, buildingId: int32): ptr Building
 
 proc canResearch*(w: World, player, buildingId: int32,
     kind: ResearchKind, deferred = false): bool =
@@ -5755,6 +5770,7 @@ proc fundDeferredPurchases(w: World) =
         cost: tuple[gold, wood: int32]
         training: UnitStats
         research: bool
+        towerUpgrade: bool
       if isWorker:
         let
           unit = w.units[index]
@@ -5771,19 +5787,28 @@ proc fundDeferredPurchases(w: World) =
         if building.state != BuildingComplete or building.hp <= 0 or
             building.researchTicks > 0 or building.towerUpgradeTicks > 0:
           continue
-        research = building[].researchComesFirst()
-        if research:
-          let kind = building.researchQueue[0].kind
-          if w.researchInProgress(player, kind) or
-              not w.techMet(player, BuildingTable[building.kind].requires):
+        towerUpgrade = building.towerUpgradeTarget != NoTowerUpgrade
+        if towerUpgrade:
+          if building.queueLength > 0 or building.towerUpgrade != NoTowerUpgrade:
             continue
-          let stats = researchStats(kind, w.researchLevel(player, kind) + 1)
+          let stats = towerUpgradeStats(building.towerUpgradeTarget)
+          if not w.techMet(player, stats.requires):
+            continue
           cost = (stats.gold, stats.wood)
         else:
-          if building.queueLength == 0 or building.queueFunding[0] != TrainingWaiting:
-            continue
-          training = unitOf(player, UnitKind(building.queue[0] - 1))
-          cost = (training.gold, training.wood)
+          research = building[].researchComesFirst()
+          if research:
+            let kind = building.researchQueue[0].kind
+            if w.researchInProgress(player, kind) or
+                not w.techMet(player, BuildingTable[building.kind].requires):
+              continue
+            let stats = researchStats(kind, w.researchLevel(player, kind) + 1)
+            cost = (stats.gold, stats.wood)
+          else:
+            if building.queueLength == 0 or building.queueFunding[0] != TrainingWaiting:
+              continue
+            training = unitOf(player, UnitKind(building.queue[0] - 1))
+            cost = (training.gold, training.wood)
       if gold < cost.gold or wood < cost.wood:
         # Protect this ready job's share while letting later jobs spend surplus.
         gold = max(0'i32, gold - cost.gold)
@@ -5793,6 +5818,15 @@ proc fundDeferredPurchases(w: World) =
         let unit = w.units[index]
         w.spendBuildCost(player, unit.pendingBuildKind)
         w.layFoundation(unit)
+      elif towerUpgrade:
+        let
+          building = addr w.buildings[index]
+          stats = towerUpgradeStats(building.towerUpgradeTarget)
+        w.players[player].gold -= stats.gold
+        w.players[player].wood -= stats.wood
+        building.towerUpgradeTicks = stats.ticks
+        building.towerUpgradeTotal = stats.ticks
+        building.cooldown = 0
       elif research:
         let building = addr w.buildings[index]
         w.startResearch(building[], building.researchQueue[0].kind)
@@ -6046,6 +6080,11 @@ proc applyCancel*(w: World, player, entityId: int32): bool =
     w.buildings[index].clearTowerUpgrade()
     return true
 
+  if w.buildings[index].towerUpgradeTarget != NoTowerUpgrade:
+    w.retireDeferredPurchase(player, entityId)
+    w.buildings[index].clearTowerUpgrade()
+    return true
+
   if w.buildings[index].researchTicks > 0:
     w.buildings[index].clearResearch()
     return true
@@ -6195,9 +6234,10 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
         action.second != 0 or action.third != 0: return false
     w.applyCancelResearch(player, action.entityId, action.first)
   of ActionUpgradeTower:
-    if action.append or action.offset != FixedVec2Zero or
+    if action.offset != FixedVec2Zero or
         action.second != 0 or action.third != 0: return false
-    w.applyUpgradeTower(player, action.entityId, action.first)
+    w.applyUpgradeTower(player, action.entityId, action.first,
+      deferred = action.append)
   of ActionDiplomacy:
     if action.second notin 0'i32 .. int32(DiplomacyCommand.high.ord):
       return false
@@ -6544,15 +6584,18 @@ proc applyCancelResearch*(game: Game, player, buildingId, ticket: int32): bool =
     game.metrics.command(int(player), game.world.tick)
     game.record(ActionCancelResearch, player, buildingId, ticket)
 
-proc applyUpgradeTower*(game: Game, player, buildingId, upgradeValue: int32): bool =
+proc applyUpgradeTower*(game: Game, player, buildingId, upgradeValue: int32,
+    deferred = false): bool =
   ## Records accepted upgrades locally; online upgrades wait for relay ticks.
   if game.networked:
     return game.queueNetworkAction(ActionUpgradeTower, player, buildingId,
-      upgradeValue)
-  result = game.world.applyUpgradeTower(player, buildingId, upgradeValue)
+      upgradeValue, append = deferred)
+  result = game.world.applyUpgradeTower(player, buildingId, upgradeValue,
+    deferred = deferred)
   if result:
     game.metrics.command(int(player), game.world.tick)
-    game.record(ActionUpgradeTower, player, buildingId, upgradeValue)
+    game.record(ActionUpgradeTower, player, buildingId, upgradeValue,
+      append = deferred)
 
 proc applySetRally*(
     game: Game, player, buildingId, x, y: int32

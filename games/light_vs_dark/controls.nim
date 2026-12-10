@@ -114,7 +114,8 @@ proc purchaseCosts(world: World, command: PlayerCommand):
       stats = researchStats(kind, world.researchLevel(command.player, kind) + 1)
     result = (stats.gold, stats.wood)
   of CommandUpgradeTower:
-    if command.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
+    if command.append or
+        command.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
       return
     let stats = towerUpgradeStats(TowerUpgrade(command.first))
     result = (stats.gold, stats.wood)
@@ -204,7 +205,8 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
       return
     command.kind = CommandResearch
   of ActionUpgradeTower:
-    if action.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
+    if action.append or
+        action.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
       return
     let index = world.buildingIndex(action.entityId)
     if index < 0: return
@@ -527,10 +529,33 @@ proc queueResearch*(player, buildingId: int32, kind: ResearchKind, deferred = fa
   pending.add PlayerCommand(kind: CommandResearch, player: player,
     entityId: buildingId, first: kind.ord.int32, append: deferred)
 
-proc queueUpgradeTower*(player, buildingId, upgradeValue: int32) =
+proc canRequestTowerUpgrade*(world: World, player, buildingId: int32,
+    kind: TowerUpgrade, deferred = false): bool =
+  ## Reflects local pending/in-flight tower upgrades so Shift-clicking across
+  ## multiple selected towers advances to the next eligible tower.
+  if not world.canUpgradeTower(player, buildingId, kind.ord.int32,
+      deferred = deferred):
+    return false
+  for command in pending:
+    if command.kind == CommandUpgradeTower and command.player == player and
+        command.entityId == buildingId:
+      return false
+  for reservation in inFlight:
+    if reservation.world == world and
+        reservation.command.kind == CommandUpgradeTower and
+        reservation.command.player == player and
+        reservation.command.entityId == buildingId:
+      return false
+  if deferred:
+    return true
+  let stats = towerUpgradeStats(kind)
+  world.purchaseResourceReason(player, stats.gold, stats.wood).len == 0
+
+proc queueUpgradeTower*(player, buildingId, upgradeValue: int32,
+    deferred = false) =
   ## Queues one permanent tower path through the authoritative command stream.
   pending.add PlayerCommand(kind: CommandUpgradeTower, player: player,
-    entityId: buildingId, first: upgradeValue)
+    entityId: buildingId, first: upgradeValue, append: deferred)
 
 proc queueSetRally*(player, buildingId, x, y: int32) =
   ## Queues a rally point.
@@ -714,7 +739,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
     game.applyResearch(command.player, command.entityId, command.first,
       deferred = command.append)
   of CommandUpgradeTower:
-    game.applyUpgradeTower(command.player, command.entityId, command.first)
+    game.applyUpgradeTower(command.player, command.entityId, command.first,
+      deferred = command.append)
   of CommandCast:
     game.applyCast(command.player, command.entityId, command.first,
       command.second, command.third)

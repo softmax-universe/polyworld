@@ -332,11 +332,10 @@ proc contextualActions*(world: World, player: int32,
       continue
     if b.state == BuildingUnderConstruction:
       result.incl CancelSiteShortcut
-    if b.kind == TowerBuilding and b.state == BuildingComplete and
-        b.towerUpgrade == NoTowerUpgrade:
+    if b.kind == TowerBuilding and b.towerUpgrade == NoTowerUpgrade:
       result.incl TowerGuardShortcut
       result.incl TowerCannonShortcut
-      if b.towerUpgradeTicks > 0:
+      if b.towerUpgradeTarget != NoTowerUpgrade:
         result.incl CancelSiteShortcut
     for kind in UnitKind:
       if kind.isTrainable and unitOf(player, kind).trainedAt == b.kind:
@@ -380,22 +379,21 @@ proc selectedResearchProducer*(world: World, player: int32,
     if result == NoEntity: result = id
 
 proc selectedTowerUpgradeProducer*(world: World, player: int32,
-    selected: openArray[int32], kind: TowerUpgrade): int32 =
-  ## Prefer a ready base Tower, then the first one doing this upgrade.
+    selected: openArray[int32], kind: TowerUpgrade, deferred = false): int32 =
+  ## Prefer a ready base Tower, then the first one upgrading or queued for this path.
   result = NoEntity
   if world == nil or player < 0 or player >= world.players.len or
       kind == NoTowerUpgrade:
     return
   var upgrading = NoEntity
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.kind != TowerBuilding or
-        b.state != BuildingComplete or b.towerUpgrade != NoTowerUpgrade:
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying or
+        b.kind != TowerBuilding or b.towerUpgrade != NoTowerUpgrade:
       continue
-    if world.canUpgradeTower(player, id, kind.ord.int32): return id
-    if upgrading == NoEntity and b.towerUpgradeTarget == kind and b.towerUpgradeTicks > 0:
+    if world.canRequestTowerUpgrade(player, id, kind, deferred = deferred):
+      return id
+    if upgrading == NoEntity and b.towerUpgradeTarget == kind:
       upgrading = id
     if result == NoEntity: result = id
   if upgrading != NoEntity: result = upgrading
@@ -468,14 +466,16 @@ proc performShortcut*(world: World, player: int32,
       let b = world.productionSite(id)
       if b.id != NoEntity and b.owner == player and b.hp > 0 and
           (b.state == BuildingUnderConstruction or
-           (b.state == BuildingComplete and b.towerUpgradeTicks > 0)):
+           (b.state == BuildingComplete and b.towerUpgradeTarget != NoTowerUpgrade)):
         queueCancel(player, id)
         result = true
   elif action.isTowerUpgradeShortcut:
     let kind = action.shortcutTowerUpgrade
-    let id = world.selectedTowerUpgradeProducer(player, selected, kind)
-    if id != NoEntity and world.canUpgradeTower(player, id, kind.ord.int32):
-      queueUpgradeTower(player, id, kind.ord.int32)
+    let id = world.selectedTowerUpgradeProducer(player, selected, kind,
+      deferred = deferred)
+    if id != NoEntity and
+        world.canRequestTowerUpgrade(player, id, kind, deferred = deferred):
+      queueUpgradeTower(player, id, kind.ord.int32, deferred = deferred)
       return true
   elif action.isResearchShortcut:
     let kind = action.shortcutResearch

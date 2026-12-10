@@ -435,17 +435,25 @@ proc statsContains(window: Window, mouse: Vec2): bool =
     currentStats(), mouse, currentStatsOptions())
 
 proc towerUpgradeBlockReason(world: World, player, producer: int32,
-    kind: TowerUpgrade): string =
+    kind: TowerUpgrade, deferred = false): string =
   ## Explain the exact selected building's state, including local reservations.
-  let index = world.buildingIndex(producer)
-  if index < 0: return "Select your Tower"
-  let building = world.buildings[index]
-  if building.state != BuildingComplete: return "Finish construction"
+  let building = world.productionSite(producer)
+  if building.id == NoEntity or building.owner != player:
+    return "Select your Tower"
   if building.towerUpgradeTicks > 0:
     if building.towerUpgradeTarget == kind:
       return "Upgrade in progress"
     return "Other path in progress"
+  if building.towerUpgradeTarget != NoTowerUpgrade:
+    if building.towerUpgradeTarget == kind:
+      return "Upgrade queued"
+    return "Other path queued"
   if building.towerUpgrade != NoTowerUpgrade: return "Already upgraded"
+  if deferred:
+    if world.canRequestTowerUpgrade(player, producer, kind, deferred = true):
+      return ""
+    return "Upgrade queued"
+  if building.state != BuildingComplete: return "Shift-click to queue"
   if building.researchTicks > 0 or building.queueLength > 0:
     return "Building busy"
   let stats = towerUpgradeStats(kind)
@@ -453,7 +461,8 @@ proc towerUpgradeBlockReason(world: World, player, producer: int32,
     if not world.techMet(player, {required}):
       return "Requires " & tooltipBuildingName(required, player)
   result = world.purchaseResourceReason(player, stats.gold, stats.wood)
-  if result.len == 0 and not world.canUpgradeTower(player, producer, kind.ord.int32):
+  if result.len == 0 and
+      not world.canRequestTowerUpgrade(player, producer, kind, deferred = false):
     result = "Unavailable"
 
 proc shortcutBlockReason(world: World, player: int32,
@@ -493,7 +502,7 @@ proc performAudibleShortcut*(world: World, player: int32,
   ## Gives mouse and keyboard production the same acceptance feedback.
   let
     trains = action in TrainPeonShortcut .. TrainSummonShortcut
-    paysLater = (deferred and action.isResearchShortcut) or
+    paysLater = (deferred and (action.isResearchShortcut or action.isTowerUpgradeShortcut)) or
       (trains and world.selectedTrainingIsDeferred(player, selected,
         UnitKind(action.ord - TrainPeonShortcut.ord), deferred))
     reason = if paysLater: ""
@@ -1493,6 +1502,8 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
       var lines: seq[string]
       if structure.state == BuildingUnderConstruction:
         lines = @["Under construction", "Cannot attack"]
+        if structure.towerUpgradeTarget != NoTowerUpgrade:
+          lines.add "Queued: " & towerUpgradeName(structure.towerUpgradeTarget)
       elif structure.towerUpgradeTicks > 0:
         lines = @["Upgrading to", towerUpgradeName(structure.towerUpgradeTarget),
           "Cannot attack", "Cancel: no refund"]
@@ -1500,6 +1511,9 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
           size: vec2(details.size.x, 8))
         sk.drawProductionProgress(progress, structure.towerUpgradeTicks,
           structure.towerUpgradeTotal)
+      elif structure.towerUpgradeTarget != NoTowerUpgrade:
+        lines = @["Queued: " & towerUpgradeName(structure.towerUpgradeTarget),
+          "Waiting for resources", "Cannot attack"]
       elif structure.towerUpgrade == NoTowerUpgrade:
         lines = @["Cannot attack", "Choose one upgrade:", "Guard: fast arrows",
           "Cannon: splash damage"]
@@ -1997,30 +2011,38 @@ proc drawUi*(
     elif action.isTowerUpgradeShortcut:
       let
         kind = action.shortcutTowerUpgrade
-        producer = run.world.selectedTowerUpgradeProducer(player, commandIds, kind)
-        index = run.world.buildingIndex(producer)
-        reason = run.world.towerUpgradeBlockReason(player, producer, kind)
+        producer = run.world.selectedTowerUpgradeProducer(player, commandIds, kind,
+          deferred = shiftQueue)
+        site = run.world.productionSite(producer)
+        reason = run.world.towerUpgradeBlockReason(player, producer, kind,
+          deferred = shiftQueue)
         enabled = reason.len == 0
         icon = towerUpgradeIcon(player, kind)
         stats = towerUpgradeStats(kind)
       var remaining = 0'i32
       var total = stats.ticks
-      if index >= 0 and run.world.buildings[index].towerUpgradeTarget == kind:
-        remaining = run.world.buildings[index].towerUpgradeTicks
-        total = run.world.buildings[index].towerUpgradeTotal
+      let queuedHere = site.id != NoEntity and site.towerUpgradeTarget == kind and
+        site.towerUpgradeTicks == 0
+      if site.id != NoEntity and site.towerUpgradeTarget == kind and
+          site.towerUpgradeTicks > 0:
+        remaining = site.towerUpgradeTicks
+        total = site.towerUpgradeTotal
       # Costs are in the tooltip so hovering leaves the portrait visible.
-      sk.drawBuildPortrait(slot, icon, enabled or remaining > 0,
+      sk.drawBuildPortrait(slot, icon, enabled or remaining > 0 or queuedHere,
         veilAlpha = 145)
       if remaining > 0:
         sk.drawProductionProgress(slot, remaining, total)
       sk.hoverSound(slot, hoverCommands and enabled)
       if hovered:
-        if index >= 0 and run.world.buildings[index].towerUpgradeTicks == 0:
+        if not shiftQueue and site.id != NoEntity and site.towerUpgradeTicks == 0 and
+            site.towerUpgradeTarget == NoTowerUpgrade:
           shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
         hoveredTarget = towerUpgradeTooltipTarget(kind, player, producer)
         hoveredIcon = icon
         hoveredDetails = towerUpgradeDetails(kind, player)
-        hoveredDetails.rows.add ("Status", if enabled: "Ready" else: reason)
+        hoveredDetails.rows.add ("Status",
+          if enabled: (if shiftQueue: "Queue upgrade" else: "Ready")
+          else: reason)
         if remaining > 0:
           hoveredDetails.rows.add ("Remaining", tooltipSeconds(remaining))
     elif action in StanceActions:

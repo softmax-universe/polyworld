@@ -49,6 +49,8 @@ when defined(embedViewer):
 
 when not defined(emscripten):
   import polyworld/replaysaves, replaylibraries
+elif not defined(embedViewer):
+  import browserreplays
 
 when defined(macosx) and not defined(emscripten):
   import windy/platforms/macos/macdefs
@@ -1171,6 +1173,21 @@ proc runGraphics*(network: NetworkMatch = nil,
           ## Writes one validated game snapshot to its replay library.
           saveLibraryReplay(snapshot))
       saveError = ""
+  elif not defined(embedViewer):
+    var
+      savedTicks = -1
+      savedActions = -1
+      automaticSaveAttempted: bool
+
+    proc saveToLibrary() =
+      let
+        ticks = run.recorder.data.hashes.len
+        actions = run.recorder.data.actions.len
+      if (ticks != savedTicks or actions != savedActions or browserReplaySaveFailed) and
+          saveBrowserReplay(recordingData()):
+        savedTicks = ticks
+        savedActions = actions
+        saveError = ""
   preferences.applyPreferences(window, configureDisplay =
     not captureHidden and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
@@ -3833,6 +3850,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.presentFrame(0)
         return
     applyPresentedSelection()
+    when defined(emscripten) and not defined(embedViewer):
+      pumpBrowserReplaySave()
     when not defined(embedViewer):
       pumpCogent(run, int(options.playerSlot) - 1, network)
     # AppKit can invoke the frame callback while restoring the window frame.
@@ -4009,12 +4028,6 @@ proc runGraphics*(network: NetworkMatch = nil,
                   if run.recorder != nil: int32(run.recorder.data.hashes.len)
                   else: int32(run.replayPlayer.data.hashes.len)
                 transport.sync(run.world.tick, recordedNow, run.world.over)
-      if not quitToMenu and quit.quitReady(network):
-        if network == nil:
-          finishDeparture()
-          return
-        network.client.requestLeaveRoom()
-        quitToMenu = true
       when not defined(emscripten):
         if not run.replayMode and replaySaving.beginAutomaticReplaySave(
           saveAutomatically,
@@ -4025,6 +4038,21 @@ proc runGraphics*(network: NetworkMatch = nil,
               saveToLibrary()
             except CatchableError as error:
               saveError = "Cannot save replay: " & error.msg
+      elif not defined(embedViewer):
+        if saveAutomatically and not run.replayMode and run.recorder != nil and
+            not automaticSaveAttempted and not browserReplaySavePending() and
+            matchResultsVisible():
+          automaticSaveAttempted = true
+          try:
+            saveToLibrary()
+          except CatchableError as error:
+            saveError = error.msg
+      if not quitToMenu and quit.quitReady(network):
+        if network == nil:
+          finishDeparture()
+          return
+        network.client.requestLeaveRoom()
+        quitToMenu = true
       let
         useRenderFrame =
           when defined(embedViewer): embedRenderFrameActive else: false
@@ -4495,7 +4523,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                   network.client.snapshot.phase in {rooms.Playing, Waiting}
                 surrenderAvailable = not surrenderPending and
                   canSurrenderMatch(network)
-                surrenderY = when defined(emscripten): 220.0'f else: 276.0'f
+                surrenderY =
+                  when defined(emscripten) and defined(embedViewer): 220.0'f
+                  else: 276.0'f
                 exitY = surrenderY + (if surrenderAvailable: 56.0'f else: 0.0'f)
                 helpY = surrenderY + 112
               var controller = network == nil
@@ -4516,10 +4546,21 @@ proc runGraphics*(network: NetworkMatch = nil,
                     match: network.client.match, flag: not paused))
               if sk.lobbyButton("Settings", origin + vec2(0, 164), 464):
                 matchMenu = MatchSettings
-              when not defined(emscripten):
-                if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
-                  enabled = run.recorder != nil and not run.replayMode):
+              when defined(emscripten) and not defined(embedViewer):
+                let saveLabel = if browserReplaySaveFailed: "Download unsaved replay"
+                  elif browserReplaySavePending(): "Saving replay..."
+                  else: "Save replay"
+                if sk.lobbyButton(saveLabel, origin + vec2(0, 220), 464,
+                    enabled = browserReplaySaveFailed or (run.recorder != nil and
+                      not run.replayMode and not browserReplaySavePending())):
+                  if browserReplaySaveFailed:
+                    discard downloadUnsavedBrowserReplay()
+                  else:
                     saveToLibrary()
+              elif not defined(emscripten):
+                if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
+                    enabled = run.recorder != nil and not run.replayMode):
+                  saveToLibrary()
               if surrenderAvailable and
                   sk.drawMatchSurrenderButton(origin + vec2(0, surrenderY), network):
                 matchMenu = ConfirmSurrenderMenu
@@ -4559,9 +4600,13 @@ proc runGraphics*(network: NetworkMatch = nil,
                   origin + vec2(0, 500), 464, MenuAccent)
             elif saveError.len > 0:
               sk.menuLabel(saveError, origin + vec2(0, 340), 464)
-          else:
-            if saveError.len > 0:
-              sk.menuLabel(saveError, origin + vec2(0, 340), 464)
+          elif not defined(embedViewer):
+            let message = if saveError.len > 0: saveError
+              elif savedTicks >= 0 or browserReplaySaveFailed: browserReplaySaveStatus
+              else: ""
+            if matchMenu == PauseMenu and message.len > 0:
+              sk.menuLabel(sk.fittedLabel(message, 464, "LobbyBody"),
+                origin + vec2(0, 500), 464, MenuAccent)
         if matchMenu == HiddenMatchMenu and hooks.overlay != nil:
           hooks.overlay()
         when not defined(embedViewer):
@@ -4584,6 +4629,13 @@ proc runGraphics*(network: NetworkMatch = nil,
                 elif replaySaving.savedPath.len > 0:
                   "Replay saved to your library." else: "",
                 vec2(24, 24), 1000, MenuAccent)
+              sk.endUi()
+          elif not defined(embedViewer):
+            if not run.replayMode and matchResultsVisible() and
+                (savedTicks >= 0 or saveError.len > 0):
+              sk.beginPixelUi(window)
+              sk.menuLabel(if saveError.len > 0: saveError
+                else: browserReplaySaveStatus, vec2(24, 24), 1000, MenuAccent)
               sk.endUi()
         # A HUD action can close chat. Settings manages its own text fields.
         if matchMenu == HiddenMatchMenu:

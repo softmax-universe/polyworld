@@ -208,7 +208,8 @@ when not defined(headless):
     if settings:
       return sk.beginOverlay(window, vec2(768, 488), useHudScale = true) + vec2(24)
     let
-      height = when defined(emscripten): 488.0'f else: 572.0'f
+      height = when defined(emscripten) and defined(embedViewer): 488.0'f
+        else: 572.0'f
       size = vec2(512, height)
       panel = sk.beginOverlay(window, size, useHudScale = true)
     sk.lobbyPanel(panel, size)

@@ -3,6 +3,7 @@ import
   opengl, pixie, silky, vmath, windy/internal,
   polyworld/[chrome, viewers],
   ../[content, homes, lobbies, replaylibraries, replaymenus, replays]
+import polyworld/replaymenus as sharedReplayMenus
 
 privateAccess(Window)
 
@@ -30,6 +31,7 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   sk.applyThemePatches()
   var
     browser = ReplayBrowserUi()
+    browserStorage = false
     entries: seq[ReplayEntry]
     framebuffer, texture: GLuint
   for index in 0 ..< 12:
@@ -80,8 +82,13 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
       key = ButtonUnknown): ReplayBrowserResult =
     ## Renders the browser without performing its returned filesystem actions.
     input(point, pressed, released, key)
-    result = sk.drawReplayBrowser(window, browser, entries,
-      "User folder / Polyworld / Light vs Dark / Replays")
+    if browserStorage:
+      result = sharedReplayMenus.drawReplayBrowser(sk, window, browser, entries,
+        "Stored in this browser", ReplayGameVersion, TickRate,
+        style = ReplayBrowserStyle(browserStorage: true), useHudScale = true)
+    else:
+      result = sk.drawReplayBrowser(window, browser, entries,
+        "User folder / Polyworld / Light vs Dark / Replays")
     sk.endUi()
 
   proc click(point: Vec2): ReplayBrowserResult =
@@ -142,6 +149,22 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     image.flipVertical()
     createDir(screenshot.parentDir)
     image.writeFile(screenshot)
+  browserStorage = true
+  let
+    browserWatch = layout.rows.xy + vec2(layout.rows.w - 96, 26)
+    browserDownload = layout.rows.xy + vec2(layout.rows.w - 96, 70)
+  doAssert click(browserWatch) ==
+    ReplayBrowserResult(action: PlayReplay, path: entries[0].path)
+  doAssert click(browserWatch + vec2(0, ReplayRowHeight)).action == StayReplayBrowser
+  doAssert click(browserDownload) ==
+    ReplayBrowserResult(action: DownloadReplayFile, path: entries[0].path)
+  doAssert click(browserDownload + vec2(0, ReplayRowHeight)) ==
+    ReplayBrowserResult(action: DownloadReplayFile, path: entries[1].path)
+  doAssert click(layout.importButton.xy + vec2(60, 20)).action == StayReplayBrowser
+  doAssert click(layout.folderButton.xy + vec2(70, 20)).action == StayReplayBrowser
+  doAssert click(layout.refresh.xy + vec2(70, 20)).action == RefreshReplays
+  doAssert click(layout.back.xy + vec2(70, 20)).action == BackFromReplays
+  browserStorage = false
   entries.setLen(0)
   browser.selectedPath = "/test/no-longer-present.replay"
   doAssert render(key = KeyEnter).action == StayReplayBrowser

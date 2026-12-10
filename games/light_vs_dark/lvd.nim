@@ -18,6 +18,8 @@ else:
   import windy, polyworld/[menus, pointers, keygrabs, sounds, viewers],
     game, graphics, frontend,
     lobbies, assets, resultsactions, cogentchat, cogentpanels
+  when defined(emscripten):
+    import replaysettings
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,
@@ -39,7 +41,15 @@ else:
       while true:
         run = nil
         initializeMatch()
-        runGraphics()
+        when defined(emscripten):
+          var automaticSave = ReplayPreferences().saveReplay
+          try:
+            automaticSave = readReplayPreferences().saveReplay
+          except MenusError:
+            discard
+          runGraphics(autoSaveReplay = automaticSave)
+        else:
+          runGraphics()
         if matchExitAction == WatchReplay:
           playCompletedReplay()
         if window.closeRequested or matchExitAction != Rematch: break

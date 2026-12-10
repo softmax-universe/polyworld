@@ -14,6 +14,14 @@ Native `--server URL` opens Multiplayer and connects; `--room CODE` also joins
 that room. A bare `--record PATH` retains the destination for a match started
 from the menu. Explicit playback speed, pause, and window-size choices also
 survive local menu startup.
+
+The browser's **Replays** menu shows recordings saved in the current browser
+profile for this site. **Save replay** in Battle Setup automatically records
+completed matches. The same command in the match menu saves the current
+recording. Watch compatible replays or download the original `.replay` file
+from the library. The browser keeps up to 40 LvD recordings and 64 MiB of
+replay data, removing the oldest as space is needed. Download a replay to
+keep it independently of browser storage.
 Local matches run at 120% of the simulation clock in real time. New multiplayer
 rooms use the relay's nearest whole rate, 29 ticks per real second. Pausing
 affects the shared match. `--play` and `--speed` control local games and file

@@ -532,6 +532,154 @@ block ringLayout:
   except LvdError: oversizedRejected = true
   doAssert oversizedRejected
 
+echo "Testing Chokepoint team halves, opening economies, and the single approach"
+block chokepointLayout:
+  let
+    settings = MapSettings(layout: ChokepointLayout)
+    teams = [7'i32, 3, 3, 7, 7, 3]
+    hall = BuildingTable[TownHallBuilding].footprint
+    mineFootprint = BuildingTable[GoldMineBuilding].footprint
+  var previousSide: int32
+  for players in [2, 4, teams.len, 20]:
+    let
+      map = generateMap(DefaultSeed, players, settings,
+        if players == teams.len: @teams else: @[])
+      middle = map.side div 2
+    doAssert map.side > previousSide
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    previousSide = map.side
+    doAssert map.hallOrigin.len == players and map.teams.len == players
+    doAssert map.centralHallOrigin == tile2(-1, -1)
+    doAssert map.nodes.len == players * 2 and map.mines.len == map.nodes.len
+    for player, team in map.teams:
+      doAssert team == (if players == teams.len: teams[player] else: int32(player mod 2))
+      doAssert (map.hallOrigin[player].x.int32 < middle) == (team == map.teams[0])
+    for y in map.topRow ..< map.topRow + map.height:
+      for x in 0 ..< middle:
+        let
+          index = map.tileIndex(x, y)
+          mirrored = map.tileIndex(map.side - 1 - x, y)
+        doAssert map.passable[index] == map.passable[mirrored]
+        doAssert map.kinds[index] == map.kinds[mirrored]
+        doAssert map.heights[index] == map.heights[mirrored]
+        doAssert map.treeWood[index] == map.treeWood[mirrored]
+        doAssert (map.passable[index] != 0) == isWalkable(0, x, y)
+
+  let
+    map = generateMap(-117, teams.len, settings, teams)
+    repeated = generateMap(-117, teams.len, settings, teams)
+    world = newWorld(map, TickRate * 60)
+  doAssert map.hash == repeated.hash and map.nodes == repeated.nodes
+  doAssert map.hallOrigin == repeated.hallOrigin and map.mines == repeated.mines
+  var
+    startingMines = newSeq[MineSpot](teams.len)
+    expansionMines = newSeq[MineSpot](teams.len)
+  for i, node in map.nodes:
+    let mine = map.mines[i]
+    doAssert mine.id == FirstMineId + i.int32
+    doAssert node.player in 0 ..< teams.len
+    case node.kind
+    of SpawnNode:
+      doAssert startingMines[node.player].id == NoEntity
+      doAssert node.parent == -1 and mine.gold == MainMineGold
+      startingMines[node.player] = mine
+    of ExpansionNode:
+      doAssert expansionMines[node.player].id == NoEntity
+      doAssert node.parent in 0 ..< map.nodes.len and mine.gold == ExpansionMineGold
+      let parent = map.nodes[node.parent]
+      doAssert parent.kind == SpawnNode and parent.player == node.player
+      expansionMines[node.player] = mine
+    of CentralExpansionNode:
+      doAssert false, "The field must have no contested mine."
+  for player, team in teams:
+    doAssert startingMines[player].id.isMineId and expansionMines[player].id.isMineId
+    doAssert world.diplomacy.teamFor(player.int32) == team
+    let
+      origin = map.hallOrigin[player]
+      counterpart = tile2(map.side - hall.width - origin.x.int32, origin.y.int32)
+      opponent = map.hallOrigin.find(counterpart)
+      mainMine = world.buildings[world.buildingIndex(startingMines[player].id)]
+    doAssert opponent >= 0 and teams[opponent] != team
+    doAssert world.buildingVisible(player.int32, mainMine)
+    for dy in 0 ..< hall.depth:
+      for dx in 0 ..< hall.width:
+        doAssert not inMineExclusion(origin.x.int32 + dx, origin.y.int32 + dy,
+          mainMine.origin, mainMine.footprint)
+    for mines in [startingMines, expansionMines]:
+      let site = mines[player].origin
+      doAssert mines[opponent].origin == tile2(
+        map.side - mineFootprint.width - site.x.int32, site.y.int32)
+
+  let
+    middle = map.side div 2
+    field = tile2(middle, map.topRow + map.height div 2)
+    fieldTop = map.topRow + map.height div 3
+    fieldBottom = map.topRow + map.height * 2 div 3
+  for y in fieldTop ..< fieldBottom:
+    for x in middle - 12 .. middle + 11:
+      let index = map.tileIndex(x, y)
+      doAssert map.passable[index] == 1 and map.treeWood[index] == 0
+      doAssert map.kinds[index] == uint8(GrassTile)
+      doAssert world.canPlace(FarmBuilding, x, y)
+
+  var front = -1'i32
+  for player, origin in map.hallOrigin:
+    if teams[player] == teams[0]:
+      front = max(front, origin.x.int32)
+  doAssert front == map.hallOrigin[0].x.int32
+  var
+    gate = -1'i32
+    gateRows: seq[int32]
+  for x in front ..< middle:
+    var rows: seq[int32]
+    for y in map.topRow ..< map.topRow + map.height:
+      if map.passable[map.tileIndex(x, y)] == 1:
+        rows.add y
+    if rows.len > 0 and (gateRows.len == 0 or rows.len < gateRows.len):
+      gate = x
+      gateRows = rows
+  doAssert gate >= front and gate - front < (middle - front) div 2
+  doAssert gateRows.len < (fieldBottom - fieldTop)
+  doAssert gateRows[^1] - gateRows[0] + 1 == gateRows.len
+
+  # Cut only the opening adjacent to the frontline hall. Use underlying
+  # terrain walkability so even harvesting all wood cannot create a bypass.
+  var
+    reached = newSeq[bool](map.passable.len)
+    frontier = @[field]
+  reached[map.tileIndex(field)] = true
+  while frontier.len > 0:
+    let current = frontier.pop()
+    for direction in [0, 2, 4, 6]:
+      let
+        (dx, dy) = StepOffsets[direction]
+        x = current.x.int32 + dx
+        y = current.y.int32 + dy
+      if not map.inGrid(x, y) or (x == gate and y in gateRows): continue
+      let index = map.tileIndex(x, y)
+      if reached[index] or map.passable[index] == 0: continue
+      reached[index] = true
+      frontier.add tile2(x, y)
+  var protected = 0
+  for player, origin in map.hallOrigin:
+    if teams[player] != teams[0]:
+      doAssert reached[map.tileIndex(origin)]
+    elif origin.x.int32 != front:
+      doAssert origin.x.int32 + hall.width < gate
+      doAssert not reached[map.tileIndex(origin)]
+      inc protected
+  doAssert protected == teams.len div 2 - 1
+
+  let
+    distant = MapSettings(layout: ChokepointLayout, size: 32, minDistance: 98)
+    spaced = generateMap(42, teams.len, distant, teams)
+  doAssert spaced.side == generatedMapSide(42, teams.len, distant)
+  for invalid in [@[0'i32, 1, 0], @[0'i32, 0, 0, 1], @[0'i32, 0, 1, 2]]:
+    var rejected = false
+    try: discard generateMap(DefaultSeed, invalid.len, settings, invalid)
+    except LvdError: rejected = true
+    doAssert rejected
+
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),
   MapSettings(minDistance: 0), MapSettings(size: MaximumMapSide + 1)]:

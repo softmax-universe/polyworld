@@ -27,11 +27,18 @@ const
   RingMaxWave = 11'i32
   RingMargin = RingMaxWave + RingExpansionOutset + RingExpansionRadius +
     RingForestWidth + 2
+  ChokepointGateDepth = 5'i32
+  ChokepointGateRadius = 7'i32
+  ChokepointFieldInset = 8'i32
+  ChokepointBaseRadius = 13'i32
+  ChokepointExpansionRadius = 12'i32
+  ChokepointForestWidth = 8'i32
 
 type
   LvdError* = object of CatchableError
   MapLayout* = enum
-    SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring"
+    SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring",
+    ChokepointLayout = "Chokepoint"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -77,9 +84,10 @@ proc layoutLabel*(layout: MapLayout): string =
   of RandomLayout: "Random"
   of NvnLayout: "Battle Map"
   of RingLayout: "Ring"
+  of ChokepointLayout: "Chokepoint"
 
 proc requiresEqualTeams*(layout: MapLayout): bool =
-  layout in {NvnLayout, RingLayout}
+  layout in {NvnLayout, RingLayout, ChokepointLayout}
 
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
@@ -95,7 +103,8 @@ proc validate*(settings: MapSettings, players: int) =
     raise newException(LvdError, "Map size must be between 32 and 4096.")
   let
     mineLimit = LastMineId - FirstMineId + 1
-    tooManyMines = if settings.layout == RingLayout: players > mineLimit div 2
+    tooManyMines = if settings.layout in {RingLayout, ChokepointLayout}:
+      players > mineLimit div 2
       else: int64(players) * (int64(settings.expansions) + 1) + 1 > mineLimit
   if settings.expansions < 0 or tooManyMines:
     raise newException(LvdError, "Invalid expansion count for this roster.")
@@ -239,7 +248,7 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1),
               rng.between(margin, side - margin - 1)
             )
-          of NvnLayout, RingLayout:
+          of NvnLayout, RingLayout, ChokepointLayout:
             raise newException(LvdError, settings.layout.layoutLabel & " has separate spawn placement.")
         var separated = true
         for other in spawns:
@@ -499,6 +508,11 @@ proc ringMainMine(home, road: Tile2): Tile2 =
   else:
     tile2(home.x.int32 + 6 * xDirection, home.y.int32 + 6 * yDirection)
 
+proc centredMine(centre: Tile2, index, gold: int32): MineSpot =
+  MineSpot(id: FirstMineId + index, origin: tile2(
+    centre.x.int32 - MineFootprint.width div 2,
+    centre.y.int32 - MineFootprint.depth div 2), gold: gold)
+
 proc placeRingNodes(seed: int32, players: int, settings: MapSettings,
     teams: openArray[int32], plan: var RingPlan): MapData =
   let side = ringSide(players, settings)
@@ -515,11 +529,6 @@ proc placeRingNodes(seed: int32, players: int, settings: MapSettings,
     broadWave: rng.between(5, 7) * (2 * rng.below(2) - 1),
     smallWave: rng.between(2, 4) * (2 * rng.below(2) - 1))
 
-  proc mineAt(centre: Tile2, index, gold: int32): MineSpot =
-    MineSpot(id: FirstMineId + index, origin: tile2(
-      centre.x.int32 - MineFootprint.width div 2,
-      centre.y.int32 - MineFootprint.depth div 2), gold: gold)
-
   for pair in 0 ..< sides[0].len:
     let
       step = int32(2 * pair + 1) * plan.stepsPerInterval
@@ -534,10 +543,10 @@ proc placeRingNodes(seed: int32, players: int, settings: MapSettings,
         centre.y.int32 - HallFootprint.depth div 2)
       map.nodes[player] = MapNode(kind: SpawnNode, player: int32(player),
         centre: centre, parent: -1)
-      map.mines[player] = mineAt(mainMine, int32(player), MainMineGold)
+      map.mines[player] = centredMine(mainMine, int32(player), MainMineGold)
 
   proc addExpansion(centre: Tile2) =
-    map.mines.add mineAt(centre, int32(map.nodes.len), ExpansionMineGold)
+    map.mines.add centredMine(centre, int32(map.nodes.len), ExpansionMineGold)
     map.nodes.add MapNode(kind: CentralExpansionNode, player: -1,
       centre: centre, parent: -1)
 
@@ -577,6 +586,139 @@ proc carveRing(map: MapData, plan: RingPlan, clear, paths, groves: var seq[bool]
     map.paintRingDisk(clear, node.centre, radius)
     map.paintRingDisk(groves, node.centre, radius + RingForestWidth)
 
+type ChokepointPlan = object
+  fieldLeft, gateRow: int32
+  paths: seq[tuple[first, second: Tile2]]
+
+proc chokepointDimensions(players: int, settings: MapSettings):
+    tuple[side, height, flankDepth, pitch: int32] =
+  ## The field grows with the teams. The rear rows can also grow vertically
+  ## to preserve starting separation when the teams have many players.
+  let
+    teamSize = (int64(players) + 1) div 2
+    minDistance = int64(settings.minDistance)
+    spacing = max(48'i64, minDistance + 4)
+    pitch = spacing + spacing mod 2
+    height = max(82 + (teamSize - 1) * 8, 48 + max(0'i64, teamSize - 2) * pitch)
+    flankDepth = if teamSize == 1: 51'i64 else: max(72'i64, minDistance + 30)
+    fieldWidth = max(64 + (teamSize - 1) * 10, minDistance + 10)
+    side = max(int64(settings.size), max(height + 4, 2 * flankDepth + fieldWidth))
+    evenSide = side + side mod 2
+  if evenSide > MaximumMapSide:
+    raise newException(LvdError,
+      "Chokepoint roster and spacing require a map wider than 4096 tiles.")
+  (int32(evenSide), int32(height), int32(flankDepth), int32(pitch))
+
+proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
+    teams: openArray[int32], plan: var ChokepointPlan): MapData =
+  let dims = chokepointDimensions(players, settings)
+  var map = MapData(seed: seed, side: dims.side, playableHeight: dims.height,
+    settings: settings, hallOrigin: newSeq[Tile2](players),
+    nodes: newSeq[MapNode](2 * players), mines: newSeq[MineSpot](2 * players),
+    centralHallOrigin: tile2(-1, -1))
+  let sides = map.placeTeamSides(players, teams)
+  plan.fieldLeft = dims.flankDepth
+  plan.gateRow = map.topRow + map.height div 2
+  let
+    front = tile2(plan.fieldLeft - ChokepointGateDepth, plan.gateRow)
+    rearX = plan.fieldLeft - max(50'i32, settings.minDistance + 6)
+    rearCount = int32(sides[0].len - 1)
+  var
+    rng = initRng(seed, 0x43484F4B45504F49'u64)
+    previousRear: Tile2
+  let frontExpansion = tile2(front.x.int32 - 17,
+    plan.gateRow + 18 * (2 * rng.below(2) - 1))
+
+  proc mirror(tile: Tile2): Tile2 =
+    tile2(map.side - 1 - tile.x.int32, tile.y.int32)
+
+  for rank in 0 .. rearCount:
+    let
+      home = if rank == 0: front else: tile2(rearX,
+        plan.gateRow + (2 * (rank - 1) - (rearCount - 1)) * dims.pitch div 2)
+      expansion = if rank == 0: frontExpansion
+        else: tile2(rearX + 20, home.y.int32)
+      mine = tile2(home.x.int32 - 8, home.y.int32)
+      hallX = home.x.int32 - HallFootprint.width div 2
+      hallY = home.y.int32 - HallFootprint.depth div 2
+    plan.paths.add (home, expansion)
+    if rank > 0:
+      plan.paths.add (expansion, front)
+      if rank > 1:
+        plan.paths.add (previousRear, home)
+      previousRear = home
+    for flank in 0 .. 1:
+      let
+        player = int32(sides[flank][rank])
+        expansionIndex = players.int32 + player
+        homeCentre = if flank == 0: home else: mirror(home)
+        expansionCentre = if flank == 0: expansion else: mirror(expansion)
+        mainMine = if flank == 0: mine else: mirror(mine)
+      map.hallOrigin[player] = tile2(
+        if flank == 0: hallX else: map.side - hallX - HallFootprint.width, hallY)
+      map.nodes[player] = MapNode(kind: SpawnNode, player: player,
+        centre: homeCentre, parent: -1)
+      map.nodes[expansionIndex] = MapNode(kind: ExpansionNode, player: player,
+        centre: expansionCentre, parent: player)
+      map.mines[player] = centredMine(mainMine, player, MainMineGold)
+      map.mines[expansionIndex] = centredMine(expansionCentre, expansionIndex, ExpansionMineGold)
+  map
+
+proc paintChokepointDisk(map: MapData, tiles: var seq[bool], centre: Tile2,
+    radius, bank: int32) =
+  ## Clips the rear clearings and forest at the rock wall, then mirrors them.
+  let
+    cx = centre.x.int32
+    cy = centre.y.int32
+  for y in max(map.topRow + 1, cy - radius) .. min(map.topRow + map.height - 2, cy + radius):
+    for x in max(1'i32, cx - radius) .. min(bank, cx + radius):
+      let
+        dx = x - cx
+        dy = y - cy
+      if dx * dx + dy * dy <= radius * radius:
+        tiles[map.tileIndex(x, y)] = true
+        tiles[map.tileIndex(map.side - 1 - x, y)] = true
+
+proc carveChokepoint(map: MapData, plan: ChokepointPlan,
+    clear, paths, groves: var seq[bool]) =
+  let
+    gateLeft = plan.fieldLeft - ChokepointGateDepth
+    bank = gateLeft - 1
+    fieldRight = map.side - 1 - plan.fieldLeft
+    fieldTop = map.topRow + ChokepointFieldInset
+    fieldBottom = map.topRow + map.height - ChokepointFieldInset - 1
+  for y in fieldTop .. fieldBottom:
+    for x in plan.fieldLeft .. fieldRight:
+      clear[map.tileIndex(x, y)] = true
+  for y in plan.gateRow - ChokepointGateRadius .. plan.gateRow + ChokepointGateRadius:
+    for x in gateLeft ..< plan.fieldLeft:
+      let
+        left = map.tileIndex(x, y)
+        right = map.tileIndex(map.side - 1 - x, y)
+      clear[left] = true
+      clear[right] = true
+      if abs(y - plan.gateRow) <= 3:
+        paths[left] = true
+        paths[right] = true
+  for node in map.nodes:
+    if node.centre.x >= map.side div 2:
+      continue
+    let radius = if node.kind == SpawnNode: ChokepointBaseRadius else: ChokepointExpansionRadius
+    map.paintChokepointDisk(clear, node.centre, radius, bank)
+    map.paintChokepointDisk(groves, node.centre, radius + ChokepointForestWidth, bank)
+  for (first, second) in plan.paths:
+    let
+      steps = chebyshev(first, second)
+      dx = second.x.int64 - first.x.int64
+      dy = second.y.int64 - first.y.int64
+    for step in 0 .. steps:
+      let centre = tile2(
+        first.x.int32 + int32(roundDivision(dx * step, steps)),
+        first.y.int32 + int32(roundDivision(dy * step, steps)))
+      map.paintChokepointDisk(clear, centre, 6, bank)
+      map.paintChokepointDisk(paths, centre, 3, bank)
+      map.paintChokepointDisk(groves, centre, 11, bank)
+
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
   ## Runs the exact seeded placement/growth pass without allocating cell grids.
   ## Keep sizing shared with generateMap, including expansion placement retries.
@@ -587,6 +729,9 @@ proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 
   of RingLayout:
     settings.validate(players)
     ringSide(players, settings)
+  of ChokepointLayout:
+    settings.validate(players)
+    chokepointDimensions(players, settings).side
   of SpokeLayout, RandomLayout:
     placeNodes(seed, players, settings).side
 
@@ -600,17 +745,20 @@ proc mapProblem*(map: MapData): string =
       return "Map grids do not match its dimensions."
   let
     layout = map.settings.layout
+    hasCentralExpansion = layout != ChokepointLayout
     expectedMines = case layout
       of NvnLayout: map.hallOrigin.len div 2 * 11
-      of RingLayout: map.hallOrigin.len * 2
+      of RingLayout, ChokepointLayout: map.hallOrigin.len * 2
       of SpokeLayout, RandomLayout: map.hallOrigin.len * (map.settings.expansions + 1) + 1
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
-      map.nodes[^1].kind != CentralExpansionNode:
+      (hasCentralExpansion and map.nodes[^1].kind != CentralExpansionNode):
     case layout
     of NvnLayout:
       return "Each Battle Map lane must have ten personal mines and one contested mine."
     of RingLayout:
       return "Ring must have one main mine per player and one expansion per gap."
+    of ChokepointLayout:
+      return "Chokepoint must have one main mine and one expansion per player."
     of SpokeLayout, RandomLayout:
       return "Map must have one main mine and N expansions per player plus a central mine."
   var occupied = newSeq[bool](cells)
@@ -693,13 +841,14 @@ proc mapProblem*(map: MapData): string =
     let tile = approach(mine.origin, MineFootprint)
     if not map.inGrid(tile) or not reached[map.tileIndex(tile)]:
       return "Expansion mine is unreachable."
-    if footprintsNear(map.centralHallOrigin, HallFootprint, mine.origin,
-        MineFootprint, GeneratedMineGap):
+    if hasCentralExpansion and footprintsNear(map.centralHallOrigin, HallFootprint,
+        mine.origin, MineFootprint, GeneratedMineGap):
       return "Central expansion hall site is too close to a gold mine."
-  for y in int32(map.centralHallOrigin.y) ..< int32(map.centralHallOrigin.y) + HallFootprint.depth:
-    for x in int32(map.centralHallOrigin.x) ..< int32(map.centralHallOrigin.x) + HallFootprint.width:
-      if not open(x, y) or not reached[map.tileIndex(x, y)]:
-        return "Central expansion hall site is blocked or unreachable."
+  if hasCentralExpansion:
+    for y in int32(map.centralHallOrigin.y) ..< int32(map.centralHallOrigin.y) + HallFootprint.depth:
+      for x in int32(map.centralHallOrigin.x) ..< int32(map.centralHallOrigin.x) + HallFootprint.width:
+        if not open(x, y) or not reached[map.tileIndex(x, y)]:
+          return "Central expansion hall site is blocked or unreachable."
   var spawns: seq[Tile2]
   for node in map.nodes:
     if node.kind == SpawnNode:
@@ -919,13 +1068,17 @@ proc generateMap*(
   let
     nvn = settings.layout == NvnLayout
     ring = settings.layout == RingLayout
+    choke = settings.layout == ChokepointLayout
+    solidBorders = ring or choke
   var
     plan: NvnTerrainPlan
     ringPlan: RingPlan
+    chokePlan: ChokepointPlan
   if settings.layout.requiresEqualTeams: settings.validate(players)
   var map = case settings.layout
     of NvnLayout: placeNvnNodes(seed, players, settings, teams, plan)
     of RingLayout: placeRingNodes(seed, players, settings, teams, ringPlan)
+    of ChokepointLayout: placeChokepointNodes(seed, players, settings, teams, chokePlan)
     of SpokeLayout, RandomLayout: placeNodes(seed, players, settings)
   let
     side = map.side
@@ -934,7 +1087,7 @@ proc generateMap*(
     bottom = top + map.height - 1
   var
     clear = newSeq[bool](cells)
-    paths = if nvn or ring: newSeq[bool](cells) else: @[]
+    paths = if nvn or solidBorders: newSeq[bool](cells) else: @[]
     roadRng = initRng(seed, 0xC6BC279692B5CC83'u64)
   proc clearing(centre: Tile2, radius: int32) =
     ## Opens a zone around a node. NvN clearings have irregular forest edges.
@@ -1018,6 +1171,9 @@ proc generateMap*(
   elif ring:
     groves = newSeq[bool](cells)
     carveRing(map, ringPlan, clear, paths, groves)
+  elif choke:
+    groves = newSeq[bool](cells)
+    carveChokepoint(map, chokePlan, clear, paths, groves)
   else:
     let centre = tile2(side div 2, side div 2)
     # Leave a forest rim on the smallest maps after clearing the new site.
@@ -1054,7 +1210,7 @@ proc generateMap*(
   for y in 0 .. side:
     for x in 0 .. side:
       let
-        noiseX = if nvn: min(x, side - x) elif ring: min(x, y) else: x
+        noiseX = if nvn or choke: min(x, side - x) elif ring: min(x, y) else: x
         noiseY = if ring: max(x, y) else: y
       corners[y * (side + 1) + x] = int16(
         valueNoise(seed, 0xA0761D6478BD642F'u64, noiseX.int, noiseY.int, 16) *
@@ -1079,7 +1235,7 @@ proc generateMap*(
         tops = [corners[corner], corners[corner + 1],
           corners[corner + side + 1], corners[corner + side + 2]]
         edge = x == 0 or y == top or x == side - 1 or y == bottom
-        solid = edge or (ring and not clear[index] and not groves[index])
+        solid = edge or (solidBorders and not clear[index] and not groves[index])
       ground.tiles[index] = Tile(
         flags: TileExists or TileConnectedEast or TileConnectedSouth,
         kind: GrassTile,
@@ -1090,13 +1246,13 @@ proc generateMap*(
       map.heights[index] = int16(
         (int32(tops[0]) + tops[1] + tops[2] + tops[3]) div 4
       )
-      let wooded = nvn or groves[index] or (not ring and valueNoise(
+      let wooded = nvn or groves[index] or (not solidBorders and valueNoise(
         seed, 0xD1B54A32D192ED03'u64, int(x), int(y), 7
       ) > 160)
       if clear[index]:
-        if (not nvn and not ring) or paths[index]:
+        if (not nvn and not solidBorders) or paths[index]:
           ground.tiles[index].kind = RoadTile
-      elif solid and ring:
+      elif solid and solidBorders:
         ground.tiles[index].kind = RockTile
       elif wooded and not edge:
         map.treeWood[index] = WoodPerTree
@@ -1105,7 +1261,7 @@ proc generateMap*(
           water.tiles[(y - top) * water.width + x - riverStart].exists:
         ground.tiles[index].kind = MarshTile
       map.kinds[index] = uint8(ground.tiles[index].kind)
-  if not ring:
+  if not solidBorders:
     var forestTiles = 0
     for index in 0 ..< cells:
       if map.treeWood[index] > 0:
@@ -1129,7 +1285,7 @@ proc generateMap*(
   var hash = HashySeed
   hash.addHashy(seed)
   hash.addHashy(side)
-  if nvn: hash.addHashy(map.height)
+  if nvn or choke: hash.addHashy(map.height)
   hash.addHashy(settings.layout.ord)
   hash.addHashy(settings.size)
   hash.addHashy(settings.expansions)

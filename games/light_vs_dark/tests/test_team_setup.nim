@@ -187,35 +187,36 @@ block sparseNetworkTeamsAndReplay:
     tape.header.setup.diplomacySettings)
   doAssert playback.stateHash() == first.game.stateHash()
 
-block sparseNetworkRingReplay:
-  var config = defaultConfig(6)
-  config.useLayout(RingLayout)
-  config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 1, 0]
-  let snapshot = RoomMessage(
-    kind: RoomState, revision: 2, phase: Playing,
-    tickRate: uint32(TickRate), payload: config.toJson(),
-    seats: @[Seat(owner: 1), Seat(), Seat(owner: 2), Seat(owner: 3),
-      Seat(owner: 4), Seat()],
-    participants: @[Participant(id: 1, name: "Alice"),
-      Participant(id: 2, name: "Bob"), Participant(id: 3, name: "Chan"),
-      Participant(id: 4, name: "Devi")]
-  )
-  let
-    first = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
-      participant: 1, match: 1, snapshot: snapshot), [])
-    second = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
-      participant: 3, match: 1, snapshot: snapshot), [])
-    teams = @[0'i32, 0, 1, 1]
-  doAssert first.playerSeats == @[0, 2, 3, 4]
-  doAssert first.game.world.diplomacy.settings.teams == teams
-  doAssert first.game.networkHash() == second.game.networkHash()
-  let setup = decodeReplay(encodeReplay(first.game.recorder.data)).header.setup
-  doAssert setup.mapSettings.layout == RingLayout
-  doAssert setup.diplomacySettings.teams == teams
-  let replayMap = generateMap(setup.mapSeed, setup.players.len,
-    setup.mapSettings, setup.diplomacySettings.teams)
-  doAssert setup.mapHash == replayMap.hash
-  let playback = newGame(replayMap, setup.maximumTicks.int32, setup.diplomacySettings)
-  doAssert playback.stateHash() == first.game.stateHash()
+block sparseNetworkFixedTeamReplay:
+  for layout in [RingLayout, ChokepointLayout]:
+    var config = defaultConfig(6)
+    config.useLayout(layout)
+    config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 1, 0]
+    let snapshot = RoomMessage(
+      kind: RoomState, revision: 2, phase: Playing,
+      tickRate: uint32(TickRate), payload: config.toJson(),
+      seats: @[Seat(owner: 1), Seat(), Seat(owner: 2), Seat(owner: 3),
+        Seat(owner: 4), Seat()],
+      participants: @[Participant(id: 1, name: "Alice"),
+        Participant(id: 2, name: "Bob"), Participant(id: 3, name: "Chan"),
+        Participant(id: 4, name: "Devi")]
+    )
+    let
+      first = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
+        participant: 1, match: 1, snapshot: snapshot), [])
+      second = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
+        participant: 3, match: 1, snapshot: snapshot), [])
+      teams = @[0'i32, 0, 1, 1]
+    doAssert first.playerSeats == @[0, 2, 3, 4]
+    doAssert first.game.world.diplomacy.settings.teams == teams
+    doAssert first.game.networkHash() == second.game.networkHash()
+    let setup = decodeReplay(encodeReplay(first.game.recorder.data)).header.setup
+    doAssert setup.mapSettings.layout == layout
+    doAssert setup.diplomacySettings.teams == teams
+    let replayMap = generateMap(setup.mapSeed, setup.players.len,
+      setup.mapSettings, setup.diplomacySettings.teams)
+    doAssert setup.mapHash == replayMap.hash
+    let playback = newGame(replayMap, setup.maximumTicks.int32, setup.diplomacySettings)
+    doAssert playback.stateHash() == first.game.stateHash()
 
 echo "Team setup, roster edits, sparse network teams and replay passed"

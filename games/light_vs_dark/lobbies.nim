@@ -357,7 +357,9 @@ when not defined(headless):
     let layout = config.mapSettings.layout
     if layout.requiresEqualTeams:
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
-      let rosterHint = if layout == NvnLayout: "Each pair of opposing players adds a lane."
+      let rosterHint = case layout
+        of NvnLayout: "Each pair of opposing players adds a lane."
+        of ChokepointLayout: "The first player on each team guards the entrance."
         else: "Adding two slots gives each team one player."
       sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
@@ -680,6 +682,9 @@ when not defined(headless):
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of RingLayout:
         sk.lobbyLabel("One shared expansion between neighboring bases",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of ChokepointLayout:
+        sk.lobbyLabel("One expansion mine per player",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       else:
         sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,

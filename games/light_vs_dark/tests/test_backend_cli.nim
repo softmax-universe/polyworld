@@ -56,14 +56,15 @@ block battleMapLaunch:
     discard parseGameOptions(settings, diplomacy, @["--map-layout", name])
     doAssert settings.layout == NvnLayout
 
-block ringLaunch:
-  for name in ["ring", "Ring Map"]:
+block fixedTeamLayoutLaunch:
+  for (name, layout) in [("ring", RingLayout), ("Ring Map", RingLayout),
+      ("chokepoint", ChokepointLayout), ("Choke", ChokepointLayout)]:
     var
       settings = MapSettings()
       diplomacy = DiplomacySettings()
     discard parseGameOptions(settings, diplomacy, @["--map-layout", name,
       "--bots", "players/base.bas:4"])
-    doAssert settings.layout == RingLayout
+    doAssert settings.layout == layout
 
 when defined(headless):
   echo "Testing LvD headless pacing and LLM barriers"

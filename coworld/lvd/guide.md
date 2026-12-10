@@ -58,7 +58,7 @@ positions with room for their mines and paths, avoiding edges and buildings.
 Roads have gentle random bends that smooth out at each node. The same seed
 and settings reproduce the same map. Use these local settings:
 
-- `--map-layout spoke|random|battle|ring` selects the map layout.
+- `--map-layout spoke|random|battle|ring|chokepoint` selects the map layout.
 - `--map-size N` sets the baseline side length for two players (default 90).
 - `--expansions N` sets nearby expansion mines per player, including zero.
 - `--min-distance N` sets minimum spawn separation in tiles (default 45).
@@ -77,6 +77,11 @@ them. The `expansions` setting applies to spoke and random maps.
 Ring places two equal fixed teams on opposite halves of a wavy loop. Base
 notches mirror across the diagonal, with one shared expansion mine between
 each pair of neighboring bases. The loop grows as more players join.
+
+Chokepoint gives two equal fixed teams mirrored starts on the left and right.
+A wide open field separates the two frontline bases. The first player on
+each team starts at the only entrance to their team's rear bases. Each
+player gets one personal expansion mine.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

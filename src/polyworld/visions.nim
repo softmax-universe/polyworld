@@ -624,9 +624,14 @@ proc revealVisionCached*(
         cache.sources.del(source)
   swap(cache.previous, cache.next)
 
-proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8] =
-  ## Softens only presentation edges with one deterministic box-blur pass.
-  result = newSeq[uint8](visible.len)
+proc blurVisibilityInto*(
+    dest: var seq[uint8],
+    visible: openArray[uint8],
+    width, height: int32
+) =
+  ## Softens only presentation edges into a reusable caller buffer.
+  if dest.len != visible.len:
+    dest.setLen(visible.len)
   for z in 0 ..< height:
     for x in 0 ..< width:
       var
@@ -642,4 +647,8 @@ proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8
             continue
           total += int32(visible[sampleZ * width + sampleX])
           inc count
-      result[z * width + x] = uint8(total div max(count, 1))
+      dest[z * width + x] = uint8(total div max(count, 1))
+
+proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8] =
+  ## Softens only presentation edges with one deterministic box-blur pass.
+  blurVisibilityInto(result, visible, width, height)

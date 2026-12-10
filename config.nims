@@ -20,6 +20,7 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
     continue
   let
     name = fields[0]
+    overridePath = getEnv(name.toUpperAscii() & "_PATH")
     directory = dependencyRoot / name
     source =
       if dirExists(directory / "src"):
@@ -27,12 +28,10 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
       else:
         directory
   if useCheckoutRoot:
-    if not dirExists(directory):
+    if overridePath.len == 0 and not dirExists(directory):
       raise newException(IOError, "Missing Polyworld dependency checkout at " & directory)
     switch("excludePath", source)
-    switch("path", source)
-  else:
-    switch("path", getEnv(name.toUpperAscii() & "_PATH", source))
+  switch("path", if overridePath.len > 0: overridePath else: source)
 
 --define:nimTypeNames
 --define:flatty64

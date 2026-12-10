@@ -66,10 +66,11 @@ proc renameGame*(client: RoomClient, name: string): bool =
 
 proc previewMap*(config: LvdConfig): MapData =
   config.validate()
-  if config.mapSettings.layout == NvnLayout and config.diplomacySettings.enabled:
-    raise newException(LvdError, "Battle Map requires two fixed teams.")
+  let layout = config.mapSettings.layout
   var teams: seq[int32]
-  if config.mapSettings.layout == NvnLayout:
+  if layout.requiresEqualTeams:
+    if config.diplomacySettings.enabled:
+      raise newException(LvdError, layout.layoutLabel() & " requires two fixed teams.")
     for player in 0 ..< config.playerCount:
       teams.add config.playerTeam(player)
   generateMap(config.seed, config.playerCount, config.mapSettings, teams)
@@ -105,7 +106,7 @@ proc humanAfterRemoval*(human, removed: int, count = 1): int =
 
 when not defined(headless):
   import bumpy, chroma, pixie, silky, vmath, windy
-  import polyworld/[chrome, menus, inputs]
+  import polyworld/[chrome, menus, inputs, pathing]
   import polyworld/lobbies as sharedLobbies
   import content, factions, shortcutsettings, teamlooks
   export sharedLobbies
@@ -359,9 +360,18 @@ when not defined(headless):
       at: Vec2, width: float32, enabled: bool,
       occupied: openArray[int] = []): bool =
     ## Edits the match mode and balances teams only when the count changes.
-    if config.mapSettings.layout == NvnLayout:
+    let layout = config.mapSettings.layout
+    if layout.requiresEqualTeams:
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
-      sk.lobbyLabel("Each pair of opposing players adds a lane.",
+      let rosterHint = case layout
+        of NvnLayout: "Each pair of opposing players adds a lane."
+        of ChokepointLayout, WoodlandChokepointLayout, CompactChokepointLayout:
+          "The first player on each team guards the entrance."
+        of GoldRushLayout, WaterGoldRushLayout:
+          "The teams alternate around the central clearing."
+        of MeadowLayout, CompactMeadowLayout: "The teams mirror each other across the diagonal."
+        else: "Adding two slots gives each team one player."
+      sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
       return
     let
@@ -557,7 +567,7 @@ when not defined(headless):
     if (cachedPreview.side == 0 and previewError.len == 0) or
       previewSeed != config.seed or previewPlayers != config.playerCount or
       previewSettings != config.mapSettings or
-      (config.mapSettings.layout == NvnLayout and
+      (config.mapSettings.layout.requiresEqualTeams and
         previewDiplomacy != config.diplomacySettings):
       previewSeed = config.seed
       previewPlayers = config.playerCount
@@ -581,13 +591,16 @@ when not defined(headless):
     for y in countup(top, top + height - 1, step):
       for x in countup(0'i32, side - 1, step):
         let i = int(y * side + x)
-        let tint = if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
-          elif cachedPreview.passable[i] == 0: rgbx(77, 75, 83, 255)
+        let tint =
+          if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
+          elif cachedPreview.passable[i] == 0:
+            if cachedPreview.kinds[i] == uint8(MarshTile): rgbx(42, 68, 112, 255)
+            else: rgbx(77, 75, 83, 255)
           else: rgbx(123, 150, 82, 255)
         sk.drawRect(origin + vec2(x.float32, (y - top).float32) * cell,
           vec2(min(step, side - x).float32, min(step, top + height - y).float32) * cell,
           tint)
-    if config.mapSettings.layout == NvnLayout:
+    if config.mapSettings.layout.requiresEqualTeams:
       for mine in cachedPreview.mines:
         let point = origin + vec2(mine.origin.x.float32,
           (mine.origin.y.int32 - top).float32) * cell
@@ -600,9 +613,13 @@ when not defined(headless):
       width - 142, "LobbyBold")
     sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)
     sk.lobbyLabel(
-      if config.mapSettings.layout == NvnLayout:
-        let lanes = config.playerCount div 2
-        $lanes & "v" & $lanes & ", " & $lanes & (if lanes == 1: " lane" else: " lanes")
+      if config.mapSettings.layout.requiresEqualTeams:
+        let teamSize = config.playerCount div 2
+        let versus = $teamSize & "v" & $teamSize
+        if config.mapSettings.layout == NvnLayout:
+          versus & ", " & $teamSize & (if teamSize == 1: " lane" else: " lanes")
+        else:
+          versus
       elif config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142
@@ -662,19 +679,41 @@ when not defined(headless):
     elif page == 1:
       sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
       var selected = config.mapSettings.layout.layoutLabel()
-      var labels: array[MapLayout, string]
+      var labels: seq[string]
       for layout in MapLayout:
-        labels[layout] = layout.layoutLabel()
+        if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout,
+            GoldRushLayout, MeadowLayout} or
+            layout == config.mapSettings.layout:
+          labels.add layout.layoutLabel()
       sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
       if selected != config.mapSettings.layout.layoutLabel():
         for layout in MapLayout:
-          if labels[layout] == selected:
-            if layout == NvnLayout: config.useBattleMap(occupied)
-            else: config.mapSettings.layout = layout
+          if layout.layoutLabel() == selected:
+            config.useLayout(layout, occupied)
+            break
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
-      if config.mapSettings.layout == NvnLayout:
+      case config.mapSettings.layout
+      of NvnLayout:
         sk.lobbyLabel("Four expansion mines per player, one contested mine per lane",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of RingLayout:
+        sk.lobbyLabel("One shared expansion between neighboring bases",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of IslandLayout, CoastalIslandLayout:
+        sk.lobbyLabel("Two mines at each shared expansion",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of WoodlandChokepointLayout, CompactChokepointLayout:
+        sk.lobbyLabel("One personal expansion each, plus contested field gold",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of GoldRushLayout, WaterGoldRushLayout:
+        sk.lobbyLabel("One rear expansion per base, plus shared central gold",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of MeadowLayout, CompactMeadowLayout:
+        sk.lobbyLabel("One personal expansion per player, plus a shared mine",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of ChokepointLayout:
+        sk.lobbyLabel("One expansion mine per player",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       else:
         sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,

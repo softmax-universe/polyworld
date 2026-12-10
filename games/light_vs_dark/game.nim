@@ -58,8 +58,13 @@ when defined(coworld):
     of "spoke", "spokes": result.layout = SpokeLayout
     of "random": result.layout = RandomLayout
     of "battle", "battle map", "nvn": result.layout = NvnLayout
+    of "island", "ring", "ring map": result.layout = CoastalIslandLayout
+    of "chokepoint", "choke": result.layout = CompactChokepointLayout
+    of "gold-rush", "goldrush", "gold rush": result.layout = WaterGoldRushLayout
+    of "meadow": result.layout = CompactMeadowLayout
     else:
-      raise newException(LvdError, "map_layout must be spoke, random, or battle.")
+      raise newException(LvdError,
+        "map_layout must be spoke, random, battle, island, chokepoint, gold-rush, or meadow.")
     result.size = options.mapSize
     result.expansions = options.expansions
     result.minDistance = options.minDistance
@@ -88,7 +93,7 @@ proc usage() =
 Bots fill the roster in order around the optional human slot.
 The default match lasts 20 minutes and uses seed 2026.
 
-  --map-layout MODE  battle, spoke, or random.
+  --map-layout MODE  battle, island, chokepoint, gold-rush, meadow, spoke, or random.
   --map-size N     Baseline map side for two players (default 90 tiles).
   --expansions N   Nearby expansions per player in spoke and random maps (default 2).
   --min-distance N Minimum spawn separation in tiles (default 45).
@@ -139,7 +144,12 @@ proc parseGameOptions*(
         of "spoke", "spokes": settings.layout = SpokeLayout
         of "random": settings.layout = RandomLayout
         of "battle", "battle map", "nvn": settings.layout = NvnLayout
-        else: fail("--map-layout must be spoke, random, or battle")
+        of "island", "ring", "ring map": settings.layout = CoastalIslandLayout
+        of "chokepoint", "choke": settings.layout = CompactChokepointLayout
+        of "gold-rush", "goldrush", "gold rush": settings.layout = WaterGoldRushLayout
+        of "meadow": settings.layout = CompactMeadowLayout
+        else:
+          fail("--map-layout must be spoke, random, battle, island, chokepoint, gold-rush, or meadow")
       of "--map-size":
         settings.size = parsePositiveInt32(
           arguments.argumentValue(index, argument), argument
@@ -297,7 +307,7 @@ proc initializeMatch*() =
       contentHash: contentHash(),
       players: players,
       mapSettings: mapSettings,
-      diplomacySettings: (if mapSettings.layout == NvnLayout:
+      diplomacySettings: (if mapSettings.layout.requiresEqualTeams:
         run.world.diplomacy.settings else: diplomacySettings)
     ))
     run.recorder.data.config =

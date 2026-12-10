@@ -1199,10 +1199,9 @@ block waterGoldRush:
     map = generateMap(42, 6, distant)
   doAssert map.side == generatedMapSide(42, 6, distant)
 
-echo "Testing Meadow's mirrored starts, open ground, and scattered groves"
-block meadowLayout:
+proc checkMeadowLayout(layout: MapLayout) =
   let
-    settings = MapSettings(layout: MeadowLayout)
+    settings = MapSettings(layout: layout)
     roster = @[7'i32, 7, 3, 3, 7, 3]
     map = generateMap(DefaultSeed, roster.len, settings, roster)
     repeated = generateMap(DefaultSeed, roster.len, settings, roster)
@@ -1292,6 +1291,29 @@ block meadowLayout:
         if hallFits: break
       doAssert hallFits, "Every Meadow expansion should support a Town Hall."
   for count in expansions: doAssert count == 1
+
+echo "Testing Meadow's mirrored starts, open ground, and scattered groves"
+for layout in [MeadowLayout, CompactMeadowLayout]:
+  checkMeadowLayout(layout)
+
+echo "Testing the smaller Meadow dimensions"
+block compactMeadowSize:
+  let
+    legacy = MapSettings(layout: MeadowLayout)
+    compact = MapSettings(layout: CompactMeadowLayout)
+  for players in [2, 6, 12]:
+    let
+      oldSide = generatedMapSide(DefaultSeed, players, legacy)
+      newSide = generatedMapSide(DefaultSeed, players, compact)
+      map = generateMap(DefaultSeed, players, compact)
+    doAssert map.side == newSide and newSide mod 2 == 0
+    doAssert newSide * 100 in oldSide * 68 .. oldSide * 72
+
+  let
+    distant = MapSettings(layout: CompactMeadowLayout, size: 128, minDistance: 90)
+    map = generateMap(42, 6, distant)
+  doAssert map.side == generatedMapSide(42, 6, distant)
+  doAssert map.side >= distant.size
 
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),

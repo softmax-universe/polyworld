@@ -61,7 +61,7 @@ block fixedTeamLayoutLaunch:
       ("Ring Map", CoastalIslandLayout), ("chokepoint", CompactChokepointLayout),
       ("Choke", CompactChokepointLayout), ("gold-rush", WaterGoldRushLayout),
       ("goldrush", WaterGoldRushLayout), ("Gold Rush", WaterGoldRushLayout),
-      ("meadow", MeadowLayout)]:
+      ("meadow", CompactMeadowLayout)]:
     var
       settings = MapSettings()
       diplomacy = DiplomacySettings()

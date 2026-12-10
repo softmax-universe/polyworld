@@ -94,7 +94,7 @@ farther from the center than their base. The clearing has one contested
 gold mine per player.
 
 Meadow gives two equal fixed teams mirrored starts across the northwest to
-southeast diagonal. Irregular tree clumps dot an otherwise open field.
+southeast diagonal. Irregular tree clumps dot the compact, open field.
 Each player has one personal expansion mine, and one neutral mine sits on
 the diagonal.
 

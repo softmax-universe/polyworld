@@ -61,7 +61,7 @@ when defined(coworld):
     of "island", "ring", "ring map": result.layout = CoastalIslandLayout
     of "chokepoint", "choke": result.layout = CompactChokepointLayout
     of "gold-rush", "goldrush", "gold rush": result.layout = WaterGoldRushLayout
-    of "meadow": result.layout = MeadowLayout
+    of "meadow": result.layout = CompactMeadowLayout
     else:
       raise newException(LvdError,
         "map_layout must be spoke, random, battle, island, chokepoint, gold-rush, or meadow.")
@@ -147,7 +147,7 @@ proc parseGameOptions*(
         of "island", "ring", "ring map": settings.layout = CoastalIslandLayout
         of "chokepoint", "choke": settings.layout = CompactChokepointLayout
         of "gold-rush", "goldrush", "gold rush": settings.layout = WaterGoldRushLayout
-        of "meadow": settings.layout = MeadowLayout
+        of "meadow": settings.layout = CompactMeadowLayout
         else:
           fail("--map-layout must be spoke, random, battle, island, chokepoint, gold-rush, or meadow")
       of "--map-size":

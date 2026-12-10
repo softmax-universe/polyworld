@@ -1,5 +1,5 @@
 ## nim c -r tools/lvd/build_order_poster.nim docs/lvd-balance/build-orders.json
-import std/[json, math, os, strutils, tables]
+import std/[algorithm, json, math, os, strutils, tables]
 import pixie, chroma, vmath
 import ../../games/light_vs_dark/content
 import ../../games/light_vs_dark/assets as lvdAssets
@@ -243,6 +243,7 @@ proc main() =
   for id in ["archers", "soldiers", "mixed", "riders", "guard-towers", "cannon-towers",
       "catapults", "spiders", "daemon"]:
     cards.add goals[id].buildCard
+  cards.sort(proc(a, b: BuildCard): int = cmp(a.seconds, b.seconds))
   var rowHeights = newSeq[int]((cards.len + Columns - 1) div Columns)
   for i, card in cards:
     rowHeights[i div Columns] = max(rowHeights[i div Columns], card.cardHeight)

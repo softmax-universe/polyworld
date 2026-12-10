@@ -41,7 +41,8 @@ congestion, and cast readiness. The reported times use the fastest measured
 opening in each tested group. The opponent stays idle to isolate the opening.
 The measurements use the match clock. Each poster card shows the goal lineup
 and finish time for the fastest measured opening, with one Hall preferred when
-the times tie. The icon sequence reads left to right, then down. It combines
+the times tie. Cards are sorted by finish time, fastest first. The icon
+sequence reads left to right, then down. It combines
 worker assignments, transfers, and unit training with construction and
 research. A plus identifies training, resource badges show assignments and
 switches, and a green spark identifies a spell cast. The report retains exact

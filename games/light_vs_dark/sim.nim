@@ -1170,13 +1170,10 @@ proc retireDeferredPurchase(w: World, player, entityId: int32) =
       side.deferredSources.delete(index)
 
 proc discardTrainingQueue(w: World, building: var Building) =
-  ## Destroyed sites retire unpaid requests and release paid training food.
+  ## Destroyed sites retire their unpaid funding requests.
   for slot in 0 ..< building.queueLength:
     if building.queueFunding[slot] == TrainingWaiting:
       w.retireDeferredPurchase(building.owner, building.id)
-    else:
-      let kind = UnitKind(building.queue[slot] - 1)
-      w.players[building.owner].foodUsed -= unitOf(building.owner, kind).food
   building.queueLength = 0
   building.queue = default(typeof(building.queue))
   building.queueTickets = default(typeof(building.queueTickets))
@@ -1776,8 +1773,7 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     tile: Tile2): int32 =
   ## Creates one unit on a free tile and returns its identifier.
   ##
-  ## Training reserves food when it pays for a unit, and the opening peons
-  ## are charged by the setup code.
+  ## Training and match setup charge food when they put units on the map.
   result = w.nextUnitId
   inc w.nextUnitId
   w.registerUnit Unit(
@@ -1943,7 +1939,7 @@ proc hallDefeatTicksRemaining*(w: World, player: int32): int32 =
   max(0'i32, w.players[player].hallLossDeadline - w.tick)
 
 proc razeBuilding(w: World, index: int32) =
-  ## Starts a structure's collapse and releases its reserved training food.
+  ## Starts a structure's collapse and clears its production.
   let owner = w.buildings[index].owner
   w.buildings[index].state = BuildingDying
   w.buildings[index].deathTicks = RubbleTicks
@@ -4545,14 +4541,17 @@ proc constructionHp(building: Building, remaining: int32): int32 =
 
 proc canFundTraining(w: World, owner: int32, stats: UnitStats): bool =
   let side = addr w.players[owner]
-  side.gold >= stats.gold and side.wood >= stats.wood and
-    side.foodUsed + stats.food <= side.foodCap and
-    w.unitCount(owner) < UnitsPerPlayer
+  side.gold >= stats.gold and side.wood >= stats.wood
+
+proc hasTrainingFood*(w: World, player: int32, kind: UnitKind): bool =
+  ## Food is needed when a finished trainee leaves its producer.
+  if w == nil or player < 0 or player >= w.players.len: return false
+  let side = addr w.players[player]
+  side.foodUsed + unitOf(player, kind).food <= side.foodCap
 
 proc payTrainingCost(w: World, owner: int32, stats: UnitStats) =
   w.players[owner].gold -= stats.gold
   w.players[owner].wood -= stats.wood
-  w.players[owner].foodUsed += stats.food
 
 proc resetTrainingClock(building: var Building, instant: bool) =
   building.trainTicks =
@@ -4567,7 +4566,7 @@ proc queueTraining(w: World, building: var Building, kind: UnitKind,
   let owner = building.owner
   var slot = building.queueLength
   if funding == TrainingFunded:
-    # Paid work must be able to run while unfunded entries wait for food.
+    # Paid work can run while unpaid entries wait for funding.
     while slot > 0 and building.queueFunding[slot - 1] == TrainingWaiting:
       building.queue[slot] = building.queue[slot - 1]
       building.queueTickets[slot] = building.queueTickets[slot - 1]
@@ -4603,6 +4602,31 @@ proc fundDeferredTraining(w: World, index: int32, stats: UnitStats) =
   building[].resetTrainingClock(w.instantTraining)
 
 proc canTrain*(w: World, buildingId: int32, kind: UnitKind, deferred = false): bool
+
+proc advanceTraining(w: World, building: var Building) =
+  ## Finish the work on schedule and hold the completed trainee until it can spawn.
+  if building.queueLength == 0 or building.queueFunding[0] == TrainingWaiting:
+    return
+  if building.trainTicks > 0:
+    dec building.trainTicks
+  if building.trainTicks > 0: return
+  let
+    owner = building.owner
+    kind = UnitKind(building.queue[0] - 1)
+  if not w.hasTrainingFood(owner, kind) or w.unitCount(owner) >= UnitsPerPlayer:
+    return
+  let spawn = w.freeTileAround(building.origin, building.footprint)
+  if not w.map.inGrid(spawn): return
+  let
+    repeat = building.repeatTraining and building.queueFunding[0] == TrainingDeferredFunded
+    id = w.spawnUnit(owner, kind, spawn)
+  w.players[owner].foodUsed += unitOf(owner, kind).food
+  inc w.players[owner].unitsTrained
+  w.removeTrainingSlot(building, 0)
+  if repeat and w.canTrain(building.id, kind, deferred = true):
+    w.queueTraining(building, kind, TrainingWaiting)
+  if building.hasRally:
+    w.followRally(w.unitIndex(id), building)
 
 proc advanceBuilding(w: World, index: int32): bool =
   ## Runs construction, research, training, and a tower's installed weapon.
@@ -4661,28 +4685,7 @@ proc advanceBuilding(w: World, index: int32): bool =
         building.researchLevel
       w.buildings[index].clearResearch()
 
-  if w.buildings[index].queueLength > 0 and
-      w.buildings[index].queueFunding[0] != TrainingWaiting:
-    if w.buildings[index].trainTicks > 0:
-      dec w.buildings[index].trainTicks
-    if w.buildings[index].trainTicks <= 0:
-      let
-        kind = UnitKind(w.buildings[index].queue[0] - 1)
-        spawn = w.freeTileAround(w.buildings[index].origin,
-          w.buildings[index].footprint)
-      if w.map.inGrid(spawn) and
-          w.unitCount(w.buildings[index].owner) < UnitsPerPlayer:
-        let
-          owner = w.buildings[index].owner
-          repeat = w.buildings[index].repeatTraining and
-            w.buildings[index].queueFunding[0] == TrainingDeferredFunded
-          id = w.spawnUnit(owner, kind, spawn)
-        inc w.players[owner].unitsTrained
-        w.removeTrainingSlot(w.buildings[index], 0)
-        if repeat and w.canTrain(w.buildings[index].id, kind, deferred = true):
-          w.queueTraining(w.buildings[index], kind, TrainingWaiting)
-        if w.buildings[index].hasRally:
-          w.followRally(w.unitIndex(id), w.buildings[index])
+  w.advanceTraining(w.buildings[index])
 
   let tower = w.buildings[index]
   if tower.kind != TowerBuilding or tower.towerUpgrade == NoTowerUpgrade:
@@ -5648,7 +5651,6 @@ proc fundDeferredPurchases(w: World) =
     var
       gold = side.gold
       wood = side.wood
-      livingUnits = -1'i32
     for turn, source in side.deferredSources:
       let
         isWorker = source.entityId.isUnitId
@@ -5676,9 +5678,6 @@ proc fundDeferredPurchases(w: World) =
             building.queueLength == 0 or building.queueFunding[0] != TrainingWaiting:
           continue
         training = unitOf(player, UnitKind(building.queue[0] - 1))
-        if side.foodUsed + training.food > side.foodCap: continue
-        if livingUnits < 0: livingUnits = w.unitCount(player)
-        if livingUnits >= UnitsPerPlayer: continue
         cost = (training.gold, training.wood)
       if gold < cost.gold or wood < cost.wood:
         # Protect this ready job's share while letting later jobs spend surplus.
@@ -5880,7 +5879,6 @@ proc cancelTrainingSlot(w: World, building: var Building, slot: int32) =
     let stats = unitOf(player, UnitKind(building.queue[slot] - 1))
     w.players[player].gold += stats.gold
     w.players[player].wood += stats.wood
-    w.players[player].foodUsed -= stats.food
   w.removeTrainingSlot(building, slot)
 
 proc applyCancelTraining*(w: World, player, buildingId, ticket: int32): bool =

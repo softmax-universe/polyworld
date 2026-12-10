@@ -91,7 +91,7 @@ block walkingBuilderDoesNotDelayReadySources:
   doAssert not constructionInRange(site, worker)
   doAssert w.tileOpen(siteOrigin) and not w.tileOpen(farmOrigin)
   doAssert w.players[0].gold == barracks.gold and w.players[0].wood == barracks.wood
-  doAssert w.players[0].foodUsed == foodBefore + peon.food
+  doAssert w.players[0].foodUsed == foodBefore
   discard w.awaitFoundation(0, BarracksBuilding, siteOrigin.x, siteOrigin.y)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
 
@@ -249,20 +249,20 @@ block plainTrainingPrepaysAndCanCancelIndependentlyOfADeferredSlot:
   w.players[0].wood = cleric.wood
   doAssert w.applyTrain(0, church, ClericUnit.ord)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
-  doAssert w.players[0].foodUsed == foodBefore + cleric.food
+  doAssert w.players[0].foodUsed == foodBefore
   doAssert w.buildings[index].queueFunding[0] == TrainingFunded
   doAssert w.buildings[index].queueFunding[1] == TrainingWaiting
   let paid = w.buildings[index].queueTickets[0]
   doAssert w.applyCancelTraining(0, church, ghost)
   doAssert not w.applyCancelTraining(0, church, ghost)
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
-  doAssert w.players[0].foodUsed == foodBefore + cleric.food
+  doAssert w.players[0].foodUsed == foodBefore
   doAssert w.applyCancelTraining(0, church, paid)
   doAssert not w.applyCancelTraining(0, church, paid)
   doAssert w.players[0].gold == cleric.gold and w.players[0].wood == cleric.wood
   doAssert w.players[0].foodUsed == foodBefore
 
-block foodBlockedProducerDoesNotDelayItsFarm:
+block deferredTrainingFinishesBeforeTheFarmCreatesFood:
   let
     w = trafficFixture(0, "open").world
     worker = w.workerAt(20, 20)
@@ -274,16 +274,57 @@ block foodBlockedProducerDoesNotDelayItsFarm:
   w.players[0].foodCap = foodBefore
   w.players[0].gold = peon.gold + farm.gold
   w.players[0].wood = peon.wood + farm.wood
-  doAssert not w.applyTrain(0, hall, PeonUnit.ord)
+  doAssert w.applyRepeatTraining(0, hall, true)
   doAssert w.applyTrain(0, hall, PeonUnit.ord, deferred = true)
+  let ticket = w.buildings[hallIndex].queueTickets[0]
   doAssert w.applyBuild(0, worker.id, FarmBuilding.ord, 21, 20, append = true)
-  w.advance(2)
-  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
-  doAssert w.players[0].gold == peon.gold and w.players[0].foodUsed == foodBefore
-  doAssert not w.tileOpen(21, 20)
-  w.advance(farm.buildTicks + 2)
+  w.advance(1)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
+  doAssert w.buildings[hallIndex].trainTicks == peon.trainTicks - 1
+  doAssert w.players[0].gold == farm.gold and w.players[0].foodUsed == foodBefore
+  doAssert w.tileOpen(21, 20)
+  w.advance(1)
+  doAssert not w.tileOpen(21, 20)
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+  w.advance(peon.trainTicks - 2)
+  doAssert w.buildings[hallIndex].trainTicks == 0
+  doAssert w.buildings[hallIndex].queueLength == 1
+  doAssert w.buildings[hallIndex].queueTickets[0] == ticket
+  doAssert w.players[0].unitsTrained == 0 and w.players[0].foodUsed == foodBefore
+
+  w.advance(farm.buildTicks - peon.trainTicks + 2)
+  doAssert w.players[0].unitsTrained == 1
+  doAssert w.buildings[hallIndex].queueLength == 1
+  doAssert w.buildings[hallIndex].queueTickets[0] > ticket
+  doAssert w.buildings[hallIndex].queueFunding[0] == TrainingWaiting
   doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore + peon.food
+
+block oneOfTwoFinishedTraineesCanUseTheLastFood:
+  let
+    w = trafficFixture(0, "open").world
+    first = w.hallFor(0)
+    second = w.addFixtureBuilding(0, TownHallBuilding, 20, 20)
+    secondIndex = w.buildingIndex(second)
+    peon = unitOf(0, PeonUnit)
+    foodBefore = w.players[0].foodUsed
+    firstUnit = w.nextUnitId
+  w.players[0].foodCap = foodBefore + peon.food
+  w.players[0].gold = 2 * peon.gold
+  w.players[0].wood = 2 * peon.wood
+  doAssert w.applyTrain(0, first, PeonUnit.ord)
+  doAssert w.applyTrain(0, second, PeonUnit.ord, deferred = true)
+  w.advance(peon.trainTicks)
+  doAssert w.productionSite(first).queueLength == 0
+  doAssert w.buildings[secondIndex].trainTicks == 0
+  doAssert w.buildings[secondIndex].queueLength == 1
+  doAssert w.players[0].unitsTrained == 1
+  doAssert w.players[0].foodUsed == foodBefore + peon.food
+  w.damageEntity(firstUnit, w.units[w.unitIndex(firstUnit)].hp)
+  doAssert w.players[0].foodUsed == foodBefore
+  w.advance(1)
+  doAssert w.buildings[secondIndex].queueLength == 0
+  doAssert w.players[0].unitsTrained == 2
+  doAssert w.players[0].foodUsed == foodBefore + peon.food
 
 block losingAProducerClearsItsWaitingOrdersWithoutRefundingThem:
   let
@@ -305,7 +346,13 @@ block losingAProducerClearsItsWaitingOrdersWithoutRefundingThem:
   doAssert w.players[0].gold == peon.gold and w.players[0].foodUsed == foodBefore
   w.advance(2)
   doAssert w.buildings[hallIndex].queueFunding[0] == TrainingDeferredFunded
-  doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore + peon.food
+  doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore
+  w.players[0].foodCap = foodBefore
+  w.advance(peon.trainTicks)
+  doAssert w.buildings[hallIndex].queueLength == 1 and w.buildings[hallIndex].trainTicks == 0
+  w.damageEntity(hall, w.buildings[hallIndex].hp)
+  doAssert w.buildings[hallIndex].queueLength == 0
+  doAssert w.players[0].gold == 0 and w.players[0].foodUsed == foodBefore
 
 block cancellingOneDeferredOrderLeavesItsSourceEnrolled:
   let

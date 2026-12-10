@@ -456,8 +456,7 @@ proc shortcutBlockReason(world: World, player: int32,
   if action notin world.contextualActions(player, selected): return
   if action in TrainPeonShortcut .. TrainSummonShortcut:
     let stats = unitOf(player, UnitKind(action.ord - TrainPeonShortcut.ord))
-    result = world.purchaseResourceReason(player, stats.gold, stats.wood,
-      stats.food)
+    result = world.purchaseResourceReason(player, stats.gold, stats.wood)
   elif action.isResearchShortcut:
     let
       kind = action.shortcutResearch
@@ -1169,6 +1168,9 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
     sk.drawTrainPortrait(slot, icon, teamColors[building.owner],
       funding != TrainingWaiting, 0, modelPortrait = icon != unitSymbolKey(kind))
     sk.drawTrainingFunding(slot, funding, building.repeatTraining)
+    if i == 0 and job.work == TrainingWork and job.done == job.total and
+        not run.world.hasTrainingFood(building.owner, kind):
+      sk.drawTrainingFoodWait(slot)
     if canCommand and building.owner == player and building.queueTickets[i] > 0:
       trainingQueueTargets.add TrainingQueueTarget(panel: slot,
         buildingId: building.id, ticket: building.queueTickets[i])
@@ -1889,8 +1891,7 @@ proc drawUi*(
         let paysLater = run.world.selectedTrainingIsDeferred(player, commandIds,
           kind, deferred = shiftQueue)
         if not paysLater:
-          shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood,
-            stats.food)
+          shortfall = run.world.purchaseShortfall(player, stats.gold, stats.wood)
         sk.drawTrainCosts(slot, stats.gold, stats.wood)
         hoveredTarget = unitTooltipTarget(kind, player)
         hoveredIcon = icon
@@ -2114,8 +2115,7 @@ proc drawUi*(
         currentShortcuts.commandKeyLabel(action, commandMenuArmed))
     if hovered:
       hoveredAnchor = slot
-      hoveredDetails.showCostShortfalls(shortfall.gold, shortfall.wood,
-        shortfall.food)
+      hoveredDetails.showCostShortfalls(shortfall.gold, shortfall.wood)
       if showCommandKey:
         hoveredDetails.subtitle.add " / Shortcut: " & currentShortcuts[action]
       if action in BuildMenuActions:

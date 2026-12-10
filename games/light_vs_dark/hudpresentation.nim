@@ -114,6 +114,22 @@ proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
     sk.drawRect(at, vec2(side), rgbx(13, 22, 35, 255))
     sk.drawSprite("loop", at, vec2(side), rgbx(161, 225, 179, 255))
 
+proc drawTrainingFoodWait*(sk: Silky, slot: GameUiPanel) =
+  ## Marks a completed trainee that needs more food to spawn.
+  let
+    size = vec2(slot.size.x - 4, 14)
+    at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+    warning = rgbx(247, 207, 145, 255)
+  sk.drawRect(at, size, rgbx(48, 34, 23, 255))
+  if slot.size.x < 34:
+    let side = min(size.x, size.y)
+    sk.drawSprite("food", at + (size - vec2(side)) * 0.5'f, vec2(side))
+  else:
+    const FullLabel = "Needs food"
+    let label = if sk.getTextSize("Small", FullLabel).x <= size.x: FullLabel
+      else: "Food"
+    sk.drawLabel(label, at, size, warning, "Small", CenterAlign)
+
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =
   ## Unit costs occupy the upper two rows, leaving the lower-right count clear.
   ## Caller keeps the original full-slot hover test and tooltip anchor.

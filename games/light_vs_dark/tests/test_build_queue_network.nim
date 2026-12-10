@@ -45,10 +45,11 @@ proc buildingAt(w: World, origin: Tile2): Building =
     if building.owner == 0 and building.origin == origin:
       return building
 
-proc replayMatches(map: MapData, data: ReplayData) =
+proc replayMatches(map: MapData, data: ReplayData, initialFoodCap = -1'i32) =
   let
     playback = newGame(map, Duration, data.header.setup.diplomacySettings)
     cursor = initReplayPlayer(data)
+  if initialFoodCap >= 0: playback.world.players[0].foodCap = initialFoodCap
   proc replay(w: World) =
     ## Replays the recorded commands without injecting sites or resources.
     var action: ReplayAction
@@ -335,6 +336,8 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
     w = alice.game.world
     peonCost = unitOf(0, PeonUnit)
     originalFood = w.players[0].foodUsed
+  w.players[0].foodCap = originalFood
+  bob.game.world.players[0].foodCap = originalFood
   doAssert FarmCost.gold + peonCost.gold <= StartingGold
   doAssert FarmCost.gold + 2 * peonCost.gold > StartingGold
   doAssert 2 * FarmCost.gold + peonCost.gold > StartingGold
@@ -362,7 +365,7 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
   doAssert deferredTrain.kind == ActionTrain and deferredTrain.append
   var
     originalTicket, repeatTicket: int32
-    startedTraining, startedConstruction, removedRepeat: bool
+    startedTraining, startedConstruction, waitedForFood, removedRepeat: bool
   for tick in 1'u32 .. Duration.uint32:
     let packet = RoomMessage(kind: TickPacket,
       seats: alice.client.snapshot.seats, match: 1, tick: tick,
@@ -385,13 +388,18 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
       doAssert current.queueTickets[0] == originalTicket
       doAssert w.players[0].gold == StartingGold - peonCost.gold
       doAssert w.players[0].wood == StartingWood - peonCost.wood
-      doAssert w.players[0].foodUsed == originalFood + peonCost.food
+      doAssert w.players[0].foodUsed == originalFood
+    if current.queueLength == 1 and current.queueFunding[0] == TrainingDeferredFunded and
+        current.trainTicks == 0:
+      waitedForFood = true
+      doAssert current.queueTickets[0] == originalTicket and w.players[0].foodUsed == originalFood
     if not startedConstruction and farm.id != NoEntity:
       startedConstruction = true
       doAssert startedTraining and w.buildingAt(second).id == NoEntity
       doAssert w.players[0].gold == StartingGold - FarmCost.gold - peonCost.gold
       doAssert w.players[0].wood == StartingWood - FarmCost.wood - peonCost.wood
     if repeatTicket == 0 and w.players[0].unitsTrained == 1:
+      doAssert waitedForFood and farm.state == BuildingComplete
       doAssert current.queueLength == 1 and current.queueFunding[0] == TrainingWaiting
       repeatTicket = current.queueTickets[0]
       doAssert repeatTicket > originalTicket
@@ -404,14 +412,14 @@ block aTownHallCanTrainWhileAWorkerTravelsAndKeepsItsRepeatOnBothPeers:
       doAssert w.players[0].foodUsed == originalFood + peonCost.food
       break
     packets = alice.takeCommands()
-  doAssert startedTraining and startedConstruction and repeatTicket > 0 and removedRepeat
+  doAssert startedTraining and startedConstruction and waitedForFood and repeatTicket > 0 and removedRepeat
   let saved = decodeReplay(encodeReplay(alice.game.recorder.data))
   doAssert saved.actions.len == 6
   doAssert saved.actions[2].kind == ActionRepeatTraining and saved.actions[2].first == 1
   doAssert saved.actions[3].kind == ActionTrain and saved.actions[3].append
   doAssert saved.actions[4].kind == ActionCancelTraining and saved.actions[4].first == repeatTicket
   doAssert saved.actions[5].kind == ActionRepeatTraining and saved.actions[5].first == 0
-  replayMatches(w.map, saved)
+  replayMatches(w.map, saved, initialFoodCap = originalFood)
 
 block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
   clearPlayerCommands()
@@ -519,10 +527,11 @@ block aBarracksBlueprintKeepsTrainingAndRepeatOnBothPeers:
       startedTraining = true
       doAssert site.queueTickets[0] == firstTicket
       doAssert w.players[0].gold == StartingGold - barracksCost.gold - soldierCost.gold
-      doAssert w.players[0].foodUsed == initialFood + soldierCost.food
+      doAssert w.players[0].foodUsed == initialFood
     elif w.players[0].unitsTrained == 1:
       doAssert site.queueLength == 1 and site.queueFunding[0] == TrainingWaiting
       doAssert site.queueTickets[0] > cancelledTicket
+      doAssert w.players[0].foodUsed == initialFood + soldierCost.food
       repeated = true
       break
   doAssert laidFoundation and startedTraining and repeated

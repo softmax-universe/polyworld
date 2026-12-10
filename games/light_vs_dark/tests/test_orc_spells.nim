@@ -432,12 +432,15 @@ block completedTrainingWaitsForSummonFilledUnitCap:
     food = world.players[0].foodUsed
   world.run(1)
   doAssert world.buildings[churchIndex].queueLength == 1
+  doAssert world.buildings[churchIndex].trainTicks == 0
+  doAssert world.players[0].foodUsed == food
   doAssert world.unitCount(0) == UnitsPerPlayer
   world.damageEntity(summoned.id, summoned.hp)
   world.run(1)
   doAssert world.buildings[churchIndex].queueLength == 0
   doAssert world.unitCount(0) == UnitsPerPlayer
-  doAssert world.players[0].gold == gold and world.players[0].foodUsed == food
+  doAssert world.players[0].gold == gold
+  doAssert world.players[0].foodUsed == food + unitOf(0, MageUnit).food
 
 block basicHealingUsesTheSameManaAndCooldownRules:
   let

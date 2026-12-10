@@ -59,13 +59,17 @@ suite "selected producer command routing":
         if action.entityId == id: inc count
       check count == QueueSlots
 
-  test "food and wood reservations, dead or foreign producers, local acceptance":
+  test "full food allows purchases while wood and producer eligibility still apply":
     let g = fixture()
-    g.world.players[0].foodCap = g.world.players[0].foodUsed + unitOf(0, SoldierUnit).food
+    let food = g.world.players[0].foodUsed
+    g.world.players[0].foodCap = food
     require g.world.queueSelectedTrain(0, selected, SoldierUnit)
-    check not g.world.queueSelectedTrain(0, selected, SoldierUnit)
+    require g.world.queueSelectedTrain(0, selected, SoldierUnit)
+    g.flushPlayerCommands()
+    check g.submissions.len == 2
+    for action in g.submissions: check not action.append
+    g.submissions.setLen(0)
     clearPlayerCommands()
-    g.world.players[0].foodCap = 100
     g.world.players[0].wood = 0
     check not g.world.queueSelectedTrain(0, selected, CatapultUnit)
     g.world.players[0].wood = 10000
@@ -80,6 +84,7 @@ suite "selected producer command routing":
     check g.world.selectedTrainingCount(0, selected, SoldierUnit) == 1
     g.flushPlayerCommands()
     check g.world.players[0].gold == gold - unitOf(0, SoldierUnit).gold
+    check g.world.players[0].foodUsed == food
     check g.world.buildings[2].queueLength == 1
     check g.world.selectedTrainingCount(0, selected, SoldierUnit) == 1
     check g.submissions.len == 0

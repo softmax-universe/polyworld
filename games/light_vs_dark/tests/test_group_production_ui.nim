@@ -82,6 +82,8 @@ proc main() =
   sk.beginUi(window, window.size)
   let build = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomRight, PanelBuild)).buildPanels()
   sk.endUi()
+  let initialFoodCap = w.players[0].foodCap
+  w.players[0].foodCap = w.players[0].foodUsed
   let before = run.stateHash()
   drawHud(build.slots[0].origin + vec2(12), {MouseLeft})
   run.flushPlayerCommands()
@@ -114,6 +116,7 @@ proc main() =
   window.onButtonRelease(KeyTab)
   doAssert primaryId == barracks[0] and selectedIds == barracks & churches
   doAssert run.stateHash() == before
+  w.players[0].foodCap = initialFoodCap
   let
     rally = w.buildings[w.buildingIndex(barracks[0])].origin
     rallySlot = build.slots[w.contextualActions(0, barracks).card]
@@ -212,6 +215,27 @@ proc main() =
     for waiting in [firstRow.items[1], firstRow.items[2], secondRow.items[1]]:
       doAssert barWidth(waiting, TrainingBarColor) < 3
       doAssert barWidth(waiting, rgbx(42, 44, 49, 255)) < 4
+
+    let
+      foodWaitBadge = rgbx(48, 34, 23, 255)
+      firstProducer = w.buildingIndex(barracks[0])
+      initialTicks = w.buildings[firstProducer].trainTicks
+      originalFoodCap = w.players[0].foodCap
+    w.players[0].foodCap = w.players[0].foodUsed
+    drawHud(vec2(0))
+    doAssert barWidth(firstRow.items[0], foodWaitBadge) == 0
+    w.buildings[firstProducer].trainTicks = 0
+    drawHud(vec2(0))
+    let firstItem = firstRow.items[0]
+    doAssert abs(barWidth(firstItem, TrainingBarColor) - (firstItem.size.x - 2)) < 3
+    doAssert barWidth(firstItem, foodWaitBadge) > 6
+    doAssert barWidth(firstRow.items[1], foodWaitBadge) == 0
+    w.players[0].foodCap = originalFoodCap
+    drawHud(vec2(0))
+    doAssert barWidth(firstItem, foodWaitBadge) == 0
+    w.buildings[firstProducer].trainTicks = initialTicks
+    drawHud(vec2(0))
+
     let
       idle = layout.productionQueueRow(5)
       waitingArcher = firstRow.items[1]
@@ -382,7 +406,7 @@ proc main() =
     doAssert w.buildings[first].queueTickets[2] == tickets[3]
     doAssert w.buildings[second].queueLength == 1
     doAssert w.players[0].gold == mage.gold and w.players[0].wood == woodBefore + mage.wood
-    doAssert w.players[0].foodUsed == foodBefore - mage.food
+    doAssert w.players[0].foodUsed == foodBefore
 
     # Two fast presses remove the last waiting Mage and then the active Mage.
     rightClickMage()
@@ -395,7 +419,7 @@ proc main() =
     doAssert w.buildings[first].queueTickets[1] == tickets[3]
     doAssert w.buildings[second].queueLength == 0
     doAssert w.players[0].gold == 3 * mage.gold and w.players[0].wood == woodBefore + 3 * mage.wood
-    doAssert w.players[0].foodUsed == foodBefore - 3 * mage.food
+    doAssert w.players[0].foodUsed == foodBefore
     let empty = run.stateHash()
     rightClickMage()
     run.flushPlayerCommands()

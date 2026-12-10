@@ -84,7 +84,12 @@ end if
       if tick in [1, 2]:
         doAssert world.players[0].gold == 0 and world.players[0].wood == 0
       if tick == 2:
-        doAssert world.players[0].foodUsed == StartingPeons, "Expected one new training order"
+        doAssert world.players[0].foodUsed == StartingPeons - 1
+        var queuedWorkers = 0
+        for building in world.buildings:
+          if building.owner == 0 and building.kind == TownHallBuilding:
+            queuedWorkers += building.queueLength
+        doAssert queuedWorkers == 1, "Expected one new training order"
       var planned = 0
       for unit in world.units:
         if unit.owner == 0 and unit.hasBuildPlan:

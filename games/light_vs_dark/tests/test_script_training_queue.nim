@@ -82,7 +82,7 @@ for index, value in values:
   doAssert value != 0, &"BASIC training assertion {index} returned {value}"
 doAssert world.players[0].gold == before.gold + mage.gold - cleric.gold
 doAssert world.players[0].wood == before.wood + mage.wood - cleric.wood
-doAssert world.players[0].foodUsed == before.foodUsed + cleric.food - mage.food
+doAssert world.players[0].foodUsed == before.foodUsed + cleric.food
 doAssert world.players[0].unitsTrained == 1
 doAssert world.buildings[churchIndex].queueLength == 0
 

@@ -224,7 +224,7 @@ both resources are available.
 
 Each player funds at most one unpaid order per simulation tick. Funding rotates
 among the player's Workers and production buildings, and each source keeps its
-own queue order. A source waits while traveling, working, or short on food.
+own queue order. A source waits while traveling or working.
 If the next ready order is short of gold or wood, later orders can only spend
 resources beyond its cost. Direct construction and training commands spend
 available resources as soon as they are accepted.
@@ -242,8 +242,8 @@ keeps its remaining orders in sequence.
 Each player starts with one completed Town Hall and no Farm. The five opening
 workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
-Destroying a Farm removes its four food. Training pauses if the remaining
-capacity cannot support another unit; existing units survive.
+Destroying a Farm removes its four food. A finished trainee waits in its
+building if the remaining capacity cannot support it. Existing units survive.
 Each player can have up to 300 food capacity and 300 living units.
 `unitLimit()` returns the living-unit cap.
 Players may build multiple Town Halls, including simultaneous construction
@@ -339,15 +339,17 @@ that it was issued, or inspect the unit's queue before changing it.
 
 ### Training and other production
 
-`train(building, unitKind)` pays immediately and reserves the unit's food.
-`queueTrain(building, unitKind)` queues an unpaid trainee whose costs and
-food are reserved when training begins. You can queue unpaid training and set
+`train(building, unitKind)` pays gold and wood immediately.
+`queueTrain(building, unitKind)` queues an unpaid trainee whose gold and wood
+are paid when training begins. You can queue unpaid training and set
 Repeat on an unfinished producer or the ID from `buildQueueProducer`. Training
 can start once the building is complete. Both commands use a five-slot queue that
 includes the active trainee. Paid trainees go ahead of unpaid trainees at the
 same producer. `trainingCount(building)`,
 `trainingKind(building, slot)`, and `trainingTicks(building)` read the queue and
-the current trainee's remaining time. For a zero-based slot,
+the current trainee's remaining time. A paid trainee at zero ticks can wait
+for food or an open spawn tile. Food is counted when it leaves the producer.
+For a zero-based slot,
 `trainingPaid(building, slot)` gives its funded state and
 `trainingDeferred(building, slot)` gives whether it entered the unpaid queue.
 Both return `1` when true and `0` otherwise.
@@ -357,8 +359,8 @@ building or slot is unavailable. Use `cancelTraining(building, ticket)` to
 remove any trainee and refund its paid costs. Tickets are scoped to the
 calling player and follow their trainees as earlier slots clear.
 
-Use `setTrainingRepeat(building, 1)` to add each completed deferred trainee
-back to the end of that building's queue as a new unpaid entry. This includes
+Use `setTrainingRepeat(building, 1)` to add a new unpaid entry to the end of
+the queue each time a deferred trainee spawns. This includes
 units queued with `queueTrain` and ordinary player clicks or training hotkeys
 used before the building is complete. Pass `0` to turn Repeat off.
 `trainingRepeat(building)` reports whether Repeat is on.

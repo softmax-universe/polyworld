@@ -45,13 +45,12 @@ type
 
 const NoTooltipTarget* = TooltipTarget(kind: NoCommandTooltip)
 
-proc showCostShortfalls*(card: var DetailTooltip, gold, wood, food: int64) =
+proc showCostShortfalls*(card: var DetailTooltip, gold, wood: int64) =
   ## Marks only costs the player cannot currently cover.
   for i, row in card.rows.mpairs:
     let shortfall = case row.label
       of "Gold": gold
       of "Wood": wood
-      of "Food used": food
       else: 0'i64
     if shortfall > 0:
       row.value.add " (need " & $shortfall & " more)"

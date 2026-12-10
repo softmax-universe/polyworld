@@ -8,7 +8,7 @@ import
   sim, content, replays
 
 type
-  PurchaseShortfall* = tuple[gold, wood, food: int64]
+  PurchaseShortfall* = tuple[gold, wood: int64]
 
   PlayerCommandKind = enum
     CommandMove
@@ -89,7 +89,7 @@ proc purchaseFeedback*(world: World, player: int32): string =
     result = feedbackMessage
 
 proc purchaseCosts(world: World, command: PlayerCommand):
-    tuple[gold, wood, food: int32] =
+    tuple[gold, wood: int32] =
   ## Returns the cost the HUD reserves for a pending production command.
   if world == nil or command.player < 0 or
       command.player >= world.players.len:
@@ -99,31 +99,31 @@ proc purchaseCosts(world: World, command: PlayerCommand):
     if command.append or command.first notin 0'i32 .. BuildableHigh.ord.int32:
       return
     let stats = BuildingTable[BuildingKind(command.first)]
-    result = (stats.gold, stats.wood, 0'i32)
+    result = (stats.gold, stats.wood)
   of CommandTrain:
     if command.append or command.first notin 0'i32 .. UnitKind.high.ord.int32:
       return
     let stats = unitOf(command.player, UnitKind(command.first))
-    result = (stats.gold, stats.wood, stats.food)
+    result = (stats.gold, stats.wood)
   of CommandResearch:
     if command.first notin 0'i32 .. ResearchKind.high.ord.int32: return
     let
       kind = ResearchKind(command.first)
       stats = researchStats(kind, world.researchLevel(command.player, kind) + 1)
-    result = (stats.gold, stats.wood, 0'i32)
+    result = (stats.gold, stats.wood)
   of CommandUpgradeTower:
     if command.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32:
       return
     let stats = towerUpgradeStats(TowerUpgrade(command.first))
-    result = (stats.gold, stats.wood, 0'i32)
+    result = (stats.gold, stats.wood)
   else: discard
 
 proc purchaseShortfall*(world: World, player, gold, wood: int32,
-    food = 0'i32, includePending = true): PurchaseShortfall =
+    includePending = true): PurchaseShortfall =
   ## Counts how much more each resource needs after local pending purchases.
   if world == nil or player < 0 or player >= world.players.len:
     return
-  var reservedGold, reservedWood, reservedFood: int64
+  var reservedGold, reservedWood: int64
   if includePending:
     for reservation in inFlight:
       if reservation.world != world or reservation.command.player != player:
@@ -131,32 +131,26 @@ proc purchaseShortfall*(world: World, player, gold, wood: int32,
       let costs = world.purchaseCosts(reservation.command)
       reservedGold += costs.gold
       reservedWood += costs.wood
-      reservedFood += costs.food
     for command in pending:
       if command.player != player: continue
       let costs = world.purchaseCosts(command)
       reservedGold += costs.gold
       reservedWood += costs.wood
-      reservedFood += costs.food
   let side = world.players[player]
   if gold > 0:
     result.gold = max(0'i64, gold.int64 + reservedGold - side.gold.int64)
   if wood > 0:
     result.wood = max(0'i64, wood.int64 + reservedWood - side.wood.int64)
-  if food > 0:
-    result.food = max(0'i64, side.foodUsed.int64 + reservedFood + food - side.foodCap)
 
 proc purchaseResourceReason*(world: World, player, gold, wood: int32,
-    food = 0'i32, includePending = true): string =
+    includePending = true): string =
   ## Explains missing resources, accounting for local pending purchases.
-  let shortfall = world.purchaseShortfall(player, gold, wood, food, includePending)
+  let shortfall = world.purchaseShortfall(player, gold, wood, includePending)
   var missing: seq[string]
   if shortfall.gold > 0:
     missing.add "gold"
   if shortfall.wood > 0:
     missing.add "wood"
-  if shortfall.food > 0:
-    missing.add "food"
   if missing.len > 0:
     result = "Needs more " & missing.join(" and ")
 
@@ -187,8 +181,7 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
         building.state != BuildingComplete or building.kind != stats.trainedAt or
         building.queueLength >= QueueSlots or building.researchTicks > 0 or
         building.towerUpgradeTicks > 0 or
-        not world.techMet(player, stats.requires) or
-        world.unitCount(player) >= UnitsPerPlayer:
+        not world.techMet(player, stats.requires):
       return
     command.kind = CommandTrain
   of ActionResearch:
@@ -226,7 +219,7 @@ proc reportPurchaseFailure*(world: World, action: ReplayAction) =
   else: return
   let costs = world.purchaseCosts(command)
   world.setPurchaseFeedback(player, world.purchaseResourceReason(player,
-    costs.gold, costs.wood, costs.food, includePending = false))
+    costs.gold, costs.wood, includePending = false))
 
 proc matchesOrderSelection*(world: World, original, current: openArray[int32]): bool =
   ## Pruning casualties preserves an order for the surviving selection.
@@ -416,8 +409,8 @@ proc selectedProducer*(world: World, player: int32, selected: openArray[int32],
   commands.add pending
   let
     stats = unitOf(player, kind)
-    canPayNow = not deferred and world.purchaseResourceReason(player, stats.gold,
-      stats.wood, stats.food).len == 0
+    canPayNow = not deferred and world.purchaseResourceReason(player,
+      stats.gold, stats.wood).len == 0
   var start = 0
   if rotationWorld == world:
     for i, id in selected:

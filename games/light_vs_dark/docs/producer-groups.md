@@ -7,7 +7,7 @@
 - With multiple building types selected, Tab cycles the active type and keeps the full selection. The command panel, hotkeys, and queue counts follow that type.
 - Training uses `controls.queueSelectedTrain` across all eligible selected buildings of the active type.
 - Choose the smallest `queueLength + pending` load (queue slot zero is active). Equal loads rotate after the last chosen producer in stable selection order. HUD badges aggregate accepted and pending selected production.
-- Reserve gold, wood, food and queue slots before flush and while network commands are in flight. Reservations live outside simulation/hash state and survive transport flush and selection changes. `multiplayer.applyPacket` retires matching reservations only at the authoritative decision callback, including rejected actions.
+- Reserve gold, wood, and queue slots before flush and while network commands are in flight. A completed recruit uses food when it spawns. Reservations live outside simulation/hash state and survive transport flush and selection changes. `multiplayer.applyPacket` retires matching reservations only at the authoritative decision callback, including rejected actions.
 - Right-click movement rallies all eligible selected producers, including mixed unit/building movement selections. A-right and blueprint placement retain their separate existing routes.
 
 ## Native verification

@@ -346,7 +346,7 @@ block humanDirectProductionBudgetIgnoresDeferredConstruction:
   game.flushPlayerCommands()
   doAssert unit.hasBuildPlan and unit.orderQueue.len == 1
   doAssert w.purchaseShortfall(0, farm.gold, farm.wood) ==
-    (0'i64, 0'i64, 0'i64)
+    (0'i64, 0'i64)
   doAssert w.selectedProducer(0, [hallId], PeonUnit) == hallId
   doAssert w.queueSelectedTrain(0, [hallId], PeonUnit)
   doAssert w.selectedProducer(0, [hallId], PeonUnit) == NoEntity

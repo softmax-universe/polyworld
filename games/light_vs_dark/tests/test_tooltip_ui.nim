@@ -137,10 +137,8 @@ let originalFoodUsed = run.world.players[0].foodUsed
 run.world.players[0].gold = worker.gold - 25
 run.world.players[0].foodUsed = run.world.players[0].foodCap
 frame(a)
-doAssert costWarnings() == @[("Gold", $worker.gold & " (need 25 more)"),
-  ("Food used", $worker.food & " (need " & $worker.food & " more)")]
+doAssert costWarnings() == @[("Gold", $worker.gold & " (need 25 more)")]
 run.world.players[0].gold = worker.gold
-run.world.players[0].foodUsed = run.world.players[0].foodCap - worker.food
 frame(a)
 doAssert costWarnings().len == 0
 run.world.players[0].gold = originalGold

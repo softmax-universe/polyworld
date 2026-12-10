@@ -671,7 +671,7 @@ block basesGrow:
   doAssert w.units[w.unitIndex(peon)].state == UnitIdle,
     "the builder was not released when its farm finished"
 
-block trainingSpendsAndRespectsFood:
+block trainingSpendsBeforeFoodIsAvailable:
   var w = newWorld(map, MatchTicks)
   var hallId = NoEntity
   for structure in w.buildings:
@@ -679,51 +679,59 @@ block trainingSpendsAndRespectsFood:
       hallId = structure.id
   doAssert hallId != NoEntity
 
-  ## Fill the fixture's food cap independently of the opening worker count.
-  w.players[LightPlayer].foodCap = w.players[LightPlayer].foodUsed
-  doAssert not w.canTrain(hallId, PeonUnit),
-    "a full food cap still allowed training"
-  doAssert not w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord))
-
-  ## Free a slot and it should work.
-  w.players[LightPlayer].foodCap += 4
   let
     goldBefore = w.players[LightPlayer].gold
     foodBefore = w.players[LightPlayer].foodUsed
     stats = UnitTable[LightPlayer][PeonUnit]
+    index = w.buildingIndex(hallId)
+    unitsBefore = w.units.len
+  w.players[LightPlayer].foodCap = foodBefore
+  doAssert w.canTrain(hallId, PeonUnit)
   doAssert w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord)),
-    "training was rejected with food to spare"
+    "food should only be needed when a trainee leaves the building"
   doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
-  doAssert w.players[LightPlayer].foodUsed == foodBefore + stats.food,
-    "queued training did not reserve its food"
+  doAssert w.players[LightPlayer].foodUsed == foodBefore
+  let ticket = w.buildings[index].queueTickets[0]
 
   ## A soldier cannot come out of a town hall.
   doAssert not w.applyTrain(LightPlayer, hallId, int32(SoldierUnit.ord)),
     "a town hall trained a soldier"
 
-  let unitsBefore = w.units.len
-  w.run(stats.trainTicks + TickRate)
-  doAssert w.units.len == unitsBefore + 1, "the peon never appeared"
+  w.run(stats.trainTicks - 1)
+  doAssert w.buildings[index].trainTicks == 1
+  w.run(TickRate + 1)
+  doAssert w.buildings[index].trainTicks == 0
+  doAssert w.buildings[index].queueLength == 1 and w.buildings[index].queueTickets[0] == ticket
+  doAssert w.units.len == unitsBefore and w.players[LightPlayer].unitsTrained == 0
+  doAssert w.players[LightPlayer].foodUsed == foodBefore
+
+  w.players[LightPlayer].foodCap += stats.food
+  w.run(1)
+  doAssert w.units.len == unitsBefore + 1, "the peon was ready and should leave immediately"
+  doAssert w.buildings[index].queueLength == 0
   doAssert w.players[LightPlayer].unitsTrained == 1
   doAssert w.players[LightPlayer].foodUsed == foodBefore + stats.food,
     "food was charged twice for one unit"
 
-block cancellingRefunds:
+block cancellingFinishedUnitWaitingForFoodRefunds:
   var w = newWorld(map, MatchTicks)
   var hallId = NoEntity
   for structure in w.buildings:
     if structure.owner == LightPlayer and structure.kind == TownHallBuilding:
       hallId = structure.id
-  w.players[LightPlayer].foodCap += 4
   let
     goldBefore = w.players[LightPlayer].gold
     foodBefore = w.players[LightPlayer].foodUsed
+    index = w.buildingIndex(hallId)
+  w.players[LightPlayer].foodCap = foodBefore
   doAssert w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord))
+  w.run(unitOf(LightPlayer, PeonUnit).trainTicks)
+  doAssert w.buildings[index].trainTicks == 0 and w.buildings[index].queueLength == 1
   doAssert w.applyCancel(LightPlayer, hallId)
   doAssert w.players[LightPlayer].gold == goldBefore,
     "cancelling a queued unit did not refund its gold"
   doAssert w.players[LightPlayer].foodUsed == foodBefore,
-    "cancelling a queued unit did not release its food"
+    "a trainee that never spawned cannot release food"
 
 block maximumFoodAndRoster:
   let
@@ -761,13 +769,21 @@ block maximumFoodAndRoster:
   doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
   w.run(peon.trainTicks)
   doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 299
-  doAssert not w.applyTrain(side, hall, PeonUnit.ord.int32), "training exceeded the roster cap"
+  let hallIndex = w.buildingIndex(hall)
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  w.run(peon.trainTicks)
+  doAssert w.buildings[hallIndex].queueLength == 1 and w.buildings[hallIndex].trainTicks == 0
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 299
 
   w.damageEntity(summon, w.units[w.unitIndex(summon)].hp)
+  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 299
+  w.run(1)
+  doAssert w.buildings[hallIndex].queueLength == 0
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 300
+
   doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
-  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 300
-  doAssert not w.applyTrain(side, hall, PeonUnit.ord.int32), "training exceeded the food cap"
   w.run(peon.trainTicks)
+  doAssert w.buildings[hallIndex].queueLength == 1 and w.buildings[hallIndex].trainTicks == 0
   doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 300
 
 echo "Testing the reference overlord grows its opening economy"

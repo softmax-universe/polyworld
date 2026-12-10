@@ -101,11 +101,11 @@ Select workers, then right-click a tree's visible canopy or trunk to harvest woo
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded.
 
-Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker. It takes its resources and food when training starts. Paid orders at the producer run before unpaid orders.
+Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker and takes its gold and wood when training starts. Paid orders run before unpaid orders. Training can start at the food cap. A finished unit waits at the front of the queue for enough food to leave the building.
 
 Select a production blueprint or unfinished foundation to queue trainees before it opens. Training clicks and hotkeys at an unfinished producer add unpaid orders. The queue carries over to the completed building and can start as soon as its first order receives funding.
 
-Turn on **Repeat** at a producer or its blueprint to add each completed unpaid unit back to that building's queue as a new unpaid order. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
+Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each time a unit from its unpaid queue leaves the building. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
@@ -124,7 +124,7 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 
 Placing a building marks its site with a ghost that units can walk through. A plain click pays for the green ghost immediately. Shift-click adds a blue, unpaid ghost to the Worker's orders, even if you have no gold or wood. The Worker carries out orders in sequence, including moves and harvests between buildings. An unpaid ghost is charged when its Worker reaches the site and construction can start.
 
-Each Worker and each production building has its own queue. Funding takes turns among yours, so a Town Hall can train Workers while another Worker builds your base. Each queue keeps its own order. The rotation skips Workers who are traveling or building and producers who are busy or need more food. If the next ready order is short of gold or wood, other unpaid orders can use resources beyond what that order needs. For example, a Town Hall can use spare gold while a Worker waits for wood.
+Each Worker and each production building has its own queue. Funding takes turns among yours, so a Town Hall can train Workers while another Worker builds your base. Each queue keeps its own order. The rotation skips Workers who are traveling or building and producers occupied by another trainee. If the next ready order is short of gold or wood, other unpaid orders can use resources beyond what that order needs. For example, a Town Hall can use spare gold while a Worker waits for wood.
 
 Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 

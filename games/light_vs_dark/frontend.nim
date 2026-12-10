@@ -6,7 +6,7 @@ import
     pointers, keygrabs, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
-  cogentchat, cogentopponents, cogentpanels, cogentreplays
+  cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
@@ -107,6 +107,43 @@ proc runFrontend*() =
     editingPlayer: bool
     connectRequested: bool
     softmaxScreen: bool
+    savedRoom, rememberedRoom, rejoining: SavedLvdRoom
+    rejoinRequested, cancelRejoin: bool
+
+  proc forgetRoom(room: SavedLvdRoom) =
+    if room.room.len > 0:
+      discard clearLvdRoom(room, lvdIdentity())
+      if savedRoom == room:
+        savedRoom = SavedLvdRoom()
+
+  proc rememberRoom() =
+    ## Records an acknowledged seat once and removes it on a deliberate leave.
+    let
+      client = connection.client
+      snapshot = client.snapshot
+    if not client.welcomed and not client.leavingRoom:
+      return
+    var current: SavedLvdRoom
+    if not client.leavingRoom and snapshot.room.len > 0 and
+        snapshot.phase in {rooms.Lobby, rooms.Playing, Waiting} and
+        snapshot.humanSeatFor(client.participant) >= 0:
+      current = SavedLvdRoom(
+        server: connection.address, room: snapshot.room, token: client.token)
+    if current == rememberedRoom:
+      return
+    forgetRoom(rememberedRoom)
+    rememberedRoom = current
+    if current.room.len > 0:
+      discard saveLvdRoom(current, lvdIdentity())
+      savedRoom = current
+
+  proc stopRejoining(problem: string) =
+    connection.close()
+    connection = nil
+    rejoining = SavedLvdRoom()
+    prepared = nil
+    page = MultiplayerMenu
+    error = problem
 
   proc enterSingleSetup() =
     ## Seats the local player once per entry, leaving later choices editable.
@@ -153,6 +190,9 @@ proc runFrontend*() =
   except MenusError, IOError, OSError:
     error = getCurrentExceptionMsg()
   preferences = effectivePreferences(preferences, inviteServer, options.serverUrl)
+  savedRoom = loadLvdRoom(preferences.server, lvdIdentity())
+  if savedRoom.room.len > 0 and invite.strip().toUpperAscii() == savedRoom.room:
+    joinRequested = false
   preferences.applyPreferences(window, configureDisplay =
     not captureActive() and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
@@ -205,6 +245,9 @@ proc runFrontend*() =
     when not defined(emscripten):
       replayAction = ReplayBrowserResult()
       retryReplaySave = false
+    if cancelRejoin:
+      cancelRejoin = false
+      stopRejoining("")
     if connectRequested and not editingPlayer and
       confirmedPlayerName(preferences.name):
         connectRequested = false
@@ -212,10 +255,14 @@ proc runFrontend*() =
           preferences.server = serverUrl(preferences.server)
           preferences.savePreferences(AppName)
           connection.close()
+          rememberedRoom = SavedLvdRoom()
+          rejoining = if rejoinRequested: savedRoom else: SavedLvdRoom()
+          rejoinRequested = false
           connection = connect(
             preferences.server,
             preferences.name,
-            lvdIdentity()
+            lvdIdentity(),
+            token = rejoining.token
           )
           prepared = nil
           preparedRevision = 0
@@ -229,11 +276,24 @@ proc runFrontend*() =
           rematchPending = false
           error = ""
         except CatchableError as problem:
+          rejoining = SavedLvdRoom()
           error = problem.msg
     if connection != nil and not editingPlayer and
         confirmedPlayerName(preferences.name):
       connection.pump()
       let client = connection.client
+      if rejoining.room.len > 0:
+        if client.error.len > 0 or
+            (client.welcomed and client.snapshot.room != rejoining.room):
+          if client.restartRejected or
+              (client.welcomed and client.snapshot.room != rejoining.room):
+            forgetRoom(rejoining)
+          stopRejoining(if client.error.len > 0: client.error
+            else: SavedRoomUnavailable)
+          continue
+        if client.welcomed and client.snapshot.phase == rooms.Lobby:
+          rejoining = SavedLvdRoom()
+      rememberRoom()
       if page == MultiplayerMenu and client.welcomed and
           client.snapshot.room.len == 0 and networkTime() >= nextRoomRefresh:
         client.send(RoomMessage(kind: ListRooms))
@@ -298,19 +358,38 @@ proc runFrontend*() =
             prepared = prepareNetworkMatch(client, sources)
             preparedRevision = event.revision
           prepared.start(event)
-          launchNetwork = true
+          launchNetwork = rejoining.room.len == 0
           rematchPending = false
         except CatchableError as problem:
           error = problem.msg
-          client.send(RoomMessage(
-            kind: AbortMatch, match: event.match, detail: error
-          ))
+          if rejoining.room.len > 0:
+            stopRejoining(error)
+            continue
+          else:
+            client.send(RoomMessage(
+              kind: AbortMatch, match: event.match, detail: error
+            ))
       if client.error.len > 0:
         rematchPending = false
         error = client.error
         if roster.pending and client.snapshot.room.len > 0:
           roster.rejectSettings(config, matchName, client.snapshot)
           networkPolicies.setLen(config.playerCount)
+      if rejoining.room.len > 0 and prepared != nil and prepared.started:
+        try:
+          # Replay history without building the renderer for every old tick.
+          let deadline = networkTime() + 0.012
+          while prepared.advance():
+            if networkTime() >= deadline:
+              break
+          if not client.catchingUp:
+            if client.snapshot.phase == rooms.Ended:
+              forgetRoom(rejoining)
+            rejoining = SavedLvdRoom()
+            launchNetwork = true
+        except CatchableError as problem:
+          stopRejoining(problem.msg)
+          continue
     if launchNetwork:
       run = prepared.game
       options.playerSlot = int32(
@@ -321,8 +400,13 @@ proc runFrontend*() =
         quitToMenu = false
         matchError: string
       try:
-        quitToMenu = runGraphics(prepared, connection,
+        let hooks = GraphicsHooks(frame: proc(): bool =
+          rememberRoom()
+          false
+        )
+        quitToMenu = runGraphics(prepared, connection, hooks,
           autoSaveReplay = automaticReplaySave())
+        rememberRoom()
         if matchExitAction == WatchReplay:
           quitToMenu = playCompletedReplay(connection, prepared)
       except CatchableError as problem:
@@ -441,6 +525,27 @@ proc runFrontend*() =
           sk.endUi()
           presentMenu()
           return
+      if rejoining.room.len > 0:
+        discard sk.beginSettings(window, useHudScale = true)
+        sk.drawHomeBackground(window)
+        let
+          view = window.viewSize.vec2 / sk.uiScale
+          at = (view - vec2(560, 187)) * 0.5'f
+          client = connection.client
+          message = if client.began:
+            "Catching up to the match (" & $client.applied & " / " &
+              $client.serverTick & " ticks)"
+            else: connection.status()
+        sk.lobbyPanel(at, vec2(560, 187))
+        sk.lobbyLabel("Rejoining " & rejoining.room, at + vec2(24, 14), 512,
+          "LobbyHeading")
+        sk.lobbyLabel(message, at + vec2(24, 56), 512)
+        if sk.lobbyButton("Cancel", at + vec2(24, 118), 180) or
+            window.buttonPressed[KeyEscape]:
+          cancelRejoin = true
+        sk.endUi()
+        presentMenu()
+        return
       if page == HomeMenu:
         case sk.drawLvdHome(window, homeFocus, cogentSignedIn())
         of LvdStayHome: discard
@@ -513,6 +618,7 @@ proc runFrontend*() =
             p + vec2(112, 15), totalWidth - 470)
           if preferences.server != previousServer:
             preferences.savePreferences(AppName)
+            savedRoom = loadLvdRoom(preferences.server, lvdIdentity())
           if sk.lobbyButton(if connected: "Reconnect" else: "Connect",
             p + vec2(totalWidth - 340, 15), 160):
               connectRequested = true
@@ -586,6 +692,12 @@ proc runFrontend*() =
                 list + vec2(12, 278), layout.leftWidth - 68, tint = LobbyMuted)
           sk.lobbyLabel($matches.len & " rooms",
             list + vec2(0, layout.panelHeight - 68), 300)
+          if savedRoom.room.len > 0 and sk.lobbyButton("Rejoin match",
+              list + vec2(layout.leftWidth - 248, layout.panelHeight - 72),
+              202, "loop"):
+            rejoinRequested = true
+            connectRequested = true
+            joinRequested = false
           sk.lobbyPanel(layout.right, vec2(layout.rightWidth, layout.panelHeight))
           let
             create = layout.right + vec2(22)

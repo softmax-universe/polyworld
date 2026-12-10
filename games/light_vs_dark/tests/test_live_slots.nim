@@ -160,6 +160,113 @@ suite "LvD live controller changes":
     check room.pending.len == 3
     check client.lastSubmissionSequence() == 3
 
+  test "a restarted client recovers its seat, pending command and live simulation":
+    let f = newFixture()
+    f.begin()
+    let
+      peer = f.sessions[0]
+      room = f.relay.rooms[0]
+      participant = f.clients[1].participant
+      token = f.clients[1].token
+    var unitId = NoEntity
+    for unit in f.sessions[1].game.world.units:
+      if unit.owner == 1:
+        unitId = unit.id
+        break
+    require unitId != NoEntity and token.len > 0
+
+    queueHoldFire(1, unitId, true)
+    f.sessions[1].flushSubmissions()
+    f.exchange()
+    for _ in 0 ..< 3:
+      f.now += 0.05
+      f.relay.advance(f.now)
+      f.exchange()
+      for session in f.sessions: require session.advance()
+      f.exchange()
+    require f.clients[1].applied == 3
+    require peer.game.recorder.data.actions.len == 1
+
+    # The second command has reached the relay but has yet to appear in a tick.
+    # The third command is still in the dying process's transport outbox.
+    queueHoldPosition(1, unitId, true)
+    f.sessions[1].flushSubmissions()
+    f.exchange()
+    require room.pending.len == 1 and room.pending[0].sequence == 2
+    queueHoldFire(1, unitId, false)
+    f.sessions[1].flushSubmissions()
+    require f.clients[1].lastSubmissionSequence() == 3
+    f.relay.disconnect(2)
+    f.clients[1].lost()
+    f.sessions[1] = nil
+    let restarted = RoomClient(identity: lvdIdentity(), name: "Player 1",
+      restartToken: token)
+    f.clients[1] = restarted
+    for _ in 0 ..< CatchupBatch.int * 3:
+      f.now += 0.05
+      f.relay.advance(f.now)
+      f.exchange()
+      require peer.advance()
+      f.exchange()
+    require peer.game.recorder.data.actions.len == 2
+
+    restarted.opened()
+    f.exchange()
+    doAssert restarted.error.len == 0, restarted.error
+    require restarted.welcomed and restarted.participant == participant
+    require restarted.snapshot.room == room.id and restarted.match == room.match
+    require restarted.lastSubmissionSequence() == 2
+    require restarted.events.len == 1
+    let recovered = prepareNetworkMatch(restarted, [])
+    f.sessions[1] = recovered
+    recovered.start(restarted.events[0])
+    restarted.events.setLen(0)
+    f.exchange()
+    require restarted.catchingUp()
+    require recovered.game.world.tick == 0
+    while recovered.game.world.tick < peer.game.world.tick:
+      require recovered.advance()
+      f.exchange()
+      doAssert restarted.error.len == 0, restarted.error
+    check not restarted.catchingUp()
+    check recovered.humanPlayerFor(participant) == 1
+    check recovered.game.networkHash() == peer.game.networkHash()
+    check recovered.game.recorder.data.hashes == peer.game.recorder.data.hashes
+
+    queueHoldPosition(1, unitId, false)
+    recovered.flushSubmissions()
+    f.exchange()
+    doAssert restarted.error.len == 0, restarted.error
+    require room.pending.len == 1 and room.pending[0].sequence == 3
+    check room.pending[0].participant == participant
+    f.now += 0.05
+    f.relay.advance(f.now)
+    f.exchange()
+    for session in f.sessions: require session.advance()
+    f.exchange()
+    check recovered.game.networkHash() == peer.game.networkHash()
+    let actions = recovered.game.recorder.data.actions
+    require actions.len == 3
+    check actions[0].kind == ActionHoldFire and actions[0].first == 1
+    check actions[1].kind == ActionHoldPosition and actions[1].first == 1
+    check actions[2].kind == ActionHoldPosition and actions[2].first == 0
+
+    restarted.requestLeaveRoom()
+    f.exchange()
+    check restarted.snapshot.room.len == 0
+    check peer.client.snapshot.seats[1].owner == 0
+    check room.phase == Playing
+    f.relay.disconnect(2)
+    let departed = RoomClient(identity: lvdIdentity(), name: "Player 1",
+      restartToken: token)
+    f.clients[1] = departed
+    departed.opened()
+    expect RoomsError:
+      f.exchange()
+    check departed.snapshot.room.len == 0
+    check not departed.began
+    check room.seats[1].owner == 0
+
   test "a reconnect burst drains across ticks without overflowing the relay":
     let f = newFixture()
     f.begin()

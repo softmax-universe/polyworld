@@ -27,7 +27,7 @@ clients reject them instead of accepting settings they do not execute.
 - `src/polyworld/lobbies.nim`: common lobby layout, buttons, panels, fonts, inputs, seat picker, and readiness indicators.
 - `src/polyworld/menus.nim`: persisted display/sound/network preferences and configurable control-binding profiles.
 - `src/polyworld/pointers.nim`: shared click-initiated cursor confinement for LvD and GotA.
-- `src/polyworld/connections.nim`, `rooms.nim`, `roomclients.nim`: unchanged universal transport and room protocol.
+- `src/polyworld/connections.nim`, `rooms.nim`, `roomclients.nim`: shared transport and room protocol.
 - `games/light_vs_dark`: independent-player roster, map preview/settings, diplomacy, controls profile, match lifecycle, and game-owned packet/replay payloads.
 - GotA retains its teams, draft, arena presets, map previews, and game commands in its own directory.
 
@@ -136,6 +136,18 @@ Stop the Worker to discard its plans. Dropping a paid plan before the foundation
 Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit. Invalid future targets are skipped. Multiplayer clients need matching network protocol versions. Recordings require a viewer that supports their gameplay version.
 
 `?server=wss://HOST/ws` chooses the relay without skipping the main menu. A `room` query additionally opens multiplayer and joins the invitation. Browser pages served over HTTPS require `wss://`.
+
+### Rejoin after a crash
+
+Restart the game in the same desktop or browser profile. Open **Multiplayer**
+and choose **Rejoin match** on the same relay. The game restores your seat and
+replays the missed ticks before opening the battlefield. Your orders already
+accepted by the relay are included in that history.
+
+The match keeps running while others are connected. If everyone disconnects,
+the relay keeps the match available for two minutes. **Leave room** releases your
+seat. Rejoining requires a compatible client and relay. Bots hosted
+by the crashed client lose their private BASIC VM state.
 
 ## Control groups
 

@@ -320,7 +320,6 @@ when defined(cogent):
       Waiting  ## Not started.
       Named    ## Asked Softmax what the policy version is called.
       Linked   ## Asked for a download link as the policy's owner.
-      Staffed  ## Asked for a download link as a Softmax team member.
       Fetched  ## Asked the link for the file.
     Download = object
       opponent: Opponent
@@ -468,22 +467,15 @@ when defined(cogent):
       download.stage = Linked
       http.start("link:" & id, "GET", "/v2/policy-files/" & id & "/download",
         credential)
-    of Linked, Staffed:
+    of Linked:
       if reply.status == 200 and link.len > 0:
         download.stage = Fetched
         http.start("file:" & id, "GET", link, timeout = DownloadSeconds)
-      elif download.stage == Linked and reply.status in [403, 404]:
-        # Softmax hands a policy's file to its owner. Anyone else's is for
-        # Softmax team members, who must ask for it as one.
-        download.stage = Staffed
-        http.start("staff:" & id, "GET",
-          "/v2/policy-files/download?policy_ref=" & id, credential,
-          elevated = true)
-      elif reply.status in [401, 403]:
+      elif reply.status in [401, 403, 404]:
+        # Softmax hands a policy's file to its owner and answers 404 for
+        # anyone else's. This client never asks as a Softmax team member.
         return "Softmax lets an account download only its own policies. " &
-          "This one belongs to someone else."
-      elif reply.status == 404:
-        return "Softmax has no policy version with that id."
+          "This one is not this account's, or does not exist."
       else:
         return "Softmax answered " & $reply.status & "."
     of Fetched:

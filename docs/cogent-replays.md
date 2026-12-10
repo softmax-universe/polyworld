@@ -210,8 +210,9 @@ makes one, and its thread has an earlier conversation, which the game shows.
 The script then downloads two replays, opens one, seeks, moves the camera,
 rewinds, opens the second, runs it to the end and closes it, uploads every
 replay in the library and reads each back from the cogent's storage, shows a
-view, changes the to-do list, and lists the league and downloads two
-policies. It prints every result and event and ends with `["script","done"]`.
+view, changes the to-do list, lists the league, and asks for two policies:
+the account's own, which downloads, and someone else's, which is refused. It
+prints every result and event and ends with `["script","done"]`.
 A second run needs a fresh home folder, because a replay already in the
 library is not downloaded again.
 

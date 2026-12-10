@@ -22,6 +22,7 @@ import
   test_cogent_seats,
   test_cogent_replays,
   test_cogent_todos,
+  test_cogent_gifs,
   test_cogent_markdown,
   test_cogent_views,
   test_groves,

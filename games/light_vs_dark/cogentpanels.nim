@@ -17,13 +17,13 @@
 ## match loop can both import it. The match gives it a context source instead.
 
 import
-  std/[importutils, json, strutils, tables, unicode],
+  std/[importutils, json, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, silky/internal/inputs, silky/richtextboxes,
   vmath, windy,
   windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
     sounds],
-  cogentchat, cogentmarkdown, cogentviews
+  cogentchat, cogentgifs, cogentmarkdown, cogentviews
 
 privateAccess(Window)
 
@@ -66,6 +66,8 @@ const
   HeadingFont = "Bold"
   CodeLine = 22.0'f
   ButtonHeight = 40.0'f
+  MaxGifHeight = 360.0'f
+    ## A GIF taller than this is drawn smaller.
   MouseButtons = {MouseLeft, MouseRight, MouseMiddle, MouseButton4,
     MouseButton5, DoubleClick, TripleClick, QuadrupleClick}
 
@@ -87,6 +89,7 @@ type
     PieceCode
     PieceRule
     PieceButton
+    PieceGif
 
   Piece = object
     ## One drawn part of a view, wrapped to the panel's width.
@@ -97,6 +100,13 @@ type
     cells: seq[string]
     header: bool
     amount: float32
+
+  GifTexture = object
+    ## The picture a GIF's frames are put in, one at a time.
+    gif: ViewGif
+    texture: uint32
+    shown: int      ## The frame the picture holds, or -1.
+    started: float  ## When it began to play.
 
   HeldInput = object
     ## Input hidden from the screen beside the panel for one frame.
@@ -142,6 +152,7 @@ var
     ## pinned and this changes, it is brought to the new end.
   tab: PanelTab
   pieces: seq[Piece]
+  gifTextures: Table[string, GifTexture]
   laidOut: string
     ## What `pieces` was made from: the tab, the width and the content.
   pageScroll: float32
@@ -569,13 +580,36 @@ proc layOut(sk: Silky, view: JsonNode, width: float32): seq[Piece] =
         lines: sk.wrapCode(node{"text"}.getStr, width - 20))
     of "divider":
       result.add Piece(kind: PieceRule)
+    of "gif":
+      # `message` is the GIF's key and `amount` the width it may take.
+      result.add Piece(kind: PieceGif, message: node.gifKey, amount: width,
+        lines: sk.wrapText(node{"caption"}.getStr, width, BodyFont))
     of "button":
       result.add Piece(kind: PieceButton, message: node{"message"}.getStr,
         lines: @[sk.fittedLabel(node{"label"}.getStr, width - 24, BodyFont)])
     else:
       discard
 
-proc height(piece: Piece): float32 =
+proc gifSize(piece: Piece): Vec2 =
+  ## The size a GIF is drawn at: its own, or smaller to fit the panel.
+  let gif = viewGif(piece.message)
+  if gif == nil or gif.state != GifReady:
+    return vec2(piece.amount, 0)
+  let scale = min(1'f, min(piece.amount / gif.width.float32,
+    MaxGifHeight / gif.height.float32))
+  vec2(gif.width.float32, gif.height.float32) * scale
+
+proc gifNote(sk: Silky, piece: Piece): seq[string] =
+  ## What stands in a GIF's place while it is not there to play.
+  let gif = viewGif(piece.message)
+  if gif == nil or gif.state == GifLoading:
+    @["Loading the GIF ..."]
+  elif gif.state == GifFailed:
+    sk.wrapText(gif.problem, piece.amount - 20, BodyFont)
+  else:
+    @[]
+
+proc height(sk: Silky, piece: Piece): float32 =
   ## The height a piece takes, with the gap below it.
   let text = piece.lines.len.float32 * LineHeight
   case piece.kind
@@ -588,6 +622,10 @@ proc height(piece: Piece): float32 =
   of PieceCode: piece.lines.len.float32 * CodeLine + 26
   of PieceRule: 18
   of PieceButton: ButtonHeight + 10
+  of PieceGif:
+    let note = sk.gifNote(piece)
+    (if note.len > 0: note.len.float32 * LineHeight + 16
+      else: piece.gifSize.y) + text + 12
 
 proc drawCheck(sk: Silky, at: Vec2, state: string) =
   ## Draws the mark of one checklist item.
@@ -602,6 +640,47 @@ proc drawCheck(sk: Silky, at: Vec2, state: string) =
     sk.drawRect(at + vec2(2, 2), vec2(10, 10), PanelFill)
   if state == "doing":
     sk.drawRect(at + vec2(4, 4), vec2(6, 6), ink)
+
+proc drawGif(sk: Silky, piece: Piece, at: Vec2) =
+  ## Draws the frame of a GIF whose turn it is, or what stands in its place.
+  let
+    gif = viewGif(piece.message)
+    note = sk.gifNote(piece)
+  if note.len > 0:
+    sk.drawRect(at, vec2(piece.amount, note.len.float32 * LineHeight + 16),
+      CodeFill)
+    for index, text in note:
+      discard sk.drawText(BodyFont, text,
+        vec2(at.x + 10, at.y + 8 + index.float32 * LineHeight),
+        if gif != nil and gif.state == GifFailed: UnreadInk else: HintInk)
+    return
+  let now = epochTime()
+  if piece.message notin gifTextures or
+      gifTextures[piece.message].gif != gif:
+    if piece.message in gifTextures:
+      sk.deleteTexture(gifTextures[piece.message].texture)
+    gifTextures[piece.message] = GifTexture(gif: gif, shown: -1,
+      started: now, texture: sk.allocateTexture(gif.width, gif.height))
+  let frame = gif.frameAt(now - gifTextures[piece.message].started)
+  if gifTextures[piece.message].shown != frame:
+    gifTextures[piece.message].shown = frame
+    sk.uploadTextureRows(gifTextures[piece.message].texture,
+      gif.frames[frame], 0, gif.height)
+  let size = piece.gifSize
+  # A GIF may be clear in places, and the panel behind it is not one colour.
+  sk.drawRect(at, size, CodeFill)
+  sk.drawTexture(gifTextures[piece.message].texture, at, size,
+    vec2(gif.width.float32, gif.height.float32))
+
+proc dropGifTextures(sk: Silky) =
+  ## Frees the pictures of GIFs that are no longer in the view on show.
+  var gone: seq[string]
+  for key, held in gifTextures:
+    if viewGif(key) != held.gif:
+      gone.add key
+  for key in gone:
+    sk.deleteTexture(gifTextures[key].texture)
+    gifTextures.del key
 
 proc drawPage(
   sk: Silky, window: Window, area: Rect, view: JsonNode, key: string
@@ -618,9 +697,10 @@ proc drawPage(
       pageScroll = 0
     laidOut = made
     pieces = sk.layOut(view, width)
+  sk.dropGifTextures()
   var contentHeight = 0.0'f
   for piece in pieces:
-    contentHeight += piece.height
+    contentHeight += sk.height(piece)
   if area.overlaps(mouse) and window.scrollDelta.y != 0:
     let limit = area.h * ScrollLimit
     pageScroll -= clamp(window.scrollDelta.y * ScrollSpeed, -limit, limit)
@@ -629,7 +709,7 @@ proc drawPage(
   sk.pushRawClipRect(area)
   var y = area.y - pageScroll
   for piece in pieces:
-    let height = piece.height
+    let height = sk.height(piece)
     if y + height >= area.y and y <= area.y + area.h:
       case piece.kind
       of PieceTitle:
@@ -682,6 +762,12 @@ proc drawPage(
             vec2(left + 10, y + 8 + index.float32 * CodeLine), MenuInk)
       of PieceRule:
         sk.drawRect(vec2(left, y + 6), vec2(width, 1), RuleInk)
+      of PieceGif:
+        sk.drawGif(piece, vec2(left, y))
+        for index, text in piece.lines:
+          discard sk.drawText(BodyFont, text,
+            vec2(left, y + height - 12 - (piece.lines.len - index).float32 *
+              LineHeight + 4), HintInk)
       of PieceButton:
         # Pressed only where it is wholly in view, not through the clip.
         let whole = y >= area.y and y + ButtonHeight <= area.y + area.h

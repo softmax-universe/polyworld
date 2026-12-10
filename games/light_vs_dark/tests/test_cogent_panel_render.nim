@@ -236,6 +236,11 @@ scriptCogentBoard(
   %*{"version": 1, "title": "Your last match", "body": [
     {"type": "text", "text": "You lost the east mine at 6:40 and never " &
       "took it back.", "tone": "bad"},
+    {"type": "gif", "caption": "The fight at the east mine", "data":
+      "R0lGODlhEAAQAPEAAMgoKCg8yPDw8AAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAA" &
+      "ACwAAAAAEAAQAAACJoQhKYfKug58TlYzLUyU64hdjReSI3gyHZqVrNim3xrX8G3auVgA" &
+      "ACH5BAAeAAAALAAAAAAQABAAAAImjCMph8q6DnxOVjMtTJTriF2NF5IjeDIdmpWs2Kbf" &
+      "Gtfwbdq5WAAAOw=="},
     {"type": "stats", "items": [
       {"label": "Gold per minute", "value": "412"},
       {"label": "Army value at 8:00", "value": "1,950"}]},

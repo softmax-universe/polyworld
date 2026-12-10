@@ -1,4 +1,5 @@
 import
+  std/[algorithm, math],
   polyworld/pathing,
   ../[content, maps, sim]
 
@@ -394,6 +395,142 @@ block nvnForestLanes:
     try: discard generateMap(DefaultSeed, invalid.len, settings, invalid)
     except LvdError: rejected = true
     doAssert rejected
+
+echo "Testing mirrored Ring starts, shared expansions, and both routes"
+block ringLayout:
+  let settings = MapSettings(layout: RingLayout)
+  let teams = [7'i32, 3, 3, 7, 7, 3]
+  let hallFootprint = BuildingTable[TownHallBuilding].footprint
+  var previousSide: int32
+  for players in [2, teams.len, 16]:
+    let
+      map = generateMap(DefaultSeed, players, settings,
+        if players == teams.len: @teams else: @[])
+      middle = map.side div 2
+    map.validateMap()
+    doAssert map.side > previousSide and map.height == map.side
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    previousSide = map.side
+    doAssert map.nodes.len == 2 * players and map.mines.len == map.nodes.len
+    doAssert map.teams.len == players
+    for player in 0 ..< players:
+      doAssert map.teams[player] ==
+        (if players == teams.len: teams[player] else: int32(player mod 2))
+    doAssert map.passable[map.tileIndex(middle, middle)] == 0
+    doAssert map.passable[map.tileIndex(middle, 0)] == 0
+    for y in 0 ..< map.side:
+      for x in 0 ..< map.side:
+        let
+          i = map.tileIndex(x, y)
+          j = map.tileIndex(y, x)
+        doAssert map.passable[i] == map.passable[j]
+        doAssert map.kinds[i] == map.kinds[j]
+        doAssert map.heights[i] == map.heights[j]
+        doAssert map.treeWood[i] == map.treeWood[j]
+        doAssert (map.passable[i] != 0) == isWalkable(0, x, y)
+
+    var
+      slots: seq[tuple[angle: float64, kind: NodeKind]]
+      starts = newSeq[int](players)
+      diagonalMines = 0
+    let centre = float64(map.side - 1) / 2
+    for i, node in map.nodes:
+      let origin = map.mines[i].origin
+      let mirror = tile2(node.centre.y.int32, node.centre.x.int32)
+      slots.add (arctan2(float64(node.centre.y) - centre,
+        float64(node.centre.x) - centre), node.kind)
+      case node.kind
+      of SpawnNode:
+        inc starts[node.player]
+        doAssert node.parent == -1 and node.centre != mirror
+        doAssert map.mines[i].gold == MainMineGold
+        let hall = map.hallOrigin[node.player]
+        doAssert hall == tile2(node.centre.x.int32 - hallFootprint.width div 2,
+          node.centre.y.int32 - hallFootprint.depth div 2)
+      of CentralExpansionNode:
+        doAssert node.player == -1 and node.parent == -1
+        doAssert map.mines[i].gold == ExpansionMineGold
+        if node.centre == mirror: inc diagonalMines
+      of ExpansionNode:
+        doAssert false, "Ring expansions should be shared."
+      var matched = false
+      for j, other in map.nodes:
+        if other.kind != node.kind or other.centre != mirror: continue
+        if node.kind == SpawnNode:
+          doAssert map.teams[node.player] != map.teams[other.player]
+        doAssert map.mines[j].origin == tile2(origin.y.int32, origin.x.int32)
+        doAssert map.mines[j].gold == map.mines[i].gold
+        matched = true
+        break
+      doAssert matched, "Ring node lacks a diagonal mirror."
+    for count in starts: doAssert count == 1
+    doAssert diagonalMines == 2
+    slots.sort(proc(a, b: typeof(slots[0])): int = cmp(a.angle, b.angle))
+    for i, slot in slots:
+      doAssert slot.kind != slots[(i + 1) mod slots.len].kind,
+        "Every neighbor pair around the ring needs one expansion."
+    if players == 2:
+      # Either side of the ring must still connect the bases if the other is cut.
+      let first = map.nodes[0].centre
+      let second = map.nodes[1].centre
+      for half in [-1'i32, 1'i32]:
+        var
+          reached = newSeq[bool](map.passable.len)
+          frontier = @[first]
+        reached[map.tileIndex(first)] = true
+        while frontier.len > 0 and not reached[map.tileIndex(second)]:
+          let current = frontier.pop()
+          for direction in [0, 2, 4, 6]:
+            let
+              (dx, dy) = StepOffsets[direction]
+              x = current.x.int32 + dx
+              y = current.y.int32 + dy
+            if not map.inGrid(x, y) or (x == y and (x - middle) * half >= 0):
+              continue
+            let index = map.tileIndex(x, y)
+            if not reached[index] and map.passable[index] != 0 and map.treeWood[index] == 0:
+              reached[index] = true
+              frontier.add tile2(x, y)
+        doAssert reached[map.tileIndex(second)]
+
+  let
+    map = generateMap(-117, teams.len, settings, teams)
+    repeated = generateMap(-117, teams.len, settings, teams)
+    world = newWorld(map, TickRate * 60)
+    site = map.centralHallOrigin
+  doAssert map.hash == repeated.hash and map.mines == repeated.mines
+  doAssert map.nodes == repeated.nodes and map.hallOrigin == repeated.hallOrigin
+  doAssert map.kinds != generateMap(42, teams.len, settings, teams).kinds
+  doAssert world.canPlace(0, TownHallBuilding, site.x.int32, site.y.int32)
+  for player, team in teams:
+    doAssert world.diplomacy.teamFor(player.int32) == team
+
+  let duel = generateMap(low(int32), 2, settings)
+  let opening = newWorld(duel, TickRate * 60)
+  for player in 0 ..< duel.hallOrigin.len:
+    let
+      hall = duel.hallOrigin[player]
+      mine = opening.buildings[opening.buildingIndex(duel.mines[player].id)]
+    doAssert opening.buildingVisible(player.int32, mine)
+    for dy in 0 ..< hallFootprint.depth:
+      for dx in 0 ..< hallFootprint.width:
+        doAssert not inMineExclusion(hall.x.int32 + dx, hall.y.int32 + dy,
+          mine.origin, mine.footprint)
+
+  let
+    distant = MapSettings(layout: RingLayout, size: 32, minDistance: 180)
+    spaced = generateMap(42, 4, distant)
+  spaced.validateMap()
+  doAssert spaced.side == generatedMapSide(42, 4, distant)
+  for invalid in [@[0'i32, 1, 0], @[0'i32, 0, 0, 1], @[0'i32, 0, 1, 2]]:
+    var rejected = false
+    try: discard generateMap(DefaultSeed, invalid.len, settings, invalid)
+    except LvdError: rejected = true
+    doAssert rejected
+  var oversizedRejected = false
+  try: discard generatedMapSide(DefaultSeed, 206_000, settings)
+  except LvdError: oversizedRejected = true
+  doAssert oversizedRejected
 
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),

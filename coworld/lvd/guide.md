@@ -50,16 +50,15 @@ A solo game runs until its time limit. Multiplayer ends when one player
 remains, or ranks surviving players by score at the time limit. Equal top
 scores draw.
 
-Each player starts at a spawn node with a town hall, main mine, nearby wood,
-and N nearby expansion nodes. N defaults to 2. Clear paths join expansions
+On Spokes and Random, each player starts with a town hall, main mine, nearby
+wood, and N nearby expansion nodes. N defaults to 2. Clear paths join expansions
 to their town and towns to the central clearing. Spokes vary in angle and
 length, and home bases can sit near map edges. Expansions choose random nearby
 positions with room for their mines and paths, avoiding edges and buildings.
 Roads have gentle random bends that smooth out at each node. The same seed
 and settings reproduce the same map. Use these local settings:
 
-- `--map-layout spoke|random|battle` selects ring spokes, seeded random starts,
-  or the wide two-team forest map.
+- `--map-layout spoke|random|battle|ring` selects the map layout.
 - `--map-size N` sets the baseline side length for two players (default 90).
 - `--expansions N` sets nearby expansion mines per player, including zero.
 - `--min-distance N` sets minimum spawn separation in tiles (default 45).
@@ -74,6 +73,10 @@ pair. Each player starts with their own mine and has four expansion mines.
 Each lane has one contested center mine. Forest paths connect all lanes.
 Provide two equal fixed teams, or omit `teams` to alternate seats between
 them. The `expansions` setting applies to spoke and random maps.
+
+Ring places two equal fixed teams on opposite halves of a wavy loop. Base
+notches mirror across the diagonal, with one shared expansion mine between
+each pair of neighboring bases. The loop grows as more players join.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

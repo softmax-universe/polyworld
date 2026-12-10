@@ -7269,9 +7269,11 @@ proc newWorld*(
 ): World =
   ## Builds the opening position for one match.
   var diplomacy = settings
-  if map.settings.layout == NvnLayout:
+  let layout = map.settings.layout
+  if layout.requiresEqualTeams:
     if settings.enabled or (settings.teams.len > 0 and settings.teams != map.teams):
-      raise newException(LvdError, "Battle Map requires the same two fixed teams used to generate it.")
+      raise newException(LvdError,
+        layout.layoutLabel() & " requires the same two fixed teams used to generate it.")
     diplomacy.teams = map.teams
   visionSkipWorld = nil
   installImmutableLayers(map.terrain)

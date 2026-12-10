@@ -146,4 +146,23 @@ block battleMapSettingsRoundTripAndGrowth:
   doAssert converted.resolvedTeamCount() == 2
   doAssert previewMap(converted).mines.len == 22
 
+block ringLayoutDraftAndGrowth:
+  doAssert RingLayout.layoutLabel() == "Ring"
+  var config = defaultLobbyConfig(3)
+  config.diplomacySettings.enabled = true
+  config.useLayout(RingLayout)
+  doAssert config.resolvedTeamCount() == 2
+  doAssert not config.diplomacySettings.enabled
+  doAssert config.rosterStep() == 1
+  doAssert parseConfig(config.toJson()) == config
+  config.resizePlayers(config.playerCount + config.rosterStep())
+  doAssert config.rosterStep() == 2
+  let first = previewMap(parseConfig(config.toJson()))
+  doAssert first.teams == config.diplomacySettings.teams
+  config.resizePlayers(config.playerCount + config.rosterStep())
+  let grown = previewMap(config)
+  doAssert grown.teams == first.teams & @[0'i32, 1]
+  doAssert grown.hallOrigin.len == 6
+  doAssert grown.side > first.side
+
 echo "LvD config passed"

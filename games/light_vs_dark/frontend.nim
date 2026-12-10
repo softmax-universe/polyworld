@@ -846,7 +846,7 @@ proc runFrontend*() =
             let
               canResize = owner and editable and not modal and not roster.pending
               step = config.rosterStep()
-              minimum = if config.mapSettings.layout == NvnLayout: 2 else: 1
+              minimum = if config.mapSettings.layout.requiresEqualTeams: 2 else: 1
             if sk.lobbyButton(if step == 2: "Add 2 players" else: "Add player",
               rosterAt, 210, "cross", canResize and config.playerCount + step <= MaxSeats):
                 if online: client.error = ""

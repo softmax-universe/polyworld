@@ -66,10 +66,11 @@ proc renameGame*(client: RoomClient, name: string): bool =
 
 proc previewMap*(config: LvdConfig): MapData =
   config.validate()
-  if config.mapSettings.layout == NvnLayout and config.diplomacySettings.enabled:
-    raise newException(LvdError, "Battle Map requires two fixed teams.")
+  let layout = config.mapSettings.layout
   var teams: seq[int32]
-  if config.mapSettings.layout == NvnLayout:
+  if layout.requiresEqualTeams:
+    if config.diplomacySettings.enabled:
+      raise newException(LvdError, layout.layoutLabel() & " requires two fixed teams.")
     for player in 0 ..< config.playerCount:
       teams.add config.playerTeam(player)
   generateMap(config.seed, config.playerCount, config.mapSettings, teams)
@@ -353,9 +354,12 @@ when not defined(headless):
       at: Vec2, width: float32, enabled: bool,
       occupied: openArray[int] = []): bool =
     ## Edits the match mode and balances teams only when the count changes.
-    if config.mapSettings.layout == NvnLayout:
+    let layout = config.mapSettings.layout
+    if layout.requiresEqualTeams:
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
-      sk.lobbyLabel("Each pair of opposing players adds a lane.",
+      let rosterHint = if layout == NvnLayout: "Each pair of opposing players adds a lane."
+        else: "Adding two slots gives each team one player."
+      sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
       return
     let
@@ -551,7 +555,7 @@ when not defined(headless):
     if (cachedPreview.side == 0 and previewError.len == 0) or
       previewSeed != config.seed or previewPlayers != config.playerCount or
       previewSettings != config.mapSettings or
-      (config.mapSettings.layout == NvnLayout and
+      (config.mapSettings.layout.requiresEqualTeams and
         previewDiplomacy != config.diplomacySettings):
       previewSeed = config.seed
       previewPlayers = config.playerCount
@@ -581,7 +585,7 @@ when not defined(headless):
         sk.drawRect(origin + vec2(x.float32, (y - top).float32) * cell,
           vec2(min(step, side - x).float32, min(step, top + height - y).float32) * cell,
           tint)
-    if config.mapSettings.layout == NvnLayout:
+    if config.mapSettings.layout.requiresEqualTeams:
       for mine in cachedPreview.mines:
         let point = origin + vec2(mine.origin.x.float32,
           (mine.origin.y.int32 - top).float32) * cell
@@ -594,9 +598,13 @@ when not defined(headless):
       width - 142, "LobbyBold")
     sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)
     sk.lobbyLabel(
-      if config.mapSettings.layout == NvnLayout:
-        let lanes = config.playerCount div 2
-        $lanes & "v" & $lanes & ", " & $lanes & (if lanes == 1: " lane" else: " lanes")
+      if config.mapSettings.layout.requiresEqualTeams:
+        let teamSize = config.playerCount div 2
+        let versus = $teamSize & "v" & $teamSize
+        if config.mapSettings.layout == NvnLayout:
+          versus & ", " & $teamSize & (if teamSize == 1: " lane" else: " lanes")
+        else:
+          versus
       elif config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142
@@ -663,12 +671,15 @@ when not defined(headless):
       if selected != config.mapSettings.layout.layoutLabel():
         for layout in MapLayout:
           if labels[layout] == selected:
-            if layout == NvnLayout: config.useBattleMap(occupied)
-            else: config.mapSettings.layout = layout
+            config.useLayout(layout, occupied)
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
-      if config.mapSettings.layout == NvnLayout:
+      case config.mapSettings.layout
+      of NvnLayout:
         sk.lobbyLabel("Four expansion mines per player, one contested mine per lane",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of RingLayout:
+        sk.lobbyLabel("One shared expansion between neighboring bases",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       else:
         sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,

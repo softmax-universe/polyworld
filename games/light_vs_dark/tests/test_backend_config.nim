@@ -148,7 +148,8 @@ block battleMapSettingsRoundTripAndGrowth:
 
 block fixedTeamLayoutDraftAndGrowth:
   for (layout, label) in [(IslandLayout, "Island"), (RingLayout, "Ring"),
-      (ChokepointLayout, "Chokepoint")]:
+      (ChokepointLayout, "Chokepoint (classic)"),
+      (WoodlandChokepointLayout, "Chokepoint")]:
     doAssert layout.layoutLabel() == label
     var config = defaultLobbyConfig(3)
     config.diplomacySettings.enabled = true
@@ -166,5 +167,13 @@ block fixedTeamLayoutDraftAndGrowth:
     doAssert grown.teams == first.teams & @[0'i32, 1]
     doAssert grown.hallOrigin.len == 6
     doAssert grown.side > first.side or grown.height > first.height
+
+block chokepointLayoutConfigCompatibility:
+  let classic = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"Chokepoint"}}""")
+  let woodland = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"WoodlandChokepoint"}}""")
+  doAssert classic.mapSettings.layout == ChokepointLayout
+  doAssert woodland.mapSettings.layout == WoodlandChokepointLayout
+  doAssert previewMap(classic).mines.len == 12
+  doAssert previewMap(woodland).mines.len == 18
 
 echo "LvD config passed"

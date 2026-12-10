@@ -81,9 +81,11 @@ movement. The interior is wooded with scattered rocks. The loop grows with
 the roster.
 
 Chokepoint gives two equal fixed teams mirrored starts on the left and right.
-A wide open field separates the two frontline bases. The first player on
-each team starts at the only entrance to their team's rear bases. Each
-player gets one personal expansion mine.
+An open field reaches the north and south edges of the playable map.
+Irregular, harvestable forest borders the field. The first player on each
+team starts at the only open route from the field to their team's rear
+bases. Each player gets one personal expansion mine, and each opposing
+player pair adds two mirrored neutral gold mines in the field.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

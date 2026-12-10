@@ -49,7 +49,8 @@ type
   LvdError* = object of CatchableError
   MapLayout* = enum
     SpokeLayout, RandomLayout, NvnLayout = "NvN", RingLayout = "Ring",
-    ChokepointLayout = "Chokepoint", IslandLayout = "Island"
+    ChokepointLayout = "Chokepoint", IslandLayout = "Island",
+    WoodlandChokepointLayout = "WoodlandChokepoint"
   MapSettings* = object
     layout*: MapLayout = SpokeLayout
     size*: int32 = DefaultMapSize
@@ -95,11 +96,13 @@ proc layoutLabel*(layout: MapLayout): string =
   of RandomLayout: "Random"
   of NvnLayout: "Battle Map"
   of RingLayout: "Ring"
-  of ChokepointLayout: "Chokepoint"
+  of ChokepointLayout: "Chokepoint (classic)"
+  of WoodlandChokepointLayout: "Chokepoint"
   of IslandLayout: "Island"
 
 proc requiresEqualTeams*(layout: MapLayout): bool =
-  layout in {NvnLayout, RingLayout, ChokepointLayout, IslandLayout}
+  layout in {NvnLayout, RingLayout, ChokepointLayout, IslandLayout,
+    WoodlandChokepointLayout}
 
 proc height*(map: MapData): int32 {.inline.} =
   if map.playableHeight > 0: map.playableHeight else: map.side
@@ -116,7 +119,7 @@ proc validate*(settings: MapSettings, players: int) =
   let
     mineLimit = LastMineId - FirstMineId + 1
     tooManyMines = case settings.layout
-      of IslandLayout: players > mineLimit div 3
+      of IslandLayout, WoodlandChokepointLayout: players > mineLimit div 3
       of RingLayout, ChokepointLayout: players > mineLimit div 2
       of SpokeLayout, RandomLayout, NvnLayout:
         int64(players) * (int64(settings.expansions) + 1) + 1 > mineLimit
@@ -262,7 +265,7 @@ proc placeNodes(seed: int32, players: int, settings: MapSettings): MapData =
               rng.between(margin, side - margin - 1),
               rng.between(margin, side - margin - 1)
             )
-          of NvnLayout, RingLayout, ChokepointLayout, IslandLayout:
+          of NvnLayout, RingLayout, ChokepointLayout, IslandLayout, WoodlandChokepointLayout:
             raise newException(LvdError, settings.layout.layoutLabel & " has separate spawn placement.")
         var separated = true
         for other in spawns:
@@ -761,6 +764,23 @@ proc placeChokepointNodes(seed: int32, players: int, settings: MapSettings,
         centre: expansionCentre, parent: player)
       map.mines[player] = centredMine(mainMine, player, MainMineGold)
       map.mines[expansionIndex] = centredMine(expansionCentre, expansionIndex, ExpansionMineGold)
+
+  if settings.layout == WoodlandChokepointLayout:
+    let
+      teamSize = int32(sides[0].len)
+      maxOffset = min(24'i32, map.side div 2 - plan.fieldLeft - 18)
+    for pair in 0 ..< teamSize:
+      let
+        row = map.topRow + (2 * pair + 1) * map.height div (2 * teamSize)
+        left = tile2(map.side div 2 - rng.between(11, maxOffset),
+          row + rng.between(-3, 3))
+      for centre in [left, left.mirror()]:
+        map.mines.add centredMine(centre, int32(map.nodes.len), CentralMineGold)
+        map.nodes.add MapNode(kind: CentralExpansionNode, player: -1,
+          centre: centre, parent: -1)
+    let firstMine = map.mines[2 * players].origin
+    map.centralHallOrigin = tile2(
+      firstMine.x.int32 + MineFootprint.width + GeneratedMineGap, firstMine.y.int32)
   map
 
 proc paintChokepointDisk(map: MapData, tiles: var seq[bool], centre: Tile2,
@@ -781,13 +801,26 @@ proc paintChokepointDisk(map: MapData, tiles: var seq[bool], centre: Tile2,
 proc carveChokepoint(map: MapData, plan: ChokepointPlan,
     clear, paths, groves: var seq[bool]) =
   let
+    woodland = map.settings.layout == WoodlandChokepointLayout
     gateLeft = plan.fieldLeft - ChokepointGateDepth
     bank = gateLeft - 1
-    fieldRight = map.side - 1 - plan.fieldLeft
-    fieldTop = map.topRow + ChokepointFieldInset
-    fieldBottom = map.topRow + map.height - ChokepointFieldInset - 1
+    inset = if woodland: 0'i32 else: ChokepointFieldInset
+    fieldTop = map.topRow + inset
+    fieldBottom = map.topRow + map.height - inset - 1
+  if woodland:
+    for index in map.topRow * map.side ..< (map.topRow + map.height) * map.side:
+      groves[index] = true
   for y in fieldTop .. fieldBottom:
-    for x in plan.fieldLeft .. fieldRight:
+    var left = plan.fieldLeft
+    if woodland:
+      # Keep a clear entrance to the field while the treeline varies elsewhere.
+      let
+        bend = valueNoise(map.seed, 0x43484F4B45464945'u64, 0, y.int, 13)
+        rough = valueNoise(map.seed, 0x4252555348454447'u64, 0, y.int, 4)
+        shift = max(0'i32, 5 + (5 * bend + 2 * rough) div MapBlendScale)
+        taper = clamp(abs(y - plan.gateRow) - ChokepointGateRadius, 0'i32, 10'i32)
+      left += shift * taper div 10
+    for x in left .. map.side - 1 - left:
       clear[map.tileIndex(x, y)] = true
   for y in plan.gateRow - ChokepointGateRadius .. plan.gateRow + ChokepointGateRadius:
     for x in gateLeft ..< plan.fieldLeft:
@@ -800,11 +833,12 @@ proc carveChokepoint(map: MapData, plan: ChokepointPlan,
         paths[left] = true
         paths[right] = true
   for node in map.nodes:
-    if node.centre.x >= map.side div 2:
+    if node.centre.x >= map.side div 2 or node.kind == CentralExpansionNode:
       continue
     let radius = if node.kind == SpawnNode: ChokepointBaseRadius else: ChokepointExpansionRadius
     map.paintChokepointDisk(clear, node.centre, radius, bank)
-    map.paintChokepointDisk(groves, node.centre, radius + ChokepointForestWidth, bank)
+    if not woodland:
+      map.paintChokepointDisk(groves, node.centre, radius + ChokepointForestWidth, bank)
   for (first, second) in plan.paths:
     let
       steps = chebyshev(first, second)
@@ -816,7 +850,8 @@ proc carveChokepoint(map: MapData, plan: ChokepointPlan,
         first.y.int32 + int32(roundDivision(dy * step, steps)))
       map.paintChokepointDisk(clear, centre, 6, bank)
       map.paintChokepointDisk(paths, centre, 3, bank)
-      map.paintChokepointDisk(groves, centre, 11, bank)
+      if not woodland:
+        map.paintChokepointDisk(groves, centre, 11, bank)
 
 proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 =
   ## Runs the exact seeded placement/growth pass without allocating cell grids.
@@ -828,7 +863,7 @@ proc generatedMapSide*(seed: int32, players: int, settings: MapSettings): int32 
   of RingLayout, IslandLayout:
     settings.validate(players)
     ringSide(players, settings)
-  of ChokepointLayout:
+  of ChokepointLayout, WoodlandChokepointLayout:
     settings.validate(players)
     chokepointDimensions(players, settings).side
   of SpokeLayout, RandomLayout:
@@ -848,7 +883,7 @@ proc mapProblem*(map: MapData): string =
     expectedMines = case layout
       of NvnLayout: map.hallOrigin.len div 2 * 11
       of RingLayout, ChokepointLayout: map.hallOrigin.len * 2
-      of IslandLayout: map.hallOrigin.len * 3
+      of IslandLayout, WoodlandChokepointLayout: map.hallOrigin.len * 3
       of SpokeLayout, RandomLayout: map.hallOrigin.len * (map.settings.expansions + 1) + 1
   if map.nodes.len == 0 or map.nodes.len != expectedMines or map.mines.len != expectedMines or
       (hasCentralExpansion and map.nodes[^1].kind != CentralExpansionNode):
@@ -859,6 +894,8 @@ proc mapProblem*(map: MapData): string =
       return "Ring must have one main mine per player and one expansion per gap."
     of ChokepointLayout:
       return "Chokepoint must have one main mine and one expansion per player."
+    of WoodlandChokepointLayout:
+      return "Chokepoint must have one main, one personal and one contested mine per player."
     of IslandLayout:
       return "Island must have one main mine per player and two mines per expansion."
     of SpokeLayout, RandomLayout:
@@ -1186,7 +1223,8 @@ proc generateMap*(
     nvn = settings.layout == NvnLayout
     island = settings.layout == IslandLayout
     ring = settings.layout in {RingLayout, IslandLayout}
-    choke = settings.layout == ChokepointLayout
+    woodlandChoke = settings.layout == WoodlandChokepointLayout
+    choke = woodlandChoke or settings.layout == ChokepointLayout
     solidBorders = ring or choke
   var
     plan: NvnTerrainPlan
@@ -1196,7 +1234,8 @@ proc generateMap*(
   var map = case settings.layout
     of NvnLayout: placeNvnNodes(seed, players, settings, teams, plan)
     of RingLayout, IslandLayout: placeRingNodes(seed, players, settings, teams, ringPlan)
-    of ChokepointLayout: placeChokepointNodes(seed, players, settings, teams, chokePlan)
+    of ChokepointLayout, WoodlandChokepointLayout:
+      placeChokepointNodes(seed, players, settings, teams, chokePlan)
     of SpokeLayout, RandomLayout: placeNodes(seed, players, settings)
   let
     side = map.side
@@ -1372,11 +1411,11 @@ proc generateMap*(
       if clear[index]:
         if (not nvn and not solidBorders) or paths[index]:
           ground.tiles[index].kind = RoadTile
-      elif solid and solidBorders:
-        ground.tiles[index].kind = RockTile
-      elif wooded and not edge:
+      elif wooded and (woodlandChoke or not edge):
         map.treeWood[index] = WoodPerTree
         ground.tiles[index].kind = TreeTile
+      elif solid and solidBorders:
+        ground.tiles[index].kind = RockTile
       if water != nil and x in waterStart ..< waterStart + water.width and
           water.tiles[(y - top) * water.width + x - waterStart].exists:
         ground.tiles[index].kind = MarshTile

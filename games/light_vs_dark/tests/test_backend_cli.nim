@@ -58,8 +58,8 @@ block battleMapLaunch:
 
 block fixedTeamLayoutLaunch:
   for (name, layout) in [("island", IslandLayout), ("ring", IslandLayout),
-      ("Ring Map", IslandLayout), ("chokepoint", ChokepointLayout),
-      ("Choke", ChokepointLayout)]:
+      ("Ring Map", IslandLayout), ("chokepoint", WoodlandChokepointLayout),
+      ("Choke", WoodlandChokepointLayout)]:
     var
       settings = MapSettings()
       diplomacy = DiplomacySettings()

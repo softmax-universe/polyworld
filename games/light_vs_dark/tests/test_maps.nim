@@ -802,6 +802,112 @@ block chokepointLayout:
     except LvdError: rejected = true
     doAssert rejected
 
+echo "Testing Chokepoint's woodland edges and contested field mines"
+block woodlandChokepoint:
+  let
+    settings = MapSettings(layout: WoodlandChokepointLayout)
+    roster = @[7'i32, 3, 3, 7, 7, 3]
+    players = roster.len
+    map = generateMap(DefaultSeed, players, settings, roster)
+    world = newWorld(map, TickRate * 60)
+    mineFootprint = BuildingTable[GoldMineBuilding].footprint
+    middle = map.side div 2
+    gateY = map.topRow + map.height div 2
+  doAssert generateMap(DefaultSeed, players, settings, roster).hash == map.hash
+  doAssert generatedMapSide(DefaultSeed, 2, settings) < map.side
+  doAssert generatedMapSide(DefaultSeed, 20, settings) > map.side
+  doAssert map.nodes.len == players * 3 and map.mines.len == map.nodes.len
+
+  proc clearTile(x, y: int32): bool =
+    let index = map.tileIndex(x, y)
+    map.passable[index] != 0 and map.treeWood[index] == 0
+
+  var fieldWidths: seq[int32]
+  for y in map.topRow + 1 ..< map.topRow + map.height - 1:
+    for x in middle - 8 .. middle + 7:
+      doAssert map.kinds[map.tileIndex(x, y)] == uint8(GrassTile)
+      doAssert clearTile(x, y)
+    if abs(y - gateY) > 15:
+      var left = middle
+      while left > 0 and clearTile(left - 1, y): dec left
+      let treeline = map.tileIndex(left - 1, y)
+      doAssert map.kinds[treeline] == uint8(TreeTile) and map.treeWood[treeline] > 0
+      doAssert map.passable[treeline] != 0, "The woods can be cleared for passage."
+      fieldWidths.add middle - left
+    for x in 1'i32 ..< middle:
+      let
+        index = map.tileIndex(x, y)
+        mirror = map.tileIndex(map.side - 1 - x, y)
+      doAssert map.kinds[index] != uint8(RockTile)
+      doAssert map.kinds[index] == map.kinds[mirror]
+      doAssert map.treeWood[index] == map.treeWood[mirror]
+      doAssert map.passable[index] == map.passable[mirror]
+  doAssert fieldWidths.max - fieldWidths.min >= 3
+
+  var contested: seq[MineSpot]
+  for i, node in map.nodes:
+    if node.kind != CentralExpansionNode: continue
+    let mine = map.mines[i]
+    doAssert node.player == -1 and mine.gold == 12_000
+    doAssert clearTile(node.centre.x, node.centre.y)
+    doAssert world.buildings[world.buildingIndex(mine.id)].owner == -1
+    contested.add mine
+  doAssert contested.len == players
+  for mine in contested:
+    let reflected = tile2(map.side - mineFootprint.width - mine.origin.x.int32,
+      mine.origin.y.int32)
+    var paired = false
+    for other in contested:
+      paired = paired or other.origin == reflected
+    doAssert paired
+    var hallFits = false
+    for y in mine.origin.y.int32 - 9 .. mine.origin.y.int32 + 9:
+      for x in mine.origin.x.int32 - 9 .. mine.origin.x.int32 + 9:
+        if world.canPlace(TownHallBuilding, x, y):
+          hallFits = true
+          break
+      if hallFits: break
+    doAssert hallFits, "A contested mine must have room for an expansion hall."
+  doAssert world.canPlace(TownHallBuilding, map.centralHallOrigin.x.int32,
+    map.centralHallOrigin.y.int32)
+
+  let frontX = map.hallOrigin[0].x.int32
+  var
+    gateX = -1'i32
+    gateRows: seq[int32]
+  for x in frontX ..< middle:
+    var openRows: seq[int32]
+    for y in map.topRow ..< map.topRow + map.height:
+      if clearTile(x, y): openRows.add y
+    if gateY in openRows and (gateRows.len == 0 or openRows.len < gateRows.len):
+      gateX = x
+      gateRows = openRows
+  doAssert gateX - frontX in 0'i32 .. 10'i32
+  doAssert gateRows.len * 3 < map.height
+  doAssert gateRows[^1] - gateRows[0] + 1 == gateRows.len
+
+  var
+    reached = newSeq[bool](map.passable.len)
+    frontier = @[tile2(middle, gateY)]
+  reached[map.tileIndex(frontier[0])] = true
+  while frontier.len > 0:
+    let current = frontier.pop()
+    for direction in [0, 2, 4, 6]:
+      let
+        (dx, dy) = StepOffsets[direction]
+        x = current.x.int32 + dx
+        y = current.y.int32 + dy
+      if not map.inGrid(x, y) or x == gateX or not clearTile(x, y): continue
+      let index = map.tileIndex(x, y)
+      if reached[index]: continue
+      reached[index] = true
+      frontier.add tile2(x, y)
+  for player, origin in map.hallOrigin:
+    if roster[player] != roster[0]:
+      doAssert reached[map.tileIndex(origin)]
+    elif origin.x.int32 != frontX:
+      doAssert origin.x.int32 < gateX and not reached[map.tileIndex(origin)]
+
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),
   MapSettings(minDistance: 0), MapSettings(size: MaximumMapSide + 1)]:

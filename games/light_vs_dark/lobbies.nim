@@ -359,7 +359,8 @@ when not defined(headless):
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
       let rosterHint = case layout
         of NvnLayout: "Each pair of opposing players adds a lane."
-        of ChokepointLayout: "The first player on each team guards the entrance."
+        of ChokepointLayout, WoodlandChokepointLayout:
+          "The first player on each team guards the entrance."
         else: "Adding two slots gives each team one player."
       sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
@@ -671,7 +672,7 @@ when not defined(headless):
       var selected = config.mapSettings.layout.layoutLabel()
       var labels: seq[string]
       for layout in MapLayout:
-        if layout != RingLayout or layout == config.mapSettings.layout:
+        if layout notin {RingLayout, ChokepointLayout} or layout == config.mapSettings.layout:
           labels.add layout.layoutLabel()
       sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
       if selected != config.mapSettings.layout.layoutLabel():
@@ -690,6 +691,9 @@ when not defined(headless):
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of IslandLayout:
         sk.lobbyLabel("Two mines at each shared expansion",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of WoodlandChokepointLayout:
+        sk.lobbyLabel("One personal expansion each, plus contested field gold",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of ChokepointLayout:
         sk.lobbyLabel("One expansion mine per player",

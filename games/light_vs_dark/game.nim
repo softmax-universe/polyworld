@@ -59,7 +59,7 @@ when defined(coworld):
     of "random": result.layout = RandomLayout
     of "battle", "battle map", "nvn": result.layout = NvnLayout
     of "island", "ring", "ring map": result.layout = IslandLayout
-    of "chokepoint", "choke": result.layout = ChokepointLayout
+    of "chokepoint", "choke": result.layout = WoodlandChokepointLayout
     else:
       raise newException(LvdError, "map_layout must be spoke, random, battle, island, or chokepoint.")
     result.size = options.mapSize
@@ -142,7 +142,7 @@ proc parseGameOptions*(
         of "random": settings.layout = RandomLayout
         of "battle", "battle map", "nvn": settings.layout = NvnLayout
         of "island", "ring", "ring map": settings.layout = IslandLayout
-        of "chokepoint", "choke": settings.layout = ChokepointLayout
+        of "chokepoint", "choke": settings.layout = WoodlandChokepointLayout
         else: fail("--map-layout must be spoke, random, battle, island, or chokepoint")
       of "--map-size":
         settings.size = parsePositiveInt32(

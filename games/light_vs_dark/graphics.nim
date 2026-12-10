@@ -82,7 +82,8 @@ type
     cameraPitch*: float32
       ## Overrides the local review camera angle; zero keeps the game default.
   MatchMenuPage = enum
-    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu
+    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu,
+    CompletingQuitMenu
   SurrenderChoice = enum
     NoSurrenderChoice, CancelSurrender, ConfirmSurrender
   MatchQuitTarget = enum
@@ -3817,7 +3818,10 @@ proc runGraphics*(network: NetworkMatch = nil,
                 canSurrenderMatch(network)
               case sk.drawQuitConfirmation(origin, quit.target, surrendering, enabled)
               of CancelSurrender: matchMenu = PauseMenu
-              of ConfirmSurrender: quit.confirmMatchQuit(network, surrenderPending)
+              of ConfirmSurrender:
+                quit.confirmMatchQuit(network, surrenderPending)
+                if quit.confirmed:
+                  matchMenu = CompletingQuitMenu
               of NoSurrenderChoice: discard
             elif matchMenu == ConfirmSurrenderMenu:
               if not canSurrenderMatch(network) or surrenderPending:
@@ -4165,7 +4169,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           return
         if matched.action == CancelSiteShortcut.ord:
           if matchMenu != HiddenMatchMenu:
-            if not quit.confirmed:
+            if matchMenu != CompletingQuitMenu:
               matchMenu = if matchMenu in {MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu}:
                   PauseMenu
                 else: HiddenMatchMenu
@@ -4222,7 +4226,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         repairArmed = false
         castArmed = -1
         return
-      if not quit.confirmed:
+      if matchMenu != CompletingQuitMenu:
         matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
           elif matchMenu in {MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu}:
             PauseMenu

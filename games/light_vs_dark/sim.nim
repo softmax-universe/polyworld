@@ -130,6 +130,8 @@ type
       ## entity. Also survives the round trip.
     harvestCenter*: Tile2
       ## Original woodcutting assignment, retained after its tree is gone.
+    laneWaypoint*: Tile2
+      ## Midpoint lane node separating outbound and returning gold miners.
     goal*: Tile2
     goalOffset*: FixedVec2
     hasGoal*: bool
@@ -1265,6 +1267,7 @@ proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
   unit.sourceId = NoEntity
   unit.targetTile = NoTile
   unit.harvestCenter = NoTile
+  unit.laneWaypoint = NoTile
   unit.blockedTicks = 0
   unit.animation = IdleAnimation
   if not keepPath:
@@ -1401,11 +1404,12 @@ proc recoverTreeApproach(w: World, index: int32): bool =
   false
 
 proc footprintGoal(w: World, index: int32, origin: Tile2,
-    size: Footprint): bool =
+    size: Footprint, fromTile = NoTile): bool =
   ## Points a unit at the ring around a footprint. Returns false, and drops
   ## the order, when nothing around it can be stood on.
+  let refTile = if w.map.inGrid(fromTile): fromTile else: w.units[index].tile
   let approach = w.approachTile(
-    origin, size, w.units[index].tile, w.units[index].id
+    origin, size, refTile, w.units[index].id
   )
   if not w.map.inGrid(approach):
     w.clearOrder(w.units[index], true)
@@ -1820,6 +1824,7 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     sourceId: NoEntity,
     targetTile: NoTile,
     harvestCenter: NoTile,
+    laneWaypoint: NoTile,
     goal: tile,
     attackMoveGoal: NoTile,
     pathGoal: NoTile,
@@ -2789,11 +2794,24 @@ proc advanceMovement(w: World, index: int32) =
     ## peons idle-not-idle after a shove off the ring.
     unit.knightVelocity = FixedVec2Zero
     return
+  if unit.laneWaypoint != NoTile:
+    if unit.state notin {UnitToMine, UnitToDropGold} or
+        not w.tileOpen(unit.laneWaypoint) or
+        length(tileCenter(unit.laneWaypoint) - unit.body.pos) <= 0.75'fx or
+        lengthSquared(tileCenter(unit.goal) - unit.body.pos) <=
+          lengthSquared(tileCenter(unit.goal) - tileCenter(unit.laneWaypoint)):
+      unit.laneWaypoint = NoTile
+      unit.clearPath()
   let
-    routeGoal = if retained and unit.state == UnitMoving: unit.blockedEndpoint else: unit.goal
-    target = unit.waypointPosition(routeGoal)
+    routeGoal =
+      if unit.laneWaypoint != NoTile: unit.laneWaypoint
+      elif retained and unit.state == UnitMoving: unit.blockedEndpoint
+      else: unit.goal
+    target =
+      if unit.laneWaypoint != NoTile: tileCenter(unit.laneWaypoint)
+      else: unit.waypointPosition(routeGoal)
     toward = target - unit.body.pos
-  if w.crowdedArrival(unit, target):
+  if unit.laneWaypoint == NoTile and w.crowdedArrival(unit, target):
     if retained:
       unit.knightVelocity = FixedVec2Zero
     elif unit.attackMoveFallingBack:
@@ -2887,7 +2905,11 @@ proc solvePath(w: World, index: int32) =
     if not unit.blockedApproachPaused:
       w.solveBlockedApproach(unit, retained)
     return
-  let routeGoal = if retained: unit.blockedEndpoint else: unit.goal
+  let routeGoal =
+    if unit.laneWaypoint != NoTile and unit.state in {UnitToMine, UnitToDropGold}:
+      unit.laneWaypoint
+    elif retained: unit.blockedEndpoint
+    else: unit.goal
   let complete = w.findPath(
     unit.tile, routeGoal, unit.id, unit.path,
     buildObserver = (if unit.hasBuildPlan: unit.owner else: -1'i32)
@@ -2956,20 +2978,86 @@ proc servePathQueues(w: World) {.measure.} =
 
 ## Harvesting
 
+proc buildingCenterFixed(structure: Building): FixedVec2 =
+  fixedVec2(
+    fixed(structure.origin.x.int32) + fixed(structure.footprint.width) * FixedHalf,
+    fixed(structure.origin.y.int32) + fixed(structure.footprint.depth) * FixedHalf
+  )
+
+proc goldLaneNode*(w: World, hall, mine: Building, toMine: bool): Tile2 =
+  ## Computes an offset midpoint tile between a Town Hall and Gold Mine:
+  ## right side when heading to the mine, left side when returning with gold.
+  result = NoTile
+  const GoldLaneOffset = 1.5'fx
+  let
+    hallCenter = buildingCenterFixed(hall)
+    mineCenter = buildingCenterFixed(mine)
+    delta = mineCenter - hallCenter
+    dist = length(delta)
+  if dist < fixed(4):
+    return NoTile
+  let
+    perp = if toMine: fixedVec2(-delta.y, delta.x)
+      else: fixedVec2(delta.y, -delta.x)
+    mid = (hallCenter + mineCenter) * FixedHalf
+    lanePos = mid + fixedVec2(
+      (perp.x * GoldLaneOffset) / dist,
+      (perp.y * GoldLaneOffset) / dist
+    )
+    baseX = whole(lanePos.x)
+    baseY = whole(lanePos.y)
+  if w.map.inGrid(baseX, baseY) and w.tileOpen(baseX, baseY):
+    return tile2(baseX, baseY)
+  var bestDist = int64.high
+  for dy in -1'i32 .. 1'i32:
+    for dx in -1'i32 .. 1'i32:
+      if dx == 0 and dy == 0:
+        continue
+      let
+        nx = baseX + dx
+        ny = baseY + dy
+      if not w.map.inGrid(nx, ny) or not w.tileOpen(nx, ny):
+        continue
+      let candidate = tileCenter(tile2(nx, ny))
+      if dot(candidate - mid, perp) <= FixedZero:
+        continue
+      let d = lengthSquared(candidate - lanePos)
+      if d < bestDist:
+        bestDist = d
+        result = tile2(nx, ny)
+
+proc assignGoldLane(w: World, index: int32, lane: Tile2) =
+  ## Routes through `lane` only while the worker is still on the far side of it.
+  let unit = w.units[index]
+  if lane != NoTile and w.tileOpen(lane) and
+      length(tileCenter(lane) - unit.body.pos) > 0.75'fx and
+      lengthSquared(tileCenter(unit.goal) - unit.body.pos) >
+        lengthSquared(tileCenter(unit.goal) - tileCenter(lane)):
+    unit.laneWaypoint = lane
+    unit.clearPath()
+  else:
+    unit.laneWaypoint = NoTile
+
 proc beginMineTrip(w: World, index, mineId: int32) =
   ## Sends a peon to a gold mine, or fails the order when it cannot be used.
   let mine = w.buildingIndex(mineId)
   if mine < 0 or w.buildings[mine].goldLeft <= 0:
     w.clearOrder(w.units[index], true)
     return
+  var lane = NoTile
+  let depotId = w.nearestDropOff(w.units[index].owner, w.buildings[mine].origin, false)
+  let depot = w.buildingIndex(depotId)
+  if depot >= 0:
+    lane = w.goldLaneNode(w.buildings[depot], w.buildings[mine], toMine = true)
   if not w.footprintGoal(index, w.buildings[mine].origin,
-      w.buildings[mine].footprint):
+      w.buildings[mine].footprint, fromTile = lane):
     return
   w.units[index].state = UnitToMine
   w.units[index].targetId = mineId
   w.units[index].sourceId = mineId
   w.units[index].targetTile = NoTile
   w.units[index].harvestCenter = NoTile
+  w.assignGoldLane(index, lane)
 
 proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
     includeApproaching = false): bool =
@@ -3075,13 +3163,23 @@ proc beginDropOff(w: World, index: int32, wantWood: bool,
     w.clearOrder(w.units[index], true)
     return
   let structure = w.buildingIndex(target)
+  var lane = NoTile
+  if not wantWood and keepSource != NoEntity:
+    let mine = w.buildingIndex(keepSource)
+    if mine >= 0:
+      lane = w.goldLaneNode(w.buildings[structure], w.buildings[mine],
+        toMine = false)
   if not w.footprintGoal(index, w.buildings[structure].origin,
-      w.buildings[structure].footprint):
+      w.buildings[structure].footprint, fromTile = lane):
     return
   w.units[index].state = if wantWood: UnitToDropWood else: UnitToDropGold
   w.units[index].targetId = target
   w.units[index].targetTile = keepTile
   w.units[index].sourceId = keepSource
+  if not wantWood:
+    w.assignGoldLane(index, lane)
+  else:
+    w.units[index].laneWaypoint = NoTile
 
 proc resumeTreeWork(w: World, index: int32) =
   ## Returns to the current tree or expands around the original assignment.
@@ -3176,10 +3274,14 @@ proc handleInMine(w: World, index: int32) =
     depot = w.buildingIndex(depotId)
   var toward = unit.tile
   if depot >= 0:
-    let approach = w.approachTile(w.buildings[depot].origin,
-      w.buildings[depot].footprint, unit.tile, unit.id)
-    if w.map.inGrid(approach):
-      toward = approach
+    let lane = w.goldLaneNode(w.buildings[depot], w.buildings[mine], toMine = false)
+    if lane != NoTile:
+      toward = lane
+    else:
+      let approach = w.approachTile(w.buildings[depot].origin,
+        w.buildings[depot].footprint, unit.tile, unit.id)
+      if w.map.inGrid(approach):
+        toward = approach
   let exit = w.interiorExitTile(unit, w.buildings[mine], toward)
   if not w.map.inGrid(exit):
     return  # the ring is full; try again next tick
@@ -3300,7 +3402,9 @@ proc handleInHall(w: World, index: int32) =
       toward = tile2(next.second, next.third)
   elif unit.sourceId != NoEntity:
     let source = w.buildingIndex(unit.sourceId)
-    if source >= 0: toward = w.buildings[source].origin
+    if source >= 0:
+      let lane = w.goldLaneNode(depot, w.buildings[source], toMine = true)
+      toward = if lane != NoTile: lane else: w.buildings[source].origin
   elif w.map.inGrid(unit.targetTile):
     toward = unit.targetTile
   let exit = w.interiorExitTile(unit, depot, toward)
@@ -6986,6 +7090,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(unit.sourceId)
     hash.mixTile(unit.targetTile)
     hash.mixTile(unit.harvestCenter)
+    hash.mixTile(unit.laneWaypoint)
     hash.addHashy(int32(unit.body.pos.x))
     hash.addHashy(int32(unit.body.pos.y))
     hash.addHashy(int32(unit.body.facing))

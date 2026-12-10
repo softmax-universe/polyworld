@@ -37,7 +37,7 @@ type
 
   CharacterPose* = object
     model: CharacterModel
-    position: Vec3
+    position*: Vec3
     facing, animTime, sizeFactor: float32
     clip: int
     toon*: ToonPose

@@ -1711,10 +1711,15 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc drawWorldBuildings(viewProjection: Mat4) {.measure.} =
     ## Draws visible buildings immediately via cached prop VAOs with zero VBO rebuilds.
+    const BuildingCullRadius = 4.5'f32
+    let frustum = extractFrustumPlanes(viewProjection)
     when defined(embedViewer):
       if embedRenderFrameActive:
         for b in embedRenderFrame.buildings:
           if not renderFrameBuildingVisible(b):
+            continue
+          let centre = renderFrameBuildingCentre(b)
+          if not frustumIntersectsSphere(frustum, centre, BuildingCullRadius):
             continue
           let
             kind = BuildingKind(min(int(b.kind), BuildingKind.high.ord))
@@ -1723,7 +1728,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             upgrade = TowerUpgrade(min(int(b.upgrade), TowerUpgrade.high.ord))
             owner = if b.owner == RenderNeutralOwner: -1'i32 else: int32(b.owner)
           for part in buildingArt.buildingParts(
-            kind, renderFrameBuildingCentre(b), state, stage, owner, upgrade
+            kind, centre, state, stage, owner, upgrade
           ):
             part.pack.drawProp(
               part.name, part.position, part.rotation, part.scale, viewProjection
@@ -1732,8 +1737,11 @@ proc runGraphics*(network: NetworkMatch = nil,
     for structure in run.world.buildings:
       if not shownBuilding(structure):
         continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
       for part in buildingArt.buildingParts(
-        structure, buildingCentre(structure)
+        structure, centre
       ):
         part.pack.drawProp(
           part.name, part.position, part.rotation, part.scale, viewProjection
@@ -1741,10 +1749,15 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc drawWorldBuildingsSunDepth() {.measure.} =
     ## Shadow-depth twin of drawWorldBuildings; zero VBO rebuilds on construction/scrubbing.
+    const BuildingCullRadius = 4.5'f32
+    let frustum = extractFrustumPlanes(sunDepthPassMvp())
     when defined(embedViewer):
       if embedRenderFrameActive:
         for b in embedRenderFrame.buildings:
           if not renderFrameBuildingVisible(b):
+            continue
+          let centre = renderFrameBuildingCentre(b)
+          if not frustumIntersectsSphere(frustum, centre, BuildingCullRadius):
             continue
           let
             kind = BuildingKind(min(int(b.kind), BuildingKind.high.ord))
@@ -1753,7 +1766,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             upgrade = TowerUpgrade(min(int(b.upgrade), TowerUpgrade.high.ord))
             owner = if b.owner == RenderNeutralOwner: -1'i32 else: int32(b.owner)
           for part in buildingArt.buildingParts(
-            kind, renderFrameBuildingCentre(b), state, stage, owner, upgrade
+            kind, centre, state, stage, owner, upgrade
           ):
             part.pack.drawPropSunDepth(
               part.name, part.position, part.rotation, part.scale
@@ -1762,8 +1775,11 @@ proc runGraphics*(network: NetworkMatch = nil,
     for structure in run.world.buildings:
       if not shownBuilding(structure):
         continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
       for part in buildingArt.buildingParts(
-        structure, buildingCentre(structure)
+        structure, centre
       ):
         part.pack.drawPropSunDepth(
           part.name, part.position, part.rotation, part.scale
@@ -3291,10 +3307,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       dt: float32
   ) =
     ## Shows unit and building status as bars, plus Town Hall owner names.
+    let frustum = extractFrustumPlanes(viewProjection)
     damageTrails.beginFrame()
     worldBarRenderer.clear()
     for unit in run.world.units:
       if not shownUnit(unit) or unit.state == UnitDying or unit.hp <= 0:
+        continue
+      let anchor = renderPoint(unit) +
+        vec3(0, UnitHeights[unit.kind] + 0.32'f32, 0)
+      if not frustumIntersectsSphere(frustum, anchor, 1.5'f32):
         continue
       let
         maximum = max(unitOf(unit.owner, unit.kind).hp, 1'i32).float32
@@ -3305,8 +3326,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           maximum,
           dt
         )
-        anchor = renderPoint(unit) +
-          vec3(0, UnitHeights[unit.kind] + 0.32'f32, 0)
         width = 0.82'f32 + UnitHeights[unit.kind] * 0.18'f32
         bars = [WorldResourceBar(
           value: health,
@@ -3329,6 +3348,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       if not shownBuilding(structure) or structure.state == BuildingDying or
           structure.hp <= 0 or structure.kind == GoldMineBuilding:
         continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
         job = structure.buildingProgress()
@@ -3336,7 +3358,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         anchor = buildingArt.buildingStatusAnchor(structure,
-          buildingCentre(structure), viewProjection, cameraUp)
+          centre, viewProjection, cameraUp)
         width = clamp(max(structure.footprint.width,
           structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
       var bars: array[2, WorldResourceBar]
@@ -3380,6 +3402,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3,
       pings: openArray[MapPing]) =
     ## Batches world effects, including signals addressed to this viewer.
+    let frustum = extractFrustumPlanes(viewProjection)
     worldShapes.clear()
     addAirborneStoneWarnings()
     worldShapes.addCatapultSplashShapes(
@@ -3387,6 +3410,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     for effect in run.world.spellEffects:
       if effect.kind != PoisonCloudSpell or
           effect.expiresTick <= run.world.tick:
+        continue
+      let
+        ox = effect.origin.x.float32 + 0.5'f32 - mapHalf()
+        oz = effect.origin.y.float32 + 0.5'f32 - mapHalf()
+      if not frustumIntersectsSphere(frustum,
+          vec3(ox, surfaceHeight(ox, oz), oz), PoisonCloudRadius.float32 + 2.0'f32):
         continue
       for dy in -PoisonCloudRadius .. PoisonCloudRadius:
         for dx in -PoisonCloudRadius .. PoisonCloudRadius:
@@ -3408,8 +3437,10 @@ proc runGraphics*(network: NetworkMatch = nil,
       if unit.healEffectTicks <= 0 or not shownUnit(unit) or
           unit.state == UnitDying:
         continue
+      let position = renderPoint(unit)
+      if not frustumIntersectsSphere(frustum, position, 1.5'f32):
+        continue
       let
-        position = renderPoint(unit)
         remaining = min(1'f32, unit.healEffectTicks.float32 /
           FleshBindEffectTicks.float32)
         progress = 1'f32 - remaining
@@ -3559,10 +3590,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         worldShapes.addCatapultWarning(run.world, viewMode, shot, tilePosition, frameAlpha)
 
   proc drawSiegeStones(viewProjection: Mat4) =
+    let frustum = extractFrustumPlanes(viewProjection)
     for shot in run.world.projectiles:
       if shot.kind != SiegeStone or shot.impactTick <= shot.launchTick:
         continue
       let flight = siegeStoneFlight(shot)
+      if not frustumIntersectsSphere(frustum, flight.position, 2.0'f32):
+        continue
       stoneRenderer.drawStone(flight.position, flight.elapsed * 5 / TickRate.float32,
         viewProjection, clipToSight = viewMode > 0 and shot.owner != viewMode - 1)
 
@@ -4203,7 +4237,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         visibleAttackAlerts = attackAlerts.activeAttackAlerts(run.world,
           attackAlertPlayer())
       profileBlock "drawWorld":
+        const UnitCullRadius = 2.5'f32
         sunShadowsSuppressed = preferences.disableShadows
+        let
+          cameraFrustum = extractFrustumPlanes(viewProjection)
+          shadowsActive = sunShadowsActive()
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
           clockHour(float32(activeTick) + frameAlpha, TickRate))
@@ -4216,6 +4254,13 @@ proc runGraphics*(network: NetworkMatch = nil,
               unitPoseSlots.setLen(0)
               for u in embedRenderFrame.units:
                 if not renderFrameUnitVisible(u):
+                  continue
+                let
+                  wx = u.x - mapHalf()
+                  wz = u.z - mapHalf()
+                  pos = vec3(wx, surfaceHeight(wx, wz), wz)
+                if not shadowsActive and
+                    not frustumIntersectsSphere(cameraFrustum, pos, UnitCullRadius):
                   continue
                 let
                   owner = int(u.owner)
@@ -4241,9 +4286,6 @@ proc runGraphics*(network: NetworkMatch = nil,
                       min(rawTime, model.clipDuration(clip))
                     else:
                       rawTime
-                  wx = u.x - mapHalf()
-                  wz = u.z - mapHalf()
-                  pos = vec3(wx, surfaceHeight(wx, wz), wz)
                 if count == unitPoses.len:
                   unitPoses.add CharacterPose()
                 scene.prepareCharacter(unitPoses[count], model, pos, u.facing, clip, animTime)
@@ -4253,6 +4295,10 @@ proc runGraphics*(network: NetworkMatch = nil,
             unitPoseSlots.setLen(run.world.units.len)
             for unitIndex, unit in run.world.units:
               if not shownUnit(unit):
+                unitPoseSlots[unitIndex] = -1
+                continue
+              if not shadowsActive and
+                  not frustumIntersectsSphere(cameraFrustum, renderPoint(unit), UnitCullRadius):
                 unitPoseSlots[unitIndex] = -1
                 continue
               let
@@ -4290,6 +4336,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 tileY = int32(floor(position.z + mapHalf()))
               if not run.world.renderTileVisible(viewMode, tileX, tileY):
                 continue
+              if not shadowsActive and
+                  not frustumIntersectsSphere(cameraFrustum, position, UnitCullRadius):
+                continue
               if denCount == denLizardPoses.len:
                 denLizardPoses.add CharacterPose()
               scene.prepareCharacter(denLizardPoses[denCount], denLizard, position,
@@ -4301,10 +4350,15 @@ proc runGraphics*(network: NetworkMatch = nil,
 
         proc drawWorldUnits() {.measure.} =
           ## Draws the prepared poses for both shadow maps and the main view.
+          let cullFrustum =
+            if scene.sunDepthPass: extractFrustumPlanes(sunDepthPassMvp())
+            else: cameraFrustum
           for pose in unitPoses.mitems:
-            scene.drawCharacter(pose)
+            if frustumIntersectsSphere(cullFrustum, pose.position, UnitCullRadius):
+              scene.drawCharacter(pose)
           for pose in denLizardPoses.mitems:
-            scene.drawCharacter(pose)
+            if frustumIntersectsSphere(cullFrustum, pose.position, UnitCullRadius):
+              scene.drawCharacter(pose)
 
         if sunShadowsActive():
           profileBlock "shadow depth":

@@ -4973,23 +4973,27 @@ proc drawTexturedMesh(
   glDrawArrays(GL_TRIANGLES, 0, vertexCount.GLsizei)
   glBindVertexArray(0)
 
-type FrustumPlanes = array[6, Vec4]
+type FrustumPlanes* = array[6, Vec4]
 
-proc extractFrustumPlanes(vp: Mat4): FrustumPlanes =
-  ## Extracts the six clip-space frustum planes from a column-major VP matrix.
+proc normalizePlane(p: Vec4): Vec4 {.inline.} =
+  let len = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+  if len > 1e-6'f32: p / len else: p
+
+proc extractFrustumPlanes*(vp: Mat4): FrustumPlanes =
+  ## Extracts the six normalized clip-space frustum planes from a VP matrix.
   let
     r0 = vec4(vp[0, 0], vp[1, 0], vp[2, 0], vp[3, 0])
     r1 = vec4(vp[0, 1], vp[1, 1], vp[2, 1], vp[3, 1])
     r2 = vec4(vp[0, 2], vp[1, 2], vp[2, 2], vp[3, 2])
     r3 = vec4(vp[0, 3], vp[1, 3], vp[2, 3], vp[3, 3])
-  result[0] = r3 + r0 # left
-  result[1] = r3 - r0 # right
-  result[2] = r3 + r1 # bottom
-  result[3] = r3 - r1 # top
-  result[4] = r3 + r2 # near
-  result[5] = r3 - r2 # far
+  result[0] = normalizePlane(r3 + r0) # left
+  result[1] = normalizePlane(r3 - r0) # right
+  result[2] = normalizePlane(r3 + r1) # bottom
+  result[3] = normalizePlane(r3 - r1) # top
+  result[4] = normalizePlane(r3 + r2) # near
+  result[5] = normalizePlane(r3 - r2) # far
 
-proc frustumIntersectsBox(planes: FrustumPlanes, bMin, bMax: Vec3): bool =
+proc frustumIntersectsBox*(planes: FrustumPlanes, bMin, bMax: Vec3): bool =
   ## Conservative AABB vs frustum test using each plane's positive vertex.
   for p in planes:
     let
@@ -4997,6 +5001,14 @@ proc frustumIntersectsBox(planes: FrustumPlanes, bMin, bMax: Vec3): bool =
       py = if p.y >= 0.0'f32: bMax.y else: bMin.y
       pz = if p.z >= 0.0'f32: bMax.z else: bMin.z
     if p.x * px + p.y * py + p.z * pz + p.w < 0.0'f32:
+      return false
+  true
+
+proc frustumIntersectsSphere*(planes: FrustumPlanes, center: Vec3,
+    radius: float32): bool =
+  ## Conservative sphere vs frustum test in world-space units.
+  for p in planes:
+    if p.x * center.x + p.y * center.y + p.z * center.z + p.w < -radius:
       return false
   true
 

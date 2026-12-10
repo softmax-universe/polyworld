@@ -102,6 +102,8 @@ proc main() =
   proc applyPresentedSelection() =
     ## The fixture does not run a world-rendering selection pass.
     discard
+  proc rebakeScene(initial = false) =
+    doAssert false, "The surrender menu fixture does not render terrain"
   proc saveToLibrary() =
     ## The test never activates replay exports from the pause menu.
     doAssert false, "Unexpected replay-save click"

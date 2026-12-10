@@ -48,6 +48,7 @@ doAssert gif.frames[1][0, 0].b > gif.frames[1][0, 0].r
 doAssert gif.frameAt(0) == 0 and gif.frameAt(0.19) == 0
 doAssert gif.frameAt(0.21) == 1 and gif.frameAt(0.49) == 1
 doAssert gif.frameAt(0.51) == 0 and gif.frameAt(10.3) == 1
+doAssert gif.frameAt(-0.1) == 1 and gif.frameAt(-0.4) == 0
 doAssert gifsJson()["gifs"][0] == %*{"source": "data", "state": "ready",
   "width": 16, "height": 16, "frames": 2, "seconds": 0.5}
 
@@ -65,14 +66,14 @@ let fetched = viewGif(linked.gifKey)
 doAssert fetched.state == GifLoading
 doAssert gifsJson()["gifs"][1] == %*{
   "source": "https://example.com/fight.gif", "state": "loading"}
-settleGif(linked.gifKey, 200, decode(TwoFrames), "")
+settleGif(linked.gifKey, 206, decode(TwoFrames), "")
 doAssert fetched.state == GifReady and fetched.frames.len == 2
 
 # An address that fails says how, for the player and for the cogent.
 for (status, body, failure, word) in [
     (404, "", "", "404"), (0, "", "timed out", "timed out"),
     (200, "<html>", "", "not a GIF"),
-    (200, 'x'.repeat(MaxGifBytes + 1), "", "larger")]:
+    (206, 'x'.repeat(MaxGifBytes + 1), "", "larger")]:
   doAssert showGifs(view(%*{"type": "divider"})) == ""
   doAssert showGifs(view(linked)) == ""
   settleGif(linked.gifKey, status, body, failure)

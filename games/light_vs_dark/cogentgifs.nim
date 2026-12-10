@@ -35,6 +35,7 @@ type
     key*: string         ## What `gifKey` gives for the node.
     source: string       ## The address, or "data".
     state*: GifState
+    requested: bool      ## True once an HTTP fetch has been started for `source`.
     problem*: string     ## Why it failed, for the player and the cogent.
     frames*: seq[Image]  ## Every frame, each the size of the whole picture.
     ends: seq[float32]   ## When each frame ends, in seconds from the start.
@@ -71,13 +72,53 @@ proc seconds*(gif: ViewGif): float32 =
 
 proc frameAt*(gif: ViewGif, time: float): int =
   ## The frame to show `time` seconds after the GIF started. It loops.
-  if gif.frames.len < 2:
+  if gif.frames.len < 2 or gif.seconds <= 0:
     return 0
-  let into = time - float(int(time / gif.seconds.float)) * gif.seconds.float
+  let into = floorMod(time, gif.seconds.float)
   for index, ending in gif.ends:
     if into < ending.float:
       return index
   gif.frames.high
+
+proc skipSubBlocks(bytes: string, pos: var int) =
+  while pos < bytes.len:
+    let n = ord(bytes[pos])
+    inc pos
+    if n == 0:
+      return
+    pos += n
+
+proc countGifFrames(bytes: string): int =
+  ## Counts image descriptors without allocating pixel buffers so huge
+  ## frame-count GIFs are rejected before decodeGif allocates memory.
+  if bytes.len < 13:
+    return 0
+  var pos = 13
+  let packed = ord(bytes[10])
+  if (packed and 0x80) != 0:
+    pos += 3 * (1 shl ((packed and 7) + 1))
+  while pos < bytes.len:
+    let marker = ord(bytes[pos])
+    inc pos
+    case marker
+    of 0x3B: # Trailer
+      break
+    of 0x21: # Extension
+      if pos >= bytes.len: break
+      inc pos # label
+      skipSubBlocks(bytes, pos)
+    of 0x2C: # Image descriptor
+      inc result
+      if pos + 9 > bytes.len: break
+      let imgPacked = ord(bytes[pos + 8])
+      pos += 9
+      if (imgPacked and 0x80) != 0:
+        pos += 3 * (1 shl ((imgPacked and 7) + 1))
+      if pos >= bytes.len: break
+      inc pos # LZW minimum code size
+      skipSubBlocks(bytes, pos)
+    else:
+      break
 
 proc fail(gif: ViewGif, problem: string) =
   gif.state = GifFailed
@@ -97,11 +138,19 @@ proc load(gif: ViewGif, bytes: string) =
       gif.fail "The GIF is " & $size.width & " by " & $size.height &
         " pixels. The most is " & $MaxGifSide & " a side."
       return
+    let frameCount = countGifFrames(bytes)
+    if frameCount > 0 and
+        frameCount.int64 * size.width.int64 * size.height.int64 > MaxGifPixels.int64:
+      gif.fail "The GIF has " & $frameCount & " frames of " &
+        $size.width & " by " & $size.height & " pixels, which is too much " &
+        "to hold. Make it shorter or smaller."
+      return
     let decoded = decodeGif(bytes)
     if decoded.frames.len == 0:
       gif.fail "The GIF has no frames."
       return
-    if decoded.frames.len * size.width * size.height > MaxGifPixels:
+    if decoded.frames.len.int64 * size.width.int64 * size.height.int64 >
+        MaxGifPixels.int64:
       gif.fail "The GIF has " & $decoded.frames.len & " frames of " &
         $size.width & " by " & $size.height & " pixels, which is too much " &
         "to hold. Make it shorter or smaller."
@@ -150,12 +199,17 @@ proc showGifs*(view: JsonNode): string =
   gifs = wanted
   when defined(cogent):
     for gif in gifs:
-      if gif.state == GifLoading and gif.source != "data":
+      if gif.state == GifLoading and gif.source != "data" and not gif.requested:
+        gif.requested = true
         if http == nil:
           http = newSoftmaxHttp(SoftmaxEndpoints())
-        # The address is asked as it is, with no Softmax credential.
+        # Ask for at most MaxGifBytes + 1 bytes (0..MaxGifBytes inclusive) so
+        # Range-capable servers never transfer files larger than our cap.
         http.start(gif.key, "GET", gif.key, timeout = FetchSeconds,
-          extra = @[("User-Agent", "LightVsDark")])
+          extra = @[
+            ("User-Agent", "LightVsDark"),
+            ("Range", "bytes=0-" & $MaxGifBytes)
+          ])
 
 proc settleGif*(key: string, status: int, body, failure: string) =
   ## Takes the answer to the request for one GIF's address.
@@ -164,7 +218,7 @@ proc settleGif*(key: string, status: int, body, failure: string) =
     return # The view it was for is gone.
   if failure.len > 0:
     gif.fail "The GIF could not be fetched: " & failure
-  elif status != 200:
+  elif status notin {200, 206}:
     gif.fail "The GIF could not be fetched: its address answered " &
       $status & "."
   else:

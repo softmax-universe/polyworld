@@ -3074,7 +3074,7 @@ proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
   false
 
 proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
-  ## Avoids picking interior forest trees with no passable chopping ring.
+  ## Avoids picking interior or building-hemmed trees with no open chopping ring.
   for dy in -1'i32 .. 1'i32:
     for dx in -1'i32 .. 1'i32:
       if dx == 0 and dy == 0:
@@ -3082,12 +3082,12 @@ proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
       let
         nx = treeTile.x.int32 + dx
         ny = treeTile.y.int32 + dy
-      if w.map.inGrid(nx, ny) and w.terrainOpen(nx, ny):
+      if w.map.inGrid(nx, ny) and w.tileOpen(nx, ny):
         return true
   false
 
 proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
-    maxRadius = 6'i32): int32 =
+    maxRadius = 3'i32): int32 =
   ## Finds the closest reachable standing tree near `origin` not already
   ## claimed by another worker, breaking ties by tile index.
   result = -1
@@ -4667,8 +4667,13 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
         let alt = w.nearestUncontestedTree(w.units[index].targetTile,
           w.units[index].id)
         if alt >= 0:
-          w.beginTreeTrip(index, alt)
-          return
+          let altTile = tile2(alt mod w.map.side, alt div w.map.side)
+          let approach = w.approachTile(altTile, (1'i32, 1'i32),
+            tile, w.units[index].id)
+          if w.map.inGrid(approach):
+            w.units[index].targetTile = altTile
+            w.setGoal(index, approach)
+            return
       w.units[index].state = UnitChopping
       w.units[index].stateTicks = ChopTicks
       w.units[index].animation = AttackAnimation

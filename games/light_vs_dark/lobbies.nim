@@ -106,7 +106,7 @@ proc humanAfterRemoval*(human, removed: int, count = 1): int =
 
 when not defined(headless):
   import bumpy, chroma, pixie, silky, vmath, windy
-  import polyworld/[chrome, menus, inputs]
+  import polyworld/[chrome, menus, inputs, pathing]
   import polyworld/lobbies as sharedLobbies
   import content, factions, shortcutsettings, teamlooks
   export sharedLobbies
@@ -581,8 +581,11 @@ when not defined(headless):
     for y in countup(top, top + height - 1, step):
       for x in countup(0'i32, side - 1, step):
         let i = int(y * side + x)
-        let tint = if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
-          elif cachedPreview.passable[i] == 0: rgbx(77, 75, 83, 255)
+        let tint =
+          if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
+          elif cachedPreview.passable[i] == 0:
+            if cachedPreview.kinds[i] == uint8(MarshTile): rgbx(42, 68, 112, 255)
+            else: rgbx(77, 75, 83, 255)
           else: rgbx(123, 150, 82, 255)
         sk.drawRect(origin + vec2(x.float32, (y - top).float32) * cell,
           vec2(min(step, side - x).float32, min(step, top + height - y).float32) * cell,
@@ -666,14 +669,16 @@ when not defined(headless):
     elif page == 1:
       sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
       var selected = config.mapSettings.layout.layoutLabel()
-      var labels: array[MapLayout, string]
+      var labels: seq[string]
       for layout in MapLayout:
-        labels[layout] = layout.layoutLabel()
+        if layout != RingLayout or layout == config.mapSettings.layout:
+          labels.add layout.layoutLabel()
       sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
       if selected != config.mapSettings.layout.layoutLabel():
         for layout in MapLayout:
-          if labels[layout] == selected:
+          if layout.layoutLabel() == selected:
             config.useLayout(layout, occupied)
+            break
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
       case config.mapSettings.layout
@@ -682,6 +687,9 @@ when not defined(headless):
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of RingLayout:
         sk.lobbyLabel("One shared expansion between neighboring bases",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of IslandLayout:
+        sk.lobbyLabel("Two mines at each shared expansion",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of ChokepointLayout:
         sk.lobbyLabel("One expansion mine per player",

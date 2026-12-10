@@ -188,7 +188,7 @@ block sparseNetworkTeamsAndReplay:
   doAssert playback.stateHash() == first.game.stateHash()
 
 block sparseNetworkFixedTeamReplay:
-  for layout in [RingLayout, ChokepointLayout]:
+  for layout in [IslandLayout, RingLayout, ChokepointLayout]:
     var config = defaultConfig(6)
     config.useLayout(layout)
     config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 1, 0]

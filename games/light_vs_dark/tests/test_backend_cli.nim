@@ -57,8 +57,9 @@ block battleMapLaunch:
     doAssert settings.layout == NvnLayout
 
 block fixedTeamLayoutLaunch:
-  for (name, layout) in [("ring", RingLayout), ("Ring Map", RingLayout),
-      ("chokepoint", ChokepointLayout), ("Choke", ChokepointLayout)]:
+  for (name, layout) in [("island", IslandLayout), ("ring", IslandLayout),
+      ("Ring Map", IslandLayout), ("chokepoint", ChokepointLayout),
+      ("Choke", ChokepointLayout)]:
     var
       settings = MapSettings()
       diplomacy = DiplomacySettings()

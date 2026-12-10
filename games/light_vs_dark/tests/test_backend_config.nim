@@ -147,7 +147,8 @@ block battleMapSettingsRoundTripAndGrowth:
   doAssert previewMap(converted).mines.len == 22
 
 block fixedTeamLayoutDraftAndGrowth:
-  for (layout, label) in [(RingLayout, "Ring"), (ChokepointLayout, "Chokepoint")]:
+  for (layout, label) in [(IslandLayout, "Island"), (RingLayout, "Ring"),
+      (ChokepointLayout, "Chokepoint")]:
     doAssert layout.layoutLabel() == label
     var config = defaultLobbyConfig(3)
     config.diplomacySettings.enabled = true

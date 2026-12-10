@@ -532,6 +532,128 @@ block ringLayout:
   except LvdError: oversizedRejected = true
   doAssert oversizedRejected
 
+echo "Testing Island sizing, mirrored coastlines, and two-mine expansions"
+block islandLayout:
+  let
+    settings = MapSettings(layout: IslandLayout)
+    teams = [7'i32, 3, 3, 7, 7, 3, 7, 3]
+  var previousSide: int32
+  for players in [2, 4, teams.len, 20]:
+    let
+      map = generateMap(DefaultSeed, players, settings,
+        if players == teams.len: @teams else: @[])
+      middle = map.side div 2
+      centre = float64(map.side - 1) / 2
+      world = newWorld(map, TickRate * 60)
+    map.validateMap()
+    doAssert map.side > previousSide and map.height == map.side
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    previousSide = map.side
+    if players in [4, 8]:
+      let ringSide = generatedMapSide(DefaultSeed, players, MapSettings(layout: RingLayout))
+      doAssert map.side * 100 in ringSide * 77 .. ringSide * 83
+    doAssert map.hallOrigin.len == players and map.teams.len == players
+    doAssert map.nodes.len == players * 3 and map.mines.len == map.nodes.len
+    doAssert map.terrain.len == 2 and map.terrain[1].water
+    let
+      ground = map.terrain[0]
+      water = map.terrain[1]
+    var
+      landRocks = 0
+      centralWood = 0
+    for y in 0 ..< map.side:
+      for x in 0 ..< map.side:
+        let
+          index = map.tileIndex(x, y)
+          mirrored = map.tileIndex(y, x)
+        doAssert map.passable[index] == map.passable[mirrored]
+        doAssert map.kinds[index] == map.kinds[mirrored]
+        doAssert map.heights[index] == map.heights[mirrored]
+        doAssert map.treeWood[index] == map.treeWood[mirrored]
+        doAssert (map.passable[index] != 0) == isWalkable(0, x, y)
+        if map.kinds[index] == uint8(MarshTile):
+          let
+            waterX = x.int + ground.originX - water.originX
+            waterY = y.int + ground.originZ - water.originZ
+          doAssert map.passable[index] == 0 and map.treeWood[index] == 0
+          doAssert not map.buildableTerrain(index)
+          doAssert waterX in 0 ..< water.width and waterY in 0 ..< water.depth
+          doAssert water.tiles[waterY * water.width + waterX].exists
+          doAssert not isWalkable(1, waterX, waterY)
+        elif map.kinds[index] == uint8(RockTile):
+          inc landRocks
+        if abs(x - middle) <= 3 and abs(y - middle) <= 3 and map.treeWood[index] > 0:
+          inc centralWood
+    doAssert map.kinds[map.tileIndex(0, 0)] == uint8(MarshTile)
+    doAssert map.kinds[map.tileIndex(map.side - 1, map.side - 1)] == uint8(MarshTile)
+    doAssert centralWood >= 25 and landRocks > 0
+
+    var
+      slots: seq[tuple[angle: float64, kind: NodeKind]]
+      starts = newSeq[int](players)
+      expansionSites: seq[Tile2]
+      deposits: seq[seq[MineSpot]]
+    for i, node in map.nodes:
+      let
+        mine = map.mines[i]
+        mirrored = tile2(node.centre.y.int32, node.centre.x.int32)
+        targetOrigin = tile2(mine.origin.y.int32, mine.origin.x.int32)
+        angle = arctan2(float64(node.centre.y) - centre, float64(node.centre.x) - centre)
+      doAssert mine.id == FirstMineId + i.int32
+      case node.kind
+      of SpawnNode:
+        doAssert node.player in 0 ..< players
+        inc starts[node.player]
+        slots.add (angle, node.kind)
+        doAssert mine.gold == MainMineGold
+        doAssert map.teams[node.player] ==
+          (if players == teams.len: teams[node.player] else: int32(node.player mod 2))
+        doAssert world.buildingVisible(node.player, world.buildings[world.buildingIndex(mine.id)])
+      of CentralExpansionNode:
+        doAssert node.player == -1
+        let site = expansionSites.find(node.centre)
+        if site < 0:
+          slots.add (angle, node.kind)
+          expansionSites.add node.centre
+          deposits.add @[mine]
+        else:
+          deposits[site].add mine
+      of ExpansionNode:
+        doAssert false, "Island expansion mines must be shared."
+      var mirrorFound = false
+      for j, other in map.nodes:
+        if other.kind == node.kind and other.centre == mirrored and
+            map.mines[j].origin == targetOrigin and map.mines[j].gold == mine.gold:
+          if node.kind == SpawnNode:
+            doAssert map.teams[node.player] != map.teams[other.player]
+          mirrorFound = true
+          break
+      doAssert mirrorFound
+    for count in starts:
+      doAssert count == 1
+    doAssert expansionSites.len == players
+    slots.sort(proc(a, b: typeof(slots[0])): int = cmp(a.angle, b.angle))
+    for i, slot in slots:
+      doAssert slot.kind != slots[(i + 1) mod slots.len].kind
+    for i, site in expansionSites:
+      let mines = deposits[i]
+      doAssert mines.len == 2 and mines[0].origin != mines[1].origin
+      doAssert mines[0].gold == ExpansionMineGold and mines[1].gold == ExpansionMineGold
+      var hallFits = false
+      for y in site.y.int32 - 11 .. site.y.int32 + 11:
+        for x in site.x.int32 - 11 .. site.x.int32 + 11:
+          if world.canPlace(TownHallBuilding, x, y):
+            hallFits = true
+            break
+        if hallFits: break
+      doAssert hallFits, "Island expansion has no usable Town Hall site."
+
+  let
+    first = generateMap(-117, teams.len, settings, teams)
+    repeated = generateMap(-117, teams.len, settings, teams)
+  doAssert first.hash == repeated.hash and first.mines == repeated.mines
+  doAssert first.nodes == repeated.nodes and first.kinds == repeated.kinds
+
 echo "Testing Chokepoint team halves, opening economies, and the single approach"
 block chokepointLayout:
   let

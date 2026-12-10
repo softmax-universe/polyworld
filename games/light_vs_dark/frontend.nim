@@ -208,7 +208,8 @@ proc runFrontend*() =
     opponentsSeen = -1
 
   proc readOpponents() =
-    ## Offers the league policies the player downloaded beside the bundled bots.
+    ## Offers the league policies the player downloaded, and the policies
+    ## their cogent sent, beside the bundled bots.
     if opponentsSeen == opponentRevision():
       return
     opponentsSeen = opponentRevision()

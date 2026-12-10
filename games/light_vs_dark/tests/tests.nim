@@ -19,7 +19,7 @@ import
   test_human_communication,
   test_cogent_chat,
   test_cogent_opponents,
-  test_cogent_pilot,
+  test_cogent_seats,
   test_cogent_replays,
   test_cogent_todos,
   test_cogent_markdown,

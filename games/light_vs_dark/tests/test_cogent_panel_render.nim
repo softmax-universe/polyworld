@@ -78,7 +78,8 @@ scriptCogentChat(@[
     "barracks came a minute late. I changed the opening in the policy to " &
     "hold three workers on gold until the barracks is down."),
   ChatLine(kind: LineNotice,
-    text: "Your cogent's policy opener is now version 4."),
+    text: "Your cogent's policy opener is now version 4. Pick " &
+      "\"Cogent: opener v4\" under Bot policy to put it on a bot seat."),
   ChatLine(kind: LineYou, text: "ok, also scout earlier")
 ])
 

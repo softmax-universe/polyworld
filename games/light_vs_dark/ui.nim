@@ -579,10 +579,6 @@ proc exchangeWithCogent(window: Window) =
   ## Carries what was typed with `/cogent` in the match chat to the panel's
   ## conversation.
   for aside in commState.asides:
-    if aside in ["on", "off"]:
-      # The player's switch for the cogent's policy. It is not a message.
-      commState.addLocalLine("Cogent", switchCogentPolicy(aside == "on"))
-      continue
     sayToCogent(aside, lvdCogentContext())
     window.setCogentPanelOpen(true)
   commState.asides.setLen(0)

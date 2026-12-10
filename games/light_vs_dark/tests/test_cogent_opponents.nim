@@ -1,7 +1,8 @@
 ## League opponents: what each action answers, how a download walks from a
 ## listing to a file in the opponents folder, and what the player and the
-## cogent are told. No window and no network.
-import std/[json, os, strutils, tempfiles]
+## cogent are told. And the policies the player's own cogent sends, which
+## are stored in that folder beside them. No window and no network.
+import std/[json, options, os, strutils, tempfiles]
 import ../[cogentopponents, cogentreplays]
 when defined(cogent):
   import polyworld/softmaxaccounts
@@ -14,6 +15,20 @@ proc kinds(events: seq[JsonNode]): seq[string] =
   for event in events:
     result.add event["kind"].getStr
 
+proc refused(kind, name, source: string): bool =
+  ## True when the cogent's policy is refused as `kind`.
+  try:
+    discard storeCogentPolicy(name, source)
+  except PolicyProblem as problem:
+    result = problem.kind == kind
+    if not result:
+      echo "refused as ", problem.kind, ": ", problem.msg
+
+const
+  Counter = "ticks = ticks + 1\n"
+  Runaway = "while 1 = 1\nwend\n"
+  Uuid = "11111111-1111-4111-8111-111111111111"
+
 opponentFolder = createTempDir("lvd-opponents-", "")
 try:
   doAssert actOnOpponents(%*{"kind": "replay_library"}) == nil
@@ -21,9 +36,102 @@ try:
   doAssert act(%*{"kind": "opponents"})["total"].getInt == 0
   doAssert listOpponents().len == 0
 
+  # Source that does not compile is refused with where it went wrong.
+  let problem = checkPolicy("index = \nwhile wend (")
+  doAssert "line 1" in problem, problem
+  doAssert checkPolicy("") == "The policy is empty."
+  doAssert checkPolicy(Counter) == ""
+  # A function the game does not have compiles, as an array read, and fails
+  # only when it runs: the trial match finds it.
+  let unknown = checkPolicy("mine = nearestGoldVein(12)\n")
+  doAssert "stopped on tick 1 of a trial match" in unknown and
+    "returned array" in unknown, unknown
+  # The two checks are apart, because the cogent is told which one failed.
+  doAssert compileProblem("index = \nwhile wend (") == problem
+  doAssert compileProblem(Runaway) == "" and
+    trialProblem(Runaway) == checkPolicy(Runaway) and
+    "trial match" in trialProblem(Runaway)
+
+  # A policy the cogent sends is stored where the setup of a match reads
+  # its bot policies, under the name the player picks it by.
+  var revision = opponentRevision()
+  let first = storeCogentPolicy("rush", Counter)
+  doAssert first.version == 1 and first.cogent
+  doAssert first.title == "Cogent: rush v1"
+  doAssert opponentRevision() > revision, "the menu reads the folder again"
+  doAssert listOpponents().len == 1 and listOpponents()[0] == first
+  doAssert listOpponents()[0].opponentSource == Counter
+  doAssert listOpponents()[0].problem.len == 0, "the menu offers it"
+  # A new version replaces it: one entry for each name.
+  let second = storeCogentPolicy("rush", Counter & "fresh = 1\n")
+  doAssert second.version == 2 and second.id == first.id
+  doAssert listOpponents().len == 1
+  doAssert listOpponents()[0].title == "Cogent: rush v2"
+  doAssert cogentPolicy("rush").get.opponentSource == Counter & "fresh = 1\n"
+  doAssert cogentPolicy("Rush").isNone
+  # It is known again by its source, which is all a match is started with.
+  doAssert cogentPolicyOf(Counter & "fresh = 1\n").get == second
+  doAssert cogentPolicyOf(Counter).isNone, "the version before is gone"
+
+  # One this build cannot run is refused, and what was stored stays.
+  revision = opponentRevision()
+  doAssert refused("invalid", "rush", "index = \nwhile wend (")
+  doAssert refused("failed", "rush", "mine = nearestGoldVein(12)\n")
+  doAssert refused("failed", "rush", Runaway)
+  doAssert refused("invalid", "rush", "")
+  # A room takes a seat's name from the policy's, so it is printable text.
+  for name in ["", " ", "a\nb", "\x00", 'x'.repeat(65)]:
+    doAssert refused("invalid", name, Counter), name
+  doAssert refused("invalid", "", Counter)
+  doAssert refused("invalid", 'x'.repeat(65), Counter)
+  doAssert refused("invalid", "fresh", "index = \nwhile wend (")
+  doAssert opponentRevision() == revision
+  doAssert cogentPolicies() == @[second]
+  doAssert cogentPolicy("rush").get.opponentSource == Counter & "fresh = 1\n"
+
+  # A name is the cogent's to choose, and none of them leaves the folder or
+  # shares a file with another: each file is named by the name's bytes.
+  let names = ["../../escaped", "a/b\\c", "..", ".", "Rush", "rush ",
+    "na\xc3\xafve \xe2\x98\x83", "con", 'x'.repeat(64), Uuid]
+  for name in names:
+    doAssert storeCogentPolicy(name, "note$ = \"" & $name.len & "\"\n" &
+      Counter).version == 1, name
+  doAssert cogentPolicies().len == names.len + 1
+  for name in names:
+    doAssert cogentPolicy(name).get.policy == name
+  var files = 0
+  for path in walkDirRec(opponentFolder):
+    inc files
+    doAssert path.parentDir == opponentFolder, path
+    let file = path.extractFilename
+    doAssert file.startsWith("cogent-") and
+      file.allCharsInSet(Letters + Digits + {'-', '.'}), file
+  doAssert files == 2 * (names.len + 1)
+  doAssert not fileExists(opponentFolder.parentDir.parentDir / "escaped.bas")
+  # A file that says it is the cogent's, under a name its own is not made
+  # from, is not listed.
+  writeFile(opponentFolder / "cogent-00.bas", Counter)
+  writeFile(opponentFolder / "cogent-00.json", $(%*{"policy": "rush",
+    "version": 9, "player": "Cogent"}))
+  doAssert cogentPolicies().len == names.len + 1
+  doAssert cogentPolicy("rush").get.version == 2
+
+  # They are no league opponents: the opponents sensor lists none of them.
+  doAssert act(%*{"kind": "opponents"}) ==
+    %*{"ok": true, "opponents": [], "total": 0}
+
+  # A patch replaces the one place each `old` occurs, in order.
+  doAssert patched("a = 1\nb = 2\n", %*[{"old": "a = 1", "new": "a = 5"},
+    {"old": "= 2", "new": "= a"}]) == "a = 5\nb = a\n"
+  for edits in [%*[], %*{"old": "a", "new": "b"}, %*[{"old": "", "new": "b"}],
+      %*[{"old": "a"}], %*[{"old": "nope", "new": ""}],
+      %*[{"old": "=", "new": "<"}]]:
+    doAssertRaises(ValueError):
+      discard patched("a = 1\nb = 2\n", edits)
+
   when defined(cogent):
     const
-      Mine = "11111111-1111-4111-8111-111111111111"
+      Mine = Uuid
       Theirs = "22222222-2222-4222-8222-222222222222"
       Broken = "33333333-3333-4333-8333-333333333333"
       Base = staticRead("../players/base.bas")
@@ -61,6 +169,9 @@ try:
     doAssert not act(%*{"kind": "opponent_download"})["ok"].getBool
     doAssert not act(%*{"kind": "opponent_download",
       "policy_versions": ["../etc"]})["ok"].getBool
+    # A download cannot be aimed at a policy the cogent stored.
+    doAssert not act(%*{"kind": "opponent_download", "force": true,
+      "policy_versions": [cogentPolicy("rush").get.id]})["ok"].getBool
 
     # The account's own policy: a link from Softmax, then the file.
     let queued = act(%*{"kind": "opponent_download", "tag": "d",
@@ -95,12 +206,16 @@ try:
     doAssert listing["opponents"][0]["policy_version"].getStr == Mine
     doAssert listOpponents()[0].title == "Ada: rusher v3"
     doAssert listOpponents()[0].opponentSource == Base
+    # The cogent's policy named as that policy version is another file.
+    doAssert not listOpponents()[0].cogent
+    doAssert cogentPolicy(Mine).get.opponentSource != Base
+    doAssert cogentPolicies().len == names.len + 1
     let again = act(%*{"kind": "opponent_download", "policy_versions": [Mine]})
     doAssert again["queued"].len == 0 and again["already_downloaded"].len == 1
 
     # A policy this build cannot run is kept and says why. One the client
     # never saw listed is named by asking Softmax.
-    let revision = opponentRevision()
+    revision = opponentRevision()
     discard act(%*{"kind": "opponent_download", "policy_versions": [Broken]})
     pumpOpponents("credential")
     doAssert last().route == "/stats/policy-versions/" & Broken
@@ -137,4 +252,4 @@ try:
 finally:
   removeDir(opponentFolder)
   opponentFolder = ""
-echo "PASS cogent opponents: listing, downloads and the player's commands"
+echo "PASS cogent opponents: the cogent's stored policies, listing, downloads and the player's commands"

@@ -8,8 +8,8 @@ import
 
 proc lvdCogentContext*(): JsonNode =
   ## Describes the screen, the live match or the replay being watched, and
-  ## how the cogent's policy is doing. It names no policy source and no
-  ## credential.
+  ## the bot seats this client runs in a match. It names no policy source
+  ## and no credential.
   let
     inMatch = run != nil and run.world != nil
     match = %*{"in_match": inMatch}
@@ -34,8 +34,9 @@ proc lvdCogentContext*(): JsonNode =
     match["player"] = players[seat]
   match["players"] = players
   match["networked"] = %run.networked
-  match["policy"] = cogentPolicyStatus()
   if run.replayMode:
     match["replay"] = currentPlayback()
     if options.replayPath.len > 0:
       match["replay"]["file"] = %options.replayPath.extractFilename()
+  else:
+    match["bot_seats"] = cogentBotSeats()

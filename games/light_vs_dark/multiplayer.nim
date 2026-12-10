@@ -223,16 +223,21 @@ proc syncControllers*(session: NetworkMatch) =
   session.controllers = @[]
   for seat in seats: session.controllers.add seat
 
+proc runsBot*(session: NetworkMatch, seat: int): bool =
+  ## True when the applied roster has this participant running `seat` as a bot.
+  if seat in 0 ..< session.client.appliedSeats.len:
+    let slot = session.client.appliedSeats[seat]
+    result = slot.owner == session.client.participant and slot.owner != 0 and
+      slot.kind == BotSeat
+
 proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   ## Registers private code for a locally owned bot, including live takeovers.
   if seat < 0: reject("Invalid bot seat")
   if seat >= session.sources.len: session.sources.setLen(seat + 1)
   session.sources[seat] = source
   let player = session.playerForSeat(seat)
-  if player >= 0 and seat < session.client.appliedSeats.len:
-    let slot = session.client.appliedSeats[seat]
-    if slot.owner == session.client.participant and slot.kind == BotSeat:
-      session.game.loadBot(player, source)
+  if player >= 0 and session.runsBot(seat):
+    session.game.loadBot(player, source)
 
 proc nextMatchSeats*(session: NetworkMatch): seq[int] =
   ## Newly occupied slots without an initial kingdom enter on the next match.

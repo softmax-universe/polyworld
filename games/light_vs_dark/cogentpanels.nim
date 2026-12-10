@@ -455,8 +455,8 @@ proc drawMessages(sk: Silky, window: Window, area: Rect) =
   if cogentTranscript().len == 0 and cogentConnected() and activity.len == 0:
     var y = area.y + 8
     for text in sk.wrapText(
-      "Ask your cogent to write a policy that plays for you, or to fetch " &
-      "and show you replays. It is told the screen you are on.",
+      "Ask your cogent to write a policy for a bot seat, or to fetch and " &
+      "show you replays. It is told the screen you are on.",
       area.w - 2 * Margin, BodyFont
     ):
       discard sk.drawText(BodyFont, text, vec2(area.x + Margin, y), HintInk)

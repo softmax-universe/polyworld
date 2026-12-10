@@ -3380,7 +3380,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       worldSelectionButtons = {}
       mapPingPointerCaptured = false
     applyPresentedSelection()
-    pumpCogent(run, int(options.playerSlot) - 1)
+    pumpCogent(run, int(options.playerSlot) - 1, network)
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
       return

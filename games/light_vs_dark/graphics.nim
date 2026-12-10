@@ -2437,7 +2437,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       when defined(embedViewer):
         let
           zoomFactor = pow(0.92'f32, window.scrollDelta.y / 3.0'f32)
-          size = window.size.vec2
+          size = window.viewSize.vec2
         if size.x > 1.0'f32 and size.y > 1.0'f32:
           let
             aspect = size.x / size.y
@@ -2568,7 +2568,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc applyPresentedSelection(focused = window.focused) =
     ## Resolve against the scene the player saw, before any new simulation ticks.
     if selectionGestures.len == 0 or presentedSize.x <= 0 or
-        presentedSize != window.size:
+        presentedSize != window.viewSize:
       return
     if not focused or matchMenu != HiddenMatchMenu or bindingCapture or
         humanCommunicationBlocksGameplay():
@@ -4220,7 +4220,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           embedRenderFrameSeq != embedLastDrawnRenderFrameSeq or
           activeTick != embedLastDrawnTick or
           viewMode != embedLastDrawnViewMode or
-          window.size != embedLastDrawnSize or
+          window.viewSize != embedLastDrawnSize or
           abs(cameraTarget.x - embedLastDrawnCamX) > 1e-4'f32 or
           abs(cameraTarget.z - embedLastDrawnCamZ) > 1e-4'f32 or
           abs(cameraDistance - embedLastDrawnCamDist) > 1e-4'f32
@@ -4437,6 +4437,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         let requestedAaSamples = preferences.antiAliasing.aaSampleCount
         aaTarget.bindMultisampleTarget(window.size, requestedAaSamples,
           captureTarget.framebuffer)
+        glViewport(0, 0, window.viewSize.x.GLsizei, window.viewSize.y.GLsizei)
         when not defined(emscripten):
           if aaTarget.sampleCount > 0:
             glEnable(GL_MULTISAMPLE)
@@ -4471,6 +4472,7 @@ proc runGraphics*(network: NetworkMatch = nil,
                 scene.toon.lightDirection, scene.toon.highlightColor,
                 ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
                 terrainFog = true)
+            glViewport(0, 0, window.viewSize.x.GLsizei, window.viewSize.y.GLsizei)
         if useRenderFrame:
           when defined(embedViewer):
             particles.drawParticles(
@@ -4841,11 +4843,11 @@ proc runGraphics*(network: NetworkMatch = nil,
           else: (if captureActive(): 0 else: framePaceHz)
         )
         presentedProjection = viewProjection
-        presentedSize = window.size
+        presentedSize = window.viewSize
         when defined(embedViewer):
           embedLastDrawnTick = activeTick
           embedLastDrawnViewMode = viewMode
-          embedLastDrawnSize = window.size
+          embedLastDrawnSize = window.viewSize
           embedLastDrawnCamX = cameraTarget.x
           embedLastDrawnCamZ = cameraTarget.z
           embedLastDrawnCamDist = cameraDistance
@@ -4952,7 +4954,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         shortcutFrameButtons.incl button
         var target = mapPingTargetAt(eventPoint)
         if target.valid and target.tile == NoTile and presentedSize.x > 0 and
-            presentedSize == window.size:
+            presentedSize == window.viewSize:
           target.tile = resolveMapPingTile(target, presentedProjection)
           target.valid = target.tile != NoTile
         if target.valid:

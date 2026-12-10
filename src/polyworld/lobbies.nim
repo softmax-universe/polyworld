@@ -242,7 +242,8 @@ proc lobbyBotSelect*(
       maxOptionWidth = max(maxOptionWidth, sk.getTextSize(sk.textStyle, option).x)
     let
       contentWidth = maxOptionWidth + sk.theme.padding.float32 * 2 + 12.0'f
-      popup = lobbyBotPopup(at, bounds.wh, sk.rootSize, options.len, contentWidth)
+      view = window.viewSize.vec2 / sk.uiScale
+      popup = lobbyBotPopup(at, bounds.wh, view, options.len, contentWidth)
     sk.pushLayer(PopupsLayer)
     sk.pushRawClipRect(popup)
     sk.draw9Patch("dropdown.9patch", sk.theme.dropdownPatch,

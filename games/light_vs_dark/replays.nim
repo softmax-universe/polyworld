@@ -50,7 +50,7 @@ const
   ActionKindHigh* = ActionCancelResearch
   AppendableActions = {ActionMove, ActionAttackMove, ActionAttack,
     ActionHarvest, ActionDeposit, ActionBuild, ActionRepair, ActionAttackGround,
-    ActionTrain, ActionResearch, ActionSetRally}
+    ActionTrain, ActionResearch, ActionUpgradeTower, ActionSetRally}
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000

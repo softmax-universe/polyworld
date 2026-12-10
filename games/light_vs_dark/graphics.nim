@@ -13,7 +13,7 @@ when not defined(embedViewer):
 import
   std/[math, monotimes, sets, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
-  polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
+  polyworld/[actioncam, antialiasing, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
@@ -940,7 +940,7 @@ proc initializeGraphics*(visible = true) =
   builder.write(AtlasPath)
   (window, sk) = initGameWindow(WindowTitle, AtlasPath,
     gameWindowSize(options.windowWidth, options.windowHeight),
-    options.vsync, msaa = msaa4x,
+    options.vsync, msaa = msaaDisabled,
     visible = visible and not captureActive())
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
@@ -1067,8 +1067,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     saveAutomatically = autoSaveReplay and not captureActive()
   defer: sunShadowsSuppressed = previousShadowSuppression
   initializeGraphics(visible = not captureHidden)
-  var captureTarget: ScreenshotTarget
-  defer: releaseScreenshotTarget(captureTarget)
+  var
+    captureTarget: ScreenshotTarget
+    aaTarget: MultisampleTarget
+  defer:
+    aaTarget.releaseMultisampleTarget()
+    captureTarget.releaseScreenshotTarget()
   window.onFrame = nil
   window.onButtonPress = nil
   window.onButtonRelease = nil
@@ -4307,9 +4311,14 @@ proc runGraphics*(network: NetworkMatch = nil,
               scene.sunDepthPass = true
               drawWorldUnits()
               scene.sunDepthPass = false
-        glBindFramebuffer(GL_FRAMEBUFFER, captureTarget.framebuffer)
+        let requestedAaSamples = preferences.antiAliasing.aaSampleCount
+        aaTarget.bindMultisampleTarget(window.size, requestedAaSamples,
+          captureTarget.framebuffer)
         when not defined(emscripten):
-          glEnable(GL_MULTISAMPLE)
+          if aaTarget.sampleCount > 0:
+            glEnable(GL_MULTISAMPLE)
+          else:
+            glDisable(GL_MULTISAMPLE)
         glClearColor(0.05, 0.06, 0.09, 1.0)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         scene.toon.drawBackground()
@@ -4420,6 +4429,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             barCameraUp,
             dt
           )
+        aaTarget.resolveMultisampleTarget(captureTarget.framebuffer)
       block embedUiPass:
        when defined(embedViewer):
          if not embedChrome:
@@ -4515,11 +4525,13 @@ proc runGraphics*(network: NetworkMatch = nil,
               let
                 shadowsWereDisabled = preferences.disableShadows
                 waterWasSimple = preferences.simpleWater
+                previousAa = preferences.antiAliasing
               if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin,
-                  frameTimeMs = frameTimeMs):
+                  frameTimeMs = frameTimeMs, activeAaSamples = aaTarget.sampleCount):
                 matchMenu = PauseMenu
               if preferences.disableShadows != shadowsWereDisabled or
-                  preferences.simpleWater != waterWasSimple:
+                  preferences.simpleWater != waterWasSimple or
+                  preferences.antiAliasing != previousAa:
                 frameTimeMs = 0
                 lastMeasuredFrame = MonoTime()
             elif matchMenu == ConfirmQuitMenu:

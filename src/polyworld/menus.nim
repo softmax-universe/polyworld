@@ -16,6 +16,10 @@ type
     SoundSettings = "Sound"
     ControlsSettings = "Controls"
     NetworkingSettings = "Networking"
+  AntiAliasingMode* = enum
+    AaOff = "Off"
+    Aa2x = "2×"
+    Aa4x = "4×"
   Preferences* = object
     name*: string
     server*: string = DefaultMultiplayerServer
@@ -28,6 +32,7 @@ type
     ambientOcclusion*: bool = true
     disableShadows*: bool
     simpleWater*: bool
+    antiAliasing*: AntiAliasingMode = Aa4x
     edgeScrolling*: EdgeScrollMode = FullscreenEdgeScroll
     bindings*: InputBindings = DefaultBindings
     mainVolume*: int = 100
@@ -75,6 +80,12 @@ var
   captureSlot: int
   bindingError: string
   soundLaunch: SoundLaunch
+
+func aaSampleCount*(mode: AntiAliasingMode): int =
+  case mode
+  of AaOff: 0
+  of Aa2x: 2
+  of Aa4x: 4
 
 when defined(emscripten):
   when defined(embedViewer):

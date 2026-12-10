@@ -197,10 +197,14 @@ when not defined(headless):
         result.savePreferences("Polyworld LvD")
 
 
+  const LvdSettingsHeight = 480.0'f
+
   proc lvdSettingsPanel*(sk: Silky, window: Window,
       preferences: var Preferences, app: string, origin: Vec2,
-      title = "Settings", height = 440.0'f, frameTimeMs = 0.0'f): bool =
-    sk.settingsPanel(window, preferences, app, origin, title, height,
+      title = "Settings", height = LvdSettingsHeight, frameTimeMs = 0.0'f,
+      activeAaSamples = -1): bool =
+    sk.settingsPanel(window, preferences, app, origin, title,
+      max(height, LvdSettingsHeight),
       LvdControlProfile, lvdShortcutExtension(),
       displayExtension = proc(sk: Silky, preferences: var Preferences,
           at: Vec2) =
@@ -211,12 +215,25 @@ when not defined(headless):
         if frameTimeMs > 0:
           sk.drawLabel("Frame time " & formatFloat(frameTimeMs, ffDecimal, 1) & " ms",
             at + vec2(552, 0), vec2(168, 36), sk.theme.disabledTextColor)
+        let aaRow = at + vec2(0, 228)
+        sk.drawLabel("Anti-aliasing", aaRow, vec2(210, 36),
+          sk.theme.defaultTextColor)
+        let requestedAa = preferences.antiAliasing
+        for i, mode in [AaOff, Aa2x, Aa4x]:
+          sk.at = aaRow + vec2(210 + i.float32 * 96, 0)
+          radioButton $mode, preferences.antiAliasing, mode
+        if activeAaSamples >= 0 and preferences.antiAliasing == requestedAa and
+            activeAaSamples != requestedAa.aaSampleCount:
+          let activeLevel = if activeAaSamples < 2: "Off" else: $activeAaSamples & "×"
+          sk.drawLabel("Using " & activeLevel, aaRow + vec2(520, 0),
+            vec2(200, 36), sk.theme.disabledTextColor)
     )
 
   proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =
     ## The in-match menu uses the same scale as the HUD and lobby screens.
     if settings:
-      return sk.beginOverlay(window, vec2(768, 488), useHudScale = true) + vec2(24)
+      return sk.beginOverlay(window, vec2(768, LvdSettingsHeight + 48),
+        useHudScale = true) + vec2(24)
     let
       height = when defined(emscripten) and defined(embedViewer): 488.0'f
         else: 572.0'f

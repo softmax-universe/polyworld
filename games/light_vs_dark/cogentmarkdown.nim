@@ -1,18 +1,12 @@
 ## Reads the Markdown a cogent writes in chat into plain text with styled
-## ranges, for the Softmax panel to draw. It draws nothing and knows no
+## ranges, for the Softmax panel to draw. Uses `marky` for parsing and knows no
 ## fonts: `cogentpanels` turns the ranges into the panel's own styles.
-##
-## It reads the Markdown a chat reply uses, not all of Markdown: paragraphs,
-## headings, bold (`**`), inline code, fenced code, lists, quotes, rules,
-## links and bare web addresses. Italic `*` markers are removed, since the
-## panel has no italic font. Underscores are left alone, because a reply
-## about code is full of names like `__init__`. A table is kept as it was written, in the code style, so its
-## columns still line up. Anything else stays as the text it was.
 ##
 ## Offsets count runes, as silky's text box does. Blocks follow each other
 ## with one line break between them that belongs to neither.
 
 import std/[strutils, unicode]
+import marky
 
 type
   MarkBlockKind* = enum
@@ -46,12 +40,10 @@ type
     doc: Marked
     at: int
 
-const
-  Fences = ["```", "~~~"]
-  Escapable = {'\\', '`', '*', '_', '[', ']', '(', ')', '#', '>', '-', '+',
-    '.', '!', '|', '~'}
-  AddressEnd = {'.', ',', ';', ':', '!', '?', ')', ']', '\'', '"', '*'}
-    ## Punctuation that ends a sentence, not a bare web address.
+proc webAddress*(address: string): bool =
+  ## True when `address` is an http or https address safe to open.
+  (address.startsWith("https://") or address.startsWith("http://")) and
+    address.len > 8 and not address.contains(Whitespace)
 
 proc put(w: var Writer, text: string, bold = false, code = false,
     link = "") =
@@ -66,180 +58,164 @@ proc put(w: var Writer, text: string, bold = false, code = false,
   w.doc.text.add text
   w.at += count
 
-proc inline(w: var Writer, s: string, bold = false) =
-  ## Adds one run of text, reading its bold, code and link markers.
-  var
-    i = 0
-    plain = ""
-  template flush() =
-    w.put(plain, bold)
-    plain.setLen(0)
-  while i < s.len:
-    let c = s[i]
-    if c == '\\' and i + 1 < s.len and s[i + 1] in Escapable:
-      plain.add s[i + 1]
-      i += 2
-      continue
-    if c == '`':
-      let close = s.find('`', i + 1)
-      if close > i + 1:
-        flush()
-        w.put(s[i + 1 ..< close], bold, code = true)
-        i = close + 1
-        continue
-    if c == '[':
-      let middle = s.find("](", i + 1)
-      if middle > i + 1:
-        let close = s.find(')', middle + 2)
-        if close > middle + 2 and '\n' notin s[i ..< close]:
-          flush()
-          w.put(
-            s[i + 1 ..< middle].multiReplace(("**", ""), ("`", "")), bold,
-            link = s[middle + 2 ..< close].strip().split(' ')[0]
-          )
-          i = close + 1
-          continue
-    if s.continuesWith("https://", i) or s.continuesWith("http://", i):
-      var last = i
-      while last < s.len and s[last] notin Whitespace + {'<', '>', '`'}:
-        inc last
-      while last > i and s[last - 1] in AddressEnd:
-        dec last
-      flush()
-      w.put(s[i ..< last], bold, link = s[i ..< last])
-      i = last
-      continue
-    if s.continuesWith("**", i):
-      let close = s.find("**", i + 2)
-      if close > i + 2:
-        flush()
-        w.inline(s[i + 2 ..< close], bold = true)
-        i = close + 2
-        continue
-    if c == '*' and i + 1 < s.len and s[i + 1] notin Whitespace + {'*'}:
-      # Italic: the panel has no italic font, so only the markers go.
-      let close = s.find('*', i + 1)
-      if close > i + 1 and s[close - 1] notin Whitespace:
-        flush()
-        w.inline(s[i + 1 ..< close], bold)
-        i = close + 1
-        continue
-    plain.add c
-    inc i
-  flush()
+proc startBlock(w: var Writer): int =
+  ## Separates consecutive blocks with one line break belonging to neither.
+  if w.doc.blocks.len > 0:
+    w.doc.text.add '\n'
+    inc w.at
+  w.at
 
-proc fenced(bare: string): bool =
-  for fence in Fences:
-    if bare.startsWith(fence):
-      return true
+proc finishBlock(w: var Writer, first: int, kind: MarkBlockKind, depth = 0) =
+  w.doc.blocks.add MarkBlock(
+    first: first, last: w.at, kind: kind, depth: depth
+  )
 
-proc rule(bare: string): bool =
-  ## True for a line of three or more `-`, `*` or `_` and nothing else.
-  let marks = bare.replace(" ", "")
-  marks.len >= 3 and marks[0] in {'-', '*', '_'} and
-    marks.allCharsInSet({marks[0]})
+proc walkInline(w: var Writer, node: Node, bold = false, link = "") =
+  ## Appends an inline marky AST node into styled rune ranges.
+  case node.kind
+  of marky.Text:
+    w.put(node.text, bold, false, link)
+  of marky.Strong:
+    for child in node.children:
+      w.walkInline(child, bold = true, link = link)
+  of marky.Emphasis, marky.Strikethrough:
+    for child in node.children:
+      w.walkInline(child, bold = bold, link = link)
+  of marky.Code:
+    w.put(node.text, bold, code = true, link = link)
+  of marky.Link:
+    let safeLink = if webAddress(node.url): node.url else: link
+    for child in node.children:
+      w.walkInline(child, bold = bold, link = safeLink)
+  of marky.Image, marky.Embed:
+    let label = if node.alt.len > 0: node.alt else: node.url
+    w.put(label, bold, false, link)
+  of marky.SoftBreak, marky.HardBreak:
+    w.put("\n", bold, false, link)
+  else:
+    for child in node.children:
+      w.walkInline(child, bold = bold, link = link)
 
-proc heading(bare: string): int =
-  ## The level of a heading line, or 0.
-  var level = 0
-  while level < bare.len and bare[level] == '#':
-    inc level
-  if level in 1 .. 6 and level < bare.len and bare[level] == ' ':
-    result = level
+proc plainCellText(node: Node, buf: var string) =
+  case node.kind
+  of marky.Text, marky.Code:
+    buf.add node.text
+  of marky.SoftBreak, marky.HardBreak:
+    buf.add ' '
+  of marky.Image, marky.Embed:
+    buf.add(if node.alt.len > 0: node.alt else: node.url)
+  else:
+    for child in node.children:
+      plainCellText(child, buf)
 
-proc item(bare: string): int =
-  ## How many characters of a list item are its marker, or 0.
-  if bare.len > 2 and bare[0] in {'-', '*', '+'} and bare[1] == ' ':
-    return 2
-  var digits = 0
-  while digits < bare.len and bare[digits] in Digits:
-    inc digits
-  if digits in 1 .. 9 and digits + 1 < bare.len and
-      bare[digits] in {'.', ')'} and bare[digits + 1] == ' ':
-    result = digits + 2
+proc formatTable(node: Node): string =
+  ## Renders a parsed marky Table as aligned pipe-delimited monospace rows.
+  var rows: seq[seq[string]]
+  var cols = 0
+  for row in node.children:
+    if row.kind != marky.TableRow: continue
+    var cells: seq[string]
+    for cell in row.children:
+      var text = ""
+      plainCellText(cell, text)
+      cells.add text.strip()
+    cols = max(cols, cells.len)
+    rows.add cells
+  if rows.len == 0 or cols == 0:
+    return ""
+  var widths = newSeq[int](cols)
+  for row in rows:
+    for c in 0 ..< row.len:
+      widths[c] = max(widths[c], max(3, row[c].runeLen))
+  var lines: seq[string]
+  for r, row in rows:
+    var line = "|"
+    for c in 0 ..< cols:
+      let text = if c < row.len: row[c] else: ""
+      line.add " " & text & " ".repeat(max(0, widths[c] - text.runeLen)) & " |"
+    lines.add line
+    if r == 0:
+      var sep = "|"
+      for c in 0 ..< cols:
+        sep.add " " & "-".repeat(widths[c]) & " |"
+      lines.add sep
+  lines.join("\n")
 
-proc startsBlock(bare: string): bool =
-  ## True for a line that cannot continue a paragraph.
-  bare.len == 0 or bare.fenced or bare.rule or bare.heading > 0 or
-    bare.item > 0 or bare[0] in {'>', '|'}
+proc walkBlock(w: var Writer, node: Node, listDepth = 0, inQuote = false) =
+  ## Flattens marky's block tree into sequential MarkBlocks.
+  case node.kind
+  of marky.Document:
+    for child in node.children:
+      w.walkBlock(child, listDepth, inQuote)
+  of marky.Heading:
+    let first = w.startBlock()
+    for child in node.children:
+      w.walkInline(child, bold = true)
+    w.finishBlock(first, BlockHeading, node.level)
+  of marky.Paragraph:
+    let first = w.startBlock()
+    for child in node.children:
+      w.walkInline(child)
+    w.finishBlock(first, if inQuote: MarkBlockKind.BlockQuote else: BlockText)
+  of marky.Blockquote:
+    for child in node.children:
+      w.walkBlock(child, listDepth, inQuote = true)
+  of marky.BulletList:
+    for child in node.children:
+      w.walkBlock(child, listDepth, inQuote)
+  of marky.ListItem:
+    var inlineNodes, nestedBlocks: seq[Node]
+    for child in node.children:
+      if child.kind in {marky.BulletList, marky.CodeBlock, marky.Table,
+          marky.Blockquote, marky.ThematicBreak, marky.Heading}:
+        nestedBlocks.add child
+      else:
+        inlineNodes.add child
+    if inlineNodes.len > 0 or nestedBlocks.len == 0:
+      let first = w.startBlock()
+      w.put("- ")
+      for i, child in inlineNodes:
+        if child.kind == marky.Paragraph:
+          if i > 0: w.put("\n")
+          for sub in child.children:
+            w.walkInline(sub)
+        else:
+          w.walkInline(child)
+      w.finishBlock(first, if inQuote: MarkBlockKind.BlockQuote else: BlockItem, listDepth)
+    for child in nestedBlocks:
+      let nextDepth = if child.kind == marky.BulletList: listDepth + 1 else: listDepth
+      w.walkBlock(child, nextDepth, inQuote)
+  of marky.ThematicBreak:
+    let first = w.startBlock()
+    w.finishBlock(first, BlockRule)
+  of marky.CodeBlock:
+    var code = node.text
+    if code.len > 0 and code[^1] == '\n':
+      code.setLen(code.len - 1)
+    let first = w.startBlock()
+    w.put(code)
+    w.finishBlock(first, BlockCode)
+  of marky.Table:
+    let formatted = formatTable(node)
+    if formatted.len > 0:
+      let first = w.startBlock()
+      w.put(formatted)
+      w.finishBlock(first, BlockCode)
+  else:
+    let first = w.startBlock()
+    w.walkInline(node)
+    w.finishBlock(first, if inQuote: MarkBlockKind.BlockQuote else: BlockText)
 
 proc parseMarkdown*(source: string): Marked =
-  ## Reads a chat reply into text, the styled ranges of it and its blocks.
-  var
-    w: Writer
-    i = 0
-    first = 0
-  let lines = source.replace("\r\n", "\n").split('\n')
-  template open() =
-    if w.at > 0:
-      w.doc.text.add "\n"
-      inc w.at
-    first = w.at
-  template close(blockKind: MarkBlockKind, blockDepth = 0) =
-    w.doc.blocks.add MarkBlock(
-      first: first, last: w.at, kind: blockKind, depth: blockDepth
-    )
-  while i < lines.len:
-    let
-      line = lines[i]
-      bare = line.strip()
-    if bare.len == 0:
-      inc i
-    elif bare.fenced:
-      var code: seq[string]
-      inc i
-      while i < lines.len and not lines[i].strip().fenced:
-        code.add lines[i]
-        inc i
-      inc i
-      open()
-      w.put(code.join("\n"), code = true)
-      close(BlockCode)
-    elif bare[0] == '|':
-      var rows: seq[string]
-      while i < lines.len and lines[i].strip().startsWith("|"):
-        rows.add lines[i].strip()
-        inc i
-      open()
-      w.put(rows.join("\n"), code = true)
-      close(BlockCode)
-    elif bare.rule:
-      inc i
-      open()
-      close(BlockRule)
-    elif bare.heading > 0:
-      inc i
-      open()
-      w.inline(bare[bare.heading + 1 .. ^1].strip(chars = {'#', ' '}),
-        bold = true)
-      close(BlockHeading, bare.heading)
-    elif bare[0] == '>':
-      var quoted: seq[string]
-      while i < lines.len and lines[i].strip().startsWith(">"):
-        quoted.add lines[i].strip()[1 .. ^1].strip()
-        inc i
-      open()
-      w.inline(quoted.join("\n"))
-      close(BlockQuote)
-    elif bare.item > 0:
-      inc i
-      open()
-      let marker = bare[0 ..< bare.item]
-      w.put(if marker[0] in Digits: marker else: "- ")
-      w.inline(bare[bare.item .. ^1].strip())
-      close(BlockItem, (line.len - line.strip(trailing = false).len) div 2)
-    else:
-      var said = @[bare]
-      inc i
-      while i < lines.len and not lines[i].strip().startsBlock:
-        said.add lines[i].strip()
-        inc i
-      open()
-      w.inline(said.join("\n"))
-      close(BlockText)
+  ## Parses Markdown using `marky`, falling back to plain text on parser limits.
+  if source.len == 0:
+    return
+  var w: Writer
+  try:
+    let tree = marky.parseMarkdown(source)
+    w.walkBlock(tree)
+  except MarkyError:
+    let first = w.startBlock()
+    w.put(source)
+    w.finishBlock(first, BlockText)
   w.doc
-
-proc webAddress*(link: string): bool =
-  ## True for an address the panel may hand to the browser. A reply can
-  ## name any scheme, and only the web's are safe to open unasked.
-  link.startsWith("https://") or link.startsWith("http://")

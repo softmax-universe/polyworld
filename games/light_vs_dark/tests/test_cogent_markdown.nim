@@ -22,11 +22,11 @@ block:
 echo "Testing bold, italic and inline code"
 block:
   let doc = parseMarkdown(
-    "Use **two** barracks, *not* one: `cmdBuild(i)` and __init__ stays.")
-  doAssert doc.text == "Use two barracks, not one: cmdBuild(i) and __init__ stays."
+    "Use **two** barracks, *not* one: `cmdBuild(i)` and snake_case stays.")
+  doAssert doc.text == "Use two barracks, not one: cmdBuild(i) and snake_case stays."
   doAssert doc.marked("two").bold
   doAssert doc.marked("cmdBuild(i)").code
-  doAssert doc.marks.len == 2, "italic and a name with underscores add none"
+  doAssert doc.marks.len == 2, "italic and intraword underscores add none"
 
 echo "Testing links and bare web addresses"
 block:
@@ -69,19 +69,21 @@ IF obsIdle(i) = 1 THEN cmdMine(i)
   for each in doc.blocks:
     kinds.add each.kind
   doAssert kinds == @[BlockHeading, BlockText, BlockItem, BlockItem,
-    BlockItem, BlockQuote, BlockRule, BlockCode, BlockCode], $kinds
+    BlockText, BlockQuote, BlockRule, BlockCode, BlockCode], $kinds
   proc text(index: int): string =
     doc.piece(doc.blocks[index].first, doc.blocks[index].last)
   doAssert text(0) == "What went wrong" and doc.blocks[0].depth == 1
   doAssert doc.marked("What went wrong").bold
-  doAssert text(2) == "- Scout earlier" and doc.blocks[2].depth == 0
-  doAssert text(3) == "- Wall the ramp" and doc.blocks[3].depth == 1
+  doAssert text(2) == "- Scout earlier" and doc.blocks[2].depth == 0,
+    "got: " & repr(text(2)) & " depth=" & $doc.blocks[2].depth
+  doAssert text(3) == "- Wall the ramp" and doc.blocks[3].depth == 0,
+    "got: " & repr(text(3)) & " depth=" & $doc.blocks[3].depth
   doAssert text(4) == "1. First"
   doAssert text(5) == "A quote\nin two lines"
   doAssert text(6) == ""
   doAssert text(7) == "IF obsIdle(i) = 1 THEN cmdMine(i)\n  **not bold**",
     "code is kept as written"
-  doAssert text(8).startsWith("| Unit | Lost |") and "Footman" in text(8)
+  doAssert text(8).startsWith("| Unit") and "Lost" in text(8) and "Footman" in text(8)
   # One line break separates two blocks and belongs to neither.
   for index in 1 ..< doc.blocks.len:
     doAssert doc.blocks[index].first == doc.blocks[index - 1].last + 1

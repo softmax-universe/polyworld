@@ -4156,6 +4156,52 @@ proc handleRepair(w: World, index: int32) =
     unit.animation = AttackAnimation
     unit.animationTicks = 0
 
+proc tryAutoRepair(w: World, index: int32): bool =
+  ## Idle workers automatically repair nearby damaged friendly buildings when affordable.
+  let unit = w.units[index]
+  if unit.kind != PeonUnit or unit.hp <= 0 or unit.state != UnitIdle or
+      unit.holdPosition or unit.standGround or
+      unit.orderQueue.len > 0:
+    return false
+  if (w.tick + unit.id) mod AcquireStagger != 0:
+    return false
+  if w.players[unit.owner].gold < WorkerRepairGold or
+      w.players[unit.owner].wood < WorkerRepairWood:
+    return false
+  let sight = unitOf(unit.owner, unit.kind).sightTiles
+  var
+    bestIndex = -1'i32
+    bestDistance = int32.high
+    bestId = int32.high
+  for i, structure in w.buildings:
+    if structure.owner != unit.owner or structure.hp <= 0 or
+        structure.hp >= structure.maxHp or
+        structure.kind == GoldMineBuilding or
+        structure.state != BuildingComplete:
+      continue
+    let distance = w.footprintDistance(unit.tile, structure)
+    if distance > sight:
+      continue
+    if distance < bestDistance or
+        (distance == bestDistance and structure.id < bestId):
+      bestIndex = int32(i)
+      bestDistance = distance
+      bestId = structure.id
+  if bestIndex < 0:
+    return false
+  let structure = w.buildings[bestIndex]
+  if adjacentToFootprint(structure.origin, structure.footprint,
+      unit.tile.x.int32, unit.tile.y.int32):
+    unit.state = UnitToRepair
+    unit.targetId = structure.id
+    w.handleRepair(index)
+    return true
+  if w.footprintGoal(index, structure.origin, structure.footprint):
+    unit.state = UnitToRepair
+    unit.targetId = structure.id
+    return true
+  false
+
 proc updateBuildPlan(w: World, index: int32)
 
 type StoneWarning = object
@@ -4463,6 +4509,8 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
     if w.coastKnight(unit):
       return
     w.units[index].animation = IdleAnimation
+    if w.tryAutoRepair(index):
+      return
     w.autoAcquire(index)
     if w.units[index].state == UnitIdle:
       return

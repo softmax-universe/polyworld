@@ -67,7 +67,7 @@ type
     player*: int32
     name*: string
     color*: ColorRGBX
-    values*: array[3, int]
+    gold*, wood*, foodUsed*, foodCap*, kills*, deaths*: int
 
   HudChrome = object
     layout: GameUiLayout
@@ -1016,25 +1016,35 @@ proc drawMinimapCamera(
 
 proc spectatorScoreRows*(teamColors: openArray[ColorRGBX] = []):
     seq[SpectatorScoreEntry] =
-  ## Reads every seat's scoreboard totals only when watching the match.
+  ## Reads each seat's resources and combat totals from the displayed world.
   if not spectatorScoresVisible():
     return
   for player in 0 ..< run.world.players.len:
+    let side = addr run.world.players[player]
     result.add SpectatorScoreEntry(player: player.int32,
       name: "P" & $(player + 1) & ": " &
         run.config.players[player].displayName(player),
       color: (if player < teamColors.len: teamColors[player]
         else: rgbx(226, 230, 239, 255)),
-      values: [0, int(run.world.stats.values[player][KillsMetric]),
-        int(run.world.players[player].unitsLost)])
-  for structure in run.world.buildings:
-    if structure.kind == TowerBuilding and structure.state != BuildingDying and
-        structure.owner >= 0 and structure.owner < result.len:
-      inc result[structure.owner].values[0]
+      gold: side.gold.int, wood: side.wood.int,
+      foodUsed: side.foodUsed.int, foodCap: side.foodCap.int,
+      kills: run.world.stats.values[player][KillsMetric].int,
+      deaths: side.unitsLost.int)
+
+proc writeSpectatorScore(buffer: var string, entry: SpectatorScoreEntry,
+    column: SpectatorScoreColumn) =
+  case column
+  of ScoreGold: writeAmount(buffer, entry.gold)
+  of ScoreWood: writeAmount(buffer, entry.wood)
+  of ScoreFood: writeRatio(buffer, entry.foodUsed, entry.foodCap)
+  of ScoreKills: writeInt(buffer, entry.kills)
+  of ScoreDeaths: writeInt(buffer, entry.deaths)
 
 proc drawSpectatorScores*(sk: Silky, window: Window,
     teamColors: openArray[ColorRGBX] = []) =
   ## Draws the complete spectator roster, scrolling when it exceeds HUD space.
+  const Labels: array[SpectatorScoreColumn, string] =
+    ["GOLD", "WOOD", "FOOD", "KILLS", "DEATHS"]
   if not spectatorScoresVisible():
     spectatorScoreScroll = 0
     return
@@ -1054,9 +1064,10 @@ proc drawSpectatorScores*(sk: Silky, window: Window,
   let heading = rgbx(166, 174, 190, 255)
   sk.drawLabel("PLAYER", slots.nameHeader.origin, slots.nameHeader.size,
     heading, "Small")
-  for i, label in ["TOWERS", "KILLS", "DEATHS"]:
-    let cell = slots.metricHeaders[i]
-    sk.drawLabel(label, cell.origin, cell.size, heading, "Small", CenterAlign)
+  for column in SpectatorScoreColumn:
+    let cell = slots.metricHeaders[column]
+    sk.drawLabel(sk.fittedLabel(Labels[column], cell.size.x, "Small"),
+      cell.origin, cell.size, heading, "Small", CenterAlign)
   sk.pushClipRect(rect(slots.body.origin, slots.body.size))
   for index, entry in rows:
     let row = slots.spectatorScoreRow(index, spectatorScoreScroll)
@@ -1066,8 +1077,9 @@ proc drawSpectatorScores*(sk: Silky, window: Window,
     sk.drawRect(row.marker.origin, row.marker.size, entry.color)
     sk.drawLabel(sk.fittedLabel(entry.name, row.name.size.x, "Small"),
       row.name.origin, row.name.size, entry.color, "Small")
-    for column, cell in row.metrics:
-      writeInt(hudScratch, entry.values[column])
+    for column in SpectatorScoreColumn:
+      let cell = row.metrics[column]
+      writeSpectatorScore(hudScratch, entry, column)
       sk.drawLabel(sk.fittedLabel(hudScratch, cell.size.x, "Small"),
         cell.origin, cell.size, entry.color, "Small", CenterAlign)
   sk.popClipRect()
@@ -1077,8 +1089,8 @@ proc drawSpectatorScores*(sk: Silky, window: Window,
         max(16'f, slots.body.size.y * slots.body.size.y / slots.contentHeight))
       offset = spectatorScoreScroll / slots.maxScroll *
         (slots.body.size.y - height)
-    sk.drawRect(slots.body.origin + vec2(slots.body.size.x - 3, offset),
-      vec2(3, height), heading)
+    sk.drawRect(slots.body.origin + vec2(slots.body.size.x - SpectatorScoreScrollbarWidth, offset),
+      vec2(SpectatorScoreScrollbarWidth, height), heading)
 
 proc drawSlotCosts(
     sk: Silky,

@@ -39,14 +39,16 @@ for size in [vec2(640, 480), vec2(1280, 720), vec2(1600, 1000),
       doAssert scores.panel.encloses(scores.body)
       doAssert not scores.header.overlaps(scores.body)
       doAssert scores.header.encloses(scores.nameHeader)
+      doAssert scores.metricHeaders.len == 5
       doAssert scores.contentHeight == count.float32 * SpectatorScoreRowHeight
       doAssert abs(scores.maxScroll -
         max(0'f, scores.contentHeight - scores.body.size.y)) < 0.001
-      for column, cell in scores.metricHeaders:
+      for column in SpectatorScoreColumn:
+        let cell = scores.metricHeaders[column]
         doAssert scores.header.encloses(cell)
         doAssert not cell.overlaps(scores.nameHeader)
-        if column > 0:
-          doAssert not cell.overlaps(scores.metricHeaders[column - 1])
+        if column > low(SpectatorScoreColumn):
+          doAssert not cell.overlaps(scores.metricHeaders[pred(column)])
       for index in 0 ..< count:
         let
           scroll = min(index.float32 * SpectatorScoreRowHeight,
@@ -57,14 +59,16 @@ for size in [vec2(640, 480), vec2(1280, 720), vec2(1600, 1000),
         doAssert row.panel.encloses(row.name)
         doAssert row.panel.encloses(row.marker)
         doAssert not row.name.overlaps(row.marker)
-        for column, cell in row.metrics:
+        doAssert row.metrics.len == 5
+        for column in SpectatorScoreColumn:
+          let cell = row.metrics[column]
           doAssert row.panel.encloses(cell)
           doAssert not cell.overlaps(row.name)
           doAssert not cell.overlaps(row.marker)
           doAssert abs(cell.origin.x -
             scores.metricHeaders[column].origin.x) < 0.001
-          if column > 0:
-            doAssert not cell.overlaps(row.metrics[column - 1])
+          if column > low(SpectatorScoreColumn):
+            doAssert not cell.overlaps(row.metrics[pred(column)])
       let
         first = scores.spectatorScoreRow(0)
         last = scores.spectatorScoreRow(count - 1, scores.maxScroll)

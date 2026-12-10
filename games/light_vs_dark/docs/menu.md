@@ -93,9 +93,10 @@ only to spectators, when watching a replay, or after the match ends. Losing or
 surrendering your kingdom does not reveal statistics while others are playing.
 
 The top-left scoreboard appears only while spectating or watching a replay.
-It lists every player with their towers, kills, and deaths in seat order. Scroll
-over the panel to reach rows that do not fit on screen. Player-controlled games
-hide this panel entirely, including its mouse-input area.
+It lists each player's gold, wood, food used and capacity, kills, and deaths in
+seat order. Food uses the same format as the player HUD, such as `17 / 30`.
+Scroll over the panel to reach rows that do not fit on screen. Player-controlled
+games hide this panel entirely, including its mouse-input area.
 
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 

@@ -73,11 +73,10 @@ const server = http.createServer((request, response) => {
         policy_version: { id: theirs, version: 1, label: 'turtle:v1',
           policy: { name: 'turtle' } } },
     ])
-  } else if (path === `/api/observatory/v2/policy-files/${mine}/download` ||
-      (path === '/api/observatory/v2/policy-files/download' &&
-        request.headers['x-use-elevated-privileges'] === 'true')) {
-    // The owner's route for the account's own policy, the staff route for
-    // anyone's. The link is fetched with no credential, like a signed one.
+  } else if (path === `/api/observatory/v2/policy-files/${mine}/download`) {
+    // The owner's route, for the account's own policy only: someone else's
+    // is answered 404 below. The link is fetched with no credential, like a
+    // signed one.
     json({ download_url: `http://${request.headers.host}/files/policy` })
   } else if (path === '/files/policy') {
     response.writeHead(request.headers.authorization ? 400 : 200)
@@ -269,7 +268,8 @@ async function script() {
     note: 'From 2:00' })
   await act('todo_done', { id: todo.result.result.id })
   await pull('todos')
-  // League opponents: the account's own policy and someone else's.
+  // League opponents: the account's own policy, and someone else's, which
+  // is refused.
   await act('opponent_find', { tag: 'find' })
   await seen('opponent_found', 'find')
   await pull('league_entrants')

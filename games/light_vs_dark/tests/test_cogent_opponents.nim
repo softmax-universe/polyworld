@@ -189,11 +189,10 @@ try:
     doAssert events[0]["opponent"]["name"].getStr == "Ada: rusher v3"
     doAssert events[0]["opponent"]["playable"].getBool
 
-    # Someone else's: refused to the owner route, asked again as staff, and
-    # refused there too for an account that is not staff.
+    # Someone else's: refused to the owner route, and asked no other way.
+    let asked = opponentRequests().len
     answer("link:" & Theirs, 404)
-    doAssert last().route == "/v2/policy-files/download?policy_ref=" & Theirs
-    answer("staff:" & Theirs, 403)
+    doAssert opponentRequests().len == asked
     events = takeReplayEvents()
     doAssert events.kinds == @["opponent_downloaded", "opponent_downloads_finished"]
     doAssert not events[0]["ok"].getBool
@@ -221,8 +220,7 @@ try:
     doAssert last().route == "/stats/policy-versions/" & Broken
     answer("name:" & Broken, 200, $(%*{"name": "oops", "version": 2,
       "user": {"name": "Cy"}}))
-    answer("link:" & Broken, 403)
-    answer("staff:" & Broken, 200, $(%*{"download_url": "https://files.example/b"}))
+    answer("link:" & Broken, 200, $(%*{"download_url": "https://files.example/b"}))
     answer("file:" & Broken, 200, "PRINT 1 +\n")
     events = takeReplayEvents()
     doAssert events[0]["opponent"]["name"].getStr == "Cy: oops v2"

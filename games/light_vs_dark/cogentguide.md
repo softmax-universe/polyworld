@@ -145,7 +145,7 @@ You can download the policies entered in this league so the user can play agains
 - Result: `queued` and `already_downloaded`, both lists of policy version ids.
 - Event `opponent_downloaded`, once for each: `policy_version`, `ok`, and either `opponent` (an entry as in `opponents`) or `error`. A policy can download and still not run in this version of the game: check `opponent.playable`.
 - Event `opponent_downloads_finished`, when nothing is left to fetch: `downloaded` and `failed`.
-- Softmax hands a policy's source only to the account that owns it, and to Softmax team members. For any other policy the download fails and `error` says so. Do not promise the user a policy before `opponent_downloaded` says `ok`.
+- Softmax hands a policy's source only to the account that owns it. For any other policy the download fails and `error` says so, whoever the user is. Do not promise the user a policy before `opponent_downloaded` says `ok`.
 
 ### opponents (a sensor, to pull)
 Pulled with no arguments, its value has `opponents`, the league policies that are downloaded, and `total`. Each has the fields of an entrant, and `name` (what the user picks it by), `bytes`, `playable`, and `problem` when it cannot run. Only playable ones are offered to the user. The policies you stored with `submit_policy` are not among them: `policies` lists those.

@@ -24,10 +24,9 @@ this page and `test_cogent_opponents.nim` together.
 
 Or ask the cogent to do steps 2 and 3.
 
-**Softmax hands a policy's source only to its owner and to Softmax team
-members.** An ordinary account can download its own policies and no one
-else's; the download then fails and says so. A team member's account can
-download any policy.
+**An account can download its own policies and no one else's.** The download
+of another player's policy fails and says so. This holds for a Softmax team
+member's account too: the client never asks with team privileges.
 
 ## Actuators and the sensor
 
@@ -67,11 +66,11 @@ All with the player's credential, at the API in `SOFTMAX_API_URL`:
 | List the league | `GET /v2/league-policy-memberships?league_id=<league>&active_only=true&limit=200` |
 | Name a policy that was not listed | `GET /stats/policy-versions/<id>` |
 | Get a download link, as the owner | `GET /v2/policy-files/<id>/download` |
-| Get a download link, as a team member | `GET /v2/policy-files/download?policy_ref=<id>` with `X-Use-Elevated-Privileges: true` |
 | Fetch the file | `GET` the `download_url` of the answer, with no credential |
 
-The team-member request is made only after the owner's is refused with 403 or
-404. Softmax answers it 403 for an account that is not a team member. The
+Softmax answers the download-link request 404 for a policy the account does
+not own, and the download ends there. The client sends no
+`X-Use-Elevated-Privileges` header on any request. The
 league is the one in `cogentchat.nim` (`League`). At most two downloads run at
 once, and the listing is the first 200 entrants.
 
@@ -108,7 +107,7 @@ sensor `policies` lists them instead.
 | `games/light_vs_dark/cogentopponents.nim` | Answers each action, runs the listing and the downloads, reads the opponents folder, and stores the cogent's own policies there. |
 | `games/light_vs_dark/cogentchat.nim` | Registers the actuators and the sensor (`registerReplays`), hands their arguments to `actOnOpponents`, runs `/opponents` and `/download`, and shows the notices. |
 | `games/light_vs_dark/frontend.nim` | `readOpponents` adds the playable opponents, and the cogent's stored policies, to the setup's bot list when the folder changes. |
-| `src/polyworld/softmaxaccounts.nim` | `SoftmaxHttp.start` fetches a whole address and can ask with `elevated`. |
+| `src/polyworld/softmaxaccounts.nim` | `SoftmaxHttp.start` fetches a whole address. |
 
 ## Checks
 
@@ -118,18 +117,17 @@ nim r -d:cogent games/light_vs_dark/tests/test_cogent_opponents.nim # adds listi
 ```
 
 The end-to-end check in [cogent-replays.md](cogent-replays.md) lists the
-league and downloads two policies, one through each download route.
+league and asks for two policies: the account's own, and another player's,
+which is refused.
 
 ## Limits
 
 - **Only the listing is checked against Softmax itself over AIDE 2.** A
   hosted cogent used `opponent_find` and read 114 entrants from
-  `league_entrants` (2026-12-07). Downloads worked against softmax.com with
-  the AIDE 1 client (27 policies, 2026-12-03 and 12-04, on a team member's
-  account). The code that asks Softmax did not change in the move to AIDE 2,
-  but downloads have not been run against softmax.com since.
-- **Other people's policies need a team member's account.** Letting every
-  player download them needs a change on the platform.
+  `league_entrants` (2026-12-07). Downloads have not been run against
+  softmax.com since the client stopped asking with team privileges.
+- **Other people's policies cannot be downloaded.** Letting a player fight
+  them needs a change on the platform.
 - **The setup's bot list was not checked on screen.** The opponents reach the
   list the bundled bots are in; a downloaded opponent was played in a headless
   match.

@@ -1458,7 +1458,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     )
     profileBlock "props":
       profileBlock "grove models":
-        grove = generateGrove(run.mapSeed, {LightTree, LightRock}, withStumps = true)
+        grove = generateGrove(
+          run.mapSeed, {LightTree, LightRock}, withStumps = true,
+          treeLod = preferences.treeLod.ord
+        )
       profileBlock "building models":
         buildingArt = loadBuildingArt(grove, factions = playerFactions)
 
@@ -4526,12 +4529,25 @@ proc runGraphics*(network: NetworkMatch = nil,
                 shadowsWereDisabled = preferences.disableShadows
                 waterWasSimple = preferences.simpleWater
                 previousAa = preferences.antiAliasing
+                previousTreeLod = preferences.treeLod
               if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin,
                   frameTimeMs = frameTimeMs, activeAaSamples = aaTarget.sampleCount):
                 matchMenu = PauseMenu
+              if preferences.treeLod != previousTreeLod:
+                clearSceneProps()
+                closePropPack(grove.trees)
+                grove.trees = generateGrove(
+                  run.mapSeed, {LightTree}, withStumps = true,
+                  treeLod = preferences.treeLod.ord
+                ).trees
+                placeSceneProps()
+                bakeProps()
+                framesSinceRebake = 0
+                sceneDirty = false
               if preferences.disableShadows != shadowsWereDisabled or
                   preferences.simpleWater != waterWasSimple or
-                  preferences.antiAliasing != previousAa:
+                  preferences.antiAliasing != previousAa or
+                  preferences.treeLod != previousTreeLod:
                 frameTimeMs = 0
                 lastMeasuredFrame = MonoTime()
             elif matchMenu == ConfirmQuitMenu:

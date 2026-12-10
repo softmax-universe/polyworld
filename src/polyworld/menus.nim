@@ -20,6 +20,12 @@ type
     AaOff = "Off"
     Aa2x = "2×"
     Aa4x = "4×"
+  TreeLodLevel* = enum
+    TreeLod0 = "LOD 0"
+    TreeLod1 = "LOD 1"
+    TreeLod2 = "LOD 2"
+    TreeLod3 = "LOD 3"
+    TreeLod4 = "LOD 4"
   Preferences* = object
     name*: string
     server*: string = DefaultMultiplayerServer
@@ -33,6 +39,7 @@ type
     disableShadows*: bool
     simpleWater*: bool
     antiAliasing*: AntiAliasingMode = Aa4x
+    treeLod*: TreeLodLevel = TreeLod2
     edgeScrolling*: EdgeScrollMode = FullscreenEdgeScroll
     bindings*: InputBindings = DefaultBindings
     mainVolume*: int = 100

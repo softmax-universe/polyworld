@@ -197,7 +197,7 @@ when not defined(headless):
         result.savePreferences("Polyworld LvD")
 
 
-  const LvdSettingsHeight = 480.0'f
+  const LvdSettingsHeight = 524.0'f
 
   proc lvdSettingsPanel*(sk: Silky, window: Window,
       preferences: var Preferences, app: string, origin: Vec2,
@@ -227,6 +227,12 @@ when not defined(headless):
           let activeLevel = if activeAaSamples < 2: "Off" else: $activeAaSamples & "×"
           sk.drawLabel("Using " & activeLevel, aaRow + vec2(520, 0),
             vec2(200, 36), sk.theme.disabledTextColor)
+        let treeRow = at + vec2(0, 270)
+        sk.drawLabel("Tree detail", treeRow, vec2(210, 36),
+          sk.theme.defaultTextColor)
+        for i, level in [TreeLod0, TreeLod1, TreeLod2, TreeLod3, TreeLod4]:
+          sk.at = treeRow + vec2(210 + i.float32 * 96, 0)
+          radioButton $level, preferences.treeLod, level
     )
 
   proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =

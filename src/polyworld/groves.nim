@@ -6,6 +6,8 @@ import
 
 const
   BrushVariants* = 10
+  DefaultTreeLod* = 2
+  MaxTreeLod* = 4
   LightRockColor* = vec3(0.86, 0.85, 0.86)
   DarkRockColor* = vec3(0.49, 0.45, 0.63)
   TreePresets = [0, 0, 2, 3, 4, 5, 0, 0, 2, 1]
@@ -37,7 +39,8 @@ proc material(source: Material, tint: Vec3): Material =
   result[] = source[]
   result.baseColorFactor = color(tint.x, tint.y, tint.z, 1)
 
-proc treeSettings*(dark: bool, variant, seed: int): trees.TreeSettings =
+proc treeSettings*(dark: bool, variant, seed: int,
+    treeLod = DefaultTreeLod): trees.TreeSettings =
   ## Creates ten related silhouettes with green, yellow, or rare red foliage.
   result = trees.preset(
     if dark: 6 + variant mod 3 else: TreePresets[variant],
@@ -60,6 +63,55 @@ proc treeSettings*(dark: bool, variant, seed: int): trees.TreeSettings =
     result.density = 0.8'f
     result.packing = 1.1'f
     result.shells = 1
+  case clamp(treeLod, 0, MaxTreeLod)
+  of 1:
+    result.roots = 2
+    result.radialSides = 4
+    result.trunkSegments = 4
+    result.branches = if dark: 3 + variant mod 2 else: 3
+    result.branchSegments = 2
+    if not dark:
+      result.rings = 5
+      result.cardsPerRing = 6
+      result.density = 0.75'f
+  of 2:
+    result.roots = 0
+    result.radialSides = 4
+    result.trunkSegments = 3
+    result.branches = if dark: 2 + variant mod 2 else: 2
+    result.branchSegments = 2
+    if not dark:
+      result.rings = 4
+      result.cardsPerRing = 5
+      result.density = 0.70'f
+  of 3:
+    result.roots = 0
+    result.radialSides = 3
+    result.trunkSegments = 3
+    result.branches = 1
+    result.branchSegments = 2
+    if not dark:
+      result.rings = 3
+      result.cardsPerRing = 4
+      result.density = 0.60'f
+      result.packing = 0.90'f
+      result.leafSize *= 1.15'f
+      result.leafWidth *= 1.15'f
+  of 4:
+    result.roots = 0
+    result.radialSides = 3
+    result.trunkSegments = 3
+    result.branches = 0
+    result.branchSegments = 2
+    if not dark:
+      result.rings = 2
+      result.cardsPerRing = 3
+      result.density = 0.50'f
+      result.packing = 0.80'f
+      result.leafSize *= 1.30'f
+      result.leafWidth *= 1.30'f
+  else:
+    discard
 
 proc rockSettings*(dark: bool, variant, seed: int): rocks.RockSettings =
   ## Cuts every boulder at half height before its exposed mesh is planted.
@@ -102,7 +154,8 @@ proc sharedRockMaterials(): rocks.RockMaterials =
 proc generateGrove*(
   seed: int,
   kinds: set[BrushKind] = {LightTree, DarkTree, LightRock, DarkRock},
-  withStumps = false
+  withStumps = false,
+  treeLod = DefaultTreeLod
 ): Grove =
   ## Generates reusable model variants with shared project textures.
   var
@@ -125,7 +178,7 @@ proc generateGrove*(
       of LightTree, DarkTree:
         var stump: trees.TreeGeometry
         let
-          settings = treeSettings(kind == DarkTree, variant, modelSeed)
+          settings = treeSettings(kind == DarkTree, variant, modelSeed, treeLod)
           geometry = if withStumps: trees.generateTreeWithStump(settings, stump)
             else: trees.generateGeometry(settings)
           materials = trees.TreeMaterials(

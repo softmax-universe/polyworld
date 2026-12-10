@@ -60,8 +60,9 @@ when defined(coworld):
     of "battle", "battle map", "nvn": result.layout = NvnLayout
     of "island", "ring", "ring map": result.layout = IslandLayout
     of "chokepoint", "choke": result.layout = WoodlandChokepointLayout
+    of "gold-rush", "goldrush", "gold rush": result.layout = GoldRushLayout
     else:
-      raise newException(LvdError, "map_layout must be spoke, random, battle, island, or chokepoint.")
+      raise newException(LvdError, "map_layout must be spoke, random, battle, island, chokepoint, or gold-rush.")
     result.size = options.mapSize
     result.expansions = options.expansions
     result.minDistance = options.minDistance
@@ -90,7 +91,7 @@ proc usage() =
 Bots fill the roster in order around the optional human slot.
 The default match lasts 20 minutes and uses seed 2026.
 
-  --map-layout MODE  battle, island, chokepoint, spoke, or random.
+  --map-layout MODE  battle, island, chokepoint, gold-rush, spoke, or random.
   --map-size N     Baseline map side for two players (default 90 tiles).
   --expansions N   Nearby expansions per player in spoke and random maps (default 2).
   --min-distance N Minimum spawn separation in tiles (default 45).
@@ -143,7 +144,8 @@ proc parseGameOptions*(
         of "battle", "battle map", "nvn": settings.layout = NvnLayout
         of "island", "ring", "ring map": settings.layout = IslandLayout
         of "chokepoint", "choke": settings.layout = WoodlandChokepointLayout
-        else: fail("--map-layout must be spoke, random, battle, island, or chokepoint")
+        of "gold-rush", "goldrush", "gold rush": settings.layout = GoldRushLayout
+        else: fail("--map-layout must be spoke, random, battle, island, chokepoint, or gold-rush")
       of "--map-size":
         settings.size = parsePositiveInt32(
           arguments.argumentValue(index, argument), argument

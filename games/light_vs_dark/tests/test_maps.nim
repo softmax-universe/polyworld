@@ -908,6 +908,91 @@ block woodlandChokepoint:
     elif origin.x.int32 != frontX:
       doAssert origin.x.int32 < gateX and not reached[map.tileIndex(origin)]
 
+echo "Testing radial Gold Rush starts, rear expansions, and contested gold"
+block goldRush:
+  let
+    settings = MapSettings(layout: GoldRushLayout)
+    roster = @[7'i32, 7, 3, 3, 7, 3]
+    map = generateMap(DefaultSeed, roster.len, settings, roster)
+    opening = newWorld(map, TickRate * 60)
+    centre = map.side div 2
+  doAssert map.teams == roster
+  doAssert map.nodes.len == 3 * roster.len and map.mines.len == map.nodes.len
+  doAssert map.side == generatedMapSide(DefaultSeed, roster.len, settings)
+  doAssert map.side > generatedMapSide(DefaultSeed, 4, settings)
+  doAssert map.side < generatedMapSide(DefaultSeed, 16, settings)
+  let repeated = generateMap(DefaultSeed, roster.len, settings, roster)
+  doAssert map.hash == repeated.hash and map.mines == repeated.mines
+
+  var
+    bearings: seq[tuple[angle: float64, player: int32]]
+    rearExpansions = newSeq[int](roster.len)
+    neutralRadii: seq[float64]
+    closestStart = Inf
+  for i, node in map.nodes:
+    let
+      mine = map.mines[i]
+      x = node.centre.x.int32 - centre
+      y = node.centre.y.int32 - centre
+      radius = sqrt(float64(x * x + y * y))
+    case node.kind
+    of SpawnNode:
+      closestStart = min(closestStart, radius)
+      bearings.add (arctan2(float64(y), float64(x)), node.player)
+      doAssert node.parent == -1 and mine.gold == MainMineGold
+      let building = opening.buildings[opening.buildingIndex(mine.id)]
+      doAssert opening.buildingVisible(node.player, building)
+    of ExpansionNode:
+      inc rearExpansions[node.player]
+      doAssert node.parent in 0 ..< map.nodes.len
+      let
+        start = map.nodes[node.parent]
+        sx = start.centre.x.int32 - centre
+        sy = start.centre.y.int32 - centre
+      doAssert start.kind == SpawnNode and start.player == node.player
+      doAssert x * sx + y * sy > sx * sx + sy * sy
+      doAssert abs(x * sy - y * sx) <= abs(x) + abs(y) + abs(sx) + abs(sy)
+    of CentralExpansionNode:
+      doAssert node.player == -1 and node.parent == -1
+      doAssert opening.buildings[opening.buildingIndex(mine.id)].owner == -1
+      neutralRadii.add radius
+    if node.kind != SpawnNode:
+      doAssert mine.gold == ExpansionMineGold
+      var hallFits = false
+      for hallY in mine.origin.y.int32 - 9 .. mine.origin.y.int32 + 9:
+        for hallX in mine.origin.x.int32 - 9 .. mine.origin.x.int32 + 9:
+          if opening.canPlace(TownHallBuilding, hallX, hallY):
+            hallFits = true
+            break
+        if hallFits: break
+      doAssert hallFits, "Each expansion should have room for a Town Hall."
+  doAssert bearings.len == roster.len and neutralRadii.len == roster.len
+  for count in rearExpansions: doAssert count == 1
+  doAssert neutralRadii.max < closestStart
+  let hub = map.tileIndex(centre, centre)
+  doAssert map.passable[hub] == 1 and map.treeWood[hub] == 0
+  bearings.sort(proc(a, b: typeof(bearings[0])): int = cmp(a.angle, b.angle))
+  for i, first in bearings:
+    let second = bearings[(i + 1) mod bearings.len]
+    doAssert roster[first.player] != roster[second.player]
+    let sweep = second.angle - first.angle + (if i == bearings.high: 2 * PI else: 0)
+    doAssert abs(sweep - 2 * PI / float64(roster.len)) < 0.06
+
+  let
+    cross = generateMap(DefaultSeed, 4, settings)
+    middle = cross.side div 2
+  var cardinal: seq[int32]
+  for node in cross.nodes:
+    if node.kind != SpawnNode: continue
+    let
+      x = node.centre.x.int32 - middle
+      y = node.centre.y.int32 - middle
+    doAssert (x == 0) xor (y == 0)
+    let direction = if x != 0: sgn(x).int32 else: 2 * sgn(y).int32
+    doAssert direction notin cardinal
+    cardinal.add direction
+  doAssert cardinal.len == 4
+
 echo "Testing invalid settings and damaged maps"
 for settings in [MapSettings(size: 0), MapSettings(expansions: -1),
   MapSettings(minDistance: 0), MapSettings(size: MaximumMapSide + 1)]:

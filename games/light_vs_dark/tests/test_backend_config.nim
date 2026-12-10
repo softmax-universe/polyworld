@@ -149,7 +149,7 @@ block battleMapSettingsRoundTripAndGrowth:
 block fixedTeamLayoutDraftAndGrowth:
   for (layout, label) in [(IslandLayout, "Island"), (RingLayout, "Ring"),
       (ChokepointLayout, "Chokepoint (classic)"),
-      (WoodlandChokepointLayout, "Chokepoint")]:
+      (WoodlandChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush")]:
     doAssert layout.layoutLabel() == label
     var config = defaultLobbyConfig(3)
     config.diplomacySettings.enabled = true
@@ -175,5 +175,11 @@ block chokepointLayoutConfigCompatibility:
   doAssert woodland.mapSettings.layout == WoodlandChokepointLayout
   doAssert previewMap(classic).mines.len == 12
   doAssert previewMap(woodland).mines.len == 18
+
+block goldRushLayoutConfig:
+  let config = parseConfig("""{"playerCount":4,"mapSettings":{"layout":"GoldRush"}}""")
+  doAssert config.mapSettings.layout == GoldRushLayout
+  doAssert config.diplomacySettings.teams == @[0'i32, 1, 0, 1]
+  doAssert previewMap(config).mines.len == 12
 
 echo "LvD config passed"

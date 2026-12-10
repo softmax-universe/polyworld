@@ -5136,6 +5136,26 @@ proc rallyProducer*(w: World, player, buildingId: int32): Building =
   if site != nil and canProduceUnits(player, site.kind):
     result = site[]
 
+proc mineWorkerCount*(w: World, mineId, owner: int32): int32 =
+  ## Counts living workers actively mining a gold deposit for `owner` (or all if < 0).
+  if w == nil or mineId == NoEntity:
+    return 0
+  let mineIndex = w.buildingIndex(mineId)
+  if mineIndex < 0:
+    return 0
+  let mine = w.buildings[mineIndex]
+  if mine.kind != GoldMineBuilding or mine.hp <= 0 or
+      mine.state == BuildingDying or mine.goldLeft <= 0:
+    return 0
+  for unit in w.units:
+    if unit.hp <= 0 or unit.state == UnitDying or unit.kind != PeonUnit:
+      continue
+    if owner >= 0 and unit.owner != owner:
+      continue
+    if unit.sourceId == mineId and unit.state in {
+        UnitToMine, UnitInMine, UnitToDropGold, UnitDepositGold, UnitInHall}:
+      inc result
+
 proc canRepeatTraining*(w: World, player, buildingId: int32): bool =
   ## Repeat can be set as soon as the build order exists.
   let structure = w.ownedProducer(player, buildingId)

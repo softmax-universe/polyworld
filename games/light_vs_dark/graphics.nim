@@ -1290,6 +1290,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     displayedRanges: seq[AttackRangeCircle]
     worldBarRenderer = initWorldBarRenderer()
     playerLabels: seq[WorldText]
+    mineCountLabels: seq[WorldText]
     damageTrails: DamageTrailTracker
     selectionOutline = initSelectionOutline()
     grove: Grove
@@ -2061,6 +2062,49 @@ proc runGraphics*(network: NetworkMatch = nil,
       (normalized.x * 0.5'f32 + 0.5'f32) * window.viewSize.x.float32,
       (0.5'f32 - normalized.y * 0.5'f32) * window.viewSize.y.float32
     )
+
+  proc mineCountLabel(count: int32): WorldText =
+    ## Caches world-space numeric badges for active gold mine worker counts.
+    if count <= 0:
+      return
+    let idx = int(count)
+    if idx >= mineCountLabels.len:
+      mineCountLabels.setLen(idx + 1)
+    if mineCountLabels[idx].glyphs.len == 0:
+      mineCountLabels[idx] = layoutText(
+        sk.atlas.fonts["WorldName"],
+        sk.atlas.size,
+        $count,
+        height = 0.36'f32
+      )
+    mineCountLabels[idx]
+
+  proc addMineWorkerCounts(viewProjection: Mat4, cameraUp: Vec3) =
+    ## Shows how many of the viewer's workers are actively mining each gold deposit.
+    let
+      frustum = extractFrustumPlanes(viewProjection)
+      owner =
+        if playerMode(): options.playerSlot - 1
+        elif viewMode > 0: viewMode - 1
+        else: -1'i32
+    for structure in run.world.buildings:
+      if structure.kind != GoldMineBuilding or structure.hp <= 0 or
+          structure.state == BuildingDying or structure.goldLeft <= 0 or
+          not shownBuilding(structure):
+        continue
+      let count = run.world.mineWorkerCount(structure.id, owner)
+      if count <= 0:
+        continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
+      let anchor = buildingArt.buildingStatusAnchor(structure,
+        centre, viewProjection, cameraUp) + cameraUp * 0.14'f32
+      worldBarRenderer.addText(
+        mineCountLabel(count),
+        anchor,
+        color = rgbx(255, 224, 110, 255)
+      )
 
   proc addPlayerNames(viewProjection: Mat4, cameraUp: Vec3) =
     ## Labels each visible living town hall with its owner's name.
@@ -3409,6 +3453,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
     damageTrails.finishFrame()
     addPlayerNames(viewProjection, cameraUp)
+    addMineWorkerCounts(viewProjection, cameraUp)
     worldBarRenderer.draw(
       viewProjection,
       cameraRight,

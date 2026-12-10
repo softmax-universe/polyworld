@@ -13,6 +13,8 @@ dependencies and a materialized polyworld_art checkout:
 
 The battle runner uses all available CPU cores by default. Pass --jobs=1 for a
 serial run or --jobs=N to cap the number of isolated game processes.
+The default concrete manifest measures base levels. Dedicated upgrade
+comparisons specify their army levels explicitly.
 
 For the checked-in mixed-revision report, keep the retained CSV rows and root
 price table. Run the refreshed cases with --concrete-manifest=PATH, replace only

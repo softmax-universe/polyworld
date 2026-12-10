@@ -137,6 +137,19 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 `?server=wss://HOST/ws` chooses the relay without skipping the main menu. A `room` query additionally opens multiplayer and joins the invitation. Browser pages served over HTTPS require `wss://`.
 
+### Surrender and quit
+
+**Surrender** in the match menu gives your living units and standing buildings
+to the last surviving player. When several players remain, the highest-scoring
+enemy at war with you receives your forces. If no enemy is at war, non-allied
+players have priority over allies. Equal scores are resolved in seat order.
+If play continues, the recipient can issue orders to the inherited forces.
+
+**Quit to Main Menu** asks you to confirm surrender and quit. Closing the
+desktop game during a match also opens a confirmation. Choosing **Yes** sends
+the surrender through the match and waits for it to take effect before leaving.
+A connection interruption, browser refresh, or tab closure allows you to rejoin.
+
 ### Rejoin after a crash
 
 Restart the game in the same desktop or browser profile. Open **Multiplayer**

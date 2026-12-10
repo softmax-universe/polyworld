@@ -10,10 +10,15 @@
 ## record of a match, with the tick, as JSON lines. A replay holds orders
 ## only, so the log is saved beside each replay of the match, as
 ## `<replay name>.policy.jsonl` (`PolicyLogExt`).
+##
+## A pilot is steered while it runs in two ways (docs/cogents.md).
+## Text its author sends goes into its seat's inbox, for the policy to pull
+## and read as it likes. And a new version of the policy that is running
+## takes over with the old one's globals and arrays.
 
-import std/[json, os, strutils]
+import std/[json, options, os, strutils]
 import bassy
-import polyworld/annotations
+import polyworld/[annotations, mailboxes]
 import bots, maps, sim, replays, replaylibraries
 
 const
@@ -25,13 +30,30 @@ const
     ## hosted game's: 1000 records or 2 MiB a match.
   MaxLogLine = 2000 ## The most of one PRINT line that is kept.
 
+type PilotStatus* = object
+  ## How the policy is doing. What does not apply is none: a policy that is
+  ## not loaded in a match has run no decisions.
+  state*: string ## none, held, running, off or stopped.
+  name*: Option[string]
+  version*: Option[int]
+  error*: Option[string] ## Why it stopped.
+  decisions*, lastInstructions*, lastWork*: Option[int]
+  prints*: Option[seq[string]]
+  logLines*: Option[int] ## Lines in the match's log, when it has any.
+  annotations*: Option[int] ## ANNOTATE records among them.
+
 type Pilot = object
   name, source: string
   version: int
   off: bool       ## The player's switch.
   game: Game      ## The match the pilot was last put into.
-  seat: int
-  loaded: string  ## The name and version running in `game`, or "".
+  playerSeat: int ## The player's seat in `game`.
+  seat: int       ## The seat the policy was loaded on.
+  loaded: string  ## The name and version loaded for `game`, or "".
+  loadedName: string
+  loadedVersion: int
+  brain: OverlordVm ## What is loaded: on the seat, or kept beside it while
+                    ## the player has it switched off.
   fault: string   ## Why it stopped, once it has.
   networkTold: bool
   prints: seq[string]
@@ -83,6 +105,29 @@ proc checkPolicy*(source: string): string =
   if result.len == 0:
     result = trialProblem(source)
 
+proc patched*(source: string, edits: JsonNode): string =
+  ## `source` with `edits` applied in order: a list of `{old, new}`, each
+  ## replacing the one place `old` occurs. Raises `ValueError`, naming the
+  ## edit, when one cannot be applied, so a patch never lands somewhere its
+  ## author did not mean. The result is checked like any other source.
+  if edits == nil or edits.kind != JArray or edits.len == 0:
+    raise newException(ValueError, "edits must be a list of {old, new}.")
+  result = source
+  for index in 0 ..< edits.len:
+    let
+      edit = edits[index]
+      old = edit{"old"}.getStr
+    if edit.kind != JObject or edit{"new"} == nil or
+        edit["new"].kind != JString or old.len == 0:
+      raise newException(ValueError, "Edit " & $(index + 1) &
+        " must have a non-empty string `old` and a string `new`.")
+    let found = result.count(old)
+    if found != 1:
+      raise newException(ValueError, "Edit " & $(index + 1) & ": `old` " &
+        "occurs " & $found & " times in the policy and must occur once. " &
+        "No edit was applied. Pull the policy's source to see what is held.")
+    result = result.replace(old, edit["new"].getStr)
+
 proc setPilot*(name, source: string, version: int) =
   ## Makes this policy the one that steers, from the next frame on.
   pilot.name = name
@@ -99,6 +144,32 @@ proc resetPilot*() =
   pilot = Pilot()
 
 proc pilotName*(): string = pilot.name
+
+proc tellPilot*(text: string): string =
+  ## Puts `text` in the inbox of the player's seat, for the policy there to
+  ## pull and read as it likes. It arrives as a direct message from the seat
+  ## itself, which no other player can send. Returns "" when it is in the
+  ## inbox, else why it is not.
+  ##
+  ## This is not chat: nothing is recorded or relayed. And the inbox is the
+  ## seat's, so text sent while the policy is off or stopped waits there.
+  if text.len == 0 or text.len > MaxChatBytes:
+    return "text must be 1 to " & $MaxChatBytes & " bytes."
+  if pilot.game == nil:
+    return "No local match is on, so there is no policy to tell. The " &
+      "match sensor says when one is."
+  template inbox(): untyped = pilot.game.inboxes[pilot.playerSeat]
+  if inbox == nil:
+    inbox = newMailbox()
+  if not inbox.push(int32(pilot.playerSeat), text):
+    return "The policy's inbox is full: " & $MaxMailboxMessages &
+      " messages wait unread. A policy reads them with pullMailbox$()."
+
+proc pilotUnread*(): int =
+  ## How many messages wait in the inbox of the player's seat.
+  if pilot.game != nil and pilot.game.inboxes[pilot.playerSeat] != nil:
+    result = pilot.game.inboxes[pilot.playerSeat].count
+
 proc pilotOff*(): bool = pilot.off
 
 proc switchPilot*(on: bool): string =
@@ -181,7 +252,9 @@ proc steer*(game: Game, seat: int): seq[string] =
     # Nothing here for the policy to steer: it is held, not running. Why it
     # stopped, and what it printed, stay readable until the next match.
     pilot.game = nil
+    pilot.playerSeat = -1
     pilot.loaded = ""
+    pilot.brain = nil
     # A networked match keeps a seat's controller in step with the room's
     # roster, where this seat is a human's.
     if game != nil and game.world != nil and game.networked and
@@ -194,6 +267,7 @@ proc steer*(game: Game, seat: int): seq[string] =
     # A new match starts with no controller on this seat.
     pilot.game = game
     pilot.loaded = ""
+    pilot.brain = nil
     pilot.fault = ""
     pilot.prints.setLen(0)
     pilot.line = ""
@@ -202,52 +276,82 @@ proc steer*(game: Game, seat: int): seq[string] =
     pilot.logFull = false
     pilot.annotated = 0
     pilot.sink = newAnnotationSink(annotated)
-  let wanted =
-    if pilot.off or pilot.name.len == 0: ""
-    else: pilot.name & ":" & $pilot.version
-  if wanted != pilot.loaded:
-    if pilot.loaded.len > 0:
+  pilot.playerSeat = seat
+  let
+    wanted =
+      if pilot.name.len == 0: "" else: pilot.name & ":" & $pilot.version
+    seated = pilot.brain != nil and game.brains[pilot.seat] == pilot.brain
+  if pilot.off or wanted.len == 0:
+    # The player's switch takes the policy off the seat and no more: what
+    # is loaded keeps its state for when it is switched back on.
+    if seated:
+      game.brains[pilot.seat] = nil
+  elif wanted != pilot.loaded or pilot.seat != seat or
+      (not seated and pilot.brain != nil and pilot.brain.failed):
+    # A new version of the policy that is loaded here goes on from what that
+    # one knew. One the game stopped does not hand its state on: what
+    # stopped it may be in there, and switching it off and on starts it
+    # again.
+    let
+      before = pilot.brain
+      carries = before != nil and pilot.seat == seat and
+        pilot.loadedName == pilot.name and not before.failed
+      earlier = pilot.loadedVersion
+    if seated:
       game.brains[pilot.seat] = nil
     pilot.loaded = wanted
+    pilot.loadedName = pilot.name
+    pilot.loadedVersion = pilot.version
     pilot.seat = seat
+    pilot.brain = nil
     pilot.fault = ""
-    if wanted.len > 0:
-      try:
-        game.loadBot(seat, pilot.source, pilot.sink)
-        game.brains[seat].output = printed
-        record($(%*{"time": tick(), "policy": pilot.name,
-          "version": pilot.version, "seat": seat}))
+    try:
+      game.loadBot(seat, pilot.source, pilot.sink)
+      let brain = game.brains[seat]
+      pilot.brain = brain
+      brain.output = printed
+      record($(%*{"time": tick(), "policy": pilot.name,
+        "version": pilot.version, "seat": seat}))
+      if carries:
+        discard brain.runtime.carryState(before.runtime)
+        result.add "Your cogent's policy " & pilot.name & " (version " &
+          $pilot.version & ") took over where version " & $earlier &
+          " left off."
+      else:
         result.add "Your cogent's policy " & pilot.name & " (version " &
           $pilot.version & ") is steering your units. /cogent off stops it."
-      except BasicError as error:
-        pilot.fault = error.msg
-        result.add "Your cogent's policy could not start: " & error.msg
-  elif wanted.len > 0 and pilot.fault.len == 0 and
-      game.brains[seat] != nil and game.brains[seat].failed:
+    except BasicError as error:
+      pilot.fault = error.msg
+      result.add "Your cogent's policy could not start: " & error.msg
+  elif not seated and pilot.brain != nil:
+    # Switched back on: the same program, where it was.
+    game.brains[seat] = pilot.brain
+    result.add "Your cogent's policy " & pilot.name & " (version " &
+      $pilot.version & ") is steering your units again. /cogent off stops it."
+  elif pilot.fault.len == 0 and pilot.brain != nil and pilot.brain.failed:
     # A policy that breaks a limit or errs is stopped for good by the game.
-    pilot.fault = game.brains[seat].lastError
+    pilot.fault = pilot.brain.lastError
     result.add "Your cogent's policy stopped: " & pilot.fault
 
-proc pilotStatus*(): JsonNode =
+proc pilotStatus*(): PilotStatus =
   ## What the policy's author needs to know about how it is doing.
   if pilot.name.len == 0:
-    return %*{"state": "none"}
-  result = %*{"name": pilot.name, "version": pilot.version}
-  result["state"] = %(
+    return PilotStatus(state: "none")
+  result = PilotStatus(name: some(pilot.name), version: some(pilot.version))
+  result.state =
     if pilot.off: "off"
     elif pilot.fault.len > 0: "stopped"
     elif pilot.loaded.len > 0: "running"
-    else: "held")
+    else: "held"
   if pilot.fault.len > 0:
-    result["error"] = %pilot.fault
-  if pilot.loaded.len > 0 and pilot.game != nil and
-      pilot.game.brains[pilot.seat] != nil:
-    let brain = pilot.game.brains[pilot.seat]
-    result["decisions"] = %brain.decisions
-    result["last_instructions"] = %brain.lastInstructions
-    result["last_work"] = %brain.lastWork
+    result.error = some(pilot.fault)
+  if pilot.brain != nil:
+    let brain = pilot.brain
+    result.decisions = some(int(brain.decisions))
+    result.lastInstructions = some(int(brain.lastInstructions))
+    result.lastWork = some(int(brain.lastWork))
   if pilot.prints.len > 0:
-    result["prints"] = %pilot.prints
+    result.prints = some(pilot.prints)
   if pilot.log.len > 0:
-    result["log_lines"] = %pilot.log.len
-    result["annotations"] = %pilot.annotated
+    result.logLines = some(pilot.log.len)
+    result.annotations = some(pilot.annotated)

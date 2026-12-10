@@ -84,6 +84,8 @@ const steps = {
       policies: { subscribe: null, pull: true },
       match: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
       policy_status: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
+      policy_state: { subscribe: null, pull: true },
+      policy_prints: { subscribe: { reports: 'events', min_interval_ms: 250 }, pull: false },
       replay_library: { subscribe: null, pull: true },
       replay_log: { subscribe: null, pull: true },
       opponents: { subscribe: null, pull: true },
@@ -161,7 +163,7 @@ const steps = {
     await reads('policy_status', value => value.name === 'scout' && value.state === 'running', 'the newer policy to run')
   },
   async steering() {
-    const printed = value => value.prints?.slice(-2).map(Number) ?? []
+    const printed = value => value.prints?.slice(-2).map(line => Number(line.text)) ?? []
     expectResult(await submit('knobs', knobs), { result: { name: 'knobs', version: 1 } }, 'submit knobs')
     const own = await reads('policy_status', value => value.name === 'knobs' && value.state === 'running' && value.decisions > 0, 'the policy with a knob to run')
     check(printed(own)[0] === 5, `policy_status is ${show(own)}`)
@@ -169,6 +171,19 @@ const steps = {
     expectKind(await peer.act('steer_policy', { text: '' }), 'invalid', 'steer with no text')
     expectResult(await peer.act('steer_policy', { text: 'quota 9' }), { result: { name: 'knobs', version: 1, unread: 1 } }, 'steer knobs')
     await reads('policy_status', value => printed(value)[0] === 9, 'the policy to read what it was told')
+    // The policy's globals are what the cogent sees of the match: read back by name, or all of them.
+    const state = (await peer.pull('policy_state', { names: ['quota', 'Ticks', 'nope'] })).result.value
+    check(state.name === 'knobs' && state.version === 1 && state.tick > 0 && state.globals.quota === 9 && state.globals.ticks > 0 &&
+      isDeepStrictEqual(state.unknown, ['nope']) && isDeepStrictEqual(state.arrays, {}), `policy_state is ${show(state)}`)
+    const all = (await peer.pull('policy_state')).result.value
+    check(all.globals.quota === 9 && 'index' in all.globals && !('unknown' in all), `all of policy_state is ${show(all)}`)
+    expectKind(await peer.pull('policy_state', { names: 'quota' }), 'invalid', 'names that are not a list')
+    // What it prints reaches the cogent line by line, each with its tick, without a pull.
+    const from = peer.mark()
+    expectResult(await peer.subscribe('policy_prints', 250), { interval_ms: 250 }, 'subscribe policy_prints')
+    const push = await peer.waitFor(frame => frame.method === 'sense' && frame.params.sensor === 'policy_prints', { from, what: 'a push of what the policy printed' })
+    check(push.frame.params.events.length >= 2 && push.frame.params.events.every(line => line.tick > state.tick && Number(line.text) > 0), `the push was ${show(push.frame.params)}`)
+    expectResult(await peer.unsubscribe('policy_prints'), {}, 'unsubscribe policy_prints')
     // A patch is a submission. The new version goes on from the old one's count, and from what it was told.
     const before = printed((await peer.pull('policy_status')).result.value)[1]
     expectResult(await peer.act('submit_policy', { name: 'knobs', edits: [{ old: 'ticks = ticks + 1', new: 'ticks = ticks + 1000' }] }),

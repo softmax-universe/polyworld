@@ -107,7 +107,7 @@ type
     seat: Option[int] ## None when the player watches.
     player: Option[string]
   Reading = Submitted | Steered | PolicyEntry | PolicyList | MatchReading |
-    PilotStatus
+    PilotStatus | PilotPrint
 
 proc dumpHook(bytes: var string, value: Reading) =
   ## Writes a reading with snake case field names, and without the fields
@@ -165,6 +165,9 @@ when defined(cogent):
     PlaybackPushMs = 1000
     # As much of what the cogent told its policy as the player's feed shows.
     ToldLength = 80
+    # The most elements of one array a reading of the policy's state shows.
+    StateItems = 64
+    MaxStateItems = 1024
 
   type
     HeldPolicy = object
@@ -182,7 +185,7 @@ when defined(cogent):
     held: seq[HeldPolicy] ## Oldest submission first. The last one runs.
     match: Game ## The match on screen, or nil.
     seat: int
-    matchSensor, statusSensor, playbackSensor, todosSensor,
+    matchSensor, statusSensor, printsSensor, playbackSensor, todosSensor,
       eventsSensor: AideSensor
     todosSeen: int ## The revision of the to-do list the sensor last heard of.
     offline: bool
@@ -282,6 +285,29 @@ when defined(cogent):
       list.policies.add entry(index)
     wire list
 
+  proc readState*(args: JsonNode): JsonNode =
+    ## The policy_state sensor: what the loaded policy holds in its globals.
+    var names: seq[string]
+    let asked = args{"names"}
+    if asked != nil:
+      if asked.kind != JArray:
+        raise newAideError("invalid", "names must be a list of names.")
+      for name in asked:
+        if name.kind != JString or name.getStr.len == 0:
+          raise newAideError("invalid", "names must be a list of names.")
+        names.add name.getStr
+    var most = StateItems
+    if args{"limit"} != nil:
+      if args["limit"].kind != JInt or
+          args["limit"].getInt notin 0 .. MaxStateItems:
+        raise newAideError("invalid",
+          "limit must be a whole number up to " & $MaxStateItems & ".")
+      most = args["limit"].getInt
+    result = pilotState(names, most)
+    if result == nil:
+      raise newAideError("not_found", "No policy is loaded in a match. " &
+        "policy_status says what state yours is in.")
+
   proc readMatch*(): JsonNode =
     ## The match sensor: what is on screen, as far as a policy's author
     ## needs it. A replay is not a match that is on.
@@ -348,6 +374,10 @@ when defined(cogent):
     let
       text = %*{"type": "string"}
       whole = %*{"type": "integer", "minimum": 0}
+      printed = %*{"type": "object", "properties": {
+        "tick": {"type": "integer", "minimum": 0,
+          "description": "The simulation tick it was written on."},
+        "text": text}, "required": ["tick", "text"]}
       policy = %*{"type": "object", "properties": {"name": text,
         "version": {"type": "integer", "minimum": 1},
         "active": {"type": "boolean",
@@ -432,10 +462,47 @@ when defined(cogent):
         "decisions": {"type": "integer", "minimum": 0,
           "description": "Ticks this version has run in this match."},
         "last_instructions": whole, "last_work": whole,
-        "prints": {"type": "array", "items": text,
+        "prints": {"type": "array", "items": printed,
           "description": "The last lines it wrote with PRINT."},
         "log_lines": whole, "annotations": whole},
         "required": ["state"]})
+    discard link.sensor("policy_state",
+      "What the loaded policy holds in its globals and arrays: what it " &
+        "knows of the match. The policy sees the map and you do not, so " &
+        "this is how you see it.",
+      pull = aidePull(readState, args = %*{"type": "object", "properties": {
+        "names": {"type": "array", "items": text,
+          "description": "Globals and arrays to read. Leave out for " &
+            "every one the policy has."},
+        "limit": {"type": "integer", "minimum": 0, "maximum": MaxStateItems,
+          "description": "The most elements of each array. 64 when left " &
+            "out."}}}),
+      value = %*{"type": "object", "properties": {
+        "name": text,
+        "version": {"type": "integer", "minimum": 1},
+        "tick": {"type": "integer", "minimum": 0,
+          "description": "The simulation tick this was read on."},
+        "globals": {"type": "object",
+          "description": "Each scalar by name: an integer, a number, or " &
+            "a string under a name ending in $.",
+          "additionalProperties": {"type": ["integer", "number", "string"]}},
+        "arrays": {"type": "object",
+          "description": "Each array's first elements, by name.",
+          "additionalProperties": {"type": "array"}},
+        "cut": {"type": "object",
+          "description": "The full length of each array cut short.",
+          "additionalProperties": whole},
+        "omitted": {"type": "array", "items": text,
+          "description": "Names left out of a reading that grew too " &
+            "large. Ask for them by name."},
+        "unknown": {"type": "array", "items": text,
+          "description": "Names asked for that the policy does not have."}},
+        "required": ["name", "version", "tick", "globals", "arrays"]})
+    printsSensor = link.sensor("policy_prints",
+      "Each line the policy writes with PRINT, as it writes it: how the " &
+        "policy gets your attention.",
+      subscribe = aideEvents(PushMs),
+      value = printed)
 
   proc registerReplays(link: AideLink) =
     ## The replay library, the replay on screen, and league opponents. The
@@ -668,6 +735,8 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1) =
     # Hints: each is read again only while the cogent is subscribed, and no
     # more often than it asked.
     matchSensor.changed()
+    for line in takePilotPrints():
+      printsSensor.emit(wire line)
     statusSensor.changed()
     playbackSensor.changed()
     if todosSeen != todosRevision():

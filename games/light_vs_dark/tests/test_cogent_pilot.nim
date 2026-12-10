@@ -42,6 +42,7 @@ wend
 ticks = ticks + 1
 memo(2) = memo(2) + 1
 if note$ = "" then note$ = "first"
+ratio = 0.5
 """
   Talker = """
 print "tick "; worldTick
@@ -102,7 +103,7 @@ doAssert game.world.players[1].goldGathered == 0, "the other seat is idle"
 var status = pilotStatus()
 doAssert status.state == "running" and status.version.get == 1
 doAssert status.decisions.get == 24 * 60
-doAssert status.prints.get[^1] == "1440"
+doAssert status.prints.get[^1] == PilotPrint(tick: 1440, text: "1440")
 
 # A new version replaces the old one in the same match.
 setPilot("miner", Miner & "\nmarker = 1\n", 2)
@@ -198,6 +199,22 @@ doAssert not brain.failed, brain.lastError
 doAssert brain.runtime.getStringGlobal("stance$") == "hold" and
   brain.runtime.getGlobal("chatter") == 1 and pilotUnread() == 0 and
   brain.runtime.getGlobal("ticks") == 5
+
+# What the policy holds is read back by name: integers, a fixed-point
+# number, strings, an array. That is how its author sees the match.
+let state = pilotState()
+doAssert state["name"].getStr == "knobs" and state["version"].getInt == 1 and
+  state["tick"].getInt == steered.world.tick, $state
+doAssert state["globals"] == %*{"stance$": "hold", "message$": "",
+  "chatter": 1, "ticks": 5, "note$": "first", "ratio": 0.5}, $state["globals"]
+doAssert state["arrays"] == %*{"memo": [0, 0, 5, 0, 0]}, $state["arrays"]
+doAssert not state.hasKey("cut") and not state.hasKey("unknown")
+# Asked for by name, in any case: only those, cut to a limit, and what the
+# policy does not have is named.
+let some = pilotState(@["Ticks", "memo", "enemies", "note$"], most = 3)
+doAssert some["globals"] == %*{"ticks": 5, "note$": "first"} and
+  some["arrays"] == %*{"memo": [0, 0, 5]} and some["cut"] == %*{"memo": 5} and
+  some["unknown"] == %*["enemies"], $some
 
 # A new version of the running policy goes on from what it knew: the
 # counter, the array into a longer one, the string. Text sent before the
@@ -325,7 +342,25 @@ block:
   removeDir(replayFolder)
   replayFolder = ""
 
-# A policy that had never been sent has nothing to switch.
+# A stopped policy still holds what it held when it stopped, and a line it
+# printed is kept with its tick and handed on once.
+setPilot("knobs", "seen = seen + 1\nif seen = 2 then print \"two\"\n" &
+  "if seen > 3 then\n  while 1 = 1\n  wend\nend if\n", 6)
+discard later.steer(0)
+discard takePilotPrints()
+later.play(5)
+discard later.steer(0)
+doAssert pilotStatus().state == "stopped"
+doAssert pilotState(@["seen"])["globals"] == %*{"seen": 4}
+let printedLines = takePilotPrints()
+doAssert printedLines.len == 1 and printedLines[0].text == "two" and
+  printedLines[0].tick == later.world.tick - 3, $printedLines
+doAssert takePilotPrints().len == 0
+doAssert pilotStatus().prints.get ==
+  @[PilotPrint(tick: printedLines[0].tick, text: "two")]
+
+# A policy that had never been sent has nothing to switch, or to show.
 resetPilot()
+doAssert pilotState() == nil
 doAssert switchPilot(false) == "Your cogent has sent no policy yet."
 resetPilot()

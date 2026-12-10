@@ -136,14 +136,14 @@ when defined(emscripten):
   ) {.importc, nodecl.}
   proc polyworldSaveReplay(bytes: cstring, length: cint) {.importc, nodecl.}
 
-proc saveReplayFile*(bytes: string) =
+proc saveReplayFile*(bytes: string, defaultName = "") =
   ## Saves an ordinary replay locally without uploading its contents.
   when defined(emscripten):
     polyworldSaveReplay(bytes.cstring, cint(bytes.len))
   else:
     let path = saveFileDialog("Save replay", @[
       FileDialogFilter(name: "Polyworld replay", extensions: "replay")
-    ])
+    ], defaultName = defaultName)
     if path.len > 0:
       try:
         writeFile(path, bytes)

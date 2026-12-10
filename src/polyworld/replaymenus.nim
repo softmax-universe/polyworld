@@ -31,6 +31,7 @@ type
     centerTitle*: bool
     navigationIcons*: bool = true
     browserStorage*: bool
+    managedStorage*: bool
     background*: proc(sk: Silky, window: Window)
   ReplayBrowserLayout* = object
     panel*, rows*: Rect
@@ -194,7 +195,7 @@ proc drawReplayBrowser*(
     if sk.lobbyButton("Import replay", layout.importButton.xy,
       layout.importButton.w):
         result.action = ImportReplayFile
-    if sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
+    if not style.managedStorage and sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
       layout.folderButton.w):
         result.action = OpenReplayFolder
   if sk.lobbyButton("Refresh", layout.refresh.xy, layout.refresh.w,
@@ -257,11 +258,12 @@ proc drawReplayBrowser*(
       at + vec2(14, 56), labelWidth,
       tint = if entry.playable: style.accentColor else: style.mutedColor)
     let watchIcon = if style.navigationIcons: "arrow_right" else: ""
-    if style.browserStorage:
+    if style.browserStorage or style.managedStorage:
       if sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 8), 128,
           watchIcon, entry.playable, height = 36):
         result = ReplayBrowserResult(action: PlayReplay, path: entry.path)
-      if sk.lobbyButton("Download", at + vec2(rowWidth - 144, 52), 128,
+      if sk.lobbyButton(if style.browserStorage: "Download" else: "Export",
+          at + vec2(rowWidth - 144, 52), 128,
           height = 36):
         result = ReplayBrowserResult(action: DownloadReplayFile, path: entry.path)
     elif sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 26), 128,

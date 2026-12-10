@@ -9,7 +9,7 @@ type
     path*, name*: string
     modified*: Time
     size*: int64
-    gameVersion*, fileVersion*, tapeVersion*: uint16
+    gameVersion*, fileVersion*, tapeVersion*, tapeGameVersion*: uint16
     playable*: bool
     problem*: string
     ticks*: int
@@ -48,7 +48,7 @@ proc ensureReplayDirectory*(directory: string): string =
     raise newException(ReplayError,
       "Could not create the replay folder: " & getCurrentExceptionMsg())
 
-proc readReplayBytes(path: string, maxBytes: int, headerOnly = false): string =
+proc readReplayBytes*(path: string, maxBytes: int, headerOnly = false): string =
   ## Bounds an imported file before allocating or decoding its contents.
   try:
     let file = open(path, fmRead)
@@ -87,25 +87,27 @@ proc inspectVersions(
     entry.problem = "Replay file version " & $header.formatVersion &
       " (requires " & $ReplayFileVersion & ")"
     return
+  let offset = ReplayMagic.len + 6 + header.game.len
+  let hasTapeHeader = format.payloadHeader == TapePayloadHeader and bytes.len >= offset + 4
+  if hasTapeHeader:
+    entry.tapeVersion = uint16(bytes[offset].ord) or
+      uint16(bytes[offset + 1].ord shl 8)
+    entry.tapeGameVersion = uint16(bytes[offset + 2].ord) or
+      uint16(bytes[offset + 3].ord shl 8)
   if header.gameVersion != format.gameVersion:
     entry.problem = "Game version " & $header.gameVersion &
       " (requires " & $format.gameVersion & ")"
     return
   if format.payloadHeader == OpaquePayloadHeader:
     return true
-  let offset = ReplayMagic.len + 6 + header.game.len
-  if bytes.len < offset + 4:
+  if not hasTapeHeader:
     raise newException(ReplayError, "The replay payload is incomplete.")
-  entry.tapeVersion = uint16(bytes[offset].ord) or
-    uint16(bytes[offset + 1].ord shl 8)
   if entry.tapeVersion != format.tapeVersion:
     entry.problem = "Replay format " & $entry.tapeVersion &
       " (requires " & $format.tapeVersion & ")"
     return
-  let gameVersion = uint16(bytes[offset + 2].ord) or
-    uint16(bytes[offset + 3].ord shl 8)
-  if gameVersion != format.gameVersion:
-    entry.problem = "Game version " & $gameVersion &
+  if entry.tapeGameVersion != format.gameVersion:
+    entry.problem = "Game version " & $entry.tapeGameVersion &
       " (requires " & $format.gameVersion & ")"
     return
   true
@@ -119,6 +121,21 @@ proc inspectBytes(
     return
   entry.ticks = inspect(bytes)
   entry.playable = true
+
+proc inspectImportedReplay*(
+  bytes: string, format: ReplayLibraryFormat, inspect: ReplayInspector
+): ReplayEntry =
+  ## Rejects invalid imports while describing unsupported replay versions.
+  if bytes.len > format.maxBytes:
+    raise newException(ReplayError, "The replay exceeds the " &
+      $(format.maxBytes div (1024 * 1024)) & " MiB limit.")
+  result.size = bytes.len
+  try:
+    inspectBytes(bytes, format, inspect, result)
+  except IndexDefect, RangeDefect:
+    raise newException(ReplayError, "The replay payload is invalid or incomplete.")
+  except CatchableError as error:
+    raise newException(ReplayError, error.msg)
 
 proc inspectReplay*(
   path: string, format: ReplayLibraryFormat, inspect: ReplayInspector
@@ -219,13 +236,7 @@ proc importReplay*(
 ): string =
   ## Copies a game's recording into the library, preserving unsupported versions.
   let bytes = readReplayBytes(source, format.maxBytes)
-  var entry: ReplayEntry
-  try:
-    inspectBytes(bytes, format, inspect, entry)
-  except IndexDefect, RangeDefect:
-    raise newException(ReplayError, "The replay payload is invalid or incomplete.")
-  except CatchableError as error:
-    raise newException(ReplayError, error.msg)
+  discard inspectImportedReplay(bytes, format, inspect)
   let folder = ensureReplayDirectory(directory)
   if source.splitFile().ext.toLowerAscii() == ".replay" and
     sameFile(source.absolutePath().parentDir, folder):

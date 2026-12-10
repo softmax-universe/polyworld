@@ -7,15 +7,13 @@ import
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore,
-  replaymenus, replaysettings
+  replaymenus, replaysettings, replaystores
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
 
 when not defined(emscripten):
-  import polyworld/[replaysaves, tapes], replaylibraries
-else:
-  import browserreplays
+  import polyworld/[replaysaves, tapes]
 
 const
   AppName = "Polyworld LvD"
@@ -157,15 +155,13 @@ proc runFrontend*() =
   var
     replayPreferences = ReplayPreferences()
     browsingReplays = false
-    replayBrowser =
-      when defined(emscripten): ReplayBrowserState(folder: BrowserReplayLibrary)
-      else: initReplayBrowser(Library)
-    replayAction: ReplayBrowserResult
-  when defined(emscripten):
-    var
-      listRequest, loadRequest: FileStoreRequest
-      replayRead: ReplayBrowserResult
-  else:
+    replayBrowser = ReplayBrowserState(folder: ReplayStoreLocation)
+    replayAction, replayRead: ReplayBrowserResult
+    listRequest, loadRequest: FileStoreRequest
+  defer:
+    discardFileRequest(listRequest)
+    discardFileRequest(loadRequest)
+  when not defined(emscripten):
     var
       unsavedReplays: seq[ReplayData]
       retryReplaySave: bool
@@ -1117,40 +1113,28 @@ proc runFrontend*() =
           unsavedReplays.retryReplaySaves(
             proc(data: ReplayData): string =
               ## Writes a retained game recording to its desktop library.
-              saveLibraryReplay(data)
+              saveStoredReplay(data)
           )
           error = ""
           replayBrowser.refreshRequested = true
         except CatchableError as problem:
           error = "Cannot save replay: " & problem.msg
-      template watchReplay(path: string) =
-        watchLibraryReplay:
-          options.replayPath = path
-          initializeMatch()
       let asked = takeReplayRequest()
       if asked.path.len > 0:
         # The player's cogent asked to open a replay.
         try:
-          watchReplay(asked.path)
+          watchLibraryReplay:
+            if asked.stored:
+              initializeReplayMatch(loadStoredReplay(asked.path))
+              options.replayPath = asked.name & ".replay"
+            else:
+              options.replayPath = asked.path
+              initializeMatch()
         except CatchableError as problem:
           replayOpenFailed(asked, problem.msg)
         continue
-      if browsingReplays:
-        try:
-          let selected = replayBrowser.updateReplayBrowser(Library, replayAction)
-          case selected.action
-          of BackFromReplays:
-            browsingReplays = false
-            sk.resetInteractions()
-          of PlayReplay:
-            watchReplay(selected.path)
-          else:
-            discard
-        except CatchableError as problem:
-          replayBrowser.message = problem.msg
-        continue
-    else:
-      if browsingReplays:
+    if browsingReplays:
+      try:
         case replayAction.action
         of BackFromReplays:
           discardFileRequest(listRequest)
@@ -1160,48 +1144,60 @@ proc runFrontend*() =
           continue
         of RefreshReplays:
           replayBrowser.refreshRequested = true
+          replayBrowser.message = ""
+        of ImportReplayFile:
+          when not defined(emscripten):
+            let source = openFileDialog("Import replay", @[
+              FileDialogFilter(name: "Polyworld replay", extensions: "replay")
+            ])
+            if source.len > 0:
+              replayBrowser.ui.selectedPath = importStoredReplay(source)
+              replayBrowser.refreshRequested = true
+              replayBrowser.message = "Replay imported."
         of PlayReplay, DownloadReplayFile:
           if not loadRequest.pending:
             replayRead = replayAction
-            loadRequest = beginBrowserReplayLoad(replayRead.path)
+            loadRequest = beginReplayStoreLoad(replayRead.path)
             replayBrowser.message = "Loading replay..."
         else:
           discard
         if replayBrowser.refreshRequested and not listRequest.pending:
           replayBrowser.refreshRequested = false
-          listRequest = beginBrowserReplayList()
-          if not loadRequest.pending:
+          listRequest = beginReplayStoreList()
+          if replayBrowser.message.len == 0:
             replayBrowser.message = "Loading replay library..."
         let listing = pollFileRequest(listRequest)
         if listing.ready:
-          try:
-            if listing.error.len > 0:
-              replayBrowser.message = listing.error
-            else:
-              replayBrowser.entries = browserReplayEntries(listing.entries)
-              if not loadRequest.pending:
-                replayBrowser.message = ""
-          except CatchableError as problem:
-            replayBrowser.message = problem.msg
+          if listing.error.len > 0:
+            replayBrowser.message = listing.error
+          else:
+            replayBrowser.entries = replayStoreEntries(listing.entries)
+            if replayBrowser.message == "Loading replay library...":
+              replayBrowser.message = ""
         let loaded = pollFileRequest(loadRequest)
         if loaded.ready:
-          try:
-            if loaded.error.len > 0:
-              replayBrowser.message = loaded.error
-            elif replayRead.action == PlayReplay:
+          if loaded.error.len > 0:
+            replayBrowser.message = loaded.error
+          else:
+            var name = "LvD.replay"
+            for entry in replayBrowser.entries:
+              if entry.path == replayRead.path:
+                name = entry.name
+                break
+            if replayRead.action == PlayReplay:
               watchLibraryReplay:
                 initializeReplayMatch(decodeReplay(loaded.data))
+                options.replayPath = name
             else:
-              var name = "LvD.replay"
-              for entry in replayBrowser.entries:
-                if entry.path == replayRead.path:
-                  name = entry.name
-                  break
-              replayBrowser.message = if downloadBrowserFile(name, loaded.data):
-                "Replay downloaded." else: "Could not download replay."
-          except CatchableError as problem:
-            replayBrowser.message = problem.msg
-        continue
+              when defined(emscripten):
+                replayBrowser.message = if downloadBrowserFile(name, loaded.data):
+                  "Replay downloaded." else: "Could not download replay."
+              else:
+                replayBrowser.message = ""
+                saveReplayFile(loaded.data, defaultName = name)
+      except CatchableError as problem:
+        replayBrowser.message = problem.msg
+      continue
     if launchLocal:
       connection.close()
       connection = nil

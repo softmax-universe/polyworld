@@ -5,7 +5,9 @@ import
 
 export sharedReplayMenus except drawReplayBrowser
 
-const LvdReplayBrowserStyle = ReplayBrowserStyle(browserStorage: defined(emscripten))
+const LvdReplayBrowserStyle = ReplayBrowserStyle(
+  browserStorage: defined(emscripten), managedStorage: true
+)
 
 proc drawReplayBrowser*(
   sk: Silky, window: Window, ui: var ReplayBrowserUi,

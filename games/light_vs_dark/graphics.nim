@@ -48,9 +48,9 @@ when defined(embedViewer):
   import rendertrack
 
 when not defined(emscripten):
-  import polyworld/replaysaves, replaylibraries
-elif not defined(embedViewer):
-  import browserreplays
+  import polyworld/replaysaves
+when not (defined(emscripten) and defined(embedViewer)):
+  import replaystores
 
 when defined(macosx) and not defined(emscripten):
   import windy/platforms/macos/macdefs
@@ -1165,13 +1165,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     var replaySaving: ReplaySaveState
 
     proc saveToLibrary() =
-      ## Saves each recorded state once across manual and automatic exports.
+      ## Writes each recorded state once across manual and automatic saves.
       replaySaving.requestReplaySave()
       let data = recordingData()
-      discard replaySaving.saveReplaySnapshot(data,
-        proc(snapshot: ReplayData): string =
-          ## Writes one validated game snapshot to its replay library.
-          saveLibraryReplay(snapshot))
+      discard replaySaving.saveReplaySnapshot(data, saveStoredReplay, exists = nil)
       saveError = ""
   elif not defined(embedViewer):
     var

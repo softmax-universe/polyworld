@@ -114,10 +114,9 @@ send nothing: `playback` reads them.
 
 ## Downloads
 
-A downloaded replay is `Softmax-<episode id>.replay` in the player's replay
-library (`Polyworld/Light vs Dark/Replays` in the user's application data
-folder), beside the player's own recordings. The replay menu shows it like
-any other.
+A downloaded replay is `Softmax-<episode id>.replay` in the player's Windy
+replay store, beside the player's own recordings. The replay menu shows it
+like any other.
 
 The client asks the Softmax API with the player's credential:
 
@@ -200,6 +199,7 @@ node games/light_vs_dark/tools/fake_cogent_workspace.mjs /tmp/demo.replay \
 
 mkdir -p /tmp/lvd-home
 HOME=/tmp/lvd-home SOFTMAX_TOKEN=test SOFTMAX_API_URL=http://127.0.0.1:N/api \
+  WINDY_FILE_STORE_DIR=/tmp/lvd-home/files \
   ./build/lvd --mute                    # a -d:cogent build
 ```
 

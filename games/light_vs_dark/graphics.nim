@@ -1060,10 +1060,12 @@ proc runGraphics*(network: NetworkMatch = nil,
   ## Owns match resources; the application window survives returning to the main menu.
   let
     captureHidden = hidden or captureActive()
+    previousShadowSuppression = sunShadowsSuppressed
     cameraPitch =
       if hooks.cameraPitch > 0: clamp(hooks.cameraPitch, 0.5'f, 1.4'f)
       else: RtsCameraPitch
     saveAutomatically = autoSaveReplay and not captureActive()
+  defer: sunShadowsSuppressed = previousShadowSuppression
   initializeGraphics(visible = not captureHidden)
   var captureTarget: ScreenshotTarget
   defer: releaseScreenshotTarget(captureTarget)
@@ -1760,7 +1762,17 @@ proc runGraphics*(network: NetworkMatch = nil,
           part.name, part.position, part.rotation, part.scale
         )
 
-  var waterBodies: seq[WaterBody]
+  var
+    waterBodies: seq[WaterBody]
+    shoreFieldsDirty: bool
+
+  proc prepareWaterEffects() =
+    if not waterReady:
+      initWaters()
+      waterReady = true
+    if shoreFieldsDirty:
+      buildShoreFields()
+      shoreFieldsDirty = false
 
   proc rebakeScene(initial = false) =
     ## Keeps the static terrain VBO resident after initial bake; timeline movement
@@ -1787,11 +1799,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         params.foamColor = vec3(0.78'f, 0.88, 0.85)
         params.fadeDistance = 0.35
         waterBodies.add WaterBody(layer: i, params: params)
-      if waterBodies.len > 0:
-        if not waterReady:
-          initWaters()
-          waterReady = true
-        buildShoreFields()
+      shoreFieldsDirty = waterBodies.len > 0
+      if shoreFieldsDirty and not preferences.simpleWater:
+        prepareWaterEffects()
       edgesDirty = false
     else:
       bakeProps()
@@ -3616,6 +3626,8 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   var
     lastFrameTime = epochTime()
+    lastMeasuredFrame: MonoTime
+    frameTimeMs: float32
     oldUnitCooldowns: Table[int32, int32]
   const Step = 1.0'f32 / float32(TickRate)
 
@@ -3864,6 +3876,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
+      let frameTime = getMonoTime()
+      if lastMeasuredFrame != MonoTime():
+        let elapsedMs = (frameTime - lastMeasuredFrame).inNanoseconds.float32 * 0.000001'f
+        if frameTimeMs == 0:
+          frameTimeMs = elapsedMs
+        else:
+          frameTimeMs += (elapsedMs - frameTimeMs) * min(elapsedMs * 0.003'f, 1.0'f)
+      lastMeasuredFrame = frameTime
       rangeGlowTime += dt
       let audioActive = not captureHidden and window.focused and transport.playing and
         transport.speed == 1 and transport.targetTick < 0 and
@@ -4176,6 +4196,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         visibleAttackAlerts = attackAlerts.activeAttackAlerts(run.world,
           attackAlertPlayer())
       profileBlock "drawWorld":
+        sunShadowsSuppressed = preferences.disableShadows
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
           clockHour(float32(activeTick) + frameAlpha, TickRate))
@@ -4278,12 +4299,14 @@ proc runGraphics*(network: NetworkMatch = nil,
           for pose in denLizardPoses.mitems:
             scene.drawCharacter(pose)
 
-        sunDepthPasses(window.viewSize):
-          drawTerrainSunDepth()
-          drawWorldBuildingsSunDepth()
-          scene.sunDepthPass = true
-          drawWorldUnits()
-          scene.sunDepthPass = false
+        if sunShadowsActive():
+          profileBlock "shadow depth":
+            sunDepthPasses(window.viewSize):
+              drawTerrainSunDepth()
+              drawWorldBuildingsSunDepth()
+              scene.sunDepthPass = true
+              drawWorldUnits()
+              scene.sunDepthPass = false
         glBindFramebuffer(GL_FRAMEBUFFER, captureTarget.framebuffer)
         when not defined(emscripten):
           glEnable(GL_MULTISAMPLE)
@@ -4305,12 +4328,17 @@ proc runGraphics*(network: NetworkMatch = nil,
           drawSiegeStones(viewProjection)
         if waterBodies.len > 0:
           glEnable(GL_DEPTH_TEST)
-          captureScene(window.size)
-          for body in waterBodies:
-            drawWaterBody(body, viewProjection, cameraEye, window.size,
-              scene.toon.lightDirection, scene.toon.highlightColor,
-              ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
-              terrainFog = true)
+          if preferences.simpleWater:
+            for body in waterBodies:
+              drawSimpleWaterBody(body, viewProjection, terrainFog = true)
+          else:
+            prepareWaterEffects()
+            captureScene(window.size)
+            for body in waterBodies:
+              drawWaterBody(body, viewProjection, cameraEye, window.size,
+                scene.toon.lightDirection, scene.toon.highlightColor,
+                ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
+                terrainFog = true)
         if useRenderFrame:
           when defined(embedViewer):
             particles.drawParticles(
@@ -4484,8 +4512,16 @@ proc runGraphics*(network: NetworkMatch = nil,
             elif quit.confirmed:
               sk.menuLabel("Waiting for surrender to take effect...", origin, 464)
             elif matchMenu == MatchSettings:
-              if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin):
+              let
+                shadowsWereDisabled = preferences.disableShadows
+                waterWasSimple = preferences.simpleWater
+              if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin,
+                  frameTimeMs = frameTimeMs):
                 matchMenu = PauseMenu
+              if preferences.disableShadows != shadowsWereDisabled or
+                  preferences.simpleWater != waterWasSimple:
+                frameTimeMs = 0
+                lastMeasuredFrame = MonoTime()
             elif matchMenu == ConfirmQuitMenu:
               let surrendering = surrenderPlayer(network) >= 0
               let enabled = not surrendering or surrenderPending or

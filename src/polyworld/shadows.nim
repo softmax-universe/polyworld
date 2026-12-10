@@ -40,6 +40,7 @@ const
 
 var
   sunShadowsEnabled* = true      ## Master switch; SUN_SHADOWS=0 disables.
+  sunShadowsSuppressed* = false  ## A viewer can hide shadows without changing the master switch.
   sunAzimuth* = 48.0'f32         ## Degrees around the map.
   sunElevation* = 53.0'f32       ## Degrees above the horizon.
   sunShadowStrength* = 0.75'f32  ## 1: full shadow drops to the shadow band.
@@ -324,7 +325,7 @@ proc initSunShadows*(
 
 proc sunShadowsActive*(): bool =
   ## Returns whether the shadow maps exist and shadows are switched on.
-  sunShadowsEnabled and sunFramebuffers[0] != 0
+  sunShadowsEnabled and not sunShadowsSuppressed and sunFramebuffers[0] != 0
 
 proc sunDepthProgramId*(): GLuint =
   ## The plain depth program, for mesh modules building depth vertex arrays.

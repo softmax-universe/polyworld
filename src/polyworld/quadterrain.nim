@@ -522,6 +522,8 @@ var
   waterOffset: Uniform[Vec2]
   waterOpacity: Uniform[float32]
   waterHighlightOpacity: Uniform[float32]
+  solidWaterColor: Uniform[Vec4]
+  solidWaterLift, solidWaterFog: Uniform[float32]
 
 proc waterVert(
     gl_Position: var Vec4,
@@ -580,6 +582,18 @@ proc waterFrag(
   fragColor = vec4(water.x, water.y, water.z,
     clamp(waterOpacity + specular * envLightLevel * waterHighlightOpacity,
       0.0, 1.0))
+
+proc solidWaterVert(gl_Position: var Vec4, vertPos: Vec3, worldXZ: var Vec2) =
+  worldXZ = vec2(vertPos.x, vertPos.z)
+  gl_Position = mvp * vec4(vertPos.x, vertPos.y + solidWaterLift, vertPos.z, 1.0)
+
+proc solidWaterFrag(fragColor: var Vec4, worldXZ: Vec2) =
+  ## Composites a flat colour with the scene already behind the water.
+  var opacity = solidWaterColor.w
+  if solidWaterFog > 0.5:
+    let uv = (worldXZ + vec2(visibilityOffset)) * visibilityScale
+    opacity = opacity * smoothstep(0.05, 0.95, texture(visibilityTex, uv).x)
+  fragColor = vec4(solidWaterColor.xyz * opacity, opacity)
 
 ## Prop shader: baked vertex colors with half-lambert lighting.
 
@@ -984,6 +998,10 @@ var
   waterVisibilityTexLocation: GLint
   waterVisibilityOffsetLocation, waterVisibilityScaleLocation: GLint
   waterNormalTextureArray: GLuint
+  solidWaterProgram, solidWaterVertexArray: GLuint
+  solidWaterMvpLocation, solidWaterColorLocation, solidWaterLiftLocation: GLint
+  solidWaterFogLocation, solidWaterVisibilityTexLocation: GLint
+  solidWaterVisibilityOffsetLocation, solidWaterVisibilityScaleLocation: GLint
   propProgram: GLuint
   propMvpLocation, propModelLocation, propVisibilityTexLocation: GLint
   propVisibilityOffsetLocation, propVisibilityScaleLocation: GLint
@@ -4368,6 +4386,7 @@ proc initTerrain*(
       cast[pointer](9 * sizeof(float32))
     )
 
+  solidWaterProgram = 0
   glGenVertexArrays(1, waterVertexArray.addr)
   glBindVertexArray(waterVertexArray)
   glGenBuffers(1, waterVertexBuffer.addr)
@@ -4767,6 +4786,63 @@ proc waterShaderProgram*(): GLuint =
   ## The compiled water program, for setting an override shader's own uniforms.
   waterProgram
 
+proc initSolidWater() =
+  ## Creates a separate pipeline that reads positions from the baked water buffer.
+  solidWaterProgram = compileProgram(
+    toShader(solidWaterVert, OpenGlShaderTarget, shaderVertex),
+    toShader(solidWaterFrag, OpenGlShaderTarget, shaderFragment)
+  )
+  solidWaterMvpLocation = glGetUniformLocation(solidWaterProgram, "mvp")
+  solidWaterColorLocation = glGetUniformLocation(solidWaterProgram, "solidWaterColor")
+  solidWaterLiftLocation = glGetUniformLocation(solidWaterProgram, "solidWaterLift")
+  solidWaterFogLocation = glGetUniformLocation(solidWaterProgram, "solidWaterFog")
+  solidWaterVisibilityTexLocation = glGetUniformLocation(solidWaterProgram, "visibilityTex")
+  solidWaterVisibilityOffsetLocation = glGetUniformLocation(solidWaterProgram, "visibilityOffset")
+  solidWaterVisibilityScaleLocation = glGetUniformLocation(solidWaterProgram, "visibilityScale")
+  glGenVertexArrays(1, solidWaterVertexArray.addr)
+  glBindVertexArray(solidWaterVertexArray)
+  glBindBuffer(GL_ARRAY_BUFFER, waterVertexBuffer)
+  let position = glGetAttribLocation(solidWaterProgram, "vertPos").GLuint
+  glEnableVertexAttribArray(position)
+  glVertexAttribPointer(position, 3, cGL_FLOAT, GL_FALSE,
+    (6 * sizeof(float32)).GLsizei, nil)
+  glBindVertexArray(0)
+  glBindBuffer(GL_ARRAY_BUFFER, 0)
+
+proc drawWaterTriangles(vertexArray: GLuint, firstVertex, count: int, sourceBlend: GLenum) =
+  glEnable(GL_BLEND)
+  glBlendFunc(sourceBlend, GL_ONE_MINUS_SRC_ALPHA)
+  glDepthMask(GL_FALSE)
+  glBindVertexArray(vertexArray)
+  glDrawArrays(GL_TRIANGLES, firstVertex.GLint, count.GLsizei)
+  glBindVertexArray(0)
+  glDepthMask(GL_TRUE)
+  glDisable(GL_BLEND)
+  glActiveTexture(GL_TEXTURE0)
+  glUseProgram(0)
+
+proc drawSolidWater*(viewProjection: Mat4, color: Vec3, opacity, lift: float32,
+    firstVertex, vertexCount: int, terrainFog: bool) =
+  ## Draws the existing water geometry without sampling the scene.
+  if vertexCount <= 0:
+    return
+  if solidWaterProgram == 0:
+    initSolidWater()
+  glDisable(GL_CULL_FACE)
+  glUseProgram(solidWaterProgram)
+  glUniformMatrix4fv(solidWaterMvpLocation, 1, GL_FALSE,
+    cast[ptr float32](unsafeAddr viewProjection))
+  glUniform4f(solidWaterColorLocation, color.x, color.y, color.z, clamp(opacity, 0, 1))
+  glUniform1f(solidWaterLiftLocation, lift)
+  glUniform1f(solidWaterFogLocation, if terrainFog: 1'f32 else: 0'f32)
+  if terrainFog:
+    glUniform1f(solidWaterVisibilityOffsetLocation, visibilitySize.float32 / 2)
+    glUniform1f(solidWaterVisibilityScaleLocation, 1'f32 / visibilitySize.float32)
+    glActiveTexture(GL_TEXTURE1)
+    glBindTexture(GL_TEXTURE_2D, visibilityTexture)
+    glUniform1i(solidWaterVisibilityTexLocation, 1)
+  drawWaterTriangles(solidWaterVertexArray, firstVertex, vertexCount, GL_ONE)
+
 proc drawWater*(
     viewProjection: Mat4,
     cameraEye: Vec3,
@@ -4802,16 +4878,8 @@ proc drawWater*(
   glActiveTexture(GL_TEXTURE1)
   glBindTexture(GL_TEXTURE_2D, visibilityTexture)
   glUniform1i(waterVisibilityTexLocation, 1)
-  glEnable(GL_BLEND)
-  glBlendFunc(if waterPremultipliedAlpha: GL_ONE else: GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-  glDepthMask(GL_FALSE)
-  glBindVertexArray(waterVertexArray)
-  glDrawArrays(GL_TRIANGLES, firstVertex.GLint, count.GLsizei)
-  glBindVertexArray(0)
-  glDepthMask(GL_TRUE)
-  glDisable(GL_BLEND)
-  glActiveTexture(GL_TEXTURE0)
-  glUseProgram(0)
+  drawWaterTriangles(waterVertexArray, firstVertex, count,
+    if waterPremultipliedAlpha: GL_ONE else: GL_SRC_ALPHA)
 
 proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
   ## Renders every baked caster — terrain, props, trees — into the sun's

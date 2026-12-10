@@ -199,9 +199,19 @@ when not defined(headless):
 
   proc lvdSettingsPanel*(sk: Silky, window: Window,
       preferences: var Preferences, app: string, origin: Vec2,
-      title = "Settings", height = 440.0'f): bool =
+      title = "Settings", height = 440.0'f, frameTimeMs = 0.0'f): bool =
     sk.settingsPanel(window, preferences, app, origin, title, height,
-      LvdControlProfile, lvdShortcutExtension())
+      LvdControlProfile, lvdShortcutExtension(),
+      displayExtension = proc(sk: Silky, preferences: var Preferences,
+          at: Vec2) =
+        sk.at = at + vec2(208, 0)
+        checkBox "Disable shadows", preferences.disableShadows
+        sk.at = at + vec2(400, 0)
+        checkBox "Simple water", preferences.simpleWater
+        if frameTimeMs > 0:
+          sk.drawLabel("Frame time " & formatFloat(frameTimeMs, ffDecimal, 1) & " ms",
+            at + vec2(552, 0), vec2(168, 36), sk.theme.disabledTextColor)
+    )
 
   proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =
     ## The in-match menu uses the same scale as the HUD and lobby screens.

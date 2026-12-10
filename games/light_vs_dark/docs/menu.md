@@ -120,7 +120,7 @@ Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each
 
 Hold **Shift** when clicking research or pressing its hotkey to queue it on a blueprint, a foundation or a finished building. Research waits for construction, its turn in the building's queue, and enough gold and wood. The cost is paid when research starts. Right-click a queued research portrait to remove it.
 
-In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
+In a network match, F11 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.
 
@@ -197,8 +197,8 @@ Press **Shift+F1–F8** to save the current camera position and zoom to that
 key, then press the key alone to jump back to both. Locations last for the current match
 and work for players and spectators. A function key bound under
 **Settings → Controls** keeps its binding instead. The debug tools, performance
-trace and shading toggle default to **F9**, **F10** and **F12**; saved settings
-still on the old F1, F2 and F5 defaults move with them.
+trace and shading toggle default to **F11**, **F10** and **F12** (**F9** toggles the Softmax panel); saved settings
+still on the old F1, F2, F5 and F9 defaults move with them.
 
 ## Contextual action keys
 

@@ -341,7 +341,6 @@ proc contextualActions*(world: World, player: int32,
     for kind in UnitKind:
       if kind.isTrainable and unitOf(player, kind).trainedAt == b.kind:
         result.incl ShortcutAction(TrainPeonShortcut.ord + kind.ord)
-    if b.state != BuildingComplete: continue
     for kind in ResearchKind:
       if researchBuilding(kind) == b.kind:
         result.incl researchShortcut(kind)
@@ -369,15 +368,15 @@ proc selectedSpellCaster*(world: World, player: int32,
     return id
 
 proc selectedResearchProducer*(world: World, player: int32,
-    selected: openArray[int32], kind: ResearchKind): int32 =
+    selected: openArray[int32], kind: ResearchKind, deferred = false): int32 =
   ## Prefer a usable selected producer; retain a disabled card if all are busy.
   result = NoEntity
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.kind != researchBuilding(kind): continue
-    if world.canResearch(player, id, kind): return id
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying or
+        b.kind != researchBuilding(kind):
+      continue
+    if world.canRequestResearch(player, id, kind, deferred = deferred): return id
     if result == NoEntity: result = id
 
 proc selectedTowerUpgradeProducer*(world: World, player: int32,
@@ -480,9 +479,9 @@ proc performShortcut*(world: World, player: int32,
       return true
   elif action.isResearchShortcut:
     let kind = action.shortcutResearch
-    let id = world.selectedResearchProducer(player, selected, kind)
-    if id != NoEntity and world.canResearch(player, id, kind):
-      queueResearch(player, id, kind)
+    let id = world.selectedResearchProducer(player, selected, kind, deferred = deferred)
+    if id != NoEntity and world.canRequestResearch(player, id, kind, deferred = deferred):
+      queueResearch(player, id, kind, deferred = deferred)
       return true
 
 proc cancelShortcut*(state: var ShortcutState) =
@@ -511,10 +510,11 @@ proc buildMenuAction*(bindings: ShortcutBindings, key: char,
     if bindings[action] == $key.toUpperAscii:
       return action.ord
 
-proc trainingUsesKey*(bindings: ShortcutBindings, actions: ShortcutActions,
+proc queuedProductionUsesKey*(bindings: ShortcutBindings, actions: ShortcutActions,
     key: string): bool =
-  ## An available training card claims its key when it shares one with Cancel.
-  for action in actions * {TrainPeonShortcut .. TrainSummonShortcut}:
+  ## Production cards can queue work on a key shared with Cancel.
+  for action in actions * {TrainPeonShortcut .. ResearchWindrunnerShortcut,
+      ResearchRaiseDeadShortcut .. ResearchDaemonShortcut}:
     if bindings[action] == key: return true
 
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,

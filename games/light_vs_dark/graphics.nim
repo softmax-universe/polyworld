@@ -4124,12 +4124,11 @@ proc runGraphics*(network: NetworkMatch = nil,
           repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
         shiftQueue = window.actionDown(ShiftInput)
-        shiftTrains = shiftQueue and button == KeyX and
-          currentShortcuts.trainingUsesKey(actions, "X")
-        # Shift+X can queue the bound unit in a producer's training palette.
+        shiftQueuesWork = shiftQueue and button == KeyX and
+          currentShortcuts.queuedProductionUsesKey(actions, "X")
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
-            (shiftQueue and not shiftTrains))
+            (shiftQueue and not shiftQueuesWork))
       if wasArmed and pendingBuild >= 0 and commandInput and not modified and
           currentShortcuts.buildMenuAction(key, actions) < 0:
         # Escape, Cancel or a stray key leaves placement for the open menu.

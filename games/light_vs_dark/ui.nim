@@ -40,9 +40,10 @@ type
   HudBuildMenuUpdate* = enum
     KeepBuildMenu, OpenBuildMenu, CloseBuildMenu
 
-  TrainingQueueTarget = object
+  ProductionQueueTarget = object
     panel: GameUiPanel
     buildingId, ticket: int32
+    research: bool
 
 var
   commandHover: TooltipHover
@@ -51,9 +52,10 @@ var
   hudControlGroupRequest* = -1
   hudBuildMenuRequest*: HudBuildMenuUpdate
   trainingQueueWorld: World
-  trainingQueueTargets: seq[TrainingQueueTarget]
+  productionQueueTargets: seq[ProductionQueueTarget]
   trainingCards: seq[tuple[panel: GameUiPanel, kind: UnitKind]]
-  trainingCardProducers: seq[int32]
+  researchCards: seq[tuple[panel: GameUiPanel, kind: ResearchKind]]
+  commandCardProducers: seq[int32]
   productionScrollRows: float32
   productionScrollSelection: seq[int32]
   hudNetwork*: NetworkMatch
@@ -487,16 +489,16 @@ proc performAudibleShortcut*(world: World, player: int32,
   ## Gives mouse and keyboard production the same acceptance feedback.
   let
     trains = action in TrainPeonShortcut .. TrainSummonShortcut
-    deferredTraining = deferred and trains
-    paysLater = trains and world.selectedTrainingIsDeferred(player, selected,
-      UnitKind(action.ord - TrainPeonShortcut.ord), deferred)
+    paysLater = (deferred and action.isResearchShortcut) or
+      (trains and world.selectedTrainingIsDeferred(player, selected,
+        UnitKind(action.ord - TrainPeonShortcut.ord), deferred))
     reason = if paysLater: ""
       else: world.shortcutBlockReason(player, selected, action)
   if reason.len > 0:
     world.setPurchaseFeedback(player, reason)
     playSound(ErrorSound)
     return false
-  result = world.performShortcut(player, selected, action, deferredTraining)
+  result = world.performShortcut(player, selected, action, deferred = deferred)
   if not result:
     playSound(ErrorSound)
   elif paysLater or action <= BuildBlacksmithShortcut or action == RepairShortcut or
@@ -516,29 +518,38 @@ proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
 
 proc clearTrainingQueueTargets*() =
   trainingQueueWorld = nil
-  trainingQueueTargets.setLen(0)
+  productionQueueTargets.setLen(0)
   trainingCards.setLen(0)
-  trainingCardProducers.setLen(0)
+  researchCards.setLen(0)
+  commandCardProducers.setLen(0)
 
 proc cancelTrainingAt*(window: Window, mouse: Vec2): bool =
   ## Uses the cards from the displayed frame, before the next sim tick can
-  ## finish a unit and move the visible slots.
+  ## finish a job and move the visible slots.
   if run == nil or run.world != trainingQueueWorld or options.playerSlot <= 0 or
       run.replayMode or run.historyPlayback or matchResultsVisible() or
       humanCommunicationBlocksGameplay() or hudTooltipContains(mouse) or
       window.statsContains(mouse) or mouseOverDebugMenu(mouse):
     return false
-  for target in trainingQueueTargets:
+  let player = options.playerSlot - 1
+  for target in productionQueueTargets:
     if target.panel.contains(mouse):
-      queueCancelTraining(options.playerSlot - 1, target.buildingId, target.ticket)
+      if target.research:
+        queueCancelResearch(player, target.buildingId, target.ticket)
+      else:
+        queueCancelTraining(player, target.buildingId, target.ticket)
       playSound(CancelSound)
       return true
   for card in trainingCards:
     if card.panel.contains(mouse):
-      if run.world.queueSelectedUntrain(options.playerSlot - 1,
-          trainingCardProducers, card.kind):
+      if run.world.queueSelectedUntrain(player, commandCardProducers, card.kind):
         playSound(CancelSound)
       # The portrait owns the gesture even when its queue is empty.
+      return true
+  for card in researchCards:
+    if card.panel.contains(mouse):
+      if run.world.queueSelectedUnresearch(player, commandCardProducers, card.kind):
+        playSound(CancelSound)
       return true
 
 proc currentChrome(window: Window): HudChrome =
@@ -1152,7 +1163,7 @@ proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
 
 proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiPanel],
     teamColors: openArray[ColorRGBX], player: int32, canCommand: bool) =
-  ## An unpaid unit stays visible without a progress bar.
+  ## Waiting jobs show their icon and funding state before work starts.
   let planned = not run.world.hasBuilding(building.id)
   if slots.len == 0 or building.state == BuildingDying or
       (building.hp <= 0 and not planned): return
@@ -1171,21 +1182,37 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
         of TowerUpgradeWork: towerUpgradeIcon(building.owner, building.towerUpgradeTarget)
         else: "build"
     sk.drawPortrait(well, icon, min(SelectionIcon, well.size.x - 4))
-  for i in 0 ..< min(building.queueLength.int, slots.len - firstTrainingSlot):
+  var training, research: int
+  for i in firstTrainingSlot ..< slots.len:
+    let slot = slots[i]
+    if building.researchComesFirst(training, research):
+      let
+        order = building.researchQueue[research]
+        icon = researchIconKey(order.kind, 1)
+        portrait = if icon in sk.atlas.entries: icon
+          else: TemporaryResearchIcons[order.kind]
+      sk.drawPortrait(slot, portrait, min(SelectionIcon, slot.size.x - 4))
+      sk.drawTrainingFunding(slot, TrainingWaiting, false)
+      if canCommand and building.owner == player:
+        productionQueueTargets.add ProductionQueueTarget(panel: slot,
+          buildingId: building.id, ticket: order.ticket, research: true)
+      inc research
+      continue
+    if training >= building.queueLength: break
     let
-      slot = slots[firstTrainingSlot + i]
-      kind = UnitKind(building.queue[i] - 1)
+      kind = UnitKind(building.queue[training] - 1)
       icon = sk.trainingPortrait(building.owner, kind)
-      funding = building.queueFunding[i]
+      funding = building.queueFunding[training]
     sk.drawTrainPortrait(slot, icon, teamColors[building.owner],
       funding != TrainingWaiting, 0, modelPortrait = icon != unitSymbolKey(kind))
     sk.drawTrainingFunding(slot, funding, building.repeatTraining)
-    if i == 0 and job.work == TrainingWork and job.done == job.total and
+    if training == 0 and job.work == TrainingWork and job.done == job.total and
         not run.world.hasTrainingFood(building.owner, kind):
       sk.drawTrainingFoodWait(slot)
-    if canCommand and building.owner == player and building.queueTickets[i] > 0:
-      trainingQueueTargets.add TrainingQueueTarget(panel: slot,
-        buildingId: building.id, ticket: building.queueTickets[i])
+    if canCommand and building.owner == player and building.queueTickets[training] > 0:
+      productionQueueTargets.add ProductionQueueTarget(panel: slot,
+        buildingId: building.id, ticket: building.queueTickets[training])
+    inc training
   if not planned and job.work != NoBuildingWork:
     sk.drawProductionProgress(slots[0], job.total - job.done, job.total,
       building.progressBarColor(job.work))
@@ -1894,7 +1921,7 @@ proc drawUi*(
         icon = sk.trainingPortrait(player, kind)
       if canCommand:
         if trainingCards.len == 0:
-          trainingCardProducers = commandIds
+          commandCardProducers = commandIds
         trainingCards.add (slot, kind)
       sk.drawTrainPortrait(slot, icon, teamColors[player], enabled, 0,
         modelPortrait = icon != unitSymbolKey(kind))
@@ -2096,19 +2123,26 @@ proc drawUi*(
         hoveredDetails.requirements = "Owned building plans, unfinished buildings, or active Tower upgrades. Refunds are calculated when the command executes."
     elif action.isResearchShortcut:
       let kind = action.shortcutResearch
-      let producer = run.world.selectedResearchProducer(player, commandIds, kind)
-      var card = run.world.researchCard(player, producer, kind)
+      let producer = run.world.selectedResearchProducer(player, commandIds, kind,
+        deferred = shiftQueue)
+      var card = run.world.researchCard(player, producer, kind, deferred = shiftQueue)
+      if card.allowed and not run.world.canRequestResearch(player, producer, kind,
+          deferred = shiftQueue):
+        card.allowed = false
       let temporaryIcon = not sk.atlas.entries.hasKey(card.icon)
       if temporaryIcon: card.icon = TemporaryResearchIcons[kind]
-      if card.researchEnabled or (hovered and card.level < card.maxLevel and
+      if not shiftQueue and (card.researchEnabled or (hovered and card.level < card.maxLevel and
           not card.active and not card.queued and
-          not run.world.researchInProgress(player, kind)):
+          not run.world.researchInProgress(player, kind))):
         shortfall = run.world.purchaseShortfall(player, card.gold, card.wood)
         if card.researchEnabled and shortfall != default(PurchaseShortfall):
           card.allowed = false
           card.reason = "Need resources"
       sk.drawBuildPortrait(slot, card.icon, card.researchEnabled,
         veilAlpha = 145)
+      if canCommand:
+        commandCardProducers = commandIds
+        researchCards.add (slot, kind)
       sk.hoverSound(slot, hoverCommands and card.researchEnabled)
       if hovered:
         sk.drawTrainCosts(slot, card.gold, card.wood)
@@ -2121,7 +2155,7 @@ proc drawUi*(
         action notin CatapultActions + StanceActions + footerActions and
         not action.isTowerUpgradeShortcut
       showCommandKey = action != CancelSiteShortcut or
-        not currentShortcuts.trainingUsesKey(palette, currentShortcuts[action])
+        not currentShortcuts.queuedProductionUsesKey(palette, currentShortcuts[action])
     if showCommandKey:
       sk.drawCommandKey(commandKeyPanel(slot, keyAtBottom),
         currentShortcuts.commandKeyLabel(action, commandMenuArmed))

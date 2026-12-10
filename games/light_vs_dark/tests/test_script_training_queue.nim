@@ -1,4 +1,4 @@
-## BASIC can inspect and cancel any trainee through the recorded human command.
+## BASIC uses the same recorded orders as the player for production queues.
 import std/strformat
 import bassy
 import constructionfixture, trafficfixture, ../[bots, replays]
@@ -260,3 +260,85 @@ end if
   let trained = world.units[^1]
   doAssert trained.kind == SoldierUnit and trained.goal == blueprint.rally
   echo "BASIC prebuild training, Repeat, and rallies follow the blueprint into production"
+
+block researchOnAnOwnedGhostSharesTheProductionQueue:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    worker = world.spawnUnit(0, PeonUnit, tile2(20, 20))
+    opponent = world.spawnUnit(1, PeonUnit, tile2(40, 40))
+    building = BuildingTable[BlacksmithBuilding]
+    researchCost = researchStats(RunedPlating, 1)
+  game.world = world
+  world.maximumTicks = Duration
+  discard world.addFixtureBuilding(0, BarracksBuilding, 15, 20)
+  discard world.addFixtureBuilding(1, BarracksBuilding, 53, 45)
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  world.players[1].gold = 0
+  world.players[1].wood = 0
+  doAssert world.applyBuild(1, opponent, BlacksmithBuilding.ord, 45, 40, append = true)
+  var rival: int32
+  for order in world.units[world.unitIndex(opponent)].plannedBuilds:
+    rival = order.buildId
+  doAssert rival.isPlayerBuildingId
+  doAssert world.applyResearch(1, rival, TemperedEdges.ord, deferred = true)
+  let rivalTicket = world.ghostProducer(rival).researchQueue[0].ticket
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print queuedResearchCount({rival}) = 0
+  print queuedResearchKind({rival}, 0) = -1
+  print queuedResearchTicket({rival}, 0) = 0
+  print canQueueResearch({rival}, {TemperedEdges.ord}) = 0
+  print queueResearch({rival}, {TemperedEdges.ord}) = 0
+  print cancelResearch({rival}, {rivalTicket}) = 0
+  print queueBuild({worker}, {BlacksmithBuilding.ord}, 25, 20)
+  smith = buildQueueProducer({worker}, 0)
+  print smith > 0
+  print canResearch(smith, {RunedPlating.ord}) = 0
+  print research(smith, {RunedPlating.ord}) = 0
+  print canQueueResearch(smith, {RunedPlating.ord})
+  print queueResearch(smith, {RunedPlating.ord})
+  print queueResearch(smith, {TemperedEdges.ord})
+  print queuedResearchCount(smith) = 2
+  print queuedResearchKind(smith, 0) = {RunedPlating.ord}
+  print queuedResearchKind(smith, 1) = {TemperedEdges.ord}
+  print queuedResearchKind(smith, 2) = -1
+  first = queuedResearchTicket(smith, 0)
+  second = queuedResearchTicket(smith, 1)
+  print first > 0 and second > first
+  print cancelResearch(smith, second)
+  print cancelResearch(smith, second) = 0
+  print queuedResearchCount(smith) = 1
+  print queuedResearchTicket(smith, 0) = first
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideResearch(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideResearch)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 22, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC deferred research assertion {index} returned {value}"
+  var producer: int32
+  for order in world.units[world.unitIndex(worker)].plannedBuilds:
+    producer = order.buildId
+  doAssert producer.isPlayerBuildingId and world.buildingIndex(producer) < 0
+  doAssert world.ghostProducer(producer).researchQueue.len == 1
+  doAssert world.ghostProducer(rival).researchQueue[0].ticket == rivalTicket
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+  world.players[0].gold = building.gold + researchCost.gold
+  world.players[0].wood = building.wood + researchCost.wood
+  for _ in 0 ..< building.buildTicks + researchCost.ticks + TickRate * 10:
+    if world.researchLevel(0, RunedPlating) == 1: break
+    world.tickWorld(decideResearch)
+  doAssert world.productionSite(producer).state == BuildingComplete
+  doAssert world.productionSite(producer).researchQueue.len == 0
+  doAssert world.researchLevel(0, RunedPlating) == 1
+  doAssert world.researchLevel(0, TemperedEdges) == 0
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  echo "BASIC prebuild research inspection, exact cancellation and deferred funding passed"

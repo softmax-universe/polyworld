@@ -1028,6 +1028,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   productionReader("researchKind", -1,
     (if building.researchTicks > 0: building.researchKind.ord.int32 else: -1'i32))
   productionReader("researchTicks", 0, building.researchTicks)
+  productionReader("queuedResearchCount", 0, building.researchQueue.len.int32)
   productionReader("towerUpgrade", 0, building.towerUpgrade.ord.int32)
   productionReader("towerUpgradeTarget", 0,
     building.towerUpgradeTarget.ord.int32)
@@ -1050,11 +1051,27 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   trainingSlotReader("trainingDeferred", 0,
     int32(building.queueFunding[slot] != TrainingFunded))
 
-  let canResearchProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Checks costs, prerequisites, ownership, and ongoing research.
-    if args[1] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
-    int32(game.canResearch(playerId, args[0], ResearchKind(args[1])))
-  discard result.addFunction("canResearch", 2, canResearchProc, 8)
+  template queuedResearchReader(name: string, absent: int32, value: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let
+        building = game.scriptProduction(playerId, args[0])
+        slot = args[1]
+      if building.id == NoEntity or slot < 0 or slot >= building.researchQueue.len:
+        return absent
+      let order {.inject.} = building.researchQueue[slot]
+      value
+    discard result.addFunction(name, 2, callback, 4)
+  queuedResearchReader("queuedResearchKind", -1, order.kind.ord.int32)
+  queuedResearchReader("queuedResearchTicket", 0, order.ticket)
+
+  template researchCheck(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[1] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
+      int32(game.canResearch(playerId, args[0], ResearchKind(args[1]),
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 8)
+  researchCheck("canResearch", false)
+  researchCheck("canQueueResearch", true)
   let canUpgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Checks the owned tower's path, work, technology and available resources.
     int32(game.canUpgradeTower(playerId, args[0], args[1]))
@@ -1265,10 +1282,16 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   depositCommand("deposit", false)
   depositCommand("queueDeposit", true)
 
-  let researchProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Starts paid research through the authoritative recording wrapper.
-    int32(activeGame.applyResearch(playerId, args[0], args[1]))
-  discard result.addFunction("research", 2, researchProc, 60)
+  template researchCommand(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(activeGame.applyResearch(playerId, args[0], args[1],
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 60)
+  researchCommand("research", false)
+  researchCommand("queueResearch", true)
+  let cancelResearchProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(activeGame.applyCancelResearch(playerId, args[0], args[1]))
+  discard result.addFunction("cancelResearch", 2, cancelResearchProc, 40)
   let upgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Starts the chosen tower path through the recorded gameplay command.
     int32(activeGame.applyUpgradeTower(playerId, args[0], args[1]))

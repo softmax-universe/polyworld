@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 151'u16
+  ReplayGameVersion* = 152'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -46,10 +46,11 @@ const
   ActionSelfPreservation* = 26'u8
   ActionCancelQueuedBuild* = 27'u8
   ActionRepeatTraining* = 28'u8
-  ActionKindHigh* = ActionRepeatTraining
+  ActionCancelResearch* = 29'u8
+  ActionKindHigh* = ActionCancelResearch
   AppendableActions = {ActionMove, ActionAttackMove, ActionAttack,
     ActionHarvest, ActionDeposit, ActionBuild, ActionRepair, ActionAttackGround,
-    ActionTrain}
+    ActionTrain, ActionResearch}
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -119,6 +120,7 @@ type
       ##   Train     unit kind, zero, zero
       ##   RepeatTraining enabled (0 or 1), zero, zero
       ##   Research  research category, zero, zero (next sequential tier)
+      ##   CancelResearch research ticket, zero, zero
       ##   UpgradeTower tower upgrade kind, zero, zero
       ##   SetRally  x, y, unused
       ##   Cancel    unused, unused, unused
@@ -462,6 +464,11 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         action.second != 0 or action.third != 0 or action.append or
         action.offset != FixedVec2Zero:
       fail("replay training cancellation is invalid")
+  of ActionCancelResearch:
+    if not action.entityId.isPlayerBuildingId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay research cancellation is invalid")
   of ActionCancelQueuedBuild:
     if not action.entityId.isUnitId or action.first <= 0 or
         action.second != 0 or action.third != 0 or action.append or

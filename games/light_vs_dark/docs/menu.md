@@ -110,6 +110,8 @@ With a blueprint or foundation selected, right-click to set its rally point. The
 
 Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each time a unit from its unpaid queue leaves the building. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
+Hold **Shift** when clicking research or pressing its hotkey to queue it on a blueprint, a foundation or a finished building. Research waits for construction, its turn in the building's queue, and enough gold and wood. The cost is paid when research starts. Right-click a queued research portrait to remove it.
+
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
 Hover over Build or Units buttons for half a second to see their purpose, costs, requirements, timings, and relevant stats. Tooltips stay inside the viewport.

@@ -28,7 +28,8 @@ names for variables, arrays, and subroutines.
 | Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket/Paid/Deferred(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
 | Repeat deferred training | `setTrainingRepeat(building, enabled)`, `trainingRepeat(building)` |
 | Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
-| Research the next upgrade tier | `research(building, researchKind)` |
+| Pay for research now or queue it unpaid | `research(building, researchKind)`, `queueResearch(building, researchKind)` |
+| Inspect or cancel individual research orders | `queuedResearchCount(building)`, `queuedResearchKind/Ticket(building, slot)`, `cancelResearch(building, ticket)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
 | Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
@@ -406,6 +407,16 @@ and `3` Windrunner Training. `research(building, kind)` starts the next tier;
 `canResearch(building, kind)` checks availability, and `researchLevel(kind)`
 reads this player's completed tier.
 
+`queueResearch(building, kind)` adds unpaid work to an owned research building,
+including a blueprint or unfinished foundation. Use
+`canQueueResearch(building, kind)` to check whether another order can be queued.
+Research waits for construction, its turn after earlier work, prerequisites, and
+resources before it charges gold and wood. Training Repeat applies only to units.
+Use `queuedResearchCount(building)` with the zero-based
+`queuedResearchKind(building, slot)` and `queuedResearchTicket(building, slot)`
+to inspect pending research, or pass a ticket to `cancelResearch(building, ticket)`
+to remove that waiting order.
+
 Spell research kinds `4..9` are Raise Dead, Dark Vision, Flesh Bind, Summon
 Spiders, Poison Cloud, and Summon Daemon. These are independent one-time unlocks,
 not sequential passive tiers. Both factions use these spellbooks, with Flesh
@@ -469,6 +480,8 @@ unpaid trainee, including a producer ghost or unfinished building.
 | `rallyX/Y(building)` | Rally tile |
 | `researchKind(building)` | Active research category |
 | `researchTicks(building)` | Remaining research ticks |
+| `queuedResearchCount(building)` | Waiting research entries |
+| `queuedResearchKind/Ticket(building, slot)` | Research category and stable cancellation ticket for a zero-based waiting entry |
 
 These queries only expose the caller's entities. Missing, foreign, or invalid
 subjects return `0` for counts, ticks, cargo, tickets, and `queuedOrderKind`; kinds,

@@ -273,4 +273,148 @@ block producersCanLayFoundationsOutOfBlueprintOrder:
   doAssert w.players[0].gold == 0 and w.players[0].wood == 0
   doAssert w.players[0].unitsTrained == 0
 
-echo "Production blueprints: unpaid orders, rally points, stable IDs, Repeat, clone determinism and cancellation passed"
+block blacksmithResearchWaitsForConstructionAndFunding:
+  let
+    w = trafficFixture(0, "open").world
+    worker = w.workerAt(20, 20)
+    smith = BuildingTable[BlacksmithBuilding]
+    tierOne = researchStats(TemperedEdges, 1)
+    tierTwo = researchStats(TemperedEdges, 2)
+    research = TemperedEdges.ord.int32
+  discard w.addFixtureBuilding(0, BarracksBuilding, 15, 20)
+  w.players[0].gold = 0
+  w.players[0].wood = 0
+  doAssert w.applyBuild(0, worker.id, BlacksmithBuilding.ord, 32, 20, append = true)
+  let id = worker.planAt(32, 20).buildId
+  doAssert id.isPlayerBuildingId and w.buildingIndex(id) < 0
+  doAssert w.ghostProducer(id).id == id
+  doAssert not w.applyResearch(0, id, research)
+  doAssert not w.applyResearch(1, id, research, deferred = true)
+  doAssert not w.applyResearch(0, id, KeenflightArrows.ord, deferred = true)
+  let before = Game(world: w).stateHash()
+  doAssert w.canResearch(0, id, TemperedEdges, deferred = true)
+  doAssert w.applyResearch(0, id, research, deferred = true)
+  doAssert w.applyResearch(0, id, research, deferred = true)
+  doAssert not w.applyResearch(0, id, research, deferred = true),
+    "Planned ranks count toward the player-wide research limit"
+  doAssert Game(world: w).stateHash() != before
+  let
+    orders = w.productionSite(id).researchQueue
+    snapshot = w.clone()
+  doAssert orders.len == 2 and orders[1].ticket > orders[0].ticket
+  doAssert not snapshot.applyCancelResearch(1, id, orders[0].ticket)
+  doAssert snapshot.applyCancelResearch(0, id, orders[0].ticket)
+  doAssert not snapshot.applyCancelResearch(0, id, orders[0].ticket)
+  doAssert snapshot.productionSite(id).researchQueue == @[orders[1]]
+  doAssert w.productionSite(id).researchQueue == orders
+  doAssert Game(world: snapshot).stateHash() != Game(world: w).stateHash()
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+
+  for world in [w, snapshot]:
+    world.players[0].gold = smith.gold
+    world.players[0].wood = smith.wood
+    doAssert world.awaitFoundation(0, BlacksmithBuilding, 32, 20) == id
+    doAssert world.ghostProducer(id).id == NoEntity
+    doAssert world.productionSite(id).researchTicks == 0
+    doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+    for tick in 0 ..< smith.buildTicks + TickRate:
+      if world.productionSite(id).state == BuildingComplete: break
+      doAssert world.productionSite(id).researchTicks == 0
+      world.tickWorld(nil)
+    doAssert world.productionSite(id).state == BuildingComplete
+    doAssert world.productionSite(id).researchQueue.len == (if world == w: 2 else: 1)
+    world.players[0].gold = tierOne.gold - 1
+    world.tickWorld(nil)
+    doAssert world.productionSite(id).researchTicks == 0
+    doAssert world.players[0].gold == tierOne.gold - 1
+    inc world.players[0].gold
+    world.tickWorld(nil)
+    doAssert world.researchInProgress(0, TemperedEdges)
+    doAssert world.productionSite(id).researchLevel == 1
+    doAssert world.players[0].gold == 0
+    for tick in 0 ..< tierOne.ticks:
+      if world.researchLevel(0, TemperedEdges) == 1: break
+      world.tickWorld(nil)
+    doAssert world.researchLevel(0, TemperedEdges) == 1
+  doAssert snapshot.productionSite(id).researchQueue.len == 0
+  doAssert w.productionSite(id).researchQueue == @[orders[1]]
+  w.players[0].gold = tierTwo.gold
+  w.tickWorld(nil)
+  doAssert w.productionSite(id).researchLevel == 2
+  doAssert w.players[0].gold == 0
+
+block traineeResearchAndRepeatShareOneProducer:
+  let
+    w = trafficFixture(0, "open").world
+    worker = w.workerAt(20, 20)
+    church = BuildingTable[ChurchBuilding]
+    cleric = unitOf(0, ClericUnit)
+    mage = unitOf(0, MageUnit)
+    research = researchStats(DarkVisionResearch, 1)
+  discard w.addFixtureBuilding(0, BarracksBuilding, 15, 20)
+  w.players[0].gold = church.gold + cleric.gold + mage.gold + research.gold
+  w.players[0].wood = church.wood + cleric.wood + mage.wood + research.wood
+  w.instantTraining = true
+  doAssert w.applyBuild(0, worker.id, ChurchBuilding.ord, 24, 20, append = true)
+  let id = worker.planAt(24, 20).buildId
+  doAssert w.applyRepeatTraining(0, id, true)
+  doAssert w.applyTrain(0, id, ClericUnit.ord, deferred = true)
+  doAssert w.applyResearch(0, id, DarkVisionResearch.ord, deferred = true)
+  doAssert w.applyTrain(0, id, MageUnit.ord, deferred = true)
+  let ghost = w.productionSite(id)
+  doAssert ghost.queueTickets[0] < ghost.researchQueue[0].ticket
+  doAssert ghost.researchQueue[0].ticket < ghost.queueTickets[1]
+  doAssert w.awaitFoundation(0, ChurchBuilding, 24, 20) == id
+  for tick in 0 ..< church.buildTicks + TickRate:
+    if w.productionSite(id).state == BuildingComplete: break
+    w.tickWorld(nil)
+  doAssert w.productionSite(id).state == BuildingComplete
+  w.players[0].foodCap = 100
+  let snapshot = w.clone()
+  w.tickTogether(snapshot)
+  doAssert w.players[0].unitsTrained == 1 and w.units[^1].kind == ClericUnit
+  doAssert w.productionSite(id).researchTicks == 0
+  doAssert w.productionSite(id).queueLength == 2
+  w.tickTogether(snapshot)
+  doAssert w.researchInProgress(0, DarkVisionResearch)
+  doAssert w.players[0].unitsTrained == 1 and w.players[0].gold == mage.gold
+  doAssert w.productionSite(id).researchQueue.len == 0
+  for tick in 0 ..< research.ticks:
+    if w.researchLevel(0, DarkVisionResearch) == 1: break
+    doAssert w.players[0].unitsTrained == 1
+    w.tickTogether(snapshot)
+  doAssert w.researchLevel(0, DarkVisionResearch) == 1
+  w.tickTogether(snapshot)
+  doAssert w.players[0].unitsTrained == 2 and w.units[^1].kind == MageUnit
+  let site = w.productionSite(id)
+  doAssert site.repeatTraining and site.queueLength == 2
+  doAssert site.queue[0] == uint8(ClericUnit.ord + 1)
+  doAssert site.queue[1] == uint8(MageUnit.ord + 1)
+  doAssert site.researchQueue.len == 0
+
+block discardedSitesFreeTheirQueuedResearch:
+  for loseWorker in [false, true]:
+    let
+      w = trafficFixture(0, "open").world
+      worker = w.workerAt(20, 20)
+      other = w.addFixtureBuilding(0, ChurchBuilding, 35, 20)
+    discard w.addFixtureBuilding(0, BarracksBuilding, 15, 20)
+    w.players[0].gold = 0
+    w.players[0].wood = 0
+    doAssert w.applyBuild(0, worker.id, ChurchBuilding.ord, 32, 20, append = true)
+    let id = worker.planAt(32, 20).buildId
+    doAssert w.applyResearch(0, id, DarkVisionResearch.ord, deferred = true)
+    doAssert not w.canResearch(0, other, DarkVisionResearch, deferred = true),
+      "An already planned spell cannot be queued at a second producer"
+    if loseWorker:
+      w.damageEntity(worker.id, worker.hp)
+    else:
+      doAssert w.applyCancel(0, id)
+    doAssert w.productionSite(id).id == NoEntity
+    doAssert w.applyResearch(0, other, DarkVisionResearch.ord, deferred = true)
+    w.players[0].gold = researchStats(DarkVisionResearch, 1).gold
+    w.tickWorld(nil)
+    doAssert w.researchInProgress(0, DarkVisionResearch)
+    doAssert w.players[0].gold == 0
+
+echo "Production blueprints: unpaid orders, research, rally points, stable IDs, Repeat, clone determinism and cancellation passed"

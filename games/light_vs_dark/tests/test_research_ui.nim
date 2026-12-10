@@ -66,6 +66,7 @@ doAssert action.kind == ActionResearch and action.first == TemperedEdges.ord.int
 doAssert action.entityId == primaryId and action.playerId == 0
 doAssert run.stateHash() == before, "Network submission must wait for authority"
 doAssert run.world.applyReplayAction(action)
+run.world.retireProductionReservation(action)
 doAssert run.world.researchInProgress(0, TemperedEdges)
 # Every unavailable route is a no-op through the actual HUD.
 let producerId = primaryId
@@ -90,7 +91,9 @@ humanCommunicationRelease(KeyEnter)
 noCommand()
 resetHumanCommunication()
 producer.state = BuildingUnderConstruction
-doAssert run.world.contextualActions(0, selectedIds) == {CancelSiteShortcut}
+doAssert {CancelSiteShortcut, researchShortcut(TemperedEdges)} <=
+  run.world.contextualActions(0, selectedIds)
+noCommand() # the research card is visible on a foundation and needs Shift
 producer.state = BuildingComplete
 run.world.players[0].gold = 0
 noCommand()
@@ -132,6 +135,7 @@ for kind in ResearchKind:
     doAssert submitted.kind == ActionResearch and submitted.first == kind.ord.int32
     let gold = run.world.players[0].gold
     doAssert run.world.applyReplayAction(submitted)
+    run.world.retireProductionReservation(submitted)
     doAssert run.world.players[0].gold == gold - researchStats(kind,tier).gold
     let card = run.world.researchCard(0, primaryId, kind)
     doAssert card.active and card.ticksRemaining == researchStats(kind,tier).ticks
@@ -225,6 +229,65 @@ drawHud(vec2(500,400))
 let trainingImage = captureHud()
 trainingImage.assertHalfProgress(TrainingBarColor)
 doAssert trainingImage.queuePixel(1, vec2(8, 2)) != filledPixel
+block blueprintResearch:
+  let w = run.world
+  var site = NoTile
+  for y in 5'i32 ..< w.map.side - 5:
+    for x in 5'i32 ..< w.map.side - 5:
+      if w.canPlace(BlacksmithBuilding, x, y) and w.tileOpen(x - 1, y) and
+          w.occupancy[w.map.tileIndex(x - 1, y)] == NoEntity:
+        site = tile2(x, y)
+        break
+    if site != NoTile: break
+  doAssert site != NoTile
+  let
+    worker = w.spawnUnit(0, PeonUnit, tile2(site.x - 1, site.y))
+    blueprint = w.nextBuildingId
+  w.players[0].gold = 0
+  w.players[0].wood = 0
+  w.players[0].researchLevels[TemperedEdges] = 0
+  doAssert w.applyBuild(0, worker, BlacksmithBuilding.ord.int32,
+    site.x, site.y, append = true)
+  doAssert w.ghostProducer(blueprint).id == blueprint and not w.hasBuilding(blueprint)
+  primaryId = blueprint
+  selectedIds = @[blueprint]
+  doAssert researchShortcut(TemperedEdges) in w.contextualActions(0, selectedIds)
+  doAssert not w.canRepeatTraining(0, blueprint)
+  sk.beginUi(window, window.size)
+  let commands = sk.beginFrame(currentLayout(window).panel(
+    GameUiRegion.BottomRight, PanelBuild)).buildPanels(
+      (w.contextualActions(0, selectedIds) - {CancelSiteShortcut}).card,
+      reserveFooter = true)
+  sk.endUi()
+  let at = commands.slots[0].origin + vec2(20)
+  noCommand(at)
+  let count = run.submissions.len
+  window.state.buttonDown = {KeyLeftShift}
+  doAssert window.actionDown(ShiftInput)
+  doAssert w.canResearch(0, blueprint, TemperedEdges, deferred = true),
+    "The deferred research fixture must be eligible"
+  doAssert w.canRequestResearch(0, blueprint, TemperedEdges, deferred = true)
+  drawHud(at, {MouseLeft})
+  window.state.buttonDown = {}
+  run.flushPlayerCommands()
+  doAssert run.submissions.len == count + 1
+  let queued = run.submissions[^1]
+  doAssert queued.kind == ActionResearch and queued.append and queued.entityId == blueprint
+  doAssert queued.first == TemperedEdges.ord.int32 and w.applyReplayAction(queued)
+  w.retireProductionReservation(queued)
+  doAssert w.ghostProducer(blueprint).researchQueue.len == 1
+  doAssert w.players[0].gold == 0 and w.players[0].wood == 0
+  drawHud(vec2(500, 400))
+  doAssert captureHud().queuePixel(1, vec2(8, 2)) != filledPixel
+  if existsEnv("LVD_RESEARCH_UI_FIXTURE"):
+    snapshot("lvd-queued-research.png")
+  let queuedPortrait = selection.units[1].origin + vec2(22)
+  doAssert window.cancelTrainingAt(queuedPortrait)
+  run.flushPlayerCommands()
+  let cancelled = run.submissions[^1]
+  doAssert cancelled.kind == ActionCancelResearch and cancelled.entityId == blueprint
+  doAssert w.applyReplayAction(cancelled)
+  doAssert w.ghostProducer(blueprint).researchQueue.len == 0
 # Selected worker retains cargo and displays armor; newly selected Knight uses
 # current player stats rather than a spawn-time cached value.
 primaryId = run.world.units[0].id

@@ -182,14 +182,20 @@ block controlQueueSubmitsWithoutLocalMutation:
     playback.world.tickWorld(replay)
     doAssert playback.stateHash() == hash
   doAssert playback.world.researchLevel(0, TemperedEdges) == 1
-  for field in 0 .. 5:
+  var deferred = action
+  deferred.append = true
+  deferred.validateAction(setup)
+  let deferredDecoded = decodeSubmission(encodeSubmission(deferred))
+  doAssert deferredDecoded.append and deferredDecoded.kind == ActionResearch
+  doAssert deferredDecoded.entityId == deferred.entityId
+  doAssert deferredDecoded.first == deferred.first
+  for field in 0 .. 4:
     var invalid = action
     case field
     of 0: invalid.first = ResearchKind.high.ord.int32 + 1
     of 1: invalid.second = 1
     of 2: invalid.third = 1
-    of 3: invalid.append = true
-    of 4: invalid.entityId = FirstUnitId
+    of 3: invalid.entityId = FirstUnitId
     else: invalid.offset.x = 0.1'fx
     var rejected = false
     try: invalid.validateAction(setup)

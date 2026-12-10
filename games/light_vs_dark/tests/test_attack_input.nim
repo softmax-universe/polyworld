@@ -1,7 +1,7 @@
 ## Real production keyboard, camera, selection and order callbacks; no browser.
 import std/[unittest, macros, importutils]
 import windy/internal
-from constructionfixture import awaitFoundation
+from constructionfixture import addFixtureBuilding, awaitFoundation
 from trafficfixture import trafficFixture
 include ../graphics
 privateAccess(Window)
@@ -1376,6 +1376,33 @@ proc main() =
       let foundationTrails = trails.selectedOrderTrails(w, selectedIds, 0)
       require foundationTrails.len == 1 and foundationTrails[0].kind == RallyTrail
       check foundationTrails[0].points[^1] == ghostTrails[0].points[^1]
+
+    test "Shift and a research key queue unpaid work on the selected blueprint":
+      let w = trafficFixture(0, "open", withMine = false).world
+      fixture(w)
+      let
+        half = w.map.side div 2
+        worker = w.spawnUnit(0, PeonUnit, tile2(half - 8, half))
+        savedShortcuts = currentShortcuts
+      defer: currentShortcuts = savedShortcuts
+      currentShortcuts = DefaultShortcuts
+      currentShortcuts[ResearchEdgesShortcut] = "X"
+      discard w.addFixtureBuilding(0, BarracksBuilding, half - 8, half - 8)
+      w.players[0].gold = 0
+      w.players[0].wood = 0
+      let id = w.nextBuildingId
+      require w.applyBuild(0, worker, BlacksmithBuilding.ord.int32,
+        half + 4, half - 1, append = true)
+      require w.ghostProducer(id).id == id
+      primaryId = id
+      selectedIds = @[id]
+      inputFrame({KeyLeftShift, KeyX})
+      inputFrame(released = {KeyLeftShift, KeyX})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      let command = run.submissions[0]
+      check command.kind == ActionResearch and command.append
+      check command.first == TemperedEdges.ord.int32 and command.entityId == id
 
     test "selection drops a cancelled blueprint and ignores a foreign one":
       for owner in 0'i32 .. 1'i32:

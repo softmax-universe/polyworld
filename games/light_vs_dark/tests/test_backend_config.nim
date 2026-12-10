@@ -151,8 +151,8 @@ block fixedTeamLayoutDraftAndGrowth:
       (IslandLayout, "Island (classic)"), (RingLayout, "Ring"),
       (ChokepointLayout, "Chokepoint (classic)"),
       (WoodlandChokepointLayout, "Chokepoint (woodland)"),
-      (CompactChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush"),
-      (MeadowLayout, "Meadow")]:
+      (CompactChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush (classic)"),
+      (WaterGoldRushLayout, "Gold Rush"), (MeadowLayout, "Meadow")]:
     doAssert layout.layoutLabel() == label
     var config = defaultLobbyConfig(3)
     config.diplomacySettings.enabled = true
@@ -194,7 +194,8 @@ block chokepointLayoutConfigCompatibility:
   doAssert compactMap.side < woodlandMap.side and compactMap.height < woodlandMap.height
 
 block openFieldLayoutConfigs:
-  for (name, layout, mines) in [("GoldRush", GoldRushLayout, 12), ("Meadow", MeadowLayout, 9)]:
+  for (name, layout, mines) in [("GoldRush", GoldRushLayout, 12),
+      ("WaterGoldRush", WaterGoldRushLayout, 12), ("Meadow", MeadowLayout, 9)]:
     let config = parseConfig("""{"playerCount":4,"mapSettings":{"layout":""" &
       name.toJson() & "}}")
     doAssert config.mapSettings.layout == layout

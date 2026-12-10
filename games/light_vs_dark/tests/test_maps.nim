@@ -1125,6 +1125,80 @@ block goldRush:
     cardinal.add direction
   doAssert cardinal.len == 4
 
+echo "Testing compact Gold Rush, coastal starts, and impassable water"
+block waterGoldRush:
+  let
+    legacy = MapSettings(layout: GoldRushLayout)
+    settings = MapSettings(layout: WaterGoldRushLayout)
+  for players in [4, 8]:
+    let
+      oldMap = generateMap(DefaultSeed, players, legacy)
+      map = generateMap(DefaultSeed, players, settings)
+      world = newWorld(map, TickRate * 60)
+      hub = map.side div 2
+    doAssert map.side * 100 in oldMap.side * 68 .. oldMap.side * 72
+    doAssert map.side == generatedMapSide(DefaultSeed, players, settings)
+    doAssert map.hallOrigin.len == players and map.teams == oldMap.teams
+    doAssert map.nodes.len == oldMap.nodes.len and map.mines.len == oldMap.mines.len
+    doAssert map.terrain.len == 2 and not map.terrain[0].water and map.terrain[1].water
+    let
+      ground = map.terrain[0]
+      water = map.terrain[1]
+    var interiorWater = 0
+    for y in 0 ..< map.side:
+      for x in 0 ..< map.side:
+        let
+          index = map.tileIndex(x, y)
+          waterX = x.int + ground.originX - water.originX
+          waterY = y.int + ground.originZ - water.originZ
+          wet = map.kinds[index] == uint8(MarshTile)
+        doAssert (map.passable[index] != 0) == isWalkable(0, x, y)
+        doAssert waterX in 0 ..< water.width and waterY in 0 ..< water.depth
+        doAssert water.tiles[waterY * water.width + waterX].exists == wet
+        if not wet: continue
+        doAssert not isWalkable(1, waterX, waterY)
+        doAssert map.passable[index] == 0 and map.treeWood[index] == 0
+        doAssert not map.buildableTerrain(index)
+        if abs(x - hub) < map.side div 3 and abs(y - hub) < map.side div 3:
+          inc interiorWater
+    doAssert interiorWater > 0 and map.kinds[map.tileIndex(0, 0)] == uint8(MarshTile)
+    doAssert map.buildableTerrain(map.tileIndex(hub, hub))
+    for i, node in map.nodes:
+      let mine = map.mines[i]
+      doAssert node.kind == oldMap.nodes[i].kind and node.player == oldMap.nodes[i].player
+      doAssert mine.gold == oldMap.mines[i].gold
+      if node.kind == SpawnNode:
+        let
+          hall = map.hallOrigin[node.player]
+          building = world.buildings[world.buildingIndex(mine.id)]
+        doAssert world.buildingVisible(node.player, building)
+        var wood = 0
+        for y in hall.y.int32 - 22 .. hall.y.int32 + 22:
+          for x in hall.x.int32 - 22 .. hall.x.int32 + 22:
+            if map.inGrid(x, y) and map.treeWood[map.tileIndex(x, y)] > 0:
+              inc wood
+        doAssert wood >= 40
+        continue
+      if node.kind == ExpansionNode:
+        let
+          home = map.nodes[node.parent]
+          homeX = home.centre.x.int32 - hub
+          homeY = home.centre.y.int32 - hub
+          rearX = node.centre.x.int32 - hub
+          rearY = node.centre.y.int32 - hub
+        doAssert home.kind == SpawnNode and home.player == node.player
+        doAssert rearX * homeX + rearY * homeY > homeX * homeX + homeY * homeY
+      block legalHall:
+        for y in mine.origin.y.int32 - 9 .. mine.origin.y.int32 + 9:
+          for x in mine.origin.x.int32 - 9 .. mine.origin.x.int32 + 9:
+            if world.canPlace(TownHallBuilding, x, y): break legalHall
+        doAssert false, "Each compact Gold Rush expansion needs room for a Town Hall."
+
+  let
+    distant = MapSettings(layout: WaterGoldRushLayout, minDistance: 98)
+    map = generateMap(42, 6, distant)
+  doAssert map.side == generatedMapSide(42, 6, distant)
+
 echo "Testing Meadow's mirrored starts, open ground, and scattered groves"
 block meadowLayout:
   let

@@ -59,8 +59,8 @@ block battleMapLaunch:
 block fixedTeamLayoutLaunch:
   for (name, layout) in [("island", CoastalIslandLayout), ("ring", CoastalIslandLayout),
       ("Ring Map", CoastalIslandLayout), ("chokepoint", CompactChokepointLayout),
-      ("Choke", CompactChokepointLayout), ("gold-rush", GoldRushLayout),
-      ("goldrush", GoldRushLayout), ("Gold Rush", GoldRushLayout),
+      ("Choke", CompactChokepointLayout), ("gold-rush", WaterGoldRushLayout),
+      ("goldrush", WaterGoldRushLayout), ("Gold Rush", WaterGoldRushLayout),
       ("meadow", MeadowLayout)]:
     var
       settings = MapSettings()

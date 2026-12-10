@@ -361,7 +361,8 @@ when not defined(headless):
         of NvnLayout: "Each pair of opposing players adds a lane."
         of ChokepointLayout, WoodlandChokepointLayout, CompactChokepointLayout:
           "The first player on each team guards the entrance."
-        of GoldRushLayout: "The teams alternate around the central clearing."
+        of GoldRushLayout, WaterGoldRushLayout:
+          "The teams alternate around the central clearing."
         of MeadowLayout: "The teams mirror each other across the diagonal."
         else: "Adding two slots gives each team one player."
       sk.lobbyLabel(rosterHint,
@@ -674,7 +675,8 @@ when not defined(headless):
       var selected = config.mapSettings.layout.layoutLabel()
       var labels: seq[string]
       for layout in MapLayout:
-        if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout} or
+        if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout,
+            GoldRushLayout} or
             layout == config.mapSettings.layout:
           labels.add layout.layoutLabel()
       sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
@@ -698,7 +700,7 @@ when not defined(headless):
       of WoodlandChokepointLayout, CompactChokepointLayout:
         sk.lobbyLabel("One personal expansion each, plus contested field gold",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
-      of GoldRushLayout:
+      of GoldRushLayout, WaterGoldRushLayout:
         sk.lobbyLabel("One rear expansion per base, plus shared central gold",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       of MeadowLayout:

@@ -60,7 +60,7 @@ when defined(coworld):
     of "battle", "battle map", "nvn": result.layout = NvnLayout
     of "island", "ring", "ring map": result.layout = CoastalIslandLayout
     of "chokepoint", "choke": result.layout = CompactChokepointLayout
-    of "gold-rush", "goldrush", "gold rush": result.layout = GoldRushLayout
+    of "gold-rush", "goldrush", "gold rush": result.layout = WaterGoldRushLayout
     of "meadow": result.layout = MeadowLayout
     else:
       raise newException(LvdError,
@@ -146,7 +146,7 @@ proc parseGameOptions*(
         of "battle", "battle map", "nvn": settings.layout = NvnLayout
         of "island", "ring", "ring map": settings.layout = CoastalIslandLayout
         of "chokepoint", "choke": settings.layout = CompactChokepointLayout
-        of "gold-rush", "goldrush", "gold rush": settings.layout = GoldRushLayout
+        of "gold-rush", "goldrush", "gold rush": settings.layout = WaterGoldRushLayout
         of "meadow": settings.layout = MeadowLayout
         else:
           fail("--map-layout must be spoke, random, battle, island, chokepoint, gold-rush, or meadow")

@@ -87,9 +87,11 @@ team starts at the only open route from the field to their team's rear
 bases. Each player gets one personal expansion mine, and each opposing
 player pair adds two mirrored neutral gold mines in the field.
 
-Gold Rush seats two equal teams in alternating order around a central
-clearing. Every player has one personal expansion mine farther from the
-center than their base. The clearing has one contested gold mine per player.
+Gold Rush seats two equal teams in alternating order around a compact
+central clearing. Impassable water separates the land routes, with wood
+near each starting base. Every player has one personal expansion mine
+farther from the center than their base. The clearing has one contested
+gold mine per player.
 
 Meadow gives two equal fixed teams mirrored starts across the northwest to
 southeast diagonal. Irregular tree clumps dot an otherwise open field.

@@ -36,7 +36,7 @@ proc text(image: Image, value: string, x, y, width: int, size: float32,
   let font = if strong: bold else: regular
   font.size = size
   font.paint.color = tint
-  image.fillText(font.typeset(value, vec2(width.float32, 94), hAlign = align),
+  image.fillText(font.typeset(value, vec2(width.float32, max(94'f, size * 1.5'f)), hAlign = align),
     translate(vec2(x.float32, y.float32)))
 
 proc whole(n: int): string =
@@ -98,10 +98,10 @@ proc drawRow(image: Image, data: JsonNode, effect, root: string, x, y, maximum: 
   image.armyCard(data, root, right, top, upgraded = false)
   image.box(center, top, ResultWidth, 188, greenBackground)
   image.box(center, top, ResultWidth, 4, green)
-  image.text("BEATS", center, top + 48, ResultWidth, 36, green, strong = true,
+  image.text(">", center, top + 4, ResultWidth, 110, green, strong = true,
     align = CenterAlign)
   image.text($data["wins"].getInt & "/" & $data["trials"].getInt & " wins",
-    center, top + 105, ResultWidth, 28, align = CenterAlign)
+    center, top + 122, ResultWidth, 28, align = CenterAlign)
 
 proc main() =
   let source = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance/upgrade-matchups.json"

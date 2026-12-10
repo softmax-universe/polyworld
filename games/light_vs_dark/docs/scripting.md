@@ -250,12 +250,10 @@ Town Hall, Farm, Barracks, Lumber Mill, Lizard Den, Blacksmith and Sanctum
 use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Halls use a custom price of 2000 gold and 1200 wood.
-Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Lizard Den,
-and Blacksmith take 1500; Sanctum takes 2000. The shared Fast conversion
-produces 20, 30, and 40 simulation seconds respectively.
-These are active construction durations, excluding the builder's travel and
-interruptions. The conversion preserves WC1's relative times using the same
-Fast clock as the other reference timers.
+On the shared Fast clock, Town Halls and Farms take 20 simulation seconds,
+Barracks and Lumber Mills take 30, and Sanctums take 40. LvD doubles the
+reference construction duration for the Lizard Den and Blacksmith to 60
+seconds each. These durations exclude the builder's travel and interruptions.
 
 The Sanctum trains both Necrolytes and Warlocks and researches their three
 spells each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and

@@ -39,6 +39,7 @@ games/light_vs_dark/profiles/
 games/heartleaf/*.png
 games/heartleaf/emscripten/
 tmp/
+/build/
 /output/
 experiments/modular_chars/modular_chars_shot.png
 

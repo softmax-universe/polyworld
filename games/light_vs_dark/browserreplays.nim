@@ -1,25 +1,28 @@
 ## LvD's metadata and save lifecycle over the shared browser replay store.
 import std/times
 import jsony
-import polyworld/[tapes, webreplaystore]
+import windy/filesystem
+import polyworld/tapes
 import replaylibraries, replays
 
-export webreplaystore
+export filesystem.BrowserFileRequest, filesystem.pending, filesystem.pollFileRequest,
+  filesystem.discardFileRequest, filesystem.downloadBrowserFile
 
-const BrowserReplayLibrary* = "This browser | " & $WebReplayMaxEntries &
-  " replays or " & $(WebReplayMaxBytes div (1024 * 1024)) & " MiB, oldest removed first"
+const
+  ReplayStore = BrowserFileStore(database: "polyworld-replays")
+  ReplayLimits = BrowserFileLimits(maxFiles: 40, maxBytes: 64 * 1024 * 1024,
+    evictOldestOnQuota: true)
+  BrowserReplayLibrary* = "This browser | " & $ReplayLimits.maxFiles &
+    " replays or " & $(ReplayLimits.maxBytes div (1024 * 1024)) & " MiB, oldest removed first"
 
 type
   ReplayMetadata = object
     name: string
     gameVersion, fileVersion, tapeVersion: uint16
     ticks: int
-  StoredReplay = object
-    id, metadata: string
-    savedAt, size: int64
 
 var
-  saveRequest: WebReplayRequest
+  saveRequest: BrowserFileRequest
   saveBytes, saveName: string
   browserReplaySaveStatus*: string
   browserReplaySaveFailed*: bool
@@ -29,7 +32,7 @@ proc browserReplaySavePending*(): bool =
 
 proc pumpBrowserReplaySave*() =
   if not browserReplaySavePending(): return
-  let response = pollWebReplay(saveRequest)
+  let response = pollFileRequest(saveRequest)
   if not response.ready: return
   browserReplaySaveFailed = response.error.len > 0
   if browserReplaySaveFailed:
@@ -48,7 +51,8 @@ proc saveBrowserReplay*(data: ReplayData): bool =
   let metadata = ReplayMetadata(name: name, ticks: data.hashes.len,
     gameVersion: ReplayGameVersion, fileVersion: ReplayFileVersion,
     tapeVersion: ReplayFormatVersion)
-  saveRequest = beginWebReplaySave(ReplayGame, metadata.toJson(), bytes)
+  saveRequest = ReplayStore.beginFileWrite(ReplayGame, "", bytes,
+    metadata = metadata.toJson(), limits = ReplayLimits)
   if not browserReplaySavePending():
     raise newException(ReplayError, "Could not start the browser save.")
   saveBytes = bytes
@@ -60,7 +64,7 @@ proc saveBrowserReplay*(data: ReplayData): bool =
 proc downloadUnsavedBrowserReplay*(): bool =
   ## Lets a player keep a recording if browser storage refuses the write.
   if not browserReplaySaveFailed or saveBytes.len == 0: return false
-  if not downloadWebReplay(saveName, saveBytes):
+  if not downloadBrowserFile(saveName, saveBytes):
     browserReplaySaveStatus = "Could not download replay."
     return false
   browserReplaySaveStatus = "Replay downloaded."
@@ -69,11 +73,17 @@ proc downloadUnsavedBrowserReplay*(): bool =
   saveName = ""
   true
 
-proc browserReplayEntries*(bytes: string): seq[ReplayEntry] =
+proc beginBrowserReplayList*(): BrowserFileRequest =
+  ReplayStore.beginFileList(ReplayGame)
+
+proc beginBrowserReplayLoad*(id: string): BrowserFileRequest =
+  ReplayStore.beginFileRead(ReplayGame, id, maxBytes = MaxReplayBytes)
+
+proc browserReplayEntries*(files: openArray[BrowserFileEntry]): seq[ReplayEntry] =
   ## The replay browser reads metadata only. The selected tape is read on demand.
-  for stored in bytes.fromJson(seq[StoredReplay]):
-    var entry = ReplayEntry(path: stored.id, name: "LvD.replay",
-      modified: fromUnix(stored.savedAt div 1000), size: stored.size)
+  for stored in files:
+    var entry = ReplayEntry(path: stored.name, name: "LvD.replay",
+      modified: fromUnix(stored.modifiedMs div 1000), size: stored.size)
     try:
       let metadata = stored.metadata.fromJson(ReplayMetadata)
       if metadata.name.len > 0:

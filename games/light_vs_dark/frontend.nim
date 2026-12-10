@@ -163,7 +163,7 @@ proc runFrontend*() =
     replayAction: ReplayBrowserResult
   when defined(emscripten):
     var
-      listRequest, loadRequest: WebReplayRequest
+      listRequest, loadRequest: BrowserFileRequest
       replayRead: ReplayBrowserResult
   else:
     var
@@ -1153,8 +1153,8 @@ proc runFrontend*() =
       if browsingReplays:
         case replayAction.action
         of BackFromReplays:
-          cancelWebReplay(listRequest)
-          cancelWebReplay(loadRequest)
+          discardFileRequest(listRequest)
+          discardFileRequest(loadRequest)
           browsingReplays = false
           sk.resetInteractions()
           continue
@@ -1163,27 +1163,27 @@ proc runFrontend*() =
         of PlayReplay, DownloadReplayFile:
           if not loadRequest.pending:
             replayRead = replayAction
-            loadRequest = beginWebReplayLoad(ReplayGame, replayRead.path)
+            loadRequest = beginBrowserReplayLoad(replayRead.path)
             replayBrowser.message = "Loading replay..."
         else:
           discard
         if replayBrowser.refreshRequested and not listRequest.pending:
           replayBrowser.refreshRequested = false
-          listRequest = beginWebReplayList(ReplayGame)
+          listRequest = beginBrowserReplayList()
           if not loadRequest.pending:
             replayBrowser.message = "Loading replay library..."
-        let listing = pollWebReplay(listRequest)
+        let listing = pollFileRequest(listRequest)
         if listing.ready:
           try:
             if listing.error.len > 0:
               replayBrowser.message = listing.error
             else:
-              replayBrowser.entries = browserReplayEntries(listing.data)
+              replayBrowser.entries = browserReplayEntries(listing.entries)
               if not loadRequest.pending:
                 replayBrowser.message = ""
           except CatchableError as problem:
             replayBrowser.message = problem.msg
-        let loaded = pollWebReplay(loadRequest)
+        let loaded = pollFileRequest(loadRequest)
         if loaded.ready:
           try:
             if loaded.error.len > 0:
@@ -1197,7 +1197,7 @@ proc runFrontend*() =
                 if entry.path == replayRead.path:
                   name = entry.name
                   break
-              replayBrowser.message = if downloadWebReplay(name, loaded.data):
+              replayBrowser.message = if downloadBrowserFile(name, loaded.data):
                 "Replay downloaded." else: "Could not download replay."
           except CatchableError as problem:
             replayBrowser.message = problem.msg

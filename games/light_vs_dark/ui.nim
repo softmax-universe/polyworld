@@ -1204,8 +1204,18 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
         of TowerUpgradeWork: towerUpgradeIcon(building.owner, building.towerUpgradeTarget)
         else: "build"
     sk.drawPortrait(well, icon, min(SelectionIcon, well.size.x - 4))
+  let hasQueuedTowerUpgrade = building.towerUpgradeTarget != NoTowerUpgrade and
+    building.towerUpgradeTicks == 0
+  if hasQueuedTowerUpgrade and firstTrainingSlot < slots.len:
+    let slot = slots[firstTrainingSlot]
+    sk.drawPortrait(slot,
+      towerUpgradeIcon(building.owner, building.towerUpgradeTarget),
+      min(SelectionIcon, slot.size.x - 4))
+    sk.drawRect(slot.origin + vec2(2), slot.size - vec2(4),
+      rgbx(119, 189, 240, 56))
+    sk.drawTrainingFunding(slot, TrainingWaiting, false)
   var training, research: int
-  for i in firstTrainingSlot ..< slots.len:
+  for i in firstTrainingSlot + ord(hasQueuedTowerUpgrade) ..< slots.len:
     let slot = slots[i]
     if building.researchComesFirst(training, research):
       let
@@ -2035,6 +2045,10 @@ proc drawUi*(
         veilAlpha = 145)
       if remaining > 0:
         sk.drawProductionProgress(slot, remaining, total)
+      elif queuedHere:
+        sk.drawRect(slot.origin + vec2(2), slot.size - vec2(4),
+          rgbx(119, 189, 240, 56))
+        sk.drawTrainingFunding(slot, TrainingWaiting, false)
       sk.hoverSound(slot, hoverCommands and enabled)
       if hovered:
         if not shiftQueue and site.id != NoEntity and site.towerUpgradeTicks == 0 and

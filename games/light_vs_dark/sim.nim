@@ -2971,14 +2971,86 @@ proc beginMineTrip(w: World, index, mineId: int32) =
   w.units[index].targetTile = NoTile
   w.units[index].harvestCenter = NoTile
 
+proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
+    includeApproaching = false): bool =
+  ## True when another living worker is chopping (or heading to chop) `treeTile`.
+  for other in w.units:
+    if other.id == excludeUnitId or other.kind != PeonUnit or
+        other.hp <= 0 or other.state == UnitDying:
+      continue
+    if other.targetTile != treeTile:
+      continue
+    if other.state == UnitChopping or
+        (includeApproaching and other.state == UnitToTree):
+      return true
+  false
+
+proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
+  ## Avoids picking interior forest trees with no passable chopping ring.
+  for dy in -1'i32 .. 1'i32:
+    for dx in -1'i32 .. 1'i32:
+      if dx == 0 and dy == 0:
+        continue
+      let
+        nx = treeTile.x.int32 + dx
+        ny = treeTile.y.int32 + dy
+      if w.map.inGrid(nx, ny) and w.terrainOpen(nx, ny):
+        return true
+  false
+
+proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
+    maxRadius = 6'i32): int32 =
+  ## Finds the closest reachable standing tree near `origin` not already
+  ## claimed by another worker, breaking ties by tile index.
+  result = -1
+  if not w.map.inGrid(origin):
+    return
+  var bestDistance = int64.high
+  let limit = min(maxRadius, w.map.side - 1)
+  template consider(x, y: int32) =
+    if w.map.inGrid(x, y):
+      let candidate = w.map.tileIndex(x, y)
+      if w.treeWood[candidate] > 0:
+        let
+          tile = tile2(x, y)
+          distance = tileDistanceSquared(origin, tile)
+        if (distance < bestDistance or
+            (distance == bestDistance and candidate < result)) and
+            w.hasOpenAdjacentTile(tile) and
+            not w.treeHasChopper(tile, excludeUnitId, includeApproaching = true):
+          bestDistance = distance
+          result = candidate
+  for radius in 1'i32 .. limit:
+    let
+      left = int32(origin.x) - radius
+      right = int32(origin.x) + radius
+      top = int32(origin.y) - radius
+      bottom = int32(origin.y) + radius
+    for y in max(0'i32, top) .. min(w.map.side - 1, bottom):
+      if y == top or y == bottom:
+        for x in max(0'i32, left) .. min(w.map.side - 1, right):
+          consider(x, y)
+      else:
+        consider(left, y)
+        consider(right, y)
+    if result >= 0 and int64(radius + 1) * int64(radius + 1) > bestDistance:
+      return
+
 proc beginTreeTrip(w: World, index, treeIndex: int32) =
-  ## Sends a peon to a standing tree.
+  ## Sends a peon to a standing tree, spreading onto a nearby uncontested tree
+  ## when another worker is already chopping or heading to this one.
   if treeIndex < 0 or treeIndex >= w.treeWood.len or
     w.treeWood[treeIndex] <= 0:
       w.clearOrder(w.units[index], true)
       return
   ## A tree fills its own tile, so the goal is the ring around it.
-  let tile = tile2(treeIndex mod w.map.side, treeIndex div w.map.side)
+  var chosenIndex = treeIndex
+  var tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
+  if w.treeHasChopper(tile, w.units[index].id, includeApproaching = true):
+    let alt = w.nearestUncontestedTree(tile, w.units[index].id)
+    if alt >= 0:
+      chosenIndex = alt
+      tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
   w.units[index].state = UnitToTree
   w.units[index].targetId = NoEntity
   w.units[index].sourceId = NoEntity
@@ -4434,6 +4506,13 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       w.resumeTreeWork(index)
       return
     if tileDistance(tile, w.units[index].targetTile) <= 1:
+      if w.treeHasChopper(w.units[index].targetTile, w.units[index].id,
+          includeApproaching = false):
+        let alt = w.nearestUncontestedTree(w.units[index].targetTile,
+          w.units[index].id)
+        if alt >= 0:
+          w.beginTreeTrip(index, alt)
+          return
       w.units[index].state = UnitChopping
       w.units[index].stateTicks = ChopTicks
       w.units[index].animation = AttackAnimation

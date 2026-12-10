@@ -41,3 +41,10 @@ along road edges.
 
 Use `--map-layout battle` for an even number of seats on the command line.
 Without explicit team assignments, seats alternate between the two sides.
+
+## Cogent policies
+
+**Allow cogent policies**, under Advanced settings, starts unchecked. When the
+room's owner checks it, each player's cogent may steer that player's units
+with a policy during the match. Every player is told in the match chat when
+a policy starts or stops steering a seat.

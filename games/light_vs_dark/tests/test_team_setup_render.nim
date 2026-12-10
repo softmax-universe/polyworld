@@ -306,6 +306,30 @@ doAssert config.diplomacySettings.enabled
 discard frame(vec2(0))
 discard capture(getCurrentDir() / "output/lvd-diplomacy-setup.png")
 
+echo "Testing the owner allows cogent policies under Advanced settings"
+doAssert not config.cogentPolicies
+ui.configPage = 2
+discard frame(vec2(0))
+let
+  policies = cogentPoliciesRect(layout.right + vec2(22, 22 + 168),
+    layout.rightWidth - 44)
+  policiesPoint = (policies.xy + vec2(16, 20)) * sk.uiScale
+discard click(policiesPoint)
+doAssert config.cogentPolicies
+discard frame(vec2(0))
+discard capture(getCurrentDir() / "output/lvd-cogent-policies-setup.png")
+editable = false
+online = true
+discard click(policiesPoint)
+doAssert config.cogentPolicies, "a guest cannot change it"
+discard frame(vec2(0))
+discard capture(getCurrentDir() / "output/lvd-cogent-policies-guest.png")
+editable = true
+online = false
+discard click(policiesPoint)
+doAssert not config.cogentPolicies
+ui.configPage = 0
+
 echo "Testing roster scrolling keeps the Battle Setup title and page in place"
 window.size = ivec2(1000, 970)
 config = smallConfig

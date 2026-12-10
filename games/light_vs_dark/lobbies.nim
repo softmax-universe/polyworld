@@ -568,6 +568,27 @@ when not defined(headless):
       at + vec2(142, 88), width - 142
     )
 
+  proc cogentPoliciesRect*(at: Vec2, width: float32): Rect =
+    ## The checkbox that lets players' cogents run policies in this room.
+    rect(at, vec2(width, 40))
+
+  proc cogentPoliciesControl*(sk: Silky, config: var LvdConfig, at: Vec2,
+      width: float32, enabled: bool) =
+    ## Edits whether a player's cogent may steer their seat with a policy.
+    let
+      box = cogentPoliciesRect(at, width)
+      ink = if enabled: rgbx(240, 237, 225, 255) else: LobbyMuted
+    if sk.interact(box, enabled) == Released:
+      config.cogentPolicies = not config.cogentPolicies
+    sk.drawSprite(
+      if config.cogentPolicies: "check.on" else: "check.off",
+      box.xy + vec2(0, 4), vec2(32), ink
+    )
+    sk.lobbyLabel("Allow cogent policies", box.xy + vec2(42, 0), box.w - 42,
+      "LobbyBold", ink)
+    sk.lobbyLabel("A player's cogent may steer their units. Everyone is told.",
+      at + vec2(0, 48), width, "Hud", LobbyMuted)
+
   proc settingsFooter*(at: Vec2, height: float32): tuple[map, advanced: Vec2] =
     (at + vec2(22, height - 114), at + vec2(22, height - 66))
 
@@ -617,6 +638,9 @@ when not defined(headless):
           p + vec2(0, 266), w)
         sk.lobbyLabel("Layout: " & config.mapSettings.layout.layoutLabel(),
           p + vec2(0, 418), w)
+        sk.lobbyLabel("Cogent policies: " &
+          (if config.cogentPolicies: "allowed" else: "not allowed"),
+          p + vec2(0, 458), w)
       discard sk.teamControls(window, config,
         teamControlsOrigin(at, gameName != nil), w, enabled, occupied)
     elif page == 1:
@@ -646,6 +670,7 @@ when not defined(headless):
         p + vec2(0, 64), w, 1'i32, 300'i32, 1'i32, enabled)
       sk.lobbyNumber("Offer time (s)", config.diplomacySettings.offerSeconds,
         p + vec2(0, 116), w, 1'i32, 600'i32, 5'i32, enabled)
+      sk.cogentPoliciesControl(config, p + vec2(0, 168), w, enabled)
     if showControls:
       if sk.lobbyButton(if page == 1: "Back to match settings" else: "Map generation",
         settingsFooter(at, height).map, w, "terrain", enabled):

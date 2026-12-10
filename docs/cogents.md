@@ -174,7 +174,7 @@ explains how to use them
 | `submit_policy` | actuator | Takes a `name` and a `source`, or `edits` to the source held under that name, and answers `{name, version}`. |
 | `steer_policy` | actuator | Takes `text`, which the game puts in the inbox of the policy that runs, and answers `{name, version, unread}`. |
 | `policies` | sensor, pulled | The policies the game holds, each with its `version` and whether it is the `active` one. With a `name`, that policy and its `source`. |
-| `match` | sensor, subscribed to or pulled | Whether a match is on, and in one its `tick`, `players`, the player's `seat` and name, and whether it is `networked`. |
+| `match` | sensor, subscribed to or pulled | Whether a match is on, and in one its `tick`, `players`, the player's `seat` and name, whether it is `networked`, and whether a policy runs in it (`policies_allowed`). |
 | `policy_status` | sensor, subscribed to or pulled | The `state` of the policy that runs (`none`, `held`, `running`, `off`, `stopped`), why it stopped, what it used of its budget, and its last `PRINT` lines. |
 | `policy_state` | sensor, pulled | The loaded policy's `globals` and `arrays` by name, on `tick`: what the policy knows of the match. With `names`, only those. |
 | `policy_prints` | sensor, subscribed to | Each line the policy writes with `PRINT`, with its tick, as it is written. |
@@ -222,6 +222,16 @@ BASIC, the same language and host functions as the game's bots.
 - The newest policy runs on the player's own seat, beside the player, on every
   simulation tick of a local match. Its orders go through the path every bot's
   do, so a replay records them and needs no source.
+- In a networked match it runs only where the room allows it: **Allow cogent
+  policies** under Advanced settings in the lobby, off by default and part of
+  the room's setup (`cogentPolicies` in `LvdConfig`). The policy runs on its
+  player's machine alone and its orders go to the relay as that player's
+  clicks do, so no other client holds its source.
+- Every player is told while a policy steers a seat. The seat's client records
+  an `ActionPolicy` marker on the match's tape when the policy takes the seat
+  and when it leaves it (`announcePolicy` in `mappings.nim`). The match chat
+  shows it, the spectator scoreboard marks the name with `[cogent]`, and a
+  replay keeps it. A room that does not allow policies records no marker.
 - A new version of the policy that is running takes over in the same match
   with the globals and arrays of the same names as the old one left them.
   A policy under another name and a new match start clean, and a policy
@@ -364,9 +374,11 @@ bulk with no one beside them. It has no cogent, and `-d:cogent` with
   for the old actions. They are not replaced by themselves when the game
   registers: the one cogent that had them still did after its first
   connection.
-- The policy runs in local matches only. A networked match keeps each seat's
-  controller in step with the room's roster, where the player's seat is a
-  human's.
+- The marker for a steering policy is the seat's own word. A changed client
+  could play from a policy and not say so; the game cannot tell a policy's
+  orders from a player's.
+- A networked client that reconnects mid-match loads the policy again with
+  empty globals: its state is not saved across a reconnect.
 - Typed text in the panel is checked by hand only. The render test covers
   clicks, focus, selecting the conversation, Escape and window sizing; it
   cannot type.

@@ -104,6 +104,7 @@ type
     tick: Option[int]
     players: Option[seq[string]] ## Every player's name, by player index.
     networked: Option[bool]
+    policiesAllowed: Option[bool]
     seat: Option[int] ## None when the player watches.
     player: Option[string]
   Reading = Submitted | Steered | PolicyEntry | PolicyList | MatchReading |
@@ -317,7 +318,8 @@ when defined(cogent):
       for index, player in match.config.players:
         players.add player.displayName(index)
       reading = MatchReading(inMatch: true, tick: some(int(match.world.tick)),
-        players: some(players), networked: some(match.networked))
+        players: some(players), networked: some(match.networked),
+        policiesAllowed: some(not match.networked or match.cogentPolicies))
       if seat in 0 ..< players.len:
         reading.seat = some(seat)
         reading.player = some(players[seat])
@@ -411,7 +413,7 @@ when defined(cogent):
       "Sends text to the policy that runs: a way to steer it without new " &
         "code. The game puts it in the policy's inbox as it is, and the " &
         "policy reads it with pullMailbox$() and makes of it what you " &
-        "wrote it to. Refused as failed when no local match is on.",
+        "wrote it to. Refused as failed when no match a policy runs in is on.",
       steerPolicy,
       args = %*{"type": "object", "properties": {
         "text": {"type": "string", "minLength": 1,
@@ -446,7 +448,10 @@ when defined(cogent):
         "players": {"type": "array", "items": text,
           "description": "Every player's name, by player index."},
         "networked": {"type": "boolean",
-          "description": "A policy does not run in a networked match."}},
+          "description": "Other people play in this match over the network."},
+        "policies_allowed": {"type": "boolean",
+          "description": "A policy runs in this match. False in a " &
+            "networked match whose room does not allow cogent policies."}},
         "required": ["in_match"]})
     statusSensor = link.sensor("policy_status",
       "How the policy that runs is doing: its state, why it stopped, what " &

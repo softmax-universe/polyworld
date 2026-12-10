@@ -74,6 +74,11 @@ proc publicChat(chat: ReplayAction, players: int): bool =
     int(chat.playerId) < players and chat.text.len > 0 and
     validateUtf8(chat.text) == -1
 
+proc policyNotice(action: ReplayAction, players: int): bool =
+  ## A seat's word that a cogent policy started or stopped steering it.
+  action.kind == ActionPolicy and action.playerId >= 0 and
+    int(action.playerId) < players
+
 proc syncChatFeed(
     state: var HumanCommunication,
     game: Game,
@@ -105,7 +110,8 @@ proc syncChatFeed(
     var remaining = MaxHumanChatLines
     while state.chatIndex > 0 and remaining > 0:
       dec state.chatIndex
-      if actions[state.chatIndex].publicChat(players):
+      if actions[state.chatIndex].publicChat(players) or
+          actions[state.chatIndex].policyNotice(players):
         dec remaining
   while state.chatIndex < actions.len and
     actions[state.chatIndex].tick <= tick:
@@ -114,6 +120,16 @@ proc syncChatFeed(
       if chat.publicChat(players):
         state.addMatchNotice(game, chat.tick)
         state.addLine(game, chat.playerId, chat.text)
+      elif chat.policyNotice(players):
+        # Every player reads when a cogent's policy takes or leaves a seat.
+        state.addMatchNotice(game, chat.tick)
+        if state.feed.len >= MaxHumanChatLines: state.feed.delete(0)
+        state.feed.add HumanChatLine(player: -1, name: "Match",
+          text: game.config.players[chat.playerId].displayName(
+            int(chat.playerId)) & (if chat.first == 1:
+              "'s cogent policy is steering their units"
+            else: "'s cogent policy stopped steering"),
+          localNotice: true)
   state.addMatchNotice(game, tick)
 
 proc syncChatFeed*(state: var HumanCommunication, game: Game) =

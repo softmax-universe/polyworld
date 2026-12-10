@@ -320,7 +320,7 @@ proc decide(w: World) =
       run.replayPlayer.data = run.recorder.data
     var action: ReplayAction
     while run.replayPlayer.takeActionAt(uint32(w.tick), action):
-      if action.kind notin {ActionChat, ActionPing} and
+      if action.kind notin {ActionChat, ActionPing, ActionPolicy} and
         w.applyReplayAction(action):
           run.metrics.command(int(action.playerId), w.tick)
   else:

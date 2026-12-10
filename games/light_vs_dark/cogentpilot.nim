@@ -1,6 +1,11 @@
 ## A policy steering the local player's own units: a BASIC program, the same
 ## kind the game's bots are, running on the human's seat beside the human.
 ##
+## It runs in a local match, and in a networked one whose room allows cogent
+## policies. There it runs on its player's machine only and its orders go to
+## the relay as the player's own do. Either way the match's tape says while
+## a policy steers the seat (`announcePolicy`), for the other players to see.
+##
 ## The player's cogent writes it and submits it (see `cogentchat`). Nothing
 ## here knows about the cogent: a pilot is a name, a version and a source.
 ## Its commands go through the path every bot's do, so a match records them
@@ -22,7 +27,7 @@
 import std/[json, options, os, strutils]
 import bassy
 import polyworld/[annotations, mailboxes, policyhosts]
-import bots, maps, sim, replays, replaylibraries
+import bots, content, maps, mappings, sim, replays, replaylibraries
 
 const
   MaxPrintLines = 12
@@ -65,6 +70,9 @@ type Pilot = object
                     ## the player has it switched off.
   fault: string   ## Why it stopped, once it has.
   networkTold: bool
+  said: bool      ## What the other players were last told: a policy steers.
+  saidTick: int32
+  heard: bool     ## The match's tape agrees with `said`.
   prints: seq[PilotPrint]
   fresh: seq[PilotPrint] ## Printed since `takePilotPrints`.
   line: string
@@ -166,7 +174,7 @@ proc tellPilot*(text: string): string =
   if text.len == 0 or text.len > MaxChatBytes:
     return "text must be 1 to " & $MaxChatBytes & " bytes."
   if pilot.game == nil:
-    return "No local match is on, so there is no policy to tell. The " &
+    return "No match a policy runs in is on, so there is none to tell. The " &
       "match sensor says when one is."
   template inbox(): untyped = pilot.game.inboxes[pilot.playerSeat]
   if inbox == nil:
@@ -268,25 +276,34 @@ replaySaved = proc(path: string, data: ReplayData) =
 proc steer*(game: Game, seat: int): seq[string] =
   ## Keeps the right policy running for `seat` in `game`. Call it every frame
   ## of a match. Returns what there is to tell the player.
-  if game == nil or game.world == nil or game.replayMode or game.networked or
+  if game == nil or game.world == nil or game.replayMode or
+      (game.networked and not game.cogentPolicies) or
       seat notin 0 ..< game.brains.len:
     # Nothing here for the policy to steer: it is held, not running. Why it
     # stopped, and what it printed, stay readable until the next match.
+    if pilot.game != nil and pilot.game == game and pilot.brain != nil and
+        pilot.seat in 0 ..< game.brains.len and
+        game.brains[pilot.seat] == pilot.brain:
+      # The player left the seat with the match still on.
+      game.brains[pilot.seat] = nil
     pilot.game = nil
     pilot.playerSeat = -1
     pilot.loaded = ""
     pilot.brain = nil
-    # A networked match keeps a seat's controller in step with the room's
-    # roster, where this seat is a human's.
+    # A networked match runs a policy only where its room allows them.
     if game != nil and game.world != nil and game.networked and
         not game.replayMode and seat in 0 ..< game.brains.len and
         pilot.name.len > 0 and not pilot.networkTold:
       pilot.networkTold = true
-      result.add "Your cogent's policy runs in local matches only for now."
+      result.add "This room does not allow cogent policies, so yours is " &
+        "held and not running."
     return
   if pilot.game != game:
     # A new match starts with no controller on this seat.
     pilot.game = game
+    pilot.networkTold = false
+    pilot.said = false
+    pilot.heard = true
     pilot.loaded = ""
     pilot.brain = nil
     pilot.fault = ""
@@ -353,6 +370,23 @@ proc steer*(game: Game, seat: int): seq[string] =
     # A policy that breaks a limit or errs is stopped for good by the game.
     pilot.fault = pilot.brain.lastError
     result.add "Your cogent's policy stopped: " & pilot.fault
+  # The other players are told while a policy steers this seat, and again
+  # when it stops. In a networked match the telling travels as an order
+  # does, and one that was lost is sent again.
+  let
+    steers = pilot.brain != nil and not pilot.brain.failed and
+      game.brains[seat] == pilot.brain
+    now = game.world.tick
+  if steers != pilot.said:
+    if game.announcePolicy(int32(seat), steers):
+      pilot.said = steers
+      pilot.saidTick = now
+      pilot.heard = not game.networked
+  elif not pilot.heard and now - pilot.saidTick >= TickRate * 3:
+    if game.policySteers(int32(seat)) == steers:
+      pilot.heard = true
+    elif game.announcePolicy(int32(seat), steers):
+      pilot.saidTick = now
 
 proc pilotStatus*(): PilotStatus =
   ## What the policy's author needs to know about how it is doing.

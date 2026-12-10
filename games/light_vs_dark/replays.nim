@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 149'u16
+  ReplayGameVersion* = 150'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -46,7 +46,9 @@ const
   ActionSelfPreservation* = 26'u8
   ActionCancelQueuedBuild* = 27'u8
   ActionRepeatTraining* = 28'u8
-  ActionKindHigh* = ActionRepeatTraining
+  ActionPolicy* = 29'u8
+    ## A seat's player says a cogent policy started or stopped steering it.
+  ActionKindHigh* = ActionPolicy
   AppendableActions = {ActionMove, ActionAttackMove, ActionAttack,
     ActionHarvest, ActionDeposit, ActionBuild, ActionRepair, ActionAttackGround,
     ActionTrain}
@@ -174,7 +176,7 @@ proc initReplayRecorder*(setup: Setup): ReplayRecorder =
 proc commandCount*(data: ReplayData): int =
   ## Counts gameplay commands without including chat or map pings.
   for action in data.actions:
-    if action.kind notin {ActionChat, ActionPing}:
+    if action.kind notin {ActionChat, ActionPing, ActionPolicy}:
       inc result
 
 proc validateChat(action: ReplayAction, setup: Setup) =
@@ -224,6 +226,27 @@ proc validatePing*(action: ReplayAction, setup: Setup,
     (setup.players.len < 64 and (audience shr setup.players.len) != 0):
       fail("replay ping has an invalid audience")
 
+proc validatePolicy*(action: ReplayAction, setup: Setup) =
+  ## Validates a policy marker, which carries only on or off in `first`.
+  if action.kind != ActionPolicy or action.playerId < 0 or
+    int(action.playerId) >= setup.players.len:
+      fail("replay policy marker names an unknown player")
+  if setup.maximumTicks > 0 and action.tick > setup.maximumTicks:
+    fail("replay policy marker exceeds the configured duration")
+  if action.first notin 0'i32 .. 1'i32 or action.entityId != NoEntity or
+    action.second != 0 or action.third != 0 or action.target != 0 or
+    action.append or action.offset != FixedVec2Zero or action.text.len > 0:
+      fail("replay policy marker has an invalid payload")
+
+proc policySteers*(actions: openArray[ReplayAction], player: int32,
+    tick: uint32): bool =
+  ## True when the last marker `player` sent by `tick` says a policy steers.
+  for index in countdown(actions.high, 0):
+    let action = actions[index]
+    if action.kind == ActionPolicy and action.playerId == player and
+        action.tick <= tick:
+      return action.first == 1
+
 proc record*(recorder: ReplayRecorder, action: ReplayAction) =
   ## Appends one accepted command in deterministic tick order.
   if recorder == nil:
@@ -245,6 +268,8 @@ proc record*(recorder: ReplayRecorder, action: ReplayAction) =
     action.validatePing(recorder.data.header.setup)
     if recorder.pingCount >= MaxReplayPings:
       fail("replay ping limit exceeded")
+  elif action.kind == ActionPolicy:
+    action.validatePolicy(recorder.data.header.setup)
   elif action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")
   recorder.data.actions.appendAction(action, MaxReplayActions)
@@ -338,6 +363,9 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
     return
   if action.kind == ActionPing:
     action.validatePing(setup)
+    return
+  if action.kind == ActionPolicy:
+    action.validatePolicy(setup)
     return
   if action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")

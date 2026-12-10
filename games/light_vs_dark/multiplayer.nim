@@ -3,7 +3,7 @@ import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mai
   bots, content, controls, mappings, presets, replays, sim
 
 const
-  LvdNetworkProtocol* = 10'u32
+  LvdNetworkProtocol* = 11'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
   LiveMatchSpeed* =
     LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
@@ -75,7 +75,7 @@ proc decodeSubmission*(bytes: string): ReplayAction =
         uint32(ActionHoldFire), uint32(ActionHoldPosition), uint32(ActionSurrender),
         uint32(ActionFireOnMove), uint32(ActionAutoHeal), uint32(ActionAutoRaise),
         uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild),
-        uint32(ActionRepeatTraining)]):
+        uint32(ActionRepeatTraining), uint32(ActionPolicy)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())
@@ -171,6 +171,7 @@ proc prepareNetworkMatch*(client: RoomClient,
   if config.playerCount == 0: reject("At least one occupied seat is required")
   let game = newLocalMatch(config, owned)
   game.networked = true
+  game.cogentPolicies = config.cogentPolicies
   result = NetworkMatch(client: client, game: game, revision: snapshot.revision,
     relayTickRate: snapshot.tickRate.int, playerSeats: playerSeats,
     setupDigest: snapshot.setupHash())
@@ -215,7 +216,10 @@ proc syncControllers*(session: NetworkMatch) =
       isLocalBot = current.owner == session.client.participant and
         current.owner != 0 and current.kind == BotSeat
     if not isLocalBot:
-      session.game.brains[player] = nil
+      # Only a bot this client ran leaves with its seat: a seat that was
+      # never a local bot's may carry its player's cogent policy.
+      if wasLocalBot:
+        session.game.brains[player] = nil
     elif not wasLocalBot or previous.name != current.name:
       let source = if stableSeat < session.sources.len:
           session.sources[stableSeat] else: ""
@@ -382,13 +386,16 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
     try:
       if action.kind == ActionPing:
         action.validatePing(game.recorder.data.header.setup, submission = true)
+      elif action.kind == ActionPolicy:
+        action.validatePolicy(game.recorder.data.header.setup)
       else:
         action.validateAction(game.recorder.data.header.setup)
     except ReplayError as error:
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender}:
+    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender,
+        ActionPolicy}:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and
@@ -412,6 +419,12 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       elif action.kind == ActionPing:
         discard game.deliverMapPing(action.playerId, action.first,
           action.second, int32(packet.tick), action.pingKind())
+      elif action.kind == ActionPolicy:
+        # A marker for the other players, outside the world. A room that
+        # does not allow policies shows none.
+        if game.cogentPolicies and
+            game.recorder.data.actions.len < MaxReplayActions:
+          game.recorder.record(action)
       else:
         let accepted = w.applyReplayAction(action)
         if accepted:

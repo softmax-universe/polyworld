@@ -29,14 +29,15 @@ proc exchange*(fixture: NetworkFixture) =
     if not sent: return
   doAssert false, "Relay fixture exchange did not settle"
 
-proc newFixture*(seats = 3): NetworkFixture =
+proc newFixture*(seats = 3, cogentPolicies = false): NetworkFixture =
   ## Creates two human controllers and leaves the remaining slots unoccupied.
   result = NetworkFixture(relay: Relay())
   for i in 0 ..< 2:
     result.clients[i] = RoomClient(identity: lvdIdentity(), name: "Player " & $i)
     result.clients[i].opened()
   result.exchange()
-  let config = defaultConfig(seats)
+  var config = defaultConfig(seats)
+  config.cogentPolicies = cogentPolicies
   result.clients[0].send(RoomMessage(kind: CreateRoom, name: "Generic LvD",
     number: seats.uint32, tickRate: TickRate.uint32, payload: config.toJson()))
   result.exchange()

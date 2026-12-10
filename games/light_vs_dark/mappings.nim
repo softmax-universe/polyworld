@@ -105,3 +105,36 @@ proc activeMapPings*(game: Game, viewer: int32): seq[MapPing] =
     result = visiblePings(game.replayData.actions, viewer, game.world.tick)
   else:
     result = visiblePings(game.mapPingActions, viewer, game.world.tick)
+
+proc announcePolicy*(game: Game, player: int32, steering: bool): bool =
+  ## Tells every player that a cogent policy started or stopped steering
+  ## `player`'s seat. Like a ping it is on the tape and outside the world.
+  ## Returns false when it could not be sent, to try again.
+  if game == nil or game.world == nil or game.recorder == nil or
+    game.replayMode or game.historyPlayback or
+    player < 0 or player >= game.world.players.len or
+    game.recorder.data.actions.len >= MaxReplayActions:
+      return false
+  var action = ReplayAction(kind: ActionPolicy, playerId: player,
+    entityId: NoEntity, first: int32(steering),
+    tick: uint32(max(0'i32, game.world.tick)))
+  if game.networked:
+    if game.submissions.len >= 4096:
+      return false
+    game.submissions.add action
+  else:
+    game.recorder.record(action)
+  true
+
+proc policySteers*(game: Game, player: int32): bool =
+  ## True when `player` has said a cogent policy steers the seat, as of the
+  ## displayed tick: live, in history and in a replay alike.
+  if game == nil or game.world == nil or player < 0:
+    return false
+  let tick = uint32(max(0'i32, game.world.tick))
+  if game.recorder != nil:
+    game.recorder.data.actions.policySteers(player, tick)
+  elif game.replayMode or game.historyPlayback:
+    game.replayData.actions.policySteers(player, tick)
+  else:
+    false

@@ -1014,6 +1014,9 @@ proc drawMinimapCamera(
     )
   )
 
+const PolicyMark* = " [cogent]"
+  ## Follows the name of a player whose cogent's policy steers their seat.
+
 proc spectatorScoreRows*(teamColors: openArray[ColorRGBX] = []):
     seq[SpectatorScoreEntry] =
   ## Reads each seat's resources and combat totals from the displayed world.
@@ -1023,7 +1026,8 @@ proc spectatorScoreRows*(teamColors: openArray[ColorRGBX] = []):
     let side = addr run.world.players[player]
     result.add SpectatorScoreEntry(player: player.int32,
       name: "P" & $(player + 1) & ": " &
-        run.config.players[player].displayName(player),
+        run.config.players[player].displayName(player) &
+        (if run.policySteers(player.int32): PolicyMark else: ""),
       color: (if player < teamColors.len: teamColors[player]
         else: rgbx(226, 230, 239, 255)),
       gold: side.gold.int, wood: side.wood.int,

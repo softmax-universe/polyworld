@@ -74,7 +74,7 @@ const steps = {
     const { app, coworld, guide, sensors, actuators } = (await peer.hello()).frame.params
     check(app.id === 'polyworld-lvd' && app.kind === 'game', `app is ${show(app)}`)
     check(coworld?.id?.startsWith('cow_') && coworld.league?.startsWith('league_'), `coworld is ${show(coworld)}`)
-    for (const word of ['submit_policy', 'policy_status', 'policies', 'match', 'local matches only', '/cogent', 'todo_create', 'display_view', 'client_events',
+    for (const word of ['submit_policy', 'policy_status', 'policies', 'match', 'policies_allowed', '/cogent', 'todo_create', 'display_view', 'client_events',
       'replay_open', 'replay_library', 'opponent_download'])
       check(guide.includes(word), `the guide does not mention ${word}`)
     for (const word of ['policy_create', 'policy_update', 'policy_list', 'surface.act', 'surface.event', 'replay.open', '/approve'])

@@ -353,6 +353,8 @@ type
     historyPlayback*: bool
     replayMode*: bool
     networked*: bool
+    cogentPolicies*: bool
+      ## A networked room's setting: its players' cogents may run policies.
     submissions*: seq[ReplayAction]
     chatSubmissions*: seq[ChatSubmission]
     networkActions*: seq[ReplayAction]
@@ -5996,7 +5998,7 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
   if player < 0 or player >= w.players.len:
     return false
   case action.kind
-  of ActionChat, ActionPing:
+  of ActionChat, ActionPing, ActionPolicy:
     false
   of ActionSurrender:
     if action.entityId != NoEntity or action.first != 0 or

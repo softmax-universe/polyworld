@@ -22,6 +22,8 @@ type LvdConfig* = object
   playerSlot*: int32
   mapSettings*: MapSettings
   diplomacySettings*: DiplomacySettings
+  cogentPolicies*: bool
+    ## Players' cogents may run policies on their seats in a networked match.
 
 proc newHook*(settings: var MapSettings) = settings = MapSettings()
 proc newHook*(settings: var DiplomacySettings) = settings = DiplomacySettings()

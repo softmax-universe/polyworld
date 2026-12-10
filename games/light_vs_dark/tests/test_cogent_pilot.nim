@@ -154,10 +154,12 @@ let next = newMatch()
 doAssert next.steer(0).told("miner (version 4)") and next.brains[0] != nil
 doAssert pilotStatus().state == "running"
 
-# A networked match and a replay are left alone.
+# A networked match whose room does not allow policies, and a replay, are
+# left alone. `test_cogent_policy_network` plays a room that allows them.
 let networked = newMatch()
 networked.networked = true
-doAssert networked.steer(0).told("local matches only") and networked.brains[0] == nil
+doAssert networked.steer(0).told("does not allow cogent policies") and
+  networked.brains[0] == nil
 doAssert networked.steer(0).len == 0, "said once"
 let replay = newMatch()
 replay.replayMode = true
@@ -184,7 +186,7 @@ for (edits, why) in [(%*[{"old": "ticks + 7", "new": ""}], "occurs 0 times"),
 # from the seat itself, and the policy reads it on its next tick. Chat from
 # another player is in the same inbox, under that player's id. With no
 # local match on there is no inbox.
-doAssert "No local match is on" in tellPilot("hold")
+doAssert "No match a policy runs in is on" in tellPilot("hold")
 let steered = newMatch()
 setPilot("knobs", Knobs, 1)
 doAssert steered.steer(0).told("knobs (version 1) is steering your units")

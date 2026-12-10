@@ -872,20 +872,21 @@ proc runFrontend*() =
                   humanSeat = humanAfterRemoval(humanSeat, config.playerCount, step)
             let
               fill = layout.left + vec2(22, layout.panelHeight - 164)
-              botWidth = 216.0'f
-            sk.lobbyLabel("Fill empty slots", fill, 210, "LobbyBold")
+              botWidth = 346.0'f
+            sk.lobbyLabel("Fill empty slots", fill, 156, "LobbyBold")
             var botNames: seq[string]
             for bot in bots:
               botNames.add bot.name
             if chosenPolicy.name notin botNames:
               botNames.add chosenPolicy.name
-            sk.lobbySelect(window, lobbyUi.selectedBot, botNames, fill + vec2(216, 0),
-              botWidth, editable and not modal)
+            sk.lobbyBotSelect(window, lobbyUi.selectedBot, botNames,
+              lobbyUi.fillBotMenu, fill + vec2(162, 0), botWidth,
+              editable and not modal)
             for bot in bots:
               if bot.name == lobbyUi.selectedBot:
                 chosenPolicy = bot
             if sk.lobbyButton("Fill " & $emptyCount & " slots",
-              fill + vec2(444, 0), 198, "cross",
+              fill + vec2(520, 0), 168, "cross",
               editable and emptyCount > 0 and not modal and
                 roster.assignmentsEnabled(online)):
                 for i in 0 ..< config.playerCount:
@@ -897,7 +898,7 @@ proc runFrontend*() =
                   elif i != humanSeat and localPolicies[i].bytes.len == 0:
                     localPolicies[i] = chosenPolicy
             if sk.lobbyButton("Shuffle players",
-              fill + vec2(654, 0), layout.leftWidth - 698, "shuffle",
+              fill + vec2(700, 0), layout.leftWidth - 744, "shuffle",
               editable and not modal and roster.assignmentsEnabled(online)):
                 var seats: seq[int]
                 for i in 0 ..< config.playerCount:

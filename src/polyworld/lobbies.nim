@@ -181,10 +181,11 @@ proc lobbySelect*[T](
   else:
     sk.lobbyLabel($value, at, width, tint = LobbyMuted)
 
-proc lobbyBotPopup*(at, size, view: Vec2, count: int): Rect =
-  ## Opens above the selector when needed and keeps its popup in the viewport.
+proc lobbyBotPopup*(at, size, view: Vec2, count: int,
+    contentWidth = 0.0'f): Rect =
+  ## Opens above the selector when needed, widens to fit long names, and stays in view.
   let
-    width = min(size.x, max(0.0'f, view.x - 16))
+    width = min(max(size.x, contentWidth), max(0.0'f, view.x - 16))
     height = min(size.y * count.float32, max(0.0'f, view.y - 16))
     below = at.y + size.y
     top = if below + height <= view.y - 8: below else: at.y - height
@@ -236,7 +237,12 @@ proc lobbyBotSelect*(
   ))
   if menu.open:
     popupOpen()
-    let popup = lobbyBotPopup(at, bounds.wh, sk.rootSize, options.len)
+    var maxOptionWidth = 0.0'f
+    for option in options:
+      maxOptionWidth = max(maxOptionWidth, sk.getTextSize(sk.textStyle, option).x)
+    let
+      contentWidth = maxOptionWidth + sk.theme.padding.float32 * 2 + 12.0'f
+      popup = lobbyBotPopup(at, bounds.wh, sk.rootSize, options.len, contentWidth)
     sk.pushLayer(PopupsLayer)
     sk.pushRawClipRect(popup)
     sk.draw9Patch("dropdown.9patch", sk.theme.dropdownPatch,
@@ -392,32 +398,36 @@ proc seatPicker*(
   sk.pushLayer(PopupsLayer)
   let
     view = window.viewSize.vec2 / sk.uiScale
-    at = (view - vec2(520, 480)) * 0.5'f
+    modalWidth = min(620.0'f, max(520.0'f, view.x - 32.0'f))
+    innerWidth = modalWidth - 48.0'f
+    halfWidth = (innerWidth - 20.0'f) * 0.5'f
+    at = (view - vec2(modalWidth, 480)) * 0.5'f
   discard sk.interact(rect(vec2(0), view), true)
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 180))
-  sk.lobbyPanel(at, vec2(520, 480))
+  sk.lobbyPanel(at, vec2(modalWidth, 480))
   sk.lobbyLabel("PLAYER " & $(ui.selectedSeat + 1), at + vec2(24, 16),
-    400, "LobbyHeading")
-  if sk.lobbyButton("Play as you", at + vec2(24, 72), 472, "character"):
+    innerWidth, "LobbyHeading")
+  if sk.lobbyButton("Play as you", at + vec2(24, 72), innerWidth, "character"):
     result = SlotChoice(chosen: true, human: true)
   var botNames: seq[string]
   for bot in bots:
     botNames.add bot.name
   if botNames.len > 0 and ui.selectedSeatBot notin botNames:
     ui.selectedSeatBot = botNames[0]
-  sk.lobbyLabel("Bot policy", at + vec2(24, 124), 472)
+  sk.lobbyLabel("Bot policy", at + vec2(24, 124), innerWidth)
   if sk.lobbyButton("Add bot", at + vec2(24, 220),
-    472, "settings", bots.len > 0):
+    innerWidth, "settings", bots.len > 0):
       for i, bot in bots:
         if bot.name == ui.selectedSeatBot:
           result = SlotChoice(chosen: true, bot: i)
           break
   if sk.lobbyButton("Choose local .bas / .zip...", at + vec2(24, 324),
-    472, "cross"):
+    innerWidth, "cross"):
       result = SlotChoice(chosen: true, file: true)
-  if sk.lobbyButton("Clear slot", at + vec2(24, 376), 226, "minus"):
+  if sk.lobbyButton("Clear slot", at + vec2(24, 376), halfWidth, "minus"):
     result = SlotChoice(chosen: true, clear: true)
-  if sk.lobbyButton("Cancel", at + vec2(270, 376), 226, "arrow_left") or
+  if sk.lobbyButton("Cancel", at + vec2(24 + halfWidth + 20, 376), halfWidth,
+      "arrow_left") or
     window.buttonPressed[KeyEscape]:
       ui.selectedSeat = -1
   # Draw last so dropdown rows cover the modal's other controls.
@@ -428,11 +438,11 @@ proc seatPicker*(
       botNames,
       ui.seatBotMenu,
       at + vec2(24, 164),
-      472
+      innerWidth
     )
   else:
     sk.lobbyLabel("No bundled bots", at + vec2(24, 164),
-      472, tint = LobbyMuted)
+      innerWidth, tint = LobbyMuted)
   if result.chosen or ui.selectedSeat < 0:
     ui.seatBotMenu = LobbyBotMenu()
   sk.popLayer()

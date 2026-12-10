@@ -15,6 +15,10 @@ block:
   doAssert readinessColor(false) == LobbyRed
   doAssert readinessColor(true) == LobbyGreen
   doAssert gotaLobbies.readinessColor(false) == LobbyRed
+  let expanded = lobbyBotPopup(vec2(100, 200), vec2(216, 40), vec2(1280, 720), 4, 540.0'f)
+  doAssert expanded.w == 540.0'f
+  let clamped = lobbyBotPopup(vec2(900, 200), vec2(216, 40), vec2(1280, 720), 4, 1500.0'f)
+  doAssert clamped.w == 1264.0'f and clamped.x == 8.0'f
   static:
     doAssert compiles(block:
       let sk = Silky()

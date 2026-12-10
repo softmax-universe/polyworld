@@ -105,13 +105,16 @@ proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark:
     image.text(budgetMark, badgeX, y + 112, 104, 52, gold, strong = true, centered = true)
     image.text("BUDGET", badgeX, y + 164, 104, 15, muted, strong = true, centered = true)
 
-proc tierResult(image: Image, spec: JsonNode, x, y: int, tierTwo: bool) =
+proc baseTierResult(spec: JsonNode): JsonNode =
   let base = spec["results"].getElems.filterIt(it["upgrade"].getInt == 0)
   if base.len != 1:
     raise newException(ValueError, "Expected a single base result for " & spec["id"].getStr)
+  base[0]
+
+proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int,
+    tierTwo, flipped: bool) =
   let
-    baseResult = base[0]
-    passed = baseResult["passed"].getBool
+    passed = flipped or baseResult["passed"].getBool
     tint = if passed: green else: red
     fill = if passed:
         (if tierTwo: tierTwoGreenBackground else: greenBackground)
@@ -120,11 +123,12 @@ proc tierResult(image: Image, spec: JsonNode, x, y: int, tierTwo: bool) =
     goal = spec["goal"].getStr
     wins = baseResult["outcome_counts"].getOrDefault("A").getInt
     wonMost = wins * 2 > baseResult["trials"].getInt
-    time = if passed and (goal == "winA" or (goal == "surviveA" and wonMost)):
+    time = if not flipped and passed and (goal == "winA" or (goal == "surviveA" and wonMost)):
         baseResult["median_winning_seconds"].getFloat
       else: baseResult["median_seconds"].getFloat
     seconds = $int(round(time)) & "s"
-    relation = if passed:
+    relation = if flipped: "Wins most"
+      elif passed:
         case goal
         of "winA": "Beats in"
         of "surviveA": "Outlasts"
@@ -134,7 +138,8 @@ proc tierResult(image: Image, spec: JsonNode, x, y: int, tierTwo: bool) =
         of "winA": "Win target missed"
         of "surviveA": "Survival target missed"
         else: "Hold target missed"
-    timing = if passed and goal == "surviveA" and wonMost: seconds & " median win"
+    timing = if flipped: seconds & " median fight"
+      elif passed and goal == "surviveA" and wonMost: seconds & " median win"
       elif passed: seconds & " median"
       else: seconds & " median fight"
   image.box(x, y, CenterWidth, RowHeight - 8, fill)
@@ -168,10 +173,18 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
     elif formation in ["compact", "lines"] and spec["b"]["kind"].getStr == "Archers":
       "Kites together"
     else: ""
-  image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)
-  image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo, opposingSetup)
+  let base = if tier > 0: spec.baseTierResult else: nil
+  # Show the observed majority winner first in this matchup on the Tier 3 poster.
+  let flipped = tier == 3 and spec["id"].getStr == "daemon-spider-package" and
+    base["outcome_counts"].getOrDefault("B").getInt * 2 > base["trials"].getInt
+  if flipped:
+    image.armyCard(spec["b"], ax, y, root, "", showInvestment, tierTwo, opposingSetup)
+    image.armyCard(spec["a"], bx, y, root, budgetMark, showInvestment, tierTwo, setup)
+  else:
+    image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)
+    image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo, opposingSetup)
   if tier > 0:
-    image.tierResult(spec, cx, y, tierTwo)
+    image.tierResult(spec, base, cx, y, tierTwo, flipped)
     return
   let passed = spec["passed"].getBool
   let partial = showInvestment and not passed and spec["results"].getElems.anyIt(it["passed"].getBool)

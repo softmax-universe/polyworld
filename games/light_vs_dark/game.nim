@@ -11,10 +11,14 @@ import
   content,
   maps as mapgen,
   sim,
-  bots,
   controls,
   presets, multiplayer,
   replays
+
+when not defined(embedViewer):
+  import bots
+
+export sim.cloneWorldWithoutMap, sim.restoreWorldKeepingMap
 
 when defined(coworld):
   import jsony, polyworld/coworld
@@ -274,7 +278,10 @@ proc initializeMatch*() =
     let
       kinds = controllerKinds(playerCount, options.playerSlot)
       expanded = options.botGroups.expandBotSources(kinds)
-    loadBots(run, expanded)
+    when not defined(embedViewer):
+      loadBots(run, expanded)
+    else:
+      discard expanded
     var players: seq[ReplayPlayerSetup]
     for i, origin in gameMap.hallOrigin:
       players.add ReplayPlayerSetup(
@@ -325,9 +332,10 @@ proc decide(w: World) =
           run.metrics.command(int(action.playerId), w.tick)
   else:
     flushPlayerCommands(run)
-    runBotDecisions(run)
+    when not defined(embedViewer):
+      runBotDecisions(run)
 
-proc verifyTick(game: Game) =
+proc verifyTick*(game: Game) =
   ## Compares one tick against its recorded fingerprint.
   let hashes =
     if game.recorder != nil: game.recorder.data.hashes
@@ -338,7 +346,7 @@ proc verifyTick(game: Game) =
     game.hashCheck
   )
 
-proc advanceGame*() =
+proc advanceGame*(verifyHash = true, recordMetrics = true) =
   ## Advances the live world by one tick and verifies it when replaying.
   if run.historyPlayback and run.world.tick == 0:
     # Tick-zero messages are display records and have no simulation effects.
@@ -350,12 +358,14 @@ proc advanceGame*() =
     if run.world.tick mod DecisionTicks != 0:
       # Messages can arrive between decisions and share the same tape cursor.
       decide(run.world)
-    run.verifyTick()
+    if verifyHash:
+      run.verifyTick()
   elif run.recorder != nil:
     run.recorder.recordHash(run.stateHash())
-  run.sampleMetrics(run.world.over or
-    (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
-  run.metrics.finishTick(run.world.tick)
+  if recordMetrics:
+    run.sampleMetrics(run.world.over or
+      (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
+    run.metrics.finishTick(run.world.tick)
 
 proc recordingData*(): ReplayData =
   ## Captures the full recorded timeline, including ticks after a rewind.
@@ -410,10 +420,11 @@ proc runHeadless*() =
   var
     pacer = initTickPacer(options.headlessTickRate)
     pollers: seq[RequestPoll]
-  if options.waitForLlm and not run.replayMode:
-    for vm in run.brains:
-      if vm != nil:
-        pollers.add vm.pollRequests
+  when not defined(embedViewer):
+    if options.waitForLlm and not run.replayMode:
+      for vm in run.brains:
+        if vm != nil:
+          pollers.add vm.pollRequests
   while ((not run.replayMode and run.maximumTicks == 0) or
       run.world.tick < run.maximumTicks) and
       not run.world.over:
@@ -438,17 +449,18 @@ proc runHeadless*() =
       &"units {run.world.unitCount(player):>3}  " &
       &"buildings {run.world.buildingCount(player):>2}  " &
       &"gathered {run.world.players[player].goldGathered + run.world.players[player].woodGathered:>7}"
-  if not run.replayMode:
-    for player in 0'i32 ..< int32(run.world.players.len):
-      let brain = run.brains[player]
-      if brain == nil:
-        continue
-      if brain.failed:
-        when not defined(coworld):
-          echo &"         script FAILED: {brain.lastError}"
-      else:
-        echo &"         {brain.decisions} decisions, last used " &
-          &"{brain.lastInstructions} instructions and {brain.lastWork} work"
+  when not defined(embedViewer):
+    if not run.replayMode:
+      for player in 0'i32 ..< int32(run.world.players.len):
+        let brain = run.brains[player]
+        if brain == nil:
+          continue
+        if brain.failed:
+          when not defined(coworld):
+            echo &"         script FAILED: {brain.lastError}"
+        else:
+          echo &"         {brain.decisions} decisions, last used " &
+            &"{brain.lastInstructions} instructions and {brain.lastWork} work"
   echo "  ", describeResult()
   echo &"  {pathSearches} path searches, {pathExpansions} expansions"
 

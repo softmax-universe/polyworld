@@ -174,21 +174,27 @@ when not defined(headless):
 
   proc readLvdPreferences*(window: Window = nil): Preferences =
     ## Loads bindings and converts a saved pixel zoom on its first display.
-    loadLvdShortcuts()
-    result = readPreferences("Polyworld LvD")
-    if getConfig("Polyworld LvD", "settings.json").len == 0:
-      result.bindings = LvdControlProfile.defaults
+    when defined(embedViewer):
+      discard window
+      currentShortcuts = DefaultShortcuts
+      shortcutSettingsError = ""
+      result = Preferences(bindings: LvdControlProfile.defaults)
     else:
-      result.bindings.migrateLvdBindings()
-    shortcutSettingsError.add currentShortcuts.reconcileShortcutInputs(
-      result.bindings)
-    if window != nil and result.uiScaleMode == CustomUiScale and
-        not result.uiScaleInPoints:
-      result.uiScalePercent = clamp(
-        int(result.uiScalePercent.float32 / window.uiDensity + 0.5'f),
-        25, 400)
-      result.uiScaleInPoints = true
-      result.savePreferences("Polyworld LvD")
+      loadLvdShortcuts()
+      result = readPreferences("Polyworld LvD")
+      if getConfig("Polyworld LvD", "settings.json").len == 0:
+        result.bindings = LvdControlProfile.defaults
+      else:
+        result.bindings.migrateLvdBindings()
+      shortcutSettingsError.add currentShortcuts.reconcileShortcutInputs(
+        result.bindings)
+      if window != nil and result.uiScaleMode == CustomUiScale and
+          not result.uiScaleInPoints:
+        result.uiScalePercent = clamp(
+          int(result.uiScalePercent.float32 / window.uiDensity + 0.5'f),
+          25, 400)
+        result.uiScaleInPoints = true
+        result.savePreferences("Polyworld LvD")
 
 
   proc lvdSettingsPanel*(sk: Silky, window: Window,

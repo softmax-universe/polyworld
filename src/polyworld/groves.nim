@@ -81,15 +81,37 @@ proc rockSettings*(dark: bool, variant, seed: int): rocks.RockSettings =
     else: LightRockColor
   result.tint *= 0.92'f + (variant mod 4).float32 * 0.045'f
 
+var
+  treeMaterialsLoaded = false
+  cachedTreeMaterials: trees.TreeMaterials
+  rockMaterialsLoaded = false
+  cachedRockMaterials: rocks.RockMaterials
+
+proc sharedTreeMaterials(): trees.TreeMaterials =
+  if not treeMaterialsLoaded:
+    cachedTreeMaterials = trees.loadMaterials(1)
+    treeMaterialsLoaded = true
+  cachedTreeMaterials
+
+proc sharedRockMaterials(): rocks.RockMaterials =
+  if not rockMaterialsLoaded:
+    cachedRockMaterials = rocks.loadMaterials()
+    rockMaterialsLoaded = true
+  cachedRockMaterials
+
 proc generateGrove*(
   seed: int,
   kinds: set[BrushKind] = {LightTree, DarkTree, LightRock, DarkRock},
   withStumps = false
 ): Grove =
   ## Generates reusable model variants with shared project textures.
-  let
-    treeMaterials = trees.loadMaterials(1)
-    rockMaterials = rocks.loadMaterials()
+  var
+    treeMaterials: trees.TreeMaterials
+    rockMaterials: rocks.RockMaterials
+  if LightTree in kinds or DarkTree in kinds:
+    treeMaterials = sharedTreeMaterials()
+  if LightRock in kinds or DarkRock in kinds:
+    rockMaterials = sharedRockMaterials()
   var treeNodes, rockNodes: seq[Node]
   for kind in BrushKind:
     if kind notin kinds:

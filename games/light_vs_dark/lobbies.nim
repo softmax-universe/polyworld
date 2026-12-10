@@ -239,14 +239,16 @@ when not defined(headless):
           radioButton $level, preferences.treeLod, level
     )
 
-  proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =
+  proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool,
+      panelHeight = 0.0'f): Vec2 =
     ## The in-match menu uses the same scale as the HUD and lobby screens.
     if settings:
       return sk.beginOverlay(window, vec2(768, LvdSettingsHeight + 48),
         useHudScale = true) + vec2(24)
     let
-      height = when defined(emscripten) and defined(embedViewer): 488.0'f
+      defaultHeight = when defined(emscripten) and defined(embedViewer): 488.0'f
         else: 572.0'f
+      height = if panelHeight > 0: panelHeight else: defaultHeight
       size = vec2(512, height)
       panel = sk.beginOverlay(window, size, useHudScale = true)
     sk.lobbyPanel(panel, size)

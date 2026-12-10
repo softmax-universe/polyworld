@@ -4580,7 +4580,13 @@ proc runGraphics*(network: NetworkMatch = nil,
                 point.x < window.viewSize.x.float32 and point.y < window.viewSize.y.float32:
               sk.drawMapPingBadge(point / sk.uiScale, ping.kind, age)
         else:
-          menuOrigin = sk.beginLvdMatchMenu(window, matchMenu == MatchSettings)
+          let dialogHeight = case matchMenu
+            of ConfirmQuitMenu: 220.0'f
+            of ConfirmSurrenderMenu: 316.0'f
+            of CompletingQuitMenu: 160.0'f
+            else: 0.0'f
+          menuOrigin = sk.beginLvdMatchMenu(window, matchMenu == MatchSettings,
+            panelHeight = dialogHeight)
         let beforeHud = transport
         if matchMenu == HiddenMatchMenu:
           block:

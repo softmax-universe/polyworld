@@ -89,6 +89,7 @@ import
   ../games/light_vs_dark/tests/test_groves as TestLvdGroves,
   ../games/light_vs_dark/tests/test_maps as TestLvdMaps,
   ../games/light_vs_dark/tests/test_players as TestLvdPlayers,
+  ../games/light_vs_dark/tests/test_rendertrack as TestLvdRenderTrack,
   ../games/light_vs_dark/tests/test_replays as TestLvdReplays,
   ../games/light_vs_dark/tests/test_sim as TestLvdSim,
   test_llms,

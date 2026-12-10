@@ -18,7 +18,7 @@ import
 when not defined(embedViewer):
   import bots
 
-export sim.cloneWorldWithoutMap, sim.restoreWorldKeepingMap
+export sim.cloneWorldWithoutMap, sim.restoreWorldKeepingMap, sim.hasStrippedVisionCaches
 
 when defined(coworld):
   import jsony, polyworld/coworld

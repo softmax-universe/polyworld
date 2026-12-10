@@ -40,7 +40,18 @@ block:
     snap0 = cloneWorldWithoutMap(run.world)
     initialMetricsSamples = run.history.frames.len
   doAssert snap0.map.side == 0
+  doAssert snap0.hasStrippedVisionCaches()
   doAssert run.world.map.side == gameMap.side
+  var expectedVisible = newSeq[seq[bool]](run.world.players.len)
+  var expectedExplored = newSeq[seq[bool]](run.world.players.len)
+  for p in 0 ..< run.world.players.len:
+    expectedVisible[p].setLen(gameMap.passable.len)
+    expectedExplored[p].setLen(gameMap.passable.len)
+    for y in 0'i32 ..< gameMap.side:
+      for x in 0'i32 ..< gameMap.side:
+        let idx = gameMap.tileIndex(x, y)
+        expectedVisible[p][idx] = run.world.visible(int32(p), x, y)
+        expectedExplored[p][idx] = run.world.explored(int32(p), x, y)
   for step in 1 .. 30:
     advanceGame(verifyHash = (step == 30), recordMetrics = false)
   doAssert run.world.tick == 30
@@ -48,11 +59,18 @@ block:
   doAssert run.hashCheck.mismatches == 0
   doAssert run.history.frames.len == initialMetricsSamples
 
-  # Restoring keeps the live world's immutable MapData intact, and verifyHash=true catches mismatches.
+  # Restoring keeps the live world's immutable MapData intact, reconstructs exact
+  # derived vision caches, and verifyHash=true catches mismatches.
   restoreWorldKeepingMap(run.world, snap0)
   doAssert run.world.tick == 0
   doAssert run.world.map.side == gameMap.side
   doAssert run.world.map.hash == gameMap.hash
+  for p in 0 ..< run.world.players.len:
+    for y in 0'i32 ..< gameMap.side:
+      for x in 0'i32 ..< gameMap.side:
+        let idx = gameMap.tileIndex(x, y)
+        doAssert run.world.visible(int32(p), x, y) == expectedVisible[p][idx]
+        doAssert run.world.explored(int32(p), x, y) == expectedExplored[p][idx]
   run.replayPlayer.syncCursor(0)
   for step in 1 .. 10:
     advanceGame(verifyHash = true, recordMetrics = false)

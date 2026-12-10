@@ -7206,19 +7206,63 @@ proc restore*(world: World, snapshot: World) =
   world.stats = snapshot.stats.clone()
   world.units = cloneUnits(snapshot.units)
 
+proc hasStrippedVisionCaches*(world: World): bool =
+  ## Reports whether purely derived vision caches were omitted from a snapshot.
+  world.visibleStamp.len == 0 and
+    world.visionCaches.len == 0 and
+    world.visionCachedVisible.len == 0 and
+    world.visionOverlayTiles.len == 0
+
 proc cloneWorldWithoutMap*(world: World): World =
-  ## Clones mutable world state without duplicating immutable MapData.
-  var savedMap = move(world.map)
+  ## Clones mutable world state without duplicating immutable MapData or
+  ## purely derived vision caches (reconstructed on restore via rebuildVision).
+  var
+    savedMap = move(world.map)
+    savedVisibleStamp = move(world.visibleStamp)
+    savedVisionCaches = move(world.visionCaches)
+    savedVisionCachedVisible = move(world.visionCachedVisible)
+    savedVisionOverlayTiles = move(world.visionOverlayTiles)
   result = world.clone()
   world.map = move(savedMap)
+  world.visibleStamp = move(savedVisibleStamp)
+  world.visionCaches = move(savedVisionCaches)
+  world.visionCachedVisible = move(savedVisionCachedVisible)
+  world.visionOverlayTiles = move(savedVisionOverlayTiles)
 
 proc restoreWorldKeepingMap*(world: World, snapshot: World) =
-  ## Restores mutable world state while retaining the world's immutable MapData.
+  ## Restores mutable world state while retaining the world's immutable MapData,
+  ## rebuilding stripped derived vision caches cleanly via rebuildVision().
   if world == snapshot:
     return
-  var savedMap = move(world.map)
+  if visionSkipWorld == cast[pointer](world):
+    visionSkipWorld = nil
+  var
+    savedMap = move(world.map)
+    savedVisibleStamp = move(world.visibleStamp)
   world.restore(snapshot)
   world.map = move(savedMap)
+  if world.map.side > 0 and world.players.len > 0 and
+      world.visibleStamp.len != world.players.len:
+    let cells = world.map.passable.len
+    if savedVisibleStamp.len == world.players.len:
+      world.visibleStamp = move(savedVisibleStamp)
+      for player in 0 ..< world.players.len:
+        if world.visibleStamp[player].len != cells:
+          world.visibleStamp[player] = newSeq[uint32](cells)
+        elif cells > 0:
+          zeroMem(world.visibleStamp[player][0].addr, cells * sizeof(uint32))
+    else:
+      world.visibleStamp = newSeq[seq[uint32]](world.players.len)
+      for player in 0 ..< world.players.len:
+        world.visibleStamp[player] = newSeq[uint32](cells)
+    if world.visionGeneration.len != world.players.len:
+      world.visionGeneration = newSeq[uint32](world.players.len)
+    for player in 0 ..< world.players.len:
+      world.visionGeneration[player] = 1'u32
+    world.visionCaches.setLen(0)
+    world.visionCachedVisible.setLen(0)
+    world.visionOverlayTiles.setLen(0)
+    world.rebuildVision()
 
 proc newWorld*(
   map: MapData, maximumTicks: int32, settings = DiplomacySettings()

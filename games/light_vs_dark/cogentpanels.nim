@@ -197,29 +197,30 @@ proc growWindow(window: Window): bool =
   ## the game view keeps its size. Returns false when it only moved the
   ## window and must run again on the next frame.
   result = true
-  if grownSize != ivec2(0) or not window.resizable:
-    return
-  # Window positions and screens are in points; window sizes are in pixels.
-  let
-    density = window.uiDensity
-    extra = int32(PanelWidth * window.panelScale)
-    wide = (window.size.x + extra).float32 / density
-  for screen in getScreens():
-    if window.pos.x >= screen.left and window.pos.x < screen.right:
-      if wide <= (screen.right - screen.left).float32:
-        # Slide left when the wider window would pass the screen's edge.
-        # macOS drops a resize that follows a move in the same frame, so
-        # the resize waits for the next one.
-        let overflow = window.pos.x.float32 + wide - screen.right.float32
-        if overflow > 0:
-          window.pos = ivec2(
-            window.pos.x - int32(overflow + 0.5'f), window.pos.y
-          )
-          return false
-        baseSize = window.size
-        grownSize = baseSize + ivec2(extra, 0)
-        window.size = grownSize  # Draws a frame before it returns.
+  when declared(getScreens):
+    if grownSize != ivec2(0) or not window.resizable:
       return
+    # Window positions and screens are in points; window sizes are in pixels.
+    let
+      density = window.uiDensity
+      extra = int32(PanelWidth * window.panelScale)
+      wide = (window.size.x + extra).float32 / density
+    for screen in getScreens():
+      if window.pos.x >= screen.left and window.pos.x < screen.right:
+        if wide <= (screen.right - screen.left).float32:
+          # Slide left when the wider window would pass the screen's edge.
+          # macOS drops a resize that follows a move in the same frame, so
+          # the resize waits for the next one.
+          let overflow = window.pos.x.float32 + wide - screen.right.float32
+          if overflow > 0:
+            window.pos = ivec2(
+              window.pos.x - int32(overflow + 0.5'f), window.pos.y
+            )
+            return false
+          baseSize = window.size
+          grownSize = baseSize + ivec2(extra, 0)
+          window.size = grownSize  # Draws a frame before it returns.
+        return
 
 proc shrinkWindow(window: Window) =
   ## Gives back the width the panel took. A window the player resized since
@@ -288,7 +289,7 @@ proc updateCogentPanel*(window: Window) =
   updating = true
   defer: updating = false
   window.releaseInput()
-  if cogentSignedIn() and window.buttonPressed[KeyF9]:
+  if cogentSignedIn() and windy.buttonPressed(window)[KeyF9]:
     window.setCogentPanelOpen(not panelOpen)
     playSound(ClickSound)
   if panelOpen and not cogentSignedIn():
@@ -749,7 +750,7 @@ proc drawComposer(sk: Silky, window: Window, area: Rect) =
     enabled = ready and draft.strip().len > 0, height = InputHeight
   ) or submitted:
     send(draft)
-  if field.focused and window.buttonPressed[KeyEscape]:
+  if field.focused and windy.buttonPressed(window)[KeyEscape]:
     field.focused = false
   discard sk.drawText(
     TagFont,
@@ -844,7 +845,7 @@ proc drawEdgeTab(sk: Silky, window: Window, full: Vec2) =
     CenterAlign)
   if cogentUnread():
     sk.drawRect(at + vec2(6, 6), vec2(10, 10), UnreadInk)
-  if hovered and window.buttonReleased[MouseLeft]:
+  if hovered and windy.buttonReleased(window)[MouseLeft]:
     window.setCogentPanelOpen(true)
     playSound(ClickSound)
 
@@ -937,5 +938,5 @@ proc drawSoftmaxScreen*(sk: Silky, window: Window): bool =
       signOutOfCogent()
       draft = ""
   if sk.lobbyButton("Back", vec2(at.x + size.x - 164, row), 140) or
-      (window.buttonPressed[KeyEscape] and not cogentPanelTyping()):
+      (windy.buttonPressed(window)[KeyEscape] and not cogentPanelTyping()):
     result = false

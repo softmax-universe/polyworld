@@ -275,7 +275,7 @@ proc checkAttackSelection() =
       cancelAttackModifier()
     elif selectedIds != attackSelection:
       if run.world.matchesOrderSelection(attackSelection, selectedIds) and
-          run.world.hasSelectedMilitary(options.playerSlot - 1, selectedIds):
+          run.world.canArmAttackMove(options.playerSlot - 1, selectedIds):
         attackSelection = selectedIds
       else:
         cancelAttackModifier()
@@ -2928,8 +2928,27 @@ proc runGraphics*(network: NetworkMatch = nil,
       selectionStarted = false
       let picked = pickEntity(viewProjection)
       if picked != NoEntity:
-        if run.world.queueFeedbackAttack(player, selectedIds, picked,
-            append = appendOrder):
+        var ordered = run.world.queueFeedbackAttack(player, selectedIds, picked,
+            append = appendOrder)
+        if run.world.hasSelectedRallyProducer(player, selectedIds):
+          if run.world.hasUnit(picked):
+            let index = run.world.unitIndex(picked)
+            let targetUnit = run.world.units[index]
+            if targetUnit.hp > 0 and run.world.atWar(player, targetUnit.owner) and
+                run.world.unitVisible(player, index):
+              if run.world.queueSelectedRally(player, selectedIds,
+                  targetUnit.tile.x.int32, targetUnit.tile.y.int32,
+                  attackMove = true):
+                ordered = true
+          elif run.world.hasBuilding(picked):
+            let structure = run.world.buildings[run.world.buildingIndex(picked)]
+            if structure.hp > 0 and run.world.atWar(player, structure.owner) and
+                run.world.buildingVisible(player, structure):
+              if run.world.queueSelectedRally(player, selectedIds,
+                  structure.origin.x.int32, structure.origin.y.int32,
+                  attackMove = true):
+                ordered = true
+        if ordered:
           targetFlash.flashTarget(AttackEntityFlash, picked, player)
           consumeAttackModifier()
           if run.world.hasUnit(picked):

@@ -204,7 +204,7 @@ type
     TrainingFunded, TrainingWaiting, TrainingDeferredFunded
 
   RallyKind* = enum
-    RallyMove, RallyGold, RallyWood
+    RallyMove, RallyGold, RallyWood, RallyAttackMove
 
   ResearchOrder* = object
     kind*: ResearchKind
@@ -3117,11 +3117,15 @@ proc followRally(w: World, index: int32, building: Building) =
         w.units[index].harvestCenter = building.rally
         w.beginTreeTrip(index, tree)
         return
-    of RallyMove:
+    of RallyMove, RallyAttackMove:
       discard
   w.setGoal(index, building.rally)
   if w.units[index].hasGoal:
     w.units[index].state = UnitMoving
+    if building.rallyKind == RallyAttackMove:
+      w.units[index].attackMove = true
+      w.units[index].attackMoveGoal = building.rally
+      w.units[index].attackMoveOffset = FixedVec2Zero
 
 proc interiorExitTile(w: World, unit: Unit, structure: Building,
     toward: Tile2): Tile2 =
@@ -6064,13 +6068,17 @@ proc applyRepeatTraining*(w: World, player, buildingId: int32, enabled: bool): b
   w.productionSlot(buildingId).repeatTraining = enabled
   true
 
-proc applySetRally*(w: World, player, buildingId, x, y: int32): bool =
+proc applySetRally*(w: World, player, buildingId, x, y: int32,
+    attackMove = false): bool =
   ## Assigns newly trained units a destination or a peon's harvesting area.
   let site = w.ownedProducer(player, buildingId)
   if site == nil or not w.map.inGrid(x, y) or not w.terrainOpen(x, y):
     return false
   site.rally = tile2(x, y)
   site.hasRally = true
+  if attackMove:
+    site.rallyKind = RallyAttackMove
+    return true
   site.rallyKind = RallyMove
   let tileIndex = w.map.tileIndex(x, y)
   if w.treeWood[tileIndex] > 0:
@@ -6375,7 +6383,7 @@ proc applyReplayAction*(w: World, action: ReplayAction): bool {.discardable.} =
     w.applyRepeatTraining(player, action.entityId, action.first == 1)
   of ActionSetRally:
     w.applySetRally(player, action.entityId, action.first,
-      action.second)
+      action.second, attackMove = action.append)
   of ActionClearRally:
     w.applyClearRally(player, action.entityId)
   of ActionCancel:
@@ -6677,15 +6685,18 @@ proc applyUpgradeTower*(game: Game, player, buildingId, upgradeValue: int32,
       append = deferred)
 
 proc applySetRally*(
-    game: Game, player, buildingId, x, y: int32
+    game: Game, player, buildingId, x, y: int32, attackMove = false
 ): bool =
   ## Sets a rally point and records the command when accepted.
   if game.networked:
-    return game.queueNetworkAction(ActionSetRally, player, buildingId, x, y)
-  result = game.world.applySetRally(player, buildingId, x, y)
+    return game.queueNetworkAction(ActionSetRally, player, buildingId, x, y,
+      append = attackMove)
+  result = game.world.applySetRally(player, buildingId, x, y,
+    attackMove = attackMove)
   if result:
     game.metrics.command(int(player), game.world.tick)
-    game.record(ActionSetRally, player, buildingId, x, y)
+    game.record(ActionSetRally, player, buildingId, x, y,
+      append = attackMove)
 
 proc applyClearRally*(game: Game, player, buildingId: int32): bool =
   ## Routes the clear through the same ordered stream as setting a rally.

@@ -557,25 +557,26 @@ proc queueUpgradeTower*(player, buildingId, upgradeValue: int32,
   pending.add PlayerCommand(kind: CommandUpgradeTower, player: player,
     entityId: buildingId, first: upgradeValue, append: deferred)
 
-proc queueSetRally*(player, buildingId, x, y: int32) =
+proc queueSetRally*(player, buildingId, x, y: int32, attackMove = false) =
   ## Queues a rally point.
   pending.add PlayerCommand(
     kind: CommandRally,
     player: player,
     entityId: buildingId,
     first: x,
-    second: y
+    second: y,
+    append: attackMove
   )
 
 proc queueSelectedRally*(world: World, player: int32,
-    selected: openArray[int32], x, y: int32): bool =
+    selected: openArray[int32], x, y: int32, attackMove = false): bool =
   ## Rallies selected producers, including blueprints, through the command queue.
   if world == nil or player < 0 or player >= world.players.len or
       not world.terrainOpen(x, y):
     return false
   for id in selected:
     if world.rallyProducer(player, id).id != NoEntity:
-      queueSetRally(player, id, x, y)
+      queueSetRally(player, id, x, y, attackMove = attackMove)
       result = true
 
 proc queueClearRally*(player, buildingId: int32) =
@@ -746,7 +747,8 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
       command.second, command.third)
   of CommandRally:
     game.applySetRally(
-      command.player, command.entityId, command.first, command.second
+      command.player, command.entityId, command.first, command.second,
+      attackMove = command.append
     )
   of CommandClearRally:
     game.applyClearRally(command.player, command.entityId)

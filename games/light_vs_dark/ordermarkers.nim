@@ -121,7 +121,7 @@ proc rallyTrailGoal(cache: var OrderTrailCache, world: World, building: Building
     if tree >= 0:
       result = world.approachTile(tile2(tree mod world.map.side,
         tree div world.map.side), (1'i32, 1'i32), spawn, NoEntity)
-  of RallyMove:
+  of RallyMove, RallyAttackMove:
     discard
 
 proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
@@ -147,7 +147,8 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
       if not world.map.inGrid(spawn): continue
       let goal = cache.rallyTrailGoal(world, building, spawn)
       var at = orderPoint(spawn)
-      discard cache.forecastTrail(result, world, at, goal, FixedVec2Zero, RallyTrail)
+      let kind = if building.rallyKind == RallyAttackMove: AttackTrail else: RallyTrail
+      discard cache.forecastTrail(result, world, at, goal, FixedVec2Zero, kind)
       continue
     let index = world.unitIndex(id)
     if index < 0: continue

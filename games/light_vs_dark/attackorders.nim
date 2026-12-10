@@ -29,6 +29,21 @@ proc hasSelectedMilitary*(world: World, player: int32,
     if world.canAttackMove(player, id):
       return true
 
+proc hasSelectedRallyProducer*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Accepts completed, under-construction, and ghost unit producers.
+  if world == nil or player < 0 or player >= world.players.len:
+    return false
+  for id in selected:
+    if world.rallyProducer(player, id).id != NoEntity:
+      return true
+
+proc canArmAttackMove*(world: World, player: int32,
+    selected: openArray[int32]): bool =
+  ## Attack-move arms for combat units or unit-producing buildings (including ghosts).
+  world.hasSelectedMilitary(player, selected) or
+    world.hasSelectedRallyProducer(player, selected)
+
 proc queueSelectedAttackMove*(world: World, player: int32,
     selected: openArray[int32], x, y: int32, append = false,
     offset = FixedVec2Zero): bool =
@@ -45,7 +60,7 @@ proc queueSelectedAttackMove*(world: World, player: int32,
 proc armSelectedAttackMove*(world: World, player: int32,
     selected: openArray[int32]): bool =
   ## A arms an eligible selection and replaces a pending build placement.
-  attackMoveArmed = world.hasSelectedMilitary(player, selected)
+  attackMoveArmed = world.canArmAttackMove(player, selected)
   if attackMoveArmed:
     pendingBuild = -1
     attackGroundArmed = false
@@ -80,8 +95,13 @@ proc queueArmedAttackMove*(world: World, player: int32,
     selected: openArray[int32], x, y: int32, append = false,
     offset = FixedVec2Zero): bool =
   ## Invalid destinations keep targeting armed; accepted orders consume it.
-  if attackMoveArmed and world.queueSelectedAttackMove(player, selected, x, y,
-      append = append, offset = offset):
+  if not attackMoveArmed:
+    return false
+  let unitsOrdered = world.queueSelectedAttackMove(player, selected, x, y,
+    append = append, offset = offset)
+  let producersRallied = world.queueSelectedRally(player, selected, x, y,
+    attackMove = true)
+  if unitsOrdered or producersRallied:
     attackMoveArmed = false
     result = true
 

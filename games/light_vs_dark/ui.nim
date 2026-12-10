@@ -1,6 +1,8 @@
 ## Light vs Dark Silky HUD.
 
-import polyworld/gameviews, cogentpanels
+import polyworld/gameviews
+when not defined(embedViewer):
+  import cogentpanels
 import
   std/[strformat, monotimes, unicode, tables],
   chroma, pixie, silky, vmath, windy,
@@ -15,7 +17,8 @@ import
   unitselection, attackorders
 import humancommunication as communications
 import std/json
-import cogentchat, cogentcontexts
+when not defined(embedViewer):
+  import cogentchat, cogentcontexts
 
 const
   ResourceColors = [
@@ -271,7 +274,8 @@ proc cancelHumanCommunicationInput*() =
   commState.blockedFrame = true
 
 proc humanCommunicationBlocksGameplay*(): bool =
-  commState.blocksGameplay() or communicationHeld != {} or cogentPanelTyping()
+  commState.blocksGameplay() or communicationHeld != {} or
+    (when defined(embedViewer): false else: cogentPanelTyping())
 
 proc finishHumanCommunicationFrame*() =
   ## Clear only AFTER all event-driven and polled gameplay input for this frame.
@@ -578,9 +582,12 @@ proc diplomacyActionIcon(command: DiplomacyCommand): string =
 proc exchangeWithCogent(window: Window) =
   ## Carries what was typed with `/cogent` in the match chat to the panel's
   ## conversation.
-  for aside in commState.asides:
-    sayToCogent(aside, lvdCogentContext())
-    window.setCogentPanelOpen(true)
+  when not defined(embedViewer):
+    for aside in commState.asides:
+      sayToCogent(aside, lvdCogentContext())
+      window.setCogentPanelOpen(true)
+  else:
+    discard window
   commState.asides.setLen(0)
 
 proc drawHumanCommunication(sk: Silky, window: Window,
@@ -771,9 +778,15 @@ proc drawHumanCommunication(sk: Silky, window: Window,
   sk.drawLabel(sk.fittedLabel(commState.status, width - 190, "Small"),
     footer + vec2(168, 0), vec2(width - 190, 30), muted, "Small")
 
+var embedChrome* = when defined(embedViewer): false else: true
+
 proc mouseOverUi*(window: Window, mouse: Vec2): bool =
   ## Returns whether the pointer is over an anchored game UI panel.
-  if window.cogentPanelContains(): return true
+  when defined(embedViewer):
+    if not embedChrome:
+      return false
+  else:
+    if window.cogentPanelContains(): return true
   if humanCommunicationBlocksGameplay() or hudTooltipContains(mouse) or
       (options.playerSlot > 0 and not run.replayMode and
         communicationButtonPanel(window).contains(mouse)) or
@@ -976,6 +989,10 @@ proc updateMinimapCamera*(
     followSelection: var bool
 ) =
   ## Moves the free camera while the primary button drags on the minimap.
+  when defined(embedViewer):
+    if not embedChrome:
+      minimapPanning = false
+      return
   if window.statsContains(mouse) or hudTooltipContains(mouse):
     minimapPanning = false
     return

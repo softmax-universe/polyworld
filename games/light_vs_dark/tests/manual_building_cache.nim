@@ -62,8 +62,13 @@ block:
     doAssert cached.names == fresh.names
     doAssert cached.models.len == fresh.models.len
     for i, model in cached.models:
-      doAssert model.vertices == fresh.models[i].vertices
-      doAssert model.uvs == fresh.models[i].uvs
+      let src = propSource(model)
+      doAssert src.vertices == fresh.models[i].vertices
+      doAssert src.uvs.len == fresh.models[i].uvs.len
+      for j in countup(0, src.uvs.high, 3):
+        doAssert src.uvs[j] == fresh.models[i].uvs[j]
+        doAssert src.uvs[j + 1] == fresh.models[i].uvs[j + 1]
+        doAssert propUvLayer(model, src.uvs[j + 2]) == fresh.models[i].uvs[j + 2]
       doAssert model.height == fresh.models[i].height
       doAssert source.models[i].uvs == originalUvs[i]
     doAssert texturePixels(cached.textureArray) ==
@@ -126,8 +131,9 @@ block:
     doAssert actual.len == original.len
     var changedLayers, preservedStoneLayers, preservedEarthLayers = 0
     for layer, atlas in source.textureImages:
-      let replaces = atlas.width == buildingAtlas.width and
-        atlas.height == buildingAtlas.height and atlas.data == buildingAtlas.data
+      let replaces = layer == source.sourceMatchLayer or (atlas != nil and
+        atlas.width == buildingAtlas.width and
+        atlas.height == buildingAtlas.height and atlas.data == buildingAtlas.data)
       let offset = layer * 512 * 512 * 4
       if replaces:
         inc changedLayers
@@ -154,8 +160,8 @@ block:
     doAssert changedLayers > 0 and preservedStoneLayers == stoneLayers.len
     doAssert preservedEarthLayers == earthLayers.len
     for i, model in recolored.models:
-      doAssert model.vertices == source.models[i].vertices
-      doAssert model.uvs == source.models[i].uvs
+      doAssert propSource(model).vertices == source.models[i].vertices
+      doAssert propSource(model).uvs == source.models[i].uvs
     doAssert texturePixels(source.textureArray) == original
     echo faction, ": changed team trim, preserved rocks, earth, geometry and UVs"
   doAssert glGetError() == GL_NO_ERROR

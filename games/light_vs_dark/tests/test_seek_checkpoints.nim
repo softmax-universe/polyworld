@@ -64,7 +64,10 @@ block sparseRestoreReproducesRecordedWorld:
   for target in [SeekCheckpointTicks * 3 + 17,
       SeekCheckpointTicks * 65 + 1, world.tick - 1]:
     let index = checkpoints.seekCheckpointIndex(target)
-    world.restore(checkpoints[index].world)
+    doAssert checkpoints[index].world.map.side == 0,
+      "Seek checkpoints must not clone immutable MapData"
+    restoreWorldKeepingMap(world, checkpoints[index].world)
+    doAssert world.map.side > 0
     while world.tick < target:
       world.tickWorld(nil)
       doAssert game.stateHash() == hashes[world.tick - 1]

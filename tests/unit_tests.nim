@@ -4,7 +4,7 @@ import
   std/tables,
   zippy/ziparchives,
   polyworld/policies,
-  test_bars, test_cli, test_controllers, test_screenshots, test_hashes,
+  test_bars, test_cli, test_controllers, test_images, test_screenshots, test_hashes,
   test_rngs, test_mailboxes,
   test_tapes, test_replaysaves, test_replaylibraries,
   test_rooms, test_roomclients, test_generic_relay, test_cosmetic_ready,

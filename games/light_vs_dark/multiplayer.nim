@@ -1,6 +1,9 @@
 ## LvD owns gameplay bytes; the universal relay only orders seat commands.
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
-  bots, content, controls, mappings, presets, replays, sim
+  content, controls, mappings, presets, replays, sim
+
+when not defined(embedViewer):
+  import bots
 
 const
   LvdNetworkProtocol* = 10'u32
@@ -130,7 +133,10 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
   result.recorder = initReplayRecorder(setup)
   result.recorder.data.config = config.gameConfig()
   result.replayPlayer = ReplayPlayer(data: result.recorder.data)
-  result.loadBots(sources)
+  when not defined(embedViewer):
+    result.loadBots(sources)
+  else:
+    discard sources
   clearPlayerCommands()
 
 proc prepareNetworkMatch*(client: RoomClient,
@@ -214,12 +220,15 @@ proc syncControllers*(session: NetworkMatch) =
         previous.owner != 0 and previous.kind == BotSeat
       isLocalBot = current.owner == session.client.participant and
         current.owner != 0 and current.kind == BotSeat
-    if not isLocalBot:
-      session.game.brains[player] = nil
-    elif not wasLocalBot or previous.name != current.name:
-      let source = if stableSeat < session.sources.len:
-          session.sources[stableSeat] else: ""
-      session.game.loadBot(player, source)
+    when not defined(embedViewer):
+      if not isLocalBot:
+        session.game.brains[player] = nil
+      elif not wasLocalBot or previous.name != current.name:
+        let source = if stableSeat < session.sources.len:
+            session.sources[stableSeat] else: ""
+        session.game.loadBot(player, source)
+    else:
+      discard (player, wasLocalBot, isLocalBot)
   session.controllers = @[]
   for seat in seats: session.controllers.add seat
 
@@ -237,7 +246,8 @@ proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   session.sources[seat] = source
   let player = session.playerForSeat(seat)
   if player >= 0 and session.runsBot(seat):
-    session.game.loadBot(player, source)
+    when not defined(embedViewer):
+      session.game.loadBot(player, source)
 
 proc nextMatchSeats*(session: NetworkMatch): seq[int] =
   ## Newly occupied slots without an initial kingdom enter on the next match.
@@ -337,7 +347,8 @@ proc decide(session: NetworkMatch) =
       client.snapshot.phase == Playing:
     session.decisionTick = session.game.world.tick
     if session.game.world.tick mod DecisionTicks == 0:
-      session.game.runBotDecisions()
+      when not defined(embedViewer):
+        session.game.runBotDecisions()
   session.flushSubmissions()
 
 proc start*(session: NetworkMatch, event: RoomMessage) =
@@ -416,8 +427,9 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       var action = pending
       action.tick = packet.tick
       if action.kind == ActionChat:
-        discard game.deliverChat(int(action.playerId), int(action.target),
-          action.text, int32(packet.tick))
+        when not defined(embedViewer):
+          discard game.deliverChat(int(action.playerId), int(action.target),
+            action.text, int32(packet.tick))
       elif action.kind == ActionPing:
         discard game.deliverMapPing(action.playerId, action.first,
           action.second, int32(packet.tick), action.pingKind())

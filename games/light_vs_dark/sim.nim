@@ -6,12 +6,15 @@
 
 import
   std/tables,
-  bassy, fixxy,
+  fixxy,
   polyworld/[bodies, hashes, metrics, pathing, profiles, rngs, tapes,
     visions, mailboxes],
   content,
   maps,
   replays, diplomacies, localgrid, passiveresearch
+
+when not defined(embedViewer):
+  import bassy
 
 from polyworld/rooms import MaxSeats
 
@@ -331,21 +334,26 @@ type
     visionCaches: seq[VisionCache]       # HASH: derived, exact ray cache
     visionCachedVisible: seq[seq[uint8]] # HASH: derived
     visionOverlayTiles: seq[seq[int32]] # HASH: derived, temporary reveals
-  OverlordVm* = ref object
-    output*: PrintProc
-    prepareDecision*: proc(tick: int32) {.closure.}
-    pollRequests*: proc(): bool {.closure.}
-    ## One compiled BASIC program for a player. Not simulation state.
-    runtime*: Runtime
-    source*: string # What it was compiled from.
-    ready*: bool
-    failed*: bool
-    lastError*: string
-    decisions*: int
-    lastWork*, lastInstructions*: int64
   ChatSubmission* = object
     player*, target*: int32
     text*: string
+
+when not defined(embedViewer):
+  type
+    OverlordVm* = ref object
+      output*: PrintProc
+      prepareDecision*: proc(tick: int32) {.closure.}
+      pollRequests*: proc(): bool {.closure.}
+      ## One compiled BASIC program for a player. Not simulation state.
+      runtime*: Runtime
+      source*: string # What it was compiled from.
+      ready*: bool
+      failed*: bool
+      lastError*: string
+      decisions*: int
+      lastWork*, lastInstructions*: int64
+
+type
   Game* = ref object
     ## One match session. World is the hashable sim; everything else is
     ## tape and agents. The generated map lives on `world.map`.
@@ -364,7 +372,8 @@ type
     networkActions*: seq[ReplayAction]
     mapPingActions*: seq[ReplayAction]
       ## Presentation-only fallback for matches without a replay recorder.
-    brains*: seq[OverlordVm]
+    when not defined(embedViewer):
+      brains*: seq[OverlordVm]
     inboxes*: seq[Mailbox]
     mapSeed*: int32
     maximumTicks*: int32
@@ -7197,6 +7206,20 @@ proc restore*(world: World, snapshot: World) =
   world.stats = snapshot.stats.clone()
   world.units = cloneUnits(snapshot.units)
 
+proc cloneWorldWithoutMap*(world: World): World =
+  ## Clones mutable world state without duplicating immutable MapData.
+  var savedMap = move(world.map)
+  result = world.clone()
+  world.map = move(savedMap)
+
+proc restoreWorldKeepingMap*(world: World, snapshot: World) =
+  ## Restores mutable world state while retaining the world's immutable MapData.
+  if world == snapshot:
+    return
+  var savedMap = move(world.map)
+  world.restore(snapshot)
+  world.map = move(savedMap)
+
 proc newWorld*(
   map: MapData, maximumTicks: int32, settings = DiplomacySettings()
 ): World =
@@ -7304,13 +7327,14 @@ proc newGame*(
 ): Game =
   ## Builds one match session around a fresh world.
   result = Game(
-    brains: newSeq[OverlordVm](map.hallOrigin.len),
     inboxes: newSeq[Mailbox](map.hallOrigin.len),
     metrics: newMetrics(map.hallOrigin.len, TickRate),
     world: newWorld(map, maximumTicks, settings),
     mapSeed: map.seed,
     maximumTicks: maximumTicks
   )
+  when not defined(embedViewer):
+    result.brains = newSeq[OverlordVm](map.hallOrigin.len)
   result.sampleMetrics(true)
 
 proc scores*(world: World): seq[int] =

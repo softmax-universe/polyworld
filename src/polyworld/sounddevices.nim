@@ -1,4 +1,6 @@
-when not (defined(headless) or defined(audioTest)):
+const AudioDisabled = defined(headless) or defined(audioTest) or defined(embedViewer)
+
+when not AudioDisabled:
   import std/[math, os], slappy, vmath
 
 const
@@ -6,7 +8,7 @@ const
   SoundVoiceLimit* = 24
   InterfaceVoiceLimit = 4
 
-when not (defined(headless) or defined(audioTest)):
+when not AudioDisabled:
   type SoundVoice = object
     source: Source
     buffer: int
@@ -52,7 +54,7 @@ proc closeSoundDevice*()
 
 proc openSoundDevice*(): bool =
   ## Allocates the fixed Slappy voice pool before gameplay begins.
-  when defined(headless) or defined(audioTest):
+  when AudioDisabled:
     false
   else:
     if opened:
@@ -77,7 +79,7 @@ proc loadSoundBuffer*(id: int, path: string): bool =
   ## Decodes a clip during initialization, before the voice pool is sealed.
   if id < 0 or id >= SoundBufferLimit:
     return false
-  when defined(headless) or defined(audioTest):
+  when AudioDisabled:
     false
   else:
     if not opened or prepared:
@@ -94,14 +96,14 @@ proc loadSoundBuffer*(id: int, path: string): bool =
 
 proc prepareSoundDevice*() =
   ## Seals preloaded buffers so playback cannot replace or decode recordings.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     if not opened or prepared:
       return
     prepared = true
 
 proc updateMusic*() =
   ## Retries a stopped soundtrack once the browser audio context is unlocked.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     if not opened or musicSource == nil or musicSource.playing:
       return
     when defined(emscripten):
@@ -111,7 +113,7 @@ proc updateMusic*() =
 
 proc loadMusic*(path: string): bool =
   ## Loads a stereo soundtrack into its own continuously looping voice.
-  when defined(headless) or defined(audioTest):
+  when AudioDisabled:
     false
   else:
     if musicSource != nil and musicPath == path:
@@ -144,7 +146,7 @@ proc loadMusic*(path: string): bool =
 
 proc setMusicVolume*(volume: float32) =
   ## Changes soundtrack gain independently from UI and world effects.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     musicVolume = clamp(volume, 0.0'f, 1.0'f)
     if musicSource != nil:
       musicSource.gain = musicVolume * masterVolume
@@ -155,7 +157,7 @@ proc startSoundVoice*(
   ## Reserves one UI voice for fanfares, three for UI, and twenty for combat.
   if id < 0 or id >= SoundBufferLimit or gain <= 0:
     return false
-  when defined(headless) or defined(audioTest):
+  when AudioDisabled:
     false
   else:
     if not opened or not prepared or not loaded[id] or masterVolume <= 0:
@@ -213,7 +215,7 @@ proc startSoundVoice*(
 
 proc setSoundVolumes*(master, fx, ui: float32) =
   ## Changes gains on existing voices without replacing audio resources.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     masterVolume = clamp(master, 0.0'f, 1.0'f)
     effectsVolume = clamp(fx, 0.0'f, 1.0'f)
     interfaceVolume = clamp(ui, 0.0'f, 1.0'f)
@@ -231,7 +233,7 @@ proc setSoundVolumes*(master, fx, ui: float32) =
 
 proc stopSoundVoices*() =
   ## Deactivates slots while retaining all preallocated voices and buffers.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     if not opened:
       return
     for voice in voices.mitems:
@@ -241,7 +243,7 @@ proc stopSoundVoices*() =
 
 proc closeSoundDevice*() =
   ## Releases voices, buffers and the device only at application shutdown.
-  when not (defined(headless) or defined(audioTest)):
+  when not AudioDisabled:
     if not opened:
       return
     stopSoundVoices()

@@ -23,7 +23,7 @@ type Splash* = object
   startedAt*: float64
   name*: string
 
-when defined(emscripten):
+when defined(emscripten) and not defined(embedViewer):
   # Hidden tabs never fire requestAnimationFrame, so the timeout keeps
   # networked and bot games ticking in the background.
   {.emit: """
@@ -40,7 +40,7 @@ proc waitForDisplay*() =
   ## Paces a browser game loop to the display's refresh. windy's pollEvents
   ## only yields a setTimeout(0), so without this the game renders frames
   ## the browser never shows and stalls when the GPU queue fills up.
-  when defined(emscripten):
+  when defined(emscripten) and not defined(embedViewer):
     polyworldWaitForDisplay()
 
 type ViewingClock* = object

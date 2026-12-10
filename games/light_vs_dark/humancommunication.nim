@@ -2,7 +2,9 @@
 import std/unicode
 from std/strutils import startsWith
 import polyworld/[mailboxes, rooms, tapes, configs]
-import bots, content, sim, multiplayer, diplomacies, replays
+import content, sim, multiplayer, diplomacies, replays
+when not defined(embedViewer):
+  import bots
 export diplomacies
 
 const
@@ -154,17 +156,18 @@ proc chatEnter*(state: var HumanCommunication, game: Game, player: int32): bool 
     state.draft = ""
     state.status = ""
     return true
-  if game.sendChat(int(player), -2, state.draft) > 0:
-    if not game.networked:
-      if game.recorder != nil:
-        state.syncChatFeed(game)
-      else:
-        state.addLine(game, player, state.draft)
-    state.typing = false
-    state.draft = ""
-    state.status = ""
-  else:
-    state.status = "Chat queue full; try again."
+  when not defined(embedViewer):
+    if game.sendChat(int(player), -2, state.draft) > 0:
+      if not game.networked:
+        if game.recorder != nil:
+          state.syncChatFeed(game)
+        else:
+          state.addLine(game, player, state.draft)
+      state.typing = false
+      state.draft = ""
+      state.status = ""
+    else:
+      state.status = "Chat queue full; try again."
   true
 
 proc chatBackspace*(state: var HumanCommunication) =

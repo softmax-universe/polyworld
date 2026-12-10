@@ -32,6 +32,8 @@ names for variables, arrays, and subroutines.
 | Inspect or cancel individual research orders | `queuedResearchCount(building)`, `queuedResearchKind/Ticket(building, slot)`, `cancelResearch(building, ticket)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
+| Inspect active Poison Clouds | `poisonCloudCount()`, `poisonCloudOwner/X/Y/Radius/TicksLeft/NextTick(slot)` |
+| Inspect in-flight splash projectiles (Catapult stones, Cannon shells) | `projectileCount()`, `projectileKind/Owner/X/Y/TargetX/TargetY/TicksLeft/TargetId(slot)` |
 | Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
@@ -426,6 +428,24 @@ Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, secon
 and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map
 tile X/Y for the last two arguments. Flesh Bind uses target unit ID and zero.
 Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
+Casting Dark Vision immediately refreshes the calling bot's observation snapshot
+(`obsCount`, `obs*`, `poisonCloud*`, `projectile*`) so units and hazards revealed
+in the 5×5 area can be inspected on the same decision tick.
+
+### Battlefield Hazards: Poison Clouds and Splash Projectiles
+
+* `poisonCloudCount()` returns the number of active Poison Clouds with at least
+  one tile currently visible to the player. Index `0 .. poisonCloudCount() - 1`
+  with `poisonCloudOwner(i)`, `poisonCloudX(i)`, `poisonCloudY(i)`,
+  `poisonCloudRadius(i)` (currently `1`, covering a 3×3 area),
+  `poisonCloudTicksLeft(i)`, and `poisonCloudNextTick(i)`.
+* `projectileCount()` returns the number of visible in-flight splash projectiles
+  (`SiegeStone = 3` from Catapults/Bombers and `CannonShell = 5` from Cannon
+  Towers). Own shots are always visible; enemy shots are visible while either
+  their current tile or landing tile is visible. Index `0 .. projectileCount() - 1`
+  with `projectileKind(i)`, `projectileOwner(i)`, `projectileX(i)`,
+  `projectileY(i)`, `projectileTargetX(i)`, `projectileTargetY(i)`,
+  `projectileTicksLeft(i)`, and `projectileTargetId(i)`.
 `mana(id)` and `manaMax(id)` read an owned unit's current magic and capacity;
 `spellManaCost(spell)` reads its per-cast or per-created-summon cost. For Flesh Bind
 (ID 2), it returns the minimum whole-mana charge: 1 mana. Flesh Bind costs 0.3

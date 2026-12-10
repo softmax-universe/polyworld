@@ -11,7 +11,7 @@
 ## kill things, and it is where fog of war is applied.
 
 import
-  std/[algorithm, tables],
+  std/[algorithm, math, tables],
   bassy,
   polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
   content, maps,
@@ -85,6 +85,10 @@ type
     fighters, fighterHp: int64
     gold, wood: int64
     producers: set[BuildingKind]
+  ObservedPoisonCloud* = object
+    owner*, x*, y*, radius*, ticksLeft*, nextTick*: int32
+  ObservedProjectile* = object
+    kind*, owner*, x*, y*, targetX*, targetY*, ticksLeft*, targetId*: int32
 
 const
   OverlordDataNames: array[OverlordDataSlot, string] = [
@@ -115,6 +119,10 @@ var
   snapshot: seq[Observed]
   pingSnapshot: seq[MapPing]
   pingSnapshotReady: bool
+  poisonCloudSnapshot: seq[ObservedPoisonCloud]
+  poisonCloudSnapshotReady: bool
+  projectileSnapshot: seq[ObservedProjectile]
+  projectileSnapshotReady: bool
   neighbors: seq[int32]
   ownUnitCount, ownBuildingCount: int32
   overlordDataIds: array[OverlordDataSlot, int32]
@@ -133,6 +141,81 @@ proc readPingSnapshot(player: int32): lent seq[MapPing] =
     pingSnapshot = activeGame.activeMapPings(player)
     pingSnapshotReady = true
   pingSnapshot
+
+proc readPoisonCloudSnapshot(player: int32): lent seq[ObservedPoisonCloud] =
+  ## Lazily captures visible active Poison Clouds (3x3 area, hurts friend & foe).
+  if not poisonCloudSnapshotReady:
+    poisonCloudSnapshot.setLen(0)
+    let w = activeGame.world
+    for effect in w.spellEffects:
+      if effect.kind != PoisonCloudSpell or effect.expiresTick <= w.tick:
+        continue
+      var visibleCloud = false
+      for dy in -PoisonCloudRadius .. PoisonCloudRadius:
+        for dx in -PoisonCloudRadius .. PoisonCloudRadius:
+          let
+            tx = effect.origin.x.int32 + dx
+            ty = effect.origin.y.int32 + dy
+          if w.map.inGrid(tx, ty) and w.visible(player, tx, ty):
+            visibleCloud = true
+            break
+        if visibleCloud:
+          break
+      if not visibleCloud:
+        continue
+      poisonCloudSnapshot.add ObservedPoisonCloud(
+        owner: effect.owner,
+        x: effect.origin.x.int32,
+        y: effect.origin.y.int32,
+        radius: PoisonCloudRadius,
+        ticksLeft: effect.expiresTick - w.tick,
+        nextTick: max(0'i32, effect.nextTick - w.tick)
+      )
+    poisonCloudSnapshotReady = true
+  poisonCloudSnapshot
+
+proc readProjectileSnapshot(player: int32): lent seq[ObservedProjectile] =
+  ## Lazily captures visible in-flight splash projectiles (Catapult/Bomber
+  ## SiegeStone and Cannon Tower CannonShell).
+  if not projectileSnapshotReady:
+    projectileSnapshot.setLen(0)
+    let w = activeGame.world
+    for shot in w.projectiles:
+      if shot.kind notin {SiegeStone, CannonShell}:
+        continue
+      if shot.impactTick <= shot.launchTick or w.tick < shot.launchTick or
+          w.tick >= shot.impactTick:
+        continue
+      let
+        duration = max(1'i32, shot.impactTick - shot.launchTick)
+        progress = clamp(
+          float32(w.tick - shot.launchTick) / float32(duration),
+          0.0'f32, 1.0'f32
+        )
+        curX = shot.origin.x.toFloat32 +
+          (shot.destination.x.toFloat32 - shot.origin.x.toFloat32) * progress
+        curY = shot.origin.y.toFloat32 +
+          (shot.destination.y.toFloat32 - shot.origin.y.toFloat32) * progress
+        cx = clamp(floor(curX).int32, 0'i32, w.map.side - 1)
+        cy = clamp(floor(curY).int32, 0'i32, w.map.side - 1)
+        tx = clamp(floor(shot.destination.x.toFloat32).int32, 0'i32, w.map.side - 1)
+        ty = clamp(floor(shot.destination.y.toFloat32).int32, 0'i32, w.map.side - 1)
+      if shot.owner != player and
+          not w.visible(player, cx, cy) and
+          not w.visible(player, tx, ty):
+        continue
+      projectileSnapshot.add ObservedProjectile(
+        kind: shot.kind.ord.int32,
+        owner: shot.owner,
+        x: cx,
+        y: cy,
+        targetX: tx,
+        targetY: ty,
+        ticksLeft: shot.impactTick - w.tick,
+        targetId: shot.targetId
+      )
+    projectileSnapshotReady = true
+  projectileSnapshot
 
 ## Snapshot
 
@@ -626,6 +709,42 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   pingReader("mapPingY", y)
   pingReader("mapPingTick", tick)
   pingReader("mapPingKind", kind)
+
+  let poisonCloudCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(readPoisonCloudSnapshot(playerId).len)
+  discard result.addQuery("poisonCloudCount", 0, poisonCloudCountProc, 8)
+
+  template cloudReader(name: string, field: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let clouds = readPoisonCloudSnapshot(playerId)
+      if args[0] < 0 or args[0] >= clouds.len: return -1
+      int32(clouds[args[0]].field)
+    discard result.addQuery(name, 1, callback, 8)
+  cloudReader("poisonCloudOwner", owner)
+  cloudReader("poisonCloudX", x)
+  cloudReader("poisonCloudY", y)
+  cloudReader("poisonCloudRadius", radius)
+  cloudReader("poisonCloudTicksLeft", ticksLeft)
+  cloudReader("poisonCloudNextTick", nextTick)
+
+  let projectileCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(readProjectileSnapshot(playerId).len)
+  discard result.addQuery("projectileCount", 0, projectileCountProc, 8)
+
+  template projectileReader(name: string, field: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let shots = readProjectileSnapshot(playerId)
+      if args[0] < 0 or args[0] >= shots.len: return -1
+      int32(shots[args[0]].field)
+    discard result.addQuery(name, 1, callback, 8)
+  projectileReader("projectileKind", kind)
+  projectileReader("projectileOwner", owner)
+  projectileReader("projectileX", x)
+  projectileReader("projectileY", y)
+  projectileReader("projectileTargetX", targetX)
+  projectileReader("projectileTargetY", targetY)
+  projectileReader("projectileTicksLeft", ticksLeft)
+  projectileReader("projectileTargetId", targetId)
 
   for name in OverlordDataNames:
     discard result.addData(name)
@@ -1257,7 +1376,28 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
 
   let castSpellProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Records an immediate spell through the authoritative gameplay path.
-    int32(activeGame.applyCast(playerId, args[0], args[1], args[2], args[3]))
+    let ok = activeGame.applyCast(playerId, args[0], args[1], args[2], args[3])
+    if ok:
+      if args[1] == DarkVisionSpell.ord.int32:
+        # Dark Vision reveals tiles immediately for this tick; refresh the
+        # active observation snapshot so local bots see newly revealed entities
+        # before the 1-tick reveal expires.
+        buildSnapshot(activeGame.world, playerId)
+        poisonCloudSnapshotReady = false
+        projectileSnapshotReady = false
+        if playerId >= 0 and playerId < activeGame.brains.len and
+            activeGame.brains[playerId] != nil:
+          let ids = overlordDataIds
+          activeGame.brains[playerId].runtime.setData(
+            ids[DataObsCount], int32(snapshot.len)
+          )
+          activeGame.brains[playerId].runtime.setData(ids[DataOwnUnits], ownUnitCount)
+          activeGame.brains[playerId].runtime.setData(
+            ids[DataOwnBuildings], ownBuildingCount
+          )
+      elif args[1] == PoisonCloudSpell.ord.int32:
+        poisonCloudSnapshotReady = false
+    int32(ok)
   discard result.addFunction("castSpell", 4, castSpellProc, 120)
 
   template buildCommand(name: string, appendOrder: static bool) =
@@ -1382,6 +1522,8 @@ proc runDecision(game: Game, player: int32) =
     return
   buildSnapshot(game.world, player)
   pingSnapshotReady = false
+  poisonCloudSnapshotReady = false
+  projectileSnapshotReady = false
   activePlayer = player
 
   var home = tile2(game.world.map.side div 2, game.world.map.side div 2)

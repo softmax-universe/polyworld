@@ -1,18 +1,25 @@
 import
   std/[os, strutils, tempfiles],
   polyworld/tapes,
-  ../[bots, content, controls, game, multiplayer, presets, replaylibraries,
+  ../[bots, content, controls, game, multiplayer, presets, replaystores,
     replays, sim]
 
 proc testRecordingLibrary() =
   ## Saves a real match and retains its complete actions and metrics on rewind.
+  const DataVariable = "WINDY_FILE_STORE_DIR"
   let
     directory = createTempDir("lvd-recording-library-", "")
-    library = directory / "Replays"
+    hadData = existsEnv(DataVariable)
+    previousData = getEnv(DataVariable)
     previousRun = run
+  putEnv(DataVariable, directory / "store")
   defer:
     clearPlayerCommands()
     run = previousRun
+    if hadData:
+      putEnv(DataVariable, previousData)
+    else:
+      delEnv(DataVariable)
     removeDir(directory)
   var config = defaultConfig(2)
   config.maxTicks = 60
@@ -45,17 +52,17 @@ proc testRecordingLibrary() =
   let
     completed = recordingData()
     liveHash = run.stateHash()
-    path = saveLibraryReplay(completed, library)
-    loaded = loadReplay(path)
+    id = saveStoredReplay(completed)
+    loaded = loadStoredReplay(id)
   doAssert completed.hashes.len == config.maxTicks
   doAssert completed.actions[^1].tick > 20
   doAssert loaded.actions == completed.actions
   doAssert loaded.hashes == completed.hashes
   doAssert loaded.metrics == completed.metrics
   doAssert loaded.metrics.frames[^1].tick == config.maxTicks
-  let entries = listReplays(library)
+  let entries = listStoredReplays()
   doAssert entries.len == 1
-  doAssert entries[0].path == path and entries[0].playable
+  doAssert entries[0].path == id and entries[0].playable
   doAssert entries[0].ticks == completed.hashes.len
 
   let playback = newGame(
@@ -86,19 +93,19 @@ proc testRecordingLibrary() =
   doAssert rewound.actions == completed.actions
   doAssert rewound.metrics == completed.metrics,
     "Saving while rewound must keep original late-match telemetry."
-  let rewoundPath = saveLibraryReplay(rewound, library)
-  doAssert loadReplay(rewoundPath).hashes == completed.hashes
-  doAssert listReplays(library).len == 2
+  let rewoundId = saveStoredReplay(rewound)
+  doAssert loadStoredReplay(rewoundId).hashes == completed.hashes
+  doAssert listStoredReplays().len == 2
 
   run.world.tick = config.maxTicks + 1
   rejected = false
   try:
-    discard saveLibraryReplay(recordingData(), library)
+    discard saveStoredReplay(recordingData())
   except ReplayError as error:
     rejected = true
     doAssert "missing the latest simulation tick" in error.msg
   doAssert rejected
-  doAssert listReplays(library).len == 2
+  doAssert listStoredReplays().len == 2
   run.recorder = nil
   rejected = false
   try:

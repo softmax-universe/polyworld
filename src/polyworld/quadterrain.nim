@@ -522,6 +522,8 @@ var
   waterOffset: Uniform[Vec2]
   waterOpacity: Uniform[float32]
   waterHighlightOpacity: Uniform[float32]
+  solidWaterColor: Uniform[Vec4]
+  solidWaterLift, solidWaterFog: Uniform[float32]
 
 proc waterVert(
     gl_Position: var Vec4,
@@ -580,6 +582,18 @@ proc waterFrag(
   fragColor = vec4(water.x, water.y, water.z,
     clamp(waterOpacity + specular * envLightLevel * waterHighlightOpacity,
       0.0, 1.0))
+
+proc solidWaterVert(gl_Position: var Vec4, vertPos: Vec3, worldXZ: var Vec2) =
+  worldXZ = vec2(vertPos.x, vertPos.z)
+  gl_Position = mvp * vec4(vertPos.x, vertPos.y + solidWaterLift, vertPos.z, 1.0)
+
+proc solidWaterFrag(fragColor: var Vec4, worldXZ: Vec2) =
+  ## Composites a flat colour with the scene already behind the water.
+  var opacity = solidWaterColor.w
+  if solidWaterFog > 0.5:
+    let uv = (worldXZ + vec2(visibilityOffset)) * visibilityScale
+    opacity = opacity * smoothstep(0.05, 0.95, texture(visibilityTex, uv).x)
+  fragColor = vec4(solidWaterColor.xyz * opacity, opacity)
 
 ## Prop shader: baked vertex colors with half-lambert lighting.
 
@@ -798,6 +812,74 @@ proc texturedInstantFrag(
     propTint.w
   )
 
+proc texturedOpaqueFrag(
+    fragColor: var Vec4,
+    fragUv: Vec3,
+    fragmentNormal,
+    fragmentPosition: Vec3,
+    shadowPos: Vec3,
+    fragTint: Vec3
+) =
+  ## Opaque textured prop shading (tree trunks, rocks) without alpha discard.
+  let
+    texel = texture(treeTextures, fragUv)
+    visibilityUv = vec2(
+      (fragmentPosition.x + visibilityOffset) * visibilityScale,
+      (fragmentPosition.z + visibilityOffset) * visibilityScale
+    )
+    visibility = smoothstep(
+      0.05,
+      0.95,
+      texture(visibilityTex, visibilityUv).x
+    )
+    paint = vec3(
+      texel.x * fragTint.x, texel.y * fragTint.y, texel.z * fragTint.z)
+    litColor = envShadeTwoSided(
+      paint, fragmentNormal, sampleSunShadow(shadowPos)) *
+      ambientVisibility(fragmentPosition)
+    gray = dot(litColor, vec3(0.30, 0.59, 0.11)) * 0.32
+  fragColor = vec4(
+    litColor.x * visibility + gray * (1.0 - visibility),
+    litColor.y * visibility + gray * (1.0 - visibility),
+    litColor.z * visibility + gray * (1.0 - visibility),
+    1.0
+  )
+
+proc texturedInstantOpaqueFrag(
+    fragColor: var Vec4,
+    fragUv: Vec3,
+    fragmentNormal,
+    fragmentPosition: Vec3,
+    shadowPos: Vec3,
+    fragTint: Vec3
+) =
+  ## Opaque standalone textured prop shading (buildings, rocks) without discard.
+  let
+    texel = texture(treeTextures, fragUv)
+    visibilityUv = vec2(
+      (fragmentPosition.x + visibilityOffset) * visibilityScale,
+      (fragmentPosition.z + visibilityOffset) * visibilityScale
+    )
+    visibility = smoothstep(
+      0.05,
+      0.95,
+      texture(visibilityTex, visibilityUv).x
+    )
+    paint = vec3(
+      texel.x * propTint.x * fragTint.x,
+      texel.y * propTint.y * fragTint.y,
+      texel.z * propTint.z * fragTint.z)
+    litColor = envShadeTwoSided(
+      paint, fragmentNormal, sampleSunShadow(shadowPos)) *
+      ambientVisibility(fragmentPosition)
+    gray = dot(litColor, vec3(0.30, 0.59, 0.11)) * 0.32
+  fragColor = vec4(
+    litColor.x * visibility + gray * (1.0 - visibility),
+    litColor.y * visibility + gray * (1.0 - visibility),
+    litColor.z * visibility + gray * (1.0 - visibility),
+    propTint.w
+  )
+
 proc compileStage(kind: GLenum, source, label: string): GLuint =
   ## Compiles one OpenGL shader stage or terminates with its diagnostic.
   result = glCreateShader(kind)
@@ -984,11 +1066,25 @@ var
   waterVisibilityTexLocation: GLint
   waterVisibilityOffsetLocation, waterVisibilityScaleLocation: GLint
   waterNormalTextureArray: GLuint
+  solidWaterProgram, solidWaterVertexArray: GLuint
+  solidWaterMvpLocation, solidWaterColorLocation, solidWaterLiftLocation: GLint
+  solidWaterFogLocation, solidWaterVisibilityTexLocation: GLint
+  solidWaterVisibilityOffsetLocation, solidWaterVisibilityScaleLocation: GLint
   propProgram: GLuint
   propMvpLocation, propModelLocation, propVisibilityTexLocation: GLint
   propVisibilityOffsetLocation, propVisibilityScaleLocation: GLint
   propTintLocation: GLint
-  treeProgram, texturedPropProgram, texturedInstantProgram: GLuint
+  treeProgram, texturedPropProgram, texturedOpaqueProgram,
+    texturedInstantProgram, texturedInstantOpaqueProgram: GLuint
+  texturedOpaqueEnv, texturedInstantOpaqueEnv: EnvLocations
+  texturedOpaqueShadow, texturedInstantOpaqueShadow: ShadowLocations
+  texturedOpaqueMvpLocation, texturedOpaqueModelLocation: GLint
+  texturedOpaqueVisibilityTexLocation, texturedOpaqueVisibilityOffsetLocation: GLint
+  texturedOpaqueVisibilityScaleLocation, texturedOpaqueTexturesLocation: GLint
+  texturedInstantOpaqueMvpLocation, texturedInstantOpaqueModelLocation: GLint
+  texturedInstantOpaqueVisibilityTexLocation, texturedInstantOpaqueVisibilityOffsetLocation: GLint
+  texturedInstantOpaqueVisibilityScaleLocation, texturedInstantOpaqueTexturesLocation: GLint
+  texturedInstantOpaqueTintLocation: GLint
   texturedInstantMvpLocation, texturedInstantVisibilityTexLocation: GLint
   texturedInstantModelLocation: GLint
   texturedInstantVisibilityOffsetLocation: GLint
@@ -1031,13 +1127,19 @@ type
     uvs: seq[float32]       # u v layer per vertex, into the pack's atlases
     textureArray: GLuint    # the pack's atlas array; 0 draws vertex colors
     materialColors: bool   # Generated material tints and vertex shading.
+    opaqueVertexCount: int # Prefix of vertices with opaque (non-cutout) material.
     texturedVertexArray: GLuint       # immediate textured draw, on first use
+    texturedOpaqueVertexArray: GLuint
     texturedVertexBuffer: GLuint
     texturedDepthVertexArray: GLuint
+    texturedOpaqueDepthVertexArray: GLuint
     vertexArray: GLuint
     vertexBuffer: GLuint
     depthVertexArray: GLuint  # position-only view for the sun depth pass
     vertexCount: GLsizei
+    geometrySource: PropModel
+    retextured: bool
+    retextureWhiteLayer: int
   TreePlacement = object
     model: int
     position: Vec3
@@ -1049,6 +1151,8 @@ type
     names: OrderedTable[string, int]
     textureArray: GLuint    # Set when the pack was loaded textured.
     textureImages: seq[Image] # Original atlas layers for selective replacement.
+    sourceMatchLayer: int   # Cached layer index matched by sourceImage (-1 if unset).
+    sourceMatchHash: uint64
 
   TexturedBatch = object
     ## Retains one texture and caller-selected group between scene updates.
@@ -1056,8 +1160,10 @@ type
     group: int32
     placements, pending: seq[PropPlacement]
     dirty: bool
-    mesh: seq[float32]      # x y z u v layer nx ny nz r g b
-    vertexArray, vertexBuffer, depthVertexArray: GLuint
+    vertexCount, opaqueVertexCount: GLsizei
+    boundsMin, boundsMax: Vec3
+    vertexArray, opaqueVertexArray, vertexBuffer: GLuint
+    depthVertexArray, opaqueDepthVertexArray: GLuint
 
   PropPlacement = object
     model: PropModel
@@ -1145,6 +1251,7 @@ proc collectPropModels(
       colors: seq[Vec3]
       uvs: seq[Vec3]
       sourceNormals: seq[Vec3]
+      cutoutFlags: seq[bool]
       low = vec3(float32.high, float32.high, float32.high)
       high = vec3(float32.low, float32.low, float32.low)
     # Normals need the inverse transpose: node scales can be wildly
@@ -1152,6 +1259,9 @@ proc collectPropModels(
     let normalMatrix = world.inverse.transpose
     for primitive in node.mesh.primitives:
       let
+        isCutout =
+          primitive.material != nil and
+          primitive.material.alphaMode == MaskAlphaMode
         image =
           if primitive.material == nil or primitive.material.baseColor == nil:
             nil
@@ -1168,6 +1278,7 @@ proc collectPropModels(
         low = min(low, point)
         high = max(high, point)
         points.add point
+        cutoutFlags.add isCutout
         if index < primitive.uvs.len:
           uvs.add vec3(primitive.uvs[index].x, primitive.uvs[index].y, layer)
         else:
@@ -1229,37 +1340,42 @@ proc collectPropModels(
       var model = PropModel(
         name: node.name, height: height, materialColors: materialColors
       )
-      for t in countup(0, points.len - 3, 3):
-        # Authored normals when the model has them; otherwise flat facet
-        # normals from the triangle.
-        var facet = cross(
-          points[t + 1] - points[t], points[t + 2] - points[t])
-        if facet.length > 0:
-          facet = facet.normalize
-        else:
-          facet = vec3(0, 1, 0)
-        for i in t .. t + 2:
-          let
-            point =
-              if centerModels:
-                points[i] - vec3(center.x, low.y, center.z)
-              else:
-                points[i]
-            normal =
-              if sourceNormals[i].length > 0.5: sourceNormals[i]
-              else: facet
-          model.vertices.add point.x
-          model.vertices.add point.y
-          model.vertices.add point.z
-          model.vertices.add colors[i].x
-          model.vertices.add colors[i].y
-          model.vertices.add colors[i].z
-          model.vertices.add normal.x
-          model.vertices.add normal.y
-          model.vertices.add normal.z
-          model.uvs.add uvs[i].x
-          model.uvs.add uvs[i].y
-          model.uvs.add uvs[i].z
+      for cutoutPass in [false, true]:
+        if cutoutPass:
+          model.opaqueVertexCount = model.vertices.len div 9
+        for t in countup(0, points.len - 3, 3):
+          if cutoutFlags[t] != cutoutPass:
+            continue
+          # Authored normals when the model has them; otherwise flat facet
+          # normals from the triangle.
+          var facet = cross(
+            points[t + 1] - points[t], points[t + 2] - points[t])
+          if facet.length > 0:
+            facet = facet.normalize
+          else:
+            facet = vec3(0, 1, 0)
+          for i in t .. t + 2:
+            let
+              point =
+                if centerModels:
+                  points[i] - vec3(center.x, low.y, center.z)
+                else:
+                  points[i]
+              normal =
+                if sourceNormals[i].length > 0.5: sourceNormals[i]
+                else: facet
+            model.vertices.add point.x
+            model.vertices.add point.y
+            model.vertices.add point.z
+            model.vertices.add colors[i].x
+            model.vertices.add colors[i].y
+            model.vertices.add colors[i].z
+            model.vertices.add normal.x
+            model.vertices.add normal.y
+            model.vertices.add normal.z
+            model.uvs.add uvs[i].x
+            model.uvs.add uvs[i].y
+            model.uvs.add uvs[i].z
       models.add model
   for child in node.nodes:
     collectPropModels(
@@ -1275,8 +1391,24 @@ proc mergePropModels(models: seq[PropModel], name: string): PropModel =
     low = vec3(float32.high)
     high = vec3(float32.low)
   for model in models:
-    result.vertices.add model.vertices
-    result.uvs.add model.uvs
+    let
+      opaqueVerts = model.opaqueVertexCount
+      opaqueFloats = opaqueVerts * 9
+      opaqueUvFloats = opaqueVerts * 3
+    if opaqueFloats > 0:
+      result.vertices.add model.vertices.toOpenArray(0, opaqueFloats - 1)
+      result.uvs.add model.uvs.toOpenArray(0, opaqueUvFloats - 1)
+  result.opaqueVertexCount = result.vertices.len div 9
+  for model in models:
+    let
+      opaqueVerts = model.opaqueVertexCount
+      opaqueFloats = opaqueVerts * 9
+      opaqueUvFloats = opaqueVerts * 3
+    if opaqueFloats < model.vertices.len:
+      result.vertices.add model.vertices.toOpenArray(
+        opaqueFloats, model.vertices.high)
+      result.uvs.add model.uvs.toOpenArray(
+        opaqueUvFloats, model.uvs.high)
     for i in countup(0, model.vertices.len - 9, 9):
       let point = vec3(
         model.vertices[i], model.vertices[i + 1], model.vertices[i + 2])
@@ -1504,6 +1636,50 @@ proc buildTextureArray(layers: seq[seq[Image]], wrap: GLint): GLuint =
   glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, wrap)
   glBindTexture(GL_TEXTURE_2D_ARRAY, 0)
 
+proc buildTextureArrayHwMips(images: seq[Image], wrap: GLint): GLuint =
+  ## Uploads level-0 RGBA layers and delegates mip generation to the GPU.
+  let
+    width = images[0].width
+    height = images[0].height
+  glGenTextures(1, result.addr)
+  glBindTexture(GL_TEXTURE_2D_ARRAY, result)
+  glTexImage3D(
+    GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8.GLint,
+    width.GLsizei, height.GLsizei,
+    images.len.GLsizei, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil
+  )
+  for layer, image in images:
+    if image.width != width or image.height != height:
+      raise newException(
+        QuadTerrainError, "texture array layers must share dimensions")
+    glTexSubImage3D(
+      GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer.GLint,
+      image.width.GLsizei, image.height.GLsizei, 1,
+      GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr
+    )
+  glGenerateMipmap(GL_TEXTURE_2D_ARRAY)
+  when not defined(emscripten):
+    glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8.0)
+  glTexParameteri(
+    GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR.GLint)
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR.GLint)
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, wrap)
+  glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, wrap)
+  glBindTexture(GL_TEXTURE_2D_ARRAY, 0)
+
+proc imageFingerprint(image: Image): uint64 =
+  ## Computes a fast FNV-1a fingerprint over image dimensions and RGBA pixels.
+  result = 14695981039346656037'u64
+  result = (result xor image.width.uint64) * 1099511628211'u64
+  result = (result xor image.height.uint64) * 1099511628211'u64
+  for pixel in image.data:
+    let packed =
+      pixel.r.uint64 or
+      (pixel.g.uint64 shl 8) or
+      (pixel.b.uint64 shl 16) or
+      (pixel.a.uint64 shl 24)
+    result = (result xor packed) * 1099511628211'u64
+
 proc loadPropPack*(
     paths: openArray[string], unitHeight = true, brightness = 1.0'f,
     only: seq[string] = @[], textured = false, repeatTexture = false,
@@ -1539,19 +1715,20 @@ proc loadPropPack*(
       size = max(size, max(image.width, image.height))
     if textureSize > 0:
       size = min(size, textureSize)
-    var chains: seq[seq[Image]]
+    var squares = newSeqOfCap[Image](images.len)
     for image in images:
       let square =
         if image.width == size and image.height == size: image
         else: image.resize(size, size)
-      chains.add mipChain(square)
+      squares.add square
     let wrap =
       if repeatTexture:
         GL_REPEAT.GLint
       else:
         GL_CLAMP_TO_EDGE.GLint
-    result.textureArray = buildTextureArray(chains, wrap)
+    result.textureArray = buildTextureArrayHwMips(squares, wrap)
     result.textureImages = images
+    result.sourceMatchLayer = -1
     for model in result.models:
       model.textureArray = result.textureArray
   if unitHeight:
@@ -1625,15 +1802,30 @@ proc retexturePropPack*(
       )
   var images: seq[Image]
   if sourceImage != nil:
+    let fingerprint = imageFingerprint(sourceImage)
     var matched = false
-    for original in source.textureImages:
-      if original.width == sourceImage.width and
-          original.height == sourceImage.height and
-          original.data == sourceImage.data:
-        images.add image
-        matched = true
-      else:
-        images.add original
+    if source.sourceMatchLayer >= 0 and
+        source.sourceMatchLayer < source.textureImages.len and
+        source.sourceMatchHash == fingerprint:
+      for idx, original in source.textureImages:
+        if idx == source.sourceMatchLayer:
+          images.add image
+          matched = true
+        else:
+          images.add original
+    else:
+      for idx, original in source.textureImages:
+        if original != nil and
+            original.width == sourceImage.width and
+            original.height == sourceImage.height and
+            original.data == sourceImage.data:
+          source.sourceMatchLayer = idx
+          source.sourceMatchHash = fingerprint
+          source.textureImages[idx] = nil
+          images.add image
+          matched = true
+        else:
+          images.add original
     if not matched:
       raise newException(QuadTerrainError, "Source atlas is not in the pack.")
   else:
@@ -1647,34 +1839,31 @@ proc retexturePropPack*(
     size = max(size, max(atlas.width, atlas.height))
   if textureSize > 0:
     size = min(size, textureSize)
-  var chains: seq[seq[Image]]
+  var squares = newSeqOfCap[Image](images.len)
   for atlas in images:
     let square =
       if atlas.width == size and atlas.height == size:
         atlas
       else:
         atlas.resize(size, size)
-    chains.add mipChain(square)
+    squares.add square
   result = PropPack(
-    textureArray: buildTextureArray(chains, GL_CLAMP_TO_EDGE.GLint),
-    textureImages: images
+    textureArray: buildTextureArrayHwMips(squares, GL_CLAMP_TO_EDGE.GLint),
+    sourceMatchLayer: -1
   )
   for original in source.models:
+    let rootModel =
+      if original.geometrySource != nil: original.geometrySource
+      else: original
     let model = PropModel(
       name: original.name,
       height: original.height,
-      vertices: original.vertices,
-      uvs: original.uvs,
       materialColors: true,
-      textureArray: result.textureArray
+      textureArray: result.textureArray,
+      geometrySource: rootModel,
+      retextured: sourceImage == nil,
+      retextureWhiteLayer: whiteLayer
     )
-    if sourceImage == nil:
-      for i in countup(2, model.uvs.high, 3):
-        model.uvs[i] =
-          if whiteLayer >= 0 and model.uvs[i] != whiteLayer.float32:
-            1
-          else:
-            0
     result.names[model.name] = result.models.len
     result.models.add model
 
@@ -1682,11 +1871,20 @@ proc hasProp*(pack: PropPack, name: string): bool =
   ## Returns whether a pack contains a model with the requested node name.
   pack != nil and name in pack.names
 
+template propSource(model: PropModel): PropModel =
+  if model.geometrySource != nil: model.geometrySource else: model
+
+template propUvLayer(model: PropModel, rawLayer: float32): float32 =
+  if model.retextured:
+    (if model.retextureWhiteLayer >= 0 and rawLayer != model.retextureWhiteLayer.float32: 1.0'f32 else: 0.0'f32)
+  else:
+    rawLayer
+
 proc propSize*(pack: PropPack, name: string): Vec3 =
   ## Measures one loaded prop after normalization, before placement scaling.
   if not pack.hasProp(name):
     raise newException(QuadTerrainError, "Unknown prop model: " & name)
-  let model = pack.models[pack.names[name]]
+  let model = propSource(pack.models[pack.names[name]])
   var
     low = vec3(float32.high)
     high = vec3(float32.low)
@@ -1711,7 +1909,7 @@ proc pickProp*(
   if not pack.hasProp(name):
     return
   let
-    model = pack.models[pack.names[name]]
+    model = propSource(pack.models[pack.names[name]])
     world =
       translate(position) * rotateY(rotation) *
       scale(vec3(propScale, propScale, propScale))
@@ -1778,10 +1976,11 @@ proc uploadPropModel(model: PropModel) =
   glBindVertexArray(model.vertexArray)
   glGenBuffers(1, model.vertexBuffer.addr)
   glBindBuffer(GL_ARRAY_BUFFER, model.vertexBuffer)
+  let src = propSource(model)
   glBufferData(
     GL_ARRAY_BUFFER,
-    model.vertices.len * sizeof(float32),
-    model.vertices[0].addr,
+    src.vertices.len * sizeof(float32),
+    src.vertices[0].addr,
     GL_STATIC_DRAW
   )
   const stride = (9 * sizeof(float32)).GLsizei
@@ -1804,7 +2003,7 @@ proc uploadPropModel(model: PropModel) =
       stride,
       cast[pointer](attribute.offset)
     )
-  model.vertexCount = (model.vertices.len div 9).GLsizei
+  model.vertexCount = (src.vertices.len div 9).GLsizei
   # A position-only view of the same buffer for the sun depth pass.
   glGenVertexArrays(1, model.depthVertexArray.addr)
   glBindVertexArray(model.depthVertexArray)
@@ -1824,22 +2023,23 @@ proc uploadTexturedPropModel(model: PropModel) =
     return
   doAssert texturedInstantProgram != 0,
     "initTerrain must run before drawing props"
-  var mesh: seq[float32]
+  let src = propSource(model)
+  var mesh = newSeqOfCap[float32]((src.vertices.len div 9) * 12)
   var i = 0
-  while i < model.vertices.len:
+  while i < src.vertices.len:
     let uv = i div 9 * 3
-    mesh.add model.vertices[i]
-    mesh.add model.vertices[i + 1]
-    mesh.add model.vertices[i + 2]
-    mesh.add model.uvs[uv]
-    mesh.add model.uvs[uv + 1]
-    mesh.add model.uvs[uv + 2]
-    mesh.add model.vertices[i + 6]
-    mesh.add model.vertices[i + 7]
-    mesh.add model.vertices[i + 8]
+    mesh.add src.vertices[i]
+    mesh.add src.vertices[i + 1]
+    mesh.add src.vertices[i + 2]
+    mesh.add src.uvs[uv]
+    mesh.add src.uvs[uv + 1]
+    mesh.add propUvLayer(model, src.uvs[uv + 2])
+    mesh.add src.vertices[i + 6]
+    mesh.add src.vertices[i + 7]
+    mesh.add src.vertices[i + 8]
     for channel in 0 ..< 3:
       mesh.add(
-        if model.materialColors: model.vertices[i + 3 + channel]
+        if model.materialColors: src.vertices[i + 3 + channel]
         else: 1.0'f
       )
     i += 9
@@ -1867,6 +2067,21 @@ proc uploadTexturedPropModel(model: PropModel) =
     glVertexAttribPointer(
       location.GLuint, attribute.count.GLint, cGL_FLOAT, GL_FALSE, stride,
       cast[pointer](attribute.offset))
+  glGenVertexArrays(1, model.texturedOpaqueVertexArray.addr)
+  glBindVertexArray(model.texturedOpaqueVertexArray)
+  for attribute in [
+    (name: "vertPos", count: 3, offset: 0),
+    (name: "vertUv", count: 3, offset: 3 * sizeof(float32)),
+    (name: "normal", count: 3, offset: 6 * sizeof(float32)),
+    (name: "vertTint", count: 3, offset: 9 * sizeof(float32))
+  ]:
+    let location = glGetAttribLocation(
+      texturedInstantOpaqueProgram, attribute.name.cstring)
+    doAssert location >= 0
+    glEnableVertexAttribArray(location.GLuint)
+    glVertexAttribPointer(
+      location.GLuint, attribute.count.GLint, cGL_FLOAT, GL_FALSE, stride,
+      cast[pointer](attribute.offset))
   glGenVertexArrays(1, model.texturedDepthVertexArray.addr)
   glBindVertexArray(model.texturedDepthVertexArray)
   glBindBuffer(GL_ARRAY_BUFFER, model.texturedVertexBuffer)
@@ -1881,8 +2096,16 @@ proc uploadTexturedPropModel(model: PropModel) =
     glVertexAttribPointer(
       location.GLuint, attribute.count.GLint, cGL_FLOAT, GL_FALSE, stride,
       cast[pointer](attribute.offset))
+  glGenVertexArrays(1, model.texturedOpaqueDepthVertexArray.addr)
+  glBindVertexArray(model.texturedOpaqueDepthVertexArray)
+  glBindBuffer(GL_ARRAY_BUFFER, model.texturedVertexBuffer)
+  let depthPosLoc = glGetAttribLocation(sunDepthProgramId(), "vertPos")
+  doAssert depthPosLoc >= 0
+  glEnableVertexAttribArray(depthPosLoc.GLuint)
+  glVertexAttribPointer(
+    depthPosLoc.GLuint, 3, cGL_FLOAT, GL_FALSE, stride, nil)
   glBindVertexArray(0)
-  model.vertexCount = (model.vertices.len div 9).GLsizei
+  model.vertexCount = (src.vertices.len div 9).GLsizei
 
 proc drawTexturedProp(
     model: PropModel,
@@ -1892,39 +2115,70 @@ proc drawTexturedProp(
     viewProjection: Mat4,
     tint: Vec4
 ) =
-  ## Draws one textured prop immediately with the cutout texture program.
+  ## Draws one textured prop immediately, splitting opaque and cutout geometry.
   model.uploadTexturedPropModel()
   var
     model3d = translate(position) * rotateY(rotation) *
       scale(vec3(propScale, propScale, propScale))
     transform = viewProjection * model3d
-  glDisable(GL_CULL_FACE)
+  let
+    src = propSource(model)
+    opaqueCount = min(src.opaqueVertexCount.GLsizei, model.vertexCount)
+    cutoutCount = model.vertexCount - opaqueCount
   glEnable(GL_DEPTH_TEST)
-  glUseProgram(texturedInstantProgram)
-  setEnvUniforms(texturedInstantEnv)
-  setShadowUniforms(texturedInstantShadow)
-  glUniformMatrix4fv(
-    texturedInstantModelLocation, 1, GL_FALSE,
-    cast[ptr float32](model3d.addr))
-  glUniformMatrix4fv(
-    texturedInstantMvpLocation, 1, GL_FALSE,
-    cast[ptr float32](transform.addr))
-  glUniform1f(
-    texturedInstantVisibilityOffsetLocation,
-    visibilitySize.float32 / 2
-  )
-  glUniform1f(
-    texturedInstantVisibilityScaleLocation, 1.0'f / visibilitySize.float32)
-  glUniform1f(texturedInstantAlphaCutoffLocation, TreeAlphaCutoff)
-  glUniform4f(texturedInstantTintLocation, tint.x, tint.y, tint.z, tint.w)
   glActiveTexture(GL_TEXTURE1)
   glBindTexture(GL_TEXTURE_2D, visibilityTexture)
-  glUniform1i(texturedInstantVisibilityTexLocation, 1)
   glActiveTexture(GL_TEXTURE0)
   glBindTexture(GL_TEXTURE_2D_ARRAY, model.textureArray)
-  glUniform1i(texturedInstantTexturesLocation, 0)
-  glBindVertexArray(model.texturedVertexArray)
-  glDrawArrays(GL_TRIANGLES, 0, model.vertexCount)
+  if opaqueCount > 0:
+    glEnable(GL_CULL_FACE)
+    glCullFace(GL_BACK)
+    glUseProgram(texturedInstantOpaqueProgram)
+    setEnvUniforms(texturedInstantOpaqueEnv)
+    setShadowUniforms(texturedInstantOpaqueShadow)
+    glUniformMatrix4fv(
+      texturedInstantOpaqueModelLocation, 1, GL_FALSE,
+      cast[ptr float32](model3d.addr))
+    glUniformMatrix4fv(
+      texturedInstantOpaqueMvpLocation, 1, GL_FALSE,
+      cast[ptr float32](transform.addr))
+    glUniform1f(
+      texturedInstantOpaqueVisibilityOffsetLocation,
+      visibilitySize.float32 / 2
+    )
+    glUniform1f(
+      texturedInstantOpaqueVisibilityScaleLocation,
+      1.0'f / visibilitySize.float32)
+    glUniform4f(
+      texturedInstantOpaqueTintLocation, tint.x, tint.y, tint.z, tint.w)
+    glUniform1i(texturedInstantOpaqueVisibilityTexLocation, 1)
+    glUniform1i(texturedInstantOpaqueTexturesLocation, 0)
+    glBindVertexArray(model.texturedOpaqueVertexArray)
+    glDrawArrays(GL_TRIANGLES, 0, opaqueCount)
+  if cutoutCount > 0:
+    glDisable(GL_CULL_FACE)
+    glUseProgram(texturedInstantProgram)
+    setEnvUniforms(texturedInstantEnv)
+    setShadowUniforms(texturedInstantShadow)
+    glUniformMatrix4fv(
+      texturedInstantModelLocation, 1, GL_FALSE,
+      cast[ptr float32](model3d.addr))
+    glUniformMatrix4fv(
+      texturedInstantMvpLocation, 1, GL_FALSE,
+      cast[ptr float32](transform.addr))
+    glUniform1f(
+      texturedInstantVisibilityOffsetLocation,
+      visibilitySize.float32 / 2
+    )
+    glUniform1f(
+      texturedInstantVisibilityScaleLocation, 1.0'f / visibilitySize.float32)
+    glUniform1f(texturedInstantAlphaCutoffLocation, TreeAlphaCutoff)
+    glUniform4f(texturedInstantTintLocation, tint.x, tint.y, tint.z, tint.w)
+    glUniform1i(texturedInstantVisibilityTexLocation, 1)
+    glUniform1i(texturedInstantTexturesLocation, 0)
+    glBindVertexArray(model.texturedVertexArray)
+    glDrawArrays(GL_TRIANGLES, opaqueCount, cutoutCount)
+  glDisable(GL_CULL_FACE)
   glBindVertexArray(0)
   glUseProgram(0)
 
@@ -2693,10 +2947,13 @@ var
   meshVertexCount = 0
   propVertexArray, propVertexBuffer: GLuint
   propMesh: seq[float32]   # x y z r g b nx ny nz; grass, boulders, props
+  propVertexCount = 0
   treeVertexArray, treeVertexBuffer: GLuint
   treeMesh: seq[float32]   # x y z u v layer nx ny nz brightness.
+  treeVertexCount = 0
   waterVertexArray, waterVertexBuffer: GLuint
   waterMesh: seq[float32]  # x y z nx ny nz
+  waterVertexCount = 0
 
 const CornerWeights = [
   vec4(1, 0, 0, 0),
@@ -2718,22 +2975,23 @@ proc bakeInstance(
   let
     cosine = cos(rotation)
     sine = sin(rotation)
+    src = propSource(model)
   var i = 0
-  while i < model.vertices.len:
+  while i < src.vertices.len:
     let
-      x = model.vertices[i] * instanceScale * stretch.x
-      y = model.vertices[i + 1] * instanceScale * stretch.y
-      z = model.vertices[i + 2] * instanceScale * stretch.z
-      normalX = model.vertices[i + 6]
-      normalZ = model.vertices[i + 8]
+      x = src.vertices[i] * instanceScale * stretch.x
+      y = src.vertices[i + 1] * instanceScale * stretch.y
+      z = src.vertices[i + 2] * instanceScale * stretch.z
+      normalX = src.vertices[i + 6]
+      normalZ = src.vertices[i + 8]
     propMesh[writeIndex] = position.x + cosine * x - sine * z
     propMesh[writeIndex + 1] = position.y + y
     propMesh[writeIndex + 2] = position.z + sine * x + cosine * z
-    propMesh[writeIndex + 3] = model.vertices[i + 3] * tint.x
-    propMesh[writeIndex + 4] = model.vertices[i + 4] * tint.y
-    propMesh[writeIndex + 5] = model.vertices[i + 5] * tint.z
+    propMesh[writeIndex + 3] = src.vertices[i + 3] * tint.x
+    propMesh[writeIndex + 4] = src.vertices[i + 4] * tint.y
+    propMesh[writeIndex + 5] = src.vertices[i + 5] * tint.z
     propMesh[writeIndex + 6] = cosine * normalX - sine * normalZ
-    propMesh[writeIndex + 7] = model.vertices[i + 7]
+    propMesh[writeIndex + 7] = src.vertices[i + 7]
     propMesh[writeIndex + 8] = sine * normalX + cosine * normalZ
     writeIndex += 9
     i += 9
@@ -2917,7 +3175,62 @@ proc propMeshFloatCount(): int =
       result += rockModels[placement.model].vertices.len
   for placement in propPlacements:
     if placement.model.textureArray == 0:
-      result += placement.model.vertices.len
+      result += propSource(placement.model).vertices.len
+
+proc bakeTexturedInstanceRange(
+    model: PropModel,
+    position: Vec3,
+    rotation,
+    instanceScale: float32,
+    tint: Vec3,
+    stretch: Vec3,
+    startVertex,
+    endVertex: int,
+    mesh: var seq[float32],
+    boundsMin,
+    boundsMax: var Vec3
+) =
+  ## Appends a vertex range of one transformed textured prop and updates bounds.
+  if endVertex <= startVertex:
+    return
+  let
+    cosine = cos(rotation)
+    sine = sin(rotation)
+    src = propSource(model)
+  var i = startVertex * 9
+  let stop = endVertex * 9
+  while i < stop:
+    let
+      x = src.vertices[i] * instanceScale * stretch.x
+      y = src.vertices[i + 1] * instanceScale * stretch.y
+      z = src.vertices[i + 2] * instanceScale * stretch.z
+      wx = position.x + cosine * x - sine * z
+      wy = position.y + y
+      wz = position.z + sine * x + cosine * z
+      normalX = src.vertices[i + 6]
+      normalZ = src.vertices[i + 8]
+      uv = i div 9 * 3
+    boundsMin.x = min(boundsMin.x, wx)
+    boundsMin.y = min(boundsMin.y, wy)
+    boundsMin.z = min(boundsMin.z, wz)
+    boundsMax.x = max(boundsMax.x, wx)
+    boundsMax.y = max(boundsMax.y, wy)
+    boundsMax.z = max(boundsMax.z, wz)
+    mesh.add wx
+    mesh.add wy
+    mesh.add wz
+    mesh.add src.uvs[uv]
+    mesh.add src.uvs[uv + 1]
+    mesh.add propUvLayer(model, src.uvs[uv + 2])
+    mesh.add cosine * normalX - sine * normalZ
+    mesh.add src.vertices[i + 7]
+    mesh.add sine * normalX + cosine * normalZ
+    for channel in 0 ..< 3:
+      mesh.add tint[channel] * (
+        if model.materialColors: src.vertices[i + 3 + channel]
+        else: 1.0'f
+      )
+    i += 9
 
 proc bakeTexturedInstance(
     model: PropModel,
@@ -2927,39 +3240,17 @@ proc bakeTexturedInstance(
     tint: Vec3,
     stretch: Vec3,
     mesh: var seq[float32]
-) =
-  ## Appends one transformed textured prop to a batch mesh.
-  let
-    cosine = cos(rotation)
-    sine = sin(rotation)
-  var i = 0
-  while i < model.vertices.len:
-    let
-      x = model.vertices[i] * instanceScale * stretch.x
-      y = model.vertices[i + 1] * instanceScale * stretch.y
-      z = model.vertices[i + 2] * instanceScale * stretch.z
-      normalX = model.vertices[i + 6]
-      normalZ = model.vertices[i + 8]
-      uv = i div 9 * 3
-    mesh.add position.x + cosine * x - sine * z
-    mesh.add position.y + y
-    mesh.add position.z + sine * x + cosine * z
-    mesh.add model.uvs[uv]
-    mesh.add model.uvs[uv + 1]
-    mesh.add model.uvs[uv + 2]
-    mesh.add cosine * normalX - sine * normalZ
-    mesh.add model.vertices[i + 7]
-    mesh.add sine * normalX + cosine * normalZ
-    for channel in 0 ..< 3:
-      mesh.add tint[channel] * (
-        if model.materialColors: model.vertices[i + 3 + channel]
-        else: 1.0'f
-      )
-    i += 9
+) {.used.} =
+  ## Appends all transformed vertices of one textured prop to a batch mesh.
+  var bMin, bMax: Vec3
+  bakeTexturedInstanceRange(
+    model, position, rotation, instanceScale, tint, stretch,
+    0, propSource(model).vertices.len div 9, mesh, bMin, bMax
+  )
 
 proc initTexturedVertexArrays(batch: var TexturedBatch) =
-  ## Creates the vertex arrays for one textured batch: the tinted lit draw
-  ## and the position-plus-uv view for the cutout depth pass.
+  ## Creates the vertex arrays for one textured batch: opaque + cutout lit draws
+  ## and opaque + cutout sun depth passes.
   const stride = (12 * sizeof(float32)).GLsizei
   glGenBuffers(1, batch.vertexBuffer.addr)
   glGenVertexArrays(1, batch.vertexArray.addr)
@@ -2973,6 +3264,22 @@ proc initTexturedVertexArrays(batch: var TexturedBatch) =
   ]:
     let location = glGetAttribLocation(
       texturedPropProgram, attribute.name.cstring)
+    doAssert location >= 0
+    glEnableVertexAttribArray(location.GLuint)
+    glVertexAttribPointer(
+      location.GLuint, attribute.count.GLint, cGL_FLOAT, GL_FALSE, stride,
+      cast[pointer](attribute.offset))
+  glGenVertexArrays(1, batch.opaqueVertexArray.addr)
+  glBindVertexArray(batch.opaqueVertexArray)
+  glBindBuffer(GL_ARRAY_BUFFER, batch.vertexBuffer)
+  for attribute in [
+    (name: "vertPos", count: 3, offset: 0),
+    (name: "vertUv", count: 3, offset: 3 * sizeof(float32)),
+    (name: "normal", count: 3, offset: 6 * sizeof(float32)),
+    (name: "vertTint", count: 3, offset: 9 * sizeof(float32))
+  ]:
+    let location = glGetAttribLocation(
+      texturedOpaqueProgram, attribute.name.cstring)
     doAssert location >= 0
     glEnableVertexAttribArray(location.GLuint)
     glVertexAttribPointer(
@@ -2992,6 +3299,14 @@ proc initTexturedVertexArrays(batch: var TexturedBatch) =
     glVertexAttribPointer(
       location.GLuint, attribute.count.GLint, cGL_FLOAT, GL_FALSE, stride,
       cast[pointer](attribute.offset))
+  glGenVertexArrays(1, batch.opaqueDepthVertexArray.addr)
+  glBindVertexArray(batch.opaqueDepthVertexArray)
+  glBindBuffer(GL_ARRAY_BUFFER, batch.vertexBuffer)
+  let depthPosLoc = glGetAttribLocation(sunDepthProgramId(), "vertPos")
+  doAssert depthPosLoc >= 0
+  glEnableVertexAttribArray(depthPosLoc.GLuint)
+  glVertexAttribPointer(
+    depthPosLoc.GLuint, 3, cGL_FLOAT, GL_FALSE, stride, nil)
   glBindVertexArray(0)
 
 proc queueTexturedPlacement(
@@ -3027,23 +3342,62 @@ proc prepareTexturedBatches() =
     ), slots)
   for placement in propPlacements:
     queueTexturedPlacement(placement, slots)
-  profileBlock "textured geometry":
-    for batch in texturedBatches.mitems:
-      batch.dirty = batch.pending != batch.placements
-      if not batch.dirty:
-        continue
+  for batch in texturedBatches.mitems:
+    batch.dirty = batch.pending != batch.placements
+    if batch.dirty:
       swap(batch.placements, batch.pending)
-      batch.mesh.setLen(0)
-      for placement in batch.placements:
-        bakeTexturedInstance(
-          placement.model,
-          placement.position,
-          placement.rotation,
-          placement.scale,
-          placement.tint,
-          placement.stretch,
-          batch.mesh
-        )
+    batch.pending.setLen(0)
+
+proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
+  ## Builds temporary upload geometry for one dirty batch, placing opaque
+  ## vertices first and computing a tight world-space bounding box.
+  var totalFloats = 0
+  for placement in batch.placements:
+    totalFloats += (propSource(placement.model).vertices.len div 9) * 12
+  batch.opaqueVertexCount = 0
+  batch.boundsMin = vec3(float32.high)
+  batch.boundsMax = vec3(float32.low)
+  if totalFloats == 0:
+    return
+  result = newSeqOfCap[float32](totalFloats)
+  for placement in batch.placements:
+    let src = propSource(placement.model)
+    bakeTexturedInstanceRange(
+      placement.model,
+      placement.position,
+      placement.rotation,
+      placement.scale,
+      placement.tint,
+      placement.stretch,
+      0,
+      src.opaqueVertexCount,
+      result,
+      batch.boundsMin,
+      batch.boundsMax
+    )
+  batch.opaqueVertexCount = (result.len div 12).GLsizei
+  for placement in batch.placements:
+    let
+      src = propSource(placement.model)
+      totalVerts = src.vertices.len div 9
+    bakeTexturedInstanceRange(
+      placement.model,
+      placement.position,
+      placement.rotation,
+      placement.scale,
+      placement.tint,
+      placement.stretch,
+      src.opaqueVertexCount,
+      totalVerts,
+      result,
+      batch.boundsMin,
+      batch.boundsMax
+    )
+
+proc bakeTexturedBatchMesh(batch: TexturedBatch): seq[float32] {.used.} =
+  ## Builds temporary upload geometry for an immutable batch snapshot.
+  var copy = batch
+  bakeTexturedBatchMesh(copy)
 
 proc releaseTexturedBatch(batch: var TexturedBatch) =
   ## Releases an empty group's GPU resources without deleting shared textures.
@@ -3051,8 +3405,12 @@ proc releaseTexturedBatch(batch: var TexturedBatch) =
     glDeleteBuffers(1, batch.vertexBuffer.addr)
   if batch.vertexArray != 0:
     glDeleteVertexArrays(1, batch.vertexArray.addr)
+  if batch.opaqueVertexArray != 0:
+    glDeleteVertexArrays(1, batch.opaqueVertexArray.addr)
   if batch.depthVertexArray != 0:
     glDeleteVertexArrays(1, batch.depthVertexArray.addr)
+  if batch.opaqueDepthVertexArray != 0:
+    glDeleteVertexArrays(1, batch.opaqueDepthVertexArray.addr)
   batch = TexturedBatch()
 
 proc clearSceneProps*() =
@@ -3072,13 +3430,17 @@ proc closePropPack*(pack: PropPack) =
     glDeleteVertexArrays(1, model.vertexArray.addr)
     glDeleteVertexArrays(1, model.depthVertexArray.addr)
     glDeleteVertexArrays(1, model.texturedVertexArray.addr)
+    glDeleteVertexArrays(1, model.texturedOpaqueVertexArray.addr)
     glDeleteVertexArrays(1, model.texturedDepthVertexArray.addr)
+    glDeleteVertexArrays(1, model.texturedOpaqueDepthVertexArray.addr)
     model.vertexBuffer = 0
     model.texturedVertexBuffer = 0
     model.vertexArray = 0
     model.depthVertexArray = 0
     model.texturedVertexArray = 0
+    model.texturedOpaqueVertexArray = 0
     model.texturedDepthVertexArray = 0
+    model.texturedOpaqueDepthVertexArray = 0
   glDeleteTextures(1, pack.textureArray.addr)
   pack.textureArray = 0
   pack.models.setLen(0)
@@ -3094,15 +3456,19 @@ proc rebuildTexturedBatches() {.measure.} =
       if batch.placements.len == 0:
         releaseTexturedBatch(batch)
         continue
-      if batch.mesh.len == 0:
+      var batchMesh: seq[float32]
+      profileBlock "textured geometry":
+        batchMesh = bakeTexturedBatchMesh(batch)
+      batch.vertexCount = (batchMesh.len div 12).GLsizei
+      if batch.vertexCount == 0:
         continue
       if batch.vertexBuffer == 0:
         initTexturedVertexArrays(batch)
       glBindBuffer(GL_ARRAY_BUFFER, batch.vertexBuffer)
       glBufferData(
         GL_ARRAY_BUFFER,
-        batch.mesh.len * sizeof(float32),
-        batch.mesh[0].addr,
+        batchMesh.len * sizeof(float32),
+        batchMesh[0].addr,
         GL_STATIC_DRAW
       )
   var kept = 0
@@ -3156,6 +3522,7 @@ proc rebuildTreeMesh() {.measure.} =
   var treeIndex = 0
   bakeTreeTiles(treeIndex)
   doAssert treeIndex == treeMesh.len
+  treeVertexCount = treeMesh.len div TreeVertexSize
   if treeMesh.len > 0:
     glBindBuffer(GL_ARRAY_BUFFER, treeVertexBuffer)
     glBufferData(
@@ -3164,6 +3531,7 @@ proc rebuildTreeMesh() {.measure.} =
       treeMesh[0].addr,
       GL_STATIC_DRAW
     )
+  treeMesh = @[]
   propMesh = newSeq[float32](propMeshFloatCount())
   var writeIndex = 0
   bakeGrassPlacements(writeIndex)
@@ -3181,7 +3549,7 @@ proc rebuildTreeMesh() {.measure.} =
       placement.tint
     )
   doAssert writeIndex == propMesh.len
-  rebuildTexturedBatches()
+  propVertexCount = propMesh.len div 9
   if propMesh.len > 0:
     glBindBuffer(GL_ARRAY_BUFFER, propVertexBuffer)
     glBufferData(
@@ -3190,6 +3558,8 @@ proc rebuildTreeMesh() {.measure.} =
       propMesh[0].addr,
       GL_STATIC_DRAW
     )
+  propMesh = @[]
+  rebuildTexturedBatches()
 
 proc bakeProps*() {.measure.} =
   ## Refreshes scenery without touching ground geometry, materials, or water.
@@ -3596,7 +3966,8 @@ proc emitLayer(
             splatRange
           )
           mesh.len
-      tileTopOffsets[layerIndex][i] = firstTop ..< lastTop
+      if tileTopOffsets.len > 0:
+        tileTopOffsets[layerIndex][i] = firstTop ..< lastTop
 
       if layer.slab:
         # Underside of the slab; never walkable.
@@ -4112,6 +4483,23 @@ proc initTerrain*(
     texturedPropProgram, "treeTextures")
   texturedPropAlphaCutoffLocation = glGetUniformLocation(
     texturedPropProgram, "treeAlphaCutoff")
+  texturedOpaqueProgram = compileProgram(
+    toShader(texturedPropVert, OpenGlShaderTarget, shaderVertex),
+    toShader(texturedOpaqueFrag, OpenGlShaderTarget, shaderFragment)
+  )
+  texturedOpaqueMvpLocation = glGetUniformLocation(texturedOpaqueProgram, "mvp")
+  texturedOpaqueModelLocation = glGetUniformLocation(
+    texturedOpaqueProgram, "propModel")
+  texturedOpaqueEnv = envLocations(texturedOpaqueProgram)
+  texturedOpaqueShadow = shadowLocations(texturedOpaqueProgram)
+  texturedOpaqueVisibilityTexLocation = glGetUniformLocation(
+    texturedOpaqueProgram, "visibilityTex")
+  texturedOpaqueVisibilityOffsetLocation = glGetUniformLocation(
+    texturedOpaqueProgram, "visibilityOffset")
+  texturedOpaqueVisibilityScaleLocation = glGetUniformLocation(
+    texturedOpaqueProgram, "visibilityScale")
+  texturedOpaqueTexturesLocation = glGetUniformLocation(
+    texturedOpaqueProgram, "treeTextures")
   texturedInstantProgram = compileProgram(
     toShader(texturedPropVert, OpenGlShaderTarget, shaderVertex),
     toShader(texturedInstantFrag, OpenGlShaderTarget, shaderFragment)
@@ -4134,6 +4522,26 @@ proc initTerrain*(
     texturedInstantProgram, "treeAlphaCutoff")
   texturedInstantTintLocation = glGetUniformLocation(
     texturedInstantProgram, "propTint")
+  texturedInstantOpaqueProgram = compileProgram(
+    toShader(texturedPropVert, OpenGlShaderTarget, shaderVertex),
+    toShader(texturedInstantOpaqueFrag, OpenGlShaderTarget, shaderFragment)
+  )
+  texturedInstantOpaqueMvpLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "mvp")
+  texturedInstantOpaqueModelLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "propModel")
+  texturedInstantOpaqueEnv = envLocations(texturedInstantOpaqueProgram)
+  texturedInstantOpaqueShadow = shadowLocations(texturedInstantOpaqueProgram)
+  texturedInstantOpaqueVisibilityTexLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "visibilityTex")
+  texturedInstantOpaqueVisibilityOffsetLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "visibilityOffset")
+  texturedInstantOpaqueVisibilityScaleLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "visibilityScale")
+  texturedInstantOpaqueTexturesLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "treeTextures")
+  texturedInstantOpaqueTintLocation = glGetUniformLocation(
+    texturedInstantOpaqueProgram, "propTint")
   treeTexturesLocation = glGetUniformLocation(treeProgram, "treeTextures")
   treeAlphaCutoffLocation = glGetUniformLocation(
     treeProgram,
@@ -4274,6 +4682,7 @@ proc initTerrain*(
       cast[pointer](9 * sizeof(float32))
     )
 
+  solidWaterProgram = 0
   glGenVertexArrays(1, waterVertexArray.addr)
   glBindVertexArray(waterVertexArray)
   glGenBuffers(1, waterVertexBuffer.addr)
@@ -4403,17 +4812,25 @@ proc bakeTerrain*(
     stairKind = uint32.high,
     stairTreads = 0,
     hardMaterials: openArray[int] = [],
-    wallRecesses: openArray[WallRecess] = []
+    wallRecesses: openArray[WallRecess] = [],
+    retainEdges = false
 ) {.measure.} =
   ## Rebuilds and uploads terrain and props, with optional tile edge blockers.
   ## Nonzero per-layer blockers affect the overlay only. Omitted grids are open.
   ## Skip walkability rebuilding only after computing the final terrain edits.
-  mesh.setLen(0)
-  tileTopOffsets.setLen(layers.len)
-  for i, layer in layers:
-    tileTopOffsets[i] = newSeq[Slice[int]](layer.tiles.len)
-    for span in tileTopOffsets[i].mitems:
-      span = 0 ..< 0
+  var landTiles = 0
+  for layer in layers:
+    if not layer.water:
+      landTiles += layer.tiles.len
+  mesh = newSeqOfCap[float32](landTiles * 6 * TerrainVertexSize)
+  if retainEdges:
+    tileTopOffsets.setLen(layers.len)
+    for i, layer in layers:
+      tileTopOffsets[i] = newSeq[Slice[int]](layer.tiles.len)
+      for span in tileTopOffsets[i].mitems:
+        span = 0 ..< 0
+  else:
+    tileTopOffsets = @[]
   waterMesh.setLen(0)
   layerVertexRanges.setLen(0)
   waterLayerRanges.setLen(0)
@@ -4440,6 +4857,7 @@ proc bakeTerrain*(
       layerVertexRanges.add first ..< (mesh.len div TerrainVertexSize)
       waterLayerRanges.add firstWater ..< (waterMesh.len div 6)
   rebuildTreeMesh()
+  waterVertexCount = waterMesh.len div 6
   if waterVertexBuffer != 0 and waterMesh.len > 0:
     glBindBuffer(GL_ARRAY_BUFFER, waterVertexBuffer)
     glBufferData(
@@ -4448,6 +4866,7 @@ proc bakeTerrain*(
       waterMesh[0].addr,
       GL_DYNAMIC_DRAW
     )
+  waterMesh = @[]
   meshVertexCount = mesh.len div TerrainVertexSize
   if mesh.len > 0:
     glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer)
@@ -4457,9 +4876,14 @@ proc bakeTerrain*(
       mesh[0].addr,
       GL_DYNAMIC_DRAW
     )
+  if not retainEdges:
+    mesh = @[]
+    tileTopOffsets = @[]
 
 proc updateTerrainEdges*(walkable: PathWalkable) =
   ## Refreshes debug edges from live navigation without rebuilding terrain.
+  if mesh.len == 0 or tileTopOffsets.len == 0:
+    return
   glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer)
   for layerIndex, offsets in tileTopOffsets:
     let width = layers[layerIndex].width
@@ -4549,37 +4973,126 @@ proc drawTexturedMesh(
   glDrawArrays(GL_TRIANGLES, 0, vertexCount.GLsizei)
   glBindVertexArray(0)
 
-proc drawTexturedBatch(batch: TexturedBatch, mvp: Mat4) =
-  ## Draws one textured prop batch with its per-instance tints.
+type FrustumPlanes* = array[6, Vec4]
+
+proc normalizePlane(p: Vec4): Vec4 {.inline.} =
+  let len = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+  if len > 1e-6'f32: p / len else: p
+
+proc extractFrustumPlanes*(vp: Mat4): FrustumPlanes =
+  ## Extracts the six normalized clip-space frustum planes from a VP matrix.
+  let
+    r0 = vec4(vp[0, 0], vp[1, 0], vp[2, 0], vp[3, 0])
+    r1 = vec4(vp[0, 1], vp[1, 1], vp[2, 1], vp[3, 1])
+    r2 = vec4(vp[0, 2], vp[1, 2], vp[2, 2], vp[3, 2])
+    r3 = vec4(vp[0, 3], vp[1, 3], vp[2, 3], vp[3, 3])
+  result[0] = normalizePlane(r3 + r0) # left
+  result[1] = normalizePlane(r3 - r0) # right
+  result[2] = normalizePlane(r3 + r1) # bottom
+  result[3] = normalizePlane(r3 - r1) # top
+  result[4] = normalizePlane(r3 + r2) # near
+  result[5] = normalizePlane(r3 - r2) # far
+
+proc frustumIntersectsBox*(planes: FrustumPlanes, bMin, bMax: Vec3): bool =
+  ## Conservative AABB vs frustum test using each plane's positive vertex.
+  for p in planes:
+    let
+      px = if p.x >= 0.0'f32: bMax.x else: bMin.x
+      py = if p.y >= 0.0'f32: bMax.y else: bMin.y
+      pz = if p.z >= 0.0'f32: bMax.z else: bMin.z
+    if p.x * px + p.y * py + p.z * pz + p.w < 0.0'f32:
+      return false
+  true
+
+proc frustumIntersectsSphere*(planes: FrustumPlanes, center: Vec3,
+    radius: float32): bool =
+  ## Conservative sphere vs frustum test in world-space units.
+  for p in planes:
+    if p.x * center.x + p.y * center.y + p.z * center.z + p.w < -radius:
+      return false
+  true
+
+proc drawTexturedBatches(vp: Mat4) =
+  ## Frustum-culls textured prop batches, hoisting shader/uniform setup and
+  ## drawing opaque geometry with back-face culling before cutout foliage.
+  if texturedBatches.len == 0:
+    return
+  let planes = extractFrustumPlanes(vp)
   var
-    matrix = mvp
+    matrix = vp
     model3d = mat4()
-  glUseProgram(texturedPropProgram)
-  setEnvUniforms(texturedPropEnv)
-  setShadowUniforms(texturedPropShadow)
-  glUniformMatrix4fv(
-    texturedPropModelLocation, 1, GL_FALSE,
-    cast[ptr float32](model3d.addr))
-  glUniformMatrix4fv(
-    texturedPropMvpLocation,
-    1,
-    GL_FALSE,
-    cast[ptr float32](matrix.addr)
-  )
-  glUniform1f(texturedPropVisibilityOffsetLocation, visibilitySize.float32 / 2)
-  glUniform1f(
-    texturedPropVisibilityScaleLocation,
-    1.0'f / visibilitySize.float32
-  )
-  glUniform1f(texturedPropAlphaCutoffLocation, TreeAlphaCutoff)
-  glActiveTexture(GL_TEXTURE1)
-  glBindTexture(GL_TEXTURE_2D, visibilityTexture)
-  glUniform1i(texturedPropVisibilityTexLocation, 1)
-  glActiveTexture(GL_TEXTURE0)
-  glBindTexture(GL_TEXTURE_2D_ARRAY, batch.textureArray)
-  glUniform1i(texturedPropTexturesLocation, 0)
-  glBindVertexArray(batch.vertexArray)
-  glDrawArrays(GL_TRIANGLES, 0, (batch.mesh.len div 12).GLsizei)
+    opaqueBound = false
+    cutoutBound = false
+    lastTexture: GLuint = 0
+
+  for batch in texturedBatches:
+    if batch.opaqueVertexCount <= 0:
+      continue
+    if not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
+      continue
+    if not opaqueBound:
+      opaqueBound = true
+      glEnable(GL_CULL_FACE)
+      glCullFace(GL_BACK)
+      glUseProgram(texturedOpaqueProgram)
+      setEnvUniforms(texturedOpaqueEnv)
+      setShadowUniforms(texturedOpaqueShadow)
+      glUniformMatrix4fv(
+        texturedOpaqueModelLocation, 1, GL_FALSE,
+        cast[ptr float32](model3d.addr))
+      glUniformMatrix4fv(
+        texturedOpaqueMvpLocation, 1, GL_FALSE,
+        cast[ptr float32](matrix.addr))
+      glUniform1f(
+        texturedOpaqueVisibilityOffsetLocation, visibilitySize.float32 / 2)
+      glUniform1f(
+        texturedOpaqueVisibilityScaleLocation, 1.0'f / visibilitySize.float32)
+      glActiveTexture(GL_TEXTURE1)
+      glBindTexture(GL_TEXTURE_2D, visibilityTexture)
+      glUniform1i(texturedOpaqueVisibilityTexLocation, 1)
+      glActiveTexture(GL_TEXTURE0)
+      glUniform1i(texturedOpaqueTexturesLocation, 0)
+    if batch.textureArray != lastTexture:
+      lastTexture = batch.textureArray
+      glBindTexture(GL_TEXTURE_2D_ARRAY, lastTexture)
+    glBindVertexArray(batch.opaqueVertexArray)
+    glDrawArrays(GL_TRIANGLES, 0, batch.opaqueVertexCount)
+
+  glDisable(GL_CULL_FACE)
+  lastTexture = 0
+  for batch in texturedBatches:
+    let cutoutCount = batch.vertexCount - batch.opaqueVertexCount
+    if cutoutCount <= 0:
+      continue
+    if not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
+      continue
+    if not cutoutBound:
+      cutoutBound = true
+      glUseProgram(texturedPropProgram)
+      setEnvUniforms(texturedPropEnv)
+      setShadowUniforms(texturedPropShadow)
+      glUniformMatrix4fv(
+        texturedPropModelLocation, 1, GL_FALSE,
+        cast[ptr float32](model3d.addr))
+      glUniformMatrix4fv(
+        texturedPropMvpLocation, 1, GL_FALSE,
+        cast[ptr float32](matrix.addr))
+      glUniform1f(
+        texturedPropVisibilityOffsetLocation, visibilitySize.float32 / 2)
+      glUniform1f(
+        texturedPropVisibilityScaleLocation, 1.0'f / visibilitySize.float32)
+      glUniform1f(texturedPropAlphaCutoffLocation, TreeAlphaCutoff)
+      glActiveTexture(GL_TEXTURE1)
+      glBindTexture(GL_TEXTURE_2D, visibilityTexture)
+      glUniform1i(texturedPropVisibilityTexLocation, 1)
+      glActiveTexture(GL_TEXTURE0)
+      glUniform1i(texturedPropTexturesLocation, 0)
+    if batch.textureArray != lastTexture:
+      lastTexture = batch.textureArray
+      glBindTexture(GL_TEXTURE_2D_ARRAY, lastTexture)
+    glBindVertexArray(batch.vertexArray)
+    glDrawArrays(GL_TRIANGLES, batch.opaqueVertexCount, cutoutCount)
+
   glBindVertexArray(0)
 
 proc drawTerrain*(viewProjection: Mat4, showEdges = false,
@@ -4619,7 +5132,7 @@ proc drawTerrain*(viewProjection: Mat4, showEdges = false,
     glUseProgram(0)
     return
 
-  if propMesh.len > 0:
+  if propVertexCount > 0:
     var model3d = mat4()
     glUseProgram(propProgram)
     setEnvUniforms(propEnv)
@@ -4642,21 +5155,76 @@ proc drawTerrain*(viewProjection: Mat4, showEdges = false,
     glBindTexture(GL_TEXTURE_2D, visibilityTexture)
     glUniform1i(propVisibilityTexLocation, 1)
     glBindVertexArray(propVertexArray)
-    glDrawArrays(GL_TRIANGLES, 0, (propMesh.len div 9).GLsizei)
+    glDrawArrays(GL_TRIANGLES, 0, propVertexCount.GLsizei)
     glBindVertexArray(0)
     glActiveTexture(GL_TEXTURE0)
 
-  if treeMesh.len > 0:
+  if treeVertexCount > 0:
     drawTexturedMesh(
-      treeVertexArray, treeTextureArray, treeMesh.len div TreeVertexSize, mvp)
-  for batch in texturedBatches.mitems:
-    if batch.mesh.len > 0:
-      drawTexturedBatch(batch, mvp)
+      treeVertexArray, treeTextureArray, treeVertexCount, mvp)
+  drawTexturedBatches(mvp)
   glUseProgram(0)
 
 proc waterShaderProgram*(): GLuint =
   ## The compiled water program, for setting an override shader's own uniforms.
   waterProgram
+
+proc initSolidWater() =
+  ## Creates a separate pipeline that reads positions from the baked water buffer.
+  solidWaterProgram = compileProgram(
+    toShader(solidWaterVert, OpenGlShaderTarget, shaderVertex),
+    toShader(solidWaterFrag, OpenGlShaderTarget, shaderFragment)
+  )
+  solidWaterMvpLocation = glGetUniformLocation(solidWaterProgram, "mvp")
+  solidWaterColorLocation = glGetUniformLocation(solidWaterProgram, "solidWaterColor")
+  solidWaterLiftLocation = glGetUniformLocation(solidWaterProgram, "solidWaterLift")
+  solidWaterFogLocation = glGetUniformLocation(solidWaterProgram, "solidWaterFog")
+  solidWaterVisibilityTexLocation = glGetUniformLocation(solidWaterProgram, "visibilityTex")
+  solidWaterVisibilityOffsetLocation = glGetUniformLocation(solidWaterProgram, "visibilityOffset")
+  solidWaterVisibilityScaleLocation = glGetUniformLocation(solidWaterProgram, "visibilityScale")
+  glGenVertexArrays(1, solidWaterVertexArray.addr)
+  glBindVertexArray(solidWaterVertexArray)
+  glBindBuffer(GL_ARRAY_BUFFER, waterVertexBuffer)
+  let position = glGetAttribLocation(solidWaterProgram, "vertPos").GLuint
+  glEnableVertexAttribArray(position)
+  glVertexAttribPointer(position, 3, cGL_FLOAT, GL_FALSE,
+    (6 * sizeof(float32)).GLsizei, nil)
+  glBindVertexArray(0)
+  glBindBuffer(GL_ARRAY_BUFFER, 0)
+
+proc drawWaterTriangles(vertexArray: GLuint, firstVertex, count: int, sourceBlend: GLenum) =
+  glEnable(GL_BLEND)
+  glBlendFunc(sourceBlend, GL_ONE_MINUS_SRC_ALPHA)
+  glDepthMask(GL_FALSE)
+  glBindVertexArray(vertexArray)
+  glDrawArrays(GL_TRIANGLES, firstVertex.GLint, count.GLsizei)
+  glBindVertexArray(0)
+  glDepthMask(GL_TRUE)
+  glDisable(GL_BLEND)
+  glActiveTexture(GL_TEXTURE0)
+  glUseProgram(0)
+
+proc drawSolidWater*(viewProjection: Mat4, color: Vec3, opacity, lift: float32,
+    firstVertex, vertexCount: int, terrainFog: bool) =
+  ## Draws the existing water geometry without sampling the scene.
+  if vertexCount <= 0:
+    return
+  if solidWaterProgram == 0:
+    initSolidWater()
+  glDisable(GL_CULL_FACE)
+  glUseProgram(solidWaterProgram)
+  glUniformMatrix4fv(solidWaterMvpLocation, 1, GL_FALSE,
+    cast[ptr float32](unsafeAddr viewProjection))
+  glUniform4f(solidWaterColorLocation, color.x, color.y, color.z, clamp(opacity, 0, 1))
+  glUniform1f(solidWaterLiftLocation, lift)
+  glUniform1f(solidWaterFogLocation, if terrainFog: 1'f32 else: 0'f32)
+  if terrainFog:
+    glUniform1f(solidWaterVisibilityOffsetLocation, visibilitySize.float32 / 2)
+    glUniform1f(solidWaterVisibilityScaleLocation, 1'f32 / visibilitySize.float32)
+    glActiveTexture(GL_TEXTURE1)
+    glBindTexture(GL_TEXTURE_2D, visibilityTexture)
+    glUniform1i(solidWaterVisibilityTexLocation, 1)
+  drawWaterTriangles(solidWaterVertexArray, firstVertex, vertexCount, GL_ONE)
 
 proc drawWater*(
     viewProjection: Mat4,
@@ -4670,7 +5238,7 @@ proc drawWater*(
   ## Draws water with a world-space offset and base plus highlight opacity.
   ## Call after all opaque drawing. The default range is all water; waterLayerRanges
   ## gives one layer's.
-  let count = if vertexCount < 0: waterMesh.len div 6 - firstVertex else: vertexCount
+  let count = if vertexCount < 0: waterVertexCount - firstVertex else: vertexCount
   if count <= 0:
     return
   glDisable(GL_CULL_FACE)
@@ -4693,16 +5261,8 @@ proc drawWater*(
   glActiveTexture(GL_TEXTURE1)
   glBindTexture(GL_TEXTURE_2D, visibilityTexture)
   glUniform1i(waterVisibilityTexLocation, 1)
-  glEnable(GL_BLEND)
-  glBlendFunc(if waterPremultipliedAlpha: GL_ONE else: GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-  glDepthMask(GL_FALSE)
-  glBindVertexArray(waterVertexArray)
-  glDrawArrays(GL_TRIANGLES, firstVertex.GLint, count.GLsizei)
-  glBindVertexArray(0)
-  glDepthMask(GL_TRUE)
-  glDisable(GL_BLEND)
-  glActiveTexture(GL_TEXTURE0)
-  glUseProgram(0)
+  drawWaterTriangles(waterVertexArray, firstVertex, count,
+    if waterPremultipliedAlpha: GL_ONE else: GL_SRC_ALPHA)
 
 proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
   ## Renders every baked caster — terrain, props, trees — into the sun's
@@ -4715,24 +5275,52 @@ proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
     bindSunDepth(sunDepthPassMvp())
     glBindVertexArray(terrainDepthVertexArray)
     glDrawArrays(GL_TRIANGLES, firstVertex.GLint, terrainCount.GLsizei)
-  if propMesh.len > 0:
+  if propVertexCount > 0:
     bindSunDepth(sunDepthPassMvp())
     glBindVertexArray(propDepthVertexArray)
-    glDrawArrays(GL_TRIANGLES, 0, (propMesh.len div 9).GLsizei)
-  if treeMesh.len > 0:
+    glDrawArrays(GL_TRIANGLES, 0, propVertexCount.GLsizei)
+  if treeVertexCount > 0:
     bindSunCutoutDepth(sunDepthPassMvp(), TreeAlphaCutoff)
     glActiveTexture(GL_TEXTURE0)
     glBindTexture(GL_TEXTURE_2D_ARRAY, treeTextureArray)
     glBindVertexArray(treeDepthVertexArray)
-    glDrawArrays(GL_TRIANGLES, 0, (treeMesh.len div TreeVertexSize).GLsizei)
-  for batch in texturedBatches.mitems:
-    if batch.mesh.len == 0:
-      continue
-    bindSunCutoutDepth(sunDepthPassMvp(), TreeAlphaCutoff)
-    glActiveTexture(GL_TEXTURE0)
-    glBindTexture(GL_TEXTURE_2D_ARRAY, batch.textureArray)
-    glBindVertexArray(batch.depthVertexArray)
-    glDrawArrays(GL_TRIANGLES, 0, (batch.mesh.len div 12).GLsizei)
+    glDrawArrays(GL_TRIANGLES, 0, treeVertexCount.GLsizei)
+  if texturedBatches.len > 0:
+    let
+      sunMvp = sunDepthPassMvp()
+      sunPlanes = extractFrustumPlanes(sunMvp)
+    var
+      opaqueBound = false
+      cutoutBound = false
+      lastTexture: GLuint = 0
+    for batch in texturedBatches:
+      if batch.opaqueVertexCount <= 0:
+        continue
+      if not frustumIntersectsBox(sunPlanes, batch.boundsMin, batch.boundsMax):
+        continue
+      if not opaqueBound:
+        opaqueBound = true
+        glEnable(GL_CULL_FACE)
+        glCullFace(GL_BACK)
+        bindSunDepth(sunMvp)
+      glBindVertexArray(batch.opaqueDepthVertexArray)
+      glDrawArrays(GL_TRIANGLES, 0, batch.opaqueVertexCount)
+    glDisable(GL_CULL_FACE)
+    for batch in texturedBatches:
+      let cutoutCount = batch.vertexCount - batch.opaqueVertexCount
+      if cutoutCount <= 0:
+        continue
+      if not frustumIntersectsBox(sunPlanes, batch.boundsMin, batch.boundsMax):
+        continue
+      if not cutoutBound:
+        cutoutBound = true
+        bindSunCutoutDepth(sunMvp, TreeAlphaCutoff)
+        glActiveTexture(GL_TEXTURE0)
+      if batch.textureArray != lastTexture:
+        lastTexture = batch.textureArray
+        glBindTexture(GL_TEXTURE_2D_ARRAY, lastTexture)
+      glBindVertexArray(batch.depthVertexArray)
+      glDrawArrays(GL_TRIANGLES, batch.opaqueVertexCount, cutoutCount)
   glBindVertexArray(0)
 
 proc drawPropSunDepth*(
@@ -4752,11 +5340,24 @@ proc drawPropSunDepth*(
       rotateY(rotation) * scale(vec3(propScale, propScale, propScale))
   if model.textureArray != 0:
     model.uploadTexturedPropModel()
-    bindSunCutoutDepth(transform, TreeAlphaCutoff)
-    glActiveTexture(GL_TEXTURE0)
-    glBindTexture(GL_TEXTURE_2D_ARRAY, model.textureArray)
-    glBindVertexArray(model.texturedDepthVertexArray)
-    glDrawArrays(GL_TRIANGLES, 0, model.vertexCount)
+    let
+      src = propSource(model)
+      opaqueCount = min(src.opaqueVertexCount.GLsizei, model.vertexCount)
+      cutoutCount = model.vertexCount - opaqueCount
+    if opaqueCount > 0:
+      glEnable(GL_CULL_FACE)
+      glCullFace(GL_BACK)
+      bindSunDepth(transform)
+      glBindVertexArray(model.texturedOpaqueDepthVertexArray)
+      glDrawArrays(GL_TRIANGLES, 0, opaqueCount)
+    if cutoutCount > 0:
+      glDisable(GL_CULL_FACE)
+      bindSunCutoutDepth(transform, TreeAlphaCutoff)
+      glActiveTexture(GL_TEXTURE0)
+      glBindTexture(GL_TEXTURE_2D_ARRAY, model.textureArray)
+      glBindVertexArray(model.texturedDepthVertexArray)
+      glDrawArrays(GL_TRIANGLES, opaqueCount, cutoutCount)
+    glDisable(GL_CULL_FACE)
     glBindVertexArray(0)
     return
   model.uploadPropModel()

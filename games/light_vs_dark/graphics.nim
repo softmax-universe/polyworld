@@ -7,11 +7,13 @@
 ## Fog is presentation too. All three view modes read the same world; only
 ## what gets drawn changes.
 
-import polyworld/gameviews, cogentpanels, cogentcontexts, cogentreplays
+import polyworld/gameviews
+when not defined(embedViewer):
+  import cogentpanels, cogentcontexts, cogentreplays, cogentchat, homes, trainingportraits
 import
-  std/[math, monotimes, sets, strformat, tables, times, unicode],
+  std/[math, monotimes, sets, tables, times, unicode],
   chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
-  polyworld/[actioncam, assets, characters, chargen, chrome, clickmarks, common,
+  polyworld/[actioncam, antialiasing, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
@@ -19,27 +21,39 @@ import
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
   resourcepacks, symbols, treeorders,
   sim, maps,
-  game, cogentchat,
+  game,
   replays,
   ui,
-  controls, homes, lobbies, multiplayer, attackorders, layouts, linemoves,
+  controls, lobbies, multiplayer, attackorders, layouts, linemoves,
   controlgroups, cameralocations, buildingprogress, mappings, pingpresentation,
   attackalerts,
   networkpresentation, shortcutsettings, unitselection, orderfeedback, ordermarkers,
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
-  hudpresentation, researchpresentation, trainingportraits,
+  hudpresentation, researchpresentation,
   mountedcombat, mountedposes, siegestones,
   siegestonerenderer, siegesplashes, siegewarnings, buildingdamage, attackranges, traveltracks,
   placementgrid, denlizards
 
 from polyworld/cli import WindowSizeFlag
 
+when defined(embedHooks) and not defined(embedViewer):
+  {.error: "-d:embedHooks requires -d:embedViewer".}
+
 when defined(takeScreenshot):
   import std/[os, strutils]
+elif defined(embedViewer):
+  import std/os
+when defined(embedViewer):
+  import rendertrack
 
 when not defined(emscripten):
-  import polyworld/replaysaves, replaylibraries
+  import polyworld/replaysaves
+when not (defined(emscripten) and defined(embedViewer)):
+  import replaystores
+
+when defined(macosx) and not defined(emscripten):
+  import windy/platforms/macos/macdefs
 
 const
   DefaultCameraDistance = 17.0'f
@@ -60,6 +74,9 @@ const
     ## World-tile distance for selecting beside a unit or building.
   MapPingHoldTime = initDuration(milliseconds = 180)
   MapPingWheelDragPixels = 8.0'f
+  FundedBuildGhost = vec4(0.55, 0.95, 0.65, 0.42)
+  WaitingBuildGhost = vec4(0.44, 0.73, 1.0, 0.42)
+  InvalidBuildGhost = vec4(0.95, 0.28, 0.22, 0.42)
 
 type
   GraphicsHooks* = object
@@ -76,9 +93,17 @@ type
     cameraPitch*: float32
       ## Overrides the local review camera angle; zero keeps the game default.
   MatchMenuPage = enum
-    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu
+    HiddenMatchMenu, PauseMenu, MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu,
+    CompletingQuitMenu
   SurrenderChoice = enum
     NoSurrenderChoice, CancelSurrender, ConfirmSurrender
+  MatchQuitTarget = enum
+    QuitMainMenu, QuitApplication
+  MatchQuit = object
+    target: MatchQuitTarget
+    confirmed: bool
+    player: int32
+
   GraphicsError = object of CatchableError
   SeekCheckpoint = object
     world: World
@@ -98,6 +123,19 @@ type
     active: bool
     startedAt: MonoTime
     target: MapPingTarget
+
+when defined(macosx) and not defined(emscripten):
+  var requestMacMatchQuit: proc(): bool
+
+  proc shouldTerminateMatchApp(self: ID, cmd: SEL, app: NSApplication): uint {.cdecl.} =
+    ## Route AppKit's Quit command through the running match's confirmation.
+    if requestMacMatchQuit != nil and requestMacMatchQuit():
+      return 0 # NSTerminateCancel
+    1 # NSTerminateNow
+
+  proc installMatchQuitHandler() =
+    discard class_addMethod(objc_getClass("WindyAppDelegate"),
+      s("applicationShouldTerminate:"), cast[IMP](shouldTerminateMatchApp), "Q@:@")
 
 var
   window*: Window
@@ -135,7 +173,6 @@ var
   seekCheckpoints: seq[SeekCheckpoint]
   transport*: player.Player
   placedEditCount = 0
-  placedBuildingKey = ""
   sceneDirty = false
   edgesDirty = false
   framesSinceRebake = 0
@@ -156,6 +193,8 @@ var
   outlinePose: CharacterPose
   terrainVisionTick = int32.low
   terrainVisionMode = int32.low
+  terrainVisionBuf: seq[uint8]
+  terrainVisionBlurBuf: seq[uint8]
   terrainReady = false
   waterReady = false
   shortcutState: ShortcutState
@@ -198,7 +237,7 @@ proc captureSeekCheckpoint(checkpoints: var seq[SeekCheckpoint], game: Game) =
       inc write
     checkpoints.setLen(write)
   checkpoints.add SeekCheckpoint(
-    world: game.world.clone(),
+    world: cloneWorldWithoutMap(game.world),
     actionIndex: (if game.replayPlayer == nil: 0
       else: game.replayPlayer.actionIndex),
     hashCheck: game.hashCheck
@@ -234,9 +273,11 @@ proc checkAttackSelection() =
   if attackMoveArmed:
     if pendingBuild >= 0:
       cancelAttackModifier()
+    elif attackSelection.len == 0:
+      attackSelection = selectedIds
     elif selectedIds != attackSelection:
       if run.world.matchesOrderSelection(attackSelection, selectedIds) and
-          run.world.hasSelectedMilitary(options.playerSlot - 1, selectedIds):
+          run.world.canArmAttackMove(options.playerSlot - 1, selectedIds):
         attackSelection = selectedIds
       else:
         cancelAttackModifier()
@@ -802,23 +843,106 @@ proc shownBuilding*(structure: Building): bool =
   ## Returns whether fog of war currently reveals this structure.
   run.world.renderBuildingVisible(viewMode, structure)
 
+proc selectableBuilding(id: int32): Building =
+  ## Owned blueprints can be inspected without exposing anyone else's orders.
+  let index = run.world.buildingIndex(id)
+  if index >= 0:
+    let structure = run.world.buildings[index]
+    if structure.state != BuildingDying and shownBuilding(structure): return structure
+  elif options.playerSlot > 0 and not run.replayMode:
+    let ghost = run.world.ghostProducer(id)
+    if ghost.id != NoEntity and ghost.owner == options.playerSlot - 1: return ghost
+
+iterator selectableProducerGhosts(): Building =
+  if options.playerSlot > 0 and not run.replayMode:
+    let owner = options.playerSlot - 1
+    for marker in run.world.plannedBuildMarkers(owner):
+      if marker.owner != owner or marker.buildId == NoEntity: continue
+      let ghost = run.world.ghostProducer(marker.buildId)
+      if ghost.id != NoEntity: yield ghost
+
+proc selectedEntityOwner(world: World, id: int32): int32 =
+  ## Includes owned producer blueprints for selection cancellation only.
+  if id.isUnitId: return world.unitOwner(id)
+  let structure = world.productionSite(id)
+  if structure.id != NoEntity: structure.owner else: -1
+
+when defined(embedViewer):
+  var
+    embedScrubbing*: bool = false
+    embedPendingCommandSeq*: int32 = 0
+    embedPresentedCommandSeq*: int32 = 0
+    embedRenderTrack*: RenderTrack = nil
+    embedRenderFrame*: RenderFrame
+    embedRenderFrameActive*: bool = false
+    embedRenderFrameSeq*: int32 = 0
+    embedLastDrawnRenderFrameSeq*: int32 = -1
+    renderFrameTreeWood: seq[int16]
+    renderFrameChoppedApplied: int32 = 0
+  when defined(embedHooks):
+    var embedSeekSliceCount: int32 = 0
+
+  proc applyRenderFrame*(frame: RenderFrame, track: RenderTrack = nil) =
+    ## Installs a decoded RenderFrame for zero-simulation presentation.
+    embedRenderFrame = frame
+    if track != nil:
+      embedRenderTrack = track
+    embedRenderFrameActive = true
+    inc embedRenderFrameSeq
+
+  proc clearRenderFrame*() =
+    ## Returns the embed viewer to ordinary live/world presentation.
+    embedRenderFrameActive = false
+    embedRenderTrack = nil
+    renderFrameTreeWood.setLen(0)
+    renderFrameChoppedApplied = 0
+    inc embedRenderFrameSeq
+
+when defined(embedHooks):
+  include embed_api
+elif defined(embedViewer):
+  when defined(emscripten):
+    proc emscripten_set_main_loop(
+      f: proc() {.cdecl.}, fps: cint, simulateInfiniteLoop: cint
+    ) {.importc, header: "<emscripten.h>".}
+    proc embedMainLoopStep() {.cdecl.} =
+      pollEvents()
+  var
+    embedForceRebake* = false
+    embedPendingLoadedNotify* = false
+    embedLastDrawnTick*: int32 = -1
+    embedLastDrawnViewMode*: int32 = -1
+    embedLastDrawnSize*: IVec2 = ivec2(-1, -1)
+    embedLastDrawnCamX*: float32 = 1e9'f32
+    embedLastDrawnCamZ*: float32 = 1e9'f32
+    embedLastDrawnCamDist*: float32 = -1.0'f32
+
 proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
-  result = newHudAtlas(4096)
-  addHudIcons(result, factions)
-  result.addResearchIcons()
-  result.addDefaultFonts(subpixelText = true)
-  result.addLobbyFonts()
-  result.addHomeAssets()
-  result.addFont(DefaultFontPath, "WorldName", 32.0)
+  when defined(embedViewer):
+    discard factions
+    result = newAtlasBuilder(1024, 4)
+    result.addDir(MainThemeDir, MainThemeDir)
+    result.addDefaultFonts(subpixelText = false)
+    result.addFont(DefaultFontPath, "WorldName", 32.0)
+  else:
+    result = newHudAtlas(4096)
+    addHudIcons(result, factions)
+    result.addResearchIcons()
+    result.addDefaultFonts(subpixelText = true)
+    result.addLobbyFonts()
+    result.addHomeAssets()
+    result.addFont(DefaultFontPath, "WorldName", 32.0)
 
 proc initializeGraphics*(visible = true) =
   ## Creates one application window without constructing a hidden match.
   if window != nil: return
+  when defined(embedViewer):
+    createDir(TmpRoot)
   let builder = buildUiAtlas(factionOrder(DefaultSeed.int64))
   builder.write(AtlasPath)
   (window, sk) = initGameWindow(WindowTitle, AtlasPath,
     gameWindowSize(options.windowWidth, options.windowHeight),
-    options.vsync, msaa = msaa4x,
+    options.vsync, msaa = msaaDisabled,
     visible = visible and not captureActive())
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
@@ -834,37 +958,44 @@ proc syncRuneInput(window: Window, enabled: bool) =
   if window.runeInputEnabled != enabled:
     window.runeInputEnabled = enabled
 
-proc canSurrenderMatch(network: NetworkMatch): bool =
-  ## Limits surrender to the active human kingdom in a live match.
+proc surrenderPlayer(network: NetworkMatch): int32 =
+  ## Finds the live human kingdom even while the transport is reconnecting.
   if run == nil or run.world == nil or run.replayMode or run.historyPlayback or
       matchResultsVisible():
-    return false
+    return -1
   let player = options.playerSlot - 1
   if player < 0 or player >= run.world.players.len or
       run.world.players[player].defeated:
-    return false
+    return -1
   if network != nil:
     if network.client == nil or not network.started or network.finished or
-        not network.client.connected or not network.client.welcomed or
-        network.client.catchingUp or
         network.client.snapshot.phase notin {rooms.Playing, rooms.Waiting} or
         network.humanPlayerFor(network.client.participant) != player:
-      return false
+      return -1
     let seat = network.playerSeats[player]
     if seat < 0 or seat >= network.client.snapshot.seats.len or
         network.client.snapshot.seats[seat].owner != network.client.participant or
         network.client.snapshot.seats[seat].kind != HumanSeat:
-      return false
-  true
+      return -1
+  player
+
+proc canSurrenderMatch(network: NetworkMatch): bool =
+  ## Requires a live connection before submitting a network surrender.
+  surrenderPlayer(network) >= 0 and (network == nil or
+    (network.client.connected and network.client.welcomed and
+      not network.client.catchingUp))
 
 proc submitMatchSurrender(network: NetworkMatch): bool =
   ## Queues the confirmed order and resumes delivery through normal ticks.
   if not canSurrenderMatch(network):
     return false
-  queueSurrender(options.playerSlot - 1)
   if network == nil:
+    queueSurrender(options.playerSlot - 1)
     transport.playing = true
   else:
+    network.game.flushPlayerCommands()
+    if not network.game.applySurrender(options.playerSlot - 1):
+      return false
     network.flushSubmissions()
     if network.client.snapshot.flag:
       network.client.send(RoomMessage(kind: PauseMatch,
@@ -880,7 +1011,7 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
     paused: bool): SurrenderChoice =
   ## Requires a second deliberate click before conceding the kingdom.
   sk.menuLabel("Surrender your kingdom?", origin, 464)
-  sk.menuLabel("Your units and buildings will be removed.",
+  sk.menuLabel("Your forces will pass to a surviving player.",
     origin + vec2(0, 52), 464)
   sk.menuLabel("You can keep watching. Your allies can keep playing.",
     origin + vec2(0, 88), 464)
@@ -892,6 +1023,35 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
   if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464):
     return ConfirmSurrender
 
+proc drawQuitConfirmation(sk: Silky, origin: Vec2, target: MatchQuitTarget,
+    surrenders, enabled: bool): SurrenderChoice =
+  let destination = if target == QuitMainMenu: "quit to Main Menu?"
+    else: "quit the game?"
+  if surrenders:
+    sk.menuLabel("Are you sure you want to surrender", origin, 464)
+    sk.menuLabel("and " & destination, origin + vec2(0, 36), 464)
+  else:
+    sk.menuLabel("Are you sure you want to " & destination, origin, 464)
+  if not enabled:
+    sk.menuLabel("Waiting for the match connection.", origin + vec2(0, 78), 464)
+  if sk.lobbyButton("Cancel", origin + vec2(0, 122), 220):
+    return CancelSurrender
+  if sk.lobbyButton("Yes", origin + vec2(244, 122), 220, enabled = enabled):
+    return ConfirmSurrender
+
+proc confirmMatchQuit(quit: var MatchQuit, network: NetworkMatch,
+    surrenderPending: bool) =
+  ## Submits the same command as surrender, while recording where to go after it.
+  let player = surrenderPlayer(network)
+  if player >= 0 and not surrenderPending and not submitMatchSurrender(network):
+    return
+  quit.player = player
+  quit.confirmed = true
+
+proc quitReady(quit: MatchQuit, network: NetworkMatch): bool =
+  ## Keep applying ticks until the departure has been settled by the match.
+  quit.confirmed and (quit.player < 0 or surrenderPlayer(network) != quit.player)
+
 proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
     hooks = GraphicsHooks(),
@@ -902,13 +1062,19 @@ proc runGraphics*(network: NetworkMatch = nil,
   ## Owns match resources; the application window survives returning to the main menu.
   let
     captureHidden = hidden or captureActive()
+    previousShadowSuppression = sunShadowsSuppressed
     cameraPitch =
       if hooks.cameraPitch > 0: clamp(hooks.cameraPitch, 0.5'f, 1.4'f)
       else: RtsCameraPitch
     saveAutomatically = autoSaveReplay and not captureActive()
+  defer: sunShadowsSuppressed = previousShadowSuppression
   initializeGraphics(visible = not captureHidden)
-  var captureTarget: ScreenshotTarget
-  defer: releaseScreenshotTarget(captureTarget)
+  var
+    captureTarget: ScreenshotTarget
+    aaTarget: MultisampleTarget
+  defer:
+    aaTarget.releaseMultisampleTarget()
+    captureTarget.releaseScreenshotTarget()
   window.onFrame = nil
   window.onButtonPress = nil
   window.onButtonRelease = nil
@@ -926,16 +1092,20 @@ proc runGraphics*(network: NetworkMatch = nil,
   matchExitAction = NoMatchExit
   hudNetwork = network
   hudResultsNetwork = if network != nil: network else: resultsNetwork
-  hudCanRematch = not run.replayMode or rematchAvailable or hudResultsNetwork != nil
+  hudCanRematch =
+    when defined(embedViewer): false
+    else: not run.replayMode or rematchAvailable or hudResultsNetwork != nil
   hudControlGroups.clearControlGroups()
   cameraBookmarks.clearCameraLocations()
   hudControlGroupRequest = -1
   resetControlGroupInput()
   resetHudTooltips()
   resetHumanCommunication()
-  cogentContext = lvdCogentContext
+  when not defined(embedViewer):
+    cogentContext = lvdCogentContext
   defer:
-    cogentContext = nil
+    when not defined(embedViewer):
+      cogentContext = nil
     stopSounds()
     clearTrainingQueueTargets()
     hudNetwork = nil
@@ -959,6 +1129,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   startGameProfile()
   var
     leaveMatch, quitToMenu: bool
+    quit: MatchQuit
     surrenderPending = false
     battleAudio: BattleSounds
     attackAlerts: AttackAlerts
@@ -967,17 +1138,61 @@ proc runGraphics*(network: NetworkMatch = nil,
     preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
   when not defined(emscripten):
+    let defaultCloseRequest = window.onCloseRequest
+    defer: window.onCloseRequest = defaultCloseRequest
+
+  proc finishDeparture() =
+    leaveMatch = true
+    when not defined(emscripten):
+      if quit.confirmed and quit.target == QuitApplication:
+        window.onCloseRequest = defaultCloseRequest
+        window.closeRequested = true
+
+  when not defined(emscripten):
+    proc confirmApplicationDeparture(): bool =
+      if captureHidden or (network == nil and surrenderPlayer(network) < 0):
+        return false
+      if not quit.confirmed:
+        quit.target = QuitApplication
+        matchMenu = ConfirmQuitMenu
+        cancelGameplayGestures()
+      true
+
+    window.onCloseRequest = proc() =
+      if defaultCloseRequest != nil:
+        defaultCloseRequest()
+      if confirmApplicationDeparture():
+        window.closeRequested = false
+
+    when defined(macosx):
+      installMatchQuitHandler()
+      requestMacMatchQuit = confirmApplicationDeparture
+      defer: requestMacMatchQuit = nil
+
+  when not defined(emscripten):
     var replaySaving: ReplaySaveState
 
     proc saveToLibrary() =
-      ## Saves each recorded state once across manual and automatic exports.
+      ## Writes each recorded state once across manual and automatic saves.
       replaySaving.requestReplaySave()
       let data = recordingData()
-      discard replaySaving.saveReplaySnapshot(data,
-        proc(snapshot: ReplayData): string =
-          ## Writes one validated game snapshot to its replay library.
-          saveLibraryReplay(snapshot))
+      discard replaySaving.saveReplaySnapshot(data, saveStoredReplay, exists = nil)
       saveError = ""
+  elif not defined(embedViewer):
+    var
+      savedTicks = -1
+      savedActions = -1
+      automaticSaveAttempted: bool
+
+    proc saveToLibrary() =
+      let
+        ticks = run.recorder.data.hashes.len
+        actions = run.recorder.data.actions.len
+      if (ticks != savedTicks or actions != savedActions or browserReplaySaveFailed) and
+          saveBrowserReplay(recordingData()):
+        savedTicks = ticks
+        savedActions = actions
+        saveError = ""
   preferences.applyPreferences(window, configureDisplay =
     not captureHidden and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
@@ -1035,8 +1250,10 @@ proc runGraphics*(network: NetworkMatch = nil,
     cameraDistance = DefaultCameraDistance
     cameraTarget = vec3(0)
     placedEditCount = 0
-    placedBuildingKey = ""
     framesSinceRebake = 0
+    when defined(embedViewer):
+      renderFrameTreeWood.setLen(0)
+      renderFrameChoppedApplied = 0
     frameAlpha = 0
     clearPlayerCommands()
     resetMatchStats()
@@ -1047,133 +1264,20 @@ proc runGraphics*(network: NetworkMatch = nil,
       repeating = not resultsPlayback and network == nil and
         (run.replayMode or options.playerSlot == 0))
 
-  resetMatchState()
-  if network != nil and (options.pauseOnStart or options.speed != 1):
-    echo "LvD multiplayer follows the live relay; --play and --speed " &
-      "apply to local games and file replays."
-  if network != nil and hooks.reload != nil:
-    raise newException(GraphicsError, "Cannot replace a network match in place")
-  let assetSeed = run.mapSeed
-  let
-    order = appearanceOrder(run.mapSeed,
-      run.world.diplomacy.settings, run.world.players.len)
-    playerFactions = playerFactions(run.mapSeed,
-      run.world.diplomacy.settings, run.world.players.len)
-    builder = buildUiAtlas(order)
-  if options.playerSlot > 0 and not run.replayMode:
-    let player = options.playerSlot - 1
-    for unit in run.world.units:
-      if unit.owner == player and unit.state != UnitDying:
-        selectedIds.add unit.id
-        primaryId = unit.id
-        followSelection = false
-        break
-  let splash = if captureHidden: Splash() else: startSplash(sk, window)
-  profileBlock "terrain":
-    seed = run.mapSeed
-    clearProps()
-    if not terrainReady:
-      installWaters()
-      initTerrain(
-        NoTrees, GeneratedTerrain, NoRocks, LvdTerrainTiles,
-        settings = LvdTerrainAssets
-      )
-      terrainReady = true
-    setTileMaterial(
-      RockTile.int,
-      LvdRockSurface,
-      LvdRockSurface,
-      vec3(1),
-      vec3(0.85),
-      4
-    )
-    setTileMaterial(
-      StoneTile.int,
-      LvdStoneSurface,
-      LvdRockSurface,
-      vec3(1),
-      vec3(0.85),
-      6
-    )
-
-  ## Players share the approved CharGen equipment and CC0 animations.
   var
-    unitModels = newSeq[array[UnitKind, CharacterModel]](run.world.players.len)
-    unitClips = newSeq[array[UnitKind, array[AnimationSlot, int]]](
-      run.world.players.len
-    )
-    teamColors = newSeq[ColorRGBX](run.world.players.len)
+    assetSeed = 0
+    playerFactions: seq[Faction]
+    unitModels: seq[array[UnitKind, CharacterModel]]
+    unitClips: seq[array[UnitKind, array[AnimationSlot, int]]]
+    teamColors: seq[ColorRGBX]
     unitModelCache: UnitModelCache
-  unitRunStrides = newSeq[array[UnitKind, float32]](run.world.players.len)
-  woodAxeModels = newSeq[CharacterModel](run.world.players.len)
-  resourceModels = newSeq[array[ResourcePack, array[bool, CharacterModel]]](
-    run.world.players.len
-  )
-  profileBlock "models":
-    let
-      manifest = readManifest(ChargenLibrary)
-      roster = readCharacterRoster(playerFactions)
-    for player in 0 ..< run.world.players.len:
-      # UI and every summoned body identify their owning faction.
-      teamColors[player] = FactionColors[roster.factions[player]]
-      for kind in UnitKind:
-        let model = unitModelCache.loadUnitModel(
-          manifest, roster.players[player][kind.ord], kind
-        )
-        unitModels[player][kind] = model
-        unitRunStrides[player][kind] = model.unitRunStride(kind)
-        for slot in AnimationSlot:
-          unitClips[player][kind][slot] = model.clipIndex(kind.unitClip(slot))
-      woodAxeModels[player] = unitModelCache.loadUnitModel(
-        manifest, roster.players[player][PeonUnit.ord], PeonUnit, woodAxe = true
-      )
-      for pack in WoodPack .. GoldPack:
-        for axe in false .. true:
-          resourceModels[player][pack][axe] = unitModelCache.loadBackpackModel(
-            manifest,
-            roster.players[player][PeonUnit.ord],
-            pack,
-            woodAxe = axe
-          )
-  if not captureHidden:
-    drawSplash(sk, window, splash.name)
-
-  let scene = newCharacterScene(window)
-  scene.useToonShading()
-  let
-    denLizard = loadCharacterModel(LizardDenLizardPath, DenLizardHeight)
-    denIdleClip = denLizard.clipIndex("Idle_Loop")
-    denWalkClip = denLizard.clipIndex("Walk_Loop")
-  denLizard.fitCharacterHeight(DenLizardHeight, denIdleClip)
-  var denLizardPoses: seq[CharacterPose]
-  profileBlock "training portraits":
-    builder.addTrainingPortraits(scene, unitModels)
-    sk.builder = builder
-    sk.image = builder.atlasImage
-    sk.atlas = builder.atlas
-    sk.uploadAtlas()
-  setEnvironmentPalette(scene.toon)
-  let stone = loadSiegeStone(CatapultModelPath, SpecialUnitScale)
-  var stoneRenderer = initSiegeStoneRenderer(stone)
-  let catapultRelease = block:
-    let
-      model = unitModels[0][CatapultUnit]
-      root = model.file.root
-    root.resetToBase()
-    applyClipAt(root.animations[model.clipIndex("Fire")], CatapultReleaseTime)
-    root.updateTransforms(model.baseTransform)
-    var offset: Vec3
-    var found = false
-    for node in root.walkNodes:
-      if node.name == "Projectile":
-        offset = node.mat.pos
-        found = true
-        break
-    doAssert found, "Catapult needs its authored projectile release socket."
-    root.resetToBase()
-    root.updateTransforms()
-    offset
-  var
+    splash: Splash
+    scene: CharacterScene
+    denLizard: CharacterModel
+    denIdleClip, denWalkClip: int
+    denLizardPoses: seq[CharacterPose]
+    stoneRenderer: SiegeStoneRenderer
+    catapultRelease = vec3(0)
     attackClickMarks = initClickMarks(orderMarkSettings(attack = true))
     particles = initParticleSystem()
     catapultSplashes: seq[CatapultSplash]
@@ -1187,116 +1291,568 @@ proc runGraphics*(network: NetworkMatch = nil,
     rangeGlowTime: float32
     displayedRanges: seq[AttackRangeCircle]
     worldBarRenderer = initWorldBarRenderer()
+    playerLabels: seq[WorldText]
+    mineCountLabels: seq[WorldText]
+    damageTrails: DamageTrailTracker
+    selectionOutline = initSelectionOutline()
+    grove: Grove
+    buildingArt: BuildingArt
+    scenery: seq[GrovePlacement]
+
+  when defined(embedHooks):
+    profileBlock "terrain":
+      seed = DefaultSeed
+      clearProps()
+      if not terrainReady:
+        installWaters()
+        initTerrain(
+          NoTrees, GeneratedTerrain, NoRocks, LvdTerrainTiles,
+          settings = LvdTerrainAssets
+        )
+        terrainReady = true
+      setTileMaterial(
+        RockTile.int, LvdRockSurface, LvdRockSurface, vec3(1), vec3(0.85), 4
+      )
+      setTileMaterial(
+        StoneTile.int, LvdStoneSurface, LvdRockSurface, vec3(1), vec3(0.85), 6
+      )
+    scene = newCharacterScene(window)
+    scene.useToonShading()
+    denLizard = loadCharacterModel(LizardDenLizardPath, DenLizardHeight)
+    denIdleClip = denLizard.clipIndex("Idle_Loop")
+    denWalkClip = denLizard.clipIndex("Walk_Loop")
+    denLizard.fitCharacterHeight(DenLizardHeight, denIdleClip)
+    setEnvironmentPalette(scene.toon)
+    let stone = loadSiegeStone(CatapultModelPath, SpecialUnitScale)
+    stoneRenderer = initSiegeStoneRenderer(stone)
+  else:
+    resetMatchState()
+    if network != nil and (options.pauseOnStart or options.speed != 1):
+      echo "LvD multiplayer follows the live relay; --play and --speed " &
+        "apply to local games and file replays."
+    if network != nil and hooks.reload != nil:
+      raise newException(GraphicsError, "Cannot replace a network match in place")
+    assetSeed = run.mapSeed
+    let
+      order = appearanceOrder(run.mapSeed,
+        run.world.diplomacy.settings, run.world.players.len)
+      builder = buildUiAtlas(order)
+    playerFactions = teamlooks.playerFactions(run.mapSeed,
+      run.world.diplomacy.settings, run.world.players.len)
+    if options.playerSlot > 0 and not run.replayMode:
+      let player = options.playerSlot - 1
+      for unit in run.world.units:
+        if unit.owner == player and unit.state != UnitDying:
+          selectedIds.add unit.id
+          primaryId = unit.id
+          followSelection = false
+          break
+    when not defined(embedViewer):
+      splash = if captureHidden: Splash() else: startSplash(sk, window)
+    profileBlock "terrain":
+      seed = run.mapSeed
+      clearProps()
+      if not terrainReady:
+        installWaters()
+        initTerrain(
+          NoTrees, GeneratedTerrain, NoRocks, LvdTerrainTiles,
+          settings = LvdTerrainAssets
+        )
+        terrainReady = true
+      setTileMaterial(
+        RockTile.int,
+        LvdRockSurface,
+        LvdRockSurface,
+        vec3(1),
+        vec3(0.85),
+        4
+      )
+      setTileMaterial(
+        StoneTile.int,
+        LvdStoneSurface,
+        LvdRockSurface,
+        vec3(1),
+        vec3(0.85),
+        6
+      )
+
+    ## Players share the approved CharGen equipment and CC0 animations.
+    unitModels = newSeq[array[UnitKind, CharacterModel]](run.world.players.len)
+    unitClips = newSeq[array[UnitKind, array[AnimationSlot, int]]](
+      run.world.players.len
+    )
+    teamColors = newSeq[ColorRGBX](run.world.players.len)
+    unitRunStrides = newSeq[array[UnitKind, float32]](run.world.players.len)
+    woodAxeModels = newSeq[CharacterModel](run.world.players.len)
+    resourceModels = newSeq[array[ResourcePack, array[bool, CharacterModel]]](
+      run.world.players.len
+    )
+    profileBlock "models":
+      let
+        manifest = readManifest(ChargenLibrary)
+        roster = readCharacterRoster(playerFactions)
+      for player in 0 ..< run.world.players.len:
+        # UI and every summoned body identify their owning faction.
+        teamColors[player] = FactionColors[roster.factions[player]]
+        for kind in UnitKind:
+          let model = unitModelCache.loadUnitModel(
+            manifest, roster.players[player][kind.ord], kind
+          )
+          unitModels[player][kind] = model
+          unitRunStrides[player][kind] = model.unitRunStride(kind)
+          for slot in AnimationSlot:
+            unitClips[player][kind][slot] = model.clipIndex(kind.unitClip(slot))
+        woodAxeModels[player] = unitModelCache.loadUnitModel(
+          manifest, roster.players[player][PeonUnit.ord], PeonUnit, woodAxe = true
+        )
+        for pack in WoodPack .. GoldPack:
+          for axe in false .. true:
+            resourceModels[player][pack][axe] = unitModelCache.loadBackpackModel(
+              manifest,
+              roster.players[player][PeonUnit.ord],
+              pack,
+              woodAxe = axe
+            )
+    when not defined(embedViewer):
+      if not captureHidden:
+        drawSplash(sk, window, splash.name)
+
+    scene = newCharacterScene(window)
+    scene.useToonShading()
+    denLizard = loadCharacterModel(LizardDenLizardPath, DenLizardHeight)
+    denIdleClip = denLizard.clipIndex("Idle_Loop")
+    denWalkClip = denLizard.clipIndex("Walk_Loop")
+    denLizard.fitCharacterHeight(DenLizardHeight, denIdleClip)
+    when not defined(embedViewer):
+      profileBlock "training portraits":
+        builder.addTrainingPortraits(scene, unitModels)
+        sk.builder = builder
+        sk.image = builder.atlasImage
+        sk.atlas = builder.atlas
+        sk.uploadAtlas()
+    setEnvironmentPalette(scene.toon)
+    let stone = loadSiegeStone(CatapultModelPath, SpecialUnitScale)
+    stoneRenderer = initSiegeStoneRenderer(stone)
+    catapultRelease = block:
+      let
+        model = unitModels[0][CatapultUnit]
+        root = model.file.root
+      root.resetToBase()
+      applyClipAt(root.animations[model.clipIndex("Fire")], CatapultReleaseTime)
+      root.updateTransforms(model.baseTransform)
+      var offset: Vec3
+      var found = false
+      for node in root.walkNodes:
+        if node.name == "Projectile":
+          offset = node.mat.pos
+          found = true
+          break
+      doAssert found, "Catapult needs its authored projectile release socket."
+      root.resetToBase()
+      root.updateTransforms()
+      offset
     playerLabels = layoutNames(
       sk.atlas.fonts["WorldName"],
       sk.atlas.size,
       run.config.players
     )
-    damageTrails: DamageTrailTracker
-    selectionOutline = initSelectionOutline()
+    scenery = grovePlacements(
+      run.world.map.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
+    )
+    profileBlock "props":
+      profileBlock "grove models":
+        grove = generateGrove(
+          run.mapSeed, {LightTree, LightRock}, withStumps = true,
+          treeLod = preferences.treeLod.ord
+        )
+      profileBlock "building models":
+        buildingArt = loadBuildingArt(grove, factions = playerFactions)
 
-  var
-    grove: Grove
-    buildingArt: BuildingArt
-  var scenery = grovePlacements(
-    run.world.map.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
-  )
-  profileBlock "props":
-    profileBlock "grove models":
-      grove = generateGrove(run.mapSeed, {LightTree, LightRock}, withStumps = true)
-    profileBlock "building models":
-      buildingArt = loadBuildingArt(grove, factions = playerFactions)
+  when defined(embedViewer):
+    proc syncRenderFrameTreeWood() =
+      ## Applies monotonic chopped-tree edits onto a scratch array without touching World.
+      if embedRenderTrack == nil or run == nil or run.world == nil:
+        return
+      let base = run.world.map.treeWood
+      if renderFrameTreeWood.len != base.len:
+        renderFrameTreeWood = base
+        renderFrameChoppedApplied = 0
+      let target = clamp(embedRenderFrame.choppedTreeCount, 0'i32,
+        int32(embedRenderTrack.choppedTrees.len))
+      while renderFrameChoppedApplied < target:
+        let idx = int(embedRenderTrack.choppedTrees[renderFrameChoppedApplied].tileIdx)
+        if idx >= 0 and idx < renderFrameTreeWood.len:
+          renderFrameTreeWood[idx] = 0'i16
+        inc renderFrameChoppedApplied
+      while renderFrameChoppedApplied > target:
+        dec renderFrameChoppedApplied
+        let idx = int(embedRenderTrack.choppedTrees[renderFrameChoppedApplied].tileIdx)
+        if idx >= 0 and idx < renderFrameTreeWood.len:
+          renderFrameTreeWood[idx] = base[idx]
 
-  proc buildingKey(): string =
-    ## Detects changes to displayed construction, upgrades, and lifetimes.
-    result = $run.world.terrainEdits.len & ":view=" & $viewMode
-    for structure in run.world.buildings:
-      result.add &"|{structure.id}:{structure.state.ord}:{shownBuilding(structure)}"
-      if structure.state == BuildingUnderConstruction:
-        result.add &":{structure.constructionStage().ord}"
-      elif structure.kind == TowerBuilding:
-        result.add &":{structure.towerUpgrade.ord}"
+    proc renderFrameMapSide(): int32 =
+      if embedRenderTrack != nil and embedRenderTrack.mapSize > 0:
+        int32(embedRenderTrack.mapSize)
+      else:
+        run.world.map.side
 
-  proc placeSceneProps() {.measure.} =
-    ## Submits desired placements while the renderer retains unchanged groups.
-    clearProps()
-    grove.plantGrove(scenery, run.world.treeWood)
-    for structure in run.world.buildings:
-      if not shownBuilding(structure): continue
-      for part in buildingArt.buildingParts(
-        structure, buildingCentre(structure)
-      ):
-        # Baked props use the opposite yaw to the standalone outline pass.
-        part.pack.placeProp(
-          part.name,
-          part.position,
-          -part.rotation,
-          part.scale,
-          group = structure.id
+    proc renderFrameBuildingCentre(b: RenderBuilding): Vec3 =
+      let
+        fp = BuildingTable[BuildingKind(min(int(b.kind), BuildingKind.high.ord))].footprint
+        x = b.ox.float32 + fp.width.float32 * 0.5'f32 - mapHalf()
+        z = b.oy.float32 + fp.depth.float32 * 0.5'f32 - mapHalf()
+      vec3(x, surfaceHeight(x, z), z)
+
+    proc renderFrameBuildingVisible(b: RenderBuilding): bool =
+      if viewMode == 0 or b.kind == uint8(GoldMineBuilding):
+        return true
+      let seat = viewMode - 1
+      if b.owner != RenderNeutralOwner and int32(b.owner) == seat:
+        return true
+      if seat < 0 or seat >= embedRenderFrame.sightBits.len:
+        return false
+      let
+        side = int(renderFrameMapSide())
+        fp = BuildingTable[BuildingKind(min(int(b.kind), BuildingKind.high.ord))].footprint
+      for dy in 0 ..< int(fp.depth):
+        for dx in 0 ..< int(fp.width):
+          let
+            tx = int(b.ox) + dx
+            ty = int(b.oy) + dy
+          if tx >= 0 and tx < side and ty >= 0 and ty < side:
+            if embedRenderFrame.isTileVisible(seat, ty * side + tx):
+              return true
+      false
+
+    proc renderFrameUnitVisible(u: RenderUnit): bool =
+      if (u.flags and RufInsideBuilding) != 0:
+        return false
+      if viewMode == 0:
+        return true
+      let seat = viewMode - 1
+      if int32(u.owner) == seat:
+        return true
+      let
+        side = int(renderFrameMapSide())
+        tx = clamp(int(floor(u.x)), 0, side - 1)
+        ty = clamp(int(floor(u.z)), 0, side - 1)
+      embedRenderFrame.isTileVisible(seat, ty * side + tx)
+
+    proc renderFrameUnitModel(u: RenderUnit, ordinary: CharacterModel): CharacterModel =
+      let
+        pack = ResourcePack(min(int(u.carryPack), ResourcePack.high.ord))
+        axe = (u.flags and RufWoodAxe) != 0
+        owner = int(u.owner)
+      if pack != NoPack and owner >= 0 and owner < resourceModels.len:
+        let model = resourceModels[owner][pack][axe]
+        if model != nil:
+          return model
+      if axe and owner >= 0 and owner < woodAxeModels.len and
+          woodAxeModels[owner] != nil:
+        return woodAxeModels[owner]
+      ordinary
+
+    proc fillRenderFrameCurrentSight(dest: var seq[uint8]) =
+      let
+        side = int(renderFrameMapSide())
+        cells = side * side
+      if dest.len != cells:
+        dest.setLen(cells)
+      if viewMode == 0:
+        for i in 0 ..< cells:
+          dest[i] = 255'u8
+      else:
+        let seat = viewMode - 1
+        for i in 0 ..< cells:
+          dest[i] = if embedRenderFrame.isTileVisible(seat, i): 255'u8 else: 0'u8
+
+    proc drawRenderFrameSiegeStones(viewProjection: Mat4) =
+      for shot in embedRenderFrame.projectiles:
+        if shot.kind != uint8(SiegeStone.ord):
+          continue
+        let
+          wx = shot.x - mapHalf()
+          wz = shot.z - mapHalf()
+          wy = surfaceHeight(wx, wz) + shot.y
+          owner = if shot.owner == RenderNeutralOwner: -1'i32 else: int32(shot.owner)
+        stoneRenderer.drawStone(
+          vec3(wx, wy, wz),
+          float32(shot.ageTicks) * 5.0'f32 / TickRate.float32,
+          viewProjection,
+          clipToSight = viewMode > 0 and owner != viewMode - 1
         )
 
-  proc applyTerrainEdits(): bool {.measure.} =
-    ## Reports actual ground changes, including trees restored by replay seeks.
-    for placement in scenery:
-      if placement.kind == LightTree:
-        let kind =
-          if placement.standingTree(run.world.treeWood):
-            TreeTile
-          else:
-            GrassTile
-        if layers[0].tiles[placement.tile].kind != kind:
-          layers[0].tiles[placement.tile].kind = kind
-          result = true
+    proc renderFrameProjectileFlights(): seq[ParticleFlight] =
+      for shot in embedRenderFrame.projectiles:
+        let
+          pKind = ProjectileKind(min(int(shot.kind), ProjectileKind.high.ord))
+          fKind =
+            case pKind
+            of UnitArrow, TowerArrow: ArrowWake
+            of MagicShot: MagicBolt
+            of FireShot, CannonShell: Fireball
+            of SiegeStone: SiegeFireTrail
+          wx = shot.x - mapHalf()
+          wz = shot.z - mapHalf()
+          wy = surfaceHeight(wx, wz) + shot.y
+          pos = vec3(wx, wy, wz)
+          vel = vec3(shot.vx, shot.vy, shot.vz)
+          owner = if shot.owner == RenderNeutralOwner: -1'i32 else: int32(shot.owner)
+        result.add ParticleFlight(
+          kind: fKind,
+          owner: owner,
+          origin: pos - vel * 1.5'f32,
+          target: pos + vel * 0.5'f32,
+          elapsed: 1.5'f32 / TickRate.float32,
+          duration: 2.0'f32 / TickRate.float32,
+          seed: cast[uint32](shot.id)
+        )
 
-  var waterBodies: seq[WaterBody]
+    proc drawRenderFrameWorldBars(
+        viewProjection: Mat4,
+        cameraRight, cameraUp: Vec3,
+        dt: float32
+    ) =
+      damageTrails.beginFrame()
+      worldBarRenderer.clear()
+      for u in embedRenderFrame.units:
+        if not renderFrameUnitVisible(u) or (u.flags and RufDying) != 0 or u.hp == 0:
+          continue
+        let
+          uKind = UnitKind(min(int(u.kind), UnitKind.high.ord))
+          owner = int(u.owner)
+          wx = u.x - mapHalf()
+          wz = u.z - mapHalf()
+          anchor = vec3(wx, surfaceHeight(wx, wz) + UnitHeights[uKind] + 0.32'f32, wz)
+          width = 0.82'f32 + UnitHeights[uKind] * 0.18'f32
+          health = u.hp.float32
+          maximum = max(u.maxHp.float32, 1.0'f32)
+          delayed = damageTrails.delayedValue(u.id, health, maximum, dt)
+          barColor =
+            if owner >= 0 and owner < teamColors.len: teamColors[owner]
+            else: rgbx(220, 220, 220, 255)
+          bars = [WorldResourceBar(
+            value: health,
+            maximum: maximum,
+            delayedValue: delayed,
+            height: 0.1'f32,
+            color: barColor,
+            showDamageTrail: true
+          ), WorldResourceBar(
+            value: u.mana.float32,
+            maximum: max(maxMana(uKind).float32, 1.0'f32),
+            height: 0.07'f32,
+            color: rgbx(90, 140, 240, 255)
+          )]
+        if maxMana(uKind) > 0:
+          worldBarRenderer.addResourceBars(anchor, width, bars)
+        else:
+          worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, 0))
+      for b in embedRenderFrame.buildings:
+        let
+          bKind = BuildingKind(min(int(b.kind), BuildingKind.high.ord))
+          bState = BuildingState(min(int(b.state), BuildingState.high.ord))
+          owner = if b.owner == RenderNeutralOwner: -1'i32 else: int32(b.owner)
+        if not renderFrameBuildingVisible(b) or bState == BuildingDying or
+            b.hp == 0 or bKind == GoldMineBuilding:
+          continue
+        let
+          centre = renderFrameBuildingCentre(b)
+          fp = BuildingTable[bKind].footprint
+          bSize =
+            if bState == BuildingUnderConstruction:
+              buildingArt.sizes[bKind] * 0.6'f32
+            else:
+              buildingArt.sizes[bKind]
+          anchor = centre + vec3(0, bSize.y + 0.4'f32, 0)
+        if b.hp < b.maxHp or b.progress > 0:
+          let width = clamp(max(fp.width, fp.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
+          var bars: array[2, WorldResourceBar]
+          var count = 0
+          if b.hp < b.maxHp:
+            let
+              health = b.hp.float32
+              maximum = max(b.maxHp.float32, 1.0'f32)
+              delayed = damageTrails.delayedValue(b.id, health, maximum, dt)
+            bars[count] = WorldResourceBar(
+              value: health,
+              maximum: maximum,
+              delayedValue: delayed,
+              height: 0.15'f32,
+              color: healthColor(health, maximum),
+              showDamageTrail: true
+            )
+            inc count
+          if b.progress > 0:
+            bars[count] = WorldResourceBar(
+              value: b.progress.float32,
+              maximum: 255.0'f32,
+              height: 0.10'f32,
+              color: ConstructionBarColor
+            )
+            inc count
+          worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
+        if bKind == TownHallBuilding and owner >= 0 and owner < playerLabels.len:
+          worldBarRenderer.addText(playerLabels[owner], anchor + cameraUp * 0.14'f32)
+      damageTrails.finishFrame()
+      worldBarRenderer.draw(
+        viewProjection,
+        cameraRight,
+        cameraUp,
+        sk.atlasTextureId()
+      )
+
+  proc placeSceneProps() {.measure.} =
+    ## Submits scenery placements (trees, stumps, rocks) while keeping buildings immediate.
+    clearProps()
+    when defined(embedViewer):
+      if embedRenderFrameActive and embedRenderTrack != nil:
+        syncRenderFrameTreeWood()
+        grove.plantGrove(scenery, renderFrameTreeWood)
+        return
+    grove.plantGrove(scenery, run.world.treeWood)
+
+  proc drawWorldBuildings(viewProjection: Mat4) {.measure.} =
+    ## Draws visible buildings immediately via cached prop VAOs with zero VBO rebuilds.
+    const BuildingCullRadius = 4.5'f32
+    let frustum = extractFrustumPlanes(viewProjection)
+    when defined(embedViewer):
+      if embedRenderFrameActive:
+        for b in embedRenderFrame.buildings:
+          if not renderFrameBuildingVisible(b):
+            continue
+          let centre = renderFrameBuildingCentre(b)
+          if not frustumIntersectsSphere(frustum, centre, BuildingCullRadius):
+            continue
+          let
+            kind = BuildingKind(min(int(b.kind), BuildingKind.high.ord))
+            state = BuildingState(min(int(b.state), BuildingState.high.ord))
+            stage = ConstructionStage(min(int(b.stage), ConstructionStage.high.ord))
+            upgrade = TowerUpgrade(min(int(b.upgrade), TowerUpgrade.high.ord))
+            owner = if b.owner == RenderNeutralOwner: -1'i32 else: int32(b.owner)
+          for part in buildingArt.buildingParts(
+            kind, centre, state, stage, owner, upgrade
+          ):
+            part.pack.drawProp(
+              part.name, part.position, part.rotation, part.scale, viewProjection
+            )
+        return
+    for structure in run.world.buildings:
+      if not shownBuilding(structure):
+        continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
+      for part in buildingArt.buildingParts(
+        structure, centre
+      ):
+        part.pack.drawProp(
+          part.name, part.position, part.rotation, part.scale, viewProjection
+        )
+
+  proc drawWorldBuildingsSunDepth() {.measure.} =
+    ## Shadow-depth twin of drawWorldBuildings; zero VBO rebuilds on construction/scrubbing.
+    const BuildingCullRadius = 4.5'f32
+    let frustum = extractFrustumPlanes(sunDepthPassMvp())
+    when defined(embedViewer):
+      if embedRenderFrameActive:
+        for b in embedRenderFrame.buildings:
+          if not renderFrameBuildingVisible(b):
+            continue
+          let centre = renderFrameBuildingCentre(b)
+          if not frustumIntersectsSphere(frustum, centre, BuildingCullRadius):
+            continue
+          let
+            kind = BuildingKind(min(int(b.kind), BuildingKind.high.ord))
+            state = BuildingState(min(int(b.state), BuildingState.high.ord))
+            stage = ConstructionStage(min(int(b.stage), ConstructionStage.high.ord))
+            upgrade = TowerUpgrade(min(int(b.upgrade), TowerUpgrade.high.ord))
+            owner = if b.owner == RenderNeutralOwner: -1'i32 else: int32(b.owner)
+          for part in buildingArt.buildingParts(
+            kind, centre, state, stage, owner, upgrade
+          ):
+            part.pack.drawPropSunDepth(
+              part.name, part.position, part.rotation, part.scale
+            )
+        return
+    for structure in run.world.buildings:
+      if not shownBuilding(structure):
+        continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
+      for part in buildingArt.buildingParts(
+        structure, centre
+      ):
+        part.pack.drawPropSunDepth(
+          part.name, part.position, part.rotation, part.scale
+        )
+
+  var
+    waterBodies: seq[WaterBody]
+    shoreFieldsDirty: bool
+
+  proc prepareWaterEffects() =
+    if not waterReady:
+      initWaters()
+      waterReady = true
+    if shoreFieldsDirty:
+      buildShoreFields()
+      shoreFieldsDirty = false
 
   proc rebakeScene(initial = false) =
-    ## Refreshes changed props and rebuilds ground only for terrain edits.
-    let groundChanged = applyTerrainEdits()
+    ## Keeps the static terrain VBO resident after initial bake; timeline movement
+    ## and tree chops only refresh changed scenery chunks via bakeProps().
     placeSceneProps()
-    if initial or groundChanged:
+    if initial:
       # Rendering never recomputes authoritative movement walkability.
       bakeTerrain(
         rebuildWalkability = false,
-        blockers = [run.world.blocker]
+        blockers = [run.world.blocker],
+        retainEdges = showTiles
       )
-      if initial:
-        waterBodies.setLen(0)
-        for i, layer in run.world.map.terrain:
-          if not layer.water: continue
-          var params = DefaultWaterParams
-          params.color = vec3(0.13'f, 0.39, 0.46)
-          params.colorStrength = 0.56
-          params.waveHeight = 0.10
-          params.waveScale = 0.42
-          params.refraction = 0.014
-          params.foamDistance = 0.45
-          params.foamOpacity = 0.52
-          params.foamColor = vec3(0.78'f, 0.88, 0.85)
-          params.fadeDistance = 0.35
-          waterBodies.add WaterBody(layer: i, params: params)
-        if waterBodies.len > 0:
-          if not waterReady:
-            initWaters()
-            waterReady = true
-          buildShoreFields()
+      waterBodies.setLen(0)
+      for i, layer in run.world.map.terrain:
+        if not layer.water: continue
+        var params = DefaultWaterParams
+        params.color = vec3(0.13'f, 0.39, 0.46)
+        params.colorStrength = 0.56
+        params.waveHeight = 0.10
+        params.waveScale = 0.42
+        params.refraction = 0.014
+        params.foamDistance = 0.45
+        params.foamOpacity = 0.52
+        params.foamColor = vec3(0.78'f, 0.88, 0.85)
+        params.fadeDistance = 0.35
+        waterBodies.add WaterBody(layer: i, params: params)
+      shoreFieldsDirty = waterBodies.len > 0
+      if shoreFieldsDirty and not preferences.simpleWater:
+        prepareWaterEffects()
       edgesDirty = false
     else:
       bakeProps()
       edgesDirty = true
-    placedEditCount = run.world.terrainEdits.len
-    placedBuildingKey = buildingKey()
+    when defined(embedViewer):
+      placedEditCount =
+        if embedRenderFrameActive: int(embedRenderFrame.choppedTreeCount)
+        else: run.world.terrainEdits.len
+    else:
+      placedEditCount = run.world.terrainEdits.len
     sceneDirty = false
+    when defined(embedViewer):
+      embedForceRebake = false
     framesSinceRebake = 0
 
-  profileBlock "bake":
-    rebakeScene(initial = true)
+  when not defined(embedHooks):
+    profileBlock "bake":
+      rebakeScene(initial = true)
 
   proc liveWalkable(layer, x, z: int): bool {.nimcall.} =
     ## Supplies current blockers when the optional movement grid is visible.
     layer == 0 and run.world.tileOpen(int32(x), int32(z))
-  cameraTarget = initialCameraTarget(run.world,
-    if run.replayMode: 0'i32 else: options.playerSlot, primaryId)
+  when not defined(embedHooks):
+    cameraTarget = initialCameraTarget(run.world,
+      if run.replayMode: 0'i32 else: options.playerSlot, primaryId)
   var
     viewingDt = 0.0'f
     viewingSeeking = false
@@ -1309,13 +1865,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       followRate = 1.0,
       zoomRate = 0.7,
       holdSeconds = 2.8,
-      mapSpan = mapHalf() * 2,
+      mapSpan = (when defined(embedHooks): 180.0'f else: mapHalf() * 2),
       closeScale = 0.5
     )
 
   ## Replay scaffolding
 
-  seekCheckpoints.captureSeekCheckpoint(run)
+  when not defined(embedHooks):
+    seekCheckpoints.captureSeekCheckpoint(run)
 
   proc captureCheckpoint() =
     ## Retains bounded seek history without changing the simulation tape.
@@ -1329,7 +1886,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     let wanted = clamp(target, 0'i32, transport.timelineEnd)
     let trackStart = max(0'i32, wanted - TrackLifetimeTicks - 1)
     let slot = seekCheckpoints.seekCheckpointIndex(trackStart)
-    run.world.restore(seekCheckpoints[slot].world)
+    restoreWorldKeepingMap(run.world, seekCheckpoints[slot].world)
     if run.recorder != nil:
       run.replayPlayer.data = run.recorder.data
     run.replayPlayer.syncCursor(uint32(run.world.tick))
@@ -1371,9 +1928,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let unit = run.world.units[run.world.unitIndex(id)]
       if run.world.selectedUnitVisible(viewMode, unit):
         return SelectionTarget(found: true, position: renderPoint(unit))
-    elif id.isBuildingId and run.world.hasBuilding(id):
-      let structure = run.world.buildings[run.world.buildingIndex(id)]
-      if structure.state != BuildingDying and shownBuilding(structure):
+    elif id.isBuildingId:
+      let structure = selectableBuilding(id)
+      if structure.id != NoEntity:
         return SelectionTarget(
           found: true,
           position: buildingCentre(structure)
@@ -1508,6 +2065,49 @@ proc runGraphics*(network: NetworkMatch = nil,
       (0.5'f32 - normalized.y * 0.5'f32) * window.viewSize.y.float32
     )
 
+  proc mineCountLabel(count: int32): WorldText =
+    ## Caches world-space numeric badges for active gold mine worker counts.
+    if count <= 0:
+      return
+    let idx = int(count)
+    if idx >= mineCountLabels.len:
+      mineCountLabels.setLen(idx + 1)
+    if mineCountLabels[idx].glyphs.len == 0:
+      mineCountLabels[idx] = layoutText(
+        sk.atlas.fonts["WorldName"],
+        sk.atlas.size,
+        $count,
+        height = 0.36'f32
+      )
+    mineCountLabels[idx]
+
+  proc addMineWorkerCounts(viewProjection: Mat4, cameraUp: Vec3) =
+    ## Shows how many of the viewer's workers are actively mining each gold deposit.
+    let
+      frustum = extractFrustumPlanes(viewProjection)
+      owner =
+        if playerMode(): options.playerSlot - 1
+        elif viewMode > 0: viewMode - 1
+        else: -1'i32
+    for structure in run.world.buildings:
+      if structure.kind != GoldMineBuilding or structure.hp <= 0 or
+          structure.state == BuildingDying or structure.goldLeft <= 0 or
+          not shownBuilding(structure):
+        continue
+      let count = run.world.mineWorkerCount(structure.id, owner)
+      if count <= 0:
+        continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
+      let anchor = buildingArt.buildingStatusAnchor(structure,
+        centre, viewProjection, cameraUp) + cameraUp * 0.14'f32
+      worldBarRenderer.addText(
+        mineCountLabel(count),
+        anchor,
+        color = rgbx(255, 224, 110, 255)
+      )
+
   proc addPlayerNames(viewProjection: Mat4, cameraUp: Vec3) =
     ## Labels each visible living town hall with its owner's name.
     for structure in run.world.buildings:
@@ -1523,7 +2123,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       )
 
   proc pickEntity(viewProjection: Mat4, point = window.mousePos.vec2,
-      footprintId: int32 = NoEntity): int32 =
+      footprintId: int32 = NoEntity, selectGhosts = false): int32 =
     ## Orders give the clicked building footprint priority over overlapping units.
     if footprintId != NoEntity: return footprintId
     var bestDistance = 28.0'f32
@@ -1543,19 +2143,27 @@ proc runGraphics*(network: NetworkMatch = nil,
         point, window.viewSize.vec2, viewProjection
       )
       var nearest = float32.high
-      for structure in run.world.buildings:
-        if structure.state == BuildingDying or not shownBuilding(structure):
-          continue
-        for part in buildingArt.buildingParts(
-          structure, buildingCentre(structure)
-        ):
+      template considerPart(id: int32, part: BuildingPart) =
+        block:
           let distance = part.pack.pickProp(
             part.name, origin, direction, part.position,
             part.rotation, part.scale
           )
           if distance > 0 and distance < nearest:
             nearest = distance
-            result = structure.id
+            result = id
+      for structure in run.world.buildings:
+        if structure.state == BuildingDying or not shownBuilding(structure):
+          continue
+        for part in buildingArt.buildingParts(
+          structure, buildingCentre(structure)
+        ):
+          considerPart(structure.id, part)
+      if selectGhosts:
+        for ghost in selectableProducerGhosts():
+          let part = buildingArt.completedBuildingPart(ghost.kind,
+            buildingCentre(ghost), ghost.owner)
+          considerPart(ghost.id, part)
       if result != NoEntity:
         return
     for structure in run.world.buildings:
@@ -1576,12 +2184,11 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   proc pickSelectionEntity(viewProjection: Mat4, point = window.mousePos.vec2): int32 =
     ## Keeps direct hits, then finds the closest visible entity within two tiles.
-    result = pickEntity(viewProjection, point)
+    result = pickEntity(viewProjection, point, selectGhosts = true)
     if result != NoEntity:
       if run.world.hasUnit(result):
         if run.world.units[run.world.unitIndex(result)].hp > 0: return
-      elif run.world.hasBuilding(result):
-        if run.world.buildings[run.world.buildingIndex(result)].hp > 0: return
+      elif selectableBuilding(result).hp > 0: return
       result = NoEntity
     let ground = pickGroundPoint(point, window.viewSize.vec2,
       viewProjection, cameraTarget.y)
@@ -1602,16 +2209,20 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let position = renderPoint(unit)
       consider(unit.id, position.x, position.z)
-    for structure in run.world.buildings:
-      if structure.hp <= 0 or structure.state == BuildingDying or
-          not shownBuilding(structure):
-        continue
+    template considerFootprint(structure: Building) =
       let
         left = structure.origin.x.float32 - mapHalf()
         top = structure.origin.y.float32 - mapHalf()
         x = clamp(ground.x, left, left + structure.footprint.width.float32)
         z = clamp(ground.z, top, top + structure.footprint.depth.float32)
       consider(structure.id, x, z)
+    for structure in run.world.buildings:
+      if structure.hp <= 0 or structure.state == BuildingDying or
+          not shownBuilding(structure):
+        continue
+      considerFootprint(structure)
+    for ghost in selectableProducerGhosts():
+      considerFootprint(ghost)
 
   proc structureAtTile(x, y: int32): int32 =
     ## Standing structure whose footprint contains this tile.
@@ -1661,6 +2272,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       let point = screenPosition(buildingArt.buildingSelectionCentre(structure,
         buildingCentre(structure)), viewProjection)
       if insideBox(point, origin, size): result.add structure.id
+    for ghost in selectableProducerGhosts():
+      if insideBox(screenPosition(buildingCentre(ghost), viewProjection), origin, size):
+        result.add ghost.id
 
   proc selectBox(ids: seq[int32], additive: bool) =
     ## Replaces or extends the selection with boxed units.
@@ -1787,6 +2401,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.actionDown(ControlInput):
       cancelAttackModifier()
       selectAllUnits()
+    when defined(embedHooks):
+      embedUpdateLeftDragPan(overUi, actionCam)
     if window.mousePressed(MouseMiddle) and
         (not overUi or window.keyboardPanPressed()):
       panning = true
@@ -1818,24 +2434,46 @@ proc runGraphics*(network: NetworkMatch = nil,
       actionCam.takeManual()
     if not overUi and window.scrollDelta.y != 0:
       actionCam.takeManual()
-      if followSelection and selectedCount() > 1:
-        groupCameraScale = clamp(
-          groupCameraScale * pow(
-            0.92'f32,
-            window.scrollDelta.y / 3.0'f32
-          ),
-          0.75'f32,
-          3.0'f32
-        )
+      when defined(embedViewer):
+        let
+          zoomFactor = pow(0.92'f32, window.scrollDelta.y / 3.0'f32)
+          size = window.size.vec2
+        if size.x > 1.0'f32 and size.y > 1.0'f32:
+          let
+            aspect = size.x / size.y
+            projection = perspective(45.0'f32, aspect, 0.1'f32, 1000.0'f32)
+            eyeBefore = rtsCameraEye(cameraTarget, cameraDistance, cameraPitch)
+            vpBefore = projection * lookAt(eyeBefore, cameraTarget, vec3(0, 1, 0))
+            groundBefore = pickGroundPoint(window.mousePos.vec2, size, vpBefore, cameraTarget.y)
+          cameraDistance = clamp(cameraDistance * zoomFactor, 8.0'f32, 400.0'f32)
+          let
+            eyeAfter = rtsCameraEye(cameraTarget, cameraDistance, cameraPitch)
+            vpAfter = projection * lookAt(eyeAfter, cameraTarget, vec3(0, 1, 0))
+            groundAfter = pickGroundPoint(window.mousePos.vec2, size, vpAfter, cameraTarget.y)
+          cameraTarget.x = clamp(cameraTarget.x + (groundBefore.x - groundAfter.x), -mapHalf(), mapHalf())
+          let halfHeight = run.world.map.height.float32 / 2
+          cameraTarget.z = clamp(cameraTarget.z + (groundBefore.z - groundAfter.z), -halfHeight, halfHeight)
+        else:
+          cameraDistance = clamp(cameraDistance * zoomFactor, 8.0'f32, 400.0'f32)
       else:
-        cameraDistance = clamp(
-          cameraDistance * pow(
-            0.92'f32,
-            window.scrollDelta.y / 3.0'f32
-          ),
-          8.0'f32,
-          400.0'f32
-        )
+        if followSelection and selectedCount() > 1:
+          groupCameraScale = clamp(
+            groupCameraScale * pow(
+              0.92'f32,
+              window.scrollDelta.y / 3.0'f32
+            ),
+            0.75'f32,
+            3.0'f32
+          )
+        else:
+          cameraDistance = clamp(
+            cameraDistance * pow(
+              0.92'f32,
+              window.scrollDelta.y / 3.0'f32
+            ),
+            8.0'f32,
+            400.0'f32
+          )
     if actionCam.enabled:
       return
     let count = selectedCount()
@@ -1905,9 +2543,9 @@ proc runGraphics*(network: NetworkMatch = nil,
           elif viewMode > 0: viewMode - 1
           else: -1'i32
         var ids = run.world.matchingUnitIds(clicked, owner, unitInView)
-        if clicked.isBuildingId and run.world.hasBuilding(clicked):
-          let source = run.world.buildings[run.world.buildingIndex(clicked)]
-          if owner < 0 or source.owner == owner:
+        if clicked.isBuildingId:
+          let source = selectableBuilding(clicked)
+          if source.id != NoEntity and (owner < 0 or source.owner == owner):
             for structure in run.world.buildings:
               if structure.kind != source.kind or structure.owner != source.owner or
                   structure.hp <= 0 or structure.state == BuildingDying or
@@ -1915,6 +2553,10 @@ proc runGraphics*(network: NetworkMatch = nil,
               if centreInView(buildingArt.buildingSelectionCentre(structure,
                   buildingCentre(structure))):
                 ids.add structure.id
+            for ghost in selectableProducerGhosts():
+              if ghost.kind == source.kind and ghost.owner == source.owner and
+                  centreInView(buildingCentre(ghost)):
+                ids.add ghost.id
         if ids.len > 0: selectBox(ids, gesture.additive)
       elif clicked != NoEntity:
         selectEntity(clicked, gesture.additive)
@@ -2233,12 +2875,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       let
         origin = buildGhostOrigin(viewProjection)
         append = window.actionDown(ShiftInput)
-        valid = run.world.canPlanBuildAt(player, selectedBuildWorker(), pendingBuild,
+        worker = selectedBuildWorker()
+        valid = run.world.canOrderBuild(player, worker, pendingBuild,
           origin[0], origin[1], append)
       if valid:
         queuePendingBuild(origin[0], origin[1], append)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:
+        if not append and run.world.canPlanBuildAt(player, worker, pendingBuild,
+            origin[0], origin[1]):
+          let stats = BuildingTable[BuildingKind(pendingBuild)]
+          let reason = run.world.purchaseResourceReason(player, stats.gold, stats.wood)
+          if reason.len > 0: run.world.setPurchaseFeedback(player, reason)
         playSound(ErrorSound)
       return
     # Minimap orders must precede generic HUD rejection. Tab owns its overlay.
@@ -2326,8 +2974,27 @@ proc runGraphics*(network: NetworkMatch = nil,
       selectionStarted = false
       let picked = pickEntity(viewProjection)
       if picked != NoEntity:
-        if run.world.queueFeedbackAttack(player, selectedIds, picked,
-            append = appendOrder):
+        var ordered = run.world.queueFeedbackAttack(player, selectedIds, picked,
+            append = appendOrder)
+        if run.world.hasSelectedRallyProducer(player, selectedIds):
+          if run.world.hasUnit(picked):
+            let index = run.world.unitIndex(picked)
+            let targetUnit = run.world.units[index]
+            if targetUnit.hp > 0 and run.world.atWar(player, targetUnit.owner) and
+                run.world.unitVisible(player, index):
+              if run.world.queueSelectedRally(player, selectedIds,
+                  targetUnit.tile.x.int32, targetUnit.tile.y.int32,
+                  attackMove = true):
+                ordered = true
+          elif run.world.hasBuilding(picked):
+            let structure = run.world.buildings[run.world.buildingIndex(picked)]
+            if structure.hp > 0 and run.world.atWar(player, structure.owner) and
+                run.world.buildingVisible(player, structure):
+              if run.world.queueSelectedRally(player, selectedIds,
+                  structure.origin.x.int32, structure.origin.y.int32,
+                  attackMove = true):
+                ordered = true
+        if ordered:
           targetFlash.flashTarget(AttackEntityFlash, picked, player)
           consumeAttackModifier()
           if run.world.hasUnit(picked):
@@ -2486,10 +3153,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         if unitPoseSlots[unitIndex] >= 0 and
           run.world.units[unitIndex].state != UnitDying:
           anyUnit = true
-      elif id.isBuildingId and run.world.hasBuilding(id):
-        let structure = run.world.buildings[run.world.buildingIndex(id)]
-        if shownBuilding(structure) and
-            structure.state != BuildingDying:
+      elif id.isBuildingId:
+        if selectableBuilding(id).id != NoEntity:
           anyBuilding = true
     if not anyUnit and not anyBuilding:
       return
@@ -2509,13 +3174,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       finishCharacters(scene)
     if anyBuilding:
       for id in selectedIds:
-        if not id.isBuildingId or not run.world.hasBuilding(id):
+        if not id.isBuildingId:
           continue
-        let structure = run.world.buildings[run.world.buildingIndex(id)]
-        if not shownBuilding(structure) or
-            structure.state == BuildingDying:
+        let structure = selectableBuilding(id)
+        if structure.id == NoEntity:
           continue
-        drawBuildingOutline(structure, viewProjection)
+        if run.world.hasBuilding(id):
+          drawBuildingOutline(structure, viewProjection)
+        else:
+          let part = buildingArt.completedBuildingPart(structure.kind,
+            buildingCentre(structure), structure.owner)
+          part.pack.drawProp(part.name, part.position,
+            part.rotation, part.scale, viewProjection)
     selectionOutline.drawOutline()
 
   proc drawTargetOutline(view, projection, viewProjection: Mat4) =
@@ -2616,7 +3286,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       else: -1'i32
     for marker in run.world.plannedBuildMarkers(owner):
       drawBuildingGhost(marker.kind, marker.owner, marker.origin, viewProjection,
-        vec4(0.55, 0.95, 0.65, 0.42))
+        if marker.paid: FundedBuildGhost else: WaitingBuildGhost)
 
   proc drawBuildGhost(viewProjection: Mat4) =
     ## Follows the pointer with a transparent building while placing.
@@ -2626,44 +3296,65 @@ proc runGraphics*(network: NetworkMatch = nil,
     let
       kind = BuildingKind(pendingBuild)
       origin = buildGhostOrigin(viewProjection)
+      append = window.actionDown(ShiftInput)
     let
-      valid = run.world.canPlanBuildAt(options.playerSlot - 1,
-        selectedBuildWorker(), pendingBuild, origin[0], origin[1],
-        window.actionDown(ShiftInput))
+      valid = run.world.canOrderBuild(options.playerSlot - 1,
+        selectedBuildWorker(), pendingBuild, origin[0], origin[1], append)
       tint =
-        if valid:
-          vec4(0.55, 0.95, 0.65, 0.42)
-        else:
-          vec4(0.95, 0.28, 0.22, 0.42)
+        if not valid: InvalidBuildGhost
+        elif append: WaitingBuildGhost
+        else: FundedBuildGhost
     drawPlacementGrid(viewProjection, kind, tile2(origin[0], origin[1]), valid)
     drawBuildingGhost(kind, options.playerSlot - 1, tile2(origin[0], origin[1]),
       viewProjection, tint)
 
   proc updateTerrainVision() {.measure.} =
-    ## Uploads the selected team's softened visible and explored terrain.
+    ## Uploads the selected team's softened visible and explored terrain using
+    ## persistent buffers (zero per-frame allocations).
+    let activeTick =
+      when defined(embedViewer):
+        if embedRenderFrameActive: embedRenderFrame.tick else: run.world.tick
+      else:
+        run.world.tick
     if terrainVisionMode == viewMode and
-      (viewMode == 0 or terrainVisionTick == run.world.tick):
+      (viewMode == 0 or terrainVisionTick == activeTick):
         return
-    terrainVisionTick = run.world.tick
+    terrainVisionTick = activeTick
     terrainVisionMode = viewMode
-    var values = newSeq[uint8](run.world.map.side * run.world.map.side)
+    let side =
+      when defined(embedViewer):
+        if embedRenderFrameActive: renderFrameMapSide()
+        else: run.world.map.side
+      else:
+        run.world.map.side
+    let cells = int(side) * int(side)
+    if terrainVisionBuf.len != cells:
+      terrainVisionBuf.setLen(cells)
     if viewMode == 0:
-      for value in values.mitems:
-        value = 255
-      uploadTerrainVisibility(values, int(run.world.map.side))
+      for i in 0 ..< cells:
+        terrainVisionBuf[i] = 255'u8
+      uploadTerrainVisibility(terrainVisionBuf, int(side))
     else:
       let player = viewMode - 1
-      for y in 0 ..< run.world.map.side:
-        for x in 0 ..< run.world.map.side:
+      when defined(embedViewer):
+        if embedRenderFrameActive:
+          for index in 0 ..< cells:
+            terrainVisionBuf[index] =
+              if embedRenderFrame.isTileVisible(player, index): 255'u8
+              elif embedRenderTrack.isTileExplored(player, index, embedRenderFrame.tick): 48'u8
+              else: 0'u8
+          blurVisibilityInto(terrainVisionBlurBuf, terrainVisionBuf, side, side)
+          uploadTerrainVisibility(terrainVisionBlurBuf, int(side))
+          return
+      for y in 0 ..< side:
+        for x in 0 ..< side:
           let index = run.world.map.tileIndex(x, y)
-          values[index] =
-            if run.world.visible(player, x, y): 255
-            elif run.world.explored(player, x, y): 48
-            else: 0
-      uploadTerrainVisibility(
-        blurVisibility(values, run.world.map.side, run.world.map.side),
-        int(run.world.map.side)
-      )
+          terrainVisionBuf[index] =
+            if run.world.visible(player, x, y): 255'u8
+            elif run.world.explored(player, x, y): 48'u8
+            else: 0'u8
+      blurVisibilityInto(terrainVisionBlurBuf, terrainVisionBuf, side, side)
+      uploadTerrainVisibility(terrainVisionBlurBuf, int(side))
 
   proc harvestAnchor(site: HarvestSite): Vec3 =
     if site.kind == MineSparks:
@@ -2681,10 +3372,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       dt: float32
   ) =
     ## Shows unit and building status as bars, plus Town Hall owner names.
+    let frustum = extractFrustumPlanes(viewProjection)
     damageTrails.beginFrame()
     worldBarRenderer.clear()
     for unit in run.world.units:
       if not shownUnit(unit) or unit.state == UnitDying or unit.hp <= 0:
+        continue
+      let anchor = renderPoint(unit) +
+        vec3(0, UnitHeights[unit.kind] + 0.32'f32, 0)
+      if not frustumIntersectsSphere(frustum, anchor, 1.5'f32):
         continue
       let
         maximum = max(unitOf(unit.owner, unit.kind).hp, 1'i32).float32
@@ -2695,8 +3391,6 @@ proc runGraphics*(network: NetworkMatch = nil,
           maximum,
           dt
         )
-        anchor = renderPoint(unit) +
-          vec3(0, UnitHeights[unit.kind] + 0.32'f32, 0)
         width = 0.82'f32 + UnitHeights[unit.kind] * 0.18'f32
         bars = [WorldResourceBar(
           value: health,
@@ -2719,6 +3413,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       if not shownBuilding(structure) or structure.state == BuildingDying or
           structure.hp <= 0 or structure.kind == GoldMineBuilding:
         continue
+      let centre = buildingCentre(structure)
+      if not frustumIntersectsSphere(frustum, centre, 4.5'f32):
+        continue
       let
         showHealth = structure.hp < structure.maxHp or isSelected(structure.id)
         job = structure.buildingProgress()
@@ -2726,7 +3423,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         continue
       let
         anchor = buildingArt.buildingStatusAnchor(structure,
-          buildingCentre(structure), viewProjection, cameraUp)
+          centre, viewProjection, cameraUp)
         width = clamp(max(structure.footprint.width,
           structure.footprint.depth).float32 * 0.65'f, 1.8'f, 3.0'f)
       var bars: array[2, WorldResourceBar]
@@ -2758,6 +3455,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       worldBarRenderer.addResourceBars(anchor, width, bars.toOpenArray(0, count - 1))
     damageTrails.finishFrame()
     addPlayerNames(viewProjection, cameraUp)
+    addMineWorkerCounts(viewProjection, cameraUp)
     worldBarRenderer.draw(
       viewProjection,
       cameraRight,
@@ -2770,6 +3468,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   proc drawSpellEffects(viewProjection: Mat4, cameraRight, cameraUp: Vec3,
       pings: openArray[MapPing]) =
     ## Batches world effects, including signals addressed to this viewer.
+    let frustum = extractFrustumPlanes(viewProjection)
     worldShapes.clear()
     addAirborneStoneWarnings()
     worldShapes.addCatapultSplashShapes(
@@ -2777,6 +3476,12 @@ proc runGraphics*(network: NetworkMatch = nil,
     for effect in run.world.spellEffects:
       if effect.kind != PoisonCloudSpell or
           effect.expiresTick <= run.world.tick:
+        continue
+      let
+        ox = effect.origin.x.float32 + 0.5'f32 - mapHalf()
+        oz = effect.origin.y.float32 + 0.5'f32 - mapHalf()
+      if not frustumIntersectsSphere(frustum,
+          vec3(ox, surfaceHeight(ox, oz), oz), PoisonCloudRadius.float32 + 2.0'f32):
         continue
       for dy in -PoisonCloudRadius .. PoisonCloudRadius:
         for dx in -PoisonCloudRadius .. PoisonCloudRadius:
@@ -2798,8 +3503,10 @@ proc runGraphics*(network: NetworkMatch = nil,
       if unit.healEffectTicks <= 0 or not shownUnit(unit) or
           unit.state == UnitDying:
         continue
+      let position = renderPoint(unit)
+      if not frustumIntersectsSphere(frustum, position, 1.5'f32):
+        continue
       let
-        position = renderPoint(unit)
         remaining = min(1'f32, unit.healEffectTicks.float32 /
           FleshBindEffectTicks.float32)
         progress = 1'f32 - remaining
@@ -2949,10 +3656,13 @@ proc runGraphics*(network: NetworkMatch = nil,
         worldShapes.addCatapultWarning(run.world, viewMode, shot, tilePosition, frameAlpha)
 
   proc drawSiegeStones(viewProjection: Mat4) =
+    let frustum = extractFrustumPlanes(viewProjection)
     for shot in run.world.projectiles:
       if shot.kind != SiegeStone or shot.impactTick <= shot.launchTick:
         continue
       let flight = siegeStoneFlight(shot)
+      if not frustumIntersectsSphere(frustum, flight.position, 2.0'f32):
+        continue
       stoneRenderer.drawStone(flight.position, flight.elapsed * 5 / TickRate.float32,
         viewProjection, clipToSight = viewMode > 0 and shot.owner != viewMode - 1)
 
@@ -3023,16 +3733,23 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   var
     lastFrameTime = epochTime()
+    lastMeasuredFrame: MonoTime
+    frameTimeMs: float32
+    oldUnitCooldowns: Table[int32, int32]
   const Step = 1.0'f32 / float32(TickRate)
 
   proc advanceRenderedMatch(packet = RoomMessage()) =
     ## Advances one tick and converts its combat transitions into particles.
-    var oldUnitCooldowns: Table[int32, int32]
+    oldUnitCooldowns.clear()
     for unit in run.world.units:
       oldUnitCooldowns[unit.id] = unit.cooldown
     let previousTick = run.world.tick
     captureUnitPoses()
-    if network == nil: advanceGame()
+    if network == nil:
+      when defined(embedViewer):
+        advanceGame(recordMetrics = false)
+      else:
+        advanceGame()
     else:
       network.applyPacket(packet)
       observeHumanCommunication(network, packet)
@@ -3047,16 +3764,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       observeCatapultAttacks()
       catapultSplashes.recordCatapultSplashes(run.world)
       emitTickParticles(oldUnitCooldowns)
-    let audible = not captureHidden and window.focused and transport.playing and
-      transport.speed == 1 and transport.targetTick < 0 and
-      transport.restoreTick < 0 and matchMenu == HiddenMatchMenu
-    for event in battleAudio.observeBattleSounds(run.world, viewMode,
-        options.playerSlot - 1, audible):
-      if event.global:
-        playSound(event.cue)
-      else:
-        playWorldSound(event.cue, event.position, cameraTarget)
-    if network == nil: captureCheckpoint()
+    when not defined(embedViewer):
+      let audible = not captureHidden and window.focused and transport.playing and
+        transport.speed == 1 and transport.targetTick < 0 and
+        transport.restoreTick < 0 and matchMenu == HiddenMatchMenu
+      for event in battleAudio.observeBattleSounds(run.world, viewMode,
+          options.playerSlot - 1, audible):
+        if event.global:
+          playSound(event.cue)
+        else:
+          playWorldSound(event.cue, event.position, cameraTarget)
+    when not defined(embedHooks):
+      if network == nil: captureCheckpoint()
 
   when defined(takeScreenshot):
     applyScreenshotCamera(cameraDistance)
@@ -3115,6 +3834,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     resetHudTooltips()
     resetHumanCommunication()
     matchMenu = HiddenMatchMenu
+    quit = MatchQuit()
     surrenderPending = false
     currentSight.setLen(0)
     displayedRanges.setLen(0)
@@ -3140,104 +3860,121 @@ proc runGraphics*(network: NetworkMatch = nil,
       hooks.ready(actionCam)
     lastFrameTime = epochTime()
 
-  if not captureHidden:
-    holdSplash(sk, window, splash)
+  when defined(embedHooks):
+    include embed_runtime
+    emitEmbedRuntimeReady()
+  elif not defined(embedViewer):
+    if not captureHidden:
+      holdSplash(sk, window, splash)
   if hooks.ready != nil:
     hooks.ready(actionCam)
-  proc serveCogentReplay() =
-    ## Applies what the player's cogent asked of the replay on screen, then
-    ## reports what is showing, so the cogent is told when each change is
-    ## done. A live match reports itself and takes nothing.
-    var applied: seq[tuple[kind, tag, problem: string]]
-    if run.replayMode:
-      for command in takeReplayCommands():
-        case command.kind
-        of ControlReplay:
-          if command.playing.isSome:
-            if command.playing.get: transport.play()
-            else: transport.pause()
-          if command.speed.isSome:
-            transport.setPlaybackSpeed(int32(command.speed.get))
-          if command.loop.isSome:
-            transport.repeating = command.loop.get
-          if command.seekTick.isSome or command.stepTicks != 0:
-            let wanted =
-              if command.seekTick.isSome: command.seekTick.get
-              else: int(transport.tick) + command.stepTicks
-            # A seek keeps playing or stays paused, as playback was.
-            transport.seekTo(
-              int32(clamp(wanted, 0, int(transport.timelineEnd))),
-              play = false
-            )
-          applied.add ("replay_control_applied", command.tag, "")
-        of MoveCamera:
-          var problem = ""
-          if command.automatic.isSome and command.automatic.get:
-            if not actionCam.enabled:
-              actionCam.toggle(followSelection)
-          else:
-            # A camera the cogent placed stays where it was put.
-            actionCam.takeManual()
-            followSelection = false
-          if command.unit.isSome:
-            let index = run.world.unitIndex(int32(command.unit.get))
-            if index >= 0:
-              cameraTarget = renderPoint(run.world.units[index])
+  when not defined(embedViewer):
+    proc serveCogentReplay() =
+      ## Applies what the player's cogent asked of the replay on screen, then
+      ## reports what is showing, so the cogent is told when each change is
+      ## done. A live match reports itself and takes nothing.
+      var applied: seq[tuple[kind, tag, problem: string]]
+      if run.replayMode:
+        for command in takeReplayCommands():
+          case command.kind
+          of ControlReplay:
+            if command.playing.isSome:
+              if command.playing.get: transport.play()
+              else: transport.pause()
+            if command.speed.isSome:
+              transport.setPlaybackSpeed(int32(command.speed.get))
+            if command.loop.isSome:
+              transport.repeating = command.loop.get
+            if command.seekTick.isSome or command.stepTicks != 0:
+              let wanted =
+                if command.seekTick.isSome: command.seekTick.get
+                else: int(transport.tick) + command.stepTicks
+              # A seek keeps playing or stays paused, as playback was.
+              transport.seekTo(
+                int32(clamp(wanted, 0, int(transport.timelineEnd))),
+                play = false
+              )
+            applied.add ("replay_control_applied", command.tag, "")
+          of MoveCamera:
+            var problem = ""
+            if command.automatic.isSome and command.automatic.get:
+              if not actionCam.enabled:
+                actionCam.toggle(followSelection)
             else:
-              problem = "No unit " & $command.unit.get & " is alive now."
-          if command.x.isSome:
-            cameraTarget.x = clamp(float32(command.x.get) - mapHalf(),
-              -mapHalf(), mapHalf())
-            cameraTarget.z = clamp(float32(command.y.get) - mapHalf(),
-              -mapHalf(), mapHalf())
-          if command.zoom.isSome:
-            cameraDistance = clamp(float32(command.zoom.get), MinZoom, MaxZoom)
-          if command.view.isSome:
-            viewMode = int32(command.view.get)
-          applied.add ("replay_camera_moved", command.tag, problem)
-        of CloseReplay:
-          leaveMatch = true
-    let
-      moving = transport.targetTick >= 0 or transport.restoreTick >= 0
-      # A looping replay seeks to its start by itself when it ends.
-      restarting = moving and transport.automaticSeek
-    reportPlayback(Playback(
-      replay: run.replayMode,
-      live: not run.replayMode,
-      name: replayName(options.replayPath),
-      tick: int(transport.tick),
-      endTick: int(transport.timelineEnd),
-      tickRate: TickRate,
-      playing: transport.playing,
-      seeking: moving and not restarting,
-      ended: restarting or (transport.timelineEnd > 0 and
-        transport.tick >= transport.timelineEnd),
-      loop: transport.repeating,
-      speed: int(transport.speed),
-      cameraX: cameraTarget.x + mapHalf(),
-      cameraY: cameraTarget.z + mapHalf(),
-      zoom: cameraDistance,
-      automatic: actionCam.enabled,
-      view: int(viewMode),
-      players: run.config.players.len,
-      mapSize: int(mapHalf() * 2)
-    ))
-    for change in applied:
-      postReplayChange(change.kind, change.tag, change.problem)
-    if run.replayMode and replayRequested():
-      # The cogent asked for another replay: the menu loop opens it.
-      leaveMatch = true
+              # A camera the cogent placed stays where it was put.
+              actionCam.takeManual()
+              followSelection = false
+            if command.unit.isSome:
+              let index = run.world.unitIndex(int32(command.unit.get))
+              if index >= 0:
+                cameraTarget = renderPoint(run.world.units[index])
+              else:
+                problem = "No unit " & $command.unit.get & " is alive now."
+            if command.x.isSome:
+              cameraTarget.x = clamp(float32(command.x.get) - mapHalf(),
+                -mapHalf(), mapHalf())
+              cameraTarget.z = clamp(float32(command.y.get) - mapHalf(),
+                -mapHalf(), mapHalf())
+            if command.zoom.isSome:
+              cameraDistance = clamp(float32(command.zoom.get), MinZoom, MaxZoom)
+            if command.view.isSome:
+              viewMode = int32(command.view.get)
+            applied.add ("replay_camera_moved", command.tag, problem)
+          of CloseReplay:
+            leaveMatch = true
+      let
+        moving = transport.targetTick >= 0 or transport.restoreTick >= 0
+        # A looping replay seeks to its start by itself when it ends.
+        restarting = moving and transport.automaticSeek
+      reportPlayback(Playback(
+        replay: run.replayMode,
+        live: not run.replayMode,
+        name: replayName(options.replayPath),
+        tick: int(transport.tick),
+        endTick: int(transport.timelineEnd),
+        tickRate: TickRate,
+        playing: transport.playing,
+        seeking: moving and not restarting,
+        ended: restarting or (transport.timelineEnd > 0 and
+          transport.tick >= transport.timelineEnd),
+        loop: transport.repeating,
+        speed: int(transport.speed),
+        cameraX: cameraTarget.x + mapHalf(),
+        cameraY: cameraTarget.z + mapHalf(),
+        zoom: cameraDistance,
+        automatic: actionCam.enabled,
+        view: int(viewMode),
+        players: run.config.players.len,
+        mapSize: int(mapHalf() * 2)
+      ))
+      for change in applied:
+        postReplayChange(change.kind, change.tag, change.problem)
+      if run.replayMode and replayRequested():
+        # The cogent asked for another replay: the menu loop opens it.
+        leaveMatch = true
 
   window.onFrame = proc() =
     defer:
       worldSelectionButtons = {}
       mapPingPointerCaptured = false
+    when defined(embedHooks):
+      embedDrainCommands()
+      if run == nil:
+        glViewport(0, 0, window.size.x.GLsizei, window.size.y.GLsizei)
+        glClearColor(0.063'f32, 0.075'f32, 0.102'f32, 1.0'f32)
+        glClear(GL_COLOR_BUFFER_BIT)
+        window.presentFrame(0)
+        return
     applyPresentedSelection()
-    pumpCogent(run, int(options.playerSlot) - 1)
+    when defined(emscripten) and not defined(embedViewer):
+      pumpBrowserReplaySave()
+    when not defined(embedViewer):
+      pumpCogent(run, int(options.playerSlot) - 1, network)
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
       return
-    window.updateCogentPanel()
+    when not defined(embedViewer):
+      window.updateCogentPanel()
     profileBlock "frame":
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
@@ -3246,6 +3983,14 @@ proc runGraphics*(network: NetworkMatch = nil,
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
       let dt = frameDelta(lastFrameTime, Step)
+      let frameTime = getMonoTime()
+      if lastMeasuredFrame != MonoTime():
+        let elapsedMs = (frameTime - lastMeasuredFrame).inNanoseconds.float32 * 0.000001'f
+        if frameTimeMs == 0:
+          frameTimeMs = elapsedMs
+        else:
+          frameTimeMs += (elapsedMs - frameTimeMs) * min(elapsedMs * 0.003'f, 1.0'f)
+      lastMeasuredFrame = frameTime
       rangeGlowTime += dt
       let audioActive = not captureHidden and window.focused and transport.playing and
         transport.speed == 1 and transport.targetTick < 0 and
@@ -3274,14 +4019,18 @@ proc runGraphics*(network: NetworkMatch = nil,
       transport.sync(run.world.tick, recorded, run.world.over)
       # After the sync, so the cogent's seeks are held to the real length
       # and it is told where playback truly is.
-      serveCogentReplay()
+      when not defined(embedViewer):
+        serveCogentReplay()
       if network != nil:
         connection.stats.tickRate = network.relayTickRate
         connection.pump()
         if network.reopenedLobby() or network.client.events.len > 0:
-          if not quitToMenu or network.client.snapshot.room.len == 0:
-            leaveMatch = true
+          if not quit.confirmed or network.client.snapshot.room.len == 0:
+            finishDeparture()
             return
+          if not quitToMenu:
+            network.client.requestLeaveRoom()
+            quitToMenu = true
         transport.playing = not quitToMenu and not network.finished and
           network.client.snapshot.phase == rooms.Playing
         transport.setSpeed(0)
@@ -3306,6 +4055,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         let assignedSlot = int32(network.humanPlayerFor(network.client.participant) + 1)
         if options.playerSlot != assignedSlot:
           options.playerSlot = assignedSlot
+          surrenderPending = false
           viewMode = assignedSlot
           selectedIds.setLen(0)
           primaryId = NoEntity
@@ -3318,25 +4068,90 @@ proc runGraphics*(network: NetworkMatch = nil,
               connection.client.events.len > 0):
             leaveMatch = true
             return
-        let restoreTick = transport.takeRestore()
-        if restoreTick >= 0:
-          restoreTo(restoreTick)
-          transport.sync(run.world.tick, recorded, run.world.over)
-        feedLvdActions(observeTick = true)
-        transport.startFrame(
-          (if run.replayMode: dt else: dt * LiveMatchSpeed), TickRate)
-        let frameStart = epochTime()
-        run.historyPlayback = transport.inHistory
-        profileBlock "simulate":
-          while transport.shouldTick(frameStart):
-            if atLiveTickCap(run.world.tick, run.maximumTicks, transport.live):
-              break
+        when defined(embedHooks):
+          if not embedRenderFrameActive:
+            let restoreTick = transport.takeRestore()
+            if restoreTick >= 0:
+              embedStartSeek(restoreTick, transport.playing)
+            elif transport.targetTick >= 0:
+              let tgt = transport.targetTick
+              transport.targetTick = -1
+              embedStartSeek(tgt, transport.playing)
+            if embedSeekActive:
+              embedStepSeekSlice()
+              inc embedSeekSliceCount
+              if embedSeekActive and (not embedScrubbing) and (embedSeekSliceCount mod 2 != 0):
+                embedNotifyAfterPresent()
+                return
+            else:
+              embedSeekSliceCount = 0
+              feedLvdActions(observeTick = true)
+              let frameStart = epochTime()
+              run.historyPlayback = true
+              if transport.playing:
+                if run.world.tick >= recorded or run.world.over:
+                  transport.playing = false
+                  transport.accumulator = 0.0'f32
+                else:
+                  let maxAcc = max(Step * 2.0'f32, 0.10'f32 * embedSpeed)
+                  transport.accumulator = min(transport.accumulator + dt * embedSpeed, maxAcc)
+                  var ticksPlanned = int(transport.accumulator / Step)
+                  let remaining = max(0, int(recorded - run.world.tick))
+                  if ticksPlanned > remaining:
+                    ticksPlanned = remaining
+                  profileBlock "simulate":
+                    var stepped = 0
+                    while stepped < ticksPlanned and
+                        run.world.tick < recorded and
+                        not run.world.over:
+                      if stepped > 0 and (epochTime() - frameStart) >= EmbedSimBudgetSeconds:
+                        # Shed excess backlog so high speeds stay responsive at 60 FPS.
+                        transport.accumulator = min(transport.accumulator, Step)
+                        break
+                      transport.accumulator = max(0.0'f32, transport.accumulator - Step)
+                      run.historyPlayback = true
+                      let ticksLeft = ticksPlanned - stepped
+                      if ticksPlanned > 2 and ticksLeft > 2:
+                        advanceGame(recordMetrics = false)
+                        buildingDamageTracker.observeBuildingDamage(run.world)
+                      else:
+                        advanceRenderedMatch()
+                      if run.hashCheck.mismatches == 0 and run.world.tick > embedMaxVerifiedTick:
+                        embedMaxVerifiedTick = run.world.tick
+                      when declared(embedOnSimTick):
+                        embedOnSimTick()
+                      captureEmbedCheckpoint()
+                      inc stepped
+                      transport.sync(run.world.tick, recorded, run.world.over)
+                  if run.world.tick >= recorded or run.world.over:
+                    transport.playing = false
+                    transport.accumulator = 0.0'f32
+              else:
+                transport.accumulator = 0.0'f32
+            ensureEmbedUnitModelsForWorld()
+        else:
+          let skipSimForRenderFrame =
+            when defined(embedViewer): embedRenderFrameActive else: false
+          if not skipSimForRenderFrame:
+            let restoreTick = transport.takeRestore()
+            if restoreTick >= 0:
+              restoreTo(restoreTick)
+              transport.sync(run.world.tick, recorded, run.world.over)
+            feedLvdActions(observeTick = true)
+            transport.startFrame(
+              (if run.replayMode: dt else: dt * LiveMatchSpeed), TickRate)
+            let frameStart = epochTime()
             run.historyPlayback = transport.inHistory
-            advanceRenderedMatch()
-            let recordedNow =
-              if run.recorder != nil: int32(run.recorder.data.hashes.len)
-              else: int32(run.replayPlayer.data.hashes.len)
-            transport.sync(run.world.tick, recordedNow, run.world.over)
+            profileBlock "simulate":
+              while transport.shouldTick(frameStart):
+                if atLiveTickCap(run.world.tick, run.maximumTicks, transport.live):
+                  break
+                run.historyPlayback = transport.inHistory
+                advanceRenderedMatch()
+                let recordedNow =
+                  if run.recorder != nil: int32(run.recorder.data.hashes.len)
+                  else: int32(run.replayPlayer.data.hashes.len)
+                transport.sync(run.world.tick, recordedNow, run.world.over)
       when not defined(emscripten):
         if not run.replayMode and replaySaving.beginAutomaticReplaySave(
           saveAutomatically,
@@ -3347,48 +4162,119 @@ proc runGraphics*(network: NetworkMatch = nil,
               saveToLibrary()
             except CatchableError as error:
               saveError = "Cannot save replay: " & error.msg
-      let active = simulationActive(transport)
-      harvesting.updateHarvest(run.world, dt, viewer = -1, paused = not active)
-      currentSight = run.world.renderVisibilityValues(viewMode, CurrentSightMask)
-      stoneRenderer.updateSight(currentSight, run.world.map.side.int,
-        vec2(-mapHalf()))
-      pruneSelection()
-      frameAlpha =
-        if network != nil:
-          networkPresentation.frameAlpha(
-            connection.playback, connection.stats, networkTime(),
-            network.relayTickRate)
-        elif active:
-          clamp(transport.accumulator / Step, 0.0'f32, 1.0'f32)
-        else:
-          0.0'f32
-      observeCatapultAttacks()
-      updateMountedCombat()
-      updateBuildingFires()
-      targetFlash.advanceTargetFeedback(dt)
-      if active:
-        particles.advanceParticles(dt)
-        clickMarks.advanceClickMarks(dt)
-        attackClickMarks.advanceClickMarks(dt)
-      inc framesSinceRebake
-      if run.world.terrainEdits.len != placedEditCount or
-          buildingKey() != placedBuildingKey:
-        sceneDirty = true
-      if sceneDirty and
-        (showTiles or buildingKey() != placedBuildingKey or framesSinceRebake >= RebakeFrameGap):
-          profileBlock "rebake":
-            rebakeScene()
-      if showTiles and edgesDirty:
-        updateTerrainEdges(liveWalkable)
-        edgesDirty = false
-      feedLvdActions()
+      elif not defined(embedViewer):
+        if saveAutomatically and not run.replayMode and run.recorder != nil and
+            not automaticSaveAttempted and not browserReplaySavePending() and
+            matchResultsVisible():
+          automaticSaveAttempted = true
+          try:
+            saveToLibrary()
+          except CatchableError as error:
+            saveError = error.msg
+      if not quitToMenu and quit.quitReady(network):
+        if network == nil:
+          finishDeparture()
+          return
+        network.client.requestLeaveRoom()
+        quitToMenu = true
+      let
+        useRenderFrame =
+          when defined(embedViewer): embedRenderFrameActive else: false
+        activeTick =
+          when defined(embedViewer):
+            if embedRenderFrameActive: embedRenderFrame.tick else: run.world.tick
+          else:
+            run.world.tick
+        activeOver =
+          when defined(embedViewer):
+            if embedRenderFrameActive: embedRenderFrame.over else: run.world.over
+          else:
+            run.world.over
+        activeEditCount =
+          when defined(embedViewer):
+            if embedRenderFrameActive: int(embedRenderFrame.choppedTreeCount)
+            else: run.world.terrainEdits.len
+          else:
+            run.world.terrainEdits.len
+      if not useRenderFrame:
+        feedLvdActions()
       actionCam.direct(
         cameraTarget, cameraDistance, viewingDt,
-        run.world.over or transport.tick >= transport.timelineEnd,
+        activeOver or transport.tick >= transport.timelineEnd,
         transport.repeating,
         window.viewSize.x.float32 / max(window.viewSize.y.float32, 1),
         RtsFollowLift
       )
+      when defined(embedViewer):
+        let seekInProgress =
+          when defined(embedHooks): embedSeekActive else: false
+        let embedNeedsDraw =
+          embedPendingLoadedNotify or
+          transport.playing or
+          seekInProgress or
+          embedScrubbing or
+          embedChrome or
+          sceneDirty or
+          embedForceRebake or
+          activeEditCount != placedEditCount or
+          embedRenderFrameSeq != embedLastDrawnRenderFrameSeq or
+          activeTick != embedLastDrawnTick or
+          viewMode != embedLastDrawnViewMode or
+          window.size != embedLastDrawnSize or
+          abs(cameraTarget.x - embedLastDrawnCamX) > 1e-4'f32 or
+          abs(cameraTarget.z - embedLastDrawnCamZ) > 1e-4'f32 or
+          abs(cameraDistance - embedLastDrawnCamDist) > 1e-4'f32
+        if not embedNeedsDraw:
+          if not seekInProgress:
+            embedPresentedCommandSeq = embedPendingCommandSeq
+          when defined(embedHooks):
+            embedNotifyAfterPresent()
+          return
+      let active = not useRenderFrame and simulationActive(transport)
+      if useRenderFrame:
+        when defined(embedViewer):
+          fillRenderFrameCurrentSight(currentSight)
+          stoneRenderer.updateSight(currentSight, int(renderFrameMapSide()),
+            vec2(-mapHalf()))
+        frameAlpha = 0.0'f32
+      else:
+        harvesting.updateHarvest(run.world, dt, viewer = -1, paused = not active)
+        currentSight = run.world.renderVisibilityValues(viewMode, CurrentSightMask)
+        stoneRenderer.updateSight(currentSight, run.world.map.side.int,
+          vec2(-mapHalf()))
+        pruneSelection()
+        frameAlpha =
+          if network != nil:
+            networkPresentation.frameAlpha(
+              connection.playback, connection.stats, networkTime(),
+              network.relayTickRate)
+          elif active:
+            clamp(transport.accumulator / Step, 0.0'f32, 1.0'f32)
+          else:
+            0.0'f32
+        observeCatapultAttacks()
+        updateMountedCombat()
+        updateBuildingFires()
+        targetFlash.advanceTargetFeedback(dt)
+        if active:
+          particles.advanceParticles(dt)
+          clickMarks.advanceClickMarks(dt)
+          attackClickMarks.advanceClickMarks(dt)
+      inc framesSinceRebake
+      if activeEditCount != placedEditCount:
+        sceneDirty = true
+      let canRebakeScenery =
+        when defined(embedViewer):
+          (not embedScrubbing and (embedForceRebake or activeEditCount != placedEditCount or sceneDirty)) or
+            (embedScrubbing and framesSinceRebake >= 12)
+        else:
+          showTiles or framesSinceRebake >= RebakeFrameGap
+      if sceneDirty and canRebakeScenery:
+        profileBlock "rebake":
+          rebakeScene()
+      if showTiles and edgesDirty:
+        updateTerrainEdges(liveWalkable)
+        edgesDirty = false
       let
         aspect = window.viewSize.x.float32 / max(window.viewSize.y.float32, 1)
         view = cameraView()
@@ -3417,155 +4303,261 @@ proc runGraphics*(network: NetworkMatch = nil,
         visibleAttackAlerts = attackAlerts.activeAttackAlerts(run.world,
           attackAlertPlayer())
       profileBlock "drawWorld":
+        const UnitCullRadius = 2.5'f32
+        sunShadowsSuppressed = preferences.disableShadows
+        let
+          cameraFrustum = extractFrustumPlanes(viewProjection)
+          shadowsActive = sunShadowsActive()
         # Match GotA's short palette fades and fixed light direction.
         scene.toon.setArenaHour(
-          clockHour(float32(run.world.tick) + frameAlpha, TickRate))
+          clockHour(float32(activeTick) + frameAlpha, TickRate))
         setEnvironmentPalette(scene.toon)
 
         profileBlock "prepare unit poses":
           var count = 0
-          unitPoseSlots.setLen(run.world.units.len)
-          for unitIndex, unit in run.world.units:
-            if not shownUnit(unit):
-              unitPoseSlots[unitIndex] = -1
-              continue
-            let
-              model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
-              clip = renderUnitClip(
-                unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
-              )
-            let animTime = renderUnitTime(unit, model, clip)
-            if count == unitPoses.len:
-              unitPoses.add CharacterPose()
-            scene.prepareUnitCharacter(
-              unitPoses[count], unit, model, clip, animTime)
-            unitPoseSlots[unitIndex] = count
-            inc count
-          unitPoses.setLen(count)
+          if useRenderFrame:
+            when defined(embedViewer):
+              unitPoseSlots.setLen(0)
+              for u in embedRenderFrame.units:
+                if not renderFrameUnitVisible(u):
+                  continue
+                let
+                  wx = u.x - mapHalf()
+                  wz = u.z - mapHalf()
+                  pos = vec3(wx, surfaceHeight(wx, wz), wz)
+                if not shadowsActive and
+                    not frustumIntersectsSphere(cameraFrustum, pos, UnitCullRadius):
+                  continue
+                let
+                  owner = int(u.owner)
+                  uKind = UnitKind(min(int(u.kind), UnitKind.high.ord))
+                if owner < 0 or owner >= unitModels.len or unitModels[owner][uKind] == nil:
+                  continue
+                let
+                  slotOrd = min(int(u.animSlot), AnimationSlot.high.ord)
+                  animSlot =
+                    if embedRenderFrame.over and AnimationSlot(slotOrd) == RunAnimation:
+                      IdleAnimation
+                    else:
+                      AnimationSlot(slotOrd)
+                  model = renderFrameUnitModel(u, unitModels[owner][uKind])
+                  clip =
+                    if (u.flags and RufWoodAxe) != 0 and (u.flags and RufChopping) != 0:
+                      model.clipIndex("Sword_Attack")
+                    else:
+                      unitClips[owner][uKind][animSlot]
+                  rawTime = float32(u.animPhase) / float32(TickRate)
+                  animTime =
+                    if animSlot in {DeathAnimation, VictoryAnimation}:
+                      min(rawTime, model.clipDuration(clip))
+                    else:
+                      rawTime
+                if count == unitPoses.len:
+                  unitPoses.add CharacterPose()
+                scene.prepareCharacter(unitPoses[count], model, pos, u.facing, clip, animTime)
+                inc count
+              unitPoses.setLen(count)
+          else:
+            unitPoseSlots.setLen(run.world.units.len)
+            for unitIndex, unit in run.world.units:
+              if not shownUnit(unit):
+                unitPoseSlots[unitIndex] = -1
+                continue
+              if not shadowsActive and
+                  not frustumIntersectsSphere(cameraFrustum, renderPoint(unit), UnitCullRadius):
+                unitPoseSlots[unitIndex] = -1
+                continue
+              let
+                model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
+                clip = renderUnitClip(
+                  unit, model, unitClips[unit.owner][unit.kind][renderAnimation(unit)]
+                )
+              let animTime = renderUnitTime(unit, model, clip)
+              if count == unitPoses.len:
+                unitPoses.add CharacterPose()
+              scene.prepareUnitCharacter(
+                unitPoses[count], unit, model, clip, animTime)
+              unitPoseSlots[unitIndex] = count
+              inc count
+            unitPoses.setLen(count)
 
         profileBlock "prepare den lizards":
-          let seconds = (run.world.tick.float32 + frameAlpha) / TickRate.float32
-          var denCount = 0
-          for structure in run.world.buildings:
-            if not structure.denLizardVisible(shownBuilding(structure)):
-              continue
-            let
-              sample = denLizardSample(structure.id, seconds)
-              part = buildingArt.completedBuildingPart(structure.kind,
-                buildingCentre(structure), structure.owner)
-              origin = part.position -
-                buildingArt.completedOffsets[structure.kind] * part.scale
-              position = origin + rotateY(part.rotation) *
-                (sample.offset * part.scale) + vec3(0, DenLizardFloor, 0)
-              tileX = int32(floor(position.x + mapHalf()))
-              tileY = int32(floor(position.z + mapHalf()))
-            if not run.world.renderTileVisible(viewMode, tileX, tileY):
-              continue
-            if denCount == denLizardPoses.len:
-              denLizardPoses.add CharacterPose()
-            scene.prepareCharacter(denLizardPoses[denCount], denLizard, position,
-              part.rotation + sample.facing,
-              (if sample.walking: denWalkClip else: denIdleClip),
-              sample.animationTime)
-            inc denCount
-          denLizardPoses.setLen(denCount)
+          if useRenderFrame:
+            denLizardPoses.setLen(0)
+          else:
+            let seconds = (run.world.tick.float32 + frameAlpha) / TickRate.float32
+            var denCount = 0
+            for structure in run.world.buildings:
+              if not structure.denLizardVisible(shownBuilding(structure)):
+                continue
+              let
+                sample = denLizardSample(structure.id, seconds)
+                part = buildingArt.completedBuildingPart(structure.kind,
+                  buildingCentre(structure), structure.owner)
+                origin = part.position -
+                  buildingArt.completedOffsets[structure.kind] * part.scale
+                position = origin + rotateY(part.rotation) *
+                  (sample.offset * part.scale) + vec3(0, DenLizardFloor, 0)
+                tileX = int32(floor(position.x + mapHalf()))
+                tileY = int32(floor(position.z + mapHalf()))
+              if not run.world.renderTileVisible(viewMode, tileX, tileY):
+                continue
+              if not shadowsActive and
+                  not frustumIntersectsSphere(cameraFrustum, position, UnitCullRadius):
+                continue
+              if denCount == denLizardPoses.len:
+                denLizardPoses.add CharacterPose()
+              scene.prepareCharacter(denLizardPoses[denCount], denLizard, position,
+                part.rotation + sample.facing,
+                (if sample.walking: denWalkClip else: denIdleClip),
+                sample.animationTime)
+              inc denCount
+            denLizardPoses.setLen(denCount)
 
         proc drawWorldUnits() {.measure.} =
           ## Draws the prepared poses for both shadow maps and the main view.
+          let cullFrustum =
+            if scene.sunDepthPass: extractFrustumPlanes(sunDepthPassMvp())
+            else: cameraFrustum
           for pose in unitPoses.mitems:
-            scene.drawCharacter(pose)
+            if frustumIntersectsSphere(cullFrustum, pose.position, UnitCullRadius):
+              scene.drawCharacter(pose)
           for pose in denLizardPoses.mitems:
-            scene.drawCharacter(pose)
+            if frustumIntersectsSphere(cullFrustum, pose.position, UnitCullRadius):
+              scene.drawCharacter(pose)
 
-        sunDepthPasses(window.viewSize):
-          drawTerrainSunDepth()
-          scene.sunDepthPass = true
-          drawWorldUnits()
-          scene.sunDepthPass = false
-        glBindFramebuffer(GL_FRAMEBUFFER, captureTarget.framebuffer)
+        if sunShadowsActive():
+          profileBlock "shadow depth":
+            sunDepthPasses(window.viewSize):
+              drawTerrainSunDepth()
+              drawWorldBuildingsSunDepth()
+              scene.sunDepthPass = true
+              drawWorldUnits()
+              scene.sunDepthPass = false
+        let requestedAaSamples = preferences.antiAliasing.aaSampleCount
+        aaTarget.bindMultisampleTarget(window.size, requestedAaSamples,
+          captureTarget.framebuffer)
         when not defined(emscripten):
-          glEnable(GL_MULTISAMPLE)
+          if aaTarget.sampleCount > 0:
+            glEnable(GL_MULTISAMPLE)
+          else:
+            glDisable(GL_MULTISAMPLE)
         glClearColor(0.05, 0.06, 0.09, 1.0)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
         scene.toon.drawBackground()
         updateTerrainVision()
         drawTerrain(viewProjection, showTiles)
-        drawUnitTracks(viewProjection)
+        drawWorldBuildings(viewProjection)
+        if not useRenderFrame:
+          drawUnitTracks(viewProjection)
         beginCharacters(scene, window, view, projection, cameraEye)
         drawWorldUnits()
         finishCharacters(scene)
-        drawSiegeStones(viewProjection)
+        if useRenderFrame:
+          when defined(embedViewer):
+            drawRenderFrameSiegeStones(viewProjection)
+        else:
+          drawSiegeStones(viewProjection)
         if waterBodies.len > 0:
           glEnable(GL_DEPTH_TEST)
-          captureScene(window.size)
-          for body in waterBodies:
-            drawWaterBody(body, viewProjection, cameraEye, window.size,
-              scene.toon.lightDirection, scene.toon.highlightColor,
-              ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
-              terrainFog = true)
-        drawSelectedOutline(view, projection, viewProjection)
-        drawTargetOutline(view, projection, viewProjection)
-        drawQueuedBuildGhosts(viewProjection)
-        drawBuildGhost(viewProjection)
-        drawSpellEffects(viewProjection, barCameraRight, barCameraUp, visiblePings)
-        particles.drawParticles(
-          viewProjection,
-          barCameraRight,
-          barCameraUp,
-          cameraForward,
-          (if viewMode == 0: @[] else: currentSight),
-          run.world.map.side.int, vec2(-mapHalf()),
-          viewer = viewMode - 1, clipToSight = true,
-          flights = projectileFlights()
-        )
-        harvestBars.clear()
-        harvestBars.addHarvestBillboards(harvesting, run.world, -1, harvestAnchor)
-        harvestBars.draw(viewProjection, barCameraRight, barCameraUp)
-        clickMarks.drawClickMarks(viewProjection)
-        attackClickMarks.drawClickMarks(viewProjection)
-        drawSelectedAttackRange(viewProjection)
-        drawSelectedOrderTrails(viewProjection)
-        drawSelectedOrderMarkers(viewProjection)
-        if lineGesture.active and lineGesture.dragging:
-          worldShapes.clear()
-          let color = orderFeedbackColor(lineGesture.attackMove)
-          var strokePoints: seq[Vec3]
-          for point in lineGesture.stroke:
-            let
-              x = point.x.float32 - mapHalf()
-              z = point.y.float32 - mapHalf()
-            strokePoints.add vec3(x, surfaceHeight(x, z) + 0.10'f, z)
-          worldShapes.addPolyline(strokePoints, color, 0.035'f)
-          for target in lineGesture.targets:
-            let point = target.destinationPoint()
-            let x = point.x.float32 - mapHalf()
-            let z = point.y.float32 - mapHalf()
-            worldShapes.addCircle(vec3(x, surfaceHeight(x,z) + 0.14'f32, z),
-              0.30'f32, color)
-          worldShapes.draw(viewProjection)
-        if showPaths:
-          worldShapes.clear()
-          for unit in run.world.units:
-            if unit.id == 0 or unit.state == UnitDying or not shownUnit(unit):
-              continue
-            if unit.pathIndex >= int32(unit.path.len):
-              continue
-            let color = teamColors[unit.owner]
-            var points: seq[Vec3]
-            let now = renderPoint(unit)
-            points.add vec3(now.x, now.y + 0.2'f32, now.z)
-            for i in int(unit.pathIndex) ..< unit.path.len:
-              points.add movementMarkerPoint(unit.routeWaypoint(i)) + vec3(0, 0.2'f, 0)
-            if points.len >= 2:
-              worldShapes.addPolyline(points, color)
-          worldShapes.draw(viewProjection)
-        drawWorldBars(
-          viewProjection,
-          barCameraRight,
-          barCameraUp,
-          dt
-        )
-      profileBlock "ui":
+          if preferences.simpleWater:
+            for body in waterBodies:
+              drawSimpleWaterBody(body, viewProjection, terrainFog = true)
+          else:
+            prepareWaterEffects()
+            captureScene(window.size)
+            for body in waterBodies:
+              drawWaterBody(body, viewProjection, cameraEye, window.size,
+                scene.toon.lightDirection, scene.toon.highlightColor,
+                ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
+                terrainFog = true)
+        if useRenderFrame:
+          when defined(embedViewer):
+            particles.drawParticles(
+              viewProjection,
+              barCameraRight,
+              barCameraUp,
+              cameraForward,
+              (if viewMode == 0: @[] else: currentSight),
+              int(renderFrameMapSide()), vec2(-mapHalf()),
+              viewer = viewMode - 1, clipToSight = true,
+              flights = renderFrameProjectileFlights()
+            )
+            drawRenderFrameWorldBars(
+              viewProjection,
+              barCameraRight,
+              barCameraUp,
+              dt
+            )
+        else:
+          drawSelectedOutline(view, projection, viewProjection)
+          drawTargetOutline(view, projection, viewProjection)
+          drawQueuedBuildGhosts(viewProjection)
+          drawBuildGhost(viewProjection)
+          drawSpellEffects(viewProjection, barCameraRight, barCameraUp, visiblePings)
+          particles.drawParticles(
+            viewProjection,
+            barCameraRight,
+            barCameraUp,
+            cameraForward,
+            (if viewMode == 0: @[] else: currentSight),
+            run.world.map.side.int, vec2(-mapHalf()),
+            viewer = viewMode - 1, clipToSight = true,
+            flights = projectileFlights()
+          )
+          harvestBars.clear()
+          harvestBars.addHarvestBillboards(harvesting, run.world, -1, harvestAnchor)
+          harvestBars.draw(viewProjection, barCameraRight, barCameraUp)
+          clickMarks.drawClickMarks(viewProjection)
+          attackClickMarks.drawClickMarks(viewProjection)
+          drawSelectedAttackRange(viewProjection)
+          drawSelectedOrderTrails(viewProjection)
+          drawSelectedOrderMarkers(viewProjection)
+          if lineGesture.active and lineGesture.dragging:
+            worldShapes.clear()
+            let color = orderFeedbackColor(lineGesture.attackMove)
+            var strokePoints: seq[Vec3]
+            for point in lineGesture.stroke:
+              let
+                x = point.x.float32 - mapHalf()
+                z = point.y.float32 - mapHalf()
+              strokePoints.add vec3(x, surfaceHeight(x, z) + 0.10'f, z)
+            worldShapes.addPolyline(strokePoints, color, 0.035'f)
+            for target in lineGesture.targets:
+              let point = target.destinationPoint()
+              let x = point.x.float32 - mapHalf()
+              let z = point.y.float32 - mapHalf()
+              worldShapes.addCircle(vec3(x, surfaceHeight(x,z) + 0.14'f32, z),
+                0.30'f32, color)
+            worldShapes.draw(viewProjection)
+          if showPaths:
+            worldShapes.clear()
+            for unit in run.world.units:
+              if unit.id == 0 or unit.state == UnitDying or not shownUnit(unit):
+                continue
+              if unit.pathIndex >= int32(unit.path.len):
+                continue
+              let color = teamColors[unit.owner]
+              var points: seq[Vec3]
+              let now = renderPoint(unit)
+              points.add vec3(now.x, now.y + 0.2'f32, now.z)
+              for i in int(unit.pathIndex) ..< unit.path.len:
+                points.add movementMarkerPoint(unit.routeWaypoint(i)) + vec3(0, 0.2'f, 0)
+              if points.len >= 2:
+                worldShapes.addPolyline(points, color)
+            worldShapes.draw(viewProjection)
+          drawWorldBars(
+            viewProjection,
+            barCameraRight,
+            barCameraUp,
+            dt
+          )
+        aaTarget.resolveMultisampleTarget(captureTarget.framebuffer)
+      block embedUiPass:
+       when defined(embedViewer):
+         if not embedChrome:
+           break embedUiPass
+       profileBlock "ui":
         glDisable(GL_DEPTH_TEST)
         glDisable(GL_CULL_FACE)
         glDisable(GL_BLEND)
@@ -3630,7 +4622,8 @@ proc runGraphics*(network: NetworkMatch = nil,
             hudControlGroupRequest = -1
           checkAttackSelection()
           let commandHint =
-            if shortcutState.armed: "Build: choose a building / Esc cancels"
+            if pendingBuild >= 0: "Click to pay now / Shift-click to queue unpaid"
+            elif shortcutState.armed: "Build: choose a building / Esc cancels"
             elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"
             elif repairArmed: "Repair a damaged building you own / Esc cancels"
@@ -3649,9 +4642,45 @@ proc runGraphics*(network: NetworkMatch = nil,
           try:
             if quitToMenu:
               sk.menuLabel("Leaving match...", origin, 464)
+            elif quit.confirmed:
+              sk.menuLabel("Waiting for surrender to take effect...", origin, 464)
             elif matchMenu == MatchSettings:
-              if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin):
+              let
+                shadowsWereDisabled = preferences.disableShadows
+                waterWasSimple = preferences.simpleWater
+                previousAa = preferences.antiAliasing
+                previousTreeLod = preferences.treeLod
+              if sk.lvdSettingsPanel(window, preferences, "Polyworld LvD", origin,
+                  frameTimeMs = frameTimeMs, activeAaSamples = aaTarget.sampleCount):
                 matchMenu = PauseMenu
+              if preferences.treeLod != previousTreeLod:
+                clearSceneProps()
+                closePropPack(grove.trees)
+                grove.trees = generateGrove(
+                  run.mapSeed, {LightTree}, withStumps = true,
+                  treeLod = preferences.treeLod.ord
+                ).trees
+                placeSceneProps()
+                bakeProps()
+                framesSinceRebake = 0
+                sceneDirty = false
+              if preferences.disableShadows != shadowsWereDisabled or
+                  preferences.simpleWater != waterWasSimple or
+                  preferences.antiAliasing != previousAa or
+                  preferences.treeLod != previousTreeLod:
+                frameTimeMs = 0
+                lastMeasuredFrame = MonoTime()
+            elif matchMenu == ConfirmQuitMenu:
+              let surrendering = surrenderPlayer(network) >= 0
+              let enabled = not surrendering or surrenderPending or
+                canSurrenderMatch(network)
+              case sk.drawQuitConfirmation(origin, quit.target, surrendering, enabled)
+              of CancelSurrender: matchMenu = PauseMenu
+              of ConfirmSurrender:
+                quit.confirmMatchQuit(network, surrenderPending)
+                if quit.confirmed:
+                  matchMenu = CompletingQuitMenu
+              of NoSurrenderChoice: discard
             elif matchMenu == ConfirmSurrenderMenu:
               if not canSurrenderMatch(network) or surrenderPending:
                 matchMenu = PauseMenu
@@ -3675,7 +4704,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                   network.client.snapshot.phase in {rooms.Playing, Waiting}
                 surrenderAvailable = not surrenderPending and
                   canSurrenderMatch(network)
-                surrenderY = when defined(emscripten): 220.0'f else: 276.0'f
+                surrenderY =
+                  when defined(emscripten) and defined(embedViewer): 220.0'f
+                  else: 276.0'f
                 exitY = surrenderY + (if surrenderAvailable: 56.0'f else: 0.0'f)
                 helpY = surrenderY + 112
               var controller = network == nil
@@ -3696,24 +4727,42 @@ proc runGraphics*(network: NetworkMatch = nil,
                     match: network.client.match, flag: not paused))
               if sk.lobbyButton("Settings", origin + vec2(0, 164), 464):
                 matchMenu = MatchSettings
-              when not defined(emscripten):
-                if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
-                  enabled = run.recorder != nil and not run.replayMode):
+              when defined(emscripten) and not defined(embedViewer):
+                let saveLabel = if browserReplaySaveFailed: "Download unsaved replay"
+                  elif browserReplaySavePending(): "Saving replay..."
+                  else: "Save replay"
+                if sk.lobbyButton(saveLabel, origin + vec2(0, 220), 464,
+                    enabled = browserReplaySaveFailed or (run.recorder != nil and
+                      not run.replayMode and not browserReplaySavePending())):
+                  if browserReplaySaveFailed:
+                    discard downloadUnsavedBrowserReplay()
+                  else:
                     saveToLibrary()
+              elif not defined(emscripten):
+                if sk.lobbyButton("Save replay", origin + vec2(0, 220), 464,
+                    enabled = run.recorder != nil and not run.replayMode):
+                  saveToLibrary()
               if surrenderAvailable and
                   sk.drawMatchSurrenderButton(origin + vec2(0, surrenderY), network):
                 matchMenu = ConfirmSurrenderMenu
               if hudResultsNetwork == nil or
                   hudResultsNetwork.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}:
-                if sk.lobbyButton(if hudResultsNetwork == nil: "Return to menu" else: "Return to lobby",
+                let label = if hudResultsNetwork != nil: "Return to lobby"
+                  elif surrenderPlayer(network) >= 0: "Quit to Main Menu"
+                  else: "Return to menu"
+                if sk.lobbyButton(label,
                   origin + vec2(0, exitY), 464):
-                  leaveMatch = returnToMatchLobby(hudResultsNetwork)
-                  if leaveMatch and hudResultsNetwork != nil:
-                    matchExitAction = ReturnToLobby
-              if network != nil and sk.lobbyButton("Quit to main menu",
+                  if hudResultsNetwork == nil and surrenderPlayer(network) >= 0:
+                    quit.target = QuitMainMenu
+                    matchMenu = ConfirmQuitMenu
+                  else:
+                    leaveMatch = returnToMatchLobby(hudResultsNetwork)
+                    if leaveMatch and hudResultsNetwork != nil:
+                      matchExitAction = ReturnToLobby
+              if network != nil and sk.lobbyButton("Quit to Main Menu",
                 origin + vec2(0, if activeMatch: exitY else: exitY + 56), 464):
-                network.client.requestLeaveRoom()
-                quitToMenu = true
+                quit.target = QuitMainMenu
+                matchMenu = ConfirmQuitMenu
               sk.menuLabel(if network == nil: "Use Pause match to stop the game."
                 else: "Unused slots join next match; existing kingdoms can change controllers.",
                 origin + vec2(0, helpY), 464)
@@ -3732,12 +4781,17 @@ proc runGraphics*(network: NetworkMatch = nil,
                   origin + vec2(0, 500), 464, MenuAccent)
             elif saveError.len > 0:
               sk.menuLabel(saveError, origin + vec2(0, 340), 464)
-          else:
-            if saveError.len > 0:
-              sk.menuLabel(saveError, origin + vec2(0, 340), 464)
+          elif not defined(embedViewer):
+            let message = if saveError.len > 0: saveError
+              elif savedTicks >= 0 or browserReplaySaveFailed: browserReplaySaveStatus
+              else: ""
+            if matchMenu == PauseMenu and message.len > 0:
+              sk.menuLabel(sk.fittedLabel(message, 464, "LobbyBody"),
+                origin + vec2(0, 500), 464, MenuAccent)
         if matchMenu == HiddenMatchMenu and hooks.overlay != nil:
           hooks.overlay()
-        sk.drawCogentPanel(window)
+        when not defined(embedViewer):
+          sk.drawCogentPanel(window)
         if matchMenu == HiddenMatchMenu and mapPingWheelOpen():
           sk.drawMapPingWheel(mapPingWheelCenter(), mapPingWheelSelection(window.mousePos.vec2))
         sk.endUi()
@@ -3757,9 +4811,20 @@ proc runGraphics*(network: NetworkMatch = nil,
                   "Replay saved to your library." else: "",
                 vec2(24, 24), 1000, MenuAccent)
               sk.endUi()
+          elif not defined(embedViewer):
+            if not run.replayMode and matchResultsVisible() and
+                (savedTicks >= 0 or saveError.len > 0):
+              sk.beginPixelUi(window)
+              sk.menuLabel(if saveError.len > 0: saveError
+                else: browserReplaySaveStatus, vec2(24, 24), 1000, MenuAccent)
+              sk.endUi()
         # A HUD action can close chat. Settings manages its own text fields.
         if matchMenu == HiddenMatchMenu:
-          window.syncRuneInput((humanCommunicationTyping() or cogentPanelTyping()) and window.focused)
+          window.syncRuneInput(
+            (humanCommunicationTyping() or
+              (when defined(embedViewer): false else: cogentPanelTyping())) and
+            window.focused
+          )
         if humanCommunicationBlocksGameplay(): cancelGameplayGestures()
       finishHumanCommunicationFrame()
       if not window.buttonDown[MouseLeft]:
@@ -3771,9 +4836,24 @@ proc runGraphics*(network: NetworkMatch = nil,
           window.closeRequested = true
           leaveMatch = true
       profileBlock "present":
-        window.presentFrame(if captureActive(): 0 else: framePaceHz)
+        window.presentFrame(
+          when defined(embedViewer): 0
+          else: (if captureActive(): 0 else: framePaceHz)
+        )
         presentedProjection = viewProjection
         presentedSize = window.size
+        when defined(embedViewer):
+          embedLastDrawnTick = activeTick
+          embedLastDrawnViewMode = viewMode
+          embedLastDrawnSize = window.size
+          embedLastDrawnCamX = cameraTarget.x
+          embedLastDrawnCamZ = cameraTarget.z
+          embedLastDrawnCamDist = cameraDistance
+          embedLastDrawnRenderFrameSeq = embedRenderFrameSeq
+          if not seekInProgress:
+            embedPresentedCommandSeq = embedPendingCommandSeq
+          when defined(embedHooks):
+            embedNotifyAfterPresent()
         reportDirectorFrame(
           actionCam, transport, cameraDistance, int32(run.hashCheck.mismatches)
         )
@@ -3783,6 +4863,46 @@ proc runGraphics*(network: NetworkMatch = nil,
         window.closeRequested = true
 
   window.onButtonPress = proc(button: Button) =
+    when defined(embedHooks):
+      if run == nil: return
+      if button == KeyHome:
+        embedResetCameraNow()
+        return
+      if button in {KeyEqual, NumpadAdd}:
+        actionCam.takeManual()
+        cameraDistance = clamp(cameraDistance * 0.85'f32, 8.0'f32, 400.0'f32)
+        return
+      if button in {KeyMinus, NumpadSubtract}:
+        actionCam.takeManual()
+        cameraDistance = clamp(cameraDistance / 0.85'f32, 8.0'f32, 400.0'f32)
+        return
+      if button == KeyA and not window.actionDown(ControlInput):
+        actionCam.toggle(followSelection)
+        return
+      if button == KeyV:
+        viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
+        terrainVisionTick = int32.low
+        terrainVisionMode = int32.low
+        sceneDirty = true
+        embedForceRebake = true
+        return
+      if PauseInput.matches(button):
+        if embedSeekActive:
+          embedSeekActive = false
+          embedSeekTarget = -1
+          embedSeekResumePlaying = false
+          transport.pause()
+        elif transport.playing:
+          transport.pause()
+        else:
+          let totalTicks = int32(run.replayPlayer.data.hashes.len)
+          if run.world.tick >= totalTicks or run.world.over:
+            embedStartSeek(0, resumePlaying = true)
+          else:
+            transport.playing = true
+        return
+      if not embedChrome and MenuInput.matches(button):
+        return
     let pressedAt = getMonoTime()
     let eventPoint = window.selectionEventPoint(button)
     if button != DoubleClick:
@@ -3945,10 +5065,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         targeting = pendingBuild >= 0 or attackMoveArmed or attackGroundArmed or
           repairArmed or castArmed >= 0 or lineGesture.active or rightOrderStarted or
           selectionStarted
-        # Shift+X cancels queued work even when X trains a Rider.
+        shiftQueue = window.actionDown(ShiftInput)
+        shiftQueuesWork = shiftQueue and button == KeyX and
+          currentShortcuts.queuedProductionUsesKey(actions, "X")
         cancelOnly = button == KeyX and not wasArmed and
           (not commandInput or modified or targeting or
-            window.actionDown(ShiftInput))
+            (shiftQueue and not shiftQueuesWork))
       if wasArmed and pendingBuild >= 0 and commandInput and not modified and
           currentShortcuts.buildMenuAction(key, actions) < 0:
         # Escape, Cancel or a stray key leaves placement for the open menu.
@@ -3988,9 +5110,10 @@ proc runGraphics*(network: NetworkMatch = nil,
           return
         if matched.action == CancelSiteShortcut.ord:
           if matchMenu != HiddenMatchMenu:
-            matchMenu = if matchMenu in {MatchSettings, ConfirmSurrenderMenu}:
-                PauseMenu
-              else: HiddenMatchMenu
+            if matchMenu != CompletingQuitMenu:
+              matchMenu = if matchMenu in {MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu}:
+                  PauseMenu
+                else: HiddenMatchMenu
             cancelGameplayGestures()
             return
           cancelGameplayGestures()
@@ -3999,14 +5122,14 @@ proc runGraphics*(network: NetworkMatch = nil,
             let player = options.playerSlot - 1
             var cancelled = false
             for id in (if cancelOnly: selectedIds else: commandIds):
-              if run.world.unitOwner(id) == player or
-                  run.world.buildingOwner(id) == player:
+              if run.world.selectedEntityOwner(id) == player:
                 queueCancel(player, id)
                 cancelled = true
             if cancelled: playSound(CancelSound)
           return
         if matched.action >= 0 and performAudibleShortcut(run.world,
-            options.playerSlot - 1, commandIds, ShortcutAction(matched.action)):
+            options.playerSlot - 1, commandIds, ShortcutAction(matched.action),
+            deferred = shiftQueue):
           selectionStarted = false
           minimapPanning = false
           lineGesture.cancelLine()
@@ -4025,7 +5148,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         selectionStarted = false
         minimapPanning = false
         return
-    if window.scaleKey(button, preferences, sk.uiScale, "Polyworld LvD"): return
+    when not defined(embedViewer):
+      if window.scaleKey(button, preferences, sk.uiScale, "Polyworld LvD"): return
     if MenuInput.matches(button):
       if lineGesture.active:
         lineGesture.cancelLine()
@@ -4044,9 +5168,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         repairArmed = false
         castArmed = -1
         return
-      matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
-        elif matchMenu in {MatchSettings, ConfirmSurrenderMenu}: PauseMenu
-        else: HiddenMatchMenu
+      if matchMenu != CompletingQuitMenu:
+        matchMenu = if matchMenu == HiddenMatchMenu: PauseMenu
+          elif matchMenu in {MatchSettings, ConfirmSurrenderMenu, ConfirmQuitMenu}:
+            PauseMenu
+          else: HiddenMatchMenu
       if matchMenu != HiddenMatchMenu:
         resetHudTooltips()
         cancelGameplayGestures()
@@ -4060,6 +5186,8 @@ proc runGraphics*(network: NetworkMatch = nil,
         not window.actionDown(ControlInput) and
         not window.buttonDown[KeyLeftAlt] and not window.buttonDown[KeyRightAlt]:
       showTiles = not showTiles
+      if showTiles:
+        rebakeScene(initial = true)
       return
     if handleChromeKey(button): return
     if matchMenu != HiddenMatchMenu: return
@@ -4084,8 +5212,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if playerMode():
         let player = options.playerSlot - 1
         for id in selectedIds:
-          if run.world.unitOwner(id) == player or
-              run.world.buildingOwner(id) == player:
+          if run.world.selectedEntityOwner(id) == player:
             queueCancel(player, id)
             playSound(CancelSound)
         pendingBuild = -1
@@ -4094,6 +5221,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
   window.onButtonRelease = proc(button: Button) =
+    when defined(embedHooks):
+      if run == nil: return
     let eventPoint = window.selectionEventPoint(button)
     if button == KeyBacktick and mapPingGesture.active:
       if matchMenu == HiddenMatchMenu and not bindingCapture and playerMode() and
@@ -4138,12 +5267,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       window.syncRuneInput(false)
 
-  while not window.closeRequested and not leaveMatch:
-    pollEvents()
-    when not defined(emscripten):
-      if not captureHidden:
-        window.updateWindowSettings()
-    waitForDisplay()
+  when defined(embedViewer) and defined(emscripten):
+    emscripten_set_main_loop(embedMainLoopStep, 0, 1)
+  else:
+    while not window.closeRequested and not leaveMatch:
+      pollEvents()
+      when not defined(emscripten):
+        if not captureHidden:
+          window.updateWindowSettings()
+      waitForDisplay()
   window.onFrame = nil
   window.onButtonPress = nil
   clearPlayerCommands()
@@ -4153,7 +5285,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   var recordingFailure: string
   when not defined(emscripten):
     var libraryFailure: string
-  if not run.replayMode:
+  if run != nil and not run.replayMode:
     try:
       saveRecording()
     except CatchableError as error:

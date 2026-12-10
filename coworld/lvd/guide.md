@@ -8,7 +8,7 @@ Start with the bundled `players/base.bas`. The [game documentation](https://gith
 
 BASIC `PRINT` output, compiler diagnostics, runtime errors, and VM lifecycle messages go to the owning player's private log. Each log is limited to 10 MiB. Runtime limit errors disable that VM; other seats continue. Invalid BASIC syntax fails the episode with a player failure diagnostic. Public game logs and action replays contain no BASIC source or private print output.
 
-Matches run up to 28,800 deterministic ticks (20 simulated minutes), without real-time pacing. Replays run entirely in the browser with playback, seeking, speed, and loop controls. The server exposes `/healthz`; legacy clients are static stubs.
+Matches run up to 57,600 deterministic ticks (40 simulated minutes), without real-time pacing. Replays run entirely in the browser with playback, seeking, speed, and loop controls. The server exposes `/healthz`; legacy clients are static stubs.
 
 The Competition league runs 3v3 matches on Battle Map. The scheduler randomly selects and mixes agents into two fixed teams. Seats 0–2 are teammates, and seats 3–5 are teammates. Allies share vision and start at war with the opposing team. Baseline filler policies complete short rosters and have no place in the rankings. Standings use binary team results and OpenSkill (Plackett–Luce). The leaderboard shows conservative MMR (`mu - 3 * sigma`).
 
@@ -50,16 +50,15 @@ A solo game runs until its time limit. Multiplayer ends when one player
 remains, or ranks surviving players by score at the time limit. Equal top
 scores draw.
 
-Each player starts at a spawn node with a town hall, main mine, nearby wood,
-and N nearby expansion nodes. N defaults to 2. Clear paths join expansions
+On Spokes and Random, each player starts with a town hall, main mine, nearby
+wood, and N nearby expansion nodes. N defaults to 2. Clear paths join expansions
 to their town and towns to the central clearing. Spokes vary in angle and
 length, and home bases can sit near map edges. Expansions choose random nearby
 positions with room for their mines and paths, avoiding edges and buildings.
 Roads have gentle random bends that smooth out at each node. The same seed
 and settings reproduce the same map. Use these local settings:
 
-- `--map-layout spoke|random|battle` selects ring spokes, seeded random starts,
-  or the wide two-team forest map.
+- `--map-layout spoke|random|battle|island|chokepoint|gold-rush|meadow` selects the map layout.
 - `--map-size N` sets the baseline side length for two players (default 90).
 - `--expansions N` sets nearby expansion mines per player, including zero.
 - `--min-distance N` sets minimum spawn separation in tiles (default 45).
@@ -74,6 +73,30 @@ pair. Each player starts with their own mine and has four expansion mines.
 Each lane has one contested center mine. Forest paths connect all lanes.
 Provide two equal fixed teams, or omit `teams` to alternate seats between
 them. The `expansions` setting applies to spoke and random maps.
+
+Island places two equal fixed teams on opposite halves of a wavy loop. Base
+notches mirror across the diagonal, with two shared gold mines at each
+expansion between neighboring bases. Water surrounds the island and blocks
+movement. The outer shore is open with a few rocks. The interior is wooded
+with scattered rocks. The loop grows with the roster.
+
+Chokepoint gives two equal fixed teams mirrored starts on the left and right.
+A narrow, open field reaches the north and south edges of the playable map.
+Irregular, harvestable forest borders the field. The first player on each
+team starts at the only open route from the field to their team's rear
+bases. Each player gets one personal expansion mine, and each opposing
+player pair adds two mirrored neutral gold mines in the field.
+
+Gold Rush seats two equal teams in alternating order around a compact
+central clearing. Impassable water separates the land routes, with wood
+near each starting base. Every player has one personal expansion mine
+farther from the center than their base. The clearing has one contested
+gold mine per player.
+
+Meadow gives two equal fixed teams mirrored starts across the northwest to
+southeast diagonal. Irregular tree clumps dot the compact, open field.
+Each player has one personal expansion mine, and one neutral mine sits on
+the diagonal.
 
 BASIC exposes `playerCount`, `enemyHomeX`, and `enemyHomeY`. `enemyPlayer` is
 the nearest living player at war with you, or -1 when none exists.

@@ -11,7 +11,7 @@ const TemporaryResearchIcons*: array[ResearchKind, string] = [
 
 type ResearchCard* = object
   name*, icon*, reason*: string
-  level*: int32
+  level*, targetLevel*: int32
   maxLevel*: int32 = MaxResearchLevel
   gold*, wood*, ticks*, ticksRemaining*: int32
   active*, queued*, allowed*: bool
@@ -63,7 +63,8 @@ proc addResearchIcons*(builder: AtlasBuilder) =
 
 proc researchTitle*(card: ResearchCard): string =
   if card.maxLevel == 1: return card.name
-  let target = min(card.level + 1, card.maxLevel)
+  let target = if card.targetLevel > 0: card.targetLevel
+    else: min(card.level + 1, card.maxLevel)
   let numeral = case target
     of 1: "I"
     of 2: "II"
@@ -102,37 +103,49 @@ proc researchTiming*(card: ResearchCard, tickRate: int32): string =
 
 proc researchKinds*(w: World, player, buildingId: int32): seq[ResearchKind] =
   ## Never silently redirect research to another producer.
-  let index = w.buildingIndex(buildingId)
-  if index < 0: return
-  let building = w.buildings[index]
-  if building.owner != player or building.hp <= 0: return
+  let building = w.productionSite(buildingId)
+  if building.id == NoEntity or building.owner != player or
+      building.hp <= 0 or building.state == BuildingDying: return
   for kind in ResearchKind:
     if researchBuilding(kind) == building.kind: result.add kind
 
 proc researchCard*(w: World, player, buildingId: int32,
-    kind: ResearchKind): ResearchCard =
+    kind: ResearchKind, deferred = false): ResearchCard =
   result.name = researchName(kind)
   result.level = w.researchLevel(player, kind)
   result.maxLevel = researchMaxLevel(kind)
-  result.icon = researchIconKey(kind, min(result.level + 1, result.maxLevel))
-  let cost = researchStats(kind, min(result.maxLevel, result.level + 1))
+  let next = w.nextResearchLevel(player, kind, deferred)
+  result.targetLevel = if next > 0: next else: min(result.level + 1, result.maxLevel)
+  result.icon = researchIconKey(kind, result.targetLevel)
+  let cost = researchStats(kind, result.targetLevel)
   result.gold = cost.gold
   result.wood = cost.wood
   result.ticks = cost.ticks
-  result.allowed = w.canResearch(player, buildingId, kind)
-  let index = w.buildingIndex(buildingId)
-  if index < 0 or w.buildings[index].owner != player:
+  result.allowed = w.canResearch(player, buildingId, kind, deferred)
+  let building = w.productionSite(buildingId)
+  if building.id == NoEntity or building.owner != player:
     result.reason = "Select your " & tooltipBuildingName(researchBuilding(kind), player)
     return
-  let building = w.buildings[index]
+  if deferred:
+    if result.allowed:
+      result.reason = "Queue research"
+    elif next == 0 and result.level < result.maxLevel:
+      result.queued = true
+    elif building.queuedProductionCount() >= QueueSlots:
+      result.reason = "Queue full"
+    return
   if building.state != BuildingComplete:
-    result.reason = "Finish construction"
+    result.reason = "Shift-click to queue"
   elif building.researchTicks > 0 and building.researchKind == kind:
     result.active = true
+    result.targetLevel = building.researchLevel
+    result.icon = researchIconKey(kind, result.targetLevel)
     result.ticks = building.researchTotal
     result.ticksRemaining = building.researchTicks
   elif w.researchInProgress(player, kind):
     result.reason = "Researching elsewhere"
+  elif next == 0 and result.level < result.maxLevel:
+    result.queued = true
   elif building.researchTicks > 0 or building.queueLength > 0:
     result.reason = "Building busy"
   elif not w.techMet(player, BuildingTable[building.kind].requires):
@@ -151,6 +164,7 @@ proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
       return
   result = w.researchCard(building.owner, buildingId, building.researchKind)
   result.level = clamp(building.researchLevel - 1, 0, result.maxLevel - 1)
+  result.targetLevel = building.researchLevel
   result.icon = researchIconKey(building.researchKind, result.level + 1)
 
 proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
@@ -198,7 +212,7 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
       "Warlocks learn Poison Cloud: create a persistent damaging cloud for 50 mana."
     of DaemonResearch:
       "Warlocks learn to summon a Daemon for 255 mana. Daemons use no food and have no gold purchase or training timer."
-  result.description.add " Applies to existing and newly trained units of your side, in both factions. Cancel or destruction loses the investment without a refund."
+  result.description.add " Applies to existing and newly trained units of your side, in both factions. Shift-click queues research. Gold and wood are charged when it starts. Canceling active research forfeits the investment."
   result.rows = @[("Completed tier", $card.level & "/" & $card.maxLevel),
     ("Status", card.researchStatus), ("Gold", $card.gold), ("Wood", $card.wood),
     ("Research time", seconds(card.ticks, TickRate)),

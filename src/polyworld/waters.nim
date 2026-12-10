@@ -686,6 +686,13 @@ proc reflecting*(params: WaterParams): bool =
   ## Whether this water shows reflections, so it needs its reflection pass.
   params.reflectiveness > 0 or params.fresnelStrength > 0
 
+proc drawSimpleWaterBody*(body: WaterBody, viewProjection: Mat4,
+    terrainFog = false) {.measure.} =
+  ## Draws one body as transparent solid colour without a scene capture.
+  let vertices = waterLayerRanges[body.layer]
+  drawSolidWater(viewProjection, body.params.color, body.params.colorStrength,
+    body.params.lift, vertices.a, vertices.len, terrainFog)
+
 proc drawWaterBody*(body: WaterBody, viewProjection: Mat4, eye: Vec3, windowSize: IVec2,
     sunToward: Vec3, sunLight: Color, rect: IVec4, reflected: bool,
     terrainFog = false) {.measure.} =

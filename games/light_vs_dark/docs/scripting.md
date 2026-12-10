@@ -23,13 +23,17 @@ names for variables, arrays, and subroutines.
 | Queue harvesting or delivery | `queueHarvest(peon, target, isTree)`, `queueDeposit(peon, depot)` |
 | Repair a damaged owned building | `repair(peon, building)`, `queueRepair(peon, building)` |
 | Place, resume, or queue construction | `build(peon, kind, x, y)`, `queueBuild(peon, kind, x, y)` |
-| Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
-| Queue training | `train(building, unitKind)` |
-| Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
+| Inspect or cancel individual construction plans | `buildQueueCount(peon)`, `buildQueueKind/X/Y/Paid/Ticket/Producer(peon, slot)`, `cancelQueuedBuild(peon, ticket)` |
+| Pay for training now or queue it unpaid | `train(building, unitKind)`, `queueTrain(building, unitKind)` |
+| Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket/Paid/Deferred(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
+| Repeat deferred training | `setTrainingRepeat(building, enabled)`, `trainingRepeat(building)` |
 | Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
-| Research the next upgrade tier | `research(building, researchKind)` |
+| Pay for research now or queue it unpaid | `research(building, researchKind)`, `queueResearch(building, researchKind)` |
+| Inspect or cancel individual research orders | `queuedResearchCount(building)`, `queuedResearchKind/Ticket(building, slot)`, `cancelResearch(building, ticket)` |
 | Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
+| Inspect active Poison Clouds | `poisonCloudCount()`, `poisonCloudOwner/X/Y/Radius/TicksLeft/NextTick(slot)` |
+| Inspect in-flight splash projectiles (Catapult stones, Cannon shells) | `projectileCount()`, `projectileKind/Owner/X/Y/TargetX/TargetY/TicksLeft/TargetId(slot)` |
 | Find corpses for Raise Dead | `obsKind(i) = 5`, `obsRaisable(i)` |
 | Curved formation movement, attack formation, or queued formation | `lineStart`, `lineAddUnit`, `lineAddPoint`, `lineMove` |
 | Stop or cancel work | `cancel(id)` |
@@ -52,7 +56,10 @@ orders directly; they do not need to move the human cursor or change selection.
 `surrender()` submits the calling player's surrender through the same recorded
 command as the human button. It returns `1` when accepted or submitted, and `0`
 when refused. It cannot surrender another player. A surrendered player stops
-receiving bot decisions.
+receiving bot decisions. Its living units and standing buildings pass to the
+highest-scoring surviving enemy, with ties resolved by seat order. If no
+enemy is at war, a surviving non-allied player has priority, followed by any
+remaining ally.
 
 `shouldSurrender()` is an optional read-only query returning `0` or `1`. It
 requires an active war, no living workers, no paid training queue, no funded
@@ -215,20 +222,25 @@ waits for twice the firepower of the previous wave. A fully assembled army at
 the `unitLimit()` cap can still launch if the next target would exceed its
 available firepower.
 
-`build` and `queueBuild` accept valid sites even when the player is short of
-gold or wood. The first building in each worker's orders is charged as soon
-as you issue it, even if a move or harvest comes first. Each later building
-is charged when the previous building finishes. The worker executes all
-orders in sequence. If a payment is due and either resource is short, the
-full cost is deducted once both are available.
+`build(peon, kind, x, y)` pays for a new building immediately and sends the
+worker to its ghost. `queueBuild(peon, kind, x, y)` appends an unpaid ghost
+even if the player lacks gold or wood. The worker approaches the ghost in
+order and starts the foundation once the worker gets a funding turn and
+both resources are available.
+
+Each player funds at most one unpaid order per simulation tick. Funding rotates
+among the player's Workers and production buildings, and each source keeps its
+own queue order. A source waits while traveling or working.
+If the next ready order is short of gold or wood, later orders can only spend
+resources beyond its cost. Direct construction and training commands spend
+available resources as soon as they are accepted.
 
 A plan leaves its footprint walkable. Once the site is paid for, the worker
 lays the foundation from beside or inside the clear footprint. The foundation
 blocks movement, and the building grants vision at completion. Stopping the
 worker clears its plans. Any payment for a discarded plan is refunded in
 full before the foundation is laid. To resume an existing foundation, call
-`build` with its kind and origin. Resuming is free, and the next queued
-building is charged when that foundation is complete.
+`build` with its kind and origin. Resuming is free.
 
 Plans can overlap unseen opponents. If the player or an ally with shared
 vision spots an opponent on the footprint, the worker drops that plan and
@@ -236,8 +248,8 @@ keeps its remaining orders in sequence.
 Each player starts with one completed Town Hall and no Farm. The five opening
 workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
-Destroying a Farm removes its four food. Training pauses if the remaining
-capacity cannot support another unit; existing units survive.
+Destroying a Farm removes its four food. A finished trainee waits in its
+building if the remaining capacity cannot support it. Existing units survive.
 Each player can have up to 300 food capacity and 300 living units.
 `unitLimit()` returns the living-unit cap.
 Players may build multiple Town Halls, including simultaneous construction
@@ -250,12 +262,10 @@ Town Hall, Farm, Barracks, Lumber Mill, Lizard Den, Blacksmith and Sanctum
 use the
 [WC1 building prices and reference construction values](https://warcraft.wiki.gg/wiki/Warcraft%3A_Orcs_%26_Humans_buildings).
 Town Halls use a custom price of 2000 gold and 1200 wood.
-Town Hall and Farm take 1000 reference frames; Barracks, Lumber Mill, Lizard Den,
-and Blacksmith take 1500; Sanctum takes 2000. The shared Fast conversion
-produces 20, 30, and 40 simulation seconds respectively.
-These are active construction durations, excluding the builder's travel and
-interruptions. The conversion preserves WC1's relative times using the same
-Fast clock as the other reference timers.
+On the shared Fast clock, Town Halls and Farms take 20 simulation seconds,
+Barracks and Lumber Mills take 30, and Sanctums take 40. LvD doubles the
+reference construction duration for the Lizard Den and Blacksmith to 60
+seconds each. These durations exclude the builder's travel and interruptions.
 
 The Sanctum trains both Necrolytes and Warlocks and researches their three
 spells each. Existing unit IDs remain unchanged: `ClericUnit` is the Necrolyte and
@@ -306,14 +316,18 @@ still available through `queuedOrder*`. Slots start at `0`. Read a plan's kind,
 origin, payment state, and stable ticket with `buildQueueKind`, `buildQueueX`,
 `buildQueueY`, `buildQueuePaid`, and `buildQueueTicket`, each taking the worker
 ID and slot. `buildQueuePaid` returns `1` for a paid plan and `0` otherwise.
+`buildQueueProducer(peon, slot)` returns the planned producer's ID or `0` if
+the plan is missing or does not produce units. The ID stays the same when
+the foundation appears and construction finishes.
 
 Use `cancelQueuedBuild(peon, ticket)` to remove a single plan while keeping the
 worker's other orders. Tickets are scoped to the calling player and follow
 their plans as slots shift.
 Paid plans are eligible for a full refund before the foundation is laid.
-Once a foundation exists, use its entity ID with `cancel(building)`. Missing or
-foreign workers and invalid slots give `0` for counts, payment states, and
-tickets, or `-1` for kinds and coordinates.
+A producer ghost can also be cancelled with `cancel(building)` using its
+producer ID. Once a foundation exists, use its entity ID with that command.
+Missing or foreign workers and invalid slots give `0` for counts, payment
+states, and tickets, or `-1` for kinds and coordinates.
 
 ```basic
 accepted = moveUnit(peon, 20, 20)
@@ -329,18 +343,36 @@ that it was issued, or inspect the unit's queue before changing it.
 
 ### Training and other production
 
-`train(building, unitKind)` appends to a five-slot queue that includes the
-active trainee. Use `trainingCount(building)`, `trainingKind(building, slot)`,
-and `trainingTicks(building)` to read the queue and current trainee's remaining
-time. `trainingTicket(building, slot)` returns a positive ticket for a
-zero-based slot, or `0` if the building or slot is unavailable. Use
-`cancelTraining(building, ticket)` to remove any trainee, including the active
-one, under the same refund and progress rules as the HUD. Tickets are scoped
-to the calling player and follow their trainees as earlier slots clear.
+`train(building, unitKind)` pays gold and wood immediately.
+`queueTrain(building, unitKind)` queues an unpaid trainee whose gold and wood
+are paid when training begins. You can queue unpaid training and set
+Repeat on an unfinished producer or the ID from `buildQueueProducer`. Training
+can start once the building is complete. Both commands use a five-slot queue that
+includes the active trainee. Paid trainees go ahead of unpaid trainees at the
+same producer. `trainingCount(building)`,
+`trainingKind(building, slot)`, and `trainingTicks(building)` read the queue and
+the current trainee's remaining time. A paid trainee at zero ticks can wait
+for food or an open spawn tile. Food is counted when it leaves the producer.
+For a zero-based slot,
+`trainingPaid(building, slot)` gives its funded state and
+`trainingDeferred(building, slot)` gives whether it entered the unpaid queue.
+Both return `1` when true and `0` otherwise.
+
+`trainingTicket(building, slot)` returns a positive ticket, or `0` if the
+building or slot is unavailable. Use `cancelTraining(building, ticket)` to
+remove any trainee and refund its paid costs. Tickets are scoped to the
+calling player and follow their trainees as earlier slots clear.
+
+Use `setTrainingRepeat(building, 1)` to add a new unpaid entry to the end of
+the queue each time a deferred trainee spawns. This includes
+units queued with `queueTrain` and ordinary player clicks or training hotkeys
+used before the building is complete. Pass `0` to turn Repeat off.
+`trainingRepeat(building)` reports whether Repeat is on.
 
 ```basic
 accepted = train(barracks, soldierKind)
-accepted = train(barracks, archerKind)
+accepted = queueTrain(barracks, archerKind)
+accepted = setTrainingRepeat(barracks, 1)
 ticket = trainingTicket(barracks, 1)
 if ticket > 0 then removed = cancelTraining(barracks, ticket)
 ```
@@ -351,6 +383,12 @@ the last queued trainee, as applicable. Research and tower upgrades use
 `research` and `upgradeTower` on an eligible idle building.
 
 ## Resource rallies and research
+
+Use `setRally(building, x, y)` with an owned producer's ID at any stage of
+construction. For a blueprint, get the ID from
+`buildQueueProducer(peon, slot)`. The destination survives construction and
+applies to the first unit trained there. The same ID works with
+`rallyKind`, `rallyX`, `rallyY`, and `clearRally`.
 
 Set a town hall's rally to a tile within a gold mine's footprint or to a standing
 tree. Newly trained workers start gathering that resource. Wood rallies remember
@@ -371,6 +409,16 @@ and `3` Windrunner Training. `research(building, kind)` starts the next tier;
 `canResearch(building, kind)` checks availability, and `researchLevel(kind)`
 reads this player's completed tier.
 
+`queueResearch(building, kind)` adds unpaid work to an owned research building,
+including a blueprint or unfinished foundation. Use
+`canQueueResearch(building, kind)` to check whether another order can be queued.
+Research waits for construction, its turn after earlier work, prerequisites, and
+resources before it charges gold and wood. Training Repeat applies only to units.
+Use `queuedResearchCount(building)` with the zero-based
+`queuedResearchKind(building, slot)` and `queuedResearchTicket(building, slot)`
+to inspect pending research, or pass a ticket to `cancelResearch(building, ticket)`
+to remove that waiting order.
+
 Spell research kinds `4..9` are Raise Dead, Dark Vision, Flesh Bind, Summon
 Spiders, Poison Cloud, and Summon Daemon. These are independent one-time unlocks,
 not sequential passive tiers. Both factions use these spellbooks, with Flesh
@@ -380,6 +428,24 @@ Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, secon
 and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map
 tile X/Y for the last two arguments. Flesh Bind uses target unit ID and zero.
 Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
+Casting Dark Vision immediately refreshes the calling bot's observation snapshot
+(`obsCount`, `obs*`, `poisonCloud*`, `projectile*`) so units and hazards revealed
+in the 5×5 area can be inspected on the same decision tick.
+
+### Battlefield Hazards: Poison Clouds and Splash Projectiles
+
+* `poisonCloudCount()` returns the number of active Poison Clouds with at least
+  one tile currently visible to the player. Index `0 .. poisonCloudCount() - 1`
+  with `poisonCloudOwner(i)`, `poisonCloudX(i)`, `poisonCloudY(i)`,
+  `poisonCloudRadius(i)` (currently `1`, covering a 3×3 area),
+  `poisonCloudTicksLeft(i)`, and `poisonCloudNextTick(i)`.
+* `projectileCount()` returns the number of visible in-flight splash projectiles
+  (`SiegeStone = 3` from Catapults/Bombers and `CannonShell = 5` from Cannon
+  Towers). Own shots are always visible; enemy shots are visible while either
+  their current tile or landing tile is visible. Index `0 .. projectileCount() - 1`
+  with `projectileKind(i)`, `projectileOwner(i)`, `projectileX(i)`,
+  `projectileY(i)`, `projectileTargetX(i)`, `projectileTargetY(i)`,
+  `projectileTicksLeft(i)`, and `projectileTargetId(i)`.
 `mana(id)` and `manaMax(id)` read an owned unit's current magic and capacity;
 `spellManaCost(spell)` reads its per-cast or per-created-summon cost. For Flesh Bind
 (ID 2), it returns the minimum whole-mana charge: 1 mana. Flesh Bind costs 0.3
@@ -409,13 +475,15 @@ timing limits.
 inside it. `canQueueBuild(peon, kind, x, y)` checks prerequisites, queue
 capacity, and overlap with friendly plans, even if the player is short of resources.
 `canBuild(kind)` checks current affordability and technology.
-`canTrain(building, unitKind)` checks production readiness.
+`canTrain(building, unitKind)` checks direct production readiness.
+`canQueueTrain(building, unitKind)` checks whether the producer can accept an
+unpaid trainee, including a producer ghost or unfinished building.
 
 | Query | Meaning |
 |---|---|
 | `plannedBuildKind(peon)` | Building kind for an owned worker’s active plan before the foundation appears, or `-1` when it has none |
 | `buildQueueCount(peon)` | Number of active ghosts and pending build orders on the worker |
-| `buildQueueKind/X/Y/Paid/Ticket(peon, slot)` | Details of one construction plan, including its stable cancellation ticket |
+| `buildQueueKind/X/Y/Paid/Ticket/Producer(peon, slot)` | Details of one construction plan, including its cancellation ticket and producer ID |
 | `queuedOrderCount(unit)` | Pending FIFO length, excluding the active order |
 | `queuedOrderKind(unit, slot)` | Pending action kind; zero-based slot |
 | `queuedOrderFirst/Second/Third(unit, slot)` | The action payload described below |
@@ -424,11 +492,16 @@ capacity, and overlap with friendly plans, even if the player is short of resour
 | `trainingCount(building)` | Production slots, including active training |
 | `trainingKind(building, slot)` | Unit kind in a zero-based production slot |
 | `trainingTicket(building, slot)` | Stable cancellation ticket for the selected trainee |
+| `trainingPaid(building, slot)` | `1` once the trainee is funded, `0` otherwise |
+| `trainingDeferred(building, slot)` | `1` for a trainee originally queued unpaid, `0` otherwise |
 | `trainingTicks(building)` | Remaining ticks for the active trainee |
+| `trainingRepeat(building)` | The producer's Repeat toggle, `1` on or `0` off |
 | `rallyKind(building)` | `0` move, `1` gold, `2` wood; `-1` if unset |
 | `rallyX/Y(building)` | Rally tile |
 | `researchKind(building)` | Active research category |
 | `researchTicks(building)` | Remaining research ticks |
+| `queuedResearchCount(building)` | Waiting research entries |
+| `queuedResearchKind/Ticket(building, slot)` | Research category and stable cancellation ticket for a zero-based waiting entry |
 
 These queries only expose the caller's entities. Missing, foreign, or invalid
 subjects return `0` for counts, ticks, cargo, tickets, and `queuedOrderKind`; kinds,

@@ -36,35 +36,37 @@ proc main() =
     for slot in 0 ..< count:
       run.replayData.config.players[slot].name = "Commander " & $slot
       run.world.stats.values[slot][KillsMetric] = (count - slot).int64
+      run.world.players[slot].gold = (1200 + 203 * slot).int32
+      run.world.players[slot].wood = (431 + 123 * slot).int32
+      run.world.players[slot].foodUsed = (17 + slot mod 8).int32
+      run.world.players[slot].foodCap = (30 + slot mod 12).int32
       run.world.players[slot].unitsLost = (slot + 2).int32
       colors.add rgbx((slot + 20).uint8, (slot + 80).uint8,
         (slot + 120).uint8, 255)
-      for tower in 0 ..< slot mod 3:
-        run.world.buildings.add Building(owner: slot.int32,
-          kind: TowerBuilding, state: BuildingComplete)
-      run.world.buildings.add Building(owner: slot.int32,
-        kind: TowerBuilding, state: BuildingDying)
-      run.world.buildings.add Building(owner: slot.int32,
-        kind: TownHallBuilding, state: BuildingComplete)
     let rows = spectatorScoreRows(colors)
     doAssert rows.len == count, "Every seat must have a scoreboard entry"
     for slot, row in rows:
       doAssert row.player == slot.int32
       doAssert row.name == "P" & $(slot + 1) & ": Commander " & $slot
       doAssert row.color == colors[slot]
-      doAssert row.values == [slot mod 3, count - slot, slot + 2]
+      doAssert row.gold == 1200 + 203 * slot
+      doAssert row.wood == 431 + 123 * slot
+      doAssert row.foodUsed == 17 + slot mod 8
+      doAssert row.foodCap == 30 + slot mod 12
+      doAssert row.kills == count - slot
+      doAssert row.deaths == slot + 2
     let fallbackRows = spectatorScoreRows()
     doAssert fallbackRows.len == count
-    for slot, row in fallbackRows:
-      doAssert row.player == slot.int32
+    for slot, entry in fallbackRows:
+      var row = entry
       doAssert row.color.a > 0
-      doAssert row.name == rows[slot].name
-      doAssert row.values == rows[slot].values
+      row.color = colors[slot]
+      doAssert row == rows[slot]
     options.playerSlot = count.int32
     doAssert spectatorScoreRows(colors).len == 0
     run.replayMode = true
-    doAssert spectatorScoreRows(colors).len == count
-  echo "PASS all spectator seats retain names, colors and exact live counts"
+    doAssert spectatorScoreRows(colors) == rows
+  echo "PASS spectator and replay rows show exact resources, food, kills and deaths"
 
   startHumanMatch()
   let corner = vec2(50, 70)

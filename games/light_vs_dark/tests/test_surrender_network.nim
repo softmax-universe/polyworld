@@ -13,32 +13,19 @@ proc rejects(action: ReplayAction, setup: Setup) =
     rejected = true
   doAssert rejected, "Malformed surrender action was accepted"
 
-proc finishSurrender(fixture: NetworkFixture, initial: World) =
-  ## Advances the real relay and checks both live peers against recorded replay.
-  for frame in 0 ..< TickRate * 5:
-    fixture.now += 1.0 / TickRate.float64
-    fixture.relay.advance(fixture.now)
-    fixture.exchange()
-    for session in fixture.sessions:
-      discard session.pump(16)
-    fixture.exchange()
-    if fixture.sessions[0].finished and fixture.sessions[1].finished:
-      break
+proc advanceMatch(fixture: NetworkFixture) =
+  fixture.now += 1.01 / TickRate.float64
+  fixture.relay.advance(fixture.now)
+  fixture.exchange()
   for session in fixture.sessions:
-    doAssert session.finished
-    doAssert session.game.world.players[1].defeated
-    doAssert session.game.world.players[1].surrendered
-    doAssert not session.game.world.players[0].defeated
+    if session.client.began:
+      discard session.pump(16)
+  fixture.exchange()
+
+proc verifyReplays(fixture: NetworkFixture, initial: World) =
+  ## Rebuilds both peers' worlds from the portable command recording.
+  for session in fixture.sessions:
     let data = decodeReplay(encodeReplay(session.game.recorder.data))
-    var surrenders = 0
-    for action in data.actions:
-      if action.kind == ActionSurrender:
-        inc surrenders
-        doAssert action.playerId == 1
-        doAssert action.entityId == NoEntity
-        doAssert action.first == 0 and action.second == 0 and action.third == 0
-        doAssert not action.append and action.offset == FixedVec2Zero
-    doAssert surrenders == 1, "Duplicate surrender must not enter the replay"
     let
       playback = Game(world: initial.clone())
       cursor = initReplayPlayer(data)
@@ -55,6 +42,29 @@ proc finishSurrender(fixture: NetworkFixture, initial: World) =
     fixture.sessions[1].game.recorder.data.hashes
   doAssert fixture.sessions[0].game.recorder.data.actions ==
     fixture.sessions[1].game.recorder.data.actions
+
+proc finishSurrender(fixture: NetworkFixture, initial: World) =
+  for frame in 0 ..< TickRate * 5:
+    fixture.advanceMatch()
+    if fixture.sessions[0].finished and fixture.sessions[1].finished:
+      break
+  for session in fixture.sessions:
+    doAssert session.finished
+    doAssert session.game.world.players[1].defeated
+    doAssert session.game.world.players[1].surrendered
+    doAssert not session.game.world.players[0].defeated
+    for unit in initial.units:
+      doAssert session.game.world.unitOwner(unit.id) == 0
+    var surrenders = 0
+    for action in session.game.recorder.data.actions:
+      if action.kind == ActionSurrender:
+        inc surrenders
+        doAssert action.playerId == 1
+        doAssert action.entityId == NoEntity
+        doAssert action.first == 0 and action.second == 0 and action.third == 0
+        doAssert not action.append and action.offset == FixedVec2Zero
+    doAssert surrenders == 1, "Duplicate surrender must not enter the replay"
+  fixture.verifyReplays(initial)
 
 block strictPayloadAndSeatAuthority:
   clearPlayerCommands()
@@ -147,5 +157,58 @@ block pausedSurrenderIsQueuedBeforeExplicitResume:
   fixture.exchange()
   fixture.finishSurrender(initial)
 
+block transferredArmySurvivesLateInputAndLeave:
+  clearPlayerCommands()
+  let fixture = newFixture(3)
+  # A bot seat with no private program gives us a third surviving kingdom.
+  fixture.clients[1].send(RoomMessage(kind: ClaimSeat, seat: 2,
+    name: "Third kingdom", seatKind: BotSeat))
+  fixture.exchange()
+  fixture.begin()
+  let
+    donor = fixture.sessions[0]
+    recipient = fixture.sessions[1]
+    initial = donor.game.world.clone()
+    worker = initial.units[0]
+  doAssert worker.owner == 0
+  doAssert initial.score(1) == initial.score(2)
+  doAssert donor.game.applySurrender(0)
+  donor.flushSubmissions()
+  fixture.exchange()
+  fixture.advanceMatch()
+  for session in fixture.sessions:
+    doAssert not session.finished
+    doAssert session.game.world.players[0].surrendered
+    doAssert session.game.world.unitOwner(worker.id) == 1
+
+  let
+    move = ReplayAction(kind: ActionMove, playerId: 0, entityId: worker.id,
+      first: worker.tile.x.int32, second: worker.tile.y.int32)
+    acceptedActions = donor.game.recorder.data.actions.len
+  # A delayed command can reach the relay before Leave releases the old seat.
+  doAssert donor.client.submit(0, move.encodeSubmission())
+  fixture.exchange()
+  fixture.advanceMatch()
+  for session in fixture.sessions:
+    doAssert session.client.error.len == 0
+    doAssert session.game.recorder.data.actions.len == acceptedActions
+  doAssert recipient.game.applyMove(1, worker.id, move.first, move.second)
+  recipient.flushSubmissions()
+  fixture.exchange()
+  fixture.advanceMatch()
+  for session in fixture.sessions:
+    doAssert session.game.recorder.data.actions.len == acceptedActions + 1
+    doAssert session.game.recorder.data.actions[^1].playerId == 1
+    doAssert session.game.recorder.data.actions[^1].entityId == worker.id
+  fixture.verifyReplays(initial)
+
+  donor.client.requestLeaveRoom()
+  fixture.exchange()
+  fixture.advanceMatch()
+  doAssert donor.client.snapshot.room.len == 0
+  doAssert recipient.client.snapshot.seats[0].owner == 0
+  doAssert recipient.game.world.unitOwner(worker.id) == 1
+  doAssert not recipient.finished and recipient.client.error.len == 0
+
 clearPlayerCommands()
-echo "Surrender: strict payloads, owned seats, paused submission, peers and replay passed"
+echo "Surrender: strict payloads, owned seats, transfer, deliberate leave and replay passed"

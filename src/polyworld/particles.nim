@@ -636,10 +636,31 @@ proc drawParticles*(
     glUniform1f(system.program.locations[SightWidthUniform],
       visibilityWidth.float32)
   glBindVertexArray(system.vertexArray)
+  let
+    r0 = vec4(viewProjection[0, 0], viewProjection[1, 0], viewProjection[2, 0], viewProjection[3, 0])
+    r1 = vec4(viewProjection[0, 1], viewProjection[1, 1], viewProjection[2, 1], viewProjection[3, 1])
+    r2 = vec4(viewProjection[0, 2], viewProjection[1, 2], viewProjection[2, 2], viewProjection[3, 2])
+    r3 = vec4(viewProjection[0, 3], viewProjection[1, 3], viewProjection[2, 3], viewProjection[3, 3])
+    frustum = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 + r2, r3 - r2]
+  const ParticleCullMargin = vec3(6.0'f32, 8.0'f32, 6.0'f32)
   for (effect, smoke) in system.sampledEffects(flights):
     let now =
       if effect.kind == BuildingFire: system.buildingTime else: system.time
     if effect.startTime > now:
+      continue
+    let
+      bMin = min(effect.origin, effect.target) - ParticleCullMargin
+      bMax = max(effect.origin, effect.target) + ParticleCullMargin
+    var visibleInFrustum = true
+    for p in frustum:
+      let
+        px = if p.x >= 0.0'f32: bMax.x else: bMin.x
+        py = if p.y >= 0.0'f32: bMax.y else: bMin.y
+        pz = if p.z >= 0.0'f32: bMax.z else: bMin.z
+      if p.x * px + p.y * py + p.z * pz + p.w < 0.0'f32:
+        visibleInFrustum = false
+        break
+    if not visibleInFrustum:
       continue
     let owned = viewer >= 0 and effect.owner == viewer
     glUniform1i(clipLocation, (clip and not owned).GLint)

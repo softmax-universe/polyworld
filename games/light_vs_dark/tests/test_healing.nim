@@ -28,7 +28,8 @@ block bothCasterKindsRegenerateWithoutResearchedHealing:
       caster.hp -= 10
       let damagedCasterHp = caster.hp
       doAssert caster.mana == CasterStartingMana
-      w.run(CasterManaRegenTicks - 1)
+      let interval = if kind == MageUnit: WarlockManaRegenTicks else: CasterManaRegenTicks
+      w.run(interval - 1)
       doAssert caster.mana == CasterStartingMana
       doAssert patient.hp == 1 and caster.hp == damagedCasterHp,
         "Automatic healing requires Flesh Bind research"

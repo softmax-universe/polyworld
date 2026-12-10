@@ -42,14 +42,18 @@ const
     TowerGuardShortcut, TowerCannonShortcut}
   DirectCommandActions* = ProducerActions + SpellActions + CatapultActions +
     StanceActions
-  ShortcutSettingsVersion = 16
+  ShortcutSettingsVersion = 17
   DefaultShortcuts*: ShortcutBindings = [
     "Q", "F", "B", "W", "T", "S", "C", "E",
-    "W", "H", "A", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
+    "W", "H", "R", "E", "X", "Z", "C", "R", "Q", "D", "F", "V", "X", "G",
     "R", "T", "Y", "U", "I", "O", "P", "H", "J", "K", "L", "N", "M", "G", "B", "B", "H", "F", "G", "V", "Q", "E", "T", "P"
   ]
-  PreviousProducerShortcuts = block:
+  PreviousArcherShortcuts = block:
     var bindings = DefaultShortcuts
+    bindings[TrainArcherShortcut] = "A"
+    bindings
+  PreviousProducerShortcuts = block:
+    var bindings = PreviousArcherShortcuts
     bindings[TrainSoldierShortcut] = "S"
     bindings
   PreviousShortcuts: ShortcutBindings = [
@@ -219,7 +223,8 @@ proc decodeShortcuts*(bytes: string): ShortcutBindings =
       version = root["version"].getInt
       migrating = version < ShortcutSettingsVersion
       previousDefaults =
-        if version >= 9: DefaultShortcuts
+        if version >= 17: DefaultShortcuts
+        elif version >= 9: PreviousArcherShortcuts
         elif version in 4 .. 8: PreviousProducerShortcuts
         elif version == 3: PreviousShortcuts
         else: LegacyShortcuts
@@ -327,18 +332,15 @@ proc contextualActions*(world: World, player: int32,
   if result != {}:
     return
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.state == BuildingDying: continue
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying:
+      continue
     if b.state == BuildingUnderConstruction:
       result.incl CancelSiteShortcut
-      continue
-    if b.kind == TowerBuilding and b.state == BuildingComplete and
-        b.towerUpgrade == NoTowerUpgrade:
+    if b.kind == TowerBuilding and b.towerUpgrade == NoTowerUpgrade:
       result.incl TowerGuardShortcut
       result.incl TowerCannonShortcut
-      if b.towerUpgradeTicks > 0:
+      if b.towerUpgradeTarget != NoTowerUpgrade:
         result.incl CancelSiteShortcut
     for kind in UnitKind:
       if kind.isTrainable and unitOf(player, kind).trainedAt == b.kind:
@@ -370,40 +372,39 @@ proc selectedSpellCaster*(world: World, player: int32,
     return id
 
 proc selectedResearchProducer*(world: World, player: int32,
-    selected: openArray[int32], kind: ResearchKind): int32 =
+    selected: openArray[int32], kind: ResearchKind, deferred = false): int32 =
   ## Prefer a usable selected producer; retain a disabled card if all are busy.
   result = NoEntity
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.kind != researchBuilding(kind): continue
-    if world.canResearch(player, id, kind): return id
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying or
+        b.kind != researchBuilding(kind):
+      continue
+    if world.canRequestResearch(player, id, kind, deferred = deferred): return id
     if result == NoEntity: result = id
 
 proc selectedTowerUpgradeProducer*(world: World, player: int32,
-    selected: openArray[int32], kind: TowerUpgrade): int32 =
-  ## Prefer a ready base Tower, then the first one doing this upgrade.
+    selected: openArray[int32], kind: TowerUpgrade, deferred = false): int32 =
+  ## Prefer a ready base Tower, then the first one upgrading or queued for this path.
   result = NoEntity
   if world == nil or player < 0 or player >= world.players.len or
       kind == NoTowerUpgrade:
     return
   var upgrading = NoEntity
   for id in selected:
-    let index = world.buildingIndex(id)
-    if index < 0: continue
-    let b = world.buildings[index]
-    if b.owner != player or b.hp <= 0 or b.kind != TowerBuilding or
-        b.state != BuildingComplete or b.towerUpgrade != NoTowerUpgrade:
+    let b = world.productionSite(id)
+    if b.id == NoEntity or b.owner != player or b.hp <= 0 or b.state == BuildingDying or
+        b.kind != TowerBuilding or b.towerUpgrade != NoTowerUpgrade:
       continue
-    if world.canUpgradeTower(player, id, kind.ord.int32): return id
-    if upgrading == NoEntity and b.towerUpgradeTarget == kind and b.towerUpgradeTicks > 0:
+    if world.canRequestTowerUpgrade(player, id, kind, deferred = deferred):
+      return id
+    if upgrading == NoEntity and b.towerUpgradeTarget == kind:
       upgrading = id
     if result == NoEntity: result = id
   if upgrading != NoEntity: result = upgrading
 
 proc performShortcut*(world: World, player: int32,
-    selected: openArray[int32], action: ShortcutAction): bool =
+    selected: openArray[int32], action: ShortcutAction, deferred = false): bool =
   ## Applies a selected command through the shared gameplay submission path.
   if action notin world.contextualActions(player, selected): return false
   if action <= BuildBlacksmithShortcut:
@@ -417,7 +418,7 @@ proc performShortcut*(world: World, player: int32,
     return true
   elif action <= TrainSummonShortcut:
     return world.queueSelectedTrain(player, selected,
-      UnitKind(action.ord - TrainPeonShortcut.ord))
+      UnitKind(action.ord - TrainPeonShortcut.ord), deferred)
   elif action == RepairShortcut:
     repairArmed = not repairArmed
     pendingBuild = -1
@@ -467,25 +468,25 @@ proc performShortcut*(world: World, player: int32,
       not world.selectedUnitsHoldFire(player, selected))
   elif action == CancelSiteShortcut:
     for id in selected:
-      let index = world.buildingIndex(id)
-      if index >= 0:
-        let b = world.buildings[index]
-        if b.owner == player and b.hp > 0 and
-            (b.state == BuildingUnderConstruction or
-             (b.state == BuildingComplete and b.towerUpgradeTicks > 0)):
-          queueCancel(player, id)
-          result = true
+      let b = world.productionSite(id)
+      if b.id != NoEntity and b.owner == player and b.hp > 0 and
+          (b.state == BuildingUnderConstruction or
+           (b.state == BuildingComplete and b.towerUpgradeTarget != NoTowerUpgrade)):
+        queueCancel(player, id)
+        result = true
   elif action.isTowerUpgradeShortcut:
     let kind = action.shortcutTowerUpgrade
-    let id = world.selectedTowerUpgradeProducer(player, selected, kind)
-    if id != NoEntity and world.canUpgradeTower(player, id, kind.ord.int32):
-      queueUpgradeTower(player, id, kind.ord.int32)
+    let id = world.selectedTowerUpgradeProducer(player, selected, kind,
+      deferred = deferred)
+    if id != NoEntity and
+        world.canRequestTowerUpgrade(player, id, kind, deferred = deferred):
+      queueUpgradeTower(player, id, kind.ord.int32, deferred = deferred)
       return true
   elif action.isResearchShortcut:
     let kind = action.shortcutResearch
-    let id = world.selectedResearchProducer(player, selected, kind)
-    if id != NoEntity and world.canResearch(player, id, kind):
-      queueResearch(player, id, kind)
+    let id = world.selectedResearchProducer(player, selected, kind, deferred = deferred)
+    if id != NoEntity and world.canRequestResearch(player, id, kind, deferred = deferred):
+      queueResearch(player, id, kind, deferred = deferred)
       return true
 
 proc cancelShortcut*(state: var ShortcutState) =
@@ -513,6 +514,13 @@ proc buildMenuAction*(bindings: ShortcutBindings, key: char,
   for action in actions * BuildMenuActions:
     if bindings[action] == $key.toUpperAscii:
       return action.ord
+
+proc queuedProductionUsesKey*(bindings: ShortcutBindings, actions: ShortcutActions,
+    key: string): bool =
+  ## Production cards can queue work on a key shared with Cancel.
+  for action in actions * {TrainPeonShortcut .. ResearchWindrunnerShortcut,
+      ResearchRaiseDeadShortcut .. ResearchDaemonShortcut}:
+    if bindings[action] == key: return true
 
 proc pressShortcut*(state: var ShortcutState, bindings: ShortcutBindings,
     key: char, now: float64, gameplay = true, modified = false,

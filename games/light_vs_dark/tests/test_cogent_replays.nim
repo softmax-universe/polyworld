@@ -2,7 +2,7 @@
 ## request it leaves for a frame loop, and the events that say when it is
 ## done. No window and no network.
 import std/[json, options, os, strutils, tempfiles]
-import ../[content, cogentreplays, replays, replaylibraries]
+import ../[content, cogentreplays, replays, replaylibraries, replaystores]
 when defined(cogent):
   import crunchy, zippy
   import polyworld/softmaxaccounts
@@ -86,7 +86,7 @@ try:
     "paused": true, "tag": "first"})["ok"].getBool
   doAssert replayRequested()
   let asked = takeReplayRequest()
-  doAssert asked.path == replayFolder / "Softmax-ereq_1.replay"
+  doAssert not asked.stored and asked.path == replayFolder / "Softmax-ereq_1.replay"
   doAssert asked.name == "Softmax-ereq_1" and not replayRequested()
   # Where to start waits for the match loop.
   let starting = takeReplayCommands()
@@ -257,3 +257,51 @@ finally:
   replayFolder = ""
   reportPlayback(Playback())
   discard takeReplayEvents()
+
+proc testManagedLibrary() =
+  let folder = createTempDir("lvd-cogent-store-", "")
+  let previousRoot = getEnv("WINDY_FILE_STORE_DIR")
+  putEnv("WINDY_FILE_STORE_DIR", folder)
+  defer:
+    if previousRoot.len > 0:
+      putEnv("WINDY_FILE_STORE_DIR", previousRoot)
+    else:
+      delEnv("WINDY_FILE_STORE_DIR")
+    removeDir(folder)
+
+  let replay = sampleReplay()
+  let saved = saveStoredReplay(replay)
+  let listed = act(%*{"kind": "replay_library"})
+  doAssert listed["ok"].getBool and listed["total"].getInt == 1
+  let name = listed["replays"][0]["name"].getStr
+  doAssert name.len > 0 and not name.endsWith(".replay")
+  reportPlayback(Playback(menu: true))
+  doAssert act(%*{"kind": "replay_open", "name": name})["ok"].getBool
+  let asked = takeReplayRequest()
+  doAssert asked.stored and asked.path == saved and asked.name == name
+  doAssert loadStoredReplay(asked.path).hashes == replay.hashes
+
+  when defined(cogent):
+    startReplayLibrary("")
+    pumpReplays("credential", "ply_1")
+    let download = %*{"kind": "replay_download", "episodes": ["ereq_store"]}
+    let queued = act(download)
+    doAssert queued["ok"].getBool and queued["queued"].len == 1
+    pumpReplays("credential", "ply_1")
+    doAssert replayRequests()[^1].route.endsWith("/ereq_store/artifacts/replay")
+    let bytes = encodeReplay(replay)
+    settleReplay(HttpReply(tag: "replay:ereq_store", status: 200,
+      body: compress(bytes, dataFormat = dfGzip)))
+    let events = takeReplayEvents()
+    doAssert events.kinds == @["replay_downloaded", "replay_downloads_finished"]
+    doAssert events[0]["ok"].getBool
+    doAssert events[0]["replay"]["name"].getStr == "Softmax-ereq_store"
+    doAssert readStoredReplayBytes("Softmax-ereq_store.replay") == bytes
+    let present = act(download)
+    doAssert present["queued"].len == 0
+    doAssert present["already_downloaded"][0].getStr == "Softmax-ereq_store"
+    let upload = act(%*{"kind": "replay_upload", "name": "Softmax-ereq_store"})
+    doAssert upload["ok"].getBool and upload["queued"].len == 1
+    doAssert upload["queued"][0]["sha256"].getStr == sha256(bytes).toHex()
+
+testManagedLibrary()

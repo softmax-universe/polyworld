@@ -58,14 +58,19 @@ proc buildingCentre(b:Building):Vec3 =
   let z=b.origin.y.float32+b.footprint.depth.float32/2-half
   vec3(x,groundHeight(x,z)+groundOffset(x,z),z)
 macro productionPlacement():untyped =
+  result = newStmtList()
+  var found = 0
   for n in parseStmt(staticRead("../graphics.nim")):
     if n.kind==nnkProcDef and n[0].repr=="runGraphics*":
       for child in n[^1]:
-        if child.kind==nnkProcDef and child[0].repr=="placeSceneProps":
-          result=child
-          result[4]=newEmptyNode()
-          return
-  error("Missing production placement")
+        if child.kind==nnkProcDef and child[0].repr in [
+            "placeSceneProps","drawWorldBuildings","drawWorldBuildingsSunDepth"]:
+          var copy = child
+          copy[4]=newEmptyNode()
+          result.add copy
+          inc found
+  if found != 3:
+    error("Missing production placement or immediate building draw procs")
 productionPlacement()
 let sight=run.world.renderVisibilityValues(viewMode,CurrentSightMask)
 uploadTerrainVisibility(blurVisibility(run.world.renderVisibilityValues(viewMode,TerrainMemoryMask),
@@ -121,7 +126,9 @@ proc frame(strict:bool,size:IVec2):JsonNode =
   if gpuTimers: glBeginQuery(GL_TIME_ELAPSED,queries[0])
   stage(0):
     glDepthMask(GL_TRUE)
-    sunDepthPasses(size): drawTerrainSunDepth()
+    sunDepthPasses(size):
+      drawTerrainSunDepth()
+      drawWorldBuildingsSunDepth()
     glBindFramebuffer(GL_FRAMEBUFFER,target)
     glViewport(0,0,size.x,size.y)
     glEnable(GL_MULTISAMPLE)
@@ -145,6 +152,7 @@ proc frame(strict:bool,size:IVec2):JsonNode =
       toonContext.drawBackground()
   stage(2):
     drawTerrain(vp,false)
+    drawWorldBuildings(vp)
     drawWater(vp,eye,opacity=0.5'f32,highlightOpacity=0'f32)
     effects.drawParticles(vp,right,up,forward,sight,run.world.map.side.int,vec2(-half),visibilityPadding=5)
   stage(3):

@@ -16,6 +16,10 @@ proc fixture(count: int): seq[ColorRGBX] =
   for player in 0 ..< count:
     run.replayData.config.players[player].name = "Commander " & $(player + 1)
     run.world.stats.values[player][KillsMetric] = player.int64
+    run.world.players[player].gold = (1200 + player).int32
+    run.world.players[player].wood = (420 + player).int32
+    run.world.players[player].foodUsed = (17 + player).int32
+    run.world.players[player].foodCap = (30 + player).int32
     run.world.players[player].unitsLost = player.int32 + 2
     result.add rgbx(uint8(70 + player mod 4 * 40),
       uint8(210 - player mod 4 * 30), uint8(100 + player mod 3 * 50), 255)
@@ -37,6 +41,14 @@ proc changedInside(before, after: Image, panel: GameUiPanel,
       doAssert panel.contains(vec2(x.float32 + 0.5, y.float32 + 0.5) / scale),
         "A player's changed data moved another row or escaped its score cell"
   doAssert result > 0, "The selected player's values must be drawn"
+
+proc checkCell(actual, expected: Image, panel: GameUiPanel, scale: float32) =
+  ## Compares the production drawing with a label of known text and formatting.
+  doAssert actual.width == expected.width and actual.height == expected.height
+  for y in 0 ..< actual.height:
+    for x in 0 ..< actual.width:
+      if panel.contains(vec2(x.float32 + 0.5, y.float32 + 0.5) / scale):
+        doAssert actual[x, y] == expected[x, y]
 
 proc main() =
   ## Exercises the production observer scoreboard and its actual scroll input.
@@ -63,7 +75,7 @@ proc main() =
     glDeleteFramebuffers(1, framebuffer.addr)
 
   proc render(colors: openArray[ColorRGBX], size: IVec2,
-      scroll = 0'f, mouse = vec2(-100)): Image =
+      scroll = 0'f, mouse = vec2(-100), reference = false): Image =
     ## Draws only the actual score helper into a native framebuffer.
     if window.size != size:
       window.size = size
@@ -85,7 +97,23 @@ proc main() =
     glClearColor(28.0 / 255, 38.0 / 255, 34.0 / 255, 1)
     glClear(GL_COLOR_BUFFER_BIT)
     sk.beginUi(window, window.size)
-    sk.drawSpectatorScores(window, colors)
+    if reference:
+      let slots = currentLayout(window).spectatorScoreLayout(colors.len)
+      discard sk.beginFrame(slots.panel)
+      let heading = rgbx(166, 174, 190, 255)
+      for (column, label) in [(ScoreGold, "GOLD"), (ScoreWood, "WOOD"),
+          (ScoreFood, "FOOD"), (ScoreKills, "KILLS"), (ScoreDeaths, "DEATHS")]:
+        let cell = slots.metricHeaders[column]
+        doAssert sk.fittedLabel(label, cell.size.x, "Small") == label,
+          label & " must fit its replay header"
+        sk.drawLabel(label, cell.origin, cell.size, heading, "Small", CenterAlign)
+      let cell = slots.spectatorScoreRow(0).metrics[ScoreFood]
+      sk.pushClipRect(rect(slots.body.origin, slots.body.size))
+      sk.drawLabel("17 / 30", cell.origin, cell.size, colors[0], "Small",
+        CenterAlign)
+      sk.popClipRect()
+    else:
+      sk.drawSpectatorScores(window, colors)
     sk.endUi()
     doAssert glGetError() == GL_NO_ERROR
     result = newImage(size.x, size.y)
@@ -99,31 +127,52 @@ proc main() =
     let baseline = render(colors, size)
     let slots = currentLayout(window).spectatorScoreLayout(count)
     doAssert slots.maxScroll == 0, "Common rosters must show every player"
+    options.playerSlot = 1
+    run.replayMode = true
+    let replay = render(colors, size)
+    let reference = render(colors, size, reference = true)
+    for cell in slots.metricHeaders:
+      checkCell(replay, reference, cell, sk.uiScale)
+    checkCell(replay, reference, slots.spectatorScoreRow(0).metrics[ScoreFood],
+      sk.uiScale)
+    run.replayMode = false
+    options.playerSlot = 0
     for player in 0 ..< count:
       let before = render(colors, size)
       run.world.stats.values[player][KillsMetric] += 80
       let after = render(colors, size)
       let row = slots.spectatorScoreRow(player)
-      discard changedInside(before, after, row.metrics[1], sk.uiScale)
+      discard changedInside(before, after, row.metrics[ScoreKills], sk.uiScale)
     let last = count - 1
     let row = slots.spectatorScoreRow(last)
     let beforeName = render(colors, size)
     run.replayData.config.players[last].name = "Final commander"
     discard changedInside(beforeName, render(colors, size), row.name, sk.uiScale)
-    let beforeTowers = render(colors, size)
-    run.world.buildings.add Building(owner: last.int32, kind: TowerBuilding,
-      state: BuildingComplete, hp: 100)
-    discard changedInside(beforeTowers, render(colors, size),
-      row.metrics[0], sk.uiScale)
+    let beforeGold = render(colors, size)
+    run.world.players[last].gold += 70
+    discard changedInside(beforeGold, render(colors, size),
+      row.metrics[ScoreGold], sk.uiScale)
+    let beforeWood = render(colors, size)
+    run.world.players[last].wood += 80
+    discard changedInside(beforeWood, render(colors, size),
+      row.metrics[ScoreWood], sk.uiScale)
+    let beforeFoodUsed = render(colors, size)
+    inc run.world.players[last].foodUsed
+    let beforeFoodCap = render(colors, size)
+    discard changedInside(beforeFoodUsed, beforeFoodCap,
+      row.metrics[ScoreFood], sk.uiScale)
+    run.world.players[last].foodCap += 4
+    discard changedInside(beforeFoodCap, render(colors, size),
+      row.metrics[ScoreFood], sk.uiScale)
     let beforeLosses = render(colors, size)
     run.world.players[last].unitsLost += 80
     discard changedInside(beforeLosses, render(colors, size),
-      row.metrics[2], sk.uiScale)
+      row.metrics[ScoreDeaths], sk.uiScale)
     let beforeColor = render(colors, size)
     colors[last] = rgbx(245, 65, 75, 255)
     discard changedInside(beforeColor, render(colors, size), row.panel, sk.uiScale)
     doAssert baseline.data != render(colors, size).data
-  echo "PASS every player row renders its own name, color, towers, kills and deaths"
+  echo "PASS all five columns render, including the player HUD food ratio"
 
   let colors = fixture(64)
   let size = ivec2(640, 480)
@@ -137,7 +186,7 @@ proc main() =
   run.world.stats.values[63][KillsMetric] += 80
   let afterLast = render(colors, size)
   discard changedInside(beforeLast, afterLast,
-    slots.spectatorScoreRow(63, slots.maxScroll).metrics[1], sk.uiScale)
+    slots.spectatorScoreRow(63, slots.maxScroll).metrics[ScoreKills], sk.uiScale)
   run.world.stats.values[0][KillsMetric] += 80
   doAssert render(colors, size).data == afterLast.data,
     "Offscreen rows must remain clipped while the final player is visible"

@@ -16,6 +16,16 @@ type
     SoundSettings = "Sound"
     ControlsSettings = "Controls"
     NetworkingSettings = "Networking"
+  AntiAliasingMode* = enum
+    AaOff = "Off"
+    Aa2x = "2×"
+    Aa4x = "4×"
+  TreeLodLevel* = enum
+    TreeLod0 = "LOD 0"
+    TreeLod1 = "LOD 1"
+    TreeLod2 = "LOD 2"
+    TreeLod3 = "LOD 3"
+    TreeLod4 = "LOD 4"
   Preferences* = object
     name*: string
     server*: string = DefaultMultiplayerServer
@@ -26,6 +36,10 @@ type
     fps*: int = 60
     interpolation*: bool = true
     ambientOcclusion*: bool = true
+    disableShadows*: bool
+    simpleWater*: bool
+    antiAliasing*: AntiAliasingMode = Aa4x
+    treeLod*: TreeLodLevel = TreeLod2
     edgeScrolling*: EdgeScrollMode = FullscreenEdgeScroll
     bindings*: InputBindings = DefaultBindings
     mainVolume*: int = 100
@@ -74,35 +88,49 @@ var
   bindingError: string
   soundLaunch: SoundLaunch
 
+func aaSampleCount*(mode: AntiAliasingMode): int =
+  case mode
+  of AaOff: 0
+  of Aa2x: 2
+  of Aa4x: 4
+
 when defined(emscripten):
-  {.emit: """
-  #include <emscripten.h>
-  EM_ASYNC_JS(int, polyworldPickPolicy, (), {
-    return await new Promise(resolve => {
-      const input = document.createElement('input');
-      input.type = 'file'; input.accept = '.bas,.zip';
-      input.style.display = 'none';
-      document.body.appendChild(input);
-      let finished = false;
-      const done = value => {
-        if (finished) return;
-        finished = true; input.remove(); resolve(value);
-      };
-      input.oncancel = () => done(0);
-      input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return done(0);
-        if (file.size > 16 * 1024 * 1024) return done(-1);
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          FS.writeFile('/tmp/polyworld-local-policy.bin', bytes);
-          FS.writeFile('/tmp/polyworld-local-policy.name', file.name);
-          done(1);
-        } catch (e) { done(-2); }
-      };
-      input.click();
+  when defined(embedViewer):
+    {.emit: """
+    #include <emscripten.h>
+    static int polyworldPickPolicy(void) { return 0; }
+    """.}
+  else:
+    {.emit: """
+    #include <emscripten.h>
+    EM_ASYNC_JS(int, polyworldPickPolicy, (), {
+      return await new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = '.bas,.zip';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        let finished = false;
+        const done = value => {
+          if (finished) return;
+          finished = true; input.remove(); resolve(value);
+        };
+        input.oncancel = () => done(0);
+        input.onchange = async () => {
+          const file = input.files[0];
+          if (!file) return done(0);
+          if (file.size > 16 * 1024 * 1024) return done(-1);
+          try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            FS.writeFile('/tmp/polyworld-local-policy.bin', bytes);
+            FS.writeFile('/tmp/polyworld-local-policy.name', file.name);
+            done(1);
+          } catch (e) { done(-2); }
+        };
+        input.click();
+      });
     });
-  });
+    """.}
+  {.emit: """
   EM_JS(void, polyworldInvite, (char* output, int length), {
     const url = new URL(window.location.href);
     stringToUTF8(url.origin + url.pathname, output, length);
@@ -128,14 +156,14 @@ when defined(emscripten):
   ) {.importc, nodecl.}
   proc polyworldSaveReplay(bytes: cstring, length: cint) {.importc, nodecl.}
 
-proc saveReplayFile*(bytes: string) =
+proc saveReplayFile*(bytes: string, defaultName = "") =
   ## Saves an ordinary replay locally without uploading its contents.
   when defined(emscripten):
     polyworldSaveReplay(bytes.cstring, cint(bytes.len))
   else:
     let path = saveFileDialog("Save replay", @[
       FileDialogFilter(name: "Polyworld replay", extensions: "replay")
-    ])
+    ], defaultName = defaultName)
     if path.len > 0:
       try:
         writeFile(path, bytes)
@@ -148,47 +176,55 @@ proc configureSoundLaunch*(silent: bool, explicit = true) =
 
 proc readPreferences*(app: string): Preferences =
   ## Loads native or browser settings through Windy's configuration storage.
-  let bytes = getConfig(app, "settings.json")
-  result = Preferences()
-  if bytes.len > 0:
-    try:
-      result = bytes.fromJson(Preferences)
-      if not result.customServer and result.server == PreviousDefaultServer:
-        result.server = DefaultMultiplayerServer
-      if bytes.fromJson(LegacySoundPreferences).soundMuted:
-        result.mainVolume = 0
-    except JsonError as error:
-      raise newException(MenusError, "Cannot read settings: " & error.msg)
-  if result.windowMode == BorderlessWindow:
-    result.windowMode = Fullscreen
-  result.fps = clamp(result.fps, 0, 240)
-  result.mainVolume = clamp(result.mainVolume, 0, 100)
-  result.musicVolume = clamp(result.musicVolume, 0, 100)
-  result.fxVolume = clamp(result.fxVolume, 0, 100)
-  result.uiVolume = clamp(result.uiVolume, 0, 100)
-  if soundLaunch.explicit:
-    if not soundLaunch.applied:
-      soundLaunch.savedVolume = result.mainVolume
-      soundLaunch.volume =
-        if soundLaunch.silent: 0
-        elif result.mainVolume > 0: result.mainVolume
-        else: 100
-      soundLaunch.applied = true
-    result.mainVolume = soundLaunch.volume
-  result.uiScalePercent = clamp(result.uiScalePercent, 25, 400)
-  if result.name.len > 64:
-    result.name.setLen(64)
+  when defined(embedViewer):
+    discard app
+    return Preferences()
+  else:
+    let bytes = getConfig(app, "settings.json")
+    result = Preferences()
+    if bytes.len > 0:
+      try:
+        result = bytes.fromJson(Preferences)
+        if not result.customServer and result.server == PreviousDefaultServer:
+          result.server = DefaultMultiplayerServer
+        if bytes.fromJson(LegacySoundPreferences).soundMuted:
+          result.mainVolume = 0
+      except JsonError as error:
+        raise newException(MenusError, "Cannot read settings: " & error.msg)
+    if result.windowMode == BorderlessWindow:
+      result.windowMode = Fullscreen
+    result.fps = clamp(result.fps, 0, 240)
+    result.mainVolume = clamp(result.mainVolume, 0, 100)
+    result.musicVolume = clamp(result.musicVolume, 0, 100)
+    result.fxVolume = clamp(result.fxVolume, 0, 100)
+    result.uiVolume = clamp(result.uiVolume, 0, 100)
+    if soundLaunch.explicit:
+      if not soundLaunch.applied:
+        soundLaunch.savedVolume = result.mainVolume
+        soundLaunch.volume =
+          if soundLaunch.silent: 0
+          elif result.mainVolume > 0: result.mainVolume
+          else: 100
+        soundLaunch.applied = true
+      result.mainVolume = soundLaunch.volume
+    result.uiScalePercent = clamp(result.uiScalePercent, 25, 400)
+    if result.name.len > 64:
+      result.name.setLen(64)
 
 proc savePreferences*(preferences: Preferences, app: string) =
   ## Saves ordinary preferences without bot data or reconnect secrets.
-  var saved = preferences
-  saved.customServer = saved.server != DefaultMultiplayerServer
-  if soundLaunch.explicit and soundLaunch.applied:
-    if preferences.mainVolume == soundLaunch.volume:
-      saved.mainVolume = soundLaunch.savedVolume
-    else:
-      soundLaunch = SoundLaunch()
-  setConfig(app, "settings.json", saved.toJson())
+  when defined(embedViewer):
+    discard preferences
+    discard app
+  else:
+    var saved = preferences
+    saved.customServer = saved.server != DefaultMultiplayerServer
+    if soundLaunch.explicit and soundLaunch.applied:
+      if preferences.mainVolume == soundLaunch.volume:
+        saved.mainVolume = soundLaunch.savedVolume
+      else:
+        soundLaunch = SoundLaunch()
+    setConfig(app, "settings.json", saved.toJson())
 
 proc applyPreferences*(
   preferences: Preferences,
@@ -488,7 +524,9 @@ proc settingsPanel*(
     app: string, origin: Vec2, title = "Settings", height = 440.0'f,
     controls = DefaultControlProfile,
     extension = ControlExtension(),
-    supportsAmbientOcclusion = false
+    supportsAmbientOcclusion = false,
+    displayExtension: proc(sk: Silky, preferences: var Preferences,
+      origin: Vec2) = nil
 ): bool =
   ## Edits preferences with the existing Silky theme and widgets.
   when defined(emscripten):
@@ -617,6 +655,8 @@ proc settingsPanel*(
     if supportsAmbientOcclusion:
       sk.at = origin + vec2(360, 160)
       checkBox "Ambient occlusion", preferences.ambientOcclusion
+    if displayExtension != nil:
+      displayExtension(sk, preferences, origin + vec2(0, 160))
     sk.drawLabel("FPS limit", origin + vec2(0, 204), vec2(210, 36),
       sk.theme.defaultTextColor)
     for i, fps in [30, 60, 120, 0]:

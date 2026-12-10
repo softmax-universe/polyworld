@@ -105,7 +105,8 @@ This is the scheduled rate; slow original machines can fall behind it.
 | Rider / Necrolyte training | 800 | 16s |
 | Warlock / Catapult training | 1800 / 1000 | 36s / 20s |
 | Hall / Farm construction | 1000 | 20s |
-| Barracks / Mill / Lizard Den / Smith construction | 1500 | 30s |
+| Barracks / Mill construction | 1500 | 30s |
+| Lizard Den / Blacksmith construction | 1500 (doubled in LvD) | 60s |
 | Sanctum construction | 2000 | 40s |
 
 The [original harvest entry handler](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/harvest/order_update_harvest_enter_building_reference.c)

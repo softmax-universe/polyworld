@@ -117,8 +117,9 @@ of 16 elimination trials, mirrored over eight seeds. Draws and timeouts are
 nonwins. The search starts at one unit and runs through 65 unless it finds a
 winning size first. Larger armies can give different results as their
 formations and movement change. Runed Plating adds armor to Archers. The
-piercing damage in an Archer mirror bypasses that armor. Rider Speed is
-omitted because its value depends on movement and matchups across unit types.
+piercing damage in an Archer mirror bypasses that armor. The Rider Speed cards
+use five Riders per side to illustrate Windrunner Training. They show the
+change in top speed and use an equals sign for damage and armor.
 
 The historical `upgrade-break-even.json` scan rounded the opposing army down
 and stopped when 12 wins became impossible. The current `upgrade-matchups.json`

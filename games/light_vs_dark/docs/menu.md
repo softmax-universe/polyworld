@@ -14,6 +14,14 @@ Native `--server URL` opens Multiplayer and connects; `--room CODE` also joins
 that room. A bare `--record PATH` retains the destination for a match started
 from the menu. Explicit playback speed, pause, and window-size choices also
 survive local menu startup.
+
+The browser's **Replays** menu shows recordings saved in the current browser
+profile for this site. **Save replay** in Battle Setup automatically records
+completed matches. The same command in the match menu saves the current
+recording. Watch compatible replays or download the original `.replay` file
+from the library. The browser keeps up to 40 LvD recordings and 64 MiB of
+replay data, removing the oldest as space is needed. Download a replay to
+keep it independently of browser storage.
 Local matches run at 120% of the simulation clock in real time. New multiplayer
 rooms use the relay's nearest whole rate, 29 ticks per real second. Pausing
 affects the shared match. `--play` and `--speed` control local games and file
@@ -27,7 +35,7 @@ clients reject them instead of accepting settings they do not execute.
 - `src/polyworld/lobbies.nim`: common lobby layout, buttons, panels, fonts, inputs, seat picker, and readiness indicators.
 - `src/polyworld/menus.nim`: persisted display/sound/network preferences and configurable control-binding profiles.
 - `src/polyworld/pointers.nim`: shared click-initiated cursor confinement for LvD and GotA.
-- `src/polyworld/connections.nim`, `rooms.nim`, `roomclients.nim`: unchanged universal transport and room protocol.
+- `src/polyworld/connections.nim`, `rooms.nim`, `roomclients.nim`: shared transport and room protocol.
 - `games/light_vs_dark`: independent-player roster, map preview/settings, diplomacy, controls profile, match lifecycle, and game-owned packet/replay payloads.
 - GotA retains its teams, draft, arena presets, map previews, and game commands in its own directory.
 
@@ -93,15 +101,24 @@ only to spectators, when watching a replay, or after the match ends. Losing or
 surrendering your kingdom does not reveal statistics while others are playing.
 
 The top-left scoreboard appears only while spectating or watching a replay.
-It lists every player with their towers, kills, and deaths in seat order. Scroll
-over the panel to reach rows that do not fit on screen. Player-controlled games
-hide this panel entirely, including its mouse-input area.
+It lists each player's gold, wood, food used and capacity, kills, and deaths in
+seat order. Food uses the same format as the player HUD, such as `17 / 30`.
+Scroll over the panel to reach rows that do not fit on screen. Player-controlled
+games hide this panel entirely, including its mouse-input area.
 
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded.
 
-Left-click a unit's training portrait to queue one. Right-click the same portrait to remove one of that type and refund its cost. With several buildings selected, waiting units are removed first. The number on each portrait counts both waiting units and units currently training.
+Left-click a unit's training portrait to pay for it and add it to the producer's paid queue. Shift-click the portrait or hold Shift with its training hotkey to add an unpaid order. An unpaid portrait has a blue marker and takes its gold and wood when training starts. Paid orders run before unpaid orders. Training can start at the food cap. A finished unit waits at the front of the queue for enough food to leave the building.
+
+Select a production blueprint or unfinished foundation to queue trainees before it opens. Training clicks and hotkeys at an unfinished producer add unpaid orders. The queue carries over to the completed building and can start as soon as its first order receives funding.
+
+With a blueprint or foundation selected, right-click to set its rally point. The rally carries through construction and applies to the first unit trained. Use **Clear rally** to remove it.
+
+Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each time a unit from its unpaid queue leaves the building. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
+
+Hold **Shift** when clicking research or pressing its hotkey to queue it on a blueprint, a foundation or a finished building. Research waits for construction, its turn in the building's queue, and enough gold and wood. The cost is paid when research starts. Right-click a queued research portrait to remove it.
 
 In a network match, F9 opens shared debug tools. The Network tab includes traffic, RTT/jitter/tick graphs, lag/jitter simulation, and live tick-smoothing controls.
 
@@ -118,7 +135,9 @@ Hover over Build or Units buttons for half a second to see their purpose, costs,
 - **Shift when issuing/releasing an order:** append it after the current order; ordinary replacement orders clear queued waypoints.
 - **Escape:** cancel an armed command or formation drag before opening the match menu.
 
-Placing a building marks its site with a ghost that units can walk through. You pay for the first building in each Worker's orders as soon as you place it, even if the Worker is still walking or gathering. When that building finishes, you pay for the next building in the queue. The Worker carries out all orders in sequence, including moves and harvests between buildings. If you're short of gold or wood when a payment is due, both resources are deducted together as soon as you have enough.
+Placing a building marks its site with a ghost that units can walk through. A plain click pays for the green ghost immediately. Shift-click adds a blue, unpaid ghost to the Worker's orders, even if you have no gold or wood. The Worker carries out orders in sequence, including moves and harvests between buildings. An unpaid ghost is charged when its Worker reaches the site and construction can start.
+
+Each Worker and each production building has its own queue. Funding takes turns among yours, so a Town Hall can train Workers while another Worker builds your base. Each queue keeps its own order. The rotation skips Workers who are traveling or building and producers occupied by another trainee. If the next ready order is short of gold or wood, other unpaid orders can use resources beyond what that order needs. For example, a Town Hall can use spare gold while a Worker waits for wood.
 
 Once the site is paid for and the Worker is beside or inside its clear footprint, the foundation appears. The Worker provides sight throughout construction. The building starts providing its own sight when complete.
 
@@ -129,6 +148,31 @@ Stop the Worker to discard its plans. Dropping a paid plan before the foundation
 Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its next resource deposit. Invalid future targets are skipped. Multiplayer clients need matching network protocol versions. Recordings require a viewer that supports their gameplay version.
 
 `?server=wss://HOST/ws` chooses the relay without skipping the main menu. A `room` query additionally opens multiplayer and joins the invitation. Browser pages served over HTTPS require `wss://`.
+
+### Surrender and quit
+
+**Surrender** in the match menu gives your living units and standing buildings
+to the last surviving player. When several players remain, the highest-scoring
+enemy at war with you receives your forces. If no enemy is at war, non-allied
+players have priority over allies. Equal scores are resolved in seat order.
+If play continues, the recipient can issue orders to the inherited forces.
+
+**Quit to Main Menu** asks you to confirm surrender and quit. Closing the
+desktop game during a match also opens a confirmation. Choosing **Yes** sends
+the surrender through the match and waits for it to take effect before leaving.
+A connection interruption, browser refresh, or tab closure allows you to rejoin.
+
+### Rejoin after a crash
+
+Restart the game in the same desktop or browser profile. Open **Multiplayer**
+and choose **Rejoin match** on the same relay. The game restores your seat and
+replays the missed ticks before opening the battlefield. Your orders already
+accepted by the relay are included in that history.
+
+The match keeps running while others are connected. If everyone disconnects,
+the relay keeps the match available for two minutes. **Leave room** releases your
+seat. Rejoining requires a compatible client and relay. Bots hosted
+by the crashed client lose their private BASIC VM state.
 
 ## Control groups
 
@@ -248,8 +292,8 @@ construction and attack timings.
 When no selected building uses the key, **G** selects and centers on the next
 idle Worker, **R** arms Repair for selected Workers, and **A** arms attack-move.
 **S** stops the selection or cancels queued work. **X** cancels an armed command or the selection's
-current work. At a building that trains Riders, **X** trains a Rider and
-**Shift+X** cancels queued work.
+current work. At a building that trains Riders, **X** buys a Rider and
+**Shift+X** queues an unpaid Rider.
 X also cancels selected owned unfinished sites and refunds their full paid gold
 and wood. It never demolishes completed buildings.
 Buildings gain health as construction progresses. Damage taken during

@@ -85,17 +85,24 @@ proc readShortcuts*(app = "Polyworld LvD"): ShortcutBindings =
 
 proc saveShortcuts*(bindings: ShortcutBindings, app = "Polyworld LvD") =
   ## Persists the current command keys independently of global controls.
-  setConfig(app, "hotkeys.json", encodeShortcuts(bindings))
+  when defined(embedViewer):
+    discard bindings
+    discard app
+  else:
+    setConfig(app, "hotkeys.json", encodeShortcuts(bindings))
 
 proc loadLvdShortcuts*() =
   ## Loads saved command keys and exposes any migration or read error.
   shortcutSettingsError = ""
-  try:
-    currentShortcuts = readShortcuts()
-    shortcutSettingsError = shortcutMigrationReport
-  except CatchableError:
+  when defined(embedViewer):
     currentShortcuts = DefaultShortcuts
-    shortcutSettingsError = getCurrentExceptionMsg()
+  else:
+    try:
+      currentShortcuts = readShortcuts()
+      shortcutSettingsError = shortcutMigrationReport
+    except CatchableError:
+      currentShortcuts = DefaultShortcuts
+      shortcutSettingsError = getCurrentExceptionMsg()
 
 proc beginEdit*(editor: var ShortcutEditor, action: ShortcutAction) =
   ## Begin editing only actions whose keys can be reassigned.

@@ -20,6 +20,7 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
     continue
   let
     name = fields[0]
+    overridePath = getEnv(name.toUpperAscii() & "_PATH")
     directory = dependencyRoot / name
     source =
       if dirExists(directory / "src"):
@@ -27,12 +28,10 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
       else:
         directory
   if useCheckoutRoot:
-    if not dirExists(directory):
+    if overridePath.len == 0 and not dirExists(directory):
       raise newException(IOError, "Missing Polyworld dependency checkout at " & directory)
     switch("excludePath", source)
-    switch("path", source)
-  else:
-    switch("path", getEnv(name.toUpperAscii() & "_PATH", source))
+  switch("path", if overridePath.len > 0: overridePath else: source)
 
 --define:nimTypeNames
 --define:flatty64
@@ -49,6 +48,8 @@ when not defined(emscripten):
 when defined(cogent):
   when defined(emscripten):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
+  when defined(headless) or defined(coworld):
+    {.error: "A headless build is the server's and has no cogent. Build the client, without -d:headless: its tests run without a window.".}
   if useCheckoutRoot:
     let aideSource = checkoutRoot / "aide-sdk" / "nim" / "src"
     if not dirExists(aideSource):

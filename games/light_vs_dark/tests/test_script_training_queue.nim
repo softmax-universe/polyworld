@@ -1,4 +1,4 @@
-## BASIC can inspect and cancel any trainee through the recorded human command.
+## BASIC uses the same recorded orders as the player for production queues.
 import std/strformat
 import bassy
 import constructionfixture, trafficfixture, ../[bots, replays]
@@ -82,7 +82,7 @@ for index, value in values:
   doAssert value != 0, &"BASIC training assertion {index} returned {value}"
 doAssert world.players[0].gold == before.gold + mage.gold - cleric.gold
 doAssert world.players[0].wood == before.wood + mage.wood - cleric.wood
-doAssert world.players[0].foodUsed == before.foodUsed + cleric.food - mage.food
+doAssert world.players[0].foodUsed == before.foodUsed + cleric.food
 doAssert world.players[0].unitsTrained == 1
 doAssert world.buildings[churchIndex].queueLength == 0
 
@@ -103,3 +103,242 @@ for hash in data.hashes:
   doAssert playback.stateHash() == hash
 doAssert cursor.finished
 echo "BASIC training queue inspection, cancellation, refunds and replay passed"
+
+block deferredTrainingCanRepeatWithoutPrepaying:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    church = world.addFixtureBuilding(0, ChurchBuilding, 24, 12)
+    enemyChurch = world.addFixtureBuilding(1, ChurchBuilding, 48, 48)
+    index = world.buildingIndex(church)
+    kind = ClericUnit.ord
+    stats = unitOf(0, ClericUnit)
+    initialFood = world.players[0].foodUsed
+  game.world = world
+  world.maximumTicks = Duration
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  world.players[0].foodCap = 100
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print canTrain({church}, {kind}) = 0
+  print canQueueTrain({church}, {kind})
+  print canQueueTrain({enemyChurch}, {kind}) = 0
+  print train({church}, {kind}) = 0
+  print queueTrain({enemyChurch}, {kind}) = 0
+  print setTrainingRepeat({enemyChurch}, 1) = 0
+  print setTrainingRepeat({church}, 2) = 0
+  print trainingRepeat({church}) = 0
+  print setTrainingRepeat({church}, 1)
+  print trainingRepeat({church})
+  print queueTrain({church}, {kind})
+  print queueTrain({church}, {kind})
+  print trainingCount({church}) = 2
+  print trainingKind({church}, 0) = {kind}
+  print trainingTicks({church}) = 0
+  print trainingPaid({church}, 0) = 0
+  print trainingDeferred({church}, 0)
+  print trainingDeferred({church}, 4) = 0
+  print cancelTraining({church}, trainingTicket({church}, 1))
+  print trainingCount({church}) = 1
+end if
+if worldTick = {DecisionTicks * 3} then
+  print trainingPaid({church}, 0)
+  print trainingDeferred({church}, 0)
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideDeferred(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideDeferred)
+  doAssert values.len == 20, $values
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.players[0].foodUsed == initialFood
+  let firstTicket = world.buildings[index].queueTickets[0]
+  doAssert firstTicket > 0
+
+  world.players[0].gold = stats.gold
+  world.players[0].wood = stats.wood
+  for _ in 0 ..< stats.trainTicks + DecisionTicks * 2:
+    world.tickWorld(decideDeferred)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 22, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC deferred training assertion {index} returned {value}"
+  doAssert world.players[0].unitsTrained == 1
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.players[0].foodUsed == initialFood + stats.food
+  doAssert world.buildings[index].queueLength == 1
+  doAssert world.buildings[index].queueFunding[0] == TrainingWaiting
+  doAssert world.buildings[index].queueTickets[0] > firstTicket
+  echo "BASIC deferred training spends at start and repeats with a new unpaid ticket"
+
+block trainingRepeatAndRallyOnAnOwnedGhostFollowTheProducer:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    worker = world.spawnUnit(0, PeonUnit, tile2(20, 20))
+    opponent = world.spawnUnit(1, PeonUnit, tile2(40, 40))
+    building = BuildingTable[BarracksBuilding]
+    trainee = unitOf(0, SoldierUnit)
+  game.world = world
+  world.maximumTicks = Duration
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  doAssert world.applyBuild(1, opponent, BarracksBuilding.ord, 45, 40, append = true)
+  var enemyProducer: int32
+  for order in world.units[world.unitIndex(opponent)].plannedBuilds:
+    enemyProducer = order.buildId
+  doAssert enemyProducer.isPlayerBuildingId
+  doAssert world.applySetRally(1, enemyProducer, 48, 35)
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print buildQueueProducer({opponent}, 0) = 0
+  print canQueueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
+  print queueTrain({enemyProducer}, {SoldierUnit.ord}) = 0
+  print setTrainingRepeat({enemyProducer}, 1) = 0
+  print rallyX({enemyProducer}) = -1
+  print setRally({enemyProducer}, 30, 20) = 0
+  print clearRally({enemyProducer}) = 0
+  print queueBuild({worker}, {BarracksBuilding.ord}, 25, 20)
+  producer = buildQueueProducer({worker}, 0)
+  print producer > 0
+  print canTrain(producer, {SoldierUnit.ord}) = 0
+  print train(producer, {SoldierUnit.ord}) = 0
+  print canQueueTrain(producer, {SoldierUnit.ord})
+  print trainingRepeat(producer) = 0
+  print setTrainingRepeat(producer, 1)
+  print queueTrain(producer, {SoldierUnit.ord})
+  print queueTrain(producer, {SoldierUnit.ord})
+  print trainingCount(producer) = 2
+  print trainingDeferred(producer, 0)
+  print trainingPaid(producer, 0) = 0
+  print trainingTicks(producer) = 0
+  print cancelTraining(producer, trainingTicket(producer, 1))
+  print trainingCount(producer) = 1
+  print setRally(producer, 30, 20)
+  print rallyKind(producer) = {RallyMove.ord}
+  print rallyX(producer) = 30 and rallyY(producer) = 20
+  print clearRally(producer)
+  print rallyKind(producer) = -1
+  print setRally(producer, 32, 20)
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideBeforeConstruction(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideBeforeConstruction)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 28, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC prebuild training assertion {index} returned {value}"
+  var producer: int32
+  for order in world.units[world.unitIndex(worker)].plannedBuilds:
+    producer = order.buildId
+  doAssert producer.isPlayerBuildingId and world.buildingIndex(producer) < 0
+  let blueprint = world.productionSite(producer)
+  doAssert blueprint.repeatTraining and blueprint.queueLength == 1
+  doAssert blueprint.hasRally and blueprint.rally == tile2(32, 20)
+  doAssert world.productionSite(enemyProducer).rally == tile2(48, 35)
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+  world.players[0].gold = building.gold + trainee.gold
+  world.players[0].wood = building.wood + trainee.wood
+  for _ in 0 ..< (building.buildTicks + trainee.trainTicks + TickRate * 10):
+    if world.players[0].unitsTrained != 0: break
+    world.tickWorld(decideBeforeConstruction)
+  doAssert world.players[0].unitsTrained == 1
+  let barracks = world.productionSite(producer)
+  doAssert barracks.state == BuildingComplete and barracks.repeatTraining
+  doAssert barracks.hasRally and barracks.rally == blueprint.rally
+  doAssert barracks.queueLength == 1 and barracks.queueFunding[0] == TrainingWaiting
+  doAssert barracks.queueTickets[0] > blueprint.queueTickets[0]
+  let trained = world.units[^1]
+  doAssert trained.kind == SoldierUnit and trained.goal == blueprint.rally
+  echo "BASIC prebuild training, Repeat, and rallies follow the blueprint into production"
+
+block researchOnAnOwnedGhostSharesTheProductionQueue:
+  let
+    world = trafficFixture(0, "open").world
+    game = newGame(world.map, Duration)
+    worker = world.spawnUnit(0, PeonUnit, tile2(20, 20))
+    opponent = world.spawnUnit(1, PeonUnit, tile2(40, 40))
+    building = BuildingTable[BlacksmithBuilding]
+    researchCost = researchStats(RunedPlating, 1)
+  game.world = world
+  world.maximumTicks = Duration
+  discard world.addFixtureBuilding(0, BarracksBuilding, 15, 20)
+  discard world.addFixtureBuilding(1, BarracksBuilding, 53, 45)
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  world.players[1].gold = 0
+  world.players[1].wood = 0
+  doAssert world.applyBuild(1, opponent, BlacksmithBuilding.ord, 45, 40, append = true)
+  var rival: int32
+  for order in world.units[world.unitIndex(opponent)].plannedBuilds:
+    rival = order.buildId
+  doAssert rival.isPlayerBuildingId
+  doAssert world.applyResearch(1, rival, TemperedEdges.ord, deferred = true)
+  let rivalTicket = world.ghostProducer(rival).researchQueue[0].ticket
+  game.loadBots([&"""
+if worldTick = {DecisionTicks} then
+  print queuedResearchCount({rival}) = 0
+  print queuedResearchKind({rival}, 0) = -1
+  print queuedResearchTicket({rival}, 0) = 0
+  print canQueueResearch({rival}, {TemperedEdges.ord}) = 0
+  print queueResearch({rival}, {TemperedEdges.ord}) = 0
+  print cancelResearch({rival}, {rivalTicket}) = 0
+  print queueBuild({worker}, {BlacksmithBuilding.ord}, 25, 20)
+  smith = buildQueueProducer({worker}, 0)
+  print smith > 0
+  print canResearch(smith, {RunedPlating.ord}) = 0
+  print research(smith, {RunedPlating.ord}) = 0
+  print canQueueResearch(smith, {RunedPlating.ord})
+  print queueResearch(smith, {RunedPlating.ord})
+  print queueResearch(smith, {TemperedEdges.ord})
+  print queuedResearchCount(smith) = 2
+  print queuedResearchKind(smith, 0) = {RunedPlating.ord}
+  print queuedResearchKind(smith, 1) = {TemperedEdges.ord}
+  print queuedResearchKind(smith, 2) = -1
+  first = queuedResearchTicket(smith, 0)
+  second = queuedResearchTicket(smith, 1)
+  print first > 0 and second > first
+  print cancelResearch(smith, second)
+  print cancelResearch(smith, second) = 0
+  print queuedResearchCount(smith) = 1
+  print queuedResearchTicket(smith, 0) = first
+end if
+""", ""])
+  var values: seq[int32]
+  game.brains[0].output = proc(event: PrintEvent) =
+    if event.kind == ValuePrint: values.add event.value
+  proc decideResearch(w: World) = game.runBotDecisions()
+  for _ in 0 ..< DecisionTicks:
+    world.tickWorld(decideResearch)
+  doAssert not game.brains[0].failed, game.brains[0].lastError
+  doAssert values.len == 22, $values
+  for index, value in values:
+    doAssert value != 0, &"BASIC deferred research assertion {index} returned {value}"
+  var producer: int32
+  for order in world.units[world.unitIndex(worker)].plannedBuilds:
+    producer = order.buildId
+  doAssert producer.isPlayerBuildingId and world.buildingIndex(producer) < 0
+  doAssert world.ghostProducer(producer).researchQueue.len == 1
+  doAssert world.ghostProducer(rival).researchQueue[0].ticket == rivalTicket
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+  world.players[0].gold = building.gold + researchCost.gold
+  world.players[0].wood = building.wood + researchCost.wood
+  for _ in 0 ..< building.buildTicks + researchCost.ticks + TickRate * 10:
+    if world.researchLevel(0, RunedPlating) == 1: break
+    world.tickWorld(decideResearch)
+  doAssert world.productionSite(producer).state == BuildingComplete
+  doAssert world.productionSite(producer).researchQueue.len == 0
+  doAssert world.researchLevel(0, RunedPlating) == 1
+  doAssert world.researchLevel(0, TemperedEdges) == 0
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  echo "BASIC prebuild research inspection, exact cancellation and deferred funding passed"

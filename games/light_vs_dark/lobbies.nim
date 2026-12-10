@@ -66,10 +66,11 @@ proc renameGame*(client: RoomClient, name: string): bool =
 
 proc previewMap*(config: LvdConfig): MapData =
   config.validate()
-  if config.mapSettings.layout == NvnLayout and config.diplomacySettings.enabled:
-    raise newException(LvdError, "Battle Map requires two fixed teams.")
+  let layout = config.mapSettings.layout
   var teams: seq[int32]
-  if config.mapSettings.layout == NvnLayout:
+  if layout.requiresEqualTeams:
+    if config.diplomacySettings.enabled:
+      raise newException(LvdError, layout.layoutLabel() & " requires two fixed teams.")
     for player in 0 ..< config.playerCount:
       teams.add config.playerTeam(player)
   generateMap(config.seed, config.playerCount, config.mapSettings, teams)
@@ -105,7 +106,7 @@ proc humanAfterRemoval*(human, removed: int, count = 1): int =
 
 when not defined(headless):
   import bumpy, chroma, pixie, silky, vmath, windy
-  import polyworld/[chrome, menus, inputs]
+  import polyworld/[chrome, menus, inputs, pathing]
   import polyworld/lobbies as sharedLobbies
   import content, factions, shortcutsettings, teamlooks
   export sharedLobbies
@@ -174,35 +175,75 @@ when not defined(headless):
 
   proc readLvdPreferences*(window: Window = nil): Preferences =
     ## Loads bindings and converts a saved pixel zoom on its first display.
-    loadLvdShortcuts()
-    result = readPreferences("Polyworld LvD")
-    if getConfig("Polyworld LvD", "settings.json").len == 0:
-      result.bindings = LvdControlProfile.defaults
+    when defined(embedViewer):
+      discard window
+      currentShortcuts = DefaultShortcuts
+      shortcutSettingsError = ""
+      result = Preferences(bindings: LvdControlProfile.defaults)
     else:
-      result.bindings.migrateLvdBindings()
-    shortcutSettingsError.add currentShortcuts.reconcileShortcutInputs(
-      result.bindings)
-    if window != nil and result.uiScaleMode == CustomUiScale and
-        not result.uiScaleInPoints:
-      result.uiScalePercent = clamp(
-        int(result.uiScalePercent.float32 / window.uiDensity + 0.5'f),
-        25, 400)
-      result.uiScaleInPoints = true
-      result.savePreferences("Polyworld LvD")
+      loadLvdShortcuts()
+      result = readPreferences("Polyworld LvD")
+      if getConfig("Polyworld LvD", "settings.json").len == 0:
+        result.bindings = LvdControlProfile.defaults
+      else:
+        result.bindings.migrateLvdBindings()
+      shortcutSettingsError.add currentShortcuts.reconcileShortcutInputs(
+        result.bindings)
+      if window != nil and result.uiScaleMode == CustomUiScale and
+          not result.uiScaleInPoints:
+        result.uiScalePercent = clamp(
+          int(result.uiScalePercent.float32 / window.uiDensity + 0.5'f),
+          25, 400)
+        result.uiScaleInPoints = true
+        result.savePreferences("Polyworld LvD")
 
+
+  const LvdSettingsHeight = 524.0'f
 
   proc lvdSettingsPanel*(sk: Silky, window: Window,
       preferences: var Preferences, app: string, origin: Vec2,
-      title = "Settings", height = 440.0'f): bool =
-    sk.settingsPanel(window, preferences, app, origin, title, height,
-      LvdControlProfile, lvdShortcutExtension())
+      title = "Settings", height = LvdSettingsHeight, frameTimeMs = 0.0'f,
+      activeAaSamples = -1): bool =
+    sk.settingsPanel(window, preferences, app, origin, title,
+      max(height, LvdSettingsHeight),
+      LvdControlProfile, lvdShortcutExtension(),
+      displayExtension = proc(sk: Silky, preferences: var Preferences,
+          at: Vec2) =
+        sk.at = at + vec2(208, 0)
+        checkBox "Disable shadows", preferences.disableShadows
+        sk.at = at + vec2(400, 0)
+        checkBox "Simple water", preferences.simpleWater
+        if frameTimeMs > 0:
+          sk.drawLabel("Frame time " & formatFloat(frameTimeMs, ffDecimal, 1) & " ms",
+            at + vec2(552, 0), vec2(168, 36), sk.theme.disabledTextColor)
+        let aaRow = at + vec2(0, 228)
+        sk.drawLabel("Anti-aliasing", aaRow, vec2(210, 36),
+          sk.theme.defaultTextColor)
+        let requestedAa = preferences.antiAliasing
+        for i, mode in [AaOff, Aa2x, Aa4x]:
+          sk.at = aaRow + vec2(210 + i.float32 * 96, 0)
+          radioButton $mode, preferences.antiAliasing, mode
+        if activeAaSamples >= 0 and preferences.antiAliasing == requestedAa and
+            activeAaSamples != requestedAa.aaSampleCount:
+          let activeLevel = if activeAaSamples < 2: "Off" else: $activeAaSamples & "×"
+          sk.drawLabel("Using " & activeLevel, aaRow + vec2(520, 0),
+            vec2(200, 36), sk.theme.disabledTextColor)
+        let treeRow = at + vec2(0, 270)
+        sk.drawLabel("Tree detail", treeRow, vec2(210, 36),
+          sk.theme.defaultTextColor)
+        for i, level in [TreeLod0, TreeLod1, TreeLod2, TreeLod3, TreeLod4]:
+          sk.at = treeRow + vec2(210 + i.float32 * 96, 0)
+          radioButton $level, preferences.treeLod, level
+    )
 
   proc beginLvdMatchMenu*(sk: Silky, window: Window, settings: bool): Vec2 =
     ## The in-match menu uses the same scale as the HUD and lobby screens.
     if settings:
-      return sk.beginOverlay(window, vec2(768, 488), useHudScale = true) + vec2(24)
+      return sk.beginOverlay(window, vec2(768, LvdSettingsHeight + 48),
+        useHudScale = true) + vec2(24)
     let
-      height = when defined(emscripten): 488.0'f else: 572.0'f
+      height = when defined(emscripten) and defined(embedViewer): 488.0'f
+        else: 572.0'f
       size = vec2(512, height)
       panel = sk.beginOverlay(window, size, useHudScale = true)
     sk.lobbyPanel(panel, size)
@@ -304,8 +345,8 @@ when not defined(headless):
     if empty: rgbx(65, 65, 65, 255) else: faction
 
   proc teamControlsOrigin*(at: Vec2, gameName = false): Vec2 =
-    ## Places team setup immediately below Max ticks in the main settings.
-    at + vec2(22, (if gameName: 74'f32 else: 22'f32) + 318)
+    ## Places team setup immediately below Time limit in the main settings.
+    at + vec2(22, (if gameName: 74'f32 else: 22'f32) + 362)
 
   proc diplomacyControlRect*(at: Vec2, width: float32): Rect =
     ## Fits the mode checkbox to the match settings column.
@@ -319,9 +360,18 @@ when not defined(headless):
       at: Vec2, width: float32, enabled: bool,
       occupied: openArray[int] = []): bool =
     ## Edits the match mode and balances teams only when the count changes.
-    if config.mapSettings.layout == NvnLayout:
+    let layout = config.mapSettings.layout
+    if layout.requiresEqualTeams:
       sk.lobbyLabel("Two fixed teams", at, width, "LobbyBold")
-      sk.lobbyLabel("Each pair of opposing players adds a lane.",
+      let rosterHint = case layout
+        of NvnLayout: "Each pair of opposing players adds a lane."
+        of ChokepointLayout, WoodlandChokepointLayout, CompactChokepointLayout:
+          "The first player on each team guards the entrance."
+        of GoldRushLayout, WaterGoldRushLayout:
+          "The teams alternate around the central clearing."
+        of MeadowLayout, CompactMeadowLayout: "The teams mirror each other across the diagonal."
+        else: "Adding two slots gives each team one player."
+      sk.lobbyLabel(rosterHint,
         at + vec2(0, 48), width, "Hud", LobbyMuted)
       return
     let
@@ -517,7 +567,7 @@ when not defined(headless):
     if (cachedPreview.side == 0 and previewError.len == 0) or
       previewSeed != config.seed or previewPlayers != config.playerCount or
       previewSettings != config.mapSettings or
-      (config.mapSettings.layout == NvnLayout and
+      (config.mapSettings.layout.requiresEqualTeams and
         previewDiplomacy != config.diplomacySettings):
       previewSeed = config.seed
       previewPlayers = config.playerCount
@@ -541,13 +591,16 @@ when not defined(headless):
     for y in countup(top, top + height - 1, step):
       for x in countup(0'i32, side - 1, step):
         let i = int(y * side + x)
-        let tint = if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
-          elif cachedPreview.passable[i] == 0: rgbx(77, 75, 83, 255)
+        let tint =
+          if cachedPreview.treeWood[i] > 0: rgbx(36, 87, 49, 255)
+          elif cachedPreview.passable[i] == 0:
+            if cachedPreview.kinds[i] == uint8(MarshTile): rgbx(42, 68, 112, 255)
+            else: rgbx(77, 75, 83, 255)
           else: rgbx(123, 150, 82, 255)
         sk.drawRect(origin + vec2(x.float32, (y - top).float32) * cell,
           vec2(min(step, side - x).float32, min(step, top + height - y).float32) * cell,
           tint)
-    if config.mapSettings.layout == NvnLayout:
+    if config.mapSettings.layout.requiresEqualTeams:
       for mine in cachedPreview.mines:
         let point = origin + vec2(mine.origin.x.float32,
           (mine.origin.y.int32 - top).float32) * cell
@@ -560,9 +613,13 @@ when not defined(headless):
       width - 142, "LobbyBold")
     sk.lobbyLabel($side & " x " & $height & " tiles", at + vec2(142, 48), width - 142)
     sk.lobbyLabel(
-      if config.mapSettings.layout == NvnLayout:
-        let lanes = config.playerCount div 2
-        $lanes & "v" & $lanes & ", " & $lanes & (if lanes == 1: " lane" else: " lanes")
+      if config.mapSettings.layout.requiresEqualTeams:
+        let teamSize = config.playerCount div 2
+        let versus = $teamSize & "v" & $teamSize
+        if config.mapSettings.layout == NvnLayout:
+          versus & ", " & $teamSize & (if teamSize == 1: " lane" else: " lanes")
+        else:
+          versus
       elif config.diplomacySettings.enabled: $config.playerCount & " factions"
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142
@@ -588,6 +645,25 @@ when not defined(headless):
         enabled and ticks < TickRate * 3600, height = 40):
       ticks = min(TickRate * 3600, ticks + TickRate * 60)
 
+  proc mapLayoutControl*(sk: Silky, window: Window, config: var LvdConfig,
+      at: Vec2, width: float32, enabled: bool, occupied: openArray[int] = [],
+      label = "Map") =
+    ## Selects the match map layout from the active layout roster.
+    sk.lobbyLabel(label, at, 190)
+    var selected = config.mapSettings.layout.layoutLabel()
+    var labels: seq[string]
+    for layout in MapLayout:
+      if layout notin {RingLayout, ChokepointLayout, WoodlandChokepointLayout, IslandLayout,
+          GoldRushLayout, MeadowLayout} or
+          layout == config.mapSettings.layout:
+        labels.add layout.layoutLabel()
+    sk.lobbySelect(window, selected, labels, at + vec2(196, 0), width - 196, enabled)
+    if selected != config.mapSettings.layout.layoutLabel():
+      for layout in MapLayout:
+        if layout.layoutLabel() == selected:
+          config.useLayout(layout, occupied)
+          break
+
   proc configPanel*(sk: Silky, window: Window, ui: var LobbyUi,
     config: var LvdConfig, at: Vec2, width, height: float32,
     enabled: bool, showControls = true, gameName: ptr string = nil,
@@ -608,33 +684,44 @@ when not defined(headless):
     if page == 0:
       sk.drawMapPreview(config, p + vec2(0, 64), w)
       if showControls:
-        sk.lobbyNumber("Map seed", config.seed, p + vec2(0, 214), w,
+        sk.mapLayoutControl(window, config, p + vec2(0, 206), w, enabled, occupied)
+        sk.lobbyNumber("Map seed", config.seed, p + vec2(0, 258), w,
           0'i32, int32.high - 1, 1'i32, enabled)
-        sk.timeLimitControl(config.maxTicks, p + vec2(0, 266), w, enabled)
+        sk.timeLimitControl(config.maxTicks, p + vec2(0, 310), w, enabled)
       else:
-        sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 214), w)
+        sk.lobbyLabel("Map: " & config.mapSettings.layout.layoutLabel(),
+          p + vec2(0, 206), w)
+        sk.lobbyLabel("Map seed: " & $config.seed, p + vec2(0, 258), w)
         sk.lobbyLabel("Time limit: " & config.maxTicks.timeLimitLabel(),
-          p + vec2(0, 266), w)
-        sk.lobbyLabel("Layout: " & config.mapSettings.layout.layoutLabel(),
-          p + vec2(0, 418), w)
+          p + vec2(0, 310), w)
       discard sk.teamControls(window, config,
         teamControlsOrigin(at, gameName != nil), w, enabled, occupied)
     elif page == 1:
-      sk.lobbyLabel("Layout", p + vec2(0, 64), 190)
-      var selected = config.mapSettings.layout.layoutLabel()
-      var labels: array[MapLayout, string]
-      for layout in MapLayout:
-        labels[layout] = layout.layoutLabel()
-      sk.lobbySelect(window, selected, labels, p + vec2(196, 64), w - 196, enabled)
-      if selected != config.mapSettings.layout.layoutLabel():
-        for layout in MapLayout:
-          if labels[layout] == selected:
-            if layout == NvnLayout: config.useBattleMap(occupied)
-            else: config.mapSettings.layout = layout
+      sk.mapLayoutControl(window, config, p + vec2(0, 64), w, enabled, occupied,
+        label = "Layout")
       sk.lobbyNumber("Map size", config.mapSettings.size, p + vec2(0, 116), w,
         32'i32, 4096'i32, 2'i32, enabled)
-      if config.mapSettings.layout == NvnLayout:
+      case config.mapSettings.layout
+      of NvnLayout:
         sk.lobbyLabel("Four expansion mines per player, one contested mine per lane",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of RingLayout:
+        sk.lobbyLabel("One shared expansion between neighboring bases",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of IslandLayout, CoastalIslandLayout:
+        sk.lobbyLabel("Two mines at each shared expansion",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of WoodlandChokepointLayout, CompactChokepointLayout:
+        sk.lobbyLabel("One personal expansion each, plus contested field gold",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of GoldRushLayout, WaterGoldRushLayout:
+        sk.lobbyLabel("One rear expansion per base, plus shared central gold",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of MeadowLayout, CompactMeadowLayout:
+        sk.lobbyLabel("One personal expansion per player, plus a shared mine",
+          p + vec2(0, 168), w, "Hud", LobbyMuted)
+      of ChokepointLayout:
+        sk.lobbyLabel("One expansion mine per player",
           p + vec2(0, 168), w, "Hud", LobbyMuted)
       else:
         sk.lobbyNumber("Expansions", config.mapSettings.expansions, p + vec2(0, 168), w,

@@ -98,10 +98,10 @@ suite "Attack-move siege":
           w.spawnUnit(1, SoldierUnit, tile2(30, 32))]
       for id in enemies: w.units[w.unitIndex(id)].holdPosition = true
       if kind == SoldierUnit:
-        # Keep the weak target in reach of all three, with alternatives in reach of two.
-        let positions = [fixedVec2(30.65'fx, 30.65'fx), fixedVec2(31.51'fx, 30.60'fx),
-          fixedVec2(30.60'fx, 31.51'fx), fixedVec2(31.10'fx, 31.10'fx),
-          fixedVec2(32.08'fx, 30.60'fx), fixedVec2(30.60'fx, 32.08'fx)]
+        # Keep the weak target in reach while the soldiers take their first steps.
+        let positions = [fixedVec2(30.79'fx, 30.77'fx), fixedVec2(31.41'fx, 30.66'fx),
+          fixedVec2(30.65'fx, 31.39'fx), fixedVec2(31.15'fx, 31.08'fx),
+          fixedVec2(32.02'fx, 30.68'fx), fixedVec2(30.64'fx, 32.01'fx)]
         for i, id in allies:
           w.units[w.unitIndex(id)].body.pos = positions[i]
         for i, id in enemies:
@@ -286,7 +286,7 @@ suite "Ranged retaliation vision":
     w.damageEntity(opposingTower, w.buildings[w.buildingIndex(opposingTower)].hp)
     check w.towerTarget(tower) == farm
 
-  test "every ranged roster source reveals on shots but melee does not":
+  test "ranged shots reveal their source except for Daemon fire":
     for owner in 0'i32 .. 1'i32:
       for kind in UnitKind:
         if kind == PeonUnit: continue
@@ -301,12 +301,18 @@ suite "Ranged retaliation vision":
         doAssert w.applyAttack(owner, attacker, victim)
         for tick in 0 ..< TickRate * 3:
           w.tickWorld(nil)
-          if unitOf(owner, kind).rangeTiles > 1:
+          if kind == SummonUnit:
+            if w.projectiles.len > 0: break
+          elif unitOf(owner, kind).rangeTiles > 1:
             if w.rangedReveals.len > 0: break
           elif w.units[w.unitIndex(attacker)].cooldown > 0:
             break
         check w.units[w.unitIndex(attacker)].cooldown > 0
-        if unitOf(owner, kind).rangeTiles > 1:
+        if kind == SummonUnit:
+          require w.projectiles.len == 1
+          check w.projectiles[0].kind == FireShot
+          check w.rangedReveals.len == 0
+        elif unitOf(owner, kind).rangeTiles > 1:
           require w.rangedReveals.len == 1
           check w.rangedReveals[0].sourceId == attacker
           check w.rangedReveals[0].recipient == 1 - owner

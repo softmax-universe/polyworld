@@ -4,13 +4,14 @@ import
   std/tables,
   zippy/ziparchives,
   polyworld/policies,
-  test_bars, test_cli, test_controllers, test_screenshots, test_hashes,
+  test_bars, test_cli, test_controllers, test_images, test_screenshots, test_hashes,
   test_rngs, test_mailboxes,
   test_tapes, test_replaysaves, test_replaylibraries,
   test_rooms, test_roomclients, test_generic_relay, test_cosmetic_ready,
   test_room_codes, test_room_resize, test_sparse_rooms, test_opaque_setup,
   test_relay_async_hashes, test_relay_readiness, test_start_intent,
-  test_client_loading_gap
+  test_client_loading_gap,
+  ../games/light_vs_dark/tests/test_rendertrack as TestLvdRenderTrack
 
 echo "Testing bounded policy packages without game-specific fixtures"
 block:

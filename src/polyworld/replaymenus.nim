@@ -11,7 +11,7 @@ type
     ReplayDuration, ReplayActionCount
   ReplayBrowserAction* = enum
     StayReplayBrowser, BackFromReplays, ImportReplayFile, OpenReplayFolder,
-    RefreshReplays, PlayReplay
+    RefreshReplays, PlayReplay, DownloadReplayFile
   ReplayBrowserResult* = object
     action*: ReplayBrowserAction
     path*: string
@@ -30,6 +30,8 @@ type
     mutedColor*: ColorRGBX = LobbyMuted
     centerTitle*: bool
     navigationIcons*: bool = true
+    browserStorage*: bool
+    managedStorage*: bool
     background*: proc(sk: Silky, window: Window)
   ReplayBrowserLayout* = object
     panel*, rows*: Rect
@@ -70,6 +72,8 @@ when not defined(emscripten):
     try:
       case action.action
       of StayReplayBrowser:
+        discard
+      of DownloadReplayFile:
         discard
       of BackFromReplays:
         browser.message = ""
@@ -187,12 +191,13 @@ proc drawReplayBrowser*(
   sk.drawLabel(style.title, vec2(layout.panel.x, 14),
     vec2(layout.panel.w, 56), style.titleColor, "LobbyTitle",
     if style.centerTitle: CenterAlign else: LeftAlign)
-  if sk.lobbyButton("Import replay", layout.importButton.xy,
-    layout.importButton.w):
-      result.action = ImportReplayFile
-  if sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
-    layout.folderButton.w):
-      result.action = OpenReplayFolder
+  if not style.browserStorage:
+    if sk.lobbyButton("Import replay", layout.importButton.xy,
+      layout.importButton.w):
+        result.action = ImportReplayFile
+    if not style.managedStorage and sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
+      layout.folderButton.w):
+        result.action = OpenReplayFolder
   if sk.lobbyButton("Refresh", layout.refresh.xy, layout.refresh.w,
     if style.navigationIcons: "loop" else: ""):
     result.action = RefreshReplays
@@ -252,13 +257,25 @@ proc drawReplayBrowser*(
     sk.lobbyLabel(sk.fittedLabel(detail, labelWidth, "LobbyBody"),
       at + vec2(14, 56), labelWidth,
       tint = if entry.playable: style.accentColor else: style.mutedColor)
-    if sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 26), 128,
-      (if style.navigationIcons: "arrow_right" else: ""), entry.playable):
+    let watchIcon = if style.navigationIcons: "arrow_right" else: ""
+    if style.browserStorage or style.managedStorage:
+      if sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 8), 128,
+          watchIcon, entry.playable, height = 36):
         result = ReplayBrowserResult(action: PlayReplay, path: entry.path)
+      if sk.lobbyButton(if style.browserStorage: "Download" else: "Export",
+          at + vec2(rowWidth - 144, 52), 128,
+          height = 36):
+        result = ReplayBrowserResult(action: DownloadReplayFile, path: entry.path)
+    elif sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 26), 128,
+        watchIcon, entry.playable):
+      result = ReplayBrowserResult(action: PlayReplay, path: entry.path)
   if entries.len == 0:
     sk.lobbyLabel("No saved replays yet.", layout.rows.xy + vec2(20, 38),
       rowWidth - 40, "LobbyHeading")
-    sk.lobbyLabel("Enable Save replay in game setup, or import a replay file.",
+    let hint = if style.browserStorage:
+      "Turn on Save replay in game setup."
+      else: "Enable Save replay in game setup, or import a replay file."
+    sk.lobbyLabel(hint,
       layout.rows.xy + vec2(20, 82), rowWidth - 40, tint = style.mutedColor)
   sk.popClipRect()
   if selected >= 0 and window.buttonPressed[KeyEnter]:

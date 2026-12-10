@@ -18,6 +18,8 @@
 
 import std/[json, options, os, strutils, times]
 import replaylibraries
+when not defined(emscripten):
+  import replaystores
 
 # The frame loops read a command's optional fields. They cannot import
 # `std/options` themselves: the game's settings are a variable of that name.
@@ -30,8 +32,6 @@ const
   MinZoom* = 8.0'f32
   MaxZoom* = 400.0'f32
   MaxListed = 200
-  LogPage = 500 ## The most lines of a policy log in one answer.
-  LogPageBytes = 96 * 1024 ## And the most text, well under a message's limit.
   MaxEpisodesPerAct = 50
   DefaultRoundLimit = 20
   MaxUploadsPerAct = 10
@@ -67,6 +67,8 @@ type
   PlayRequest* = object
     ## A replay the menu loop is asked to open.
     path*, name*, tag*: string
+    stored*: bool
+      ## Path is a logical replay ID from Windy.
 
   Playback* = object
     ## What a frame loop is showing. The match loop fills all of it, the
@@ -87,8 +89,7 @@ type
 
 var
   replayFolder* = ""
-    ## Where replays are kept. "" is the player's library; tests name
-    ## another folder.
+    ## Optional external directory. An empty value uses the player's store.
   playback: Playback
   commands: seq[ReplayCommand]
   request: PlayRequest
@@ -205,11 +206,13 @@ proc downloadName*(episode: string): string =
   ## The library name of the replay downloaded for `episode`.
   DownloadPrefix & episode
 
-proc folder(): string =
-  if replayFolder.len > 0: replayFolder else: replayDirectory()
-
-proc downloadPath(episode: string): string =
-  folder() / downloadName(episode) & ".replay"
+proc libraryEntries(): seq[ReplayEntry] =
+  if replayFolder.len > 0:
+    return listReplays(replayFolder)
+  when not defined(emscripten):
+    result = listStoredReplays()
+    for entry in result.mitems:
+      entry.name.removeSuffix(".replay")
 
 proc describe(entry: ReplayEntry): JsonNode =
   result = %*{
@@ -223,12 +226,10 @@ proc describe(entry: ReplayEntry): JsonNode =
     result["episode"] = %entry.name[DownloadPrefix.len .. ^1]
   if entry.problem.len > 0:
     result["problem"] = %entry.problem
-  if fileExists(folder() / entry.name & "." & PolicyLogExt):
-    result["policy_log"] = %true
 
 proc listLibrary(): JsonNode =
   var items = newJArray()
-  let entries = listReplays(folder())
+  let entries = libraryEntries()
   for entry in entries:
     if items.len == MaxListed:
       break
@@ -242,36 +243,6 @@ proc refused(kind, problem: string): JsonNode =
 proc refusal(problem: string): JsonNode =
   ## An action refused for what the cogent sent, not for the game's state.
   refused("invalid", problem)
-
-proc readLog(data: JsonNode): JsonNode =
-  ## Answers with a page of what the cogent's policy printed and annotated
-  ## in the match a replay was recorded from.
-  let name = data{"name"}.getStr
-  if not safeId(name):
-    return refusal("Name the replay: `name`, as `replay_library` gives it.")
-  let path = folder() / name & "." & PolicyLogExt
-  if not fileExists(path):
-    return refused("not_found", "That replay has no policy log. `replay_library` marks " &
-      "the ones that have with `policy_log`.")
-  let
-    all = readFile(path).strip().splitLines()
-    after = clamp(data{"after"}.getInt(0), 0, all.len)
-    limit = clamp(data{"limit"}.getInt(LogPage), 1, LogPage)
-  var
-    lines = newJArray()
-    bytes = 0
-    next = after
-  while next < all.len and lines.len < limit and
-      (bytes + all[next].len <= LogPageBytes or lines.len == 0):
-    bytes += all[next].len
-    try:
-      lines.add parseJson(all[next])
-    except JsonParsingError, ValueError:
-      lines.add %*{"unreadable": all[next]}
-    inc next
-  result = %*{"ok": true, "name": name, "lines": lines, "total": all.len}
-  if next < all.len:
-    result["after"] = %next
 
 # Downloads.
 
@@ -322,10 +293,15 @@ when defined(cogent):
   proc store(episode, bytes: string): ReplayEntry =
     ## Puts a downloaded replay into the library under the episode's name,
     ## whole or not at all, and describes it.
+    let name = downloadName(episode) & ".replay"
+    if replayFolder.len == 0:
+      result = storeReplayBytes(bytes, name)
+      result.name.removeSuffix(".replay")
+      return
     let
-      path = downloadPath(episode)
+      path = replayFolder / name
       partial = path & ".partial"
-    discard ensureReplayDirectory(folder())
+    discard ensureReplayDirectory(replayFolder)
     writeFile(partial, bytes)
     moveFile(partial, path)
     inspectReplay(path)
@@ -540,13 +516,22 @@ when defined(cogent):
       if data["episodes"].len > MaxEpisodesPerAct:
         return refusal("Name at most " & $MaxEpisodesPerAct &
           " episodes in one action.")
+      let stored = if not force and replayFolder.len == 0: libraryEntries() else: @[]
       for item in data["episodes"]:
         let episode = item.getStr
         if not safeId(episode):
           return refusal("Not an episode id: " & $item)
-        if fileExists(downloadPath(episode)) and not force:
-          present.add %downloadName(episode)
-          continue
+        if not force:
+          let replay = downloadName(episode)
+          let file = replay & ".replay"
+          var exists = replayFolder.len > 0 and fileExists(replayFolder / file)
+          for entry in stored:
+            if entry.path == file:
+              exists = true
+              break
+          if exists:
+            present.add %replay
+            continue
         var waiting = false
         for download in downloads:
           waiting = waiting or download.episode == episode
@@ -587,20 +572,23 @@ when defined(cogent):
         " replays in one action.")
     # Every name is checked and read before any is queued, so an action is
     # taken whole or refused whole.
-    let entries = listReplays(folder())
+    let entries = libraryEntries()
     var taken: seq[Upload]
     for name in names:
-      var path = ""
+      var selected: ReplayEntry
       for entry in entries:
         if entry.name == name:
-          path = entry.path
-      if path.len == 0:
+          selected = entry
+          break
+      if selected.path.len == 0:
         return refused("not_found", "No replay named " & escapeJson(name) &
           " is in the library.")
-      if getFileSize(path) > MaxUploadBytes:
+      if selected.size > MaxUploadBytes:
         return refusal(escapeJson(name) & " is larger than the " &
           $(MaxUploadBytes div (1024 * 1024)) & " MiB an upload takes.")
-      let bytes = readFile(path)
+      let bytes = if replayFolder.len == 0:
+        readStoredReplayBytes(selected.path, maxBytes = MaxUploadBytes)
+        else: readReplayBytes(selected.path, MaxUploadBytes)
       taken.add Upload(name: name, tag: tag, bytes: bytes,
         sha256: sha256(bytes).toHex().toLowerAscii())
     var queued = newJArray()
@@ -645,12 +633,13 @@ proc open(data: JsonNode, tag: string): JsonNode =
   if not (playback.menu or playback.replay):
     return refused("forbidden", "The player is not on the home menu. A replay can be " &
       "opened from the home menu or from another replay.")
-  for entry in listReplays(folder()):
+  for entry in libraryEntries():
     if entry.name == name:
       if not entry.playable:
         return refused("failed", "This client cannot play that replay: " &
           entry.problem)
-      request = PlayRequest(path: entry.path, name: name, tag: tag)
+      request = PlayRequest(path: entry.path, name: name, tag: tag,
+        stored: replayFolder.len == 0)
       commands.setLen(0)
       let
         tick = whole(data{"tick"})
@@ -732,7 +721,6 @@ proc actOnReplays*(data: JsonNode): JsonNode =
     of "replay_download": download(data, tag)
     of "replay_upload": upload(data, tag)
     of "replay_library": listLibrary()
-    of "replay_log": readLog(data)
     of "replay_open": open(data, tag)
     of "replay_control": control(data, tag)
     of "replay_camera": camera(data, tag)

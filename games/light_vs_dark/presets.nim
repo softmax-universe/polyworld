@@ -28,9 +28,9 @@ proc newHook*(settings: var DiplomacySettings) = settings = DiplomacySettings()
 proc newHook*(config: var LvdConfig) = config = LvdConfig()
 
 proc resolvedTeamCount*(config: LvdConfig): int =
-  ## An omitted team count gives every player an independent team.
+  ## An omitted team count follows the selected layout's default.
   if config.teamCount != 0: config.teamCount
-  elif config.mapSettings.layout == NvnLayout: 2
+  elif config.mapSettings.layout.requiresEqualTeams: 2
   else: config.playerCount
 
 proc playerTeam*(config: LvdConfig, player: int): int32 =
@@ -114,7 +114,7 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
   for population in populations:
     independent = independent and population == 1
   config.teamCount =
-    if config.mapSettings.layout == NvnLayout: 2
+    if config.mapSettings.layout.requiresEqualTeams: 2
     elif independent: count
     else: min(config.teamCount, count)
   config.playerCount = count
@@ -137,7 +137,7 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
         team = candidate
     config.diplomacySettings.teams[player] = int32(team)
     inc populations[team]
-  if config.mapSettings.layout == NvnLayout and abs(populations[0] - populations[1]) > 1:
+  if config.mapSettings.layout.requiresEqualTeams and abs(populations[0] - populations[1]) > 1:
     let majority = ord(populations[1] > populations[0])
     var transfers = abs(populations[0] - populations[1]) div 2
     for player in countdown(count - 1, 0):
@@ -148,10 +148,11 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
   if config.playerSlot > count:
     config.playerSlot = 0
 
-proc useBattleMap*(config: var LvdConfig, occupied: openArray[int] = []) =
-  ## Selects fixed teams while preserving an already balanced assignment.
+proc useLayout*(config: var LvdConfig, layout: MapLayout, occupied: openArray[int] = []) =
+  ## Preserves a balanced assignment when the layout requires fixed teams.
   let previousTeams = config.resolvedTeamCount()
-  config.mapSettings.layout = NvnLayout
+  config.mapSettings.layout = layout
+  if not layout.requiresEqualTeams: return
   config.diplomacySettings.enabled = false
   if config.playerCount < 2:
     config.teamCount = 2
@@ -164,9 +165,12 @@ proc useBattleMap*(config: var LvdConfig, occupied: openArray[int] = []) =
   if previousTeams != 2 or abs(2 * teamOne - config.playerCount) > 1:
     config.setTeamCount(2, occupied)
 
+proc useBattleMap*(config: var LvdConfig, occupied: openArray[int] = []) =
+  config.useLayout(NvnLayout, occupied)
+
 proc rosterStep*(config: LvdConfig): int =
-  ## Adds or removes an entire lane when the current battle roster is even.
-  if config.mapSettings.layout == NvnLayout and config.playerCount mod 2 == 0: 2
+  ## Adds or removes a pair when the fixed-team roster is even.
+  if config.mapSettings.layout.requiresEqualTeams and config.playerCount mod 2 == 0: 2
   else: 1
 
 proc validate*(config: LvdConfig) =

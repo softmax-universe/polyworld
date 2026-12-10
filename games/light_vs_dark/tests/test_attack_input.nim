@@ -1,6 +1,8 @@
 ## Real production keyboard, camera, selection and order callbacks; no browser.
 import std/[unittest, macros, importutils]
 import windy/internal
+from constructionfixture import addFixtureBuilding, awaitFoundation
+from trafficfixture import trafficFixture
 include ../graphics
 privateAccess(Window)
 privateAccess(BuildingArt)
@@ -83,9 +85,11 @@ proc main() =
   proc pointAtTile(tile: Tile2) =
     pointAt(screenPosition(clickTilePoint(tile.x.int32, tile.y.int32), vp))
 
-  proc fixture() =
+  proc fixture(world: World = nil) =
     clearPlayerCommands()
     cancelGameplayGestures()
+    shortcutHeldButtons = {}
+    shortcutFrameButtons = {}
     attackPressedButtons = {}
     attackMoveArmed = false
     pendingBuild = -1
@@ -100,9 +104,12 @@ proc main() =
     presentedSize = ivec2(0)
     options.playerSlot = 1
     viewMode = 0
-    run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
-    run.world.buildings.setLen(0)
-    run.world.units.setLen(0)
+    if world == nil:
+      run = Game(world: newWorld(generateMap(DefaultSeed), TickRate * 60))
+      run.world.buildings.setLen(0)
+      run.world.units.setLen(0)
+    else:
+      run = Game(world: world)
     run.networked = true
     run.recorder = initReplayRecorder(Setup(gridTiles: run.world.map.side.uint16,
       maximumTicks: (TickRate*60).uint32, decisionTicks: DecisionTicks.uint16,
@@ -1307,6 +1314,125 @@ proc main() =
       for stamp in run.world.visibleStamp[0].mitems: stamp = 0
       require not shownBuilding(run.world.buildings[0])
       check pickSelectionEntity(vp) == NoEntity
+
+  suite "LvD production blueprint selection":
+    test "an own blueprint accepts training and rally orders and stays selected at foundation":
+      let w = trafficFixture(0, "open", withMine = false).world
+      fixture(w)
+      let
+        half = w.map.side div 2
+        worker = w.spawnUnit(0, PeonUnit, tile2(half - 8, half))
+        site = tile2(half + 4, half - 1)
+        cost = BuildingTable[BarracksBuilding]
+        savedShortcuts = currentShortcuts
+      currentShortcuts = DefaultShortcuts
+      defer: currentShortcuts = savedShortcuts
+      w.players[0].gold = 0
+      w.players[0].wood = 0
+      require w.applyBuild(0, worker, BarracksBuilding.ord, site.x, site.y, append = true)
+      let plans = w.plannedBuildMarkers(0)
+      require plans.len == 1
+      let id = plans[0].buildId
+      require id.isPlayerBuildingId and not w.hasBuilding(id)
+      pointAtTile(tile2(site.x + 1, site.y + 1))
+      check pickEntity(vp) == NoEntity
+      check pickSelectionEntity(vp) == id
+      leftClick()
+      require selectedIds == @[id] and primaryId == id
+      check run.submissions.len == 0
+
+      inputFrame({KeyH})
+      inputFrame(released = {KeyH})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      let action = run.submissions[0]
+      require action.kind == ActionTrain and action.entityId == id and action.append
+      require w.applyReplayAction(action)
+      check w.ghostProducer(id).queueLength == 1
+      check w.players[0].gold == 0 and w.players[0].wood == 0
+
+      let destination = tile2(half, half + 4)
+      pointAtTile(destination)
+      rightClick()
+      require run.submissions.len == 2
+      let rally = run.submissions[1]
+      require rally.kind == ActionSetRally and rally.entityId == id
+      check tile2(rally.first, rally.second) == destination
+      require w.applyReplayAction(rally)
+      var trails: OrderTrailCache
+      let ghostTrails = trails.selectedOrderTrails(w, selectedIds, 0)
+      require ghostTrails.len == 1 and ghostTrails[0].kind == RallyTrail
+      check ghostTrails[0].points[^1] == fixedVec2(
+        fixed(destination.x.int32) + FixedHalf,
+        fixed(destination.y.int32) + FixedHalf)
+
+      w.players[0].gold = cost.gold
+      w.players[0].wood = cost.wood
+      require w.awaitFoundation(0, BarracksBuilding, site.x, site.y) == id
+      inputFrame()
+      check selectedIds == @[id] and primaryId == id
+      check w.buildings[w.buildingIndex(id)].queueLength == 1
+      check w.productionSite(id).rally == destination
+      let foundationTrails = trails.selectedOrderTrails(w, selectedIds, 0)
+      require foundationTrails.len == 1 and foundationTrails[0].kind == RallyTrail
+      check foundationTrails[0].points[^1] == ghostTrails[0].points[^1]
+
+    test "Shift and a research key queue unpaid work on the selected blueprint":
+      let w = trafficFixture(0, "open", withMine = false).world
+      fixture(w)
+      let
+        half = w.map.side div 2
+        worker = w.spawnUnit(0, PeonUnit, tile2(half - 8, half))
+        savedShortcuts = currentShortcuts
+      defer: currentShortcuts = savedShortcuts
+      currentShortcuts = DefaultShortcuts
+      currentShortcuts[ResearchEdgesShortcut] = "X"
+      discard w.addFixtureBuilding(0, BarracksBuilding, half - 8, half - 8)
+      w.players[0].gold = 0
+      w.players[0].wood = 0
+      let id = w.nextBuildingId
+      require w.applyBuild(0, worker, BlacksmithBuilding.ord.int32,
+        half + 4, half - 1, append = true)
+      require w.ghostProducer(id).id == id
+      primaryId = id
+      selectedIds = @[id]
+      inputFrame({KeyLeftShift, KeyX})
+      inputFrame(released = {KeyLeftShift, KeyX})
+      run.flushPlayerCommands()
+      require run.submissions.len == 1
+      let command = run.submissions[0]
+      check command.kind == ActionResearch and command.append
+      check command.first == TemperedEdges.ord.int32 and command.entityId == id
+
+    test "selection drops a cancelled blueprint and ignores a foreign one":
+      for owner in 0'i32 .. 1'i32:
+        let w = trafficFixture(0, "open", withMine = false).world
+        fixture(w)
+        let
+          half = w.map.side div 2
+          workerId = w.spawnUnit(owner, PeonUnit, tile2(half - 8, half))
+          worker = w.units[w.unitIndex(workerId)]
+          site = tile2(half + 4, half - 1)
+        require w.applyBuild(owner, workerId, BarracksBuilding.ord, site.x, site.y,
+          append = true)
+        var plan: UnitOrder
+        for order in worker.plannedBuilds:
+          plan = order
+        require plan.buildId.isPlayerBuildingId
+        pointAtTile(tile2(site.x + 1, site.y + 1))
+        leftClick()
+        if owner == 0:
+          require selectedIds == @[plan.buildId]
+          inputFrame({KeyS})
+          inputFrame(released = {KeyS})
+          run.flushPlayerCommands()
+          require run.submissions.len == 1
+          let action = run.submissions[0]
+          require action.kind == ActionCancel and action.entityId == plan.buildId
+          require w.applyReplayAction(action)
+          inputFrame()
+        check selectedIds.len == 0 and primaryId == NoEntity
+        check pickSelectionEntity(vp) == NoEntity
 
   suite "LvD multiple building selection":
     test "fast drag tightly enclosing a foundation selects the building":

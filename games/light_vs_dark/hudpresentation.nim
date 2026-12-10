@@ -95,6 +95,41 @@ proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
       rgbx(3, 4, 5, if modelPortrait: 116 else: 170))
   sk.drawTrainingCount(slot, queueCount)
 
+proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
+    funding: TrainingFunding, repeating: bool) =
+  ## A blue stripe marks an unfunded slot, including a blocked front slot.
+  if funding == TrainingWaiting:
+    let waiting = rgbx(119, 189, 240, 255)
+    sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 2), waiting)
+    if slot.size.x >= 42:
+      let
+        size = vec2(slot.size.x - 4, 14)
+        at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+      sk.drawRect(at, size, rgbx(13, 22, 35, 255))
+      sk.drawLabel("Unpaid", at, size, waiting, "Small", CenterAlign)
+  if repeating and funding != TrainingFunded:
+    let
+      side = min(14'f32, slot.size.x * 0.45'f32)
+      at = slot.origin + vec2(slot.size.x - side - 2, 4)
+    sk.drawRect(at, vec2(side), rgbx(13, 22, 35, 255))
+    sk.drawSprite("loop", at, vec2(side), rgbx(161, 225, 179, 255))
+
+proc drawTrainingFoodWait*(sk: Silky, slot: GameUiPanel) =
+  ## Marks a completed trainee that needs more food to spawn.
+  let
+    size = vec2(slot.size.x - 4, 14)
+    at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+    warning = rgbx(247, 207, 145, 255)
+  sk.drawRect(at, size, rgbx(48, 34, 23, 255))
+  if slot.size.x < 34:
+    let side = min(size.x, size.y)
+    sk.drawSprite("food", at + (size - vec2(side)) * 0.5'f, vec2(side))
+  else:
+    const FullLabel = "Needs food"
+    let label = if sk.getTextSize("Small", FullLabel).x <= size.x: FullLabel
+      else: "Food"
+    sk.drawLabel(label, at, size, warning, "Small", CenterAlign)
+
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =
   ## Unit costs occupy the upper two rows, leaving the lower-right count clear.
   ## Caller keeps the original full-slot hover test and tooltip anchor.

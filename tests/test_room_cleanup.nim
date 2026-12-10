@@ -1,4 +1,4 @@
-## Room lifetime follows connected people, never seat or bot occupancy.
+## Room lifetime follows connected people with bounded live recovery.
 import std/unittest
 import polyworld/[rooms, relays]
 
@@ -16,8 +16,8 @@ proc create(r: Relay): RelayRoom =
     tickRate: 24, flag: true, payload: "setup"))
   r.rooms[0]
 
-suite "Rooms require a connected person":
-  test "last disconnect immediately deletes room and clears reconnect membership":
+suite "Room recovery and cleanup":
+  test "last lobby disconnect immediately deletes room and clears membership":
     let r = Relay()
     let host = r.connect(1)
     let room = r.create()
@@ -55,7 +55,7 @@ suite "Rooms require a connected person":
     check decode(r.outgoing[^1].bytes).kind == RoomState
     check decode(r.outgoing[^1].bytes).room == ""
 
-  test "all phases retire retained state after last person disconnects or times out":
+  test "all phases eventually retire after the last person disconnects":
     for phase in RoomPhase:
       for timeout in [false, true]:
         let r = Relay()
@@ -73,6 +73,14 @@ suite "Rooms require a connected person":
         host.recovering = true
         if timeout: r.advance(16)
         else: r.disconnect(1)
+        let expiry = (if timeout: 16.0 else: 0.0) + RoomReconnectSeconds
+        if phase in {Playing, Waiting}:
+          r.advance(expiry - 0.1)
+          check r.room(invite) == room
+          check room.tick == 0
+          check host.room == invite
+          check room.history == @["retained"]
+          r.advance(expiry)
         check r.room(invite) == nil
         check host.room == ""
         check not host.ready and not host.recovering
@@ -82,10 +90,10 @@ suite "Rooms require a connected person":
         check room.history.len == 0
         check room.deadline == 0
         check not room.paused
-        r.advance(17)
+        r.advance(expiry + 1)
         check r.rooms.len == 0
 
-  test "seatless spectator preserves every phase until explicit Leave":
+  test "seatless spectator preserves every phase and then live recovery applies":
     for phase in RoomPhase:
       let r = Relay()
       let host = r.connect(1)
@@ -101,20 +109,74 @@ suite "Rooms require a connected person":
       check r.room(invite) == room
       check watcher.room == invite and host.room == invite
       r.send(2, RoomMessage(kind: LeaveRoom))
+      check watcher.room == ""
+      if phase in {Playing, Waiting}:
+        check r.room(invite) == room
+        check host.room == invite
+        r.advance(RoomReconnectSeconds)
       check r.room(invite) == nil
       check host.room == "" and watcher.room == ""
 
-  test "explicit final Leave retires the departing controller's cosmetic readiness":
+  test "explicit final Leave immediately retires an active room":
     let r = Relay()
     let host = r.connect(1)
     let room = r.create()
     r.send(1, RoomMessage(kind: ClaimSeat, seat: 0, name: "Human"))
+    let setup = r.state(room)
+    r.send(1, RoomMessage(kind: StartMatch, revision: setup.revision,
+      hash: setup.setupHash()))
     r.send(1, RoomMessage(kind: ReadyStatus, flag: true))
     check host.ready
     r.send(1, RoomMessage(kind: LeaveRoom))
     check not host.ready
     check host.room == ""
     check r.rooms.len == 0
+
+  test "restart restores the final controller before the room expires":
+    let r = Relay()
+    let host = r.connect(1)
+    let room = r.create()
+    r.send(1, RoomMessage(kind: ClaimSeat, seat: 0, name: "Human"))
+    let setup = r.state(room)
+    r.send(1, RoomMessage(kind: StartMatch, revision: setup.revision,
+      hash: setup.setupHash()))
+    r.advance(1)
+    r.send(1, RoomMessage(kind: AppliedTick, match: room.match, tick: 1), 1)
+    let handshake = RoomMessage(kind: Hello, name: host.name,
+      identity: host.identity, token: host.token, flag: true)
+    expect RoomsError:
+      r.send(2, handshake, 1)
+    check host.connection == 1 and host.applied == 1
+    r.disconnect(1)
+    r.advance(60)
+    check room.tick == 1
+    r.send(2, handshake, 60.1)
+    check host.connection == 2 and host.applied == 0
+    check room.seats[0].owner == host.id
+    r.advance(60.2)
+    check room.tick == 2
+    r.disconnect(2)
+    expect RoomsError:
+      r.send(3, handshake, 61.2 + RoomReconnectSeconds)
+    check r.room(room.id) == nil
+    check host.room == ""
+
+  test "a returning controller takes ownership when the host left deliberately":
+    let r = Relay()
+    discard r.connect(1)
+    let room = r.create()
+    let guest = r.connect(2)
+    r.send(2, RoomMessage(kind: JoinRoom, room: room.id))
+    r.send(2, RoomMessage(kind: ClaimSeat, seat: 1, name: "Survivor"))
+    let setup = r.state(room)
+    r.send(1, RoomMessage(kind: StartMatch, revision: setup.revision,
+      hash: setup.setupHash()))
+    r.disconnect(2)
+    r.send(1, RoomMessage(kind: LeaveRoom))
+    check room.owner == 0 and r.rooms == @[room]
+    r.send(3, RoomMessage(kind: Hello, name: guest.name,
+      identity: guest.identity, token: guest.token, flag: true), 2)
+    check room.owner == guest.id and room.seats[1].owner == guest.id
 
   test "leaving a running room frees every owned seat for the remaining player":
     let r = Relay()

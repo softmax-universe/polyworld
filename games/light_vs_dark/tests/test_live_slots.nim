@@ -160,6 +160,113 @@ suite "LvD live controller changes":
     check room.pending.len == 3
     check client.lastSubmissionSequence() == 3
 
+  test "a restarted client recovers its seat, pending command and live simulation":
+    let f = newFixture()
+    f.begin()
+    let
+      peer = f.sessions[0]
+      room = f.relay.rooms[0]
+      participant = f.clients[1].participant
+      token = f.clients[1].token
+    var unitId = NoEntity
+    for unit in f.sessions[1].game.world.units:
+      if unit.owner == 1:
+        unitId = unit.id
+        break
+    require unitId != NoEntity and token.len > 0
+
+    queueHoldFire(1, unitId, true)
+    f.sessions[1].flushSubmissions()
+    f.exchange()
+    for _ in 0 ..< 3:
+      f.now += 0.05
+      f.relay.advance(f.now)
+      f.exchange()
+      for session in f.sessions: require session.advance()
+      f.exchange()
+    require f.clients[1].applied == 3
+    require peer.game.recorder.data.actions.len == 1
+
+    # The second command has reached the relay but has yet to appear in a tick.
+    # The third command is still in the dying process's transport outbox.
+    queueHoldPosition(1, unitId, true)
+    f.sessions[1].flushSubmissions()
+    f.exchange()
+    require room.pending.len == 1 and room.pending[0].sequence == 2
+    queueHoldFire(1, unitId, false)
+    f.sessions[1].flushSubmissions()
+    require f.clients[1].lastSubmissionSequence() == 3
+    f.relay.disconnect(2)
+    f.clients[1].lost()
+    f.sessions[1] = nil
+    let restarted = RoomClient(identity: lvdIdentity(), name: "Player 1",
+      restartToken: token)
+    f.clients[1] = restarted
+    for _ in 0 ..< CatchupBatch.int * 3:
+      f.now += 0.05
+      f.relay.advance(f.now)
+      f.exchange()
+      require peer.advance()
+      f.exchange()
+    require peer.game.recorder.data.actions.len == 2
+
+    restarted.opened()
+    f.exchange()
+    doAssert restarted.error.len == 0, restarted.error
+    require restarted.welcomed and restarted.participant == participant
+    require restarted.snapshot.room == room.id and restarted.match == room.match
+    require restarted.lastSubmissionSequence() == 2
+    require restarted.events.len == 1
+    let recovered = prepareNetworkMatch(restarted, [])
+    f.sessions[1] = recovered
+    recovered.start(restarted.events[0])
+    restarted.events.setLen(0)
+    f.exchange()
+    require restarted.catchingUp()
+    require recovered.game.world.tick == 0
+    while recovered.game.world.tick < peer.game.world.tick:
+      require recovered.advance()
+      f.exchange()
+      doAssert restarted.error.len == 0, restarted.error
+    check not restarted.catchingUp()
+    check recovered.humanPlayerFor(participant) == 1
+    check recovered.game.networkHash() == peer.game.networkHash()
+    check recovered.game.recorder.data.hashes == peer.game.recorder.data.hashes
+
+    queueHoldPosition(1, unitId, false)
+    recovered.flushSubmissions()
+    f.exchange()
+    doAssert restarted.error.len == 0, restarted.error
+    require room.pending.len == 1 and room.pending[0].sequence == 3
+    check room.pending[0].participant == participant
+    f.now += 0.05
+    f.relay.advance(f.now)
+    f.exchange()
+    for session in f.sessions: require session.advance()
+    f.exchange()
+    check recovered.game.networkHash() == peer.game.networkHash()
+    let actions = recovered.game.recorder.data.actions
+    require actions.len == 3
+    check actions[0].kind == ActionHoldFire and actions[0].first == 1
+    check actions[1].kind == ActionHoldPosition and actions[1].first == 1
+    check actions[2].kind == ActionHoldPosition and actions[2].first == 0
+
+    restarted.requestLeaveRoom()
+    f.exchange()
+    check restarted.snapshot.room.len == 0
+    check peer.client.snapshot.seats[1].owner == 0
+    check room.phase == Playing
+    f.relay.disconnect(2)
+    let departed = RoomClient(identity: lvdIdentity(), name: "Player 1",
+      restartToken: token)
+    f.clients[1] = departed
+    departed.opened()
+    expect RoomsError:
+      f.exchange()
+    check departed.snapshot.room.len == 0
+    check not departed.began
+    check room.seats[1].owner == 0
+
   test "a reconnect burst drains across ticks without overflowing the relay":
     let f = newFixture()
     f.begin()
@@ -257,6 +364,50 @@ suite "LvD live controller changes":
     f.exchange()
     require room.pending.len == 1
     check decodeSubmission(room.pending[0].payload).kind == ActionMove
+
+  test "paused surrender waits for command capacity":
+    let
+      f = newFixture()
+    f.begin()
+    let
+      session = f.sessions[0]
+      client = session.client
+      room = f.relay.rooms[0]
+    client.send(RoomMessage(kind: PauseMatch, match: client.match, flag: true))
+    f.exchange()
+    require client.snapshot.flag
+    for _ in 0 ..< client.submissionCapacity():
+      client.send(RoomMessage(kind: Keepalive))
+    require client.submissionCapacity() == 0
+
+    queueSurrender(0)
+    session.flushSubmissions()
+    check client.lastSubmissionSequence() == 0
+    require session.game.submissions.len == 1
+    check session.game.submissions[0].kind == ActionSurrender
+
+    f.exchange()
+    session.flushSubmissions()
+    require session.game.submissions.len == 0
+    require client.lastSubmissionSequence() == 1
+    f.exchange()
+    require room.pending.len == 1
+    check decodeSubmission(room.pending[0].payload).kind == ActionSurrender
+
+  test "a full local action queue leaves room for one surrender":
+    let f = newFixture()
+    f.begin()
+    let
+      game = f.sessions[0].game
+      unit = game.world.units[0]
+    for _ in 0 ..< 4096:
+      require game.applyMove(0, unit.id, int32(unit.tile.x), int32(unit.tile.y))
+    check not game.applyMove(0, unit.id, int32(unit.tile.x), int32(unit.tile.y))
+    require game.applySurrender(0)
+    check game.submissions.len == 4097
+    check game.submissions[^1].kind == ActionSurrender
+    check game.applySurrender(0)
+    check game.submissions.len == 4097
 
   test "wire ownership rejection retires the exact pending production reservation":
     let f = newFixture()

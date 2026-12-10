@@ -23,7 +23,7 @@ proc checkOutput(game: Game, values: openArray[int32], expected: int) =
   for index, value in values:
     doAssert value != 0, &"BASIC assertion {index} returned {value}"
 
-block cancelOneBuildRetainsOtherOrdersAndTransfersFunds:
+block cancelOneBuildRetainsOtherOrdersWithoutSpendingFunds:
   let
     game = fixture()
     world = game.world
@@ -45,7 +45,7 @@ print buildQueueCount({worker}) = 3
 print buildQueueKind({worker}, 1) = {farm}
 print buildQueueX({worker}, 1) = 35
 print buildQueueY({worker}, 1) = 20
-print buildQueuePaid({worker}, 0) = 1
+print buildQueuePaid({worker}, 0) = 0
 print buildQueuePaid({worker}, 1) = 0
 print buildQueueCount({foreign}) = 0
 print buildQueueKind({foreign}, 0) = -1
@@ -62,7 +62,7 @@ print buildQueueCount({worker}) = 2
 print buildQueueTicket({worker}, 1) = lastTicket
 print cancelQueuedBuild({worker}, firstTicket)
 print buildQueueTicket({worker}, 0) = lastTicket
-print buildQueuePaid({worker}, 0) = 1
+print buildQueuePaid({worker}, 0) = 0
 print buildQueueX({worker}, 0) = 40
 print queuedOrderCount({worker}) = 2
 print queuedOrderKind({worker}, 0) = {ActionMove}
@@ -71,7 +71,7 @@ print cancelQueuedBuild({worker}, firstTicket) = 0
 """)
   game.runBotDecisions()
   game.checkOutput(values[], 29)
-  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert world.players[0].gold == cost.gold and world.players[0].wood == cost.wood
   doAssert world.units[world.unitIndex(worker)].goal == tile2(24, 20)
   doAssert world.units[world.unitIndex(foreign)].hasBuildPlan
 

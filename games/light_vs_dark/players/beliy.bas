@@ -1,9 +1,6 @@
+' Beliy v11: site policy 81, Beliy-tower-validated-lane-target144.bas.
 ' core c6 v2.2.85 implements docs/STRATEGY.md v2.2.43; version history in docs/CORE_CHANGELOG.md (source cap 256 KiB). v2.2.91p = league v8 (v2.2.91) + v128 build-plan fix. Opening knobs = STRATEGY plan block.
 ' core.bas: the new core (aim 28, docs/CORE_DESIGN.md). One file, one owner per decision area.
-' c1 (2026-12-03): opening build order (docs/build_order.md), supply on time-to-cap, nonstop production,
-' income-timed Barracks and tech, peon scout at 1:00 -> watch post, plan state behind/even/ahead from what we saw,
-' hold points from the lane walk (home exit / outer choke / centre), one-group attacks on seen advantage with an
-' abort check on the way, whole-army defence of any building, siege dive. No towers, no patches.
 dim role(8191)
 dim ordP(4095)
 dim ordI(4095)
@@ -38,7 +35,7 @@ dim xbY(16)
 dim atk(4095)
 dim arX(8)
 dim grX(16)
-dim bf(2790)
+dim bf(2840)
 dim oCx(128)
 dim oCy(128)
 dim oCw(128)
@@ -87,8 +84,6 @@ ResWind = 3
 if inited = 0 then
   inited = 1
   fwdOk = 1
-  ' ---- knobs ----
-  ' opening plan knobs (docs/STRATEGY.md plan block, tools/lvd_plan.py; c6 follows them)
   planWood = 9
   planWoodLate = 8
   planGoldPerMine = 6
@@ -97,8 +92,6 @@ if inited = 0 then
   planBar2 = 240
   planSmithAfterBar = 2
   planBar2First = 0
-  ' James 01:0x: the opening's gold/wood split comes from the build's needs (tools/lvd_plan.py --search-split),
-  ' not '6 on gold first'. Bit j = 1: the j-th trained peon goes to gold (0: wood). Off after OPEN_END (4:15).
   planSplitOn = 1
   planSplit = 297
   goldShift = 2
@@ -114,25 +107,16 @@ if inited = 0 then
   wbKnob = 0
   reKnob = 1
   expAt = 24 * 245
-  ' 3v3 (todo 354): from leanT0 to leanT1 s the forward hold leans up to leanD tiles toward the centre of the allied Halls
-  ' (edge seats lean toward the middle seat; the middle seat's allies balance out)
   leanD = 15
-  ' todo 371: snap hold/stage points to open ground (openSpot)
   osKnob = 1
   hcKnob = 1
   hcDrop = 1
   fhcK = -1
   dgcK = -1
-  ' todo 374: bubble map (bubbleMap): hold at my bubble's centre exit while my forward Hall is in the bubble
   bbKnob = 1
   bbOn = 0
-  ' todo 378 (James 07:4x): belief state (tracked enemy groups, predicted when unseen, confidence decays over bfLife s)
-  ' feeds nearEW/fightOdds/reach; nlKnob 1 = no time locks on the hold (switch cost instead: hmCost tiles)
   tbKnob = 1
   bfLife = 60
-  ' todo 377 (James 07:0x/08:1x): defence by ETA: a tracked group (w >= etMin, 4+ units = a rush) whose path passes
-  ' within etR of one of my Halls inside etH s is a threat now (the stand starts before it arrives); one heading for an
-  ' allied Hall starts ally help before the fight (help through the neighbour exits)
   etKnob = 1
   etMin = 400
   etR = 14
@@ -148,22 +132,14 @@ if inited = 0 then
   attackMin0 = 6
   attackMin = 10
   advIn = 150
-  ' v2.2.21 (James 04:3x-04:4x attack at peak, trade value): from pkT the lane gate ends and pkIn is the launch bar
   pkT = 420
   pkIn = 110
-  ' todo 362/367 (more army by 7:00): until nsT s the first nsBar Barracks train Soldiers through a Hall save
-  ' (the save then fills from what is left; LV3: Barracks 1 idle 17-54 s in min 0-5 while gold was held for the Hall)
   nsBar = 1
   nsT = 420
-  ' fmKnob 1: a due Farm (priority 1) is bought from gold above its own 500, not above the Hall save too
-  ' (v2223h: the Farm waited for Hall save + 1000 while a nonstop Barracks spent the rest -> Hall 2 at 7:12)
   fmKnob = 1
   capFd = 90
-  ' help filter: the main answers an ally's fight only when the foe there is >= hMin and the allies there are not already >= hAlly% of it
   hMin = 0
   hAlly = 10000
-  ' v2.2.22 (todo 346 L5): a small ally fight gets a detachment sized to the foe (1.6x foe - allies there, min 400),
-  ' when that is at most hDetF% of the free army; the rest stays the main and may launch
   hDetF = 50
   ' todo 357 (seed 2026 rerun): a detachment that the fight outgrows calls in the whole free army (re-sized every decision)
   esKnob = 1
@@ -2311,6 +2287,12 @@ while i < obsCount
     s = obsSub(i)
     id = obsId(i)
     if s = PeonKind then
+      if bf(2800) = 0 and bf(2801) = 0 and obsIdle(i) = 1 and obsState(i) < 12 and plannedBuildKind(id) < 0 then
+        bf(2800) = id
+        bf(2801) = 1
+        dr = setHoldFire(id, 1)
+        call milestone("towerRush worker " + str$(id))
+      end if
       peons = peons + 1
       st = obsState(i)
       ' v128 build plans count as sites
@@ -2334,7 +2316,7 @@ while i < obsCount
           stablesCount = stablesCount + 1
         end if
       end if
-      if id <> scoutId and bf(2782) < 0 then
+      if id <> scoutId and id <> bf(2800) and bf(2782) < 0 then
         if st >= 4 and st <= 7 then
           role(id mod 8192) = 1
         elseif st >= 8 and st <= 11 then
@@ -2506,6 +2488,181 @@ wend
 if builder = 0 then
   builder = builderAlt
 end if
+' One forward worker; base Tower needs Guard upgrade before it can fire.
+bf(2815) = 0
+bf(2816) = 0
+bf(2819) = 0
+bf(2813) = 0
+bf(2814) = 0
+if bf(2801) > 0 and bf(2801) < 9 then
+  bf(2807) = obsIndexOf(bf(2800))
+  if bf(2807) < 0 then
+    bf(2801) = 9
+    bf(2800) = 0
+    call milestone("towerRush worker lost")
+  elseif worldTick > 24 * 300 and bf(2802) = 0 then
+    dr = moveUnit(bf(2800), homeX + 2, homeY + 1)
+    bf(2801) = 9
+    bf(2800) = 0
+    call milestone("towerRush opening timeout")
+  else
+    if bf(2802) = 0 then
+      bf(2813) = 1050
+      bf(2814) = 350
+      if bf(2801) = 2 then
+        bf(2813) = 500
+        bf(2814) = 150
+      end if
+      if bf(2801) = 2 then
+        i = 0
+        while i < ownBuildings and i < obsCount
+          if obsKind(i) = 1 and obsOwner(i) = selfPlayer and obsSub(i) = TowerKind then
+            if obsX(i) = bf(2803) and obsY(i) = bf(2804) then
+              bf(2802) = obsId(i)
+              call milestone("towerRush foundation " + str$(bf(2802)))
+            end if
+          end if
+          i = i + 1
+        wend
+      end if
+      if bf(2802) = 0 and worldTick - bf(2805) >= 48 then
+        bf(2805) = worldTick
+        if bf(2801) = 1 then
+          if bf(2835) = 0 then
+            bf(2833) = enemyHomeX + 2
+            bf(2834) = enemyHomeY + 1
+            bf(2836) = enemyPlayer
+            if bf(1040) = 1 then
+              bf(2837) = 9999
+              bf(2822) = 0
+              while bf(2822) < playerCount and bf(2822) < 8
+                if relation(bf(2822)) = 2 and bf(1024 + bf(2822)) > 0 and bf(1032 + bf(2822)) > 0 then
+                  bf(2838) = bf(1032 + bf(2822)) - homeY - 1
+                  if bf(2838) < 0 then
+                    bf(2838) = 0 - bf(2838)
+                  end if
+                  if bf(2838) < bf(2837) then
+                    bf(2837) = bf(2838)
+                    bf(2833) = bf(1024 + bf(2822))
+                    bf(2834) = bf(1032 + bf(2822))
+                    bf(2836) = bf(2822)
+                  end if
+                end if
+                bf(2822) = bf(2822) + 1
+              wend
+            end if
+          end if
+          bf(2808) = bf(2833)
+          bf(2809) = bf(2834)
+          bf(2810) = nearestMine(bf(2808), bf(2809))
+          bf(2811) = obsIndexOf(bf(2810))
+          if bf(2811) >= 0 then
+            if distance(obsX(bf(2811)), obsY(bf(2811)), bf(2808), bf(2809)) < 14 then
+              bf(2808) = (bf(2808) + obsX(bf(2811)) + 1) \ 2
+              bf(2809) = (bf(2809) + obsY(bf(2811)) + 1) \ 2
+            end if
+          end if
+          if millCount > 0 and gold >= 1050 and wood >= 350 then
+            bf(2820) = -1
+            bf(2821) = 99999
+            bf(2822) = -3
+            while bf(2822) <= 3
+              bf(2823) = -3
+              while bf(2823) <= 3
+                bf(2824) = bf(2808) + bf(2822) - 1
+                bf(2825) = bf(2809) + bf(2823) - 1
+                if distance(bf(2824) + 1, bf(2825) + 1, bf(2833), bf(2834)) <= 7 then
+                  if canPlaceFor(bf(2800), TowerKind, bf(2824), bf(2825)) <> 0 then
+                    bf(2826) = distance(bf(2824) + 1, bf(2825) + 1, bf(2808), bf(2809)) * 10 + distance(bf(2824), bf(2825), homeX, homeY)
+                    if bf(2826) < bf(2821) then
+                      bf(2821) = bf(2826)
+                      bf(2820) = bf(2824)
+                      bf(2827) = bf(2825)
+                    end if
+                  end if
+                end if
+                bf(2823) = bf(2823) + 1
+              wend
+              bf(2822) = bf(2822) + 1
+            wend
+            if bf(2820) >= 0 then
+              if build(bf(2800), TowerKind, bf(2820), bf(2827)) <> 0 then
+                if bf(2835) = 0 then
+                  bf(2835) = 1
+                  call milestone("towerRush lane foe " + str$(bf(2836)) + " center " + str$(bf(2833)) + "," + str$(bf(2834)) + " map " + str$(bf(1040)))
+                end if
+                bf(2803) = bf(2820)
+                bf(2804) = bf(2827)
+                bf(2801) = 2
+                bf(2815) = 550
+                bf(2816) = 200
+                bf(2819) = 1
+                bf(2813) = 500
+                bf(2814) = 150
+                call milestone("towerRush plan " + str$(bf(2803)) + "," + str$(bf(2804)))
+              end if
+            end if
+          end if
+          if bf(2801) = 1 then
+            bf(2830) = distance(homeX, homeY, bf(2833) - 2, bf(2834) - 1)
+            if bf(2830) > 0 then
+              bf(2831) = bf(2833) + (homeX - bf(2833) + 2) * 7 \ bf(2830)
+              bf(2832) = bf(2834) + (homeY - bf(2834) + 1) * 7 \ bf(2830)
+              dr = moveUnit(bf(2800), bf(2831), bf(2832))
+            end if
+          end if
+        elseif plannedBuildKind(bf(2800)) < 0 and obsState(bf(2807)) <> 12 and obsState(bf(2807)) <> 13 then
+          bf(2801) = 1
+        end if
+      end if
+    end if
+    if bf(2802) <> 0 then
+      bf(2806) = obsIndexOf(bf(2802))
+      bf(2813) = 500
+      bf(2814) = 150
+      if bf(2806) < 0 then
+        bf(2801) = 9
+        bf(2800) = 0
+        bf(2813) = 0
+        bf(2814) = 0
+        call milestone("towerRush tower lost")
+      elseif obsUnderConstruction(bf(2806)) = 0 then
+        if towerUpgrade(bf(2802)) = 0 and towerUpgradeTarget(bf(2802)) = 0 then
+          if millDone = 1 and gold >= 500 and wood >= 150 then
+            if upgradeTower(bf(2802), 1) <> 0 then
+              bf(2815) = 500
+              bf(2816) = 150
+              bf(2801) = 3
+              call milestone("towerRush Guard upgrade")
+            end if
+          end if
+        else
+          bf(2801) = 3
+        end if
+        if bf(2801) = 3 then
+          bf(2813) = 25
+          bf(2814) = 25
+        end if
+        if obsHp(bf(2806)) < obsMaxHp(bf(2806)) then
+          if obsState(bf(2807)) <> 15 and obsState(bf(2807)) <> 16 then
+            if repair(bf(2800), bf(2802)) <> 0 then
+              if bf(2828) = 0 then
+                bf(2828) = 1
+                call milestone("towerRush first repair " + str$(bf(2802)) + " hp" + str$(obsHp(bf(2806))))
+              end if
+            end if
+          end if
+        end if
+      elseif obsNeedsBuilder(bf(2806)) <> 0 then
+        if worldTick mod 48 = 0 then
+          dr = build(bf(2800), TowerKind, bf(2803), bf(2804))
+        end if
+      end if
+    end if
+  end if
+end if
+
+
 if cmKnob = 1 then
   cmS = nCat
   cmJ = 0
@@ -3373,12 +3530,12 @@ end if
 i = 0
 while i < ownUnits + ownBuildings and i < obsCount
   if obsKind(i) = 2 and obsOwner(i) = selfPlayer then
-    if obsSub(i) = PeonKind and obsIdle(i) = 1 and obsId(i) <> scoutId then
+    if obsSub(i) = PeonKind and obsIdle(i) = 1 and obsId(i) <> scoutId and obsId(i) <> bf(2800) then
       id = obsId(i)
       done = 0
       ' plan: peons 1-3 wood, then gold to planGoldPerMine per mine, the rest wood
       if (goldPeons < gTgt and woodPeons >= 3) or woodPeons >= woodWant then
-        um = nearestUnsaturatedMine(8)
+        um = nearestUnsaturatedMine(planGoldPerMine)
         if um <> 0 then
           if harvest(id, um, 0) <> 0 then
             role(id mod 8192) = 1
@@ -3405,7 +3562,7 @@ if worldTick mod 48 = 24 and (woodPeons < woodWant or gShift > 0) and goldPeons 
   i = 0
   moved = 0
   while i < ownUnits + ownBuildings and i < obsCount and moved = 0
-    if obsKind(i) = 2 and obsOwner(i) = selfPlayer and obsSub(i) = PeonKind and obsCarrying(i) = 0 and obsId(i) <> scoutId then
+    if obsKind(i) = 2 and obsOwner(i) = selfPlayer and obsSub(i) = PeonKind and obsCarrying(i) = 0 and obsId(i) <> scoutId and obsId(i) <> bf(2800) then
       if role(obsId(i) mod 8192) = 1 and obsState(i) = 4 then
         t = nearestTree(obsX(i), obsY(i))
         if t >= 0 then
@@ -3421,12 +3578,12 @@ if worldTick mod 48 = 24 and (woodPeons < woodWant or gShift > 0) and goldPeons 
 end if
 ' too many choppers and a mine below saturation: one chopper to gold, one per 2 s
 if worldTick mod 48 = 0 and goldPeons < gTgt and woodPeons > woodWant then
-  um = nearestUnsaturatedMine(8)
+  um = nearestUnsaturatedMine(planGoldPerMine)
   if um <> 0 then
     i = 0
     moved = 0
     while i < ownUnits + ownBuildings and i < obsCount and moved = 0
-      if obsKind(i) = 2 and obsOwner(i) = selfPlayer and obsSub(i) = PeonKind and obsCarrying(i) = 0 and obsId(i) <> scoutId then
+      if obsKind(i) = 2 and obsOwner(i) = selfPlayer and obsSub(i) = PeonKind and obsCarrying(i) = 0 and obsId(i) <> scoutId and obsId(i) <> bf(2800) then
         if role(obsId(i) mod 8192) = 2 and obsState(i) >= 8 and obsState(i) <= 9 then
           if harvest(obsId(i), um, 0) <> 0 then
             role(obsId(i) mod 8192) = 1
@@ -3687,42 +3844,53 @@ end if
 if foodUsed >= 90 and gold >= 1300 then
   techOk = 1
 end if
-if builder <> 0 and sites < 3 then
+bf(2817) = gold - bf(2813) - bf(2815)
+bf(2818) = wood - bf(2814) - bf(2816)
+if builder <> 0 and sites < 3 and bf(2819) = 0 then
   placedId = 0
-  if farmAll = 0 and foodUsed >= 7 and gold >= 500 and wood >= 300 then
+  if bf(2801) > 0 and bf(2801) < 9 and millCount = 0 then
+    if gold >= 600 and wood >= 500 then
+      call tryLattice(LumberKind)
+      if placedId = 1 then
+        bf(2815) = bf(2815) + 600
+        bf(2816) = bf(2816) + 500
+        call milestone("towerRush Mill plan")
+      end if
+    end if
+  elseif farmAll = 0 and foodUsed >= 7 and bf(2817) >= 500 and bf(2818) >= 300 then
     call tryLattice(FarmKind)
     if placedId = 1 then
       call milestone("farm1")
     end if
-  elseif farmAll = 1 and barracksCount = 0 and foodUsed >= 11 and gold >= 500 and wood >= 300 then
+  elseif farmAll = 1 and barracksCount = 0 and foodUsed >= 11 and bf(2817) >= 500 and bf(2818) >= 300 then
     call tryLattice(FarmKind)
     if placedId = 1 then
       call milestone("farm2")
     end if
   elseif farmAll >= 1 and barracksCount = 0 and foodUsed >= planBar1Food and (farmAll >= 2 or foodUsed < foodCap - planFarm2Gap) then
-    if gold >= 600 and wood >= 500 then
+    if bf(2817) >= 600 and bf(2818) >= 500 then
       call tryLattice(BarracksKind)
       if placedId = 1 then
         call milestone("barracks1")
       end if
     end if
-  elseif needFood = 1 and farmAll >= 2 then
+  elseif needFood = 1 and farmAll >= 1 then
     fmG = 500 + holdGold
     if fmKnob = 1 then
       fmG = 500
     end if
-    if gold >= fmG and wood >= 300 then
+    if bf(2817) >= fmG and bf(2818) >= 300 then
       call tryLattice(FarmKind)
       if placedId = 1 then
         call note("farm", "food " + str$(foodUsed) + "/" + str$(foodCap) + " pending " + str$(foodPend) + " prod " + str$(prod), "")
       end if
     end if
-  elseif smKnob = 1 and techOk = 1 and smithCount = 0 and worldTick >= 24 * smT and gold >= 900 and wood >= 400 then
+  elseif smKnob = 1 and techOk = 1 and smithCount = 0 and worldTick >= 24 * smT and bf(2817) >= 900 and bf(2818) >= 400 then
     call tryLattice(BlacksmithKind)
     if placedId = 1 then
       call milestone("smith early plan " + plan$)
     end if
-  elseif wantExp = 1 and gold >= hallGold and wood >= hallWood then
+  elseif wantExp = 1 and bf(2817) >= hallGold and bf(2818) >= hallWood then
     call tryExpHall(mbX, mbY)
     if placedId = 1 then
       expMine = mineB
@@ -3732,27 +3900,27 @@ if builder <> 0 and sites < 3 then
       mineLost(mineB mod 256) = worldTick + 24 * 60
       rescan = 1
     end if
-  elseif barracksCount < barWant and gold >= 600 + holdGold and wood >= 500 + holdWood and (barracksCount < 2 or smithCount > 0) and (barracksCount < 3 or stablesCount > 0) then
+  elseif barracksCount < barWant and bf(2817) >= 600 + holdGold and bf(2818) >= 500 + holdWood and (barracksCount < 2 or smithCount > 0) and (barracksCount < 3 or stablesCount > 0) then
     call tryLattice(BarracksKind)
     if placedId = 1 then
       call milestone("barracks " + str$(barracksCount + 1))
     end if
-  elseif techOk = 1 and smithCount = 0 and gold >= 900 + holdGold and wood >= 400 + holdWood then
+  elseif techOk = 1 and smithCount = 0 and bf(2817) >= 900 + holdGold and bf(2818) >= 400 + holdWood then
     call tryLattice(BlacksmithKind)
     if placedId = 1 then
       call milestone("smith plan " + plan$ + " knights seen " + str$(eKn))
     end if
-  elseif emKnob = 1 and cpKnob = 1 and techOk = 1 and smithCount > 0 and millCount = 0 and gold >= 600 + holdGold * (1 - emSave) and wood >= 500 + holdWood * (1 - emSave) then
+  elseif emKnob = 1 and cpKnob = 1 and techOk = 1 and smithCount > 0 and millCount = 0 and bf(2817) >= 600 + holdGold * (1 - emSave) and bf(2818) >= 500 + holdWood * (1 - emSave) then
     call tryMill()
     if placedId = 1 then
       call milestone("mill early")
     end if
-  elseif techOk = 1 and smithDone = 1 and stablesCount = 0 and gold >= 1000 + holdGold and wood >= 400 + holdWood then
+  elseif techOk = 1 and smithDone = 1 and stablesCount = 0 and bf(2817) >= 1000 + holdGold and bf(2818) >= 400 + holdWood then
     call tryLattice(StablesKind)
     if placedId = 1 then
       call milestone("stables")
     end if
-  elseif cpKnob = 1 and techOk = 1 and smithDone = 1 and stablesCount > 0 and millCount = 0 and (hallsDone >= 3 or worldTick >= 24 * 600) and gold >= 600 + holdGold and wood >= 500 + holdWood then
+  elseif cpKnob = 1 and techOk = 1 and smithDone = 1 and stablesCount > 0 and millCount = 0 and (hallsDone >= 3 or worldTick >= 24 * 600) and bf(2817) >= 600 + holdGold and bf(2818) >= 500 + holdWood then
     call tryLattice(LumberKind)
     if placedId = 1 then
       call milestone("mill")
@@ -3776,9 +3944,9 @@ end if
 
 ' todo 360 (v2219r 3003 s1: Smith done 6:18, research held 50 s for a 4th Hall's 2000 g): research goes above the
 ' save for a 4th+ Hall (STRATEGY: 2nd Hall at 4-5 min, then a 3rd), never above the 2nd or 3rd
-rHold = holdGold
+rHold = holdGold + bf(2813) + bf(2815)
 if reKnob = 1 and hallsDone >= 3 and holdGold >= hallGold then
-  rHold = holdGold - hallGold
+  rHold = holdGold - hallGold + bf(2813) + bf(2815)
 end if
 ' research: tier 1 once the Smith stands, tier 2 when the army has the size the plan needs; never idles a Barracks
 rWantG = 0
@@ -3839,7 +4007,7 @@ if stablesDone = 1 and armyKn >= 4 and researchTicks(stablesId) = 0 then
 end if
 
 ' ---- 8. production: peons nonstop to the target, then units from every Barracks ----
-gLeft = gold - holdGold - bf(2780)
+gLeft = gold - holdGold - bf(2780) - bf(2813) - bf(2815)
 if resGate = 1 and scrOn = 0 then
   gLeft = gLeft - rWantG - wWantG
 end if
@@ -3854,7 +4022,7 @@ while i < ownBuildings and i < obsCount
     b = obsId(i)
     if trainingCount(b) > 0 then
       pLeft = pLeft - 1
-    elseif pLeft > 0 and fLeft > 0 and gold >= 400 then
+    elseif pLeft > 0 and fLeft > 0 and gold >= 400 + bf(2813) + bf(2815) then
       if train(b, PeonKind) <> 0 then
         fLeft = fLeft - 1
         gLeft = gLeft - 400
@@ -3904,7 +4072,7 @@ while i < ownBuildings and i < obsCount
         gLeft = gLeft - 400
       end if
     elseif trainingCount(b) < 1 and fLeft > 0 then
-      if myCat < cpWant and gLeft >= 900 and wood >= 200 + holdWood and worldTick - cpLast > 24 * cpGap then
+      if myCat < cpWant and gLeft >= 900 and wood >= 200 + holdWood + bf(2814) + bf(2816) and worldTick - cpLast > 24 * cpGap then
         ' one Catapult in training at a time (myCat counts only finished ones; no training-kind reader)
         if train(b, CatapultKind) <> 0 then
           cpLast = worldTick

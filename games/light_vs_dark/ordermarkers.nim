@@ -13,6 +13,8 @@ type
     owner*: int32
     kind*: BuildingKind
     origin*: Tile2
+    paid*: bool
+    buildId*: int32
   OrderTrailKind* = enum
     MoveTrail, AttackTrail, RallyTrail
   OrderTrail* = object
@@ -119,7 +121,7 @@ proc rallyTrailGoal(cache: var OrderTrailCache, world: World, building: Building
     if tree >= 0:
       result = world.approachTile(tile2(tree mod world.map.side,
         tree div world.map.side), (1'i32, 1'i32), spawn, NoEntity)
-  of RallyMove:
+  of RallyMove, RallyAttackMove:
     discard
 
 proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
@@ -136,18 +138,17 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
     if id in seen: continue
     seen.incl id
     if id.isBuildingId:
-      let index = world.buildingIndex(id)
-      if index < 0: continue
-      let building = world.buildings[index]
+      let building = world.productionSite(id)
       if building.owner < 0 or (owner >= 0 and building.owner != owner) or
-          building.state != BuildingComplete or building.hp <= 0 or
+          building.state == BuildingDying or building.hp <= 0 or
           not building.hasRally or not world.map.inGrid(building.rally):
         continue
       let spawn = world.freeTileAround(building.origin, building.footprint)
       if not world.map.inGrid(spawn): continue
       let goal = cache.rallyTrailGoal(world, building, spawn)
       var at = orderPoint(spawn)
-      discard cache.forecastTrail(result, world, at, goal, FixedVec2Zero, RallyTrail)
+      let kind = if building.rallyKind == RallyAttackMove: AttackTrail else: RallyTrail
+      discard cache.forecastTrail(result, world, at, goal, FixedVec2Zero, kind)
       continue
     let index = world.unitIndex(id)
     if index < 0: continue
@@ -271,4 +272,4 @@ proc plannedBuildMarkers*(world: World, viewer: int32): seq[BuildMarker] =
       if key notin seen:
         seen.incl key
         result.add BuildMarker(owner: unit.owner, kind: kind,
-          origin: tile2(x, y))
+          origin: tile2(x, y), paid: order.buildPaid, buildId: order.buildId)

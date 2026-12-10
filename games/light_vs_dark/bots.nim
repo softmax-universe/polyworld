@@ -11,10 +11,9 @@
 ## kill things, and it is where fog of war is applied.
 
 import
-  std/[algorithm, tables],
+  std/[algorithm, math, tables],
   bassy,
-  polyworld/[annotations, policyhosts, llms, mailboxes, bodies, metrics,
-    profiles],
+  polyworld/[policyhosts, llms, mailboxes, bodies, metrics, profiles],
   content, maps,
   sim, replays, scriptlines, fortifications, tactics, mappings
 
@@ -86,6 +85,10 @@ type
     fighters, fighterHp: int64
     gold, wood: int64
     producers: set[BuildingKind]
+  ObservedPoisonCloud* = object
+    owner*, x*, y*, radius*, ticksLeft*, nextTick*: int32
+  ObservedProjectile* = object
+    kind*, owner*, x*, y*, targetX*, targetY*, ticksLeft*, targetId*: int32
 
 const
   OverlordDataNames: array[OverlordDataSlot, string] = [
@@ -116,6 +119,10 @@ var
   snapshot: seq[Observed]
   pingSnapshot: seq[MapPing]
   pingSnapshotReady: bool
+  poisonCloudSnapshot: seq[ObservedPoisonCloud]
+  poisonCloudSnapshotReady: bool
+  projectileSnapshot: seq[ObservedProjectile]
+  projectileSnapshotReady: bool
   neighbors: seq[int32]
   ownUnitCount, ownBuildingCount: int32
   overlordDataIds: array[OverlordDataSlot, int32]
@@ -134,6 +141,81 @@ proc readPingSnapshot(player: int32): lent seq[MapPing] =
     pingSnapshot = activeGame.activeMapPings(player)
     pingSnapshotReady = true
   pingSnapshot
+
+proc readPoisonCloudSnapshot(player: int32): lent seq[ObservedPoisonCloud] =
+  ## Lazily captures visible active Poison Clouds (3x3 area, hurts friend & foe).
+  if not poisonCloudSnapshotReady:
+    poisonCloudSnapshot.setLen(0)
+    let w = activeGame.world
+    for effect in w.spellEffects:
+      if effect.kind != PoisonCloudSpell or effect.expiresTick <= w.tick:
+        continue
+      var visibleCloud = false
+      for dy in -PoisonCloudRadius .. PoisonCloudRadius:
+        for dx in -PoisonCloudRadius .. PoisonCloudRadius:
+          let
+            tx = effect.origin.x.int32 + dx
+            ty = effect.origin.y.int32 + dy
+          if w.map.inGrid(tx, ty) and w.visible(player, tx, ty):
+            visibleCloud = true
+            break
+        if visibleCloud:
+          break
+      if not visibleCloud:
+        continue
+      poisonCloudSnapshot.add ObservedPoisonCloud(
+        owner: effect.owner,
+        x: effect.origin.x.int32,
+        y: effect.origin.y.int32,
+        radius: PoisonCloudRadius,
+        ticksLeft: effect.expiresTick - w.tick,
+        nextTick: max(0'i32, effect.nextTick - w.tick)
+      )
+    poisonCloudSnapshotReady = true
+  poisonCloudSnapshot
+
+proc readProjectileSnapshot(player: int32): lent seq[ObservedProjectile] =
+  ## Lazily captures visible in-flight splash projectiles (Catapult/Bomber
+  ## SiegeStone and Cannon Tower CannonShell).
+  if not projectileSnapshotReady:
+    projectileSnapshot.setLen(0)
+    let w = activeGame.world
+    for shot in w.projectiles:
+      if shot.kind notin {SiegeStone, CannonShell}:
+        continue
+      if shot.impactTick <= shot.launchTick or w.tick < shot.launchTick or
+          w.tick >= shot.impactTick:
+        continue
+      let
+        duration = max(1'i32, shot.impactTick - shot.launchTick)
+        progress = clamp(
+          float32(w.tick - shot.launchTick) / float32(duration),
+          0.0'f32, 1.0'f32
+        )
+        curX = shot.origin.x.toFloat32 +
+          (shot.destination.x.toFloat32 - shot.origin.x.toFloat32) * progress
+        curY = shot.origin.y.toFloat32 +
+          (shot.destination.y.toFloat32 - shot.origin.y.toFloat32) * progress
+        cx = clamp(floor(curX).int32, 0'i32, w.map.side - 1)
+        cy = clamp(floor(curY).int32, 0'i32, w.map.side - 1)
+        tx = clamp(floor(shot.destination.x.toFloat32).int32, 0'i32, w.map.side - 1)
+        ty = clamp(floor(shot.destination.y.toFloat32).int32, 0'i32, w.map.side - 1)
+      if shot.owner != player and
+          not w.visible(player, cx, cy) and
+          not w.visible(player, tx, ty):
+        continue
+      projectileSnapshot.add ObservedProjectile(
+        kind: shot.kind.ord.int32,
+        owner: shot.owner,
+        x: cx,
+        y: cy,
+        targetX: tx,
+        targetY: ty,
+        ticksLeft: shot.impactTick - w.tick,
+        targetId: shot.targetId
+      )
+    projectileSnapshotReady = true
+  projectileSnapshot
 
 ## Snapshot
 
@@ -341,15 +423,12 @@ proc scriptUnit(w: World, player, id: int32): int32 =
   if unit.owner != player or unit.hp <= 0 or unit.state == UnitDying: return -1
   index
 
-proc scriptBuilding(w: World, player, id: int32): int32 =
-  ## Limits live production and rally readers to this player's structures.
-  let index = w.buildingIndex(id)
-  if index < 0: return -1
-  let building = w.buildings[index]
-  if building.owner != player or building.hp <= 0 or
-      building.state == BuildingDying:
-    return -1
-  index
+proc scriptProduction(w: World, player, id: int32): Building =
+  ## Limits live production and rally readers to owned buildings and plans.
+  let building = w.productionSite(id)
+  if building.id != NoEntity and building.owner == player and building.hp > 0 and
+      building.state != BuildingDying:
+    result = building
 
 proc miningAssignments(game: Game, player: int32): CountTable[int32] =
   ## Counts owned workers throughout their round trip, including relay orders.
@@ -561,8 +640,8 @@ proc shouldSurrender*(w: World, player: int32): bool =
   own.fighters <= 2 and visibleFighters >= 8 and
     visibleHp >= own.fighterHp * 8
 
-proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
-    annotations: AnnotationSink = nil): Host =
+proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
+    policySlot = -1): Host =
   ## Builds the complete world-query and command interface for one player.
   ##
   ## The same builder makes both the compile-time schema and each player's
@@ -574,7 +653,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   ## then rounded to something memorable. Commands that queue a path search
   ## cost far more than their own cycles, so a script's budget prices its
   ## demand on the simulation rather than only its own arithmetic.
-  result = initPolicyHost(policySlot, annotations)
+  result = initPolicyHost(policySlot)
   let services = if llm == nil: newLlmClient(0, LlmConfig()) else: llm
   services.addFunctions(result)
   result.bindLineCommands(playerId, proc(): Game = activeGame)
@@ -630,6 +709,42 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   pingReader("mapPingY", y)
   pingReader("mapPingTick", tick)
   pingReader("mapPingKind", kind)
+
+  let poisonCloudCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(readPoisonCloudSnapshot(playerId).len)
+  discard result.addQuery("poisonCloudCount", 0, poisonCloudCountProc, 8)
+
+  template cloudReader(name: string, field: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let clouds = readPoisonCloudSnapshot(playerId)
+      if args[0] < 0 or args[0] >= clouds.len: return -1
+      int32(clouds[args[0]].field)
+    discard result.addQuery(name, 1, callback, 8)
+  cloudReader("poisonCloudOwner", owner)
+  cloudReader("poisonCloudX", x)
+  cloudReader("poisonCloudY", y)
+  cloudReader("poisonCloudRadius", radius)
+  cloudReader("poisonCloudTicksLeft", ticksLeft)
+  cloudReader("poisonCloudNextTick", nextTick)
+
+  let projectileCountProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(readProjectileSnapshot(playerId).len)
+  discard result.addQuery("projectileCount", 0, projectileCountProc, 8)
+
+  template projectileReader(name: string, field: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let shots = readProjectileSnapshot(playerId)
+      if args[0] < 0 or args[0] >= shots.len: return -1
+      int32(shots[args[0]].field)
+    discard result.addQuery(name, 1, callback, 8)
+  projectileReader("projectileKind", kind)
+  projectileReader("projectileOwner", owner)
+  projectileReader("projectileX", x)
+  projectileReader("projectileY", y)
+  projectileReader("projectileTargetX", targetX)
+  projectileReader("projectileTargetY", targetY)
+  projectileReader("projectileTicksLeft", ticksLeft)
+  projectileReader("projectileTargetId", targetId)
 
   for name in OverlordDataNames:
     discard result.addData(name)
@@ -948,6 +1063,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   buildQueueReader("buildQueueY", -1, order.third)
   buildQueueReader("buildQueuePaid", 0, int32(order.buildPaid))
   buildQueueReader("buildQueueTicket", 0, order.buildTicket)
+  buildQueueReader("buildQueueProducer", NoEntity, order.buildId)
 
   let queuedOrderCountProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Counts pending unit orders, excluding the active one.
@@ -1014,13 +1130,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   template productionReader(name: string, absent: int32, value: untyped) =
     ## Reads current own production and rally state, including earlier commands.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      let index = game.scriptBuilding(playerId, args[0])
-      if index < 0: return absent
-      let building {.inject.} = game.buildings[index]
+      let building {.inject.} = game.scriptProduction(playerId, args[0])
+      if building.id == NoEntity: return absent
       value
     discard result.addFunction(name, 1, callback, 4)
   productionReader("trainingCount", 0, building.queueLength)
   productionReader("trainingTicks", 0, building.trainTicks)
+  productionReader("trainingRepeat", 0, int32(building.repeatTraining))
   productionReader("rallyKind", -1,
     (if building.hasRally: building.rallyKind.ord.int32 else: -1'i32))
   productionReader("rallyX", -1,
@@ -1030,6 +1146,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   productionReader("researchKind", -1,
     (if building.researchTicks > 0: building.researchKind.ord.int32 else: -1'i32))
   productionReader("researchTicks", 0, building.researchTicks)
+  productionReader("queuedResearchCount", 0, building.researchQueue.len.int32)
   productionReader("towerUpgrade", 0, building.towerUpgrade.ord.int32)
   productionReader("towerUpgradeTarget", 0,
     building.towerUpgradeTarget.ord.int32)
@@ -1038,21 +1155,41 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   template trainingSlotReader(name: string, absent: int32, value: untyped) =
     ## Reads a production slot, with slot zero being the unit in training.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      let index = game.scriptBuilding(playerId, args[0])
-      let slot {.inject.} = args[1]
-      if index < 0 or slot < 0 or slot >= game.buildings[index].queueLength:
+      let
+        building {.inject.} = game.scriptProduction(playerId, args[0])
+        slot {.inject.} = args[1]
+      if building.id == NoEntity or slot < 0 or slot >= building.queueLength:
         return absent
-      let building {.inject.} = game.buildings[index]
       value
     discard result.addFunction(name, 2, callback, 4)
   trainingSlotReader("trainingKind", -1, building.queue[slot].int32 - 1)
   trainingSlotReader("trainingTicket", 0, building.queueTickets[slot])
+  trainingSlotReader("trainingPaid", 0,
+    int32(building.queueFunding[slot] != TrainingWaiting))
+  trainingSlotReader("trainingDeferred", 0,
+    int32(building.queueFunding[slot] != TrainingFunded))
 
-  let canResearchProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Checks costs, prerequisites, ownership, and ongoing research.
-    if args[1] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
-    int32(game.canResearch(playerId, args[0], ResearchKind(args[1])))
-  discard result.addFunction("canResearch", 2, canResearchProc, 8)
+  template queuedResearchReader(name: string, absent: int32, value: untyped) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      let
+        building = game.scriptProduction(playerId, args[0])
+        slot = args[1]
+      if building.id == NoEntity or slot < 0 or slot >= building.researchQueue.len:
+        return absent
+      let order {.inject.} = building.researchQueue[slot]
+      value
+    discard result.addFunction(name, 2, callback, 4)
+  queuedResearchReader("queuedResearchKind", -1, order.kind.ord.int32)
+  queuedResearchReader("queuedResearchTicket", 0, order.ticket)
+
+  template researchCheck(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[1] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
+      int32(game.canResearch(playerId, args[0], ResearchKind(args[1]),
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 8)
+  researchCheck("canResearch", false)
+  researchCheck("canQueueResearch", true)
   let canUpgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Checks the owned tower's path, work, technology and available resources.
     int32(game.canUpgradeTower(playerId, args[0], args[1]))
@@ -1157,13 +1294,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
     int32(game.canBuild(playerId, BuildingKind(arguments[0])))
   discard result.addFunction("canBuild", 1, canBuildProc, 8)
 
-  let canTrainProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    if arguments[1] < 0 or arguments[1] > int32(UnitKind.high.ord):
-      return 0
-    if game.buildingOwner(arguments[0]) != playerId:
-      return 0
-    int32(game.canTrain(arguments[0], UnitKind(arguments[1])))
-  discard result.addFunction("canTrain", 2, canTrainProc, 8)
+  template trainingValidator(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      if args[1] notin 0'i32 .. UnitKind.high.ord.int32 or
+          game.scriptProduction(playerId, args[0]).id == NoEntity:
+        return 0
+      int32(game.canTrain(args[0], UnitKind(args[1]), deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 8)
+  trainingValidator("canTrain", false)
+  trainingValidator("canQueueTrain", true)
 
   ## Commands. One per replay action kind, one per validator, each returning
   ## one on acceptance and zero on refusal, and each refusing outright if the
@@ -1237,7 +1376,28 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
 
   let castSpellProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Records an immediate spell through the authoritative gameplay path.
-    int32(activeGame.applyCast(playerId, args[0], args[1], args[2], args[3]))
+    let ok = activeGame.applyCast(playerId, args[0], args[1], args[2], args[3])
+    if ok:
+      if args[1] == DarkVisionSpell.ord.int32:
+        # Dark Vision reveals tiles immediately for this tick; refresh the
+        # active observation snapshot so local bots see newly revealed entities
+        # before the 1-tick reveal expires.
+        buildSnapshot(activeGame.world, playerId)
+        poisonCloudSnapshotReady = false
+        projectileSnapshotReady = false
+        if playerId >= 0 and playerId < activeGame.brains.len and
+            activeGame.brains[playerId] != nil:
+          let ids = overlordDataIds
+          activeGame.brains[playerId].runtime.setData(
+            ids[DataObsCount], int32(snapshot.len)
+          )
+          activeGame.brains[playerId].runtime.setData(ids[DataOwnUnits], ownUnitCount)
+          activeGame.brains[playerId].runtime.setData(
+            ids[DataOwnBuildings], ownBuildingCount
+          )
+      elif args[1] == PoisonCloudSpell.ord.int32:
+        poisonCloudSnapshotReady = false
+    int32(ok)
   discard result.addFunction("castSpell", 4, castSpellProc, 120)
 
   template buildCommand(name: string, appendOrder: static bool) =
@@ -1261,18 +1421,33 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
   depositCommand("deposit", false)
   depositCommand("queueDeposit", true)
 
-  let researchProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Starts paid research through the authoritative recording wrapper.
-    int32(activeGame.applyResearch(playerId, args[0], args[1]))
-  discard result.addFunction("research", 2, researchProc, 60)
+  template researchCommand(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(activeGame.applyResearch(playerId, args[0], args[1],
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 60)
+  researchCommand("research", false)
+  researchCommand("queueResearch", true)
+  let cancelResearchProc: HostProc = proc(args: openArray[int32]): int32 =
+    int32(activeGame.applyCancelResearch(playerId, args[0], args[1]))
+  discard result.addFunction("cancelResearch", 2, cancelResearchProc, 40)
   let upgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Starts the chosen tower path through the recorded gameplay command.
     int32(activeGame.applyUpgradeTower(playerId, args[0], args[1]))
   discard result.addFunction("upgradeTower", 2, upgradeTowerProc, 60)
 
-  let trainProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(activeGame.applyTrain(playerId, arguments[0], arguments[1]))
-  discard result.addFunction("train", 2, trainProc, 60)
+  template trainCommand(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(activeGame.applyTrain(playerId, args[0], args[1],
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 60)
+  trainCommand("train", false)
+  trainCommand("queueTrain", true)
+
+  let setTrainingRepeatProc: HostProc = proc(args: openArray[int32]): int32 =
+    if args[1] notin 0'i32 .. 1'i32: return 0
+    int32(activeGame.applyRepeatTraining(playerId, args[0], args[1] == 1))
+  discard result.addFunction("setTrainingRepeat", 2, setTrainingRepeatProc, 40)
 
   let cancelTrainingProc: HostProc = proc(args: openArray[int32]): int32 =
     ## The ticket follows the trainee if earlier entries are removed.
@@ -1305,10 +1480,8 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil, policySlot = -1,
 
 ## Lifecycle
 
-proc loadBot*(game: Game, player: int, source: string,
-    annotations: AnnotationSink = nil) =
+proc loadBot*(game: Game, player: int, source: string) =
   ## Replaces one local controller without changing simulation or inbox state.
-  ## `annotations` takes what the controller annotates on a desktop host.
   doAssert player in 0 ..< game.world.players.len
   game.brains[player] = nil
   when not defined(coworld):
@@ -1322,7 +1495,8 @@ proc loadBot*(game: Game, player: int, source: string,
       else: compile(source, schema, limits)
   game.brains[player] = OverlordVm(
     runtime: initRuntime(program,
-      buildOverlordHost(player.int32, llm, player, annotations), limits),
+      buildOverlordHost(player.int32, llm, player), limits),
+    source: source,
     ready: true,
     prepareDecision: llm.decisionCallback(),
     pollRequests: llm.requestPoller()
@@ -1348,6 +1522,8 @@ proc runDecision(game: Game, player: int32) =
     return
   buildSnapshot(game.world, player)
   pingSnapshotReady = false
+  poisonCloudSnapshotReady = false
+  projectileSnapshotReady = false
   activePlayer = player
 
   var home = tile2(game.world.map.side div 2, game.world.map.side div 2)

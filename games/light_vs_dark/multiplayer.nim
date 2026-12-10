@@ -1,9 +1,12 @@
 ## LvD owns gameplay bytes; the universal relay only orders seat commands.
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
-  bots, content, controls, mappings, presets, replays, sim
+  content, controls, mappings, presets, replays, sim
+
+when not defined(embedViewer):
+  import bots
 
 const
-  LvdNetworkProtocol* = 9'u32
+  LvdNetworkProtocol* = 10'u32
   LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
   LiveMatchSpeed* =
     LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
@@ -74,7 +77,8 @@ proc decodeSubmission*(bytes: string): ReplayAction =
         uint32(ActionCancelTraining), uint32(ActionAttackGround),
         uint32(ActionHoldFire), uint32(ActionHoldPosition), uint32(ActionSurrender),
         uint32(ActionFireOnMove), uint32(ActionAutoHeal), uint32(ActionAutoRaise),
-        uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild)]):
+        uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild),
+        uint32(ActionRepeatTraining), uint32(ActionCancelResearch)]):
       reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())
@@ -129,7 +133,10 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
   result.recorder = initReplayRecorder(setup)
   result.recorder.data.config = config.gameConfig()
   result.replayPlayer = ReplayPlayer(data: result.recorder.data)
-  result.loadBots(sources)
+  when not defined(embedViewer):
+    result.loadBots(sources)
+  else:
+    discard sources
   clearPlayerCommands()
 
 proc prepareNetworkMatch*(client: RoomClient,
@@ -213,14 +220,24 @@ proc syncControllers*(session: NetworkMatch) =
         previous.owner != 0 and previous.kind == BotSeat
       isLocalBot = current.owner == session.client.participant and
         current.owner != 0 and current.kind == BotSeat
-    if not isLocalBot:
-      session.game.brains[player] = nil
-    elif not wasLocalBot or previous.name != current.name:
-      let source = if stableSeat < session.sources.len:
-          session.sources[stableSeat] else: ""
-      session.game.loadBot(player, source)
+    when not defined(embedViewer):
+      if not isLocalBot:
+        session.game.brains[player] = nil
+      elif not wasLocalBot or previous.name != current.name:
+        let source = if stableSeat < session.sources.len:
+            session.sources[stableSeat] else: ""
+        session.game.loadBot(player, source)
+    else:
+      discard (player, wasLocalBot, isLocalBot)
   session.controllers = @[]
   for seat in seats: session.controllers.add seat
+
+proc runsBot*(session: NetworkMatch, seat: int): bool =
+  ## True when the applied roster has this participant running `seat` as a bot.
+  if seat in 0 ..< session.client.appliedSeats.len:
+    let slot = session.client.appliedSeats[seat]
+    result = slot.owner == session.client.participant and slot.owner != 0 and
+      slot.kind == BotSeat
 
 proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   ## Registers private code for a locally owned bot, including live takeovers.
@@ -228,9 +245,8 @@ proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   if seat >= session.sources.len: session.sources.setLen(seat + 1)
   session.sources[seat] = source
   let player = session.playerForSeat(seat)
-  if player >= 0 and seat < session.client.appliedSeats.len:
-    let slot = session.client.appliedSeats[seat]
-    if slot.owner == session.client.participant and slot.kind == BotSeat:
+  if player >= 0 and session.runsBot(seat):
+    when not defined(embedViewer):
       session.game.loadBot(player, source)
 
 proc nextMatchSeats*(session: NetworkMatch): seq[int] =
@@ -296,9 +312,10 @@ proc flushSubmissions*(session: NetworkMatch) =
     if not session.controlsSubmissionSeat(seat):
       session.game.world.retireProductionReservation(action)
       continue
-    let canSend = client.snapshot.phase == Playing and
-      capacity > 0 and (not limited or session.submittedAtEdge < batchSize)
-    if not canSend and action.kind != ActionSurrender:
+    let canSend = capacity > 0 and (action.kind == ActionSurrender or
+      (client.snapshot.phase == Playing and
+        (not limited or session.submittedAtEdge < batchSize)))
+    if not canSend:
       session.game.submissions[kept] = action
       inc kept
       continue
@@ -330,7 +347,8 @@ proc decide(session: NetworkMatch) =
       client.snapshot.phase == Playing:
     session.decisionTick = session.game.world.tick
     if session.game.world.tick mod DecisionTicks == 0:
-      session.game.runBotDecisions()
+      when not defined(embedViewer):
+        session.game.runBotDecisions()
   session.flushSubmissions()
 
 proc start*(session: NetworkMatch, event: RoomMessage) =
@@ -387,7 +405,10 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender}:
+    # Orders in flight can still name surrendered assets after their transfer.
+    # The simulation discards orders from the former player.
+    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender} and
+        not game.world.players[action.playerId].surrendered:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and
@@ -406,8 +427,9 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       var action = pending
       action.tick = packet.tick
       if action.kind == ActionChat:
-        discard game.deliverChat(int(action.playerId), int(action.target),
-          action.text, int32(packet.tick))
+        when not defined(embedViewer):
+          discard game.deliverChat(int(action.playerId), int(action.target),
+            action.text, int32(packet.tick))
       elif action.kind == ActionPing:
         discard game.deliverMapPing(action.playerId, action.first,
           action.second, int32(packet.tick), action.pingKind())

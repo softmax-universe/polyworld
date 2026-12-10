@@ -57,14 +57,14 @@ suite "LvD training queue badge counts":
     world.buildings[index].hp = 0
     check world.trainingQueueCount(0, producer, PeonUnit) == 0
 
-  test "count remains visible when resources, food or queue capacity prevent another order":
+  test "full food still allows the queue to fill and the count stays visible":
     let (world, producer) = fixture()
+    world.players[0].foodCap = 0
     for i in 0 ..< QueueSlots:
       check world.applyTrain(0, producer, PeonUnit.ord.int32)
     check not world.canTrain(producer, PeonUnit)
     check world.trainingQueueCount(0, producer, PeonUnit) == QueueSlots
     world.players[0].gold = 0
-    world.players[0].foodCap = 0
     check world.trainingQueueCount(0, producer, PeonUnit) == QueueSlots
 
   test "mixed queue counts only the matching kind and never another producer":
@@ -106,7 +106,7 @@ suite "LvD training queue badge counts":
     check world.buildings[index].trainTicks == 9
     check world.players[0].gold == spent.gold + cleric.gold
     check world.players[0].wood == spent.wood + cleric.wood
-    check world.players[0].foodUsed == spent.foodUsed - cleric.food
+    check world.players[0].foodUsed == spent.foodUsed
     check world.applyCancelTraining(0, producer, tickets[0])
     check world.buildings[index].queueTickets[0] == tickets[2]
     check world.buildings[index].trainTicks == unitOf(0, MageUnit).trainTicks

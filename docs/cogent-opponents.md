@@ -1,7 +1,7 @@
 # League opponents
 
 In a Light vs Dark client built with `-d:cogent`, the policies entered in the
-Softmax league can be downloaded and fought in a single-player match. The
+Softmax league can be downloaded and put on the bot seats of a match. The
 player's cogent downloads them with an actuator, or the player does from the
 chat panel. [cogents.md](cogents.md) covers the connection and the panel, and
 [cogent-replays.md](cogent-replays.md) the other actuators; the result, error
@@ -20,6 +20,7 @@ this page and `test_cogent_opponents.nim` together.
    done, or why it could not be.
 4. In **Single Player**, click a seat. The downloaded policy is under
    **Bot policy**, named `<player>: <policy> v<version>`. **Add bot** seats it.
+   A multiplayer room's seats offer the same list.
 
 Or ask the cogent to do steps 2 and 3.
 
@@ -90,19 +91,29 @@ scratch match, as a cogent's own policy is (`checkPolicy`). One that fails is
 kept and listed with `playable: false`, and is not offered in the setup.
 Delete the two files to remove an opponent.
 
+The policies the player's own cogent sends with `submit_policy` are kept in
+the same folder and offered in the same list, as `Cogent: <name> v<version>`
+([cogents.md](cogents.md), "The cogent's policies"). Their files are
+`cogent-<the name's bytes in hex>.bas` and `.json`. A policy version id is at
+most 80 letters, digits, `-` and `_` and may not start with `cogent-`
+(`safeId`), so a download cannot write a cogent's file and a cogent's policy
+cannot write a download's. They are not league opponents: `opponents`,
+`opponent_find` and `opponent_download` do not list or touch them, and the
+sensor `policies` lists them instead.
+
 ## Where the code is
 
 | File | Role |
 | --- | --- |
-| `games/light_vs_dark/cogentopponents.nim` | Answers each action, runs the listing and the downloads, and reads the opponents folder. |
+| `games/light_vs_dark/cogentopponents.nim` | Answers each action, runs the listing and the downloads, reads the opponents folder, and stores the cogent's own policies there. |
 | `games/light_vs_dark/cogentchat.nim` | Registers the actuators and the sensor (`registerReplays`), hands their arguments to `actOnOpponents`, runs `/opponents` and `/download`, and shows the notices. |
-| `games/light_vs_dark/frontend.nim` | `readOpponents` adds the playable opponents to the setup's bot list when the folder changes. |
+| `games/light_vs_dark/frontend.nim` | `readOpponents` adds the playable opponents, and the cogent's stored policies, to the setup's bot list when the folder changes. |
 | `src/polyworld/softmaxaccounts.nim` | `SoftmaxHttp.start` fetches a whole address and can ask with `elevated`. |
 
 ## Checks
 
 ```sh
-nim r games/light_vs_dark/tests/test_cogent_opponents.nim           # in the LvD suite
+nim r games/light_vs_dark/tests/test_cogent_opponents.nim           # in the LvD suite: the folder, the cogent's stored policies
 nim r -d:cogent games/light_vs_dark/tests/test_cogent_opponents.nim # adds listing and downloads
 ```
 

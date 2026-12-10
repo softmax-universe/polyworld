@@ -5,7 +5,7 @@ league replays from Softmax, list the replay library, have a replay from it
 uploaded to its own storage, open a replay on the player's screen and drive
 its playback and camera. This is how a cogent shows
 the player the moment it is talking about. [cogents.md](cogents.md) covers the
-connection, the chat panel and the cogent's policy.
+connection, the chat panel and the cogent's policies.
 
 The cogent is told all of this in its client guide,
 [`games/light_vs_dark/cogentguide.md`](../games/light_vs_dark/cogentguide.md),
@@ -60,14 +60,12 @@ carry the same `tag`. Every event carries `playback`, what the sensor
 | Name | How it is read | Arguments | Value |
 | --- | --- | --- | --- |
 | `replay_library` | pulled | none | `replays` (at most 200, newest first), `total` |
-| `replay_log` | pulled | `name`; `after` (lines to skip), `limit` (at most 500) | `lines` (JSON objects, oldest first), `total`, `after` when there is more |
 | `playback` | pulled, or subscribed to (pushed at most once a second) | none | what is on screen, below |
 | `client_events` | subscribed to | | the events below, and the opponent ones |
 
 A replay entry, in `replay_library` and `replay_downloaded`, has `name`,
 `playable`, `ticks`, `bytes`, `modified`, `episode` for a downloaded one,
-`policy_log` when the cogent's policy's log of the match is saved beside it
-(see [cogents.md](cogents.md)), and `problem` when it cannot be played.
+and `problem` when it cannot be played.
 
 `playback` has `screen`: `replay`, `match` (a live match), `menu` (the home
 menu) or `other`. With a replay on screen it also has `name`, `tick`,
@@ -116,10 +114,9 @@ send nothing: `playback` reads them.
 
 ## Downloads
 
-A downloaded replay is `Softmax-<episode id>.replay` in the player's replay
-library (`Polyworld/Light vs Dark/Replays` in the user's application data
-folder), beside the player's own recordings. The replay menu shows it like
-any other.
+A downloaded replay is `Softmax-<episode id>.replay` in the player's Windy
+replay store, beside the player's own recordings. The replay menu shows it
+like any other.
 
 The client asks the Softmax API with the player's credential:
 
@@ -202,6 +199,7 @@ node games/light_vs_dark/tools/fake_cogent_workspace.mjs /tmp/demo.replay \
 
 mkdir -p /tmp/lvd-home
 HOME=/tmp/lvd-home SOFTMAX_TOKEN=test SOFTMAX_API_URL=http://127.0.0.1:N/api \
+  WINDY_FILE_STORE_DIR=/tmp/lvd-home/files \
   ./build/lvd --mute                    # a -d:cogent build
 ```
 

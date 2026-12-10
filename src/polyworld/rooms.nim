@@ -9,6 +9,8 @@ const
   MaxSeats* = 64
   MaxParticipants* = 64
   MaxCommandsPerTick* = 1024
+  SavedRoomUnavailable* = "The saved room is no longer available."
+  ReconnectTokenInvalid* = "Reconnect token is unknown or belongs to another game version"
 
 type
   RoomsError* = object of CatchableError
@@ -200,9 +202,13 @@ proc encode*(message: RoomMessage): string =
     result.putIdentity(message.identity)
     result.putString(message.name)
     result.putString(message.token)
+    if message.flag:
+      result.put32(1)
   of Welcome:
     result.put32(message.participant)
     result.putString(message.token)
+    if message.flag:
+      result.put64(message.sequence)
   of CreateRoom, ConfigureRoom, ResizeRoom:
     result.putString(message.name)
     result.put32(uint32(message.flag))
@@ -319,9 +325,16 @@ proc decode*(bytes: string): RoomMessage =
     result.identity = reader.getIdentity()
     result.name = reader.getString(64)
     result.token = reader.getString(64)
+    if reader.cursor < bytes.len:
+      if reader.get32() != 1 or result.token.len == 0:
+        reject("Invalid restart request")
+      result.flag = true
   of Welcome:
     result.participant = reader.get32()
     result.token = reader.getString(64)
+    if reader.cursor < bytes.len:
+      result.sequence = reader.get64()
+      result.flag = true
   of CreateRoom, ConfigureRoom, ResizeRoom:
     result.name = reader.getString(96)
     let flag = reader.get32()

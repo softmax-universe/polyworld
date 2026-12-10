@@ -471,7 +471,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {}
   ),
   StablesBuilding: BuildingStats(
-    gold: 1200, wood: 400, buildTicks: wc1Ticks(1500),
+    gold: 1200, wood: 400, buildTicks: wc1Ticks(3000),
     hp: 500, sightTiles: 4, footprint: (3, 2), foodProvided: 0,
     requires: {BarracksBuilding}
   ),
@@ -481,7 +481,7 @@ const BuildingTable*: array[BuildingKind, BuildingStats] = [
     requires: {BarracksBuilding}
   ),
   BlacksmithBuilding: BuildingStats(
-    gold: 1100, wood: 400, buildTicks: wc1Ticks(1500),
+    gold: 1100, wood: 400, buildTicks: wc1Ticks(3000),
     hp: 800, sightTiles: 4, footprint: (2, 3), foodProvided: 0,
     requires: {BarracksBuilding}
   ),

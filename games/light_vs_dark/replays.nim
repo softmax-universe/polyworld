@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 144'u16
+  ReplayGameVersion* = 152'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -45,7 +45,12 @@ const
   ActionAutoRaise* = 25'u8
   ActionSelfPreservation* = 26'u8
   ActionCancelQueuedBuild* = 27'u8
-  ActionKindHigh* = ActionCancelQueuedBuild
+  ActionRepeatTraining* = 28'u8
+  ActionCancelResearch* = 29'u8
+  ActionKindHigh* = ActionCancelResearch
+  AppendableActions = {ActionMove, ActionAttackMove, ActionAttack,
+    ActionHarvest, ActionDeposit, ActionBuild, ActionRepair, ActionAttackGround,
+    ActionTrain, ActionResearch, ActionUpgradeTower, ActionSetRally}
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
@@ -90,7 +95,7 @@ type
     playerId*: int32
     kind*: uint8
     append*: bool
-      ## Appends a unit order to its FIFO instead of replacing its assignment.
+      ## Queues a unit order, or defers funding for construction and training.
     offset*: FixedVec2
       ## Movement and ground aim offsets from the named tile center.
     entityId*: int32
@@ -112,8 +117,10 @@ type
       ##   Repair    building id, zero, zero
       ##   Cast      spell kind, tile x or unit id, tile y or zero
       ##   Build     building kind, x, y
-      ##   Train     unit kind, unused, unused
+      ##   Train     unit kind, zero, zero
+      ##   RepeatTraining enabled (0 or 1), zero, zero
       ##   Research  research category, zero, zero (next sequential tier)
+      ##   CancelResearch research ticket, zero, zero
       ##   UpgradeTower tower upgrade kind, zero, zero
       ##   SetRally  x, y, unused
       ##   Cancel    unused, unused, unused
@@ -223,10 +230,8 @@ proc record*(recorder: ReplayRecorder, action: ReplayAction) =
   ## Appends one accepted command in deterministic tick order.
   if recorder == nil:
     return
-  if action.append and action.kind notin
-      {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild, ActionRepair, ActionAttackGround}:
-    fail("replay action kind cannot append unit orders")
+  if action.append and action.kind notin AppendableActions:
+    fail("replay action kind cannot append")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
   if action.kind == 0 or action.kind > ActionKindHigh:
@@ -320,10 +325,8 @@ proc validateSetup(setup: Setup) =
 
 proc validateAction*(action: ReplayAction, setup: Setup) =
   ## Validates one command's kind, ownership range, and payload bounds.
-  if action.append and action.kind notin
-      {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild, ActionRepair, ActionAttackGround}:
-    fail("replay action kind cannot append unit orders")
+  if action.append and action.kind notin AppendableActions:
+    fail("replay action kind cannot append")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
   if action.kind == 0 or action.kind > ActionKindHigh:
@@ -441,6 +444,12 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay train does not name a structure")
     if action.first < 0 or action.first > int32(UnitKind.high.ord):
       fail("replay train names an unknown unit")
+    if action.second != 0 or action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay train has an invalid command payload")
+  of ActionRepeatTraining:
+    if not action.entityId.isPlayerBuildingId or action.first notin 0'i32 .. 1'i32 or
+        action.second != 0 or action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay repeat training command is invalid")
   of ActionSetRally:
     if not action.entityId.isPlayerBuildingId:
       fail("replay rally does not name a structure")
@@ -455,6 +464,11 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         action.second != 0 or action.third != 0 or action.append or
         action.offset != FixedVec2Zero:
       fail("replay training cancellation is invalid")
+  of ActionCancelResearch:
+    if not action.entityId.isPlayerBuildingId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay research cancellation is invalid")
   of ActionCancelQueuedBuild:
     if not action.entityId.isUnitId or action.first <= 0 or
         action.second != 0 or action.third != 0 or action.append or

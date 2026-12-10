@@ -39,12 +39,6 @@ doAssert state.asides.len == 1
 doAssert state.feed.len == 2 and state.feed[1].text == "/cogentish plan"
 doAssert delivered() > 0
 
-# What the cogent says is shown to this player only.
-let before = delivered()
-state.addLocalLine("Cogent", "Farms first.")
-doAssert state.feed[^1].localNotice and state.feed[^1].name == "Cogent"
-doAssert delivered() == before
-
 var aside: string
 doAssert cogentAside("/cogent  attack now ", aside) and aside == "attack now"
 doAssert not cogentAside("say /cogent hi", aside)

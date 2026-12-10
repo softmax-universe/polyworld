@@ -119,7 +119,7 @@ for session in sessions:
     doAssert cleric.tile != starts[player] and cleric.orderQueue.len == 0
     doAssert w.units[w.unitIndex(patients[player])].hp == 1
     doAssert cleric.mana == CasterStartingMana +
-      w.tick div CasterManaRegenTicks
+      w.tick div casterManaRegenInterval(cleric.kind)
   doAssert regenerated
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   let playback = Game(world: initial.clone())

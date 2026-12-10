@@ -38,7 +38,8 @@ proc buildingProgress*(building: Building): BuildingProgress =
   if building.researchTicks > 0:
     return progress(ResearchWork, building.researchTicks,
       building.researchTotal)
-  if building.queueLength > 0 and building.queue[0] > 0:
+  if building.queueLength > 0 and building.queue[0] > 0 and
+      building.queueFunding[0] != TrainingWaiting:
     # Only the front of the queue trains; a blocked spawn stays full.
     let kind = UnitKind(building.queue[0] - 1)
     return progress(TrainingWork, building.trainTicks,

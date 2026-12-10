@@ -10,10 +10,11 @@ const
   PanelMinimap* = vec2(282, 320)
   PanelSelection* = vec2(364, 225)
   PanelBuild* = vec2(358, 310)
-  SpectatorScoreWidth* = 440.0'f
+  SpectatorScoreWidth* = 510.0'f
   SpectatorScoreRowHeight* = 28.0'f
   SpectatorScoreHeaderHeight* = 28.0'f
   SpectatorScorePadding* = 12.0'f
+  SpectatorScoreScrollbarWidth* = 3.0'f
   ControlGroupButtonSize* = 36.0'f
   ControlGroupColumnWidth* = ControlGroupButtonSize + 8
   MaxControlGroupButtons* = 10
@@ -43,14 +44,26 @@ type
     slots*: seq[GameUiPanel]
     footer*: array[5, GameUiPanel]
 
+  SpectatorScoreColumn* = enum
+    ScoreGold, ScoreWood, ScoreFood, ScoreKills, ScoreDeaths
+
   SpectatorScoreLayout* = object
     panel*, header*, body*, nameHeader*: GameUiPanel
-    metricHeaders*: array[3, GameUiPanel]
+    metricHeaders*: array[SpectatorScoreColumn, GameUiPanel]
     contentHeight*, maxScroll*: float32
 
   SpectatorScoreRow* = object
     panel*, name*, marker*: GameUiPanel
-    metrics*: array[3, GameUiPanel]
+    metrics*: array[SpectatorScoreColumn, GameUiPanel]
+
+const
+  SpectatorMetricWidths: array[SpectatorScoreColumn, float32] = [
+    58.0'f, 58.0'f, 76.0'f, 48.0'f, 60.0'f
+  ]
+  SpectatorMetricsWidth = block:
+    var total = 0.0'f
+    for width in SpectatorMetricWidths: total += width
+    total
 
 proc showPlaybackControls*(replayMode: bool, playerSlot: int32,
     participant = 0'u32, seats: openArray[Seat] = []): bool =
@@ -108,15 +121,21 @@ proc spectatorScoreLayout*(layout: GameUiLayout,
     size: vec2(result.header.size.x, result.panel.size.y - fixedHeight))
   result.maxScroll = max(0, result.contentHeight - result.body.size.y)
   let
-    metricWidth = min(66.0'f, result.header.size.x * 0.18'f)
-    identityWidth = result.header.size.x - metricWidth * 3
+    gutter = if result.maxScroll > 0: SpectatorScoreScrollbarWidth else: 0.0'f
+    contentWidth = max(0.0'f, result.header.size.x - gutter)
+    metricsWidth = min(SpectatorMetricsWidth,
+      max(0.0'f, min(contentWidth * 0.76'f, contentWidth - 26.0'f)))
+    metricScale = metricsWidth / SpectatorMetricsWidth
+    identityWidth = contentWidth - metricsWidth
   result.nameHeader = GameUiPanel(origin: result.header.origin,
     size: vec2(identityWidth, SpectatorScoreHeaderHeight))
-  for index in 0 ..< result.metricHeaders.len:
-    result.metricHeaders[index] = GameUiPanel(
-      origin: result.header.origin +
-        vec2(identityWidth + index.float32 * metricWidth, 0),
-      size: vec2(metricWidth, SpectatorScoreHeaderHeight))
+  var x = result.header.origin.x + identityWidth
+  for column in SpectatorScoreColumn:
+    let columnWidth = SpectatorMetricWidths[column] * metricScale
+    result.metricHeaders[column] = GameUiPanel(
+      origin: vec2(x, result.header.origin.y),
+      size: vec2(columnWidth, SpectatorScoreHeaderHeight))
+    x += columnWidth
 
 proc spectatorScoreRow*(layout: SpectatorScoreLayout, index: int,
     scroll = 0.0'f): SpectatorScoreRow =
@@ -134,7 +153,7 @@ proc spectatorScoreRow*(layout: SpectatorScoreLayout, index: int,
   result.name = GameUiPanel(origin: result.panel.origin + vec2(22, 0),
     size: vec2(max(0, layout.nameHeader.size.x - 26),
       SpectatorScoreRowHeight))
-  for column in 0 ..< result.metrics.len:
+  for column in SpectatorScoreColumn:
     result.metrics[column] = GameUiPanel(
       origin: vec2(layout.metricHeaders[column].origin.x,
         result.panel.origin.y),

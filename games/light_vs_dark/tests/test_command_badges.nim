@@ -121,7 +121,7 @@ proc paneLayout(sk: Silky): BuildPanels =
   let
     contextual = run.world.contextualActions(0, selectedIds)
     extra = (contextual * BuildMenuActions != {}) or
-      run.world.rallyProducerIndex(0, primaryId) >= 0
+      run.world.rallyProducer(0, primaryId).id != NoEntity
   sk.beginUi(window, window.size)
   result = sk.beginFrame(currentChrome(window).build).buildPanels(
     paneActions().len + ord(extra), reserveFooter = contextual * StanceActions != {})

@@ -2,11 +2,11 @@ import
   std/[os, strutils, tempfiles],
   windy,
   polyworld/[replaysaves, sounds],
-  ../[game, graphics, presets, replaylibraries, replays, sim]
+  ../[game, graphics, presets, replaystores, sim]
 
 proc testReplaySaving() =
   ## Exercises automatic recording through the native renderer and cleanup.
-  const DataVariable = when defined(windows): "APPDATA" else: "XDG_DATA_HOME"
+  const DataVariable = "WINDY_FILE_STORE_DIR"
   let
     directory = createTempDir("lvd-graphics-replays-", "")
     hadData = existsEnv(DataVariable)
@@ -26,8 +26,6 @@ proc testReplaySaving() =
     else:
       delEnv(DataVariable)
     removeDir(directory)
-  let library = replayDirectory()
-  doAssert library.startsWith(directory)
   options.windowWidth = 640
   options.windowHeight = 480
   options.playerSlot = 1
@@ -46,21 +44,21 @@ proc testReplaySaving() =
   var completionSaved = false
   discard runGraphics(hidden = true, autoSaveReplay = true,
     hooks = GraphicsHooks(frame: proc(): bool =
-      ## Observes a completed file before returning from the match renderer.
+      ## Observes a committed recording before returning from the match renderer.
       inc frames
       setSoundMuted(true)
       doAssert frames < 300, "The short match did not finish."
       if run.world.tick < config.maxTicks:
         return false
-      let entries = listReplays(library)
+      let entries = listStoredReplays()
       doAssert entries.len == 1 and entries[0].playable
-      doAssert loadReplay(entries[0].path).hashes.len == config.maxTicks
+      doAssert loadStoredReplay(entries[0].path).hashes.len == config.maxTicks
       completionSaved = true
       true
     )
   )
   doAssert completionSaved
-  doAssert listReplays(library).len == 1,
+  doAssert listStoredReplays().len == 1,
     "Exiting a completed match must not save the same snapshot twice."
   doAssert window.onFrame == nil and window.onButtonPress == nil
   echo "LvD completed replay saves before exit without duplication."
@@ -72,15 +70,15 @@ proc testReplaySaving() =
     hooks = GraphicsHooks(frame: proc(): bool =
       ## Stops a live match before its completion autosave can run.
       setSoundMuted(true)
-      doAssert listReplays(library).len == 1
+      doAssert listStoredReplays().len == 1
       exitTick = run.world.tick
       true
     )
   )
   doAssert exitTick < config.maxTicks
-  let entries = listReplays(library)
+  let entries = listStoredReplays()
   doAssert entries.len == 2 and entries[0].playable
-  doAssert loadReplay(entries[0].path).hashes.len == exitTick
+  doAssert loadStoredReplay(entries[0].path).hashes.len == exitTick
   echo "LvD leaving a partial match saves its available ticks."
 
   initializeLocalMatch(config, ["", ""])
@@ -91,7 +89,7 @@ proc testReplaySaving() =
       true
     )
   )
-  doAssert listReplays(library).len == 2
+  doAssert listStoredReplays().len == 2
   echo "LvD disabled automatic saving leaves the library unchanged."
 
   let blockedExport = directory / "blocked-export"
@@ -110,7 +108,7 @@ proc testReplaySaving() =
   except ReplayExportError:
     exportRejected = true
   doAssert exportRejected
-  doAssert listReplays(library).len == 3,
+  doAssert listStoredReplays().len == 3,
     "A failed explicit export must not prevent the separate library save."
   doAssert window.onFrame == nil and window.onButtonPress == nil
   options.recordPath = ""
@@ -134,8 +132,12 @@ proc testReplaySaving() =
     doAssert "Cannot save replay" in error.msg
   doAssert rejected
   doAssert window.onFrame == nil and window.onButtonPress == nil
-  discard recordingData()
-  doAssert listReplays(library).len == 3
+  let unsaved = recordingData()
+  putEnv(DataVariable, directory)
+  doAssert listStoredReplays().len == 3
+  let retried = saveStoredReplay(unsaved)
+  doAssert listStoredReplays().len == 4
+  doAssert loadStoredReplay(retried).hashes == unsaved.hashes
   echo "LvD failed saves clean callbacks and preserve the recording for retry."
 
 testReplaySaving()

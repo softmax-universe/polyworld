@@ -440,9 +440,6 @@ block upgradeSurvivesNetworkAndReplayCodecs:
     game.recorder.record(action)
     let cloned = world.clone()
     let before = world.hash()
-    action.append = true
-    doAssert not world.applyReplayAction(action)
-    action.append = false
     action.second = 1
     doAssert not world.applyReplayAction(action)
     action.second = 0
@@ -458,6 +455,34 @@ block upgradeSurvivesNetworkAndReplayCodecs:
     doAssert decoded.actions.len == 1
     doAssert decoded.actions[0].kind == ActionUpgradeTower
     doAssert decoded.actions[0].first == kind.ord.int32
+
+block deferredTowerUpgradeQueuesAndFunds:
+  let arena = fixture()
+  let world = arena.world
+  let stats = towerUpgradeStats(GuardTowerUpgrade)
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  doAssert not world.canUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32)
+  doAssert world.canUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32, deferred = true)
+  doAssert world.applyUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32, deferred = true)
+  let tower = addr world.buildings[world.buildingIndex(arena.tower)]
+  doAssert tower.towerUpgradeTarget == GuardTowerUpgrade
+  doAssert tower.towerUpgradeTicks == 0
+  # Stays queued without resources.
+  world.run(5)
+  doAssert tower.towerUpgradeTicks == 0
+  # Cancelling a queued unpaid upgrade clears it cleanly.
+  doAssert world.applyCancel(0, arena.tower)
+  doAssert tower.towerUpgradeTarget == NoTowerUpgrade
+  # Re-queue deferred, then grant resources -> auto-funds and finishes.
+  doAssert world.applyUpgradeTower(0, arena.tower, GuardTowerUpgrade.ord.int32, deferred = true)
+  world.players[0].gold = stats.gold
+  world.players[0].wood = stats.wood
+  world.run(1)
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+  doAssert tower.towerUpgradeTicks > 0
+  world.run(stats.ticks)
+  doAssert tower.towerUpgrade == GuardTowerUpgrade
 
 block catapultTurnsBeforeMovingAndDoesNotSnapOnRepath:
   let

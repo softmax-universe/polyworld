@@ -86,6 +86,35 @@ block minersRemainBookmarked:
   doAssert groups.recallControlGroup(1, world, 0) == @[miner]
 echo "Workers remain selectable through their group while inside a mine"
 
+block producerBlueprintKeepsItsControlGroup:
+  let
+    world = trafficFixture(0, "open").world
+    builder = world.spawnUnit(0, PeonUnit, tile2(30, 30))
+    worker = world.units[world.unitIndex(builder)]
+  var groups: ControlGroups
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  doAssert world.applyBuild(0, builder, BarracksBuilding.ord, 35, 30, append = true)
+  var blueprint = NoEntity
+  for order in worker.plannedBuilds():
+    blueprint = order.buildId
+  doAssert blueprint != NoEntity and world.ghostProducer(blueprint).id == blueprint
+  groups.saveControlGroup(0, world, 0, [blueprint])
+  doAssert groups.recallControlGroup(0, world, 0) == @[blueprint]
+  doAssert groups.recallControlGroup(0, world, 1).len == 0
+  world.players[0].gold = 10000
+  world.players[0].wood = 10000
+  for tick in 0 ..< TickRate * 10:
+    if world.hasBuilding(blueprint): break
+    world.tickWorld(nil)
+  doAssert world.hasBuilding(blueprint) and world.ghostProducer(blueprint).id == NoEntity
+  groups.pruneControlGroups(world, 0)
+  doAssert groups.recallControlGroup(0, world, 0) == @[blueprint]
+  doAssert world.applyCancel(0, blueprint)
+  groups.pruneControlGroups(world, 0)
+  doAssert groups.recallControlGroup(0, world, 0).len == 0
+echo "Control groups retain a producer through foundation and release its ID on cancellation"
+
 block deadRemovedAndTransferredMembers:
   let
     world = trafficFixture(0, "open").world

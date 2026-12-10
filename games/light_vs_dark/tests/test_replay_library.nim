@@ -1,7 +1,8 @@
 import
   std/[os, strutils, tempfiles, times],
   polyworld/tapes,
-  ../content, ../replays, ../replaylibraries
+  ../content, ../replays, ../replaylibraries, ../replaystores
+import polyworld/replaystores as sharedStores
 
 const RecordedTicks = DecisionTicks * 2
 
@@ -202,5 +203,75 @@ proc testLibrary() =
   doAssert rejected
   doAssert readFile(occupied) == "keep this file"
 
+proc testManagedLibrary() =
+  ## Uses a fresh Windy data root, including for explicit imports.
+  let root = createTempDir("lvd-managed-replays-", "")
+  let previousRoot = getEnv("WINDY_FILE_STORE_DIR")
+  putEnv("WINDY_FILE_STORE_DIR", root / "store")
+  defer:
+    if previousRoot.len > 0:
+      putEnv("WINDY_FILE_STORE_DIR", previousRoot)
+    else:
+      delEnv("WINDY_FILE_STORE_DIR")
+    removeDir(root)
+
+  echo "Testing the Windy replay library"
+  doAssert listStoredReplays().len == 0
+  let data = sampleReplay()
+  let bytes = encodeReplay(data)
+  let id = saveStoredReplay(data)
+  let second = saveStoredReplay(data)
+  doAssert id.len > 0 and second != id
+  let entries = listStoredReplays()
+  doAssert entries.len == 2
+  doAssert entries[0].path == second and entries[1].path == id
+  doAssert entries[0].name != entries[1].name
+  doAssert entries[1].playable and entries[1].ticks == RecordedTicks
+  doAssert entries[1].size == bytes.len
+  doAssert readStoredReplayBytes(id) == bytes
+  doAssert loadStoredReplay(id).actions == data.actions
+  try:
+    discard readStoredReplayBytes(id, maxBytes = bytes.len - 1)
+    doAssert false, "The caller's read limit should apply to stored replays."
+  except ReplayError:
+    discard
+
+  let external = root / "Imported match.replay"
+  writeFile(external, bytes)
+  let imported = importStoredReplay(external)
+  doAssert listStoredReplays()[0].name.startsWith("Imported match-")
+  doAssert listStoredReplays()[0].name.endsWith(".replay")
+  doAssert readStoredReplayBytes(imported) == bytes
+  doAssert readFile(external) == bytes
+
+  var old = bytes
+  old.changeVersion(ReplayMagic.len + 2, ReplayGameVersion + 1)
+  old.changeVersion(ReplayMagic.len + 8 + ReplayGame.len, ReplayGameVersion + 1)
+  let named = storeReplayBytes(old, "Episode.replay")
+  doAssert named.path == "Episode.replay" and not named.playable
+  let incompatible = listStoredReplays()[0]
+  doAssert incompatible.path == named.path and not incompatible.playable
+  doAssert incompatible.problem.len > 0 and readStoredReplayBytes(named.path) == old
+  var nextLibrary = Library
+  nextLibrary.format.gameVersion = ReplayGameVersion + 1
+  let stored = sharedStores.finishReplayStoreRequest(beginReplayStoreList()).entries
+  doAssert sharedStores.replayStoreEntries(nextLibrary, stored)[0].playable
+  let updated = storeReplayBytes(bytes, named.path)
+  doAssert updated.path == named.path and listStoredReplays().len == 4
+  doAssert listStoredReplays()[0].playable and readStoredReplayBytes(named.path) == bytes
+  var wrongTapeVersion = bytes
+  wrongTapeVersion.changeVersion(ReplayMagic.len + 8 + ReplayGame.len, 0)
+  doAssert not storeReplayBytes(wrongTapeVersion, named.path).playable
+  doAssert not listStoredReplays()[0].playable
+
+  writeFile(external, "not a replay")
+  try:
+    discard importStoredReplay(external)
+    doAssert false, "An invalid external file should not make a stored entry."
+  except ReplayError:
+    discard
+  doAssert listStoredReplays().len == 4
+
 testLibrary()
+testManagedLibrary()
 echo "LvD replay library checks passed without touching the user library."

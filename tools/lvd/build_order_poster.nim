@@ -1,218 +1,241 @@
 ## nim c -r tools/lvd/build_order_poster.nim docs/lvd-balance/build-orders.json
-import std/[json, math, os, strutils, tables]
+import std/[algorithm, json, math, os, strutils, tables]
 import pixie, chroma, vmath
+import ../../games/light_vs_dark/content
+import ../../games/light_vs_dark/assets as lvdAssets
+import polyworld/assets as sharedAssets
+import poster_theme
 
 const
-  Margin = 56
-  Gap = 28
-  CardWidth = 1300
-  HeaderHeight = 176
-  CardHeader = 294
-  FormationWidth = 520
-  FormationHeight = 195
-  LineHeight = 34
-  ColumnWidth = (CardWidth - 3 * Gap) div 2
-  FooterHeight = 108
-
-let
-  background = parseHtmlColor("#0b1119")
-  card = parseHtmlColor("#141e2b")
-  rule = parseHtmlColor("#354456")
-  white = parseHtmlColor("#eff3f9")
-  muted = parseHtmlColor("#b2bfd1")
-  gold = parseHtmlColor("#e5bf78")
-  green = parseHtmlColor("#8bdfb5")
+  Margin = 44
+  Gap = 22
+  Columns = 3
+  CardWidth = 1030
+  HeaderHeight = 137
+  StepsTop = 166
+  StepsPerRow = 9
+  StepSize = 84
+  StepStride = 107
+  RowStride = 96
 
 type
-  Step = object
+  Job = enum
+    NoJob, Gold, Wood, ExpansionGold
+
+  BuildStep = object
     action, item: string
-    first, last: float
+    previous, assignment: Job
     count: int
 
   BuildCard = object
-    id, title, tag, note: string
-    hallCount: int
-    measured: float
-    comparison: string
-    production, economy: seq[Step]
+    id, title: string
+    tier, halls: int
+    seconds: float
+    steps: seq[BuildStep]
 
 var regular, bold: Font
-
-proc box(image: Image, x, y, width, height: int, tint: Color) =
-  let ctx = newContext(image)
-  ctx.fillStyle = tint
-  ctx.fillRect(x.float32, y.float32, width.float32, height.float32)
+var icons: Table[string, Image]
 
 proc text(image: Image, value: string, x, y, width: int, size: float32,
-    tint = white, strong = false) =
+    tint = posterText, strong = false, align = LeftAlign) =
+  ## Fits names to the card and keeps icon counts legible.
   let font = if strong: bold else: regular
   font.size = size
   while font.layoutBounds(value).x > width.float32:
     font.size -= 1
   font.paint.color = tint
-  image.fillText(font.typeset(value, vec2(width.float32, 100)),
+  image.fillText(font.typeset(value, vec2(width.float32, 100), hAlign = align),
     translate(vec2(x.float32, y.float32)))
 
-proc clock(seconds: float, tenths = false): string =
-  let deciseconds = int(round(seconds * 10))
-  let whole = if tenths: deciseconds div 10 else: int(seconds)
-  result = $(whole div 60) & ":" & align($(whole mod 60), 2, '0')
-  if tenths: result.add "." & $(deciseconds mod 10)
+proc icon(image: Image, path: string, x, y, size: int) =
+  ## Draws a cached game portrait or ability icon.
+  if path notin icons:
+    icons[path] = readImage(path)
+  image.draw(icons[path].resize(size, size), translate(vec2(x.float32, y.float32)))
 
-proc itemName(item: string): string =
-  case item
-  of "PeonUnit": "Worker"
-  of "ClericUnit": "Necrolyte"
-  of "MageUnit": "Warlock"
-  of "KnightUnit": "Rider"
-  of "LumberMillBuilding": "Lumber Mill"
-  of "TownHallBuilding": "Town Hall"
-  of "SpidersResearch", "SpidersSpell": "Summon Spiders"
-  of "DaemonResearch", "DaemonSpell": "Summon Daemon"
-  of "FleshBindResearch": "Flesh Bind"
-  of "GuardTowerUpgrade": "Guard Tower"
-  of "CannonTowerUpgrade": "Cannon Tower"
-  else: item.replace("Building", "").replace("Unit", "")
+proc job(name: string): Job =
+  ## Maps the saved worker assignment to its resource badge.
+  case name
+  of "gold": Gold
+  of "wood": Wood
+  of "expansionGold": ExpansionGold
+  else: NoJob
 
-proc addStep(steps: var seq[Step], event: JsonNode, action, item: string) =
-  let second = event["second"].getFloat
-  if steps.len > 0 and steps[^1].action == action and steps[^1].item == item:
-    inc steps[^1].count
-    steps[^1].last = second
-  else:
-    steps.add Step(action: action, item: item, first: second, last: second, count: 1)
-
-proc hallLabel(count: int): string =
-  if count == 1: "1 HALL" else: "2 HALLS"
-
-proc routeWorker(steps: var seq[Step], jobs: var Table[int, string],
-    event: JsonNode, job, destination, resource: string) =
-  let worker = event["worker"].getInt
-  let previous = jobs.getOrDefault(worker)
-  if previous == job: return
-  if previous.len == 0:
-    steps.addStep(event, "Send", destination)
-  else:
-    let origin = if previous == "expansionGold": "expansion gold" else: previous
-    steps.addStep(event, "Switch", "from " & origin & " to " & resource)
-  jobs[worker] = job
+proc addStep(steps: var seq[BuildStep], action, item: string,
+    assignment = NoJob, previous = NoJob) =
+  ## Batches adjacent identical orders while preserving timeline order.
+  let step = BuildStep(action: action, item: item, assignment: assignment,
+    previous: previous, count: 1)
+  if steps.len > 0:
+    let last = steps[^1]
+    if last.action == action and last.item == item and last.assignment == assignment and
+        last.previous == previous:
+      inc steps[^1].count
+      return
+  steps.add step
 
 proc buildCard(goal: JsonNode): BuildCard =
-  let economy = goal["bestByEconomy"]
-  let oneHall = economy.getOrDefault("oneHall")
-  let twoHalls = economy.getOrDefault("twoHalls")
-  if oneHall == nil and twoHalls == nil:
-    raise newException(ValueError, "No completed result for " & goal["id"].getStr)
-  let expand = twoHalls != nil and
-    (oneHall == nil or twoHalls["seconds"].getFloat < oneHall["seconds"].getFloat)
-  let preferred = if expand: twoHalls else: oneHall
-  let alternate = if expand: oneHall else: twoHalls
-  result.hallCount = if expand: 2 else: 1
-  let planId = preferred["plan"]["planId"].getStr
-  let runs = goal["runs"]
+  ## Projects the fastest measured opening onto a single timeline.
+  let
+    routes = goal["bestByEconomy"]
+    oneHall = routes{"oneHall"}
+    twoHalls = routes{"twoHalls"}
+    preferred = if twoHalls != nil and
+        (oneHall == nil or twoHalls["seconds"].getFloat < oneHall["seconds"].getFloat):
+      twoHalls
+    else:
+      oneHall
+    planId = preferred{"plan", "planId"}.getStr
   var measured: JsonNode
-  for run in runs:
+  for run in goal["runs"]:
     if run["planId"].getStr == planId and run["completed"].getBool:
       measured = run
       break
-  if measured == nil or measured["finalCounts"]["TownHallBuilding"].getInt != result.hallCount:
-    raise newException(ValueError, "Missing completed replay for " & goal["id"].getStr)
+  if measured == nil:
+    raise newException(ValueError, "Missing completed opening for " & goal["id"].getStr)
   result.id = goal["id"].getStr
   result.title = goal["title"].getStr
-  let tier = case result.id
+  result.halls = measured["finalCounts"]["TownHallBuilding"].getInt
+  result.seconds = measured["seconds"].getFloat
+  result.tier = case result.id
     of "archers", "soldiers": 1
     of "spiders", "daemon": 3
     else: 2
-  result.tag = "TIER " & $tier
-  let planned = goal["plannedSeconds"].getFloat
-  result.measured = measured["seconds"].getFloat
-  let trials = goal.getOrDefault("testedCandidates").getInt(runs.len)
-  result.note = "MODEL " & planned.clock(tenths = true) & " · " & $trials & " tested"
-  if alternate != nil:
-    result.comparison = hallLabel(3 - result.hallCount) & "  " &
-      alternate["seconds"].getFloat.clock(tenths = true)
-  var gatheringJobs: Table[int, string]
+  var workerJobs: Table[int, Job]
   for event in measured["events"]:
-    let kind = event["kind"].getStr
-    let item = event.getOrDefault("item").getStr
-    case kind
-    of "build", "train", "research", "upgrade", "cast":
-      if kind == "train" and item == "PeonUnit":
-        let label = if event.getOrDefault("job").getStr == "expansionGold":
-          "worker at expansion Hall"
-        else: "worker"
-        result.economy.addStep(event, "Train", label)
-      elif kind == "build" and item == "TownHallBuilding":
-        let location = "(" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
-        result.production.addStep(event, "Build", "expansion Town Hall at " & location)
-      else:
-        result.production.addStep(event, kind.capitalizeAscii, item.itemName)
-    of "move":
-      if item != "MageUnit":
-        let destination = item.itemName & " to (" & $event["x"].getInt & ", " & $event["y"].getInt & ")"
-        result.production.addStep(event, "Move", destination)
-    of "gather":
-      let resource = if item == "expansionGold": "expansion mine #" & $event["target"].getInt
-        else: item
-      let destination = if item == "gold": "to main mine" else: "to " & resource
-      result.economy.routeWorker(gatheringJobs, event, item, destination, resource)
-    of "scout":
-      if item == "wood":
-        result.economy.routeWorker(gatheringJobs, event, item, "toward trees", item)
-      else:
-        result.economy.addStep(event, "Send", "toward the " & item)
-    else: discard
+    let
+      action = event["kind"].getStr
+      item = event{"item"}.getStr
+    if action in ["build", "research", "upgrade", "cast", "train"]:
+      let assignment = if item == $PeonUnit: event{"job"}.getStr.job else: NoJob
+      result.steps.addStep(action, item, assignment)
+    elif action in ["scout", "gather"]:
+      let assignment = item.job
+      if assignment == NoJob:
+        continue
+      let
+        worker = event["worker"].getInt
+        previous = workerJobs.getOrDefault(worker)
+      if previous == NoJob and event["tick"].getInt == 0:
+        result.steps.addStep("assign", $PeonUnit, assignment)
+      elif previous != NoJob and previous != assignment:
+        result.steps.addStep("switch", $PeonUnit, assignment, previous)
+      workerJobs[worker] = assignment
 
-proc s(value: JsonNode, key, fallback: string): string =
-  value.getOrDefault(key).getStr(fallback)
-
-proc n(value: JsonNode, key: string, fallback: int): int =
-  value.getOrDefault(key).getInt(fallback)
-
-proc stepLabel(step: Step): string =
-  result = step.action & " "
-  if step.action in ["Send", "Switch"]:
-    result.add $step.count & (if step.count == 1: " worker " else: " workers ") & step.item
+proc stepArt(step: BuildStep): string =
+  ## Uses build and upgrade portraits, and the game's spell art.
+  case step.action
+  of "build":
+    lvdAssets.buildingPortraitPath(LightPlayer, parseEnum[BuildingKind](step.item))
+  of "upgrade":
+    lvdAssets.towerUpgradePortraitPath(parseEnum[TowerUpgrade](step.item))
+  of "train", "assign", "switch":
+    lvdAssets.unitPortraitPath(LightPlayer, parseEnum[UnitKind](step.item))
+  of "research":
+    lvdAssets.researchIconPath(parseEnum[ResearchKind](step.item), 1)
+  of "cast":
+    lvdAssets.researchIconPath(spellResearch(parseEnum[SpellKind](step.item)), 1)
   else:
-    if step.count > 1: result.add $step.count & "× "
-    result.add step.item
+    raise newException(ValueError, "Unknown build step " & step.action)
 
-proc drawSteps(image: Image, steps: seq[Step], title: string, x, y: int) =
-  image.text(title, x, y, ColumnWidth, 23, gold, strong = true)
-  for i, step in steps:
-    let baseline = y + 38 + i * LineHeight
-    var timing = step.first.clock
-    if timing != step.last.clock: timing.add "–" & step.last.clock
-    image.text(timing, x, baseline, 118, 20, muted)
-    image.text(step.stepLabel, x + 124, baseline - 2, ColumnWidth - 124, 25)
+proc rightArrow(image: Image, x, y: int, length = 14) =
+  ## Connects one icon to the next in reading order.
+  let ctx = newContext(image)
+  ctx.lineWidth = 2.5
+  ctx.strokeStyle = posterGold
+  let tip = vec2((x + length).float32, y.float32)
+  ctx.beginPath()
+  ctx.moveTo(vec2(x.float32, y.float32))
+  ctx.lineTo(tip)
+  ctx.moveTo(tip + vec2(-5, -5))
+  ctx.lineTo(tip)
+  ctx.lineTo(tip + vec2(-5, 5))
+  ctx.stroke()
 
-proc drawCard(image: Image, data: BuildCard, root: string, x, y, height: int) =
-  image.box(x, y, CardWidth, height, card)
-  image.box(x, y, CardWidth, 3, rule)
-  image.text(data.tag, x + Gap, y + 20, CardWidth - Gap * 2, 20, gold,
-    strong = true)
-  let timingX = x + CardWidth - Gap - 275
-  image.text(data.title, x + Gap, y + 49, timingX - x - Gap * 2, 39, strong = true)
-  let formation = readImage(root / (data.id & ".png"))
-  image.draw(formation.resize(FormationWidth, FormationHeight),
-    translate(vec2((x + Gap).float32, (y + 91).float32)))
-  image.text(data.hallCount.hallLabel & "  " & data.measured.clock(tenths = true), timingX,
-    y + 42, 275, 36, green, strong = true)
-  if data.comparison.len > 0:
-    image.text(data.comparison, timingX, y + 94, 275, 25, gold)
-  image.text(data.note, timingX, y + 140, 275, 20, muted)
-  image.box(x + Gap, y + CardHeader - 14, CardWidth - 2 * Gap, 2, rule)
-  image.drawSteps(data.production, "BUILD ORDER", x + Gap, y + CardHeader)
-  image.drawSteps(data.economy, "MINE · WOOD · WORKERS", x + 2 * Gap + ColumnWidth,
-    y + CardHeader)
+proc resourceIcon(assignment: Job): string =
+  ## Returns the badge shown on an assigned worker.
+  case assignment
+  of Gold: sharedAssets.IconDir / "gold.png"
+  of Wood: sharedAssets.IconDir / "wood.png"
+  of ExpansionGold: lvdAssets.buildingPortraitPath(LightPlayer, GoldMineBuilding)
+  else: raise newException(ValueError, "Worker icon needs a resource")
+
+proc drawStep(image: Image, step: BuildStep, x, y: int) =
+  ## Labels training, worker switches, and casts on the relevant icon.
+  image.posterFrame(x, y, StepSize, StepSize)
+  image.icon(step.stepArt, x + 6, y + 6, StepSize - 12)
+  if step.action == "train":
+    image.posterResult(x + 4, y + 4, 23, 23, passed = true)
+    image.text("+", x + 4, y + 1, 23, 20, posterGreen, strong = true, align = CenterAlign)
+  if step.action == "switch":
+    image.posterHeader(x + 4, y + 54, 76, 26)
+    image.icon(step.previous.resourceIcon, x + 6, y + 52, 28)
+    image.rightArrow(x + 36, y + 67, length = 12)
+    image.icon(step.assignment.resourceIcon, x + 50, y + 52, 28)
+  elif step.assignment != NoJob:
+    image.icon(step.assignment.resourceIcon, x + 47, y + 46, 34)
+  if step.action == "cast":
+    image.posterResult(x + 4, y + 54, 26, 26, passed = true)
+    let ctx = newContext(image)
+    let center = vec2((x + 17).float32, (y + 67).float32)
+    ctx.fillStyle = posterGreen
+    ctx.beginPath()
+    ctx.moveTo(center + vec2(0, -9))
+    ctx.lineTo(center + vec2(3, -3))
+    ctx.lineTo(center + vec2(9, 0))
+    ctx.lineTo(center + vec2(3, 3))
+    ctx.lineTo(center + vec2(0, 9))
+    ctx.lineTo(center + vec2(-3, 3))
+    ctx.lineTo(center + vec2(-9, 0))
+    ctx.lineTo(center + vec2(-3, -3))
+    ctx.closePath()
+    ctx.fill()
+  if step.count > 1:
+    image.posterHeader(x + 47, y + 4, 33, 24)
+    image.text("×" & $step.count, x + 47, y + 6, 33, 16, posterGold,
+      strong = true, align = CenterAlign)
+
+proc finishTime(seconds: float): string =
+  ## Formats the measured match-clock completion time.
+  let tenths = int(round(seconds * 10))
+  $(tenths div 600) & ":" & align($(tenths div 10 mod 60), 2, '0') & "." & $(tenths mod 10)
+
+proc cardHeight(card: BuildCard): int =
+  ## Leaves enough space for every row of the timeline.
+  StepsTop + ((card.steps.len + StepsPerRow - 1) div StepsPerRow) * RowStride + 18
+
+proc drawCard(image: Image, card: BuildCard, root: string, x, y, height: int) =
+  ## Renders the goal and measured finish above the icon timeline.
+  image.posterWindow(x, y, CardWidth, height)
+  image.text("TIER " & $card.tier, x + 24, y + 17, 180, 18, posterGold, strong = true)
+  let formation = readImage(root / (card.id & ".png"))
+  formation.matchPosterMatte(rgbx(28, 28, 29, 255))
+  image.draw(formation.resize(335, 126),
+    translate(vec2((x + (CardWidth - 335) div 2).float32, (y + 46).float32)))
+  image.text(card.title, x + 24, y + 41, CardWidth - 288, 36, strong = true)
+  let timeX = x + CardWidth - 242
+  image.text(card.seconds.finishTime, timeX, y + 22, 212, 52, posterGreen,
+    strong = true, align = RightAlign)
+  image.text($card.halls & (if card.halls == 1: " HALL" else: " HALLS"),
+    timeX, y + 88, 212, 18, posterMuted, align = RightAlign)
+  for index, step in card.steps:
+    let
+      row = index div StepsPerRow
+      column = index mod StepsPerRow
+      count = min(StepsPerRow, card.steps.len - row * StepsPerRow)
+      atX = x + 34 + column * StepStride
+      atY = y + StepsTop + row * RowStride
+    image.drawStep(step, atX, atY)
+    if column + 1 < count:
+      image.rightArrow(atX + StepSize + 4, atY + StepSize div 2)
 
 proc main() =
+  ## Renders the compact build poster from the saved game measurements.
   let source = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance/build-orders.json"
   let report = parseFile(source)
-  let scenario = report["scenario"]
   let root = source.parentDir / "build-armies"
-  regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
-  bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
+  regular = readFont(sharedAssets.DefaultFontPath)
+  bold = readFont(sharedAssets.BoldFontPath)
   var goals = initTable[string, JsonNode]()
   for goal in report["goals"]:
     goals[goal["id"].getStr] = goal
@@ -220,35 +243,28 @@ proc main() =
   for id in ["archers", "soldiers", "mixed", "riders", "guard-towers", "cannon-towers",
       "catapults", "spiders", "daemon"]:
     cards.add goals[id].buildCard
-  let width = 2 * CardWidth + 2 * Margin + Gap
-  var height = HeaderHeight + FooterHeight
-  var rowHeights: seq[int]
-  for i in countup(0, cards.high, 2):
-    let left = max(cards[i].economy.len, cards[i].production.len)
-    let right = if i < cards.high: max(cards[i + 1].economy.len, cards[i + 1].production.len) else: 0
-    let rowHeight = CardHeader + 45 + LineHeight * max(left, right) + Gap
-    rowHeights.add rowHeight
+  cards.sort(proc(a, b: BuildCard): int = cmp(a.seconds, b.seconds))
+  var rowHeights = newSeq[int]((cards.len + Columns - 1) div Columns)
+  for i, card in cards:
+    rowHeights[i div Columns] = max(rowHeights[i div Columns], card.cardHeight)
+  var height = HeaderHeight + 18
+  for rowHeight in rowHeights:
     height += rowHeight + Gap
+  let
+    width = Columns * CardWidth + (Columns - 1) * Gap + 2 * Margin
+  loadPosterTheme()
   let image = newImage(width, height)
-  image.fill(background)
-  image.text("LIGHT vs DARK  /  BUILD ORDERS", Margin, 27, width - 2 * Margin, 54, white,
-    strong = true)
-  let start = scenario.s("map", "Battle Map") & " · 1v1 · Seed " & $scenario.n("seed", 42) &
-    " · Idle opponent · " & $scenario.n("startingWorkers", 5) & " workers · " &
-    $scenario.n("startingGold", 1000) & " gold · " & $scenario.n("startingWood", 400) & " wood"
-  image.text(start, Margin, 104, width - 2 * Margin, 27, gold)
+  image.fill(posterBackground)
+  image.posterLogo(Margin, 9, 112)
+  image.text("BUILD ORDERS", Margin + 166, 24, 740, 54, strong = true)
+  image.text("Battle Map · 1v1 · Read left to right, then down · + means train",
+    Margin + 170, 89, 840, 22, posterMuted)
   var top = HeaderHeight
-  for i, rowHeight in rowHeights:
-    let paired = 2 * i < cards.high
-    image.drawCard(cards[2 * i], root, if paired: Margin else: (width - CardWidth) div 2,
-      top, rowHeight)
-    if paired:
-      image.drawCard(cards[2 * i + 1], root, Margin + CardWidth + Gap, top, rowHeight)
-    top += rowHeight + Gap
-  image.text("Each card shows the fastest measured build. The alternate Town Hall count appears where measured.",
-    Margin, top + 2, width - 2 * Margin, 25, white)
-  image.text("Times use the match clock. Farms are included wherever the build needs food capacity.",
-    Margin, top + 42, width - 2 * Margin, 23, muted)
+  for i, card in cards:
+    image.drawCard(card, root, Margin + (i mod Columns) * (CardWidth + Gap),
+      top, rowHeights[i div Columns])
+    if (i + 1) mod Columns == 0:
+      top += rowHeights[i div Columns] + Gap
   let target = source.parentDir / "poster-build-orders.png"
   image.writeFile(target)
   echo target, " ", width, "×", height

@@ -17,12 +17,12 @@ macro productionButtonHandler(): untyped =
   if result.kind == nnkEmpty:
     error("Missing production button handler")
 
-macro productionConfirmationPage(): untyped =
+macro productionConfirmationPage(page: static string): untyped =
   ## Runs the same confirmation dispatch as the production menu frame.
   proc findPage(node: NimNode): NimNode =
     ## Locates the confirmation branch without copying its actions.
     if node.kind == nnkElifBranch and
-        node[0].repr == "matchMenu == ConfirmSurrenderMenu":
+        node[0].repr == "matchMenu == " & page:
       return node[1]
     for child in node:
       let found = findPage(child)
@@ -93,6 +93,7 @@ proc main() =
     actionCam = initActionCam(subjectMode = true)
     surrenderPending = false
     leaveMatch, quitToMenu: bool
+    quit: MatchQuit
     menuRows: seq[GameUiPanel]
   let hooks = GraphicsHooks()
   proc playerMode(): bool =
@@ -101,6 +102,8 @@ proc main() =
   proc applyPresentedSelection() =
     ## The fixture does not run a world-rendering selection pass.
     discard
+  proc rebakeScene(initial = false) =
+    doAssert false, "The surrender menu fixture does not render terrain"
   proc saveToLibrary() =
     ## The test never activates replay exports from the pause menu.
     doAssert false, "Unexpected replay-save click"
@@ -163,7 +166,14 @@ proc main() =
     ## Runs the actual confirmation buttons with the paused-match warning.
     input(point, pressed, released)
     let origin = sk.beginLvdMatchMenu(window, false)
-    productionConfirmationPage()
+    productionConfirmationPage("ConfirmSurrenderMenu")
+    sk.endUi()
+
+  proc renderQuitConfirmation(point = vec2(-100), pressed = false,
+      released = false) =
+    input(point, pressed, released)
+    let origin = sk.beginLvdMatchMenu(window, false)
+    productionConfirmationPage("ConfirmQuitMenu")
     sk.endUi()
 
   proc clickButton(point: Vec2): bool =
@@ -258,13 +268,38 @@ proc main() =
   network.finished = true
   doAssert not canSurrenderMatch(network)
   network.finished = false
+  run.networked = true
   network.client.snapshot.room = "Active room"
   hudResultsNetwork = network
   discard clickButton(origin + vec2(232, 352))
-  doAssert quitToMenu and network.client.leavingRoom
-  doAssert network.client.outgoing.len == 1
-  doAssert decode(network.client.outgoing[0]).kind == LeaveRoom
-  quitToMenu = false
+  doAssert matchMenu == ConfirmQuitMenu
+  doAssert quit.target == QuitMainMenu
+  doAssert not quit.confirmed and not network.client.leavingRoom
+  doAssert network.client.outgoing.len == 0
+  let cancel = origin + vec2(110, 144)
+  renderQuitConfirmation(cancel, pressed = true)
+  renderQuitConfirmation(cancel, released = true)
+  doAssert matchMenu == PauseMenu and not quit.confirmed
+  doAssert network.client.outgoing.len == 0
+  discard clickButton(origin + vec2(232, 352))
+  window.onButtonPress(KeyEscape)
+  doAssert matchMenu == PauseMenu and not quit.confirmed
+  discard clickButton(origin + vec2(232, 352))
+  let yes = origin + vec2(354, 144)
+  renderQuitConfirmation(yes, pressed = true)
+  doAssert not quit.confirmed
+  renderQuitConfirmation(yes, released = true)
+  doAssert quit.confirmed and quit.player == 0 and not quit.quitReady(network),
+    $quit & " can surrender: " & $canSurrenderMatch(network) & " menu: " & $matchMenu
+  doAssert not network.client.leavingRoom
+  run.world.players[0].defeated = true
+  run.world.players[0].surrendered = true
+  doAssert quit.quitReady(network)
+  run.world.players[0].defeated = false
+  run.world.players[0].surrendered = false
+  run.networked = false
+  quit = MatchQuit()
+  clearPlayerCommands()
   hudResultsNetwork = nil
   network.client.connected = false
   doAssert not canSurrenderMatch(network)

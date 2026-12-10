@@ -146,4 +146,62 @@ block battleMapSettingsRoundTripAndGrowth:
   doAssert converted.resolvedTeamCount() == 2
   doAssert previewMap(converted).mines.len == 22
 
+block fixedTeamLayoutDraftAndGrowth:
+  for (layout, label) in [(CoastalIslandLayout, "Island"),
+      (IslandLayout, "Island (classic)"), (RingLayout, "Ring"),
+      (ChokepointLayout, "Chokepoint (classic)"),
+      (WoodlandChokepointLayout, "Chokepoint (woodland)"),
+      (CompactChokepointLayout, "Chokepoint"), (GoldRushLayout, "Gold Rush (classic)"),
+      (WaterGoldRushLayout, "Gold Rush"), (MeadowLayout, "Meadow (classic)"),
+      (CompactMeadowLayout, "Meadow")]:
+    doAssert layout.layoutLabel() == label
+    var config = defaultLobbyConfig(3)
+    config.diplomacySettings.enabled = true
+    config.useLayout(layout)
+    doAssert config.resolvedTeamCount() == 2
+    doAssert not config.diplomacySettings.enabled
+    doAssert config.rosterStep() == 1
+    doAssert parseConfig(config.toJson()) == config
+    config.resizePlayers(config.playerCount + config.rosterStep())
+    doAssert config.rosterStep() == 2
+    let first = previewMap(parseConfig(config.toJson()))
+    doAssert first.teams == config.diplomacySettings.teams
+    config.resizePlayers(config.playerCount + config.rosterStep())
+    let grown = previewMap(config)
+    doAssert grown.teams == first.teams & @[0'i32, 1]
+    doAssert grown.hallOrigin.len == 6
+    doAssert grown.side > first.side or grown.height > first.height
+
+block islandLayoutConfigCompatibility:
+  let classic = parseConfig("""{"playerCount":4,"mapSettings":{"layout":"Island"}}""")
+  let coast = parseConfig("""{"playerCount":4,"mapSettings":{"layout":"CoastalIsland"}}""")
+  doAssert classic.mapSettings.layout == IslandLayout
+  doAssert coast.mapSettings.layout == CoastalIslandLayout
+  doAssert previewMap(classic).mines.len == 12
+  doAssert previewMap(coast).mines.len == 12
+
+block chokepointLayoutConfigCompatibility:
+  let classic = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"Chokepoint"}}""")
+  let woodland = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"WoodlandChokepoint"}}""")
+  let compact = parseConfig("""{"playerCount":6,"mapSettings":{"layout":"CompactChokepoint"}}""")
+  doAssert classic.mapSettings.layout == ChokepointLayout
+  doAssert woodland.mapSettings.layout == WoodlandChokepointLayout
+  doAssert previewMap(classic).mines.len == 12
+  doAssert compact.mapSettings.layout == CompactChokepointLayout
+  let
+    woodlandMap = previewMap(woodland)
+    compactMap = previewMap(compact)
+  doAssert compactMap.mines.len == 18 and woodlandMap.mines.len == 18
+  doAssert compactMap.side < woodlandMap.side and compactMap.height < woodlandMap.height
+
+block openFieldLayoutConfigs:
+  for (name, layout, mines) in [("GoldRush", GoldRushLayout, 12),
+      ("WaterGoldRush", WaterGoldRushLayout, 12), ("Meadow", MeadowLayout, 9),
+      ("CompactMeadow", CompactMeadowLayout, 9)]:
+    let config = parseConfig("""{"playerCount":4,"mapSettings":{"layout":""" &
+      name.toJson() & "}}")
+    doAssert config.mapSettings.layout == layout
+    doAssert config.diplomacySettings.teams == @[0'i32, 1, 0, 1]
+    doAssert previewMap(config).mines.len == mines
+
 echo "LvD config passed"

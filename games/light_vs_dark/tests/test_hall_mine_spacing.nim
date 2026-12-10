@@ -97,8 +97,9 @@ block diagonalPlansCanStartOutsideTheCircle:
     doAssert w.applyBuild(0, worker.id, TownHallBuilding.ord.int32,
       origin.x, origin.y, append = append)
     doAssert w.buildings.len == count
-    doAssert w.players[0].gold == 10000 - price.gold
-    doAssert w.players[0].wood == 10000 - price.wood
+    let prepaid = int32(not append)
+    doAssert w.players[0].gold == 10000 - prepaid * price.gold
+    doAssert w.players[0].wood == 10000 - prepaid * price.wood
     discard w.awaitFoundation(0, TownHallBuilding, origin.x, origin.y)
     doAssert w.buildings.len == count + 1
     doAssert w.buildings[^1].origin == origin

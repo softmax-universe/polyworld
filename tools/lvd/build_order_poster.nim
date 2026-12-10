@@ -1,6 +1,7 @@
 ## nim c -r tools/lvd/build_order_poster.nim docs/lvd-balance/build-orders.json
 import std/[json, math, os, strutils, tables]
 import pixie, chroma, vmath
+import poster_theme
 
 const
   Margin = 56
@@ -15,13 +16,10 @@ const
   FooterHeight = 108
 
 let
-  background = parseHtmlColor("#0b1119")
-  card = parseHtmlColor("#141e2b")
-  rule = parseHtmlColor("#354456")
-  white = parseHtmlColor("#eff3f9")
-  muted = parseHtmlColor("#b2bfd1")
-  gold = parseHtmlColor("#e5bf78")
-  green = parseHtmlColor("#8bdfb5")
+  white = posterText
+  muted = posterMuted
+  gold = posterGold
+  green = posterGreen
 
 type
   Step = object
@@ -37,11 +35,6 @@ type
     production, economy: seq[Step]
 
 var regular, bold: Font
-
-proc box(image: Image, x, y, width, height: int, tint: Color) =
-  let ctx = newContext(image)
-  ctx.fillStyle = tint
-  ctx.fillRect(x.float32, y.float32, width.float32, height.float32)
 
 proc text(image: Image, value: string, x, y, width: int, size: float32,
     tint = white, strong = false) =
@@ -188,13 +181,13 @@ proc drawSteps(image: Image, steps: seq[Step], title: string, x, y: int) =
     image.text(step.stepLabel, x + 124, baseline - 2, ColumnWidth - 124, 25)
 
 proc drawCard(image: Image, data: BuildCard, root: string, x, y, height: int) =
-  image.box(x, y, CardWidth, height, card)
-  image.box(x, y, CardWidth, 3, rule)
+  image.posterWindow(x, y, CardWidth, height)
   image.text(data.tag, x + Gap, y + 20, CardWidth - Gap * 2, 20, gold,
     strong = true)
   let timingX = x + CardWidth - Gap - 275
   image.text(data.title, x + Gap, y + 49, timingX - x - Gap * 2, 39, strong = true)
   let formation = readImage(root / (data.id & ".png"))
+  formation.matchPosterMatte(rgbx(28, 28, 29, 255))
   image.draw(formation.resize(FormationWidth, FormationHeight),
     translate(vec2((x + Gap).float32, (y + 91).float32)))
   image.text(data.hallCount.hallLabel & "  " & data.measured.clock(tenths = true), timingX,
@@ -202,7 +195,6 @@ proc drawCard(image: Image, data: BuildCard, root: string, x, y, height: int) =
   if data.comparison.len > 0:
     image.text(data.comparison, timingX, y + 94, 275, 25, gold)
   image.text(data.note, timingX, y + 140, 275, 20, muted)
-  image.box(x + Gap, y + CardHeader - 14, CardWidth - 2 * Gap, 2, rule)
   image.drawSteps(data.production, "BUILD ORDER", x + Gap, y + CardHeader)
   image.drawSteps(data.economy, "MINE · WOOD · WORKERS", x + 2 * Gap + ColumnWidth,
     y + CardHeader)
@@ -230,14 +222,17 @@ proc main() =
     let rowHeight = CardHeader + 45 + LineHeight * max(left, right) + Gap
     rowHeights.add rowHeight
     height += rowHeight + Gap
+  loadPosterTheme()
   let image = newImage(width, height)
-  image.fill(background)
-  image.text("LIGHT vs DARK  /  BUILD ORDERS", Margin, 27, width - 2 * Margin, 54, white,
+  image.fill(posterBackground)
+  image.posterLogo(Margin, 12, 136)
+  let titleX = Margin + 200
+  image.text("BUILD ORDERS", titleX, 27, width - titleX - Margin, 54, white,
     strong = true)
   let start = scenario.s("map", "Battle Map") & " · 1v1 · Seed " & $scenario.n("seed", 42) &
     " · Idle opponent · " & $scenario.n("startingWorkers", 5) & " workers · " &
     $scenario.n("startingGold", 1000) & " gold · " & $scenario.n("startingWood", 400) & " wood"
-  image.text(start, Margin, 104, width - 2 * Margin, 27, gold)
+  image.text(start, titleX, 104, width - titleX - Margin, 27, gold)
   var top = HeaderHeight
   for i, rowHeight in rowHeights:
     let paired = 2 * i < cards.high

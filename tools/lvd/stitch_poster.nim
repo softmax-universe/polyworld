@@ -2,6 +2,7 @@
 ## nim c -r tools/lvd/stitch_poster.nim [docs/lvd-balance] [--tiers-only]
 import std/[json, math, os, sequtils, strutils, tables]
 import pixie, chroma, vmath
+import poster_theme
 
 const
   Margin = 56
@@ -18,32 +19,17 @@ const
   CenterWidth = 266
 
 let
-  background = parseHtmlColor("#0b1119")
-  card = parseHtmlColor("#0e151f")
-  tierTwoBackground = parseHtmlColor("#0a0f17")
-  tierTwoCard = parseHtmlColor("#0f1722")
-  tierTwoHeading = parseHtmlColor("#1a2534")
-  white = parseHtmlColor("#eff3f9")
-  muted = parseHtmlColor("#a4b3c8")
-  gold = parseHtmlColor("#e5bf78")
-  goldBackground = parseHtmlColor("#463522")
-  red = parseHtmlColor("#ff8290")
-  redBackground = parseHtmlColor("#632332")
-  tierTwoRedBackground = parseHtmlColor("#6d2737")
-  green = parseHtmlColor("#8bdfb5")
-  greenBackground = parseHtmlColor("#153f34")
-  tierTwoGreenBackground = parseHtmlColor("#174539")
+  white = posterText
+  muted = posterMuted
+  gold = posterGold
+  red = posterRed
+  green = posterGreen
 
 var regular, bold: Font
 
 type Panel = object
   name, caption: string
   cases, goals: seq[JsonNode]
-
-proc box(image: Image, x, y, width, height: int, tint: Color) =
-  let ctx = newContext(image)
-  ctx.fillStyle = tint
-  ctx.fillRect(x.float32, y.float32, width.float32, height.float32)
 
 proc text(image: Image, value: string, x, y, width: int, size: float32,
     tint = white, strong = false, centered = false) =
@@ -77,14 +63,10 @@ proc armyLabel(army: JsonNode, showInvestment: bool): string =
 
 proc armyCard(image: Image, army: JsonNode, x, y: int, root: string, budgetMark: string,
     showInvestment, tierTwo: bool, setup = "") =
-  image.box(x, y, ArmyWidth, RowHeight - 8, if tierTwo: tierTwoCard else: card)
+  image.posterFrame(x, y, ArmyWidth, RowHeight - 8)
   let shot = readImage(root / "armies" / army["image"].getStr)
-  if tierTwo:
-    # The game renders have an opaque matte. Match it to the brighter card.
-    let matte = rgbx(14, 20, 28, 255)
-    for pixel in shot.data.mitems:
-      if pixel == matte: pixel = rgbx(15, 23, 34, 255)
-  image.draw(shot.resize(336, 126), translate(vec2((x + 26).float32, y.float32)))
+  shot.matchPosterMatte(rgbx(20, 20, 21, 255))
+  image.draw(shot.resize(328, 123), translate(vec2((x + 30).float32, (y + 6).float32)))
   let
     label = army.armyLabel(showInvestment)
     labelWidth = ArmyWidth - 32
@@ -111,15 +93,10 @@ proc baseTierResult(spec: JsonNode): JsonNode =
     raise newException(ValueError, "Expected a single base result for " & spec["id"].getStr)
   base[0]
 
-proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int,
-    tierTwo, flipped: bool) =
+proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int, flipped: bool) =
   let
     passed = flipped or baseResult["passed"].getBool
     tint = if passed: green else: red
-    fill = if passed:
-        (if tierTwo: tierTwoGreenBackground else: greenBackground)
-      else:
-        (if tierTwo: tierTwoRedBackground else: redBackground)
     goal = spec["goal"].getStr
     wins = baseResult["outcome_counts"].getOrDefault("A").getInt
     wonMost = wins * 2 > baseResult["trials"].getInt
@@ -142,8 +119,7 @@ proc tierResult(image: Image, spec, baseResult: JsonNode, x, y: int,
       elif passed and goal == "surviveA" and wonMost: seconds & " median win"
       elif passed: seconds & " median"
       else: seconds & " median fight"
-  image.box(x, y, CenterWidth, RowHeight - 8, fill)
-  image.box(x, y, CenterWidth, 4, tint)
+  image.posterResult(x, y, CenterWidth, RowHeight - 8, passed)
   image.text(if passed: ">" else: "×", x, y - 1, CenterWidth, 110, tint,
     strong = true, centered = true)
   image.text(relation, x, y + 114, CenterWidth, 24, strong = true, centered = true)
@@ -184,16 +160,14 @@ proc matchup(image: Image, spec: JsonNode, x, y: int, root: string, budgetMark: 
     image.armyCard(spec["a"], ax, y, root, budgetMark, showInvestment, tierTwo, setup)
     image.armyCard(spec["b"], bx, y, root, "", showInvestment, tierTwo, opposingSetup)
   if tier > 0:
-    image.tierResult(spec, base, cx, y, tierTwo, flipped)
+    image.tierResult(spec, base, cx, y, flipped)
     return
   let passed = spec["passed"].getBool
   let partial = showInvestment and not passed and spec["results"].getElems.anyIt(it["passed"].getBool)
-  let (status, tint, fill) = if passed:
-      ("PASS", green, (if tierTwo: tierTwoGreenBackground else: greenBackground))
-    elif partial: ("PARTIAL", gold, goldBackground)
-    else: ("FAIL", red, (if tierTwo: tierTwoRedBackground else: redBackground))
-  image.box(cx, y, CenterWidth, RowHeight - 8, fill)
-  image.box(cx, y, CenterWidth, 4, tint)
+  let (status, tint) = if passed: ("PASS", green)
+    elif partial: ("PARTIAL", gold)
+    else: ("FAIL", red)
+  image.posterResult(cx, y, CenterWidth, RowHeight - 8, passed, partial)
   let relation = case spec["goal"].getStr
     of "winA": "BEATS"
     of "surviveA": (if showInvestment: "OUTLASTS" else: "LASTS 3 MIN")
@@ -220,7 +194,7 @@ proc panelHeight(panel: Panel): int =
   PanelHeader + panel.cases.len * RowHeight + panel.goals.len * GoalHeight
 
 proc goalCard(image: Image, goal: JsonNode, x, y: int) =
-  image.box(x + 16, y, PanelWidth - 32, GoalHeight - 12, parseHtmlColor("#1b2533"))
+  image.posterWindow(x + 16, y, PanelWidth - 32, GoalHeight - 12)
   image.text(goal["title"].getStr, x + 36, y + 15, PanelWidth - 72, 29, strong = true)
   image.text(goal["status"].getStr, x + 36, y + 57, PanelWidth - 72, 21, gold)
   image.text(goal["description"].getStr, x + 36, y + 90, PanelWidth - 72, 21, muted)
@@ -235,13 +209,8 @@ proc towerBudgetMark(spec: JsonNode): string =
 
 proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: JsonNode,
     tier = 0) =
-  let tierTwo = tier == 2
-  if tierTwo:
-    image.box(x + 16, top + 8, PanelWidth - 32, 52, tierTwoHeading)
-    image.text(panel.name.toUpperAscii, x + 30, top + 17, PanelWidth - 60, 32, gold, strong = true)
-  else:
-    image.box(x, top + 8, PanelWidth, 2, parseHtmlColor("#465065"))
-    image.text(panel.name.toUpperAscii, x + 16, top + 23, PanelWidth - 32, 32, gold, strong = true)
+  image.posterHeader(x + 16, top + 8, PanelWidth - 32, 52)
+  image.text(panel.name.toUpperAscii, x + 30, top + 17, PanelWidth - 60, 32, gold, strong = true)
   if panel.caption.len > 0:
     image.text(panel.caption, x + PanelWidth - 388, top + 31, 370, 20, muted, centered = true)
   for j, spec in panel.cases:
@@ -265,9 +234,10 @@ proc drawPanel(image: Image, panel: Panel, x, top: int, root: string, layout: Js
       "x": x + 16, "y": y, "width": PanelWidth - 32, "height": GoalHeight}
     y += GoalHeight
 
-proc sheetTitle(image: Image, title: string, fill = background) =
-  image.fill(fill)
-  image.text("LIGHT vs DARK  /  " & title, Margin, 24, image.width - Margin * 2, 42,
+proc sheetTitle(image: Image, title: string) =
+  image.fill(posterBackground)
+  image.posterLogo(Margin, 4, 80)
+  image.text(title, Margin + 120, 24, image.width - Margin * 2 - 120, 42,
     gold, strong = true)
 
 proc sheetHeader(image: Image, report: JsonNode, title: string, shown: int) =
@@ -329,9 +299,9 @@ proc renderTier(columns: openArray[seq[Panel]], root: string,
   let name = "poster-tier-" & $tier & ".png"
   let image = newImage(width, height)
   let title = "TIER " & $tier
-  image.sheetTitle(title, if tier == 2: tierTwoBackground else: background)
+  image.sheetTitle(title)
   if subtitle.len > 0:
-    image.text(subtitle, 690, 39, width - 690 - Margin, 23, muted)
+    image.text(subtitle, 450, 39, width - 450 - Margin, 23, muted)
   result = %*{"tier": tier, "image": name, "width": width, "height": height,
     "cases": [], "design_goals": []}
   for i, column in columns:
@@ -417,6 +387,7 @@ proc renderTiers(report: JsonNode, root: string) =
 proc main() =
   let root = if paramCount() > 0: paramStr(1) else: "docs/lvd-balance"
   let report = parseFile(root / "report.json")
+  loadPosterTheme()
   regular = readFont("../polyworld_art/fonts/Rubik-Regular.ttf")
   bold = readFont("../polyworld_art/fonts/Rubik-Bold.ttf")
   renderTiers(report, root)

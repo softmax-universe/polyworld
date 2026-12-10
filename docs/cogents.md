@@ -3,8 +3,9 @@
 A player's cogent is their own Softmax agent, running in its hosted workspace.
 A native client built with `-d:cogent` connects to it over AIDE 2 and lets
 the player talk to it in a panel beside the game. Light vs Dark is the first
-game hooked up. There the cogent can also play for the player with a policy,
-keep a to-do list and show a view in the panel, fetch and show replays
+game hooked up. There the cogent can also write policies that play on the
+bot seats of a match, keep a to-do list and show a view in the panel, fetch
+and show replays
 ([cogent-replays.md](cogent-replays.md)), and fetch league policies for the
 player to fight ([cogent-opponents.md](cogent-opponents.md)).
 
@@ -14,8 +15,10 @@ can read from it), and the two chat. The whole protocol is
 [`PROTOCOL.md`](https://github.com/softmax-universe/aide-sdk/blob/main/PROTOCOL.md)
 in aide-sdk.
 
-While a policy runs, the cogent steers it by sending it text to read or by
-replacing its code without restarting it.
+A policy the cogent sends is stored with the bot policies the player picks
+from when setting up a match. The player puts it on a bot seat. While it
+runs there, the cogent steers it by sending it text to read or by replacing
+its code without restarting it.
 
 ## Build and run
 
@@ -150,17 +153,18 @@ It is there on the menu, in a match and while a replay plays.
   player adds to the thread from somewhere else while the game runs is
   shown too. There is one thread: the game cannot start a fresh one or list
   earlier ones.
-- Commands: `/policy on` and `/policy off`, `/stop`, `/opponents` and
-  `/download` for league policies, and `/help`.
+- Commands: `/stop`, `/opponents` and `/download` for league policies, and
+  `/help`.
 - Each message carries a context: the screen, and in a match or replay the
-  tick, the players, the player's seat and how the policy is doing. It says
+  tick, the players, the player's seat and, in a live match, the bot seats
+  this client runs. It says
   what the player had in front of them when they sent it. What the cogent
   needs to follow, it reads from the sensors below.
 
 In a live match, `/cogent` and a message in the match chat (Enter) sends the
-same message and opens the panel, and `/cogent on` and `/cogent off` switch
-the policy. A `/cogent` line never reaches `sendChat`, so it is in no bot
-mailbox, room message or replay, and no other player sees it or the reply.
+same message and opens the panel. A `/cogent` line never reaches `sendChat`,
+so it is in no bot mailbox, room message or replay, and no other player sees
+it or the reply.
 
 ## What the game offers the cogent
 
@@ -171,92 +175,171 @@ explains how to use them
 
 | Name | Kind | What it is |
 | --- | --- | --- |
-| `submit_policy` | actuator | Takes a `name` and a `source`, or `edits` to the source held under that name, and answers `{name, version}`. |
-| `steer_policy` | actuator | Takes `text`, which the game puts in the inbox of the policy that runs, and answers `{name, version, unread}`. |
-| `policies` | sensor, pulled | The policies the game holds, each with its `version` and whether it is the `active` one. With a `name`, that policy and its `source`. |
+| `submit_policy` | actuator | Takes a `name` and a `source`, or `edits` to the source stored under that name. Stores it as a bot policy the player can pick, puts the new version on every bot seat that runs the policy, and on `seat` when one is given. Answers `{name, version, seats}`. |
+| `steer_policy` | actuator | Takes a `seat` and `text`, which the game puts in that bot seat's inbox, and answers `{seat, unread}`. |
+| `policies` | sensor, pulled | The policies the cogent stored, each with its `name` and `version`. With a `name`, that policy and its `source`. |
 | `match` | sensor, subscribed to or pulled | Whether a match is on, and in one its `tick`, `players`, the player's `seat` and name, and whether it is `networked`. |
-| `policy_status` | sensor, subscribed to or pulled | The `state` of the policy that runs (`none`, `held`, `running`, `off`, `stopped`), why it stopped, what it used of its budget, and its last `PRINT` lines. |
-| `policy_state` | sensor, pulled | The loaded policy's `globals` and `arrays` by name, on `tick`: what the policy knows of the match. With `names`, only those. |
-| `policy_prints` | sensor, subscribed to | Each line the policy writes with `PRINT`, with its tick, as it is written. |
+| `policy_state` | sensor, pulled | Takes a `seat`. That bot seat's program's `globals` and `arrays` by name, on `tick`, with what its last decision used of its budget: what the program knows of the match. With `names`, only those. |
+| `policy_prints` | sensor, subscribed to | Each line a bot seat's program writes with `PRINT`, with its `seat` and tick, as it is written. |
+| `bot_seats` | sensor, subscribed to or pulled | The bot seats this client runs, each with its `seat`, `player`, `state` (`running`, `stopped`, `idle`), why it stopped, `unread`, and the `name` and `version` of the cogent's policy it runs, when it runs one. |
+| `bot_seat_states` | sensor, subscribed to | The `globals` and `arrays` of every bot seat's program, as `policy_state` reads one. |
 | `todo_create`, `todo_update`, `todo_done`, `todo_remove` | actuators | Change the to-do list under the Plan tab. |
 | `todos` | sensor, subscribed to or pulled | The to-do list. |
 | `display_view` | actuator | Shows a view under the View tab. Its arguments are the view. |
 | `replay_download`, `replay_upload`, `replay_open`, `replay_control`, `replay_camera`, `replay_close` | actuators | See [cogent-replays.md](cogent-replays.md). |
-| `replay_library`, `replay_log` | sensors, pulled | The replay library, and a policy's log of a match. |
+| `replay_library` | sensor, pulled | The replay library. |
 | `playback` | sensor, subscribed to or pulled | What is on the player's screen. |
 | `opponent_find`, `opponent_download` | actuators | See [cogent-opponents.md](cogent-opponents.md). |
-| `opponents` | sensor, pulled | The league policies already downloaded. |
+| `opponents` | sensor, pulled | The league policies already downloaded. The cogent's own policies are not among them. |
 | `league_entrants` | sensor, pulled | How the last `opponent_find` ended: the league's entrants. |
 | `client_events` | sensor, subscribed to | Each thing that ends after an actuator answered: a download, a replay opening, a seek arriving. |
 
-A subscription to `match`, `policy_status` or `todos` is pushed when the
-value changes, at most four times a second; `playback` at most once a
-second. `policy_prints` pushes every line, together and in order, at most
-four times a second. What only reads is a sensor: a pull changes nothing in
-the game.
+A subscription to `match`, `bot_seats` or `todos` is pushed
+when the value changes, at most four times a second; `playback` and
+`bot_seat_states` at most once a second. `policy_prints` pushes every line,
+together and in order, at most four times a second. What only reads is a
+sensor: a pull changes nothing in the game.
 
-The cogent does not see the map. The policy does, and `policy_state` and
+The cogent does not see the map. A policy does, and `policy_state` and
 `policy_prints` make it the cogent's eyes. The policy plays on while the
 cogent, which takes seconds a turn, reads what it keeps in its globals and
 what it prints, and answers with text for it or a new version. Reading needs
-nothing of a policy, and works on one that is switched off or stopped.
+nothing of a program, and works on one the game stopped.
 
-## The cogent's policy
+## The cogent's policies
 
 The cogent cannot move a unit with a message. It plays the way a cogent plays
 any coworld: its builder writes a policy and submits it to the client with
 the actuator `submit_policy`. For Light vs Dark a policy is one file of
 BASIC, the same language and host functions as the game's bots.
 
-- A new name creates a policy at version 1. A name the game holds replaces
-  that policy, with the next version.
-- `edits` in place of `source` patches the held source: a list of
-  `{old, new}`, each replacing the one place `old` occurs. The result is a
-  submission like any other.
-- The game compiles a submitted policy and plays it for two seconds in a
-  scratch match. One that does not compile is refused with the error
+A policy does not run on the player's own seat. It is stored where the league
+policies are downloaded, the player picks it for a bot seat when setting up a
+match, single-player or multiplayer, and the cogent reaches it on that seat
+(next section).
+
+- **Where it is stored.** `storeCogentPolicy` in `cogentopponents.nim` writes
+  it into the opponents folder (`Polyworld/Light vs Dark/Opponents` in the
+  user's application data folder, [cogent-opponents.md](cogent-opponents.md))
+  as two files, the source and a record of its name and version. The setup's
+  bot list (`readOpponents` in `frontend.nim`) reads that folder in every
+  desktop build, so a stored policy can be picked in a build without
+  `-d:cogent` too. It is listed as `Cogent: <name> v<version>`.
+- **One entry for each name.** A new name is stored at version 1. A name
+  that is stored is replaced, with the next version: the version before is
+  gone. The cogent reads what is stored with the sensor `policies`.
+- **The file name is made from the name.** A name is 1 to 64 bytes of
+  printable text: a room names a seat by it. Its file id is `cogent-` and
+  the name's bytes in hex (`cogentId`), so every name is a file name inside the folder, two names
+  never share a file, and a name always has the same file. A league policy
+  version id may not start with `cogent-`, and a file whose id is not made
+  from the name its record gives is not listed. The cogent's policies are
+  marked `cogent` in `listOpponents` and left out of the `opponents` sensor.
+- **`edits`** in place of `source` patches the stored source: a list of
+  `{old, new}`, each replacing the one place `old` occurs (`patched`). The
+  result is a submission like any other.
+- **Nothing unplayable is stored.** The game compiles a submitted policy and
+  plays it for two seconds in a scratch match (`compileProblem`,
+  `trialProblem`). One that does not compile is refused with the error
   `invalid`, and one the game stops in that trial with the error `failed`,
-  each with the reason. What the game held stays in force.
-  The trial matters because the compiler reads a call to a function the game
-  does not have as an array, which fails only when it runs.
-- The newest policy runs on the player's own seat, beside the player, on every
-  simulation tick of a local match. Its orders go through the path every bot's
-  do, so a replay records them and needs no source.
-- A new version of the policy that is running takes over in the same match
-  with the globals and arrays of the same names as the old one left them.
-  A policy under another name and a new match start clean, and a policy
-  the game stopped hands nothing on.
-- `steer_policy` puts text in the policy's inbox, which the policy reads
-  with `pullMailbox$()`, so the cogent changes what a policy does without
-  changing its code. What the text says is the cogent's to decide, in the
-  policy it wrote: the game checks its size and no more. It arrives as a
-  direct message from the policy's own seat, so `mailboxId() = mailboxSelf()`
-  tells it from other players' chat. It is delivered once, and is not
-  recorded or relayed as chat is.
-- A policy that breaks its budget or errs is stopped by the game for the rest
-  of the match. The panel says so, and `policy_status` says why, so a
-  cogent subscribed to it learns without the player saying anything.
-- Everything the policy says in a match is kept (`cogentpilot.nim`): every
-  `PRINT` line and every record `ANNOTATE` accepts, with the tick. `ANNOTATE`
-  has a destination here, with the hosted game's limits (1000 records or
-  2 MiB a match), where other desktop hosts answer "disabled". The log holds
-  at most 4 MiB a match.
-- A replay holds orders only, and its format is unchanged, so the log is not
-  in the replay file. It is saved beside each replay of the match that goes
-  to the library, as `<replay name>.policy.jsonl`: one JSON object a line,
-  each with `time` (the tick). A line with `print` is a `PRINT` line; a line
-  with `kind`, `function` and `args` is an `ANNOTATE` record in the hosted
-  game's schema; a line with `policy`, `version` and `seat` marks where a
-  version started steering. The cogent reads it with the `replay_log` sensor
-  ([cogent-replays.md](cogent-replays.md)). A replay written with `--record`
-  gets no log.
-- `/policy off` and `/policy on` in the panel, or `/cogent off` and
-  `/cogent on` in the match chat, are the player's switch. The cogent has no
-  actuator for it, and sees it as the state `off`. Off, the policy does not
-  run and keeps what it knows; on, it goes on from there. Off and on starts
-  a policy the game stopped again.
-- The game keeps submitted policies, and the switch, in its settings folder as
-  `cogent_policies.json`, so a policy is still in force after a restart.
+  each with the reason. What was stored stays, and no seat changes. The trial
+  matters because the compiler reads a call to a function the game does not
+  have as an array, which fails only when it runs. A stored policy is not
+  checked again when the game is updated.
+- **A new version reaches the seats that run the policy.** `submit_policy`
+  puts the stored version on every bot seat this client runs whose program
+  is that policy, in the match on screen, and answers with those `seats`.
+  With a `seat` it puts it on that bot seat as well, whatever the seat ran.
+  With no match on, it is stored and `seats` is empty.
+- **Every submission is stored**, one addressed to a seat too. So a name has
+  one version counter and one source, `edits` always apply to what
+  `policies` shows, and what plays on a seat is always a version the player
+  can pick again.
+- `cogent_policies.json`, where earlier builds kept policies for the
+  player's own seat, is no longer read or written. The file is left alone.
+
+## Bot seats
+
+The cogent reaches the bot seats this client runs (`cogentseats.nim`): it
+sees them, puts text in their inboxes and replaces their programs mid-match.
+`steer_policy` and `policy_state` take a `seat`, and `submit_policy` may: a
+player index, as `match` lists `players` and as a program reads `selfPlayer`.
+
+- The seats this client runs are, in a local match, every seat with a bot
+  program, and in a networked match every seat the applied roster has this
+  participant running as a bot (`runsBot` in `multiplayer.nim`). Those are
+  the programs compiled and run on this machine. Another participant's bot,
+  a person's seat (the player's own included) and an empty seat are refused
+  as `forbidden`, and nothing of them is read.
+- `bot_seats` lists them. `policy_state` reads one program's globals and
+  arrays, with what its last decision used of its budget, and
+  `policy_prints` carries each line one prints, with its `seat`. They read
+  the bots the player chose as well as the cogent's policies.
+- **A seat is known for the cogent's policy by its source.** A match is
+  started with sources, not names: the setup hands `newLocalMatch` and
+  `requestStart` the bytes of what the player picked. So `loadBot` keeps the
+  source a program was compiled from (`OverlordVm.source`), and when
+  `watchSeats` meets a program it did not put there, `recognise` looks that
+  source up among the stored policies (`cogentPolicyOf`). The seat has that
+  policy's `name` and `version` in `bot_seats` when the source is one of
+  them to the byte and the seat is that policy's: the setup names a seat by
+  the entry picked for it (`pickedFor`), in a local match and in a room, or
+  the cogent put the policy there in this match and the session puts it
+  back when the roster hands the seat back. A bot of the player's whose
+  source happens to be the same, a copy of the base bot for one, is not
+  the cogent's and a new version does not replace it.
+- Seeing is by subscription as well as by pull. A subscription here is the
+  SDK's: the cogent subscribes to a sensor and the game pushes `sense`
+  frames, with no arguments. `bot_seats` is a state sensor pushed when the
+  list changes (a seat stopped, got a new program, has unread text), so it
+  leaves out what changes every tick. `bot_seat_states` is a state sensor
+  of every seat's globals and arrays, pushed at most once a second. The
+  seats share the 4096 values one `policy_state` reading holds, so it fits
+  a frame, and each lists what it left out in `omitted`. The reading holds
+  512 KiB at most: a seat whose state does not fit is `too_large` and
+  empty, to be pulled with `policy_state`.
+  `policy_prints` is an events sensor. One seat, or one name, is a pull of
+  `policy_state`.
+- `steer_policy` puts the text in `game.inboxes` of that seat on this
+  machine, as a direct message from the seat itself, so
+  `mailboxId() = mailboxSelf()` tells it from other players' chat. The
+  program reads it with `pullMailbox$()`. What the text says is the cogent's
+  to decide, in the policy it wrote: the game checks its size and no more.
+  It is delivered once. It is not chat and is not recorded or relayed. A
+  mailbox is not simulation state and is not hashed, and in a networked
+  match no other machine runs code on the seat, so nothing goes out of step.
+- `submit_policy` loads a new version on a seat with `loadBot` in a local
+  match, and with `setBotSource` in a networked one, so the session holds
+  the source for when the roster hands the seat back. The seat's orders go
+  on through the path every bot's do. A refusal leaves the seat's program
+  playing.
+- A new version of the policy a seat runs takes over with the old one's
+  globals and arrays. A policy put on a seat that ran another program
+  starts clean, and so does a replacement of a program the game stopped.
+  What carries is what the two versions share by name: an array the new
+  version made shorter loses its tail, and a value the new version's type
+  cannot hold is left out. If the carry itself fails, the submission is
+  answered as `failed`: the new version is stored by then, and that seat
+  plays on with the old one. No test reaches that: both versions run under
+  the same limits.
+- A program that breaks its budget or errs is stopped by the game for the
+  rest of the match. `bot_seats` says so, with why, so a cogent subscribed
+  to it learns without the player saying anything. A new version starts it
+  again.
+- While the player looks back in a local match the world is wound back and
+  the programs are not, so `policy_state` is refused as `failed` and
+  `bot_seat_states` is empty.
+- What is put on a seat mid-match is that match's: the next match starts
+  with the bots the player chose.
+- A match records orders, not programs, so a replay of a match where a
+  seat's program changed needs no source and is the same file as ever
+  (`test_cogent_seats` replays one). In a networked match the orders reach
+  every machine, this one included, through the relay.
+- What a program prints is pushed and not kept, and `ANNOTATE` in a program
+  on a desktop client has no destination, as in every other desktop host
+  ([coworld/integration.md](../coworld/integration.md)). Nothing is saved
+  beside a replay. The game does not hand the cogent the source of a bot it
+  did not write.
 
 The conversation is about the Light vs Dark coworld on Softmax, named by the
 upload and league in `cogentchat.nim`. That is what lets the cogent study the
@@ -270,21 +353,22 @@ policy written for a newer one may call functions an older game lacks.
 | `src/polyworld/cogents.nim` | Game-independent. Opens the SDK's link with the credential the game brings, processes it every frame, and turns the chat and the connection's state into lines to show. A game registers its sensors and actuators on `link`. |
 | `src/polyworld/softmaxaccounts.nim` | Game-independent. Browser sign-in, the stored credential, who is signed in, and making a cogent for an account without one. |
 | `src/polyworld/gameviews.nim` | `viewInset` and `window.viewSize`: the part of the window the game draws in. |
-| `games/light_vs_dark/cogentchat.nim` | The one account, cogent and conversation for Light vs Dark, every actuator and sensor it registers, the policies it holds, and procs that do nothing in builds without `-d:cogent`. |
+| `games/light_vs_dark/cogentchat.nim` | The one account, cogent and conversation for Light vs Dark, every actuator and sensor it registers, and procs that do nothing in builds without `-d:cogent`. |
 | `games/light_vs_dark/cogentguide.md` | The client guide: what the cogent is told about this client. Compiled into the game. |
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `src/polyworld/policyhosts.nim` | For any BASIC game: `readGlobals` reports a runtime's globals and arrays by name, as JSON. |
-| `games/light_vs_dark/cogentpilot.nim` | Checks a policy, runs it on the player's seat, puts text in its inbox and hands its state to the next version. It knows nothing of the cogent. |
+| `games/light_vs_dark/cogentseats.nim` | The bot seats this client runs: which they are, which of the cogent's stored policies each runs, what their programs hold and print, text for their inboxes, and `placePolicy`, which stores a policy and puts it on the seats. It knows nothing of the connection. |
 | `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the to-do list as a view (`planView`). It draws nothing. |
 | `games/light_vs_dark/cogenttodos.nim` | The to-do list: what each change takes and refuses, and the list as it is kept. It knows nothing of the connection. |
 | `games/light_vs_dark/cogentcomponents.md` | The guide to the components, as the cogent's view writer reads it. |
 | `games/light_vs_dark/cogentreplays.nim` | The replay actuators, sensors and events. See [cogent-replays.md](cogent-replays.md). |
-| `games/light_vs_dark/cogentopponents.nim` | League policies to play against. See [cogent-opponents.md](cogent-opponents.md). |
+| `games/light_vs_dark/cogentopponents.nim` | The opponents folder: league policies to play against ([cogent-opponents.md](cogent-opponents.md)), and the cogent's own stored policies, with the check every policy passes before it is offered. |
+| `games/light_vs_dark/frontend.nim` | `readOpponents` offers what is in the opponents folder for the bot seats of a match. |
 | `games/light_vs_dark/humancommunication.nim` | Takes `/cogent` drafts out of the chat path into `asides`. |
 | `games/light_vs_dark/ui.nim` | Carries asides to the conversation. |
-| `games/light_vs_dark/graphics.nim` | Calls `pumpCogent` every frame with the match on screen, which keeps the policy steering. |
+| `games/light_vs_dark/graphics.nim` | Calls `pumpCogent` every frame with the match on screen, and its session when it is networked, which keeps the bot seats followed. |
 
 New game-drawing code must read `window.viewSize` where it would read
 `window.size`, or it will draw under the panel. `beginUi` still gets the full
@@ -306,7 +390,7 @@ down is sent when it is back, under the same id, so nothing arrives twice.
 
 ```sh
 nim r games/light_vs_dark/tests/test_cogent_chat.nim
-nim r games/light_vs_dark/tests/test_cogent_pilot.nim
+nim r games/light_vs_dark/tests/test_cogent_seats.nim
 nim r games/light_vs_dark/tests/test_cogent_replays.nim
 nim r games/light_vs_dark/tests/test_cogent_opponents.nim
 nim r games/light_vs_dark/tests/test_cogent_todos.nim
@@ -317,16 +401,20 @@ nim r -d:cogent games/light_vs_dark/tests/test_cogent_panel_render.nim out.png s
 AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 ```
 
-The ones without `-d:cogent` are in the Light vs Dark suite and need no SDK. The `-d:cogent`
-ones need the SDK, so they are run by hand.
+The ones without `-d:cogent` are in the Light vs Dark suite and need no
+SDK. The `-d:cogent` ones need the SDK, so they are run by hand.
 `test_softmaxaccounts` uses no network. The render test draws the menu, the
 panel and the Softmax screen in a hidden window. The last runs the game's
 integration, in a short match without a window, against the AIDE 2 test peer
 every SDK client is tested with (`tests/system/cogent-peer.mjs` in aide-sdk).
 `tests/cogent_peer_script.mjs` plays the cogent: it checks the registration,
-holds a conversation with a question, submits good and bad policies, steers and patches one while it runs, reads its globals and its prints, reads
-and follows the sensors, changes the to-do list, shows a view, and uses the
-replay and opponent actuators. It needs an aide-sdk checkout that has had
+holds a conversation with a question, submits good and bad policies and
+reads back what is stored, lists the match's bot seat, follows it, tells it,
+replaces its program and patches that while it runs, reads its globals and
+its prints, finds a stored policy on the bot seat of a second match that
+was started with it and patches it there, reads and follows the sensors,
+changes the to-do list, shows a view, and uses the replay and opponent
+actuators. It needs an aide-sdk checkout that has had
 `npm ci` and Node 24, and no network.
 
 [cogent-replays.md](cogent-replays.md) has an end-to-end check of the real
@@ -357,16 +445,33 @@ bulk with no one beside them. It has no cogent, and `-d:cogent` with
   its to-dos look in the panel was checked only against the scripted
   workspace and in screenshots of the panel test.
 - A cogent's agents cannot subscribe to a sensor: only a policy on its
-  machine can. So `match`, `policy_status`, `todos`, `playback` and
-  `client_events` are pushed only to a cogent that runs such a policy, and
-  its agents pull instead.
+  machine can. So `match`, `policy_prints`, `bot_seats`, `bot_seat_states`,
+  `todos`, `playback` and `client_events` are pushed only to a cogent that
+  runs such a policy, and its agents pull instead.
 - A cogent that used the AIDE 1 client has a policy and notes of its own
   for the old actions. They are not replaced by themselves when the game
   registers: the one cogent that had them still did after its first
   connection.
-- The policy runs in local matches only. A networked match keeps each seat's
-  controller in step with the room's roster, where the player's seat is a
-  human's.
+- The setup's bot list was not checked on screen with a cogent's policy in
+  it. `test_cogent_opponents` checks that a stored policy is in
+  `listOpponents`, which the list is built from, under its name.
+- A seat is known for a stored policy only while its source is the stored
+  one. If the cogent replaces a policy after the player picked it in the
+  setup and before the match starts, the seat starts with the version that
+  was picked (the setup holds the bytes it read) and has no name. The
+  cogent then gives `seat` to put the stored version on it, which starts
+  clean.
+- A stored policy cannot be removed by the cogent or from the game. Delete
+  its two files from the opponents folder.
+- The bot seats of a networked match are checked in `test_cogent_seats`,
+  which runs two sessions against the relay in one process, and the
+  cogent's side of them against the test peer in a local match. A match
+  between two machines, and a hosted cogent using them, were not checked.
+- Nothing limits which bot seat the cogent may replace. In a local match
+  that includes the bots the player is playing against, a downloaded league
+  policy among them.
+- Lines a seat's program prints before the first frame that follows it are
+  not caught.
 - Typed text in the panel is checked by hand only. The render test covers
   clicks, focus, selecting the conversation, Escape and window sizing; it
   cannot type.

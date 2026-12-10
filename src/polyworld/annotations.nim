@@ -17,17 +17,10 @@ type
     events: int
     failed: bool
     status: AnnotationStatus
-    take: proc(line: string)
-      ## Where a sink with no file hands each accepted record.
 
 proc newAnnotationSink*(path: string): AnnotationSink =
   ## Binds one private destination; the file opens only on the first valid event.
   AnnotationSink(path: path)
-
-proc newAnnotationSink*(take: proc(line: string)): AnnotationSink =
-  ## Hands each accepted record, one JSON line, to the host instead of a
-  ## file. The limits are the file's, so a policy meets the same ones.
-  AnnotationSink(take: take)
 
 proc annotationMessage*(status: AnnotationStatus): string =
   ## Explains the status returned by ANNOTATE without raising a policy error.
@@ -80,7 +73,7 @@ proc annotate*(sink: AnnotationSink, time: int32, kind, function, args: string):
   if sink.failed:
     sink.status = AnnotationWriteFailed
     return sink.status
-  if sink.path.len == 0 and sink.take == nil:
+  if sink.path.len == 0:
     sink.status = AnnotationDisabled
     return sink.status
   sink.status = AnnotationInvalid
@@ -105,13 +98,10 @@ proc annotate*(sink: AnnotationSink, time: int32, kind, function, args: string):
     sink.status = AnnotationBudgetExceeded
   else:
     try:
-      if sink.take != nil:
-        sink.take(line)
-      else:
-        if sink.file == nil:
-          createDir(sink.path.parentDir)
-          sink.file = open(sink.path, fmWrite)
-        sink.file.write(line)
+      if sink.file == nil:
+        createDir(sink.path.parentDir)
+        sink.file = open(sink.path, fmWrite)
+      sink.file.write(line)
       sink.bytes += line.len
       inc sink.events
       sink.status = AnnotationAccepted

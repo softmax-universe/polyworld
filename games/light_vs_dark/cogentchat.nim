@@ -5,28 +5,29 @@
 ## sees it.
 ##
 ## The cogent can play: it submits a policy, a BASIC program like the game's
-## own bots, and `cogentpilot` runs it on the player's seat. It steers that
-## policy as it runs, with text for its inbox or a new version that keeps
-## its state. It can also
-## fetch and show replays (`cogentreplays`), fetch league policies to fight
-## (`cogentopponents`), keep a to-do list the panel shows (`cogenttodos`)
-## and show a view it writes from this client's components (`cogentviews`).
-## This file registers each of those with the cogent as an AIDE 2 actuator
-## or sensor.
+## own bots, which is stored where the setup of a match offers it for a bot
+## seat (`cogentopponents`). The player puts it on a seat, and the cogent
+## reaches it there, as it reaches every bot seat this client runs
+## (`cogentseats`): it reads what the program holds and prints, sends text
+## to its inbox, and replaces it with a new version that keeps its state.
+## It can also fetch and show replays (`cogentreplays`), fetch league
+## policies to fight (`cogentopponents`), keep a to-do list the panel shows
+## (`cogenttodos`) and show a view it writes from this client's components
+## (`cogentviews`). This file registers each of those with the cogent as an
+## AIDE 2 actuator or sensor.
 ##
 ## The connection exists only in builds made with `-d:cogent`. In any other
 ## build these procs do nothing, so their callers need no conditions.
 
 import std/[json, options, strutils]
 import jsony
-import sim, cogentpilot, cogenttodos, cogentviews
+import sim, multiplayer, cogentseats, cogenttodos, cogentviews
 
 const
   CogentClientId* = "polyworld-lvd"
   MaxLines = 400
-  Help = "/policy on and /policy off switch your cogent's policy. " &
-    "/stop stops the cogent. /opponents lists the league's policies and " &
-    "/download with a number fetches one to play against."
+  Help = "/stop stops the cogent. /opponents lists the league's policies " &
+    "and /download with a number fetches one to play against."
 
 type
   ChatLineKind* = enum
@@ -85,17 +86,9 @@ proc viewCogentChat*(visible: bool) =
 type
   # What the game answers the cogent with. Each is written to the wire by
   # `wire`: its fields in snake case, and a field that is none left out.
-  Submitted = object
-    name: string
-    version: int
-  Steered = object
-    name: string
-    version: int
-    unread: int ## Messages waiting in the policy's inbox.
   PolicyEntry = object
     name: string
     version: int
-    active: bool ## This is the policy that runs.
     source: Option[string]
   PolicyList = object
     policies: seq[PolicyEntry]
@@ -106,8 +99,13 @@ type
     networked: Option[bool]
     seat: Option[int] ## None when the player watches.
     player: Option[string]
-  Reading = Submitted | Steered | PolicyEntry | PolicyList | MatchReading |
-    PilotStatus | PilotPrint
+  SeatSteered = object
+    seat: int
+    unread: int ## Messages waiting in the seat's inbox.
+  SeatList = object
+    seats: seq[SeatStatus]
+  Reading = PolicyEntry | PolicyList | MatchReading | SeatSteered | SeatList |
+    SeatStatus | SeatPrint | Submission
 
 proc dumpHook(bytes: var string, value: Reading) =
   ## Writes a reading with snake case field names, and without the fields
@@ -147,7 +145,6 @@ when defined(cogent):
 
   const
     AppName = "Polyworld LvD"
-    PoliciesFile = "cogent_policies.json"
     TodosFile = "cogent_todos.json"
     App = AideApp(id: CogentClientId, name: "Light vs Dark", kind: "game")
     # The Light vs Dark coworld on Softmax, by one upload of it, and its
@@ -158,135 +155,123 @@ when defined(cogent):
     Guide = staticRead("cogentguide.md")
     Components = staticRead("cogentcomponents.md")
     Recent = 50 ## The thread's newest messages the panel opens with.
-    # The fastest the match and the policy's status are pushed. A match
-    # ticks 24 times a second.
+    # The fastest the match and the bot seats are pushed. A match ticks 24
+    # times a second.
     PushMs = 250
     # A replay's tick changes on every frame it plays.
     PlaybackPushMs = 1000
-    # As much of what the cogent told its policy as the player's feed shows.
+    # Every seat's globals change on every tick, and are many.
+    SeatStatesPushMs = 1000
+    # As much of what the cogent told a program as the player's feed shows.
     ToldLength = 80
-    # The most elements of one array a reading of the policy's state shows.
+    # The most elements of one array a reading of a program's state shows.
     StateItems = 64
     MaxStateItems = 1024
-
-  type
-    HeldPolicy = object
-      ## A policy the cogent submitted: code for the game to run on the
-      ## cogent's behalf, under a name the cogent chose.
-      name, text: string
-      version: int ## 1 when created, one more with each replacement.
-    Saved = object
-      off: bool
-      policies: seq[HeldPolicy]
 
   var
     account: SoftmaxAccount
     cogent: Cogent
-    held: seq[HeldPolicy] ## Oldest submission first. The last one runs.
     match: Game ## The match on screen, or nil.
     seat: int
-    matchSensor, statusSensor, printsSensor, playbackSensor, todosSensor,
-      eventsSensor: AideSensor
+    matchSensor, printsSensor, playbackSensor, todosSensor,
+      eventsSensor, seatsSensor, seatStatesSensor: AideSensor
     todosSeen: int ## The revision of the to-do list the sensor last heard of.
     offline: bool
       ## The account and the conversation are scripted: connect to nothing.
 
-  proc save() =
-    ## Keeps what the cogent submitted, and the player's switch, for the
-    ## next run of the game.
+  proc seatOf(args: JsonNode, required = true): int =
+    ## The bot seat an action or a reading is for, or -1 when it names none
+    ## and need not.
+    let seat = args{"seat"}
+    if seat == nil and not required:
+      return -1
+    if seat == nil or seat.kind != JInt or seat.getInt < 0:
+      raise newAideError("invalid",
+        "seat must be a player index, as bot_seats lists them.")
+    seat.getInt
+
+  template onSeat(body: untyped): untyped =
+    ## Answers the cogent with why a seat's program was not reached.
     try:
-      setConfig(AppName, PoliciesFile,
-        Saved(off: pilotOff(), policies: held).toJson())
-    except CatchableError:
-      discard
+      body
+    except SeatError as problem:
+      raise newAideError(problem.kind, problem.msg)
 
   proc submitPolicy*(args: JsonNode): JsonNode =
-    ## The actuator: checks a policy, holds it and puts it to work. A
-    ## refusal leaves what was held in force, and tells the cogent why.
-    let name = args{"name"}.getStr
-    if name.len notin 1 .. 64:
-      raise newAideError("invalid", "name must be 1 to 64 characters.")
-    var before = -1
-    for index, policy in held:
-      if policy.name == name:
-        before = index
+    ## The actuator: checks a policy, stores it where the player picks bot
+    ## policies, and puts it on the bot seats that run the version before,
+    ## and on the seat it names. A refusal leaves what was stored, and what
+    ## every seat ran, as it was, and tells the cogent why.
+    let
+      name = args{"name"}.getStr
+      target = seatOf(args, required = false)
     var source = args{"source"}.getStr
     if args{"edits"} != nil:
-      # A patch is a submission: the edited source is checked, held and run
-      # as a whole file is.
+      # A patch is a submission: the edited source is checked, stored and
+      # run as a whole file is.
       if args{"source"} != nil:
         raise newAideError("invalid", "Send source or edits, not both.")
-      if before < 0:
-        raise newAideError("not_found", "The game holds no policy named " &
-          name & " to edit. Submit its source.")
+      let stored = cogentPolicy(name)
+      if stored.isNone:
+        raise newAideError("not_found", "No policy named " & name &
+          " is stored to edit. Submit its source.")
       try:
-        source = patched(held[before].text, args["edits"])
+        source = patched(stored.get.opponentSource, args["edits"])
       except ValueError as error:
         raise newAideError("invalid", error.msg)
-    var
-      kind = "invalid"
-      problem = compileProblem(source)
-    if problem.len == 0:
-      kind = "failed"
-      problem = trialProblem(source)
-    if problem.len > 0:
+    var sent: Submission
+    try:
+      onSeat: sent = placePolicy(name, source, target)
+    except PolicyProblem as problem:
       addLine(LineNotice, "Your cogent sent a policy this game cannot " &
-        "run. It has been told why: " & problem)
-      raise newAideError(kind, problem)
-    var policy = HeldPolicy(name: name, text: source, version: 1)
-    if before >= 0:
-      policy.version = held[before].version + 1
-      held.delete(before)
-    held.add policy
-    setPilot(name, source, policy.version)
-    save()
-    addLine(LineNotice, "Your cogent's policy " & name & " is now version " &
-      $policy.version & ".")
-    wire Submitted(name: name, version: policy.version)
+        "run. It has been told why: " & problem.msg)
+      raise newAideError(problem.kind, problem.msg)
+    var told = "Your cogent's policy " & name & " is now version " &
+      $sent.version & ". Pick \"" & cogentPolicy(name).get.title &
+      "\" under Bot policy to put it on a bot seat."
+    for seat in sent.seats:
+      told.add " It now plays on the bot of seat " & $seat & "."
+    addLine(LineNotice, told)
+    wire sent
 
   proc steerPolicy*(args: JsonNode): JsonNode =
-    ## The actuator: puts text in the inbox of the policy that runs. What
-    ## it says is between the cogent and the policy it wrote: the game
+    ## The actuator: puts text in the inbox of the program on a bot seat.
+    ## What it says is between the cogent and the policy it wrote: the game
     ## checks its size and no more.
     let text = args{"text"}
     if text == nil or text.kind != JString or
         text.getStr.len notin 1 .. MaxChatBytes:
       raise newAideError("invalid",
         "text must be a string of 1 to " & $MaxChatBytes & " bytes.")
-    if held.len == 0:
-      raise newAideError("not_found",
-        "The game holds no policy to steer. Submit one first.")
-    let problem = tellPilot(text.getStr)
-    if problem.len > 0:
-      raise newAideError("failed", problem)
     var told = strutils.splitWhitespace(text.getStr).join(" ")
     if told.len > ToldLength:
       told = told[0 ..< ToldLength] & " ..."
-    addLine(LineNotice, "Your cogent told its policy " & held[^1].name &
+    let target = seatOf(args)
+    var waiting: int
+    onSeat: waiting = tellSeat(target, text.getStr)
+    addLine(LineNotice, "Your cogent told the bot of seat " & $target &
       ": " & told)
-    wire Steered(name: held[^1].name, version: held[^1].version,
-      unread: pilotUnread())
+    wire SeatSteered(seat: target, unread: waiting)
 
   proc readPolicies*(args: JsonNode): JsonNode =
-    ## The policies sensor: what is held, or one policy with its source.
-    proc entry(index: int): PolicyEntry =
-      PolicyEntry(name: held[index].name, version: held[index].version,
-        active: index == held.high)
+    ## The policies sensor: the cogent's stored policies, or one of them
+    ## with its source.
     if args{"name"} != nil:
-      for index, policy in held:
-        if policy.name == args{"name"}.getStr:
-          var found = entry(index)
-          found.source = some(policy.text)
-          return wire found
-      raise newAideError("not_found",
-        "The game holds no policy named " & $args{"name"} & ".")
+      let stored = cogentPolicy(args{"name"}.getStr)
+      if stored.isNone:
+        raise newAideError("not_found",
+          "No policy named " & $args{"name"} & " is stored.")
+      return wire PolicyEntry(name: stored.get.policy,
+        version: stored.get.version, source: some(stored.get.opponentSource))
     var list: PolicyList
-    for index in 0 .. held.high:
-      list.policies.add entry(index)
+    for stored in cogentPolicies():
+      list.policies.add PolicyEntry(name: stored.policy,
+        version: stored.version)
     wire list
 
   proc readState*(args: JsonNode): JsonNode =
-    ## The policy_state sensor: what the loaded policy holds in its globals.
+    ## The policy_state sensor: what the program on a bot seat holds in its
+    ## globals and arrays.
     var names: seq[string]
     let asked = args{"names"}
     if asked != nil:
@@ -303,10 +288,8 @@ when defined(cogent):
         raise newAideError("invalid",
           "limit must be a whole number up to " & $MaxStateItems & ".")
       most = args["limit"].getInt
-    result = pilotState(names, most)
-    if result == nil:
-      raise newAideError("not_found", "No policy is loaded in a match. " &
-        "policy_status says what state yours is in.")
+    let target = seatOf(args)
+    onSeat: result = seatState(target, names, most)
 
   proc readMatch*(): JsonNode =
     ## The match sensor: what is on screen, as far as a policy's author
@@ -323,9 +306,9 @@ when defined(cogent):
         reading.player = some(players[seat])
     wire reading
 
-  proc readStatus*(): JsonNode =
-    ## The policy_status sensor: how the policy that runs is doing.
-    wire pilotStatus()
+  proc readSeats*(): JsonNode =
+    ## The bot_seats sensor: the bot seats this client runs.
+    wire SeatList(seats: botSeats())
 
   proc clientAct(kind: string): AideRun =
     ## An actuator or a pulled sensor that `cogentreplays` or
@@ -370,62 +353,100 @@ when defined(cogent):
     %*{"shown": true}
 
   proc registerPlay(link: AideLink) =
-    ## The policy the cogent plays with, and how it and the match are doing.
+    ## The policies the cogent plays with, the bot seats they play on, and
+    ## the match.
     let
       text = %*{"type": "string"}
       whole = %*{"type": "integer", "minimum": 0}
+      seatArg = %*{"type": "integer", "minimum": 0,
+        "description": "A bot seat this client runs, by its player index, " &
+          "as bot_seats lists them."}
       printed = %*{"type": "object", "properties": {
+        "seat": {"type": "integer", "minimum": 0,
+          "description": "The bot seat whose program wrote it."},
         "tick": {"type": "integer", "minimum": 0,
           "description": "The simulation tick it was written on."},
-        "text": text}, "required": ["tick", "text"]}
+        "text": text},
+        "required": ["seat", "tick", "text"]}
+      globals = %*{"type": "object",
+        "description": "Each scalar by name: an integer, a number, or " &
+          "a string under a name ending in $.",
+        "additionalProperties": {"type": ["integer", "number", "string"]}}
+      arrays = %*{"type": "object",
+        "description": "Each array's first elements, by name.",
+        "additionalProperties": {"type": "array"}}
+      botSeat = %*{"type": "object", "properties": {
+        "seat": {"type": "integer", "minimum": 0,
+          "description": "Its player index: what you give as seat."},
+        "player": text,
+        "state": {"enum": ["running", "stopped", "idle"],
+          "description": "idle has no program."},
+        "error": {"type": "string",
+          "description": "Why the game stopped it."},
+        "name": {"type": "string",
+          "description": "The policy of yours it runs. Absent for any " &
+            "other program."},
+        "version": {"type": "integer", "minimum": 1},
+        "unread": whole}, "required": ["seat", "player", "state", "unread"]}
       policy = %*{"type": "object", "properties": {"name": text,
         "version": {"type": "integer", "minimum": 1},
-        "active": {"type": "boolean",
-          "description": "This is the policy that runs."},
-        "source": text}, "required": ["name", "version", "active"]}
+        "source": text}, "required": ["name", "version"]}
     discard link.actuator("submit_policy",
-      "Gives the game a policy to run on the user's seat: BASIC source " &
-        "under a name, or edits to the source held under that name. A new " &
-        "name creates it, a held name replaces it, and a replacement of " &
-        "the running policy keeps its globals and arrays. Refused as " &
-        "invalid when it does not compile and as failed when the game " &
-        "stops it in a 48-tick trial.",
+      "Stores a policy for the user to put on a bot seat: BASIC source " &
+        "under a name, or edits to the source stored under that name. A " &
+        "new name adds it to the bot policies the user picks from when " &
+        "setting up a match, a stored name replaces it there, and every " &
+        "bot seat this client runs that plays the version before gets the " &
+        "new one, with its globals and arrays. With a seat, that bot seat " &
+        "gets it too, whatever it ran. Refused as invalid when it does not " &
+        "compile and as failed when the game stops it in a 48-tick trial: " &
+        "then nothing is stored and no seat changes.",
       submitPolicy,
       args = %*{"type": "object", "properties": {
-        "name": {"type": "string", "minLength": 1, "maxLength": 64},
+        "name": {"type": "string", "minLength": 1, "maxLength": 64,
+          "description": "Printable text of up to 64 bytes."},
+        "seat": {"type": "integer", "minimum": 0,
+          "description": "A bot seat this client runs, as bot_seats lists " &
+            "them, to put the policy on now. Leave out to store it and " &
+            "update only the seats that already run it."},
         "source": {"type": "string", "minLength": 1,
           "description": "One file of BASIC, like players/base.bas. " &
             "Send this or edits."},
         "edits": {"type": "array", "minItems": 1,
           "description": "Replacements applied in order to the source " &
-            "held under this name, in place of source.",
+            "stored under this name, in place of source.",
           "items": {"type": "object", "properties": {
             "old": {"type": "string", "minLength": 1,
               "description": "Text that occurs exactly once."},
             "new": text}, "required": ["old", "new"]}}},
         "required": ["name"]},
       returns = %*{"type": "object", "properties": {"name": text,
-        "version": {"type": "integer", "minimum": 1}},
-        "required": ["name", "version"]})
+        "version": {"type": "integer", "minimum": 1},
+        "seats": {"type": "array", "items": whole,
+          "description": "The bot seats that now run this version. Empty " &
+            "when no seat ran the policy and you gave none."}},
+        "required": ["name", "version", "seats"]})
     discard link.actuator("steer_policy",
-      "Sends text to the policy that runs: a way to steer it without new " &
-        "code. The game puts it in the policy's inbox as it is, and the " &
-        "policy reads it with pullMailbox$() and makes of it what you " &
-        "wrote it to. Refused as failed when no local match is on.",
+      "Sends text to the program on a bot seat this client runs: a way to " &
+        "steer a policy of yours without new code. The game puts it in the " &
+        "seat's inbox as it is, and the program reads it with " &
+        "pullMailbox$() and makes of it what it was written to.",
       steerPolicy,
       args = %*{"type": "object", "properties": {
         "text": {"type": "string", "minLength": 1,
           "maxLength": MaxChatBytes,
-          "description": "Anything the policy you wrote can read."}},
-        "required": ["text"]},
-      returns = %*{"type": "object", "properties": {"name": text,
-        "version": {"type": "integer", "minimum": 1},
+          "description": "Anything the policy you wrote can read."},
+        "seat": seatArg},
+        "required": ["seat", "text"]},
+      returns = %*{"type": "object", "properties": {
+        "seat": {"type": "integer", "minimum": 0},
         "unread": {"type": "integer", "minimum": 0,
-          "description": "Messages waiting in the policy's inbox, this " &
+          "description": "Messages waiting in the seat's inbox, this " &
             "one included."}},
-        "required": ["name", "version", "unread"]})
+        "required": ["seat", "unread"]})
     discard link.sensor("policies",
-      "The policies the game holds. With a name, that one and its source.",
+      "The policies you stored with submit_policy, which the user picks " &
+        "from for a bot seat. With a name, that one and its source.",
       pull = aidePull(readPolicies, args = %*{"type": "object", "properties": {
         "name": {"type": "string",
           "description": "Leave out to list every policy."}}}),
@@ -446,49 +467,34 @@ when defined(cogent):
         "players": {"type": "array", "items": text,
           "description": "Every player's name, by player index."},
         "networked": {"type": "boolean",
-          "description": "A policy does not run in a networked match."}},
+          "description": "In a networked match this client runs only the " &
+            "bots the user owns in the room."}},
         "required": ["in_match"]})
-    statusSensor = link.sensor("policy_status",
-      "How the policy that runs is doing: its state, why it stopped, what " &
-        "it used of its budget, and what it printed.",
-      subscribe = aideState(PushMs, readStatus),
-      pull = aidePull(proc(args: JsonNode): JsonNode = readStatus()),
-      value = %*{"type": "object", "properties": {
-        "state": {"enum": ["none", "held", "running", "off", "stopped"]},
-        "name": text,
-        "version": {"type": "integer", "minimum": 1},
-        "error": {"type": "string",
-          "description": "Why it stopped, when the state is stopped."},
-        "decisions": {"type": "integer", "minimum": 0,
-          "description": "Ticks this version has run in this match."},
-        "last_instructions": whole, "last_work": whole,
-        "prints": {"type": "array", "items": printed,
-          "description": "The last lines it wrote with PRINT."},
-        "log_lines": whole, "annotations": whole},
-        "required": ["state"]})
     discard link.sensor("policy_state",
-      "What the loaded policy holds in its globals and arrays: what it " &
-        "knows of the match. The policy sees the map and you do not, so " &
-        "this is how you see it.",
+      "What the program on a bot seat this client runs holds in its " &
+        "globals and arrays: what it knows of the match. A program sees " &
+        "the map and you do not, so this is how you see it.",
       pull = aidePull(readState, args = %*{"type": "object", "properties": {
+        "seat": seatArg,
         "names": {"type": "array", "items": text,
           "description": "Globals and arrays to read. Leave out for " &
-            "every one the policy has."},
+            "every one the program has."},
         "limit": {"type": "integer", "minimum": 0, "maximum": MaxStateItems,
           "description": "The most elements of each array. 64 when left " &
-            "out."}}}),
+            "out."}}, "required": ["seat"]}),
       value = %*{"type": "object", "properties": {
-        "name": text,
+        "seat": {"type": "integer", "minimum": 0},
+        "name": {"type": "string",
+          "description": "The policy of yours the seat runs, with its " &
+            "version. Absent for any other program."},
         "version": {"type": "integer", "minimum": 1},
         "tick": {"type": "integer", "minimum": 0,
           "description": "The simulation tick this was read on."},
-        "globals": {"type": "object",
-          "description": "Each scalar by name: an integer, a number, or " &
-            "a string under a name ending in $.",
-          "additionalProperties": {"type": ["integer", "number", "string"]}},
-        "arrays": {"type": "object",
-          "description": "Each array's first elements, by name.",
-          "additionalProperties": {"type": "array"}},
+        "decisions": {"type": "integer", "minimum": 0,
+          "description": "Ticks this program has run in this match."},
+        "last_instructions": whole, "last_work": whole,
+        "globals": globals,
+        "arrays": arrays,
         "cut": {"type": "object",
           "description": "The full length of each array cut short.",
           "additionalProperties": whole},
@@ -496,13 +502,42 @@ when defined(cogent):
           "description": "Names left out of a reading that grew too " &
             "large. Ask for them by name."},
         "unknown": {"type": "array", "items": text,
-          "description": "Names asked for that the policy does not have."}},
-        "required": ["name", "version", "tick", "globals", "arrays"]})
+          "description": "Names asked for that the program does not have."}},
+        "required": ["seat", "tick", "globals", "arrays"]})
     printsSensor = link.sensor("policy_prints",
-      "Each line the policy writes with PRINT, as it writes it: how the " &
-        "policy gets your attention.",
+      "Each line the program of a bot seat this client runs writes with " &
+        "PRINT, as it writes it, with its seat: how a policy gets your " &
+        "attention.",
       subscribe = aideEvents(PushMs),
       value = printed)
+    seatsSensor = link.sensor("bot_seats",
+      "The bot seats this client runs in the match on screen, whose " &
+        "programs you can read, tell and replace by seat: every bot of a " &
+        "local match, and in a networked match the bots this user owns. A " &
+        "seat that runs a policy of yours has its name and version.",
+      subscribe = aideState(PushMs, readSeats),
+      pull = aidePull(proc(args: JsonNode): JsonNode = readSeats()),
+      value = %*{"type": "object", "properties": {
+        "seats": {"type": "array", "items": botSeat}}, "required": ["seats"]})
+    seatStatesSensor = link.sensor("bot_seat_states",
+      "What the program of each bot seat this client runs holds in its " &
+        "globals and arrays, pushed as the match goes on. To read one seat " &
+        "now, or one name, pull policy_state with a seat.",
+      subscribe = aideState(SeatStatesPushMs,
+        proc(): JsonNode = seatStates(StateItems)),
+      value = %*{"type": "object", "properties": {
+        "seats": {"type": "array", "items": {"type": "object", "properties": {
+          "seat": {"type": "integer", "minimum": 0},
+          "tick": {"type": "integer", "minimum": 0},
+          "globals": globals, "arrays": arrays,
+          "omitted": {"type": "array", "items": text,
+            "description": "Names left out because the seats together " &
+              "hold too much. Pull policy_state with the seat and names."},
+          "too_large": {"type": "boolean",
+            "description": "This seat's state did not fit and is left " &
+              "out whole. Pull policy_state with the seat and names."}},
+          "required": ["seat", "tick", "globals", "arrays"]}}},
+        "required": ["seats"]})
 
   proc registerReplays(link: AideLink) =
     ## The replay library, the replay on screen, and league opponents. The
@@ -562,17 +597,9 @@ when defined(cogent):
     discard link.sensor("replay_library",
       "The replays in the user's library, newest first, at most 200.",
       pull = aidePull(clientAct("replay_library")))
-    discard link.sensor("replay_log",
-      "What your policy printed and annotated in the match a replay was " &
-        "recorded from, a page at a time.",
-      pull = aidePull(clientAct("replay_log"), args = %*{"type": "object",
-        "properties": {"name": text,
-          "after": {"type": "integer", "minimum": 0,
-            "description": "Lines to skip."},
-          "limit": {"type": "integer", "minimum": 1, "maximum": 500}},
-        "required": ["name"]}))
     discard link.sensor("opponents",
-      "The league policies already downloaded, at most 200.",
+      "The league policies already downloaded, at most 200. Your own " &
+        "policies are under the sensor policies.",
       pull = aidePull(clientAct("opponents")))
     discard link.sensor("league_entrants",
       "How the last opponent_find ended: `found` has its `tag`, `ok`, and " &
@@ -667,9 +694,9 @@ proc cogentAvailable*(): bool =
   defined(cogent)
 
 proc startCogent*(live = true) =
-  ## Loads the account, the kept policies and the to-do list, and connects
-  ## when a credential is there. `live = false` (capture runs) loads nothing
-  ## and never connects.
+  ## Loads the account and the to-do list, and connects when a credential
+  ## is there. `live = false` (capture runs) loads nothing and never
+  ## connects.
   when defined(cogent):
     if account != nil:
       return
@@ -678,20 +705,6 @@ proc startCogent*(live = true) =
     offline = not live
     if not live:
       return
-    var saved: Saved
-    try:
-      saved = getConfig(AppName, PoliciesFile).fromJson(Saved)
-    except CatchableError:
-      saved = Saved()
-    # A policy from an earlier version of the game may no longer compile.
-    held.setLen(0)
-    for policy in saved.policies:
-      if checkPolicy(policy.text).len == 0:
-        held.add policy
-    if held.len > 0:
-      setPilot(held[^1].name, held[^1].text, held[^1].version)
-    if saved.off:
-      discard switchPilot(false)
     loadTodos(getConfig(AppName, TodosFile))
     startReplayLibrary(softmaxEndpoints().api)
     startOpponentLibrary(softmaxEndpoints().api, Coworld.league)
@@ -706,10 +719,12 @@ proc scriptCogentChat*(lines: seq[ChatLine]) =
     transcript = lines
     inc revision
 
-proc pumpCogent*(game: Game = nil, playerSeat = -1) =
-  ## Moves the sign-in, the connection and replay downloads along, and keeps
-  ## the cogent's policy running on the player's seat. Called every frame:
-  ## with the match in one, and with none in the menus.
+proc pumpCogent*(game: Game = nil, playerSeat = -1,
+    session: NetworkMatch = nil) =
+  ## Moves the sign-in, the connection and replay downloads along, and
+  ## follows the bot seats this client runs. Called every frame: with the
+  ## match in one, and its session when it is networked, and with none in
+  ## the menus.
   when defined(cogent):
     if account == nil:
       return
@@ -721,8 +736,7 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1) =
       connect()
     match = game
     seat = playerSeat
-    for told in steer(game, playerSeat):
-      addLine(LineNotice, told)
+    watchSeats(game, session)
     pumpReplays(account.token, account.player)
     pumpOpponents(account.token)
     for notice in takeOpponentNotices():
@@ -735,9 +749,10 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1) =
     # Hints: each is read again only while the cogent is subscribed, and no
     # more often than it asked.
     matchSensor.changed()
-    for line in takePilotPrints():
+    for line in takeSeatPrints():
       printsSensor.emit(wire line)
-    statusSensor.changed()
+    seatsSensor.changed()
+    seatStatesSensor.changed()
     playbackSensor.changed()
     if todosSeen != todosRevision():
       todosSeen = todosRevision()
@@ -857,12 +872,6 @@ proc cogentActivity*(): string =
       if result.len == 0:
         result = "Cogent is working"
 
-proc switchCogentPolicy*(on: bool): string =
-  ## The player's `/policy on` and `/policy off`. Returns what to tell them.
-  when defined(cogent):
-    result = switchPilot(on)
-    save()
-
 proc sayToCogent*(text: string, context: JsonNode) =
   ## Sends what the player typed in the panel, or runs it as a command.
   when defined(cogent):
@@ -890,8 +899,6 @@ proc sayToCogent*(text: string, context: JsonNode) =
       case typed.toLowerAscii()
       of "/help":
         addLine(LineNotice, Help)
-      of "/policy on", "/policy off":
-        addLine(LineNotice, switchCogentPolicy(typed.endsWith("on")))
       of "/stop":
         addLine(LineNotice,
           if cogent.stop(): "Asked your cogent to stop."
@@ -905,9 +912,10 @@ proc sayToCogent*(text: string, context: JsonNode) =
       addLine(LineNotice,
         cogent.status & " Your message will be sent when it connects.")
 
-proc cogentPolicyStatus*(): JsonNode =
-  ## How the cogent's policy is doing, for the context of a message to it.
-  wire pilotStatus()
+proc cogentBotSeats*(): JsonNode =
+  ## The bot seats this client runs, as the bot_seats sensor lists them,
+  ## for the context of a message to the cogent.
+  wire(SeatList(seats: botSeats()))["seats"]
 
 proc cogentPlan*(): JsonNode =
   ## The cogent's to-do list for this game, and what it is doing now, as a

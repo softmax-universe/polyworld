@@ -337,6 +337,7 @@ type
     pollRequests*: proc(): bool {.closure.}
     ## One compiled BASIC program for a player. Not simulation state.
     runtime*: Runtime
+    source*: string # What it was compiled from.
     ready*: bool
     failed*: bool
     lastError*: string

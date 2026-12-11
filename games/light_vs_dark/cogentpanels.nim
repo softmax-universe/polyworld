@@ -22,6 +22,7 @@ import
   vmath, windy,
   windy/internal,
   polyworld/[chrome, displays, gameviews, homes, lobbies, menus, screenshots,
+    uielements,
     sounds],
   cogentchat, cogentgifs, cogentmarkdown, cogentviews
 
@@ -115,8 +116,6 @@ type
     buttonDown: set[Button]
 
 var
-  cogentScreen* = "menu"
-    ## The screen the player is on, sent with each message.
   cogentContext*: proc(): JsonNode
     ## Set by the match loop to describe the match or replay being shown.
   panelOpen: bool
@@ -940,6 +939,10 @@ proc drawCogentPanel*(sk: Silky, window: Window) =
   ## a UI pass, so the panel is above everything the screen drew.
   if not cogentAvailable():
     return
+  # The panel is the player's side of the conversation: none of it is
+  # listed for the cogent to press.
+  hideUi(1)
+  defer: hideUi(-1)
   window.releaseInput()
   if not cogentSignedIn() or captureActive() and not panelOpen:
     return
@@ -977,6 +980,9 @@ proc drawSoftmaxScreen*(sk: Silky, window: Window): bool =
   ## Draws the Softmax menu screen: sign in, sign out and the cogent's
   ## status. Returns false when the player leaves the screen.
   result = true
+  # Signing in and out is the player's: not listed for the cogent.
+  hideUi(1)
+  defer: hideUi(-1)
   sk.textStyle = "Default"
   discard sk.beginSettings(window)
   sk.drawHomeBackground(window)

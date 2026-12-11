@@ -4,7 +4,9 @@ A player's cogent is their own Softmax agent, running in its hosted workspace.
 A native client built with `-d:cogent` connects to it over AIDE 2 and lets
 the player talk to it in a panel beside the game. Light vs Dark is the first
 game hooked up. There the cogent can also write policies that play on the
-bot seats of a match, keep a to-do list and show a view in the panel, fetch
+bot seats of a match, see what a bot seat's policy observes, see which
+screen the player is on and use the menus' controls to set up and start a
+single-player match, keep a to-do list and show a view in the panel, fetch
 and show replays
 ([cogent-replays.md](cogent-replays.md)), and fetch league policies for the
 player to fight ([cogent-opponents.md](cogent-opponents.md)).
@@ -167,7 +169,8 @@ It is there on the menu, in a match and while a replay plays.
   earlier ones.
 - Commands: `/stop`, `/opponents` and `/download` for league policies, and
   `/help`.
-- Each message carries a context: the screen, and in a match or replay the
+- Each message carries a context: the screen, by the name the `screen`
+  sensor gives it, and in a match or replay the
   tick, the players, the player's seat and, in a live match, the bot seats
   this client runs. It says
   what the player had in front of them when they sent it. What the cogent
@@ -195,6 +198,12 @@ explains how to use them
 | `policy_prints` | sensor, subscribed to | Each line a bot seat's program writes with `PRINT`, with its `seat` and tick, as it is written. |
 | `bot_seats` | sensor, subscribed to or pulled | The bot seats this client runs, each with its `seat`, `player`, `state` (`running`, `stopped`, `idle`), why it stopped, `unread`, and the `name` and `version` of the cogent's policy it runs, when it runs one. |
 | `bot_seat_states` | sensor, subscribed to | The `globals` and `arrays` of every bot seat's program, as `policy_state` reads one. |
+| `watch_seat` | actuator | Takes a `seat`, or `null`. Picks the bot seat whose view `bot_view` pushes. |
+| `bot_view` | sensor, subscribed to or pulled | Everything the policy on one bot seat observes. Subscribed to, the watched seat's. Pulled with a `seat`, that seat's. See [The bot's view](#the-bots-view). |
+| `bot_map` | sensor, pulled | Takes a `seat`. The map's `size` and its `passable`, `explored` and `visible` grids as that seat's policy can ask about them. |
+| `screen` | sensor, subscribed to or pulled | The `screen` the player is on and the `previous` one. |
+| `ui` | sensor, subscribed to or pulled | The controls on screen the cogent may use, each with its `id`, `kind`, `enabled` and value. See [The screen and its controls](#the-screen-and-its-controls). |
+| `ui_press`, `ui_set` | actuators | Press a button, or set a field, by its `id`. |
 | `todo_create`, `todo_update`, `todo_done`, `todo_remove` | actuators | Change the to-do list under the Plan tab. |
 | `todos` | sensor, subscribed to or pulled | The to-do list. |
 | `display_view` | actuator | Shows a view under the View tab. Its arguments are the view. |
@@ -205,19 +214,173 @@ explains how to use them
 | `opponent_find`, `opponent_download` | actuators | See [cogent-opponents.md](cogent-opponents.md). |
 | `opponents` | sensor, pulled | The league policies already downloaded. The cogent's own policies are not among them. |
 | `league_entrants` | sensor, pulled | How the last `opponent_find` ended: the league's entrants. |
-| `client_events` | sensor, subscribed to | Each thing that ends after an actuator answered: a download, a replay opening, a seek arriving. |
+| `client_events` | sensor, subscribed to | Each thing that ends after an actuator answered: a download, a replay opening, a seek arriving, a control taking an action, the screen changing. |
 
-A subscription to `match`, `bot_seats` or `todos` is pushed
-when the value changes, at most four times a second; `playback` and
+A subscription to `match`, `bot_seats`, `bot_view`, `screen`, `ui` or `todos`
+is pushed when the value changes, at most four times a second; `playback` and
 `bot_seat_states` at most once a second. `policy_prints` pushes every line,
 together and in order, at most four times a second. What only reads is a
 sensor: a pull changes nothing in the game.
 
-The cogent does not see the map. A policy does, and `policy_state` and
-`policy_prints` make it the cogent's eyes. The policy plays on while the
-cogent, which takes seconds a turn, reads what it keeps in its globals and
-what it prints, and answers with text for it or a new version. Reading needs
-nothing of a program, and works on one the game stopped.
+The cogent sees the match as a bot seat's policy does, with `bot_view` and
+`bot_map`. `policy_state` and `policy_prints` show what the policy itself
+made of it. The policy plays on while the cogent, which takes seconds a
+turn, reads these and answers with text for the policy or a new version.
+Reading needs nothing of a program, and works on one the game stopped.
+
+## The bot's view
+
+`bot_view` is everything the policy on one bot seat this client runs can
+observe on a tick, fog included. `observe` in `bots.nim` builds it with the
+code a decision uses: `buildSnapshot` for the entities, `decisionData` for
+the host data (which `runDecision` reads too, so the two cannot differ), and
+the readers for pings, poison clouds and projectiles. It reads the world and
+changes nothing in it: `test_cogent_bot_view` plays a match with and without
+it to the same state hash. `cogentseats.nim` turns it into JSON
+(`seatView`, `watchedView`, `seatMap`).
+
+- **Which seat.** An AIDE 2 subscription has no arguments, so the cogent
+  picks the seat with the actuator `watch_seat` and then subscribes to
+  `bot_view`. A pull takes `seat` itself and needs no watch. Only a bot seat
+  this client runs can be watched or pulled, by the rule of `bot_seats`: a
+  person's seat or another machine's bot is `forbidden`.
+- **What it holds.** `seat` and `tick`; `data`, every host data value under
+  its BASIC name; `fields` and `entities`, the snapshot as rows of numbers
+  whose columns `fields` names once; `neighbors`; `pings`, `poison_clouds`
+  and `projectiles`; `mailbox`, the unread messages, which are left for the
+  policy; `research`, the seat's level in each research; `mana`, its own
+  casters by unit id as `[mana, maximum]`; and `unit_limit`.
+- **What the numbers mean.** The sensor's description ends with a legend of
+  every kind and state, made from the game's enums when the game is built
+  (`viewLegend`), so it cannot drift from them.
+- **Size.** A view holds at most 512 KiB. Entities that do not fit are left
+  off the end of the snapshot's order (own structures, own units, what is
+  seen of others, mines, trees, corpses) and counted in `cut`.
+- **When it is taken.** When it is read, not inside a decision: it is what
+  the policy would observe if it decided now. `tickWorld` advances the tick
+  and the vision before a decision, so a view read between frames can be one
+  tick older than the next decision's.
+- **Nothing to view.** With no seat watched, no match, or a replay, the
+  pushed value is `{"seat": null}`. A new match starts with no seat watched,
+  and a seat the roster takes from this machine is no longer watched. While
+  the player looks back in a local match the pushed value is
+  `{"seat": n, "paused": "history"}` and a pull is `failed`.
+- **A map too large.** `bot_map` is refused as `failed` when its three
+  grids would not fit 512 KiB: a map of more than 418 tiles a side.
+- **The map.** `bot_map`, pulled with a `seat`, is what a policy asks tile
+  by tile: one string of `size` * `size` characters, `1` or `0`, for each of
+  `passable` (`tilePassable`), `explored` (`tileExplored`) and `visible`
+  (`tileVisible`).
+
+Where each thing a policy can read is:
+
+| A policy reads | The cogent reads |
+| --- | --- |
+| Host data: `gold`, `wood`, `foodUsed`, `foodCap`, `selfPlayer`, `enemyPlayer`, `worldTick`, `obsCount`, `ownUnits`, `ownBuildings`, `homeX`, `homeY`, `enemyHomeX`, `enemyHomeY`, `mapSize`, `decisionPeriod`, `playerCount`, `neighborCount`, `tickRate` | `bot_view.data`, under the same names |
+| `obsId`, `obsKind`, `obsOwner`, `obsSub`, `obsX`, `obsY`, `obsHp`, `obsMaxHp`, `obsState`, `obsResource`, `obsMineAssignment` | `bot_view.entities`, one column each |
+| `obsIdle`, `obsUnderConstruction`, `obsFailed`, `obsDropOff`, `obsCarrying` and the other flag readers | The `flags` column, whose bits the legend names |
+| `neighbor` | `bot_view.neighbors` |
+| `mapPingCount`, `poisonCloudCount`, `projectileCount` and their readers | `bot_view.pings`, `poison_clouds`, `projectiles` |
+| `mailboxCount`, `pullMailbox$`, `mailboxId` | `bot_view.mailbox`, without taking the messages |
+| `researchLevel`, `mana`, `manaMax`, `unitLimit` | `bot_view.research`, `mana`, `unit_limit` |
+| `tilePassable`, `tileVisible`, `tileExplored` | `bot_map` |
+| Searches with arguments: `nearestEnemy`, `nearestMine`, `nearestTree`, `nearestDropOff`, `nearestOwnIdle`, `distance`, `obsIndexOf`, `towerSite`, `alliedCombatTarget`, `combatMicro` | Not carried: worked out from the entities and the map. |
+| Checks of an order before it is given: `canPlace`, `canBuild`, `canQueueBuild`, `canCast`, `canResearch`, `canUpgradeTower`, `shouldSurrender`, and the costs and sizes (`spellManaCost`, `unitFirepower`, `buildWidth`, `buildDepth`, `buildFootprint`) | Not carried. They are rules of the game, the same for every seat, and are in the coworld's `docs/scripting.md`. |
+| Its own queues: `buildQueueCount`, `queuedOrderCount`, `plannedBuildKind`, `orderFailed` | Not carried, except a failed order, which is a flag. The policy keeps what it queued in its globals, for `policy_state`. |
+
+## The screen and its controls
+
+The cogent cannot see the window. It is told which screen is on it, and
+which controls that screen has, and it uses a control by name.
+
+**The screen.** `cogentScreen` in `cogentchat.nim` is the one name for the
+screen: the menu loop (`frontend.nim`) and the match loop (`graphics.nim`)
+set it every frame, the `screen` sensor and each message's context read it,
+and `followUi` turns a change into the event `screen_changed`, with `from`,
+`to` and the `tag` of the cogent's action when one caused it. The names are
+`CogentScreens`: `home`, `name_prompt`, `single_setup`, `multiplayer`,
+`lobby`, `settings`, `replays`, `softmax`, `rejoining`, `match`,
+`match_menu`, `match_over` and `replay`. A new screen needs a name there:
+one for each state in which a different set of controls is drawn. The
+`playback` sensor has a `screen` of its own (`replay`, `match`, `menu`,
+`other`), which is older and unchanged.
+
+**The controls.** The menus are immediate-mode: a button is a call that
+draws it and says whether it was clicked, and nothing keeps a list. So
+`src/polyworld/uielements.nim` is a registry the helpers that draw controls
+also report to. It keeps the controls of the last whole frame, which is the
+`ui` sensor, and at most one queued action. `ui_press` and `ui_set` check
+the action against that list and queue it. When the helper that draws that
+control next runs, a button answers as if clicked and a field takes the
+value. So an action goes through the code a click goes through and can do
+nothing a click could not. `rollUiElements`, which `pumpCogent` calls once a
+frame, ends the frame.
+
+- **Ids.** A control's id is its label as a slug (`Start Game` is
+  `start_game`) unless the call gives one. A button whose label changes has
+  a fixed id (`add_player`, `remove_slot`, `fill_slots`, `toggle_pause`,
+  `leave_match`, `close_match_menu`, `map_generation`). The match menu's
+  two confirmations have their own ids, `confirm_quit` and `cancel_quit`,
+  `confirm_surrender` and `cancel_surrender`, because the cogent reads no
+  question. A scope prefixes
+  the ids drawn inside it: the seat dialog's are `seat_picker.bot` and
+  `seat_picker.add_bot`, a team dialog's `team_picker.team_2`, a replay
+  row's `replay_3.watch`. A seat card is `seat_<n>` and its team badge
+  `seat_<n>_team`, counted from 1 as on screen. A second control with an id
+  already drawn in the frame is not listed. The cogent's guide names the
+  ids of the way from `home` to a match, so treat those as a contract.
+- **Kinds.** `button`; `text`; `select`, with its `options`; `slider`, a
+  number with `minimum`, `maximum` and `step`; `toggle`. A slider takes only
+  a whole number of steps from where it stands, or either end of its range,
+  which is what the player's clicks can reach.
+- **Refusals.** `not_found` for an id that is not on screen, `forbidden`
+  for a disabled control, `invalid` for a value the control does not take
+  or the wrong actuator for its kind, `busy` while another action waits.
+- **An action is queued, then applied.** The answer is `{id, queued}`. The
+  event `ui_action_applied` follows when the control took it. If two frames
+  pass without that control being drawn, the action is dropped and the
+  event is `ui_action_missed`. Within those frames it goes to whatever
+  control has that id, so ids that mean different things on different
+  screens are to be avoided.
+- **Dialogs.** A dialog such as the seat picker stops clicks on what is
+  under it with one hit area over the screen, not by disabling each
+  control. It calls `uiModal`, which lists everything drawn before it in
+  the frame as disabled.
+- **What is listed.** The home menu's Single Player, Replays and Settings;
+  the single-player setup with its seat and team dialogs and match
+  settings; the settings screen, except key rebinding; the name prompt; the
+  replay browser's rows, Refresh and Back; and in a match that is not
+  networked, `open_match_menu`, the match menu with its confirmations, and
+  the buttons under the results.
+- **What is not, and why.** The multiplayer screens and a networked match's
+  menu, because they act on other people's games (nothing of those screens
+  is listed, the way back included). The player-name button and prompt are
+  not listed there or while connected to a server, where a new name
+  reconnects. The player's own controls in a match,
+  because the cogent plays through its bot seat and the player's units are
+  theirs: a match frame lists nothing but what `uiListed` marks. Anything
+  that opens the system's file dialog or file manager, which stops the
+  frame loop until the player answers. The Softmax screen and the chat
+  panel, which are the player's side of the connection. Exit.
+- **Other games.** The registry is off unless a game sets `uiElementsOn`,
+  which Light vs Dark does in `-d:cogent` builds when an account is loaded.
+  Off, every call in it does nothing, so the games that share `lobbies.nim`
+  and `menus.nim` are unchanged.
+
+To make a new control usable by the cogent:
+
+- Drawn with `lobbyButton`, `menuButton`, `lobbyInput`, `menuInput`,
+  `lobbySelect` (give it an `id`), `lobbyBotSelect` or `lobbyNumber`, it is
+  listed already. Give a button an `id` when its label changes or repeats.
+- Drawn with silky's own `button`, `checkBox`, `dropDown`, `radioButton` or
+  `scrubber`, or by hand, call `uiButton`, `uiToggle`, `uiSelect` or
+  `uiNumber` beside it, as `settingsPanel` does. Evaluate `uiButton` on
+  every frame: not behind an `or` that a real click short-cuts.
+- For something the player does with a key or a right click, list a button
+  with `uiButton` where the key is read, as `open_match_menu` is.
+- Wrap what the cogent must not use in `uiHidden`.
+- Add its screen to `CogentScreens` if it is a new one, and its id to the
+  guide if the cogent needs it to find its way.
 
 ## The cogent's policies
 
@@ -371,7 +534,9 @@ policy written for a newer one may call functions an older game lacks.
 | `games/light_vs_dark/cogentpanels.nim` | The side panel and the Softmax screen. It draws what `cogentchat` holds. |
 | `games/light_vs_dark/cogentcontexts.nim` | The context sent with each message. |
 | `src/polyworld/policyhosts.nim` | For any BASIC game: `readGlobals` reports a runtime's globals and arrays by name, as JSON. |
-| `games/light_vs_dark/cogentseats.nim` | The bot seats this client runs: which they are, which of the cogent's stored policies each runs, what their programs hold and print, text for their inboxes, and `placePolicy`, which stores a policy and puts it on the seats. It knows nothing of the connection. |
+| `src/polyworld/uielements.nim` | Game-independent. The registry of the controls a menu draws, and the one queued press or value. It knows nothing of the connection. |
+| `games/light_vs_dark/bots.nim` | `observe`: what one player's policy observes, as plain data. |
+| `games/light_vs_dark/cogentseats.nim` | The bot seats this client runs: which they are, which of the cogent's stored policies each runs, what their programs hold and print, what their policies observe (the watched seat, `seatView`, `seatMap`), text for their inboxes, and `placePolicy`, which stores a policy and puts it on the seats. It knows nothing of the connection. |
 | `games/light_vs_dark/cogentmarkdown.nim` | Reads a reply's Markdown into text with styled ranges. It draws nothing. |
 | `games/light_vs_dark/cogentviews.nim` | What a view may hold (`checkView`) and the to-do list as a view (`planView`). It draws nothing. |
 | `games/light_vs_dark/cogenttodos.nim` | The to-do list: what each change takes and refuses, and the list as it is kept. It knows nothing of the connection. |
@@ -405,6 +570,8 @@ down is sent when it is back, under the same id, so nothing arrives twice.
 ```sh
 nim r games/light_vs_dark/tests/test_cogent_chat.nim
 nim r games/light_vs_dark/tests/test_cogent_seats.nim
+nim r games/light_vs_dark/tests/test_cogent_bot_view.nim
+nim r tests/test_uielements.nim
 nim r games/light_vs_dark/tests/test_cogent_replays.nim
 nim r games/light_vs_dark/tests/test_cogent_opponents.nim
 nim r games/light_vs_dark/tests/test_cogent_todos.nim
@@ -424,7 +591,8 @@ integration, in a short match without a window, against the AIDE 2 test peer
 every SDK client is tested with (`tests/system/cogent-peer.mjs` in aide-sdk).
 `tests/cogent_peer_script.mjs` plays the cogent: it checks the registration,
 holds a conversation with a question, submits good and bad policies and
-reads back what is stored, lists the match's bot seat, follows it, tells it,
+reads back what is stored, lists the match's bot seat, follows it, views
+what it observes and its map, tells it,
 replaces its program and patches that while it runs, reads its globals and
 its prints, finds a stored policy on the bot seat of a second match that
 was started with it and patches it there, reads and follows the sensors,
@@ -435,6 +603,25 @@ actuators. It needs an aide-sdk checkout that has had
 [cogent-replays.md](cogent-replays.md) has an end-to-end check of the real
 game, in its window, against a scripted workspace.
 
+The screen and its controls are checked in the real game too, because the
+menu loop is one proc that no test can draw a part of.
+`games/light_vs_dark/tools/cogent_plays.mjs` plays the cogent: it stores a
+policy, presses its way from the home menu through the setup to a running
+single-player match with that policy on a bot seat, checks each change of
+screen, that Exit and Multiplayer are not listed and that a control under
+the seat dialog is refused, reads `bot_view` and `bot_map`, and leaves
+through the match menu. It ends with `["script","done"]`.
+
+```sh
+node games/light_vs_dark/tools/cogent_plays.mjs ../aide-sdk \
+  games/light_vs_dark/players/base.bas          # prints ["port", N] first
+nim c -d:cogent -o:build/lvd games/light_vs_dark/lvd.nim
+mkdir -p /tmp/lvd-home
+HOME=/tmp/lvd-home SOFTMAX_TOKEN=test SOFTMAX_WORKSPACE_ID=ws_test \
+  SOFTMAX_API_URL=ws://127.0.0.1:N WINDY_FILE_STORE_DIR=/tmp/lvd-home/files \
+  ./build/lvd --mute
+```
+
 These run windowless: the client's own build, with no window opened. None
 takes `-d:headless`. A headless build is the server's, for matches run in
 bulk with no one beside them. It has no cogent, and `-d:cogent` with
@@ -442,6 +629,20 @@ bulk with no one beside them. It has no cogent, and `-d:cogent` with
 
 ## Not done yet
 
+- The cogent cannot use the multiplayer screens or the menu of a networked
+  match: it sets up single-player matches by itself, and in multiplayer the
+  player sets up the room. If the player is on one of those screens the
+  cogent has no control to leave it with.
+- No test draws the menus with the registry on: the ids on the way from the
+  home menu to a match are checked only by `cogent_plays.mjs`, by hand. The
+  settings screen, the team dialog, the replay browser's rows and the
+  results buttons were not pressed by it.
+- A hosted cogent has not used `bot_view`, `screen` or `ui`. They were
+  checked against the SDK's test peer.
+- `bot_view` carries no answer to a policy's searches and order checks (see
+  the table in "The bot's view").
+- `ui` lists only the replay browser's rows that are in view: a row
+  scrolled out is not drawn. `replay_open` opens any replay by name.
 - The browser client. It would go through the SDK's TypeScript client.
 - Only the thread's 50 newest messages are read when the game connects.
 - The player cannot start a fresh conversation, list earlier ones or answer
@@ -468,8 +669,11 @@ bulk with no one beside them. It has no cogent, and `-d:cogent` with
   workspace and in screenshots of the panel test.
 - A cogent's agents cannot subscribe to a sensor: only a policy on its
   machine can. So `match`, `policy_prints`, `bot_seats`, `bot_seat_states`,
-  `todos`, `playback` and `client_events` are pushed only to a cogent that
-  runs such a policy, and its agents pull instead.
+  `bot_view`, `screen`, `ui`, `todos`, `playback` and `client_events` are
+  pushed only to a cogent that runs such a policy, and its agents pull
+  instead. `policy_prints`, `bot_seat_states` and `client_events` have no
+  pull, so the outcome of a `ui_press` reaches an agent by pulling `ui` and
+  `screen` again.
 - A cogent that used the AIDE 1 client has a policy and notes of its own
   for the old actions. They are not replaced by themselves when the game
   registers: the one cogent that had them still did after its first

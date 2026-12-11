@@ -17,7 +17,8 @@ import
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
-    viewers, visions, waters, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
+    viewers, visions, waters, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds,
+    uielements],
   appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
   resourcepacks, symbols, treeorders,
   sim, maps,
@@ -1025,9 +1026,12 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
   if paused:
     sk.menuLabel("The paused match will resume when you surrender.",
       origin + vec2(0, 124), 464)
-  if sk.lobbyButton("Cancel", origin + vec2(0, 164), 464):
+  # The two confirmations are told apart by id: a cogent reads no question.
+  if sk.lobbyButton("Cancel", origin + vec2(0, 164), 464,
+      id = "cancel_surrender"):
     return CancelSurrender
-  if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464):
+  if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464,
+      id = "confirm_surrender"):
     return ConfirmSurrender
 
 proc drawQuitConfirmation(sk: Silky, origin: Vec2, target: MatchQuitTarget,
@@ -1041,9 +1045,10 @@ proc drawQuitConfirmation(sk: Silky, origin: Vec2, target: MatchQuitTarget,
     sk.menuLabel("Are you sure you want to " & destination, origin, 464)
   if not enabled:
     sk.menuLabel("Waiting for the match connection.", origin + vec2(0, 78), 464)
-  if sk.lobbyButton("Cancel", origin + vec2(0, 122), 220):
+  if sk.lobbyButton("Cancel", origin + vec2(0, 122), 220, id = "cancel_quit"):
     return CancelSurrender
-  if sk.lobbyButton("Yes", origin + vec2(244, 122), 220, enabled = enabled):
+  if sk.lobbyButton(if surrenders: "Yes, surrender and quit" else: "Yes",
+      origin + vec2(244, 122), 220, enabled = enabled, id = "confirm_quit"):
     return ConfirmSurrender
 
 proc confirmMatchQuit(quit: var MatchQuit, network: NetworkMatch,
@@ -3983,6 +3988,25 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     when not defined(embedViewer):
       window.updateCogentPanel()
+    # In a match the player's own controls (the command card, the selection
+    # and production panels) are not a cogent's to use. Nothing a match frame
+    # draws is listed in `uielements` except what `uiListed` marks: the match
+    # menu and the results, in a match that is not networked.
+    hideUi(1)
+    defer: hideUi(-1)
+    when not defined(embedViewer):
+      cogentScreen =
+        if matchMenu != HiddenMatchMenu: "match_menu"
+        elif run.replayMode: "replay"
+        elif matchResultsVisible(): "match_over"
+        else: "match"
+    if network == nil and matchMenu == HiddenMatchMenu:
+      uiListed:
+        # The menu opens from a key, which a cogent cannot press.
+        if uiButton("Open match menu"):
+          matchMenu = PauseMenu
+          resetHudTooltips()
+          cancelGameplayGestures()
     profileBlock "frame":
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
@@ -4654,7 +4678,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         if network != nil: transport = beforeHud
         if matchMenu != HiddenMatchMenu:
           resetHudTooltips()
-          let origin = menuOrigin
+          let
+            origin = menuOrigin
+            listed = network == nil
+          if listed:
+            hideUi(-1)
           try:
             if quitToMenu:
               sk.menuLabel("Leaving match...", origin, 464)
@@ -4732,11 +4760,12 @@ proc runGraphics*(network: NetworkMatch = nil,
               sk.menuLabel(if matchResultsVisible(): "Match ended"
                 elif paused: "Match paused" else: "Match running", origin, 464)
               if sk.lobbyButton(if matchResultsVisible(): "View results" else: "Return to game",
-                origin + vec2(0, 52), 464):
+                origin + vec2(0, 52), 464, id = "close_match_menu"):
                 matchMenu = HiddenMatchMenu
               if sk.lobbyButton(if paused: "Resume match" else: "Pause match",
                 origin + vec2(0, 108), 464,
-                enabled = controller and activeMatch and not matchResultsVisible()):
+                enabled = controller and activeMatch and not matchResultsVisible(),
+                id = "toggle_pause"):
                 if network == nil: transport.togglePlay()
                 else:
                   network.client.send(RoomMessage(kind: PauseMatch,
@@ -4767,7 +4796,7 @@ proc runGraphics*(network: NetworkMatch = nil,
                   elif surrenderPlayer(network) >= 0: "Quit to Main Menu"
                   else: "Return to menu"
                 if sk.lobbyButton(label,
-                  origin + vec2(0, exitY), 464):
+                  origin + vec2(0, exitY), 464, id = "leave_match"):
                   if hudResultsNetwork == nil and surrenderPlayer(network) >= 0:
                     quit.target = QuitMainMenu
                     matchMenu = ConfirmQuitMenu
@@ -4793,6 +4822,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 origin + vec2(0, helpY + 72), 464)
           except CatchableError as error:
             saveError = error.msg
+          finally:
+            if listed:
+              hideUi(1)
           when not defined(emscripten):
             if matchMenu == PauseMenu:
               if saveError.len > 0:

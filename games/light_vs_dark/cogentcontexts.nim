@@ -14,8 +14,7 @@ proc lvdCogentContext*(): JsonNode =
     inMatch = run != nil and run.world != nil
     match = %*{"in_match": inMatch}
   result = %*{
-    "screen": (if not inMatch: "menu" elif run.replayMode: "replay"
-      else: "match"),
+    "screen": cogentScreen,
     "light_vs_dark": match
   }
   if not inMatch:

@@ -21,7 +21,19 @@
 
 import std/[json, options, strutils]
 import jsony
+import polyworld/uielements
 import sim, multiplayer, cogentgifs, cogentseats, cogenttodos, cogentviews
+
+const CogentScreens* = ["home", "name_prompt", "single_setup", "multiplayer",
+  "lobby", "settings", "replays", "softmax", "rejoining", "match",
+  "match_menu", "match_over", "replay"]
+  ## Every screen the client can be on: one name for each state in which a
+  ## different set of controls is drawn.
+
+var cogentScreen* = "home"
+  ## The screen the player is on, one of `CogentScreens`. The menu loop and
+  ## the match loop set it every frame. It is sent with each message, read
+  ## by the `screen` sensor, and a change of it is an event.
 
 const
   CogentClientId* = "polyworld-lvd"
@@ -174,7 +186,13 @@ when defined(cogent):
     match: Game ## The match on screen, or nil.
     seat: int
     matchSensor, printsSensor, playbackSensor, todosSensor,
-      eventsSensor, seatsSensor, seatStatesSensor: AideSensor
+      eventsSensor, seatsSensor, seatStatesSensor, viewSensor,
+      screenSensor, uiSensor: AideSensor
+    screenSeen = "home" ## The screen the cogent was last told of.
+    screenBefore = "" ## The one before it.
+    uiTag: string ## The tag of the action a control last applied.
+    uiTagFrames: int
+      ## Frames left in which a change of screen is put down to that action.
     todosSeen: int ## The revision of the to-do list the sensor last heard of.
     offline: bool
       ## The account and the conversation are scripted: connect to nothing.
@@ -309,6 +327,99 @@ when defined(cogent):
   proc readSeats*(): JsonNode =
     ## The bot_seats sensor: the bot seats this client runs.
     wire SeatList(seats: botSeats())
+
+  proc watchSeatAct(args: JsonNode): JsonNode =
+    ## The actuator: picks the bot seat whose view `bot_view` pushes.
+    let asked = args{"seat"}
+    if asked == nil or asked.kind == JNull:
+      watchSeat(-1)
+      return %*{"seat": nil}
+    let target = seatOf(args)
+    onSeat: watchSeat(target)
+    %*{"seat": target}
+
+  proc readView(args: JsonNode): JsonNode =
+    ## The bot_view sensor, pulled: one seat's view now.
+    let target = seatOf(args, required = false)
+    onSeat: result = seatView(target)
+
+  proc readMap(args: JsonNode): JsonNode =
+    ## The bot_map sensor: the map as one seat's policy can ask about it.
+    let target = seatOf(args)
+    onSeat: result = seatMap(target)
+
+  proc readScreen(): JsonNode =
+    result = %*{"screen": cogentScreen}
+    if screenBefore.len > 0:
+      result["previous"] = %screenBefore
+
+  proc readUi(): JsonNode =
+    ## The ui sensor: the controls the last frame drew that the cogent may
+    ## use.
+    var elements = newJArray()
+    for element in uiElements():
+      var entry = %*{"id": element.id, "kind": $element.kind,
+        "enabled": element.enabled}
+      if element.label.len > 0:
+        entry["label"] = %element.label
+      case element.kind
+      of UiButton: discard
+      of UiText: entry["value"] = %element.value
+      of UiSelect:
+        entry["value"] = %element.value
+        entry["options"] = %element.options
+      of UiNumber:
+        entry["value"] = %parseFloat(element.value)
+        entry["minimum"] = %element.minimum
+        entry["maximum"] = %element.maximum
+        entry["step"] = %element.step
+      of UiToggle: entry["value"] = %(element.value == "true")
+      elements.add entry
+    %*{"screen": cogentScreen, "elements": elements}
+
+  proc useUi(args: JsonNode, setting: bool): JsonNode =
+    ## The ui_press and ui_set actuators: queues the action for the control
+    ## to apply when the next frame draws it.
+    let
+      id = args{"id"}
+      tag = args{"tag"}.getStr
+    if id == nil or id.kind != JString or id.getStr.len == 0:
+      raise newAideError("invalid", "id must be the id of a control, as " &
+        "the sensor ui lists them.")
+    if tag.len > 80:
+      raise newAideError("invalid", "tag must be at most 80 characters.")
+    try:
+      if setting:
+        queueUiSet(id.getStr, args{"value"}, tag)
+      else:
+        queueUiPress(id.getStr, tag)
+    except UiError as problem:
+      raise newAideError(problem.kind, problem.msg & " The screen is " &
+        cogentScreen & ".")
+    %*{"id": id.getStr, "queued": true}
+
+  proc followUi() =
+    ## Once a frame: ends the frame for the controls' registry, and turns
+    ## what happened to an action and a change of screen into events.
+    uiElementsOn = true
+    rollUiElements()
+    if uiTagFrames > 0:
+      dec uiTagFrames
+      if uiTagFrames == 0:
+        uiTag = ""
+    for outcome in takeUiOutcomes():
+      postReplayEvent(
+        if outcome.applied: "ui_action_applied" else: "ui_action_missed",
+        outcome.tag, %*{"id": outcome.id})
+      if outcome.applied:
+        # The screen it leads to is drawn a frame or two later.
+        uiTag = outcome.tag
+        uiTagFrames = 4
+    if cogentScreen != screenSeen:
+      postReplayEvent("screen_changed", uiTag,
+        %*{"from": screenSeen, "to": cogentScreen})
+      screenBefore = screenSeen
+      screenSeen = cogentScreen
 
   proc clientAct(kind: string): AideRun =
     ## An actuator or a pulled sensor that `cogentreplays` or
@@ -542,6 +653,113 @@ when defined(cogent):
               "out whole. Pull policy_state with the seat and names."}},
           "required": ["seat", "tick", "globals", "arrays"]}}},
         "required": ["seats"]})
+    discard link.actuator("watch_seat",
+      "Picks the bot seat whose view the sensor bot_view pushes: one this " &
+        "client runs, as bot_seats lists them. `seat: null` stops. A new " &
+        "match starts with no seat watched.",
+      watchSeatAct,
+      args = %*{"type": "object", "properties": {
+        "seat": {"type": ["integer", "null"], "minimum": 0}},
+        "required": ["seat"]},
+      returns = %*{"type": "object", "properties": {
+        "seat": {"type": ["integer", "null"]}}})
+    viewSensor = link.sensor("bot_view",
+      "Everything the policy on one bot seat this client runs observes, " &
+        "fog included: `data` is the host data by its BASIC name (gold, " &
+        "wood, foodUsed, homeX, enemyPlayer and the rest), `entities` is " &
+        "every entry of its snapshot as a row whose columns `fields` " &
+        "names, and `neighbors`, `pings`, `poison_clouds`, `projectiles`, " &
+        "`mailbox` (unread messages, left for the policy), `research` and " &
+        "`mana` (own casters, by unit id, as [mana, maximum]) are what it " &
+        "may ask the host for. Subscribed to, it is the seat watch_seat " &
+        "picked, or `seat: null` with none. Pulled with a `seat`, it is " &
+        "that seat now. Entities that do not fit are left off the end and " &
+        "counted in `cut`. " & viewLegend(),
+      subscribe = aideState(PushMs, watchedView),
+      pull = aidePull(readView, args = %*{"type": "object", "properties": {
+        "seat": seatArg}}),
+      value = %*{"type": "object", "properties": {
+        "seat": {"type": ["integer", "null"]},
+        "tick": whole,
+        "paused": {"const": "history",
+          "description": "The user is looking back in the match."},
+        "data": {"type": "object", "additionalProperties": {
+          "type": "integer"}},
+        "fields": {"type": "array", "items": text},
+        "entities": {"type": "array", "items": {"type": "array",
+          "items": {"type": "integer"}}},
+        "cut": whole}, "required": ["seat"]})
+    discard link.sensor("bot_map",
+      "The map as the policy on one bot seat this client runs can ask " &
+        "about it tile by tile: `size`, and the grids `passable`, " &
+        "`explored` and `visible`, each one string of size * size " &
+        "characters, 1 or 0, row by row from y = 0, so tile (x, y) is at " &
+        "y * size + x.",
+      pull = aidePull(readMap, args = %*{"type": "object", "properties": {
+        "seat": seatArg}, "required": ["seat"]}),
+      value = %*{"type": "object", "properties": {
+        "seat": whole, "tick": whole, "size": whole, "passable": text,
+        "explored": text, "visible": text},
+        "required": ["seat", "tick", "size", "passable", "explored",
+          "visible"]})
+
+  proc registerUi(link: AideLink) =
+    ## The screen the user is on and its controls, to see and to use.
+    let
+      text = %*{"type": "string"}
+      tag = %*{"type": "string", "maxLength": 80}
+      queued = %*{"type": "object", "properties": {"id": text,
+        "queued": {"type": "boolean"}}, "required": ["id", "queued"]}
+    screenSensor = link.sensor("screen",
+      "The screen the user is on, and the one before it. A change is also " &
+        "the event screen_changed on client_events.",
+      subscribe = aideState(PushMs, readScreen),
+      pull = aidePull(proc(args: JsonNode): JsonNode = readScreen()),
+      value = %*{"type": "object", "properties": {
+        "screen": {"enum": CogentScreens},
+        "previous": {"enum": CogentScreens}}, "required": ["screen"]})
+    uiSensor = link.sensor("ui",
+      "The controls on the user's screen that you may use, in the order " &
+        "they are drawn: each has an `id`, a `kind` (button, text, select, " &
+        "slider or toggle), `enabled`, usually a `label`, and for a field " &
+        "its `value`, with a select's `options` or a slider's `minimum`, " &
+        "`maximum` and `step`. A control under an open dialog is not " &
+        "enabled. The multiplayer screens, the user's own controls in a " &
+        "match and this chat panel list nothing.",
+      subscribe = aideState(PushMs, readUi),
+      pull = aidePull(proc(args: JsonNode): JsonNode = readUi()),
+      value = %*{"type": "object", "properties": {
+        "screen": {"enum": CogentScreens},
+        "elements": {"type": "array", "items": {"type": "object",
+          "properties": {"id": text, "label": text,
+            "kind": {"enum": ["button", "text", "select", "slider",
+              "toggle"]},
+            "enabled": {"type": "boolean"},
+            "options": {"type": "array", "items": text}},
+          "required": ["id", "kind", "enabled"]}}},
+        "required": ["screen", "elements"]})
+    discard link.actuator("ui_press",
+      "Presses a button on the user's screen, by its id in the sensor ui, " &
+        "as the user's click would. The answer means it is queued: the " &
+        "event ui_action_applied follows when the button took it, or " &
+        "ui_action_missed when the screen changed first. Refused as " &
+        "not_found when no such control is on screen, forbidden when it " &
+        "is disabled, busy while another action waits.",
+      proc(args: JsonNode): JsonNode = useUi(args, setting = false),
+      args = %*{"type": "object", "properties": {"id": text, "tag": tag},
+        "required": ["id"]},
+      returns = queued)
+    discard link.actuator("ui_set",
+      "Sets a field on the user's screen, by its id in the sensor ui: a " &
+        "string for a text field, one of its options for a select, a " &
+        "number in its range and a whole number of steps from its value " &
+        "for a slider, true or false for a toggle. Queued and answered " &
+        "as ui_press is.",
+      proc(args: JsonNode): JsonNode = useUi(args, setting = true),
+      args = %*{"type": "object", "properties": {"id": text, "tag": tag,
+        "value": {"type": ["string", "number", "boolean"]}},
+        "required": ["id", "value"]},
+      returns = queued)
 
   proc registerReplays(link: AideLink) =
     ## The replay library, the replay on screen, and league opponents. The
@@ -705,6 +923,7 @@ when defined(cogent):
     cogent = connectCogent(App, Guide, Coworld,
       credential = proc(): string = account.token, recent = Recent)
     cogent.link.registerPlay()
+    cogent.link.registerUi()
     cogent.link.registerReplays()
     cogent.link.registerPanel()
     todosSeen = todosRevision()
@@ -760,6 +979,7 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1,
     pumpReplays(account.token, account.player)
     pumpOpponents(account.token)
     pumpGifs()
+    followUi()
     for notice in takeOpponentNotices():
       addLine(LineNotice, notice)
     # An event that happens while the cogent is not following them is
@@ -774,6 +994,9 @@ proc pumpCogent*(game: Game = nil, playerSeat = -1,
       printsSensor.emit(wire line)
     seatsSensor.changed()
     seatStatesSensor.changed()
+    viewSensor.changed()
+    screenSensor.changed()
+    uiSensor.changed()
     playbackSensor.changed()
     if todosSeen != todosRevision():
       todosSeen = todosRevision()

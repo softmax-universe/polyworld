@@ -2,7 +2,7 @@ import gameviews
 import
   std/[strutils, times],
   bumpy, chroma, pixie, silky, vmath, windy,
-  chrome, homes, lobbies, replaylibraries, sounds, tapes
+  chrome, homes, lobbies, replaylibraries, sounds, tapes, uielements
 
 const ReplayRowHeight* = 104.0'f
 
@@ -127,6 +127,7 @@ proc drawReplaySaveOption*(
   let previous = saveReplay
   sk.at = at
   if enabled:
+    uiToggle("Save replay", saveReplay)
     checkBox "Save replay", saveReplay
   else:
     sk.lobbyLabel("Save replay: " & (if saveReplay: "On" else: "Off"),
@@ -192,12 +193,15 @@ proc drawReplayBrowser*(
     vec2(layout.panel.w, 56), style.titleColor, "LobbyTitle",
     if style.centerTitle: CenterAlign else: LeftAlign)
   if not style.browserStorage:
-    if sk.lobbyButton("Import replay", layout.importButton.xy,
-      layout.importButton.w):
-        result.action = ImportReplayFile
-    if not style.managedStorage and sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
-      layout.folderButton.w):
-        result.action = OpenReplayFolder
+    # These open the system's file dialog or file manager, which is the
+    # player's to answer: not listed in `uielements`.
+    uiHidden:
+      if sk.lobbyButton("Import replay", layout.importButton.xy,
+        layout.importButton.w):
+          result.action = ImportReplayFile
+      if not style.managedStorage and sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
+        layout.folderButton.w):
+          result.action = OpenReplayFolder
   if sk.lobbyButton("Refresh", layout.refresh.xy, layout.refresh.w,
     if style.navigationIcons: "loop" else: ""):
     result.action = RefreshReplays
@@ -258,17 +262,23 @@ proc drawReplayBrowser*(
       at + vec2(14, 56), labelWidth,
       tint = if entry.playable: style.accentColor else: style.mutedColor)
     let watchIcon = if style.navigationIcons: "arrow_right" else: ""
+    # A row is listed in `uielements` by its place in the list, which is the
+    # library's order. Rows scrolled out of view are not drawn.
+    pushUiScope("replay_" & $(index + 1))
     if style.browserStorage or style.managedStorage:
       if sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 8), 128,
           watchIcon, entry.playable, height = 36):
         result = ReplayBrowserResult(action: PlayReplay, path: entry.path)
-      if sk.lobbyButton(if style.browserStorage: "Download" else: "Export",
-          at + vec2(rowWidth - 144, 52), 128,
-          height = 36):
-        result = ReplayBrowserResult(action: DownloadReplayFile, path: entry.path)
+      # It saves through the system's file dialog.
+      uiHidden:
+        if sk.lobbyButton(if style.browserStorage: "Download" else: "Export",
+            at + vec2(rowWidth - 144, 52), 128,
+            height = 36):
+          result = ReplayBrowserResult(action: DownloadReplayFile, path: entry.path)
     elif sk.lobbyButton("Watch", at + vec2(rowWidth - 144, 26), 128,
         watchIcon, entry.playable):
       result = ReplayBrowserResult(action: PlayReplay, path: entry.path)
+    popUiScope()
   if entries.len == 0:
     sk.lobbyLabel("No saved replays yet.", layout.rows.xy + vec2(20, 38),
       rowWidth - 40, "LobbyHeading")

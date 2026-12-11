@@ -3,7 +3,7 @@ import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
   chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds,
-  webfields
+  webfields, uielements
 
 const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
 
@@ -356,6 +356,8 @@ proc menuButton*(
     "Default", CenterAlign
   )
   result = enabled and hovered and window.buttonPressed[MouseLeft]
+  if uiButton(text, enabled):
+    result = true
   if result:
     playSound(ClickSound)
 
@@ -373,6 +375,9 @@ template soundButton(label: string, enabled: bool, body: untyped) =
     )
     button soundLabel, soundEnabled:
       body
+    # A press queued in `uielements` does what the click does.
+    if uiButton(soundLabel, soundEnabled):
+      body
 
 template soundButton(label: string, body: untyped) =
   ## Adds pointer-entry feedback to an enabled Silky menu button.
@@ -385,6 +390,7 @@ proc menuInput*(
     multiline = false
 ) =
   ## Draws an editable field using Silky's native text selection behavior.
+  uiText(id, value)
   sk.at = position
   sk.webField(window, id, value, vec2(width, height))
   sk.textBox(
@@ -502,6 +508,7 @@ proc percentageSlider(
   scaleStops = false
 ) =
   ## Edits a saved percentage with the standard Silky slider.
+  uiNumber(uiSlug(caption), volume, minimum, maximum, 1, label = caption)
   sk.drawLabel(caption, origin, vec2(210, 36), sk.theme.defaultTextColor)
   sk.pushLayout(
     origin + vec2(210, 0),
@@ -557,7 +564,9 @@ proc settingsPanel*(
       interaction = sk.interact(
         rect(tab.origin, tab.size), not bindingCapture, false
       )
-    if interaction.isReleased(window):
+    # Listed on every frame, so not behind the `or`.
+    let asked = uiButton($page, not bindingCapture, "tab_" & uiSlug($page))
+    if interaction.isReleased(window) or asked:
       settingsTab = page
       playSound(ClickSound)
     sk.hoverSound(tab, not bindingCapture)
@@ -608,7 +617,9 @@ proc settingsPanel*(
       sk.theme.disabledTextColor
     )
   of ControlsSettings:
-    sk.bindingsPanel(window, preferences, origin, height, controls, extension)
+    # Rebinding waits for a key, which only the player can press.
+    uiHidden:
+      sk.bindingsPanel(window, preferences, origin, height, controls, extension)
     inputBindings = preferences.bindings
     if preferences != previous:
       preferences.savePreferences(app)
@@ -632,6 +643,7 @@ proc settingsPanel*(
         sk.theme.defaultTextColor)
       sk.pushLayout(origin + vec2(210, 64),
         vec2(510 + sk.theme.padding.float32 * 3, 36))
+      uiSelect("window_mode", preferences.windowMode, [Windowed, Fullscreen])
       dropDown preferences.windowMode, [Windowed, Fullscreen]
       sk.popLayout()
       sk.drawLabel("Resolution", origin + vec2(0, 112), vec2(210, 36),
@@ -648,17 +660,21 @@ proc settingsPanel*(
             resolutions.add resolution
         sk.pushLayout(origin + vec2(210, 112),
           vec2(510 + sk.theme.padding.float32 * 3, 36))
+        uiSelect("resolution", preferences.resolution, resolutions)
         dropDown preferences.resolution, resolutions
         sk.popLayout()
     sk.at = origin + vec2(0, 160)
+    uiToggle("Visual interpolation", preferences.interpolation)
     checkBox "Visual interpolation", preferences.interpolation
     if supportsAmbientOcclusion:
       sk.at = origin + vec2(360, 160)
+      uiToggle("Ambient occlusion", preferences.ambientOcclusion)
       checkBox "Ambient occlusion", preferences.ambientOcclusion
     if displayExtension != nil:
       displayExtension(sk, preferences, origin + vec2(0, 160))
     sk.drawLabel("FPS limit", origin + vec2(0, 204), vec2(210, 36),
       sk.theme.defaultTextColor)
+    uiSelect("fps_limit", preferences.fps, [30, 60, 120, 0])
     for i, fps in [30, 60, 120, 0]:
       sk.at = origin + vec2(210 + i.float32 * 120, 204)
       radioButton (if fps == 0: "Unlimited" else: $fps), preferences.fps, fps
@@ -668,6 +684,8 @@ proc settingsPanel*(
       origin + vec2(210, 248),
       vec2(510 + sk.theme.padding.float32 * 3, 36)
     )
+    uiSelect("edge_scrolling", preferences.edgeScrolling,
+      [NoEdgeScroll, FullscreenEdgeScroll, AlwaysEdgeScroll])
     dropDown preferences.edgeScrolling,
       [NoEdgeScroll, FullscreenEdgeScroll, AlwaysEdgeScroll]
     sk.popLayout()
@@ -677,6 +695,8 @@ proc settingsPanel*(
       origin + vec2(210, 292),
       vec2(180 + sk.theme.padding.float32 * 3, 36)
     )
+    uiSelect("ui_scale_mode", preferences.uiScaleMode,
+      [AutoUiScale, CustomUiScale])
     dropDown preferences.uiScaleMode, [AutoUiScale, CustomUiScale]
     sk.popLayout()
     let percent =
@@ -691,8 +711,10 @@ proc settingsPanel*(
     soundButton "-", percent > 25:
       preferences.customScale(percent - 10)
     sk.at = origin + vec2(480, 292)
-    soundButton $percent & "%":
-      preferences.customScale(100)
+    # Its label is the scale itself, which is no name to press it by.
+    uiHidden:
+      soundButton $percent & "%":
+        preferences.customScale(100)
     sk.at = origin + vec2(600, 292)
     soundButton "+", percent < 400:
       preferences.customScale(percent + 10)

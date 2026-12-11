@@ -106,7 +106,7 @@ proc humanAfterRemoval*(human, removed: int, count = 1): int =
 
 when not defined(headless):
   import bumpy, chroma, pixie, silky, vmath, windy
-  import polyworld/[chrome, menus, inputs, pathing]
+  import polyworld/[chrome, menus, inputs, pathing, uielements]
   import polyworld/lobbies as sharedLobbies
   import content, factions, shortcutsettings, teamlooks
   export sharedLobbies
@@ -213,8 +213,10 @@ when not defined(headless):
       displayExtension = proc(sk: Silky, preferences: var Preferences,
           at: Vec2) =
         sk.at = at + vec2(208, 0)
+        uiToggle("Disable shadows", preferences.disableShadows)
         checkBox "Disable shadows", preferences.disableShadows
         sk.at = at + vec2(400, 0)
+        uiToggle("Simple water", preferences.simpleWater)
         checkBox "Simple water", preferences.simpleWater
         if frameTimeMs > 0:
           sk.drawLabel("Frame time " & formatFloat(frameTimeMs, ffDecimal, 1) & " ms",
@@ -223,6 +225,8 @@ when not defined(headless):
         sk.drawLabel("Anti-aliasing", aaRow, vec2(210, 36),
           sk.theme.defaultTextColor)
         let requestedAa = preferences.antiAliasing
+        uiSelect("anti_aliasing", preferences.antiAliasing,
+          [AaOff, Aa2x, Aa4x])
         for i, mode in [AaOff, Aa2x, Aa4x]:
           sk.at = aaRow + vec2(210 + i.float32 * 96, 0)
           radioButton $mode, preferences.antiAliasing, mode
@@ -234,6 +238,8 @@ when not defined(headless):
         let treeRow = at + vec2(0, 270)
         sk.drawLabel("Tree detail", treeRow, vec2(210, 36),
           sk.theme.defaultTextColor)
+        uiSelect("tree_detail", preferences.treeLod,
+          [TreeLod0, TreeLod1, TreeLod2, TreeLod3, TreeLod4])
         for i, level in [TreeLod0, TreeLod1, TreeLod2, TreeLod3, TreeLod4]:
           sk.at = treeRow + vec2(210 + i.float32 * 96, 0)
           radioButton $level, preferences.treeLod, level
@@ -382,7 +388,10 @@ when not defined(headless):
     let
       mode = diplomacyControlRect(at, width)
       ink = if enabled: rgbx(240, 237, 225, 255) else: LobbyMuted
-    if sk.interact(mode, enabled) == Released:
+    var diplomacy = config.diplomacySettings.enabled
+    uiToggle("Diplomacy mode", diplomacy, enabled)
+    if sk.interact(mode, enabled) == Released or
+        diplomacy != config.diplomacySettings.enabled:
       config.diplomacySettings.enabled = not config.diplomacySettings.enabled
       if config.diplomacySettings.enabled:
         config.diplomacySettings.neutralStart = true
@@ -408,6 +417,7 @@ when not defined(headless):
     if enabled and config.playerCount > 1:
       sk.pushLayout(slider.xy,
         vec2(slider.w + sk.theme.padding.float32 * 3, slider.h))
+      uiNumber("teams", count, 1, config.playerCount, 1, label = "Teams")
       scrubber("lvdTeamCount", count, 1, config.playerCount)
       sk.popLayout()
       if count != config.resolvedTeamCount():
@@ -448,7 +458,8 @@ when not defined(headless):
       edge = if empty: rgbx(tint.r div 3, tint.g div 3, tint.b div 3, 255) else: tint
       ink = if empty: LobbyMuted else: tint
     result = sk.lobbyButton("", at, size.x, enabled = editable,
-      height = size.y, tint = seatWellTint(empty, tint))
+      height = size.y, tint = seatWellTint(empty, tint),
+      id = "seat_" & $(card.seat + 1))
     # Explicit color edging remains readable even on the disabled theme patch.
     sk.drawRect(at, vec2(size.x, 2), edge)
     sk.drawRect(at + vec2(0, size.y - 2), vec2(size.x, 2), edge)
@@ -530,14 +541,18 @@ when not defined(headless):
         picker.dismiss()
         return
     picker.fresh = false
+    uiModal()
+    pushUiScope("team_picker")
     sk.pushLayer(PopupsLayer)
-    defer: sk.popLayer()
+    defer:
+      sk.popLayer()
+      popUiScope()
     discard sk.interact(rect(vec2(0), view), true)
     sk.lobbyPanel(panel.xy, panel.wh)
     sk.lobbyLabel("Assign player " & $(picker.seat + 1) & " to team",
       panel.xy + vec2(16, 8), panel.w - 80, "LobbyHeading")
     if sk.lobbyButton("X", panel.xy + vec2(panel.w - 52, 12), 36,
-        height = 32):
+        height = 32, id = "close"):
       picker.dismiss()
       return
     for team in picker.page * pageSize ..< min(count, (picker.page + 1) * pageSize):
@@ -636,6 +651,8 @@ when not defined(headless):
   proc timeLimitControl*(sk: Silky, ticks: var int32, at: Vec2,
       width: float32, enabled: bool) =
     ## Steps the limit by minutes, including an explicit unlimited setting.
+    uiNumber("time_limit", ticks, 0'i32, TickRate * 3600, TickRate * 60,
+      enabled, "Time limit, in ticks of 1/" & $TickRate & " s. 0 is unlimited")
     sk.lobbyLabel("Time limit", at, 190)
     let
       point = at + vec2(196, 0)
@@ -662,7 +679,8 @@ when not defined(headless):
           GoldRushLayout, MeadowLayout} or
           layout == config.mapSettings.layout:
         labels.add layout.layoutLabel()
-    sk.lobbySelect(window, selected, labels, at + vec2(196, 0), width - 196, enabled)
+    sk.lobbySelect(window, selected, labels, at + vec2(196, 0), width - 196,
+      enabled, id = "map")
     if selected != config.mapSettings.layout.layoutLabel():
       for layout in MapLayout:
         if layout.layoutLabel() == selected:
@@ -740,9 +758,11 @@ when not defined(headless):
         p + vec2(0, 116), w, 1'i32, 600'i32, 5'i32, enabled)
     if showControls:
       if sk.lobbyButton(if page == 1: "Back to match settings" else: "Map generation",
-        settingsFooter(at, height).map, w, "terrain", enabled):
+        settingsFooter(at, height).map, w, "terrain", enabled,
+        id = "map_generation"):
         ui.configPage = if page == 1: 0 else: 1
       if sk.lobbyButton(if page == 2: "Back to match settings" else: "Advanced settings",
-        settingsFooter(at, height).advanced, w, "settings", enabled):
+        settingsFooter(at, height).advanced, w, "settings", enabled,
+        id = "advanced_settings"):
         ui.configPage = if page == 2: 0 else: 2
     result = config != before

@@ -3,6 +3,7 @@ import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
+    uielements,
     pointers, keygrabs, sounds, viewers],
   controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
@@ -453,7 +454,19 @@ proc runFrontend*() =
       )
     window.onFrame = proc() =
       ## Draws this lifecycle state without constructing a hidden match.
-      cogentScreen = if page == HomeMenu: "menu" else: "lobby"
+      cogentScreen =
+        if editingPlayer or (page == MultiplayerMenu and
+            not confirmedPlayerName(preferences.name)): "name_prompt"
+        elif browsingReplays: "replays"
+        elif softmaxScreen: "softmax"
+        elif rejoining.room.len > 0: "rejoining"
+        else:
+          case page
+          of HomeMenu: "home"
+          of SingleMenu: "single_setup"
+          of MultiplayerMenu: "multiplayer"
+          of LobbyMenu: "lobby"
+          of SettingsMenu: "settings"
       reportPlayback(Playback(menu: page == HomeMenu))
       window.updateCogentPanel()
       discard beginScreenshotFrame(captureTarget, window)
@@ -467,6 +480,16 @@ proc runFrontend*() =
         contextDismissGuard = false
       let needsPlayerName = not confirmedPlayerName(preferences.name)
       if editingPlayer or (page == MultiplayerMenu and needsPlayerName):
+          # A new name reconnects to the server and renames the player in a
+          # room: on the way to multiplayer, or while connected, the prompt
+          # is not a cogent's to answer.
+          let unlistedPrompt = page in {MultiplayerMenu, LobbyMenu} or
+            connection != nil
+          if unlistedPrompt:
+            hideUi(1)
+          defer:
+            if unlistedPrompt:
+              hideUi(-1)
           sk.textStyle = "Default"
           discard sk.beginSettings(window, useHudScale = true)
           sk.drawHomeBackground(window)
@@ -548,9 +571,11 @@ proc runFrontend*() =
         sk.lobbyLabel("Rejoining " & rejoining.room, at + vec2(24, 14), 512,
           "LobbyHeading")
         sk.lobbyLabel(message, at + vec2(24, 56), 512)
-        if sk.lobbyButton("Cancel", at + vec2(24, 118), 180) or
-            window.buttonPressed[KeyEscape]:
-          cancelRejoin = true
+        # Rejoining is part of multiplayer, which a cogent does not use.
+        uiHidden:
+          if sk.lobbyButton("Cancel", at + vec2(24, 118), 180) or
+              window.buttonPressed[KeyEscape]:
+            cancelRejoin = true
         sk.endUi()
         presentMenu()
         return
@@ -614,6 +639,11 @@ proc runFrontend*() =
             else:
               sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true, useHudScale = true)
           layout.origin
+      # The multiplayer screens act on other people's games: their controls
+      # are not listed for a cogent. See docs/cogents.md.
+      let unlisted = page in {MultiplayerMenu, LobbyMenu}
+      if unlisted:
+        hideUi(1)
       try:
         case page
         of HomeMenu:
@@ -834,6 +864,12 @@ proc runFrontend*() =
               team = if config.diplomacySettings.enabled: -1
                 else: config.playerTeam(i).int):
                 lobbyUi.selectedSeat = i
+            # The team picker opens on a right click of the badge, which a
+            # cogent has no way to make: it is listed as a button.
+            if canChangeTeam and not modal and uiButton(
+                "Team of seat " & $(i + 1), id = "seat_" & $(i + 1) & "_team"):
+              teamPicker.openTeamPicker(i,
+                rosterCardPosition(layout, card, scroll))
             if not modal and window.buttonPressed[MouseRight] and
                 rosterCardHit(layout, card, scroll, sk.mousePos):
               if canChangeTeam and teamBadgeHit(layout, card, scroll, sk.mousePos):
@@ -849,7 +885,8 @@ proc runFrontend*() =
               step = config.rosterStep()
               minimum = if config.mapSettings.layout.requiresEqualTeams: 2 else: 1
             if sk.lobbyButton(if step == 2: "Add 2 players" else: "Add player",
-              rosterAt, 210, "cross", canResize and config.playerCount + step <= MaxSeats):
+              rosterAt, 210, "cross", canResize and config.playerCount + step <= MaxSeats,
+              id = "add_player"):
                 if online: client.error = ""
                 roster.resizeRoster(config, client, config.playerCount + step,
                   if online: snapshot.flag else: publicRoom)
@@ -860,7 +897,8 @@ proc runFrontend*() =
             if sk.lobbyButton(if step == 2: "Remove 2 slots"
               else: "Remove slot " & $config.playerCount,
               rosterAt + vec2(222, 0), 210, "minus",
-              canResize and config.playerCount - step >= minimum):
+              canResize and config.playerCount - step >= minimum,
+              id = "remove_slot"):
                 if online: client.error = ""
                 roster.resizeRoster(config, client, config.playerCount - step,
                   if online: snapshot.flag else: publicRoom)
@@ -881,14 +919,14 @@ proc runFrontend*() =
               botNames.add chosenPolicy.name
             sk.lobbyBotSelect(window, lobbyUi.selectedBot, botNames,
               lobbyUi.fillBotMenu, fill + vec2(162, 0), botWidth,
-              editable and not modal)
+              editable and not modal, id = "fill_bot")
             for bot in bots:
               if bot.name == lobbyUi.selectedBot:
                 chosenPolicy = bot
             if sk.lobbyButton("Fill " & $emptyCount & " slots",
               fill + vec2(520, 0), 168, "cross",
               editable and emptyCount > 0 and not modal and
-                roster.assignmentsEnabled(online)):
+                roster.assignmentsEnabled(online), id = "fill_slots"):
                 for i in 0 ..< config.playerCount:
                   if online:
                     if snapshot.seats[i].owner == 0 and i != multiplayerHuman:
@@ -1062,6 +1100,12 @@ proc runFrontend*() =
               options.serverUrl)
       except CatchableError as problem:
         error = problem.msg
+      finally:
+        if unlisted:
+          hideUi(-1)
+      # Still inside the multiplayer screens' hide: see above.
+      if unlisted:
+        hideUi(1)
       if page in {MultiplayerMenu, LobbyMenu, SettingsMenu} and
         not participantMenu.isOpen and not teamPicker.isOpen and
         not contextInputBlocked and
@@ -1070,6 +1114,8 @@ proc runFrontend*() =
           page != LobbyMenu or connection.client.snapshot.phase == rooms.Lobby):
           playerName = if confirmedPlayerName(preferences.name): preferences.name else: ""
           editingPlayer = true
+      if unlisted:
+        hideUi(-1)
       if error.len > 0:
         sk.lobbyLabel(error, vec2(24, 0), 1400, tint = rgbx(245, 151, 139, 255))
       when not defined(emscripten):

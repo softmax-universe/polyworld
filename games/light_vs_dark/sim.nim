@@ -6295,7 +6295,7 @@ proc newBuildSite(w: World, unit: Unit, kind: BuildingKind, origin: Tile2): Buil
   inc w.nextBuildingId
 
 proc reserveGhostProducer(w: World, worker: Unit, kind: BuildingKind, origin: Tile2): int32 =
-  var produces = canProduceUnits(worker.owner, kind)
+  var produces = canProduceUnits(worker.owner, kind) or kind == TowerBuilding
   for research in ResearchKind:
     if researchBuilding(research) == kind:
       produces = true

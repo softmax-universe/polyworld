@@ -1265,6 +1265,9 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   productionReader("towerUpgradeTarget", 0,
     building.towerUpgradeTarget.ord.int32)
   productionReader("towerUpgradeTicks", 0, building.towerUpgradeTicks)
+  productionReader("towerUpgradeDeferred", 0,
+    int32(building.towerUpgradeTarget != NoTowerUpgrade and
+      building.towerUpgradeTicks == 0))
 
   template trainingSlotReader(name: string, absent: int32, value: untyped) =
     ## Reads a production slot, with slot zero being the unit in training.
@@ -1304,10 +1307,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     discard result.addFunction(name, 2, callback, 8)
   researchCheck("canResearch", false)
   researchCheck("canQueueResearch", true)
-  let canUpgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Checks the owned tower's path, work, technology and available resources.
-    int32(game.canUpgradeTower(playerId, args[0], args[1]))
-  discard result.addFunction("canUpgradeTower", 2, canUpgradeTowerProc, 8)
+  template towerUpgradeCheck(name: string, deferredOrder: static bool) =
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      int32(game.canUpgradeTower(playerId, args[0], args[1],
+        deferred = deferredOrder))
+    discard result.addFunction(name, 2, callback, 8)
+  towerUpgradeCheck("canUpgradeTower", false)
+  towerUpgradeCheck("canQueueUpgradeTower", true)
   let researchLevelProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Returns this player's completed research tier.
     if args[0] notin 0'i32 .. ResearchKind.high.ord.int32: return 0
@@ -1536,11 +1542,15 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     activeGame.queueBotAction(ActionCancelResearch, playerId, args[0], args[1])
     0'i32
   discard result.addFunction("cancelResearch", 2, cancelResearchProc, 40)
-  let upgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Starts the chosen tower path through the recorded gameplay command.
-    activeGame.queueBotAction(ActionUpgradeTower, playerId, args[0], args[1])
-    0'i32
-  discard result.addFunction("upgradeTower", 2, upgradeTowerProc, 60)
+  template towerUpgradeCommand(name: string, deferredOrder: static bool) =
+    ## Starts or ghost-queues the chosen tower path through the recorded command.
+    let callback: HostProc = proc(args: openArray[int32]): int32 =
+      activeGame.queueBotAction(ActionUpgradeTower, playerId, args[0], args[1],
+        append = deferredOrder)
+      0'i32
+    discard result.addFunction(name, 2, callback, 60)
+  towerUpgradeCommand("upgradeTower", false)
+  towerUpgradeCommand("queueUpgradeTower", true)
 
   template trainCommand(name: string, deferredOrder: static bool) =
     let callback: HostProc = proc(args: openArray[int32]): int32 =
@@ -1563,11 +1573,14 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     0'i32
   discard result.addFunction("cancelTraining", 2, cancelTrainingProc, 40)
 
-  let setRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    activeGame.queueBotAction(ActionSetRally, playerId, arguments[0],
-      arguments[1], arguments[2])
-    0'i32
-  discard result.addFunction("setRally", 3, setRallyProc, 20)
+  template rallyCommand(name: string, attackOrder: static bool) =
+    let callback: HostProc = proc(arguments: openArray[int32]): int32 =
+      activeGame.queueBotAction(ActionSetRally, playerId, arguments[0],
+        arguments[1], arguments[2], append = attackOrder)
+      0'i32
+    discard result.addFunction(name, 3, callback, 20)
+  rallyCommand("setRally", false)
+  rallyCommand("setAttackRally", true)
 
   let clearRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
     activeGame.queueBotAction(ActionClearRally, playerId, arguments[0])

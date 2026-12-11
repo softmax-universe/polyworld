@@ -478,4 +478,37 @@ end if
     doAssert playback.stateHash() == hash
   doAssert cursor.finished
 
+block ghostTowerUpgradeAndAttackRallyCommands:
+  let
+    (game, worker, _, _) = fixture()
+    world = game.world
+  discard world.addFixtureBuilding(0, LumberMillBuilding, 16, 15)
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  game.execute(&"""
+print queueBuild({worker.id}, {TowerBuilding.ord}, 25, 20) = 0
+print queueBuild({worker.id}, {BarracksBuilding.ord}, 30, 20) = 0
+""").allTrue()
+  var ghostTower, ghostBarracks: int32
+  for order in worker.plannedBuilds:
+    if order.first == TowerBuilding.ord.int32: ghostTower = order.buildId
+    elif order.first == BarracksBuilding.ord.int32: ghostBarracks = order.buildId
+  doAssert ghostTower.isPlayerBuildingId and ghostBarracks.isPlayerBuildingId
+  game.execute(&"""
+print canUpgradeTower({ghostTower}, 1) = 0
+print canQueueUpgradeTower({ghostTower}, 1)
+print towerUpgradeDeferred({ghostTower}) = 0
+print queueUpgradeTower({ghostTower}, 1) = 0
+print setAttackRally({ghostBarracks}, 40, 20) = 0
+""").allTrue()
+  game.execute(&"""
+print towerUpgradeTarget({ghostTower}) = 1
+print towerUpgradeDeferred({ghostTower}) = 1
+print towerUpgradeTicks({ghostTower}) = 0
+print canQueueUpgradeTower({ghostTower}, 1) = 0
+print rallyKind({ghostBarracks}) = {RallyAttackMove.ord}
+print rallyX({ghostBarracks}) = 40
+print rallyY({ghostBarracks}) = 20
+""").allTrue()
+
 echo "BASIC commands: queues, resources, research, ownership and replay passed"

@@ -27,10 +27,10 @@ names for variables, arrays, and subroutines.
 | Pay for training now or queue it unpaid | `train(building, unitKind)`, `queueTrain(building, unitKind)` |
 | Inspect or cancel individual trainees | `trainingCount(building)`, `trainingKind/Ticket/Paid/Deferred(building, slot)`, `trainingTicks(building)`, `cancelTraining(building, ticket)` |
 | Repeat deferred training | `setTrainingRepeat(building, enabled)`, `trainingRepeat(building)` |
-| Ground, gold, or wood rally | `setRally(building, x, y)`, `clearRally(building)` |
+| Ground, attack-move, gold, or wood rally | `setRally(building, x, y)`, `setAttackRally(building, x, y)`, `clearRally(building)` |
 | Pay for research now or queue it unpaid | `research(building, researchKind)`, `queueResearch(building, researchKind)` |
 | Inspect or cancel individual research orders | `queuedResearchCount(building)`, `queuedResearchKind/Ticket(building, slot)`, `cancelResearch(building, ticket)` |
-| Upgrade a defensive Tower | `upgradeTower(tower, path)`, `canUpgradeTower(tower, path)` |
+| Upgrade a defensive Tower (now or unpaid/ghost) | `upgradeTower(tower, path)`, `queueUpgradeTower(tower, path)`, `canUpgradeTower(tower, path)`, `canQueueUpgradeTower(tower, path)`, `towerUpgradeDeferred(tower)` |
 | Cast an unlocked spell | `castSpell(caster, spell, first, second)` |
 | Inspect active Poison Clouds | `poisonCloudCount()`, `poisonCloudOwner/X/Y/Radius/TicksLeft/NextTick(slot)` |
 | Inspect in-flight splash projectiles (Catapult stones, Cannon shells) | `projectileCount()`, `projectileKind/Owner/X/Y/TargetX/TargetY/TicksLeft/TargetId(slot)` |
@@ -100,10 +100,11 @@ effect on the same tick; instead observe world state on later ticks (`gold`,
 `orderFailed`) and throttle duplicate orders while one is in flight.
 
 **Prefer ghost / deferred queuing** (`queueBuild`, `queueTrain`,
-`queueResearch`, `setTrainingRepeat`), just like human players do. Queue
-building blueprints and production ahead of time instead of trying to snipe
+`queueResearch`, `queueUpgradeTower`, `setTrainingRepeat`), just like human
+players do. Queue building blueprints, units, research, tower upgrades, and
+rallies (`setRally` / `setAttackRally`) ahead of time instead of trying to snipe
 exact gold on the exact tick, and inspect `buildQueueCount`, `trainingCount`,
-and `queuedResearchCount` before adding more slots.
+`queuedResearchCount`, and `towerUpgradeDeferred` before adding more slots.
 
 A refused command preserves the current order and resources. IDs, kinds,
 indices, building positions, and rally tiles require integers. `moveUnit`,

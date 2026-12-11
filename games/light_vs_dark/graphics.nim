@@ -1030,34 +1030,49 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
   if sk.lobbyButton("Surrender", origin + vec2(0, 220), 464):
     return ConfirmSurrender
 
+proc networkDisconnected(network: NetworkMatch): bool =
+  ## True when a networked match cannot currently deliver commands to the relay.
+  network != nil and (network.client == nil or not network.client.connected or
+    not network.client.welcomed)
+
 proc drawQuitConfirmation(sk: Silky, origin: Vec2, target: MatchQuitTarget,
-    surrenders, enabled: bool): SurrenderChoice =
+    surrenders, disconnected: bool): SurrenderChoice =
   let destination = if target == QuitMainMenu: "quit to Main Menu?"
     else: "quit the game?"
-  if surrenders:
+  if surrenders and not disconnected:
     sk.menuLabel("Are you sure you want to surrender", origin, 464)
     sk.menuLabel("and " & destination, origin + vec2(0, 36), 464)
   else:
     sk.menuLabel("Are you sure you want to " & destination, origin, 464)
-  if not enabled:
-    sk.menuLabel("Waiting for the match connection.", origin + vec2(0, 78), 464)
+    if surrenders and disconnected:
+      sk.menuLabel("Disconnected from match (cannot send surrender).",
+        origin + vec2(0, 78), 464)
   if sk.lobbyButton("Cancel", origin + vec2(0, 122), 220):
     return CancelSurrender
-  if sk.lobbyButton("Yes", origin + vec2(244, 122), 220, enabled = enabled):
+  if sk.lobbyButton("Yes", origin + vec2(244, 122), 220):
     return ConfirmSurrender
 
 proc confirmMatchQuit(quit: var MatchQuit, network: NetworkMatch,
     surrenderPending: bool) =
   ## Submits the same command as surrender, while recording where to go after it.
+  ## If disconnected from a network match, allows immediate departure without hanging.
   let player = surrenderPlayer(network)
-  if player >= 0 and not surrenderPending and not submitMatchSurrender(network):
-    return
-  quit.player = player
+  if player >= 0 and not surrenderPending:
+    if canSurrenderMatch(network):
+      if not submitMatchSurrender(network):
+        return
+      quit.player = player
+    else:
+      quit.player = -1
+  else:
+    quit.player = player
   quit.confirmed = true
 
 proc quitReady(quit: MatchQuit, network: NetworkMatch): bool =
-  ## Keep applying ticks until the departure has been settled by the match.
-  quit.confirmed and (quit.player < 0 or surrenderPlayer(network) != quit.player)
+  ## Keep applying ticks until the departure has been settled by the match,
+  ## or leave immediately if the network connection is unavailable.
+  quit.confirmed and (quit.player < 0 or surrenderPlayer(network) != quit.player or
+    networkDisconnected(network))
 
 proc runGraphics*(network: NetworkMatch = nil,
     connection: Connection = nil,
@@ -4036,6 +4051,9 @@ proc runGraphics*(network: NetworkMatch = nil,
       if network != nil:
         connection.stats.tickRate = network.relayTickRate
         connection.pump()
+        if quitToMenu and networkDisconnected(network):
+          finishDeparture()
+          return
         if network.reopenedLobby() or network.client.events.len > 0:
           if not quit.confirmed or network.client.snapshot.room.len == 0:
             finishDeparture()
@@ -4184,7 +4202,10 @@ proc runGraphics*(network: NetworkMatch = nil,
           except CatchableError as error:
             saveError = error.msg
       if not quitToMenu and quit.quitReady(network):
-        if network == nil:
+        if network == nil or networkDisconnected(network):
+          if network != nil and network.client != nil:
+            network.client.requestLeaveRoom()
+          quitToMenu = network != nil
           finishDeparture()
           return
         network.client.requestLeaveRoom()
@@ -4692,9 +4713,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                 lastMeasuredFrame = MonoTime()
             elif matchMenu == ConfirmQuitMenu:
               let surrendering = surrenderPlayer(network) >= 0
-              let enabled = not surrendering or surrenderPending or
-                canSurrenderMatch(network)
-              case sk.drawQuitConfirmation(origin, quit.target, surrendering, enabled)
+              let disconnected = surrendering and not surrenderPending and
+                not canSurrenderMatch(network)
+              case sk.drawQuitConfirmation(origin, quit.target, surrendering, disconnected)
               of CancelSurrender: matchMenu = PauseMenu
               of ConfirmSurrender:
                 quit.confirmMatchQuit(network, surrenderPending)

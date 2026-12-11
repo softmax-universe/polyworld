@@ -303,6 +303,14 @@ proc main() =
   hudResultsNetwork = nil
   network.client.connected = false
   doAssert not canSurrenderMatch(network)
+  matchMenu = ConfirmQuitMenu
+  quit = MatchQuit(target: QuitApplication)
+  renderQuitConfirmation(yes, pressed = true)
+  renderQuitConfirmation(yes, released = true)
+  doAssert quit.confirmed and quit.quitReady(network),
+    "Disconnected player must be able to confirm and complete quit"
+  quit = MatchQuit()
+  matchMenu = HiddenMatchMenu
   network = nil
 
   matchMenu = ConfirmSurrenderMenu

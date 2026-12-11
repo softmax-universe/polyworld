@@ -27,7 +27,7 @@ proc pullMailboxString*(runtime: var Runtime, inbox: Mailbox): Value =
 ## knows. Replacing a running policy without losing them is bassy's `carryState`.
 ## See docs/cogents.md.
 
-proc asText(bytes: string): string =
+proc asText*(bytes: string): string =
   ## A BASIC string is bytes. One that is not UTF-8 reads with a `?` for
   ## each byte outside ASCII, so a reading is always text.
   result = bytes

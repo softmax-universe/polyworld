@@ -1512,6 +1512,51 @@ proc loadBots*(game: Game, sources: openArray[string]) =
   for inbox in game.inboxes.mitems: inbox = newMailbox()
   for player, source in sources: game.loadBot(player, source)
 
+proc decisionData(game: Game,
+    player: int32): array[OverlordDataSlot, int32] =
+  ## The host data of one decision, read after `buildSnapshot` for `player`.
+  ## A decision and `observe` both read it here, so they cannot differ.
+  let
+    w = game.world
+    economy = addr w.players[player]
+  var home = tile2(w.map.side div 2, w.map.side div 2)
+  for structure in w.buildings:
+    if structure.owner == player and structure.kind == TownHallBuilding:
+      home = structure.origin
+      break
+  var
+    enemy = -1'i32
+    nearest = int32.high
+  for other, side in w.players:
+    if not w.atWar(player, int32(other)) or side.defeated:
+      continue
+    let distance = chebyshev(home, w.map.hallOrigin[other])
+    if distance < nearest:
+      nearest = distance
+      enemy = int32(other)
+  let enemyHome =
+    if enemy >= 0: w.map.hallOrigin[enemy]
+    else: home
+  result[DataSelfPlayer] = player
+  result[DataEnemyPlayer] = enemy
+  result[DataPlayerCount] = int32(w.players.len)
+  result[DataEnemyHomeX] = int32(enemyHome.x)
+  result[DataEnemyHomeY] = int32(enemyHome.y)
+  result[DataWorldTick] = w.tick
+  result[DataNeighborCount] = neighbors.len.int32
+  result[DataTickRate] = TickRate
+  result[DataGold] = economy.gold
+  result[DataWood] = economy.wood
+  result[DataFoodUsed] = economy.foodUsed
+  result[DataFoodCap] = economy.foodCap
+  result[DataObsCount] = int32(snapshot.len)
+  result[DataOwnUnits] = ownUnitCount
+  result[DataOwnBuildings] = ownBuildingCount
+  result[DataHomeX] = int32(home.x)
+  result[DataHomeY] = int32(home.y)
+  result[DataMapSize] = w.map.side
+  result[DataDecisionPeriod] = DecisionTicks
+
 proc runDecision(game: Game, player: int32) =
   ## Runs one player's script for one decision.
   if game.brains[player] == nil or
@@ -1526,62 +1571,12 @@ proc runDecision(game: Game, player: int32) =
   projectileSnapshotReady = false
   activePlayer = player
 
-  var home = tile2(game.world.map.side div 2, game.world.map.side div 2)
-  for structure in game.world.buildings:
-    if structure.owner == player and structure.kind == TownHallBuilding:
-      home = structure.origin
-      break
-
   try:
     game.brains[player].runtime.restart()
     if game.brains[player].prepareDecision != nil:
       game.brains[player].prepareDecision(game.world.tick)
-    let
-      economy = addr game.world.players[player]
-      ids = overlordDataIds
-    game.brains[player].runtime.setData(ids[DataSelfPlayer], player)
-    var
-      enemy = -1'i32
-      nearest = int32.high
-    for other, side in game.world.players:
-      if not game.world.atWar(player, int32(other)) or side.defeated:
-        continue
-      let distance = chebyshev(home, game.world.map.hallOrigin[other])
-      if distance < nearest:
-        nearest = distance
-        enemy = int32(other)
-    let enemyHome =
-      if enemy >= 0: game.world.map.hallOrigin[enemy]
-      else: home
-    game.brains[player].runtime.setData(ids[DataEnemyPlayer], enemy)
-    game.brains[player].runtime.setData(
-      ids[DataPlayerCount], int32(game.world.players.len)
-    )
-    game.brains[player].runtime.setData(ids[DataEnemyHomeX], int32(enemyHome.x))
-    game.brains[player].runtime.setData(ids[DataEnemyHomeY], int32(enemyHome.y))
-    game.brains[player].runtime.setData(ids[DataWorldTick], game.world.tick)
-    game.brains[player].runtime.setData(
-      ids[DataNeighborCount],
-      neighbors.len.int32
-    )
-    game.brains[player].runtime.setData(ids[DataTickRate], TickRate)
-    game.brains[player].runtime.setData(ids[DataGold], economy.gold)
-    game.brains[player].runtime.setData(ids[DataWood], economy.wood)
-    game.brains[player].runtime.setData(ids[DataFoodUsed], economy.foodUsed)
-    game.brains[player].runtime.setData(ids[DataFoodCap], economy.foodCap)
-    game.brains[player].runtime.setData(ids[DataObsCount], int32(snapshot.len))
-    game.brains[player].runtime.setData(ids[DataOwnUnits], ownUnitCount)
-    game.brains[player].runtime.setData(
-      ids[DataOwnBuildings],
-      ownBuildingCount
-    )
-    game.brains[player].runtime.setData(ids[DataHomeX], int32(home.x))
-    game.brains[player].runtime.setData(ids[DataHomeY], int32(home.y))
-    game.brains[player].runtime.setData(ids[DataMapSize], game.world.map.side)
-    game.brains[player].runtime.setData(
-      ids[DataDecisionPeriod],
-      DecisionTicks
-    )
+    for slot, value in game.decisionData(player):
+      game.brains[player].runtime.setData(overlordDataIds[slot], value)
     discard game.brains[player].runtime.run(game.brains[player].output)
     inc game.brains[player].decisions
   except BasicError as error:
@@ -1598,6 +1593,40 @@ proc runDecision(game: Game, player: int32) =
     int(player), game.world.tick, game.brains[player].lastInstructions,
     overlordLimits().maxInstructions
   )
+
+type BotView* = object
+  ## What one player's policy observes on a tick: the host data, the
+  ## snapshot and what the policy may ask the host to list.
+  tick*: int32
+  data*: seq[tuple[name: string, value: int32]]
+    ## Every host data value by its BASIC name, in slot order.
+  entities*: seq[Observed]
+  neighbors*: seq[int32]
+  pings*: seq[MapPing]
+  poisonClouds*: seq[ObservedPoisonCloud]
+  projectiles*: seq[ObservedProjectile]
+
+proc observe*(game: Game, player: int32): BotView =
+  ## What `player`'s policy would observe if it decided now, built by the
+  ## code a decision uses, fog included. It reads the world and changes
+  ## nothing in it. Call it between decisions, never from inside one: it
+  ## rebuilds the snapshot a running decision reads.
+  doAssert activeGame == nil, "observe called during a decision"
+  activeGame = game
+  defer: activeGame = nil
+  buildSnapshot(game.world, player)
+  pingSnapshotReady = false
+  poisonCloudSnapshotReady = false
+  projectileSnapshotReady = false
+  activePlayer = player
+  result.tick = game.world.tick
+  for slot, value in game.decisionData(player):
+    result.data.add (OverlordDataNames[slot], value)
+  result.entities = snapshot
+  result.neighbors = neighbors
+  result.pings = readPingSnapshot(player)
+  result.poisonClouds = readPoisonCloudSnapshot(player)
+  result.projectiles = readProjectileSnapshot(player)
 
 proc runBotDecisions*(game: Game) {.measure.} =
   ## Runs every player's script for this decision tick.

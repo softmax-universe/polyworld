@@ -25,7 +25,7 @@
 import std/[json, options, strutils]
 import bassy
 import polyworld/[configs, mailboxes, policyhosts]
-import bots, cogentopponents, multiplayer, sim
+import bots, cogentopponents, content, mappings, multiplayer, replays, sim
 
 const
   MaxPrintLength = 200
@@ -33,6 +33,11 @@ const
   MaxValues = 4096 ## The most values one reading holds, as `readGlobals`.
   MaxStatesBytes = 512 * 1024
     ## The most `seatStates` holds, well inside an AIDE frame.
+  MaxViewBytes* = 512 * 1024
+    ## The most a seat's view holds, well inside an AIDE frame.
+  ViewFields = ["id", "kind", "owner", "sub", "x", "y", "hp", "max_hp",
+    "state", "flags", "resource", "mine_assignment"]
+    ## The columns of a view's `entities`, in the order of a row.
 
 type
   SeatError* = object of CatchableError
@@ -71,6 +76,7 @@ var
   match: Game
   room: NetworkMatch
   programs: seq[Program] ## By seat.
+  watched = -1 ## The seat whose view is pushed, or -1.
   fresh: seq[SeatPrint] ## Printed since `takeSeatPrints`.
 
 proc refuse(kind, problem: string) {.noreturn.} =
@@ -149,9 +155,12 @@ proc watchSeats*(game: Game, session: NetworkMatch = nil) =
     match = nil
     room = nil
     programs.setLen(0)
+    watched = -1
     return
   if match != game:
     match = game
+    # A watch is of one match's seat: the next match starts with none.
+    watched = -1
     programs = newSeq[Program](game.brains.len)
     fresh.setLen(0)
   room = session
@@ -162,6 +171,8 @@ proc watchSeats*(game: Game, session: NetworkMatch = nil) =
       # The roster gave the seat to another machine: its program is gone.
       programs[seat].brain = nil
       programs[seat].line = ""
+      if watched == seat:
+        watched = -1
     elif match.brains[seat] != programs[seat].brain:
       recognise(seat)
       listen(seat)
@@ -330,3 +341,143 @@ proc takeSeatPrints*(): seq[SeatPrint] =
   ## The lines the seats' programs printed since the last call, oldest first.
   result = move fresh
   fresh = @[]
+
+# The view: what a seat's policy observes.
+
+proc watchSeat*(seat: int) =
+  ## Makes `seat` the one whose view `watchedView` gives, or none with -1.
+  ## Raises `SeatError` for a seat this client runs no bot on.
+  if seat >= 0:
+    check(seat)
+  watched = seat
+
+proc watchedSeat*(): int =
+  ## The seat whose view is pushed, or -1.
+  watched
+
+proc viewLegend*(): string =
+  ## What the numbers in a view's `entities` mean, read from the game's own
+  ## enums so it cannot drift from them.
+  proc names[T: enum](): string =
+    for value in T:
+      if result.len > 0:
+        result.add ", "
+      result.add $ord(value) & " " & $value
+  "kind: 1 structure, 2 unit, 3 gold mine, 4 tree (its id is its tile " &
+    "index), 5 corpse. sub of a unit or corpse: " & names[UnitKind]() &
+    ". sub of a structure: " & names[BuildingKind]() &
+    ". state of a unit: " & names[UnitState]() &
+    ". state of a structure: " & names[BuildingState]() &
+    ". flags, added together: 1 idle or finished, 2 under construction, " &
+    "4 last order failed, 8 drop-off, 16 carrying, 32 needs a builder, " &
+    "64 corpse can be raised. resource: gold in a mine, what a unit " &
+    "carries, wood on a tree, or a corpse's ticks left. ping kind: " &
+    names[MapPingKind]() & ". research: " & names[ResearchKind]() & "."
+
+proc row(entity: Observed): JsonNode =
+  %[entity.id, entity.kind, entity.owner, entity.sub, entity.x, entity.y,
+    entity.hp, entity.maxHp, entity.state, entity.flags, entity.resource,
+    entity.mineAssignment]
+
+proc viewOf(seat: int, mostBytes: int): JsonNode =
+  ## The view of a seat `check` has passed.
+  let
+    view = match.observe(int32(seat))
+    w = match.world
+  var data = newJObject()
+  for entry in view.data:
+    data[entry.name] = %entry.value
+  var pings, clouds, shots, messages = newJArray()
+  for ping in view.pings:
+    pings.add %*{"player": ping.player, "x": ping.x, "y": ping.y,
+      "tick": ping.tick, "kind": ord(ping.kind)}
+  for cloud in view.poisonClouds:
+    clouds.add %*{"owner": cloud.owner, "x": cloud.x, "y": cloud.y,
+      "radius": cloud.radius, "ticks_left": cloud.ticksLeft,
+      "next_tick": cloud.nextTick}
+  for shot in view.projectiles:
+    shots.add %*{"kind": shot.kind, "owner": shot.owner, "x": shot.x,
+      "y": shot.y, "target_x": shot.targetX, "target_y": shot.targetY,
+      "ticks_left": shot.ticksLeft, "target_id": shot.targetId}
+  let inbox = match.inboxes[seat]
+  if inbox != nil:
+    for offset in 0 ..< inbox.count:
+      let index = (inbox.first + offset) mod MaxMailboxMessages
+      messages.add %*{"from": inbox.ids[index],
+        "text": asText(inbox.messages[index])}
+  var research = newJObject()
+  for kind in ResearchKind:
+    research[$kind] = %w.researchLevel(int32(seat), kind)
+  # Only the seat's own casters: a policy cannot ask for another's.
+  var mana = newJObject()
+  for unit in w.units:
+    if unit.owner == seat and unit.state != UnitDying and
+        maxMana(unit.kind) > 0:
+      mana[$unit.id] = %[unit.mana, maxMana(unit.kind)]
+  result = %*{"seat": seat, "tick": view.tick, "data": data,
+    "fields": ViewFields, "entities": [], "neighbors": view.neighbors,
+    "pings": pings, "poison_clouds": clouds, "projectiles": shots,
+    "mailbox": {"unread": messages.len, "messages": messages},
+    "research": research, "mana": mana, "unit_limit": UnitsPerPlayer}
+  # The snapshot lists the seat's own things first, so what is cut from the
+  # end is what matters least: corpses, then trees, then mines.
+  var left = mostBytes - len($result) - 32
+  for index, entity in view.entities:
+    let entry = row(entity)
+    left -= len($entry) + 1
+    if left < 0:
+      result["cut"] = %(view.entities.len - index)
+      break
+    result["entities"].add entry
+
+proc seatView*(seat = -1, mostBytes = MaxViewBytes): JsonNode =
+  ## Everything the policy on a bot seat this client runs observes now: the
+  ## host data by its BASIC name, every entity of its snapshot as a row of
+  ## `fields`, and what it may ask the host to list. With no `seat` it is
+  ## the watched one. It holds at most `mostBytes`: entities that do not fit
+  ## are left off the end and counted in `cut`. Raises `SeatError` when
+  ## there is no such seat to view.
+  let seat = if seat >= 0: seat else: watched
+  if seat < 0:
+    refuse("invalid", "Give a seat, or watch one with watch_seat first.")
+  check(seat)
+  if match.historyPlayback:
+    refuse("failed", "The user is looking back in the match, where the " &
+      "programs do not run. Read again when the match plays on.")
+  viewOf(seat, mostBytes)
+
+proc watchedView*(): JsonNode =
+  ## The watched seat's view, for pushing: `{"seat": null}` with none.
+  if watched < 0 or match == nil or not runs(watched):
+    return %*{"seat": nil}
+  if match.historyPlayback:
+    return %*{"seat": watched, "paused": "history"}
+  viewOf(watched, MaxViewBytes)
+
+proc seatMap*(seat: int): JsonNode =
+  ## The map as the policy on a bot seat this client runs can ask about it,
+  ## tile by tile: which tiles are passable, which the seat has explored and
+  ## which it sees now. Each grid is one string of `size` * `size`
+  ## characters, `1` or `0`, row by row from y = 0, so tile (x, y) is at
+  ## `y * size + x`.
+  check(seat)
+  if match.historyPlayback:
+    refuse("failed", "The user is looking back in the match, where the " &
+      "programs do not run. Read again when the match plays on.")
+  let
+    w = match.world
+    side = w.map.side
+    player = int32(seat)
+  if int(side) * int(side) * 3 > MaxViewBytes:
+    # Three grids of one character a tile would not fit an AIDE frame.
+    refuse("failed", "This map, " & $side & " tiles a side, is too large " &
+      "to send whole. Read it from bot_view's entities instead.")
+  var passable, explored, visible = newString(int(side * side))
+  for y in 0'i32 ..< side:
+    for x in 0'i32 ..< side:
+      let index = int(y * side + x)
+      passable[index] = if w.tileOpen(x, y): '1' else: '0'
+      explored[index] = if w.explored(player, x, y): '1' else: '0'
+      visible[index] = if w.visible(player, x, y): '1' else: '0'
+  %*{"seat": seat, "tick": w.tick, "size": side, "passable": passable,
+    "explored": explored, "visible": visible}

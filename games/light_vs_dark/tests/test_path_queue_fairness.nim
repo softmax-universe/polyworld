@@ -30,15 +30,21 @@ block sixBusyPlayers:
     sources: array[6, string]
   for player in 0'i32 ..< sources.len.int32:
     let x = 9 + player * 11
+    sources[player].add "if worldTick = 1 then\n"
     for y in 8'i32 ..< 8'i32 + UnitsPerSeat:
       let unit = world.addMover(player, x, y)
       starts.add unit.body.pos
-      sources[player].add "ok = moveUnit(" & $unit.id & ", " & $(x + 7) &
+      sources[player].add "  ok = moveUnit(" & $unit.id & ", " & $(x + 7) &
         ".5, " & $y & ".5)\n"
+    sources[player].add "end if\n"
   let peer = newGame(map, 1000, teams)
   peer.world = world.clone()
   game.loadBots(sources)
   peer.loadBots(sources)
+  for tick in 1 .. BotCommandDelayTicks:
+    world.tickWorld(proc(w: World) = game.runBotDecisions())
+    peer.world.tickWorld(proc(w: World) = peer.runBotDecisions())
+    doAssert peer.stateHash() == game.stateHash()
   for step in 1 .. Steps + 1:
     let previousSearches = pathSearches
     world.tickWorld(proc(w: World) = game.runBotDecisions())

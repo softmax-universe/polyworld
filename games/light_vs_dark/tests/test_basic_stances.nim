@@ -4,7 +4,7 @@ import
   bassy,
   trafficfixture, ../[bots, replays]
 
-const Ticks = DecisionTicks * 2
+const Ticks = DecisionTicks + BotCommandDelayTicks * 2
 
 let
   world = trafficFixture(0, "open").world
@@ -48,11 +48,12 @@ if worldTick = {DecisionTicks} then
   print {setter}({foreign}, {1 - initial}) = 0
   print {setter}({unsupported}, 1) = 0
   print {setter}({id}, 2) = 0
-  print {setter}({id}, {1 - initial}) = 1
+  print {setter}({id}, {1 - initial}) = 0
+  print {reader}({id}) = {initial}
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   print {reader}({id}) = {1 - initial}
-else
-  print {reader}({id}) = {1 - initial}
-  print {setter}({id}, {initial}) = 1
+  print {setter}({id}, {initial}) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2} then
   print {reader}({id}) = {initial}
 end if
 """

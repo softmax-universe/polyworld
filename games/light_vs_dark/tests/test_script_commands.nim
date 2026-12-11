@@ -20,7 +20,7 @@ proc fixture(): tuple[game: Game, worker: Unit, hall, enemyHall: int32] =
       if building.owner == 0: result.hall = building.id
       else: result.enemyHall = building.id
 
-proc execute(game: Game, source: string): seq[int32] =
+proc execute(game: Game, source: string, flush = true): seq[int32] =
   ## Compiles and runs the actual player host, collecting BASIC assertions.
   game.loadBots([source, ""])
   var values: seq[int32]
@@ -29,6 +29,9 @@ proc execute(game: Game, source: string): seq[int32] =
     if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
+  if flush and game.delayedBotActions.len > 0:
+    game.world.tick += BotCommandDelayTicks
+    game.flushDelayedBotActions()
   values
 
 proc allTrue(values: seq[int32]) =
@@ -57,17 +60,18 @@ block mapPingCommandsKeepRapidPingsAndTheirTypesForTheSameAudience:
 if worldTick = 0 then
   if selfPlayer = 0 then
     print sendMapPing(-1, 31) = 0
-    print sendMapPing(30, 31) = 1
-    print sendTypedMapPing(32, 31, 3) = 1
+    print sendMapPing(30, 31) = 0
+    print sendTypedMapPing(32, 31, 3) = 0
     print sendTypedMapPing(32, 31, -1) = 0
     print sendTypedMapPing(32, 31, 7) = 0
   end if
+elseif worldTick = 3 then
   if selfPlayer < 2 then
     print mapPingCount() = 2
     print mapPingPlayer(0) = 0
     print mapPingX(0) = 30
     print mapPingY(0) = 31
-    print mapPingTick(0) = 0
+    print mapPingTick(0) = 3
     print mapPingKind(0) = 0
     print mapPingX(1) = 32
     print mapPingKind(1) = 3
@@ -87,6 +91,8 @@ end if
     brain.output = proc(event: PrintEvent) =
       if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
+  game.world.tick = BotCommandDelayTicks
+  game.runBotDecisions()
   doAssert values.len == 31
   values.allTrue()
   let actions = game.recorder.data.actions
@@ -95,7 +101,7 @@ end if
     doAssert action.kind == ActionPing and action.pingAudience() == 3'u64
   doAssert actions[0].pingKind() == NeutralPing
   doAssert actions[1].pingKind() == WarningPing
-  game.world.tick = MapPingTicks
+  game.world.tick = MapPingTicks + BotCommandDelayTicks
   values.setLen(0)
   game.runBotDecisions()
   doAssert values.len == 3
@@ -135,13 +141,15 @@ print manaMax({caster}) = {CasterMaxMana}
 print mana({foreign}) = 0
 print spellManaCost({SpidersSpell.ord}) = 60
 print canCast({caster}, {SpidersSpell.ord}, 0, 0)
-print castSpell({caster}, {SpidersSpell.ord}, 0, 0)
-print mana({caster}) = {CasterStartingMana - 60}
-print canCast({caster}, {SpidersSpell.ord}, 0, 0) = 0
+print castSpell({caster}, {SpidersSpell.ord}, 0, 0) = 0
 print castSpell({caster}, {DaemonSpell.ord}, 0, 0) = 0
 print unitCostGold({SummonUnit.ord}) = 0
 print unitTrainTicks({SummonUnit.ord}) = 0
 print unitFood({SummonUnit.ord}) = 0
+""").allTrue()
+  game.execute(&"""
+print mana({caster}) = {CasterStartingMana - 60}
+print canCast({caster}, {SpidersSpell.ord}, 0, 0) = 0
 """).allTrue()
   doAssert world.unitCount(0) == 3
 
@@ -152,19 +160,22 @@ block workerRepairCommands:
     index = world.buildingIndex(hall)
   world.buildings[index].hp -= WorkerRepairHp * 2
   game.execute(&"""
-print repair({worker.id}, {hall})
-print queueRepair({worker.id}, {hall})
-print queuedOrderCount({worker.id}) = 1
-print queuedOrderKind({worker.id}, 0) = {ActionRepair}
-print queuedOrderFirst({worker.id}, 0) = {hall}
+print repair({worker.id}, {hall}) = 0
+print queueRepair({worker.id}, {hall}) = 0
 print repair({worker.id}, {enemyHall}) = 0
 print attackUnit({worker.id}, {enemyHall}) = 0
 print attackMove({worker.id}, -1, 20) = 0
+""").allTrue()
+  game.execute(&"""
 print queuedOrderCount({worker.id}) = 1
+print queuedOrderKind({worker.id}, 0) = {ActionRepair}
+print queuedOrderFirst({worker.id}, 0) = {hall}
 """).allTrue()
   doAssert worker.state in {UnitToRepair, UnitRepairing}
   game.execute(&"""
-print attackMove({worker.id}, 22, 20)
+print attackMove({worker.id}, 22, 20) = 0
+""").allTrue()
+  game.execute(&"""
 print queuedOrderCount({worker.id}) = 0
 """).allTrue()
   doAssert worker.state == UnitMoving and worker.attackMove
@@ -185,23 +196,27 @@ print canTrain({tower}, {MageUnit.ord}) = 0
 print canTrain({church}, {MageUnit.ord})
 print canResearch({tower}, {SpidersResearch.ord}) = 0
 print canResearch({church}, {SpidersResearch.ord})
-print research({church}, {SpidersResearch.ord})
+print research({church}, {SpidersResearch.ord}) = 0
+""").allTrue()
+  game.execute(&"""
 print canTrain({church}, {MageUnit.ord}) = 0
-print cancel({church})
-print train({church}, {MageUnit.ord})
+print cancel({church}) = 0
+print train({church}, {MageUnit.ord}) = 0
 print towerUpgradeGold(1) = {guard.gold}
 print towerUpgradeWood(1) = {guard.wood}
 print towerUpgradeTime(1) = {guard.ticks}
 print canUpgradeTower({tower}, 1)
 print canUpgradeTower({tower}, 2) = 0
 print canUpgradeTower({church}, 1) = 0
-print upgradeTower({tower}, 1)
+print upgradeTower({tower}, 1) = 0
+print upgradeTower({enemyHall}, 1) = 0
+print towerUpgradeTicks({enemyHall}) = 0
+""").allTrue()
+  game.execute(&"""
 print towerUpgrade({tower}) = 0
 print towerUpgradeTarget({tower}) = 1
 print towerUpgradeTicks({tower}) = {guard.ticks}
 print upgradeTower({tower}, 1) = 0
-print upgradeTower({enemyHall}, 1) = 0
-print towerUpgradeTicks({enemyHall}) = 0
 """).allTrue()
   for tick in 0 ..< guard.ticks: world.tickWorld(nil)
   game.execute(&"""
@@ -237,11 +252,20 @@ print canBuild({TownHallBuilding.ord})
 print canPlace({TownHallBuilding.ord}, 30, 30)
 print canPlaceFor({worker.id}, {TownHallBuilding.ord}, 30, 30)
 print canQueueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30)
-print queueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30)
-print moveUnit({worker.id}, 21, 20)
-print queueMove({worker.id}, 22.25, 20.25)
-print queueHarvest({worker.id}, {resource}, 1)
-print queueBuild({worker.id}, {FarmBuilding.ord}, 26, 22)
+print queueBuild({worker.id}, {TownHallBuilding.ord}, 30, 30) = 0
+print moveUnit({worker.id}, 21, 20) = 0
+print queueMove({worker.id}, 22.25, 20.25) = 0
+print queueHarvest({worker.id}, {resource}, 1) = 0
+print queueBuild({worker.id}, {FarmBuilding.ord}, 26, 22) = 0
+print attackMove({soldier}, 19.25, 20.25) = 0
+print queueAttackMove({soldier}, 23.25, 20.25) = 0
+print queueAttack({soldier}, {enemy}) = 0
+print queueMove({enemy}, 30, 30) = 0
+print queueAttackMove({enemy}, 30, 30) = 0
+print queueBuild({enemy}, {FarmBuilding.ord}, 30, 30) = 0
+print canPlaceFor({enemy}, {FarmBuilding.ord}, 30, 30) = 0
+""").allTrue()
+  game.execute(&"""
 print queuedOrderCount({worker.id}) = 3
 print queuedOrderKind({worker.id}, 0) = {ActionMove}
 print queuedOrderFirst({worker.id}, 0) = 22
@@ -259,16 +283,9 @@ print queuedOrderX({worker.id}, 2) = 26
 print queuedOrderY({worker.id}, 2) = 22
 print carriedWood({worker.id}) = 7
 print carriedGold({worker.id}) = 0
-print attackMove({soldier}, 19.25, 20.25)
-print queueAttackMove({soldier}, 23.25, 20.25)
-print queueAttack({soldier}, {enemy})
 print queuedOrderCount({soldier}) = 2
 print queuedOrderKind({soldier}, 0) = {ActionAttackMove}
 print queuedOrderKind({soldier}, 1) = {ActionAttack}
-print queueMove({enemy}, 30, 30) = 0
-print queueAttackMove({enemy}, 30, 30) = 0
-print queueBuild({enemy}, {FarmBuilding.ord}, 30, 30) = 0
-print canPlaceFor({enemy}, {FarmBuilding.ord}, 30, 30) = 0
 print queuedOrderCount({enemy}) = 0
 print queuedOrderKind({enemy}, 0) = 0
 print queuedOrderFirst({enemy}, 0) = -1
@@ -283,7 +300,9 @@ print rallyKind({enemyHall}) = -1
 print rallyX({enemyHall}) = -1
 print researchKind({enemyHall}) = -1
 print researchTicks({enemyHall}) = 0
-print cancel({worker.id})
+print cancel({worker.id}) = 0
+""").allTrue()
+  game.execute(&"""
 print queuedOrderCount({worker.id}) = 0
 """).allTrue()
   doAssert world.units[world.unitIndex(soldier)].attackMove
@@ -297,11 +316,13 @@ block directAndQueuedWoodDepositsAcceptTheMill:
     mill = world.addFixtureBuilding(0, LumberMillBuilding, 16, 15)
   worker.carryWood = WoodPerTrip
   game.execute(&"""
-print deposit({worker.id}, {hall})
-print deposit({worker.id}, {mill})
-print cancel({worker.id})
-print moveUnit({worker.id}, 21, 20)
-print queueDeposit({worker.id}, {mill})
+print deposit({worker.id}, {hall}) = 0
+print deposit({worker.id}, {mill}) = 0
+print cancel({worker.id}) = 0
+print moveUnit({worker.id}, 21, 20) = 0
+print queueDeposit({worker.id}, {mill}) = 0
+""").allTrue()
+  game.execute(&"""
 print queuedOrderCount({worker.id}) = 1
 print queuedOrderKind({worker.id}, 0) = {ActionDeposit}
 print queuedOrderFirst({worker.id}, 0) = {mill}
@@ -313,7 +334,7 @@ print queuedOrderFirst({worker.id}, 0) = {mill}
   game.execute(&"""
 print deposit({worker.id}, {mill}) = 0
 print deposit({worker.id}, {enemyHall}) = 0
-print deposit({worker.id}, {hall})
+print deposit({worker.id}, {hall}) = 0
 """).allTrue()
   doAssert worker.state == UnitToDropGold and worker.targetId == hall
 
@@ -328,32 +349,36 @@ block productionResearchAndResourceRallies:
     cost = researchStats(TemperedEdges, 1)
   game.execute(&"""
 print canResearch({smith}, {TemperedEdges.ord})
-print research({smith}, {TemperedEdges.ord})
+print research({smith}, {TemperedEdges.ord}) = 0
+print research({enemyHall}, {TemperedEdges.ord}) = 0
+print setRally({hall}, 25, 25) = 0
+print train({hall}, {PeonUnit.ord}) = 0
+print train({hall}, {PeonUnit.ord}) = 0
+""").allTrue()
+  game.execute(&"""
 print researchKind({smith}) = {TemperedEdges.ord}
 print researchTicks({smith}) = {cost.ticks}
 print researchLevel({TemperedEdges.ord}) = 0
 print canResearch({smith}, {RunedPlating.ord}) = 0
-print cancel({smith})
-print researchKind({smith}) = -1
-print researchTicks({smith}) = 0
-print research({smith}, {TemperedEdges.ord})
-print research({enemyHall}, {TemperedEdges.ord}) = 0
-print setRally({hall}, 25, 25)
+print cancel({smith}) = 0
 print rallyKind({hall}) = {RallyWood.ord}
 print rallyX({hall}) = 25
 print rallyY({hall}) = 25
-print setRally({hall}, {mine.origin.x}, {mine.origin.y})
-print rallyKind({hall}) = {RallyGold.ord}
-print rallyX({hall}) = {mine.origin.x}
-print rallyY({hall}) = {mine.origin.y}
-print train({hall}, {PeonUnit.ord})
-print train({hall}, {PeonUnit.ord})
+print setRally({hall}, {mine.origin.x}, {mine.origin.y}) = 0
 print trainingCount({hall}) = 2
 print trainingKind({hall}, 0) = {PeonUnit.ord}
 print trainingKind({hall}, 1) = {PeonUnit.ord}
 print trainingKind({hall}, 2) = -1
 print trainingTicks({hall}) = {unitOf(0, PeonUnit).trainTicks}
-print cancel({hall})
+print cancel({hall}) = 0
+""").allTrue()
+  game.execute(&"""
+print researchKind({smith}) = -1
+print researchTicks({smith}) = 0
+print research({smith}, {TemperedEdges.ord}) = 0
+print rallyKind({hall}) = {RallyGold.ord}
+print rallyX({hall}) = {mine.origin.x}
+print rallyY({hall}) = {mine.origin.y}
 print trainingCount({hall}) = 1
 """).allTrue()
   let before = world.units.len
@@ -391,8 +416,8 @@ block waitingBuildWorkersAreNotIdle:
   game.execute(&"""
 print canBuild({FarmBuilding.ord}) = 0
 print build({worker.id}, {FarmBuilding.ord}, 24, 20) = 0
-print queueBuild({worker.id}, {FarmBuilding.ord}, 24, 20)
-print queueBuild({worker.id}, {FarmBuilding.ord}, 28, 20)
+print queueBuild({worker.id}, {FarmBuilding.ord}, 24, 20) = 0
+print queueBuild({worker.id}, {FarmBuilding.ord}, 28, 20) = 0
 """).allTrue()
   for _ in 0 ..< 15 * TickRate: game.world.tickWorld(nil)
   doAssert game.world.buildingCount(0) == 1 and worker.hasBuildPlan

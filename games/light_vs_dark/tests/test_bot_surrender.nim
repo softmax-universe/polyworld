@@ -183,6 +183,8 @@ block persistentPolicy:
   game.decide(46 * TickRate)
   doAssert not world.players[0].defeated
   game.decide(47 * TickRate)
+  doAssert not world.players[0].surrendered
+  game.decide(47 * TickRate + BotCommandDelayTicks)
   doAssert world.players[0].surrendered
   doAssert world.players[0].defeated
   doAssert not world.players[1].defeated
@@ -191,7 +193,7 @@ block persistentPolicy:
     if action.kind == ActionSurrender:
       inc concessions
       doAssert action.playerId == 0
-      doAssert action.tick == (47 * TickRate).uint32
+      doAssert action.tick == (47 * TickRate + BotCommandDelayTicks).uint32
   doAssert concessions == 1
   doAssert game.recorder.data.actions[^1].kind == ActionSurrender
   let decisions = game.brains[0].decisions

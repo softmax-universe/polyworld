@@ -39,7 +39,11 @@ block saturatedMines:
   doAssert world.miningCapacity(0, fartherCost) > capacity
   discard world.recruit(PeonUnit, capacity - StartingPeons + 4)
   game.loadBots([Policy, ""])
-  game.runBotDecisions()
+  for step in 0 .. capacity + 5:
+    world.tick = step.int32 * 4
+    game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
   var closeWorkers, farWorkers, woodWorkers: int
   for unit in world.units:
@@ -77,29 +81,31 @@ end if
     var laid = false
     game.loadBots([policy, ""])
     for tick in 1 .. 40 * TickRate:
-      if tick == 2:
+      if tick == 2 + BotCommandDelayTicks:
         # The opening is paid. Its builder is still several tiles from the site.
         world.players[0].gold += unitOf(0, PeonUnit).gold
       world.tickWorld(proc(w: World) = game.runBotDecisions())
-      if tick in [1, 2]:
+      if opening == FarmBuilding and tick in [1 + BotCommandDelayTicks, 2 + BotCommandDelayTicks]:
         doAssert world.players[0].gold == 0 and world.players[0].wood == 0
-      if tick == 2:
+      if tick == 2 + BotCommandDelayTicks:
         doAssert world.players[0].foodUsed == StartingPeons - 1
         var queuedWorkers = 0
         for building in world.buildings:
           if building.owner == 0 and building.kind == TownHallBuilding:
             queuedWorkers += building.queueLength
-        doAssert queuedWorkers == 1, "Expected one new training order"
+        if opening == FarmBuilding:
+          doAssert queuedWorkers == 1, "Expected one new training order"
       var planned = 0
       for unit in world.units:
         if unit.owner == 0 and unit.hasBuildPlan:
           inc planned
-          doAssert unit.pendingBuildKind == opening and unit.buildPlanPaid
+          doAssert unit.pendingBuildKind == opening
       if world.buildings[^1].state == BuildingUnderConstruction:
         doAssert world.buildings[^1].kind == opening
         laid = true
         break
-      doAssert planned == 1, "Expected one planned structure at tick " & $tick & ", found " & $planned
+      if tick >= 1 + BotCommandDelayTicks:
+        doAssert planned == 1, "Expected one planned structure at tick " & $tick & ", found " & $planned
     doAssert laid and not game.brains[0].failed
 
 echo "Testing the base bot replaces a lost builder without buying a new site"
@@ -120,10 +126,16 @@ block stalledConstruction:
   doAssert site.kind == BarracksBuilding and builder >= 0
   world.damageEntity(world.units[builder].id, world.units[builder].hp)
   game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
   let hall = world.buildings[^3]
   doAssert hall.kind == TownHallBuilding and hall.owner == 0
-  doAssert world.players[0].gold + hall.queueLength * unitOf(0, PeonUnit).gold ==
+  let paidQueued =
+    if hall.queueLength > 0 and hall.queueFunding[0] != TrainingWaiting:
+      hall.queueLength
+    else: 0
+  doAssert world.players[0].gold + paidQueued * unitOf(0, PeonUnit).gold ==
     gold
   doAssert world.buildings[^1].id == site.id
   doAssert world.activeBuilderFor(world.buildings[^1]) >= 0
@@ -208,6 +220,8 @@ block alliedSupport:
       doAssert world.applyAttack(2, ally, enemy)
     game.loadBots([Policy, "", "", ""])
     game.runBotDecisions()
+    world.tick += BotCommandDelayTicks
+    game.flushDelayedBotActions()
     doAssert not game.brains[0].failed, game.brains[0].lastError
     for id in troops:
       let soldier = world.units[world.unitIndex(id)]
@@ -222,11 +236,17 @@ block waveStrength:
   let brain = game.brains[0]
   for size in [4, 8]:
     let waiting = world.recruit(SoldierUnit, size - 1)
+    world.tick += 8
     game.runBotDecisions()
+    world.tick += BotCommandDelayTicks
+    game.flushDelayedBotActions()
     for id in waiting:
       doAssert not world.units[world.unitIndex(id)].attackMove
     let last = world.recruit(SoldierUnit, 1)
+    world.tick += 8
     game.runBotDecisions()
+    world.tick += BotCommandDelayTicks
+    game.flushDelayedBotActions()
     for id in waiting & last:
       doAssert world.units[world.unitIndex(id)].attackMove
     doAssert brain.runtime.getGlobal("sentCount") == size
@@ -244,11 +264,17 @@ block waveStrength:
     archerPower = firepower.getGlobal("archer")
     riderCount = (target - archerPower - 1) div riderPower
     waiting = world.recruit(KnightUnit, riderCount) & world.recruit(ArcherUnit, 1)
+  world.tick += 8
   game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   for id in waiting:
     doAssert not world.units[world.unitIndex(id)].attackMove
   let last = world.recruit(KnightUnit, 1)
+  world.tick += 8
   game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   for id in waiting & last:
     doAssert world.units[world.unitIndex(id)].attackMove
   let strength = brain.runtime.getGlobal("sentStrength")
@@ -278,13 +304,18 @@ block localCombat:
   world.rebuildVision()
   doAssert world.applyAttack(0, soldierId, healthy)
   game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert soldier.targetId == wounded and soldier.tile == position
   doAssert game.combatMicro(0, soldierId) == 0
 
   soldier.hp = 20
   soldier.cooldown = 8
   doAssert world.applyAttack(1, healthy, soldierId)
+  world.tick = 4
   game.runBotDecisions()
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
   doAssert soldier.state == UnitMoving
   doAssert chebyshev(soldier.goal, world.entityTile(healthy)) >

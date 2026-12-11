@@ -33,6 +33,8 @@ proc execute(game: Game, source: string): seq[int32] =
     if event.kind == ValuePrint: values.add event.value
   game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
+  game.world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   values
 
 block plainLinesMatchHumanRowsAndRecordedActions:
@@ -47,7 +49,7 @@ block plainLinesMatchHumanRowsAndRecordedActions:
       "print lineMove(0, 0)\nprint lineMove(0, 0)\n"
   doAssert expected.len == ids.len
   let values = game.execute(source)
-  doAssert values == @[0'i32, 0, ids.len.int32, 0], $values
+  doAssert values == @[0'i32, 0, 0, 0], $values
   doAssert game.recorder.data.actions.len == ids.len
   var rows: seq[int16]
   for i, target in expected:
@@ -60,6 +62,7 @@ block plainLinesMatchHumanRowsAndRecordedActions:
     if target.tile.y notin rows: rows.add target.tile.y
     doAssert before.applyReplayAction(action)
   doAssert rows.len > 1
+  before.tick = game.world.tick
   doAssert Game(world: before).stateHash() == game.stateHash()
   doAssert game.world.units[game.world.unitIndex(enemy)].state == UnitIdle
 
@@ -73,7 +76,7 @@ block attackLinesKeepWorkersAndSoldiersTogether:
         [linePoint(35.75, 35.5), linePoint(37.75, 35.5)])
       before = game.world.clone()
       source = lineScript(ids) & "print lineMove(1, " & $ord(append) & ")\n"
-    doAssert game.execute(source) == @[ids.len.int32]
+    doAssert game.execute(source) == @[0'i32]
     doAssert game.recorder.data.actions.len == ids.len
     for i, target in expected:
       let
@@ -92,11 +95,12 @@ block attackLinesKeepWorkersAndSoldiersTogether:
       doAssert action.second == target.tile.y.int32
       doAssert action.offset == target.offset
       doAssert before.applyReplayAction(action)
+    before.tick = game.world.tick
     doAssert Game(world: before).stateHash() == game.stateHash()
 
 block stagingResetAndInvalidStrokeNeverIssuePartialOrders:
   let (game, ids, _) = fixture()
-  let before = game.stateHash()
+  let before = game.world.clone()
   var source = lineScript(ids)
   source.add "print lineStart()\nprint lineMove(0, 0)\n"
   source.add "print lineAddUnit(" & $ids[0] & ")\n"
@@ -104,6 +108,7 @@ block stagingResetAndInvalidStrokeNeverIssuePartialOrders:
   source.add "print lineAddPoint(-1, 20)\nprint lineMove(0, 0)\n"
   doAssert game.execute(source) == @[1'i32, 0, 0, 0, 0]
   doAssert game.recorder.data.actions.len == 0
-  doAssert game.stateHash() == before
+  before.tick = game.world.tick
+  doAssert game.stateHash() == Game(world: before).stateHash()
 
 echo "Script lines: rows, decimals, ownership, append and replay parity passed"

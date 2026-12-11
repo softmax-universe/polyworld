@@ -186,53 +186,57 @@ block basicCommandsShareTheCatapultControls:
   let game = newGame(world.map, TickRate * 30)
   game.world = world
   let source = &"""
-print unitHoldFire({catapult}) = 0
-print setHoldFire({catapult}, 1)
-print unitHoldFire({catapult})
-print setHoldFire({catapult}, 2) = 0
-print setHoldFire({worker}, 1)
-print unitHoldFire({worker})
-print setHoldFire({foreign}, 1) = 0
-print unitHoldPosition({worker}) = 0
-print setHoldPosition({worker}, 1)
-print unitHoldPosition({worker})
-print setHoldPosition({worker}, 2) = 0
-print setHoldPosition({foreign}, 1) = 0
-print unitHoldPosition({foreign}) = 0
-print moveUnit({worker}, 22, 25)
-print unitHoldPosition({worker})
-print cancel({worker})
-print unitHoldPosition({worker})
-print setHoldPosition({worker}, 0)
-print unitHoldPosition({worker}) = 0
-print attackGround({catapult}, 26.25, 19.875)
-print unitSelfPreservation({worker})
-print setSelfPreservation({worker}, 0)
-print unitSelfPreservation({worker}) = 0
-print unitSelfPreservation({catapult}) = 0
-print setSelfPreservation({catapult}, 1) = 0
-print setSelfPreservation({worker}, 2) = 0
-print setSelfPreservation({foreign}, 0) = 0
-print unitSelfPreservation({foreign}) = 0
-print cancel({catapult})
-print unitHoldFire({catapult})
-print moveUnit({catapult}, 21, 20)
-print queueAttackGround({catapult}, 26.25, 19.875)
-print queuedOrderCount({catapult}) = 1
-print queuedOrderKind({catapult}, 0) = {ActionAttackGround}
-print queuedOrderX({catapult}, 0) = 26.25
-print queuedOrderY({catapult}, 0) = 19.875
-print attackGround({worker}, 26, 20) = 0
-print attackGround({foreign}, 26, 20) = 0
+if worldTick = 0 then
+  print unitHoldFire({catapult}) = 0
+  print setHoldFire({catapult}, 1) = 0
+  print setHoldFire({catapult}, 2) = 0
+  print setHoldFire({worker}, 1) = 0
+  print setHoldFire({foreign}, 1) = 0
+  print unitHoldPosition({worker}) = 0
+  print setHoldPosition({worker}, 1) = 0
+  print setHoldPosition({worker}, 2) = 0
+  print setHoldPosition({foreign}, 1) = 0
+  print moveUnit({worker}, 22, 25) = 0
+  print cancel({worker}) = 0
+  print unitSelfPreservation({worker})
+  print setSelfPreservation({worker}, 0) = 0
+  print unitSelfPreservation({catapult}) = 0
+  print setSelfPreservation({catapult}, 1) = 0
+  print setSelfPreservation({worker}, 2) = 0
+  print setSelfPreservation({foreign}, 0) = 0
+  print attackGround({catapult}, 26.25, 19.875) = 0
+elseif worldTick = {BotCommandDelayTicks} then
+  print unitHoldFire({catapult})
+  print unitHoldFire({worker})
+  print unitHoldPosition({worker})
+  print unitHoldPosition({foreign}) = 0
+  print unitSelfPreservation({worker}) = 0
+  print unitSelfPreservation({foreign}) = 0
+  print setHoldPosition({worker}, 0) = 0
+  print cancel({catapult}) = 0
+  print moveUnit({catapult}, 21, 20) = 0
+  print queueAttackGround({catapult}, 26.25, 19.875) = 0
+  print attackGround({worker}, 26, 20) = 0
+  print attackGround({foreign}, 26, 20) = 0
+elseif worldTick = {BotCommandDelayTicks * 2} then
+  print unitHoldPosition({worker}) = 0
+  print unitHoldFire({catapult})
+  print queuedOrderCount({catapult}) = 1
+  print queuedOrderKind({catapult}, 0) = {ActionAttackGround}
+  print queuedOrderX({catapult}, 0) = 26.25
+  print queuedOrderY({catapult}, 0) = 19.875
+end if
 """
   game.loadBots([source, ""])
   var values: seq[int32]
   game.brains[0].output = proc(event: PrintEvent) =
     ## Collects assertions emitted by the real BASIC host bindings.
     if event.kind == ValuePrint: values.add event.value
-  game.runBotDecisions()
+  for step in 0 .. 2:
+    world.tick = step.int32 * BotCommandDelayTicks
+    game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
-  doAssert values.len == 38
+  doAssert values.len == 36
   for index, value in values:
     doAssert value != 0, &"Stance BASIC assertion {index} returned {value}"
   let queued = world.units[world.unitIndex(catapult)].orderQueue[0]

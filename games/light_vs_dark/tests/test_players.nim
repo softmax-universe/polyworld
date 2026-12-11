@@ -133,14 +133,14 @@ block balancedOpening:
       for unit in game.world.units:
         if unit.owner != 0 or unit.state == UnitDying:
           continue
-        if tick == 1 and unit.kind == PeonUnit and unit.sourceId != NoEntity:
+        if tick == 24 and unit.kind == PeonUnit and unit.sourceId != NoEntity:
           doAssert unit.sourceId == FirstMineId
           inc miners
         if unit.kind == SoldierUnit and unit.attackMove and
             max(abs(unit.tile.x.int32 - home.x.int32),
               abs(unit.tile.y.int32 - home.y.int32)) > 16:
           marched = true
-      if tick == 1:
+      if tick == 24:
         doAssert miners == StartingPeons - 2
     doAssert not game.brains[0].failed, game.brains[0].lastError
     doAssert game.world.players[0].goldGathered > 0

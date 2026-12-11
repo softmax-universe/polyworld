@@ -94,9 +94,10 @@ proc combatMicro*(game: Game, player, id: int32): int32 =
     objective = tile2(order.first, order.second)
     offset = order.offset
 
+  var issued = false
   if retreat != NoTile:
-    if game.applyMove(player, id, retreat.x.int32, retreat.y.int32):
-      result = 2
+    game.queueBotAction(ActionMove, player, id, retreat.x.int32, retreat.y.int32)
+    issued = true
   elif unit.cooldown <= FocusWindow:
     var
       target: Unit
@@ -108,10 +109,11 @@ proc combatMicro*(game: Game, player, id: int32): int32 =
       if rank < best:
         target = enemy
         best = rank
-    if target != nil and target.id != unit.targetId and
-        game.applyAttack(player, id, target.id):
-      result = 1
+    if target != nil and target.id != unit.targetId:
+      game.queueBotAction(ActionAttack, player, id, target.id)
+      issued = true
 
-  if result != 0 and objective != NoTile:
-    discard game.applyAttackMove(player, id, objective.x.int32,
-      objective.y.int32, offset, append = true)
+  if issued and objective != NoTile:
+    game.queueBotAction(ActionAttackMove, player, id, objective.x.int32,
+      objective.y.int32, offset = offset, append = true)
+  0'i32

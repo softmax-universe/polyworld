@@ -1207,6 +1207,8 @@ block:
   ))
   runBotDecisions(game)
   doAssert not game.brains[0].failed
+  game.world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert unit.goalOffset == offset
   doAssert game.recorder.data.actions.len == 1
   let action = game.recorder.data.actions[0]

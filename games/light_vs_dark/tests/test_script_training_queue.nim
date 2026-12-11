@@ -37,8 +37,13 @@ game.loadBots([&"""
 if worldTick = {DecisionTicks} then
   print trainingCount({church}) = 1
   print canTrain({church}, {ClericUnit.ord})
-  print train({church}, {ClericUnit.ord})
-  print train({church}, {ClericUnit.ord})
+  print train({church}, {ClericUnit.ord}) = 0
+  print train({church}, {ClericUnit.ord}) = 0
+  print trainingCount({enemyChurch}) = 0
+  print trainingTicket({enemyChurch}, 0) = 0
+  print cancelTraining({enemyChurch}, {enemyTicket}) = 0
+  print cancelTraining({church}, 99) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   print trainingCount({church}) = 3
   print trainingKind({church}, 0) = {MageUnit.ord}
   print trainingKind({church}, 1) = {ClericUnit.ord}
@@ -46,10 +51,6 @@ if worldTick = {DecisionTicks} then
   print trainingKind({church}, 3) = -1
   print trainingTicket({church}, -1) = 0
   print trainingTicket({church}, 3) = 0
-  print trainingCount({enemyChurch}) = 0
-  print trainingTicket({enemyChurch}, 0) = 0
-  print cancelTraining({enemyChurch}, {enemyTicket}) = 0
-  print cancelTraining({church}, 99) = 0
   firstTicket = trainingTicket({church}, 0)
   middleTicket = trainingTicket({church}, 1)
   lastTicket = trainingTicket({church}, 2)
@@ -58,12 +59,14 @@ if worldTick = {DecisionTicks} then
   print lastTicket > middleTicket
   activeTicks = trainingTicks({church})
   print activeTicks > 0
-  print cancelTraining({church}, middleTicket)
+  print cancelTraining({church}, middleTicket) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2} then
   print cancelTraining({church}, middleTicket) = 0
   print trainingCount({church}) = 2
   print trainingTicket({church}, 1) = lastTicket
-  print trainingTicks({church}) = activeTicks
-  print cancelTraining({church}, firstTicket)
+  print trainingTicks({church}) = activeTicks - {BotCommandDelayTicks}
+  print cancelTraining({church}, firstTicket) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 3} then
   print trainingCount({church}) = 1
   print trainingTicket({church}, 0) = lastTicket
   print trainingTicks({church}) = unitTrainTicks({ClericUnit.ord})
@@ -73,7 +76,7 @@ var values: seq[int32]
 game.brains[0].output = proc(event: PrintEvent) =
   if event.kind == ValuePrint: values.add event.value
 proc decide(w: World) = game.runBotDecisions()
-for tick in 0 ..< DecisionTicks + cleric.trainTicks + 4:
+for tick in 0 ..< DecisionTicks + BotCommandDelayTicks * 3 + cleric.trainTicks + 4:
   world.tickWorld(decide)
   game.recorder.recordHash(game.stateHash())
 doAssert not game.brains[0].failed, game.brains[0].lastError
@@ -129,20 +132,21 @@ if worldTick = {DecisionTicks} then
   print setTrainingRepeat({enemyChurch}, 1) = 0
   print setTrainingRepeat({church}, 2) = 0
   print trainingRepeat({church}) = 0
-  print setTrainingRepeat({church}, 1)
+  print setTrainingRepeat({church}, 1) = 0
+  print queueTrain({church}, {kind}) = 0
+  print queueTrain({church}, {kind}) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   print trainingRepeat({church})
-  print queueTrain({church}, {kind})
-  print queueTrain({church}, {kind})
   print trainingCount({church}) = 2
   print trainingKind({church}, 0) = {kind}
   print trainingTicks({church}) = 0
   print trainingPaid({church}, 0) = 0
   print trainingDeferred({church}, 0)
   print trainingDeferred({church}, 4) = 0
-  print cancelTraining({church}, trainingTicket({church}, 1))
+  print cancelTraining({church}, trainingTicket({church}, 1)) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2} then
   print trainingCount({church}) = 1
-end if
-if worldTick = {DecisionTicks * 3} then
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2 + 2} then
   print trainingPaid({church}, 0)
   print trainingDeferred({church}, 0)
 end if
@@ -151,7 +155,7 @@ end if
   game.brains[0].output = proc(event: PrintEvent) =
     if event.kind == ValuePrint: values.add event.value
   proc decideDeferred(w: World) = game.runBotDecisions()
-  for _ in 0 ..< DecisionTicks:
+  for _ in 0 ..< DecisionTicks + BotCommandDelayTicks * 2:
     world.tickWorld(decideDeferred)
   doAssert values.len == 20, $values
   doAssert world.players[0].gold == 0 and world.players[0].wood == 0
@@ -202,35 +206,38 @@ if worldTick = {DecisionTicks} then
   print rallyX({enemyProducer}) = -1
   print setRally({enemyProducer}, 30, 20) = 0
   print clearRally({enemyProducer}) = 0
-  print queueBuild({worker}, {BarracksBuilding.ord}, 25, 20)
+  print queueBuild({worker}, {BarracksBuilding.ord}, 25, 20) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   producer = buildQueueProducer({worker}, 0)
   print producer > 0
   print canTrain(producer, {SoldierUnit.ord}) = 0
   print train(producer, {SoldierUnit.ord}) = 0
   print canQueueTrain(producer, {SoldierUnit.ord})
   print trainingRepeat(producer) = 0
-  print setTrainingRepeat(producer, 1)
-  print queueTrain(producer, {SoldierUnit.ord})
-  print queueTrain(producer, {SoldierUnit.ord})
+  print setTrainingRepeat(producer, 1) = 0
+  print queueTrain(producer, {SoldierUnit.ord}) = 0
+  print queueTrain(producer, {SoldierUnit.ord}) = 0
+  print setRally(producer, 30, 20) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2} then
   print trainingCount(producer) = 2
   print trainingDeferred(producer, 0)
   print trainingPaid(producer, 0) = 0
   print trainingTicks(producer) = 0
-  print cancelTraining(producer, trainingTicket(producer, 1))
-  print trainingCount(producer) = 1
-  print setRally(producer, 30, 20)
+  print cancelTraining(producer, trainingTicket(producer, 1)) = 0
   print rallyKind(producer) = {RallyMove.ord}
   print rallyX(producer) = 30 and rallyY(producer) = 20
-  print clearRally(producer)
+  print clearRally(producer) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 3} then
+  print trainingCount(producer) = 1
   print rallyKind(producer) = -1
-  print setRally(producer, 32, 20)
+  print setRally(producer, 32, 20) = 0
 end if
 """, ""])
   var values: seq[int32]
   game.brains[0].output = proc(event: PrintEvent) =
     if event.kind == ValuePrint: values.add event.value
   proc decideBeforeConstruction(w: World) = game.runBotDecisions()
-  for _ in 0 ..< DecisionTicks:
+  for _ in 0 ..< DecisionTicks + BotCommandDelayTicks * 4:
     world.tickWorld(decideBeforeConstruction)
   doAssert not game.brains[0].failed, game.brains[0].lastError
   doAssert values.len == 28, $values
@@ -292,14 +299,16 @@ if worldTick = {DecisionTicks} then
   print canQueueResearch({rival}, {TemperedEdges.ord}) = 0
   print queueResearch({rival}, {TemperedEdges.ord}) = 0
   print cancelResearch({rival}, {rivalTicket}) = 0
-  print queueBuild({worker}, {BlacksmithBuilding.ord}, 25, 20)
+  print queueBuild({worker}, {BlacksmithBuilding.ord}, 25, 20) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   smith = buildQueueProducer({worker}, 0)
   print smith > 0
   print canResearch(smith, {RunedPlating.ord}) = 0
   print research(smith, {RunedPlating.ord}) = 0
   print canQueueResearch(smith, {RunedPlating.ord})
-  print queueResearch(smith, {RunedPlating.ord})
-  print queueResearch(smith, {TemperedEdges.ord})
+  print queueResearch(smith, {RunedPlating.ord}) = 0
+  print queueResearch(smith, {TemperedEdges.ord}) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 2} then
   print queuedResearchCount(smith) = 2
   print queuedResearchKind(smith, 0) = {RunedPlating.ord}
   print queuedResearchKind(smith, 1) = {TemperedEdges.ord}
@@ -307,7 +316,8 @@ if worldTick = {DecisionTicks} then
   first = queuedResearchTicket(smith, 0)
   second = queuedResearchTicket(smith, 1)
   print first > 0 and second > first
-  print cancelResearch(smith, second)
+  print cancelResearch(smith, second) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks * 3} then
   print cancelResearch(smith, second) = 0
   print queuedResearchCount(smith) = 1
   print queuedResearchTicket(smith, 0) = first
@@ -317,7 +327,7 @@ end if
   game.brains[0].output = proc(event: PrintEvent) =
     if event.kind == ValuePrint: values.add event.value
   proc decideResearch(w: World) = game.runBotDecisions()
-  for _ in 0 ..< DecisionTicks:
+  for _ in 0 ..< DecisionTicks + BotCommandDelayTicks * 3:
     world.tickWorld(decideResearch)
   doAssert not game.brains[0].failed, game.brains[0].lastError
   doAssert values.len == 22, $values

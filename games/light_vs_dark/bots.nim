@@ -748,10 +748,23 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   services.addFunctions(result)
   result.bindLineCommands(playerId, proc(): Game = activeGame)
   let sendChatProc: NumericHostProc = proc(args: openArray[Value]): Value =
-    ## Sends script text through the game's routing rules.
+    ## Sends script text through the game's routing rules (fire-and-forget).
     let player = int(playerId)
+    let target = int32(args[0].asInt)
     activeGame.brains[player].runtime.withString(args[1], text):
-      result = activeGame.sendChat(player, int(args[0].asInt), text)
+      if activeGame.networked:
+        discard activeGame.sendChat(player, int(target), text)
+      elif activeGame.delayedBotActions.len < 4096:
+        var copy = newString(text.len)
+        for i, ch in text: copy[i] = ch
+        activeGame.delayedBotActions.add ReplayAction(
+          tick: uint32(activeGame.world.tick + BotCommandDelayTicks),
+          playerId: playerId,
+          kind: ActionChat,
+          target: target,
+          text: copy
+        )
+    0'i32
   let pullMailboxProc: NumericHostProc = proc(args: openArray[Value]): Value =
     ## Copies the oldest message into BASIC and consumes it on success.
     let player = int(playerId)
@@ -776,12 +789,21 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   discard result.addFunction("mailboxPlayers", 0, mailboxPlayersProc, 4)
 
   let sendMapPingProc: HostProc = proc(args: openArray[int32]): int32 =
-    int32(activeGame.sendMapPing(playerId, args[0], args[1]))
+    if activeGame.networked:
+      discard activeGame.sendMapPing(playerId, args[0], args[1])
+    else:
+      activeGame.queueBotAction(ActionPing, playerId, NeutralPing.ord.int32,
+        args[0], args[1])
+    0'i32
   discard result.addFunction("sendMapPing", 2, sendMapPingProc, 60)
 
   let sendTypedMapPingProc: HostProc = proc(args: openArray[int32]): int32 =
     if args[2] notin 0'i32 .. int32(high(MapPingKind)): return 0
-    int32(activeGame.sendMapPing(playerId, args[0], args[1], MapPingKind(args[2])))
+    if activeGame.networked:
+      discard activeGame.sendMapPing(playerId, args[0], args[1], MapPingKind(args[2]))
+    else:
+      activeGame.queueBotAction(ActionPing, playerId, args[2], args[0], args[1])
+    0'i32
   discard result.addFunction("sendTypedMapPing", 3, sendTypedMapPingProc, 60)
 
   let mapPingCountProc: HostProc = proc(args: openArray[int32]): int32 =
@@ -844,8 +866,9 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     int32(game.shouldSurrender(playerId))
   discard result.addQuery("shouldSurrender", 0, shouldSurrenderProc, 4000)
   let surrenderProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Concedes only the calling player's side through the recorded command.
-    int32(activeGame.applySurrender(playerId))
+    ## Concedes only the calling player's side through the delayed command queue.
+    activeGame.queueBotAction(ActionSurrender, playerId, NoEntity)
+    0'i32
   discard result.addFunction("surrender", 0, surrenderProc, 60)
 
   let neighborProc: HostProc = proc(args: openArray[int32]): int32 =
@@ -874,11 +897,12 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
 
   template diplomacyCommand(name: string, command: DiplomacyCommand,
       withOffer: static bool = false) =
-    ## Uses the same validation and recording wrapper as human commands.
+    ## Submits one explicit diplomacy intent (fire-and-forget, delayed).
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      ## Submits one explicit diplomacy intent.
       let id = when withOffer: args[1] else: 0'i32
-      int32(activeGame.applyDiplomacy(playerId, args[0], command, id))
+      activeGame.queueBotAction(ActionDiplomacy, playerId, NoEntity,
+        args[0], int32(command.ord), id)
+      0'i32
     discard result.addFunction(name, (if withOffer: 2 else: 1), callback, 40)
   diplomacyCommand("declareWar", DeclareWar)
   diplomacyCommand("withdrawWar", WithdrawWar)
@@ -1394,20 +1418,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   trainingValidator("canTrain", false)
   trainingValidator("canQueueTrain", true)
 
-  ## Commands. One per replay action kind, one per validator, each returning
-  ## one on acceptance and zero on refusal, and each refusing outright if the
-  ## named entity is not this player's.
+  ## Commands. All commands are fire-and-forget (always returning 0) and enter
+  ## the uniform delay buffer locally (or the relay in multiplayer) so bots
+  ## observe world state on later ticks rather than branching on return values.
   template pointCommand(name: string, attack, appendOrder: static bool) =
     ## Preserves decimal destinations for immediate and queued movement.
     let callback: NumericHostProc = proc(args: openArray[Value]): Value =
       let (x, y, offset) = splitTilePoint(fixedVec2(
         args[1].asFixed, args[2].asFixed))
-      when attack:
-        int32(activeGame.applyAttackMove(playerId, args[0].asInt, x, y,
-          offset, append = appendOrder))
-      else:
-        int32(activeGame.applyMove(playerId, args[0].asInt, x, y,
-          offset, append = appendOrder))
+      let kind = when attack: ActionAttackMove else: ActionMove
+      activeGame.queueBotAction(kind, playerId, args[0].asInt, x, y,
+        offset = offset, append = appendOrder)
+      0'i32
     discard result.addFunction(name, 3, callback, 400)
   pointCommand("moveUnit", false, false)
   pointCommand("queueMove", false, true)
@@ -1419,29 +1441,33 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     let callback: NumericHostProc = proc(args: openArray[Value]): Value =
       let (x, y, offset) = splitTilePoint(fixedVec2(
         args[1].asFixed, args[2].asFixed))
-      int32(activeGame.applyAttackGround(playerId, args[0].asInt, x, y,
-        append = appendOrder, offset = offset))
+      activeGame.queueBotAction(ActionAttackGround, playerId, args[0].asInt,
+        x, y, offset = offset, append = appendOrder)
+      0'i32
     discard result.addFunction(name, 3, callback, 400)
   groundAttackCommand("attackGround", false)
   groundAttackCommand("queueAttackGround", true)
 
-  template stanceCommand(name: string, apply: untyped) =
+  template stanceCommand(name: string, actionKind: static uint8) =
     ## Uses the same command and replay recording as the human stance button.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
       if args[1] notin 0'i32 .. 1'i32: return 0
-      int32(activeGame.apply(playerId, args[0], args[1] == 1))
+      activeGame.queueBotAction(actionKind, playerId, args[0], args[1])
+      0'i32
     discard result.addFunction(name, 2, callback, 12)
-  stanceCommand("setHoldFire", applyHoldFire)
-  stanceCommand("setHoldPosition", applyHoldPosition)
-  stanceCommand("setSelfPreservation", applySelfPreservation)
-  stanceCommand("setFireOnMove", applyFireOnMove)
-  stanceCommand("setAutoHeal", applyAutoHeal)
-  stanceCommand("setAutoRaise", applyAutoRaise)
+  stanceCommand("setHoldFire", ActionHoldFire)
+  stanceCommand("setHoldPosition", ActionHoldPosition)
+  stanceCommand("setSelfPreservation", ActionSelfPreservation)
+  stanceCommand("setFireOnMove", ActionFireOnMove)
+  stanceCommand("setAutoHeal", ActionAutoHeal)
+  stanceCommand("setAutoRaise", ActionAutoRaise)
 
   template attackCommand(name: string, appendOrder: static bool) =
     ## Uses the ordinary ownership, visibility, and hostility validation.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyAttack(playerId, args[0], args[1], append = appendOrder))
+      activeGame.queueBotAction(ActionAttack, playerId, args[0], args[1],
+        append = appendOrder)
+      0'i32
     discard result.addFunction(name, 2, callback, 120)
   attackCommand("attackUnit", false)
   attackCommand("queueAttack", true)
@@ -1449,8 +1475,9 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   template harvestCommand(name: string, appendOrder: static bool) =
     ## Assigns a mine or tree now or after the worker's current orders.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyHarvest(playerId, args[0], args[1], args[2],
-        append = appendOrder))
+      activeGame.queueBotAction(ActionHarvest, playerId, args[0], args[1],
+        args[2], append = appendOrder)
+      0'i32
     discard result.addFunction(name, 3, callback, 60)
   harvestCommand("harvest", false)
   harvestCommand("queueHarvest", true)
@@ -1458,103 +1485,98 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   template repairCommand(name: string, appendOrder: static bool) =
     ## Repairs a completed owned building now or after the worker's orders.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyRepair(playerId, args[0], args[1],
-        append = appendOrder))
+      activeGame.queueBotAction(ActionRepair, playerId, args[0], args[1],
+        append = appendOrder)
+      0'i32
     discard result.addFunction(name, 2, callback, 60)
   repairCommand("repair", false)
   repairCommand("queueRepair", true)
 
   let castSpellProc: HostProc = proc(args: openArray[int32]): int32 =
-    ## Records an immediate spell through the authoritative gameplay path.
-    let ok = activeGame.applyCast(playerId, args[0], args[1], args[2], args[3])
-    if ok:
-      if args[1] == DarkVisionSpell.ord.int32:
-        # Dark Vision reveals tiles immediately for this tick; refresh the
-        # active observation snapshot so local bots see newly revealed entities
-        # before the 1-tick reveal expires.
-        buildSnapshot(activeGame.world, playerId)
-        poisonCloudSnapshotReady = false
-        projectileSnapshotReady = false
-        if playerId >= 0 and playerId < activeGame.brains.len and
-            activeGame.brains[playerId] != nil:
-          let ids = overlordDataIds
-          activeGame.brains[playerId].runtime.setData(
-            ids[DataObsCount], int32(snapshot.len)
-          )
-          activeGame.brains[playerId].runtime.setData(ids[DataOwnUnits], ownUnitCount)
-          activeGame.brains[playerId].runtime.setData(
-            ids[DataOwnBuildings], ownBuildingCount
-          )
-      elif args[1] == PoisonCloudSpell.ord.int32:
-        poisonCloudSnapshotReady = false
-    int32(ok)
+    ## Enqueues a spell through the delayed authoritative gameplay path.
+    activeGame.queueBotAction(ActionCast, playerId, args[0], args[1],
+      args[2], args[3])
+    0'i32
   discard result.addFunction("castSpell", 4, castSpellProc, 120)
 
   template buildCommand(name: string, appendOrder: static bool) =
-    ## Issues a direct or queued construction order to the same worker.
+    ## Issues a direct or ghost-queued construction order to the same worker.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyBuild(playerId, args[0], args[1], args[2], args[3],
-        append = appendOrder))
+      activeGame.queueBotAction(ActionBuild, playerId, args[0], args[1],
+        args[2], args[3], append = appendOrder)
+      0'i32
     discard result.addFunction(name, 4, callback, 300)
   buildCommand("build", false)
   buildCommand("queueBuild", true)
 
   let cancelQueuedBuildProc: HostProc = proc(args: openArray[int32]): int32 =
-    int32(activeGame.applyCancelQueuedBuild(playerId, args[0], args[1]))
+    activeGame.queueBotAction(ActionCancelQueuedBuild, playerId, args[0], args[1])
+    0'i32
   discard result.addFunction("cancelQueuedBuild", 2, cancelQueuedBuildProc, 40)
 
   template depositCommand(name: string, appendOrder: static bool) =
     ## Delivers either resource through the shared Town Hall rules.
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyDeposit(playerId, args[0], args[1], append = appendOrder))
+      activeGame.queueBotAction(ActionDeposit, playerId, args[0], args[1],
+        append = appendOrder)
+      0'i32
     discard result.addFunction(name, 2, callback, 60)
   depositCommand("deposit", false)
   depositCommand("queueDeposit", true)
 
   template researchCommand(name: string, deferredOrder: static bool) =
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyResearch(playerId, args[0], args[1],
-        deferred = deferredOrder))
+      activeGame.queueBotAction(ActionResearch, playerId, args[0], args[1],
+        append = deferredOrder)
+      0'i32
     discard result.addFunction(name, 2, callback, 60)
   researchCommand("research", false)
   researchCommand("queueResearch", true)
   let cancelResearchProc: HostProc = proc(args: openArray[int32]): int32 =
-    int32(activeGame.applyCancelResearch(playerId, args[0], args[1]))
+    activeGame.queueBotAction(ActionCancelResearch, playerId, args[0], args[1])
+    0'i32
   discard result.addFunction("cancelResearch", 2, cancelResearchProc, 40)
   let upgradeTowerProc: HostProc = proc(args: openArray[int32]): int32 =
     ## Starts the chosen tower path through the recorded gameplay command.
-    int32(activeGame.applyUpgradeTower(playerId, args[0], args[1]))
+    activeGame.queueBotAction(ActionUpgradeTower, playerId, args[0], args[1])
+    0'i32
   discard result.addFunction("upgradeTower", 2, upgradeTowerProc, 60)
 
   template trainCommand(name: string, deferredOrder: static bool) =
     let callback: HostProc = proc(args: openArray[int32]): int32 =
-      int32(activeGame.applyTrain(playerId, args[0], args[1],
-        deferred = deferredOrder))
+      activeGame.queueBotAction(ActionTrain, playerId, args[0], args[1],
+        append = deferredOrder)
+      0'i32
     discard result.addFunction(name, 2, callback, 60)
   trainCommand("train", false)
   trainCommand("queueTrain", true)
 
   let setTrainingRepeatProc: HostProc = proc(args: openArray[int32]): int32 =
     if args[1] notin 0'i32 .. 1'i32: return 0
-    int32(activeGame.applyRepeatTraining(playerId, args[0], args[1] == 1))
+    activeGame.queueBotAction(ActionRepeatTraining, playerId, args[0], args[1])
+    0'i32
   discard result.addFunction("setTrainingRepeat", 2, setTrainingRepeatProc, 40)
 
   let cancelTrainingProc: HostProc = proc(args: openArray[int32]): int32 =
     ## The ticket follows the trainee if earlier entries are removed.
-    int32(activeGame.applyCancelTraining(playerId, args[0], args[1]))
+    activeGame.queueBotAction(ActionCancelTraining, playerId, args[0], args[1])
+    0'i32
   discard result.addFunction("cancelTraining", 2, cancelTrainingProc, 40)
 
   let setRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(activeGame.applySetRally(playerId, arguments[0], arguments[1],
-      arguments[2]))
+    activeGame.queueBotAction(ActionSetRally, playerId, arguments[0],
+      arguments[1], arguments[2])
+    0'i32
   discard result.addFunction("setRally", 3, setRallyProc, 20)
 
   let clearRallyProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(activeGame.applyClearRally(playerId, arguments[0]))
+    activeGame.queueBotAction(ActionClearRally, playerId, arguments[0])
+    0'i32
   discard result.addFunction("clearRally", 1, clearRallyProc, 20)
 
   let cancelProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(activeGame.applyCancel(playerId, arguments[0]))
+    activeGame.queueBotAction(ActionCancel, playerId, arguments[0])
+    0'i32
   discard result.addFunction("cancel", 1, cancelProc, 40)
 
   let orderFailedProc: HostProc = proc(arguments: openArray[int32]): int32 =
@@ -1685,11 +1707,35 @@ proc runDecision(game: Game, player: int32) =
     overlordLimits().maxInstructions
   )
 
+proc flushDelayedBotActions*(game: Game) =
+  ## Applies local bot commands whose uniform delay has elapsed before scripts run.
+  if game.networked or game.delayedBotActions.len == 0:
+    return
+  let now = uint32(game.world.tick)
+  var kept = 0
+  for i in 0 ..< game.delayedBotActions.len:
+    let action = game.delayedBotActions[i]
+    if action.tick > now:
+      game.delayedBotActions[kept] = action
+      inc kept
+      continue
+    if action.kind == ActionChat:
+      discard game.deliverChat(int(action.playerId), int(action.target),
+        action.text, game.world.tick)
+    elif action.kind == ActionPing:
+      discard game.deliverMapPing(action.playerId, action.first,
+        action.second, game.world.tick, action.pingKind())
+    else:
+      game.applyDelayedBotAction(action)
+  game.delayedBotActions.setLen(kept)
+
 proc runBotDecisions*(game: Game) {.measure.} =
   ## Runs every player's script for this decision tick.
   ##
-  ## The starting player rotates, so no player permanently acts first
-  ## and gets to react to a world the other has not yet touched.
+  ## Delayed local commands due on this tick land first so scripts observe the
+  ## updated world, matching how networked ticks apply relay packets before
+  ## decisions. The starting player rotates, so no player permanently acts first.
+  game.flushDelayedBotActions()
   activeGame = game
   let
     count = int32(game.world.players.len)

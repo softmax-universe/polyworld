@@ -1,7 +1,7 @@
 ## Bounded script formation gestures use the same planner as human line moves.
 import
   bassy,
-  content, linemoves, sim
+  content, linemoves, replays, sim
 
 const MaxScriptLinePoints = 2048
 
@@ -83,18 +83,10 @@ proc bindLineCommands*(host: var Host, playerId: int32,
       targets = staged.planLineMove(playerId, eligible, stroke)
     if targets.len != eligible.len:
       return 0'i32
-    var accepted = 0'i32
     for target in targets:
-      let
-        applied =
-          if attack != 0:
-            game.applyAttackMove(playerId, target.unitId,
-              target.tile.x.int32, target.tile.y.int32, target.offset,
-              append = append != 0)
-          else:
-            game.applyMove(playerId, target.unitId,
-              target.tile.x.int32, target.tile.y.int32, target.offset,
-              append = append != 0)
-      if applied: inc accepted
-    accepted
+      let kind = if attack != 0: ActionAttackMove else: ActionMove
+      game.queueBotAction(kind, playerId, target.unitId,
+        target.tile.x.int32, target.tile.y.int32,
+        offset = target.offset, append = append != 0)
+    0'i32
   discard host.addFunction("lineMove", 2, moveProc, 100000)

@@ -153,7 +153,7 @@ block policy:
   sources[0] = BasePolicy
   game.loadBots(sources)
   let ranked = game.world.rankedNeighbors(0)
-  game.step()
+  game.step(1 + BotCommandDelayTicks)
   for rank, other in ranked:
     let pair = game.world.diplomacy.relation(0, other)
     if rank < 2:
@@ -166,7 +166,7 @@ block policy:
     doAssert game.world.atWar(0, ranked[rank])
 
   game.defeat(ranked[0])
-  game.step(2)
+  game.step(2 + BotCommandDelayTicks)
   let newNeighbor = ranked[2]
   doAssert game.world.players[ranked[0]].defeated
   doAssert game.world.diplomacy.relation(0, newNeighbor).offer == PeaceOffer
@@ -178,7 +178,7 @@ block policy:
   for other in ranked:
     if other != newNeighbor and not game.world.players[other].defeated:
       game.defeat(other)
-  game.step(2)
+  game.step(2 + BotCommandDelayTicks)
   let ending = game.world.diplomacy.relation(0, newNeighbor)
   doAssert ending.state == AllianceEnding
   let earliestWar = ending.deadline + TickRate

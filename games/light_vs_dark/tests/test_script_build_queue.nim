@@ -36,40 +36,47 @@ block cancelOneBuildRetainsOtherOrdersWithoutSpendingFunds:
   world.players[0].wood = cost.wood
   doAssert world.applyBuild(1, foreign, farm, 45, 40)
   let values = game.capture(&"""
-print moveUnit({worker}, 24, 20)
-print queueBuild({worker}, {farm}, 30, 20)
-print queueMove({worker}, 27, 20)
-print queueBuild({worker}, {farm}, 35, 20)
-print queueBuild({worker}, {farm}, 40, 20)
-print buildQueueCount({worker}) = 3
-print buildQueueKind({worker}, 1) = {farm}
-print buildQueueX({worker}, 1) = 35
-print buildQueueY({worker}, 1) = 20
-print buildQueuePaid({worker}, 0) = 0
-print buildQueuePaid({worker}, 1) = 0
-print buildQueueCount({foreign}) = 0
-print buildQueueKind({foreign}, 0) = -1
-print buildQueueTicket({foreign}, 0) = 0
-print buildQueueKind({worker}, -1) = -1
-firstTicket = buildQueueTicket({worker}, 0)
-middleTicket = buildQueueTicket({worker}, 1)
-lastTicket = buildQueueTicket({worker}, 2)
-print firstTicket = 1
-print cancelQueuedBuild({foreign}, firstTicket) = 0
-print cancelQueuedBuild({other}, firstTicket) = 0
-print cancelQueuedBuild({worker}, middleTicket)
-print buildQueueCount({worker}) = 2
-print buildQueueTicket({worker}, 1) = lastTicket
-print cancelQueuedBuild({worker}, firstTicket)
-print buildQueueTicket({worker}, 0) = lastTicket
-print buildQueuePaid({worker}, 0) = 0
-print buildQueueX({worker}, 0) = 40
-print queuedOrderCount({worker}) = 2
-print queuedOrderKind({worker}, 0) = {ActionMove}
-print queuedOrderFirst({worker}, 0) = 27
-print cancelQueuedBuild({worker}, firstTicket) = 0
+if worldTick = 0 then
+  print moveUnit({worker}, 24, 20) = 0
+  print queueBuild({worker}, {farm}, 30, 20) = 0
+  print queueMove({worker}, 27, 20) = 0
+  print queueBuild({worker}, {farm}, 35, 20) = 0
+  print queueBuild({worker}, {farm}, 40, 20) = 0
+elseif worldTick = {BotCommandDelayTicks} then
+  print buildQueueCount({worker}) = 3
+  print buildQueueKind({worker}, 1) = {farm}
+  print buildQueueX({worker}, 1) = 35
+  print buildQueueY({worker}, 1) = 20
+  print buildQueuePaid({worker}, 0) = 0
+  print buildQueuePaid({worker}, 1) = 0
+  print buildQueueCount({foreign}) = 0
+  print buildQueueKind({foreign}, 0) = -1
+  print buildQueueTicket({foreign}, 0) = 0
+  print buildQueueKind({worker}, -1) = -1
+  firstTicket = buildQueueTicket({worker}, 0)
+  middleTicket = buildQueueTicket({worker}, 1)
+  lastTicket = buildQueueTicket({worker}, 2)
+  print firstTicket = 1
+  print cancelQueuedBuild({foreign}, firstTicket) = 0
+  print cancelQueuedBuild({other}, firstTicket) = 0
+  print cancelQueuedBuild({worker}, middleTicket) = 0
+elseif worldTick = {BotCommandDelayTicks * 2} then
+  print buildQueueCount({worker}) = 2
+  print buildQueueTicket({worker}, 1) = lastTicket
+  print cancelQueuedBuild({worker}, firstTicket) = 0
+elseif worldTick = {BotCommandDelayTicks * 3} then
+  print buildQueueTicket({worker}, 0) = lastTicket
+  print buildQueuePaid({worker}, 0) = 0
+  print buildQueueX({worker}, 0) = 40
+  print queuedOrderCount({worker}) = 2
+  print queuedOrderKind({worker}, 0) = {ActionMove}
+  print queuedOrderFirst({worker}, 0) = 27
+  print cancelQueuedBuild({worker}, firstTicket) = 0
+end if
 """)
-  game.runBotDecisions()
+  for step in 0 .. 3:
+    world.tick = step.int32 * BotCommandDelayTicks
+    game.runBotDecisions()
   game.checkOutput(values[], 29)
   doAssert world.players[0].gold == cost.gold and world.players[0].wood == cost.wood
   doAssert world.units[world.unitIndex(worker)].goal == tile2(24, 20)
@@ -93,24 +100,28 @@ block cancelPromotedGhostWithSameTicketAndReplay:
   game.recorder = initReplayRecorder(setup)
   let values = game.capture(&"""
 if worldTick = {DecisionTicks} then
-  print moveUnit({worker}, 23, 20)
-  print queueBuild({worker}, {farm}, 33, 20)
+  print moveUnit({worker}, 23, 20) = 0
+  print queueBuild({worker}, {farm}, 33, 20) = 0
+elseif worldTick = {DecisionTicks + BotCommandDelayTicks} then
   original = buildQueueTicket({worker}, 0)
   print original > 0
 end if
-if worldTick > {DecisionTicks} and cancelled = 0 and plannedBuildKind({worker}) = {farm} then
+if worldTick > {DecisionTicks + BotCommandDelayTicks} and cancelled = 0 and plannedBuildKind({worker}) = {farm} then
   print buildQueueTicket({worker}, 0) = original
-  print cancelQueuedBuild({worker}, original)
-  print buildQueueCount({worker}) = 0
-  print build({worker}, {farm}, 33, 20)
+  print cancelQueuedBuild({worker}, original) = 0
+  print build({worker}, {farm}, 33, 20) = 0
+  cancelled = 1
+  cancelTick = worldTick + {BotCommandDelayTicks}
+end if
+if cancelled = 1 and worldTick = cancelTick then
   replacement = buildQueueTicket({worker}, 0)
   print replacement > original
   print cancelQueuedBuild({worker}, original) = 0
-  cancelled = 1
-end if
-if cancelled = 1 and buildQueueCount({worker}) = 0 then
-  print cancelQueuedBuild({worker}, replacement) = 0
   cancelled = 2
+end if
+if cancelled = 2 and buildQueueCount({worker}) = 0 then
+  print cancelQueuedBuild({worker}, replacement) = 0
+  cancelled = 3
 end if
 """)
   proc decide(w: World) =
@@ -118,7 +129,7 @@ end if
   for _ in 0 ..< Duration:
     world.tickWorld(decide)
     game.recorder.recordHash(game.stateHash())
-  game.checkOutput(values[], 10)
+  game.checkOutput(values[], 9)
   let data = decodeReplay(encodeReplay(game.recorder.data))
   doAssert data.actions.len == 4
   let cancellation = data.actions[2]

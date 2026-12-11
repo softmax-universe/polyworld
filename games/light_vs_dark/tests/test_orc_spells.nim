@@ -305,7 +305,7 @@ print obsKind(i) = 5 and obsRaisable(i) = 0
 print obsIndexOf({hidden.id}) = -1
 print obsIndexOf({machine.id}) = -1
 print canCast({caster}, {RaiseDeadSpell.ord}, 0, 0)
-print castSpell({caster}, {RaiseDeadSpell.ord}, 0, 0)
+print castSpell({caster}, {RaiseDeadSpell.ord}, 0, 0) = 0
 """
   game.loadBots([source, ""])
   var results: seq[int32]
@@ -316,6 +316,8 @@ print castSpell({caster}, {RaiseDeadSpell.ord}, 0, 0)
   doAssert results.len == 10
   for index, value in results:
     doAssert value != 0, &"BASIC corpse assertion {index} failed"
+  world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert world.count(0, SkeletonUnit) == 1
 
 block partialSummoningPaysOnlyForAvailableSpace:
@@ -454,17 +456,22 @@ block basicHealingUsesTheSameManaAndCooldownRules:
   caster.mana = 255
   patient.hp = 1
   let source = &"""
-print spellManaCost({FleshBindSpell.ord}) = 1
-print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
-print castSpell({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
-print mana({caster.id}) = 247
-print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
+if worldTick = 0 then
+  print spellManaCost({FleshBindSpell.ord}) = 1
+  print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0)
+  print castSpell({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
+elseif worldTick = {BotCommandDelayTicks} then
+  print mana({caster.id}) = 247
+  print canCast({caster.id}, {FleshBindSpell.ord}, {patient.id}, 0) = 0
+end if
 """
   game.loadBots([source, ""])
   var results: seq[int32]
   game.brains[0].output = proc(event: PrintEvent) =
     if event.kind == ValuePrint: results.add event.value
-  game.runBotDecisions()
+  for step in 0 .. 1:
+    world.tick = step.int32 * BotCommandDelayTicks
+    game.runBotDecisions()
   doAssert not game.brains[0].failed, game.brains[0].lastError
   doAssert results.len == 5
   for index, value in results:

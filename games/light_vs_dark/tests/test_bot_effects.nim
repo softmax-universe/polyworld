@@ -182,19 +182,23 @@ block darkVisionRefreshesSnapshotImmediately:
   doAssert not world.visible(0, 60, 60)
 
   let script = """
-    LET beforeCount = obsCount
-    LET beforeFound = obsIndexOf(""" & $hiddenEnemy & """)
-    LET beforeClouds = poisonCloudCount()
-    LET ok = castSpell(""" & $clericId & """, """ & $DarkVisionSpell.ord & """, 60, 60)
-    LET afterCount = obsCount
-    LET afterFound = obsIndexOf(""" & $hiddenEnemy & """)
-    LET afterClouds = poisonCloudCount()
+    IF worldTick = 0 THEN
+      LET beforeCount = obsCount
+      LET beforeFound = obsIndexOf(""" & $hiddenEnemy & """)
+      LET beforeClouds = poisonCloudCount()
+      LET ok = castSpell(""" & $clericId & """, """ & $DarkVisionSpell.ord & """, 60, 60)
+    ELSE
+      LET afterCount = obsCount
+      LET afterFound = obsIndexOf(""" & $hiddenEnemy & """)
+      LET afterClouds = poisonCloudCount()
+    END IF
   """
   game.loadBots([script, ""])
   game.decide(0)
-  doAssert game.readInt("ok") == 1
+  doAssert game.readInt("ok") == 0
   doAssert game.readInt("beforefound") == -1
   doAssert game.readInt("beforeclouds") == 0
+  game.decide(BotCommandDelayTicks)
   doAssert game.readInt("afterfound") >= 0
   doAssert game.readInt("aftercount") > game.readInt("beforecount")
   doAssert game.readInt("afterclouds") == 1

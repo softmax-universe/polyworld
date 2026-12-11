@@ -54,8 +54,8 @@ orders directly; they do not need to move the human cursor or change selection.
 ## Surrender
 
 `surrender()` submits the calling player's surrender through the same recorded
-command as the human button. It returns `1` when accepted or submitted, and `0`
-when refused. It cannot surrender another player. A surrendered player stops
+command as the human button (fire-and-forget; always returns `0` and lands after
+the uniform command delay). It cannot surrender another player. A surrendered player stops
 receiving bot decisions. Its living units and standing buildings pass to the
 highest-scoring surviving enemy, with ties resolved by seat order. If no
 enemy is at war, a surviving non-allied player has priority, followed by any
@@ -91,8 +91,20 @@ before issuing Raise Dead. Corpse observations use current shared vision.
 
 ## Orders and queues
 
-Single-entity commands return `1` when accepted and `0` when refused. On a
-networked client, `1` means submitted; the relay tick decides gameplay success.
+All script commands are **fire-and-forget**: they always return `0` (never a
+`1`/`0` success flag) and enter a uniform **3-tick command delay** locally (or
+the network relay round-trip in multiplayer) before the simulation validates and
+applies them. Never branch on command return values or assume an order took
+effect on the same tick; instead observe world state on later ticks (`gold`,
+`wood`, `trainingCount`, `buildQueueCount`, `queuedResearchCount`, `obs*`,
+`orderFailed`) and throttle duplicate orders while one is in flight.
+
+**Prefer ghost / deferred queuing** (`queueBuild`, `queueTrain`,
+`queueResearch`, `setTrainingRepeat`), just like human players do. Queue
+building blueprints and production ahead of time instead of trying to snipe
+exact gold on the exact tick, and inspect `buildQueueCount`, `trainingCount`,
+and `queuedResearchCount` before adding more slots.
+
 A refused command preserves the current order and resources. IDs, kinds,
 indices, building positions, and rally tiles require integers. `moveUnit`,
 `attackMove`, their queued equivalents, and line points accept fractional tile coordinates;

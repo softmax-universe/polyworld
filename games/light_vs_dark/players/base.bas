@@ -111,13 +111,21 @@ sub trySite(siteX, siteY)
     end if
     edge = edge + 1
   wend
-  placed = build(builderPeon, wanted, siteX, siteY)
+  if canQueueBuild(builderPeon, wanted, siteX, siteY) = 0 then
+    exit sub
+  end if
+  discardResult = cancel(builderPeon)
+  discardResult = queueBuild(builderPeon, wanted, siteX, siteY)
+  placed = 1
+  nextBuildOrderTick = worldTick + 6
 end sub
 
 sub trainTroop(troopKind)
   if trained = 0 and unitCostGold(troopKind) <= spendGold and unitCostWood(troopKind) <= spendWood then
-    if canTrain(myBarracks, troopKind) <> 0 then
-      trained = train(myBarracks, troopKind)
+    if canQueueTrain(myBarracks, troopKind) <> 0 then
+      discardResult = queueTrain(myBarracks, troopKind)
+      trained = 1
+      nextBarracksTrainTick = worldTick + 6
     end if
   end if
 end sub
@@ -367,14 +375,17 @@ end if
 placed = 0
 spent = 0
 if unarmedTower <> 0 and gold >= towerUpgradeGold(GuardTowerPath) and wood >= towerUpgradeWood(GuardTowerPath) then
-  if canUpgradeTower(unarmedTower, GuardTowerPath) <> 0 then
-    spent = upgradeTower(unarmedTower, GuardTowerPath)
+  if canUpgradeTower(unarmedTower, GuardTowerPath) <> 0 and worldTick >= nextTowerUpgradeTick then
+    discardResult = upgradeTower(unarmedTower, GuardTowerPath)
+    spent = 1
+    nextTowerUpgradeTick = worldTick + 6
   end if
 end if
 if spent = 0 and builderPeon <> 0 and stalledSite >= 0 and worldTick >= nextBuilderRetry then
   nextBuilderRetry = worldTick + 2 * tickRate
-  placed = build(builderPeon, obsSub(stalledSite), obsX(stalledSite), obsY(stalledSite))
-elseif spent = 0 and builderPeon <> 0 and wanted >= 0 and gold >= reserveGold and wood >= reserveWood then
+  discardResult = build(builderPeon, obsSub(stalledSite), obsX(stalledSite), obsY(stalledSite))
+  placed = 1
+elseif spent = 0 and builderPeon <> 0 and wanted >= 0 and worldTick >= nextBuildOrderTick and buildQueueCount(builderPeon) = 0 and gold >= reserveGold and wood >= reserveWood then
   if wanted = TowerKind then
     focusX = mapSize \ 2
     focusY = focusX
@@ -383,8 +394,11 @@ elseif spent = 0 and builderPeon <> 0 and wanted >= 0 and gold >= reserveGold an
       focusY = enemyHomeY
     end if
     site = towerSite(builderPeon, focusX, focusY)
-    if site >= 0 then
-      placed = build(builderPeon, wanted, site mod mapSize, site \ mapSize)
+    if site >= 0 and canQueueBuild(builderPeon, wanted, site mod mapSize, site \ mapSize) <> 0 then
+      discardResult = cancel(builderPeon)
+      discardResult = queueBuild(builderPeon, wanted, site mod mapSize, site \ mapSize)
+      placed = 1
+      nextBuildOrderTick = worldTick + 6
     end if
     if placed = 0 then
       nextTowerSearch = worldTick + 5 * tickRate
@@ -423,55 +437,69 @@ end if
 
 ' Fill the nearest mine up to its round-trip capacity, then the next mine.
 ' Keep two workers available for lumber when the workforce can spare them.
-index = ownBuildings
-while index < ownBuildings + ownUnits
-  if obsSub(index) = PeonKind and obsIdle(index) = 1 then
-    id = obsId(index)
-    if placed = 0 or id <> builderPeon then
-      assigned = 0
-      if myHall <> 0 and obsCarrying(index) = 1 then
-        assigned = deposit(id, myHall)
-      elseif myHall <> 0 and (miningJobs < peonCount - 2 or miningJobs = 0) then
-        mine = nearestUnsaturatedMine(MineRadius)
-        if mine <> 0 then
-          assigned = harvest(id, mine, 0)
-          if assigned <> 0 then
+if worldTick >= nextPeonAssignTick then
+  anyPeonAssigned = 0
+  index = ownBuildings
+  while index < ownBuildings + ownUnits and anyPeonAssigned = 0
+    if obsSub(index) = PeonKind and obsIdle(index) = 1 then
+      id = obsId(index)
+      if placed = 0 or id <> builderPeon then
+        assigned = 0
+        if myHall <> 0 and obsCarrying(index) = 1 then
+          discardResult = deposit(id, myHall)
+          assigned = 1
+        elseif myHall <> 0 and (miningJobs < peonCount - 2 or miningJobs = 0) then
+          mine = nearestUnsaturatedMine(MineRadius)
+          if mine <> 0 then
+            discardResult = harvest(id, mine, 0)
+            assigned = 1
             miningJobs = miningJobs + 1
           end if
         end if
-      end if
-      if assigned = 0 then
-        tree = nearestTree(obsX(index), obsY(index))
-        if tree >= 0 then
-          discardResult = harvest(id, tree, 1)
+        if assigned = 0 then
+          tree = nearestTree(obsX(index), obsY(index))
+          if tree >= 0 then
+            discardResult = harvest(id, tree, 1)
+            assigned = 1
+          end if
+        end if
+        if assigned <> 0 then
+          anyPeonAssigned = 1
         end if
       end if
     end if
+    index = index + 1
+  wend
+  if anyPeonAssigned <> 0 then
+    nextPeonAssignTick = worldTick + 4
   end if
-  index = index + 1
-wend
+end if
 
 ' Keep a small field force even while saving. Grow production only as the
 ' economy can pay for it, and replace lost workers before optional training.
-if spent = 0 and myHall <> 0 and trainingCount(myHall) = 0 then
+if spent = 0 and myHall <> 0 and trainingCount(myHall) = 0 and worldTick >= nextHallTrainTick then
   growEconomy = 0
   if openingReady = 1 and peonCount < EconomyWorkerGoal and foodCap - foodUsed > 1 and gold >= reserveGold + unitCostGold(PeonKind) + unitCostGold(SoldierKind) then
     growEconomy = wood < reserveWood or nearestUnsaturatedMine(MineRadius) <> 0
   end if
   if peonCount < WorkerGoal or growEconomy then
-    if gold >= unitCostGold(PeonKind) and canTrain(myHall, PeonKind) <> 0 then
-      spent = train(myHall, PeonKind)
+    if gold >= unitCostGold(PeonKind) and canQueueTrain(myHall, PeonKind) <> 0 then
+      discardResult = queueTrain(myHall, PeonKind)
+      spent = 1
+      nextHallTrainTick = worldTick + 6
     end if
   end if
 end if
 spendGold = gold - reserveGold
 spendWood = wood - reserveWood
-if spent = 0 and myBarracks <> 0 then
+if spent = 0 and myBarracks <> 0 and worldTick >= nextBarracksTrainTick then
   queued = trainingCount(myBarracks)
   if queued < 2 then
     trained = 0
-    if combatCount + queued < 2 and gold >= unitCostGold(SoldierKind) and canTrain(myBarracks, SoldierKind) <> 0 then
-      trained = train(myBarracks, SoldierKind)
+    if combatCount + queued < 2 and gold >= unitCostGold(SoldierKind) and canQueueTrain(myBarracks, SoldierKind) <> 0 then
+      discardResult = queueTrain(myBarracks, SoldierKind)
+      trained = 1
+      nextBarracksTrainTick = worldTick + 6
     end if
     if soldierCount < 6 then
       call trainTroop(SoldierKind)
@@ -483,16 +511,16 @@ if spent = 0 and myBarracks <> 0 then
     spent = trained
   end if
 end if
-if spent = 0 and myChurch <> 0 and trainingCount(myChurch) = 0 then
+if spent = 0 and myChurch <> 0 and trainingCount(myChurch) = 0 and worldTick >= nextChurchTrainTick then
   ' Alternate Warlocks and Necrolytes through their shared Church queue.
   casterKind = MageKind
   if casterTurn mod 2 = 1 then
     casterKind = ClericKind
   end if
-  if unitCostGold(casterKind) <= spendGold and unitCostWood(casterKind) <= spendWood and canTrain(myChurch, casterKind) <> 0 then
-    if train(myChurch, casterKind) <> 0 then
-      casterTurn = casterTurn + 1
-    end if
+  if unitCostGold(casterKind) <= spendGold and unitCostWood(casterKind) <= spendWood and canQueueTrain(myChurch, casterKind) <> 0 then
+    discardResult = queueTrain(myChurch, casterKind)
+    casterTurn = casterTurn + 1
+    nextChurchTrainTick = worldTick + 6
   end if
 end if
 
@@ -545,7 +573,7 @@ launchStrength = waveTarget
 if ownUnits >= unitLimit() and stagedCount = combatCount and stagedStrength < launchStrength then
   launchStrength = stagedStrength
 end if
-if launchStrength > 0 and stagedStrength >= launchStrength and enemyPlayer >= 0 then
+if launchStrength > 0 and stagedStrength >= launchStrength and enemyPlayer >= 0 and worldTick >= nextWaveTick then
   waveX = enemyHomeX
   waveY = enemyHomeY
   if supportIndex >= 0 then
@@ -559,10 +587,9 @@ if launchStrength > 0 and stagedStrength >= launchStrength and enemyPlayer >= 0 
     troopKind = obsSub(index)
     if troopKind <> PeonKind and obsIdle(index) = 1 then
       if distance(homeX, homeY, obsX(index), obsY(index)) <= StagingRadius then
-        if attackMove(obsId(index), waveX, waveY) <> 0 then
-          sentStrength = sentStrength + unitFirepower(troopKind)
-          sentCount = sentCount + 1
-        end if
+        discardResult = attackMove(obsId(index), waveX, waveY)
+        sentStrength = sentStrength + unitFirepower(troopKind)
+        sentCount = sentCount + 1
       end if
     end if
     index = index + 1
@@ -570,6 +597,7 @@ if launchStrength > 0 and stagedStrength >= launchStrength and enemyPlayer >= 0 
   if sentStrength >= launchStrength then
     waveNumber = waveNumber + 1
     waveTarget = 2 * sentStrength
+    nextWaveTick = worldTick + 6
   end if
 end if
 

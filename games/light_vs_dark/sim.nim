@@ -47,6 +47,7 @@ const
   CatapultMovementAngle = 0.26'fx
   CatapultAimAngle = 0.03'fx
   FireOnMovePauseTicks = 5'i32
+  BotCommandDelayTicks* = 3'i32
   PathArrive = 0.35'fx
   FixedHalf = 0.5'fx
   FixedQuarter = 0.25'fx
@@ -409,6 +410,7 @@ type
     replayMode*: bool
     networked*: bool
     submissions*: seq[ReplayAction]
+    delayedBotActions*: seq[ReplayAction]
     chatSubmissions*: seq[ChatSubmission]
     networkActions*: seq[ReplayAction]
     mapPingActions*: seq[ReplayAction]
@@ -6951,6 +6953,36 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
     return false
   game.submissions.add action
   true
+
+proc queueBotAction*(game: Game, kind: uint8, player, entityId: int32,
+    first = 0'i32, second = 0'i32, third = 0'i32,
+    offset = FixedVec2Zero, append = false) =
+  ## Enqueues a fire-and-forget bot command for delayed execution.
+  if game.networked:
+    discard game.queueNetworkAction(kind, player, entityId,
+      first, second, third, offset, append)
+    return
+  if player < 0 or player >= game.world.players.len or
+      not offset.validTileOffset or game.delayedBotActions.len >= 4096:
+    return
+  game.delayedBotActions.add ReplayAction(
+    tick: uint32(game.world.tick + BotCommandDelayTicks),
+    playerId: player,
+    kind: kind,
+    entityId: entityId,
+    first: first,
+    second: second,
+    third: third,
+    offset: offset,
+    append: append
+  )
+
+proc applyDelayedBotAction*(game: Game, action: ReplayAction) =
+  ## Applies a delayed local bot action and records it on acceptance.
+  if game.world.applyReplayAction(action):
+    game.metrics.command(int(action.playerId), game.world.tick)
+    game.record(action.kind, action.playerId, action.entityId,
+      action.first, action.second, action.third, action.offset, action.append)
 
 proc applySurrender*(game: Game, player: int32): bool =
   ## Records or submits a concession through the authoritative command path.

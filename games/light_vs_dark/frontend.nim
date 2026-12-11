@@ -1026,7 +1026,7 @@ proc runFrontend*() =
                   humanSeat = -1
                 localPolicies[selectedSeat] = selected
               lobbyUi.selectedSeat = -1
-          if sk.drawTeamPicker(window, teamPicker, config):
+          if sk.drawTeamPicker(window, teamPicker, config, occupiedSeats):
             roster.dirty = online
           if online and owner and editable and page == LobbyMenu:
             if roster.publishSettings(config, client, matchName):

@@ -100,6 +100,35 @@ proc assignTeam*(config: var LvdConfig, player: int, team: int32) =
   config.normalizeTeams()
   config.diplomacySettings.teams[player] = team
 
+proc movePlayerToTeam*(config: var LvdConfig, player: int, team: int32,
+    occupied: openArray[int] = []) =
+  ## Moves a player onto `team`, reusing an empty slot on `team` when available
+  ## so team slot counts stay balanced instead of growing the destination team.
+  if player notin 0 ..< config.playerCount or
+    team < 0 or team >= config.resolvedTeamCount():
+      raise newException(LvdError, "Player or team is outside the roster")
+  config.normalizeTeams()
+  let oldTeam = config.diplomacySettings.teams[player]
+  if oldTeam == team:
+    return
+  var active = newSeq[bool](config.playerCount)
+  for slot in occupied:
+    if slot in 0 ..< config.playerCount:
+      active[slot] = true
+  if active[player]:
+    for candidate in 0 ..< config.playerCount:
+      if not active[candidate] and config.diplomacySettings.teams[candidate] == team:
+        config.diplomacySettings.teams[player] = team
+        config.diplomacySettings.teams[candidate] = oldTeam
+        return
+    if config.mapSettings.layout.requiresEqualTeams:
+      for candidate in countdown(config.playerCount - 1, 0):
+        if candidate != player and config.diplomacySettings.teams[candidate] == team:
+          config.diplomacySettings.teams[player] = team
+          config.diplomacySettings.teams[candidate] = oldTeam
+          return
+  config.diplomacySettings.teams[player] = team
+
 proc resizePlayers*(config: var LvdConfig, count: int) =
   ## Preserves existing teams and gives new players the least-populated team.
   if count notin 1 .. MaxSeats:

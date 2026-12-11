@@ -221,4 +221,21 @@ block sparseNetworkFixedTeamReplay:
     let playback = newGame(replayMap, setup.maximumTicks.int32, setup.diplomacySettings)
     doAssert playback.stateHash() == first.game.stateHash()
 
+block movePlayerToTeamReusesEmptySlot:
+  var config = defaultConfig(6)
+  config.setTeamCount(2)
+  config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 0, 1]
+  # Slots 0 and 1 are occupied; slots 2..5 are empty.
+  config.movePlayerToTeam(0, 1, [0, 1])
+  doAssert config.playerTeam(0) == 1
+  doAssert config.playerTeam(1) == 1
+  doAssert config.populations() == @[3, 3],
+    "Moving a player to a team with an empty slot must not grow that team"
+  # On equal-team layouts with all slots occupied, moving swaps to keep teams equal.
+  config.useLayout(NvnLayout)
+  config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 0, 1]
+  config.movePlayerToTeam(0, 1, [0, 1, 2, 3, 4, 5])
+  doAssert config.playerTeam(0) == 1
+  doAssert config.populations() == @[3, 3]
+
 echo "Team setup, roster edits, sparse network teams and replay passed"

@@ -509,7 +509,7 @@ when not defined(headless):
       60 + (local div columns).float32 * 48), vec2(width - 8, 40))
 
   proc drawTeamPicker*(sk: Silky, window: Window, picker: var TeamPicker,
-      config: var LvdConfig): bool =
+      config: var LvdConfig, occupied: openArray[int] = []): bool =
     ## Changes one assignment, leaving all other teams untouched.
     if not picker.isOpen:
       return
@@ -547,7 +547,7 @@ when not defined(headless):
         selected = config.playerTeam(picker.seat) == team.int32
       if sk.lobbyButton("Team " & $(team + 1), item.xy, item.w,
           selected = selected, height = item.h, tint = tint):
-        config.assignTeam(picker.seat, team.int32)
+        config.movePlayerToTeam(picker.seat, team.int32, occupied)
         picker.dismiss()
         return true
     let footer = panel.xy + vec2(16, panel.h - 52)

@@ -49,20 +49,59 @@ suite "LvD end-of-match transport":
       check transport.takeRestore() == -1
       check transport.targetTick == -1
 
-  test "file replays and local unowned watches keep their automatic loop":
-    for replay in [false, true]:
-      run = Game(maximumTicks: 100, replayMode: replay)
-      options.playerSlot = if replay: 1 else: 0
-      var network: NetworkMatch
-      var transport: player.Player
-      initRenderedTransport()
-      check transport.repeating
-      transport.sync(100, 100, true)
-      transport.startFrame(0.1, 30)
-      check not transport.shouldTick(epochTime())
-      check transport.takeRestore() == 0
-      check transport.targetTick == 0
-      check transport.automaticSeek
+  test "human-watched file replays stop at the last tick by default":
+    run = Game(maximumTicks: 100, replayMode: true)
+    options.playerSlot = 0
+    var network: NetworkMatch
+    var transport: player.Player
+    initRenderedTransport()
+    check not transport.repeating
+    check transport.loopHoldSeconds == 5.0'f32
+    transport.sync(100, 100, true)
+    transport.startFrame(0.1, 30)
+    check not transport.shouldTick(epochTime())
+    check transport.takeRestore() == -1
+    check transport.targetTick == -1
+    check not transport.playing
+    check transport.tick == 100
+    run = nil
+    options.playerSlot = 0
+
+  test "looping replays hold the end-game dialog for 5 seconds before rewinding":
+    run = Game(maximumTicks: 100, replayMode: true)
+    options.playerSlot = 0
+    var network: NetworkMatch
+    var transport: player.Player
+    initRenderedTransport()
+    transport.repeating = true
+    transport.sync(100, 100, true)
+    # Holds for 5 seconds at the final tick before seeking back to 0.
+    transport.startFrame(2.0, 30)
+    check not transport.shouldTick(epochTime())
+    check transport.takeRestore() == -1
+    check transport.playing
+    check transport.loopHoldRemaining() > 2.9'f32
+    transport.startFrame(3.1, 30)
+    check not transport.shouldTick(epochTime())
+    check transport.takeRestore() == 0
+    check transport.targetTick == 0
+    check transport.automaticSeek
+    run = nil
+    options.playerSlot = 0
+
+  test "local unowned live watches keep their automatic loop with 5s hold":
+    run = Game(maximumTicks: 100, replayMode: false)
+    options.playerSlot = 0
+    var network: NetworkMatch
+    var transport: player.Player
+    initRenderedTransport()
+    check transport.repeating
+    transport.sync(100, 100, true)
+    transport.startFrame(5.0, 30)
+    check not transport.shouldTick(epochTime())
+    check transport.takeRestore() == 0
+    check transport.targetTick == 0
+    check transport.automaticSeek
     run = nil
     options.playerSlot = 0
 

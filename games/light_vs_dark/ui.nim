@@ -4,7 +4,7 @@ import polyworld/gameviews
 when not defined(embedViewer):
   import cogentpanels
 import
-  std/[strformat, monotimes, unicode, tables],
+  std/[math, strformat, strutils, monotimes, unicode, tables],
   chroma, pixie, silky, vmath, windy,
   polyworld/[stats, metrics, actioncam, chrome, configs, gameuis, inputs, pathing, player, rtscameras,
     stackpanels, networks, rooms, roomclients, sounds, lobbies],
@@ -232,9 +232,14 @@ proc currentLayout*(window: Window): GameUiLayout =
 var statsState: StatsState
 var spectatorScoreScroll: float32
 var buildingTabHeld*: bool
+var resultsDismissed*: bool
+var replayLoopCountdown*: float32
 
 proc statsTabHeld*(window: Window): bool =
   window.tabHeld and not buildingTabHeld
+
+proc resetResultsDismissed*() =
+  resultsDismissed = false
 
 proc resetMatchStats*() =
   ## Starts each match and replay with a fresh results overlay.
@@ -242,6 +247,8 @@ proc resetMatchStats*() =
   spectatorScoreScroll = 0
   productionScrollRows = 0
   productionScrollSelection.setLen(0)
+  resultsDismissed = false
+  replayLoopCountdown = 0
 
 proc matchResultsVisible*(): bool =
   ## Read the displayed world, including tick-limited and relay-ended matches.
@@ -249,6 +256,15 @@ proc matchResultsVisible*(): bool =
   run.world.over or (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks) or
     (hudNetwork != nil and hudNetwork.client != nil and
       hudNetwork.client.snapshot.phase in {rooms.Ended, rooms.Desynced})
+
+proc syncResultsDismissed*() =
+  ## Clears manual dismissal once playback leaves the ended state.
+  if not matchResultsVisible():
+    resultsDismissed = false
+
+proc resultsDialogVisible*(): bool =
+  ## True when the end-of-match/replay winning dialog should auto-open.
+  matchResultsVisible() and not (run != nil and run.replayMode and resultsDismissed)
 
 proc fullStatsVisible*(): bool =
   ## Live human seats see the roster; spectators, replays and results see stats.
@@ -319,6 +335,23 @@ proc currentMetrics(slot: int, complete: bool): MetricRow =
       run.replayData.metrics, slot, run.world.tick, complete
     )
 
+proc isWinningSlot(slot: int): bool =
+  ## True when `slot` is on the winning side of a completed match.
+  if not run.world.over or run.world.winner < 0: return false
+  if slot.int32 == run.world.winner: return true
+  not run.world.diplomacy.settings.enabled and
+    run.world.diplomacy.teamFor(slot.int32) ==
+      run.world.diplomacy.teamFor(run.world.winner)
+
+proc playerOutcome(slot: int): string =
+  ## Labels each commander's outcome so victory and surrender are unambiguous.
+  if run.world.players[slot].surrendered: return "SURRENDERED"
+  if run.world.players[slot].defeated: return "DEFEATED"
+  if not run.world.over: return ""
+  if run.world.winner < 0: return "DRAW"
+  if isWinningSlot(slot): return "WINNER"
+  "DEFEATED"
+
 proc currentStats*(
   teamColors: openArray[ColorRGBX] = []
 ): StatsTable =
@@ -337,6 +370,7 @@ proc currentStats*(
           run.world.diplomacy.settings.teamLabel(slot.int32)
         elif slot mod FactionCount == 0: "LIGHT COMMANDER"
         else: "DARK COMMANDER",
+      outcome: (if full: playerOutcome(slot) else: ""),
       portrait: unitSymbolKey(PeonUnit),
       portraitTint:
         if slot < teamColors.len: teamColors[slot]
@@ -345,6 +379,7 @@ proc currentStats*(
         if run.world.diplomacy.settings.enabled: slot
         else: run.world.diplomacy.teamFor(slot.int32).int,
       selected: not run.replayMode and options.playerSlot == slot + 1,
+      fallen: full and run.world.players[slot].defeated,
       metrics: (if full: currentMetrics(slot, result.complete)
         else: default(MetricRow))
     )
@@ -414,6 +449,15 @@ proc currentStatsOptions*(): StatsOptions =
       result.headlineSuffix = " wins"
     else:
       result.headline = matchResultHeadline()
+    var surrenderedNames: seq[string]
+    for slot in 0 ..< run.world.players.len:
+      if run.world.players[slot].surrendered:
+        surrenderedNames.add run.config.players[slot].displayName(slot)
+    if surrenderedNames.len > 0:
+      result.statusText = surrenderedNames.join(", ") & " surrendered  ·  " &
+        result.statusText
+    if run.replayMode and replayLoopCountdown > 0:
+      result.statusText.add "  ·  Looping in " & $int(ceil(replayLoopCountdown)) & "s"
 
 proc resultsLayout*(layout: GameUiLayout, table: StatsTable):
     tuple[viewport: GameUiLayout, headline: GameUiPanel, panel: GameUiPanel] =
@@ -427,7 +471,7 @@ proc resultsLayout*(layout: GameUiLayout, table: StatsTable):
 
 proc statsContains(window: Window, mouse: Vec2): bool =
   ## Tests the overlay before allowing input through to the existing HUD.
-  if matchResultsVisible(): return true
+  if resultsDialogVisible(): return true
   if humanCommunicationBlocksGameplay(): return false
   if not statsState.visible(window.statsTabHeld):
     return false
@@ -1580,7 +1624,7 @@ proc drawUi*(
   clearTrainingQueueTargets()
   trainingQueueWorld = run.world
   let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
-    matchResultsVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
+    resultsDialogVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
     resetHudTooltips()
   let
@@ -1659,9 +1703,15 @@ proc drawUi*(
           target.research notin run.world.researchKinds(target.player, target.producer):
         resetHudTooltips()
   let table = currentStats(teamColors)
+  syncResultsDismissed()
+  replayLoopCountdown = transport.loopHoldRemaining()
   statsState.syncDirector(actionCam, table,
     not humanCommunicationBlocksGameplay() and window.statsTabHeld)
-  statsState.automatic = statsState.automatic or matchResultsVisible()
+  if run.replayMode and resultsDismissed:
+    statsState.automatic = false
+    statsState.automaticFinal = false
+  else:
+    statsState.automatic = statsState.automatic or resultsDialogVisible()
   let
     chrome = currentChrome(window)
     resourcePanel = sk.beginFrame(chrome.resources)
@@ -2329,9 +2379,15 @@ proc drawUi*(
 
 
   sk.drawDebugMenu(window, network = networkStats)
+  syncResultsDismissed()
+  replayLoopCountdown = transport.loopHoldRemaining()
   statsState.syncDirector(actionCam, table,
     not humanCommunicationBlocksGameplay() and window.statsTabHeld)
-  statsState.automatic = statsState.automatic or matchResultsVisible()
+  if run.replayMode and resultsDismissed:
+    statsState.automatic = false
+    statsState.automaticFinal = false
+  else:
+    statsState.automatic = statsState.automatic or resultsDialogVisible()
   if tooltipsBlocked or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos):
     resetHudTooltips()
     hoveredTarget = NoTooltipTarget
@@ -2346,8 +2402,12 @@ proc drawStatsOverlay*(
   teamColors: openArray[ColorRGBX]
 ) =
   ## Presents the permitted roster or statistics above the HUD.
-  if humanCommunicationBlocksGameplay() and not matchResultsVisible(): return
-  if matchResultsVisible(): statsState.automatic = true
+  syncResultsDismissed()
+  if humanCommunicationBlocksGameplay() and not resultsDialogVisible(): return
+  if resultsDialogVisible(): statsState.automatic = true
+  elif run != nil and run.replayMode and resultsDismissed:
+    statsState.automatic = false
+    statsState.automaticFinal = false
   let presentation = currentStatsOptions()
   sk.drawStatsOverlay(
     window,
@@ -2367,14 +2427,41 @@ proc drawStatsOverlay*(
           network.client.snapshot.participant == network.client.participant)
         canReplay = if run.recorder != nil: run.recorder.data.hashes.len > 0
           else: run.replayPlayer.data.hashes.len > 0
-        width = (panel.size.x - 24) / 3
         at = panel.origin + vec2(0, 12)
-      if sk.lobbyButton("Return to lobby", at, width, enabled = canReturn):
-        matchExitAction = ReturnToLobby
-      if sk.lobbyButton("Rematch", at + vec2(width + 12, 0), width,
-          enabled = canRematch):
-        matchExitAction = Rematch
-      if sk.lobbyButton("Watch replay", at + vec2((width + 12) * 2, 0), width,
-          enabled = canReplay):
-        matchExitAction = WatchReplay
+      if run.replayMode:
+        if hudCanRematch:
+          let width = (panel.size.x - 36) / 4
+          if sk.lobbyButton("Return to lobby", at, width, enabled = canReturn):
+            matchExitAction = ReturnToLobby
+          if sk.lobbyButton("Rematch", at + vec2(width + 12, 0), width,
+              enabled = canRematch):
+            matchExitAction = Rematch
+          if sk.lobbyButton("Replay again", at + vec2((width + 12) * 2, 0), width,
+              enabled = canReplay):
+            matchExitAction = ReplayAgain
+          if sk.lobbyButton("Close", at + vec2((width + 12) * 3, 0), width):
+            resultsDismissed = true
+            statsState.toggled = false
+            statsState.automatic = false
+        else:
+          let width = (panel.size.x - 24) / 3
+          if sk.lobbyButton("Return to menu", at, width, enabled = canReturn):
+            matchExitAction = ReturnToMenu
+          if sk.lobbyButton("Replay again", at + vec2(width + 12, 0), width,
+              enabled = canReplay):
+            matchExitAction = ReplayAgain
+          if sk.lobbyButton("Close", at + vec2((width + 12) * 2, 0), width):
+            resultsDismissed = true
+            statsState.toggled = false
+            statsState.automatic = false
+      else:
+        let width = (panel.size.x - 24) / 3
+        if sk.lobbyButton("Return to lobby", at, width, enabled = canReturn):
+          matchExitAction = ReturnToLobby
+        if sk.lobbyButton("Rematch", at + vec2(width + 12, 0), width,
+            enabled = canRematch):
+          matchExitAction = Rematch
+        if sk.lobbyButton("Watch replay", at + vec2((width + 12) * 2, 0), width,
+            enabled = canReplay):
+          matchExitAction = WatchReplay
   )

@@ -1,4 +1,4 @@
 type MatchExitAction* = enum
-  NoMatchExit, ReturnToLobby, Rematch, WatchReplay
+  NoMatchExit, ReturnToLobby, Rematch, WatchReplay, ReturnToMenu, ReplayAgain
 
 var matchExitAction*: MatchExitAction

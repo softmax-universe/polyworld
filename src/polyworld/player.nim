@@ -59,6 +59,9 @@ type
     accumulator*: float32
     seekSerial*: int
     automaticSeek*: bool
+    loopHoldSeconds*: float32
+      ## Real-time hold at the final tick before an automatic loop seek.
+    loopHoldElapsed*: float32
     tickRate: int32
     customSpeed: int32
 
@@ -104,13 +107,15 @@ proc initPlayer*(
     durationTicks: int32,
     playing = true,
     speed = 1'i32,
-    repeating = not live
+    repeating = not live,
+    loopHoldSeconds = 0.0'f32
 ): Player =
   ## Starts in play; recorded transports loop unless asked otherwise.
   result.live = live
   result.durationTicks = max(durationTicks, 0)
   result.playing = playing
   result.repeating = repeating
+  result.loopHoldSeconds = max(loopHoldSeconds, 0.0'f32)
   result.setPlaybackSpeed(speed)
   result.restoreTick = -1
   result.targetTick = -1
@@ -137,6 +142,7 @@ proc seekTo*(player: var Player, tick: int32, play = true,
   ## then resimulate up to it.
   inc player.seekSerial
   player.automaticSeek = automatic
+  player.loopHoldElapsed = 0
   let wanted = clamp(tick, 0'i32,
     if player.streamed: player.recordedTicks else: player.timelineEnd)
   if wanted < player.tick:
@@ -174,9 +180,11 @@ proc pause*(player: var Player) =
   ## Stops realtime playback and any catch-up.
   player.playing = false
   player.targetTick = -1
+  player.loopHoldElapsed = 0
 
 proc play*(player: var Player) =
   ## Starts playback, rewinding first when already at the end.
+  player.loopHoldElapsed = 0
   if not player.streamed and not player.unlimitedLive and
       player.tick >= player.timelineEnd and player.timelineEnd > 0:
     player.seekTo(0)
@@ -210,9 +218,22 @@ proc takeRestore*(player: var Player): int32 =
   if result >= 0:
     player.accumulator = 0
 
+proc loopHoldRemaining*(player: Player): float32 =
+  ## Seconds remaining in the end-of-replay hold before automatic looping, or 0.
+  if player.reachedEnd and player.repeating and player.playing and
+      player.targetTick < 0 and player.loopHoldSeconds > 0:
+    max(0.0'f32, player.loopHoldSeconds - player.loopHoldElapsed)
+  else:
+    0.0'f32
+
 proc startFrame*(player: var Player, dt: float32, tickRate: int32) =
   ## Accounts realtime time when not catching up.
   player.tickRate = max(tickRate, 1)
+  if player.reachedEnd and player.repeating and player.playing and
+      player.targetTick < 0 and player.loopHoldSeconds > 0:
+    player.loopHoldElapsed += max(dt, 0.0'f32)
+    return
+  player.loopHoldElapsed = 0
   if player.targetTick >= 0 or not player.playing:
     return
   player.accumulator = min(
@@ -234,8 +255,12 @@ proc shouldTick*(
       return false
   if player.reachedEnd:
     if player.repeating and player.timelineEnd > 0:
-      player.seekTo(0, automatic = true)
+      if player.loopHoldSeconds <= 0 or
+          (player.playing and player.loopHoldElapsed >= player.loopHoldSeconds):
+        player.loopHoldElapsed = 0
+        player.seekTo(0, automatic = true)
       return false
+    player.loopHoldElapsed = 0
     player.playing = false
     player.targetTick = -1
     player.accumulator = 0

@@ -168,6 +168,46 @@ suite "LvD result footer actions":
     check run.world.tick == completedRecording.hashes.len.int32
     check run.hashCheck.mismatches == 0
 
+  test "replay results show winner, surrendered player, and Close / Replay again buttons":
+    initializeReplayMatch(completedRecording)
+    while run.world.tick < run.maximumTicks and not run.world.over:
+      advanceGame()
+    run.world.over = true
+    run.world.winner = 0
+    run.world.players[1].surrendered = true
+    run.world.players[1].defeated = true
+    hudCanRematch = false
+    resetResultsDismissed()
+    let stats = currentStats()
+    check stats.rows[0].outcome == "WINNER"
+    check stats.rows[1].outcome == "SURRENDERED"
+    check stats.rows[1].fallen
+    let opts = currentStatsOptions()
+    check opts.headline == "Treeform"
+    check opts.headlineSuffix == " wins"
+    check "Commander surrendered" in opts.statusText
+    let slots = statsLayout(currentLayout(window), stats, opts)
+    let width = (slots.footer.size.x - 24) / 3
+    for index, action in [ReturnToMenu, ReplayAgain]:
+      let point = (slots.footer.origin +
+        vec2(index.float32 * (width + 12) + width / 2, 34)) * sk.uiScale
+      matchExitAction = NoMatchExit
+      resultsFrame(point)
+      resultsFrame(point, pressed = true)
+      resultsFrame(point, released = true)
+      check matchExitAction == action
+    # Clicking Close dismisses the dialog while staying on the last tick.
+    let closePoint = (slots.footer.origin +
+      vec2(2.0'f32 * (width + 12) + width / 2, 34)) * sk.uiScale
+    matchExitAction = NoMatchExit
+    resultsFrame(closePoint)
+    resultsFrame(closePoint, pressed = true)
+    resultsFrame(closePoint, released = true)
+    check resultsDismissed
+    check not resultsDialogVisible()
+    check matchExitAction == NoMatchExit
+    resetResultsDismissed()
+
 # Release GL resources.
 glDeleteTextures(1,colorTexture.addr)
 glDeleteFramebuffers(1,framebuffer.addr)

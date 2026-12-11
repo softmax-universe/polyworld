@@ -1270,7 +1270,11 @@ proc runGraphics*(network: NetworkMatch = nil,
       durationTicks = run.maximumTicks, playing = not options.pauseOnStart,
       speed = options.speed,
       repeating = not resultsPlayback and network == nil and
-        (run.replayMode or options.playerSlot == 0))
+        ((when defined(embedViewer): run.replayMode else: false) or
+          (not run.replayMode and options.playerSlot == 0)),
+      loopHoldSeconds =
+        when defined(embedViewer): 0.0'f32
+        else: 5.0'f32)
 
   var
     assetSeed = 0
@@ -4733,6 +4737,7 @@ proc runGraphics*(network: NetworkMatch = nil,
                 elif paused: "Match paused" else: "Match running", origin, 464)
               if sk.lobbyButton(if matchResultsVisible(): "View results" else: "Return to game",
                 origin + vec2(0, 52), 464):
+                resetResultsDismissed()
                 matchMenu = HiddenMatchMenu
               if sk.lobbyButton(if paused: "Resume match" else: "Pause match",
                 origin + vec2(0, 108), 464,
@@ -4819,7 +4824,14 @@ proc runGraphics*(network: NetworkMatch = nil,
         if matchMenu == HiddenMatchMenu:
           drawStatsOverlay(sk, window, teamColors)
           if matchExitAction != NoMatchExit:
-            if matchExitAction == WatchReplay:
+            if matchExitAction == ReplayAgain:
+              matchExitAction = NoMatchExit
+              resetResultsDismissed()
+              transport.seekTo(0, play = true)
+            elif matchExitAction == ReturnToMenu:
+              matchExitAction = NoMatchExit
+              leaveMatch = true
+            elif matchExitAction == WatchReplay:
               leaveMatch = true
             else:
               leaveMatch = returnToMatchLobby(hudResultsNetwork)

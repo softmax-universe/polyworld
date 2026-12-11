@@ -382,3 +382,94 @@ block:
     doAssert pulled.len > 2, "Smoothing erased the detour to the gate"
     for i in 1 ..< pulled.len:
       doAssert gateClear(pulled[i - 1], pulled[i])
+
+echo "Testing trailing water layers keep flat pathing and water queries intact"
+block:
+  const Side = 5
+  let
+    ground = QuadLayer(width: Side, depth: Side, tiles: newSeq[Tile](Side * Side))
+    water = QuadLayer(
+      originX: 2, originZ: 0, width: 1, depth: Side, water: true,
+      tiles: newSeq[Tile](Side)
+    )
+    deck = QuadLayer(
+      originX: 2, originZ: 2, width: 1, depth: 1, slab: true,
+      tiles: @[Tile(
+        tops: [16'i16, 16'i16, 16'i16, 16'i16],
+        flags: TileExists
+      )]
+    )
+  for tile in ground.tiles.mitems:
+    tile = openTile()
+  for tile in water.tiles.mitems:
+    tile = Tile(tops: [8'i16, 8'i16, 8'i16, 8'i16], flags: TileExists)
+
+  installImmutableLayers(@[ground, water])
+  doAssert flatTerrainReady(Side, Side)
+  doAssert layers.len == 2 and layerWalkable.len == 2
+  doAssert not isWalkable(1, 0, 0)
+  doAssert abs(surfaceHeight(-61.5'f32, -61.5'f32) - 0.0'f32) < 0.0001
+  doAssert abs(surfaceHeight(-61.5'f32, -61.5'f32, includeWater = true) - 1.0'f32) < 0.0001
+  doAssert pathPoint(1, 0, 0).y == 32
+
+  var
+    passable = newSeq[uint8](Side * Side)
+    blockers = newSeq[int32](Side * Side)
+    occupants = newSeq[int32](Side * Side)
+    flatTiles, generalTiles: seq[PathTile]
+  for cell in passable.mitems:
+    cell = 1
+  blockers[2 * Side + 2] = 1
+  occupants[1 * Side + 2] = 7
+  let
+    flatQuery = PathQuery(
+      startX: 0, startZ: 2, finishX: 4, finishZ: 2,
+      neighbors: EightNeighbors, orthogonalCost: 10, diagonalCost: 14
+    )
+    flatSearch = fillFlatTilePath(
+      flatQuery, passable, blockers, occupants, 0'i32, 30'i32, flatTiles
+    )
+  proc flatWalkable(layer, x, z: int): bool {.nimcall.} =
+    layer == 0 and not (x == 2 and z == 2)
+  proc flatEnterCost(layer, x, z: int): int32 {.nimcall.} =
+    if layer == 0 and x == 2 and z == 1: 30'i32 else: 0'i32
+  var generalQuery = flatQuery
+  generalQuery.walkable = flatWalkable
+  generalQuery.enterCost = flatEnterCost
+  let generalSearch = fillTilePath(generalQuery, generalTiles)
+  doAssert flatSearch.complete and flatSearch == generalSearch
+  doAssert flatTiles == generalTiles
+
+  let riverWalkable = cast[pointer](unsafeAddr layerWalkable[0][0])
+  installImmutableLayers(@[ground, water, deck])
+  doAssert not flatTerrainReady(Side, Side)
+  doAssert isWalkable(0, 0, 0) and not isWalkable(1, 0, 0) and isWalkable(2, 0, 0)
+
+  installImmutableLayers(@[ground, water])
+  doAssert flatTerrainReady(Side, Side)
+  doAssert cast[pointer](unsafeAddr layerWalkable[0][0]) == riverWalkable
+
+  # Verify water-only layers do not claim flat ground readiness.
+  installImmutableLayers(@[water])
+  doAssert not flatTerrainReady(1, Side)
+  doAssert not isWalkable(0, 0, 0)
+
+  # Verify a water layer before a bridge preserves the bridge's layer index in A*.
+  let
+    bank = QuadLayer(width: Side, depth: Side, tiles: newSeq[Tile](Side * Side))
+    bridge = QuadLayer(
+      originX: 2, originZ: 2, width: 1, depth: 1, slab: true,
+      tiles: @[openTile()]
+    )
+  for i, tile in bank.tiles.mpairs:
+    tile = openTile()
+    if i mod Side == 2:
+      tile.impassable = true
+  installImmutableLayers(@[bank, water, bridge])
+  doAssert not flatTerrainReady(Side, Side)
+  let crossed = findTilePath(0, 1, 2, 0, 3, 2)
+  doAssert crossed == @[
+    PathTile(layer: 0, x: 1, z: 2),
+    PathTile(layer: 2, x: 0, z: 0),
+    PathTile(layer: 0, x: 3, z: 2)
+  ]

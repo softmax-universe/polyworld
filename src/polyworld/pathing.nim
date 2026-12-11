@@ -110,10 +110,20 @@ var
   terrainSpace*: TerrainSpace
   dormantPathingContext: PathingContext
 
+proc navigableLayerCount(sourceLayers: openArray[QuadLayer]): int =
+  result = sourceLayers.len
+  while result > 0 and sourceLayers[result - 1].water:
+    dec result
+
 proc computeWalkable*() {.measure.} =
   ## Copies edited terrain into Pathy and rebuilds its navigation topology.
-  var terrainLayers = newSeq[TerrainLayer](layers.len)
-  for i, layer in layers:
+  # Trailing water layers are never walkable and cannot be entered from other
+  # layers. Omitting them from Pathy keeps single-floor river maps eligible for
+  # flat pathing without shifting any earlier layer index.
+  let navCount = navigableLayerCount(layers)
+  var terrainLayers = newSeq[TerrainLayer](navCount)
+  for i in 0 ..< navCount:
+    let layer = layers[i]
     terrainLayers[i] = TerrainLayer(
       originX: layer.originX, originZ: layer.originZ,
       width: layer.width, depth: layer.depth, water: layer.water,
@@ -124,7 +134,11 @@ proc computeWalkable*() {.measure.} =
         tops: tile.tops, flags: tile.flags
       )
   terrainSpace = newTerrainSpace(terrainLayers)
-  layerWalkable = terrainSpace.layerWalkable
+  layerWalkable = newSeq[seq[bool]](layers.len)
+  for i in 0 ..< navCount:
+    layerWalkable[i] = terrainSpace.layerWalkable[i]
+  for i in navCount ..< layers.len:
+    layerWalkable[i] = newSeq[bool](layers[i].tiles.len)
 
 proc sameLayers(contextLayers: openArray[QuadLayer]): bool =
   ## Returns whether the installed geometry is the requested immutable map.
@@ -364,6 +378,18 @@ proc tileTop*(layerIndex, x, z: int): int32 =
 
 proc pathPoint*(layerIndex, x, z: int): PathPoint =
   ## Returns one exact integer tile center for authoritative game setup.
+  if terrainSpace != nil and layerIndex >= terrainSpace.layers.len and
+      inLayer(layerIndex, x, z):
+    let
+      layer = layers[layerIndex]
+      h = layer.tiles[z * layer.width + x].tops
+    return PathPoint(
+      x: int32(layer.originX + x) * PathUnitsPerTile + PathUnitsPerTile div 2 -
+        int32(GridTiles div 2) * PathUnitsPerTile,
+      y: int32(h[0]) + int32(h[1]) + int32(h[2]) + int32(h[3]),
+      z: int32(layer.originZ + z) * PathUnitsPerTile + PathUnitsPerTile div 2 -
+        int32(GridTiles div 2) * PathUnitsPerTile
+    )
   result = terrainSpace.pathPoint(layerIndex, x, z)
   result.x -= int32(GridTiles div 2) * PathUnitsPerTile
   result.z -= int32(GridTiles div 2) * PathUnitsPerTile
@@ -481,6 +507,12 @@ proc fillTilePath*(
 ): PathSearch {.measure.} =
   ## Searches Pathy with caller-owned output and persistent scratch buffers.
   terrainSpace.fillTilePath(query, tiles)
+
+proc flatTerrainReady*(width, depth: int): bool {.inline.} =
+  ## Returns whether Pathy holds one navigable floor matching the caller's grid.
+  terrainSpace != nil and terrainSpace.layers.len == 1 and
+    terrainSpace.layers[0].width == width and
+    terrainSpace.layers[0].depth == depth
 
 proc fillFlatTilePath*(
     query: PathQuery,

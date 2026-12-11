@@ -131,5 +131,8 @@ which is refused.
 - **The setup's bot list was not checked on screen.** The opponents reach the
   list the bundled bots are in; a downloaded opponent was played in a headless
   match.
-- **The cogent cannot start a match.** The player picks the opponent.
+- **The cogent does not start a match against an opponent by an action
+  here.** The player picks the opponent, or the cogent puts it on a seat and
+  starts a single-player match through the setup's controls
+  ([cogents.md](cogents.md), "The screen and its controls").
 - **A policy that needs its resource files will not run.**

@@ -7,7 +7,7 @@ proc opensMultiplayer*(room: string, configuredServer = ""): bool =
 when not defined(headless):
   import
     chroma, pixie, silky, vmath, windy,
-    polyworld/[chrome, gameuis, menus, sounds],
+    polyworld/[chrome, gameuis, menus, sounds, uielements],
     polyworld/homes as sharedHomes, assets
   export sharedHomes
 
@@ -107,8 +107,14 @@ when not defined(headless):
       sk.drawSprite("home-" & HomeImages[index], at, size,
         rgbx(tint, tint, tint, 255))
       sk.drawLabel(label, at, size, ink, "H1", CenterAlign)
+      # Listed in `uielements` by the entry's first label. Multiplayer and
+      # the Softmax screen are not a cogent's to use, and Exit would end
+      # the game under the player.
+      let asked = HomeActions[index] notin
+        {LvdPlayMultiplayer, LvdOpenSoftmax, LvdExitGame} and
+        uiButton(homeLabel)
       if (hovered and window.buttonReleased[MouseLeft]) or
-        (focus == index and window.buttonPressed[KeyEnter]):
+        (focus == index and window.buttonPressed[KeyEnter]) or asked:
           result = HomeActions[index]
           playSound(ClickSound)
 

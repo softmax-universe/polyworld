@@ -7,7 +7,7 @@ import
   std/[strformat, monotimes, unicode, tables],
   chroma, pixie, silky, vmath, windy,
   polyworld/[stats, metrics, actioncam, chrome, configs, gameuis, inputs, pathing, player, rtscameras,
-    stackpanels, networks, rooms, roomclients, sounds, lobbies],
+    stackpanels, networks, rooms, roomclients, sounds, lobbies, uielements],
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
@@ -2369,6 +2369,12 @@ proc drawStatsOverlay*(
           else: run.replayPlayer.data.hashes.len > 0
         width = (panel.size.x - 24) / 3
         at = panel.origin + vec2(0, 12)
+      # Listed for the cogent after a match that was not networked.
+      if network == nil:
+        hideUi(-1)
+      defer:
+        if network == nil:
+          hideUi(1)
       if sk.lobbyButton("Return to lobby", at, width, enabled = canReturn):
         matchExitAction = ReturnToLobby
       if sk.lobbyButton("Rematch", at + vec2(width + 12, 0), width,

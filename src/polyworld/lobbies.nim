@@ -1,4 +1,4 @@
-import gameviews
+import gameviews, uielements
 import
   std/strutils,
   bumpy, chroma, pixie, silky, vmath, windy,
@@ -107,10 +107,12 @@ proc lobbyPanel*(sk: Silky, at, size: Vec2, frame = false) =
 proc lobbyButton*(
     sk: Silky, text: string, at: Vec2, width: float32,
     icon = "", enabled = true, selected = false, height = 44.0'f,
-    tint = rgbx(255, 255, 255, 255), iconTint = rgbx(0, 0, 0, 0)
+    tint = rgbx(255, 255, 255, 255), iconTint = rgbx(0, 0, 0, 0), id = ""
 ): bool =
   ## Uses Silky interaction states and theme patches for an icon button.
   ## Transparent icon tint inherits the text ink; disabled icons stay muted.
+  ## It is listed in `uielements` under `id`, or under its text when it has
+  ## none. A button with neither is not listed.
   let
     size = vec2(width, height)
     interaction = sk.interact(rect(at, size), enabled)
@@ -142,6 +144,8 @@ proc lobbyButton*(
     of Released: true
     of Pressed: sk.buttonReleased[MouseLeft]
     else: false
+  if uiButton(text, enabled, id):
+    result = true
   if result:
     playSound(ClickSound)
 
@@ -157,7 +161,8 @@ proc playerButton*(
     vec2(view.x - 264, 16),
     240,
     "character",
-    enabled = enabled
+    enabled = enabled,
+    id = "player_name"
   )
 
 proc lobbyInput*(
@@ -165,15 +170,17 @@ proc lobbyInput*(
     at: Vec2, width: float32
 ) =
   ## Reuses Silky's themed text field and editing behavior.
+  uiText(id, value)
   sk.at = at
   sk.webField(window, id, value, vec2(width, 44))
   sk.textBox(window, id, value, width, 44, wrapWords = false, singleLine = true)
 
 proc lobbySelect*[T](
     sk: Silky, window: Window, value: var T, options: openArray[T],
-    at: Vec2, width: float32, enabled = true
+    at: Vec2, width: float32, enabled = true, id = ""
 ) =
   ## Places a standard Silky dropdown inside an explicit layout cell.
+  uiSelect(id, value, options, enabled)
   if enabled:
     sk.pushLayout(at, vec2(width + sk.theme.padding.float32 * 3, 44))
     dropDown value, options
@@ -198,9 +205,11 @@ proc lobbyBotPopup*(at, size, view: Vec2, count: int,
 
 proc lobbyBotSelect*(
     sk: Silky, window: Window, value: var string, options: openArray[string],
-    menu: var LobbyBotMenu, at: Vec2, width: float32, enabled = true
+    menu: var LobbyBotMenu, at: Vec2, width: float32, enabled = true,
+    id = "bot"
 ) =
   ## Selects a bot using a themed popup that stays reachable near screen edges.
+  uiSelect(id, value, options, enabled and options.len > 0)
   if not enabled or options.len == 0:
     menu = LobbyBotMenu()
     sk.lobbyLabel(if options.len == 0: "No bot policies" else: value,
@@ -283,6 +292,7 @@ proc lobbyNumber*[T: SomeNumber](
     width: float32, minimum, maximum, step: T, enabled = true
 ) =
   ## Edits a bounded setting using the theme's buttons and input frame.
+  uiNumber(uiSlug(label), value, minimum, maximum, step, enabled, label)
   sk.lobbyLabel(label, at, 190)
   let
     point = at + vec2(196, 0)
@@ -380,7 +390,8 @@ proc seatButton*(
     width,
     enabled = editable,
     height = 78,
-    tint = seatBackgroundTint(tint, empty)
+    tint = seatBackgroundTint(tint, empty),
+    id = "seat_" & $(index + 1)
   )
   sk.lobbyLabel($(index + 1), at + vec2(10, 19), 30, "LobbyBold", tint)
   sk.lobbyIcon(icon, at + vec2(44, 22), 32, if empty: LobbyMuted else: tint)
@@ -396,6 +407,9 @@ proc seatPicker*(
   ## Offers local human and bot choices in a modal using existing theme art.
   if ui.selectedSeat < 0:
     return
+  uiModal()
+  pushUiScope("seat_picker")
+  defer: popUiScope()
   sk.pushLayer(PopupsLayer)
   let
     view = window.viewSize.vec2 / sk.uiScale
@@ -422,9 +436,12 @@ proc seatPicker*(
         if bot.name == ui.selectedSeatBot:
           result = SlotChoice(chosen: true, bot: i)
           break
-  if sk.lobbyButton("Choose local .bas / .zip...", at + vec2(24, 324),
-    innerWidth, "cross"):
-      result = SlotChoice(chosen: true, file: true)
+  # It opens the system's file dialog, which stops the frame loop until the
+  # player answers: not for a program beside the player to press.
+  uiHidden:
+    if sk.lobbyButton("Choose local .bas / .zip...", at + vec2(24, 324),
+      innerWidth, "cross"):
+        result = SlotChoice(chosen: true, file: true)
   if sk.lobbyButton("Clear slot", at + vec2(24, 376), halfWidth, "minus"):
     result = SlotChoice(chosen: true, clear: true)
   if sk.lobbyButton("Cancel", at + vec2(24 + halfWidth + 20, 376), halfWidth,

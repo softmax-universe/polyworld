@@ -103,6 +103,10 @@ const steps = {
       policy_prints: { subscribe: { reports: 'events', min_interval_ms: 250 }, pull: false },
       bot_seats: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
       bot_seat_states: { subscribe: { reports: 'state', min_interval_ms: 1000 }, pull: false },
+      bot_view: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
+      bot_map: { subscribe: null, pull: true },
+      screen: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
+      ui: { subscribe: { reports: 'state', min_interval_ms: 250 }, pull: true },
       replay_library: { subscribe: null, pull: true },
       opponents: { subscribe: null, pull: true },
       league_entrants: { subscribe: null, pull: true },
@@ -114,7 +118,8 @@ const steps = {
     // What only reads is a sensor.
     const names = actuators.map(actuator => actuator.name).sort()
     check(isDeepStrictEqual(names, ['display_view', 'opponent_download', 'opponent_find', 'replay_camera', 'replay_close', 'replay_control', 'replay_download',
-      'replay_open', 'replay_upload', 'steer_policy', 'submit_policy', 'todo_create', 'todo_done', 'todo_remove', 'todo_update']), `the actuators are ${show(names)}`)
+      'replay_open', 'replay_upload', 'steer_policy', 'submit_policy', 'todo_create', 'todo_done', 'todo_remove', 'todo_update', 'ui_press', 'ui_set',
+      'watch_seat']), `the actuators are ${show(names)}`)
     const named = name => actuators.find(actuator => actuator.name === name)
     check(isDeepStrictEqual(named('submit_policy').args.required, ['name']) && named('submit_policy').args.properties.edits && named('submit_policy').result.properties.seats, 'submit_policy has no schemas')
     check(isDeepStrictEqual(named('steer_policy').args.required, ['seat', 'text']), 'steer_policy does not need a seat')
@@ -255,6 +260,30 @@ const steps = {
     // A policy no seat runs is stored and reaches none.
     expectResult(await submit('miner', miner), { result: { name: 'miner', version: 3, seats: [] } }, 'submit miner a third time')
     for (const sensor of ['bot_seats', 'policy_prints', 'bot_seat_states']) expectResult(await peer.unsubscribe(sensor), {}, `unsubscribe ${sensor}`)
+    // What the policy on a bot seat observes, pulled and watched.
+    expectKind(await peer.act('watch_seat', { seat: 0 }), 'forbidden', 'a watch of the user\'s seat')
+    expectKind(await peer.pull('bot_view'), 'invalid', 'a view with no seat named or watched')
+    expectKind(await peer.pull('bot_view', { seat: 0 }), 'forbidden', 'a view of the user\'s seat')
+    const view = (await peer.pull('bot_view', { seat: 1 })).result.value
+    check(view.seat === 1 && view.tick > 0 && view.entities.length > 0 && view.entities.length === view.data.obsCount &&
+      view.fields.length === view.entities[0].length && view.data.selfPlayer === 1 && view.data.gold >= 0 && view.mailbox.unread >= 0,
+      `bot_view of seat 1 is ${show({ ...view, entities: view.entities?.slice(0, 2) })}`)
+    expectResult(await peer.act('watch_seat', { seat: 1 }), { result: { seat: 1 } }, 'watch seat 1')
+    expectResult(await peer.subscribe('bot_view', 100), { interval_ms: 250 }, 'subscribe bot_view')
+    const pushed = (await peer.sense('bot_view')).frame.params.value
+    check(pushed.seat === 1 && pushed.entities.length > 0, `bot_view pushed ${show({ ...pushed, entities: pushed.entities?.slice(0, 2) })}`)
+    expectResult(await peer.unsubscribe('bot_view'), {}, 'unsubscribe bot_view')
+    expectResult(await peer.act('watch_seat', { seat: null }), { result: { seat: null } }, 'watch no seat')
+    const map = (await peer.pull('bot_map', { seat: 1 })).result.value
+    check(map.size > 0 && [map.passable, map.explored, map.visible].every(grid => grid.length === map.size * map.size), `bot_map of seat 1 has size ${map.size}`)
+    // The screen and its controls. This test draws no window, so no control is on screen.
+    const screen = (await peer.pull('screen')).result.value
+    check(typeof screen.screen === 'string', `screen is ${show(screen)}`)
+    const ui = (await peer.pull('ui')).result.value
+    check(ui.screen === screen.screen && isDeepStrictEqual(ui.elements, []), `ui is ${show(ui)}`)
+    expectKind(await peer.act('ui_press', { id: 'nope' }), 'not_found', 'a press of a control that is not on screen')
+    expectKind(await peer.act('ui_set', { id: 'nope', value: 1 }), 'not_found', 'a value for a control that is not on screen')
+    expectKind(await peer.act('ui_press', {}), 'invalid', 'a press of no control')
   },
   async picked() {
     // The user picks a stored policy for the bot seat of a new match. The seat is known for it, with no submission in this match.

@@ -5,7 +5,7 @@
 ## and `graphics.nim` share without mutating or fabricating `World` state.
 
 import
-  std/[algorithm, math, tables],
+  std/[algorithm, bitops, math],
   fixxy,
   zippy,
   polyworld/metrics,
@@ -189,6 +189,26 @@ type
     metaCompressedBytes*: int
     metaUncompressedBytes*: int
 
+  RecordedUnit = object
+    id: int32
+    owner, kind: uint8
+    qx, qz: uint16
+    qf: uint8
+    rawFacing: Fixed
+    hp, maxHp: uint16
+    mana, animSlot, animPhase, carryPack, flags: uint8
+
+  RecordedFrame = object
+    tick: int32
+    over: bool
+    winner: int32
+    choppedTreeCount: int32
+    players: seq[RenderPlayer]
+    units: seq[RecordedUnit]
+    buildings: seq[RenderBuilding]
+    projectiles: seq[RenderProjectile]
+    events: seq[RenderEvent]
+
   RenderTrackRecorder* = ref object
     tapeSha256: array[32, byte]
     mapSeed: uint32
@@ -203,6 +223,8 @@ type
     choppedTrees: seq[ChoppedTreeEvent]
     firstExploredTick: seq[seq[uint16]]
     prevExploredCount: seq[int32]
+    prevExploredWords: seq[seq[uint64]]
+    prevSightWords: seq[seq[uint64]]
     tickActivity: seq[uint32]
     markers: seq[RenderMarker]
     chunkOffsets: seq[ChunkIndexEntry]
@@ -210,9 +232,19 @@ type
     chunkBuf: seq[byte]
     chunkStartTick: int32
     chunkFrameCount: int
-    prevFrame: RenderFrame
-    prevDyingUnits: Table[int32, bool]
-    prevDyingBuildings: Table[int32, bool]
+    prevFrame: RecordedFrame
+    curFrame: RecordedFrame
+    prevDyingUnitIds: seq[int32]
+    curDyingUnitIds: seq[int32]
+    prevDyingBuildingIds: seq[int32]
+    curDyingBuildingIds: seq[int32]
+    uRemoved: seq[int]
+    uUpdated: seq[tuple[idx: int, mask: uint8, curIdx: int]]
+    uAdded: seq[int]
+    bRemoved: seq[int]
+    bUpdated: seq[tuple[idx: int, mask: uint8, curIdx: int]]
+    bAdded: seq[int]
+    dirtySightBuf: seq[tuple[byteIdx: int32, diff: uint8]]
     prevSpellCount: int
     recordedVictory: bool
     recentDeaths: seq[tuple[tick: int32, x: float32, z: float32, owner: uint8]]
@@ -518,9 +550,20 @@ proc captureRenderFrame*(
     result.events = @events
 
   result.sightBits.setLen(seatCount)
+  let wordCount = (tiles + 63) shr 6
   for seat in 0 ..< seatCount:
     result.sightBits[seat] = newSeq[uint8](sightBytes)
-    if seat < world.visibleStamp.len and seat < world.visionGeneration.len and
+    if seat < world.sightWords.len and world.sightWords[seat].len >= wordCount and
+        sightBytes > 0:
+      when cpuEndian == littleEndian:
+        copyMem(result.sightBits[seat][0].addr,
+          world.sightWords[seat][0].unsafeAddr, sightBytes)
+      else:
+        for b in 0 ..< sightBytes:
+          result.sightBits[seat][b] = uint8(
+            (world.sightWords[seat][b shr 3] shr ((b and 7) * 8)) and 0xFF'u64
+          )
+    elif seat < world.visibleStamp.len and seat < world.visionGeneration.len and
         world.visibleStamp[seat].len >= tiles:
       let gen = world.visionGeneration[seat]
       var byteIdx = 0
@@ -1225,6 +1268,7 @@ proc initRenderTrackRecorder*(
   let
     side = int(world.map.side)
     tiles = side * side
+    wordCount = (tiles + 63) shr 6
     seats = world.players.len
   result = RenderTrackRecorder(
     tapeSha256: tapeSha256,
@@ -1236,19 +1280,453 @@ proc initRenderTrackRecorder*(
     posScale: choosePosScale(side),
     firstExploredTick: newSeq[seq[uint16]](seats),
     prevExploredCount: newSeq[int32](seats),
+    prevExploredWords: newSeq[seq[uint64]](seats),
+    prevSightWords: newSeq[seq[uint64]](seats),
     lastMajorKillTick: -MajorKillCooldownTicks
   )
   for seat in 0 ..< seats:
     result.prevExploredCount[seat] = -1'i32
     result.firstExploredTick[seat] = newSeq[uint16](tiles)
+    result.prevExploredWords[seat] = newSeq[uint64](wordCount)
+    result.prevSightWords[seat] = newSeq[uint64](wordCount)
     for t in 0 ..< tiles:
       result.firstExploredTick[seat][t] = NeverExploredTick
+
+proc writeRecordedUnitFull(buf: var seq[byte], u: RecordedUnit, prevId: var int32) {.inline.} =
+  writeVarInt(buf, int64(u.id) - int64(prevId))
+  prevId = u.id
+  writeU8(buf, u.owner)
+  writeU8(buf, u.kind)
+  writeU16(buf, u.qx)
+  writeU16(buf, u.qz)
+  writeU8(buf, u.qf)
+  writeVarUint(buf, u.hp)
+  writeVarUint(buf, u.maxHp)
+  writeU8(buf, u.mana)
+  writeU8(buf, u.animSlot)
+  writeU8(buf, u.animPhase)
+  writeU8(buf, u.carryPack)
+  writeU8(buf, u.flags)
+
+proc fillSightWordsFallback(dest: var seq[uint64], world: World, seat, tiles: int) =
+  let wordCount = (tiles + 63) shr 6
+  dest.setLen(wordCount)
+  if wordCount > 0:
+    zeroMem(dest[0].addr, wordCount * sizeof(uint64))
+  if seat < world.visibleStamp.len and seat < world.visionGeneration.len and
+      world.visibleStamp[seat].len >= tiles:
+    let gen = world.visionGeneration[seat]
+    for tile in 0 ..< tiles:
+      if world.visibleStamp[seat][tile] == gen:
+        dest[tile shr 6] = dest[tile shr 6] or (1'u64 shl (tile and 63))
+
+proc captureRecordedFrame(
+    rec: RenderTrackRecorder,
+    world: World,
+    dest: var RecordedFrame,
+    prevUnits: openArray[RecordedUnit]
+) =
+  let
+    seatCount = world.players.len
+    scale = rec.posScale
+
+  dest.tick = world.tick
+  dest.over = world.over
+  dest.winner = world.winner
+  dest.choppedTreeCount = int32(world.terrainEdits.len)
+
+  dest.players.setLen(seatCount)
+  for seat in 0 ..< seatCount:
+    let p = world.players[seat]
+    let kills =
+      if world.stats != nil and seat < world.stats.values.len:
+        int32(world.stats.values[seat][KillsMetric])
+      else:
+        0'i32
+    dest.players[seat] = RenderPlayer(
+      gold: p.gold,
+      wood: p.wood,
+      foodUsed: p.foodUsed,
+      foodCap: p.foodCap,
+      defeated: p.defeated,
+      team: world.diplomacy.teamFor(int32(seat)),
+      kills: kills,
+      losses: p.unitsLost,
+      unitsTrained: p.unitsTrained,
+      buildingsBuilt: p.buildingsBuilt
+    )
+
+  dest.units.setLen(world.units.len)
+  var prevIdx = 0
+  for i, u in world.units:
+    while prevIdx < prevUnits.len and prevUnits[prevIdx].id < u.id:
+      inc prevIdx
+    let
+      qx = quantizePos(toFloat32(u.body.pos.x), scale)
+      qz = quantizePos(toFloat32(u.body.pos.y), scale)
+      qf =
+        if prevIdx < prevUnits.len and prevUnits[prevIdx].id == u.id and
+            prevUnits[prevIdx].rawFacing == u.body.facing:
+          prevUnits[prevIdx].qf
+        else:
+          let dir = direction(u.body.facing)
+          quantizeFacing(arctan2(toFloat32(dir.x), toFloat32(dir.y)))
+    var flags = 0'u8
+    if u.woodAxeVisible: flags = flags or RufWoodAxe
+    if u.state in {UnitMoving, UnitChasing, UnitToMine, UnitToDropGold,
+        UnitToTree, UnitToDropWood, UnitToBuild, UnitToRepair}:
+      flags = flags or RufMoving
+    if u.state == UnitAttacking: flags = flags or RufAttacking
+    if u.healEffectTicks > 0: flags = flags or RufHealing
+    if u.kind in {KnightUnit, CatapultUnit}: flags = flags or RufMounted
+    if u.state == UnitDying: flags = flags or RufDying
+    if u.state == UnitChopping: flags = flags or RufChopping
+    if u.state.isInsideBuilding: flags = flags or RufInsideBuilding
+
+    dest.units[i] = RecordedUnit(
+      id: u.id,
+      owner: uint8(clamp(u.owner, 0, 254)),
+      kind: uint8(u.kind.ord),
+      qx: qx,
+      qz: qz,
+      qf: qf,
+      rawFacing: u.body.facing,
+      hp: uint16(clamp(u.hp, 0, int32(uint16.high))),
+      maxHp: uint16(clamp(unitOf(u.owner, u.kind).hp, 1, int32(uint16.high))),
+      mana: uint8(clamp(u.mana, 0, 255)),
+      animSlot: uint8(u.animation.ord),
+      animPhase: unitAnimPhaseByte(u),
+      carryPack: uint8(carriedPack(u.kind, u.hp, u.carryGold, u.carryWood).ord),
+      flags: flags
+    )
+
+  dest.buildings.setLen(world.buildings.len)
+  for i, b in world.buildings:
+    dest.buildings[i] = RenderBuilding(
+      id: b.id,
+      owner: if b.owner < 0: RenderNeutralOwner else: uint8(clamp(b.owner, 0, 254)),
+      kind: uint8(b.kind.ord),
+      ox: uint16(max(0'i32, int32(b.origin.x))),
+      oy: uint16(max(0'i32, int32(b.origin.y))),
+      hp: uint16(clamp(b.hp, 0, int32(uint16.high))),
+      maxHp: uint16(clamp(b.maxHp, 1, int32(uint16.high))),
+      state: uint8(b.state.ord),
+      stage: buildingStageByte(b),
+      upgrade: uint8(b.towerUpgrade.ord),
+      progress: buildingProgressByte(b)
+    )
+
+  dest.projectiles.setLen(0)
+  for shot in world.projectiles:
+    if shot.impactTick <= shot.launchTick:
+      continue
+    let
+      ox = toFloat32(shot.origin.x)
+      oz = toFloat32(shot.origin.y)
+      dx = toFloat32(shot.destination.x)
+      dz = toFloat32(shot.destination.y)
+      dur = float32(shot.impactTick - shot.launchTick)
+      elapsed = clamp(float32(world.tick - shot.launchTick), 0.0'f32, dur)
+      phase = elapsed / dur
+      (py, pvy) = projectileHeightAndVelY(shot.kind, phase, dur)
+    dest.projectiles.add RenderProjectile(
+      id: shot.sourceId xor (shot.startTick shl 12),
+      owner: if shot.owner < 0: RenderNeutralOwner else: uint8(clamp(shot.owner, 0, 254)),
+      kind: uint8(shot.kind.ord),
+      x: ox + (dx - ox) * phase,
+      y: py,
+      z: oz + (dz - oz) * phase,
+      vx: (dx - ox) / dur,
+      vy: pvy,
+      vz: (dz - oz) / dur,
+      ageTicks: uint16(clamp(world.tick - shot.launchTick, 0, int32(uint16.high)))
+    )
+
+proc encodeRecordedAnchorFrame(
+    rec: RenderTrackRecorder,
+    world: World,
+    frame: RecordedFrame
+) =
+  let
+    entityStart = rec.chunkBuf.len
+    side = int(rec.mapSize)
+    tiles = side * side
+    wordCount = (tiles + 63) shr 6
+    sightBytes = sightByteCount(side)
+    seats = int(rec.seatCount)
+
+  writeI32(rec.chunkBuf, frame.tick)
+  writeU8(rec.chunkBuf, if frame.over: 1'u8 else: 0'u8)
+  writeVarInt(rec.chunkBuf, frame.winner)
+  writeVarUint(rec.chunkBuf, uint64(max(0'i32, frame.choppedTreeCount)))
+
+  for p in frame.players:
+    writePlayer(rec.chunkBuf, p)
+
+  writeVarUint(rec.chunkBuf, uint64(frame.units.len))
+  var prevUnitId = 0'i32
+  for u in frame.units:
+    writeRecordedUnitFull(rec.chunkBuf, u, prevUnitId)
+
+  writeVarUint(rec.chunkBuf, uint64(frame.buildings.len))
+  var prevBuildingId = 0'i32
+  for b in frame.buildings:
+    writeBuildingFull(rec.chunkBuf, b, prevBuildingId)
+
+  writeProjectilesAndEvents(rec.chunkBuf, frame.projectiles, frame.events, rec.posScale)
+  rec.stats.rawEntityBytes += rec.chunkBuf.len - entityStart
+
+  let sightStart = rec.chunkBuf.len
+  for seat in 0 ..< seats:
+    if seat < world.sightWords.len and world.sightWords[seat].len >= wordCount:
+      if wordCount > 0:
+        copyMem(rec.prevSightWords[seat][0].addr,
+          world.sightWords[seat][0].unsafeAddr, wordCount * sizeof(uint64))
+    else:
+      fillSightWordsFallback(rec.prevSightWords[seat], world, seat, tiles)
+    if sightBytes > 0:
+      let dstStart = rec.chunkBuf.len
+      rec.chunkBuf.setLen(dstStart + sightBytes)
+      when cpuEndian == littleEndian:
+        copyMem(rec.chunkBuf[dstStart].addr,
+          rec.prevSightWords[seat][0].unsafeAddr, sightBytes)
+      else:
+        for b in 0 ..< sightBytes:
+          rec.chunkBuf[dstStart + b] = byte(
+            (rec.prevSightWords[seat][b shr 3] shr ((b and 7) * 8)) and 0xFF'u64
+          )
+  rec.stats.rawSightAnchorBytes += rec.chunkBuf.len - sightStart
+
+proc encodeRecordedDeltaFrame(
+    rec: RenderTrackRecorder,
+    world: World,
+    prev, cur: RecordedFrame
+) =
+  let
+    entityStart = rec.chunkBuf.len
+    side = int(rec.mapSize)
+    tiles = side * side
+    wordCount = (tiles + 63) shr 6
+    sightBytes = sightByteCount(side)
+    seats = int(rec.seatCount)
+
+  var headerFlags = 0'u8
+  if cur.over != prev.over or cur.winner != prev.winner:
+    headerFlags = headerFlags or 1'u8
+  if cur.choppedTreeCount != prev.choppedTreeCount:
+    headerFlags = headerFlags or 2'u8
+  if cur.tick != prev.tick + 1:
+    headerFlags = headerFlags or 4'u8
+  writeU8(rec.chunkBuf, headerFlags)
+  if (headerFlags and 1'u8) != 0:
+    writeU8(rec.chunkBuf, if cur.over: 1'u8 else: 0'u8)
+    writeVarInt(rec.chunkBuf, cur.winner)
+  if (headerFlags and 2'u8) != 0:
+    writeVarInt(rec.chunkBuf, int64(cur.choppedTreeCount) - int64(prev.choppedTreeCount))
+  if (headerFlags and 4'u8) != 0:
+    writeVarInt(rec.chunkBuf, int64(cur.tick) - int64(prev.tick))
+
+  var changedPlayers = 0'u64
+  for s in 0 ..< cur.players.len:
+    if cur.players[s] != prev.players[s]:
+      changedPlayers = changedPlayers or (1'u64 shl s)
+  writeVarUint(rec.chunkBuf, changedPlayers)
+  for s in 0 ..< cur.players.len:
+    if (changedPlayers and (1'u64 shl s)) != 0:
+      let
+        a = prev.players[s]
+        b = cur.players[s]
+      writeVarInt(rec.chunkBuf, int64(b.gold) - int64(a.gold))
+      writeVarInt(rec.chunkBuf, int64(b.wood) - int64(a.wood))
+      writeVarInt(rec.chunkBuf, int64(b.foodUsed) - int64(a.foodUsed))
+      writeVarInt(rec.chunkBuf, int64(b.foodCap) - int64(a.foodCap))
+      writeU8(rec.chunkBuf, if b.defeated: 1'u8 else: 0'u8)
+      writeVarInt(rec.chunkBuf, int64(b.team) - int64(a.team))
+      writeVarInt(rec.chunkBuf, int64(b.kills) - int64(a.kills))
+      writeVarInt(rec.chunkBuf, int64(b.losses) - int64(a.losses))
+      writeVarInt(rec.chunkBuf, int64(b.unitsTrained) - int64(a.unitsTrained))
+      writeVarInt(rec.chunkBuf, int64(b.buildingsBuilt) - int64(a.buildingsBuilt))
+
+  rec.uRemoved.setLen(0)
+  rec.uUpdated.setLen(0)
+  rec.uAdded.setLen(0)
+  var
+    pi = 0
+    ci = 0
+  while pi < prev.units.len and ci < cur.units.len:
+    let
+      pu = prev.units[pi]
+      cu = cur.units[ci]
+    if pu.id < cu.id:
+      rec.uRemoved.add pi
+      inc pi
+    elif cu.id < pu.id:
+      rec.uAdded.add ci
+      inc ci
+    else:
+      var mask = 0'u8
+      if cu.qx != pu.qx or cu.qz != pu.qz: mask = mask or UcmPos
+      if cu.qf != pu.qf: mask = mask or UcmFacing
+      if cu.hp != pu.hp or cu.maxHp != pu.maxHp: mask = mask or UcmHp
+      if cu.mana != pu.mana: mask = mask or UcmMana
+      if cu.animSlot != pu.animSlot: mask = mask or UcmAnimSlot
+      let predPhase = predictedAnimPhase(pu.animSlot, pu.animPhase, cu.animSlot, cu.flags)
+      if cu.animPhase != predPhase: mask = mask or UcmAnimPhase
+      if cu.carryPack != pu.carryPack: mask = mask or UcmCarryPack
+      if cu.flags != pu.flags: mask = mask or UcmFlags
+      if mask != 0:
+        rec.uUpdated.add (pi, mask, ci)
+      inc pi
+      inc ci
+  while pi < prev.units.len:
+    rec.uRemoved.add pi
+    inc pi
+  while ci < cur.units.len:
+    rec.uAdded.add ci
+    inc ci
+
+  writeVarUint(rec.chunkBuf, uint64(rec.uRemoved.len))
+  var lastIdx = 0
+  for idx in rec.uRemoved:
+    writeVarUint(rec.chunkBuf, uint64(idx - lastIdx))
+    lastIdx = idx
+
+  writeVarUint(rec.chunkBuf, uint64(rec.uUpdated.len))
+  lastIdx = 0
+  for item in rec.uUpdated:
+    writeVarUint(rec.chunkBuf, uint64(item.idx - lastIdx))
+    lastIdx = item.idx
+    writeU8(rec.chunkBuf, item.mask)
+    let
+      pu = prev.units[item.idx]
+      cu = cur.units[item.curIdx]
+    if (item.mask and UcmPos) != 0:
+      writeVarInt(rec.chunkBuf, int64(cu.qx) - int64(pu.qx))
+      writeVarInt(rec.chunkBuf, int64(cu.qz) - int64(pu.qz))
+    if (item.mask and UcmFacing) != 0:
+      writeU8(rec.chunkBuf, cu.qf)
+    if (item.mask and UcmHp) != 0:
+      writeVarInt(rec.chunkBuf, int64(cu.hp) - int64(pu.hp))
+      writeVarInt(rec.chunkBuf, int64(cu.maxHp) - int64(pu.maxHp))
+    if (item.mask and UcmMana) != 0:
+      writeU8(rec.chunkBuf, cu.mana)
+    if (item.mask and UcmAnimSlot) != 0:
+      writeU8(rec.chunkBuf, cu.animSlot)
+    if (item.mask and UcmAnimPhase) != 0:
+      writeU8(rec.chunkBuf, cu.animPhase)
+    if (item.mask and UcmCarryPack) != 0:
+      writeU8(rec.chunkBuf, cu.carryPack)
+    if (item.mask and UcmFlags) != 0:
+      writeU8(rec.chunkBuf, cu.flags)
+
+  writeVarUint(rec.chunkBuf, uint64(rec.uAdded.len))
+  var prevAddedId = 0'i32
+  for ci2 in rec.uAdded:
+    writeRecordedUnitFull(rec.chunkBuf, cur.units[ci2], prevAddedId)
+
+  rec.bRemoved.setLen(0)
+  rec.bUpdated.setLen(0)
+  rec.bAdded.setLen(0)
+  pi = 0
+  ci = 0
+  while pi < prev.buildings.len and ci < cur.buildings.len:
+    let
+      pb = prev.buildings[pi]
+      cb = cur.buildings[ci]
+    if pb.id < cb.id:
+      rec.bRemoved.add pi
+      inc pi
+    elif cb.id < pb.id:
+      rec.bAdded.add ci
+      inc ci
+    else:
+      var mask = 0'u8
+      if cb.owner != pb.owner: mask = mask or BcmOwner
+      if cb.hp != pb.hp or cb.maxHp != pb.maxHp: mask = mask or BcmHp
+      if cb.state != pb.state: mask = mask or BcmState
+      if cb.stage != pb.stage: mask = mask or BcmStage
+      if cb.upgrade != pb.upgrade: mask = mask or BcmUpgrade
+      if cb.progress != pb.progress: mask = mask or BcmProgress
+      if mask != 0:
+        rec.bUpdated.add (pi, mask, ci)
+      inc pi
+      inc ci
+  while pi < prev.buildings.len:
+    rec.bRemoved.add pi
+    inc pi
+  while ci < cur.buildings.len:
+    rec.bAdded.add ci
+    inc ci
+
+  writeVarUint(rec.chunkBuf, uint64(rec.bRemoved.len))
+  lastIdx = 0
+  for idx in rec.bRemoved:
+    writeVarUint(rec.chunkBuf, uint64(idx - lastIdx))
+    lastIdx = idx
+
+  writeVarUint(rec.chunkBuf, uint64(rec.bUpdated.len))
+  lastIdx = 0
+  for item in rec.bUpdated:
+    writeVarUint(rec.chunkBuf, uint64(item.idx - lastIdx))
+    lastIdx = item.idx
+    writeU8(rec.chunkBuf, item.mask)
+    let
+      pb = prev.buildings[item.idx]
+      cb = cur.buildings[item.curIdx]
+    if (item.mask and BcmOwner) != 0: writeU8(rec.chunkBuf, cb.owner)
+    if (item.mask and BcmHp) != 0:
+      writeVarInt(rec.chunkBuf, int64(cb.hp) - int64(pb.hp))
+      writeVarInt(rec.chunkBuf, int64(cb.maxHp) - int64(pb.maxHp))
+    if (item.mask and BcmState) != 0: writeU8(rec.chunkBuf, cb.state)
+    if (item.mask and BcmStage) != 0: writeU8(rec.chunkBuf, cb.stage)
+    if (item.mask and BcmUpgrade) != 0: writeU8(rec.chunkBuf, cb.upgrade)
+    if (item.mask and BcmProgress) != 0: writeU8(rec.chunkBuf, cb.progress)
+
+  writeVarUint(rec.chunkBuf, uint64(rec.bAdded.len))
+  var prevAddedBId = 0'i32
+  for ci2 in rec.bAdded:
+    writeBuildingFull(rec.chunkBuf, cur.buildings[ci2], prevAddedBId)
+
+  writeProjectilesAndEvents(rec.chunkBuf, cur.projectiles, cur.events, rec.posScale)
+  rec.stats.rawEntityBytes += rec.chunkBuf.len - entityStart
+
+  let sightStart = rec.chunkBuf.len
+  var fallbackWords: seq[uint64]
+  for seat in 0 ..< seats:
+    rec.dirtySightBuf.setLen(0)
+    let usePacked = seat < world.sightWords.len and world.sightWords[seat].len >= wordCount
+    if not usePacked:
+      fillSightWordsFallback(fallbackWords, world, seat, tiles)
+    for w in 0 ..< wordCount:
+      let
+        curW = if usePacked: world.sightWords[seat][w] else: fallbackWords[w]
+        prevW = rec.prevSightWords[seat][w]
+        diff64 = curW xor prevW
+      if diff64 != 0'u64:
+        rec.prevSightWords[seat][w] = curW
+        let
+          baseByte = w shl 3
+          endByte = min(baseByte + 8, sightBytes)
+        var d = diff64
+        for b in baseByte ..< endByte:
+          let diffByte = uint8(d and 0xFF'u64)
+          if diffByte != 0'u8:
+            rec.dirtySightBuf.add (int32(b), diffByte)
+          d = d shr 8
+    writeVarUint(rec.chunkBuf, uint64(rec.dirtySightBuf.len))
+    var lastB = 0'i32
+    for item in rec.dirtySightBuf:
+      writeVarUint(rec.chunkBuf, uint64(item.byteIdx - lastB))
+      writeU8(rec.chunkBuf, item.diff)
+      lastB = item.byteIdx
+  rec.stats.rawSightDeltaBytes += rec.chunkBuf.len - sightStart
 
 proc recordTick*(rec: RenderTrackRecorder, world: World) =
   ## Captures the current simulation tick into the active chunk and metadata.
   let
     side = int(rec.mapSize)
     tiles = side * side
+    wordCount = (tiles + 63) shr 6
     seats = int(rec.seatCount)
     tickU16 = uint16(clamp(world.tick, 0, int32(NeverExploredTick - 1)))
 
@@ -1260,7 +1738,21 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
     if curExplored == rec.prevExploredCount[seat] and curExplored >= 0:
       continue
     rec.prevExploredCount[seat] = curExplored
-    if seat < world.explored.len and world.explored[seat].len >= tiles:
+    if seat < world.exploredWords.len and world.exploredWords[seat].len >= wordCount:
+      for w in 0 ..< wordCount:
+        let curW = world.exploredWords[seat][w]
+        var diff = curW and (not rec.prevExploredWords[seat][w])
+        if diff != 0'u64:
+          rec.prevExploredWords[seat][w] = curW
+          let baseTile = w shl 6
+          while diff != 0'u64:
+            let
+              bit = countTrailingZeroBits(diff)
+              t = baseTile + bit
+            if t < tiles and rec.firstExploredTick[seat][t] == NeverExploredTick:
+              rec.firstExploredTick[seat][t] = tickU16
+            diff = diff and (diff - 1'u64)
+    elif seat < world.explored.len and world.explored[seat].len >= tiles:
       for t in 0 ..< tiles:
         if world.explored[seat][t] != 0 and
             rec.firstExploredTick[seat][t] == NeverExploredTick:
@@ -1275,14 +1767,14 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
     )
 
   # 3. Record appearance catalog + detect tick events and timeline markers.
-  var events: seq[RenderEvent]
+  rec.curFrame.events.setLen(0)
   var activity = uint32(world.damageEvents.len)
 
   for shot in world.projectileImpacts:
     let
       evKind = if shot.kind == SiegeStone: RevCatapultSplash else: RevArrowHit
       ownerByte = if shot.owner < 0: RenderNeutralOwner else: uint8(clamp(shot.owner, 0, 254))
-    events.add RenderEvent(
+    rec.curFrame.events.add RenderEvent(
       tick: world.tick,
       kind: evKind,
       x: toFloat32(shot.destination.x),
@@ -1292,20 +1784,27 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
     )
     activity += (if evKind == RevCatapultSplash: 4'u32 else: 1'u32)
 
-  var currentDyingUnits: Table[int32, bool]
+  rec.curDyingUnitIds.setLen(0)
+  var prevDyingCursor = 0
   for u in world.units:
     if u.owner >= 0 and u.owner < rec.appearanceSeen.len:
       if not rec.appearanceSeen[u.owner][u.kind]:
         rec.appearanceSeen[u.owner][u.kind] = true
         rec.appearanceCatalog.add (uint8(u.owner), uint8(u.kind.ord))
     if u.state == UnitDying:
-      currentDyingUnits[u.id] = true
-      if u.id notin rec.prevDyingUnits:
+      rec.curDyingUnitIds.add u.id
+      while prevDyingCursor < rec.prevDyingUnitIds.len and
+          rec.prevDyingUnitIds[prevDyingCursor] < u.id:
+        inc prevDyingCursor
+      let alreadyDying =
+        prevDyingCursor < rec.prevDyingUnitIds.len and
+        rec.prevDyingUnitIds[prevDyingCursor] == u.id
+      if not alreadyDying:
         let
           ux = toFloat32(u.body.pos.x)
           uz = toFloat32(u.body.pos.y)
           ownerByte = uint8(clamp(u.owner, 0, 254))
-        events.add RenderEvent(
+        rec.curFrame.events.add RenderEvent(
           tick: world.tick,
           kind: RevDeath,
           x: ux,
@@ -1315,7 +1814,7 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
         )
         rec.recentDeaths.add (world.tick, ux, uz, ownerByte)
         activity += 5'u32
-  rec.prevDyingUnits = move(currentDyingUnits)
+  swap(rec.prevDyingUnitIds, rec.curDyingUnitIds)
 
   # Prune rolling death window and emit major-battle markers.
   var keptDeaths = 0
@@ -1342,16 +1841,23 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
     )
     rec.lastMajorKillTick = world.tick
 
-  var currentDyingBuildings: Table[int32, bool]
+  rec.curDyingBuildingIds.setLen(0)
+  prevDyingCursor = 0
   for b in world.buildings:
     if b.state == BuildingDying:
-      currentDyingBuildings[b.id] = true
-      if b.id notin rec.prevDyingBuildings:
+      rec.curDyingBuildingIds.add b.id
+      while prevDyingCursor < rec.prevDyingBuildingIds.len and
+          rec.prevDyingBuildingIds[prevDyingCursor] < b.id:
+        inc prevDyingCursor
+      let alreadyDying =
+        prevDyingCursor < rec.prevDyingBuildingIds.len and
+        rec.prevDyingBuildingIds[prevDyingCursor] == b.id
+      if not alreadyDying:
         let
           bx = float32(b.origin.x) + float32(b.footprint.width) * 0.5'f32
           bz = float32(b.origin.y) + float32(b.footprint.depth) * 0.5'f32
           ownerByte = if b.owner < 0: RenderNeutralOwner else: uint8(clamp(b.owner, 0, 254))
-        events.add RenderEvent(
+        rec.curFrame.events.add RenderEvent(
           tick: world.tick,
           kind: RevBuildingDestroy,
           x: bx,
@@ -1369,12 +1875,12 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
             detail: uint8(b.kind.ord)
           )
         activity += 12'u32
-  rec.prevDyingBuildings = move(currentDyingBuildings)
+  swap(rec.prevDyingBuildingIds, rec.curDyingBuildingIds)
 
   if world.spellEffects.len > rec.prevSpellCount:
     for i in rec.prevSpellCount ..< world.spellEffects.len:
       let eff = world.spellEffects[i]
-      events.add RenderEvent(
+      rec.curFrame.events.add RenderEvent(
         tick: world.tick,
         kind: RevSpellCast,
         x: float32(eff.origin.x) + 0.5'f32,
@@ -1401,14 +1907,14 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
 
   rec.tickActivity.add activity
 
-  # 4. Capture frame and append to active 24-tick chunk.
-  let frame = captureRenderFrame(world, rec.posScale, events)
+  # 4. Capture frame into reusable buffer and append to active chunk.
+  rec.captureRecordedFrame(world, rec.curFrame, rec.prevFrame.units)
   if rec.chunkFrameCount == 0:
-    rec.chunkStartTick = frame.tick
-    encodeAnchorFrame(rec.chunkBuf, frame, rec.posScale, rec.stats)
+    rec.chunkStartTick = rec.curFrame.tick
+    rec.encodeRecordedAnchorFrame(world, rec.curFrame)
   else:
-    encodeDeltaFrame(rec.chunkBuf, rec.prevFrame, frame, rec.posScale, rec.stats)
-  rec.prevFrame = frame
+    rec.encodeRecordedDeltaFrame(world, rec.prevFrame, rec.curFrame)
+  swap(rec.prevFrame, rec.curFrame)
   inc rec.chunkFrameCount
   inc rec.totalTicks
 

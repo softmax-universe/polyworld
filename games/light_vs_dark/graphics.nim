@@ -958,10 +958,17 @@ proc syncRuneInput(window: Window, enabled: bool) =
   if window.runeInputEnabled != enabled:
     window.runeInputEnabled = enabled
 
+proc matchAlreadyEnded(network: NetworkMatch): bool =
+  ## True once the match has finished and quitting no longer interrupts active play.
+  matchResultsVisible() or
+    (run != nil and run.world != nil and run.world.over) or
+    (network != nil and (network.finished or network.client == nil or
+      network.client.snapshot.phase in {rooms.Ended, Desynced, Lobby}))
+
 proc surrenderPlayer(network: NetworkMatch): int32 =
   ## Finds the live human kingdom even while the transport is reconnecting.
   if run == nil or run.world == nil or run.replayMode or run.historyPlayback or
-      matchResultsVisible():
+      run.world.over or matchResultsVisible():
     return -1
   let player = options.playerSlot - 1
   if player < 0 or player >= run.world.players.len or
@@ -1150,7 +1157,8 @@ proc runGraphics*(network: NetworkMatch = nil,
 
   when not defined(emscripten):
     proc confirmApplicationDeparture(): bool =
-      if captureHidden or (network == nil and surrenderPlayer(network) < 0):
+      if captureHidden or matchAlreadyEnded(network) or
+          (network == nil and surrenderPlayer(network) < 0):
         return false
       if not quit.confirmed:
         quit.target = QuitApplication
@@ -4770,7 +4778,12 @@ proc runGraphics*(network: NetworkMatch = nil,
               if network != nil and sk.lobbyButton("Quit to Main Menu",
                 origin + vec2(0, if activeMatch: exitY else: exitY + 56), 464):
                 quit.target = QuitMainMenu
-                matchMenu = ConfirmQuitMenu
+                if matchAlreadyEnded(network):
+                  quit.confirmMatchQuit(network, surrenderPending)
+                  if quit.confirmed:
+                    matchMenu = CompletingQuitMenu
+                else:
+                  matchMenu = ConfirmQuitMenu
               sk.menuLabel(if network == nil: "Use Pause match to stop the game."
                 else: "Unused slots join next match; existing kingdoms can change controllers.",
                 origin + vec2(0, helpY), 464)

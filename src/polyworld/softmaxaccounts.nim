@@ -13,7 +13,7 @@
 import
   std/[json, math, monotimes, options, os, strutils, sysrand, times, uri],
   curly, webby/httpheaders, windy,
-  softmax_aide
+  softmax_aide/workspaces
 
 when not defined(windows) and not defined(emscripten):
   import std/posix
@@ -68,6 +68,8 @@ type
       ## The OAuth resource indicator (RFC 8707), preserved verbatim.
     clientId*: string
       ## The OAuth public client identifier.
+    scopes*: string
+      ## Space-separated OAuth scopes requested during Device Code sign-in.
 
   SoftmaxStore* = object
     ## What the client keeps between launches. It lives in its own file so
@@ -216,33 +218,52 @@ proc sameOAuthOrigin(expectedUrl, finalUrl: string): bool =
   expected.len > 0 and expected == actual
 
 proc resolvedIssuer*(endpoints: SoftmaxEndpoints): string =
-  if endpoints.issuer.len > 0:
-    endpoints.issuer.trimTrailingSlash()
+  let cleaned = endpoints.issuer.trimTrailingSlash()
+  if cleaned.len > 0:
+    cleaned
   else:
     DefaultIdentityIssuer
 
 proc resolvedResource*(endpoints: SoftmaxEndpoints): string =
   ## Preserves the configured RFC 8707 resource indicator verbatim.
-  if endpoints.resource.len > 0:
-    endpoints.resource.strip()
+  let cleaned = endpoints.resource.strip()
+  if cleaned.len > 0:
+    cleaned
   else:
     DefaultResource
 
 proc resolvedClientId*(endpoints: SoftmaxEndpoints): string =
-  if endpoints.clientId.len > 0:
-    endpoints.clientId.strip()
+  let cleaned = endpoints.clientId.strip()
+  if cleaned.len > 0:
+    cleaned
   else:
     DefaultClientId
 
+proc resolvedScopes*(endpoints: SoftmaxEndpoints): string =
+  let cleaned = endpoints.scopes.strip()
+  if cleaned.len > 0:
+    cleaned
+  else:
+    DefaultScope
+
+proc envOrDefault(key, fallback: string): string =
+  let value = getEnv(key).strip()
+  if value.len > 0:
+    value
+  else:
+    fallback
+
 proc softmaxEndpoints*(): SoftmaxEndpoints =
-  ## Reads the endpoints. `SOFTMAX_IDENTITY_ISSUER` overrides the identity
-  ## issuer, and `SOFTMAX_API_URL` the server, as it does for the `softmax`
-  ## command.
-  result.issuer = getEnv("SOFTMAX_IDENTITY_ISSUER", DefaultIdentityIssuer)
+  ## Reads the endpoints. `SOFTMAX_IDENTITY_ISSUER`,
+  ## `SOFTMAX_IDENTITY_RESOURCE`, `SOFTMAX_IDENTITY_CLIENT_ID`, and
+  ## `SOFTMAX_IDENTITY_SCOPES` override the OAuth identity settings, and
+  ## `SOFTMAX_API_URL` the server, as it does for the `softmax` command.
+  result.issuer = envOrDefault("SOFTMAX_IDENTITY_ISSUER", DefaultIdentityIssuer)
     .trimTrailingSlash()
   result.api = softmaxServer() & "/observatory"
-  result.resource = getEnv("SOFTMAX_IDENTITY_RESOURCE", DefaultResource).strip()
-  result.clientId = DefaultClientId
+  result.resource = envOrDefault("SOFTMAX_IDENTITY_RESOURCE", DefaultResource)
+  result.clientId = envOrDefault("SOFTMAX_IDENTITY_CLIENT_ID", DefaultClientId)
+  result.scopes = envOrDefault("SOFTMAX_IDENTITY_SCOPES", DefaultScope)
 
 proc encodeForm*(fields: openArray[(string, string)]): string =
   ## Encodes key-value pairs as `application/x-www-form-urlencoded`.
@@ -741,6 +762,7 @@ proc startSignIn*(account: SoftmaxAccount, mono = monoSeconds()) =
     issuer = account.http.endpoints.resolvedIssuer()
     clientId = account.http.endpoints.resolvedClientId()
     resource = account.http.endpoints.resolvedResource()
+    scopes = account.http.endpoints.resolvedScopes()
   if not isAllowedOAuthUrl(issuer):
     account.status = "Invalid Softmax identity issuer address."
     return
@@ -760,7 +782,7 @@ proc startSignIn*(account: SoftmaxAccount, mono = monoSeconds()) =
   account.status = "Starting sign-in..."
   let body = encodeForm([
     ("client_id", clientId),
-    ("scope", DefaultScope),
+    ("scope", scopes),
     ("resource", resource)
   ])
   account.http.start(

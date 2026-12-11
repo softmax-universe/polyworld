@@ -67,13 +67,74 @@ block offlineDeviceValidationSecurityAndBackoff:
   doAssert not isAllowedOAuthUrl("http://127.0.0.1.evil.example/device")
   doAssert not isAllowedOAuthUrl("javascript:alert(1)")
 
-  # RFC 8707 resource indicator preserves exact trailing slash.
+  # RFC 8707 resource indicator preserves exact trailing slash; blank overrides fall back to defaults.
   let exactEndpoints = SoftmaxEndpoints(
     issuer: "https://identity.softmax.com/",
-    resource: "https://example.com/api/"
+    resource: "https://example.com/api/",
+    clientId: "  custom-client  ",
+    scopes: "  openid profile  "
   )
   doAssert exactEndpoints.resolvedIssuer() == "https://identity.softmax.com"
   doAssert exactEndpoints.resolvedResource() == "https://example.com/api/"
+  doAssert exactEndpoints.resolvedClientId() == "custom-client"
+  doAssert exactEndpoints.resolvedScopes() == "openid profile"
+
+  let blankEndpoints = SoftmaxEndpoints(
+    issuer: "   ",
+    resource: "   ",
+    clientId: "   ",
+    scopes: "   "
+  )
+  doAssert blankEndpoints.resolvedIssuer() == DefaultIdentityIssuer
+  doAssert blankEndpoints.resolvedResource() == DefaultResource
+  doAssert blankEndpoints.resolvedClientId() == DefaultClientId
+  doAssert blankEndpoints.resolvedScopes() == DefaultScope
+
+  block envOverrides:
+    var saved: seq[(string, bool, string)]
+    for key in [
+      "SOFTMAX_IDENTITY_ISSUER", "SOFTMAX_IDENTITY_RESOURCE",
+      "SOFTMAX_IDENTITY_CLIENT_ID", "SOFTMAX_IDENTITY_SCOPES"
+    ]:
+      saved.add (key, existsEnv(key), getEnv(key))
+    defer:
+      for (key, existed, val) in saved:
+        if existed: putEnv(key, val)
+        else: delEnv(key)
+
+    delEnv("SOFTMAX_IDENTITY_ISSUER")
+    delEnv("SOFTMAX_IDENTITY_RESOURCE")
+    delEnv("SOFTMAX_IDENTITY_CLIENT_ID")
+    delEnv("SOFTMAX_IDENTITY_SCOPES")
+    let defaults = softmaxEndpoints()
+    doAssert defaults.clientId == DefaultClientId
+    doAssert defaults.scopes == DefaultScope
+    doAssert defaults.resource == DefaultResource
+
+    putEnv("SOFTMAX_IDENTITY_CLIENT_ID", "  polyworld-custom-cli  ")
+    putEnv("SOFTMAX_IDENTITY_SCOPES", "  openid offline_access custom:scope  ")
+    putEnv("SOFTMAX_IDENTITY_RESOURCE", "  https://staging.softmax.com/api/  ")
+    let overridden = softmaxEndpoints()
+    doAssert overridden.clientId == "polyworld-custom-cli"
+    doAssert overridden.scopes == "openid offline_access custom:scope"
+    doAssert overridden.resource == "https://staging.softmax.com/api/"
+
+    let customAccount = newSoftmaxAccount("Polyworld env test", live = false)
+    customAccount.startSignIn(mono = 500.0)
+    doAssert customAccount.http.started.len == 1
+    let customReq = customAccount.http.started[0]
+    var customForm: Table[string, string]
+    for (k, v) in decodeQuery(customReq.body):
+      customForm[k] = v
+    doAssert customForm["client_id"] == "polyworld-custom-cli"
+    doAssert customForm["scope"] == "openid offline_access custom:scope"
+    doAssert customForm["resource"] == "https://staging.softmax.com/api/"
+
+    putEnv("SOFTMAX_IDENTITY_CLIENT_ID", "   ")
+    putEnv("SOFTMAX_IDENTITY_SCOPES", "   ")
+    let whitespaceFallback = softmaxEndpoints()
+    doAssert whitespaceFallback.clientId == DefaultClientId
+    doAssert whitespaceFallback.scopes == DefaultScope
 
   let account = newSoftmaxAccount("Polyworld test", live = false)
   let t0 = 1_700_000_000.0
@@ -466,8 +527,9 @@ block liveMockServerSuite:
   var savedEnv: seq[(string, bool, string)]
   for key in [
     "HOME", "XDG_CONFIG_HOME", "APPDATA",
-    "SOFTMAX_IDENTITY_ISSUER", "SOFTMAX_API_URL",
-    "SOFTMAX_TOKEN", "SOFTMAX_CONFIG_DIR"
+    "SOFTMAX_IDENTITY_ISSUER", "SOFTMAX_IDENTITY_RESOURCE",
+    "SOFTMAX_IDENTITY_CLIENT_ID", "SOFTMAX_IDENTITY_SCOPES",
+    "SOFTMAX_API_URL", "SOFTMAX_TOKEN", "SOFTMAX_CONFIG_DIR"
   ]:
     savedEnv.add (key, existsEnv(key), getEnv(key))
 
@@ -497,6 +559,9 @@ block liveMockServerSuite:
   putEnv("APPDATA", tempHome / "appdata")
   putEnv("SOFTMAX_CONFIG_DIR", tempHome / "softmax_cli")
   putEnv("SOFTMAX_IDENTITY_ISSUER", baseUrl)
+  delEnv("SOFTMAX_IDENTITY_RESOURCE")
+  delEnv("SOFTMAX_IDENTITY_CLIENT_ID")
+  delEnv("SOFTMAX_IDENTITY_SCOPES")
   putEnv("SOFTMAX_API_URL", baseUrl & "/api")
   delEnv("SOFTMAX_TOKEN")
 

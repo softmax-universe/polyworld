@@ -37,3 +37,10 @@ jobs:
           nim r -d:release tests/unit_tests.nim
       - name: Test LvD replay storage
         run: nim r -d:release games/light_vs_dark/tests/test_recording_library.nim
+      - name: Test Softmax accounts (RFC 8628)
+        shell: bash
+        run: |
+          if [ ! -d ../aide-sdk ]; then
+            git clone --depth 1 https://github.com/softmax-universe/aide-sdk.git ../aide-sdk
+          fi
+          nim r -d:cogent tests/test_softmaxaccounts.nim

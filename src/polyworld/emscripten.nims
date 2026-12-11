@@ -81,7 +81,8 @@ proc setupEmscripten*(
             "red-kite", "black-kite", "cogas"]
         else:
           @["base", "beliy", "podlyanka", "natisk", "chernoknizhnik",
-            "macromackie-dec-5", "james-botts-dec-7", "nightjar"]
+            "macromackie-dec-5", "james-botts-dec-7", "nightjar",
+            "wave5_siege"]
       for bot in bots:
         preload.add " --preload-file " & quoteShell(
           gameDir / "players" / (bot & ".bas") &

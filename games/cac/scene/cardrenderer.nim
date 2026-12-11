@@ -33,9 +33,18 @@ type
 
   HudFace = object
     texture: GLuint
-    origin, size: Vec2
+    origin, size, textureSize: Vec2
     tint: ColorRGBX
     clip: Rect  ## Silky's clip rect when it was queued, in UI units.
+    fadeWidth: float32
+
+  UiFadeLayer* = object
+    ## A UI group rendered together so overlapping cards fade as one surface.
+    texture, framebuffer: GLuint
+    size: IVec2
+    marks: array[2, int]
+    faceMark: int
+    vertices: array[2, seq[DrawerVertex]]
 
 const
   CardBackKey* = "card/back"
@@ -53,6 +62,8 @@ var
   hudTint: Uniform[Vec4]
   hudSampler: Uniform[Sampler2D]
   hudTextureSize: Uniform[Vec2]
+  hudFadeBounds: Uniform[Vec4]
+  hudFadeWidth: Uniform[float32]
 
 proc sharpTexel(source: Sampler2d, uv, size: Vec2): Vec4 =
   ## The texture of `size` texels at `uv`, averaged over the pixel's
@@ -116,14 +127,23 @@ proc cardFragment(fragmentUv: Vec2, fragmentTint: Vec4,
     vec3(1.0, 0.025, 0.045) * surface.a, fragmentTint.w * 0.88'f32), surface.a)
 
 proc hudVertex(position: Vec2, uv: Vec2, gl_Position: var Vec4,
-    fragmentUv: var Vec2) =
+    fragmentUv: var Vec2, fragmentPosition: var Vec2) =
   ## A HUD face's corner, in framebuffer pixels from the top left.
   gl_Position = vec4(position.x / hudViewportSize.x * 2 - 1,
     1 - position.y / hudViewportSize.y * 2, 0, 1)
   fragmentUv = uv
+  fragmentPosition = position
 
-proc hudFragment(fragmentUv: Vec2, outputColor: var Vec4) =
-  outputColor = sharpTexel(hudSampler, fragmentUv, hudTextureSize) * hudTint
+proc hudFragment(fragmentUv, fragmentPosition: Vec2, outputColor: var Vec4) =
+  var coverage = 1'f32
+  if hudFadeWidth > 0:
+    let edge = min(min(fragmentPosition.x - hudFadeBounds.x,
+      hudFadeBounds.z - fragmentPosition.x),
+      min(fragmentPosition.y - hudFadeBounds.y,
+        hudFadeBounds.w - fragmentPosition.y))
+    coverage = smoothstep(0'f32, hudFadeWidth, edge)
+  outputColor = sharpTexel(hudSampler, fragmentUv, hudTextureSize) *
+    hudTint * coverage
 
 proc compileStage(kind: GLenum, source: string): GLuint =
   result = glCreateShader(kind)
@@ -423,7 +443,8 @@ proc drawFace*(sk: Silky, state: FaceState, origin, size: Vec2,
   ## drawing to the clip rect pushed now.
   let clip = sk.clipRect
   hudFaces.add HudFace(texture: sk.faceTexture(state), origin: origin,
-    size: size, tint: tint, clip: clip)
+    size: size, textureSize: vec2(CardFaceWidth.float32, CardFaceHeight.float32),
+    tint: tint, clip: clip)
 
 proc drawFlatFace*(sk: Silky, card: Card, origin, size: Vec2,
     tint = rgbx(255, 255, 255, 255)) =
@@ -455,9 +476,10 @@ proc drawHudFaces*(sk: Silky) =
   glUniform2f(glGetUniformLocation(hudProgram, "hudViewportSize"),
     sk.framebufferSize.x.float32, sk.framebufferSize.y.float32)
   glUniform1i(glGetUniformLocation(hudProgram, "hudSampler"), 0)
-  glUniform2f(glGetUniformLocation(hudProgram, "hudTextureSize"),
-    CardFaceWidth.float32, CardFaceHeight.float32)
   let tintLocation = glGetUniformLocation(hudProgram, "hudTint")
+  let sizeLocation = glGetUniformLocation(hudProgram, "hudTextureSize")
+  let boundsLocation = glGetUniformLocation(hudProgram, "hudFadeBounds")
+  let widthLocation = glGetUniformLocation(hudProgram, "hudFadeWidth")
   glActiveTexture(GL_TEXTURE0)
   glBindVertexArray(hudVertexArray)
   glBindBuffer(GL_ARRAY_BUFFER, hudVertexBuffer)
@@ -487,6 +509,10 @@ proc drawHudFaces*(sk: Silky) =
     glUniform4f(tintLocation, face.tint.r.float32 / 255,
       face.tint.g.float32 / 255, face.tint.b.float32 / 255,
       face.tint.a.float32 / 255)
+    glUniform2f(sizeLocation, face.textureSize.x, face.textureSize.y)
+    glUniform4f(boundsLocation, face.clip.x * scale, face.clip.y * scale,
+      (face.clip.x + face.clip.w) * scale, (face.clip.y + face.clip.h) * scale)
+    glUniform1f(widthLocation, face.fadeWidth * scale)
     glBindTexture(GL_TEXTURE_2D, face.texture)
     glDrawArrays(GL_TRIANGLES, 0, 6)
   glDisable(GL_SCISSOR_TEST)
@@ -494,6 +520,88 @@ proc drawHudFaces*(sk: Silky) =
   glUseProgram(0)
   glDisable(GL_BLEND)
   hudFaces.setLen(0)
+
+proc close*(layer: var UiFadeLayer) =
+  if layer.texture != 0:
+    glDeleteTextures(1, layer.texture.addr)
+    glDeleteFramebuffers(1, layer.framebuffer.addr)
+  layer = UiFadeLayer()
+
+proc beginFadeLayer*(layer: var UiFadeLayer, sk: Silky) =
+  for index in 0 ..< layer.marks.len:
+    layer.marks[index] = sk.drawer.layers[index].len
+  layer.faceMark = hudFaces.len
+
+proc endFadeLayer*(layer: var UiFadeLayer, sk: Silky, bounds: Rect,
+    fadeWidth: float32) =
+  ## Capture just this group's queued UI and faces. Other queued content,
+  ## input, and the enclosing frame keep their normal lifetime and order.
+  let size = sk.framebufferSize
+  if size.x <= 0 or size.y <= 0: return
+  var
+    readFramebuffer, drawFramebuffer: GLint
+    viewport: array[4, GLint]
+    clearColor: array[4, GLfloat]
+  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, readFramebuffer.addr)
+  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, drawFramebuffer.addr)
+  glGetIntegerv(GL_VIEWPORT, viewport[0].addr)
+  glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor[0].addr)
+  defer:
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFramebuffer.GLuint)
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFramebuffer.GLuint)
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3])
+  if layer.texture == 0:
+    glGenTextures(1, layer.texture.addr)
+    glGenFramebuffers(1, layer.framebuffer.addr)
+    glBindTexture(GL_TEXTURE_2D, layer.texture)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR.GLint)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR.GLint)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE.GLint)
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE.GLint)
+  if layer.size != size:
+    glBindTexture(GL_TEXTURE_2D, layer.texture)
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, size.x.GLsizei,
+      size.y.GLsizei, 0, GL_RGBA, GL_UNSIGNED_BYTE, nil)
+    layer.size = size
+  glBindFramebuffer(GL_FRAMEBUFFER, layer.framebuffer)
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+    GL_TEXTURE_2D, layer.texture, 0)
+  if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE:
+    raise newException(CatchableError, "Cannot create the UI fade layer")
+  glDisable(GL_DEPTH_TEST)
+  glDisable(GL_STENCIL_TEST)
+  glDisable(GL_SCISSOR_TEST)
+  glDisable(GL_CULL_FACE)
+  glClearColor(0, 0, 0, 0)
+  glClear(GL_COLOR_BUFFER_BIT)
+  for index in 0 ..< layer.marks.len:
+    let first = layer.marks[index]
+    layer.vertices[index].setLen(sk.drawer.layers[index].len - first)
+    for i in 0 ..< layer.vertices[index].len:
+      var vertex = sk.drawer.layers[index][first + i]
+      vertex.pos *= sk.uiScale
+      vertex.clipPos *= sk.uiScale
+      vertex.clipSize *= sk.uiScale
+      layer.vertices[index][i] = vertex
+    sk.drawer.layers[index].setLen(first)
+  template drawLayer(index: int) =
+    if layer.vertices[index].len > 0:
+      sk.drawer.endFrame(sk.image, size.vec2,
+        layer.vertices[index][0].addr, layer.vertices[index].len)
+  drawLayer(NormalLayer)
+  var outsideFaces: seq[HudFace]
+  swap(outsideFaces, hudFaces)
+  for i in layer.faceMark ..< outsideFaces.len:
+    hudFaces.add outsideFaces[i]
+  outsideFaces.setLen(layer.faceMark)
+  sk.drawHudFaces()
+  swap(outsideFaces, hudFaces)
+  drawLayer(PopupsLayer)
+  hudFaces.add HudFace(texture: layer.texture, origin: vec2(0),
+    size: size.vec2 / sk.uiScale, textureSize: size.vec2,
+    tint: rgbx(255, 255, 255, 255), clip: bounds,
+    fadeWidth: min(fadeWidth, min(bounds.w, bounds.h) * 0.5'f32))
 
 proc endUiWithFaces*(sk: Silky) =
   ## Ends silky's frame with the HUD faces between its layers: what was

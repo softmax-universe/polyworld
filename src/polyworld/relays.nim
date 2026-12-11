@@ -245,6 +245,25 @@ proc retainedBytes(relay: Relay): int =
     result += room.historyBytes + room.pendingBytes +
       room.checkpoints.len * sizeof(Checkpoint)
 
+proc requiresChosenDecks(room: RelayRoom): bool =
+  ## CaC uses explicit deck choices and unanimous readiness. Other games
+  ## retain their existing preparation rules on the shared relay.
+  room.identity.game == "awm" and room.identity.protocol >= 4
+
+proc hasDeck(seat: Seat): bool =
+  seat.kind == BotSeat or (seat.name.startsWith("Human:") and seat.name.len > 6)
+
+proc allControllersReady(relay: Relay, room: RelayRoom): bool =
+  var occupied = 0
+  for seat in room.seats:
+    if seat.owner == 0: continue
+    inc occupied
+    let controller = relay.guest(seat.owner)
+    if controller == nil or controller.connection == 0 or not seat.hasDeck:
+      return false
+    if seat.kind == HumanSeat and not controller.ready: return false
+  occupied >= 2
+
 proc changed(relay: Relay, room: RelayRoom) =
   ## Revises routing and setup without changing cosmetic readiness.
   inc room.revision
@@ -615,13 +634,16 @@ proc receive*(
     room.payload = message.payload
     room.public = message.flag
     room.tickRate = message.tickRate
+    if room.requiresChosenDecks:
+      for id in room.participants: relay.guest(id).ready = false
     relay.logEvent("room.configured", connection, room)
     relay.changed(room)
   of ClaimSeat, ReleaseSeat:
     if message.seat >= uint32(room.seats.len):
       reject("Seat is outside this room")
     let
-      owner = room.seats[message.seat].owner
+      previousSeat = room.seats[message.seat]
+      owner = previousSeat.owner
       host = guest.id == room.owner
       target = if message.participant == 0: guest.id else: message.participant
     if not host and owner notin [0'u32, guest.id]:
@@ -637,8 +659,21 @@ proc receive*(
         kind: message.seatKind)
     else:
       room.seats[message.seat] = Seat()
+    if room.requiresChosenDecks and previousSeat != room.seats[message.seat]:
+      if previousSeat.owner != 0 and previousSeat.kind == HumanSeat:
+        relay.guest(previousSeat.owner).ready = false
+      let currentSeat = room.seats[message.seat]
+      if currentSeat.owner != 0 and currentSeat.kind == HumanSeat:
+        relay.guest(currentSeat.owner).ready = false
     relay.changed(room)
   of ReadyStatus:
+    if room.requiresChosenDecks and message.flag:
+      var selected = false
+      for seat in room.seats:
+        if seat.owner == guest.id and seat.kind == HumanSeat:
+          if not seat.hasDeck: reject("Choose a deck before getting ready")
+          selected = true
+      if not selected: reject("Take a player seat and choose a deck first")
     guest.ready = message.flag
     relay.publish(room)
   of StartMatch:
@@ -646,6 +681,8 @@ proc receive*(
       reject("Only the owner can start a lobby")
     if message.revision != room.revision:
       reject("Start refers to outdated room settings")
+    if room.requiresChosenDecks and not relay.allControllersReady(room):
+      reject("Every player must choose a deck and be ready")
     let snapshot = relay.state(room)
     if message.hash != snapshot.setupHash():
       reject("Start setup hash differs from the room configuration")
@@ -837,6 +874,7 @@ proc receive*(
     room.checkpoints.setLen(0)
     for id in room.participants:
       relay.guest(id).receipts.setLen(0)
+      if room.requiresChosenDecks: relay.guest(id).ready = false
     relay.changed(room)
   else:
     reject("Message is not a client room operation")

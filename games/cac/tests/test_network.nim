@@ -1,7 +1,7 @@
 import
   std/os,
   polyworld/[rooms, relays, roomclients, mailboxes],
-  ../core/[battlesetup, replays, sim],
+  ../core/[battlesetup, decks, replays, sim],
   ../net/multiplayer
 
 var
@@ -45,6 +45,17 @@ proc addClient(): RoomClient =
   result.opened()
   exchange()
 
+proc claimTestHuman(client: RoomClient, seat: int) =
+  let setup = parseBattleSetup(client.snapshot.payload)
+  client.claimHumanSeat(seat, name = humanSeatName(DeckChoice(heroClass: setup.classes[seat])))
+
+proc readyPlayers() =
+  for client in clients:
+    if client.connected and client.snapshot.canReady(client.participant) and
+        not client.snapshot.participantReady(client.participant):
+      client.send(RoomMessage(kind: ReadyStatus, flag: true))
+  exchange()
+
 proc compareGames() =
   ## Compares only simulations that have applied the same relay history.
   for first in sessions:
@@ -85,7 +96,8 @@ proc step() =
   doAssert relay.rooms[0].phase != Desynced, relay.rooms[0].detail
 
 proc prepareAll(sources: seq[seq[string]] = @[]) =
-  ## Prepares local simulations without declaring readiness to the relay.
+  ## Each human fixture has explicitly selected its precon before readying.
+  readyPlayers()
   sessions.setLen(0)
   for index, client in clients:
     let source = if index < sources.len: sources[index] else: @[]
@@ -172,7 +184,7 @@ proc createHumanMatch(players: int, maximumActions: uint32) =
       room: clients[0].snapshot.room))
   exchange()
   for index, client in clients:
-    client.claimHumanSeat(index)
+    client.claimTestHuman(index)
   exchange()
   prepareAll()
   beginMatch()
@@ -248,7 +260,10 @@ proc assertInitialHashesMatch() =
   mismatchRelay.receive(2, RoomMessage(kind: JoinRoom, room: room.id), 0)
   for connection in 1 .. 2:
     mismatchRelay.receive(connection, RoomMessage(kind: ClaimSeat,
-      seat: (connection - 1).uint32, seatKind: HumanSeat, name: "Human"), 0)
+      seat: (connection - 1).uint32, seatKind: HumanSeat,
+      name: humanSeatName(DeckChoice(heroClass: HeroClass(connection - 1)))), 0)
+  for connection in 1 .. 2:
+    mismatchRelay.receive(connection, RoomMessage(kind: ReadyStatus, flag: true), 0)
   let
     host = RoomClient(participant: 1, snapshot: mismatchRelay.state(room))
     prepared = host.requestStart()
@@ -296,8 +311,8 @@ exchange()
 let roomId = first.snapshot.room
 second.send(RoomMessage(kind: JoinRoom, room: roomId))
 exchange()
-first.claimHumanSeat(0)
-second.claimHumanSeat(1)
+first.claimTestHuman(0)
+second.claimTestHuman(1)
 exchange()
 doAssert first.snapshot.controllersConnected
 for participant in first.snapshot.participants:
@@ -309,6 +324,7 @@ try:
 except RoomsError:
   startRejected = true
 doAssert startRejected and relay.rooms[0].phase == Lobby
+readyPlayers()
 sessions = @[first.requestStart()]
 exchange()
 doAssert relay.rooms[0].phase == Playing
@@ -459,8 +475,8 @@ owner.send(RoomMessage(kind: CreateRoom, name: "CaC owned bot test", number: 4,
 exchange()
 guest.send(RoomMessage(kind: JoinRoom, room: owner.snapshot.room))
 exchange()
-owner.claimHumanSeat(0)
-guest.claimHumanSeat(1)
+owner.claimTestHuman(0)
+guest.claimTestHuman(1)
 owner.send(RoomMessage(kind: ClaimSeat, seat: 2, seatKind: BotSeat, name: "Mage bot"))
 guest.send(RoomMessage(kind: ClaimSeat, seat: 3, seatKind: BotSeat, name: "Archer bot"))
 exchange()
@@ -472,6 +488,7 @@ for ready in [true, false, true]:
   doAssert owner.snapshot.controllersConnected
   doAssert relay.guest(guest.participant).ready == ready
   doAssert not relay.guest(owner.participant).ready
+readyPlayers()
 let
   invalidRemoteSource = "THIS IS NOT VALID BASIC @@@"
   players = currentSourcePath().parentDir.parentDir / "players"
@@ -518,8 +535,8 @@ sparseHost.send(RoomMessage(kind: CreateRoom, name: "CaC sparse seats",
 exchange()
 sparseGuest.send(RoomMessage(kind: JoinRoom, room: sparseHost.snapshot.room))
 exchange()
-sparseHost.claimHumanSeat(1)
-sparseGuest.claimHumanSeat(3)
+sparseHost.claimTestHuman(1)
+sparseGuest.claimTestHuman(3)
 exchange()
 prepareAll()
 doAssert sessions[0].humanSeat == 0
@@ -544,7 +561,7 @@ for index in 1 .. 2:
     room: clients[0].snapshot.room))
 exchange()
 for index, client in clients:
-  client.claimHumanSeat(index)
+  client.claimTestHuman(index)
 exchange()
 prepareAll()
 beginMatch()
@@ -841,7 +858,7 @@ idleHost.send(RoomMessage(kind: CreateRoom, name: "CaC idle bot",
 exchange()
 idleOwner.send(RoomMessage(kind: JoinRoom, room: idleHost.snapshot.room))
 exchange()
-idleHost.claimHumanSeat(0)
+idleHost.claimTestHuman(0)
 idleHost.send(RoomMessage(kind: ClaimSeat, seat: 1,
   participant: idleOwner.participant, seatKind: BotSeat, name: "Human"))
 exchange()

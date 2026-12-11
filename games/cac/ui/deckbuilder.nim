@@ -5,22 +5,21 @@
 ##
 ## The builder is three columns: the open binder fills the left and middle
 ## ones, under the deck's name; the right one holds the card previewer, the
-## deck list, and Back and Save at the bottom. A card clicked in the binder
+## deck list, with Save below it and Back at the bottom-left. A card clicked in the binder
 ## goes into the deck and a line clicked in the list comes out. Changes are
 ## kept only by Save; Back (or Escape) leaves them, and a new deck never
 ## saved isn't kept.
 import
   std/[options, unicode],
   bumpy, pixie, silky, vmath, windy,
-  polyworld/[chrome, sounds, webfields],
+  polyworld/[sounds, webfields],
   ../app, ../core/[core, cardset, decks], ../scene/cardrenderer, binder,
-  deckpanel, decksscreen, hud
+  deckpanel, decksscreen, amethyst, navigation, transitions
 
 when defined(takeScreenshot):
   import std/os
 
 const
-  FadeSeconds = 0.3  ## The decks fading out.
   ArriveDelay = 0.15  ## The binder sets off as the decks fade.
   ReturnDelay = LeaveSeconds * 0.6
     ## Into the binder's leaving, the decks start fading in.
@@ -29,10 +28,9 @@ const
   ClosingSeconds = CloseSeconds + ReturnDelay + ReturnSeconds
   ColumnTop = 40'f32  ## The right column starts at the top of the screen.
   NameField = "deck-name"
-  NameFont = "TurnState"  ## Grenze at 45: the field fits the title's place.
-  PlaquePanelMiddle = 70'f32  ## The plaque's middle panel, down from its top.
+  NameFont = "AmethystTitle"
   MaxNameLength = 40  ## Characters.
-  ActionSize = vec2(240, 88)  ## Back and Save, under the deck list.
+  ActionSize = vec2(240, 88)  ## Shared Back and Save button dimensions.
   ActionGap = 24'f32
 
 type
@@ -48,6 +46,7 @@ type
     since: float  ## When the phase began, in seconds.
     naming: bool  ## The deck's name is being edited.
     draft: string  ## The name as it is being typed.
+    actionFocus: int = -1  ## Keyboard focus; -1 is pointer navigation.
 
 proc status*(builder: DeckBuilder): string =
   ## The screen showing, for the browser's status line and its tests.
@@ -70,6 +69,7 @@ proc showBinder(builder: var DeckBuilder, deck: SavedDeck, kept: int,
   builder.panel = DeckPanel()
   builder.kept = kept
   builder.naming = false
+  builder.actionFocus = -1
   builder.phase = OpeningBinder
   builder.since = now
 
@@ -81,52 +81,49 @@ proc save(builder: var DeckBuilder, now: float): bool =
     return false
   true
 
-proc actionRects(view: Vec2): tuple[back, save: Rect] =
-  ## Back and Save, side by side at the bottom of the right column.
-  let
-    column = rightColumn(view, ColumnTop)
-    y = column.y + column.h - ActionSize.y
-  result.save = rect(column.x + column.w - ActionSize.x, y, ActionSize.x,
-    ActionSize.y)
-  result.back = rect(result.save.x - ActionGap - ActionSize.x, y,
-    ActionSize.x, ActionSize.y)
+proc actionRects*(view: Vec2): tuple[back, save: Rect] =
+  let navigation = navigationLayout(view)
+  result.back = navigation.back
+  result.save = navigation.footerAction(240)
+
+proc deckSelectionBackRect*(view: Vec2): Rect =
+  ## The overview's lone action uses the shared bottom-left anchor.
+  actionRects(view).back
 
 proc panelColumn(view: Vec2): Rect =
-  ## The right column over Back and Save.
+  ## The right column over Save.
   result = rightColumn(view, ColumnTop)
   result.h -= ActionSize.y + ActionGap
 
 proc actionButton(sk: Silky, window: Window, area: Rect, label: string,
-    enabled, lit: bool, opacity: float32): bool =
-  ## A button under the deck list, faded to `opacity`. A `lit` one, Save,
-  ## shows its brighter plate always, and glows under the pointer.
-  let
+    enabled, lit: bool, opacity: float32, focused = false): bool =
+  ## Existing hit bounds, painted face/frame, independent focus, fresh type.
+  var
     interaction = sk.interact(area, enabled)
-    hovered = interaction in {Hovered, Pressed, Held, Released}
-    tint = faded(rgbx(255, 255, 255, 255), opacity)
-  if lit and enabled and hovered:
-    sk.drawSprite("deck-glow", area.xy - vec2(30), area.wh + vec2(60),
-      faded(HudGold, 0.65 * opacity))
-  sk.hudSprite(
-    if not enabled: "button-disabled"
-    elif lit or hovered: "button-hover"
-    else: "button", area.xy, area.wh, tint)
-  if lit and enabled:
-    # The plate again, added over itself: silky blends premultiplied, so a
-    # tint with no alpha adds light in the plate's own shape, brighter
-    # under the pointer. No other image is needed in the full UI atlas.
-    let gain = (if hovered: 0.55'f32 else: 0.32'f32) * opacity
-    sk.hudSprite("button-hover", area.xy, area.wh, rgbx(uint8(255 * gain),
-      uint8(255 * gain), uint8(255 * gain), 0))
-  if lit and enabled:
-    # A shadow keeps the label clear of the brighter plate.
-    sk.drawLabel(label, area.xy + vec2(12, 2), area.wh - vec2(24, 0),
-      faded(rgbx(30, 16, 6, 220), opacity), "Heading", CenterAlign)
-  sk.drawLabel(label, area.xy + vec2(12, 0), area.wh - vec2(24, 0),
-    faded(if not enabled: HudMuted
-      elif lit: rgbx(255, 251, 240, 255)
-      else: HudIvory, opacity), "Heading", CenterAlign)
-  result = interaction.isReleased(window)
+    focus = focused and enabled
+  when defined(takeScreenshot):
+    if lit or getEnv("CAC_CAPTURE_PAGE") == "decks":
+      case getEnv("CAC_CAPTURE_ACTION")
+      of "hover": interaction = Hovered
+      of "pressed": interaction = Held
+      of "focus": focus = true
+      of "focus-hover":
+        focus = true
+        interaction = Hovered
+      of "disabled":
+        interaction = Disabled
+        focus = false
+      else: discard
+  let fit = min(1'f32, min(area.w / ActionSize.x, area.h / ActionSize.y))
+  # Modal/animation input locks do not make an otherwise available action
+  # visually disabled. Keep its normal frame and label while clicks are blocked.
+  sk.paintAmethystButton(area, label, if enabled: interaction else: None,
+    kind = if lit: AmethystDefault else: AmethystSecondary,
+    focused = focus,
+    keyHeld = focus and (window.buttonDown[KeyEnter] or window.buttonDown[KeySpace]),
+    opacity = opacity, textScale = fit, scale = AmethystArtScale * fit)
+  result = enabled and (interaction.isReleased(window) or
+    (focus and (window.buttonReleased[KeyEnter] or window.buttonReleased[KeySpace])))
   if result:
     playSound(ClickSound)
 
@@ -185,15 +182,7 @@ proc drawNamePlate(builder: var DeckBuilder, sk: Silky, window: Window,
   ## anywhere else keeps the new name, and Escape the old one.
   let
     center = bookCenter(view)
-    title = plaqueTitleRect(view, center)
-    plaque = plaqueRect(view, center)
-    height = sk.atlas.fonts[NameFont].lineHeight +
-      sk.theme.padding.float32 * 2
-    # The field fills the plaque's middle panel, between its arms, and is
-    # what a click opens: the press lands in it and places its cursor.
-    field = rect(center - plaque.w * 0.28'f32,
-      plaque.y + PlaquePanelMiddle - height * 0.5'f32, plaque.w * 0.56'f32,
-      height)
+    field = plaqueTitleRect(view, center)
     pointed = interactive and sk.mousePos.overlaps(field)
   if not builder.naming and interactive:
     # On a touchscreen the name is also a real text box, so the tap that
@@ -210,16 +199,10 @@ proc drawNamePlate(builder: var DeckBuilder, sk: Silky, window: Window,
     sk.drawDeckMenuHeader(view, builder.binder.deck.displayName,
       if pointed: "CLICK TO RENAME" else: "DECK", center)
     return
-  # How to finish goes under the plaque.
   let style = sk.textStyle
-  sk.drawDeckMenuHeader(view, "", "", center, showTitle = false)
-  sk.drawLabel("Enter to keep  /  Escape to undo", vec2(plaque.x,
-    plaque.y + plaque.h), vec2(plaque.w, 36), HudMuted, "Prompt", CenterAlign)
-  sk.textStyle = NameFont
-  sk.at = field.xy
-  sk.webField(window, NameField, builder.draft, field.wh)
-  sk.textBox(window, NameField, builder.draft, field.w, field.h,
-    wrapWords = false, singleLine = true, submitOnEnter = true)
+  sk.drawDeckMenuHeader(view, "", "", center, showTitle = false,
+    highlighted = true)
+  sk.amethystNameField(window, NameField, builder.draft, field, NameFont)
   sk.textStyle = style
   let state = textBoxStates[NameField]
   if window.buttonPressed[KeyEscape]:
@@ -253,7 +236,7 @@ proc drawDeckBuilder*(app: App, builder: var DeckBuilder, skyTime: float32,
   of ShowingDecks:
     decksOpacity = 1
   of OpeningBinder:
-    decksOpacity = 1 - smooth(elapsed / FadeSeconds)
+    decksOpacity = 1 - uiFade(elapsed)
     arrive = easeOut((elapsed - ArriveDelay) / ArriveSeconds)
     open = easeInOut((elapsed - ArriveDelay - ArriveSeconds) / OpenSeconds)
   of BinderOpen:
@@ -262,14 +245,25 @@ proc drawDeckBuilder*(app: App, builder: var DeckBuilder, skyTime: float32,
   of ClosingBinder:
     open = 1 - easeInOut(elapsed / CloseSeconds)
     arrive = 1 - easeIn((elapsed - CloseSeconds) / LeaveSeconds)
-    decksOpacity = smooth((elapsed - CloseSeconds - ReturnDelay) /
-      ReturnSeconds)
+    decksOpacity = uiFade(elapsed - CloseSeconds - ReturnDelay, ReturnSeconds)
   let
     building = builder.phase == BinderOpen
     # Asked before anything draws: Escape that closes the delete dialog,
     # the class combo or the name field doesn't leave too.
     canLeave = (building and not builder.naming and not builder.panel.choosing) or
       (builder.phase == ShowingDecks and not builder.decks.asking)
+
+  if not canLeave or window.buttonPressed[MouseLeft] or
+      (not building and (window.buttonPressed[KeyLeft] or
+        window.buttonPressed[KeyRight] or window.buttonPressed[KeyUp] or
+        window.buttonPressed[KeyDown])):
+    builder.actionFocus = -1
+  if canLeave and window.buttonPressed[KeyTab]:
+    let count = if building: 2 else: 1
+    let backwards = window.buttonDown[KeyLeftShift] or window.buttonDown[KeyRightShift]
+    builder.actionFocus =
+      if builder.actionFocus < 0: (if backwards: count - 1 else: 0)
+      else: (builder.actionFocus + (if backwards: count - 1 else: 1)) mod count
 
   if builder.phase != ShowingDecks:
     let pick = app.drawBinder(builder.binder, view, arrive, open,
@@ -298,22 +292,23 @@ proc drawDeckBuilder*(app: App, builder: var DeckBuilder, skyTime: float32,
         builder.decks.opened, now)
 
   if decksOpacity >= 0.5:
-    # The Decks screen: its title, and Back to the main menu, where the
-    # builder's Back is.
-    sk.drawDeckMenuHeader(view, "Decks", builder.decks.subtitle)
-    if sk.actionButton(window, actionRects(view).back, "Back", canLeave,
-        lit = false, decksOpacity) or
+    # The overview's unframed heading and shared Back action.
+    sk.drawDeckSelectionHeader(view, builder.decks.subtitle, decksOpacity)
+    if sk.drawNavigationBack(window, canLeave, focused = builder.actionFocus == 0,
+        opacity = decksOpacity) or
         (canLeave and window.buttonPressed[KeyEscape]):
       result = true
   else:
     # The builder: Back leaves the changes, Save keeps them; both close it.
     builder.drawNamePlate(sk, window, view, building, now)
     let
-      actions = actionRects(view)
+      navigation = sk.navigationLayout(window)
+      actions = (back: navigation.back, save: navigation.footerAction(240))
       leaving = sk.actionButton(window, actions.back, "Back", canLeave,
-        lit = false, open) or (canLeave and window.buttonPressed[KeyEscape])
+        lit = false, open, focused = builder.actionFocus == 0) or
+        (canLeave and window.buttonPressed[KeyEscape])
       saving = sk.actionButton(window, actions.save, "Save", canLeave,
-        lit = true, open)
+        lit = true, open, focused = builder.actionFocus == 1)
     if (saving and builder.save(now)) or leaving:
       builder.phase = ClosingBinder
       builder.since = now

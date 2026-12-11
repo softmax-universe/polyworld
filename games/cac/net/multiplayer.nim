@@ -158,6 +158,29 @@ proc controllersConnected*(snapshot: RoomMessage): bool =
       return false
   occupied in MinBattlePlayers .. MaxBattlePlayers
 
+proc hasChosenDeck*(seat: rooms.Seat): bool =
+  seat.owner != 0 and (seat.kind == BotSeat or seat.name.seatChoice.isSome)
+
+proc participantReady*(snapshot: RoomMessage, id: uint32): bool =
+  for participant in snapshot.participants:
+    if participant.id == id:
+      return participant.connected and participant.ready
+
+proc canReady*(snapshot: RoomMessage, participant: uint32): bool =
+  ## A spectator or an unselected human seat cannot declare readiness.
+  let seat = snapshot.humanSeatFor(participant)
+  snapshot.phase == Lobby and seat >= 0 and snapshot.seats[seat].hasChosenDeck
+
+proc allPlayersReady*(snapshot: RoomMessage): bool =
+  ## Empty slots and spectators do not block; occupied bots are automatic.
+  if snapshot.phase != Lobby or not snapshot.controllersConnected: return false
+  for seat in snapshot.seats:
+    if seat.owner == 0: continue
+    if not seat.hasChosenDeck: return false
+    if seat.kind == HumanSeat and not snapshot.participantReady(seat.owner):
+      return false
+  true
+
 proc returnedToLobby*(session: NetworkMatch): bool =
   ## Leaves a retired battle or an explicitly removed room membership.
   session != nil and session.started and
@@ -367,6 +390,8 @@ proc requestStart*(client: RoomClient,
   if client.snapshot.phase != Lobby or
       client.snapshot.participant != client.participant:
     reject("Only the host can start the lobby")
+  if not client.snapshot.allPlayersReady:
+    reject("Every player must choose a deck and be ready")
   result = prepareNetworkMatch(client, sources)
   client.send(RoomMessage(kind: StartMatch, revision: result.revision,
     hash: setupHash(client.snapshot)))

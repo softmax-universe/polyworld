@@ -525,7 +525,7 @@ proc drawBinder*(app: App, binder: var Binder, view: Vec2, arrive,
 
   # Over the cards, while the binder lies open: what the deck holds, and
   # the card under the pointer.
-  if atRest:
+  if open >= 1 and not binder.flip.active:
     for onLeft in [true, false]:
       let cards = binder.page(2 * binder.spread + (if onLeft: 0 else: 1))
       for slot, card in cards:

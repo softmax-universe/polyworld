@@ -1,0 +1,29 @@
+{
+  "id": "match-player",
+  "width": 328,
+  "height": 328,
+  "frame": "frames/match-player.png",
+  "face": "faces/match-player.png",
+  "body_rect": [
+    12,
+    12,
+    304,
+    304
+  ],
+  "nine_slice_insets": [
+    156,
+    156,
+    156,
+    156
+  ],
+  "raster_scale": 0.16,
+  "face_alpha": 0.65,
+  "uncompacted_size": [
+    2134,
+    405
+  ],
+  "quiet_middle_pixels": 16,
+  "scaling": "nine-slice; fixed rounded corners and single bevel",
+  "source": "exec-1a957db2-43ce-4b7a-aca1-2c3c3fe771ac.png",
+  "approved_concept": "exec-e0974fb1-d96e-4e11-a7ec-23cee7d76c36.png"
+}

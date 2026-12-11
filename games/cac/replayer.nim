@@ -4,9 +4,9 @@
 ## still. Seeks rebuild the match from its setup and apply actions with no
 ## animation. Every tick's state is checked against the recorded hash.
 import std/[strformat, times]
-import silky, vmath, windy
-import core/[sim, match, replays], play, ui/hud
-import polyworld/[actioncam, chrome, gameuis, player, viewers]
+import bumpy, silky, vmath, windy
+import core/[sim, match, replays], play, ui/[amethyst, hud, replaychrome]
+import polyworld/[actioncam, gameuis, player, viewers]
 
 const
   ReplayStepSeconds = 1.2'f32  ## Between actions at 1x, like a bot.
@@ -192,13 +192,16 @@ proc drawTransport*(replayer: Replayer, sk: Silky, window: Window) =
   replayer.transport.drawTransport(sk, window,
     GameUiPanel(origin: vec2(0, size.y - TransportHeight),
       size: vec2(size.x, TransportHeight)),
-    replayer.actionCam, replayer.follow)
+    replayer.actionCam, replayer.follow, style = replayTransportStyle())
   if window.buttonPressed[KeySpace]:
     replayer.transport.handleKey(KeySpace)
   if replayer.check.mismatches > 0:
-    sk.drawError(size,
-      &"REPLAY DIVERGED - {replayer.check.mismatches} mismatches, " &
-        &"first at tick {replayer.check.firstTick}")
+    let area = rect(32, 32, size.x - 64, 64)
+    sk.drawAmethystHintPanel(area)
+    sk.drawAmethystLabel(
+      &"Replay diverged: {replayer.check.mismatches} mismatches, " &
+        &"first at action {replayer.check.firstTick}", area,
+      font = "AmethystHelper", color = AmethystCopper)
 
 proc reportFrame*(replayer: Replayer) =
   ## Tells the replay page the first frame is up, or that it diverged.

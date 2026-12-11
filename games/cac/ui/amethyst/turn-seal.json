@@ -1,0 +1,28 @@
+{
+  "id": "match-turn-seal",
+  "width": 700,
+  "height": 468,
+  "frame": "frames/match-turn-seal.png",
+  "face": "faces/match-turn-seal.png",
+  "body_rect": [
+    12,
+    12,
+    676,
+    444
+  ],
+  "nine_slice_insets": [
+    500,
+    0,
+    136,
+    0
+  ],
+  "uncompacted_size": [
+    2145,
+    468
+  ],
+  "quiet_middle_pixels": 64,
+  "face_alpha": 0.65,
+  "scaling": "horizontal-only; uniform seal/caps",
+  "source": "exec-86ce526d-7d0f-4816-966d-a6893bac6ac2.png",
+  "approved_concept": "exec-fa5af537-e0fe-41b5-b562-59ad59c501c2.png"
+}

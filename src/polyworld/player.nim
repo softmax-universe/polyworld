@@ -33,6 +33,18 @@ const
   GlyphDim = rgbx(112, 121, 138, 255)
 
 type
+  TransportStyle* = object
+    ## Optional presentation hooks; playback actions stay in the shared bar.
+    background*: proc(sk: Silky, panel: GameUiPanel)
+    control*: proc(sk: Silky, panel: GameUiPanel, active: bool)
+    timeline*: proc(sk: Silky, panel: GameUiPanel, value, maximum: float32,
+      recorded: bool)
+    glyphColor*: ColorRGBX = GlyphColor
+    activeColor*: ColorRGBX = GlyphActive
+    dimColor*: ColorRGBX = GlyphDim
+    textColor*: ColorRGBX = rgbx(190, 198, 214, 255)
+    font*: string = "Hud"
+
   TransportPanels* = object
     controls*: array[5, GameUiPanel]
     loop*: GameUiPanel
@@ -337,13 +349,16 @@ proc drawIcon(
     panel: GameUiPanel,
     name: string,
     active = false,
-    dim = false
+    dim = false,
+    style = TransportStyle()
 ) =
   ## Draws one transport glyph with no text label.
   let color =
-    if active: GlyphActive
-    elif dim: GlyphDim
-    else: GlyphColor
+    if active: style.activeColor
+    elif dim: style.dimColor
+    else: style.glyphColor
+  if style.control != nil:
+    style.control(sk, panel, active)
   sk.drawGlyph(name, panel, color)
 
 proc clicked(
@@ -358,13 +373,16 @@ proc clicked(
     else: window.buttonPressed[MouseLeft]
   pressed and panel.contains(sk.mousePos)
 
-proc drawFullscreen(sk: Silky, panel: GameUiPanel, active: bool) =
+proc drawFullscreen(sk: Silky, panel: GameUiPanel, active: bool,
+    style = TransportStyle()) =
   ## Draws expanding or contracting corners without an extra atlas asset.
   let
-    color = if active: GlyphActive else: GlyphColor
+    color = if active: style.activeColor else: style.glyphColor
     inset = 14.0'f
     length = 14.0'f
     thickness = 4.0'f
+  if style.control != nil:
+    style.control(sk, panel, active)
   for y in 0 .. 1:
     for x in 0 .. 1:
       let
@@ -393,10 +411,14 @@ proc drawTransport*(
     actionCam: var ActionCam,
     followSelection: var bool,
     statsToggle: ptr bool = nil,
-    keyboardAliases = true
+    keyboardAliases = true,
+    style = TransportStyle()
 ) =
   ## Draws the shared play/replay bar and applies clicks.
-  sk.drawRibbon(panel)
+  if style.background != nil:
+    style.background(sk, panel)
+  else:
+    sk.drawRibbon(panel)
   let playing = player.playing or player.targetTick >= 0
   # Size the tick label for the widest one this timeline can show, so a
   # large Hud font widens its column instead of clipping it.
@@ -408,7 +430,7 @@ proc drawTransport*(
     hudScratch.add "LIVE"
   else:
     hudScratch.addHudInt(player.timelineEnd.int)
-  let tickLabelW = max(TickLabelW, sk.getTextSize("Hud", hudScratch).x + 16)
+  let tickLabelW = max(TickLabelW, sk.getTextSize(style.font, hudScratch).x + 16)
   let
     slots = panel.transportPanels(statsToggle != nil, tickLabelW)
     skipStart = slots.controls[0]
@@ -418,12 +440,12 @@ proc drawTransport*(
     skipEnd = slots.controls[4]
     loopBtn = slots.loop
     speeds = slots.speeds
-  sk.drawIcon(skipStart, "skip_to_start")
-  sk.drawIcon(stepBackBtn, "previous_frame")
-  sk.drawIcon(playBtn, if playing: "pause" else: "play")
-  sk.drawIcon(stepFwdBtn, "next_frame")
-  sk.drawIcon(skipEnd, "skip_to_end")
-  sk.drawIcon(loopBtn, "loop", player.repeating)
+  sk.drawIcon(skipStart, "skip_to_start", style = style)
+  sk.drawIcon(stepBackBtn, "previous_frame", style = style)
+  sk.drawIcon(playBtn, if playing: "pause" else: "play", style = style)
+  sk.drawIcon(stepFwdBtn, "next_frame", style = style)
+  sk.drawIcon(skipEnd, "skip_to_end", style = style)
+  sk.drawIcon(loopBtn, "loop", player.repeating, style = style)
   if window.clicked(sk, skipStart, keyboardAliases):
     player.skipToStart()
   elif window.clicked(sk, stepBackBtn, keyboardAliases):
@@ -437,27 +459,32 @@ proc drawTransport*(
   elif window.clicked(sk, loopBtn, keyboardAliases):
     player.repeating = not player.repeating
   for i, button in speeds:
-    sk.drawIcon(button, SpeedIcons[i], player.speed == PlayerSpeeds[i])
+    sk.drawIcon(button, SpeedIcons[i], player.speed == PlayerSpeeds[i], style = style)
     if window.clicked(sk, button, keyboardAliases):
       player.setSpeed(i)
   let
     scrubOrigin = slots.scrub.origin
     scrubSize = slots.scrub.size
     endTick = max(player.timelineEnd, 1)
-  sk.drawBar(
-    scrubOrigin,
-    scrubSize,
-    player.tick.float32,
-    endTick.float32,
-    rgbx(96, 132, 190, 255)
-  )
-  sk.drawBar(
-    slots.recorded.origin,
-    slots.recorded.size,
-    player.recordedTicks.float32,
-    endTick.float32,
-    rgbx(151, 82, 199, 255)
-  )
+  if style.timeline != nil:
+    style.timeline(sk, slots.scrub, player.tick.float32, endTick.float32, false)
+    style.timeline(sk, slots.recorded, player.recordedTicks.float32,
+      endTick.float32, true)
+  else:
+    sk.drawBar(
+      scrubOrigin,
+      scrubSize,
+      player.tick.float32,
+      endTick.float32,
+      rgbx(96, 132, 190, 255)
+    )
+    sk.drawBar(
+      slots.recorded.origin,
+      slots.recorded.size,
+      player.recordedTicks.float32,
+      endTick.float32,
+      rgbx(151, 82, 199, 255)
+    )
   let scrubDown =
     if keyboardAliases: window.mouseDown(MouseLeft)
     else: window.buttonDown[MouseLeft]
@@ -473,18 +500,18 @@ proc drawTransport*(
   if statsToggle != nil:
     let automatic = actionCam.subjectMode and actionCam.enabled and
       (actionCam.director.overview or actionCam.director.finalResults)
-    sk.drawIcon(slots.stats, "stats", statsToggle[] or automatic)
+    sk.drawIcon(slots.stats, "stats", statsToggle[] or automatic, style = style)
     if window.clicked(sk, slots.stats, keyboardAliases):
       if automatic and not statsToggle[]:
         actionCam.director.dismissOverview()
       else:
         statsToggle[] = not statsToggle[]
   let actionBtn = slots.camera
-  sk.drawIcon(actionBtn, "action_cam", actionCam.enabled)
+  sk.drawIcon(actionBtn, "action_cam", actionCam.enabled, style = style)
   if window.clicked(sk, actionBtn, keyboardAliases):
     actionCam.toggle(followSelection)
   let fullscreen = window.isFullscreen
-  sk.drawFullscreen(slots.fullscreen, fullscreen)
+  sk.drawFullscreen(slots.fullscreen, fullscreen, style)
   if window.clicked(sk, slots.fullscreen, keyboardAliases):
     window.setFullscreen(not fullscreen)
   if slots.fullscreen.contains(sk.mousePos):
@@ -499,10 +526,10 @@ proc drawTransport*(
   else:
     hudScratch.addHudInt(player.timelineEnd.int)
   discard sk.drawText(
-    "Hud",
+    style.font,
     hudScratch,
     slots.tick.origin,
-    rgbx(190, 198, 214, 255),
+    style.textColor,
     maxWidth = slots.tick.size.x,
     maxHeight = slots.tick.size.y,
     hAlign = RightAlign,

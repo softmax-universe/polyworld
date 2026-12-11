@@ -7,7 +7,7 @@ import
   bumpy, chroma, pixie, silky, vmath, windy,
   polyworld/[chrome, sounds],
   ../core/[core, cardset, decks], cardfaces, decksscreen, frontendassets, hud,
-  silkyfaces
+  silkyfaces, amethyst
 
 const
   PreviewShare = 0.42'f32  ## Of the column's height, for the previewed card.
@@ -18,6 +18,7 @@ const
   LineGap = 6'f32
   ComboWidth = 330'f32
   OptionHeight = 70'f32
+  ComboArtScale = 1.1'f32
   MessageSeconds = 2.6
   LineSlate = rgbx(14, 22, 30, 255)
   LineRim = rgbx(164, 134, 82, 255)
@@ -31,6 +32,9 @@ type
   DeckPanel* = object
     previewed: Option[Card]  ## The card last pointed at; it stays shown.
     choosing*: bool  ## The class combo is open.
+    comboFocused: bool
+    choice: int
+    keyboardChoice: bool
     scroll: FrameState
     message: string
     messageAt: float
@@ -66,7 +70,8 @@ proc drawPreview(sk: Silky, panel: DeckPanel, column: Rect,
   let shown = panel.previewed.get
   discard sk.drawCardReading(card, shown,
     extraCost = shown.extraCost(heroClass, 0),
-    besideWidth = if beside >= 240: beside else: 0)
+    besideWidth = if beside >= 240: beside else: 0,
+    hintStyle = AmethystCardHints)
 
 proc drawCenteredValue(sk: Silky, value: string, area: Rect, tint: ColorRGBX,
     align = CenterAlign) =
@@ -180,14 +185,31 @@ proc drawLine(sk: Silky, area: Rect, line: DeckLine, surcharged,
   sk.drawCountChip(vec2(area.x + area.w - chip.x - inset, area.y + inset),
     line.copies, opacity)
 
+proc drawReadOnlyDeckLine*(sk: Silky, area: Rect, line: DeckLine,
+    highlighted = false) =
+  ## The editor's existing row artwork, without any edit interaction.
+  sk.drawLine(area, line, line.cost > line.card.energyCost, highlighted, 1)
+
 proc drawClassFace(sk: Silky, area: Rect, heroClass: HeroClass,
-    tint: ColorRGBX) =
+    opacity: float32, menu = false) =
   ## A class's icon and name, as the combo and its options show them.
-  sk.hudSprite(HudClassIcon[heroClass], vec2(area.x + 18,
-    area.y + (area.h - 47) * 0.5'f32), vec2(34, 47), tint)
-  sk.drawLabel(heroClass.className(), vec2(area.x + 66, area.y),
-    vec2(area.w - 110, area.h), faded(HudClassInk[heroClass],
-    tint.a.float32 / 255), "Heading")
+  let left = if menu: 32'f32 else: 18'f32
+  sk.drawAmethystGlyph(
+    ["class-archer", "class-warrior", "class-mage"][heroClass.ord],
+    rect(area.x + left, area.y + (area.h - 38) * 0.5'f32, 38, 38), opacity)
+  sk.drawAmethystLabel(heroClass.className(),
+    rect(area.x + left + 50, area.y, area.w - left - 102, area.h),
+    opacity = opacity, align = LeftAlign, textScale = 34'f32 / 44)
+
+proc classComboMenuRect*(combo: Rect, view: Vec2): Rect =
+  ## Prefer below the combo, then above it, keeping the painted popup in view.
+  let
+    width = min(combo.w, max(1'f32, view.x - 16))
+    height = min(OptionHeight * Classes.len.float32 + 16, max(1'f32, view.y - 16))
+    below = combo.y + combo.h + 6
+    top = if below + height <= view.y - 8: below else: combo.y - height - 6
+  rect(clamp(combo.x, 8, max(8'f32, view.x - width - 8)),
+    clamp(top, 8, max(8'f32, view.y - height - 8)), width, height)
 
 proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
     deck: var SavedDeck, column: Rect, opacity: float32, interactive: bool,
@@ -197,8 +219,6 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
   ## the previewer. Changes `deck` as the player asks.
   if pointed.isSome:
     panel.previewed = pointed
-  if opacity >= 1:
-    sk.drawPreview(panel, column, deck.heroClass)
   let
     top = column.y + previewHeight(column) + PreviewGap
     header = rect(column.x, top, column.w, HeaderHeight)
@@ -207,18 +227,54 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
     list = rect(column.x, top + HeaderHeight + MessageHeight, column.w,
       column.y + column.h - top - HeaderHeight - MessageHeight)
     lines = deck.lines
-    white = ink(rgbx(255, 255, 255, 255), opacity)
+    view = window.size.vec2 / sk.uiScale
+    menu = classComboMenuRect(combo, view)
+
+  template behindClassMenu(paint: untyped) =
+    # The low-alpha menu reveals the sky, not other UI. Clip the preview and
+    # deck rows out of its bounds rather than adding an opaque menu face.
+    if panel.choosing:
+      for clip in [rect(0, 0, view.x, menu.y),
+          rect(0, menu.y + menu.h, view.x, max(0'f32, view.y - menu.y - menu.h)),
+          rect(0, menu.y, menu.x, menu.h),
+          rect(menu.x + menu.w, menu.y,
+            max(0'f32, view.x - menu.x - menu.w), menu.h)]:
+        if clip.w > 0 and clip.h > 0:
+          sk.pushClipRect(clip)
+          paint
+          sk.popClipRect()
+    else:
+      paint
 
   # The header: the class combo, and how full the deck is.
+  var openedNow = false
+  if window.buttonPressed[KeyTab] or
+      (window.buttonPressed[MouseLeft] and not panel.choosing and
+        not sk.mousePos.overlaps(combo)):
+    panel.comboFocused = false
   let comboHit = sk.interact(combo, interactive and not panel.choosing)
-  sk.hudSprite(if comboHit in {Hovered, Pressed, Held, Released}:
-    "button-hover" else: "button", combo.xy, combo.wh, white)
-  sk.drawClassFace(combo, deck.heroClass, white)
-  sk.drawSprite("deck-chevron", vec2(combo.x + combo.w - 50,
-    combo.y + (combo.h - 30) * 0.5'f32), vec2(30, 30), ink(HudGold, opacity))
-  if comboHit.isReleased(window):
+  if interactive and not panel.choosing and (comboHit.isReleased(window) or
+      (panel.comboFocused and (window.buttonPressed[KeyDown] or
+        window.buttonReleased[KeyEnter] or window.buttonReleased[KeySpace]))):
     panel.choosing = true
+    panel.comboFocused = true
+    panel.choice = deck.heroClass.ord
+    panel.keyboardChoice = not comboHit.isReleased(window)
+    openedNow = true
     playSound(ClickSound)
+  if opacity >= 1:
+    behindClassMenu:
+      sk.drawPreview(panel, column, deck.heroClass)
+  # This supplied frame has an intact lower rim. Keep it in both states;
+  # opening the popup changes its chevron, not the painted frame geometry.
+  sk.drawAmethystSkin("combo-open", combo, opacity, scale = ComboArtScale)
+  if comboHit in {Hovered, Pressed, Held, Released} or panel.comboFocused:
+    sk.drawAmethystFrameHighlight("combo-open", combo, opacity,
+      scale = ComboArtScale)
+  sk.drawClassFace(combo, deck.heroClass, opacity)
+  sk.drawAmethystGlyph(if panel.choosing: "chevron-up" else: "chevron-down",
+    rect(combo.x + combo.w - 42, combo.y + (combo.h - 24) * 0.5'f32, 24, 24),
+    opacity)
   let count = deck.cardCount
   sk.drawLabel($count & " / " & $DeckSize, vec2(combo.x + combo.w + 20,
     header.y), vec2(header.x + header.w - combo.x - combo.w - 20, header.h),
@@ -230,9 +286,10 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
   if panel.message.len > 0 and now - panel.messageAt < MessageSeconds:
     let fade = clamp(float32((MessageSeconds - (now - panel.messageAt)) /
       0.5), 0, 1)
-    sk.drawLabel(panel.message, vec2(column.x, top + HeaderHeight + 6),
-      vec2(column.w, MessageHeight - 6), ink(ErrorInk, opacity * fade),
-      "Prompt")
+    behindClassMenu:
+      sk.drawLabel(panel.message, vec2(column.x, top + HeaderHeight + 6),
+        vec2(column.w, MessageHeight - 6), ink(ErrorInk, opacity * fade),
+        "Prompt")
 
   # The lines, scrolling when they outgrow the column.
   if panel.scroll == nil:
@@ -241,8 +298,9 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
   if interactive and not panel.choosing:
     sk.frameScrollbars(window, panel.scroll, list, content, vec2(1))
   if lines.len == 0:
-    sk.drawLabel("Click cards in the binder to add them.", list.xy +
-      vec2(0, 8), vec2(list.w, 48), ink(HudMuted, opacity), "Prompt")
+    behindClassMenu:
+      sk.drawLabel("Click cards in the binder to add them.", list.xy +
+        vec2(0, 8), vec2(list.w, 48), ink(HudMuted, opacity), "Prompt")
   sk.pushClipRect(list)
   let width = if content.y > list.h: list.w - 18 else: list.w
   for index, line in lines:
@@ -255,8 +313,9 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
       hovered = hit in {Hovered, Pressed, Held, Released}
     if hovered:
       panel.previewed = some(line.card)
-    sk.drawLine(area, line, line.cost > line.card.energyCost, hovered,
-      opacity)
+    behindClassMenu:
+      sk.drawLine(area, line, line.cost > line.card.energyCost, hovered,
+        opacity)
     if hit.isReleased(window) and deck.removeCard(line.card.name):
       playSound(CancelSound)
       result = CardRemoved
@@ -265,30 +324,52 @@ proc drawDeckPanel*(sk: Silky, window: Window, panel: var DeckPanel,
   # The combo's choices, over everything, while it is open.
   if panel.choosing:
     sk.pushLayer(PopupsLayer)
-    let options = rect(combo.x, combo.y + combo.h + 4, combo.w,
-      OptionHeight * Classes.len.float32 + 16)
+    let
+      options = menu
+      rowHeight = (options.h - 16) / Classes.len.float32
     # A click outside the choices closes them.
     let outside = sk.interact(rect(vec2(0), vec2(100000)), true)
-    sk.hudSprite("notice", options.xy, options.wh)
-    var picked = false
+    sk.drawAmethystSkin("dropdown", options, scale = ComboArtScale)
+    if not openedNow:
+      if window.buttonPressed[KeyUp] or window.buttonPressed[KeyDown]:
+        panel.choice = (panel.choice +
+          (if window.buttonPressed[KeyUp]: Classes.len - 1 else: 1)) mod Classes.len
+        panel.keyboardChoice = true
+    var picked = -1
     for index, heroClass in Classes:
       let
         area = rect(options.x + 8, options.y + 8 + index.float32 *
-          OptionHeight, options.w - 16, OptionHeight)
+          rowHeight, options.w - 16, rowHeight)
         hit = sk.interact(area, true)
-      if hit in {Hovered, Pressed, Held, Released} or
-          heroClass == deck.heroClass:
-        sk.drawRect(area.xy, area.wh, if heroClass == deck.heroClass:
-          rgbx(48, 40, 24, 200) else: rgbx(30, 38, 46, 200))
-      sk.drawClassFace(area, heroClass, rgbx(255, 255, 255, 255))
-      if hit.isReleased(window):
-        picked = true
-        panel.choosing = false
-        playSound(SelectSound)
-        if heroClass != deck.heroClass:
-          deck.heroClass = heroClass
-          result = ClassChanged
-    if not picked and (outside.isReleased(window) or
-        window.buttonPressed[KeyEscape]):
+        hovered = hit in {Hovered, Pressed, Held, Released}
+        selected = heroClass == deck.heroClass
+      if selected or hovered:
+        sk.drawAmethystSkin(if selected: "menu-row-selected" else: "menu-row-hover",
+          area, scale = ComboArtScale)
+      if selected:
+        sk.drawAmethystGlyph("marker-menu",
+          rect(area.x + 9, area.y + (area.h - 34) * 0.5'f32, 10, 34))
+        sk.drawAmethystGlyph("check-selected",
+          rect(area.x + area.w - 33, area.y + (area.h - 22) * 0.5'f32, 25, 22))
+        if hovered:
+          sk.drawAmethystFrameHighlight("menu-row-selected", area,
+            scale = ComboArtScale)
+      sk.drawClassFace(area, heroClass, 1, menu = true)
+      if panel.keyboardChoice and panel.choice == index:
+        sk.drawAmethystFocus(area, scale = 0.65)
+      if not openedNow and (hit.isReleased(window) or
+          (panel.keyboardChoice and panel.choice == index and
+            (window.buttonReleased[KeyEnter] or window.buttonReleased[KeySpace]))):
+        picked = index
+    if picked >= 0:
       panel.choosing = false
+      playSound(SelectSound)
+      if Classes[picked] != deck.heroClass:
+        deck.heroClass = Classes[picked]
+        result = ClassChanged
+    elif not openedNow and (outside.isReleased(window) or
+        window.buttonPressed[KeyEscape] or not interactive):
+      panel.choosing = false
+      if outside.isReleased(window):
+        panel.comboFocused = false
     sk.popLayer()

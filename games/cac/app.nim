@@ -5,7 +5,7 @@ import std/[options, os]
 import chroma, opengl, pixie, silky, vmath, windy
 import core/sim, core/sessions, core/bots, ui/cardfaces, scene/cardrenderer,
   vfx/vfxrenderer, scene/post, scene/table, scene/courtyard, scene/heroes,
-  ui/hud, ui/heroselect, ui/frontendassets, scene/heroselectstage, paths,
+  ui/hud, ui/heroselect, ui/frontendassets, ui/transitions, scene/heroselectstage, paths,
   replayer, net/multiplayer
 import polyworld/[assets, characters, chargen, connections,
   menus, viewers]
@@ -50,9 +50,11 @@ type
       ## without one they choose a class and play its precon.
     appDir*: string  ## The project folder: players/, the atlas, screenshots.
     window*: Window
+    screenFade*: ScreenFade
     sk*: Silky
     solid*: SolidRenderer
     cards*: CardRenderer
+    deckGridFade*: UiFadeLayer
     vfx*: VfxRenderer
     post*: PostFx
     courtyard*: CourtyardRenderer
@@ -144,7 +146,9 @@ proc lightLikeCourtyard*(scene: CharacterScene, cameraSide: float32) =
 proc buildUiAtlas*(cardAssets: string): AtlasBuilder =
   ## The UI atlas: every card face part, the HUD's images and its fonts.
   ## Raises when they outgrow it. Call initCardAssets first.
-  result = newHudAtlas(5632)
+  # Room for the separate painted frontend layers, class menu and dense Gelasio glyphs;
+  # card and binder assets retain their existing resolution.
+  result = newHudAtlas(6144)
   result.addFrontendAssets()
   result.addFaceAssets()
   result.addCacHudAssets(cardAssets)
@@ -374,6 +378,8 @@ proc setBattlefield*(app: App, playerCount: int) =
 
 proc closeCapture*(app: App) =
   ## Releases the hidden capture target while the window context is alive.
+  app.screenFade.close()
+  app.deckGridFade.close()
   app.captureTarget.releaseScreenshotTarget()
   app.captureFramebuffer = 0
 

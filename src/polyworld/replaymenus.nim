@@ -137,7 +137,7 @@ proc drawReplaySaveRetry*(sk: Silky, pending: bool): bool =
   ## Keeps the retry action in the same place on each game's desktop menu.
   pending and sk.lobbyButton("Retry saving replay", vec2(24, 64), 280)
 
-proc replayDetails(entry: ReplayEntry, tickRate: int,
+proc replayDetails*(entry: ReplayEntry, tickRate: int,
     lengthDisplay: ReplayLengthDisplay): string =
   ## Shows a recording's version and supported time or action-count measure.
   result = entry.modified.local.format("yyyy-MM-dd  HH:mm") &
@@ -152,7 +152,7 @@ proc replayDetails(entry: ReplayEntry, tickRate: int,
       result.add("  |  " & $entry.ticks &
         (if entry.ticks == 1: " action" else: " actions"))
 
-proc chooseReplay(ui: var ReplayBrowserUi, entries: openArray[ReplayEntry],
+proc chooseReplay*(ui: var ReplayBrowserUi, entries: openArray[ReplayEntry],
     direction: int): int =
   ## Moves keyboard focus between playable entries only.
   var current = if direction > 0: -1 else: entries.len

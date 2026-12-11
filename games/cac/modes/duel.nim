@@ -1,3 +1,4 @@
+import ../ui/transitions
 ## The duel: two players across Tower Arena. A client of the core that
 ## presents its match with the shared app, table and HUD.
 import std/[math, options, os, random, strformat, times]
@@ -120,7 +121,7 @@ proc runDuel*(app: App) =
   template gamePressed(button: Button): bool =
     ## A press the board should react to (not one meant for a window).
     battleInputEnabled and window.battlePressed(button) and not uiCapturesMouse and
-      not menu.visible and not menu.paused
+      not menu.visible and not menu.battlePaused
 
   proc gameSeed(): int64 =
     ## --seed replays one deal; otherwise every game gets a fresh one.
@@ -621,6 +622,10 @@ proc runDuel*(app: App) =
     ## Keep the shared UI size shortcuts available during a battle.
     discard window.scaleKey(button, app.preferences, sk.uiScale, AppName)
   window.onFrame = proc() =
+    when not defined(takeScreenshot):
+      if app.screenFade.drawActive(window.size, epochTime()):
+        window.presentFrame(framePaceHz)
+        return
     app.beginCaptureFrame()
     when not defined(emscripten):
       window.updateWindowSettings()
@@ -629,7 +634,7 @@ proc runDuel*(app: App) =
     var dt = frameDelta(lastFrameTime)
     hudTime += dt
     let menuWasVisible = menu.visible
-    menu.handleEscape(window, play.pendingTargeting or
+    menu.handleEscape(app, play.pendingTargeting or
       play.selectedAttackers.len > 0)
     battleInputEnabled = not menuWasVisible and not menu.visible
     if app.atLaunchTickLimit():
@@ -637,7 +642,7 @@ proc runDuel*(app: App) =
       battleInputEnabled = false
       play.statusMessage = "Tick limit reached."
     let audible = window.focused and
-      not captureActive() and not menu.visible and not menu.paused and
+      not captureActive() and not menu.visible and not menu.battlePaused and
       (app.replay == nil or (app.replay.transport.playing and
         app.replay.timeScale == 1 and app.replay.transport.targetTick < 0 and
         app.replay.transport.restoreTick < 0))
@@ -646,7 +651,7 @@ proc runDuel*(app: App) =
     play.setAudioEnabled(game, audible)
     if not menuWasVisible and menu.visible:
       playSound(ClickSound)
-    if menu.paused:
+    if menu.battlePaused:
       dt = 0
     if app.replay != nil:
       dt *= app.replay.timeScale
@@ -683,7 +688,7 @@ proc runDuel*(app: App) =
     if phase == PlayGame:
       if app.replay != nil:
         discard app.replay.update(play, game, duelLayout, dt)
-      elif not menu.paused:
+      elif not menu.battlePaused:
         discard play.updateBots(game, duelLayout, botVms, botClock, humanActs,
           dt)
         if app.atLaunchTickLimit():
@@ -857,6 +862,7 @@ proc runDuel*(app: App) =
     benchStart(CardsBuild)
     # Silky's frame starts here: it draws card faces into their textures as
     # the cards are built.
+    let frameScreen = "Battle/" & menu.screenKey
     menu.beginFrame(app)
     solid.clear()
     cardSurfaces.clear()
@@ -975,18 +981,17 @@ proc runDuel*(app: App) =
     if not menu.visible:
       if phase == ChooseClasses:
         let picked = classSelection(viewProjection, sessionOptions.human,
-          battleInputEnabled and not uiCapturesMouse and not menu.paused)
+          battleInputEnabled and not uiCapturesMouse and not menu.battlePaused)
         if picked.isSome:
           let seed = gameSeed()
           startDuel([precon(picked.get), botSeat(1, seed)], seed)
           play.statusMessage = humanStatus()
       else:
-        drawPlayerPanel(sk, window, game, 0, sessionOptions.human,
+        drawMatchPlayerPanel(sk, window, game, 0, sessionOptions.human,
           hudTime, names)
-        drawPlayerPanel(sk, window, game, 1, sessionOptions.human,
+        drawMatchPlayerPanel(sk, window, game, 1, sessionOptions.human,
           hudTime, names)
-        drawTurnHeader(sk, window, game, sessionOptions.human,
-          play.statusMessage, names)
+        drawMatchTurnHeader(sk, window, game, sessionOptions.human, names)
         let inspectingCard = drawCardReadingView(
           sk,
           window,
@@ -1007,27 +1012,22 @@ proc runDuel*(app: App) =
             viewProjection, avoid = cardReadingRect(window),
             avoiding = inspectingCard)
         if app.replay == nil:
-          sk.drawLabel(
-            play.playHelp(sessionOptions.human) & " " & menuShortcut() & ": menu.",
-            vec2(32, hudSize(window).y - 66),
-            vec2(820, 42),
-            HudMuted,
-            "Small"
-          )
-          if sk.drawMenuButton(window, enabled = not menu.visible):
-            menu.open()
+          if sk.drawMatchMenuButton(window, inputEnabled = not menu.visible):
+            menu.open(app)
           let
-            canFinish = humanTurn() and battleInputEnabled and not menu.paused and
+            canFinish = humanTurn() and battleInputEnabled and not menu.battlePaused and
               not game.waitingChoice and
               not play.pendingTargeting and not play.attackActive and not game.gameOver and
               play.presentationIdle(game)
             # Once it is over, the button leaves: as the menu's last one does.
             canLeave = game.gameOver and not menu.visible and
               play.presentationIdle(game)
-          if drawEndTurnButton(sk, window,
-              (if game.gameOver: "MAIN MENU"
-               elif not humanTurn(): "OPPONENT"
-               else: "END TURN"), canFinish or canLeave):
+          if drawMatchEndTurnButton(sk, window,
+              (if game.gameOver: "Main menu"
+               elif not humanTurn(): "Opponent"
+               else: "End turn"),
+              enabled = humanTurn() or game.gameOver,
+              inputEnabled = canFinish or canLeave):
             play.audio.queueSound(ClickSound)
             if canLeave:
               menu.leave(app)
@@ -1052,10 +1052,7 @@ proc runDuel*(app: App) =
             sincePick = animationTime - play.choosePickedAt)
         else:
           chooseCanceled = false
-        sk.drawTossPrompt(window, play, game)
-        sk.drawTargetPrompt(window, play, game)
-
-        sk.drawCombatPrompt(window, play, game)
+        sk.drawMatchContext(window, play, game)
 
         if not play.attackActive:
           sk.drawMatchResult(window, play, game,
@@ -1102,6 +1099,8 @@ proc runDuel*(app: App) =
     menu.draw(app)
     sk.endUi()
     sk.drawHudFaces()
+    when not defined(takeScreenshot):
+      app.screenFade.present(window.size, frameScreen, epochTime())
     benchStop(Ui)
     benchEndFrame("duel")
     var screenshotComplete = false

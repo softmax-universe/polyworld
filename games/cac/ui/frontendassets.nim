@@ -3,7 +3,8 @@ import
   std/[os, strutils, tables],
   pixie, pixie/fileformats/svg, silky, vmath,
   polyworld/[assets, common, lobbies, menus],
-  ../baseset, ../paths, binderart, cardfaces, silkyfaces
+  ../baseset, ../paths, amethystart, amethystmaterial, binderart, cardfaces,
+  silkyfaces
 
 const
   FrontendBackgroundPath* =
@@ -240,6 +241,101 @@ proc addDeckAssets(builder: AtlasBuilder) =
   glow.blur(DeckGlowMargin * 0.55)
   add("deck-glow", glow)
 
+proc addAmethystAssets(builder: AtlasBuilder) =
+  let root = amethystRoot()
+  for name in AmethystSettingsAssets:
+    if not builder.addImage("amethyst/settings/" & name,
+        readImage(root / "settings" / (name & ".png")), pixelScale = 2):
+      raise newException(MenusError, "Settings controls do not fit the UI atlas")
+  for skin in AmethystSkins:
+    let frame = readImage(root / skin.frame)
+    if skin.id in ["button-primary-normal", "button-primary-prominent",
+        "button-secondary-compact", "button-destructive-normal", "button-icon-normal"]:
+      if not builder.addImage("amethyst/glow/" & skin.id, amethystButtonGlow(frame)):
+        raise newException(MenusError, "Button glow does not fit the UI atlas")
+    if skin.id == "button-primary-focus":
+      # Keep the supplied OUTER focus paint independent of the body skin.
+      # Alpha-isolate its inner octagon; the remaining pixels are original
+      # artwork, including the dark gap. Hover/press may then coexist with it.
+      let
+        left = skin.body[0] - 1
+        top = skin.body[1] - 1
+        right = skin.body[0] + skin.body[2]
+        bottom = skin.body[1] + skin.body[3]
+        cut = 19
+      for y in 0 ..< frame.height:
+        for x in 0 ..< frame.width:
+          if x >= left and x <= right and y >= top and y <= bottom and
+              x + y >= left + top + cut and
+              x - y >= left - bottom + cut and
+              x - y <= right - top - cut and
+              x + y <= right + bottom - cut:
+            frame[x, y] = rgbx(0, 0, 0, 0)
+    if not builder.addImage("amethyst/frame/" & skin.id, frame):
+      raise newException(MenusError, "Amethyst frames do not fit the UI atlas")
+    if skin.id != "button-primary-focus" and
+        not builder.addImage("amethyst/face/" & skin.id,
+          amethystFaceImage(skin, readImage(root / skin.face))):
+      raise newException(MenusError, "Amethyst faces do not fit the UI atlas")
+  let
+    turn = amethystTurnSkin()
+    turnFrame = amethystGoldFrame(readImage(root / turn.frame))
+  for skin in [AmethystTurnSeal, AmethystHintPanel, AmethystPlayerPanel]:
+    for (layer, file) in [("frame", skin.frame), ("face", skin.face)]:
+      if not builder.addImage("amethyst/" & layer & "/" & skin.id,
+          readImage(root / file)):
+        raise newException(MenusError, "Match panel material does not fit the UI atlas")
+  if not builder.addImage("amethyst/face/" & AmethystResultPanel.id,
+      readImage(root / AmethystResultPanel.face)):
+    raise newException(MenusError, "Result face does not fit the UI atlas")
+  for i, tile in AmethystResultFrameTiles:
+    if tile.file.len > 0 and not builder.addImage("amethyst/result-frame/" & $i,
+        readImage(root / tile.file)):
+      raise newException(MenusError, "Result frame pieces do not fit the UI atlas")
+  for i, tile in AmethystResultDividerTiles:
+    if not builder.addImage("amethyst/result-divider/" & $i, readImage(root / tile.file)):
+      raise newException(MenusError, "Result divider does not fit the UI atlas")
+  if not builder.addImage("amethyst/light/" & AmethystPlayerPanel.id,
+      amethystPlayerLight(readImage(root / AmethystPlayerPanel.frame))):
+    raise newException(MenusError, "Player rim light does not fit the UI atlas")
+  if not builder.addImage("amethyst/frame/" & turn.id,
+      turnFrame) or
+      not builder.addImage("amethyst/face/" & turn.id,
+        amethystFaceImage(turn, readImage(root / turn.face), gold = true)) or
+      not builder.addImage("amethyst/glow/" & turn.id, amethystTurnGlow(turnFrame)) or
+      not builder.addImage("amethyst/light/" & turn.id, amethystTurnLight(turnFrame)):
+    raise newException(MenusError, "Amethyst turn action does not fit the UI atlas")
+  for icon in AmethystIcons:
+    if not builder.addImage("amethyst/icon/" & icon,
+        readImage(root / "icons/1x" / (icon & ".png"))):
+      raise newException(MenusError, "Amethyst glyphs do not fit the UI atlas")
+  for icon in AmethystMatchClassIcons:
+    if not builder.addImage("amethyst/match-class/" & icon,
+        readImage(root / "icons/hd" / (icon & ".png"))):
+      raise newException(MenusError, "Match class glyphs do not fit the UI atlas")
+  for (name, pixels) in [("life-heart", 416), ("energy-gem", 144),
+      ("energy-ready", 72), ("energy-spent", 72), ("energy-locked", 72)]:
+    # Larger match symbols keep the original SVG silhouettes crisp. Frozen
+    # hud/* entries retain their original pixels and colors for other paths.
+    var source = readFile(artworkRoot() / "ui/hud" / (name & ".svg"))
+    if name == "energy-spent":
+      source = source.replace("#243a3f", "#6f627f").replace("#729591", "#b2a2c4").
+        replace("#84988c", "#d2bedf")
+    elif name == "energy-locked":
+      source = source.replace("#121a1e", "none").replace("#444b48", "#91839f").
+        replace("#49514d", "none")
+    if not builder.addImage("amethyst/match-stat/" & name,
+        newImage(parseSvg(source, pixels, pixels))):
+      raise newException(MenusError, "Match life/energy glyphs do not fit the UI atlas")
+  let font = root / "fonts/Gelasio-Bold.ttf"
+  builder.addFont(font, "AmethystAction", 44, pixelScale = 2)
+  builder.addFont(font, "AmethystTitle", 60, pixelScale = 2)
+  builder.addFont(DefaultFontPath, "AmethystInput", 36, pixelScale = 2)
+  builder.addFont(DefaultFontPath, "AmethystHelper", 26,
+    chars = AsciiGlyphs & @["·"], pixelScale = 2)
+  if not builder.addImage("amethyst/clear-textbox", newImage(32, 32)):
+    raise newException(MenusError, "Amethyst editor does not fit the UI atlas")
+
 proc addFrontendAssets*(builder: AtlasBuilder) =
   ## Adds the Home tiles' art, display type, lobby fonts and the table
   ## backdrop.
@@ -280,3 +376,4 @@ proc addFrontendAssets*(builder: AtlasBuilder) =
       "The UI atlas is too small for the menu shade")
   builder.addDeckAssets()
   builder.addBinderArt()
+  builder.addAmethystAssets()

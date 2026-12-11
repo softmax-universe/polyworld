@@ -1,3 +1,4 @@
+import ../ui/transitions
 ## Local and network matches share Tower Arena or the multiplayer ring.
 import std/math
 import ../core/sim, ../core/bots, ../core/eventtext, ../core/replays, ../scene/ring
@@ -307,7 +308,7 @@ when not defined(headless):
     template gamePressed(button: Button): bool =
       ## A press the table should react to (not one meant for a window).
       battleInputEnabled and window.battlePressed(button) and not uiCapturesMouse and
-        not menu.visible and not menu.paused and not networkBlocked
+        not menu.visible and not menu.battlePaused and not networkBlocked
     proc startMatch(human: Option[Seat]) =
       ## The human's seat, if they play, and every bot's own pick.
       var seats = newSeq[Seat](layout.playerCount)
@@ -450,6 +451,10 @@ when not defined(headless):
       ## Keep the shared UI size shortcuts available during a battle.
       discard window.scaleKey(button, app.preferences, sk.uiScale, AppName)
     window.onFrame = proc() =
+      when not defined(takeScreenshot):
+        if app.screenFade.drawActive(window.size, epochTime()):
+          window.presentFrame(framePaceHz)
+          return
       app.beginCaptureFrame()
       when not defined(emscripten):
         window.updateWindowSettings()
@@ -458,7 +463,7 @@ when not defined(headless):
       var previewDt = frameDelta(previewLastFrame)
       hudTime += previewDt
       let menuWasVisible = menu.visible
-      menu.handleEscape(window, play.pendingTargeting or
+      menu.handleEscape(app, play.pendingTargeting or
         play.selectedAttackers.len > 0)
       battleInputEnabled = not menuWasVisible and not menu.visible
       if app.atLaunchTickLimit():
@@ -466,7 +471,7 @@ when not defined(headless):
         battleInputEnabled = false
         play.statusMessage = "Tick limit reached."
       let audible = window.focused and not captureActive() and
-        not menu.visible and not menu.paused and
+        not menu.visible and not menu.battlePaused and
         (app.replay == nil or (app.replay.transport.playing and
           app.replay.timeScale == 1 and app.replay.transport.targetTick < 0 and
           app.replay.transport.restoreTick < 0))
@@ -479,7 +484,7 @@ when not defined(headless):
       play.setAudioEnabled(match.game, networkAudible)
       if not menuWasVisible and menu.visible:
         playSound(ClickSound)
-      if menu.paused and not online:
+      if menu.battlePaused and not online:
         previewDt = 0
       if app.replay != nil:
         previewDt *= app.replay.timeScale
@@ -608,7 +613,7 @@ when not defined(headless):
             match.viewedSeat != viewed:
           orbit.aimAt(layout.balconies[match.viewedSeat].yaw)
         orbit.advance(previewDt)
-      elif not choosingClasses and not menu.paused:
+      elif not choosingClasses and not menu.battlePaused:
         # The bots play their seats, the same way they play the duel.
         if play.updateBots(match.game, table, match.bots, botClock,
             proc(): bool = match.humanActs, previewDt,
@@ -623,7 +628,7 @@ when not defined(headless):
           menu.paused = true
           battleInputEnabled = false
           play.statusMessage = "Tick limit reached."
-        if not menu.paused and play.presentationIdle(match.game) and
+        if not menu.battlePaused and play.presentationIdle(match.game) and
             not play.attackActive and
             not match.game.gameOver and not match.game.waitingChoice and
             match.game.dead(match.current):
@@ -894,6 +899,7 @@ when not defined(headless):
       glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT or GL_STENCIL_BUFFER_BIT)
       # Silky's frame starts here: it draws card faces into their textures as
       # the cards are built.
+      let frameScreen = "Battle/" & menu.screenKey
       menu.beginFrame(app)
       solid.clear()
       cardSurfaces.clear()
@@ -971,7 +977,7 @@ when not defined(headless):
           # The current player's panel glows like a hovered card. The
           # panels and their glow hide while the inspector is open.
           vfx.clear()
-          vfx.addHudHalo(window, playerPanelColumnRect(window,
+          vfx.addHudHalo(window, matchPlayerPanelColumnRect(window,
             match.seats.len, match.current, panelsBottom), hudTime)
           vfx.draw(hudHaloProjection(window.size.vec2), depthTest = false)
       elif classHover.isSome:
@@ -990,39 +996,35 @@ when not defined(headless):
       if not menu.visible:
         if choosingClasses:
           let picked = classSelection(vp, sessionOptions.human,
-            battleInputEnabled and not uiCapturesMouse and not menu.paused)
+            battleInputEnabled and not uiCapturesMouse and not menu.battlePaused)
           if picked.isSome:
             startMatch(some(precon(picked.get)))
         else:
           if towerArena:
             for seat in 0 .. 1:
-              sk.drawPlayerPanel(window, match.game, seat,
+              sk.drawMatchPlayerPanel(window, match.game, seat,
                 match.humanSeat >= 0, hudTime, names)
           elif not inspected.found:
-            sk.drawPlayerPanelColumn(window, match.seats, match.current,
+            sk.drawMatchPlayerPanelColumn(window, match.seats, match.current,
               match.humanSeat, panelsBottom, hudTime, names)
           if inspected.found:
             discard sk.drawCardReading(
               readingRect, inspected.card,
               inspected.power, inspected.toughness, inspected.rules,
-              inspected.extraCost)
+              inspected.extraCost, hintStyle = AmethystCardHints, hintViewport = hudSize(window))
           let
-            columnX = playerPanelColumnX(window)
+            columnX = matchPlayerPanelColumnX(window)
             centerX = if towerArena: hudSize(window).x * 0.5'f
               else: columnX * 0.5'f
             statusWidth = if towerArena:
-              hudSize(window).x - (PlayerPanelWidth + 52) * 2
+              hudSize(window).x - (MatchPlayerPanelWidth + 52) * 2
               else: columnX - 104
-          sk.drawTurnHeader(
+          sk.drawMatchTurnHeader(
             centerX,
             min(920'f, statusWidth),
             match.turnNumber,
             match.turnLabel(names),
-            match.humanTurn,
-            if match.game.gameOver:
-              match.turnStatus(names)
-            else:
-              play.statusMessage
+            match.humanTurn
           )
           chooseCanceled =
             if play.choosing:
@@ -1032,9 +1034,7 @@ when not defined(headless):
                 sincePick = previewTime - play.choosePickedAt)
             else:
               false
-          sk.drawTossPrompt(window, play, match.game, centerX)
-          sk.drawTargetPrompt(window, play, match.game, centerX)
-          sk.drawCombatPrompt(window, play, match.game, centerX)
+          sk.drawMatchContext(centerX, min(920'f32, statusWidth), play, match.game)
           if battleInputEnabled and not play.choosing and not uiCapturesMouse and
               not previewHidden():
             sk.drawPileTooltip(window, hoveredPile(window, stageVp, match.game,
@@ -1046,15 +1046,12 @@ when not defined(headless):
             sk.drawMatchResult(window, play, match.game, match.humanSeat,
               centerX, names)
           if app.replay == nil:
-            sk.drawLabel(play.playHelp(match.humanSeat >= 0) & " " & menuShortcut() & ": menu.",
-              vec2(32, hudSize(window).y - 66), vec2(820, 42), HudMuted,
-              "Small")
-            if sk.drawMenuButton(window, enabled = not menu.visible):
-              menu.open()
+            if sk.drawMatchMenuButton(window, inputEnabled = not menu.visible):
+              menu.open(app)
         if not choosingClasses and match.humanSeat >= 0:
           let
             yourTurn = match.humanTurn
-            canFinish = yourTurn and battleInputEnabled and not menu.paused and
+            canFinish = yourTurn and battleInputEnabled and not menu.battlePaused and
               not networkBlocked and not match.game.waitingChoice and
               not play.pendingTargeting and not play.attackActive and
               not match.game.gameOver and play.presentationIdle(match.game) and
@@ -1062,11 +1059,12 @@ when not defined(headless):
             # Once it is over, the button leaves: as the menu's last one does.
             canLeave = match.game.gameOver and not menu.visible and
               play.presentationIdle(match.game)
-          if drawEndTurnButton(sk, window,
+          if drawMatchEndTurnButton(sk, window,
               (if match.game.gameOver:
-                 (if online: "LEAVE MATCH" else: "MAIN MENU")
-               elif yourTurn: "END TURN" else: "WAITING"),
-              canFinish or canLeave):
+                 (if online: "Leave match" else: "Main menu")
+               elif yourTurn: "End turn" else: "Waiting"),
+              enabled = yourTurn or match.game.gameOver,
+              inputEnabled = canFinish or canLeave):
             play.audio.queueSound(ClickSound)
             if canLeave:
               menu.leave(app)
@@ -1132,6 +1130,8 @@ when not defined(headless):
       menu.draw(app)
       sk.endUi()
       sk.drawHudFaces()
+      when not defined(takeScreenshot):
+        app.screenFade.present(window.size, frameScreen, epochTime())
       benchStop(Ui)
       benchEndFrame("multiplayer " & $layout.playerCount)
       if captureFrame(window, previewScreenshotFrame,

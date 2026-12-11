@@ -5,14 +5,19 @@
 import
   std/tables,
   bumpy, chroma, pixie, silky, vmath, windy,
-  polyworld/[chrome, gameuis, homes, sounds],
-  ui/[frontendassets, hud, uiscale]
+  polyworld/[chrome, gameuis, homes, sounds, webfields],
+  ui/[amethyst, frontendassets, hud, navigation, uiscale]
 
 type CacHomeAction* = enum
   CacStayHome, CacPlaySingle, CacPlayMultiplayer, CacOpenDecks,
   CacOpenReplays, CacOpenSettings, CacExitGame,
   CacEditName  ## The player's name, top right, was clicked.
+  CacSaveName  ## The inline name editor was submitted or lost focus.
   CacRetryReplaySave  ## Retry saving the replays that failed to save.
+
+type HomeNameEditor* = object
+  active*: bool
+  draft*: string
 
 type HomeEntry = object
   label: string
@@ -47,6 +52,7 @@ const
   DiscGap = 14'f32
   ChipHeight = 56'f32  ## The player's name.
   ChipWidth = 270'f32
+  HomeNameField* = "home-player-name"
   Ring = 2'f32  ## The gold rim of a corner button or the name.
   Edge = 2'f32  ## The rim of a tile.
   Slate = rgbx(10, 15, 22, 235)
@@ -67,9 +73,9 @@ const
     else:
       [HomeEntry(label: "Replays", action: CacOpenReplays,
         image: "home-replays"),
+        HomeEntry(label: "Exit", action: CacExitGame, image: "home-exit"),
         HomeEntry(label: "Settings", action: CacOpenSettings,
-          image: "home-settings"),
-        HomeEntry(label: "Exit", action: CacExitGame, image: "home-exit")]
+          image: "home-settings")]
 
 proc dimmed(color: ColorRGBX, opacity: float32): ColorRGBX =
   ## The colour at `opacity` of its alpha, premultiplied as silky draws it.
@@ -97,7 +103,7 @@ proc drawTile(sk: Silky, area: Rect, entry: HomeEntry,
   ## Card art, cropped to the tile's shape, with its label on a dimmed band
   ## at the bottom.
   let
-    inset = if pressed: 2'f32 else: 0'f32
+    inset = 0'f32
     box = rect(area.x + inset, area.y + inset, area.w - inset * 2,
       area.h - inset * 2)
   if active:
@@ -117,20 +123,20 @@ proc drawTile(sk: Silky, area: Rect, entry: HomeEntry,
         vec2(whole.y * box.w / box.h, whole.y)
     corner = vec2(art.x.float32, art.y.float32) +
       (whole - shown) * vec2(0.5'f32, ArtFocus)
-    shade = if active: 255'u8 else: 200'u8
+    shade = 200'u8
   sk.drawQuad(box.xy, box.wh, corner, shown, rgbx(shade, shade, shade, 255))
   let
     font = tileFont(box.h)
     lineHeight = sk.getTextSize(font, entry.label).y
     band = lineHeight * 1.45'f32
     bandTop = box.y + box.h - band
-    rim = if active: HudGold else: dimmed(HudGold, 0.5)
+    rim = dimmed(HudGold, 0.5)
     pad = box.w * 0.07'f32
   sk.drawRect(vec2(box.x, bandTop), vec2(box.w, band), BandInk)
   sk.drawRect(vec2(box.x, bandTop), vec2(box.w, 1), dimmed(rim, 0.8))
   sk.shadowedLabel(sk.fittedLabel(entry.label, box.w - pad * 2, font),
     rect(box.x + pad, bandTop, box.w - pad * 2, band),
-    if active: HudIvory else: rgbx(226, 216, 192, 255), font)
+    rgbx(226, 216, 192, 255), font)
   # The frame: a thin rim, gold when the tile has the focus.
   sk.drawRect(box.xy, vec2(box.w, Edge), rim)
   sk.drawRect(vec2(box.x, box.y + box.h - Edge), vec2(box.w, Edge), rim)
@@ -142,14 +148,14 @@ proc drawDisc(sk: Silky, center: Vec2, entry: HomeEntry,
   ## A round corner button: its icon on slate inside a gold rim, and its
   ## name under it while it is hovered or has the focus.
   let
-    size = if pressed: DiscSize - 4 else: DiscSize
+    size = DiscSize
     icon = size * 0.52'f32
   sk.drawSprite("deck-disc", center - vec2(size * 0.5'f32), vec2(size),
-    if active: HudGold else: dimmed(HudGold, 0.6))
+    dimmed(HudGold, 0.6))
   sk.drawSprite("deck-disc", center - vec2(size * 0.5'f32 - Ring),
     vec2(size - Ring * 2), Slate)
   sk.drawSprite(entry.image, center - vec2(icon * 0.5'f32), vec2(icon),
-    if active: HudIvory else: IdleIcon)
+    IdleIcon)
   if active:
     sk.shadowedLabel(entry.label,
       rect(center.x - DiscSize, center.y + DiscSize * 0.5'f32 + 3,
@@ -247,9 +253,76 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
   result.retry = rect(right - RetrySize.x, view.y - Margin - RetrySize.y,
     RetrySize.x, RetrySize.y)
 
+proc drawHomeNameChip*(sk: Silky, window: Window, chip: Rect,
+    playerName: string, editor: ptr HomeNameEditor = nil): CacHomeAction =
+  ## Keep the existing pill while editing its text directly. A blur or Enter
+  ## requests a save; Escape restores the displayed name without saving.
+  let
+    interaction = sk.interact(chip, true)
+    pointed = interaction in {Hovered, Pressed, Held, Released}
+    iconSize = ChipHeight * 0.5'f32
+    textLeft = chip.x + ChipHeight * 0.3'f32 + iconSize + 8
+    textWidth = chip.x + chip.w - textLeft - 12
+    field = rect(textLeft, chip.y, textWidth, chip.h)
+  var started, selectOnStart: bool
+  if editor != nil and not editor.active:
+    # A real transparent field covers the pill on touch browsers so the
+    # original tap opens the keyboard, including a tap on the player icon.
+    var shown = playerName
+    sk.at = chip.xy
+    let touchFocused = sk.webField(window, HomeNameField, shown, chip.wh)
+    if touchFocused or interaction.isReleased(window):
+      editor.active = true
+      editor.draft = shown
+      started = true
+      if HomeNameField notin textBoxStates:
+        textBoxStates[HomeNameField] = TextBoxState(singleLine: true)
+      let state = textBoxStates[HomeNameField]
+      state.setText(editor.draft)
+      state.scrollPos = vec2(0)
+      state.focus(sk, window, HomeNameField)
+      if not touchFocused:
+        selectOnStart = true
+      result = CacEditName
+      playSound(ClickSound)
+  let active = pointed or (editor != nil and editor.active)
+  sk.hoverSound(GameUiPanel(origin: chip.xy, size: chip.wh))
+  sk.drawPill(chip, dimmed(HudGold, 0.6))
+  sk.drawPill(rect(chip.x + Ring, chip.y + Ring, chip.w - Ring * 2,
+    chip.h - Ring * 2), Slate)
+  sk.drawSprite("home-player", vec2(chip.x + ChipHeight * 0.3'f32,
+    chip.y + (ChipHeight - iconSize) * 0.5'f32), vec2(iconSize),
+    IdleIcon)
+  if editor != nil and editor.active:
+    sk.amethystNameField(window, HomeNameField, editor.draft, field, "HomeSmall")
+    let state = textBoxStates[HomeNameField]
+    if selectOnStart:
+      # Apply after the textbox processes a press/release in the same frame.
+      state.selectAll()
+    if started or (window.buttonPressed[MouseLeft] and sk.mousePos.overlaps(chip)):
+      # The icon and the pill's padding also belong to this field.
+      if not state.focused:
+        state.focus(sk, window, HomeNameField)
+    if window.buttonPressed[KeyEscape]:
+      state.focused = false
+      editor.active = false
+      editor.draft = playerName
+    elif state.submitted or window.buttonPressed[KeyEnter] or not state.focused:
+      state.focused = false
+      editor.active = false
+      result = CacSaveName
+  else:
+    let label = if playerName.len == 0: "Player" else: playerName
+    sk.drawLabel(sk.fittedLabel(label, textWidth, "HomeSmall"), field.xy,
+      field.wh, if active: HudIvory else: rgbx(226, 216, 192, 255), "HomeSmall")
+    if editor == nil and interaction.isReleased(window):
+      result = CacEditName
+      playSound(ClickSound)
+
 proc drawCacHome*(sk: Silky, window: Window, focus: var int,
     playerName = "", notice = "", retryPending = false,
-    shownFor = LogoDelay + LogoFade): CacHomeAction =
+    shownFor = LogoDelay + LogoFade,
+    nameEditor: ptr HomeNameEditor = nil): CacHomeAction =
   ## Draws the Home screen and returns what the player chose: a tile, a
   ## corner button (also reached with Up, Down, Tab and Enter, in that
   ## order), their name, or retrying failed replay saves. `notice` is an
@@ -269,6 +342,7 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
     view = size / sk.uiScale
     layout = sk.homeLayout(view, notice.len > 0, retryPending)
     count = Tiles.len + Corner.len
+    naming = nameEditor != nil and nameEditor.active
   if layout.logo.w > 0:
     let
       fade = clamp((shownFor - LogoDelay) / LogoFade, 0, 1)
@@ -278,10 +352,10 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
         dimmed(rgbx(255, 255, 255, 255), opacity))
 
   focus = clamp(focus, 0, count - 1)
-  if window.buttonPressed[KeyUp]:
+  if not naming and window.buttonPressed[KeyUp]:
     focus = (focus + count - 1) mod count
     playSound(SelectSound)
-  if window.buttonPressed[KeyDown] or window.buttonPressed[KeyTab]:
+  if not naming and (window.buttonPressed[KeyDown] or window.buttonPressed[KeyTab]):
     focus = (focus + 1) mod count
     playSound(SelectSound)
   for index in 0 ..< count:
@@ -289,47 +363,31 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
       tile = index < Tiles.len
       entry = if tile: Tiles[index] else: Corner[index - Tiles.len]
       area = if tile: layout.tiles[index] else: layout.corner[index - Tiles.len]
-      interaction = sk.interact(area, true)
+      interaction = sk.interact(area, entry.action != CacOpenSettings)
       hovered = interaction in {Hovered, Pressed, Held, Released}
     if hovered and window.mouseDelta != ivec2(0):
       focus = index
     sk.hoverSound(GameUiPanel(origin: area.xy, size: area.wh))
     let
-      active = hovered or focus == index
+      active = hovered or (not naming and focus == index)
       pressed = interaction in {Pressed, Held}
     if tile:
       sk.drawTile(area, entry, active, pressed)
+    elif entry.action == CacOpenSettings:
+      if sk.drawSettingsGear(window, focused = not naming and focus == index):
+        result = CacOpenSettings
     else:
       sk.drawDisc(area.xy + area.wh * 0.5'f32, entry, active, pressed)
     # isReleased also takes a tap: iPad Safari presses and releases in one
     # frame.
     if interaction.isReleased(window) or
-        (focus == index and window.buttonPressed[KeyEnter]):
+        (not naming and focus == index and window.buttonPressed[KeyEnter]):
       result = entry.action
       playSound(ClickSound)
 
-  # The player's name, beside the corner buttons.
-  let
-    chip = layout.chip
-    chipInteraction = sk.interact(chip, true)
-    chipActive = chipInteraction in {Hovered, Pressed, Held, Released}
-    label = if playerName.len == 0: "Player name" else: playerName
-    iconSize = ChipHeight * 0.5'f32
-    textLeft = chip.x + ChipHeight * 0.3'f32 + iconSize + 8
-    textWidth = chip.x + chip.w - textLeft - 12
-  sk.hoverSound(GameUiPanel(origin: chip.xy, size: chip.wh))
-  sk.drawPill(chip, if chipActive: HudGold else: dimmed(HudGold, 0.6))
-  sk.drawPill(rect(chip.x + Ring, chip.y + Ring, chip.w - Ring * 2,
-    chip.h - Ring * 2), Slate)
-  sk.drawSprite("home-player", vec2(chip.x + ChipHeight * 0.3'f32,
-    chip.y + (ChipHeight - iconSize) * 0.5'f32), vec2(iconSize),
-    if chipActive: HudIvory else: IdleIcon)
-  sk.drawLabel(sk.fittedLabel(label, textWidth, "HomeSmall"),
-    vec2(textLeft, chip.y), vec2(textWidth, chip.h),
-    if chipActive: HudIvory else: rgbx(226, 216, 192, 255), "HomeSmall")
-  if chipInteraction.isReleased(window):
-    result = CacEditName
-    playSound(ClickSound)
+  let nameAction = sk.drawHomeNameChip(window, layout.chip, playerName, nameEditor)
+  if nameAction != CacStayHome:
+    result = nameAction
 
   # The replay retry and errors, bottom right, beside or under the tiles.
   var bottom = view.y - Margin
@@ -338,9 +396,8 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
       area = layout.retry
       interaction = sk.interact(area, true)
       hovered = interaction in {Hovered, Pressed, Held, Released}
-    sk.hudSprite(if hovered: "button-hover" else: "button", area.xy, area.wh)
-    sk.drawLabel("Retry saving replay", area.xy + vec2(10, 0),
-      area.wh - vec2(20, 0), HudIvory, "Prompt", CenterAlign)
+    sk.paintAmethystButton(area, "Retry saving replay", interaction,
+      kind = AmethystSecondary, textScale = 0.8, scale = 1)
     if interaction.isReleased(window):
       result = CacRetryReplaySave
       playSound(ClickSound)

@@ -1,0 +1,29 @@
+{
+  "id": "match-hint",
+  "width": 200,
+  "height": 200,
+  "frame": "frames/match-hint.png",
+  "face": "faces/match-hint.png",
+  "body_rect": [
+    12,
+    12,
+    176,
+    176
+  ],
+  "nine_slice_insets": [
+    92,
+    92,
+    92,
+    92
+  ],
+  "raster_scale": 0.25,
+  "face_alpha": 0.65,
+  "uncompacted_size": [
+    1840,
+    371
+  ],
+  "quiet_middle_pixels": 16,
+  "scaling": "nine-slice; fixed rounded corners and rim thickness",
+  "source": "exec-7e21e26f-0954-4663-b4a3-f6322400ea3c.png",
+  "approved_concept": "exec-39bfb12a-8104-4156-a8fb-5aa271d88714.png"
+}

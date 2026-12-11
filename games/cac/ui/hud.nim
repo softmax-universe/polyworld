@@ -6,11 +6,14 @@ import chroma, pixie, silky, vmath, windy
 import ../core/[explanations, sim], cardfaces, ../scene/cardrenderer, ../play,
   ../scene/table, ../vfx/vfxrenderer
 import polyworld/chrome
-import uiscale
+import amethyst, uiscale
 
 const
   PlayerPanelWidth* = 680.0'f32
   PlayerPanelHeight* = 140.0'f32
+  MatchPlayerPanelScale* = 0.85'f32
+  MatchPlayerPanelWidth* = PlayerPanelWidth * MatchPlayerPanelScale
+  MatchPlayerPanelHeight* = PlayerPanelHeight * MatchPlayerPanelScale
 
 type
   UiRect* = object
@@ -60,7 +63,7 @@ proc addCacHudAssets*(builder: AtlasBuilder, cardRoot: string) =
       "turn-plaque", "turn-active", "turn-waiting", "button", "button-hover",
       "button-disabled", "pile-label", "notice", "status-line"]:
     if not builder.addImage("hud/" & name, readImage(hudRoot / (name & ".svg"))):
-      raise newException(IOError, "CaC HUD does not fit the UI atlas")
+      raise newException(IOError, "CaC HUD does not fit the UI atlas: " & name)
   let heading = cardRoot / "fonts/Grenze-SemiBold.ttf"
   builder.addFont(heading, "Display", 94)
   builder.addFont(heading, "TurnState", 45)
@@ -161,10 +164,47 @@ proc drawEndTurnButton*(sk: Silky, window: Window, label: string,
     HudMuted, "Small", CenterAlign)
   clicked or (enabled and shortcut)
 
-proc cardReadingRect*(window: Window): UiRect =
-  let height = max(120'f32, min(850'f32, hudSize(window).y - 360))
+proc paintMatchAction(sk: Silky, window: Window, bounds: UiRect,
+    label: string, kind: AmethystButtonKind, enabled, inputEnabled: bool,
+    enterShortcut = false): bool =
+  ## Match-only material. Keep the original press activation and hit bounds;
+  ## an animation/input lock suppresses feedback without claiming disability.
+  let
+    acceptsInput = enabled and inputEnabled
+    hovered = acceptsInput and bounds.contains(sk.mousePos)
+    interaction =
+      if not enabled: Disabled
+      elif hovered and window.buttonDown[MouseLeft]: Held
+      elif hovered: Hovered
+      else: Interaction.None
+    shortcut = when defined(cacLayoutTuning): false
+      else: enterShortcut and window.buttonPressed[KeyEnter]
+  if enterShortcut:
+    sk.paintAmethystTurnButton(rect(bounds.origin, bounds.size), label,
+      interaction, keyHeld = acceptsInput and window.buttonDown[KeyEnter])
+  else:
+    sk.paintAmethystButton(rect(bounds.origin, bounds.size), label, interaction,
+      kind = kind)
+  acceptsInput and ((hovered and window.buttonPressed[MouseLeft]) or shortcut)
+
+proc drawMatchMenuButton*(sk: Silky, window: Window,
+    inputEnabled = true): bool =
+  result = sk.paintMatchAction(window, menuButtonRect(window), "Menu",
+    AmethystSecondary, enabled = true, inputEnabled = inputEnabled)
+
+proc drawMatchEndTurnButton*(sk: Silky, window: Window, label: string,
+    enabled, inputEnabled: bool): bool =
+  let finish = finishRect(window)
+  result = sk.paintMatchAction(window, finish, label, AmethystDefault,
+    enabled, inputEnabled, enterShortcut = true)
+
+proc cardReadingRect*(view: Vec2): UiRect =
+  let height = max(120'f32, min(850'f32, view.y - 360))
   UiRect(origin: vec2(28, 198),
     size: vec2(height * CardFaceWidth.float32 / CardFaceHeight.float32, height))
+
+proc cardReadingRect*(window: Window): UiRect =
+  cardReadingRect(hudSize(window))
 
 const
   ExplanationGap = 14'f32  ## Between the inspected card and its explanations.
@@ -216,9 +256,119 @@ proc drawRuleExplanations(sk: Silky, mechanics: seq[Mechanic], origin: Vec2,
       at.y += lineHeight
     at.y += ExplanationSpacing
 
+type
+  CardHintStyle* = enum
+    LegacyCardHints, AmethystCardHints
+  CardHintRun* = object
+    text*, font*: string
+    baseline*: Vec2
+    textScale*: float32
+    color*: ColorRGBX
+  CardHintLayout* = object
+    bounds*: Rect
+    runs*: seq[CardHintRun]
+
+proc measureCardHints(sk: Silky, mechanics: seq[Mechanic],
+    width: float32, scale = 1'f32): CardHintLayout =
+  const Padding = 18'f32
+  let
+    inner = width - Padding * 2
+    titleScale = 0.5'f32 * scale
+    bodyScale = 0.78'f32 * scale
+    lineHeight = 26'f32 * scale
+    spacing = 10'f32 * scale
+    ascent = max(sk.atlas.fonts["AmethystAction"].ascent * titleScale,
+      sk.atlas.fonts["AmethystHelper"].ascent * bodyScale)
+    space = sk.getTextSize("AmethystHelper", " ").x * bodyScale
+  var y = Padding
+  for index, mechanic in mechanics:
+    let title = $mechanic & ":"
+    result.runs.add CardHintRun(text: title, font: "AmethystAction",
+      baseline: vec2(Padding, y + ascent), textScale: titleScale,
+      color: AmethystEdge)
+    var
+      x = sk.getTextSize("AmethystAction", title).x * titleScale + space
+      line = ""
+    for word in strutils.splitWhitespace(Explanations[mechanic]):
+      let candidate = if line.len == 0: word else: line & " " & word
+      if x + sk.getTextSize("AmethystHelper", candidate).x * bodyScale > inner:
+        if line.len > 0:
+          result.runs.add CardHintRun(text: line, font: "AmethystHelper",
+            baseline: vec2(Padding + x, y + ascent), textScale: bodyScale,
+            color: AmethystIvory)
+        y += lineHeight
+        x = 0
+        line = word
+      else:
+        line = candidate
+    if line.len > 0:
+      result.runs.add CardHintRun(text: line, font: "AmethystHelper",
+        baseline: vec2(Padding + x, y + ascent), textScale: bodyScale,
+        color: AmethystIvory)
+    y += lineHeight
+    if index < mechanics.high:
+      y += spacing
+  result.bounds = rect(0, 0, width, max(44'f32, y + Padding))
+
+proc cardHintsFit(sk: Silky, layout: CardHintLayout,
+    height: float32): bool =
+  if layout.bounds.h > height:
+    return false
+  for run in layout.runs:
+    if run.baseline.x + sk.getTextSize(run.font, run.text).x * run.textScale >
+        layout.bounds.w - 18 + 0.001'f32:
+      return false
+  true
+
+proc cardHintLayout*(sk: Silky, mechanics: seq[Mechanic],
+    card: UiRect, viewport = vec2(0), besideWidth = 0'f32): CardHintLayout =
+  ## Shared by match and menu previews. Prefer below the preview; short
+  ## views use the free side of the card.
+  ## Fit the full copy rather than clipping or dropping mechanics.
+  if mechanics.len == 0:
+    return
+  const Margin = 12'f32
+  let bounded = viewport.x > 0 and viewport.y > 0
+  var
+    width = max(240'f32, if besideWidth > 0: besideWidth else: card.size.x)
+    origin = card.origin + (if besideWidth > 0: vec2(card.size.x + ExplanationGap, 0)
+      else: vec2(0, card.size.y + ExplanationGap))
+  if bounded:
+    width = min(width, viewport.x - Margin * 2)
+  result = sk.measureCardHints(mechanics, width)
+  if bounded:
+    if origin.y + result.bounds.h > viewport.y - Margin:
+      let
+        left = card.origin.x - ExplanationGap - Margin
+        right = viewport.x - Margin - card.origin.x - card.size.x - ExplanationGap
+        side = max(left, right)
+      if side >= max(96'f32, min(240'f32, viewport.x * 0.35'f32)):
+        width = min(max(320'f32, width), side)
+        result = sk.measureCardHints(mechanics, width)
+        origin = vec2(if right >= left: card.origin.x + card.size.x + ExplanationGap
+          else: card.origin.x - ExplanationGap - width, card.origin.y)
+    var scale = 1'f32
+    # Extra mechanics gained during play also have to fit at large UI sizes.
+    while not sk.cardHintsFit(result, viewport.y - Margin * 2) and scale > 0.2'f32:
+      scale *= 0.9'f32
+      result = sk.measureCardHints(mechanics, width, scale)
+    origin.x = clamp(origin.x, Margin, viewport.x - Margin - result.bounds.w)
+    origin.y = clamp(origin.y, Margin, viewport.y - Margin - result.bounds.h)
+  result.bounds.xy = origin
+  for run in result.runs.mitems:
+    run.baseline += origin
+
+proc drawCardHints*(sk: Silky, layout: CardHintLayout) =
+  if layout.runs.len == 0:
+    return
+  sk.drawAmethystHintPanel(layout.bounds)
+  for run in layout.runs:
+    sk.drawAmethystInlineText(run.text, run.font, run.baseline, run.textScale, run.color)
+
 proc drawCardReading*(sk: Silky, rect: UiRect, card: Card, power = -1,
     toughness = -1, rules: seq[RuleLine] = @[], extraCost = 0,
-    besideWidth = 0'f32, tint = rgbx(255, 255, 255, 255)): bool =
+    besideWidth = 0'f32, tint = rgbx(255, 255, 255, 255),
+    hintStyle = LegacyCardHints, hintViewport = vec2(0)): bool =
   ## The large preview of the inspected card, in `rect`, with what its
   ## mechanics mean underneath, or beside it, `besideWidth` wide, when that
   ## is set. A minion in play passes its live stats (toughness >= 0), and
@@ -236,7 +386,10 @@ proc drawCardReading*(sk: Silky, rect: UiRect, card: Card, power = -1,
   for line in rules:
     if line.change == GainedRule:
       shown.add line.rule
-  if besideWidth > 0:
+  if hintStyle == AmethystCardHints:
+    sk.drawCardHints(sk.cardHintLayout(shown.mechanics(),
+      rect, hintViewport, besideWidth))
+  elif besideWidth > 0:
     sk.drawRuleExplanations(shown.mechanics(),
       rect.origin + vec2(rect.size.x + ExplanationGap, 0), besideWidth)
   else:
@@ -248,7 +401,8 @@ proc drawCardReading*(sk: Silky, window: Window, inspected: InspectedCard):
     bool =
   ## The duel's preview, on the left of the screen.
   sk.drawCardReading(cardReadingRect(window), inspected.card,
-    inspected.power, inspected.toughness, inspected.rules, inspected.extraCost)
+    inspected.power, inspected.toughness, inspected.rules, inspected.extraCost,
+    hintStyle = AmethystCardHints, hintViewport = hudSize(window))
 
 const
   ChooseCardHeight* = 820'f32  ## The offered cards, as tall as the screen allows.
@@ -306,9 +460,9 @@ proc drawChooseScreen*(sk: Silky, window: Window, card: Card,
     opened = eased(appear / ChooseAppearSeconds)
   sk.drawRect(vec2(0, 0), screen,
     rgbx(4, 6, 10, uint8(170 * opened * (1 - leaving))))
-  sk.drawLabel(if picked.isSome: card.name else: "Choose one",
-    vec2(0, rects[0].origin.y - 108), vec2(screen.x, 72),
-    HudIvory, "Display", CenterAlign)
+  sk.drawAmethystLabel(if picked.isSome: card.name else: "Choose one",
+    rect(24, rects[0].origin.y - 92, screen.x - 48, 64),
+    font = "AmethystTitle", textScale = 0.8)
   for index, rect in rects:
     let
       arrive = eased((appear - index.float32 * 0.07'f32) / ChooseAppearSeconds)
@@ -334,7 +488,8 @@ proc drawChooseScreen*(sk: Silky, window: Window, card: Card,
       rgbx(255, 255, 255, alpha))
   if picked.isSome:
     return false
-  drawButton(sk, window, chooseCancelRect(window), "Cancel")
+  sk.paintMatchAction(window, chooseCancelRect(window), "Cancel",
+    AmethystSecondary, enabled = true, inputEnabled = true)
 
 proc drawHudNotice*(sk: Silky, rect: UiRect) =
   sk.hudSprite("notice", rect.origin, rect.size)
@@ -447,6 +602,115 @@ proc drawPlayerPanelColumn*(sk: Silky, window: Window,
         elif i == human: "YOU" else: "PLAYER " & $(i + 1),
       i == current, true, time)
 
+proc paintMatchPlayerPanel(sk: Silky, origin: Vec2, player: PlayerState,
+    name: string, active, mirrored: bool, time: float32) =
+  ## Match-only frame/type/glyphs; semantic life and energy art is retained.
+  template panelX(x, width: float32): float32 =
+    (if mirrored: PlayerPanelWidth - x - width else: x)
+  let
+    alignment = if mirrored: RightAlign else: LeftAlign
+    opacity = if player.dead: 0.5'f32 else: 1'f32
+    energyX = panelX(444, 212)
+    nameScale = min(0.8'f32, max(0.55'f32,
+      140 / max(1'f32, sk.getTextSize("AmethystAction", name).x)))
+    glow = rgbx(255, 255, 255, uint8(135 + 65 * sin(time * PI.float32 / 2)))
+  sk.drawAmethystPlayerPanel(rect(origin, vec2(PlayerPanelWidth, PlayerPanelHeight)),
+    active and not player.dead, opacity)
+  sk.drawMatchClassGlyph(HudClassIcon[player.heroClass],
+    rect(origin + vec2(panelX(20, 88), 14), vec2(88, 112)), opacity)
+  sk.drawAmethystLabel(name,
+    rect(origin + vec2(panelX(120, 142), 24), vec2(142, 44)),
+    textScale = nameScale, align = alignment, disabled = player.dead)
+  sk.drawAmethystLabel(if player.dead: "Dead" else: player.heroClass.className(),
+    rect(origin + vec2(panelX(120, 142), 79), vec2(142, 32)),
+    font = "AmethystHelper", textScale = 0.9, align = alignment, disabled = player.dead,
+    color = HudClassInk[player.heroClass])
+  if player.dead:
+    return
+  const HeartSize = 88'f32 * 1.15'f32
+  let
+    lifeText = $player.life
+    energyText = $player.energy & " / " & $player.totalEnergy
+    lifeScale = min(0.56'f32, 48 / max(1'f32, sk.getTextSize("AmethystTitle", lifeText).x))
+    energyScale = min(0.78'f32, 166 / max(1'f32, sk.getTextSize("AmethystAction", energyText).x))
+  sk.drawMatchStatGlyph("life-heart",
+    rect(origin + vec2(panelX((PlayerPanelWidth - HeartSize) * 0.5'f32, HeartSize),
+      (PlayerPanelHeight - HeartSize) * 0.5'f32), vec2(HeartSize)))
+  sk.drawAmethystLabel(lifeText,
+    rect(origin + vec2(panelX(314, 52), 44), vec2(52, 34)),
+    font = "AmethystTitle", textScale = lifeScale)
+  sk.hudSprite("energy-glow", origin + vec2(energyX - 14, 14), vec2(64), glow)
+  sk.drawMatchStatGlyph("energy-gem", rect(origin + vec2(energyX, 28), vec2(36)))
+  sk.drawAmethystLabel(energyText,
+    rect(origin + vec2(energyX + 48, 24), vec2(166, 48)),
+    textScale = energyScale, align = LeftAlign)
+  if player.totalEnergy <= 10:
+    for i in 0 ..< 10:
+      let
+        sprite = if i < player.energy: "energy-ready"
+          elif i < player.totalEnergy: "energy-spent" else: "energy-locked"
+        dot = origin + vec2(energyX + i.float32 * 21, 84)
+      if i < player.energy:
+        sk.hudSprite("energy-glow", dot - vec2(8), vec2(32), glow)
+      sk.drawMatchStatGlyph(sprite, rect(dot, vec2(22)))
+
+proc drawMatchPlayerPanel*(sk: Silky, origin: Vec2, player: PlayerState,
+    name: string, active, mirrored: bool, time: float32) =
+  ## Scale the complete painted panel uniformly, including caps, light and
+  ## text. UI-size preferences and shared/binder HUD resources stay scoped.
+  let
+    layer = sk.drawer.currentLayer
+    first = sk.drawer.layers[layer].len
+  sk.paintMatchPlayerPanel(origin, player, name, active, mirrored, time)
+  for i in first ..< sk.drawer.layers[layer].len:
+    sk.drawer.layers[layer][i].pos = origin +
+      (sk.drawer.layers[layer][i].pos - origin) * MatchPlayerPanelScale
+
+proc matchPlayerPanelColumnX*(view: Vec2): float32 =
+  view.x - MatchPlayerPanelWidth - 24
+
+proc matchPlayerPanelColumnX*(window: Window): float32 =
+  matchPlayerPanelColumnX(hudSize(window))
+
+proc matchPlayerPanelColumnRect*(view: Vec2, count, index: int,
+    bottom: float32): UiRect =
+  const
+    Margin = 18'f32
+    Gap = 24'f32
+  let
+    height = count.float32 * MatchPlayerPanelHeight + (count - 1).float32 * Gap
+    top = Margin + (bottom - Margin - height) * 0.5'f32
+  UiRect(origin: vec2(matchPlayerPanelColumnX(view),
+    top + index.float32 * (MatchPlayerPanelHeight + Gap)),
+    size: vec2(MatchPlayerPanelWidth, MatchPlayerPanelHeight))
+
+proc matchPlayerPanelColumnRect*(window: Window, count, index: int,
+    bottom: float32): UiRect =
+  matchPlayerPanelColumnRect(hudSize(window), count, index, bottom)
+
+proc drawMatchPlayerPanel*(sk: Silky, window: Window, game: GameState,
+    playerIndex: int, human: bool, time: float32,
+    names: openArray[string] = []) =
+  sk.drawMatchPlayerPanel(
+    vec2(if playerIndex == 0: 24'f32
+      else: hudSize(window).x - MatchPlayerPanelWidth - 24, 18),
+    game.players[playerIndex],
+    if playerIndex in 0 ..< names.len and names[playerIndex].len > 0:
+      names[playerIndex]
+    elif human: (if playerIndex == 0: "YOU" else: "OPPONENT")
+    else: "PLAYER " & $(playerIndex + 1),
+    playerIndex == game.currentPlayer, playerIndex == 1, time)
+
+proc drawMatchPlayerPanelColumn*(sk: Silky, window: Window,
+    players: openArray[PlayerState], current, human: int, bottom: float32,
+    time: float32, names: openArray[string] = []) =
+  for i, player in players:
+    sk.drawMatchPlayerPanel(
+      matchPlayerPanelColumnRect(window, players.len, i, bottom).origin, player,
+      if i in 0 ..< names.len and names[i].len > 0: names[i]
+      elif i == human: "YOU" else: "PLAYER " & $(i + 1),
+      i == current, true, time)
+
 proc drawTurnHeader*(sk: Silky, centerX, statusWidth: float32,
     turnNumber: int, label: string, active: bool, status: string) =
   ## The turn plaque and status line, centered on `centerX`. `active`
@@ -485,6 +749,138 @@ proc drawTurnHeader*(sk: Silky, window: Window, game: GameState,
       elif human: (if yourTurn: "YOUR TURN" else: "OPPONENT'S TURN")
       else: "PLAYER " & $(game.currentPlayer + 1) & "'S TURN",
     yourTurn and not game.gameOver, status)
+
+const MatchTurnScale* = 1.3'f32
+
+proc matchTurnRect*(centerX, availableWidth: float32): Rect =
+  let width = max(240'f32, min(560'f32 * MatchTurnScale, availableWidth))
+  rect(centerX - width * 0.5'f32, 18, width, 96 * MatchTurnScale)
+
+const MatchContextTop* = 18 + 96 * MatchTurnScale + 18
+
+proc drawMatchTurnHeader*(sk: Silky, centerX, statusWidth: float32,
+    turnNumber: int, label: string, active: bool) =
+  ## The plain silver seal and plaque use their own painted passive frame.
+  let
+    area = matchTurnRect(centerX, statusWidth)
+    sizeScale = area.h / 96
+    seal = turnSealCounterRect(area)
+    number = $turnNumber
+    numberArea = rect(seal.x + 12 * sizeScale, seal.y + 41 * sizeScale,
+      seal.w - 24 * sizeScale, 38 * sizeScale)
+    numberScale = min(0.62'f32 * sizeScale,
+      (numberArea.w - 4 * sizeScale) /
+        max(1'f32, sk.getTextSize("AmethystTitle", number).x))
+    caption = case label
+      of "YOUR TURN": "Your turn"
+      of "OPPONENT'S TURN": "Opponent's turn"
+      of "MATCH COMPLETE": "Match complete"
+      else: label
+  sk.drawAmethystTurnSeal(area)
+  sk.drawAmethystLabel("TURN", rect(seal.x + 10 * sizeScale,
+    seal.y + 22 * sizeScale, seal.w - 20 * sizeScale, 18 * sizeScale),
+    textScale = 0.36'f32 * sizeScale)
+  sk.drawAmethystLabel(number, numberArea, font = "AmethystTitle",
+    textScale = numberScale)
+  sk.drawAmethystLabel(caption, turnSealCaptionRect(area),
+    textScale = 0.72'f32 * sizeScale,
+    color = if active: AmethystIvory else: AmethystMuted)
+
+proc drawMatchTurnHeader*(sk: Silky, window: Window, game: GameState,
+    human: bool, names: openArray[string] = []) =
+  let yourTurn = human and game.currentPlayer == 0
+  sk.drawMatchTurnHeader(hudSize(window).x * 0.5'f32,
+    min(920'f32, hudSize(window).x - (MatchPlayerPanelWidth + 52) * 2),
+    game.turnNumber,
+    if game.gameOver: "MATCH COMPLETE"
+      elif game.currentPlayer in 0 ..< names.len:
+        game.playerName(game.currentPlayer, names) & "'s turn"
+      elif human: (if yourTurn: "YOUR TURN" else: "OPPONENT'S TURN")
+      else: "PLAYER " & $(game.currentPlayer + 1) & "'S TURN",
+    yourTurn and not game.gameOver)
+
+proc matchContextCopy*(play: TablePlay, game: GameState):
+    tuple[title, detail, helper: string] =
+  ## One message surface. Action prompts replace status chatter instead of
+  ## repeating it in a banner, a status strip and the screen's bottom edge.
+  if game.gameOver or play.choosing:
+    return
+  if play.tossPicking:
+    let pending = game.pendingToss
+    result.title = if pending.count == 1: "Choose a card to discard"
+      else: &"Discard {pending.count} cards ({play.tossPicks.len} chosen)"
+    result.detail = &"{pending.source}: {pending.text}"
+    result.helper = "Select cards in your hand. Click the board to clear your picks."
+  elif play.pendingTargeting:
+    let
+      card = play.pendingCard
+      rules = if play.pendingTrigger: game.waitingTriggerRules().rules else: card.rules
+      step = play.pendingPicks.len
+      board = game.boardCards()
+      count = rules.targetCount(play.pendingPicks, board)
+      prompt = rules.targetPrompt(card, step, play.pendingPicks, board)
+      source = if play.pendingTrigger: game.waitingTriggerName() else: card.name
+    result.title = prompt.choose & (if count > 1: &" ({step + 1} of {count})" else: "")
+    result.detail = &"{source}: {prompt.rule}"
+    result.helper = if play.pendingTrigger: "Click the empty board for no target."
+      elif card.kind != Spell: "Right-click or the empty board: no target."
+      else: "Click the empty board to cancel."
+  elif play.attackActive or play.selectedAttackers.len > 0:
+    result.title = if play.attackActive: "Attacking" else: "Choose an attack target"
+    result.detail = if play.attackActive: "Your minions are attacking."
+      else: "Select more of your minions, or an enemy minion or hero."
+    if not play.attackActive:
+      result.helper = "Right-click to cancel."
+  else:
+    result.detail = if play.statusMessage == "Your turn. Select a card to play.":
+        "Select a card to play."
+      else: play.statusMessage
+
+proc drawMatchContext*(sk: Silky, centerX, availableWidth: float32,
+    play: TablePlay, game: GameState) =
+  let (title, detail, helper) = matchContextCopy(play, game)
+  if title.len + detail.len + helper.len == 0:
+    return
+  let
+    maxWidth = max(240'f32, min(820'f32, availableWidth))
+    measured = max(sk.getTextSize("AmethystAction", title).x * 0.72'f32,
+      max(sk.getTextSize("AmethystHelper", detail).x,
+        sk.getTextSize("AmethystHelper", helper).x * 0.84'f32))
+    width = min(maxWidth, max(320'f32, measured + 48))
+    inner = width - 48
+    titleLines = sk.wrappedLines("AmethystAction", title, inner / 0.72'f32)
+    detailLines = sk.wrappedLines("AmethystHelper", detail, inner)
+    helperLines = sk.wrappedLines("AmethystHelper", helper, inner / 0.84'f32)
+    titleHeight = if title.len > 0: titleLines.len.float32 * 40 + 6 else: 0'f32
+    detailHeight = if detail.len > 0: detailLines.len.float32 * 32 else: 0'f32
+    helperHeight = if helper.len > 0: helperLines.len.float32 * 28 + 10 else: 0'f32
+    height = 40 + titleHeight + detailHeight + helperHeight
+    area = rect(centerX - width * 0.5'f32, MatchContextTop, width, height)
+  sk.drawAmethystHintPanel(area)
+  var y = area.y + 20
+  if title.len > 0:
+    for line in titleLines:
+      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 40),
+        textScale = 0.72, align = LeftAlign)
+      y += 40
+    y += 6
+  if detail.len > 0:
+    for line in detailLines:
+      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 32),
+        font = "AmethystHelper", align = LeftAlign)
+      y += 32
+  if helper.len > 0:
+    y += 10
+    for line in helperLines:
+      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 28),
+        font = "AmethystHelper", textScale = 0.84, align = LeftAlign,
+        color = AmethystMuted)
+      y += 28
+
+proc drawMatchContext*(sk: Silky, window: Window, play: TablePlay,
+    game: GameState) =
+  sk.drawMatchContext(hudSize(window).x * 0.5'f32,
+    min(920'f32, hudSize(window).x - (MatchPlayerPanelWidth + 52) * 2), play, game)
 
 proc drawTossPrompt*(sk: Silky, window: Window, play: TablePlay,
     game: GameState, centerX = hudSize(window).x * 0.5'f32) =
@@ -611,55 +1007,134 @@ proc drawCombatPrompt*(sk: Silky, window: Window, play: TablePlay,
     CenterAlign
   )
 
-proc drawMatchResult*(sk: Silky, window: Window, play: TablePlay,
-    game: GameState, humanSeat: int,
-    centerX = hudSize(window).x * 0.5'f32,
-    names: openArray[string] = []) =
-  ## Who won, once the match is over and the table has settled. `humanSeat`
-  ## is the player reading it as "you", or -1.
-  if not game.gameOver or not play.presentationIdle(game):
+type MatchResultLayout* = object
+  outer*, body*, glyph*, heading*, title*, divider*, detail*: Rect
+  scale*, artScale*: float32
+  lines*: seq[string]
+
+proc matchResultCopy*(game: GameState, humanSeat: int,
+    names: openArray[string] = []): tuple[title, detail: string] =
+  if not game.gameOver or game.winner notin 0 ..< game.players.len:
     return
   let
-    winnerAccent =
-      game.players[game.winner].heroClass.classUiColor()
-    winnerText =
-      if game.winner in 0 ..< names.len:
-        game.playerName(game.winner, names) & " WINS!"
-      elif humanSeat >= 0:
-        (if game.winner == humanSeat: "YOU WIN!" else: "YOU LOSE!")
-      else:
-        &"PLAYER {game.winner + 1} WINS!"
-    winnerDetail =
-      &"Turn {game.turnNumber}: " &
-      (if game.winner in 0 ..< names.len:
-        game.playerName(game.winner, names) & " is victorious."
-      else:
-        game.players[game.winner].heroClass.className() & " is victorious.")
-    overlay = UiRect(
-      origin: vec2(
-        centerX - 380,
-        hudSize(window).y * 0.5'f32 - 80),
-      size: vec2(760, 160))
-  let winnerFont =
-    if sk.getTextSize("H1", winnerText).x <= overlay.size.x: "H1"
-    else: "Heading"
-  sk.drawHudNotice(overlay)
-  sk.drawLabel(
-    sk.fittedLabel(winnerText, overlay.size.x, winnerFont),
-    overlay.origin + vec2(0, 18),
-    vec2(overlay.size.x, 70),
-    winnerAccent,
-    winnerFont,
-    CenterAlign
-  )
-  sk.drawLabel(
-    sk.fittedLabel(winnerDetail, overlay.size.x, "Default"),
-    overlay.origin + vec2(0, 100),
-    vec2(overlay.size.x, 40),
-    rgbx(205, 209, 219, 255),
-    "Default",
-    CenterAlign
-  )
+    name = game.playerName(game.winner, names)
+    detail = game.players[game.winner].heroClass.className() & " · Turn " & $game.turnNumber
+  result.title = if humanSeat >= 0:
+      (if game.winner == humanSeat: "Victory" else: "Defeat")
+    else: name & " wins"
+  result.detail = if humanSeat >= 0: name & " · " & detail else: detail
+
+proc matchResultLayout*(sk: Silky, view: Vec2, centerX: float32,
+    detail: string): MatchResultLayout =
+  const Width = 720'f32
+  let
+    skin = AmethystResultPanel
+    headingTop = max(30'f32, (AmethystResultCrest[1] + AmethystResultCrest[3] -
+      skin.body[1]).float32 * AmethystResultScale + 8)
+    titleTop = headingTop + 28
+    dividerTop = titleTop + 68
+    detailTop = dividerTop + 36
+    lines = sk.wrappedLines("AmethystHelper", detail, (Width - 64) / 0.85'f32)
+    detailHeight = max(30'f32, lines.len.float32 * 30)
+    height = max(230'f32, detailTop + detailHeight + 20)
+    fullWidth = Width + (skin.width - skin.body[2]).float32 * AmethystResultScale
+    fullHeight = height + (skin.height - skin.body[3]).float32 * AmethystResultScale
+    scale = min(1'f32, min((view.x - 24) / fullWidth, (view.y - 24) / fullHeight))
+    outerSize = vec2(fullWidth, fullHeight) * scale
+    outerOrigin = vec2(clamp(centerX - outerSize.x * 0.5'f32, 12'f32,
+      view.x - 12 - outerSize.x), (view.y - outerSize.y) * 0.5'f32)
+    origin = outerOrigin + vec2(skin.body[0].float32, skin.body[1].float32) *
+      AmethystResultScale * scale
+  result.outer = rect(outerOrigin, outerSize)
+  result.body = rect(origin, vec2(Width, height) * scale)
+  result.scale = scale
+  result.artScale = AmethystResultScale * scale
+  result.glyph = amethystResultGlyphRect(result.body, result.artScale)
+  result.heading = rect(origin + vec2(32, headingTop) * scale, vec2(Width - 64, 24) * scale)
+  result.title = rect(origin + vec2(32, titleTop) * scale, vec2(Width - 64, 64) * scale)
+  result.divider = rect(origin + vec2((Width - 200) * 0.5'f32, dividerTop) * scale,
+    vec2(200, 24) * scale)
+  result.detail = rect(origin + vec2(32, detailTop) * scale, vec2(Width - 64, detailHeight) * scale)
+  result.lines = lines
+
+proc drawMatchResult*(sk: Silky, view: Vec2, game: GameState, humanSeat: int,
+    centerX: float32, names: openArray[string] = []) =
+  let copy = matchResultCopy(game, humanSeat, names)
+  if copy.title.len == 0:
+    return
+  let layout = sk.matchResultLayout(view, centerX, copy.detail)
+  sk.drawAmethystResultPanel(layout.body, layout.artScale)
+  sk.drawMatchClassGlyph(HudClassIcon[game.players[game.winner].heroClass],
+    layout.glyph)
+  sk.drawAmethystLabel("MATCH ENDED", layout.heading, font = "AmethystHelper",
+    textScale = 0.72'f32 * layout.scale, color = AmethystMuted)
+  sk.drawAmethystLabel(copy.title, layout.title, font = "AmethystTitle",
+    textScale = min(0.9'f32 * layout.scale, layout.title.w * 0.98'f32 /
+      max(1'f32, sk.getTextSize("AmethystTitle", copy.title).x)))
+  sk.drawAmethystResultDivider(layout.divider)
+  for i, line in layout.lines:
+    sk.drawAmethystLabel(line, rect(layout.detail.x,
+      layout.detail.y + i.float32 * 30 * layout.scale, layout.detail.w, 30 * layout.scale),
+      font = "AmethystHelper", textScale = 0.85'f32 * layout.scale, color = AmethystMuted)
+
+when defined(cacUiReview) and defined(emscripten):
+  {.emit: """
+  #include <emscripten.h>
+  EM_JS(int, cacResultReview, (), {
+    if (typeof window === 'undefined') return 0;
+    var value = new URLSearchParams(window.location.search).get('hud-result');
+    return value === 'victory' ? 1 : value === 'defeat' ? 2 : value === 'spectator' ? 3 : 0;
+  });
+  """.}
+  proc cacResultReview(): cint {.importc, nodecl.}
+
+proc drawMatchResult*(sk: Silky, window: Window, play: TablePlay,
+    game: GameState, humanSeat: int,
+    centerX = hudSize(window).x * 0.5'f32, names: openArray[string] = []) =
+  ## Result presentation still waits for the real final animations to settle.
+  when defined(cacUiReview) and defined(emscripten):
+    let mode = cacResultReview()
+    if mode > 0:
+      var initialized {.global.}: bool
+      var fixture {.global.}: GameState
+      if not initialized:
+        fixture = newGame(Archer, Mage, 42)
+        initialized = true
+      fixture.gameOver = true
+      fixture.turnNumber = 12
+      fixture.winner = if mode == 2: 1 else: 0
+      sk.drawMatchResult(hudSize(window), fixture, if mode == 3: -1 else: 0,
+        centerX, ["Row", "Player 2"])
+      return
+  if game.gameOver and play.presentationIdle(game):
+    sk.drawMatchResult(hudSize(window), game, humanSeat, centerX, names)
+
+proc matchPileTooltipRect*(sk: Silky, view, anchor: Vec2, label: string): Rect =
+  const Margin = 12'f32
+  let
+    width = min(max(154'f32, sk.getTextSize("AmethystHelper", label).x * 0.84'f32 + 32),
+      view.x - Margin * 2)
+    height = min(44'f32, view.y - Margin * 2)
+  rect(clamp(anchor.x - width * 0.5'f32, Margin, view.x - width - Margin),
+    clamp(anchor.y - height * 0.5'f32, Margin, view.y - height - Margin), width, height)
+
+proc drawMatchPileTooltip*(sk: Silky, view, anchor: Vec2, discarded: bool,
+    count: int, avoid = UiRect(), avoiding = false): bool =
+  if avoiding and avoid.contains(sk.mousePos):
+    return false
+  let
+    label = (if discarded: "Discard " else: "Deck ") & $count
+    area = sk.matchPileTooltipRect(view, anchor, label)
+  if avoiding and area.x < avoid.origin.x + avoid.size.x and
+      area.x + area.w > avoid.origin.x and
+      area.y < avoid.origin.y + avoid.size.y and
+      area.y + area.h > avoid.origin.y:
+    return false
+  sk.drawAmethystHintPanel(area)
+  sk.drawAmethystLabel(label, rect(area.xy + vec2(8, 0), area.wh - vec2(16, 0)),
+    font = "AmethystHelper", textScale = min(0.84'f32,
+      (area.w - 16) / max(1'f32, sk.getTextSize("AmethystHelper", label).x)))
+  true
 
 proc drawPileTooltip*(sk: Silky, window: Window,
     pile: tuple[found: bool, player: int, discarded: bool, count: int,
@@ -667,18 +1142,11 @@ proc drawPileTooltip*(sk: Silky, window: Window,
     viewProjection: Mat4, avoid = UiRect(), avoiding = false) =
   ## How many cards the hovered deck or discard pile holds, above the pile.
   ## The inspector blocks hover beneath it and labels across its card.
-  if not pile.found or (avoiding and avoid.contains(sk.mousePos)):
+  if not pile.found:
     return
-  let origin = screenPosition(window, pile.anchor, viewProjection) /
-    hudScale(window) + vec2(-77, -22)
-  if avoiding and origin.x < avoid.origin.x + avoid.size.x and
-      origin.x + 154 > avoid.origin.x and
-      origin.y < avoid.origin.y + avoid.size.y and
-      origin.y + 44 > avoid.origin.y:
-    return
-  sk.hudSprite("pile-label", origin, vec2(154, 44))
-  sk.drawLabel((if pile.discarded: "DISCARD " else: "DECK ") & $pile.count,
-    origin + vec2(5, 0), vec2(144, 44), HudIvory, "Small", CenterAlign)
+  discard sk.drawMatchPileTooltip(hudSize(window),
+    screenPosition(window, pile.anchor, viewProjection) / hudScale(window),
+    pile.discarded, pile.count, avoid, avoiding)
 
 proc addHudHalo*(renderer: var VfxRenderer, window: Window, rect: UiRect,
     time: float32) =

@@ -6,7 +6,7 @@ import
   std/[importutils, os],
   bumpy, opengl, pixie, silky, vmath, windy/internal,
   polyworld/[chrome, viewers],
-  ../[homes, paths], ../ui/[frontendassets, hud]
+  ../[homes, paths], ../ui/[frontendassets, hud, navigation]
 
 privateAccess(Window)
 
@@ -134,8 +134,9 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
   doAssert click(layout.tiles[2]) == CacOpenDecks
   doAssert tap(layout.tiles[1]) == CacPlayMultiplayer
   doAssert click(layout.corner[0]) == CacOpenReplays
-  doAssert click(layout.corner[1]) == CacOpenSettings
-  doAssert tap(layout.corner[2]) == CacExitGame
+  doAssert click(layout.corner[1]) == CacExitGame
+  # Settings is the gear every screen shows, top right.
+  doAssert tap(sk.navigationLayout(window).gear) == CacOpenSettings
   doAssert click(layout.chip) == CacEditName
   # The retry answers only while it shows. Without it the tiles may reach
   # its place.
@@ -151,12 +152,12 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
   focus = 0
   doAssert frame(key = KeyUp) == CacStayHome
   doAssert focus == 5
-  doAssert frame(key = KeyEnter) == CacExitGame
+  doAssert frame(key = KeyEnter) == CacOpenSettings
   doAssert frame(key = KeyTab) == CacStayHome
   doAssert focus == 0
   doAssert frame(key = KeyEnter) == CacPlaySingle
   for expected in [CacPlayMultiplayer, CacOpenDecks, CacOpenReplays,
-      CacOpenSettings]:
+      CacExitGame]:
     discard frame(key = KeyDown)
     doAssert frame(key = KeyEnter) == expected
 

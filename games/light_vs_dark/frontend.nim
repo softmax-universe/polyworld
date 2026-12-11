@@ -202,7 +202,7 @@ proc runFrontend*() =
   roomName = defaultGameName(preferences.name)
   let
     base = bundledBot("Base bot", "base")
-    bundled = @[base, bundledBot("Beliy (v11)", "beliy"),
+    bundled = @[base, bundledBot("Beliy (v14)", "beliy"),
       bundledBot("Podlyanka (proxy rush)", "podlyanka"),
       bundledBot("Natisk (Soldier rush)", "natisk"),
       bundledBot("Chernoknizhnik (Daemon rush)", "chernoknizhnik"),

@@ -16,6 +16,7 @@ const
 type LvdConfig* = object
   seed*: int32 = 2026
   maxTicks*: int32 = DefaultDurationTicks
+  botCommandDelayTicks*: int32 = 3
   playerCount*: int = 2
   teamCount*: int
   players*: seq[PlayerConfig]
@@ -177,8 +178,9 @@ proc validate*(config: LvdConfig) =
   if config.playerCount notin 1 .. MaxSeats:
     raise newException(LvdError, "Player count exceeds relay seat capacity")
   if config.maxTicks notin 0'i32 .. SharedTickRate * 60 * 60 or
+    config.botCommandDelayTicks notin 0'i32 .. SharedTickRate or
     config.playerSlot < 0 or config.playerSlot > config.playerCount:
-      raise newException(LvdError, "Invalid match duration or human slot")
+      raise newException(LvdError, "Invalid match duration, command delay, or human slot")
   if config.players.len notin [0, config.playerCount]:
     raise newException(LvdError, "Player names must match the complete roster")
   if config.teamCount notin 0 .. MaxSeats:

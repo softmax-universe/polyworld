@@ -32,6 +32,7 @@ when defined(coworld):
     teams: seq[int32]
     warGraceSeconds: int32 = 10
     diplomacyOfferSeconds: int32 = 60
+    botCommandDelayTicks: int32 = BotCommandDelayTicks
 
   proc renameHook(value: var HostedMapOptions, fieldName: var string) =
     ## Accepts the hosted contract's snake case map parameters.
@@ -43,9 +44,12 @@ when defined(coworld):
     of "diplomacymode": fieldName = "diplomacyMode"
     of "wargraceseconds": fieldName = "warGraceSeconds"
     of "diplomacyofferseconds": fieldName = "diplomacyOfferSeconds"
+    of "botcommanddelayticks", "commanddelayticks":
+      fieldName = "botCommandDelayTicks"
     else: discard
 
-  proc hostedMapSettings(diplomacy: var DiplomacySettings): MapSettings =
+  proc hostedMapSettings(diplomacy: var DiplomacySettings,
+      commandDelay: var int32): MapSettings =
     ## Reads hosted map settings without changing the shared game config.
     var options: HostedMapOptions
     try:
@@ -76,6 +80,10 @@ when defined(coworld):
       offerSeconds: options.diplomacyOfferSeconds
     )
     diplomacy.validate()
+    if options.botCommandDelayTicks notin 0'i32 .. MaxBotCommandDelayTicks:
+      raise newException(LvdError,
+        "bot_command_delay_ticks must be between 0 and " & $MaxBotCommandDelayTicks)
+    commandDelay = options.botCommandDelayTicks
 
 const SupportedFlags =
   when defined(headless):
@@ -106,6 +114,15 @@ The default match lasts 20 minutes and uses seed 2026.
 Compile with -d:headless for a command-line match.
 Compile with -d:emscripten for the web backend.
 Screenshots work in ordinary graphical builds."""
+
+var
+  diplomacySettings* = DiplomacySettings()
+  mapSettings* = MapSettings()
+  botCommandDelayTicks* = BotCommandDelayTicks
+  options* = GameOptions(seed: DefaultSeed, maximumTicks: DefaultDurationTicks,
+    seconds: DefaultMinutes * 60, speed: 1)
+  run*: Game
+  optionsInitialized = false
 
 proc parseGameOptions*(
   settings: var MapSettings, diplomacy: var DiplomacySettings,
@@ -162,6 +179,11 @@ proc parseGameOptions*(
         settings.minDistance = parsePositiveInt32(
           arguments.argumentValue(index, argument), argument
         )
+      of "--bot-command-delay-ticks", "--command-delay-ticks":
+        let parsed = parseInt32(arguments.argumentValue(index, argument), argument)
+        if parsed notin 0'i32 .. MaxBotCommandDelayTicks:
+          fail(argument & " must be between 0 and " & $MaxBotCommandDelayTicks)
+        botCommandDelayTicks = parsed
       of "--view":
         let view = arguments.argumentValue(index, "--view").toLowerAscii
         case view
@@ -195,20 +217,12 @@ proc parseGameOptions*(
     if result.viewMode > count:
       fail("--view names a player outside the roster")
 
-var
-  diplomacySettings* = DiplomacySettings()
-  mapSettings* = MapSettings()
-  options* = GameOptions(seed: DefaultSeed, maximumTicks: DefaultDurationTicks,
-    seconds: DefaultMinutes * 60, speed: 1)
-  run*: Game
-  optionsInitialized = false
-
 proc initializeOptions*() =
   ## Menu startup parses options without constructing terrain or policy VMs.
   if optionsInitialized:
     return
   when defined(coworld):
-    mapSettings = hostedMapSettings(diplomacySettings)
+    mapSettings = hostedMapSettings(diplomacySettings, botCommandDelayTicks)
     options = coworldOptions(0, tickLimit = 40 * 60 * TickRate)
   else:
     when defined(headless):
@@ -284,7 +298,7 @@ proc initializeMatch*() =
     profileBlock "map":
       gameMap = generateMap(mapSeed, playerCount, mapSettings, diplomacySettings.teams)
     gameMap.validateMap()
-    run = newGame(gameMap, maximumTicks, diplomacySettings)
+    run = newGame(gameMap, maximumTicks, diplomacySettings, botCommandDelayTicks)
     let
       kinds = controllerKinds(playerCount, options.playerSlot)
       expanded = options.botGroups.expandBotSources(kinds)
@@ -323,6 +337,7 @@ proc initializeLocalMatch*(config: LvdConfig, sources: openArray[string]) =
   run = fresh
   mapSettings = config.mapSettings
   diplomacySettings = config.diplomacySettings
+  botCommandDelayTicks = config.botCommandDelayTicks
   options.seed = config.seed
   options.maximumTicks = config.maxTicks
   options.seconds = config.maxTicks div TickRate

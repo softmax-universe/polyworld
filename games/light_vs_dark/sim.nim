@@ -48,6 +48,7 @@ const
   CatapultAimAngle = 0.03'fx
   FireOnMovePauseTicks = 5'i32
   BotCommandDelayTicks* = 3'i32
+  MaxBotCommandDelayTicks* = TickRate
   PathArrive = 0.35'fx
   FixedHalf = 0.5'fx
   FixedQuarter = 0.25'fx
@@ -411,6 +412,7 @@ type
     networked*: bool
     submissions*: seq[ReplayAction]
     delayedBotActions*: seq[ReplayAction]
+    botCommandDelayTicks*: int32 = BotCommandDelayTicks
     chatSubmissions*: seq[ChatSubmission]
     networkActions*: seq[ReplayAction]
     mapPingActions*: seq[ReplayAction]
@@ -6965,8 +6967,9 @@ proc queueBotAction*(game: Game, kind: uint8, player, entityId: int32,
   if player < 0 or player >= game.world.players.len or
       not offset.validTileOffset or game.delayedBotActions.len >= 4096:
     return
+  let delay = max(0'i32, game.botCommandDelayTicks)
   game.delayedBotActions.add ReplayAction(
-    tick: uint32(game.world.tick + BotCommandDelayTicks),
+    tick: uint32(game.world.tick + delay),
     playerId: player,
     kind: kind,
     entityId: entityId,
@@ -8141,13 +8144,15 @@ proc sampleMetrics*(game: Game, force = false) =
   game.history.capture(game.metrics, game.world.tick, force)
 
 proc newGame*(
-  map: MapData, maximumTicks: int32, settings = DiplomacySettings()
+  map: MapData, maximumTicks: int32, settings = DiplomacySettings(),
+  botCommandDelayTicks = BotCommandDelayTicks
 ): Game =
   ## Builds one match session around a fresh world.
   result = Game(
     inboxes: newSeq[Mailbox](map.hallOrigin.len),
     metrics: newMetrics(map.hallOrigin.len, TickRate),
     world: newWorld(map, maximumTicks, settings),
+    botCommandDelayTicks: max(0'i32, botCommandDelayTicks),
     mapSeed: map.seed,
     maximumTicks: maximumTicks
   )

@@ -121,7 +121,7 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
   let map = generateMap(config.seed, config.playerCount, config.mapSettings,
     diplomacy.teams)
   map.validateMap()
-  result = newGame(map, config.maxTicks, diplomacy)
+  result = newGame(map, config.maxTicks, diplomacy, config.botCommandDelayTicks)
   var setup = Setup(mapSeed: config.seed, tickRate: uint16(TickRate),
     gridTiles: uint16(map.side), decisionTicks: uint16(DecisionTicks),
     maximumTicks: uint32(config.maxTicks), mapHash: map.hash,

@@ -758,7 +758,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
         var copy = newString(text.len)
         for i, ch in text: copy[i] = ch
         activeGame.delayedBotActions.add ReplayAction(
-          tick: uint32(activeGame.world.tick + BotCommandDelayTicks),
+          tick: uint32(activeGame.world.tick + max(0'i32, activeGame.botCommandDelayTicks)),
           playerId: playerId,
           kind: ActionChat,
           target: target,

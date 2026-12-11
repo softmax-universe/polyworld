@@ -106,6 +106,13 @@
           "maximum": 3600,
           "default": 60
         },
+        "bot_command_delay_ticks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24,
+          "default": 3,
+          "description": "Uniform bot command delay in simulation ticks (default 3 ticks = 125ms at 24 ticks/s)."
+        },
         "teams": {
           "type": "array",
           "maxItems": 64,

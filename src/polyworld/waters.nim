@@ -647,6 +647,10 @@ proc buildShoreFields*() =
 proc captureScene*(size: IVec2) {.measure.} =
   ## Copies the current scene's colour and 24-bit depth into the water textures.
   ## Preserves the caller's targets, including an offscreen screenshot buffer.
+  if size.x <= 0 or size.y <= 0:
+    # A browser frame has no area while its page lays out, and no texture can
+    # be that size. Nothing is drawn into such a view either.
+    return
   var readFramebuffer, drawFramebuffer: GLint
   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, readFramebuffer.addr)
   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, drawFramebuffer.addr)

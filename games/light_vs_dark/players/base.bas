@@ -61,14 +61,17 @@
 ' Building positions are the minimum x/y corner; width runs along x and
 ' depth along y. buildFootprint returns the larger of the two dimensions.
 '
-' COMMANDS, all return 1 when accepted and 0 when refused.
+' COMMANDS are fire-and-forget and always return 0. Local/hosted commands
+' land after bot_command_delay_ticks (default 3); multiplayer uses the relay.
+' Confirm later with live observations/queues and throttle in-flight orders.
 '   moveUnit(id, x, y)          attackMove(id, x, y)
 '   attackUnit(id, targetId)
 '   harvest(id, target, isTree) build(peonId, kind, x, y)
 '   deposit(id, hallId)
 '   train(buildingId, kind)     setRally(buildingId, x, y)
 '   upgradeTower(buildingId, path)
-'   cancel(id)                  orderFailed(id)
+'   cancel(id)
+' orderFailed(id) is a read-only query, not a command acknowledgement.
 '   combatMicro(id)
 ' Tower paths are 1 Guard and 2 Cannon; a base Tower cannot attack.
 ' harvest wants a mine id with isTree 0, or a tile index with isTree 1.
@@ -84,7 +87,7 @@
 ' declareWar(player), withdrawWar(player), endAlliance(player)
 ' offerPeace(player), offerAlliance(player)
 ' acceptOffer(player, id), declineOffer(player, id), withdrawOffer(player, id)
-' Reply with the exact current offer ID. Commands return 1 or 0.
+' Reply with the exact current offer ID. Commands always return 0.
 
 sub trySite(siteX, siteY)
   if placed <> 0 or canPlaceFor(builderPeon, wanted, siteX, siteY) = 0 then

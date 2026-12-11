@@ -543,26 +543,23 @@ sub proxyCombat()
     end if
     if cTarget <> 0 then
       if cMode(cSlot) <> 2 or cLast(cSlot) <> cTarget or cUs(cI) < 2 then
-        if attackUnit(cId, cTarget) <> 0 then
-          cMode(cSlot) = 2
-          cLast(cSlot) = cTarget
-          print "PR worker " + str$(worldTick) + " unit " + str$(cId) + " target " + str$(cTarget) + " mine " + str$(pMine)
-        end if
+        cDiscard = attackUnit(cId, cTarget)
+        ' Record intent; the next observation decides whether to retry.
+        cMode(cSlot) = 2
+        cLast(cSlot) = cTarget
+        print "PR worker order " + str$(worldTick) + " unit " + str$(cId) + " target " + str$(cTarget) + " mine " + str$(pMine)
       end if
     elseif cTX >= 0 and cTY >= 0 and cTX < mapSize and cTY < mapSize then
       if cMode(cSlot) <> cCmd or cGX(cSlot) <> cTX or cGY(cSlot) <> cTY or cUs(cI) = 0 then
-        cAccepted = 0
         if cCmd = 0 then
-          cAccepted = moveUnit(cId, cTX, cTY)
+          cDiscard = moveUnit(cId, cTX, cTY)
         else
-          cAccepted = attackMove(cId, cTX, cTY)
+          cDiscard = attackMove(cId, cTX, cTY)
         end if
-        if cAccepted <> 0 then
-          cMode(cSlot) = cCmd
-          cGX(cSlot) = cTX
-          cGY(cSlot) = cTY
-          print "PR camp " + str$(worldTick) + " unit " + str$(cId) + " at " + str$(cTX) + "," + str$(cTY) + " mode " + str$(cCmd) + " mine " + str$(pMine)
-        end if
+        cMode(cSlot) = cCmd
+        cGX(cSlot) = cTX
+        cGY(cSlot) = cTY
+        print "PR camp order " + str$(worldTick) + " unit " + str$(cId) + " at " + str$(cTX) + "," + str$(cTY) + " mode " + str$(cCmd) + " mine " + str$(pMine)
       end if
     end if
     cI = cI + 1

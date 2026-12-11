@@ -133,15 +133,20 @@ while i < ownBuildings + ownUnits
   id = obsId(i)
   kind = obsSub(i)
   key = id mod 8192
-  if kind = 3 then
-    if unitHoldFire(id) = 0 then discarded = setHoldFire(id, 1)
+  if kind = 3 and worldTick >= cmdReadyTick(key mod 256) then
+    casterOrderIssued = 0
+    if unitHoldFire(id) = 0 then
+      discarded = setHoldFire(id, 1)
+      casterOrderIssued = 1
+    end if
     if unitSelfPreservation(id) = 0 then
       discarded = setSelfPreservation(id, 1)
+      casterOrderIssued = 1
     end if
-    if worldTick >= cmdReadyTick(key mod 256) and mana(id) >= spellManaCost(5) and canCast(id, 5, 0, 0) <> 0 then
+    if mana(id) >= spellManaCost(5) and canCast(id, 5, 0, 0) <> 0 then
       discarded = castSpell(id, 5, 0, 0)
-      cmdReadyTick(key mod 256) = worldTick + 6
-      daemonCasts = daemonCasts + 1
+      casterOrderIssued = 1
+      daemonCastOrders = daemonCastOrders + 1
     end if
     parkX = homeX + 2
     parkY = homeY + 2
@@ -160,14 +165,16 @@ while i < ownBuildings + ownUnits
     if obsIdle(i) <> 0 or obsFailed(i) <> 0 then
       if distance(obsX(i), obsY(i), parkX, parkY) > 2 and tilePassable(parkX, parkY) <> 0 then
         discarded = moveUnit(id, parkX, parkY)
+        casterOrderIssued = 1
       end if
     end if
+    if casterOrderIssued <> 0 then cmdReadyTick(key mod 256) = worldTick + tickRate + 1
   elseif kind = 7 and enemyPlayer >= 0 then
     if worldTick >= cmdReadyTick(key mod 256) and (sentId(key) <> id or sentEnemy(key) <> enemyPlayer or obsIdle(i) <> 0 or obsFailed(i) <> 0) then
       discarded = attackMove(id, enemyHomeX, enemyHomeY)
       sentId(key) = id
       sentEnemy(key) = enemyPlayer
-      cmdReadyTick(key mod 256) = worldTick + 4
+      cmdReadyTick(key mod 256) = worldTick + tickRate + 1
     end if
   end if
   i = i + 1

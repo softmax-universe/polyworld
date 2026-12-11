@@ -92,8 +92,10 @@ before issuing Raise Dead. Corpse observations use current shared vision.
 ## Orders and queues
 
 All script commands are **fire-and-forget**: they always return `0` (never a
-`1`/`0` success flag) and enter a uniform **3-tick command delay** locally (or
-the network relay round-trip in multiplayer) before the simulation validates and
+`1`/`0` success flag) and enter a uniform command delay locally (default
+**3 ticks**, configurable through `bot_command_delay_ticks` in world config or
+`--bot-command-delay-ticks` on the CLI), or the network relay round-trip in
+multiplayer, before the simulation validates and
 applies them. Never branch on command return values or assume an order took
 effect on the same tick; instead observe world state on later ticks (`gold`,
 `wood`, `trainingCount`, `buildQueueCount`, `queuedResearchCount`, `obs*`,
@@ -225,8 +227,9 @@ vision and hostility rules.
 `combatMicro(unitId)` checks an owned military unit for a short retreat
 behind healthier troops when an enemy is targeting it. Otherwise, it looks
 for the lowest-health enemy already in weapon range near the next strike.
-It returns 2 for a retreat, 1 for a target switch, and 0 when it leaves the
-order alone. A temporary order can resume its original attack-move afterward.
+It always returns `0`; inspect later unit observations to see whether its
+delayed retreat or target switch landed. A temporary order can resume its
+original attack-move afterward.
 
 `unitFirepower(kind)` estimates base single-target damage per tick against
 unarmored targets, with a Soldier worth 100. It accounts for attack cooldown
@@ -343,12 +346,13 @@ Missing or foreign workers and invalid slots give `0` for counts, payment
 states, and tickets, or `-1` for kinds and coordinates.
 
 ```basic
-accepted = moveUnit(peon, 20, 20)
-accepted = queueBuild(peon, 1, 24, 20)
-accepted = queueBuild(peon, 3, 28, 20)
-accepted = queueHarvest(peon, treeIndex, 1)
+ignored = moveUnit(peon, 20, 20)
+ignored = queueBuild(peon, 1, 24, 20)
+ignored = queueBuild(peon, 3, 28, 20)
+ignored = queueHarvest(peon, treeIndex, 1)
+' On a later decision, after the orders land:
 ticket = buildQueueTicket(peon, 1)
-if ticket > 0 then removed = cancelQueuedBuild(peon, ticket)
+if ticket > 0 then ignored = cancelQueuedBuild(peon, ticket)
 ```
 
 Do not resubmit this sequence every decision. Keep a script variable recording
@@ -383,11 +387,12 @@ used before the building is complete. Pass `0` to turn Repeat off.
 `trainingRepeat(building)` reports whether Repeat is on.
 
 ```basic
-accepted = train(barracks, soldierKind)
-accepted = queueTrain(barracks, archerKind)
-accepted = setTrainingRepeat(barracks, 1)
+ignored = train(barracks, soldierKind)
+ignored = queueTrain(barracks, archerKind)
+ignored = setTrainingRepeat(barracks, 1)
+' On a later decision, after the orders land:
 ticket = trainingTicket(barracks, 1)
-if ticket > 0 then removed = cancelTraining(barracks, ticket)
+if ticket > 0 then ignored = cancelTraining(barracks, ticket)
 ```
 
 `cancel(unit)` stops the unit and clears its pending orders. For buildings,
@@ -412,9 +417,9 @@ ordinary movement rally.
 `clearRally(building)` removes the assignment for future spawns.
 
 ```basic
-accepted = setRally(hall, treeIndex mod mapSize, treeIndex \ mapSize)
-accepted = train(hall, 0)
-accepted = train(hall, 0)
+ignored = setRally(hall, treeIndex mod mapSize, treeIndex \ mapSize)
+ignored = train(hall, 0)
+ignored = train(hall, 0)
 ```
 
 Research kinds are `0` Keenflight Arrows, `1` Tempered Edges, `2` Runed Plating,
@@ -567,7 +572,7 @@ with the same row layout and reachable destinations as human right-drag, then
 submits ordinary movement commands. Short lines gain more rows so the whole
 group fits.
 
-`lineMove` returns the number of accepted unit commands. Use `attack = 1` for an
+`lineMove` always returns `0` and submits delayed unit commands. Use `attack = 1` for an
 attack formation and `append = 1` to queue it. Workers also use attack-move
 in an attack formation. It consumes the staged gesture, including on refusal;
 start a new gesture before issuing another formation. The staging functions
@@ -584,5 +589,5 @@ accepted = lineAddUnit(firstSoldier)
 accepted = lineAddUnit(secondSoldier)
 accepted = lineAddPoint(20, 20)
 accepted = lineAddPoint(24, 21)
-issued = lineMove(1, 1)
+ignored = lineMove(1, 1)
 ```

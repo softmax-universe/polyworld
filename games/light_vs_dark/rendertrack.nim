@@ -506,7 +506,8 @@ proc captureRenderFrame*(
     )
 
   result.buildings.setLen(world.buildings.len)
-  for i, b in world.buildings:
+  for i in 0 ..< world.buildings.len:
+    let b = addr world.buildings[i]
     result.buildings[i] = RenderBuilding(
       id: b.id,
       owner: if b.owner < 0: RenderNeutralOwner else: uint8(clamp(b.owner, 0, 254)),
@@ -516,9 +517,9 @@ proc captureRenderFrame*(
       hp: uint16(clamp(b.hp, 0, int32(uint16.high))),
       maxHp: uint16(clamp(b.maxHp, 1, int32(uint16.high))),
       state: uint8(b.state.ord),
-      stage: buildingStageByte(b),
+      stage: buildingStageByte(b[]),
       upgrade: uint8(b.towerUpgrade.ord),
-      progress: buildingProgressByte(b)
+      progress: buildingProgressByte(b[])
     )
 
   for shot in world.projectiles:
@@ -1401,7 +1402,8 @@ proc captureRecordedFrame(
     )
 
   dest.buildings.setLen(world.buildings.len)
-  for i, b in world.buildings:
+  for i in 0 ..< world.buildings.len:
+    let b = addr world.buildings[i]
     dest.buildings[i] = RenderBuilding(
       id: b.id,
       owner: if b.owner < 0: RenderNeutralOwner else: uint8(clamp(b.owner, 0, 254)),
@@ -1411,9 +1413,9 @@ proc captureRecordedFrame(
       hp: uint16(clamp(b.hp, 0, int32(uint16.high))),
       maxHp: uint16(clamp(b.maxHp, 1, int32(uint16.high))),
       state: uint8(b.state.ord),
-      stage: buildingStageByte(b),
+      stage: buildingStageByte(b[]),
       upgrade: uint8(b.towerUpgrade.ord),
-      progress: buildingProgressByte(b)
+      progress: buildingProgressByte(b[])
     )
 
   dest.projectiles.setLen(0)
@@ -1786,7 +1788,8 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
 
   rec.curDyingUnitIds.setLen(0)
   var prevDyingCursor = 0
-  for u in world.units:
+  for i in 0 ..< world.units.len:
+    let u {.cursor.} = world.units[i]
     if u.owner >= 0 and u.owner < rec.appearanceSeen.len:
       if not rec.appearanceSeen[u.owner][u.kind]:
         rec.appearanceSeen[u.owner][u.kind] = true
@@ -1843,7 +1846,8 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
 
   rec.curDyingBuildingIds.setLen(0)
   prevDyingCursor = 0
-  for b in world.buildings:
+  for i in 0 ..< world.buildings.len:
+    let b = addr world.buildings[i]
     if b.state == BuildingDying:
       rec.curDyingBuildingIds.add b.id
       while prevDyingCursor < rec.prevDyingBuildingIds.len and

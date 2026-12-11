@@ -72,6 +72,20 @@ const
   FixedScreenMinLead = -3'fx
   FixedScreenWidth = 2'fx
   FixedScreenThreat = 1.9'fx
+  FixedSettleRadius = 3.5'fx
+  FixedSettleProgress = 0.01'fx
+  FixedSettleTouchMargin = 0.25'fx
+  FixedSettleFriendMargin = 0.05'fx
+  BodyStepFractions: array[1 .. 8, array[1 .. 8, Fixed]] = [
+    [FixedOne, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero],
+    [fixed(1) / fixed(2), FixedOne, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero],
+    [fixed(1) / fixed(3), fixed(2) / fixed(3), FixedOne, FixedZero, FixedZero, FixedZero, FixedZero, FixedZero],
+    [fixed(1) / fixed(4), fixed(2) / fixed(4), fixed(3) / fixed(4), FixedOne, FixedZero, FixedZero, FixedZero, FixedZero],
+    [fixed(1) / fixed(5), fixed(2) / fixed(5), fixed(3) / fixed(5), fixed(4) / fixed(5), FixedOne, FixedZero, FixedZero, FixedZero],
+    [fixed(1) / fixed(6), fixed(2) / fixed(6), fixed(3) / fixed(6), fixed(4) / fixed(6), fixed(5) / fixed(6), FixedOne, FixedZero, FixedZero],
+    [fixed(1) / fixed(7), fixed(2) / fixed(7), fixed(3) / fixed(7), fixed(4) / fixed(7), fixed(5) / fixed(7), fixed(6) / fixed(7), FixedOne, FixedZero],
+    [fixed(1) / fixed(8), fixed(2) / fixed(8), fixed(3) / fixed(8), fixed(4) / fixed(8), fixed(5) / fixed(8), fixed(6) / fixed(8), fixed(7) / fixed(8), FixedOne]
+  ]
   FallbackTiles = 3'i32
   RangedRetreatTicks = 3 * TickRate
   RangedRetreatBlockedTicks = TickRate div 4
@@ -222,6 +236,8 @@ type
     animation*: AnimationSlot
     animationTicks*: int32
     deathTicks*: int32
+    visionFpIdPlusOne: int32
+      ## Derived cached footprint entry id + 1 (`0` = uncached). Never hashed.
 
   BuildingState* = enum
     BuildingUnderConstruction, BuildingComplete, BuildingDying
@@ -368,6 +384,8 @@ type
     visionCounts: seq[seq[uint16]]    # HASH: derived, per-seat LOS overlap counts
     visionOverlayTiles: seq[seq[int32]] # HASH: derived, temporary reveals
     visionBuildingSources: seq[tuple[fpId: int32, owner: int32]] # HASH: derived
+    visionBuildingActiveIds: seq[int32] # HASH: derived, active building footprints
+    visionBuildingRecipientMask: array[MaxSeats, uint64] # HASH: derived
     visionBuildingSig: uint64         # HASH: derived
     visionBuildingCount: int          # HASH: derived
     visionBuildingBlockerEpoch: uint64 # HASH: derived
@@ -771,7 +789,9 @@ proc applyFootprintRemove(w: World, cells: openArray[int32], seatMask: uint64) =
 proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
   if seatMask == 0'u64 or x0 > x1 or y0 > y1:
     return
-  let side = w.map.side
+  let
+    side = w.map.side
+    rectCells = int((x1 - x0 + 1) * (y1 - y0 + 1))
   var m = seatMask
   while m != 0'u64:
     let
@@ -784,13 +804,17 @@ proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
       expBytes = addr w.explored[player]
       expW = addr w.exploredWords[player]
       overlays = addr w.visionOverlayTiles[player]
-    var newlyExplored = 0'i32
+    var
+      newlyExplored = 0'i32
+      n = overlays[].len
+    overlays[].setLen(n + rectCells)
     for y in y0 .. y1:
       let row = y * side
       for x in x0 .. x1:
         let idx = row + x
         if visStamp[][idx] != stamp:
-          overlays[].add idx
+          overlays[][n] = idx
+          inc n
           visStamp[][idx] = stamp
           let
             wordIdx = idx shr 6
@@ -800,6 +824,7 @@ proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
             expBytes[][idx] = 1'u8
             expW[][wordIdx] = expW[][wordIdx] or bitMask
             inc newlyExplored
+    overlays[].setLen(n)
     if newlyExplored != 0:
       w.exploredCount[player] += newlyExplored
 
@@ -859,6 +884,7 @@ proc rebuildVisionInternal(w: World) {.measure.} =
     if needExploredRebuild or (nPlayers > 0 and w.exploredWords[0].len != wordCount):
       w.rebuildExploredWords()
     w.visionField.resetFootprintPool(side, side)
+    w.visionBuildingActiveIds.setLen(0)
     w.visionDirtyBlockers.setLen(0)
     w.visionSyncedTerrainEpoch = w.visionTerrainEpoch
     w.visionBuildingValid = false
@@ -924,6 +950,13 @@ proc rebuildVisionInternal(w: World) {.measure.} =
             w.visionField.activeIds[writeIdx] = id
             inc writeIdx
         w.visionField.activeIds.setLen(writeIdx)
+        writeIdx = 0
+        for i in 0 ..< w.visionBuildingActiveIds.len:
+          let id = w.visionBuildingActiveIds[i]
+          if w.visionField.entries[id].activeSeats != 0'u64:
+            w.visionBuildingActiveIds[writeIdx] = id
+            inc writeIdx
+        w.visionBuildingActiveIds.setLen(writeIdx)
       w.visionDirtyBlockers.setLen(0)
       w.visionBuildingValid = false
 
@@ -940,23 +973,19 @@ proc rebuildVisionInternal(w: World) {.measure.} =
   let serial = w.visionField.beginFootprintPass()
   visionOccupiedMines.setLen(0)
 
-  template markFootprintId(id: int32, mask: uint64) =
-    if w.visionField.entries[id].touchSerial != serial:
-      w.visionField.entries[id].touchSerial = serial
+  template markFootprintId(id: int32, passSerial: uint32, mask: uint64) =
+    if w.visionField.entries[id].touchSerial != passSerial:
+      w.visionField.entries[id].touchSerial = passSerial
       w.visionField.entries[id].nextSeats = mask
-      w.visionField.touchedIds.add id
+      w.visionField.pushTouched(id)
     else:
       w.visionField.entries[id].nextSeats =
         w.visionField.entries[id].nextSeats or mask
 
-  template markSource(sx, sz, radius: int32, eyeHeight: int16, mask: uint64) =
-    if radius > 0 and sx >= 0 and sx < side and sz >= 0 and sz < side:
-      let id = w.visionField.getOrComputeFootprint(
-        sx, sz, radius, eyeHeight, w.map.heights, w.visionBlockers
-      )
-      markFootprintId(id, mask)
-
-  for unit in w.units:
+  # Unit footprints use eyeHeight 14; building footprints use eyeHeight 24,
+  # so their entry IDs in visionField are strictly disjoint.
+  for ui in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[ui]
     if unit.owner < 0 or unit.owner >= nPlayers or
         unit.state in {UnitDying, UnitInHall}:
       continue
@@ -967,59 +996,26 @@ proc rebuildVisionInternal(w: World) {.measure.} =
           w.buildings[mine].state != BuildingComplete:
         continue
       visionOccupiedMines.add (mine, mask)
-    markSource(
-      int32(unit.tile.x),
-      int32(unit.tile.y),
-      unitOf(unit.owner, unit.kind).sightTiles,
-      14'i16,
-      mask
-    )
-
-  var bSig = uint64(w.buildings.len) * 0x9e3779b97f4a7c15'u64
-  for structure in w.buildings:
-    if structure.state == BuildingComplete and structure.owner >= 0 and
-        structure.owner < nPlayers:
-      bSig = (bSig * 1099511628211'u64) xor
-        (uint64(uint32(structure.id)) or
-         (uint64(uint32(structure.owner)) shl 32)) xor
-        (uint64(uint16(structure.origin.x)) shl 16) xor
-        (uint64(uint16(structure.origin.y)) shl 48) xor
-        (uint64(structure.kind.ord) shl 8)
-
-  if w.visionBuildingValid and w.visionBuildingCount == w.buildings.len and
-      w.visionBuildingSig == bSig and
-      w.visionBuildingBlockerEpoch == w.visionBlockerEpoch:
-    for bs in w.visionBuildingSources:
-      markFootprintId(bs.fpId, recipientMask[bs.owner])
-  else:
-    w.visionBuildingSources.setLen(0)
-    for structure in w.buildings:
-      if structure.owner < 0 or structure.owner >= nPlayers or
-          structure.state != BuildingComplete:
-        continue
-      let radius = BuildingTable[structure.kind].sightTiles
-      if radius <= 0:
-        continue
-      let mask = recipientMask[structure.owner]
-      for y in int32(structure.origin.y) ..<
-          int32(structure.origin.y) + structure.footprint.depth:
-        if y < 0 or y >= side:
-          continue
-        for x in int32(structure.origin.x) ..<
-            int32(structure.origin.x) + structure.footprint.width:
-          if x >= 0 and x < side:
-            let id = w.visionField.getOrComputeFootprint(
-              x, y, radius, 24'i16, w.map.heights, w.visionBlockers
-            )
-            w.visionBuildingSources.add (id, structure.owner)
-            markFootprintId(id, mask)
-    w.visionBuildingValid = true
-    w.visionBuildingCount = w.buildings.len
-    w.visionBuildingSig = bSig
-    w.visionBuildingBlockerEpoch = w.visionBlockerEpoch
-
-  for id in w.visionField.touchedIds:
     let
+      sx = int32(unit.tile.x)
+      sz = int32(unit.tile.y)
+      radius = unitOf(unit.owner, unit.kind).sightTiles
+    if radius > 0 and sx >= 0 and sx < side and sz >= 0 and sz < side:
+      let key = packVisionKey(sx, sz, radius, 14'i16)
+      var id = unit.visionFpIdPlusOne - 1'i32
+      if id < 0 or id >= w.visionField.entries.len or
+          w.visionField.entries[id].key != key or
+          not w.visionField.entries[id].inUse or
+          not w.visionField.entries[id].valid:
+        id = w.visionField.getOrComputeFootprint(
+          sx, sz, radius, 14'i16, w.map.heights, w.visionBlockers
+        )
+        unit.visionFpIdPlusOne = id + 1'i32
+      markFootprintId(id, serial, mask)
+
+  for ti in 0 ..< w.visionField.touchedCount:
+    let
+      id = w.visionField.touchedIds[ti]
       oldSeats = w.visionField.entries[id].activeSeats
       newSeats = w.visionField.entries[id].nextSeats
     if oldSeats != newSeats:
@@ -1047,8 +1043,88 @@ proc rebuildVisionInternal(w: World) {.measure.} =
       inc writeIdx
   w.visionField.activeIds.setLen(writeIdx)
 
+  var bSig = uint64(w.buildings.len) * 0x9e3779b97f4a7c15'u64
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
+    if structure.state == BuildingComplete and structure.owner >= 0 and
+        structure.owner < nPlayers:
+      bSig = (bSig * 1099511628211'u64) xor
+        (uint64(uint32(structure.id)) or
+         (uint64(uint32(structure.owner)) shl 32)) xor
+        (uint64(uint16(structure.origin.x)) shl 16) xor
+        (uint64(uint16(structure.origin.y)) shl 48) xor
+        (uint64(structure.kind.ord) shl 8)
+
+  let
+    buildingsMatch = w.visionBuildingValid and
+      w.visionBuildingCount == w.buildings.len and
+      w.visionBuildingSig == bSig and
+      w.visionBuildingBlockerEpoch == w.visionBlockerEpoch
+    recipientsMatch = w.visionBuildingRecipientMask == recipientMask
+  if not (buildingsMatch and recipientsMatch):
+    let bSerial = w.visionField.beginFootprintPass()
+    if buildingsMatch:
+      for bs in w.visionBuildingSources:
+        markFootprintId(bs.fpId, bSerial, recipientMask[bs.owner])
+    else:
+      w.visionBuildingSources.setLen(0)
+      for bi in 0 ..< w.buildings.len:
+        let structure = addr w.buildings[bi]
+        if structure.owner < 0 or structure.owner >= nPlayers or
+            structure.state != BuildingComplete:
+          continue
+        let radius = BuildingTable[structure.kind].sightTiles
+        if radius <= 0:
+          continue
+        let mask = recipientMask[structure.owner]
+        for y in int32(structure.origin.y) ..<
+            int32(structure.origin.y) + structure.footprint.depth:
+          if y < 0 or y >= side:
+            continue
+          for x in int32(structure.origin.x) ..<
+              int32(structure.origin.x) + structure.footprint.width:
+            if x >= 0 and x < side:
+              let id = w.visionField.getOrComputeFootprint(
+                x, y, radius, 24'i16, w.map.heights, w.visionBlockers
+              )
+              w.visionBuildingSources.add (id, structure.owner)
+              markFootprintId(id, bSerial, mask)
+      w.visionBuildingValid = true
+      w.visionBuildingCount = w.buildings.len
+      w.visionBuildingSig = bSig
+      w.visionBuildingBlockerEpoch = w.visionBlockerEpoch
+    w.visionBuildingRecipientMask = recipientMask
+    for ti in 0 ..< w.visionField.touchedCount:
+      let
+        id = w.visionField.touchedIds[ti]
+        oldSeats = w.visionField.entries[id].activeSeats
+        newSeats = w.visionField.entries[id].nextSeats
+      if oldSeats != newSeats:
+        let
+          added = newSeats and (not oldSeats)
+          removed = oldSeats and (not newSeats)
+        if added != 0'u64:
+          w.applyFootprintAdd(w.visionField.entries[id].cells, added)
+        if removed != 0'u64:
+          w.applyFootprintRemove(w.visionField.entries[id].cells, removed)
+        w.visionField.entries[id].activeSeats = newSeats
+        if oldSeats == 0'u64 and newSeats != 0'u64:
+          w.visionBuildingActiveIds.add id
+    var bWriteIdx = 0
+    for i in 0 ..< w.visionBuildingActiveIds.len:
+      let id = w.visionBuildingActiveIds[i]
+      if w.visionField.entries[id].touchSerial != bSerial:
+        let removed = w.visionField.entries[id].activeSeats
+        if removed != 0'u64:
+          w.applyFootprintRemove(w.visionField.entries[id].cells, removed)
+          w.visionField.entries[id].activeSeats = 0'u64
+      if w.visionField.entries[id].activeSeats != 0'u64:
+        w.visionBuildingActiveIds[bWriteIdx] = id
+        inc bWriteIdx
+    w.visionBuildingActiveIds.setLen(bWriteIdx)
+
   for entry in visionOccupiedMines:
-    let structure = w.buildings[entry.mine]
+    let structure = addr w.buildings[entry.mine]
     w.paintOverlayRect(
       entry.mask,
       int32(structure.origin.x),
@@ -1197,6 +1273,125 @@ var
   softPush: seq[FixedVec2]
   trafficDirections, trafficSteering: seq[FixedVec2]
   movementStarts: seq[FixedVec2]
+  spottedTileGen: seq[uint32]
+  spottedTileOwners: seq[uint64]
+  spottedGen: uint32
+  # Complete (uncapped) spatial chunk index for acquireTarget during advanceUnit.
+  targetGridActive: bool
+  targetGridSide: int32
+  targetBucketsPerSide: int32
+  targetMaxBuildingSpan: int32
+  targetUnitHead: seq[int32]
+  targetUnitPrev: seq[int32]
+  targetUnitNext: seq[int32]
+  targetUnitBucket: seq[int32]
+  targetBldgHead: seq[int32]
+  targetBldgNext: seq[int32]
+
+const TargetBucketShift = 3'i32
+
+proc targetBucketFor(tile: Tile2, side, bucketsPerSide: int32): int32 {.inline.} =
+  let
+    x = int32(tile.x)
+    y = int32(tile.y)
+  if x < 0 or y < 0 or x >= side or y >= side:
+    return -1'i32
+  (y shr TargetBucketShift) * bucketsPerSide + (x shr TargetBucketShift)
+
+proc buildTargetGrid(w: World) =
+  let
+    side = w.map.side
+    bucketsPerSide = (side + (1'i32 shl TargetBucketShift) - 1) shr TargetBucketShift
+    numBuckets = int(bucketsPerSide * bucketsPerSide)
+  targetGridSide = side
+  targetBucketsPerSide = bucketsPerSide
+  targetMaxBuildingSpan = 0'i32
+  targetUnitHead.setLen(numBuckets)
+  targetBldgHead.setLen(numBuckets)
+  for i in 0 ..< numBuckets:
+    targetUnitHead[i] = -1'i32
+    targetBldgHead[i] = -1'i32
+  let nUnits = w.units.len
+  targetUnitPrev.setLen(nUnits)
+  targetUnitNext.setLen(nUnits)
+  targetUnitBucket.setLen(nUnits)
+  for i in 0 ..< nUnits:
+    let u {.cursor.} = w.units[i]
+    if u.hp <= 0 or u.state == UnitDying or u.isInsideBuilding:
+      targetUnitBucket[i] = -1'i32
+      targetUnitPrev[i] = -1'i32
+      targetUnitNext[i] = -1'i32
+      continue
+    let b = targetBucketFor(u.tile, side, bucketsPerSide)
+    targetUnitBucket[i] = b
+    targetUnitPrev[i] = -1'i32
+    if b >= 0:
+      let oldHead = targetUnitHead[b]
+      targetUnitNext[i] = oldHead
+      if oldHead >= 0:
+        targetUnitPrev[oldHead] = int32(i)
+      targetUnitHead[b] = int32(i)
+    else:
+      targetUnitNext[i] = -1'i32
+  let nBldgs = w.buildings.len
+  targetBldgNext.setLen(nBldgs)
+  for bi in 0 ..< nBldgs:
+    let st = addr w.buildings[bi]
+    if st.owner < 0 or st.hp <= 0 or st.state == BuildingDying:
+      targetBldgNext[bi] = -1'i32
+      continue
+    let span = max(st.footprint.width - 1, st.footprint.depth - 1)
+    if span > targetMaxBuildingSpan:
+      targetMaxBuildingSpan = span
+    let b = targetBucketFor(st.origin, side, bucketsPerSide)
+    if b >= 0:
+      targetBldgNext[bi] = targetBldgHead[b]
+      targetBldgHead[b] = int32(bi)
+    else:
+      targetBldgNext[bi] = -1'i32
+  targetGridActive = true
+
+proc updateTargetUnitBucket(w: World, index: int32) {.inline.} =
+  if not targetGridActive or index < 0 or index >= targetUnitBucket.len.int32:
+    return
+  let
+    u {.cursor.} = w.units[index]
+    newB =
+      if u.hp > 0 and u.state != UnitDying and not u.isInsideBuilding:
+        targetBucketFor(u.tile, targetGridSide, targetBucketsPerSide)
+      else:
+        -1'i32
+    oldB = targetUnitBucket[index]
+  if newB == oldB:
+    return
+  if oldB >= 0:
+    let
+      prev = targetUnitPrev[index]
+      next = targetUnitNext[index]
+    if prev >= 0:
+      targetUnitNext[prev] = next
+    else:
+      targetUnitHead[oldB] = next
+    if next >= 0:
+      targetUnitPrev[next] = prev
+  targetUnitBucket[index] = newB
+  targetUnitPrev[index] = -1'i32
+  if newB >= 0:
+    let oldHead = targetUnitHead[newB]
+    targetUnitNext[index] = oldHead
+    if oldHead >= 0:
+      targetUnitPrev[oldHead] = index
+    targetUnitHead[newB] = index
+  else:
+    targetUnitNext[index] = -1'i32
+
+proc lengthAtMost(v: FixedVec2, radius: Fixed): bool {.inline.} =
+  ## Exact equivalent of `length(v) <= radius` without integer square root.
+  let raw = int64(int32(radius))
+  if raw < 0:
+    return false
+  let limit = raw + 1
+  lengthSquared(v) < limit * limit
 
 proc rebuildTrafficGrid(w: World) =
   trafficGrid.reset(w.map.side, w.units.len)
@@ -1276,19 +1471,44 @@ proc miningRouteCost*(w: World, depot, mine: Building): int32 =
     return 0
   installImmutableLayers(w.map.terrain)
   pathWorld = w
-  let route = findTilePath(PathQuery(
-    startLayer: 0,
-    startX: int(start.x),
-    startZ: int(start.y),
-    finishLayer: 0,
-    finishX: int(finish.x),
-    finishZ: int(finish.y),
-    neighbors: EightNeighbors,
-    walkable: lvdPathWalkable,
-    maxExpansions: MaxPathExpansions,
-    orthogonalCost: OrthogonalCost,
-    diagonalCost: DiagonalCost
-  ))
+  let route =
+    if w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
+        w.map.terrain[0].depth == w.map.side:
+      let found = fillFlatTilePath(PathQuery(
+        startLayer: 0,
+        startX: int(start.x),
+        startZ: int(start.y),
+        finishLayer: 0,
+        finishX: int(finish.x),
+        finishZ: int(finish.y),
+        neighbors: EightNeighbors,
+        maxExpansions: MaxPathExpansions,
+        orthogonalCost: OrthogonalCost,
+        diagonalCost: DiagonalCost
+      ), w.map.passable, w.blocker, w.occupancy, NoEntity, 0'i32, pathTiles)
+      if not found.complete:
+        return -1
+      for index in 1 ..< pathTiles.len:
+        let
+          first = pathTiles[index - 1]
+          second = pathTiles[index]
+        result += octileDistance(first.x.int32, first.z.int32,
+          second.x.int32, second.z.int32)
+      return result
+    else:
+      findTilePath(PathQuery(
+        startLayer: 0,
+        startX: int(start.x),
+        startZ: int(start.y),
+        finishLayer: 0,
+        finishX: int(finish.x),
+        finishZ: int(finish.y),
+        neighbors: EightNeighbors,
+        walkable: lvdPathWalkable,
+        maxExpansions: MaxPathExpansions,
+        orthogonalCost: OrthogonalCost,
+        diagonalCost: DiagonalCost
+      ))
   if not route.complete:
     return -1
   for index in 1 ..< route.tiles.len:
@@ -1301,11 +1521,6 @@ proc miningRouteCost*(w: World, depot, mine: Building): int32 =
 proc tileDistance*(first, second: Tile2): int32 =
   ## Returns the king-move distance in whole tiles.
   chebyshev(first, second)
-
-proc diagonalAllowed(w: World, x, y, dx, dy: int32): bool =
-  ## A diagonal step is legal only when both orthogonal neighbours are open,
-  ## so units never squeeze through the corner between two structures.
-  dx == 0 or dy == 0 or (w.tileOpen(x + dx, y) and w.tileOpen(x, y + dy))
 
 proc footprintLineClear(
     start, finish: FixedVec2, radius: Fixed, walkable: PathWalkable
@@ -1646,7 +1861,10 @@ proc recoverTreeApproach(w: World, index: int32): bool =
   ## geometric nearest ring tile can be on the wrong side of a wall/crowd.
   ## Occupants are walls here, including moving traffic; retry later if needed.
   let
-    unit = w.units[index]
+    unit {.cursor.} = w.units[index]
+    side = w.map.side
+    minY = w.map.topRow
+    maxY = minY + w.map.height
     cells = w.map.passable.len
   if w.treeRecoverySeen.len != cells:
     w.treeRecoverySeen = newSeq[uint32](cells)
@@ -1658,70 +1876,106 @@ proc recoverTreeApproach(w: World, index: int32): bool =
       zeroMem(w.treeRecoverySeen[0].addr, cells * sizeof(uint32))
       zeroMem(w.treeRecoveryClaimed[0].addr, cells * sizeof(uint32))
     w.treeRecoveryGen = 1'u32
-  let gen = w.treeRecoveryGen
-  for other in w.units:
+  let
+    gen = w.treeRecoveryGen
+    passable = addr w.map.passable
+    blocker = addr w.blocker
+    occ = addr w.occupancy
+    treeWood = addr w.treeWood
+    seen = addr w.treeRecoverySeen
+    claimed = addr w.treeRecoveryClaimed
+    hasExplored = unit.owner >= 0 and unit.owner < w.players.len
+    explored = if hasExplored: addr w.explored[unit.owner] else: nil
+  for i in 0 ..< w.units.len:
+    let other {.cursor.} = w.units[i]
     if other.id == unit.id or other.state == UnitDying:
       continue
     if other.hasGoal and w.map.inGrid(other.goal):
-      w.treeRecoveryClaimed[w.map.tileIndex(other.goal)] = gen
-  w.treeRecoveryFrontier.setLen(0)
-  w.treeRecoveryFrontier.add unit.tile
+      claimed[][int32(other.goal.y) * side + int32(other.goal.x)] = gen
+  if w.treeRecoveryFrontier.len < MaxPathExpansions:
+    w.treeRecoveryFrontier.setLen(MaxPathExpansions)
+  w.treeRecoveryFrontier[0] = unit.tile
   var
     head = 0
+    tail = 1
     fallbackTree, fallbackGoal = NoTile
     fallbackTreeIndex = -1'i32
     bestDistance = int64.high
   let
     targetTreeAlive = w.map.inGrid(unit.targetTile) and
-      w.treeWood[w.map.tileIndex(unit.targetTile)] > 0
-  w.treeRecoverySeen[w.map.tileIndex(unit.tile)] = gen
-  while head < w.treeRecoveryFrontier.len and head < MaxPathExpansions:
+      treeWood[][int32(unit.targetTile.y) * side + int32(unit.targetTile.x)] > 0
+  seen[][int32(unit.tile.y) * side + int32(unit.tile.x)] = gen
+  template tileFreeIdx(idx: int32): bool =
+    passable[][idx] == 1'u8 and blocker[][idx] == 0'i32 and occ[][idx] == 0'i32
+  template pushNeighbor(nx, ny, nIdx: int32) =
+    if seen[][nIdx] != gen:
+      seen[][nIdx] = gen
+      if tail >= w.treeRecoveryFrontier.len:
+        w.treeRecoveryFrontier.setLen(w.treeRecoveryFrontier.len * 2)
+      w.treeRecoveryFrontier[tail] = tile2(nx, ny)
+      inc tail
+  while head < tail and head < MaxPathExpansions:
     let
       tile = w.treeRecoveryFrontier[head]
-      tileIdx = w.map.tileIndex(tile)
+      tx = int32(tile.x)
+      ty = int32(tile.y)
+      tileIdx = ty * side + tx
     inc head
-    if w.treeRecoveryClaimed[tileIdx] != gen:
+    if claimed[][tileIdx] != gen:
       if targetTreeAlive and tileDistance(tile, unit.targetTile) == 1:
         w.setGoal(index, tile)
         return true
       # A blocked route may change the current tree, never the grove center.
       # Only known reachable trees qualify as congestion fallbacks.
-      for dy in -1'i32 .. 1'i32:
-        for dx in -1'i32 .. 1'i32:
-          let
-            x = int32(tile.x) + dx
-            y = int32(tile.y) + dy
-          if not w.explored(unit.owner, x, y):
-            continue
-          let candIdx = w.map.tileIndex(x, y)
-          if w.treeWood[candIdx] <= 0:
-            continue
-          let
-            candidate = tile2(x, y)
-            distance = tileDistanceSquared(unit.harvestCenter, candidate)
-          if distance < bestDistance or (distance == bestDistance and
-              candIdx < fallbackTreeIndex):
-            bestDistance = distance
-            fallbackTree = candidate
-            fallbackTreeIndex = candIdx
-            fallbackGoal = tile
-    for dy in -1'i32 .. 1'i32:
-      for dx in -1'i32 .. 1'i32:
-        if dx == 0 and dy == 0: continue
+      if hasExplored:
         let
-          x = int32(tile.x) + dx
-          y = int32(tile.y) + dy
-        if not w.tileFree(x, y) or not w.diagonalAllowed(
-            int32(tile.x), int32(tile.y), dx, dy):
-          continue
-        if dx != 0 and dy != 0 and
-            (not w.tileFree(int32(tile.x) + dx, int32(tile.y)) or
-             not w.tileFree(int32(tile.x), int32(tile.y) + dy)):
-          continue
-        let next = w.map.tileIndex(x, y)
-        if w.treeRecoverySeen[next] != gen:
-          w.treeRecoverySeen[next] = gen
-          w.treeRecoveryFrontier.add tile2(x, y)
+          y0 = max(minY, ty - 1)
+          y1 = min(maxY - 1, ty + 1)
+          x0 = max(0'i32, tx - 1)
+          x1 = min(side - 1, tx + 1)
+        for y in y0 .. y1:
+          let row = y * side
+          for x in x0 .. x1:
+            let candIdx = row + x
+            if treeWood[][candIdx] <= 0 or explored[][candIdx] != 1'u8:
+              continue
+            let
+              candidate = tile2(x, y)
+              distance = tileDistanceSquared(unit.harvestCenter, candidate)
+            if distance < bestDistance or (distance == bestDistance and
+                candIdx < fallbackTreeIndex):
+              bestDistance = distance
+              fallbackTree = candidate
+              fallbackTreeIndex = candIdx
+              fallbackGoal = tile
+    let
+      hasN = ty > minY
+      hasS = ty < maxY - 1
+      hasW = tx > 0
+      hasE = tx < side - 1
+      freeN = hasN and tileFreeIdx(tileIdx - side)
+      freeS = hasS and tileFreeIdx(tileIdx + side)
+      freeW = hasW and tileFreeIdx(tileIdx - 1)
+      freeE = hasE and tileFreeIdx(tileIdx + 1)
+    # Exact push order matches nested `dy in -1..1`, `dx in -1..1`.
+    if freeN:
+      let northIdx = tileIdx - side
+      if freeW and tileFreeIdx(northIdx - 1):
+        pushNeighbor(tx - 1, ty - 1, northIdx - 1)
+      pushNeighbor(tx, ty - 1, northIdx)
+      if freeE and tileFreeIdx(northIdx + 1):
+        pushNeighbor(tx + 1, ty - 1, northIdx + 1)
+    if freeW:
+      pushNeighbor(tx - 1, ty, tileIdx - 1)
+    if freeE:
+      pushNeighbor(tx + 1, ty, tileIdx + 1)
+    if freeS:
+      let southIdx = tileIdx + side
+      if freeW and tileFreeIdx(southIdx - 1):
+        pushNeighbor(tx - 1, ty + 1, southIdx - 1)
+      pushNeighbor(tx, ty + 1, southIdx)
+      if freeE and tileFreeIdx(southIdx + 1):
+        pushNeighbor(tx + 1, ty + 1, southIdx + 1)
   if fallbackTree != NoTile:
     unit.targetTile = fallbackTree
     w.setGoal(index, fallbackGoal)
@@ -1775,11 +2029,12 @@ proc nearestDropOff*(w: World, player: int32, origin: Tile2,
   ## Halls accept both resources; mills also accept wood.
   result = NoEntity
   var best = int32.high
-  for structure in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
     if structure.owner != player or structure.hp <= 0 or
         structure.state != BuildingComplete:
       continue
-    let stats = BuildingTable[structure.kind]
+    let stats = addr BuildingTable[structure.kind]
     if (wantWood and not stats.dropOffWood) or
         (not wantWood and not stats.dropOffGold):
       continue
@@ -2177,7 +2432,8 @@ proc registerBuilding*(w: World, structure: Building) =
 proc recomputeFoodCap(w: World, player: int32) =
   ## Recounts supply from completed structures.
   var cap = 0'i32
-  for structure in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
     if structure.owner == player and structure.state == BuildingComplete:
       cap += BuildingTable[structure.kind].foodProvided
   w.players[player].foodCap = min(cap, FoodCapMax)
@@ -2277,7 +2533,8 @@ proc clearTowerUpgrade(building: var Building) =
 proc refreshHallDeadline(w: World, player: int32) =
   ## Called at hall mutations, so a loss/build/cancel uses the exact current tick.
   if player < 0 or player >= w.players.len or w.players[player].defeated: return
-  for structure in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
     if structure.owner == player and structure.kind == TownHallBuilding and
         structure.hp > 0 and structure.state != BuildingDying:
       w.players[player].hallLossDeadline = 0
@@ -2535,61 +2792,99 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
   if warMask == 0'u64:
     return
   var bestUnit = (true, TargetPriority.high, true, int32.high, int64.high, int32.high)
-  for other in w.units:
-    if other.owner < 0 or (warMask and (1'u64 shl other.owner)) == 0'u64 or
-        other.hp <= 0 or other.state == UnitDying or other.isInsideBuilding:
-      continue
-    let distance = tileDistance(unit.tile, other.tile)
-    if distance > sight or not w.visible(unit.owner, other.tile):
-      continue
-    if unit.autoAttacking and tileDistance(home, other.tile) > sight:
-      continue
-    if unit.kind == CatapultUnit and
-        (not unit.outsideCatapultMinimum(other.body.pos) or
-          w.friendlyInStoneSplash(unit.owner, other.body.pos)):
-      continue
+  template considerUnit(other: Unit) =
+    if other.owner >= 0 and (warMask and (1'u64 shl other.owner)) != 0'u64 and
+        other.hp > 0 and other.state != UnitDying and not other.isInsideBuilding:
+      let distance = tileDistance(unit.tile, other.tile)
+      if distance <= sight and w.visible(unit.owner, other.tile) and
+          (not unit.autoAttacking or tileDistance(home, other.tile) <= sight) and
+          (unit.kind != CatapultUnit or
+            (unit.outsideCatapultMinimum(other.body.pos) and
+              not w.friendlyInStoneSplash(unit.owner, other.body.pos))):
+        let
+          bodyDistance = targetDistanceSquared(unit.body.pos, other.body.pos)
+          inRange = unit.targetInAttackRange(other, stats.rangeTiles)
+        if not requireRange or inRange:
+          let
+            threat = defend and other.targetId == unit.id and
+              other.state in {UnitChasing, UnitAttacking}
+            focus = if unit.attackMove and inRange: other.hp else: int32(not threat)
+            proximity = if unit.attackMove: bodyDistance else: distance.int64
+            rank = (bodyDistance > pursuitSquared, other.kind.targetPriority,
+              not inRange, focus, proximity, other.id)
+          if rank < bestUnit:
+            bestUnit = rank
+            result = other.id
+
+  let useGrid = targetGridActive and targetGridSide == w.map.side and
+    targetUnitBucket.len == w.units.len and targetBldgNext.len == w.buildings.len
+  if useGrid:
     let
-      bodyDistance = targetDistanceSquared(unit.body.pos, other.body.pos)
-      inRange = unit.targetInAttackRange(other, stats.rangeTiles)
-      threat = defend and other.targetId == unit.id and
-        other.state in {UnitChasing, UnitAttacking}
-      focus = if unit.attackMove and inRange: other.hp else: int32(not threat)
-      proximity = if unit.attackMove: bodyDistance else: distance.int64
-      rank = (bodyDistance > pursuitSquared, other.kind.targetPriority,
-        not inRange, focus, proximity, other.id)
-    if requireRange and not inRange:
-      continue
-    if rank < bestUnit:
-      bestUnit = rank
-      result = other.id
+      ux = int32(unit.tile.x)
+      uy = int32(unit.tile.y)
+      bx0 = max(0'i32, (ux - sight) shr TargetBucketShift)
+      bx1 = min(targetBucketsPerSide - 1, (ux + sight) shr TargetBucketShift)
+      by0 = max(0'i32, (uy - sight) shr TargetBucketShift)
+      by1 = min(targetBucketsPerSide - 1, (uy + sight) shr TargetBucketShift)
+    for by in by0 .. by1:
+      let row = by * targetBucketsPerSide
+      for bx in bx0 .. bx1:
+        var idx = targetUnitHead[row + bx]
+        while idx >= 0:
+          let other {.cursor.} = w.units[idx]
+          considerUnit(other)
+          idx = targetUnitNext[idx]
+  else:
+    for oi in 0 ..< w.units.len:
+      let other {.cursor.} = w.units[oi]
+      considerUnit(other)
   if not bestUnit[0]: return
   var bestBuilding = (TargetPriority.high, int64.high, int32.high)
-  for structure in w.buildings:
-    if structure.owner < 0 or (warMask and (1'u64 shl structure.owner)) == 0'u64 or
-        structure.hp <= 0 or structure.state == BuildingDying:
-      continue
-    let distance = w.footprintDistance(unit.tile, structure)
-    if distance > sight or not w.buildingVisible(unit.owner, structure):
-      continue
-    if requireRange and
-        not w.targetInAttackRange(unit, structure.id, stats.rangeTiles):
-      continue
-    if unit.autoAttacking and w.footprintDistance(home, structure) > sight:
-      continue
-    if unit.kind == CatapultUnit:
-      let aim = w.projectileTarget(structure.id)
-      if not unit.outsideCatapultMinimum(aim) or
-          w.friendlyInStoneSplash(unit.owner, aim):
-        continue
-    let proximity =
-      if unit.attackMove:
-        footprintDistanceSquared(unit.body.pos, structure)
-      else:
-        distance.int64
-    let rank = (structure.kind.targetPriority, proximity, structure.id)
-    if rank < bestBuilding:
-      bestBuilding = rank
-      result = structure.id
+  template considerBuilding(structure: ptr Building) =
+    if structure.owner >= 0 and (warMask and (1'u64 shl structure.owner)) != 0'u64 and
+        structure.hp > 0 and structure.state != BuildingDying:
+      let distance = w.footprintDistance(unit.tile, structure[])
+      if distance <= sight and w.buildingVisible(unit.owner, structure[]) and
+          (not requireRange or
+            w.targetInAttackRange(unit, structure.id, stats.rangeTiles)) and
+          (not unit.autoAttacking or w.footprintDistance(home, structure[]) <= sight):
+        var catapultOk = true
+        if unit.kind == CatapultUnit:
+          let aim = w.projectileTarget(structure.id)
+          if not unit.outsideCatapultMinimum(aim) or
+              w.friendlyInStoneSplash(unit.owner, aim):
+            catapultOk = false
+        if catapultOk:
+          let proximity =
+            if unit.attackMove:
+              footprintDistanceSquared(unit.body.pos, structure[])
+            else:
+              distance.int64
+          let rank = (structure.kind.targetPriority, proximity, structure.id)
+          if rank < bestBuilding:
+            bestBuilding = rank
+            result = structure.id
+
+  if useGrid:
+    let
+      ux = int32(unit.tile.x)
+      uy = int32(unit.tile.y)
+      bx0 = max(0'i32, (ux - sight - targetMaxBuildingSpan) shr TargetBucketShift)
+      bx1 = min(targetBucketsPerSide - 1, (ux + sight) shr TargetBucketShift)
+      by0 = max(0'i32, (uy - sight - targetMaxBuildingSpan) shr TargetBucketShift)
+      by1 = min(targetBucketsPerSide - 1, (uy + sight) shr TargetBucketShift)
+    for by in by0 .. by1:
+      let row = by * targetBucketsPerSide
+      for bx in bx0 .. bx1:
+        var bi = targetBldgHead[row + bx]
+        while bi >= 0:
+          let structure = addr w.buildings[bi]
+          considerBuilding(structure)
+          bi = targetBldgNext[bi]
+  else:
+    for bi in 0 ..< w.buildings.len:
+      let structure = addr w.buildings[bi]
+      considerBuilding(structure)
 
 ## Movement
 ##
@@ -2704,7 +2999,7 @@ proc startRoute(w: World, unit: Unit) =
         unit.pathIndex = index.int32
         return
 
-proc arrivedAt(unit: Unit, tile: Tile2): bool =
+proc arrivedAt(unit: Unit, tile: Tile2): bool {.inline.} =
   ## Keeps fractional destinations precise while allowing broad path turns.
   let radius =
     if unit.hasGoal and tile == unit.goal:
@@ -2713,20 +3008,20 @@ proc arrivedAt(unit: Unit, tile: Tile2): bool =
       else: FixedGoalArrive
     else:
       PathArrive
-  length(unit.waypointPosition(tile) - unit.body.pos) <= radius
+  lengthAtMost(unit.waypointPosition(tile) - unit.body.pos, radius)
 
-proc movementArrived(unit: Unit, tile: Tile2): bool =
+proc movementArrived(unit: Unit, tile: Tile2): bool {.inline.} =
   ## A fast Knight crossing its destination still has to brake and settle.
   unit.arrivedAt(tile) and (unit.kind != KnightUnit or
-    length(unit.knightVelocity) <= KnightCrawlSpeed)
+    lengthAtMost(unit.knightVelocity, KnightCrawlSpeed))
 
 proc canAdvanceWaypoint(w: World, unit: Unit): bool =
   ## Turns early when the next segment clears the whole body.
   let index = unit.pathIndex.int
   if index == unit.path.high and unit.pathEndsAtOffset:
     return (unit.pathGoal != unit.goal or unit.pathOffset != unit.goalOffset) and
-      length(unit.routeWaypoint(index) - unit.body.pos) <= FixedFineArrive
-  if length(unit.routeWaypoint(index) - unit.body.pos) > PathArrive:
+      lengthAtMost(unit.routeWaypoint(index) - unit.body.pos, FixedFineArrive)
+  if not lengthAtMost(unit.routeWaypoint(index) - unit.body.pos, PathArrive):
     return false
   index == unit.path.high or
     w.routeSegmentOpen(unit, unit.routeWaypoint(index + 1))
@@ -2747,7 +3042,7 @@ proc coastKnight(w: World, unit: Unit): bool {.discardable.} =
     before = unit.body.pos
     speed = length(unit.knightVelocity)
   if speed > KnightBraking:
-    let next = before + normalize(unit.knightVelocity) * (speed - KnightBraking)
+    let next = before + (unit.knightVelocity / speed) * (speed - KnightBraking)
     if w.bodySegmentOpen(unit, next):
       unit.body.pos = next
   unit.acceptKnightStep(before)
@@ -2797,13 +3092,13 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
     nextSegment = FixedVec2Zero) =
   ## Advances along the intended route using the unit's steering rules.
   let
-    unit = w.units[index]
+    unit {.cursor.} = w.units[index]
     before = unit.body.pos
     distance = length(toward)
     topSpeed = w.moveSpeed(unit)
     mounted = unit.kind == KnightUnit
   var
-    direction = normalize(toward)
+    direction = if distance == FixedZero: FixedVec2Zero else: toward / distance
     speed = topSpeed
     delta: FixedVec2
   # Resolve exact arrivals directly. Local traffic must not orbit a waypoint
@@ -2863,8 +3158,8 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
       var
         blocker = -1
         nearest = int64.high
-      for otherIndex in trafficGrid.neighbors(before):
-        let peer = w.units[otherIndex]
+      for otherIndex in trafficGrid.foreignNeighbors(before, unit.owner):
+        let peer {.cursor.} = w.units[otherIndex]
         if peer.owner == unit.owner or peer.id == unit.id or
           peer.state in {UnitDying, UnitInMine, UnitInHall}:
             continue
@@ -2916,7 +3211,7 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
   else:
     if unit.state != UnitMoving or not unit.hasGoal or
         unit.laneWaypoint != NoTile or
-        length(unit.waypointPosition(unit.goal) - unit.body.pos) > 3.5'fx:
+        not lengthAtMost(unit.waypointPosition(unit.goal) - unit.body.pos, FixedSettleRadius):
       unit.blockedTicks = 0
     unit.animation = RunAnimation
 
@@ -2933,42 +3228,83 @@ proc bodySegmentOpenFrom(w: World, unit: Unit, start, finish: FixedVec2,
     checkBodies: bool): bool =
   ## Short swept corridor, including the body radius and diagonal corners.
   ## Sampling is finer than a body radius; no tile-sized jumps are permitted.
-  let steps = max(1, whole(length(finish - start) * 16) + 1)
-  var previous = cell(start)
+  let
+    delta = finish - start
+    deltaSq = lengthSquared(delta)
+    steps =
+      if deltaSq < 4096'i64 * 4096'i64: 1'i32
+      elif deltaSq < 8192'i64 * 8192'i64: 2'i32
+      elif deltaSq < 12288'i64 * 12288'i64: 3'i32
+      elif deltaSq < 16384'i64 * 16384'i64: 4'i32
+      else: max(1'i32, whole(length(delta) * 16) + 1'i32)
+    radius = unit.body.radius
+    radVec = fixedVec2(radius, radius)
+    checkForeign = checkBodies and not trafficGrid.onlyOwner(unit.owner)
+    checkCrowd = checkForeign and trafficGrid.hasOverflow
+    startCrowded =
+      if checkCrowd: trafficGrid.crowdedForeign(start, radius * 2, unit.owner)
+      else: false
+  var
+    previous = cell(start)
+    prevLowX = int32.low
+    prevLowZ = int32.low
+    prevHighX = int32.low
+    prevHighZ = int32.low
+    checkedForeignX = int32.low
+    checkedForeignZ = int32.low
+    cellMayHaveForeign = true
   for step in 1 .. steps:
-    let pos = start + (finish - start) * (fixed(step) / fixed(steps))
+    let frac =
+      if steps <= 8: BodyStepFractions[steps][step]
+      else: fixed(step) / fixed(steps)
+    let pos = start + delta * frac
     let at = cell(pos)
     if at.x != previous.x and at.z != previous.z and
         (not w.tileOpen(at.x, previous.z) or not w.tileOpen(previous.x, at.z)):
       return false
     previous = at
     let
-      low = cell(pos - fixedVec2(unit.body.radius, unit.body.radius))
-      high = cell(pos + fixedVec2(unit.body.radius, unit.body.radius))
-    if not w.tileOpen(low.x, low.z) or
-        (high.x != low.x and not w.tileOpen(high.x, low.z)) or
-        (high.z != low.z and not w.tileOpen(low.x, high.z)) or
-        (high.x != low.x and high.z != low.z and not w.tileOpen(high.x, high.z)):
-      return false
-    if not checkBodies or trafficGrid.onlyOwner(unit.owner): continue
-    if trafficGrid.crowdedForeign(pos, unit.body.radius * 2, unit.owner) and
-      not trafficGrid.crowdedForeign(start, unit.body.radius * 2, unit.owner):
+      low = cell(pos - radVec)
+      high = cell(pos + radVec)
+    if low.x != prevLowX or low.z != prevLowZ or
+        high.x != prevHighX or high.z != prevHighZ:
+      if not w.tileOpen(low.x, low.z) or
+          (high.x != low.x and not w.tileOpen(high.x, low.z)) or
+          (high.z != low.z and not w.tileOpen(low.x, high.z)) or
+          (high.x != low.x and high.z != low.z and not w.tileOpen(high.x, high.z)):
         return false
-    for otherIndex in trafficGrid.neighbors(pos):
-      let other = w.units[otherIndex]
+      prevLowX = low.x
+      prevLowZ = low.z
+      prevHighX = high.x
+      prevHighZ = high.z
+    if not checkForeign:
+      continue
+    if checkCrowd and not startCrowded and
+        trafficGrid.crowdedForeign(pos, radius * 2, unit.owner):
+      return false
+    let sameCell = at.x == checkedForeignX and at.z == checkedForeignZ
+    if sameCell and not cellMayHaveForeign:
+      continue
+    var sawForeign = false
+    for otherIndex in trafficGrid.foreignNeighbors(pos, unit.owner):
+      sawForeign = true
+      let other {.cursor.} = w.units[otherIndex]
       if other.owner != unit.owner and other.id != unit.id and
-          other.state notin {UnitDying, UnitInMine, UnitInHall} and
-          lengthSquared(other.body.pos - pos) <
-            int64(int32(other.body.radius + unit.body.radius)) *
-            int64(int32(other.body.radius + unit.body.radius)):
-        # Existing overlaps may open monotonically, regardless of ownership.
-        # A new contact still blocks forward travel through another body.
+          other.state notin {UnitDying, UnitInMine, UnitInHall}:
         let
-          original = lengthSquared(other.body.pos - start)
-          clearance = int64(int32(other.body.radius + unit.body.radius))
-        if original >= clearance * clearance or
-          lengthSquared(other.body.pos - pos) <= original:
+          clearance = int64(int32(other.body.radius + radius))
+          clearanceSq = clearance * clearance
+          distSq = lengthSquared(other.body.pos - pos)
+        if distSq < clearanceSq:
+          # Existing overlaps may open monotonically, regardless of ownership.
+          # A new contact still blocks forward travel through another body.
+          let original = lengthSquared(other.body.pos - start)
+          if original >= clearanceSq or distSq <= original:
             return false
+    if not sameCell:
+      checkedForeignX = at.x
+      checkedForeignZ = at.z
+      cellMayHaveForeign = sawForeign
   true
 
 proc bodySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
@@ -2979,7 +3315,8 @@ proc prepareTraffic(w: World) =
   ## Samples local flow before anyone moves, with bounded deterministic work.
   trafficDirections.setLen(w.units.len)
   trafficSteering.setLen(w.units.len)
-  for i, unit in w.units:
+  for i in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[i]
     trafficDirections[i] = FixedVec2Zero
     trafficSteering[i] = FixedVec2Zero
     if unit.hasGoal and not unit.arrivedAt(unit.goal) and
@@ -2989,7 +3326,8 @@ proc prepareTraffic(w: World) =
         not (unit.blockedEndpointValid and
           unit.arrivedAt(unit.blockedEndpoint)):
       trafficDirections[i] = unit.movementDirection()
-  for i, unit in w.units:
+  for i in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[i]
     let forward = trafficDirections[i]
     if forward == FixedVec2Zero:
       continue
@@ -3001,7 +3339,7 @@ proc prepareTraffic(w: World) =
     for j in trafficGrid.neighbors(unit.body.pos):
       if j == i:
         continue
-      let peer = w.units[j]
+      let peer {.cursor.} = w.units[j]
       let
         offset = peer.body.pos - unit.body.pos
         squared = lengthSquared(offset)
@@ -5323,7 +5661,8 @@ proc techMet*(w: World, player: int32, requires: set[BuildingKind]): bool =
   ## Returns whether a player has a completed structure of every kind named.
   for required in requires:
     var found = false
-    for structure in w.buildings:
+    for bi in 0 ..< w.buildings.len:
+      let structure = addr w.buildings[bi]
       if structure.owner == player and structure.kind == required and
           structure.state == BuildingComplete:
         found = true
@@ -5384,7 +5723,8 @@ proc researchLevel*(w: World, player: int32, kind: ResearchKind): int32 =
     result = w.players[player].researchLevels[kind]
 
 proc researchInProgress*(w: World, player: int32, kind: ResearchKind): bool =
-  for building in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let building = addr w.buildings[bi]
     if building.owner == player and building.state == BuildingComplete and
         building.hp > 0 and building.researchTicks > 0 and
         building.researchKind == kind: return true
@@ -5401,7 +5741,8 @@ proc nextResearchLevel*(w: World, player: int32, kind: ResearchKind,
   if current >= maximum:
     return 0
   var planned = current
-  for building in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let building = addr w.buildings[bi]
     if building.owner != player or building.kind != researchBuilding(kind) or
         building.state == BuildingDying:
       continue
@@ -5486,7 +5827,8 @@ proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
   if kind != TownHallBuilding: return true
   if not w.map.inGrid(x, y): return false
   let size = BuildingTable[kind].footprint
-  for mine in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let mine = addr w.buildings[bi]
     if mine.kind != GoldMineBuilding or mine.hp <= 0 or
         mine.state == BuildingDying:
       continue
@@ -5530,7 +5872,7 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
   if builderId != NoEntity:
     let index = w.unitIndex(builderId)
     if index < 0: return false
-    let builder = w.units[index]
+    let builder {.cursor.} = w.units[index]
     if builder.owner != player or builder.kind != PeonUnit or builder.hp <= 0 or
         builder.state in {UnitDying, UnitInMine, UnitInHall}: return false
   let size = BuildingTable[kind].footprint
@@ -5546,7 +5888,8 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
           w.visible(player, tileX, tileY): return false
   # Occupancy stores only one ID per tile; overlapping bodies must not hide a
   # second blocker behind the assigned builder's entry.
-  for unit in w.units:
+  for ui in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[ui]
     if unit.id != builderId and unit.state notin {UnitDying, UnitInMine, UnitInHall} and
         covers(origin, size, unit.tile.x.int32, unit.tile.y.int32) and
         (not planning or not w.rivalOccupant(player, unit.owner) or w.unitVisible(player, unit)):
@@ -5720,35 +6063,64 @@ proc canOrderBuild*(w: World, player, peonId, kindValue, x, y: int32,
 
 proc clearSpottedBuildPlans(w: World) =
   ## A scout can expose a conflict even while the builder works on another order.
-  type Seat = range[0 .. MaxSeats - 1]
-  var ownersByTile: Table[Tile2, set[Seat]]
   var indexedUnits = false
+  var gen = 0'u32
+  let
+    cells = w.map.passable.len
+    side = w.map.side
+    minY = w.map.topRow
+    maxY = minY + w.map.height
 
   proc spotted(player: int32, kind: BuildingKind, origin: Tile2): bool =
     let size = BuildingTable[kind].footprint
     for y in origin.y.int32 ..< origin.y.int32 + size.depth:
+      if y < minY or y >= maxY:
+        continue
+      let row = y * side
       for x in origin.x.int32 ..< origin.x.int32 + size.width:
-        let tile = tile2(x, y)
-        if not w.map.inGrid(tile): continue
-        let index = w.buildingIndex(w.blocker[w.map.tileIndex(tile)])
+        if x < 0 or x >= side:
+          continue
+        let tileIdx = row + x
+        let index = w.buildingIndex(w.blocker[tileIdx])
         if index >= 0:
-          let building = w.buildings[index]
-          if w.rivalOccupant(player, building.owner) and w.buildingVisible(player, building):
+          let building = addr w.buildings[index]
+          if w.rivalOccupant(player, building.owner) and w.buildingVisible(player, building[]):
             return true
-        if not w.visible(player, tile): continue
+        if not w.visible(player, x, y):
+          continue
         if not indexedUnits:
           # Multiple units can share a tile. Index their owners once for all plans.
-          for unit in w.units:
-            if unit.hp > 0 and unit.state != UnitDying and not unit.isInsideBuilding:
-              ownersByTile.mgetOrPut(unit.tile, {}).incl Seat(unit.owner)
+          if spottedTileGen.len < cells:
+            spottedTileGen.setLen(cells)
+            spottedTileOwners.setLen(cells)
+          inc spottedGen
+          if spottedGen == 0'u32:
+            if spottedTileGen.len > 0:
+              zeroMem(spottedTileGen[0].addr, spottedTileGen.len * sizeof(uint32))
+            spottedGen = 1'u32
+          gen = spottedGen
+          for ui in 0 ..< w.units.len:
+            let unit {.cursor.} = w.units[ui]
+            if unit.hp > 0 and unit.state != UnitDying and not unit.isInsideBuilding and
+                w.map.inGrid(unit.tile):
+              let uIdx = int32(unit.tile.y) * side + int32(unit.tile.x)
+              if spottedTileGen[uIdx] != gen:
+                spottedTileGen[uIdx] = gen
+                spottedTileOwners[uIdx] = 1'u64 shl unit.owner
+              else:
+                spottedTileOwners[uIdx] = spottedTileOwners[uIdx] or (1'u64 shl unit.owner)
           indexedUnits = true
-        let owners = ownersByTile.getOrDefault(tile)
-        if owners != {}:
-          for owner in owners:
-            if w.rivalOccupant(player, owner.int32): return true
+        if spottedTileGen[tileIdx] == gen:
+          var mask = spottedTileOwners[tileIdx]
+          while mask != 0'u64:
+            let owner = int32(countTrailingZeroBits(mask))
+            mask = mask and (mask - 1'u64)
+            if w.rivalOccupant(player, owner):
+              return true
     false
 
-  for worker in w.units:
+  for wi in 0 ..< w.units.len:
+    let worker {.cursor.} = w.units[wi]
     if worker.kind != PeonUnit or worker.state == UnitDying: continue
     if worker.hasBuildPlan and spotted(worker.owner, worker.pendingBuildKind, worker.targetTile):
       w.clearOrder(worker, true)
@@ -7282,12 +7654,26 @@ proc applyCancelQueuedBuild*(game: Game, player, workerId, ticket: int32): bool 
 ## order. Anything derivable is left out and named in the `World` comments,
 ## so adding a field and forgetting it here is a one-file review.
 
+proc hashWord[T: SomeInteger|bool|enum](x: T): uint32 {.inline.} =
+  cast[uint32](x)
+
+proc mix2(h: var uint32, a, b: uint32) {.inline.} =
+  ## Exact algebraic grouping of two `h = 33*h + x (mod 2^32)` steps.
+  {.push overflowChecks: off.}
+  h = h * 1089'u32 + (a * 33'u32 + b)
+  {.pop.}
+
+proc mix4(h: var uint32, a, b, c, d: uint32) {.inline.} =
+  ## Exact 4-way ILP grouping of four `h = 33*h + x (mod 2^32)` steps.
+  {.push overflowChecks: off.}
+  h = h * 1185921'u32 + ((a * 35937'u32 + b * 1089'u32) + (c * 33'u32 + d))
+  {.pop.}
+
 proc mixTile(hash: var uint32, tile: Tile2) {.inline.} =
   ## Mixes one tile by its two integer axes.
-  hash.addHashy(tile.x)
-  hash.addHashy(tile.y)
+  mix2(hash, hashWord(tile.x), hashWord(tile.y))
 
-proc mixTraining(hash: var uint32, structure: Building) =
+proc mixTraining(hash: var uint32, structure: Building) {.inline.} =
   for slot in structure.queue:
     hash.addHashy(slot)
   hash.addHashy(structure.queueLength)
@@ -7297,13 +7683,13 @@ proc mixTraining(hash: var uint32, structure: Building) =
   hash.addHashy(structure.repeatTraining)
   hash.addHashy(structure.trainTicks)
 
-proc mixResearchQueue(hash: var uint32, structure: Building) =
+proc mixResearchQueue(hash: var uint32, structure: Building) {.inline.} =
   hash.addHashy(structure.researchQueue.len)
   for order in structure.researchQueue:
     hash.addHashy(order.kind.ord.int32)
     hash.addHashy(order.ticket)
 
-proc mixRally(hash: var uint32, structure: Building) =
+proc mixRally(hash: var uint32, structure: Building) {.inline.} =
   hash.mixTile(structure.rally)
   hash.addHashy(structure.hasRally)
   hash.addHashy(structure.rallyKind.ord.int32)
@@ -7359,7 +7745,7 @@ proc hashWorld(w: World): uint64 =
     hash.addHashy(effect.nextTick)
     hash.mixTile(effect.origin)
   for player in 0 ..< w.players.len:
-    let side = w.players[player]
+    let side = addr w.players[player]
     for level in side.researchLevels:
       hash.addHashy(level)
     hash.addHashy(side.gold)
@@ -7393,159 +7779,114 @@ proc hashWorld(w: World): uint64 =
     hash.mixResearchQueue(site)
     hash.mixRally(site)
   hash.addHashy(w.buildings.len)
-  for structure in w.buildings:
-    hash.addHashy(structure.id)
-    hash.addHashy(structure.owner)
-    hash.addHashy(int32(structure.kind.ord))
-    hash.mixTile(structure.origin)
-    hash.addHashy(structure.footprint.width)
-    hash.addHashy(structure.footprint.depth)
-    hash.addHashy(structure.hp)
-    hash.addHashy(structure.maxHp)
-    hash.addHashy(int32(structure.state.ord))
-    hash.addHashy(structure.buildTicks)
-    hash.addHashy(structure.buildTotal)
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
+    mix4(hash, hashWord(structure.id), hashWord(structure.owner),
+      hashWord(int32(structure.kind.ord)), hashWord(structure.origin.x))
+    mix4(hash, hashWord(structure.origin.y), hashWord(structure.footprint.width),
+      hashWord(structure.footprint.depth), hashWord(structure.hp))
+    mix4(hash, hashWord(structure.maxHp), hashWord(int32(structure.state.ord)),
+      hashWord(structure.buildTicks), hashWord(structure.buildTotal))
     hash.addHashy(structure.builderId)
-    hash.mixTraining(structure)
-    hash.mixResearchQueue(structure)
-    hash.addHashy(structure.researchKind.ord.int32)
-    hash.addHashy(structure.researchLevel)
-    hash.addHashy(structure.researchTicks)
-    hash.addHashy(structure.researchTotal)
-    hash.addHashy(structure.towerUpgrade.ord.int32)
-    hash.addHashy(structure.towerUpgradeTarget.ord.int32)
-    hash.addHashy(structure.towerUpgradeTicks)
-    hash.addHashy(structure.towerUpgradeTotal)
-    hash.mixRally(structure)
-    hash.addHashy(structure.cooldown)
-    hash.addHashy(structure.goldLeft)
-    hash.addHashy(structure.minersInside)
-    hash.addHashy(structure.deathTicks)
+    hash.mixTraining(structure[])
+    hash.mixResearchQueue(structure[])
+    mix4(hash, hashWord(structure.researchKind.ord.int32),
+      hashWord(structure.researchLevel), hashWord(structure.researchTicks),
+      hashWord(structure.researchTotal))
+    mix4(hash, hashWord(structure.towerUpgrade.ord.int32),
+      hashWord(structure.towerUpgradeTarget.ord.int32),
+      hashWord(structure.towerUpgradeTicks), hashWord(structure.towerUpgradeTotal))
+    hash.mixRally(structure[])
+    mix4(hash, hashWord(structure.cooldown), hashWord(structure.goldLeft),
+      hashWord(structure.minersInside), hashWord(structure.deathTicks))
   hash.addHashy(w.units.len)
-  for unit in w.units:
-    hash.addHashy(unit.id)
-    hash.addHashy(unit.owner)
-    hash.addHashy(int32(unit.kind.ord))
-    hash.mixTile(unit.tile)
-    hash.mixTile(unit.fromTile)
-    hash.addHashy(unit.stepTicks)
-    hash.addHashy(unit.stepTotal)
-    hash.addHashy(unit.facingX)
-    hash.addHashy(unit.facingY)
-    hash.addHashy(unit.hp)
-    hash.addHashy(int32(unit.state.ord))
-    hash.addHashy(unit.stateTicks)
-    hash.addHashy(unit.cooldown)
-    hash.addHashy(unit.mountedAttackTick)
-    hash.addHashy(unit.mountedAttackTarget)
-    hash.addHashy(unit.mana)
-    hash.addHashy(unit.manaRegenTicks)
-    hash.addHashy(unit.castSerial)
-    hash.addHashy(unit.healingDoneHp)
-    hash.addHashy(unit.autoHeal)
-    hash.addHashy(unit.autoRaise)
-    hash.addHashy(unit.healCooldown)
-    hash.addHashy(unit.healEffectTicks)
-    hash.addHashy(unit.targetId)
-    hash.addHashy(int32(unit.attackLastSeen.x))
-    hash.addHashy(int32(unit.attackLastSeen.y))
-    hash.addHashy(unit.hasAttackLastSeen)
-    hash.addHashy(unit.pursuingLastSeen)
+  for ui in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[ui]
+    mix4(hash, hashWord(unit.id), hashWord(unit.owner),
+      hashWord(int32(unit.kind.ord)), hashWord(unit.tile.x))
+    mix4(hash, hashWord(unit.tile.y), hashWord(unit.fromTile.x),
+      hashWord(unit.fromTile.y), hashWord(unit.stepTicks))
+    mix4(hash, hashWord(unit.stepTotal), hashWord(unit.facingX),
+      hashWord(unit.facingY), hashWord(unit.hp))
+    mix4(hash, hashWord(int32(unit.state.ord)), hashWord(unit.stateTicks),
+      hashWord(unit.cooldown), hashWord(unit.mountedAttackTick))
+    mix4(hash, hashWord(unit.mountedAttackTarget), hashWord(unit.mana),
+      hashWord(unit.manaRegenTicks), hashWord(unit.castSerial))
+    mix4(hash, hashWord(unit.healingDoneHp), hashWord(unit.autoHeal),
+      hashWord(unit.autoRaise), hashWord(unit.healCooldown))
+    mix4(hash, hashWord(unit.healEffectTicks), hashWord(unit.targetId),
+      hashWord(int32(unit.attackLastSeen.x)), hashWord(int32(unit.attackLastSeen.y)))
+    mix2(hash, hashWord(unit.hasAttackLastSeen), hashWord(unit.pursuingLastSeen))
     if unit.hasBuildPlan:
-      hash.addHashy(unit.pendingBuildKind.ord.int32)
-      hash.addHashy(unit.buildPlanPaid)
-      hash.addHashy(unit.buildPlanTicket)
-      hash.addHashy(unit.buildPlanId)
-    hash.addHashy(unit.constructionSiteId)
-    hash.addHashy(unit.sourceId)
-    hash.mixTile(unit.targetTile)
-    hash.mixTile(unit.harvestCenter)
-    hash.mixTile(unit.laneWaypoint)
-    hash.addHashy(int32(unit.body.pos.x))
-    hash.addHashy(int32(unit.body.pos.y))
+      mix4(hash, hashWord(unit.pendingBuildKind.ord.int32),
+        hashWord(unit.buildPlanPaid), hashWord(unit.buildPlanTicket),
+        hashWord(unit.buildPlanId))
+    mix4(hash, hashWord(unit.constructionSiteId), hashWord(unit.sourceId),
+      hashWord(unit.targetTile.x), hashWord(unit.targetTile.y))
+    mix4(hash, hashWord(unit.harvestCenter.x), hashWord(unit.harvestCenter.y),
+      hashWord(unit.laneWaypoint.x), hashWord(unit.laneWaypoint.y))
+    mix2(hash, hashWord(int32(unit.body.pos.x)), hashWord(int32(unit.body.pos.y)))
     hash.addHashy(int32(unit.body.facing))
     if unit.kind == KnightUnit:
-      hash.addHashy(int32(unit.knightVelocity.x))
-      hash.addHashy(int32(unit.knightVelocity.y))
+      mix2(hash, hashWord(int32(unit.knightVelocity.x)),
+        hashWord(int32(unit.knightVelocity.y)))
       hash.addHashy(unit.soldierSlowUntil)
-    hash.mixTile(unit.goal)
-    hash.addHashy(int32(unit.goalOffset.x))
-    hash.addHashy(int32(unit.goalOffset.y))
-    hash.addHashy(unit.hasGoal)
-    hash.addHashy(unit.holdPosition)
-    hash.addHashy(unit.standGround)
-    hash.addHashy(unit.holdFire)
+    mix4(hash, hashWord(unit.goal.x), hashWord(unit.goal.y),
+      hashWord(int32(unit.goalOffset.x)), hashWord(int32(unit.goalOffset.y)))
+    mix4(hash, hashWord(unit.hasGoal), hashWord(unit.holdPosition),
+      hashWord(unit.standGround), hashWord(unit.holdFire))
     hash.addHashy(unit.selfPreservation)
     if unit.kind.isRanged:
-      hash.addHashy(unit.fireOnMove)
-      hash.addHashy(unit.fireOnMoveUntil)
-    hash.addHashy(unit.groundAttack)
-    hash.addHashy(int32(unit.groundAttackPoint.x))
-    hash.addHashy(int32(unit.groundAttackPoint.y))
-    hash.addHashy(unit.attackMove)
-    hash.mixTile(unit.attackMoveGoal)
-    hash.addHashy(int32(unit.attackMoveOffset.x))
-    hash.addHashy(int32(unit.attackMoveOffset.y))
-    hash.addHashy(unit.attackMoveFallingBack)
-    hash.addHashy(unit.rangedRetreatUntil)
-    hash.addHashy(unit.rangedRetreatReadyTick)
-    hash.addHashy(unit.dodgeUntil)
+      mix2(hash, hashWord(unit.fireOnMove), hashWord(unit.fireOnMoveUntil))
+    mix4(hash, hashWord(unit.groundAttack), hashWord(int32(unit.groundAttackPoint.x)),
+      hashWord(int32(unit.groundAttackPoint.y)), hashWord(unit.attackMove))
+    mix4(hash, hashWord(unit.attackMoveGoal.x), hashWord(unit.attackMoveGoal.y),
+      hashWord(int32(unit.attackMoveOffset.x)), hashWord(int32(unit.attackMoveOffset.y)))
+    mix4(hash, hashWord(unit.attackMoveFallingBack), hashWord(unit.rangedRetreatUntil),
+      hashWord(unit.rangedRetreatReadyTick), hashWord(unit.dodgeUntil))
     if unit.dodgeUntil != 0:
-      hash.addHashy(unit.dodgeMoveUntil)
-      hash.addHashy(int32(unit.dodgeDirection.x))
+      mix2(hash, hashWord(unit.dodgeMoveUntil), hashWord(int32(unit.dodgeDirection.x)))
       hash.addHashy(int32(unit.dodgeDirection.y))
     hash.addHashy(unit.hasDodgePost)
     if unit.hasDodgePost:
-      hash.addHashy(int32(unit.dodgePost.x))
-      hash.addHashy(int32(unit.dodgePost.y))
-    hash.addHashy(unit.workerFleeing)
-    hash.addHashy(unit.autoAttacking)
-    hash.addHashy(int32(unit.autoAttackOrigin.x))
-    hash.addHashy(int32(unit.autoAttackOrigin.y))
+      mix2(hash, hashWord(int32(unit.dodgePost.x)), hashWord(int32(unit.dodgePost.y)))
+    mix4(hash, hashWord(unit.workerFleeing), hashWord(unit.autoAttacking),
+      hashWord(int32(unit.autoAttackOrigin.x)), hashWord(int32(unit.autoAttackOrigin.y)))
     hash.addHashy(unit.orderQueue.len)
     for order in unit.orderQueue:
       hash.addHashy(order.kind)
       if order.kind == ActionBuild:
-        hash.addHashy(order.buildTicket)
-        hash.addHashy(order.buildId)
-      hash.addHashy(order.first)
-      hash.addHashy(order.second)
-      hash.addHashy(order.third)
-      hash.addHashy(int32(order.offset.x))
+        mix2(hash, hashWord(order.buildTicket), hashWord(order.buildId))
+      mix4(hash, hashWord(order.first), hashWord(order.second),
+        hashWord(order.third), hashWord(int32(order.offset.x)))
       hash.addHashy(int32(order.offset.y))
     hash.addHashy(unit.path.len)
     hash.addHashy(unit.pathIndex)
     for step in unit.path:
       hash.mixTile(step)
-    hash.mixTile(unit.pathGoal)
-    hash.addHashy(int32(unit.pathOffset.x))
-    hash.addHashy(int32(unit.pathOffset.y))
-    hash.addHashy(unit.pathEndsAtOffset)
-    hash.mixTile(unit.blockedEndpoint)
-    hash.addHashy(unit.blockedEndpointValid)
-    hash.addHashy(unit.blockedEndpointRevision)
-    hash.addHashy(unit.blockedApproachPaused)
+    mix4(hash, hashWord(unit.pathGoal.x), hashWord(unit.pathGoal.y),
+      hashWord(int32(unit.pathOffset.x)), hashWord(int32(unit.pathOffset.y)))
+    mix4(hash, hashWord(unit.pathEndsAtOffset), hashWord(unit.blockedEndpoint.x),
+      hashWord(unit.blockedEndpoint.y), hashWord(unit.blockedEndpointValid))
+    mix2(hash, hashWord(unit.blockedEndpointRevision),
+      hashWord(unit.blockedApproachPaused))
     if unit.blockedApproachPaused:
       hash.addHashy(unit.blockedApproachMask)
       hash.addHashy(unit.blockedApproachRetryTick)
-    hash.addHashy(unit.blockedTicks)
-    hash.addHashy(unit.repathCooldown)
-    hash.addHashy(unit.carryGold)
-    hash.addHashy(unit.carryWood)
-    hash.addHashy(unit.orderFailed)
-    hash.addHashy(int32(unit.animation.ord))
-    hash.addHashy(unit.animationTicks)
-    hash.addHashy(unit.deathTicks)
+    mix4(hash, hashWord(unit.blockedTicks), hashWord(unit.repathCooldown),
+      hashWord(unit.carryGold), hashWord(unit.carryWood))
+    mix4(hash, hashWord(unit.orderFailed), hashWord(int32(unit.animation.ord)),
+      hashWord(unit.animationTicks), hashWord(unit.deathTicks))
   hash.addHashy(w.terrainEdits.len)
   hash.addHashy(w.treeStockHash)
   hash.addHashy(w.pathTerrainRevision)
   for edit in w.terrainEdits:
-    hash.addHashy(edit.tick)
-    hash.addHashy(edit.index)
+    mix2(hash, hashWord(edit.tick), hashWord(edit.index))
   hash.addHashy(w.pathQueues.len)
-  for queue in w.pathQueues:
-    hash.addHashy(queue.len)
-    for request in queue:
+  for qi in 0 ..< w.pathQueues.len:
+    let queue = addr w.pathQueues[qi]
+    hash.addHashy(queue[].len)
+    for request in queue[]:
       hash.addHashy(request.unitId)
       hash.mixTile(request.goal)
   hash.addHashy(w.stats)
@@ -7559,13 +7900,15 @@ proc stateHash*(game: Game): uint64 =
 
 proc buildingCount*(w: World, player: int32): int32 =
   ## Counts a player's standing structures.
-  for structure in w.buildings:
+  for i in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[i]
     if structure.owner == player and structure.state != BuildingDying:
       inc result
 
 proc peonCount*(w: World, player: int32): int32 =
   ## Counts a player's living peons.
-  for unit in w.units:
+  for i in 0 ..< w.units.len:
+    let unit {.cursor.} = w.units[i]
     if unit.owner == player and unit.kind == PeonUnit and
         unit.state != UnitDying:
       inc result
@@ -7649,27 +7992,29 @@ proc removeDead(w: World) =
       w.unitSlot[unit.id - FirstUnitId] = int32(index)
 
   var deadBuildings = false
-  for structure in w.buildings:
+  for bi in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[bi]
     if structure.state == BuildingDying and structure.deathTicks <= 0:
       deadBuildings = true
       break
   if deadBuildings:
     var kept: seq[Building]
-    for structure in w.buildings:
+    for bi in 0 ..< w.buildings.len:
+      let structure = addr w.buildings[bi]
       if structure.state == BuildingDying and structure.deathTicks <= 0:
         var occupied = false
-        for unit in w.units:
-          if unit.interiorBuildingId == structure.id:
+        for ui in 0 ..< w.units.len:
+          if w.units[ui].interiorBuildingId == structure.id:
             occupied = true
             break
         if not occupied:
           continue
-      kept.add structure
-    w.buildings = kept
+      kept.add move(w.buildings[bi])
+    w.buildings = move(kept)
     for slot in 0 ..< w.buildingSlot.len:
       w.buildingSlot[slot] = -1
-    for index, structure in w.buildings:
-      w.buildingSlot[w.buildingKey(structure.id)] = int32(index)
+    for index in 0 ..< w.buildings.len:
+      w.buildingSlot[w.buildingKey(w.buildings[index].id)] = int32(index)
 
 proc advanceSpellEffects(w: World): bool =
   ## Expires vision flashes and applies persistent poison at fixed intervals.
@@ -7731,19 +8076,26 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     w.rebuildTrafficGrid()
     w.prepareTraffic()
     movementStarts.setLen(w.units.len)
-    for i, unit in w.units:
-      movementStarts[i] = unit.body.pos
+    for i in 0 ..< w.units.len:
+      movementStarts[i] = w.units[i].body.pos
     let warnings = w.stoneWarnings()
-    for index in 0 ..< w.units.len:
-      if warnings.len > 0: w.advanceUnit(int32(index), warnings[w.units[index].owner])
-      else: w.advanceUnit(int32(index), [])
+    w.buildTargetGrid()
+    try:
+      for index in 0 ..< w.units.len:
+        if warnings.len > 0: w.advanceUnit(int32(index), warnings[w.units[index].owner])
+        else: w.advanceUnit(int32(index), [])
+        w.updateTargetUnitBucket(int32(index))
+    finally:
+      targetGridActive = false
     var healers, patients: seq[Unit]
-    for unit in w.units:
+    for i in 0 ..< w.units.len:
+      let unit {.cursor.} = w.units[i]
       if unit.autoHeal and w.readyToHeal(unit):
         healers.add unit
     if healers.len > 0:
       # Gather once: healthy armies must not cost a world scan per Necrolyte.
-      for unit in w.units:
+      for i in 0 ..< w.units.len:
+        let unit {.cursor.} = w.units[i]
         if unit.hp > 0 and unit.state != UnitDying and
             not unit.isInsideBuilding and
             unit.hp < w.unitStats(unit.owner, unit.kind).hp:
@@ -7757,9 +8109,10 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     for contactPass in 0 ..< ContactPasses:
       w.rebuildTrafficGrid()
       softPush.setLen(w.units.len)
-      for push in softPush.mitems: push = FixedVec2Zero
+      if softPush.len > 0:
+        zeroMem(softPush[0].addr, softPush.len * sizeof(FixedVec2))
       for i in 0 ..< w.units.len:
-        let unit = w.units[i]
+        let unit {.cursor.} = w.units[i]
         if unit.state in {UnitDying, UnitInMine, UnitInHall, UnitBuilding} or
             unit.constructionSiteId != NoEntity:
           continue
@@ -7767,7 +8120,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         # receives pressure from the retained prefix; no all-pairs dense fallback.
         for j in trafficGrid.neighbors(unit.body.pos):
           if j == i: continue
-          let peer = w.units[j]
+          let peer {.cursor.} = w.units[j]
           if peer.state in {UnitDying, UnitInMine, UnitInHall}:
             continue
           let
@@ -7784,7 +8137,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
           let dist = length(offset)
           var normal: FixedVec2
           if dist > FixedZero:
-            normal = normalize(offset)
+            normal = offset / dist
           else:
             # Stable anti-symmetric tie break, including coincident omitted IDs.
             const directions = [(1,0), (1,1), (0,1), (-1,1),
@@ -7807,12 +8160,13 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
           let pressure = max(FixedZero, core - dist) +
             max(FixedZero, need - max(core, dist)) * FixedQuarter
           softPush[i] += normal * (pressure * share)
-      for i, unit in w.units:
+      for i in 0 ..< w.units.len:
         var push = softPush[i]
-        if lengthSquared(push) >
-          int64(int32(ContactPushPerPass)) * int64(int32(ContactPushPerPass)):
-            push = normalize(push) * ContactPushPerPass
         if push != FixedVec2Zero:
+          let unit {.cursor.} = w.units[i]
+          if lengthSquared(push) >
+            int64(int32(ContactPushPerPass)) * int64(int32(ContactPushPerPass)):
+              push = normalize(push) * ContactPushPerPass
           let next = unit.body.pos+push
           if w.bodySegmentOpen(unit, next, checkBodies = false):
             unit.body.pos = next
@@ -7826,9 +8180,10 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
             elif onlyY != unit.body.pos and
               w.bodySegmentOpen(unit, onlyY, checkBodies = false):
                 unit.body.pos = onlyY
-    for i in 0 ..< w.occupancy.len:
-      w.occupancy[i] = 0
-    for i, unit in w.units:
+    if w.occupancy.len > 0:
+      zeroMem(w.occupancy[0].addr, w.occupancy.len * sizeof(int32))
+    for i in 0 ..< w.units.len:
+      let unit {.cursor.} = w.units[i]
       if unit.state == UnitDying or unit.isInsideBuilding:
         continue
       if unit.animation == RunAnimation and
@@ -7837,25 +8192,26 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
             unit.animation = IdleAnimation
       if unit.state == UnitMoving and unit.hasGoal and unit.laneWaypoint == NoTile and
           not unit.attackMoveFallingBack and not unit.autoAttacking:
-        let
-          target = unit.waypointPosition(unit.goal)
-          distBefore = length(target - movementStarts[i])
-          distAfter = length(target - unit.body.pos)
-        if distAfter <= 3.5'fx:
-          if distAfter + 0.01'fx < distBefore:
+        let target = unit.waypointPosition(unit.goal)
+        if lengthAtMost(target - unit.body.pos, FixedSettleRadius):
+          let
+            distBefore = length(target - movementStarts[i])
+            distAfter = length(target - unit.body.pos)
+          if distAfter + FixedSettleProgress < distBefore:
             unit.blockedTicks = 0
           else:
             var crowdedByFriend = false
+            let maxFriendDist = distAfter + FixedSettleFriendMargin
             for j in trafficGrid.neighbors(unit.body.pos):
               if j == i: continue
-              let peer = w.units[j]
+              let peer {.cursor.} = w.units[j]
               if peer.owner != unit.owner or
                   peer.state in {UnitDying, UnitInMine, UnitInHall}:
                 continue
-              let touch = unit.body.radius + peer.body.radius + 0.25'fx
+              let touch = unit.body.radius + peer.body.radius + FixedSettleTouchMargin
               if lengthSquared(unit.body.pos - peer.body.pos) <=
                   int64(int32(touch)) * int64(int32(touch)) and
-                  length(target - peer.body.pos) <= distAfter + 0.05'fx:
+                  lengthAtMost(target - peer.body.pos, maxFriendDist):
                 crowdedByFriend = true
                 break
             if crowdedByFriend:
@@ -7936,6 +8292,7 @@ proc cloneWorldWithoutMap*(world: World): World =
     savedVisionCounts = move(world.visionCounts)
     savedVisionOverlayTiles = move(world.visionOverlayTiles)
     savedVisionBuildingSources = move(world.visionBuildingSources)
+    savedVisionBuildingActiveIds = move(world.visionBuildingActiveIds)
     savedVisionBuildingValid = world.visionBuildingValid
     savedRecoveryFrontier = move(world.treeRecoveryFrontier)
     savedRecoverySeen = move(world.treeRecoverySeen)
@@ -7952,6 +8309,7 @@ proc cloneWorldWithoutMap*(world: World): World =
   world.visionCounts = move(savedVisionCounts)
   world.visionOverlayTiles = move(savedVisionOverlayTiles)
   world.visionBuildingSources = move(savedVisionBuildingSources)
+  world.visionBuildingActiveIds = move(savedVisionBuildingActiveIds)
   world.visionBuildingValid = savedVisionBuildingValid
   world.treeRecoveryFrontier = move(savedRecoveryFrontier)
   world.treeRecoverySeen = move(savedRecoverySeen)
@@ -8024,6 +8382,7 @@ proc restoreWorldKeepingMap*(world: World, snapshot: World) =
     world.visionField.resetFootprintPool(world.map.side, world.map.side)
     world.visionOverlayTiles.setLen(0)
     world.visionBuildingSources.setLen(0)
+    world.visionBuildingActiveIds.setLen(0)
     world.visionBuildingValid = false
     world.visionDirtyBlockers.setLen(0)
     inc world.visionTerrainEpoch

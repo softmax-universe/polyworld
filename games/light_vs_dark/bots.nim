@@ -132,6 +132,9 @@ const
     "tickRate"
   ]
 
+const
+  MaxDenseObsSlots = 65536
+
 var
   activeGame: Game
   activePlayer: int32
@@ -141,6 +144,11 @@ var
   enemyUnitsBuf: seq[Observed]
   neutralMinesBuf: seq[Observed]
   corpsesBuf: seq[Observed]
+  obsLookupGen: uint32
+  obsUnitGen, obsBldgGen, obsMineGen: seq[uint32]
+  obsUnitIdx, obsBldgIdx, obsMineIdx: seq[int32]
+  obsOverflow: Table[int32, int32]
+  neutralMineStart, neutralMineEnd: int
   playerTreeCaches: seq[PlayerTreeCache]
   playerNeighborCaches: seq[PlayerNeighborCache]
   pingSnapshot: seq[MapPing]
@@ -245,7 +253,7 @@ proc readProjectileSnapshot(player: int32): lent seq[ObservedProjectile] =
 
 ## Snapshot
 
-proc unitFlags(unit: Unit, own: bool): int32 =
+proc unitFlags(unit: Unit, own: bool): int32 {.inline.} =
   ## Packs idle, failed-order, and carrying bits for one snapshot unit.
   if unit.state == UnitIdle and
       (not own or (not unit.hasGoal and unit.orderQueue.len == 0)):
@@ -255,18 +263,17 @@ proc unitFlags(unit: Unit, own: bool): int32 =
   if unit.carryGold > 0 or unit.carryWood > 0:
     result = result or FlagCarrying
 
-proc buildingFlags(structure: Building): int32 =
+proc buildingFlags(structure: ptr Building): int32 {.inline.} =
   if structure.state == BuildingComplete:
     result = result or FlagIdle
   if structure.state == BuildingUnderConstruction:
     result = result or FlagUnderConstruction
-  let stats = BuildingTable[structure.kind]
+  let stats = addr BuildingTable[structure.kind]
   if stats.dropOffGold or stats.dropOffWood:
     result = result or FlagDropOff
 
-proc observeUnit(w: World, index: int, own: bool): Observed =
+proc observeUnitDirect(unit: Unit, own: bool): Observed {.inline.} =
   ## Copies one unit into the decision snapshot without cloning its path.
-  let unit = w.units[index]
   Observed(
     id: unit.id,
     kind: ObservedUnit,
@@ -282,7 +289,7 @@ proc observeUnit(w: World, index: int, own: bool): Observed =
     mineAssignment: if own: unit.sourceId else: NoEntity
   )
 
-proc observeBuilding(structure: Building): Observed =
+proc observeBuilding(structure: ptr Building): Observed {.inline.} =
   Observed(
     id: structure.id,
     kind: if structure.owner < 0: ObservedMine else: ObservedBuilding,
@@ -296,6 +303,93 @@ proc observeBuilding(structure: Building): Observed =
     flags: buildingFlags(structure),
     resource: structure.goldLeft
   )
+
+proc resetObsLookup() {.inline.} =
+  inc obsLookupGen
+  if obsLookupGen == 0'u32:
+    if obsUnitGen.len > 0:
+      zeroMem(obsUnitGen[0].addr, obsUnitGen.len * sizeof(uint32))
+    if obsBldgGen.len > 0:
+      zeroMem(obsBldgGen[0].addr, obsBldgGen.len * sizeof(uint32))
+    if obsMineGen.len > 0:
+      zeroMem(obsMineGen[0].addr, obsMineGen.len * sizeof(uint32))
+    obsLookupGen = 1'u32
+  if obsOverflow.len > 0:
+    obsOverflow.clear()
+
+proc recordObsIndex(id, snapIdx: int32) {.inline.} =
+  ## Preserves first-match lookup semantics for non-tree snapshot entries.
+  let gen = obsLookupGen
+  if id >= FirstUnitId:
+    let slot = int(id - FirstUnitId)
+    if slot < MaxDenseObsSlots:
+      if slot >= obsUnitGen.len:
+        let newLen = min(max(slot + 1, max(256, obsUnitGen.len * 2)), MaxDenseObsSlots)
+        obsUnitGen.setLen(newLen)
+        obsUnitIdx.setLen(newLen)
+      if obsUnitGen[slot] != gen:
+        obsUnitGen[slot] = gen
+        obsUnitIdx[slot] = snapIdx
+      return
+  elif id >= FirstBuildingId:
+    let slot = int(id - FirstBuildingId)
+    if slot < MaxDenseObsSlots:
+      if slot >= obsBldgGen.len:
+        let newLen = min(max(slot + 1, max(128, obsBldgGen.len * 2)), MaxDenseObsSlots)
+        obsBldgGen.setLen(newLen)
+        obsBldgIdx.setLen(newLen)
+      if obsBldgGen[slot] != gen:
+        obsBldgGen[slot] = gen
+        obsBldgIdx[slot] = snapIdx
+      return
+  elif id >= FirstMineId:
+    let slot = int(id - FirstMineId)
+    if slot < MaxDenseObsSlots:
+      if slot >= obsMineGen.len:
+        let newLen = min(max(slot + 1, max(64, obsMineGen.len * 2)), MaxDenseObsSlots)
+        obsMineGen.setLen(newLen)
+        obsMineIdx.setLen(newLen)
+      if obsMineGen[slot] != gen:
+        obsMineGen[slot] = gen
+        obsMineIdx[slot] = snapIdx
+      return
+  if id notin obsOverflow:
+    obsOverflow[id] = snapIdx
+
+proc lookupObsIndex(id: int32): int32 {.inline.} =
+  let gen = obsLookupGen
+  if id >= FirstUnitId:
+    let slot = int(id - FirstUnitId)
+    if slot < obsUnitGen.len and obsUnitGen[slot] == gen:
+      return obsUnitIdx[slot]
+    if obsOverflow.len == 0:
+      return -1'i32
+  elif id >= FirstBuildingId:
+    let slot = int(id - FirstBuildingId)
+    if slot < obsBldgGen.len and obsBldgGen[slot] == gen:
+      return obsBldgIdx[slot]
+    if obsOverflow.len == 0:
+      return -1'i32
+  elif id >= FirstMineId:
+    let slot = int(id - FirstMineId)
+    if slot < obsMineGen.len and obsMineGen[slot] == gen:
+      return obsMineIdx[slot]
+    if obsOverflow.len == 0:
+      return -1'i32
+  if obsOverflow.len > 0:
+    return obsOverflow.getOrDefault(id, -1'i32)
+  -1'i32
+
+proc appendObservedBuf(buf: seq[Observed]) {.inline.} =
+  if buf.len == 0:
+    return
+  let
+    base = snapshot.len
+    count = buf.len
+  snapshot.setLen(base + count)
+  copyMem(snapshot[base].addr, buf[0].unsafeAddr, count * sizeof(Observed))
+  for k in 0 ..< count:
+    recordObsIndex(buf[k].id, int32(base + k))
 
 proc rankedNeighbors*(w: World, player: int32): seq[int32] =
   ## Sorts living opponents by starting-base distance, then player ID.
@@ -322,15 +416,21 @@ proc buildSnapshot(w: World, player: int32) =
   ## structures, own units, then whatever of the enemy's is visible, then
   ## neutral mines, the nearest trees, and visible organic remains.
   snapshot.setLen(0)
+  resetObsLookup()
   ownBuildingCount = 0
   ownUnitCount = 0
 
   let
     nPlayers = w.players.len
     pIdx = int(player)
+    side = w.map.side
+    minY = w.map.topRow
+    maxY = minY + w.map.height
+    visStamp = if pIdx < w.visibleStamp.len: addr w.visibleStamp[pIdx] else: nil
+    visGen = if pIdx < w.visionGeneration.len: w.visionGeneration[pIdx] else: 0'u32
   var defeatedMask = 0'u64
-  for i, side in w.players:
-    if side.defeated:
+  for i in 0 ..< nPlayers:
+    if w.players[i].defeated:
       defeatedMask = defeatedMask or (1'u64 shl i)
 
   if playerNeighborCaches.len <= pIdx:
@@ -352,10 +452,11 @@ proc buildSnapshot(w: World, player: int32) =
   enemyBuildingsBuf.setLen(0)
   neutralMinesBuf.setLen(0)
   var
-    home = tile2(w.map.side div 2, w.map.side div 2)
+    home = tile2(side div 2, side div 2)
     foundHome = false
 
-  for structure in w.buildings:
+  for i in 0 ..< w.buildings.len:
+    let structure = addr w.buildings[i]
     if structure.owner == player:
       if not foundHome and structure.kind == TownHallBuilding:
         home = structure.origin
@@ -363,45 +464,71 @@ proc buildSnapshot(w: World, player: int32) =
       if structure.state != BuildingDying:
         var entry = observeBuilding(structure)
         if structure.state == BuildingUnderConstruction and
-            w.activeBuilderFor(structure) < 0:
+            w.activeBuilderFor(structure[]) < 0:
           entry.flags = entry.flags or FlagNeedsBuilder
+        recordObsIndex(entry.id, int32(snapshot.len))
         snapshot.add entry
         inc ownBuildingCount
     elif structure.owner < 0:
       neutralMinesBuf.add observeBuilding(structure)
-    elif structure.state != BuildingDying and w.buildingVisible(player, structure):
-      enemyBuildingsBuf.add observeBuilding(structure)
+    elif structure.state != BuildingDying and visStamp != nil:
+      var vis = false
+      let
+        ox = int32(structure.origin.x)
+        oy = int32(structure.origin.y)
+        x1 = ox + structure.footprint.width
+        y1 = oy + structure.footprint.depth
+      block checkVis:
+        for y in oy ..< y1:
+          if y < minY or y >= maxY:
+            continue
+          let row = y * side
+          for x in ox ..< x1:
+            if x >= 0 and x < side and visStamp[][row + x] == visGen:
+              vis = true
+              break checkVis
+      if vis:
+        enemyBuildingsBuf.add observeBuilding(structure)
   snapshotHome = home
 
   enemyUnitsBuf.setLen(0)
   corpsesBuf.setLen(0)
   for i in 0 ..< w.units.len:
-    let unit = w.units[i]
+    let unit {.cursor.} = w.units[i]
     if unit.owner == player:
       if unit.state != UnitDying:
-        snapshot.add w.observeUnit(i, true)
+        recordObsIndex(unit.id, int32(snapshot.len))
+        snapshot.add observeUnitDirect(unit, true)
         inc ownUnitCount
-    elif w.unitVisible(player, i):
-      enemyUnitsBuf.add w.observeUnit(i, false)
-    if unit.isRaisableRemains and w.visible(player, unit.tile):
-      corpsesBuf.add Observed(
-        id: unit.id, kind: ObservedCorpse, owner: unit.owner,
-        sub: unit.kind.ord.int32, x: unit.tile.x.int32,
-        y: unit.tile.y.int32, maxHp: unitOf(unit.owner, unit.kind).hp,
-        state: UnitDying.ord.int32, resource: unit.deathTicks,
-        flags: if w.corpseReadyToRaise(unit): FlagRaisableCorpse else: 0
-      )
+    elif unit.state != UnitDying and not unit.isInsideBuilding and visStamp != nil:
+      let
+        ux = int32(unit.tile.x)
+        uy = int32(unit.tile.y)
+      if ux >= 0 and ux < side and uy >= minY and uy < maxY and
+          visStamp[][uy * side + ux] == visGen:
+        enemyUnitsBuf.add observeUnitDirect(unit, false)
+    if unit.isRaisableRemains and visStamp != nil:
+      let
+        ux = int32(unit.tile.x)
+        uy = int32(unit.tile.y)
+      if ux >= 0 and ux < side and uy >= minY and uy < maxY and
+          visStamp[][uy * side + ux] == visGen:
+        corpsesBuf.add Observed(
+          id: unit.id, kind: ObservedCorpse, owner: unit.owner,
+          sub: unit.kind.ord.int32, x: ux, y: uy,
+          maxHp: unitOf(unit.owner, unit.kind).hp,
+          state: UnitDying.ord.int32, resource: unit.deathTicks,
+          flags: if w.corpseReadyToRaise(unit): FlagRaisableCorpse else: 0
+        )
 
-  for entry in enemyBuildingsBuf:
-    snapshot.add entry
-  for entry in enemyUnitsBuf:
-    snapshot.add entry
-  for entry in neutralMinesBuf:
-    snapshot.add entry
+  appendObservedBuf(enemyBuildingsBuf)
+  appendObservedBuf(enemyUnitsBuf)
+  neutralMineStart = snapshot.len
+  appendObservedBuf(neutralMinesBuf)
+  neutralMineEnd = snapshot.len
 
   ## Nearest trees to the player's home, capped. Ties break on tile index so
   ## two identical worlds always list the same ones.
-  let side = w.map.side
   if playerTreeCaches.len <= pIdx:
     playerTreeCaches.setLen(pIdx + 1)
   let tCache = addr playerTreeCaches[pIdx]
@@ -464,8 +591,7 @@ proc buildSnapshot(w: World, player: int32) =
     tCache.terrainEditsLen = w.terrainEdits.len
     tCache.lastTick = w.tick
 
-  for entry in corpsesBuf:
-    snapshot.add entry
+  appendObservedBuf(corpsesBuf)
 
 ## Host surface
 
@@ -914,14 +1040,25 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   diplomacyCommand("endAlliance", EndAlliance)
 
   ## Read-only queries let native BASIC inspect the snapshot directly.
-  template reader(readerName: string, field: untyped) =
+  var sampleObs {.used.}: Observed
+  let sampleOrigin {.used.} = cast[int](sampleObs.addr)
+  template reader(readerName: string, field: untyped, defVal: int32 = 0'i32) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       observedAt(arguments[0]).field
-    discard result.addQuery(readerName, 1, callback, 3)
+    when compiles(result.addRecordFieldQuery(
+        readerName, 0'i32, int32(sizeof(Observed)), 0'i32, callback,
+        flagMask = 0'i32, defaultValue = defVal, workUnits = 3)):
+      let fOff = int32(cast[int](sampleObs.field.addr) - sampleOrigin)
+      discard result.addRecordFieldQuery(
+        readerName, 0'i32, int32(sizeof(Observed)), fOff, callback,
+        flagMask = 0'i32, defaultValue = defVal, workUnits = 3
+      )
+    else:
+      discard result.addQuery(readerName, 1, callback, 3)
 
   reader("obsId", id)
   reader("obsKind", kind)
-  reader("obsOwner", owner)
+  reader("obsOwner", owner, -1'i32)
   reader("obsSub", sub)
   reader("obsX", x)
   reader("obsY", y)
@@ -932,10 +1069,19 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   reader("obsResource", resource)
 
   ## Exposes each observed condition as an integer 1 or 0.
+  let flagsOff {.used.} = int32(cast[int](sampleObs.flags.addr) - sampleOrigin)
   template flagReader(readerName: string, bit: int32) =
     let callback: HostProc = proc(arguments: openArray[int32]): int32 =
       int32((observedAt(arguments[0]).flags and bit) != 0)
-    discard result.addQuery(readerName, 1, callback, 3)
+    when compiles(result.addRecordFieldQuery(
+        readerName, 0'i32, int32(sizeof(Observed)), flagsOff, callback,
+        flagMask = bit, defaultValue = 0'i32, workUnits = 3)):
+      discard result.addRecordFieldQuery(
+        readerName, 0'i32, int32(sizeof(Observed)), flagsOff, callback,
+        flagMask = bit, defaultValue = 0'i32, workUnits = 3
+      )
+    else:
+      discard result.addQuery(readerName, 1, callback, 3)
 
   flagReader("obsIdle", FlagIdle)
   flagReader("obsUnderConstruction", FlagUnderConstruction)
@@ -946,17 +1092,17 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   flagReader("obsRaisable", FlagRaisableCorpse)
 
   let obsIndexOfProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    result = -1
-    for index, entry in snapshot:
-      if entry.id == arguments[0] and entry.kind != ObservedTree:
-        return int32(index)
+    lookupObsIndex(arguments[0])
   discard result.addQuery("obsIndexOf", 1, obsIndexOfProc, 4)
 
   ## Derived queries. The host absorbs the scanning so a script does not have
   ## to spend its instruction budget on nested loops.
   let distanceProc: HostProc = proc(arguments: openArray[int32]): int32 =
     max(abs(arguments[0] - arguments[2]), abs(arguments[1] - arguments[3]))
-  discard result.addQuery("distance", 4, distanceProc, 2)
+  when compiles(result.addChebyshevDistanceQuery("distance", distanceProc, 2)):
+    discard result.addChebyshevDistanceQuery("distance", distanceProc, 2)
+  else:
+    discard result.addQuery("distance", 4, distanceProc, 2)
 
   let nearestEnemyProc: HostProc = proc(
       arguments: openArray[int32]): int32 =
@@ -1002,9 +1148,8 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   let nearestOwnIdleProc: HostProc = proc(
       arguments: openArray[int32]): int32 =
     var best = int32.high
-    for entry in snapshot:
-      if entry.kind != ObservedUnit or entry.owner != playerId:
-        continue
+    for slot in ownBuildingCount ..< ownBuildingCount + ownUnitCount:
+      let entry = addr snapshot[slot]
       if (entry.flags and FlagIdle) == 0:
         continue
       if arguments[0] >= 0 and entry.sub != arguments[0]:
@@ -1018,8 +1163,9 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
 
   let nearestMineProc: HostProc = proc(arguments: openArray[int32]): int32 =
     var best = int32.high
-    for entry in snapshot:
-      if entry.kind != ObservedMine or entry.resource <= 0:
+    for slot in neutralMineStart ..< neutralMineEnd:
+      let entry = addr snapshot[slot]
+      if entry.resource <= 0:
         continue
       let distance = max(abs(entry.x - arguments[0]),
         abs(entry.y - arguments[1]))
@@ -1036,9 +1182,9 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
       return NoEntity
     let assigned = activeGame.miningAssignments(playerId)
     var best = int32.high
-    for entry in snapshot:
-      if entry.kind != ObservedMine or entry.resource <= 0 or entry.hp <= 0 or
-          assigned[entry.id] > 0:
+    for slot in neutralMineStart ..< neutralMineEnd:
+      let entry = addr snapshot[slot]
+      if entry.resource <= 0 or entry.hp <= 0 or assigned[entry.id] > 0:
         continue
       let distance = max(abs(entry.x - args[0]), abs(entry.y - args[1]))
       if distance <= args[2] and
@@ -1064,16 +1210,18 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
       mineRoutes.clear()
     let assigned = activeGame.miningAssignments(playerId)
     var best = int32.high
-    for entry in snapshot:
-      if entry.kind != ObservedMine or entry.resource <= 0 or entry.hp <= 0:
+    for slot in neutralMineStart ..< neutralMineEnd:
+      let entry = addr snapshot[slot]
+      if entry.resource <= 0 or entry.hp <= 0:
         continue
       let
-        mine = w.buildings[w.buildingIndex(entry.id)]
+        mineIdx = w.buildingIndex(entry.id)
+        mine = addr w.buildings[mineIdx]
         depotId = w.nearestDropOff(playerId, mine.origin, false)
         depotIndex = w.buildingIndex(depotId)
       if depotIndex < 0:
         continue
-      let depot = w.buildings[depotIndex]
+      let depot = addr w.buildings[depotIndex]
       # Allow for walking from the facing sides rather than the origins.
       if int64(chebyshev(depot.origin, mine.origin)) > int64(args[0]) +
           max(depot.footprint.width, depot.footprint.depth) +
@@ -1081,7 +1229,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
         continue
       let key = (depotId, mine.id)
       if key notin mineRoutes:
-        mineRoutes[key] = w.miningRouteCost(depot, mine)
+        mineRoutes[key] = w.miningRouteCost(depot[], mine[])
       let route = mineRoutes[key]
       if route < 0 or int64(route) > int64(args[0]) * OrthogonalCost or
           route > best or (route == best and entry.id >= result):
@@ -1690,6 +1838,14 @@ proc runDecision(game: Game, player: int32) =
     game.brains[player].runtime.setData(ids[DataWood], economy.wood)
     game.brains[player].runtime.setData(ids[DataFoodUsed], economy.foodUsed)
     game.brains[player].runtime.setData(ids[DataFoodCap], economy.foodCap)
+    when compiles(game.brains[player].runtime.setQueryTable(
+        0'i32, nil, 0'i32, 0'i32)):
+      game.brains[player].runtime.setQueryTable(
+        0'i32,
+        (if snapshot.len > 0: snapshot[0].addr else: nil),
+        int32(snapshot.len),
+        int32(sizeof(Observed))
+      )
     game.brains[player].runtime.setData(ids[DataObsCount], int32(snapshot.len))
     game.brains[player].runtime.setData(ids[DataOwnUnits], ownUnitCount)
     game.brains[player].runtime.setData(

@@ -286,7 +286,7 @@ if inited = 0 then
   mdT = 540
   ' v11 S5: Smith from smT whatever the Hall save (median was 7:10)
   smKnob = 1
-  smT = 320
+  smT = 200
   ' v12 todo 412 (James 20:3x 'what happened to following up on victories? fragile and static'): per-group decision
   ' re-run every 2 s (log 'decide'): PRESS = a won ally help ('fight over') or a won home defence launches the group
   ' there at the nearest known enemy building within prR when fightOdds there >= prOdds (no gather, no relaunch wait);
@@ -2204,7 +2204,7 @@ while i < obsCount
   if k = 1 and o = selfPlayer then
     s = obsSub(i)
     uc = obsUnderConstruction(i)
-    if nH < 32 and s <> FarmKind then
+    if nH < 32 and s <> FarmKind and s <> TowerKind then
       ownHx(nH) = obsX(i) + 1
       ownHy(nH) = obsY(i) + 1
       nH = nH + 1
@@ -2556,7 +2556,7 @@ if bf(2801) > 0 and bf(2801) < 9 then
               bf(2809) = (bf(2809) + obsY(bf(2811)) + 1) \ 2
             end if
           end if
-          if millCount > 0 and gold >= 1050 and wood >= 350 then
+          if millCount > 0 and gold >= 550 and wood >= 200 then
             bf(2820) = -1
             bf(2821) = 99999
             bf(2822) = -3
@@ -3650,7 +3650,7 @@ elseif scoutMode = 1 then
     if scLeg >= 6 then
       scoutMode = 2
     end if
-    if scLeg >= 2 and (nw >= 300 or obsHp(si) < 45 or worldTick > scDL) then
+    if nw >= 300 or obsHp(si) < 45 or worldTick > scDL then
       scoutMode = 2
     end if
     if scoutMode = 2 then
@@ -3821,7 +3821,7 @@ end if
 techOk = 0
 ' c4 (hosted c3: top bots had Edges by 4-5 min, Knights by 8; ours came at 8-12 min and lost 54-86 units to Knights):
 ' Smith as soon as the 2nd Barracks stands, Stables right after the Smith (James 19:50 benchmark: E2+P2 ~6:40)
-if barracksDone >= 2 then
+if barracksDone >= 2 or (barracksDone >= 1 and worldTick >= 24 * 200) then
   techOk = 1
 end if
 if eKn >= 2 and barracksDone >= 1 then
@@ -4006,7 +4006,7 @@ while i < ownBuildings and i < obsCount
     b = obsId(i)
     if trainingCount(b) > 0 then
       pLeft = pLeft - 1
-    elseif pLeft > 0 and fLeft > 0 and gold >= 400 + bf(2813) + bf(2815) and canTrain(b, PeonKind) <> 0 then
+    elseif pLeft > 0 and fLeft > 0 and gold >= 400 + bf(2815) and (peons < 8 or gold >= 400 + bf(2813) + bf(2815)) and canTrain(b, PeonKind) <> 0 then
       dr = train(b, PeonKind)
       fLeft = fLeft - 1
       gLeft = gLeft - 400

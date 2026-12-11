@@ -22,7 +22,7 @@ export diplomacies
 
 const
   QueueSlots* = 5
-  MaxUnitOrders* = 32
+  MaxUnitOrders* = 128
     ## Pending orders, excluding the active command. Reject newest on overflow.
   TreeBlocker* = -1'i32
   NoTile* = Tile2(x: -1, y: -1)

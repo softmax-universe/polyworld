@@ -168,6 +168,10 @@ var
   rightOrderStarted = false
   trainingQueueClick = false
   rightOrderAppend = false
+  buildDragActive = false
+  buildDragKind = FarmBuilding
+  buildDragStart: (int32, int32)
+  buildDragEnd: (int32, int32)
   targetFlash: TargetFeedback
   groupCameraScale = 1.0'f32
   seekCheckpoints: seq[SeekCheckpoint]
@@ -404,6 +408,7 @@ proc cancelGameplayGestures() =
   trainingQueueClick = false
   rightOrderAppend = false
   buildCancelClick = false
+  buildDragActive = false
   attackLeftStarted = false
   pingClickStarted = false
   mapPingGesture.active = false
@@ -454,6 +459,42 @@ proc selectControlGroup(slot: int, actionCam: var ActionCam): bool =
 proc groupFramingDistance(radius: float32): float32 =
   ## Frames a spread-out selection while keeping close groups readable.
   clamp(14.0'f32 + radius * 2.8'f32, 24.0'f32, 400.0'f32)
+
+const MaxBuildDragSide* = 9
+
+proc buildDragSites*(kind: BuildingKind,
+    startOrigin, endOrigin: (int32, int32)): seq[(int32, int32)] =
+  ## Expands a ghost-building drag into a tightly packed grid up to 9x9
+  ## in serpentine order so workers walk smoothly across rows.
+  let
+    size = BuildingTable[kind].footprint
+    w = max(size.width, 1'i32)
+    d = max(size.depth, 1'i32)
+    dx = endOrigin[0] - startOrigin[0]
+    dy = endOrigin[1] - startOrigin[1]
+    stepX = if dx >= 0: w else: -w
+    stepY = if dy >= 0: d else: -d
+    cols = clamp(int(abs(dx) div w) + 1, 1, MaxBuildDragSide)
+    rows = clamp(int(abs(dy) div d) + 1, 1, MaxBuildDragSide)
+  result = newSeqOfCap[(int32, int32)](cols * rows)
+  for row in 0 ..< rows:
+    let y = startOrigin[1] + int32(row) * stepY
+    if (row and 1) == 0:
+      for col in 0 ..< cols:
+        result.add (startOrigin[0] + int32(col) * stepX, y)
+    else:
+      for col in countdown(cols - 1, 0):
+        result.add (startOrigin[0] + int32(col) * stepX, y)
+
+proc selectedBuildWorkers(): seq[int32] =
+  ## Lists all eligible selected peons that can accept build orders.
+  if options.playerSlot <= 0 or run.replayMode: return
+  for id in selectedIds:
+    if id.isUnitId and run.world.hasUnit(id):
+      let unit = run.world.units[run.world.unitIndex(id)]
+      if unit.owner == options.playerSlot - 1 and unit.kind == PeonUnit and
+          unit.hp > 0 and unit.state != UnitDying and not unit.state.isInsideBuilding:
+        result.add id
 
 proc selectedBuildWorker(): int32 =
   ## Use the same first eligible selected worker for preview and submission.
@@ -2886,6 +2927,47 @@ proc runGraphics*(network: NetworkMatch = nil,
         elif not window.mouseDown(MouseRight):
           lineGesture.cancelLine()
           rightOrderStarted = false
+    if buildDragActive:
+      if pendingBuild < 0 or BuildingKind(pendingBuild) != buildDragKind or
+          not focused or not inside:
+        buildDragActive = false
+      else:
+        buildDragEnd = buildGhostOrigin(viewProjection)
+        if window.mouseReleased(MouseLeft) or not window.mouseDown(MouseLeft):
+          let
+            commit = window.mouseReleased(MouseLeft) and inside and
+              not overUi and not onMinimap
+            sites = buildDragSites(buildDragKind, buildDragStart, buildDragEnd)
+            workers = selectedBuildWorkers()
+          buildDragActive = false
+          if commit and workers.len > 0:
+            var remaining = newSeq[int](workers.len)
+            for i, id in workers:
+              let idx = run.world.unitIndex(id)
+              remaining[i] = max(0, MaxUnitOrders - run.world.units[idx].orderQueue.len)
+            var
+              queued = 0
+              cursor = 0
+            for site in sites:
+              var chosen = -1
+              for attempt in 0 ..< workers.len:
+                let i = (cursor + attempt) mod workers.len
+                if remaining[i] > 0 and run.world.canOrderBuild(player, workers[i],
+                    pendingBuild, site[0], site[1], append = true):
+                  chosen = i
+                  break
+              if chosen >= 0:
+                queueBuild(player, workers[chosen], pendingBuild,
+                  site[0], site[1], append = true)
+                dec remaining[chosen]
+                cursor = (chosen + 1) mod workers.len
+                inc queued
+                clickMarks.emitClickMark(clickTilePoint(site[0], site[1]))
+            if queued == 0:
+              playSound(ErrorSound)
+          elif commit:
+            discard refreshPendingBuild()
+          return
     if not rightOrder and not attackClick and not groundAttackClick and
         not castClick and not buildClick:
       return
@@ -2905,11 +2987,19 @@ proc runGraphics*(network: NetworkMatch = nil,
         worker = selectedBuildWorker()
         valid = run.world.canOrderBuild(player, worker, pendingBuild,
           origin[0], origin[1], append)
-      if valid:
-        queuePendingBuild(origin[0], origin[1], append)
+      if append:
+        if valid:
+          buildDragActive = true
+          buildDragKind = BuildingKind(pendingBuild)
+          buildDragStart = origin
+          buildDragEnd = origin
+        else:
+          playSound(ErrorSound)
+      elif valid:
+        queuePendingBuild(origin[0], origin[1], false)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:
-        if not append and run.world.canPlanBuildAt(player, worker, pendingBuild,
+        if run.world.canPlanBuildAt(player, worker, pendingBuild,
             origin[0], origin[1]):
           let stats = BuildingTable[BuildingKind(pendingBuild)]
           let reason = run.world.purchaseResourceReason(player, stats.gold, stats.wood)
@@ -3316,23 +3406,46 @@ proc runGraphics*(network: NetworkMatch = nil,
         if marker.paid: FundedBuildGhost else: WaitingBuildGhost)
 
   proc drawBuildGhost(viewProjection: Mat4) =
-    ## Follows the pointer with a transparent building while placing.
+    ## Follows the pointer with a transparent building (or dragged ghost block) while placing.
     if refreshPendingBuild(): return
     if not playerMode() or pendingBuild < 0:
       return
     let
+      player = options.playerSlot - 1
       kind = BuildingKind(pendingBuild)
+    if buildDragActive and kind == buildDragKind:
+      let
+        sites = buildDragSites(kind, buildDragStart, buildDragEnd)
+        workers = selectedBuildWorkers()
+        worker = if workers.len > 0: workers[0] else: NoEntity
+      var capacity = 0
+      for id in workers:
+        let idx = run.world.unitIndex(id)
+        capacity += max(0, MaxUnitOrders - run.world.units[idx].orderQueue.len)
+      var accepted = 0
+      for site in sites:
+        let valid = accepted < capacity and
+          run.world.canOrderBuild(player, worker, pendingBuild,
+            site[0], site[1], append = true)
+        if valid:
+          inc accepted
+        let tint = if valid: WaitingBuildGhost else: InvalidBuildGhost
+        drawPlacementGrid(viewProjection, kind, tile2(site[0], site[1]), valid)
+        drawBuildingGhost(kind, player, tile2(site[0], site[1]),
+          viewProjection, tint)
+      return
+    let
       origin = buildGhostOrigin(viewProjection)
       append = window.actionDown(ShiftInput)
     let
-      valid = run.world.canOrderBuild(options.playerSlot - 1,
+      valid = run.world.canOrderBuild(player,
         selectedBuildWorker(), pendingBuild, origin[0], origin[1], append)
       tint =
         if not valid: InvalidBuildGhost
         elif append: WaitingBuildGhost
         else: FundedBuildGhost
     drawPlacementGrid(viewProjection, kind, tile2(origin[0], origin[1]), valid)
-    drawBuildingGhost(kind, options.playerSlot - 1, tile2(origin[0], origin[1]),
+    drawBuildingGhost(kind, player, tile2(origin[0], origin[1]),
       viewProjection, tint)
 
   proc updateTerrainVision() {.measure.} =
@@ -4663,7 +4776,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             hudControlGroupRequest = -1
           checkAttackSelection()
           let commandHint =
-            if pendingBuild >= 0: "Click to pay now / Shift-click to queue unpaid"
+            if pendingBuild >= 0: "Click to pay now / Shift-click or Shift-drag to queue unpaid"
             elif shortcutState.armed: "Build: choose a building / Esc cancels"
             elif attackGroundArmed: "Attack ground: click to aim / Friendly fire / Shift queues / Esc cancels"
             elif attackMoveArmed: "Attack: click or right-drag / Shift queues / Esc cancels"

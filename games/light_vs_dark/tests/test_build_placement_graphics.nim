@@ -99,6 +99,7 @@ proc main() =
       origin: Tile2, valid: bool) =
     ## This input fixture checks placement validity without drawing its overlay.
     discard
+  proc rebakeScene(initial = false) = discard
   productionRoutine("drawBuildGhost")
   productionRoutine("buttonHandler")
   productionRoutine("releaseHandler")
@@ -797,6 +798,54 @@ proc main() =
       check run.submissions.len == 1
       window.state.buttonDown = {}
       currentShortcuts = DefaultShortcuts
+
+    test "Shift-drag queues a block of ghost buildings up to 9x9 and plain drag stays single":
+      # Verify grid expansion for Farm (2x2), Barracks (3x3), negative drag, and 9x9 cap.
+      let farm2x2 = buildDragSites(FarmBuilding, (10'i32, 10'i32), (12'i32, 12'i32))
+      check farm2x2 == @[(10'i32, 10'i32), (12'i32, 10'i32), (12'i32, 12'i32), (10'i32, 12'i32)]
+      let barracks2x2 = buildDragSites(BarracksBuilding, (20'i32, 20'i32), (17'i32, 17'i32))
+      check barracks2x2 == @[(20'i32, 20'i32), (17'i32, 20'i32), (17'i32, 17'i32), (20'i32, 17'i32)]
+      let farm9x9 = buildDragSites(FarmBuilding, (0'i32, 0'i32), (40'i32, 40'i32))
+      check farm9x9.len == 81
+      # Interactive Shift-drag places a 2x2 ghost block on release.
+      fixture()
+      let worker = selectedIds[0]
+      pendingBuild = FarmBuilding.ord.int32
+      let
+        size = BuildingTable[FarmBuilding].footprint
+        startTile = origin
+        endTile = (origin[0] + size.width, origin[1] + size.depth)
+        startMouse = screenPosition(clickTilePoint(startTile[0] + size.width div 2,
+          startTile[1] + size.depth div 2), viewProjection)
+        endMouse = screenPosition(clickTilePoint(endTile[0] + size.width div 2,
+          endTile[1] + size.depth div 2), viewProjection)
+      pointAt(startMouse)
+      window.state.buttonDown.incl KeyLeftShift
+      inputFrame({MouseLeft})
+      check buildDragActive
+      pointAt(endMouse)
+      inputFrame()
+      drawBuildGhost(viewProjection)
+      check ghostTint == WaitingBuildGhost
+      inputFrame(released = {MouseLeft})
+      check not buildDragActive
+      run.flushPlayerCommands()
+      check run.submissions.len == 4
+      for sub in run.submissions:
+        check sub.kind == ActionBuild and sub.append and sub.entityId == worker
+      # Plain click-drag without Shift only places a single paid building.
+      run.submissions.setLen(0)
+      pendingBuild = FarmBuilding.ord.int32
+      window.state.buttonDown.excl KeyLeftShift
+      pointAt(startMouse)
+      inputFrame({MouseLeft})
+      check not buildDragActive
+      pointAt(endMouse)
+      inputFrame(released = {MouseLeft})
+      run.flushPlayerCommands()
+      check run.submissions.len == 1
+      check not run.submissions[0].append
+      check pendingBuild == -1
 
   clickMarks.closeClickMarks()
   attackClickMarks.closeClickMarks()

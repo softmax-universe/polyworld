@@ -144,10 +144,10 @@ block queueCapacityOverlapAndThirdCoordinateHash:
   doAssert Game(world: w).stateHash() != hashBefore
   dec unit.orderQueue[0].third
   for index in 1 ..< MaxUnitOrders:
-    doAssert w.plan(unit, 20 + (index.int32 mod 8) * 4,
-      20 + (index.int32 div 8) * 4)
+    doAssert w.plan(unit, 4 + (index.int32 mod 16) * 3,
+      24 + (index.int32 div 16) * 3)
   doAssert unit.orderQueue.len == MaxUnitOrders
-  doAssert not w.plan(unit, 20, 40)
+  doAssert not w.plan(unit, 54, 54)
   doAssert not w.applyMove(0, unit.id, -1, -1)
   doAssert unit.orderQueue.len == MaxUnitOrders
   doAssert w.applyCancel(0, unit.id)

@@ -4858,19 +4858,14 @@ proc runGraphics*(network: NetworkMatch = nil,
               leaveMatch = returnToMatchLobby(hudResultsNetwork)
               if not leaveMatch: matchExitAction = NoMatchExit
           when not defined(emscripten):
-            if saveAutomatically and matchResultsVisible():
+            if saveAutomatically and matchResultsVisible() and saveError.len > 0:
               sk.beginPixelUi(window)
-              sk.menuLabel(if saveError.len > 0: saveError
-                elif replaySaving.savedPath.len > 0:
-                  "Replay saved to your library." else: "",
-                vec2(24, 24), 1000, MenuAccent)
+              sk.menuLabel(saveError, vec2(24, 24), 1000, MenuAccent)
               sk.endUi()
           elif not defined(embedViewer):
-            if not run.replayMode and matchResultsVisible() and
-                (savedTicks >= 0 or saveError.len > 0):
+            if not run.replayMode and matchResultsVisible() and saveError.len > 0:
               sk.beginPixelUi(window)
-              sk.menuLabel(if saveError.len > 0: saveError
-                else: browserReplaySaveStatus, vec2(24, 24), 1000, MenuAccent)
+              sk.menuLabel(saveError, vec2(24, 24), 1000, MenuAccent)
               sk.endUi()
         # A HUD action can close chat. Settings manages its own text fields.
         if matchMenu == HiddenMatchMenu:

@@ -1472,8 +1472,7 @@ proc miningRouteCost*(w: World, depot, mine: Building): int32 =
   installImmutableLayers(w.map.terrain)
   pathWorld = w
   let route =
-    if w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
-        w.map.terrain[0].depth == w.map.side:
+    if flatTerrainReady(w.map.side, w.map.side):
       let found = fillFlatTilePath(PathQuery(
         startLayer: 0,
         startX: int(start.x),
@@ -1619,8 +1618,7 @@ proc findPath(
       query.enterCost = lvdPathEnterCost
       query.clearance = lvdApproachClearance
       fillTilePath(query, pathTiles)
-    elif w.map.terrain.len == 1 and w.map.terrain[0].width == w.map.side and
-        w.map.terrain[0].depth == w.map.side:
+    elif flatTerrainReady(w.map.side, w.map.side):
       fillFlatTilePath(query, w.map.passable, w.blocker, w.occupancy,
         ignoreId, (if preview: 0'i32 else: OccupiedTilePenalty), pathTiles)
     else:

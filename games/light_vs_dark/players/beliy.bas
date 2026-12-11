@@ -1661,12 +1661,8 @@ sub tryLattice(kind)
     end if
     blocked = 0
     if ok = 1 then
-      if build(builder, kind, sx, sy) <> 0 then
-        placedId = 1
-      else
-        blocked = 1
-        tries = 99
-      end if
+      dr = build(builder, kind, sx, sy)
+      placedId = 1
     end if
     if blocked = 0 then
       ringK = ringK + 1
@@ -1722,10 +1718,9 @@ sub tryMill()
       tmR = tmR + 1
     wend
     if tmBx >= 0 then
-      if build(builder, LumberKind, tmBx, tmBy) <> 0 then
-        placedId = 1
-        call note("millSite", "treeline " + str$(tmX) + "," + str$(tmY) + " at " + str$(tmBx) + "," + str$(tmBy) + " home dist " + str$(tmDh), "")
-      end if
+      dr = build(builder, LumberKind, tmBx, tmBy)
+      placedId = 1
+      call note("millSite", "treeline " + str$(tmX) + "," + str$(tmY) + " at " + str$(tmBx) + "," + str$(tmBy) + " home dist " + str$(tmDh), "")
     end if
   end if
   if placedId = 0 then
@@ -1818,11 +1813,10 @@ sub tryExpHall(cx, cy)
     end if
     if hcOk = 1 and ex >= 1 and ey >= 1 and ex < mapSize - 5 and ey < mapSize - 4 then
       if badCell((ex * 157 + ey) mod 8192) = 0 and canQueueBuild(builder, HallKind, ex, ey) <> 0 then
-        if build(builder, HallKind, ex, ey) <> 0 then
-          placedId = 1
-          if q < 8 then
-            hcN = hcN + 1
-          end if
+        dr = build(builder, HallKind, ex, ey)
+        placedId = 1
+        if q < 8 then
+          hcN = hcN + 1
         end if
       end if
     end if
@@ -2585,22 +2579,21 @@ if bf(2801) > 0 and bf(2801) < 9 then
               wend
               bf(2822) = bf(2822) + 1
             wend
-            if bf(2820) >= 0 then
-              if build(bf(2800), TowerKind, bf(2820), bf(2827)) <> 0 then
-                if bf(2835) = 0 then
-                  bf(2835) = 1
-                  call milestone("towerRush lane foe " + str$(bf(2836)) + " center " + str$(bf(2833)) + "," + str$(bf(2834)) + " map " + str$(bf(1040)))
-                end if
-                bf(2803) = bf(2820)
-                bf(2804) = bf(2827)
-                bf(2801) = 2
-                bf(2815) = 550
-                bf(2816) = 200
-                bf(2819) = 1
-                bf(2813) = 500
-                bf(2814) = 150
-                call milestone("towerRush plan " + str$(bf(2803)) + "," + str$(bf(2804)))
+            if bf(2820) >= 0 and canBuild(TowerKind) <> 0 then
+              dr = build(bf(2800), TowerKind, bf(2820), bf(2827))
+              if bf(2835) = 0 then
+                bf(2835) = 1
+                call milestone("towerRush lane foe " + str$(bf(2836)) + " center " + str$(bf(2833)) + "," + str$(bf(2834)) + " map " + str$(bf(1040)))
               end if
+              bf(2803) = bf(2820)
+              bf(2804) = bf(2827)
+              bf(2801) = 2
+              bf(2815) = 550
+              bf(2816) = 200
+              bf(2819) = 1
+              bf(2813) = 500
+              bf(2814) = 150
+              call milestone("towerRush plan " + str$(bf(2803)) + "," + str$(bf(2804)))
             end if
           end if
           if bf(2801) = 1 then
@@ -2628,13 +2621,12 @@ if bf(2801) > 0 and bf(2801) < 9 then
         call milestone("towerRush tower lost")
       elseif obsUnderConstruction(bf(2806)) = 0 then
         if towerUpgrade(bf(2802)) = 0 and towerUpgradeTarget(bf(2802)) = 0 then
-          if millDone = 1 and gold >= 500 and wood >= 150 then
-            if upgradeTower(bf(2802), 1) <> 0 then
-              bf(2815) = 500
-              bf(2816) = 150
-              bf(2801) = 3
-              call milestone("towerRush Guard upgrade")
-            end if
+          if millDone = 1 and gold >= 500 and wood >= 150 and canUpgradeTower(bf(2802), 1) <> 0 then
+            dr = upgradeTower(bf(2802), 1)
+            bf(2815) = 500
+            bf(2816) = 150
+            bf(2801) = 3
+            call milestone("towerRush Guard upgrade")
           end if
         else
           bf(2801) = 3
@@ -2645,11 +2637,10 @@ if bf(2801) > 0 and bf(2801) < 9 then
         end if
         if obsHp(bf(2806)) < obsMaxHp(bf(2806)) then
           if obsState(bf(2807)) <> 15 and obsState(bf(2807)) <> 16 then
-            if repair(bf(2800), bf(2802)) <> 0 then
-              if bf(2828) = 0 then
-                bf(2828) = 1
-                call milestone("towerRush first repair " + str$(bf(2802)) + " hp" + str$(obsHp(bf(2806))))
-              end if
+            dr = repair(bf(2800), bf(2802))
+            if bf(2828) = 0 then
+              bf(2828) = 1
+              call milestone("towerRush first repair " + str$(bf(2802)) + " hp" + str$(obsHp(bf(2806))))
             end if
           end if
         end if
@@ -3537,20 +3528,18 @@ while i < ownUnits + ownBuildings and i < obsCount
       if (goldPeons < gTgt and woodPeons >= 3) or woodPeons >= woodWant then
         um = nearestUnsaturatedMine(planGoldPerMine)
         if um <> 0 then
-          if harvest(id, um, 0) <> 0 then
-            role(id mod 8192) = 1
-            goldPeons = goldPeons + 1
-            done = 1
-          end if
+          dr = harvest(id, um, 0)
+          role(id mod 8192) = 1
+          goldPeons = goldPeons + 1
+          done = 1
         end if
       end if
       if done = 0 then
         t = nearestTree(obsX(i), obsY(i))
         if t >= 0 then
-          if harvest(id, t, 1) <> 0 then
-            role(id mod 8192) = 2
-            woodPeons = woodPeons + 1
-          end if
+          dr = harvest(id, t, 1)
+          role(id mod 8192) = 2
+          woodPeons = woodPeons + 1
         end if
       end if
     end if
@@ -3566,10 +3555,9 @@ if worldTick mod 48 = 24 and (woodPeons < woodWant or gShift > 0) and goldPeons 
       if role(obsId(i) mod 8192) = 1 and obsState(i) = 4 then
         t = nearestTree(obsX(i), obsY(i))
         if t >= 0 then
-          if harvest(obsId(i), t, 1) <> 0 then
-            role(obsId(i) mod 8192) = 2
-            moved = 1
-          end if
+          dr = harvest(obsId(i), t, 1)
+          role(obsId(i) mod 8192) = 2
+          moved = 1
         end if
       end if
     end if
@@ -3585,10 +3573,9 @@ if worldTick mod 48 = 0 and goldPeons < gTgt and woodPeons > woodWant then
     while i < ownUnits + ownBuildings and i < obsCount and moved = 0
       if obsKind(i) = 2 and obsOwner(i) = selfPlayer and obsSub(i) = PeonKind and obsCarrying(i) = 0 and obsId(i) <> scoutId and obsId(i) <> bf(2800) then
         if role(obsId(i) mod 8192) = 2 and obsState(i) >= 8 and obsState(i) <= 9 then
-          if harvest(obsId(i), um, 0) <> 0 then
-            role(obsId(i) mod 8192) = 1
-            moved = 1
-          end if
+          dr = harvest(obsId(i), um, 0)
+          role(obsId(i) mod 8192) = 1
+          moved = 1
         end if
       end if
       i = i + 1
@@ -3765,11 +3752,10 @@ if stlId <> 0 then
     hallSites = hallSites - 1
     call milestone("hallStall cancel " + str$(stlX) + "," + str$(stlY) + " age " + str$(stlA / 24))
   elseif builder <> 0 and worldTick - stlT >= 24 * 20 then
-    if build(builder, HallKind, stlX, stlY) <> 0 then
-      stlT = worldTick
-      call milestone("hallStall resume " + str$(stlX) + "," + str$(stlY) + " age " + str$(stlA / 24) + " peon " + str$(builder))
-      builder = 0
-    end if
+    dr = build(builder, HallKind, stlX, stlY)
+    stlT = worldTick
+    call milestone("hallStall resume " + str$(stlX) + "," + str$(stlY) + " age " + str$(stlA / 24) + " peon " + str$(builder))
+    builder = 0
   end if
 end if
 if mineB <> 0 and worldTick >= expAt - 24 * 30 and hallSites = 0 and thrW < 200 and (hallsDone < 4 or (rxOk = 1 and (liveH < 3 or (rmKnob = 1 and hlH < rmK)))) and (planBar2First = 0 or barracksCount >= 2 or worldTick >= expAt + 24 * 60) and sfOk = 1 then
@@ -3981,10 +3967,9 @@ if smithDone = 1 and researchTicks(smithId) = 0 then
   end if
   if ok2 = 1 and gold >= 750 * (lv + 1) + rHold then
     if canResearch(smithId, rk) <> 0 then
-      if research(smithId, rk) <> 0 then
-        rWantG = 0
-        call milestone("research " + str$(rk) + " tier " + str$(lv + 1) + " army " + str$(army))
-      end if
+      dr = research(smithId, rk)
+      rWantG = 0
+      call milestone("research " + str$(rk) + " tier " + str$(lv + 1) + " army " + str$(army))
     end if
   end if
 end if
@@ -3998,10 +3983,9 @@ if stablesDone = 1 and armyKn >= 4 and researchTicks(stablesId) = 0 then
   end if
   if lv < 2 and gold >= 750 * (lv + 1) + rHold then
     if canResearch(stablesId, ResWind) <> 0 then
-      if research(stablesId, ResWind) <> 0 then
-        wWantG = 0
-        call milestone("research " + str$(ResWind) + " tier " + str$(lv + 1) + " knights " + str$(armyKn))
-      end if
+      dr = research(stablesId, ResWind)
+      wWantG = 0
+      call milestone("research " + str$(ResWind) + " tier " + str$(lv + 1) + " knights " + str$(armyKn))
     end if
   end if
 end if
@@ -4022,12 +4006,11 @@ while i < ownBuildings and i < obsCount
     b = obsId(i)
     if trainingCount(b) > 0 then
       pLeft = pLeft - 1
-    elseif pLeft > 0 and fLeft > 0 and gold >= 400 + bf(2813) + bf(2815) then
-      if train(b, PeonKind) <> 0 then
-        fLeft = fLeft - 1
-        gLeft = gLeft - 400
-        pLeft = pLeft - 1
-      end if
+    elseif pLeft > 0 and fLeft > 0 and gold >= 400 + bf(2813) + bf(2815) and canTrain(b, PeonKind) <> 0 then
+      dr = train(b, PeonKind)
+      fLeft = fLeft - 1
+      gLeft = gLeft - 400
+      pLeft = pLeft - 1
     end if
   end if
   i = i + 1
@@ -4062,42 +4045,40 @@ while i < ownBuildings and i < obsCount
     end if
     if trainingCount(b) < 1 and fLeft > 0 and scrOn = 1 and gLeft >= 400 then
       ' Beliy: use completed cavalry tech during the emergency screen, too.
-      if smithDone = 1 and stablesDone = 1 and gLeft >= 850 then
-        if train(b, KnightKind) <> 0 then
-          fLeft = fLeft - 1
-          gLeft = gLeft - 850
-        end if
-      elseif train(b, SoldierKind) <> 0 then
+      if smithDone = 1 and stablesDone = 1 and gLeft >= 850 and canTrain(b, KnightKind) <> 0 then
+        dr = train(b, KnightKind)
+        fLeft = fLeft - 1
+        gLeft = gLeft - 850
+      elseif canTrain(b, SoldierKind) <> 0 then
+        dr = train(b, SoldierKind)
         fLeft = fLeft - 1
         gLeft = gLeft - 400
       end if
     elseif trainingCount(b) < 1 and fLeft > 0 then
-      if myCat < cpWant and gLeft >= 900 and wood >= 200 + holdWood + bf(2814) + bf(2816) and worldTick - cpLast > 24 * cpGap then
+      if myCat < cpWant and gLeft >= 900 and wood >= 200 + holdWood + bf(2814) + bf(2816) and worldTick - cpLast > 24 * cpGap and canTrain(b, CatapultKind) <> 0 then
         ' one Catapult in training at a time (myCat counts only finished ones; no training-kind reader)
-        if train(b, CatapultKind) <> 0 then
-          cpLast = worldTick
-          fLeft = fLeft - 1
-          gLeft = gLeft - 900
-          myCat = myCat + 1
-          call milestone("catapult " + str$(myCat) + " of " + str$(cpWant))
-        end if
-      elseif smithDone = 1 and stablesDone = 1 and gLeft >= 850 then
-        if train(b, KnightKind) <> 0 then
-          fLeft = fLeft - 1
-          gLeft = gLeft - 850
-        end if
+        dr = train(b, CatapultKind)
+        cpLast = worldTick
+        fLeft = fLeft - 1
+        gLeft = gLeft - 900
+        myCat = myCat + 1
+        call milestone("catapult " + str$(myCat) + " of " + str$(cpWant))
+      elseif smithDone = 1 and stablesDone = 1 and gLeft >= 850 and canTrain(b, KnightKind) <> 0 then
+        dr = train(b, KnightKind)
+        fLeft = fLeft - 1
+        gLeft = gLeft - 850
       elseif gLeft >= 400 and (stablesDone = 0 or gLeft < 850) then
         if smithDone = 1 and stablesDone = 1 and gLeft < 850 then
           ' Knights are better per food; wait for them unless the Barracks idles long
           barWait = barWait + 1
-          if barWait > 16 then
-            if train(b, SoldierKind) <> 0 then
-              fLeft = fLeft - 1
-              gLeft = gLeft - 400
-              barWait = 0
-            end if
+          if barWait > 16 and canTrain(b, SoldierKind) <> 0 then
+            dr = train(b, SoldierKind)
+            fLeft = fLeft - 1
+            gLeft = gLeft - 400
+            barWait = 0
           end if
-        elseif train(b, SoldierKind) <> 0 then
+        elseif canTrain(b, SoldierKind) <> 0 then
+          dr = train(b, SoldierKind)
           fLeft = fLeft - 1
           gLeft = gLeft - 400
         end if

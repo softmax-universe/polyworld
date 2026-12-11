@@ -18,6 +18,7 @@ dim workerTowerPath(8191)
 dim workerTowerBase(8191)
 dim siteRing(127)
 dim siteOffset(127)
+dim cmdReadyTick(255)
 
 sub pickBuilder(ax, ay)
   builder = 0
@@ -54,22 +55,21 @@ sub acceptSite(kind, x, y)
     edge = edge + 1
   wend
   if lane = 0 then exit sub
-  if build(builder, kind, x, y) <> 0 then
-    placed = 1
-    didBuild = 1
-    constructionWorker = builder
-    cash = cash - buildCostGold(kind)
-    timber = timber - buildCostWood(kind)
-    if kind = 4 then
-      slot = towerSerial mod 32
-      towerSerial = towerSerial + 1
-      towerX(slot) = x
-      towerY(slot) = y
-      towerPlan(slot) = wantedPath
-      towerPlanBase(slot) = buildBase
-      workerTowerPath(builder mod 8192) = wantedPath
-      workerTowerBase(builder mod 8192) = buildBase
-    end if
+  discarded = build(builder, kind, x, y)
+  placed = 1
+  didBuild = 1
+  constructionWorker = builder
+  cash = cash - buildCostGold(kind)
+  timber = timber - buildCostWood(kind)
+  if kind = 4 then
+    slot = towerSerial mod 32
+    towerSerial = towerSerial + 1
+    towerX(slot) = x
+    towerY(slot) = y
+    towerPlan(slot) = wantedPath
+    towerPlanBase(slot) = buildBase
+    workerTowerPath(builder mod 8192) = wantedPath
+    workerTowerBase(builder mod 8192) = buildBase
   end if
 end sub
 
@@ -138,8 +138,10 @@ while i < ownBuildings + ownUnits
     if unitSelfPreservation(id) = 0 then
       discarded = setSelfPreservation(id, 1)
     end if
-    if mana(id) >= spellManaCost(5) and canCast(id, 5, 0, 0) <> 0 then
-      if castSpell(id, 5, 0, 0) <> 0 then daemonCasts = daemonCasts + 1
+    if worldTick >= cmdReadyTick(key mod 256) and mana(id) >= spellManaCost(5) and canCast(id, 5, 0, 0) <> 0 then
+      discarded = castSpell(id, 5, 0, 0)
+      cmdReadyTick(key mod 256) = worldTick + 6
+      daemonCasts = daemonCasts + 1
     end if
     parkX = homeX + 2
     parkY = homeY + 2
@@ -161,11 +163,11 @@ while i < ownBuildings + ownUnits
       end if
     end if
   elseif kind = 7 and enemyPlayer >= 0 then
-    if sentId(key) <> id or sentEnemy(key) <> enemyPlayer or obsIdle(i) <> 0 or obsFailed(i) <> 0 then
-      if attackMove(id, enemyHomeX, enemyHomeY) <> 0 then
-        sentId(key) = id
-        sentEnemy(key) = enemyPlayer
-      end if
+    if worldTick >= cmdReadyTick(key mod 256) and (sentId(key) <> id or sentEnemy(key) <> enemyPlayer or obsIdle(i) <> 0 or obsFailed(i) <> 0) then
+      discarded = attackMove(id, enemyHomeX, enemyHomeY)
+      sentId(key) = id
+      sentEnemy(key) = enemyPlayer
+      cmdReadyTick(key mod 256) = worldTick + 4
     end if
   end if
   i = i + 1
@@ -342,10 +344,9 @@ while i < ownBuildings
     path = towerPath(id mod 4096)
     if towerUpgrade(id) = 0 and towerUpgradeTarget(id) = 0 then
       if cash >= towerUpgradeGold(path) + farmGold and timber >= towerUpgradeWood(path) + farmWood and canUpgradeTower(id, path) <> 0 then
-        if upgradeTower(id, path) <> 0 then
-          cash = cash - towerUpgradeGold(path)
-          timber = timber - towerUpgradeWood(path)
-        end if
+        discarded = upgradeTower(id, path)
+        cash = cash - towerUpgradeGold(path)
+        timber = timber - towerUpgradeWood(path)
       end if
     end if
   end if
@@ -361,18 +362,16 @@ while i < ownBuildings
 wend
 if firstChurch <> 0 and totalCasters < 2 and homeGuards >= 2 then
   if cash >= unitCostGold(3) + farmGold and trainingCount(firstChurch) = 0 and canTrain(firstChurch, 3) <> 0 then
-    if train(firstChurch, 3) <> 0 then
-      cash = cash - unitCostGold(3)
-      totalCasters = totalCasters + 1
-    end if
+    discarded = train(firstChurch, 3)
+    cash = cash - unitCostGold(3)
+    totalCasters = totalCasters + 1
   end if
 end if
 if researchLevel(9) = 0 and researchPending = 0 and firstChurch <> 0 and armedCannons >= 1 then
   if cash >= 8000 + farmGold and canResearch(firstChurch, 9) <> 0 then
-    if research(firstChurch, 9) <> 0 then
-      cash = cash - 8000
-      researchPending = 1
-    end if
+    discarded = research(firstChurch, 9)
+    cash = cash - 8000
+    researchPending = 1
   end if
 end if
 
@@ -414,10 +413,9 @@ end if
 if didBuild = 0 and stalled >= 0 then
   call pickBuilder(obsX(stalled), obsY(stalled))
   if builder <> 0 then
-    if build(builder, obsSub(stalled), obsX(stalled), obsY(stalled)) <> 0 then
-      didBuild = 1
-      constructionWorker = builder
-    end if
+    discarded = build(builder, obsSub(stalled), obsX(stalled), obsY(stalled))
+    didBuild = 1
+    constructionWorker = builder
   end if
 end if
 if didBuild = 0 and activeSites < 2 and wanted >= 0 then
@@ -464,10 +462,9 @@ if researchLevel(9) <> 0 and totalCasters + totalCasters \ 2 + workers + 8 < uni
     if obsSub(i) = 6 and obsUnderConstruction(i) = 0 then
       id = obsId(i)
       if totalCasters + totalCasters \ 2 + workers + 8 < unitLimit() and cash >= unitCostGold(3) + farmGold and trainingCount(id) < 1 and canTrain(id, 3) <> 0 then
-        if train(id, 3) <> 0 then
-          cash = cash - unitCostGold(3)
-          totalCasters = totalCasters + 1
-        end if
+        discarded = train(id, 3)
+        cash = cash - unitCostGold(3)
+        totalCasters = totalCasters + 1
       end if
     end if
     i = i + 1
@@ -484,11 +481,10 @@ if workers + queuedWorkers < workerGoal and workers + casters + queued + 2 < foo
       if obsSub(i) = 0 and obsUnderConstruction(i) = 0 then
         id = obsId(i)
         if cash >= unitCostGold(0) + reserve and trainingCount(id) = 0 and workers + queuedWorkers < workerGoal and canTrain(id, 0) <> 0 then
-          if train(id, 0) <> 0 then
-            cash = cash - unitCostGold(0)
-            queued = queued + 1
-            queuedWorkers = queuedWorkers + 1
-          end if
+          discarded = train(id, 0)
+          cash = cash - unitCostGold(0)
+          queued = queued + 1
+          queuedWorkers = queuedWorkers + 1
         end if
       end if
       i = i + 1
@@ -501,7 +497,8 @@ repairWorker = 0
 if repairTarget >= 0 and repairers = 0 and didBuild = 0 and cash >= 100 and timber >= 100 then
   call pickBuilder(obsX(repairTarget), obsY(repairTarget))
   if builder <> 0 then
-    if repair(builder, obsId(repairTarget)) <> 0 then repairWorker = builder
+    discarded = repair(builder, obsId(repairTarget))
+    repairWorker = builder
   end if
 end if
 
@@ -543,11 +540,17 @@ while i < ownBuildings + ownUnits
           accepted = 0
           if job = 1 then
             tree = nearestTree(obsX(i), obsY(i))
-            if tree >= 0 then accepted = harvest(id, tree, 1)
+            if tree >= 0 then
+              discarded = harvest(id, tree, 1)
+              accepted = 1
+            end if
           else
             mine = nearestUnsaturatedMine(28)
             if mine = 0 then mine = nearestMine(obsX(i), obsY(i))
-            if mine <> 0 then accepted = harvest(id, mine, 0)
+            if mine <> 0 then
+              discarded = harvest(id, mine, 0)
+              accepted = 1
+            end if
           end if
           if accepted <> 0 then
             if oldJob <> 1 and job = 1 then woodAssigned = woodAssigned + 1

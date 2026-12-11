@@ -61,12 +61,11 @@ sub proxyHomePlace(pKind)
           pEdge = pEdge + 1
         wend
         if pLane = 1 then
-          if build(pHomeWorker, pKind, pBx, pBy) <> 0 then
-            pPlaced = 1
-            pGold = pGold - buildCostGold(pKind)
-            pWood = pWood - buildCostWood(pKind)
-            print "PR homeplan " + str$(worldTick) + " kind " + str$(pKind) + " worker " + str$(pHomeWorker) + " at " + str$(pBx) + "," + str$(pBy)
-          end if
+          pDr = build(pHomeWorker, pKind, pBx, pBy)
+          pPlaced = 1
+          pGold = pGold - buildCostGold(pKind)
+          pWood = pWood - buildCostWood(pKind)
+          print "PR homeplan " + str$(worldTick) + " kind " + str$(pKind) + " worker " + str$(pHomeWorker) + " at " + str$(pBx) + "," + str$(pBy)
         end if
       end if
     end if
@@ -194,12 +193,11 @@ sub proxyProduction()
     end if
     if trainingCount(pBar) < 2 and pGold >= unitCostGold(pTroop) + pReserveGold and pWood >= unitCostWood(pTroop) + pReserveWood then
       if canTrain(pBar, pTroop) <> 0 then
-        if train(pBar, pTroop) <> 0 then
-          pGold = pGold - unitCostGold(pTroop)
-          pWood = pWood - unitCostWood(pTroop)
-          pTrainSeq = pTrainSeq + 1
-          print "PR train " + str$(worldTick) + " kind " + str$(pTroop) + " bar " + str$(pBar)
-        end if
+        pDr = train(pBar, pTroop)
+        pGold = pGold - unitCostGold(pTroop)
+        pWood = pWood - unitCostWood(pTroop)
+        pTrainSeq = pTrainSeq + 1
+        print "PR train " + str$(worldTick) + " kind " + str$(pTroop) + " bar " + str$(pBar)
       end if
     end if
     if trainingCount(pBar) = 0 and worldTick >= pNextIdleNote then
@@ -209,9 +207,8 @@ sub proxyProduction()
     ' Grow home economy only after the proxy is producing; save next Warrior.
     if pHall <> 0 and pPeons < 12 and pGold >= 800 + pReserveGold then
       if trainingCount(pHall) = 0 and canTrain(pHall, 0) <> 0 then
-        if train(pHall, 0) <> 0 then
-          pGold = pGold - unitCostGold(0)
-        end if
+        pDr = train(pHall, 0)
+        pGold = pGold - unitCostGold(0)
       end if
     end if
   end if
@@ -331,13 +328,12 @@ sub proxyWorker()
       else
         if pGold >= 600 and pWood >= 500 then
           if canQueueBuild(pFw, 2, pPx, pPy) <> 0 then
-            if build(pFw, 2, pPx, pPy) <> 0 then
-              pGold = pGold - 600
-              pWood = pWood - 500
-              pPhase = 2
-              qPlanTick = worldTick
-              print "PH plan " + str$(worldTick) + " worker " + str$(pFw) + " site " + str$(pPx) + "," + str$(pPy)
-            end if
+            qDr = build(pFw, 2, pPx, pPy)
+            pGold = pGold - 600
+            pWood = pWood - 500
+            pPhase = 2
+            qPlanTick = worldTick
+            print "PH plan " + str$(worldTick) + " worker " + str$(pFw) + " site " + str$(pPx) + "," + str$(pPy)
           end if
         end if
       end if
@@ -603,15 +599,14 @@ sub proxyGuardDefense()
         if tX >= 1 and tY >= 1 and tX < mapSize - 3 and tY < mapSize - 3 then
           if distance(tX + 1, tY + 1, cCampX, cCampY) > distance(pPx + 1, pPy + 1, cCampX, cCampY) then
             if canPlaceFor(pFw, 4, tX, tY) <> 0 then
-              if build(pFw, 4, tX, tY) <> 0 then
-                tX0 = tX
-                tY0 = tY
-                tState = 1
-                tAt = worldTick
-                pGold = pGold - 550
-                pWood = pWood - 200
-                print "PT plan " + str$(worldTick) + " at " + str$(tX) + "," + str$(tY)
-              end if
+              tDr = build(pFw, 4, tX, tY)
+              tX0 = tX
+              tY0 = tY
+              tState = 1
+              tAt = worldTick
+              pGold = pGold - 550
+              pWood = pWood - 200
+              print "PT plan " + str$(worldTick) + " at " + str$(tX) + "," + str$(tY)
             end if
           end if
         end if
@@ -655,12 +650,11 @@ sub proxyGuardDefense()
       end if
       if tState = 2 and pMill <> 0 and pGold >= 500 + tHoldG and pWood >= 150 + tHoldW then
         if canUpgradeTower(tId, 1) <> 0 then
-          if upgradeTower(tId, 1) <> 0 then
-            tState = 3
-            pGold = pGold - 500
-            pWood = pWood - 150
-            print "PT upgrade " + str$(worldTick)
-          end if
+          tDr = upgradeTower(tId, 1)
+          tState = 3
+          pGold = pGold - 500
+          pWood = pWood - 150
+          print "PT upgrade " + str$(worldTick)
         end if
       end if
       if tState = 3 and towerUpgrade(tId) = 1 and towerUpgradeTicks(tId) = 0 then
@@ -696,17 +690,16 @@ sub proxyForwardMill()
     fY = pPy + fDy * fRadius
     if fX >= 1 and fY >= 1 and fX < mapSize - 3 and fY < mapSize - 3 then
       if canPlaceFor(pFw, 3, fX, fY) <> 0 then
-        if build(pFw, 3, fX, fY) <> 0 then
-          fPlaced = 1
-          fMillX = fX
-          fMillY = fY
-          fMillAt = worldTick
-          fStage = 1
-          fId = 0
-          pGold = pGold - 600
-          pWood = pWood - 500
-          print "PF plan " + str$(worldTick) + " worker " + str$(pFw) + " from " + str$(obsX(fWi)) + "," + str$(obsY(fWi)) + " at " + str$(fX) + "," + str$(fY)
-        end if
+        fDr = build(pFw, 3, fX, fY)
+        fPlaced = 1
+        fMillX = fX
+        fMillY = fY
+        fMillAt = worldTick
+        fStage = 1
+        fId = 0
+        pGold = pGold - 600
+        pWood = pWood - 500
+        print "PF plan " + str$(worldTick) + " worker " + str$(pFw) + " from " + str$(obsX(fWi)) + "," + str$(obsY(fWi)) + " at " + str$(fX) + "," + str$(fY)
       end if
     end if
     fI = fI + 1

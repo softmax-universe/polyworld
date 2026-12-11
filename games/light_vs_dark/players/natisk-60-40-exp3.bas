@@ -65,7 +65,8 @@ sub placeBuilding(kind, centerX, centerY)
         edge = edge + 1
       wend
       if lane <> 0 then
-        placed = build(builder, kind, bx, by)
+        dr = build(builder, kind, bx, by)
+        placed = 1
         if placed <> 0 then
           cost = buildCostGold(kind)
           timber = timber - buildCostWood(kind)
@@ -94,10 +95,9 @@ while i < ownBuildings + ownUnits
     id = obsId(i)
     key = id mod 8192
     if sentId(key) <> id or sentEnemy(key) <> enemyPlayer or obsIdle(i) <> 0 or obsFailed(i) <> 0 then
-      if attackMove(id, enemyHomeX, enemyHomeY) <> 0 then
-        sentId(key) = id
-        sentEnemy(key) = enemyPlayer
-      end if
+      dr = attackMove(id, enemyHomeX, enemyHomeY)
+      sentId(key) = id
+      sentEnemy(key) = enemyPlayer
     end if
   end if
   i = i + 1
@@ -228,7 +228,8 @@ end if
 ' Essential construction: first Barracks, then supply for its reinforcements.
 placed = 0
 if stalled >= 0 and builder <> 0 then
-  placed = build(builder, obsSub(stalled), obsX(stalled), obsY(stalled))
+  dr = build(builder, obsSub(stalled), obsX(stalled), obsY(stalled))
+  placed = 1
 else
   if bars = 0 and busyBuilders = 0 and cash >= buildCostGold(2) and timber >= buildCostWood(2) then
     call placeBuilding(2, homeX, homeY)
@@ -288,12 +289,11 @@ while i < ownBuildings
     id = obsId(i)
     if trainingCount(id) < 2 and cash >= unitCostGold(1) + farmGold then
       if canTrain(id, 1) <> 0 then
-        if train(id, 1) <> 0 then
-          cash = cash - unitCostGold(1)
-          militarySpent = militarySpent + unitCostGold(1)
-          projectedFood = projectedFood + 1
-          firstSoldier = 1
-        end if
+        dr = train(id, 1)
+        cash = cash - unitCostGold(1)
+        militarySpent = militarySpent + unitCostGold(1)
+        projectedFood = projectedFood + 1
+        firstSoldier = 1
       end if
     end if
   end if
@@ -357,10 +357,9 @@ if smith <> 0 then
   if researchLevel(1) > researchLevel(2) then upgrade = 2
   price = 750 * (researchLevel(upgrade) + 1)
   if cash >= price + soldierReserve + farmGold and canResearch(smith, upgrade) <> 0 then
-    if research(smith, upgrade) <> 0 then
-      cash = cash - price
-      militarySpent = militarySpent + price
-    end if
+    dr = research(smith, upgrade)
+    cash = cash - price
+    militarySpent = militarySpent + price
   end if
 end if
 
@@ -376,10 +375,9 @@ end if
 if firstSoldier <> 0 and hall <> 0 and workers + queuedWorkers < 4 + readyHalls * 5 then
   if projectedFood + readyBars + 1 < foodCap then
     if economyBank >= unitCostGold(0) and timber >= 2 * buildCostWood(1) and trainingCount(hall) = 0 and canTrain(hall, 0) <> 0 then
-      if train(hall, 0) <> 0 then
-        economyBank = economyBank - unitCostGold(0)
-        economySpent = economySpent + unitCostGold(0)
-      end if
+      dr = train(hall, 0)
+      economyBank = economyBank - unitCostGold(0)
+      economySpent = economySpent + unitCostGold(0)
     end if
   end if
 end if
@@ -432,11 +430,17 @@ while i < ownBuildings + ownUnits
           accepted = 0
           if job = 1 then
             tree = nearestTree(obsX(i), obsY(i))
-            if tree >= 0 then accepted = harvest(id, tree, 1)
+            if tree >= 0 then
+              dr = harvest(id, tree, 1)
+              accepted = 1
+            end if
           else
             mine = nearestUnsaturatedMine(28)
             if mine = 0 then mine = nearestMine(obsX(i), obsY(i))
-            if mine <> 0 then accepted = harvest(id, mine, 0)
+            if mine <> 0 then
+              dr = harvest(id, mine, 0)
+              accepted = 1
+            end if
           end if
           if accepted <> 0 then
             if oldJob <> 1 and job = 1 then woodAssigned = woodAssigned + 1

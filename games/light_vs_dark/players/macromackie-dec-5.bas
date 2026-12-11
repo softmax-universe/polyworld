@@ -882,11 +882,10 @@ if worldTick mod 96 = 0 then
         ecS = ecS + 1
       wend
       if ecOrphan >= 0 then
-        if build(ecPid(ecOrphan), obsSub(ecI), obsX(ecI), obsY(ecI)) <> 0 then
-          ecRole(ecOrphan) = 3
-          ecTree(ecOrphan) = -1
-          scAdopt = 1
-        end if
+        ecDr = build(ecPid(ecOrphan), obsSub(ecI), obsX(ecI), obsY(ecI))
+        ecRole(ecOrphan) = 3
+        ecTree(ecOrphan) = -1
+        scAdopt = 1
       end if
       ' watch the site's hp; a new builder restarts its clock
       scF = -1
@@ -1349,7 +1348,8 @@ if fnInit = 1 then
           end if
           ' ordered when the cutter is near and empty-handed, so the site's stall rule does not cancel it
           if fnHallTo = 4 and gold >= fnHg and wood >= fnHwd and obsCarrying(ecI) = 0 and fnSt <> 5 and fnSt <> 17 and fnSt <> 12 and fnSt <> 13 and distance(obsX(ecI), obsY(ecI), fnSx, fnSy) <= 12 then
-            if build(fnAid, fnHk, fnHx, fnHy) <> 0 then
+            if canPlaceFor(fnAid, fnHk, fnHx, fnHy) <> 0 then
+              fnDr = build(fnAid, fnHk, fnHx, fnHy)
               fnHallTo = 2
               ' the cutter now walks to build; the tree order below must not replace that
               fnSt = 12
@@ -1479,13 +1479,10 @@ if fnInit = 1 then
       wend
       if fnAs2 >= 0 then
         fnAid2 = ecPid(fnAs2)
-        if moveUnit(fnAid2, fnWx, fnWy) <> 0 then
-          ecRole(fnAs2) = 4
-          ecTree(fnAs2) = -1
-          fnTok = 1
-        else
-          fnAs2 = -1
-        end if
+        fnDr = moveUnit(fnAid2, fnWx, fnWy)
+        ecRole(fnAs2) = 4
+        ecTree(fnAs2) = -1
+        fnTok = 1
       end if
     end if
     if fnEnd = 1 then
@@ -1506,9 +1503,8 @@ end if
 if ecHall <> 0 and ecPeons + trainingCount(ecHall) < ecWantMine + ecWantCut and foodUsed < foodCap and (worldTick >= dfAlarmUntil or pnLow = 1) then
   if ecBarracksN > 0 or ecPeonsFirst = 1 or ecWant <> 2 or ecG >= 400 or pnLow = 1 then
     if (ecG >= 400 or pnLow = 1) and canTrain(ecHall, 0) <> 0 then
-      if train(ecHall, 0) <> 0 then
-        ecG = ecG - 400
-      end if
+      ecDr = train(ecHall, 0)
+      ecG = ecG - 400
     end if
   end if
 end if
@@ -1559,9 +1555,8 @@ if worldTick >= twAt and ecHall <> 0 and worldTick >= twNext then
         if towerUpgrade(twId) = 0 and towerUpgradeTarget(twId) = 0 then
           twBare = 1
           if canUpgradeTower(twId, twPath) <> 0 and gold >= towerUpgradeGold(twPath) and wood >= towerUpgradeWood(twPath) then
-            if upgradeTower(twId, twPath) <> 0 then
-              ecG = ecG - towerUpgradeGold(twPath)
-            end if
+            twDr = upgradeTower(twId, twPath)
+            ecG = ecG - towerUpgradeGold(twPath)
           else
             ecG = ecG - towerUpgradeGold(twPath)
           end if
@@ -1694,15 +1689,14 @@ if ecBarracksDone > 0 then
       end if
       if obsIdle(ecI) = 1 and ecG >= unitCostGold(archerTrainKind) and foodUsed < foodCap then
         if canTrain(ecBid, archerTrainKind) <> 0 then
-          if train(ecBid, archerTrainKind) <> 0 then
-            ecG = ecG - unitCostGold(archerTrainKind)
-            ecW = ecW - unitCostWood(archerTrainKind)
-            ecArmyTrained = ecArmyTrained + 1
-            if archerTrainKind = 2 then archerQueuedN = archerQueuedN + 1
-            if archerTrainKind = 5 then
-              cpCatN = cpCatN + 1
-              ecArmyKind = pkKeep
-            end if
+          ecDr = train(ecBid, archerTrainKind)
+          ecG = ecG - unitCostGold(archerTrainKind)
+          ecW = ecW - unitCostWood(archerTrainKind)
+          ecArmyTrained = ecArmyTrained + 1
+          if archerTrainKind = 2 then archerQueuedN = archerQueuedN + 1
+          if archerTrainKind = 5 then
+            cpCatN = cpCatN + 1
+            ecArmyKind = pkKeep
           end if
         end if
       end if
@@ -3305,13 +3299,15 @@ sub ecTrySite(ecSx, ecSy)
     end if
     ecE = ecE + 1
   wend
-  ecPlaced = build(ecBuilder, ecWant, ecSx, ecSy)
-  if ecPlaced = 0 then
+  if canPlaceFor(ecBuilder, ecWant, ecSx, ecSy) = 0 then
     ecFails = ecFails + 1
     if ecFails >= ecBuildFails then
       ecPlaced = -1
     end if
+    exit sub
   end if
+  ecDr = build(ecBuilder, ecWant, ecSx, ecSy)
+  ecPlaced = 1
 end sub
 
 sub pcvFindHall()

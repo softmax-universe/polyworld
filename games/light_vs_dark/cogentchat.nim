@@ -796,6 +796,8 @@ proc closeCogent*() =
     disconnect()
     if account != nil:
       account.cancelSignIn()
+      if not account.http.hasPending():
+        account.close()
     account = nil
     match = nil
 
@@ -828,7 +830,14 @@ proc cancelCogentSignIn*() =
 proc cogentSignInUrl*(): string =
   ## The sign-in page, for a player whose browser did not open.
   when defined(cogent):
-    result = account.signInUrl
+    if account != nil:
+      result = account.signInUrl
+
+proc cogentUserCode*(): string =
+  ## The RFC 8628 user code for a pending sign-in, or "".
+  when defined(cogent):
+    if account != nil:
+      result = account.userCode
 
 proc signOutOfCogent*() =
   when defined(cogent):

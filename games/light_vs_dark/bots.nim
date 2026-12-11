@@ -89,6 +89,25 @@ type
     owner*, x*, y*, radius*, ticksLeft*, nextTick*: int32
   ObservedProjectile* = object
     kind*, owner*, x*, y*, targetX*, targetY*, ticksLeft*, targetId*: int32
+  TreeSnapshotEntry = object
+    id, x, y: int32
+  PlayerTreeCache = object
+    valid: bool
+    worldPtr: pointer
+    restoreEpoch: uint64
+    mapHash: uint64
+    side: int32
+    home: Tile2
+    terrainEditsLen: int
+    lastTick: int32
+    trees: seq[TreeSnapshotEntry]
+  PlayerNeighborCache = object
+    valid: bool
+    worldPtr: pointer
+    mapHash: uint64
+    playerCount: int
+    defeatedMask: uint64
+    ranked: seq[int32]
 
 const
   OverlordDataNames: array[OverlordDataSlot, string] = [
@@ -117,6 +136,13 @@ var
   activeGame: Game
   activePlayer: int32
   snapshot: seq[Observed]
+  snapshotHome: Tile2
+  enemyBuildingsBuf: seq[Observed]
+  enemyUnitsBuf: seq[Observed]
+  neutralMinesBuf: seq[Observed]
+  corpsesBuf: seq[Observed]
+  playerTreeCaches: seq[PlayerTreeCache]
+  playerNeighborCaches: seq[PlayerNeighborCache]
   pingSnapshot: seq[MapPing]
   pingSnapshotReady: bool
   poisonCloudSnapshot: seq[ObservedPoisonCloud]
@@ -296,86 +322,150 @@ proc buildSnapshot(w: World, player: int32) =
   ## structures, own units, then whatever of the enemy's is visible, then
   ## neutral mines, the nearest trees, and visible organic remains.
   snapshot.setLen(0)
-  neighbors = w.rankedNeighbors(player)
   ownBuildingCount = 0
   ownUnitCount = 0
 
-  for structure in w.buildings:
-    if structure.owner == player and structure.state != BuildingDying:
-      var entry = observeBuilding(structure)
-      if structure.state == BuildingUnderConstruction and
-          w.activeBuilderFor(structure) < 0:
-        entry.flags = entry.flags or FlagNeedsBuilder
-      snapshot.add entry
-      inc ownBuildingCount
-  for i in 0 ..< w.units.len:
-    let unit = w.units[i]
-    if unit.owner == player and unit.state != UnitDying:
-      snapshot.add w.observeUnit(i, true)
-      inc ownUnitCount
+  let
+    nPlayers = w.players.len
+    pIdx = int(player)
+  var defeatedMask = 0'u64
+  for i, side in w.players:
+    if side.defeated:
+      defeatedMask = defeatedMask or (1'u64 shl i)
+
+  if playerNeighborCaches.len <= pIdx:
+    playerNeighborCaches.setLen(pIdx + 1)
+  let nCache = addr playerNeighborCaches[pIdx]
+  if not (nCache.valid and nCache.worldPtr == cast[pointer](w) and
+      nCache.mapHash == w.map.hash and nCache.playerCount == nPlayers and
+      nCache.defeatedMask == defeatedMask):
+    nCache.ranked = w.rankedNeighbors(player)
+    nCache.worldPtr = cast[pointer](w)
+    nCache.mapHash = w.map.hash
+    nCache.playerCount = nPlayers
+    nCache.defeatedMask = defeatedMask
+    nCache.valid = true
+  neighbors.setLen(nCache.ranked.len)
+  for i in 0 ..< nCache.ranked.len:
+    neighbors[i] = nCache.ranked[i]
+
+  enemyBuildingsBuf.setLen(0)
+  neutralMinesBuf.setLen(0)
+  var
+    home = tile2(w.map.side div 2, w.map.side div 2)
+    foundHome = false
 
   for structure in w.buildings:
-    if structure.owner >= 0 and structure.owner != player and
-      structure.state != BuildingDying and
-      w.buildingVisible(player, structure):
-        snapshot.add observeBuilding(structure)
+    if structure.owner == player:
+      if not foundHome and structure.kind == TownHallBuilding:
+        home = structure.origin
+        foundHome = true
+      if structure.state != BuildingDying:
+        var entry = observeBuilding(structure)
+        if structure.state == BuildingUnderConstruction and
+            w.activeBuilderFor(structure) < 0:
+          entry.flags = entry.flags or FlagNeedsBuilder
+        snapshot.add entry
+        inc ownBuildingCount
+    elif structure.owner < 0:
+      neutralMinesBuf.add observeBuilding(structure)
+    elif structure.state != BuildingDying and w.buildingVisible(player, structure):
+      enemyBuildingsBuf.add observeBuilding(structure)
+  snapshotHome = home
+
+  enemyUnitsBuf.setLen(0)
+  corpsesBuf.setLen(0)
   for i in 0 ..< w.units.len:
     let unit = w.units[i]
-    if unit.owner != player and w.unitVisible(player, i):
-      snapshot.add w.observeUnit(i, false)
+    if unit.owner == player:
+      if unit.state != UnitDying:
+        snapshot.add w.observeUnit(i, true)
+        inc ownUnitCount
+    elif w.unitVisible(player, i):
+      enemyUnitsBuf.add w.observeUnit(i, false)
+    if unit.isRaisableRemains and w.visible(player, unit.tile):
+      corpsesBuf.add Observed(
+        id: unit.id, kind: ObservedCorpse, owner: unit.owner,
+        sub: unit.kind.ord.int32, x: unit.tile.x.int32,
+        y: unit.tile.y.int32, maxHp: unitOf(unit.owner, unit.kind).hp,
+        state: UnitDying.ord.int32, resource: unit.deathTicks,
+        flags: if w.corpseReadyToRaise(unit): FlagRaisableCorpse else: 0
+      )
 
-  ## Neutral gold mines and trees are terrain, not intelligence, so they are
-  ## always listed. Fog hides what the enemy is doing, not what the map is;
-  ## making a player scout for its own forest would be tedious rather than
-  ## interesting, and `nearestTree` agrees with this rule.
-  for structure in w.buildings:
-    if structure.owner < 0:
-      snapshot.add observeBuilding(structure)
+  for entry in enemyBuildingsBuf:
+    snapshot.add entry
+  for entry in enemyUnitsBuf:
+    snapshot.add entry
+  for entry in neutralMinesBuf:
+    snapshot.add entry
 
   ## Nearest trees to the player's home, capped. Ties break on tile index so
   ## two identical worlds always list the same ones.
-  var home = tile2(w.map.side div 2, w.map.side div 2)
-  for structure in w.buildings:
-    if structure.owner == player and structure.kind == TownHallBuilding:
-      home = structure.origin
-      break
   let side = w.map.side
-  var treeCount = 0
-  block trees:
-    for radius in 0'i32 ..< side:
-      let
-        left = home.x.int32 - radius
-        right = home.x.int32 + radius
-        top = home.y.int32 - radius
-        bottom = home.y.int32 + radius
-      for y in max(0'i32, top) .. min(side - 1, bottom):
-        let row = y * side
-        template observeTree(column: int32) =
-          let
-            index = row + column
-            wood = w.treeWood[index]
-          if wood > 0:
-            snapshot.add Observed(id: index, kind: ObservedTree, owner: -1,
-              x: column, y: y, resource: wood.int32)
-            inc treeCount
-            if treeCount == MaxObservedTrees:
-              break trees
-        if y == top or y == bottom:
-          for x in max(0'i32, left) .. min(side - 1, right):
-            observeTree(x)
-        else:
-          if left in 0'i32 ..< side: observeTree(left)
-          if right in 0'i32 ..< side: observeTree(right)
+  if playerTreeCaches.len <= pIdx:
+    playerTreeCaches.setLen(pIdx + 1)
+  let tCache = addr playerTreeCaches[pIdx]
+  var usedTreeCache = false
+  if tCache.valid and tCache.worldPtr == cast[pointer](w) and
+      tCache.restoreEpoch == w.restoreEpoch and
+      tCache.mapHash == w.map.hash and tCache.side == side and
+      tCache.home == home and tCache.terrainEditsLen == w.terrainEdits.len and
+      w.tick >= tCache.lastTick:
+    let snapStart = snapshot.len
+    var allAlive = true
+    for entry in tCache.trees:
+      let wood = w.treeWood[entry.id]
+      if wood <= 0:
+        allAlive = false
+        break
+      snapshot.add Observed(id: entry.id, kind: ObservedTree, owner: -1,
+        x: entry.x, y: entry.y, resource: wood.int32)
+    if allAlive:
+      tCache.lastTick = w.tick
+      usedTreeCache = true
+    else:
+      snapshot.setLen(snapStart)
 
-  for corpse in w.units:
-    if corpse.isRaisableRemains and w.visible(player, corpse.tile):
-      snapshot.add Observed(
-        id: corpse.id, kind: ObservedCorpse, owner: corpse.owner,
-        sub: corpse.kind.ord.int32, x: corpse.tile.x.int32,
-        y: corpse.tile.y.int32, maxHp: unitOf(corpse.owner, corpse.kind).hp,
-        state: UnitDying.ord.int32, resource: corpse.deathTicks,
-        flags: if w.corpseReadyToRaise(corpse): FlagRaisableCorpse else: 0
-      )
+  if not usedTreeCache:
+    tCache.trees.setLen(0)
+    var treeCount = 0
+    block trees:
+      for radius in 0'i32 ..< side:
+        let
+          left = home.x.int32 - radius
+          right = home.x.int32 + radius
+          top = home.y.int32 - radius
+          bottom = home.y.int32 + radius
+        for y in max(0'i32, top) .. min(side - 1, bottom):
+          let row = y * side
+          template observeTree(column: int32) =
+            let
+              index = row + column
+              wood = w.treeWood[index]
+            if wood > 0:
+              tCache.trees.add TreeSnapshotEntry(id: index, x: column, y: y)
+              snapshot.add Observed(id: index, kind: ObservedTree, owner: -1,
+                x: column, y: y, resource: wood.int32)
+              inc treeCount
+              if treeCount == MaxObservedTrees:
+                break trees
+          if y == top or y == bottom:
+            for x in max(0'i32, left) .. min(side - 1, right):
+              observeTree(x)
+          else:
+            if left in 0'i32 ..< side: observeTree(left)
+            if right in 0'i32 ..< side: observeTree(right)
+    tCache.valid = true
+    tCache.worldPtr = cast[pointer](w)
+    tCache.restoreEpoch = w.restoreEpoch
+    tCache.mapHash = w.map.hash
+    tCache.side = side
+    tCache.home = home
+    tCache.terrainEditsLen = w.terrainEdits.len
+    tCache.lastTick = w.tick
+
+  for entry in corpsesBuf:
+    snapshot.add entry
 
 ## Host surface
 
@@ -1526,11 +1616,7 @@ proc runDecision(game: Game, player: int32) =
   projectileSnapshotReady = false
   activePlayer = player
 
-  var home = tile2(game.world.map.side div 2, game.world.map.side div 2)
-  for structure in game.world.buildings:
-    if structure.owner == player and structure.kind == TownHallBuilding:
-      home = structure.origin
-      break
+  let home = snapshotHome
 
   try:
     game.brains[player].runtime.restart()

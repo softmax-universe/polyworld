@@ -186,4 +186,30 @@ block softChokeThroughput:
     if length(u.body.pos-f.goals[i]) <= 0.4'fx: inc completed
   doAssert completed >= 18, "Soft contact must not become a yield/wait choke deadlock"
 
+block archerGroupMovingToCenterSettles:
+  let f = trafficFixture(0, "open")
+  let w = f.world
+  var archers: seq[int32]
+  for dy in -2'i32 .. 2'i32:
+    for dx in -2'i32 .. 2'i32:
+      if archers.len >= 19: break
+      let id = w.spawnUnit(0, ArcherUnit, tile2(40 + dx, 40 + dy))
+      archers.add id
+  for id in archers:
+    doAssert w.applyMove(0, id, 40, 40)
+  for tick in 0 ..< 120:
+    w.tickWorld(nil)
+  for id in archers:
+    let u = w.units[w.unitIndex(id)]
+    doAssert u.state == UnitIdle and not u.hasGoal,
+      "archer group ordered to its center must settle into UnitIdle instead of wiggling forever"
+  # An approaching enemy should now be auto-acquired by the settled archers.
+  let enemyId = w.spawnUnit(1, SoldierUnit, tile2(44, 40))
+  let startHp = w.units[w.unitIndex(enemyId)].hp
+  for tick in 0 ..< 48:
+    w.tickWorld(nil)
+  let enemyIdx = w.unitIndex(enemyId)
+  doAssert enemyIdx < 0 or w.units[enemyIdx].hp < startHp,
+    "settled archers must auto-acquire and damage approaching enemies"
+
 echo "Soft body tests passed"

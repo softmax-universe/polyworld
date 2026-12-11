@@ -2910,7 +2910,10 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
       elif not w.returnFromAutoAttack(index):
         w.clearOrder(unit, true)
   else:
-    unit.blockedTicks = 0
+    if unit.state != UnitMoving or not unit.hasGoal or
+        unit.laneWaypoint != NoTile or
+        length(unit.waypointPosition(unit.goal) - unit.body.pos) > 3.5'fx:
+      unit.blockedTicks = 0
     unit.animation = RunAnimation
 
 proc movementDirection(unit: Unit): FixedVec2 =
@@ -7797,6 +7800,36 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         lengthSquared(unit.body.pos - movementStarts[i]) <=
           int64(int32(FixedIdleRunEpsilon)) * int64(int32(FixedIdleRunEpsilon)):
             unit.animation = IdleAnimation
+      if unit.state == UnitMoving and unit.hasGoal and unit.laneWaypoint == NoTile and
+          not unit.attackMoveFallingBack and not unit.autoAttacking:
+        let
+          target = unit.waypointPosition(unit.goal)
+          distBefore = length(target - movementStarts[i])
+          distAfter = length(target - unit.body.pos)
+        if distAfter <= 3.5'fx:
+          if distAfter + 0.01'fx < distBefore:
+            unit.blockedTicks = 0
+          else:
+            var crowdedByFriend = false
+            for j in trafficGrid.neighbors(unit.body.pos):
+              if j == i: continue
+              let peer = w.units[j]
+              if peer.owner != unit.owner or
+                  peer.state in {UnitDying, UnitInMine, UnitInHall}:
+                continue
+              let touch = unit.body.radius + peer.body.radius + 0.25'fx
+              if lengthSquared(unit.body.pos - peer.body.pos) <=
+                  int64(int32(touch)) * int64(int32(touch)) and
+                  length(target - peer.body.pos) <= distAfter + 0.05'fx:
+                crowdedByFriend = true
+                break
+            if crowdedByFriend:
+              if unit.body.pos != movementStarts[i]:
+                inc unit.blockedTicks
+              if unit.blockedTicks >= 12:
+                w.clearOrder(unit, false)
+            elif unit.body.pos != movementStarts[i]:
+              unit.blockedTicks = 0
       unit.applyBody()
       if w.map.inGrid(unit.tile):
         let index = w.map.tileIndex(unit.tile)

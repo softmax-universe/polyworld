@@ -73,24 +73,24 @@ proc finishBlock(w: var Writer, first: int, kind: MarkBlockKind, depth = 0) =
 proc walkInline(w: var Writer, node: Node, bold = false, link = "") =
   ## Appends an inline marky AST node into styled rune ranges.
   case node.kind
-  of marky.Text:
+  of NodeKind.Text:
     w.put(node.text, bold, false, link)
-  of marky.Strong:
+  of NodeKind.Strong:
     for child in node.children:
       w.walkInline(child, bold = true, link = link)
-  of marky.Emphasis, marky.Strikethrough:
+  of NodeKind.Emphasis, NodeKind.Strikethrough:
     for child in node.children:
       w.walkInline(child, bold = bold, link = link)
-  of marky.Code:
+  of NodeKind.Code:
     w.put(node.text, bold, code = true, link = link)
-  of marky.Link:
+  of NodeKind.Link:
     let safeLink = if webAddress(node.url): node.url else: link
     for child in node.children:
       w.walkInline(child, bold = bold, link = safeLink)
-  of marky.Image, marky.Embed:
+  of NodeKind.Image, NodeKind.Embed:
     let label = if node.alt.len > 0: node.alt else: node.url
     w.put(label, bold, false, link)
-  of marky.SoftBreak, marky.HardBreak:
+  of NodeKind.SoftBreak, NodeKind.HardBreak:
     w.put("\n", bold, false, link)
   else:
     for child in node.children:
@@ -98,11 +98,11 @@ proc walkInline(w: var Writer, node: Node, bold = false, link = "") =
 
 proc plainCellText(node: Node, buf: var string) =
   case node.kind
-  of marky.Text, marky.Code:
+  of NodeKind.Text, NodeKind.Code:
     buf.add node.text
-  of marky.SoftBreak, marky.HardBreak:
+  of NodeKind.SoftBreak, NodeKind.HardBreak:
     buf.add ' '
-  of marky.Image, marky.Embed:
+  of NodeKind.Image, NodeKind.Embed:
     buf.add(if node.alt.len > 0: node.alt else: node.url)
   else:
     for child in node.children:
@@ -113,7 +113,7 @@ proc formatTable(node: Node): string =
   var rows: seq[seq[string]]
   var cols = 0
   for row in node.children:
-    if row.kind != marky.TableRow: continue
+    if row.kind != NodeKind.TableRow: continue
     var cells: seq[string]
     for cell in row.children:
       var text = ""
@@ -144,30 +144,30 @@ proc formatTable(node: Node): string =
 proc walkBlock(w: var Writer, node: Node, listDepth = 0, inQuote = false) =
   ## Flattens marky's block tree into sequential MarkBlocks.
   case node.kind
-  of marky.Document:
+  of NodeKind.Document:
     for child in node.children:
       w.walkBlock(child, listDepth, inQuote)
-  of marky.Heading:
+  of NodeKind.Heading:
     let first = w.startBlock()
     for child in node.children:
       w.walkInline(child, bold = true)
     w.finishBlock(first, BlockHeading, node.level)
-  of marky.Paragraph:
+  of NodeKind.Paragraph:
     let first = w.startBlock()
     for child in node.children:
       w.walkInline(child)
     w.finishBlock(first, if inQuote: MarkBlockKind.BlockQuote else: BlockText)
-  of marky.Blockquote:
+  of NodeKind.Blockquote:
     for child in node.children:
       w.walkBlock(child, listDepth, inQuote = true)
-  of marky.BulletList:
+  of NodeKind.BulletList:
     for child in node.children:
       w.walkBlock(child, listDepth, inQuote)
-  of marky.ListItem:
+  of NodeKind.ListItem:
     var inlineNodes, nestedBlocks: seq[Node]
     for child in node.children:
-      if child.kind in {marky.BulletList, marky.CodeBlock, marky.Table,
-          marky.Blockquote, marky.ThematicBreak, marky.Heading}:
+      if child.kind in {NodeKind.BulletList, NodeKind.CodeBlock, NodeKind.Table,
+          NodeKind.Blockquote, NodeKind.ThematicBreak, NodeKind.Heading}:
         nestedBlocks.add child
       else:
         inlineNodes.add child
@@ -175,7 +175,7 @@ proc walkBlock(w: var Writer, node: Node, listDepth = 0, inQuote = false) =
       let first = w.startBlock()
       w.put("- ")
       for i, child in inlineNodes:
-        if child.kind == marky.Paragraph:
+        if child.kind == NodeKind.Paragraph:
           if i > 0: w.put("\n")
           for sub in child.children:
             w.walkInline(sub)
@@ -183,19 +183,19 @@ proc walkBlock(w: var Writer, node: Node, listDepth = 0, inQuote = false) =
           w.walkInline(child)
       w.finishBlock(first, if inQuote: MarkBlockKind.BlockQuote else: BlockItem, listDepth)
     for child in nestedBlocks:
-      let nextDepth = if child.kind == marky.BulletList: listDepth + 1 else: listDepth
+      let nextDepth = if child.kind == NodeKind.BulletList: listDepth + 1 else: listDepth
       w.walkBlock(child, nextDepth, inQuote)
-  of marky.ThematicBreak:
+  of NodeKind.ThematicBreak:
     let first = w.startBlock()
     w.finishBlock(first, BlockRule)
-  of marky.CodeBlock:
+  of NodeKind.CodeBlock:
     var code = node.text
     if code.len > 0 and code[^1] == '\n':
       code.setLen(code.len - 1)
     let first = w.startBlock()
     w.put(code)
     w.finishBlock(first, BlockCode)
-  of marky.Table:
+  of NodeKind.Table:
     let formatted = formatTable(node)
     if formatted.len > 0:
       let first = w.startBlock()

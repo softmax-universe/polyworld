@@ -64,8 +64,10 @@ The game uses the first credential it finds:
 
 So a player who has run `softmax login` is signed in already. **Sign out**
 forgets the game's own credential and stops using the command's until the
-player signs in again; it does not touch the command's file. `SOFTMAX_SITE`
-overrides the website that hosts the sign-in page.
+player signs in again; it does not touch the command's file. New sign-ins use
+OAuth 2.0 Device Authorization (RFC 8628) against `https://identity.softmax.com`
+and automatically refresh expiring access tokens. `SOFTMAX_IDENTITY_ISSUER`
+overrides the identity issuer for testing or staging.
 
 With a credential, the game asks Softmax for the account's workspace when it
 starts (`GET /v2/hermes`). An account that has none is given one: the game
@@ -418,7 +420,8 @@ AIDE_SDK=../aide-sdk nim r -d:cogent tests/test_cogents.nim
 
 The ones without `-d:cogent` are in the Light vs Dark suite and need no
 SDK. The `-d:cogent` ones need the SDK, so they are run by hand.
-`test_softmaxaccounts` uses no network. The render test draws the menu, the
+`test_softmaxaccounts` binds a local loopback mock HTTP server and uses no
+external network. The render test draws the menu, the
 panel and the Softmax screen in a hidden window. The last runs the game's
 integration, in a short match without a window, against the AIDE 2 test peer
 every SDK client is tested with (`tests/system/cogent-peer.mjs` in aide-sdk).

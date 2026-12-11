@@ -999,12 +999,13 @@ proc drawSoftmaxScreen*(sk: Silky, window: Window): bool =
     y += 26
   let row = at.y + size.y - 68
   if cogentSigningIn():
+    let url = cogentSignInUrl()
     sk.menuLabel(
       "If the browser did not open, copy the sign-in address.",
       at + vec2(24, y + 8), inner, MenuMuted
     )
-    if sk.lobbyButton("Copy address", vec2(at.x + 24, row), 200):
-      setClipboardString(cogentSignInUrl())
+    if url.len > 0 and sk.lobbyButton("Copy address", vec2(at.x + 24, row), 200):
+      setClipboardString(url)
     if sk.lobbyButton("Cancel sign-in", vec2(at.x + 236, row), 200):
       cancelCogentSignIn()
   elif not cogentSignedIn():

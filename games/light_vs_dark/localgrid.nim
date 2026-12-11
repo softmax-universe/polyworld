@@ -85,8 +85,27 @@ iterator neighbors*(grid: LocalGrid, pos: FixedVec2, radius = 1'i32): int32 =
   let x = whole(pos.x)
   let y = whole(pos.y)
   for row in max(0'i32, y-radius) .. min(grid.side-1, y+radius):
+    let rowBase = row * grid.side
     for col in max(0'i32, x-radius) .. min(grid.side-1, x+radius):
-      var index = grid.heads[row*grid.side+col]
+      var index = grid.heads[rowBase + col]
+      var visited = 0
+      while index >= 0 and visited < LocalBucketLimit:
+        yield index
+        index = grid.next[index]
+        inc visited
+
+iterator foreignNeighbors*(grid: LocalGrid, pos: FixedVec2, owner: int32,
+    radius = 1'i32): int32 =
+  ## Visits only buckets that may contain a body owned by someone other than `owner`.
+  let x = whole(pos.x)
+  let y = whole(pos.y)
+  for row in max(0'i32, y - radius) .. min(grid.side - 1, y + radius):
+    let rowBase = row * grid.side
+    for col in max(0'i32, x - radius) .. min(grid.side - 1, x + radius):
+      let cell = rowBase + col
+      var index = grid.heads[cell]
+      if index < 0 or grid.owners[cell] == owner:
+        continue
       var visited = 0
       while index >= 0 and visited < LocalBucketLimit:
         yield index

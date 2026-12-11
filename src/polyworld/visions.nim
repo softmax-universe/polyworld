@@ -50,7 +50,7 @@ type
     key: uint64
     id: int32
   VisionFootprintEntry* = object
-    key: uint64
+    key*: uint64
     x*, z*, radius*: int32
     eyeHeight*: int16
     valid*, inUse*: bool
@@ -69,6 +69,7 @@ type
     slotCount: int
     activeIds*: seq[int32]
     touchedIds*: seq[int32]
+    touchedCount*: int
 
 var
   visionRayOffsets: seq[VisionRayStep]
@@ -729,6 +730,7 @@ proc resetFootprintPool*(pool: var VisionFootprintPool, width, height: int32) =
   pool.slotCount = 0
   pool.activeIds.setLen(0)
   pool.touchedIds.setLen(0)
+  pool.touchedCount = 0
 
 proc reclaimInactiveFootprints*(pool: var VisionFootprintPool, maxEntries = 16384) =
   ## Reclaims inactive cached footprints once the pool exceeds `maxEntries`,
@@ -756,11 +758,16 @@ proc fillFootprintCells(
     sourceX, sourceZ, radius: int32,
     eyeHeight: int16
 ) =
-  cells.setLen(0)
   if radius <= MaxVisionRadius:
-    let sourceY = int64(terrainHeights[sourceZ * width + sourceX]) + int64(eyeHeight)
-    for offset in visionCircle[radius]:
+    let
+      circle = addr visionCircle[radius]
+      maxLen = circle[].len
+      sourceY = int64(terrainHeights[sourceZ * width + sourceX]) + int64(eyeHeight)
+    cells.setLen(maxLen)
+    var n = 0
+    for i in 0 ..< maxLen:
       let
+        offset = circle[][i]
         x = sourceX + int32(offset.dx)
         z = sourceZ + int32(offset.dz)
       if x < 0 or x >= width or z < 0 or z >= height:
@@ -774,8 +781,11 @@ proc fillFootprintCells(
         sourceY,
         offset
       ):
-        cells.add z * width + x
+        cells[n] = z * width + x
+        inc n
+    cells.setLen(n)
   else:
+    cells.setLen(0)
     for z in max(0'i32, sourceZ - radius) .. min(height - 1, sourceZ + radius):
       for x in max(0'i32, sourceX - radius) .. min(width - 1, sourceX + radius):
         if lineVisible(
@@ -792,6 +802,13 @@ proc fillFootprintCells(
         ):
           cells.add z * width + x
 
+proc pushTouched*(pool: var VisionFootprintPool, id: int32) {.inline.} =
+  ## Records one touched footprint id without per-element seq.add overhead.
+  if pool.touchedCount >= pool.touchedIds.len:
+    pool.touchedIds.setLen(max(256, pool.touchedIds.len * 2))
+  pool.touchedIds[pool.touchedCount] = id
+  inc pool.touchedCount
+
 proc beginFootprintPass*(pool: var VisionFootprintPool): uint32 =
   ## Starts one shared visibility pass across all seats.
   initVisionKernel()
@@ -800,7 +817,7 @@ proc beginFootprintPass*(pool: var VisionFootprintPool): uint32 =
     for i in 0 ..< pool.entries.len:
       pool.entries[i].touchSerial = 0'u32
     pool.touchSerial = 1'u32
-  pool.touchedIds.setLen(0)
+  pool.touchedCount = 0
   pool.touchSerial
 
 proc getOrComputeFootprint*(

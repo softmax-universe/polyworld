@@ -148,7 +148,7 @@ block:
     </svg>"""
   let sources = newAtlasSources(builder, 1)
   sources.addSvg("mark", Mark)
-  sources.addFont(FontPath, "Label", 14, @["H"])
+  sources.addFont(FontPath, "Label", 14, @["H"], dynamic = true)
   let
     live = newGameUi(window, sources.build(1.25'f))
     measured = live.getTextSize("Label", "H")
@@ -210,6 +210,26 @@ block:
       pixels.nearPixel(edge - 1, row, rgbx(0, 0, 255, 255))
       pixels.nearPixel(edge, row, rgbx(255, 255, 0, 255))
       pixels.nearPixel(int(25 * scale), int(6 * scale), rgbx(255, 0, 0, 255))
+  # Direct layer draws must see new glyphs on their first frame too.
+  for text in ["é", "W"]:
+    clearFrame(color(0, 0, 0, 1))
+    live.beginGameUi(window, targetSize)
+    doAssert text notin live.atlas.fonts["Label"].entries
+    discard live.drawText("Label", text, vec2(4), rgbx(255, 255, 255, 255))
+    if text == "é":
+      live.drawUiLayer(live.drawer.layers[0], targetSize.vec2, live.uiScale)
+      live.endUiShared()
+    else:
+      live.finishUi()
+    doAssert text in live.atlas.fonts["Label"].entries
+    doAssert not live.builder.takeGlyphUpdate().success
+    let pixels = readFrameImage(64, 64)
+    var visible = false
+    for pixel in pixels.data:
+      if pixel.r > 128:
+        visible = true
+        break
+    doAssert visible, "Missing first frame of " & text
   when defined(useMetal4):
     uiDrawer.close(live.drawer)
 

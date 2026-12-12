@@ -22,6 +22,30 @@ rendering support. For DirectX and Vulkan builds, install the Vulkan SDK and put
 embeds its compiled shaders. Launch games from the repository root so they can
 find their assets.
 
+## Game-specific Shady passes
+
+Keep game effects in the game package. Import `polyworld/backends/passes/common`
+for buffers, images, targets, draw state, and `nativeStage`. Define the shader
+entry points as Nim procedures with Shady uniforms. Build a program with
+`newProgram(nativeStage(vertex, shaderVertex), nativeStage(fragment, shaderFragment), layout)`.
+Bracket each frame with `beginScreenshotFrame` and `presentRenderer` even when
+capture is off. This also establishes ownership of graphics state in WebGL.
+
+For model effects, pair `ToonVertSrc` with a game fragment and `ModelLayout`.
+Install it with `ctx.setSurfaceProgram(program)`. The context binds the usual
+model and material uniforms. Set game-specific uniforms on the program before
+drawing. The fragment can use `shadeToon` with its own surface sample, extra
+lighting, and ambient, direct and shadow-fill scales. A borrowed base-color
+texture set with `modelMeshCache.setBaseColorOverride` stays active until
+cleared with `nil` or the material changes version.
+
+Use `newDepthContext(program)` for a game depth stage that must run for
+opaque and cutout geometry. `toonCasterPosition` and `toonDepthCutout` share
+the default skinning and material alpha logic. Use
+`beginSunDepthPass(target, lightMvp)` to draw the same casters into an
+additional light's depth target and `endSunDepthPass` to restore the frame.
+See `tests/test_custom_toon.nim` for a minimal example.
+
 ## Boundaries
 
 The pipeline is shared scene preparation, shared rendering passes, then a

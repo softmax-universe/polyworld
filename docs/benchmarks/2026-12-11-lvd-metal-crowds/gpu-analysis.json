@@ -1,0 +1,230 @@
+{
+  "targetPid": 84221,
+  "completedFrames": 900,
+  "captureCommandBuffers": 1040,
+  "measuredSelection": "Last900 of1040 commandbuffers sorted by first CPUencoder creation;20startup+120warmup excluded",
+  "channelByEncoder": [
+    {
+      "encoder": "Blit Command 1",
+      "channel": "Compute",
+      "intervals": 900,
+      "totalMs": 3.744307,
+      "perFrameMs": 0.004160341111111111,
+      "medianIntervalMs": 0.003833
+    },
+    {
+      "encoder": "Blit Command 4",
+      "channel": "Compute",
+      "intervals": 902,
+      "totalMs": 46.02538,
+      "perFrameMs": 0.051139311111111106,
+      "medianIntervalMs": 0.04975
+    },
+    {
+      "encoder": "Blit Command 6",
+      "channel": "Compute",
+      "intervals": 900,
+      "totalMs": 15.879668,
+      "perFrameMs": 0.017644075555555555,
+      "medianIntervalMs": 0.016833
+    },
+    {
+      "encoder": "Render Command 0",
+      "channel": "Fragment",
+      "intervals": 900,
+      "totalMs": 0.544957,
+      "perFrameMs": 0.0006055077777777778,
+      "medianIntervalMs": 0.000625
+    },
+    {
+      "encoder": "Render Command 0",
+      "channel": "Vertex",
+      "intervals": 900,
+      "totalMs": 5.845162,
+      "perFrameMs": 0.006494624444444445,
+      "medianIntervalMs": 0.006084
+    },
+    {
+      "encoder": "Render Command 2",
+      "channel": "Fragment",
+      "intervals": 917,
+      "totalMs": 492.195579,
+      "perFrameMs": 0.5468839766666667,
+      "medianIntervalMs": 0.537542
+    },
+    {
+      "encoder": "Render Command 2",
+      "channel": "Vertex",
+      "intervals": 943,
+      "totalMs": 1637.78415,
+      "perFrameMs": 1.8197601666666665,
+      "medianIntervalMs": 1.797834
+    },
+    {
+      "encoder": "Render Command 3",
+      "channel": "Fragment",
+      "intervals": 938,
+      "totalMs": 1257.461792,
+      "perFrameMs": 1.397179768888889,
+      "medianIntervalMs": 1.372021
+    },
+    {
+      "encoder": "Render Command 3",
+      "channel": "Vertex",
+      "intervals": 1025,
+      "totalMs": 3078.969516,
+      "perFrameMs": 3.4210772400000002,
+      "medianIntervalMs": 3.386541
+    },
+    {
+      "encoder": "Render Command 5",
+      "channel": "Fragment",
+      "intervals": 903,
+      "totalMs": 111.950172,
+      "perFrameMs": 0.12438908,
+      "medianIntervalMs": 0.120958
+    },
+    {
+      "encoder": "Render Command 5",
+      "channel": "Vertex",
+      "intervals": 907,
+      "totalMs": 17.266506,
+      "perFrameMs": 0.019185006666666667,
+      "medianIntervalMs": 0.01325
+    },
+    {
+      "encoder": "Render Command 7",
+      "channel": "Fragment",
+      "intervals": 901,
+      "totalMs": 16.13655,
+      "perFrameMs": 0.0179295,
+      "medianIntervalMs": 0.014875
+    },
+    {
+      "encoder": "Render Command 7",
+      "channel": "Vertex",
+      "intervals": 900,
+      "totalMs": 34.714609,
+      "perFrameMs": 0.03857178777777778,
+      "medianIntervalMs": 0.0375
+    },
+    {
+      "encoder": "driver-generated",
+      "channel": "Fragment",
+      "intervals": 1800,
+      "totalMs": 161.572326,
+      "perFrameMs": 0.17952480666666668,
+      "medianIntervalMs": 0.094375
+    }
+  ],
+  "exampleCommandBuffer": [
+    {
+      "encoder": "Blit Command 1",
+      "channel": "Compute",
+      "startMs": 6260.828958,
+      "durationMs": 0.004042,
+      "cpuToGpuLatencyMs": 0.075375
+    },
+    {
+      "encoder": "Render Command 0",
+      "channel": "Vertex",
+      "startMs": 6270.784875,
+      "durationMs": 0.006166,
+      "cpuToGpuLatencyMs": 10.031292
+    },
+    {
+      "encoder": "Render Command 0",
+      "channel": "Fragment",
+      "startMs": 6270.791208,
+      "durationMs": 0.000583,
+      "cpuToGpuLatencyMs": 10.037625
+    },
+    {
+      "encoder": "Render Command 2",
+      "channel": "Vertex",
+      "startMs": 6270.7955,
+      "durationMs": 1.787666,
+      "cpuToGpuLatencyMs": 10.041917
+    },
+    {
+      "encoder": "Render Command 2",
+      "channel": "Fragment",
+      "startMs": 6272.583333,
+      "durationMs": 0.531417,
+      "cpuToGpuLatencyMs": 11.82975
+    },
+    {
+      "encoder": "Render Command 3",
+      "channel": "Vertex",
+      "startMs": 6272.587333,
+      "durationMs": 3.398708,
+      "cpuToGpuLatencyMs": 11.83375
+    },
+    {
+      "encoder": "Render Command 3",
+      "channel": "Fragment",
+      "startMs": 6275.986166,
+      "durationMs": 1.342834,
+      "cpuToGpuLatencyMs": 15.232583
+    },
+    {
+      "encoder": "Render Command 5",
+      "channel": "Vertex",
+      "startMs": 6275.992583,
+      "durationMs": 0.018208,
+      "cpuToGpuLatencyMs": 15.239
+    },
+    {
+      "encoder": "Render Command 7",
+      "channel": "Vertex",
+      "startMs": 6276.012291,
+      "durationMs": 0.027917,
+      "cpuToGpuLatencyMs": 15.258708
+    },
+    {
+      "encoder": "driver-generated",
+      "channel": "Fragment",
+      "startMs": 6277.329083,
+      "durationMs": 0.094792,
+      "cpuToGpuLatencyMs": 16.5755
+    },
+    {
+      "encoder": "Blit Command 4",
+      "channel": "Compute",
+      "startMs": 6277.424458,
+      "durationMs": 0.053333,
+      "cpuToGpuLatencyMs": 16.670875
+    },
+    {
+      "encoder": "Render Command 5",
+      "channel": "Fragment",
+      "startMs": 6277.477916,
+      "durationMs": 0.120417,
+      "cpuToGpuLatencyMs": 16.724333
+    },
+    {
+      "encoder": "driver-generated",
+      "channel": "Fragment",
+      "startMs": 6277.598416,
+      "durationMs": 0.076792,
+      "cpuToGpuLatencyMs": 16.844833
+    },
+    {
+      "encoder": "Blit Command 6",
+      "channel": "Compute",
+      "startMs": 6277.675625,
+      "durationMs": 0.0195,
+      "cpuToGpuLatencyMs": 16.922042
+    },
+    {
+      "encoder": "Render Command 7",
+      "channel": "Fragment",
+      "startMs": 6277.695291,
+      "durationMs": 0.016417,
+      "cpuToGpuLatencyMs": 16.941708
+    }
+  ],
+  "traceCounterSet": null,
+  "shaderTimelineEnabled": false,
+  "elapsedMs": 6492.65775001049
+}

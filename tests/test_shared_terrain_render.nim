@@ -245,6 +245,175 @@ block sharedRendering:
       "Selective retexturing must replace the requested atlas layer."
     closePropPack(repaint)
 
+  when defined(useMetal4):
+    block indexedForestMaterials:
+      # Adjacent quads share positions at their seam, but retain different UVs
+      # and tint. The opaque prefix and cutout suffix must use index offsets.
+      clearSceneProps()
+      let
+        bark = fixturePack(vec3(1, 0.5, 0.3), propTexture)
+        leaves = fixturePack(vec3(0.3, 1, 0.5), propTexture)
+        halfCutout = solidImage(rgbx(20, 220, 35, 255))
+      for y in 0 ..< halfCutout.height:
+        for x in halfCutout.width div 2 ..< halfCutout.width:
+          halfCutout[x, y] = rgbx(20, 220, 35, 0)
+      updateTextureArrayLayer(propTexture, 1, @[halfCutout])
+      bark.models[0].opaqueVertexCount = 6
+      bark.placeProp("card", vec3(-0.55'f * 0.8'f, 0, 0), 0, 0.8'f, group = 17)
+      leaves.placeProp("card", vec3(0.55'f * 0.8'f, 0, 0), 0, 0.8'f, group = 17)
+      bakeProps()
+      doAssert texturedBatches.len == 1
+      let batch = addr texturedBatches[0]
+      doAssert batch.vertexCount == 12 and batch.opaqueVertexCount == 6
+      doAssert batch.indices != nil and batch.indices.size == 12 * sizeof(uint32)
+      doAssert batch.vertexBuffer.size == 8 * 12 * sizeof(float32),
+        "Indexing must retain UV/tint seams while sharing repeated corners"
+      let indexedColor = renderImage:
+        drawTerrain(matrix, drawGround = false)
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      let indexedShadow = groundCapture(matrix, true)
+      let
+        originalVertices = batch.vertexBuffer
+        originalIndices = batch.indices
+        expanded = newBuffer(bakeTexturedBatchMesh(batch[]))
+      defer:
+        batch.vertexBuffer = originalVertices
+        batch.indices = originalIndices
+        destroy(expanded)
+      batch.vertexBuffer = expanded
+      batch.indices = nil
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      let expandedColor = renderImage:
+        drawTerrain(matrix, drawGround = false)
+      doAssert indexedColor.data == expandedColor.data,
+        "Indexed opaque/cutout draws must match the expanded triangle stream"
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      let expandedShadow = groundCapture(matrix, true)
+      doAssert indexedShadow.data == expandedShadow.data,
+        "Indexed shadow ranges must preserve triangle order and alpha cutouts"
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      echo "Indexed forest material seams and shadow pixels match expanded geometry"
+
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+    block placementCulling:
+      clearSceneProps()
+      updateTextureArrayLayer(propTexture, 1, @[green])
+      let
+        bark = fixturePack(vec3(1, 0.5, 0.3), propTexture)
+        leaves = fixturePack(vec3(0.3, 1, 0.5), propTexture)
+        frontMatrix = ortho(-1.8'f, 1.8'f, -1.8'f, 1.8'f, 0.1'f, 40'f) *
+          lookAt(vec3(0, 4, 6), center, vec3(0, 1, 0))
+      bark.models[0].opaqueVertexCount = 6
+      # The middle opaque pair and the two surviving cutout placements merge;
+      # the first visible opaque placement is separated by a culled placement.
+      for position in [vec3(-1, 0, 0), vec3(80, 0, 0),
+          vec3(0, 0, 0), vec3(0.7, 0, 0)]:
+        bark.placeProp("card", position, scale = 0.6'f, group = 29)
+      leaves.placeProp("card", vec3(-80, 0, 0), group = 29)
+      leaves.placeProp("card", vec3(2.6, 0, 0), rotation = 0.4'f,
+        stretch = vec3(3, 1.2, 1), group = 29)
+      leaves.placeProp("card", vec3(-0.8, 0, 0.5), scale = 0.5'f, group = 29)
+      bakeProps()
+      doAssert texturedBatches.len == 1
+      let batch = addr texturedBatches[0]
+      doAssert batch.bounds.len == 7 and batch.opaqueVertexCount == 24
+      when defined(useMetal4) and defined(metalProfile):
+        resetMetalProfile()
+      let culled = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert coloredPixels(culled) > 400
+      when defined(useMetal4) and defined(metalProfile):
+        doAssert readMetalProfile().drawCalls == 3,
+          "Visible adjacent placements must coalesce within each material pass"
+        doAssert readMetalProfile().drawVertices == 30,
+          "Culled placements must not submit their indices"
+      let savedBounds = batch.bounds
+      for bounds in batch.bounds.mitems:
+        bounds.box = AABounds(min: vec3(-1000), max: vec3(1000))
+      when defined(useMetal4) and defined(metalProfile):
+        resetMetalProfile()
+      let allPlacements = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      when defined(useMetal4) and defined(metalProfile):
+        doAssert readMetalProfile().drawCalls == 2
+        doAssert readMetalProfile().drawVertices == 42
+      doAssert culled.data == allPlacements.data,
+        "Culling rotated and stretched props must preserve color pixels"
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      let allShadows = groundCapture(frontMatrix, true)
+      batch.bounds = savedBounds
+      let culledShadows = groundCapture(frontMatrix, true)
+      doAssert culledShadows.data == allShadows.data,
+        "Light-frustum culling must preserve opaque and cutout shadow pixels"
+
+      # A caster completely outside the camera still shadows visible ground.
+      clearSceneProps()
+      leaves.placeProp("card", vec3(2.5, 4, 3), group = 31)
+      bakeProps()
+      let caster = texturedBatches[0].bounds[0].box
+      doAssert not frustumIntersectsBox(extractFrustumPlanes(frontMatrix),
+        caster.min, caster.max)
+      doAssert frustumIntersectsBox(extractFrustumPlanes(sunLightMvp0),
+        caster.min, caster.max)
+      let
+        withoutCaster = groundCapture(frontMatrix, false)
+        withCaster = groundCapture(frontMatrix, true)
+      doAssert darkenedPixels(withoutCaster, withCaster) > 30,
+        "An off-camera prop inside the light frustum must retain its shadow"
+
+      clearSceneProps()
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      var group: seq[SceneProp] = @[
+        (bark, "card", vec3(-0.6, 0, 0), 0'f, 0.8'f),
+        (leaves, "card", vec3(0.6, 0, 0), 0'f, 0.8'f)
+      ]
+      replaceTexturedGroup(43, group)
+      setPropVisibility(43, @[false, true])
+      let masked = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert coloredPixels(masked) > 100
+      replaceTexturedGroup(43, [group[1]])
+      setPropVisibility(43, @[true])
+      let onlyVisible = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert masked.data == onlyVisible.data,
+        "Visibility slots must survive opaque/cutout material partitioning"
+      replaceTexturedGroup(43, group)
+      setPropVisibility(43, @[false, false])
+      let hidden = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert coloredPixels(hidden) == 0
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      doAssert groundCapture(frontMatrix, false).data ==
+        groundCapture(frontMatrix, true).data,
+        "Hidden placement slots must be omitted from shadow passes too"
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      setPropVisibility(43, @[true])
+      let original = group[1]
+      group[1].position = vec3(80, 0, 0)
+      replaceTexturedGroup(43, [group[1]])
+      let movedOutside = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert coloredPixels(movedOutside) == 0
+      replaceTexturedGroup(43, [original])
+      let movedBack = renderImage:
+        drawTerrain(frontMatrix, drawGround = false)
+      doAssert movedBack.data == onlyVisible.data,
+        "Replacing a group must rebuild its placement bounds"
+      echo "Placement culling, material ranges, visibility slots and off-camera shadows passed"
+
   clearSceneProps()
   bakeProps()
   let blue = solidImage(rgbx(20, 35, 220, 255))

@@ -22,6 +22,7 @@ type
     pose: ptr ToonMeshPose
 
   ToonContext* = ref object of ToonSettings
+    wireframe*: bool
     shader, depthShader, backgroundShader: ShaderProgram
     when defined(useDirectX) or defined(useVulkan): solidDepth: ShaderProgram
     backgroundVertices: VertexBuffer
@@ -29,6 +30,17 @@ type
     jointMatrices: seq[Mat4]
     blended: seq[ToonBlend]
     shadowGeometry: Table[pointer, ShadowGeometry]
+
+proc setSurfaceProgram*(ctx: ToonContext, program: ShaderProgram) =
+  ## Takes ownership of a program with ModelLayout and the Toon uniforms.
+  ## Games can pair ToonVertSrc with their own Shady fragment.
+  if ctx.shader != program:
+    ctx.shader.destroy()
+    ctx.shader = program
+
+proc newDepthContext*(program: ShaderProgram): ToonContext =
+  ## Custom depth fragments must run for opaque casters too (e.g. clipping).
+  ToonContext(transform: mat4(), depthShader: program)
 
 proc setRamp*(ctx: ToonContext, image: Image) =
   ## Replaces the shading ramp while preserving linear filtering.
@@ -122,6 +134,7 @@ proc drawPrimitive(ctx: ToonContext, root, owner: Node,
     depthTest: true,
     depthWrite: material.alphaMode != BlendAlphaMode,
     cull: if material.doubleSided: CullNone else: CullBack,
+    wireframe: ctx.wireframe,
     blend: blend
   ))
 
@@ -195,7 +208,7 @@ proc drawSunDepthPrimitive(ctx: ToonContext, root, owner: Node,
     material = primitive.material
   when defined(useDirectX) or defined(useVulkan):
     let packed = pose != nil and pose.packedParts
-    if (if packed: not geometry.packedCutout else: material.alphaMode != MaskAlphaMode):
+    if ctx.solidDepth != nil and (if packed: not geometry.packedCutout else: material.alphaMode != MaskAlphaMode):
       ctx.modelUniforms(ctx.solidDepth, root, owner, pose)
       ctx.solidDepth.drawGeometry(geometry, DrawState(depthTest: true, depthWrite: true))
       return
@@ -271,7 +284,8 @@ proc drawSunDepth*(ctx: ToonContext, root: Node,
     root.updateTransforms(ctx.transform)
   ctx.depthShader.setUniform("toonDepthLightMvp", sunDepthPassMvp())
   when defined(useDirectX) or defined(useVulkan):
-    ctx.solidDepth.setUniform("toonDepthLightMvp", sunDepthPassMvp())
+    if ctx.solidDepth != nil:
+      ctx.solidDepth.setUniform("toonDepthLightMvp", sunDepthPassMvp())
   preserveDrawState:
     if pose == nil:
       ctx.drawDepthNodes(root, root)

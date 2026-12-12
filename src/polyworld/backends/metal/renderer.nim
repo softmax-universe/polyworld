@@ -62,11 +62,15 @@ proc newGameUi*(window: Window, builder: AtlasBuilder): Silky =
   )
   newSilky(window, builder, drawer)
 
-proc newGameUi*(window: Window, atlasPath: string): Silky =
-  ## Keeps the original pixels of an explicitly loaded atlas.
-  let data = readAtlas(atlasPath)
-  result = newGameUi(window, newAtlasBuilderFromAtlas(data.atlas, data.image))
+proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
+  ## Accepts a game-built atlas without writing a temporary file.
+  result = newGameUi(window, newAtlasBuilderFromAtlas(atlas, image))
   result.uiScale = 1
+
+proc newGameUi*(window: Window, atlasPath: string): Silky =
+  ## Keeps prebuilt atlas pixels available for explicit magnification.
+  let data = readAtlas(atlasPath)
+  result = newGameUi(window, data.image, data.atlas)
   result.autoScaleAtlas = false
 
 proc presentRenderer*(window: Window) =
@@ -118,6 +122,11 @@ proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex],
     return
   if size.x <= 0 or size.y <= 0 or scale <= 0:
     raise newException(PolyworldMetalError, "Invalid UI layer dimensions")
+  # Partial UI submissions bypass Silky's normal end-of-frame upload.
+  let update = sk.builder.takeGlyphUpdate()
+  if update.success:
+    sk.image = sk.builder.atlasImage
+    sk.uploadAtlasRegion(update.x, update.y, update.width, update.height)
   ensureFrame()
   let
     target = metalRenderer.target.color

@@ -25,3 +25,7 @@ when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
 
 const PassTopLeftOrigin* =
   defined(useMetal4) or defined(useDirectX) or defined(useVulkan)
+
+# Shady emits -dfdy for Metal. The two SPIRV-Cross targets use native
+# screen-space derivatives in top-left coordinates.
+const PassDerivativeSign* = when defined(useDirectX) or defined(useVulkan): -1'f32 else: 1'f32

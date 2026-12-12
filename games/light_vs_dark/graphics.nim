@@ -81,6 +81,8 @@ const
 type
   GraphicsHooks* = object
     ## Optional tools share the full game renderer and playback lifecycle.
+    configure*: proc(preferences: var Preferences)
+      ## Overrides session preferences before renderer setup, without saving them.
     ready*: proc(camera: var ActionCam)
       ## Frames the initial world and each replacement after its reset.
     reload*: proc(): bool
@@ -88,6 +90,8 @@ type
     key*: proc(button: Button, camera: var ActionCam): bool
       ## Handles tool keys before gameplay shortcuts, after chat and menu guards.
     overlay*: proc()
+    beforeFrame*: proc()
+      ## Runs outside frame profiling and timing, for capture boundaries.
     frame*: proc(): bool
       ## Returns true to leave the current match after presenting its frame.
     cameraPitch*: float32
@@ -191,6 +195,7 @@ var
   buildingFireTime: float32
   unitRunStrides: seq[array[UnitKind, float32]]
   unitPoses: seq[CharacterPose]
+  unitSamples: CharacterSamples
   unitPoseSlots: seq[int]
   woodAxeModels: seq[CharacterModel]
   resourceModels: seq[array[ResourcePack, array[bool, CharacterModel]]]
@@ -801,14 +806,16 @@ proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
   else:
     ordinary
 
+proc hasMovingAttack(unit: Unit): bool =
+  if unit.kind notin {KnightUnit, CatapultUnit} or renderAnimation(unit) != RunAnimation:
+    return false
+  let sample = renderMountedSample(unit)
+  sample.active and sample.clip != "Idle_Loop"
+
 proc prepareUnitCharacter(scene: CharacterScene, pose: var CharacterPose,
-    unit: Unit, model: CharacterModel, clip: int, time: float32) =
+    unit: Unit, model: CharacterModel, clip: int, time: float32,
+    movingAttack = unit.hasMovingAttack) =
   ## Retains committed attacks while autochasing or moving after a target dies.
-  let
-    sample = renderMountedSample(unit)
-    movingAttack = unit.kind in {KnightUnit, CatapultUnit} and
-      renderAnimation(unit) == RunAnimation and sample.active and
-      sample.clip != "Idle_Loop"
   var runTime = 0.0'f
   if movingAttack:
     let
@@ -1196,6 +1203,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
+  if hooks.configure != nil:
+    hooks.configure(preferences)
   when not defined(emscripten):
     let defaultCloseRequest = window.onCloseRequest
     defer: window.onCloseRequest = defaultCloseRequest
@@ -4112,6 +4121,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     when not defined(embedViewer):
       window.updateCogentPanel()
+    if hooks.beforeFrame != nil:
+      hooks.beforeFrame()
     when defined(frameBench): beginBenchFrame(window)
     beginBenchmarkFrame("lvd", window.size)
     profileBlock "frame":
@@ -4461,6 +4472,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         setEnvironmentPalette(scene.toon)
 
         profileBlock "prepare unit poses":
+          unitSamples.clear()
           var count = 0
           if useRenderFrame:
             when defined(embedViewer):
@@ -4501,7 +4513,8 @@ proc runGraphics*(network: NetworkMatch = nil,
                       rawTime
                 if count == unitPoses.len:
                   unitPoses.add CharacterPose()
-                scene.prepareCharacter(unitPoses[count], model, pos, u.facing, clip, animTime)
+                scene.prepareCharacter(unitPoses, count, unitSamples, model,
+                  pos, u.facing, clip, animTime)
                 inc count
               unitPoses.setLen(count)
           else:
@@ -4522,8 +4535,13 @@ proc runGraphics*(network: NetworkMatch = nil,
               let animTime = renderUnitTime(unit, model, clip)
               if count == unitPoses.len:
                 unitPoses.add CharacterPose()
-              scene.prepareUnitCharacter(
-                unitPoses[count], unit, model, clip, animTime)
+              if unit.hasMovingAttack:
+                # The lower body has a second, independent gait clock.
+                scene.prepareUnitCharacter(
+                  unitPoses[count], unit, model, clip, animTime, movingAttack = true)
+              else:
+                scene.prepareCharacter(unitPoses, count, unitSamples, model,
+                  renderPoint(unit), renderFacing(unit), clip, animTime)
               unitPoseSlots[unitIndex] = count
               inc count
             unitPoses.setLen(count)

@@ -1,0 +1,147 @@
+{
+  "passed": true,
+  "method": {
+    "metric": "elapsedMs / completedFrames, including final GPU drain",
+    "scope": "Frozen simulation, deterministic animation and real game rendering",
+    "worldAa": 4,
+    "captureSamples": 1,
+    "units": [
+      100,
+      300,
+      600
+    ],
+    "width": 1280,
+    "height": 800,
+    "warmup": 600,
+    "frames": 1800,
+    "trials": 3,
+    "timedConcurrency": 1,
+    "cooldownSeconds": 2,
+    "order": "Rotate labels and crowd sizes each trial",
+    "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+    "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+    "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+    "buildsWithoutArtProvenance": [
+      "metal-indexed"
+    ],
+    "appNap": {
+      "processArguments": [
+        "-NSAppSleepDisabled",
+        "YES"
+      ],
+      "appliedToAllBackends": true,
+      "persistentSystemSettingsChanged": false
+    },
+    "removedEnvironmentKeys": []
+  },
+  "results": [
+    {
+      "label": "opengl-integrated",
+      "units": 100,
+      "trialMs": [
+        2.986179005006949,
+        2.981120069457425,
+        2.9939238888687556
+      ],
+      "medianMs": 2.986179005006949,
+      "minMs": 2.981120069457425,
+      "maxMs": 2.9939238888687556
+    },
+    {
+      "label": "metal-indexed",
+      "units": 100,
+      "trialMs": [
+        3.2749393749899336,
+        3.285414838327302,
+        3.2895261805256206
+      ],
+      "medianMs": 3.285414838327302,
+      "minMs": 3.2749393749899336,
+      "maxMs": 3.2895261805256206
+    },
+    {
+      "label": "metal-integrated",
+      "units": 100,
+      "trialMs": [
+        3.2759956711199547,
+        3.2879795599977175,
+        3.2787345605426363
+      ],
+      "medianMs": 3.2787345605426363,
+      "minMs": 3.2759956711199547,
+      "maxMs": 3.2879795599977175
+    },
+    {
+      "label": "metal-indexed",
+      "units": 300,
+      "trialMs": [
+        6.400116041666932,
+        6.502637291683091,
+        6.427454050547547
+      ],
+      "medianMs": 6.427454050547547,
+      "minMs": 6.400116041666932,
+      "maxMs": 6.502637291683091
+    },
+    {
+      "label": "metal-integrated",
+      "units": 300,
+      "trialMs": [
+        6.4429965277844,
+        6.437470787200663,
+        6.434137199454837
+      ],
+      "medianMs": 6.437470787200663,
+      "minMs": 6.434137199454837,
+      "maxMs": 6.4429965277844
+    },
+    {
+      "label": "opengl-integrated",
+      "units": 300,
+      "trialMs": [
+        6.075549559990565,
+        6.080892152786255,
+        6.141431690024005
+      ],
+      "medianMs": 6.080892152786255,
+      "minMs": 6.075549559990565,
+      "maxMs": 6.141431690024005
+    },
+    {
+      "label": "metal-integrated",
+      "units": 600,
+      "trialMs": [
+        11.098602916664547,
+        11.082996712757481,
+        11.080043958326181
+      ],
+      "medianMs": 11.082996712757481,
+      "minMs": 11.080043958326181,
+      "maxMs": 11.098602916664547
+    },
+    {
+      "label": "opengl-integrated",
+      "units": 600,
+      "trialMs": [
+        10.746200763881207,
+        10.675793680581782,
+        10.750290162199073
+      ],
+      "medianMs": 10.746200763881207,
+      "minMs": 10.675793680581782,
+      "maxMs": 10.750290162199073
+    },
+    {
+      "label": "metal-indexed",
+      "units": 600,
+      "trialMs": [
+        11.185725069443384,
+        11.162438448899323,
+        11.201467754443486
+      ],
+      "medianMs": 11.185725069443384,
+      "minMs": 11.162438448899323,
+      "maxMs": 11.201467754443486
+    }
+  ]
+}

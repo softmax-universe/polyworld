@@ -1431,7 +1431,7 @@ proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
   var totalFloats = 0
   for placement in batch.placements:
     totalFloats += (propSource(placement.model).vertices.len div 9) * 12
-  when defined(useDirectX) or defined(useVulkan): batch.bounds.setLen(0)
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan): batch.bounds.setLen(0)
   batch.opaqueVertexCount = 0
   batch.boundsMin = vec3(float32.high)
   batch.boundsMax = vec3(float32.low)
@@ -1454,7 +1454,7 @@ proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
       batch.boundsMin,
       batch.boundsMax
     )
-    when defined(useDirectX) or defined(useVulkan):
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
       let count = result.len div 12 - first
       if count > 0:
         var box = emptyBounds()
@@ -1480,7 +1480,7 @@ proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
       batch.boundsMin,
       batch.boundsMax
     )
-    when defined(useDirectX) or defined(useVulkan):
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
       let count = result.len div 12 - first
       if count > 0:
         var box = emptyBounds()

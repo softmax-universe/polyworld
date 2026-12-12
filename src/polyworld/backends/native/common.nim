@@ -1,6 +1,6 @@
 ## Shared scene commands for the D3D12 and Vulkan implementations.
 import std/[json, strutils, tables], pixie, vmath, windy, shady
-import device, stages, framecounts, ../../targetplans
+import device, stages, framecounts, ../../[targetplans, shaderbindings]
 export device, stages
 
 type
@@ -21,9 +21,7 @@ type
     layouts: seq[VertexLayout]
     defaultLayout: int
     vertex, fragment: GpuConstants
-    uniformFields: Table[string, array[2, int]]
-    bindings: seq[tuple[slot: int, comparison: bool, image: GpuImage]]
-    bindingIndices: Table[string, seq[int]]
+    bindings: ShaderBindings[GpuImage]
     pipelines: Table[PipelineKey, GpuProgram]
   RetiredResources = object
     serial: uint64
@@ -302,17 +300,10 @@ proc newProgram*(vertexSource, fragmentSource: string, layout = VertexLayout()):
   for input in result.vertex.layout.inputs:
     result.code.inputs.add ShaderInput(name: input.name,
       semantic: "TEXCOORD", location: input.index)
-  for stage, data in [result.vertex, result.fragment]:
-    for i, field in data.layout.fields:
-      result.uniformFields.mgetOrPut(field.name, [0, 0])[stage] = i + 1
-  for stage, data in [result.vertex, result.fragment]:
-    for sampler in data.layout.textures:
-      let name = sampler.name
-      let binding = sampler.index
-      doAssert binding in 0 ..< MaxTextures
-      let slot = binding + (if stage == 0: MaxTextures else: 0)
-      result.bindingIndices.mgetOrPut(name, @[]).add result.bindings.len
-      result.bindings.add (slot, sampler.comparison, GpuImage(nil))
+  result.bindings = initShaderBindings[GpuImage](
+    result.vertex.layout, result.fragment.layout)
+  for binding in result.bindings.textures:
+    doAssert binding.input.index in 0 ..< MaxTextures
   gpuRenderer.programs.add result
 
 proc layoutIndex(p: ShaderProgram, layout: VertexLayout): int =
@@ -325,7 +316,7 @@ proc setVertexLayout*(p: ShaderProgram, layout: VertexLayout) =
   p.defaultLayout = p.layoutIndex(layout)
 
 proc setUniform*[T](p: ShaderProgram, name: string, value: T) =
-  let fields = p.uniformFields.getOrDefault(name)
+  let fields = p.bindings.uniformFields(name)
   template write(buffer, index: untyped) =
     when T is Mat4 or T is Mat3 or T is Vec2 or T is Vec3 or T is Vec4:
       buffer.put(index, value)
@@ -336,18 +327,16 @@ proc setUniform*[T](p: ShaderProgram, name: string, value: T) =
         for i, item in value: buffer.put(index, item, i)
     else:
       buffer.put(index, value)
-  if fields[0] > 0: write(p.vertex, fields[0] - 1)
-  if fields[1] > 0: write(p.fragment, fields[1] - 1)
+  if fields[0] >= 0: write(p.vertex, fields[0])
+  if fields[1] >= 0: write(p.fragment, fields[1])
 
 proc setUniform*(p: ShaderProgram, name: string, values: openArray[Mat4]) =
-  let fields = p.uniformFields.getOrDefault(name)
-  if fields[0] > 0: p.vertex.putMatrices(fields[0] - 1, values)
-  if fields[1] > 0: p.fragment.putMatrices(fields[1] - 1, values)
+  let fields = p.bindings.uniformFields(name)
+  if fields[0] >= 0: p.vertex.putMatrices(fields[0], values)
+  if fields[1] >= 0: p.fragment.putMatrices(fields[1], values)
 
 proc bindTexture*(p: ShaderProgram, name: string, image: GpuImage) =
-  p.bindingIndices.withValue(name, indices):
-    for i in indices[]:
-      if p.bindings[i].image != image: p.bindings[i].image = image
+  p.bindings.bindTexture(name, image)
 
 proc waitForGpu*()
 
@@ -380,22 +369,24 @@ proc draw*(p: ShaderProgram, vertices: VertexBuffer, count: int, state = DrawSta
     except Exception as error:
       raise newException(GpuError, p.label & ": " & error.msg)
   when defined(useVulkan):
-    for binding in p.bindings:
-      if binding.image != nil: binding.image.handle.prepareSample()
+    for binding in p.bindings.textures:
+      if binding.resource != nil: binding.resource.handle.prepareSample()
   var encoder = r.ctx.beginPass(target.driverTarget())
   encoder.applyViewport(r.viewport)
   encoder.setProgram(pipeline)
-  for binding in p.bindings:
-    let image = binding.image
+  for binding in p.bindings.textures:
+    let
+      image = binding.resource
+      slot = binding.input.index + (if binding.stage == 0: MaxTextures else: 0)
     if image == nil: continue
     var sampling = image.sampling
-    sampling.comparison = binding.comparison
+    sampling.comparison = binding.input.comparison
     var sampler = r.samplers.getOrDefault(sampling)
     if sampler == nil:
       sampler = r.ctx.createSampler(sampling)
       r.samplers[sampling] = sampler
-    encoder.setTexture(image.handle, binding.slot.uint)
-    encoder.setSampler(sampler, binding.slot.uint)
+    encoder.setTexture(image.handle, slot.uint)
+    encoder.setSampler(sampler, slot.uint)
   if vertices != nil: encoder.setVertices(vertices.handle, 0, 0)
   r.ctx.bindConstants(encoder, p.vertex, p.fragment)
   encoder.drawNative(first, count, instanceCount, if indices != nil: indices.handle else: nil, index32, actual, ranges)

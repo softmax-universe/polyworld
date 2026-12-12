@@ -1,0 +1,173 @@
+Hint: used config file '/Users/me/.nimby/nim/config/nim.cfg' [Conf]
+Hint: used config file '/Users/me/.nimby/nim/config/config.nims' [Conf]
+Hint: used config file '/Users/me/p/nim.cfg' [Conf]
+Hint: used config file '/Users/me/p/polyworld/config.nims' [Conf]
+................................................................................................................................................................................................................................................................................................................................
+/Users/me/p/polyworld/tests/test_rooms.nim(54, 3) Hint: 'different' is declared but not used [XDeclaredButNotUsed]
+...........................................................................
+/Users/me/p/polyworld/games/light_vs_dark/rendertrack.nim(746, 6) Hint: 'encodeAnchorFrame' is declared but not used [XDeclaredButNotUsed]
+/Users/me/p/polyworld/games/light_vs_dark/rendertrack.nim(819, 6) Hint: 'encodeDeltaFrame' is declared but not used [XDeclaredButNotUsed]
+Hint:  [Link]
+Hint: mm: orc; threads: on; opt: speed; options: -d:release
+215372 lines; 15.831s; 503.316MiB peakmem; proj: /Users/me/p/polyworld/tests/unit_tests.nim; out: /Users/me/p/polyworld/tmp/lvd-metal-crowds/tests/units [SuccessX]
+Hint: /Users/me/p/polyworld/tmp/lvd-metal-crowds/tests/units [Exec]
+Testing empty and pixel-aligned bar bounds
+Testing tiny fills remain inside their tracks
+Testing textured slices cover bars without overlapping
+Testing source density preserves destination geometry
+Bar geometry tests passed
+Testing independent pacing and barrier controls
+Testing bot path and count parsing
+Testing that a trailing colon count does not eat Windows drives
+Testing shared flags and defaults
+Testing --bot compact and split forms
+Testing that unknown flags stay with the game
+Testing extra flags in the same loop as shared ones
+Testing duration flags write maximumTicks
+Testing that a leading -- is ignored
+Testing bot source expansion
+Testing --play=false starts the transport paused
+Testing --speed is a shared flag
+Testing --player occupies one slot
+Testing --player:N compact and equals forms
+Testing the first explicit player overrides configured defaults
+Testing --vsync is on by default
+Testing launch audio uses saved settings unless explicitly overridden
+Testing --windowSize is a shared flag
+Testing all shared value forms describe identical options
+Testing missing values do not consume the next option
+Testing common boolean defaults and explicit false values
+Testing invalid player names, slots, numbers, and bot counts
+Testing replay incompatibilities and build restrictions
+Testing durations use each game's configured simulation rate
+Testing explicit capabilities remain visible even for false and zero
+Testing launch paths resolve before changes to the working directory
+Cli tests passed
+Testing --player:2 marks the second slot
+Testing bots expand around the human slot
+Testing local bot filenames supply names without loading their source
+Testing names follow bot slots around a human controller
+Testing --name only renames the selected human controller
+Testing unsupported naming aliases do not alter bot names
+Testing labels leave recorded player names unchanged
+Testing the hosted game config preserves match settings and names
+Controller tests passed
+Testing hosted and replay inference settings round trip
+Testing PNG signature sniffing and non-PNG fallback in loadTexturePng
+Image loader tests passed
+Testing shared screenshot defaults and argument spellings
+Testing missing, invalid, and overflowing capture arguments
+Testing one shared window-size syntax
+Testing common game flags share capture parsing
+Testing nongraphical launches reject screenshot requests
+Testing capture startup resolves paths and ignores legacy defaults
+Testing completed captures cannot become due again
+Testing disabled startup clears a prior capture request
+Saved frame timings: /var/folders/nh/hbz5f40j1nb0m6t1hnbbz8q40000gn/T/polyworld-frame-times-rgzVmUnI/nested/frame times.json
+Shared screenshot command-line and startup unit tests passed.
+All shader sources are authored in Shady
+Game and engine graphics use backend boundaries
+Shared draw descriptions, pixel formats, and sampler policies passed
+Shared texture upload preparation and exact payloads passed
+Shared shader metadata and target-specific uniform packing passed
+Shared benchmark timing, configuration and result contracts passed
+Upload page planning, immutable slices, reuse, and failure recovery passed
+Render target allocation, resize, depth sharing and phase plans passed
+Testing integers mix both halves
+Testing int widens to int64
+Testing uint widens to uint64
+Testing strings mix length then bytes
+Testing sequences mix length then elements
+Testing objects walk fields, not packed memory
+Testing nested sequences of objects
+Testing enums mix as their ordinal
+Testing empty values
+Hash tests passed
+Testing stream reproducibility
+Testing that salts separate streams
+Testing that nearby seeds diverge immediately
+Testing below stays in range
+Testing below is reasonably uniform
+Testing between is inclusive on both ends
+Testing state alone restores a stream
+Rng tests passed
+Testing bounded inbox IDs, strings, overflow, and wraparound
+Testing replay files create missing output directories
+Testing invalid replay output creates no directories
+Testing action order and exact-tick playback
+Testing a live seek cursor skips consumed ticks
+Testing skipped ticks are loud
+Testing hash lookup and mismatch text
+error: replay hash mismatch at tick 2: expected 0000000000000022, got 0000000000000099
+Testing generic tape recorder and player
+Testing mixed game commands keep one replay order
+Testing replay completion rejects divergence and missing ticks
+Tape tests passed
+Shared replay save lifecycle tests passed.
+Shared tape and opaque replay payload header checks passed.
+Testing generic room envelopes and authoritative ticks
+Room protocol, ordering, reconnect, empty ticks and desync checks passed
+Startup, asynchronous historical and final hash checks passed
+Pause, resume, reconnect and asynchronous hash checks passed
+Testing command and hash retransmission after connection loss
+Reconnect receipts, mandatory hashes and immutable ticks passed
+Testing pending commands acknowledged before their tick
+Testing discarded command acknowledgement and subsequent submissions
+Testing reconnect to retained and retired private rooms
+Testing a pending room departure survives reconnect exactly once
+Testing bounded discovery at the consumed history edge
+Consumed-edge discovery is bounded and preserves playback authority
+Testing initial, reconnect and incomplete history recovery
+Only missing history blocks gameplay during recovery
+Testing opaque initialization and uniform cosmetic readiness
+Testing tick-stamped ownership and revoked command receipts
+Generic relay boundaries passed
+Testing readiness is display-only for every game identity
+Cosmetic readiness does not authorize another participant
+Validated 1024 creations across three games
+Room codes: format, snapshots, joins, exact IDs, reconnect, authorization, unbiased entropy and bounded collisions passed
+
+[Suite] Generic relay roster resize
+  [OK] owner grows with empty slots and preserves cosmetic readiness
+  [OK] host may shrink away another controller's slots
+  [OK] disconnected controllers do not prevent host roster management
+  [OK] growth accepts MaxSeats without changing old assignments
+  [OK] opaque JSON changes invalidate a stale start envelope
+  [OK] invalid counts and settings leave the configuration untouched
+  [OK] nonowner cannot grow shrink or reconfigure
+  [OK] host live resizing preserves the immutable initialization
+  [OK] live resize cannot rewrite game configuration or clock rate
+Testing sparse rosters and uniform slot permissions
+Host moderation applies while paused, ended and desynced
+Testing game configuration remains opaque and byte-preserving
+Setup hashing includes game bytes, slot owners and controller kinds
+Configuration changes never receive a game-specific exception
+
+[Suite] Asynchronous historical hash verification
+  [OK] no hashes from either controller never stalls a second boundary
+  [OK] first reporter may change at each checkpoint; late reports compare by tick
+  [OK] a controller behind by more than six ticks does not stall peers
+  [OK] a disconnected controller does not stall peers or reconnect catchup
+  [OK] slow controller delivery stays bounded while history remains available
+  [OK] first controller finish ends the match; later finish is checked
+  [OK] completed history exposes terminal tick without replaying overshoot
+  [OK] spectator completion does not end a running room
+  [OK] completed reconnect accepts exact command retransmissions only
+  [OK] older retransmitted hashes compare against their own checkpoint
+  [OK] final and periodic hashes share one checkpoint in either arrival order
+  [OK] late disagreement stops a match at its current tick
+Testing displayed readiness survives unrelated membership edits
+Controller departure does not create a preparation gate
+Simulation disagreement after startup still stops the match
+Testing immediate host starts and match lifetimes
+Host starts while another controller is disconnected
+Only the current owner can start after ownership succession
+Stale revision and changed setup hash cannot authorize a start
+Returning to the lobby needs a new explicit start
+
+[Suite] Browser graphics loading gap
+  [OK] two sparse humans rediscover ticks after exhausting pushed startup packets
+Testing RenderTrack round-trip fidelity, backward-scrub fog, and validation
+PASS RenderTrack round-trip fidelity, backward-scrub fog parity, and validation
+Testing bounded policy packages without game-specific fixtures
+All Polyworld unit tests passed

@@ -1,0 +1,157 @@
+{
+  "baseline-300": {
+    "passed": true,
+    "method": {
+      "metric": "elapsedMs / completedFrames, including final GPU drain",
+      "scope": "Frozen simulation, deterministic animation and real game rendering",
+      "worldAa": 4,
+      "captureSamples": 1,
+      "units": [
+        300
+      ],
+      "width": 1280,
+      "height": 800,
+      "warmup": 120,
+      "frames": 300,
+      "trials": 1,
+      "timedConcurrency": 1,
+      "cooldownSeconds": 2,
+      "order": "Rotate labels and crowd sizes each trial",
+      "removedEnvironmentKeys": []
+    },
+    "results": [
+      {
+        "label": "opengl",
+        "units": 300,
+        "trialMs": [
+          6.148532223304112
+        ],
+        "medianMs": 6.148532223304112,
+        "minMs": 6.148532223304112,
+        "maxMs": 6.148532223304112
+      },
+      {
+        "label": "metal-baseline",
+        "units": 300,
+        "trialMs": [
+          7.120088196794192
+        ],
+        "medianMs": 7.120088196794192,
+        "minMs": 7.120088196794192,
+        "maxMs": 7.120088196794192
+      }
+    ]
+  },
+  "packing-comparison": {
+    "passed": true,
+    "method": {
+      "metric": "elapsedMs / completedFrames, including final GPU drain",
+      "scope": "Frozen simulation, deterministic animation and real game rendering",
+      "worldAa": 4,
+      "captureSamples": 1,
+      "units": [
+        300
+      ],
+      "width": 1280,
+      "height": 800,
+      "warmup": 240,
+      "frames": 600,
+      "trials": 3,
+      "timedConcurrency": 1,
+      "cooldownSeconds": 2,
+      "order": "Rotate labels and crowd sizes each trial",
+      "removedEnvironmentKeys": []
+    },
+    "results": [
+      {
+        "label": "opengl",
+        "units": 300,
+        "trialMs": [
+          6.225230276683966,
+          6.27715305497249,
+          6.275992846687635
+        ],
+        "medianMs": 6.275992846687635,
+        "minMs": 6.225230276683966,
+        "maxMs": 6.27715305497249
+      },
+      {
+        "label": "metal-baseline",
+        "units": 300,
+        "trialMs": [
+          7.0979961799581845,
+          7.111030068298181,
+          7.055984235008558
+        ],
+        "medianMs": 7.0979961799581845,
+        "minMs": 7.055984235008558,
+        "maxMs": 7.111030068298181
+      },
+      {
+        "label": "metal-packed",
+        "units": 300,
+        "trialMs": [
+          7.033829234937826,
+          7.0894181949893635,
+          7.029863680005073
+        ],
+        "medianMs": 7.033829234937826,
+        "minMs": 7.029863680005073,
+        "maxMs": 7.0894181949893635
+      }
+    ]
+  },
+  "indexed-pilot": {
+    "passed": true,
+    "method": {
+      "metric": "elapsedMs / completedFrames, including final GPU drain",
+      "scope": "Frozen simulation, deterministic animation and real game rendering",
+      "worldAa": 4,
+      "captureSamples": 1,
+      "units": [
+        300
+      ],
+      "width": 1280,
+      "height": 800,
+      "warmup": 120,
+      "frames": 300,
+      "trials": 1,
+      "timedConcurrency": 1,
+      "cooldownSeconds": 2,
+      "order": "Rotate labels and crowd sizes each trial",
+      "removedEnvironmentKeys": []
+    },
+    "results": [
+      {
+        "label": "opengl",
+        "units": 300,
+        "trialMs": [
+          6.230891386667888
+        ],
+        "medianMs": 6.230891386667888,
+        "minMs": 6.230891386667888,
+        "maxMs": 6.230891386667888
+      },
+      {
+        "label": "metal-baseline",
+        "units": 300,
+        "trialMs": [
+          7.144072083234787
+        ],
+        "medianMs": 7.144072083234787,
+        "minMs": 7.144072083234787,
+        "maxMs": 7.144072083234787
+      },
+      {
+        "label": "metal-indexed",
+        "units": 300,
+        "trialMs": [
+          6.492692776719729
+        ],
+        "medianMs": 6.492692776719729,
+        "minMs": 6.492692776719729,
+        "maxMs": 6.492692776719729
+      }
+    ]
+  }
+}

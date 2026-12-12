@@ -1,0 +1,14 @@
+{
+  "includedInPerformanceConclusions": false,
+  "attempts": [
+    {
+      "directory": "final-4x",
+      "record": "interrupted-run.json",
+      "reason": "Interrupted after concurrent external compilation, a graphics test and simulator activity appeared during timing."
+    },
+    {
+      "directory": "final-4x-quiet",
+      "reason": "Interrupted after intermittent long stalls despite no observed active external compilers or tests. Cause not established. All raw samples retained locally."
+    }
+  ]
+}

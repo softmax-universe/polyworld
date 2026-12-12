@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "sourceCommit": "0464e44be226384a04305fe47397be91fbc5539b",
+  "sourceHash": "1059647d3ab223b41bc31d8b52db51d37465ce00837e38fd06c4bc0099287e61",
+  "cases": 27,
+  "completedFrames": 48600,
+  "allProcessesExitZero": true,
+  "allFixturesEqualWithinPopulation": true,
+  "stateHashesUnchanged": true,
+  "allFramesCompleted": true,
+  "queueBoundsRespected": true,
+  "runStartEqualsEnd": true,
+  "currentSnapshotMatchesRun": true,
+  "currentOpenGlAndMetalSourcesAndDependenciesMatch": true,
+  "frozenBuildManifestsAndExecutableHashesMatch": true,
+  "observerSamples": 59,
+  "externalBuildTestsObserved": 0,
+  "observerScope": "Ten-second samples, not proof of no background activity; other application names and all process IDs omitted.",
+  "hardware": {
+    "cpu": "Apple M4 Pro",
+    "memoryBytes": 25769803776,
+    "macOS": "27.2.1",
+    "build": "26B131"
+  },
+  "art": {
+    "path": "/Users/me/p/polyworld_art",
+    "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+    "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+    "clean": true,
+    "untrackedFiles": 0,
+    "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+  },
+  "files": {
+    "final-summary.json": {
+      "sha256": "01975264e91f02a2d3d4a4661ebac82a5ed6401226e37b822d8380cf46431365",
+      "bytes": 3627
+    },
+    "final-manifest.json": {
+      "sha256": "9bb1f360141972f46ee3137358b663f164ec7c9ae72d94f395679636ccceb416",
+      "bytes": 130538
+    },
+    "final-frames.json.gz": {
+      "sha256": "b7691b797e06872c8198933159765707d27aa892fcb7ded26380c3f5b9301067",
+      "bytes": 1651182
+    },
+    "observer.json": {
+      "sha256": "5a7ec2d00f73692b0335fa1fb3b581c7c933853c32869ebd15e8d338949916d4",
+      "bytes": 14783
+    }
+  }
+}

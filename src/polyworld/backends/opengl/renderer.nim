@@ -68,6 +68,10 @@ proc shutdownRenderer*() =
   when defined(backendThroughput):
     discard drainBenchmarkGpuFrames()
 
+proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
+  ## Accept a game-built atlas without writing a temporary file.
+  newSilky(window, image, atlas)
+
 proc newGameUi*(window: Window, atlasPath: string): Silky =
   ## Keeps prebuilt atlas pixels available for explicit magnification.
   result = newSilky(window, atlasPath)
@@ -145,6 +149,11 @@ proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex], size: Vec2,
   ## Renders shared Silky geometry into the application's current target.
   if vertices.len == 0:
     return
+  # Partial UI submissions bypass Silky's normal end-of-frame upload.
+  let update = sk.builder.takeGlyphUpdate()
+  if update.success:
+    sk.image = sk.builder.atlasImage
+    sk.uploadAtlasRegion(update.x, update.y, update.width, update.height)
   for vertex in vertices:
     if vertex.texture != 0:
       drawIndependentUiLayer(sk, vertices, size, scale)

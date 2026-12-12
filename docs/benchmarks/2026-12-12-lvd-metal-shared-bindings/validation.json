@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "sourceCommit": "df9f03a9",
+  "candidateSourceHash": "7da3832cb36793f3fc68fbfb24ec014e355da4f7877a6f1808ea763a438db361",
+  "baselineProductionCommit": "0464e44b",
+  "baselineSourceHash": "1059647d3ab223b41bc31d8b52db51d37465ce00837e38fd06c4bc0099287e61",
+  "cases": 18,
+  "completedFrames": 32400,
+  "allProcessesExitZero": true,
+  "allFixturesEqualWithinPopulation": true,
+  "stateHashesUnchanged": true,
+  "allFramesCompleted": true,
+  "queueBoundsRespected": true,
+  "summaryRecomputedFromRawFrames": true,
+  "runStartEqualsEnd": true,
+  "dependenciesAndArtMatchBetweenBuilds": true,
+  "executableHashesMatch": true,
+  "observerSamples": 80,
+  "externalBuildProcessesObserved": 0,
+  "observerScope": "Five-second samples of recognized compiler/build tools; no claim that arbitrary test programs or other background GPU/CPU activity were absent.",
+  "files": {
+    "final-manifest.json": {
+      "bytes": 97268,
+      "sha256": "0b865f078f20e9a5e98f576ada42fbf89f87ca08d22ce26d26f4fc4faba84620"
+    },
+    "final-summary.json": {
+      "bytes": 2791,
+      "sha256": "76b80a536a84ffa36d4705cc0b1426e8a6be3dee2e79e531aa7188afe9370dd4"
+    },
+    "final-frames.json.gz": {
+      "bytes": 1094856,
+      "sha256": "602ea73285888497a82573496af914b19b4c18f8d195084e5fd58c52ad454b31"
+    },
+    "observer.json": {
+      "bytes": 14469,
+      "sha256": "c51f262d0c4c78264d654c495358ad4e4d4a3b6e7cb34b994ebf8e0c694c9042"
+    },
+    "checks.json": {
+      "bytes": 14510,
+      "sha256": "dface280f262e8fc6d3e3fa822dc4fd24e723454d95bad671745acce5628234e"
+    }
+  }
+}

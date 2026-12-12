@@ -51,6 +51,12 @@ type
     clip: int
     toon*: ToonPose
 
+  CharacterSamples* = object
+    ## Indices into a single frame's retained poses, never pointers into a
+    ## growing sequence. Only merged meshes have one root-relative palette.
+    entries: Table[tuple[model, mesh: pointer, clip: int, time: float32],
+                   tuple[index: int, root: Mat4]]
+
   CharacterGear* = tuple[root, socket: Node]
 
 const ToonRimStrength* = 0.6'f32  ## the rim light every game shares
@@ -405,6 +411,17 @@ proc drawCharacter*(
   model.setCharacterPose(player)
   scene.drawPosedCharacter(model, position, facing, gear, tint, sizeFactor)
 
+proc setInstance(
+  pose: var CharacterPose, model: CharacterModel, position: Vec3,
+  facing: float32, clip: int, animTime, sizeFactor: float32
+) =
+  pose.model = model
+  pose.position = position
+  pose.facing = facing
+  pose.clip = clip
+  pose.animTime = animTime
+  pose.sizeFactor = sizeFactor
+
 proc prepareCharacter*(
   scene: CharacterScene,
   pose: var CharacterPose,
@@ -416,12 +433,7 @@ proc prepareCharacter*(
   sizeFactor = 1.0'f
 ) =
   ## Samples a unit once; its retained snapshot survives other model poses.
-  pose.model = model
-  pose.position = position
-  pose.facing = facing
-  pose.clip = clip
-  pose.animTime = animTime
-  pose.sizeFactor = sizeFactor
+  pose.setInstance(model, position, facing, clip, animTime, sizeFactor)
   model.setCharacterPose(clip, animTime)
   if scene.shading == ToonCharacters:
     pose.toon.prepareToonPose(
@@ -437,6 +449,34 @@ proc prepareCharacter*(
     model.file.root.updateTransforms(
       model.characterTransform(position, facing, sizeFactor)
     )
+
+proc clear*(samples: var CharacterSamples) =
+  ## Begin a new frame before overwriting any retained pose.
+  samples.entries.clear()
+
+proc prepareCharacter*(
+  scene: CharacterScene, poses: var openArray[CharacterPose], index: int,
+  samples: var CharacterSamples, model: CharacterModel, position: Vec3,
+  facing: float32, clip: int, animTime: float32, sizeFactor = 1.0'f
+) =
+  ## Fill slots in order. Only exact clip samples of the same outfit may
+  ## share skinning. A hit does not change the model's mutable node tree.
+  if scene.shading != ToonCharacters or model.mergedMeshes.len == 0:
+    scene.prepareCharacter(poses[index], model, position, facing, clip, animTime, sizeFactor)
+    return
+  let
+    merged = model.mergedMeshes[model.mergedMesh]
+    key = (cast[pointer](model), cast[pointer](merged), clip, animTime)
+    transform = model.characterTransform(position, facing, sizeFactor)
+  poses[index].setInstance(model, position, facing, clip, animTime, sizeFactor)
+  samples.entries.withValue(key, sample):
+    doAssert sample.index < index
+    poses[index].toon.placeMergedPose(poses[sample.index].toon, transform * sample.root)
+  do:
+    model.setCharacterPose(clip, animTime)
+    let root = model.file.root.trs
+    poses[index].toon.sampleMergedPose(model.file.root, merged, transform * root)
+    samples.entries[key] = (index, root)
 
 proc drawCharacter*(
   scene: CharacterScene,

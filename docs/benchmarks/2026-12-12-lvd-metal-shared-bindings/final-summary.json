@@ -1,0 +1,109 @@
+{
+  "passed": true,
+  "method": {
+    "metric": "elapsedMs / completedFrames, including final GPU drain",
+    "scope": "Frozen simulation, deterministic animation and real game rendering",
+    "worldAa": 4,
+    "captureSamples": 1,
+    "units": [
+      100,
+      300,
+      600
+    ],
+    "width": 1280,
+    "height": 800,
+    "warmup": 600,
+    "frames": 1800,
+    "trials": 3,
+    "timedConcurrency": 1,
+    "cooldownSeconds": 2,
+    "order": "Rotate labels and crowd sizes each trial",
+    "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+    "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+    "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+    "buildsWithoutArtProvenance": [],
+    "appNap": {
+      "processArguments": [
+        "-NSAppSleepDisabled",
+        "YES"
+      ],
+      "appliedToAllBackends": true,
+      "persistentSystemSettingsChanged": false
+    },
+    "removedEnvironmentKeys": []
+  },
+  "results": [
+    {
+      "label": "metal-integrated",
+      "units": 100,
+      "trialMs": [
+        3.2957240044408374,
+        3.276130323873626,
+        3.2821104166905086
+      ],
+      "medianMs": 3.2821104166905086,
+      "minMs": 3.276130323873626,
+      "maxMs": 3.2957240044408374
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 100,
+      "trialMs": [
+        3.291369699438413,
+        3.281382893357012,
+        3.281338680552112
+      ],
+      "medianMs": 3.281382893357012,
+      "minMs": 3.281338680552112,
+      "maxMs": 3.291369699438413
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 300,
+      "trialMs": [
+        6.4204735183053545,
+        6.418578055534098,
+        6.430358425544368
+      ],
+      "medianMs": 6.4204735183053545,
+      "minMs": 6.418578055534098,
+      "maxMs": 6.430358425544368
+    },
+    {
+      "label": "metal-integrated",
+      "units": 300,
+      "trialMs": [
+        6.451904999978012,
+        6.468335277769301,
+        6.4560456016659735
+      ],
+      "medianMs": 6.4560456016659735,
+      "minMs": 6.451904999978012,
+      "maxMs": 6.468335277769301
+    },
+    {
+      "label": "metal-integrated",
+      "units": 600,
+      "trialMs": [
+        11.200924005011718,
+        11.151806296110154,
+        11.138470416665077
+      ],
+      "medianMs": 11.151806296110154,
+      "minMs": 11.138470416665077,
+      "maxMs": 11.200924005011718
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 600,
+      "trialMs": [
+        11.086046133869225,
+        11.13255599555042,
+        11.137661133872138
+      ],
+      "medianMs": 11.13255599555042,
+      "minMs": 11.086046133869225,
+      "maxMs": 11.137661133872138
+    }
+  ]
+}

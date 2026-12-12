@@ -31,9 +31,19 @@ proc main() =
   root.nodes = @[joint, body]
   body.mesh = Mesh(primitives: @[triangle])
   body.skin = Skin(joints: @[joint], inverseBindMatrices: @[mat4()])
-  var pose: CharacterPose
-  scene.prepareCharacter(pose, model, vec3(255, 0, 0), 0.4, 0, 0)
-  doAssert pose.toon.boundsValid
+  var
+    single: CharacterPose
+    crowd: array[2, CharacterPose]
+    batch: CharacterSamples
+  scene.prepareCharacter(single, model, vec3(255, 0, 0), 0.4, 0, 0)
+  # Reuse the same triangle as a root-relative packed mesh. The first
+  # instance is offscreen and faces the other way.
+  let packed = node()
+  packed.mesh = body.mesh
+  packed.skin = body.skin
+  model.mergedMeshes.add packed
+  scene.prepareCharacter(crowd, 0, batch, model, vec3(-200, 0, 0), -1, 0, 0)
+  scene.prepareCharacter(crowd, 1, batch, model, vec3(255, 0, 0), 0.4, 0, 0)
   scene.toon.proj = ortho(-1'f32, 1, -1, 1, 0.1, 20)
 
   # A hidden window may have no drawable. Use a depth attachment to count
@@ -54,7 +64,11 @@ proc main() =
   doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
   glGenQueries(1, query.addr)
   defer: glDeleteQueries(1, query.addr)
-  for (cameraX, expected) in [(250'f32, false), (254.375'f32, true)]:
+  for (target, cameraX, expected) in [
+      (single.addr, 250'f32, false), (single.addr, 254.375'f32, true),
+      (crowd[1].addr, 250'f32, false), (crowd[1].addr, 254.375'f32, true)]:
+    template pose: untyped = target[]
+    doAssert pose.toon.boundsValid
     let eye = vec3(cameraX, 0, 5)
     scene.toon.view = lookAt(eye, eye + vec3(0, 0, -1), vec3(0, 1, 0))
     sunLightMvp0 = scene.toon.proj * scene.toon.view

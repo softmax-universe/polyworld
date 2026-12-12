@@ -1,0 +1,149 @@
+{
+  "passed": true,
+  "method": {
+    "metric": "elapsedMs / completedFrames, including final GPU drain",
+    "scope": "Frozen simulation, deterministic animation and real game rendering",
+    "worldAa": 4,
+    "captureSamples": 1,
+    "units": [
+      100,
+      300,
+      600
+    ],
+    "width": 1280,
+    "height": 800,
+    "warmup": 600,
+    "frames": 1800,
+    "trials": 3,
+    "timedConcurrency": 1,
+    "cooldownSeconds": 2,
+    "order": "Rotate labels and crowd sizes each trial",
+    "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+    "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+    "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+    "buildsWithoutArtProvenance": [
+      "opengl",
+      "metal-baseline",
+      "metal-indexed"
+    ],
+    "appNap": {
+      "processArguments": [
+        "-NSAppSleepDisabled",
+        "YES"
+      ],
+      "appliedToAllBackends": true,
+      "persistentSystemSettingsChanged": false
+    },
+    "removedEnvironmentKeys": []
+  },
+  "results": [
+    {
+      "label": "opengl",
+      "units": 100,
+      "trialMs": [
+        3.031190393898222,
+        2.993446712758806,
+        3.112759699424108
+      ],
+      "medianMs": 3.031190393898222,
+      "minMs": 2.993446712758806,
+      "maxMs": 3.112759699424108
+    },
+    {
+      "label": "metal-baseline",
+      "units": 100,
+      "trialMs": [
+        3.7978763655490346,
+        3.796492430567741,
+        3.7741312499841055
+      ],
+      "medianMs": 3.796492430567741,
+      "minMs": 3.7741312499841055,
+      "maxMs": 3.7978763655490346
+    },
+    {
+      "label": "metal-indexed",
+      "units": 100,
+      "trialMs": [
+        3.3331420372260943,
+        3.2945860877633093,
+        3.2825630555550256
+      ],
+      "medianMs": 3.2945860877633093,
+      "minMs": 3.2825630555550256,
+      "maxMs": 3.3331420372260943
+    },
+    {
+      "label": "metal-baseline",
+      "units": 300,
+      "trialMs": [
+        7.001619467801518,
+        7.067612870004442,
+        6.906391874982251
+      ],
+      "medianMs": 7.001619467801518,
+      "minMs": 6.906391874982251,
+      "maxMs": 7.067612870004442
+    },
+    {
+      "label": "metal-indexed",
+      "units": 300,
+      "trialMs": [
+        6.4680618289113045,
+        6.528988124993113,
+        6.446220902767446
+      ],
+      "medianMs": 6.4680618289113045,
+      "minMs": 6.446220902767446,
+      "maxMs": 6.528988124993113
+    },
+    {
+      "label": "opengl",
+      "units": 300,
+      "trialMs": [
+        6.2723891205588975,
+        6.313367059992419,
+        6.120309768352244
+      ],
+      "medianMs": 6.2723891205588975,
+      "minMs": 6.120309768352244,
+      "maxMs": 6.313367059992419
+    },
+    {
+      "label": "metal-indexed",
+      "units": 600,
+      "trialMs": [
+        11.350471342802047,
+        11.35929884278112,
+        11.206503402789433
+      ],
+      "medianMs": 11.350471342802047,
+      "minMs": 11.206503402789433,
+      "maxMs": 11.35929884278112
+    },
+    {
+      "label": "opengl",
+      "units": 600,
+      "trialMs": [
+        11.095459652774863,
+        11.361281851695644,
+        10.774805601669682
+      ],
+      "medianMs": 11.095459652774863,
+      "minMs": 10.774805601669682,
+      "maxMs": 11.361281851695644
+    },
+    {
+      "label": "metal-baseline",
+      "units": 600,
+      "trialMs": [
+        13.444581504431035,
+        13.024597962796689,
+        12.918760509457853
+      ],
+      "medianMs": 13.024597962796689,
+      "minMs": 12.918760509457853,
+      "maxMs": 13.444581504431035
+    }
+  ]
+}

@@ -1,0 +1,1808 @@
+{
+  "started": "2026-12-12T12:18:29.050246+00:00",
+  "start": {
+    "commit": "b8b59eeeaf5de75c76b12feb4cf91e63eb0c18e3",
+    "sourceHash": "7da3832cb36793f3fc68fbfb24ec014e355da4f7877a6f1808ea763a438db361",
+    "dependencies": {
+      "bassy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+        "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+      },
+      "curly": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+        "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+      },
+      "libcurl": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+        "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+      },
+      "fixxy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+        "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+      },
+      "silky": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+        "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+      },
+      "pixie": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+        "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+      },
+      "vmath": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+        "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+      },
+      "chroma": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+        "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+      },
+      "zippy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+        "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+      },
+      "flatty": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+        "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+      },
+      "nimsimd": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+        "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+      },
+      "bumpy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+        "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+      },
+      "spacy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+        "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+      },
+      "pathy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+        "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+      },
+      "crunchy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+        "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+      },
+      "shady": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+        "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+      },
+      "windy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+        "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+      },
+      "slappy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+        "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+      },
+      "openal": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+        "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+      },
+      "supersnappy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+        "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+      },
+      "opengl": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+        "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+      },
+      "urlly": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+        "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+      },
+      "ws": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+        "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+      },
+      "dx12": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+        "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+      },
+      "vk14": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+        "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+      },
+      "metal4": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+        "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+      },
+      "jsony": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+        "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+      },
+      "fluffy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+        "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+      },
+      "gltf": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+        "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+      },
+      "webby": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+        "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+      },
+      "noisy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+        "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+      },
+      "benchy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+        "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+      },
+      "mummy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+        "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+      },
+      "marky": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+        "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+      }
+    },
+    "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+    "art": {
+      "path": "/Users/me/p/polyworld_art",
+      "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+      "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+      "clean": true,
+      "untrackedFiles": 0,
+      "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+    }
+  },
+  "builds": {
+    "metal-integrated": {
+      "label": "metal-integrated",
+      "backend": "metal",
+      "started": "2026-12-12T11:29:40.807089+00:00",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:release",
+        "-d:backendBench",
+        "-d:backendThroughput",
+        "-d:BackendBenchSamples=1",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/cache",
+        "--out:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+        "/Users/me/p/polyworld/games/light_vs_dark/tests/bench_render.nim"
+      ],
+      "nimVersion": "Nim Compiler Version 2.4.0 [MacOSX: arm64]\nCompiled at 2026-11-11\nCopyright (c) 2006-2026 by Andreas Rumpf\n\ngit hash: 14991af742d0833503741fd9a0918133d1bcf8a4\nactive boot switches: -d:release",
+      "start": {
+        "commit": "10bab6e0d974ff5230eba2e9d00394cedc94fc08",
+        "sourceHash": "1059647d3ab223b41bc31d8b52db51d37465ce00837e38fd06c4bc0099287e61",
+        "dependencies": {
+          "bassy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+            "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+          },
+          "curly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+            "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+          },
+          "libcurl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+            "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+          },
+          "fixxy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+            "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+          },
+          "silky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+            "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+          },
+          "pixie": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+            "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+          },
+          "vmath": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+            "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+          },
+          "chroma": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+            "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+          },
+          "zippy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+            "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+          },
+          "flatty": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+            "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+          },
+          "nimsimd": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+            "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+          },
+          "bumpy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+            "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+          },
+          "spacy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+            "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+          },
+          "pathy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+            "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+          },
+          "crunchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+            "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+          },
+          "shady": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+            "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+          },
+          "windy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+            "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+          },
+          "slappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+            "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+          },
+          "openal": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+            "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+          },
+          "supersnappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+            "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+          },
+          "opengl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+            "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+          },
+          "urlly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+            "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+          },
+          "ws": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+            "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+          },
+          "dx12": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+            "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+          },
+          "vk14": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+            "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+          },
+          "metal4": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+            "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+          },
+          "jsony": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+            "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+          },
+          "fluffy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+            "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+          },
+          "gltf": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+            "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+          },
+          "webby": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+            "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+          },
+          "noisy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+            "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+          },
+          "benchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+            "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+          },
+          "mummy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+            "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+          },
+          "marky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+            "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+          }
+        },
+        "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+        "art": {
+          "path": "/Users/me/p/polyworld_art",
+          "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+          "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+          "clean": true,
+          "untrackedFiles": 0,
+          "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+        }
+      },
+      "passed": true,
+      "removedEnvironmentKeys": [],
+      "stage": {
+        "command": [
+          "nim",
+          "c",
+          "--hints:off",
+          "-d:release",
+          "-d:backendBench",
+          "-d:backendThroughput",
+          "-d:BackendBenchSamples=1",
+          "-d:useMetal4",
+          "-d:metalProfile",
+          "--nimcache:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/cache",
+          "--out:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "/Users/me/p/polyworld/games/light_vs_dark/tests/bench_render.nim"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/build.log",
+        "started": 1797074982.518962,
+        "wallSeconds": 18.70631217956543
+      },
+      "end": {
+        "commit": "10bab6e0d974ff5230eba2e9d00394cedc94fc08",
+        "sourceHash": "1059647d3ab223b41bc31d8b52db51d37465ce00837e38fd06c4bc0099287e61",
+        "dependencies": {
+          "bassy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+            "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+          },
+          "curly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+            "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+          },
+          "libcurl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+            "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+          },
+          "fixxy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+            "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+          },
+          "silky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+            "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+          },
+          "pixie": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+            "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+          },
+          "vmath": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+            "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+          },
+          "chroma": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+            "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+          },
+          "zippy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+            "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+          },
+          "flatty": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+            "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+          },
+          "nimsimd": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+            "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+          },
+          "bumpy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+            "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+          },
+          "spacy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+            "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+          },
+          "pathy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+            "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+          },
+          "crunchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+            "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+          },
+          "shady": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+            "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+          },
+          "windy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+            "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+          },
+          "slappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+            "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+          },
+          "openal": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+            "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+          },
+          "supersnappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+            "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+          },
+          "opengl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+            "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+          },
+          "urlly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+            "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+          },
+          "ws": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+            "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+          },
+          "dx12": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+            "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+          },
+          "vk14": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+            "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+          },
+          "metal4": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+            "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+          },
+          "jsony": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+            "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+          },
+          "fluffy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+            "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+          },
+          "gltf": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+            "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+          },
+          "webby": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+            "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+          },
+          "noisy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+            "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+          },
+          "benchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+            "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+          },
+          "mummy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+            "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+          },
+          "marky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+            "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+          }
+        },
+        "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+        "art": {
+          "path": "/Users/me/p/polyworld_art",
+          "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+          "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+          "clean": true,
+          "untrackedFiles": 0,
+          "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+        }
+      },
+      "binary": {
+        "path": "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+        "sha256": "8e4e92efd74e5040abf5c7e245e890bf893ba1a595354958b35a10412f046713",
+        "bytes": 7303824
+      }
+    },
+    "metal-shared-bindings-final": {
+      "label": "metal-shared-bindings-final",
+      "backend": "metal",
+      "started": "2026-12-12T12:16:42.345577+00:00",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:release",
+        "-d:backendBench",
+        "-d:backendThroughput",
+        "-d:BackendBenchSamples=1",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/cache",
+        "--out:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+        "/Users/me/p/polyworld/games/light_vs_dark/tests/bench_render.nim"
+      ],
+      "nimVersion": "Nim Compiler Version 2.4.0 [MacOSX: arm64]\nCompiled at 2026-11-11\nCopyright (c) 2006-2026 by Andreas Rumpf\n\ngit hash: 14991af742d0833503741fd9a0918133d1bcf8a4\nactive boot switches: -d:release",
+      "start": {
+        "commit": "b8b59eeeaf5de75c76b12feb4cf91e63eb0c18e3",
+        "sourceHash": "7da3832cb36793f3fc68fbfb24ec014e355da4f7877a6f1808ea763a438db361",
+        "dependencies": {
+          "bassy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+            "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+          },
+          "curly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+            "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+          },
+          "libcurl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+            "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+          },
+          "fixxy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+            "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+          },
+          "silky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+            "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+          },
+          "pixie": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+            "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+          },
+          "vmath": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+            "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+          },
+          "chroma": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+            "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+          },
+          "zippy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+            "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+          },
+          "flatty": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+            "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+          },
+          "nimsimd": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+            "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+          },
+          "bumpy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+            "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+          },
+          "spacy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+            "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+          },
+          "pathy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+            "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+          },
+          "crunchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+            "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+          },
+          "shady": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+            "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+          },
+          "windy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+            "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+          },
+          "slappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+            "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+          },
+          "openal": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+            "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+          },
+          "supersnappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+            "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+          },
+          "opengl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+            "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+          },
+          "urlly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+            "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+          },
+          "ws": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+            "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+          },
+          "dx12": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+            "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+          },
+          "vk14": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+            "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+          },
+          "metal4": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+            "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+          },
+          "jsony": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+            "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+          },
+          "fluffy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+            "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+          },
+          "gltf": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+            "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+          },
+          "webby": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+            "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+          },
+          "noisy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+            "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+          },
+          "benchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+            "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+          },
+          "mummy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+            "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+          },
+          "marky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+            "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+          }
+        },
+        "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+        "art": {
+          "path": "/Users/me/p/polyworld_art",
+          "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+          "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+          "clean": true,
+          "untrackedFiles": 0,
+          "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+        }
+      },
+      "passed": true,
+      "removedEnvironmentKeys": [],
+      "stage": {
+        "command": [
+          "nim",
+          "c",
+          "--hints:off",
+          "-d:release",
+          "-d:backendBench",
+          "-d:backendThroughput",
+          "-d:BackendBenchSamples=1",
+          "-d:useMetal4",
+          "-d:metalProfile",
+          "--nimcache:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/cache",
+          "--out:/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "/Users/me/p/polyworld/games/light_vs_dark/tests/bench_render.nim"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/build.log",
+        "started": 1797077803.344573,
+        "wallSeconds": 19.243777990341187
+      },
+      "end": {
+        "commit": "b8b59eeeaf5de75c76b12feb4cf91e63eb0c18e3",
+        "sourceHash": "7da3832cb36793f3fc68fbfb24ec014e355da4f7877a6f1808ea763a438db361",
+        "dependencies": {
+          "bassy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+            "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+          },
+          "curly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+            "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+          },
+          "libcurl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+            "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+          },
+          "fixxy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+            "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+          },
+          "silky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+            "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+          },
+          "pixie": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+            "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+          },
+          "vmath": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+            "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+          },
+          "chroma": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+            "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+          },
+          "zippy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+            "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+          },
+          "flatty": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+            "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+          },
+          "nimsimd": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+            "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+          },
+          "bumpy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+            "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+          },
+          "spacy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+            "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+          },
+          "pathy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+            "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+          },
+          "crunchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+            "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+          },
+          "shady": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+            "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+          },
+          "windy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+            "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+          },
+          "slappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+            "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+          },
+          "openal": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+            "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+          },
+          "supersnappy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+            "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+          },
+          "opengl": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+            "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+          },
+          "urlly": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+            "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+          },
+          "ws": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+            "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+          },
+          "dx12": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+            "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+          },
+          "vk14": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+            "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+          },
+          "metal4": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+            "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+          },
+          "jsony": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+            "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+          },
+          "fluffy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+            "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+          },
+          "gltf": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+            "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+          },
+          "webby": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+            "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+          },
+          "noisy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+            "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+          },
+          "benchy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+            "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+          },
+          "mummy": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+            "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+          },
+          "marky": {
+            "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+            "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+            "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+          }
+        },
+        "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+        "art": {
+          "path": "/Users/me/p/polyworld_art",
+          "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+          "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+          "clean": true,
+          "untrackedFiles": 0,
+          "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+        }
+      },
+      "binary": {
+        "path": "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+        "sha256": "60bf4b484e453778b2d67235e387810e73cc01ba65e23f5e21ca1650f4e7c7c1",
+        "bytes": 7322896
+      }
+    }
+  },
+  "passed": true,
+  "method": {
+    "metric": "elapsedMs / completedFrames, including final GPU drain",
+    "scope": "Frozen simulation, deterministic animation and real game rendering",
+    "worldAa": 4,
+    "captureSamples": 1,
+    "units": [
+      100,
+      300,
+      600
+    ],
+    "width": 1280,
+    "height": 800,
+    "warmup": 600,
+    "frames": 1800,
+    "trials": 3,
+    "timedConcurrency": 1,
+    "cooldownSeconds": 2,
+    "order": "Rotate labels and crowd sizes each trial",
+    "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+    "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+    "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+    "buildsWithoutArtProvenance": [],
+    "appNap": {
+      "processArguments": [
+        "-NSAppSleepDisabled",
+        "YES"
+      ],
+      "appliedToAllBackends": true,
+      "persistentSystemSettingsChanged": false
+    },
+    "removedEnvironmentKeys": []
+  },
+  "cases": [
+    {
+      "label": "metal-integrated",
+      "units": 100,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-100-trial1.log",
+        "started": 1797077911.1998348,
+        "wallSeconds": 10.931032180786133
+      },
+      "msPerCompletedFrame": 3.2957240044408374
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 100,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-100-trial1.log",
+        "started": 1797077924.2562938,
+        "wallSeconds": 16.20897626876831
+      },
+      "msPerCompletedFrame": 3.291369699438413
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 300,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-300-trial1.log",
+        "started": 1797077942.624802,
+        "wallSeconds": 18.17853093147278
+      },
+      "msPerCompletedFrame": 6.4204735183053545
+    },
+    {
+      "label": "metal-integrated",
+      "units": 300,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-300-trial1.log",
+        "started": 1797077962.9487581,
+        "wallSeconds": 18.27869486808777
+      },
+      "msPerCompletedFrame": 6.451904999978012
+    },
+    {
+      "label": "metal-integrated",
+      "units": 600,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-600-trial1.log",
+        "started": 1797077983.373462,
+        "wallSeconds": 29.893251180648804
+      },
+      "msPerCompletedFrame": 11.200924005011718
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 600,
+      "trial": 1,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial1.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial1.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-600-trial1.log",
+        "started": 1797078015.414504,
+        "wallSeconds": 29.53111696243286
+      },
+      "msPerCompletedFrame": 11.086046133869225
+    },
+    {
+      "label": "metal-integrated",
+      "units": 300,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-300-trial2.log",
+        "started": 1797078047.115391,
+        "wallSeconds": 18.481510877609253
+      },
+      "msPerCompletedFrame": 6.468335277769301
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 300,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-300-trial2.log",
+        "started": 1797078067.762434,
+        "wallSeconds": 18.3334059715271
+      },
+      "msPerCompletedFrame": 6.418578055534098
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 600,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-600-trial2.log",
+        "started": 1797078088.122262,
+        "wallSeconds": 29.5102379322052
+      },
+      "msPerCompletedFrame": 11.13255599555042
+    },
+    {
+      "label": "metal-integrated",
+      "units": 600,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-600-trial2.log",
+        "started": 1797078119.782965,
+        "wallSeconds": 29.693993091583252
+      },
+      "msPerCompletedFrame": 11.151806296110154
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 100,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-100-trial2.log",
+        "started": 1797078151.6192791,
+        "wallSeconds": 10.741909980773926
+      },
+      "msPerCompletedFrame": 3.281382893357012
+    },
+    {
+      "label": "metal-integrated",
+      "units": 100,
+      "trial": 2,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial2.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial2.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-100-trial2.log",
+        "started": 1797078164.505289,
+        "wallSeconds": 10.715620994567871
+      },
+      "msPerCompletedFrame": 3.276130323873626
+    },
+    {
+      "label": "metal-integrated",
+      "units": 600,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-600-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-600-trial3.log",
+        "started": 1797078177.375068,
+        "wallSeconds": 29.61733913421631
+      },
+      "msPerCompletedFrame": 11.138470416665077
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 600,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-600-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-600-trial3.log",
+        "started": 1797078209.159919,
+        "wallSeconds": 29.654594898223877
+      },
+      "msPerCompletedFrame": 11.137661133872138
+    },
+    {
+      "label": "metal-integrated",
+      "units": 100,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-100-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-100-trial3.log",
+        "started": 1797078240.9816582,
+        "wallSeconds": 10.801203966140747
+      },
+      "msPerCompletedFrame": 3.2821104166905086
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 100,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-100-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-100-trial3.log",
+        "started": 1797078253.943331,
+        "wallSeconds": 10.933444023132324
+      },
+      "msPerCompletedFrame": 3.281338680552112
+    },
+    {
+      "label": "metal-shared-bindings-final",
+      "units": 300,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-shared-bindings-final-300-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-shared-bindings-final/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-shared-bindings-final-300-trial3.log",
+        "started": 1797078267.043456,
+        "wallSeconds": 18.23557186126709
+      },
+      "msPerCompletedFrame": 6.430358425544368
+    },
+    {
+      "label": "metal-integrated",
+      "units": 300,
+      "trial": 3,
+      "raw": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial3.json",
+      "fixture": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/raw/metal-integrated-300-trial3.fixture.json",
+      "passed": true,
+      "process": {
+        "command": [
+          "/Users/me/p/polyworld/tmp/lvd-main-integration/builds/metal-integrated/bin/bench-render",
+          "-NSAppSleepDisabled",
+          "YES"
+        ],
+        "exitCode": 0,
+        "log": "/Users/me/p/polyworld/tmp/lvd-main-integration/shared-bindings-4x/logs/metal-integrated-300-trial3.log",
+        "started": 1797078287.4503438,
+        "wallSeconds": 18.462355136871338
+      },
+      "msPerCompletedFrame": 6.4560456016659735
+    }
+  ],
+  "end": {
+    "commit": "b8b59eeeaf5de75c76b12feb4cf91e63eb0c18e3",
+    "sourceHash": "7da3832cb36793f3fc68fbfb24ec014e355da4f7877a6f1808ea763a438db361",
+    "dependencies": {
+      "bassy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/bassy",
+        "commit": "fa04e08161acf0f6a47e813c7aef9d9e954e11c0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "32d200ed7761e3502e2081b49a3e43782eb6cfc504500b6388e9af21318d86f6"
+      },
+      "curly": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/curly",
+        "commit": "bab28778114b5f5c82a65a28627f5cc264d2ad13",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "264d12ec9a359be19d078135fa72ce6269f925e756f5683ebf59b17823ea013c"
+      },
+      "libcurl": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/libcurl",
+        "commit": "eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "19c5047e15047b5879058d542bc8ae64d67649ed1508fb951ffd47544543ddf7"
+      },
+      "fixxy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/fixxy",
+        "commit": "05e5446dffb70093056cebb0c57721a60deaf52a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "c11d57e35190ef0af1097fd0909fb7b8db62dffd9af8d19efac86e0f643eb999"
+      },
+      "silky": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/silky",
+        "commit": "ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "f618a2732e95b3836e3536b51abb780171c4726072185329cdbed32dec579156"
+      },
+      "pixie": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/pixie",
+        "commit": "335ef4dc62ec6610c9d4de2384a20864c86b427c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "29d5828f119c9a4db4bdce04f0c622cd2d833a6f65dac897bb864ad89263f681"
+      },
+      "vmath": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/vmath",
+        "commit": "bc260143102153b76328783e1c76c96e52c52a4b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "14cda3f705c7c1e768ce599aaed0050672546f1aab35e20b7e7126d0c5f2fde1"
+      },
+      "chroma": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/chroma",
+        "commit": "08b0d65590221bb964544fd9badf29a146b9091a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "b2f48c6ac3d78fd73182985d9362294e5578cd6dd32a0eb5dd1303d9a73775ef"
+      },
+      "zippy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/zippy",
+        "commit": "c625c0cee926c30126493581b237aeb861d8849c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "8568cc6b3e6a4b260cf54ff128051493f6c09784f9201c44607929690058ddbf"
+      },
+      "flatty": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/flatty",
+        "commit": "9c3f14cc287890b742196b4f0f74f0b9faab29cb",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "9db1ddd7f889144afe93bb6156d4dfde0ce3f342583045e2befca076e0d42ff4"
+      },
+      "nimsimd": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/nimsimd",
+        "commit": "dd27017fbfd1c6c00d37776a8f5d322bf6c5a83b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "6c617fc636a171e3647949dcd29ce8ed0b42bbd33b953f25d5b1485fa1b91077"
+      },
+      "bumpy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/bumpy",
+        "commit": "93583f6f8056a6259aaa96c89f4c143ba55bc6f0",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "a58f881e56502176198e7f543e43d83d4f33041a1c71d8e68f75d93dff4522ad"
+      },
+      "spacy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/spacy",
+        "commit": "fe53651c7740bda18cd657bdadbb8d98f7d37d0e",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "098686a1660d9aceb5c25b960db348007ab13bee6765f568c61220d717c5ad05"
+      },
+      "pathy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/pathy",
+        "commit": "ce6657b36d33d6b2d8d21bb5a22371189f39bd38",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "eb4ac700091d6268e7333f8c5853495734e9b013eb85107028ea5840707c3079"
+      },
+      "crunchy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/crunchy",
+        "commit": "04ec91b0d6ced30447e66468b7e8173e07c422b9",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "deb6ec990707a56e83dd950222898308662d932df55a64c4d954a90990e04672"
+      },
+      "shady": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/shady",
+        "commit": "869cd9292c7fb45169f4663924afdfa2b645f89a",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "d98d52205e8c29f0c85eab0c8bff35fa74683ac9bcd91dfea73113bfb4e67d38"
+      },
+      "windy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/windy",
+        "commit": "6dca0b980d0159623fb7df3fc8e5a8adaef00174",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "df1a37a2caeffc9157ec8007278d1b98049012349a988344cd7c1abb44c88e2c"
+      },
+      "slappy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/slappy",
+        "commit": "c7c81acc468af632fcc8155c92dec48676c098ad",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "32760b0237eff1012fdf9300c1f64c1ed755bac7cb39be7edf59a15e6e1d38b4"
+      },
+      "openal": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/openal",
+        "commit": "1882b562f3d550959794f8b09a1d7538404f300c",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "6fea5ad639ed869d8f2243e7e6d8c9cbbceb3199cca587c522f6283421e3d405"
+      },
+      "supersnappy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/supersnappy",
+        "commit": "81bf6974ebb928fbd5254c6a5919ec6b82896b79",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "7709a80f66bc596d4e339c31e056af8a0dba9579a21c693c54d44a305f18d6b0"
+      },
+      "opengl": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/opengl",
+        "commit": "8e2e098f82dc5eefd874488c37b5830233cd18f4",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "1fa1c01cdea3300b45b1d53a75b605db787a849906a93c3d56c4258ab8f1104b"
+      },
+      "urlly": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/urlly",
+        "commit": "99784779f05649df25fd9c33003d8ef6de027345",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "cc70724d0205ac3970cc6f8e1528e9397c18ea670f0d5abef344e2e270f653cf"
+      },
+      "ws": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/ws",
+        "commit": "c9c0c7b51e2e83cc9305a895a0b144a297b4bea8",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "717bcc35e51dcbb7b7f1b968a6b195afadf2e2054808235c5af93a13880195bf"
+      },
+      "dx12": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/dx12",
+        "commit": "65049f4e2ec1acbbf1987bfa79817d472650c15e",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "64693586fee80adf471555404f549e9ab15e382549cfbcf9da3617a9199efef9"
+      },
+      "vk14": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/vk14",
+        "commit": "183cf440d6460d97c6b35d6346079d9982f8cd57",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "53687644e57473d792491fdcc9e515d6031df2237f7bd81921d84910165929b0"
+      },
+      "metal4": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/metal4",
+        "commit": "eaec6cef21c446d512bbf18e6fa949eeae47a583",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "0448dfdbdfc3ae0df711aeb0eb47a08cfcec43fded3d0b4415373cfa2099cdfd"
+      },
+      "jsony": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/jsony",
+        "commit": "ce1ea84458c721947bd8e86ec065eeefab2656f1",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "8c2ad754baf95e848ac70f2f6d945338968f57d042933675d00c8192c635684f"
+      },
+      "fluffy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/fluffy",
+        "commit": "85e37b8e544ff53301fe3f84a4a499b1720f88cd",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "257b6c5f18450596afdc4d16b79bc5df646c9485e36161dbff65f3baf5aa72a9"
+      },
+      "gltf": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/gltf",
+        "commit": "0673a92c515966852c91f9f987bb899d0f6794e9",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "b08e79b5d191d0b11be707f01ba563dbf9fdcabee14413bc28f195310f6602ec"
+      },
+      "webby": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/webby",
+        "commit": "fe515be4ab5d02695289f88fca0d27f703a05599",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "18e70d318327913c5920e6164c490f407cf408bdc8f45da77fc1c6e197482161"
+      },
+      "noisy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/noisy",
+        "commit": "b345885d86ea6d3f5feea60175a5d08bdeda6c29",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "dd1fac9b71bac67f759d1b0cb3c9e81246495a1375a5b0baec8e2d1e4f1ebefd"
+      },
+      "benchy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/benchy",
+        "commit": "6425417b578dc54008285aad020625b4b4f61f7b",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "51f938ea79594c2290592a84ccd1578a9187a0b1bab0a72a87efabaadcc86c4b"
+      },
+      "mummy": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/mummy",
+        "commit": "649146cf391bd8eeff1796f6fc62d54a13c1d635",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "276ab9431e9145d72e47b6d6a4f444a52bfb37055884d2a4d73219d49029d624"
+      },
+      "marky": {
+        "path": "/Users/me/p/polyworld/tmp/pr137-deps/marky",
+        "commit": "270dc2e4abe2a6f11b197a358ca87f5032e44a06",
+        "trackedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "sourceSha256": "394e472b698fdf804e7385fed5b036ae5e2b82604236067decfb60de06788ba9"
+      }
+    },
+    "fixtureSourceSha256": "340f52baff9a8ae322142c1cd525289f78352b2586b9faafefb37c1a0e18dbdc",
+    "art": {
+      "path": "/Users/me/p/polyworld_art",
+      "commit": "5ee13eef4c92f172694595a9fb9b9513ff3c51ad",
+      "worktreeHash": "94c5fe256e4463d903168cf0722d477d7f3f97d6a68317f30239fe4cce001070",
+      "clean": true,
+      "untrackedFiles": 0,
+      "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"
+    }
+  }
+}

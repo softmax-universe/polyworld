@@ -1,0 +1,624 @@
+{
+  "samples": [
+    {
+      "timeUtc": "2026-12-12T12:18:27.749092+00:00",
+      "load1": 3.08154296875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:32.782828+00:00",
+      "load1": 2.99462890625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        85.5
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:37.832533+00:00",
+      "load1": 2.83447265625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        85.7
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:42.904195+00:00",
+      "load1": 2.607421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:47.937883+00:00",
+      "load1": 2.638671875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        4.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:52.983469+00:00",
+      "load1": 2.50732421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        69.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:18:58.025893+00:00",
+      "load1": 2.38623046875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        82.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:03.058558+00:00",
+      "load1": 2.51513671875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        68.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:08.103214+00:00",
+      "load1": 2.3935546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        68.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:13.143235+00:00",
+      "load1": 2.60205078125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        69.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:18.186493+00:00",
+      "load1": 2.6337890625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        70.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:23.218417+00:00",
+      "load1": 2.5029296875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        39.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:28.260588+00:00",
+      "load1": 2.38232421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        64.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:33.304024+00:00",
+      "load1": 2.591796875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        75.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:38.347090+00:00",
+      "load1": 2.4638671875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        71.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:43.414577+00:00",
+      "load1": 2.26611328125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:48.453333+00:00",
+      "load1": 2.16455078125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:53.491333+00:00",
+      "load1": 2.0712890625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        58.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:19:58.529901+00:00",
+      "load1": 1.9853515625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        54.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:03.566422+00:00",
+      "load1": 1.90625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        58.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:08.602720+00:00",
+      "load1": 1.91357421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        55.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:13.668818+00:00",
+      "load1": 1.76025390625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:18.705385+00:00",
+      "load1": 1.69921875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        65.6
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:23.745110+00:00",
+      "load1": 1.64306640625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        51.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:28.786558+00:00",
+      "load1": 2.15185546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:33.828926+00:00",
+      "load1": 2.0595703125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        53.7
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:38.872118+00:00",
+      "load1": 2.0546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        57.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:43.917010+00:00",
+      "load1": 1.89013671875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        52.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:48.951924+00:00",
+      "load1": 1.73876953125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        93.6
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:53.994207+00:00",
+      "load1": 1.75927734375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        69.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:20:59.037761+00:00",
+      "load1": 1.7783203125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        76.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:04.080137+00:00",
+      "load1": 2.0361328125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        67.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:09.111817+00:00",
+      "load1": 2.11328125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        95.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:14.153356+00:00",
+      "load1": 2.18408203125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        71.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:19.199258+00:00",
+      "load1": 2.2490234375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        75.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:24.250134+00:00",
+      "load1": 2.38916015625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        72.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:29.284401+00:00",
+      "load1": 2.35791015625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        97.5
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:34.333718+00:00",
+      "load1": 2.6494140625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        52.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:39.372161+00:00",
+      "load1": 2.51708984375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.2
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:44.408795+00:00",
+      "load1": 2.7958984375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        60.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:49.448303+00:00",
+      "load1": 2.73193359375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:54.488496+00:00",
+      "load1": 2.5927734375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.7
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:21:59.526267+00:00",
+      "load1": 2.46484375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:04.565408+00:00",
+      "load1": 2.34716796875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        53.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:09.601475+00:00",
+      "load1": 2.2392578125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        53.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:14.640226+00:00",
+      "load1": 2.1396484375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        55.7
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:19.676760+00:00",
+      "load1": 2.12841796875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        55.9
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:24.715345+00:00",
+      "load1": 2.03759765625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        54.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:29.769568+00:00",
+      "load1": 2.6748046875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:34.808208+00:00",
+      "load1": 2.54052734375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        76.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:39.852815+00:00",
+      "load1": 2.7373046875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        85.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:44.886210+00:00",
+      "load1": 2.67822265625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        59.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:49.932171+00:00",
+      "load1": 3.10400390625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        84.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:22:54.976523+00:00",
+      "load1": 3.01513671875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        82.2
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:00.009562+00:00",
+      "load1": 2.853515625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        98.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:05.047760+00:00",
+      "load1": 2.865234375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:10.084598+00:00",
+      "load1": 2.6357421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        49.5
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:15.123253+00:00",
+      "load1": 2.66455078125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:20.161164+00:00",
+      "load1": 2.53125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        57.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:25.199568+00:00",
+      "load1": 2.408203125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        51.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:30.231266+00:00",
+      "load1": 2.37548828125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        96.5
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:35.270678+00:00",
+      "load1": 2.34521484375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        55.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:40.309899+00:00",
+      "load1": 2.2373046875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        52.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:45.349121+00:00",
+      "load1": 2.21826171875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.5
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:50.388533+00:00",
+      "load1": 2.12060546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:23:55.429563+00:00",
+      "load1": 2.11083984375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        56.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:00.466325+00:00",
+      "load1": 2.26171875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:05.512594+00:00",
+      "load1": 2.1474609375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        86.2
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:10.558012+00:00",
+      "load1": 2.13525390625,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        84.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:15.590075+00:00",
+      "load1": 2.1240234375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        51.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:20.636002+00:00",
+      "load1": 2.11376953125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        84.0
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:25.705980+00:00",
+      "load1": 2.1044921875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:30.748304+00:00",
+      "load1": 1.935546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        71.7
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:35.786594+00:00",
+      "load1": 1.9404296875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        49.3
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:40.827613+00:00",
+      "load1": 1.94482421875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        72.1
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:45.898050+00:00",
+      "load1": 2.029296875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:50.940885+00:00",
+      "load1": 2.02685546875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        72.6
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:24:55.990697+00:00",
+      "load1": 1.8642578125,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        68.4
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:25:01.038003+00:00",
+      "load1": 1.71484375,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": [
+        76.8
+      ]
+    },
+    {
+      "timeUtc": "2026-12-12T12:25:06.074061+00:00",
+      "load1": 1.7373046875,
+      "externalBuildProcesses": [],
+      "benchmarkCpuPercent": []
+    }
+  ]
+}

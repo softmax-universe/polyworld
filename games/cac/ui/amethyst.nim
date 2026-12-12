@@ -312,44 +312,29 @@ proc labelInk(font: FontAtlas, value: string): Rect =
   if left <= right:
     result = rect(left, top, right - left, bottom - top)
 
-proc paintLabel(
-    sk: Silky, font: AmethystFont, text: string, origin: Vec2, ink: ColorRGBX
-) =
-  ## Let Silky snap each glyph at its final position for native sizes.
-  if font.scale == 1:
-    discard sk.drawText(font.name, text, origin, ink, clip = false)
-    return
-  let
-    layer = sk.drawer.currentLayer
-    first = sk.drawer.layers[layer].len
-  discard sk.drawText(font.name, text, vec2(0), ink, clip = false)
-  for i in first ..< sk.drawer.layers[layer].len:
-    sk.drawer.layers[layer][i].pos = origin +
-      sk.drawer.layers[layer][i].pos * font.scale
-
 proc drawAmethystLabel*(sk: Silky, text: string, area: Rect,
     font = "AmethystAction", opacity = 1'f32, disabled = false,
     align = CenterAlign, textScale = 1'f32, color = AmethystIvory) =
-  ## Fit with the reference metrics and center the active glyphs' ink.
+  ## Fit and center the label with the metrics of its native glyphs.
   if area.w <= 0 or area.h <= 0 or textScale <= 0:
     return
   let
-    value = sk.fittedLabel(text, area.w / textScale, font)
     run = amethystFont(font, textScale)
-    face = sk.atlas.fonts[run.name]
+    value = sk.fittedLabel(text, area.w, run)
+    face = sk.atlas.fonts[run]
     ink = face.labelInk(value)
     x = case align
-      of LeftAlign: area.x - ink.x * run.scale
-      of RightAlign: area.x + area.w - (ink.w + ink.x) * run.scale
-      of CenterAlign: area.x + (area.w - ink.w * run.scale) * 0.5'f -
-        ink.x * run.scale
-    at = vec2(x, area.y + (area.h - ink.h * run.scale) * 0.5'f -
-      (ink.y + face.ascent) * run.scale)
+      of LeftAlign: area.x - ink.x
+      of RightAlign: area.x + area.w - ink.w - ink.x
+      of CenterAlign: area.x + (area.w - ink.w) * 0.5'f - ink.x
+    at = vec2(x, area.y + (area.h - ink.h) * 0.5'f - ink.y - face.ascent)
     alpha = opacity * (if disabled: 0.58'f else: 1.0'f)
     shadow = at + vec2(0, max(1.0'f, 2 * textScale))
     tint = amethystTint(if disabled: AmethystMuted else: color, alpha)
-  sk.paintLabel(run, value, shadow, amethystTint(rgbx(2, 3, 9, 240), alpha))
-  sk.paintLabel(run, value, at, tint)
+  discard sk.drawText(
+    run, value, shadow, amethystTint(rgbx(2, 3, 9, 240), alpha), clip = false
+  )
+  discard sk.drawText(run, value, at, tint, clip = false)
 
 proc drawAmethystInlineText*(sk: Silky, text, font: string, baseline: Vec2,
     textScale: float32, color: ColorRGBX) =
@@ -357,10 +342,10 @@ proc drawAmethystInlineText*(sk: Silky, text, font: string, baseline: Vec2,
   ## measured by the caller, so no independent fitting/ellipsis is applied.
   let
     run = amethystFont(font, textScale)
-    at = baseline - vec2(0, sk.atlas.fonts[run.name].ascent * run.scale)
+    at = baseline - vec2(0, sk.atlas.fonts[run].ascent)
     shadow = at + vec2(0, max(1.0'f, 2 * textScale))
-  sk.paintLabel(run, text, shadow, rgbx(2, 3, 9, 240))
-  sk.paintLabel(run, text, at, color)
+  discard sk.drawText(run, text, shadow, rgbx(2, 3, 9, 240), clip = false)
+  discard sk.drawText(run, text, at, color, clip = false)
 
 proc paintAmethystButton*(sk: Silky, area: Rect, label: string,
     interaction: Interaction, kind = AmethystPrimary, focused = false,

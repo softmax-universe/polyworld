@@ -18,12 +18,16 @@ let sk = Silky(
 )
 sk.pushClipRect(rect(0, 0, 2400, 1500))
 
-block:
+for (labelFont, scale) in [
+  ("AmethystHelper", 0.74'f), ("AmethystAction", 0.693'f),
+  ("AmethystTitle", 0.217'f), ("AmethystTitle", 1.1'f)
+]:
+  sk.drawer.layers[0].setLen(0)
   sk.drawAmethystLabel(
     "A",
-    rect(600.3'f, 500.9'f, 50, 24),
-    font = "AmethystHelper",
-    textScale = 0.74'f
+    rect(600.3'f, 500.9'f, 120, 80),
+    font = labelFont,
+    textScale = scale
   )
   let vertices = sk.drawer.layers[0]
   doAssert vertices.len == 12

@@ -184,10 +184,12 @@ block:
       let heart = drawnBounds(positions("amethyst/match-stat/life-heart"))
       var digits: seq[Vec2]
       for vertex in sk.drawer.layers[0]:
-        if vertex.color != AmethystIvory:
-          continue
-        for fontName in ["AmethystTitleLife", "AmethystTitle"]:
-          let font = sk.atlas.fonts[fontName]
+        if vertex.color != AmethystIvory or
+          vertex.pos.x < heart.x or vertex.pos.x > heart.x + heart.w:
+            continue
+        for fontName, font in sk.atlas.fonts:
+          if not fontName.startsWith("Amethyst"):
+            continue
           for digit in "0123456789":
             let
               entry = font.entries[$digit][0]
@@ -198,6 +200,7 @@ block:
               vertex.uv.x <= right and vertex.uv.y <= bottom:
                 digits.add vertex.pos
                 break
+      doAssert digits.len == ($life).len * 6
       let ink = drawnBounds(digits)
       doAssert ink.x >= heart.x + heart.w * 0.18'f32
       doAssert ink.x + ink.w <= heart.x + heart.w * 0.82'f32

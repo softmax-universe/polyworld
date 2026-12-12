@@ -19,7 +19,7 @@ when defined(emscripten):
   {.emit: "#include <emscripten.h>".}
 
 const
-  HudSkinDir* = currentSourcePath().parentDir / "skin"
+  HudSkinDir* = HudIconDir.parentDir
   Skin = block:
     var
       paths: seq[string]
@@ -29,7 +29,7 @@ const
         paths.add path
     paths.sort()
     for path in paths:
-      let name = path.splitFile.name
+      let name = path.replace('\\', '/').splitFile.name
       when defined(embedViewer):
         if name.startsWith("home-"):
           continue

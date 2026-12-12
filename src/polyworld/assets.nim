@@ -30,12 +30,13 @@ const
   MainThemeDir* = DataRoot & "/themes/main/"
   UiDir* = DataRoot & "/ui/"
   IconDir* = DataRoot & "/icons/"
-  HudIconDir* = currentSourcePath().parentDir / "skin" / "icons"
+  # The compiler reports a host path even when the target uses POSIX separators.
+  HudIconDir* = currentSourcePath().replace('\\', '/').parentDir / "skin" / "icons"
   HudSvgIcons* = block:
     var names: seq[string]
     for kind, path in walkDir(HudIconDir):
       if kind == pcFile and path.endsWith(".svg"):
-        names.add path.splitFile.name
+        names.add path.replace('\\', '/').splitFile.name
     names.sort()
     names
   CartoonMaterials* = @[

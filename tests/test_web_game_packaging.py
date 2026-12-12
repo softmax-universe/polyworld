@@ -14,7 +14,10 @@ class WebGamePackaging(unittest.TestCase):
         section = block.group(1)
         self.assertIn('_windy_websocket_message_callback', section)
         self.assertIn('"@/policies/" & game', section)
-        self.assertIn('@["base"]', section)
+        bot_lists = re.findall(r'@\[(.*?)\]', section, re.DOTALL)
+        self.assertEqual(len(bot_lists), 2, 'GotA and LvD each need a policy list')
+        for bots in bot_lists:
+            self.assertIn('base', re.findall(r'"([^"]+)"', bots))
 
 if __name__ == '__main__':
     unittest.main()

@@ -108,14 +108,22 @@ proc checkMailboxes[T](game: T) =
         doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) ==
           "nearby hello"
       else:
-        doAssert vm.runtime.getGlobal("sent") == 1
+        when T is lvdSim.Game:
+          # LvD queues private chat and flushes due actions before decisions.
+          # Even a zero-delay action first becomes readable on the next call.
+          doAssert vm.runtime.getGlobal("sent") == 0
+          let delivered = tick > max(1, game.botCommandDelayTicks.int)
+        else:
+          doAssert vm.runtime.getGlobal("sent") == 1
+          let delivered = true
         doAssert vm.runtime.getStringGlobal("publicText$") == "public hello"
         doAssert vm.runtime.getGlobal("publicId") == -2
         doAssert vm.runtime.getStringGlobal("empty$") == ""
         doAssert vm.runtime.getGlobal("afterEmpty") == NoMailboxId
-        doAssert vm.runtime.getGlobal("from") == index
+        doAssert vm.runtime.getGlobal("from") ==
+          (if delivered: index else: NoMailboxId.int)
         doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) ==
-          "private hello"
+          (if delivered: "private hello" else: "")
       let large = vm.runtime.putString(repeat('x', 1024))
       doAssert vm.runtime.getString(large).len == 1024
   when defined(nimAllocStats) and T is gotaSim.Game:

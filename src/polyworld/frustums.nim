@@ -25,12 +25,20 @@ proc corner(bounds: AABounds, index: int): Vec3 =
   )
 
 proc transformed*(bounds: AABounds, transform: Mat4): AABounds =
-  ## Conservatively bounds an affine transform of a nonempty box.
-  result = emptyBounds()
+  ## Each output coordinate is a sum of three independent intervals.
+  ## Keep the same addition order as Mat4 * Vec3 at the extreme corners.
   if bounds.min.x > bounds.max.x:
-    return
-  for i in 0 ..< 8:
-    result.extend(transform * bounds.corner(i))
+    return emptyBounds()
+  for axis in 0 ..< 3:
+    let
+      x0 = transform[0, axis] * bounds.min.x
+      x1 = transform[0, axis] * bounds.max.x
+      y0 = transform[1, axis] * bounds.min.y
+      y1 = transform[1, axis] * bounds.max.y
+      z0 = transform[2, axis] * bounds.min.z
+      z1 = transform[2, axis] * bounds.max.z
+    result.min[axis] = min(x0, x1) + min(y0, y1) + min(z0, z1) + transform[3, axis]
+    result.max[axis] = max(x0, x1) + max(y0, y1) + max(z0, z1) + transform[3, axis]
 
 proc inFrustum*(bounds: AABounds, viewProjection: Mat4): bool =
   ## Rejects a box only when all corners lie outside one clip plane.

@@ -186,7 +186,8 @@ when not defined(headless):
     else:
       loadLvdShortcuts()
       result = readPreferences("Polyworld LvD")
-      if getConfig("Polyworld LvD", "settings.json").len == 0:
+      if defined(backendBench) or
+          getConfig("Polyworld LvD", "settings.json").len == 0:
         result.bindings = LvdControlProfile.defaults
       else:
         result.bindings.migrateLvdBindings()

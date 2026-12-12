@@ -8203,7 +8203,9 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
             for j in trafficGrid.neighbors(unit.body.pos):
               if j == i: continue
               let peer {.cursor.} = w.units[j]
-              if peer.owner != unit.owner or
+              # Neighbors headed to a different formation slot can pass
+              # through this approach without claiming the destination.
+              if peer.owner != unit.owner or peer.goal != unit.goal or
                   peer.state in {UnitDying, UnitInMine, UnitInHall}:
                 continue
               let touch = unit.body.radius + peer.body.radius + FixedSettleTouchMargin

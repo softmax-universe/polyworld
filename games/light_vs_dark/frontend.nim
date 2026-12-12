@@ -2,9 +2,9 @@ import polyworld/gameviews
 import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
-  polyworld/[displays, chrome, connections, menus, roomclients, rooms, policies,
+  polyworld/[renderer, displays, chrome, connections, menus, roomclients, rooms, policies,
     pointers, keygrabs, sounds, viewers],
-  controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
+  content, controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
   rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
   cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore,
   replaymenus, replaysettings, replaystores
@@ -519,20 +519,20 @@ proc runFrontend*() =
           if error.len > 0:
             sk.menuLabel(error, at + vec2(0, 272), color = LobbyRed)
           sk.drawCogentPanel(window)
-          sk.endUi()
+          sk.finishUi()
           presentMenu()
           return
       if browsingReplays:
         replayAction = sk.drawReplayBrowser(window, replayBrowser)
         sk.drawCogentPanel(window)
-        sk.endUi()
+        sk.finishUi()
         presentMenu()
         return
       when not defined(emscripten):
         if softmaxScreen:
           softmaxScreen = sk.drawSoftmaxScreen(window)
           sk.drawCogentPanel(window)
-          sk.endUi()
+          sk.finishUi()
           presentMenu()
           return
       if rejoining.room.len > 0:
@@ -553,7 +553,7 @@ proc runFrontend*() =
         if sk.lobbyButton("Cancel", at + vec2(24, 118), 180) or
             window.buttonPressed[KeyEscape]:
           cancelRejoin = true
-        sk.endUi()
+        sk.finishUi()
         presentMenu()
         return
       if page == HomeMenu:
@@ -597,7 +597,7 @@ proc runFrontend*() =
             sk.lobbyLabel(browserReplaySaveStatus, vec2(24, 110), 520,
               tint = LobbyRed)
         sk.drawCogentPanel(window)
-        sk.endUi()
+        sk.finishUi()
         presentMenu()
         return
       var layout: LobbyLayout
@@ -1078,7 +1078,7 @@ proc runFrontend*() =
         drawReplayRetry()
       sk.textStyle = "Default"
       sk.drawCogentPanel(window)
-      sk.endUi()
+      sk.finishUi()
       presentMenu()
     pollEvents()
     waitForDisplay()

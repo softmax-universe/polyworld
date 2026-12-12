@@ -93,13 +93,18 @@ proc worker(job: SyncJob) {.thread.} =
 proc syncDependencies*(latest = false) =
   ## Synchronizes dependencies and optionally updates the shared lock.
   let
+    explicitDependencies = getEnv("POLYWORLD_DEPS")
+    localDependencies = Root / ".deps"
     checkoutRoot = getHomeDir() / "p"
-    workspace = dirExists(checkoutRoot)
+    workspace = explicitDependencies.len == 0 and
+      not dirExists(localDependencies) and dirExists(checkoutRoot)
     localCache = Root / "tmp" / "coworld" / "deps"
-    cache =
-      if workspace: normalizedPath(checkoutRoot)
-      else: normalizedPath(absolutePath(getEnv("POLYWORLD_DEPS",
-        if dirExists(localCache): localCache else: Root.parentDir)))
+    cache = normalizedPath(absolutePath(
+      if explicitDependencies.len > 0: explicitDependencies
+      elif dirExists(localDependencies): localDependencies
+      elif workspace: checkoutRoot
+      elif dirExists(localCache): localCache
+      else: Root.parentDir))
     local = workspace or cache == Root.parentDir
   createDir(cache)
   when defined(posix):

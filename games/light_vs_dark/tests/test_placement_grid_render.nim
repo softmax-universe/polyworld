@@ -171,7 +171,8 @@ proc main() =
           before = baseline[rock.x.int, rock.y.int]
           after = placement[rock.x.int, rock.y.int]
         doAssert run.world.visible(0, tile2(29, 25))
-        doAssert after.r.int - after.g.int > before.r.int - before.g.int + 30
+        doAssert after.r.int - after.g.int > before.r.int - before.g.int + 30,
+          "Blocked cell color: " & $before & " -> " & $after & " at " & $rock
         doAssert glGetError() == GL_NO_ERROR
         createDir(output.parentDir)
         placement.writeFile(output)

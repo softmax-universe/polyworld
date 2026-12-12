@@ -1,3 +1,4 @@
+from polyworld/renderer import beginGameUi
 ## The Home screen: over the moonlit table, three large illustrated tiles
 ## on the left (Single Player, Multiplayer, Decks), the game's logo fading
 ## in beside them, and round icon buttons in the top-right corner
@@ -204,15 +205,16 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
     art = sk.atlas.entries["home-wordmark"]
     aspect = art.width.float32 / art.height.float32
   var tilesTop = BarTop + (BarHeight - DiscSize) * 0.5'f32
-  proc tileSize(bottom: float32): Vec2 =
+  proc tileSize(top, bottom, availableWidth: float32): Vec2 =
     let
-      tall = max(64'f32, (bottom - tilesTop - TileGap * 2) / 3)
-      width = min(tall * TileAspect, view.x - Margin * 2)
+      tall = max(64'f32, (bottom - top - TileGap * 2) / 3)
+      width = min(tall * TileAspect, availableWidth)
     vec2(width, min(tall, width / TileAspect))
-  var tile = tileSize(view.y - Margin)
+  let availableWidth = view.x - Margin * 2
+  var tile = tileSize(tilesTop, view.y - Margin, availableWidth)
   if Margin + tile.x + TileGap > result.chip.x:
     tilesTop = max(tilesTop, barBottom + TileGap * 0.5'f32)
-    tile = tileSize(view.y - Margin)
+    tile = tileSize(tilesTop, view.y - Margin, availableWidth)
   # The logo, centred right of the tiles and above where an error and the
   # replay retry show, so they don't move it. Without room there, it goes
   # above the tiles, if they stay big enough under it.
@@ -235,7 +237,7 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
         width / aspect)
       besideTop = tilesTop
     tilesTop = above.y + above.h + TileGap
-    let under = tileSize(view.y - Margin)
+    let under = tileSize(tilesTop, view.y - Margin, availableWidth)
     if under.x >= SmallestTile:
       result.logo = above
       tile = under
@@ -243,7 +245,7 @@ proc homeLayout*(sk: Silky, view: Vec2, notice = false,
       tilesTop = besideTop
   if footer > 0 and right - (Margin + tile.x + TileGap) < BesideTiles:
     # Too narrow beside the tiles: a strip under them.
-    tile = tileSize(view.y - Margin - footer)
+    tile = tileSize(tilesTop, view.y - Margin - footer, availableWidth)
     result.noticeRoom = view.x - Margin * 2
   else:
     result.noticeRoom = right - (Margin + tile.x + TileGap * 2)
@@ -335,7 +337,7 @@ proc drawCacHome*(sk: Silky, window: Window, focus: var int,
   # still fits.
   sk.uiScale = min(cacUiScale(window, canvas),
     min(size.x / SmallestView.x, size.y / SmallestView.y))
-  sk.beginUi(window, window.size)
+  sk.beginGameUi(window, window.size)
   sk.textStyle = "LobbyBody"
   sk.drawHomeBackground(window)
   let

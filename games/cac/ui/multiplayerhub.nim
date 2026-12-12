@@ -2,7 +2,7 @@
 ## Networking stays in frontend.nim; this screen emits user intentions.
 import std/[math, os, strutils, uri]
 import bumpy, pixie, silky, vmath, windy
-import polyworld/[rooms, sounds]
+import polyworld/[renderer, rooms, sounds]
 import ../app, ../paths, ../scene/cardrenderer,
   amethyst, carousel, frontendassets, singleplayer, multiplayerchrome
 
@@ -119,8 +119,8 @@ proc drawMultiplayerArt*(sk: Silky, index: int, area: Rect,
   let size = if index < 2: vec2(1000, 667) else: vec2(600, 900)
   if laneTextures[index] == 0:
     let image = readImage(menuArtworkRoot() / Files[index]).resize(size.x.int, size.y.int)
-    laneTextures[index] = sk.allocateTexture(image.width, image.height)
-    sk.uploadTextureRows(laneTextures[index], image, 0, image.height)
+    laneTextures[index] = sk.allocateUiTexture(image.width, image.height)
+    sk.uploadUiTextureRows(laneTextures[index], image, 0, image.height)
   let scale = max(area.w / size.x, area.h / size.y)
   sk.pushClipRect(area)
   let overflow = area.wh - size * scale

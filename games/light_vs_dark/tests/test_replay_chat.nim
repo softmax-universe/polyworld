@@ -8,6 +8,7 @@ var config = defaultConfig(2)
 config.maxTicks = 12
 config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
 let live = newLocalMatch(config, ["", ""])
+let responseTick = 1 + config.botCommandDelayTicks
 var worker: Unit
 for unit in live.world.units:
   if unit.owner == 1:
@@ -44,9 +45,12 @@ for tick in 1 .. config.maxTicks:
 doAssert not live.brains[1].failed, live.brains[1].lastError
 doAssert live.recorder.data.actions.len == 4
 doAssert live.recorder.data.actions[0].kind == ActionChat
-doAssert live.recorder.data.actions[1].kind == ActionMove
-doAssert live.recorder.data.actions[2].kind == ActionChat
+doAssert live.recorder.data.actions[1].kind == ActionChat
+doAssert live.recorder.data.actions[1].tick == 2
+doAssert live.recorder.data.actions[2].kind == ActionMove
+doAssert live.recorder.data.actions[2].tick == uint32(responseTick)
 doAssert live.recorder.data.actions[3].kind == ActionChat
+doAssert live.recorder.data.actions[3].tick == uint32(responseTick)
 doAssert live.metrics.read(1, live.world.tick).commands == 1
 doAssert feed.feed.len == 2
 doAssert feed.feed[1].text == "moving 🙂"
@@ -55,8 +59,9 @@ doAssert live.inboxes[1].count == 0, "The bot consumed its messages"
 let data = decodeReplay(encodeReplay(live.recorder.data))
 doAssert data.actions == live.recorder.data.actions
 let chats = data.actions.filterIt(it.kind == ActionChat)
-doAssert chats[2].target == 1
-doAssert chats[2].text == "private message"
+doAssert chats[1].target == 1
+doAssert chats[1].text == "private message"
+doAssert chats[2].text == "moving 🙂"
 let playback = newGame(
   live.world.map, config.maxTicks, data.header.setup.diplomacySettings
 )
@@ -72,7 +77,7 @@ for tick in 1 .. data.hashes.len:
   feed.syncChatFeed(playback)
   feed.syncChatFeed(playback)
   doAssert playback.stateHash() == data.hashes[tick - 1]
-  doAssert feed.feed.len == 2
+  doAssert feed.feed.len == (if tick < responseTick: 1 else: 2)
 doAssert playback.hashCheck.mismatches == 0
 doAssert playback.brains[1] == nil, "Replay must not rerun chat-driven bots"
 doAssert playback.inboxes[1] == nil, "Replay feed must not depend on mailboxes"
@@ -81,9 +86,12 @@ playback.world.restore(beginning)
 playback.replayPlayer.syncCursor(0)
 feed.syncChatFeed(playback)
 doAssert feed.feed.len == 1, "Rewinding must hide future chat"
-advanceGame()
-feed.syncChatFeed(playback)
-doAssert feed.feed.len == 2, "Playback must restore chat without duplicates"
+for tick in 1 .. responseTick:
+  advanceGame()
+  feed.syncChatFeed(playback)
+  doAssert playback.stateHash() == data.hashes[tick - 1]
+  doAssert feed.feed.len == (if tick < responseTick: 1 else: 2),
+    "Playback must restore delayed chat at its recorded tick without duplicates"
 doAssert not feed.chatEnter(playback, 0)
 doAssert playback.sendChat(0, -2, "cannot edit replay") == 0
 
@@ -94,11 +102,12 @@ doAssert feed.feed.len == 1, "Live history must also hide future chat"
 doAssert not feed.chatEnter(live, 0)
 doAssert live.sendChat(0, -2, "cannot edit history") == 0
 run = live
-advanceGame()
-feed.syncChatFeed(live)
-doAssert live.stateHash() == data.hashes[0]
-doAssert feed.feed.len == 2,
-  "Local history refreshes the recorder tape before skipping tick-zero chat"
+for tick in 1 .. responseTick:
+  advanceGame()
+  feed.syncChatFeed(live)
+  doAssert live.stateHash() == data.hashes[tick - 1]
+  doAssert feed.feed.len == (if tick < responseTick: 1 else: 2),
+    "Local history refreshes the tape and preserves delayed chat timing"
 echo "PASS saved Unicode chat, private messages, bot reactions, hashes and seeks"
 
 let fresh = newLocalMatch(config, ["", ""])

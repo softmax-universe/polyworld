@@ -16,6 +16,8 @@
 ## draws them. It imports nothing from the match loop, so the HUD and the
 ## match loop can both import it. The match gives it a context source instead.
 
+import polyworld/renderer
+
 import
   std/[importutils, json, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, silky/internal/inputs, silky/richtextboxes,
@@ -658,13 +660,13 @@ proc drawGif(sk: Silky, piece: Piece, at: Vec2) =
   if piece.message notin gifTextures or
       gifTextures[piece.message].gif != gif:
     if piece.message in gifTextures:
-      sk.deleteTexture(gifTextures[piece.message].texture)
+      sk.deleteUiTexture(gifTextures[piece.message].texture)
     gifTextures[piece.message] = GifTexture(gif: gif, shown: -1,
-      started: now, texture: sk.allocateTexture(gif.width, gif.height))
+      started: now, texture: sk.allocateUiTexture(gif.width, gif.height))
   let frame = gif.frameAt(now - gifTextures[piece.message].started)
   if gifTextures[piece.message].shown != frame:
     gifTextures[piece.message].shown = frame
-    sk.uploadTextureRows(gifTextures[piece.message].texture,
+    sk.uploadUiTextureRows(gifTextures[piece.message].texture,
       gif.frames[frame], 0, gif.height)
   let size = piece.gifSize
   # A GIF may be clear in places, and the panel behind it is not one colour.
@@ -679,7 +681,7 @@ proc dropGifTextures(sk: Silky) =
     if viewGif(key) != held.gif:
       gone.add key
   for key in gone:
-    sk.deleteTexture(gifTextures[key].texture)
+    sk.deleteUiTexture(gifTextures[key].texture)
     gifTextures.del key
 
 proc drawPage(

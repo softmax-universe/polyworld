@@ -10,8 +10,8 @@
 ## their pages, and pages on one another.
 import
   std/[algorithm, math, options],
-  bumpy, chroma, opengl, pixie, silky, vmath, windy,
-  polyworld/[chrome, sounds],
+  bumpy, chroma, pixie, silky, vmath, windy,
+  polyworld/[chrome, renderer, sounds],
   ../app, ../core/[core, cardset, decks], ../scene/cardrenderer, binderart,
   deckpanel, frontendassets, hud
 
@@ -85,15 +85,15 @@ type
     ## left, to world space.
 
 var
-  sheetTextures: array[BinderSheet, GLuint]
+  sheetTextures: array[BinderSheet, CardTexture]
   sheetSizes: array[BinderSheet, Vec2]
   binderInteriorHsv* = binderInteriorDefaultHsv
   binderInteriorReferenceHsv: Vec3
 
 proc prepareBinderArt*() =
   ## Draws the binder's big pictures into their textures, once. Needs the
-  ## window's GL context.
-  if sheetTextures[CoverSheet] != 0:
+  ## window's rendering context.
+  if sheetTextures[CoverSheet] != nil:
     return
   let sheets = binderSheets()
   var
@@ -519,9 +519,8 @@ proc drawBinder*(app: App, binder: var Binder, view: Vec2, arrive,
       of FacePiece:
         app.cards.addFace(sk, piece.corners, FaceState(card: piece.card,
           power: -1, toughness: -1), piece.brightness)
-  glViewport(0, 0, sk.framebufferSize.x, sk.framebufferSize.y)
   app.cards.draw(sk, viewProjection, depthTest = false)
-  glDisable(GL_DEPTH_TEST)
+  prepareUi(sk)
 
   # Over the cards, while the binder lies open: what the deck holds, and
   # the card under the pointer.

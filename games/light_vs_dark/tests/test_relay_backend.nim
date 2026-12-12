@@ -96,10 +96,16 @@ for session in sessions:
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   doAssert data.actions.len > 0
   for player in 1'i32 .. 2'i32:
+    # The base bot assigns one idle worker at a time. Check each worker's
+    # first assignment through the opening, including the reconnect above.
+    var assigned: seq[int32]
     var goldOrders, woodOrders: int
     for action in data.actions:
-      if action.tick == 1 and action.playerId == player and
-          action.kind == ActionHarvest:
+      if action.tick <= 24 and action.playerId == player and
+          action.kind == ActionHarvest and action.entityId notin assigned:
+        if assigned.len == 0:
+          doAssert action.tick == 1
+        assigned.add action.entityId
         if action.second == 0:
           doAssert action.first == FirstMineId + player
           inc goldOrders

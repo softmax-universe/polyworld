@@ -1,8 +1,10 @@
 import
   std/[math, monotimes, os, times],
   chroma, pixie, silky, vmath,
-  polyworld/[chrome, gameuis],
+  polyworld/[chrome, gameuis, viewers],
   ../[homes, skins]
+when defined(useMetal4):
+  import silky/drawers/metal4 as uiDrawer
 
 proc close(a, b: Vec2): bool =
   ## Compares screen and atlas coordinates after a float round trip.
@@ -18,22 +20,57 @@ proc checkNative(sk: Silky, index: int) =
     doAssert close(pixel, vec2(round(pixel.x), round(pixel.y)))
   doAssert close((b.pos - a.pos) * sk.uiScale, b.uv - a.uv)
 
-proc checkZoom() =
-  ## Exercises labels, fixed artwork and SVGs in one OpenGL texture.
-  let window = newWindow("Light vs Dark", ivec2(1672, 942), visible = false)
+proc checkPlayIcon(sk: Silky, window: Window) =
+  ## Resizing at constant scale must keep the same texture and raster.
+  let
+    atlas = sk.atlas
+    texture = sk.atlasTexture()
+    size = ivec2(256)
+  var target = newFrameTarget(size.x.int, size.y.int)
+  pushFrameTarget(target)
   defer:
+    popFrameTarget()
+    target.destroyFrameTarget()
+  clearFrame(color(0, 0, 0, 1))
+  sk.beginGameUi(window, size)
+  doAssert sk.atlas == atlas
+  sk.drawImage("play", vec2(0))
+  sk.finishUi()
+  doAssert sk.atlasTexture() == texture
+  let
+    frame = readFrameImage(size.x.int, size.y.int)
+    center = atlas.entries["play"].width div 2
+  doAssert frame[center, center].r > 220
+  doAssert frame[center, 0].r == 0
+
+proc checkZoom() =
+  ## Exercises labels, fixed artwork and SVGs through the active game renderer.
+  let window = newGameWindow(
+    "Light vs Dark",
+    ivec2(1672, 942),
+    visible = false
+  )
+  defer:
+    shutdownRenderer()
     window.close()
-  window.makeContextCurrent()
-  loadExtensions()
+  var target = newFrameTarget(window.size.x.int, window.size.y.int)
+  pushFrameTarget(target)
+  defer:
+    popFrameTarget()
+    target.destroyFrameTarget()
   let art = newLvdArt()
   art.addHomeAssets()
   let
     sk = newLvdUi(window, art)
-    texture = sk.atlasTextureId()
     world = art.atlas.fonts["WorldName"]
     measured = sk.getTextSize("Default", "Player")
     at = vec2(10.3'f, 12.7'f)
-  doAssert texture != 0
+  when defined(useMetal4):
+    defer:
+      uiDrawer.close(sk.drawer)
+  when RendererBackend == "opengl":
+    let texture = sk.atlasTexture()
+    doAssert texture != 0
   doAssert "gold" in art.atlas.entries
   doAssert "play" notin art.atlas.entries
   doAssert "settings" notin art.atlas.entries
@@ -47,7 +84,8 @@ proc checkZoom() =
     let atlas = sk.atlas
     echo "Scale ", scale, ", atlas side ", atlas.size, ", rebuild ",
       (getMonoTime() - start).inMilliseconds, " ms"
-    doAssert sk.atlasTextureId() == texture
+    when RendererBackend == "opengl":
+      doAssert sk.atlasTexture() == texture
     doAssert atlas.fonts["WorldName"] == world
     doAssert atlas.entries["gold"] == art.atlas.entries["gold"]
     doAssert close(sk.getTextSize("Default", "Player"), measured)
@@ -80,22 +118,18 @@ proc checkZoom() =
     doAssert close(last.pos, at + vec2(0, 24))
     for vertex in sk.drawer.layers[NormalLayer]:
       doAssert vertex.texture == 0
-    sk.endUi()
-    sk.beginUi(window, ivec2(1280, 720))
-    doAssert sk.atlas == atlas
-    sk.endUi()
-    doAssert glGetError() == GL_NO_ERROR
+    sk.finishUi()
+    sk.checkPlayIcon(window)
+    when RendererBackend == "opengl":
+      doAssert glGetError() == GL_NO_ERROR
   let path = getEnv("LVD_HOME_FIXTURE")
   if path.len > 0:
     uiScaleMode = CustomUiScale
     uiScalePercent = round(100.0'f / window.uiDensity).int
     var focus = 0
     discard sk.drawLvdHome(window, focus)
-    sk.endUi()
-    let frame = newImage(window.size.x, window.size.y)
-    glReadPixels(0, 0, window.size.x, window.size.y, GL_RGBA,
-      GL_UNSIGNED_BYTE, frame.data[0].addr)
-    frame.flipVertical()
+    sk.finishUi()
+    let frame = readFrameImage(window.size.x.int, window.size.y.int)
     frame.writeFile(path)
 
 checkZoom()

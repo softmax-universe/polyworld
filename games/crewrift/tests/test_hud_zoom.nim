@@ -13,15 +13,16 @@ proc checkZoom() =
     visible = false
   )
   defer:
+    shutdownRenderer()
     window.close()
   pollEvents()
   let
     art = newHudArt()
     portrait = portraitKey(0)
   doAssert art.addImage(portrait, newImage(128, 128))
-  let
-    sk = newHudUi(window, crewSources(art))
-    texture = sk.atlasTextureId()
+  let sk = newHudUi(window, crewSources(art))
+  when RendererBackend == "opengl":
+    let texture = sk.atlasTexture()
   var
     transport = initPlayer(live = true, durationTicks = 600)
     actionCam = initActionCam()
@@ -39,8 +40,10 @@ proc checkZoom() =
     camera.updateCamera(window, SimServer(), -1, 0, true, scale, actionCam)
     doAssert not camera.overview
     doAssert abs(camera.target.x) < 1 and abs(camera.target.z) < 1
+    clearFrame(color(0, 0, 0, 1))
     sk.beginPixelUi(window)
-    doAssert sk.atlasTextureId() == texture
+    when RendererBackend == "opengl":
+      doAssert sk.atlasTexture() == texture
     doAssert sk.atlas.entries[portrait] == art.atlas.entries[portrait]
     doAssert sk.atlas.entries[PanelPatch].rasterScale == scale
     doAssert sk.atlas.fonts["Room"].rasterScale == scale
@@ -55,8 +58,12 @@ proc checkZoom() =
     for layer in sk.drawer.layers:
       for vertex in layer:
         doAssert vertex.texture == 0
-    sk.endUi()
-    doAssert glGetError() == GL_NO_ERROR
+    sk.finishUi()
+    let
+      frame = readFrameImage(window.size.x, window.size.y)
+      center = (point * scale).ivec2
+      fill = frame[center.x, center.y]
+    doAssert fill.b > fill.g and fill.g > fill.r and fill.r > 0
 
 checkZoom()
 echo "Crewrift HUD zoom passed."

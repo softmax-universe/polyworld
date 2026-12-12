@@ -5,11 +5,7 @@ import
   std/[math, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, vmath, windy,
   bars, daycycles, gameuis, hovers, inputs, profiles, quadterrain, rtscameras,
-  networks, sounds
-
-when not (defined(useDirectX) or defined(useVulkan) or defined(useMetal4) or
-    defined(useCpu)):
-  import opengl
+  networks, sounds, renderer
 
 export daycycles
 
@@ -393,19 +389,12 @@ proc menuUiScale*(window: Window, contentSize: Vec2,
 
 proc beginPixelUi*(sk: Silky, window: Window) =
   ## Retains integer magnification only for legacy pixel art.
-  sk.beginUi(window, window.size)
-  when declared(atlasTextureId):
-    if sk.autoScaleAtlas:
-      return
-    let
-      scale = sk.uiScale
-      filter = if scale >= 1 and abs(scale - round(scale)) < 0.001'f:
-        GL_NEAREST
-      else:
-        GL_LINEAR
-    glActiveTexture(GL_TEXTURE0)
-    glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter.GLint)
+  sk.beginGameUi(window, window.size)
+  if sk.autoScaleAtlas:
+    return
+  let scale = sk.uiScale
+  sk.setUiAtlasMagnification(
+    nearest = scale >= 1 and abs(scale - round(scale)) < 0.001'f)
 
 proc inset*(panel: GameUiPanel, margin: float32): GameUiPanel =
   ## Returns the rectangle inside a uniform panel margin.

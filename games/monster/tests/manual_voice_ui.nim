@@ -1,6 +1,6 @@
 import
   std/os,
-  opengl, pixie, silky, vmath, windy,
+  pixie, silky, vmath, windy,
   polyworld/[rtscameras, viewers],
   ../[common, hudassets, maps, scenes, sim, ui]
 
@@ -22,6 +22,7 @@ proc preview() =
     )
   pollEvents()
   defer:
+    shutdownRenderer()
     window.close()
   let
     sk = newMonsterUi(window)
@@ -51,17 +52,14 @@ proc preview() =
   for frame in 0 ..< 3:
     scene.drawScene(window, world, cameraTarget, 34'f, 0, chat.selection)
     sk.uiScale = chat.scale
-    sk.beginUi(window, window.size)
+    sk.beginGameUi(window, window.size)
     discard sk.drawUi(window, world, chat, messages, false, true, "",
       cameraTarget, 34'f, true)
-    sk.endUi()
+    sk.finishUi()
     if frame < 2:
-      window.swapBuffers()
+      window.presentFrame()
       pollEvents()
-  let image = newImage(window.size.x, window.size.y)
-  glReadPixels(0, 0, window.size.x, window.size.y,
-    GL_RGBA, GL_UNSIGNED_BYTE, image.data[0].addr)
-  image.flipVertical()
+  let image = readFrameImage(window.size.x, window.size.y)
   createDir(outputPath.parentDir)
   image.writeFile(outputPath)
   echo "Saved ", outputPath

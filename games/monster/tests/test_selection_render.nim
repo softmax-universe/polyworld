@@ -1,6 +1,6 @@
 import
   std/[os, tables],
-  jsony, opengl, silky, vmath, windy,
+  jsony, pixie, silky, vmath, windy,
   polyworld/[rtscameras, viewers],
   ../[common, hudassets, maps, resources, scenes, selections, sim]
 
@@ -44,10 +44,10 @@ proc pickNear(
             return mouse
   doAssert false, "Visible mesh was not selectable: " & expected.id
 
-proc pixelAt(position: Vec2): array[4, uint8] =
+proc pixelAt(position: Vec2): ColorRGBX =
   ## Reads a rendered pixel to detect stale intact scenery after destruction.
-  glReadPixels(position.x.GLint, (ViewSize.y - position.y - 1).GLint,
-    1, 1, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+  let pixels = readFrameImage(ViewSize.x.int, ViewSize.y.int)
+  pixels[position.x.int, position.y.int]
 
 echo "Testing native Monster mesh selection without a visible window"
 block:
@@ -60,16 +60,19 @@ block:
   )
   pollEvents()
   defer:
+    shutdownRenderer()
     window.close()
   let
     sk = newMonsterUi(window)
-    texture = sk.atlasTextureId()
     art = sk.atlas.entries[HudFrameKey]
     labels = sk.atlas.fonts["WorldName"]
+  when RendererBackend == "opengl":
+    let texture = sk.atlasTexture()
   for scale in [0.5'f, 1.0'f, 1.25'f, 1.6'f]:
     sk.uiScale = scale
-    sk.beginUi(window, window.size)
-    doAssert sk.atlasTextureId() == texture
+    sk.beginGameUi(window, window.size)
+    when RendererBackend == "opengl":
+      doAssert sk.atlasTexture() == texture
     doAssert sk.atlas.entries[HudFrameKey] == art
     doAssert sk.atlas.fonts["WorldName"] == labels
     doAssert sk.atlas.fonts["Hud"].pixelScale == scale
@@ -78,7 +81,7 @@ block:
         "send.hover", "error", "scrollbar", "scrollbar.track"]:
       doAssert sk.atlas.entries[key & ".9patch"].rasterScale == scale
     doAssert sk.getImageSize("button.9patch") == vec2(27)
-    sk.endUi()
+    sk.finishUi()
   var world = newWorld(generateMap())
   world.creature.position = vec2(0)
   world.villagers[0].position = vec2(-5, 0)

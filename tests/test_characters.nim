@@ -130,6 +130,25 @@ block:
   doAssert dead.toon.meshes[0].node == deadEyes
   doAssert dead.toon.meshes[0].transform != next.toon.meshes[0].transform
 
+echo "Affine bounds match all eight corners with reflections, shear and flat axes"
+block:
+  var transform = translate(vec3(-12, 6, 5)) * rotateY(0.73'f) *
+    scale(vec3(-2, 0.3, 4))
+  transform[1, 0] = -1.25
+  transform[0, 1] = 0.5
+  doAssert emptyBounds().transformed(transform) == emptyBounds()
+  for bounds in [
+    AABounds(min: vec3(-3, 1, -0.1), max: vec3(4, 5, 10)),
+    AABounds(min: vec3(2, -4, -1), max: vec3(2, -4, 9))
+  ]:
+    for matrix in [mat4(), transform, transform * scale(vec3(0, 1, -1))]:
+      var expected = emptyBounds()
+      for x in [bounds.min.x, bounds.max.x]:
+        for y in [bounds.min.y, bounds.max.y]:
+          for z in [bounds.min.z, bounds.max.z]:
+            expected.extend(matrix * vec3(x, y, z))
+      doAssert bounds.transformed(matrix) == expected
+
 echo "Animated bounds contain skinned vertices and refreshed geometry"
 block:
   let

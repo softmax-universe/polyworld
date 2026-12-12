@@ -5,6 +5,7 @@ python3 tools/bench_lvd_render.py build --label opengl --backend opengl
 python3 tools/bench_lvd_render.py build --label metal-baseline --backend metal
 # Build a separately labelled candidate after the renderer change.
 python3 tools/bench_lvd_render.py run --labels opengl,metal-baseline,metal-candidate
+# Use --camera focused for a closer forest/river view with off-camera units.
 
 Labels intentionally retain different source revisions. Each executable must
 still match its successful build manifest; the scene and quality must match.
@@ -32,6 +33,7 @@ from bench_gota_throughput import dependencies, read_json, sha256
 
 ROOT = common.ROOT
 SOURCE = ROOT / "games/light_vs_dark/tests/bench_render.nim"
+CAMERAS = {"wide": (62, [0, 0, -2]), "focused": (34, [-10, 0, -2])}
 GRAPHICS_OVERRIDES = {
     # characters/lighting, shadow setup, capture camera and stats overlays.
     "TOON_HOUR", "TOON_LIGHT", "SUN_SHADOWS", "CAM_DIST", "CAM_X", "CAM_Z",
@@ -230,7 +232,10 @@ def load_build(args: argparse.Namespace, name: str) -> dict:
 def validate(payload: dict, fixture: dict, args: argparse.Namespace, backend: str, units: int) -> float:
     """Requires the intended frozen scene and every submitted frame to complete."""
     common.validate_payload(payload, args, "lvd", backend)
-    expected = {"unitCount": units, "requestedWorldSamples": args.aa, "captureSamples": 1,
+    distance, center = CAMERAS[args.camera]
+    expected = {"fixtureVersion": 4, "camera": args.camera,
+                "cameraDistance": distance, "cameraCenter": center,
+                "unitCount": units, "requestedWorldSamples": args.aa, "captureSamples": 1,
                 "width": 1280, "height": 800, "renderedFrames": args.warmup + args.frames,
                 "treeLod": 2, "shadows": True, "simpleWater": False, "ambientOcclusion": True,
                 "simulationTick": 0, "animationHz": 60, "screenshotOnly": False}
@@ -238,10 +243,27 @@ def validate(payload: dict, fixture: dict, args: argparse.Namespace, backend: st
         if fixture.get(key) != value:
             raise common.BenchmarkError(f"Unexpected fixture {key}: {fixture.get(key)!r}; expected {value!r}")
     for key in ("treeTiles", "sceneryCount", "waterLayers", "waterTiles", "visibleUnitCenters"):
-        if not isinstance(fixture.get(key), int) or fixture[key] <= 0:
+        if type(fixture.get(key)) is not int or fixture[key] <= 0:
             raise common.BenchmarkError(f"Fixture has no visible workload for {key}")
-    if fixture["visibleUnitCenters"] != units:
-        raise common.BenchmarkError("Some requested units are outside the measured camera")
+    if fixture["visibleUnitCenters"] > units:
+        raise common.BenchmarkError("Visible unit centers exceed the requested population")
+    if args.camera == "wide" and fixture["visibleUnitCenters"] != units:
+        raise common.BenchmarkError("Some requested units are outside the wide camera")
+    follow_lift = fixture.get("cameraFollowLift")
+    if (not isinstance(follow_lift, (int, float)) or
+            not math.isclose(follow_lift, 0.08, abs_tol=1e-7)):
+        raise common.BenchmarkError("Camera follow lift differs from the fixture")
+    # rtsFollowFrame at the fixed 0.92-radian pitch and 45-degree field of view.
+    height = distance * math.sin(0.92)
+    lift = height * (1 / math.tan(0.92 - math.pi / 8) -
+                     1 / math.tan(0.92 + math.pi / 8)) * 0.08
+    target = fixture.get("cameraTarget")
+    expected_target = [center[0], center[1], center[2] + lift]
+    if (not isinstance(target, list) or len(target) != 3 or
+            any(not isinstance(value, (int, float)) or
+                not math.isclose(value, expected_value, abs_tol=1e-5)
+                for value, expected_value in zip(target, expected_target))):
+        raise common.BenchmarkError("Camera target differs from the selected view")
     for key in ("scope", "treeLod", "shadows", "simpleWater", "ambientOcclusion", "cameraTarget", "cameraDistance"):
         if key not in fixture:
             raise common.BenchmarkError(f"Missing fixture setting: {key}")
@@ -280,6 +302,7 @@ def run(args: argparse.Namespace) -> None:
                 "method": {"metric": "elapsedMs / completedFrames, including final GPU drain",
                            "scope": "Frozen simulation, deterministic animation and real game rendering",
                            "worldAa": args.aa, "captureSamples": 1, "units": args.units,
+                           "camera": args.camera,
                            "width": 1280, "height": 800, "warmup": args.warmup,
                            "frames": args.frames, "trials": args.trials,
                            "timedConcurrency": 1, "cooldownSeconds": args.cooldown,
@@ -310,8 +333,9 @@ def run(args: argparse.Namespace) -> None:
                     manifest["cases"].append(record)
                     common.write_json(run_dir / "run.json", manifest)
                     time.sleep(args.cooldown)
-                    print(f"Measuring {stem}, world AA {args.aa}x", flush=True)
+                    print(f"Measuring {stem}, camera {args.camera}, world AA {args.aa}x", flush=True)
                     settings = dict(environment, LVD_BENCH_UNITS=str(units), LVD_BENCH_AA=str(args.aa),
+                                    LVD_BENCH_CAMERA=args.camera,
                                     LVD_BENCH_FIXTURE_OUTPUT=str(fixture_path),
                                     POLYWORLD_BENCH_OUTPUT=str(raw), POLYWORLD_BENCH_WARMUP=str(args.warmup),
                                     POLYWORLD_BENCH_FRAMES=str(args.frames))
@@ -363,6 +387,7 @@ def main() -> None:
     parser.add_argument("--backend", choices=("opengl", "metal"))
     parser.add_argument("--labels", type=names, default=names("opengl,metal-baseline,metal-candidate"))
     parser.add_argument("--units", type=counts, default=counts("100,300,600"))
+    parser.add_argument("--camera", choices=tuple(CAMERAS), default="wide")
     parser.add_argument("--aa", type=int, choices=(0, 4), default=4)
     parser.add_argument("--warmup", type=int, default=600)
     parser.add_argument("--frames", type=int, default=1800)

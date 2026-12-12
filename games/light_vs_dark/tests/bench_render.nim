@@ -10,11 +10,19 @@ import
   manual_test_map
 
 const
-  FixtureVersion = 3
-  FixtureDistance = 62'f32
-  FixtureCenter = vec3(0, 0, -2)
+  FixtureVersion = 4
+  MapVersion = 3 # Camera modes must not change the map hash or scenery seed.
   FixtureLift = 0.08'f32
   FixtureKinds = [SoldierUnit, ArcherUnit, MageUnit, ClericUnit, KnightUnit]
+
+proc benchmarkCamera(): tuple[name: string, center: Vec3, distance: float32] =
+  ## Keeps the all-unit control and a closer forest/river view explicit.
+  let name = getEnv("LVD_BENCH_CAMERA", "wide")
+  case name
+  of "wide": (name, vec3(0, 0, -2), 62'f32)
+  of "focused": (name, vec3(-10, 0, -2), 34'f32)
+  else:
+    raise newException(ValueError, "LVD_BENCH_CAMERA must be wide or focused")
 
 proc setting(name: string, fallback, minimum, maximum: int): int =
   result = parseInt(getEnv(name, $fallback))
@@ -38,7 +46,7 @@ proc crowdedMap(): MapData =
         result.treeWood[index] = WoodPerTree
         result.terrain[0].tiles[index].kind = TreeTile
   var hash = HashySeed
-  hash.addHashy(FixtureVersion)
+  hash.addHashy(MapVersion)
   hash.addHashy(result.side)
   hash.addHashy(result.kinds)
   hash.addHashy(result.heights)
@@ -75,11 +83,10 @@ proc crowdedMatch(count: int): Game =
     world.players[owner].foodUsed += unitOf(owner, kind).food
   world.rebuildVision()
 
-proc visibleCenters(): int =
+proc visibleCenters(target: Vec3, distance: float32): int =
   ## Counts centers in the actual fixed camera, independent of shadow visibility.
   let
-    target = rtsFollowFrame(FixtureCenter, FixtureDistance, FixtureLift)
-    eye = rtsCameraEye(target, FixtureDistance)
+    eye = rtsCameraEye(target, distance)
     vp = perspective(45'f32, 1280'f32 / 800'f32, 0.1'f32, 1000'f32) *
       lookAt(eye, target, vec3(0, 1, 0))
     half = run.world.map.side.float32 / 2
@@ -93,6 +100,9 @@ proc main() =
   let
     units = setting("LVD_BENCH_UNITS", 300, 1, 600)
     aa = setting("LVD_BENCH_AA", 4, 0, 4)
+    fixtureCamera = benchmarkCamera()
+    target = rtsFollowFrame(fixtureCamera.center, fixtureCamera.distance,
+      FixtureLift)
     screenshot = getEnv("LVD_BENCH_SCREENSHOT")
     trace = getEnv("LVD_BENCH_TRACE")
     traceWarmup = setting("POLYWORLD_BENCH_WARMUP", 240, 0, 100000)
@@ -131,10 +141,14 @@ proc main() =
         if tile.exists: inc waterTiles
   let
     initialHash = run.stateHash()
-    centers = visibleCenters()
+    centers = visibleCenters(target, fixtureCamera.distance)
     scenery = grovePlacements(run.world.treeWood, run.mapSeed,
       run.world.map.forestRocks, run.world.map.boulders)
-  doAssert centers == units, "Every benchmark unit must be in the camera"
+  if fixtureCamera.name == "wide":
+    doAssert centers == units, "Every wide-camera benchmark unit must be in view"
+  else:
+    doAssert centers > 0 and centers <= units,
+      "The focused camera must include some benchmark units"
   var metadata = %*{
     "fixtureVersion": FixtureVersion,
     "fixture": "manual_test_map river with dense flanking trees and mixed armies",
@@ -147,9 +161,12 @@ proc main() =
     "treeLod": 2, "shadows": true, "simpleWater": false,
     "ambientOcclusion": true, "width": 1280, "height": 800,
     "uiScaleMode": "Auto",
-    "cameraDistance": FixtureDistance,
-    "cameraTarget": [rtsFollowFrame(FixtureCenter, FixtureDistance, FixtureLift).x,
-      0'f32, rtsFollowFrame(FixtureCenter, FixtureDistance, FixtureLift).z],
+    "camera": fixtureCamera.name,
+    "cameraDistance": fixtureCamera.distance,
+    "cameraCenter": [fixtureCamera.center.x, fixtureCamera.center.y,
+      fixtureCamera.center.z],
+    "cameraFollowLift": FixtureLift,
+    "cameraTarget": [target.x, target.y, target.z],
     "seed": run.mapSeed, "mapHash": $run.world.map.hash,
     "initialStateHash": $initialHash, "simulationTick": 0,
     "animationHz": 60, "screenshotOnly": screenshot.len > 0,
@@ -180,8 +197,8 @@ proc main() =
       metadata["uiScale"] = %gameUiScale(window)
       camera.takeManual()
       followSelection = false
-      cameraTarget = rtsFollowFrame(FixtureCenter, FixtureDistance, FixtureLift)
-      cameraDistance = FixtureDistance
+      cameraTarget = target
+      cameraDistance = fixtureCamera.distance
       transport.playing = false
       transport.repeating = false
       viewMode = 0

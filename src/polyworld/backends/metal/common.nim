@@ -909,14 +909,13 @@ proc bindTextures(program: MetalProgram) =
 proc draw*(
   program: MetalProgram, vertices: MetalBuffer, count: int,
   state = DrawState(), indices: MetalBuffer = nil, first = 0,
-  index32 = true, instanceCount = 1, layout = VertexLayout()
+  index32 = true, instanceCount = 1, layout = VertexLayout(),
+  ranges: openArray[IndexRange] = []
 ) =
-  ## Encodes one explicit indexed, procedural or instanced draw.
+  ## Binds shared draw state once, then encodes absolute vertex or index ranges.
   if count <= 0 or instanceCount <= 0:
     return
   ensureEncoder()
-  when defined(metalProfile):
-    profileDraw()
   var effectiveState = state
   if metalRenderer.hasStencilOverride:
     effectiveState.stencilTest = metalRenderer.stencilOverride.stencilTest
@@ -946,13 +945,23 @@ proc draw*(
     of Lines: MTLPrimitiveTypeLine
     of Points: MTLPrimitiveTypePoint
     of TriangleStrip: MTLPrimitiveTypeTriangleStrip
-  if indices == nil:
-    encoder.drawPrimitives(primitive, first.uint, count.uint, instanceCount.uint)
+  template drawRange(start, length: int) =
+    if length > 0:
+      when defined(metalProfile):
+        profileDraw(length * instanceCount)
+      if indices == nil:
+        encoder.drawPrimitives(primitive, start.uint, length.uint,
+          instanceCount.uint)
+      else:
+        encoder.drawIndexedPrimitives(
+          primitive, length.uint, (if index32: 1'u else: 0'u), indices.handle,
+          (start * (if index32: 4 else: 2)).uint, instanceCount.uint
+        )
+  if ranges.len == 0:
+    drawRange(first, count)
   else:
-    encoder.drawIndexedPrimitives(
-      primitive, count.uint, (if index32: 1'u else: 0'u), indices.handle,
-      (first * (if index32: 4 else: 2)).uint, instanceCount.uint
-    )
+    for span in ranges:
+      drawRange(span.first, span.count)
 
 proc initMetal*(window: Window) =
   ## Creates the single device, queue and presentation layer for the engine.

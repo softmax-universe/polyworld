@@ -3,7 +3,7 @@ when not defined(windows):
   {.error: "Polyworld's DirectX 12 backend requires Windows.".}
 
 import
-  std/tables, dx12, dx12/context, pixie, vmath,
+  std/[os, tables], dx12, dx12/context, pixie, vmath,
   windy, ../native/[framecounts, allocations, drawtypes, formats, uniforms]
 
 export drawtypes, formats, uniforms
@@ -177,10 +177,37 @@ proc heap(ctx: GpuContext, kind, count: uint32,
     Flags: (if visible: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE else: 0))
   result = ctx.native.device.createDescriptorHeap(desc.addr)
 
+proc inSessionZero(): bool =
+  ## DXGI cannot create a window swap chain in a Windows service session.
+  proc processIdToSessionId(pid: uint32, session: ptr uint32): int32
+    {.stdcall, dynlib: "kernel32.dll", importc: "ProcessIdToSessionId".}
+  var session: uint32
+  processIdToSessionId(getCurrentProcessId().uint32, session.addr) != 0 and
+    session == 0
+
+proc initOffscreenDevice(ctx: var D3D12Context) =
+  ## Hidden captures still use the hardware queue and normal frame fences.
+  loadNativeSymbols()
+  ctx.device = d3d12CreateDevice(nil, D3D_FEATURE_LEVEL_11_0)
+  var desc = D3D12_COMMAND_QUEUE_DESC(typ: D3D12_COMMAND_LIST_TYPE_DIRECT)
+  ctx.commandQueue = ctx.device.createCommandQueue(desc.addr)
+  ctx.commandAllocator = ctx.device.createCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
+  ctx.commandList = ctx.device.createCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT,
+    ctx.commandAllocator, nil)
+  ctx.commandList.close()
+  ctx.fence = ctx.device.createFence(0, D3D12_FENCE_FLAG_NONE)
+  ctx.fenceValue = 1
+  ctx.fenceEvent = CreateEventW(nil, 0, 0, nil)
+  if ctx.fenceEvent == 0:
+    raise newException(GpuError, "Failed to create DirectX fence event")
+
 proc newGpuContext*(window: windy.Window): GpuContext =
   result = GpuContext()
   when defined(polyworldGpuValidation): enableValidation()
-  result.native.initDevice(window.getHwnd(), window.size.x, window.size.y)
+  if not window.visible and inSessionZero():
+    result.native.initOffscreenDevice()
+  else:
+    result.native.initDevice(window.getHwnd(), window.size.x, window.size.y)
   result.frames[0].allocator = result.native.commandAllocator
   result.frames[1].allocator = result.native.device.createCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
   for frame in result.frames.mitems:
@@ -832,6 +859,9 @@ proc copyPixels*(source, destination: GpuTexture) =
   source.ctx.command.copyResource(destination.resource, source.resource)
 
 proc present*(ctx: GpuContext, frame: GpuTexture, window: windy.Window) =
+  if ctx.native.swapChain == nil:
+    ctx.submitFrame()
+    return
   if ctx.native.viewport.Width.int != frame.width or ctx.native.viewport.Height.int != frame.height:
     ctx.finishFrame()
     ctx.native.resize(frame.width, frame.height)

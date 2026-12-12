@@ -187,4 +187,4 @@ destroy(copy)
 destroy(target)
 shutdownNative()
 window.close()
-echo "Native target, stencil, upload ordering, viewport and presentation passed"
+echo "Native target, stencil, upload ordering, viewport and frame submission passed"

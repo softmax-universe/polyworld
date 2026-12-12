@@ -16,6 +16,7 @@ type
     kind: UnitKind
     left: bool
     placedAt*: float32
+    quads: seq[array[4, Vec3]]
 
   TrackCursor = object
     remaining: float32
@@ -68,15 +69,14 @@ proc recordTravel*(tracks: var TravelTracks, id: int32, kind: UnitKind,
   cursor.remaining -= distance
   tracks.cursors[id] = cursor
 
-iterator marks*(tracks: TravelTracks): TravelMark =
-  for mark in tracks.marks:
+iterator marks*(tracks: var TravelTracks): var TravelMark =
+  for mark in tracks.marks.mitems:
     yield mark
 
 proc trackGround(point: Vec2): Vec3 =
   vec3(point.x, surfaceHeight(point.x, point.y) + TrackLift, point.y)
 
-proc addHoof(renderer: var ShapeRenderer, center, forward: Vec2,
-    color: ColorRGBX) =
+proc addHoof(mark: var TravelMark, center, forward: Vec2) =
   let across = vec2(-forward.y, forward.x)
   # A horseshoe impression with an open heel.
   const ToeArc = [
@@ -86,19 +86,22 @@ proc addHoof(renderer: var ShapeRenderer, center, forward: Vec2,
   template point(index: int, scale: float32): Vec3 =
     trackGround(center + across * (ToeArc[index][0] * scale) +
       forward * (ToeArc[index][1] * scale))
+  var
+    outer = point(0, 1)
+    inner = point(0, 0.60'f)
   for i in 1 .. ToeArc.high:
-    renderer.addQuad(point(i - 1, 1), point(i, 1),
-      point(i, 0.60'f), point(i - 1, 0.60'f), color)
+    let
+      nextOuter = point(i, 1)
+      nextInner = point(i, 0.60'f)
+    mark.quads.add [outer, nextOuter, nextInner, inner]
+    outer = nextOuter
+    inner = nextInner
 
-proc addTravelMark*(renderer: var ShapeRenderer, mark: TravelMark, now: float32) =
+proc prepareMark(mark: var TravelMark) =
+  ## The ground under a print is fixed until the map or replay is reset.
   let
-    age = now - mark.placedAt
     side = if mark.left: -1'f else: 1'f
     across = vec2(-mark.forward.y, mark.forward.x)
-  if age < 0 or age >= TrackLifetimeTicks.float32:
-    return
-  let alpha = uint8(120'f * (1'f - age / TrackLifetimeTicks.float32))
-  let color = rgbx(40, 27, 18, alpha)
   case mark.kind
   of CatapultUnit:
     # The authored wheels sit 0.92 model units from the chassis centre.
@@ -108,16 +111,28 @@ proc addTravelMark*(renderer: var ShapeRenderer, mark: TravelMark, now: float32)
       let
         halfLength = mark.forward * (WheelStampSpacing * 0.5'f)
         halfWidth = across * 0.045'f
-      renderer.addQuad(trackGround(center - halfLength - halfWidth),
+      mark.quads.add [trackGround(center - halfLength - halfWidth),
         trackGround(center + halfLength - halfWidth),
         trackGround(center + halfLength + halfWidth),
-        trackGround(center - halfLength + halfWidth), color)
+        trackGround(center - halfLength + halfWidth)]
   of KnightUnit:
-    renderer.addHoof(mark.position + mark.forward * 0.28'f + across * (side * 0.15'f),
-      mark.forward, color)
-    renderer.addHoof(mark.position - mark.forward * 0.34'f - across * (side * 0.15'f),
-      mark.forward, color)
+    mark.quads = newSeqOfCap[array[4, Vec3]](12)
+    mark.addHoof(mark.position + mark.forward * 0.28'f + across * (side * 0.15'f),
+      mark.forward)
+    mark.addHoof(mark.position - mark.forward * 0.34'f - across * (side * 0.15'f),
+      mark.forward)
   else:
-    let center = trackGround(mark.position + across * (side * 0.093'f))
-    renderer.addOrderFootprint(center, mark.forward, mark.left, color,
-      scale = 0.66'f, groundLift = TrackLift)
+    let center = mark.position + across * (side * 0.093'f)
+    mark.quads.add footprintQuads(vec3(center.x, 0, center.y), mark.forward,
+      mark.left, scale = 0.66'f, groundLift = TrackLift)
+
+proc addTravelMark*(renderer: var ShapeRenderer, mark: var TravelMark, now: float32) =
+  let age = now - mark.placedAt
+  if age < 0 or age >= TrackLifetimeTicks.float32:
+    return
+  if mark.quads.len == 0:
+    mark.prepareMark()
+  let alpha = uint8(120'f * (1'f - age / TrackLifetimeTicks.float32))
+  let color = rgbx(40, 27, 18, alpha)
+  for quad in mark.quads:
+    renderer.addQuad(quad[0], quad[1], quad[2], quad[3], color)

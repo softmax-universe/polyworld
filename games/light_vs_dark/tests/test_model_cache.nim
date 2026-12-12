@@ -80,6 +80,8 @@ proc checkMerged(model: CharacterModel, kind: UnitKind) =
     ownNodes: HashSet[pointer]
     draws = 0
     pose: CharacterPose
+    crowd: array[2, CharacterPose]
+    samples: CharacterSamples
   for node in root.walkNodes:
     ownNodes.incl cast[pointer](node)
     if node.visible and node.mesh != nil:
@@ -118,6 +120,22 @@ proc checkMerged(model: CharacterModel, kind: UnitKind) =
             inc offsets[group]
       for i, primitive in merged.mesh.primitives:
         doAssert offsets[i] == primitive.points.len
+      # Place a second instance after sampling the same clip far away.
+      # The shared skin must agree with independently posed world geometry.
+      samples.clear()
+      let time = model.clipDuration(clip) * fraction
+      scene.prepareCharacter(crowd, 0, samples, model, vec3(-30, 2, 22), -1, clip, time)
+      scene.prepareCharacter(crowd, 1, samples, model, vec3(3, 1, -2), 0.7, clip, time)
+      let shared = crowd[1].toon.meshes[0]
+      doAssert shared.transform == pose.toon.meshes[0].transform
+      doAssert shared.joints.len == matrices.len
+      for i, joint in matrices:
+        let
+          expected = pose.toon.meshes[0].transform * joint
+          actual = shared.transform * shared.joints[i]
+        for column in 0 ..< 4:
+          for row in 0 ..< 4:
+            doAssert abs(expected[column, row] - actual[column, row]) < 0.0001
   echo kind, ": ", draws, " part draws -> ",
     merged.mesh.primitives.len, " merged draws; all animation slots match"
 

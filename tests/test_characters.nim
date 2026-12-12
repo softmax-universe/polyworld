@@ -130,6 +130,60 @@ block:
   doAssert dead.toon.meshes[0].node == deadEyes
   doAssert dead.toon.meshes[0].transform != next.toon.meshes[0].transform
 
+echo "Crowd samples share only exact poses and retain independent placement"
+block:
+  let
+    root = node("root", vec3(0, 1, 0))
+    joint = node("hand")
+    merged = node("merged")
+    other = node("other")
+    model = CharacterModel(file: GltfFile(root: root), baseTransform: mat4(),
+      mergedMeshes: @[merged, other])
+    scene = CharacterScene(shading: ToonCharacters)
+  root.nodes = @[joint]
+  for mesh in model.mergedMeshes:
+    mesh.skin = Skin(joints: @[joint], inverseBindMatrices: @[mat4()])
+    mesh.mesh = Mesh(primitives: @[Primitive(points: @[vec3(1, -1, 2)],
+      jointIds: @[[0'u16, 0, 0, 0]], jointWeights: @[vec4(0.9, 0, 0, 0)])])
+  for sign in [1'f, -1'f]:
+    root.animations.add AnimationClip(duration: 1, channels: @[
+      AnimationChannel(target: joint, path: AnimTranslation, interpolation: aiLinear,
+        times: @[0'f, 1], valuesVec3: @[vec3(0), vec3(sign * 2, 0, 0)]),
+      AnimationChannel(target: root, path: AnimTranslation, interpolation: aiLinear,
+        times: @[0'f, 1], valuesVec3: @[vec3(0), vec3(0, 4, 0)])])
+  var
+    poses: seq[CharacterPose]
+    samples: CharacterSamples
+    reference: CharacterPose
+  for i, time in [0.25'f, 0.2501, 0.25, 0.25, 0.25]:
+    let
+      position = vec3(i.float32 * 3, 7, -1)
+      facing = i.float32 * 0.8'f
+      size = 0.5'f + i.float32
+      clip = if i == 2: 1 else: 0
+    if i == 4: model.mergedMesh = 1
+    poses.add CharacterPose()
+    scene.prepareCharacter(poses, i, samples, model, position, facing, clip, time, size)
+    scene.prepareCharacter(reference, model, position, facing, clip, time, size)
+    let
+      actual = poses[i].toon.meshes[0]
+      expected = reference.toon.meshes[0]
+    doAssert actual.node == expected.node
+    doAssert actual.transform == expected.transform and actual.normal == expected.normal
+    doAssert length(actual.joints[0].pos - expected.joints[0].pos) < 0.00001
+    doAssert poses[i].toon.boundsValid
+    doAssert length(poses[i].toon.bounds.min - reference.toon.bounds.min) < 0.00001
+    doAssert length(poses[i].toon.bounds.max - reference.toon.bounds.max) < 0.00001
+  doAssert poses[0].toon.meshes[0].joints != poses[1].toon.meshes[0].joints
+  doAssert poses[0].toon.meshes[0].joints == poses[3].toon.meshes[0].joints
+  doAssert poses[0].toon.meshes[0].joints[0].addr != poses[3].toon.meshes[0].joints[0].addr
+  samples.clear()
+  model.mergedMesh = 0
+  scene.prepareCharacter(poses, 0, samples, model, vec3(0), 0, 0, 0.75)
+  scene.prepareCharacter(poses, 1, samples, model, vec3(0), 0, 0, 0.25)
+  doAssert poses[0].toon.meshes[0].joints != poses[1].toon.meshes[0].joints
+  doAssert poses[1].toon.meshes[0].joints == poses[3].toon.meshes[0].joints
+
 echo "Affine bounds match all eight corners with reflections, shear and flat axes"
 block:
   var transform = translate(vec3(-12, 6, 5)) * rotateY(0.73'f) *

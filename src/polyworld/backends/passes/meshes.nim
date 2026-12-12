@@ -36,6 +36,7 @@ type
   MaterialTextures* = object
     baseColor*, emissive*, metallicRoughness*, normal*, occlusion*: GpuImage
     source: Material
+    overrideColor: GpuImage
     version: uint64
 
   MeshCache* = object
@@ -173,7 +174,9 @@ proc textures*(cache: var MeshCache, material: Material): MaterialTextures =
   let key = cast[pointer](material)
   if key in cache.materials and
     cache.materials[key].version == material.materialVersion:
-      return cache.materials[key]
+      result = cache.materials[key]
+      if result.overrideColor != nil: result.baseColor = result.overrideColor
+      return
   result = MaterialTextures(source: material, version: material.materialVersion)
   result.baseColor = uploadTexture(material.baseColor,
     material.baseColorSampler, cache.white)
@@ -193,6 +196,15 @@ proc textures*(cache: var MeshCache, material: Material): MaterialTextures =
         texture != cache.flatNormal:
           texture.destroy()
   cache.materials[key] = result
+
+proc setBaseColorOverride*(cache: var MeshCache, material: Material, image: GpuImage) =
+  ## Borrow a game's per-instance texture. Passing nil restores the original.
+  ## The caller owns the image and must clear the override before releasing it.
+  let key = cast[pointer](material)
+  if image != nil:
+    discard cache.textures(material)
+  if key in cache.materials:
+    cache.materials[key].overrideColor = image
 
 proc drawGeometry*(program: ShaderProgram, buffers: MeshBuffers,
     state: DrawState) =

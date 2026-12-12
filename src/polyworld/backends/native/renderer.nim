@@ -41,6 +41,10 @@ proc shutdownRenderer*() =
   nextUiTexture = 0
   uiProgram = nil
 
+proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
+  ## Accept a game-built atlas without writing a temporary file.
+  newSilky(window, image, atlas, uiDrawer.Drawer())
+
 proc newGameUi*(window: Window, atlasPath: string): Silky =
   newSilky(window, atlasPath, uiDrawer.Drawer())
 

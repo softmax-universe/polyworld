@@ -68,6 +68,10 @@ proc shutdownRenderer*() =
   when defined(backendThroughput):
     discard drainBenchmarkGpuFrames()
 
+proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
+  ## Accept a game-built atlas without writing a temporary file.
+  newSilky(window, image, atlas)
+
 proc newGameUi*(window: Window, atlasPath: string): Silky =
   ## Creates the UI drawer for the active graphics context.
   newSilky(window, atlasPath)

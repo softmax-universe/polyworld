@@ -50,13 +50,16 @@ proc shutdownRenderer*() =
   atlasViews.clear()
   renderWindow = nil
 
+proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
+  ## Accept a game-built atlas without writing a temporary file.
+  let drawer = silkyMetal.newDrawer(metalRenderer.ctx.device, image,
+    window.size, MTLPixelFormatRGBA8Unorm)
+  newSilky(window, image, atlas, drawer)
+
 proc newGameUi*(window: Window, atlasPath: string): Silky =
   ## Shares the renderer's device with an externally submitted UI drawer.
-  let
-    data = readAtlas(atlasPath)
-    drawer = silkyMetal.newDrawer(metalRenderer.ctx.device, data.image,
-      window.size, MTLPixelFormatRGBA8Unorm)
-  newSilky(window, data.image, data.atlas, drawer)
+  let data = readAtlas(atlasPath)
+  newGameUi(window, data.image, data.atlas)
 
 proc presentRenderer*(window: Window) =
   ## Submits the shared scene and UI command buffer for presentation.

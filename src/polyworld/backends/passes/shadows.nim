@@ -71,16 +71,19 @@ proc sunShadowMvp*(step: int): Mat4 =
   else:
     lightMatrix
 
+proc beginSunDepthPass*(target: RenderTarget, lightMvp: Mat4) =
+  ## Render shared casters from a game-defined light into its own depth map.
+  if shadowPassActive: popTarget()
+  pushTarget(target)
+  shadowPassActive = true
+  clearDepth()
+  activeDepthMvp = lightMvp
+
 proc beginSunDepthPass*(step: int) =
   ## Selects and clears one shadow target, retaining the caller's target.
   assert step in 0 .. 1
   assert sunTargets[step] != nil, "initSunShadows must run before drawing"
-  if shadowPassActive:
-    popTarget()
-  pushTarget(sunTargets[step])
-  shadowPassActive = true
-  clearDepth()
-  activeDepthMvp = if step == 0: sunLightMvp0 else: sunLightMvp1
+  beginSunDepthPass(sunTargets[step], if step == 0: sunLightMvp0 else: sunLightMvp1)
 
 proc bindSunDepth*(transform: Mat4) =
   ## Uploads the caster transform to the depth-only program.

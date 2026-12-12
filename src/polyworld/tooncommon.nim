@@ -8,14 +8,14 @@ import
 var
   toonModel: Uniform[Mat4]
   toonNormalMatrix: Uniform[Mat3]
-  toonView: Uniform[Mat4]
+  toonView*: Uniform[Mat4]
   toonProj: Uniform[Mat4]
   toonUseSkinning: Uniform[bool]
   toonPackedParts: Uniform[bool]
   toonJointMatrices: Uniform[array[128, Mat4]]
   toonLightDirection: Uniform[Vec3]   # direction the light travels
-  toonCameraPosition: Uniform[Vec3]
-  toonBaseColorTexture: Uniform[Sampler2d]
+  toonCameraPosition*: Uniform[Vec3]
+  toonBaseColorTexture*: Uniform[Sampler2d]
   toonBaseColorFactor: Uniform[Vec4]
   toonEmissiveTexture: Uniform[Sampler2d]
   toonEmissiveFactor: Uniform[Vec3]
@@ -25,7 +25,7 @@ var
   toonShadowColor: Uniform[Vec4]
   toonRimColor: Uniform[Vec4]
   toonUnlit: Uniform[bool]           # always in the highlight band
-  toonTint: Uniform[Vec4]
+  toonTint*: Uniform[Vec4]
   toonGlaze: Uniform[Vec4]           # laid over the colour by its alpha
   toonLightingMode: Uniform[int32]
   toonPerPixelLighting: Uniform[bool]
@@ -149,33 +149,35 @@ proc glazed(color: Vec4): Vec4 =
   result = vec4(mix(color.rgb, toonGlaze.rgb * (0.45'f + 0.9'f * shade),
     toonGlaze.a), color.a)
 
-proc toonFrag(
+proc shadeToon*(
+  surface: Vec4, extraLight: Vec3, lighting: Vec3, frontFacing: bool,
   worldPos: Vec3,
   color: Vec4,
   normal: Vec3,
   uv: Vec2,
   lightIntensity: float32,
   parts: Vec2,
-  emission: Vec4,
-  fragColor: var Vec4
-) =
-  var albedo: Vec4 = texture(toonBaseColorTexture, uv) * toonBaseColorFactor * color
+  emission: Vec4
+): Vec4 =
+  ## Reuse the model material, cutout, shadow, ramp and rim computations in a
+  ## game's Shady fragment. Lighting scales ambient, direct and shadow fill.
+  var albedo: Vec4 = surface * toonBaseColorFactor * color
   let cutoff = if toonPackedParts: parts.y else: toonAlphaCutoff
   if albedo.a < cutoff:
     discardFragment()
-  if toonPackedParts and emission.w < 0.5'f and not gl_FrontFacing:
+  if toonPackedParts and emission.w < 0.5'f and not frontFacing:
     discardFragment()
   var n: Vec3 = normalize(normal)
-  if not gl_FrontFacing:
+  if not frontFacing:
     n = -n
   if toonLightingMode == 3:
-    fragColor = vec4(n * 0.5'f + vec3(0.5'f), albedo.a) * toonTint
+    result = vec4(n * 0.5'f + vec3(0.5'f), albedo.a) * toonTint
     return
   if toonNeutralMaterial:
     albedo = vec4(0.8'f, 0.8'f, 0.8'f, albedo.a)
   if toonUnlit or (toonPackedParts and parts.x > 0.5'f) or
     toonLightingMode == 2:
-    fragColor = glazed(albedo * toonTint)
+    result = glazed(albedo * toonTint)
     return
   var lambert = lightIntensity
   if toonPerPixelLighting or toonLightingMode == 1:
@@ -192,7 +194,8 @@ proc toonFrag(
   if toonLightingMode == 1:
     band = clamp(intensity, 0.0'f, 1.0'f)
   # Step 3: two hand-picked colours, then the albedo on top.
-  var lit: Vec3 = mix(toonShadowColor.rgb, toonHighlightColor.rgb, band)
+  var lit = lighting.x * mix(lighting.z, 1.0'f, band) * toonShadowColor.rgb +
+    lighting.y * band * (toonHighlightColor.rgb - toonShadowColor.rgb)
   let
     eye: Vec3 = normalize(toonCameraPosition - worldPos)
     facing = 1.0'f - abs(dot(eye, n))
@@ -203,7 +206,14 @@ proc toonFrag(
     emissive = emission.xyz
   if toonNeutralMaterial:
     emissive = vec3(0.0'f)
-  fragColor = glazed(vec4(lit * albedo.rgb + emissive, albedo.a) * toonTint)
+  result = glazed(vec4((lit + extraLight) * albedo.rgb + emissive, albedo.a) * toonTint)
+
+proc toonFrag(
+  worldPos: Vec3, color: Vec4, normal: Vec3, uv: Vec2,
+  lightIntensity: float32, parts: Vec2, emission: Vec4, fragColor: var Vec4
+) =
+  fragColor = shadeToon(texture(toonBaseColorTexture, uv), vec3(0.0'f),
+    vec3(1.0'f), gl_FrontFacing, worldPos, color, normal, uv, lightIntensity, parts, emission)
 
 ## Sun depth pass: the same skinned vertex path projected by the sun's
 ## light matrix instead of the camera, with the base color's alpha cutout
@@ -212,6 +222,20 @@ proc toonFrag(
 ## primitives' existing vertex arrays bind unchanged.
 
 var toonDepthLightMvp: Uniform[Mat4]
+
+proc toonCasterPosition*(vertexPosition: Vec3, vertexJoints: UVec4, vertexWeights: Vec4): Vec4 =
+  ## Skin and project the caster for a game's custom depth stage.
+  var skin = mat4(1.0'f)
+  if toonUseSkinning:
+    skin =
+      vertexWeights.x * toonJointMatrices[vertexJoints.x.int] +
+      vertexWeights.y * toonJointMatrices[vertexJoints.y.int] +
+      vertexWeights.z * toonJointMatrices[vertexJoints.z.int] +
+      vertexWeights.w * toonJointMatrices[vertexJoints.w.int]
+  # Match toonVert and the world-space bounds even when weights sum to
+  # slightly less or more than one.
+  let worldPos = (toonModel * (skin * vec4(vertexPosition, 1.0'f))).xyz
+  result = toonDepthLightMvp * vec4(worldPos, 1.0'f)
 
 proc toonDepthVert(
   vertexPosition: Vec3,
@@ -225,22 +249,12 @@ proc toonDepthVert(
   parts: var Vec2,
   opacity: var float32
 ) =
-  var skin = mat4(1.0'f)
-  if toonUseSkinning:
-    skin =
-      vertexWeights.x * toonJointMatrices[vertexJoints.x.int] +
-      vertexWeights.y * toonJointMatrices[vertexJoints.y.int] +
-      vertexWeights.z * toonJointMatrices[vertexJoints.z.int] +
-      vertexWeights.w * toonJointMatrices[vertexJoints.w.int]
-  # Match toonVert and the world-space bounds even when weights sum to
-  # slightly less or more than one.
-  let worldPos = (toonModel * (skin * vec4(vertexPosition, 1.0'f))).xyz
-  gl_Position = toonDepthLightMvp * vec4(worldPos, 1.0'f)
+  gl_Position = toonCasterPosition(vertexPosition, vertexJoints, vertexWeights)
   uv = vertexUV
   parts = vertexUV1
   opacity = vertexColor.a
 
-proc toonDepthCutout(uv: Vec2, parts: Vec2, opacity: float32) =
+proc toonDepthCutout*(uv: Vec2, parts: Vec2, opacity: float32) =
   let albedo: Vec4 = texture(toonBaseColorTexture, uv) * toonBaseColorFactor
   let
     cutoff = if toonPackedParts: parts.y else: toonAlphaCutoff

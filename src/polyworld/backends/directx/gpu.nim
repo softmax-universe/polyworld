@@ -3,7 +3,7 @@ when not defined(windows):
   {.error: "Polyworld's DirectX 12 backend requires Windows.".}
 
 import
-  std/[os, tables], dx12, dx12/context, pixie, vmath,
+  std/[hashes, os, tables], dx12, dx12/context, pixie, vmath,
   windy, ../native/[framecounts, allocations, drawtypes, formats, uniforms]
 
 export drawtypes, formats, uniforms
@@ -13,7 +13,9 @@ const
   DescriptorCount = 2048
 
 type
-  DescriptorKey = array[2 * MaxTextures, tuple[texture: uint64, sampler: pointer]]
+  DescriptorKey = object
+    digest: Hash
+    bindings: array[2 * MaxTextures, tuple[texture: uint64, sampler: pointer]]
   DescriptorPage = ref object
     textures, samplers: ID3D12DescriptorHeap
     offsets: Table[DescriptorKey, int]
@@ -39,6 +41,7 @@ type
     descriptorSize, samplerSize: uint32
     activeTarget: GpuTarget
     activePage: DescriptorPage
+    activeOffset: int
     activeProgram: GpuProgram
     recording: uint64
 
@@ -727,18 +730,27 @@ proc bindConstants*(ctx: GpuContext, encoder: var GpuEncoder,
   encoder.vertex = vertex
   encoder.fragment = fragment
 
+proc hash(key: DescriptorKey): Hash =
+  ## The full binding array still decides equality, including on a hash collision.
+  key.digest
+
 proc drawNative*(encoder: GpuEncoder, first, count, instances: int, indices: GpuBuffer, index32: bool, state: DrawState, ranges: openArray[IndexRange]) =
   ## Binds bounded descriptors and immutable uniforms before a native draw.
   let ctx = encoder.ctx
   var key: DescriptorKey
-  for i in 0 ..< key.len:
+  for i in 0 ..< key.bindings.len:
     let texture = encoder.textures[i]
     if texture != nil:
       texture.transition(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE or D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
-      key[i] = (texture.id, cast[pointer](encoder.samplers[i]))
+      let sampler = cast[pointer](encoder.samplers[i])
+      key.bindings[i] = (texture.id, sampler)
+      key.digest = key.digest !& i !& hash(texture.id) !& hash(sampler)
+  key.digest = !$key.digest
+  var offset = -1
   while ctx.descriptorPage < ctx.frames[ctx.slot].descriptorPages.len:
     let page = ctx.frames[ctx.slot].descriptorPages[ctx.descriptorPage]
-    if page.offsets.len < DescriptorCount div key.len or key in page.offsets: break
+    offset = page.offsets.getOrDefault(key, -1)
+    if offset >= 0 or page.offsets.len < DescriptorCount div key.bindings.len: break
     if page.recording != ctx.recording:
       page.offsets.clear() # This slot's fence retired the previous contents.
       break
@@ -753,12 +765,12 @@ proc drawNative*(encoder: GpuEncoder, first, count, instances: int, indices: Gpu
     var heaps = [page.textures, page.samplers]
     ctx.command.setDescriptorHeaps(2, heaps[0].addr)
     ctx.activePage = page
+    ctx.activeOffset = -1
   for i, data in [encoder.vertex, encoder.fragment]:
     ctx.command.setGraphicsRootConstantBufferView(i.uint32,
       ctx.uploadUniform(data))
-  var offset = page.offsets.getOrDefault(key, -1)
   if offset < 0:
-    offset = page.offsets.len * key.len
+    offset = page.offsets.len * key.bindings.len
     page.offsets[key] = offset
     for i in 0 ..< 2 * MaxTextures:
       let texture = encoder.textures[i]
@@ -789,17 +801,19 @@ proc drawNative*(encoder: GpuEncoder, first, count, instances: int, indices: Gpu
         ctx.native.device.createSampler(sampler.addr,
           offsetHandle(page.samplers.getCPUDescriptorHandleForHeapStart(),
             ctx.samplerSize, offset + i))
-  var
-    textures = page.textures.getGPUDescriptorHandleForHeapStart()
-    samplers = page.samplers.getGPUDescriptorHandleForHeapStart()
-  textures.ptrValue += offset.uint64 * ctx.descriptorSize.uint64
-  samplers.ptrValue += offset.uint64 * ctx.samplerSize.uint64
-  ctx.command.setGraphicsRootDescriptorTable(2, textures)
-  ctx.command.setGraphicsRootDescriptorTable(3, samplers)
-  textures.ptrValue += MaxTextures.uint64 * ctx.descriptorSize.uint64
-  samplers.ptrValue += MaxTextures.uint64 * ctx.samplerSize.uint64
-  ctx.command.setGraphicsRootDescriptorTable(4, textures)
-  ctx.command.setGraphicsRootDescriptorTable(5, samplers)
+  if offset != ctx.activeOffset:
+    var
+      textures = page.textures.getGPUDescriptorHandleForHeapStart()
+      samplers = page.samplers.getGPUDescriptorHandleForHeapStart()
+    textures.ptrValue += offset.uint64 * ctx.descriptorSize.uint64
+    samplers.ptrValue += offset.uint64 * ctx.samplerSize.uint64
+    ctx.command.setGraphicsRootDescriptorTable(2, textures)
+    ctx.command.setGraphicsRootDescriptorTable(3, samplers)
+    textures.ptrValue += MaxTextures.uint64 * ctx.descriptorSize.uint64
+    samplers.ptrValue += MaxTextures.uint64 * ctx.samplerSize.uint64
+    ctx.command.setGraphicsRootDescriptorTable(4, textures)
+    ctx.command.setGraphicsRootDescriptorTable(5, samplers)
+    ctx.activeOffset = offset
   ctx.command.omSetStencilRef(state.stencilReference.uint32)
   if indices == nil:
     ctx.command.drawInstanced(count.uint32, instances.uint32, first.uint32, 0)

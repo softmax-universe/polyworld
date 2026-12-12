@@ -195,6 +195,7 @@ var
   buildingFireTime: float32
   unitRunStrides: seq[array[UnitKind, float32]]
   unitPoses: seq[CharacterPose]
+  unitSamples: CharacterSamples
   unitPoseSlots: seq[int]
   woodAxeModels: seq[CharacterModel]
   resourceModels: seq[array[ResourcePack, array[bool, CharacterModel]]]
@@ -805,14 +806,16 @@ proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
   else:
     ordinary
 
+proc hasMovingAttack(unit: Unit): bool =
+  if unit.kind notin {KnightUnit, CatapultUnit} or renderAnimation(unit) != RunAnimation:
+    return false
+  let sample = renderMountedSample(unit)
+  sample.active and sample.clip != "Idle_Loop"
+
 proc prepareUnitCharacter(scene: CharacterScene, pose: var CharacterPose,
-    unit: Unit, model: CharacterModel, clip: int, time: float32) =
+    unit: Unit, model: CharacterModel, clip: int, time: float32,
+    movingAttack = unit.hasMovingAttack) =
   ## Retains committed attacks while autochasing or moving after a target dies.
-  let
-    sample = renderMountedSample(unit)
-    movingAttack = unit.kind in {KnightUnit, CatapultUnit} and
-      renderAnimation(unit) == RunAnimation and sample.active and
-      sample.clip != "Idle_Loop"
   var runTime = 0.0'f
   if movingAttack:
     let
@@ -4468,6 +4471,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         setEnvironmentPalette(scene.toon)
 
         profileBlock "prepare unit poses":
+          unitSamples.clear()
           var count = 0
           if useRenderFrame:
             when defined(embedViewer):
@@ -4508,7 +4512,8 @@ proc runGraphics*(network: NetworkMatch = nil,
                       rawTime
                 if count == unitPoses.len:
                   unitPoses.add CharacterPose()
-                scene.prepareCharacter(unitPoses[count], model, pos, u.facing, clip, animTime)
+                scene.prepareCharacter(unitPoses, count, unitSamples, model,
+                  pos, u.facing, clip, animTime)
                 inc count
               unitPoses.setLen(count)
           else:
@@ -4529,8 +4534,13 @@ proc runGraphics*(network: NetworkMatch = nil,
               let animTime = renderUnitTime(unit, model, clip)
               if count == unitPoses.len:
                 unitPoses.add CharacterPose()
-              scene.prepareUnitCharacter(
-                unitPoses[count], unit, model, clip, animTime)
+              if unit.hasMovingAttack:
+                # The lower body has a second, independent gait clock.
+                scene.prepareUnitCharacter(
+                  unitPoses[count], unit, model, clip, animTime, movingAttack = true)
+              else:
+                scene.prepareCharacter(unitPoses, count, unitSamples, model,
+                  renderPoint(unit), renderFacing(unit), clip, animTime)
               unitPoseSlots[unitIndex] = count
               inc count
             unitPoses.setLen(count)

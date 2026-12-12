@@ -405,6 +405,7 @@ type
     bindBounds: seq[AABounds]
     boundsJointCount: int
     boundsValid: bool
+    localBounds: AABounds
     weightScale: float32
     weightMinimum: float32
 
@@ -502,33 +503,37 @@ proc prepareBindBounds(mesh: var ToonMeshPose, node: Node) =
       mesh.weightScale = max(mesh.weightScale, sum)
       mesh.weightMinimum = min(mesh.weightMinimum, sum)
 
-proc posedBounds(mesh: var ToonMeshPose, node: Node): AABounds =
-  ## Bounds the convex combination of joint-transformed vertex positions.
-  mesh.prepareBindBounds(node)
-  result = emptyBounds()
+proc worldBoundsFor(mesh: ToonMeshPose, transform: Mat4): AABounds =
   if not mesh.boundsValid:
-    return
-  var local = emptyBounds()
-  if mesh.joints.len == 0:
-    local = mesh.bindBounds[0]
-  else:
-    for i, bounds in mesh.bindBounds:
-      local.extend(bounds.transformed(mesh.joints[i]))
-    # Include zero and expand for weights whose sum is not exactly one.
-    local.extend(vec3(0))
-    local.min *= mesh.weightScale
-    local.max *= mesh.weightScale
-  result = local.transformed(mesh.transform)
+    return emptyBounds()
+  result = mesh.localBounds.transformed(transform)
   if mesh.joints.len > 0:
     # Skin weights scale model translation as well as local positions.
     let
-      lower = mesh.transform.pos * (mesh.weightMinimum - 1)
-      upper = mesh.transform.pos * (mesh.weightScale - 1)
+      lower = transform.pos * (mesh.weightMinimum - 1)
+      upper = transform.pos * (mesh.weightScale - 1)
     result.min += min(lower, upper)
     result.max += max(lower, upper)
   # Leave room for floating-point roundoff at the clipping planes.
   result.min -= vec3(0.001'f)
   result.max += vec3(0.001'f)
+
+proc posedBounds(mesh: var ToonMeshPose, node: Node): AABounds =
+  ## Bounds the convex combination of joint-transformed vertex positions.
+  mesh.prepareBindBounds(node)
+  if not mesh.boundsValid:
+    return emptyBounds()
+  if mesh.joints.len == 0:
+    mesh.localBounds = mesh.bindBounds[0]
+  else:
+    var local = emptyBounds()
+    for i, bounds in mesh.bindBounds:
+      local.extend(bounds.transformed(mesh.joints[i]))
+    # Include zero and expand for weights whose sum is not exactly one.
+    local.extend(vec3(0))
+    mesh.localBounds.min = local.min * mesh.weightScale
+    mesh.localBounds.max = local.max * mesh.weightScale
+  mesh.worldBoundsFor(mesh.transform)
 
 proc prepareMeshPoses(
   node, root: Node,
@@ -573,3 +578,36 @@ proc prepareToonPose*(
     merged.mat = root.mat
     prepareMeshPoses(merged, root, pose, [])
     pose.meshes[0].packedParts = true
+
+proc mergedSlot(pose: var ToonPose, node: Node, transform: Mat4): ptr ToonMeshPose =
+  if pose.meshes.len == 0:
+    pose.meshes.add ToonMeshPose()
+  pose.meshCount = 1
+  result = pose.meshes[0].addr
+  result.node = node
+  result.unlit = false
+  result.packedParts = true
+  result.transform = transform
+  result.normal = transform.normalMatrix
+
+proc sampleMergedPose*(pose: var ToonPose, root, merged: Node, transform: Mat4) =
+  ## Compute joints relative to the root. The first unit's world position
+  ## and scale must not affect the palette shared with later units.
+  root.updateTransforms(applyTrs = false)
+  merged.mat = mat4()
+  let mesh = pose.mergedSlot(merged, transform)
+  root.skinMatricesInto(merged, mesh.joints)
+  pose.bounds = mesh[].posedBounds(merged)
+  pose.boundsValid = mesh.boundsValid
+
+proc placeMergedPose*(pose: var ToonPose, source: ToonPose, transform: Mat4) =
+  ## Reuse root-relative skinning while keeping independent draw storage.
+  doAssert source.meshCount == 1 and source.meshes[0].packedParts
+  let
+    src = source.meshes[0].addr
+    dst = pose.mergedSlot(src.node, transform)
+  dst.joints.setLen(src.joints.len)
+  for i, matrix in src.joints:
+    dst.joints[i] = matrix
+  pose.boundsValid = source.boundsValid
+  pose.bounds = src[].worldBoundsFor(transform)

@@ -21,6 +21,30 @@ asynchronously, and the last interval includes the final GPU drain.
 sample. The report also includes the median, p95, minimum, maximum, game,
 backend, and render dimensions. These offscreen timings exclude display pacing.
 
+## Light vs Dark river map
+
+The river benchmark uses the manual test map with a fixed spectator camera
+showing both armies, the groves and the ford. The last argument adds that
+many soldiers, archers and knights **per side** in total. Use `0` for the
+original roster or `120` for the crowded scene. The formations hold position
+by default. Append `--march` after the count to send them along the banks and
+back. This exercises distance-driven strides and adds simulation and pathfinding
+work. Compare the same mode and check the reported running count on both builds.
+
+Run these commands separately from the repository root on Windows.
+
+```sh
+nim r -d:release -d:frameBench -d:pipelinedBench -d:useDirectX games/light_vs_dark/tests/bench_river.nim 120
+nim r -d:release -d:frameBench -d:pipelinedBench -d:useVulkan games/light_vs_dark/tests/bench_river.nim 120
+```
+
+The window stays hidden. Use the `summary.interval.meanMs` field of the
+`POLYWORLD_FRAME_BENCH` output for milliseconds per frame. The default is
+180 warmup frames followed by 180 measured frames at 800 × 560. Compare
+the printed unit counts and simulation ticks and keep the same game graphics
+settings across runs. The game can use its own multisampled scene target
+even though the output target is single-sample.
+
 ## Benchmark matrix
 
 Build the benchmark matrix, then measure it with one game process at a time:

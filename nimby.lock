@@ -2,7 +2,7 @@ bassy 0.1.0 https://github.com/treeform/bassy fa04e08161acf0f6a47e813c7aef9d9e95
 curly 1.1.1 https://github.com/treeform/curly bab28778114b5f5c82a65a28627f5cc264d2ad13
 libcurl 1.0.0 https://github.com/Araq/libcurl eecbfc31e17ae2f09f0b6d2aaefcfb970c7d2be4
 fixxy 0.1.0 https://github.com/treeform/fixxy 05e5446dffb70093056cebb0c57721a60deaf52a
-silky 0.2.0 https://github.com/treeform/silky 69f71eff17accbfeec2923a62c521bc8a39a53b5
+silky 0.2.0 https://github.com/treeform/silky ac5bba37bb832a0951f279ebabfa6e07ac6dd8b0
 pixie 6.1.0 https://github.com/treeform/pixie 335ef4dc62ec6610c9d4de2384a20864c86b427c
 vmath 3.0.0 https://github.com/treeform/vmath bc260143102153b76328783e1c76c96e52c52a4b
 chroma 1.0.0 https://github.com/treeform/chroma 08b0d65590221bb964544fd9badf29a146b9091a
@@ -13,7 +13,7 @@ bumpy 1.1.3 https://github.com/treeform/bumpy 93583f6f8056a6259aaa96c89f4c143ba5
 spacy 0.0.4 https://github.com/treeform/spacy fe53651c7740bda18cd657bdadbb8d98f7d37d0e
 pathy 0.0.2 https://github.com/treeform/pathy ce6657b36d33d6b2d8d21bb5a22371189f39bd38
 crunchy 0.1.11 https://github.com/treeform/crunchy 04ec91b0d6ced30447e66468b7e8173e07c422b9
-shady 0.1.5 https://github.com/treeform/shady de68342e4d46288a565dc6dc37aa6600c626ec27
+shady 0.1.5 https://github.com/treeform/shady 869cd9292c7fb45169f4663924afdfa2b645f89a
 windy 0.5.0 https://github.com/treeform/windy 6dca0b980d0159623fb7df3fc8e5a8adaef00174
 slappy 0.4.0 https://github.com/treeform/slappy c7c81acc468af632fcc8155c92dec48676c098ad
 openal 0.2.0 https://github.com/treeform/openal 1882b562f3d550959794f8b09a1d7538404f300c

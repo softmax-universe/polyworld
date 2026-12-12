@@ -27,6 +27,11 @@ proc verifyHome(size: IVec2, screenshot = "", zoom = 0) =
   let window = newWindow("CaC home test", size, visible = false)
   defer:
     window.close()
+  when defined(windows):
+    # Decorated windows are constrained by the desktop work area.
+    window.style = Undecorated
+    window.size = size
+    doAssert window.size == size
   window.makeContextCurrent()
   loadExtensions()
   let builder = newHudAtlas(4096)

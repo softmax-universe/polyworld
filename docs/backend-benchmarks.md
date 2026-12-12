@@ -27,7 +27,9 @@ The river benchmark uses the manual test map with a fixed spectator camera
 showing both armies, the groves and the ford. The last argument adds that
 many soldiers, archers and knights **per side** in total. Use `0` for the
 original roster or `120` for the crowded scene. The formations hold position
-while the normal simulation, animation, shadows, water and HUD run.
+by default. Append `--march` after the count to send them along the banks and
+back. This exercises distance-driven strides and adds simulation and pathfinding
+work. Compare the same mode and check the reported running count on both builds.
 
 Run these commands separately from the repository root on Windows.
 

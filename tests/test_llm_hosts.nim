@@ -1,7 +1,7 @@
 import
   std/[os, strutils, tempfiles],
   bassy,
-  polyworld/cli
+  polyworld/[cli, mailboxes]
 
 import ../games/call_to_adventure/bots as ctaBots
 import ../games/call_to_adventure/content as ctaContent
@@ -62,7 +62,11 @@ template testHost(kind: static[string]) =
     else:
       game.loadBots([BotGroup(path: path, count: 10)])
     for tick in 1 .. 2:
-      game.world.tick = int32(tick)
+      when kind == "lvd":
+        # LvD applies chat with the same delay as other bot commands.
+        game.world.tick = 1 + int32(tick - 1) * max(1'i32, game.botCommandDelayTicks)
+      else:
+        game.world.tick = int32(tick)
       when kind == "cta":
         for slot in 0'i32 ..< ctaContent.PartySize:
           game.runBotDecisions(slot)
@@ -78,10 +82,20 @@ template testHost(kind: static[string]) =
         doAssert vm.runtime.getGlobal("annotationResult") == 1
         doAssert vm.runtime.getString(vm.runtime.getGlobalValue("annotationMessage$")) ==
           "No annotation destination"
-        doAssert vm.runtime.getGlobal("sent") == vms.len
-        doAssert vm.runtime.getGlobal("from") == -2
-        doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) ==
-          "global hello"
+        when kind == "lvd":
+          doAssert vm.runtime.getGlobal("sent") == 0
+          if tick == 1:
+            doAssert vm.runtime.getGlobal("from") == NoMailboxId
+            doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) == ""
+          else:
+            doAssert vm.runtime.getGlobal("from") == -2
+            doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) ==
+              "global hello"
+        else:
+          doAssert vm.runtime.getGlobal("sent") == vms.len
+          doAssert vm.runtime.getGlobal("from") == -2
+          doAssert vm.runtime.getString(vm.runtime.getGlobalValue("message$")) ==
+            "global hello"
         doAssert vm.runtime.getString(vm.runtime.getGlobalValue("text$")) == "hello"
         doAssert vm.pollRequests != nil and not vm.pollRequests()
         let large = vm.runtime.putString(repeat('x', 64 * 1024))

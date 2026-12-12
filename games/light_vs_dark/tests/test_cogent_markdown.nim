@@ -83,6 +83,8 @@ IF obsIdle(i) = 1 THEN cmdMine(i)
   doAssert text(6) == ""
   doAssert text(7) == "IF obsIdle(i) = 1 THEN cmdMine(i)\n  **not bold**",
     "code is kept as written"
+  doAssert doc.marked(text(7)).code, "fenced code keeps its monospace span"
+  doAssert doc.marked(text(8)).code, "table text keeps its monospace span"
   doAssert text(8).startsWith("| Unit") and "Lost" in text(8) and "Footman" in text(8)
   # One line break separates two blocks and belongs to neither.
   for index in 1 ..< doc.blocks.len:

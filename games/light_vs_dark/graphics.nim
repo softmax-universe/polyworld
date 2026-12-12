@@ -12,8 +12,8 @@ when not defined(embedViewer):
   import cogentpanels, cogentcontexts, cogentreplays, cogentchat, homes, trainingportraits
 import
   std/[math, monotimes, sets, tables, times, unicode],
-  chroma, fixxy, gltf, opengl, pixie, vmath, windy, silky,
-  polyworld/[actioncam, antialiasing, assets, characters, chargen, chrome, clickmarks, common,
+  chroma, fixxy, gltf, pixie, vmath, windy, silky,
+  polyworld/[renderer, actioncam, antialiasing, assets, characters, chargen, chrome, clickmarks, common,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
@@ -1129,7 +1129,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     cameraPitch =
       if hooks.cameraPitch > 0: clamp(hooks.cameraPitch, 0.5'f, 1.4'f)
       else: RtsCameraPitch
-    saveAutomatically = autoSaveReplay and not captureActive()
+    saveAutomatically = autoSaveReplay and not captureActive() and
+      not defined(backendBench)
   defer: sunShadowsSuppressed = previousShadowSuppression
   initializeGraphics(visible = not captureHidden)
   var
@@ -3389,11 +3390,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       for i in 0 ..< corners.len:
         worldShapes.addLine(corners[i], corners[(i + 1) mod corners.len],
           edge, width)
-    var depthFunction: GLint
-    glGetIntegerv(GL_DEPTH_FUNC, depthFunction.addr)
-    glDepthFunc(GL_ALWAYS)
-    worldShapes.draw(viewProjection)
-    glDepthFunc(depthFunction.GLenum)
+    worldShapes.draw(viewProjection, depthTest = false)
 
   proc drawQueuedBuildGhosts(viewProjection: Mat4) =
     ## Draws planned sites before their foundations appear.
@@ -3600,7 +3597,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       viewProjection,
       cameraRight,
       cameraUp,
-      sk.atlasTextureId()
+      sk.atlasTexture()
     )
 
   proc addAirborneStoneWarnings()
@@ -4093,6 +4090,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         # The cogent asked for another replay: the menu loop opens it.
         leaveMatch = true
 
+  var benchmarkFinished = false
   window.onFrame = proc() =
     defer:
       worldSelectionButtons = {}
@@ -4100,9 +4098,9 @@ proc runGraphics*(network: NetworkMatch = nil,
     when defined(embedHooks):
       embedDrainCommands()
       if run == nil:
-        glViewport(0, 0, window.size.x.GLsizei, window.size.y.GLsizei)
-        glClearColor(0.063'f32, 0.075'f32, 0.102'f32, 1.0'f32)
-        glClear(GL_COLOR_BUFFER_BIT)
+        discard beginScreenshotFrame(captureTarget, window, captureHidden)
+        setRenderViewport(window.size)
+        clearFrame(color(0.063, 0.075, 0.102, 1.0), depth = false)
         window.presentFrame(0)
         return
     applyPresentedSelection()
@@ -4115,6 +4113,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     when not defined(embedViewer):
       window.updateCogentPanel()
+    when defined(frameBench): beginBenchFrame(window)
+    beginBenchmarkFrame("lvd", window.size)
     profileBlock "frame":
       discard beginScreenshotFrame(captureTarget, window, captureHidden)
       updateSounds()
@@ -4583,14 +4583,9 @@ proc runGraphics*(network: NetworkMatch = nil,
         let requestedAaSamples = preferences.antiAliasing.aaSampleCount
         aaTarget.bindMultisampleTarget(window.size, requestedAaSamples,
           captureTarget.framebuffer)
-        glViewport(0, 0, window.viewSize.x.GLsizei, window.viewSize.y.GLsizei)
-        when not defined(emscripten):
-          if aaTarget.sampleCount > 0:
-            glEnable(GL_MULTISAMPLE)
-          else:
-            glDisable(GL_MULTISAMPLE)
-        glClearColor(0.05, 0.06, 0.09, 1.0)
-        glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        setRenderViewport(window.viewSize)
+        setMultisampling(aaTarget.sampleCount > 0)
+        clearFrame(color(0.05, 0.06, 0.09, 1.0))
         scene.toon.drawBackground()
         updateTerrainVision()
         drawTerrain(viewProjection, showTiles)
@@ -4606,7 +4601,6 @@ proc runGraphics*(network: NetworkMatch = nil,
         else:
           drawSiegeStones(viewProjection)
         if waterBodies.len > 0:
-          glEnable(GL_DEPTH_TEST)
           if preferences.simpleWater:
             for body in waterBodies:
               drawSimpleWaterBody(body, viewProjection, terrainFog = true)
@@ -4618,7 +4612,7 @@ proc runGraphics*(network: NetworkMatch = nil,
                 scene.toon.lightDirection, scene.toon.highlightColor,
                 ivec4(0, 0, window.viewSize.x, window.viewSize.y), reflected = false,
                 terrainFog = true)
-            glViewport(0, 0, window.viewSize.x.GLsizei, window.viewSize.y.GLsizei)
+            setRenderViewport(window.viewSize)
         if useRenderFrame:
           when defined(embedViewer):
             particles.drawParticles(
@@ -4706,13 +4700,7 @@ proc runGraphics*(network: NetworkMatch = nil,
          if not embedChrome:
            break embedUiPass
        profileBlock "ui":
-        glDisable(GL_DEPTH_TEST)
-        glDisable(GL_CULL_FACE)
-        glDisable(GL_BLEND)
-        when not defined(emscripten):
-          glDisable(GL_MULTISAMPLE)
-        glActiveTexture(GL_TEXTURE0)
-        glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
+        prepareUi(sk)
         var menuOrigin: Vec2
         if matchMenu == HiddenMatchMenu:
           sk.beginPixelUi(window)
@@ -4954,7 +4942,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           sk.drawCogentPanel(window)
         if matchMenu == HiddenMatchMenu and mapPingWheelOpen():
           sk.drawMapPingWheel(mapPingWheelCenter(), mapPingWheelSelection(window.mousePos.vec2))
-        sk.endUi()
+        sk.finishUi()
         if matchMenu == HiddenMatchMenu:
           drawStatsOverlay(sk, window, teamColors)
           if matchExitAction != NoMatchExit:
@@ -4974,12 +4962,12 @@ proc runGraphics*(network: NetworkMatch = nil,
             if saveAutomatically and matchResultsVisible() and saveError.len > 0:
               sk.beginPixelUi(window)
               sk.menuLabel(saveError, vec2(24, 24), 1000, MenuAccent)
-              sk.endUi()
+              sk.finishUi()
           elif not defined(embedViewer):
             if not run.replayMode and matchResultsVisible() and saveError.len > 0:
               sk.beginPixelUi(window)
               sk.menuLabel(saveError, vec2(24, 24), 1000, MenuAccent)
-              sk.endUi()
+              sk.finishUi()
         # A HUD action can close chat. Settings manages its own text fields.
         if matchMenu == HiddenMatchMenu:
           window.syncRuneInput(
@@ -4993,6 +4981,11 @@ proc runGraphics*(network: NetworkMatch = nil,
         pingClickStarted = false
       if hooks.frame != nil and hooks.frame():
         leaveMatch = true
+      if endBenchmarkFrame(run.world.tick.int):
+        benchmarkFinished = true
+        when not defined(emscripten):
+          window.closeRequested = true
+        return
       when not defined(emscripten):
         if captureFrame(window, screenshotFrame, 3, "light_vs_dark.png"):
           window.closeRequested = true
@@ -5432,7 +5425,7 @@ proc runGraphics*(network: NetworkMatch = nil,
   when defined(embedViewer) and defined(emscripten):
     emscripten_set_main_loop(embedMainLoopStep, 0, 1)
   else:
-    while not window.closeRequested and not leaveMatch:
+    while not window.closeRequested and not leaveMatch and not benchmarkFinished:
       pollEvents()
       when not defined(emscripten):
         if not captureHidden:

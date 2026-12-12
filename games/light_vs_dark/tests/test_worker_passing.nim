@@ -33,7 +33,9 @@ proc miningTrace(queued = false): seq[uint64] =
   w.units[1].carryGold = GoldPerTrip
   for i in 0 .. 1:
     doAssert w.applyHarvest(0, w.units[i].id, w.buildings[mine].id, 0)
-    # Exact opposing approach centres expose symmetry without incidental diagonal drift.
+    # Force the first crossing head-on. Normal gold lanes steer workers
+    # around one another before they enter the checkpoint's contact range.
+    w.units[i].laneWaypoint = NoTile
     w.units[i].goal = if i == 0: arena(5, 0) else: arena(-5, 0)
     for request in w.pathQueues[0].mitems:
       if request.unitId == w.units[i].id: request.goal = w.units[i].goal

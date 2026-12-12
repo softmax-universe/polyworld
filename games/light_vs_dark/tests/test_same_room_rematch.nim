@@ -77,11 +77,14 @@ proc frame(f: Fixture, i: int) =
     # The renderer must yield to the frontend on authoritative Lobby, even
     # when this participant has not clicked the Esc return control.
     let network = f.sessions[i]
-    let quitToMenu = false
-    var leaveMatch = false
+    let quit = (confirmed: false)
+    var quitToMenu, leaveMatch = false
+    proc finishDeparture() =
+      leaveMatch = true
     proc renderedFrame() =
       rendererLobbyReturn()
     renderedFrame()
+    doAssert not quitToMenu, "A rematch must keep the participant in the room"
     if not leaveMatch: return
     f.inMatch[i] = false
   if f.clients[i].snapshot.phase == Lobby:

@@ -193,13 +193,13 @@ proc walkBlock(w: var Writer, node: Node, listDepth = 0, inQuote = false) =
     if code.len > 0 and code[^1] == '\n':
       code.setLen(code.len - 1)
     let first = w.startBlock()
-    w.put(code)
+    w.put(code, code = true)
     w.finishBlock(first, BlockCode)
   of NodeKind.Table:
     let formatted = formatTable(node)
     if formatted.len > 0:
       let first = w.startBlock()
-      w.put(formatted)
+      w.put(formatted, code = true)
       w.finishBlock(first, BlockCode)
   else:
     let first = w.startBlock()

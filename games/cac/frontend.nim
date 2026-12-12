@@ -1,8 +1,8 @@
 ## Main menu, local setup and shared Polyworld room lifecycle for CaC.
 import
   std/[options, os, strutils, tables, times, uri],
-  bumpy, chroma, opengl, pixie, silky, vmath, windy,
-  polyworld/[chrome, connections, homes, lobbies, menus, policies,
+  bumpy, chroma, pixie, silky, vmath, windy,
+  polyworld/[renderer, chrome, connections, homes, lobbies, menus, policies,
     roomclients, rooms, sounds, viewers],
   app, scene/cardrenderer, core/[battlesetup, decks, replays, sessions, sim], net/[multiplayer, web],
   ui/[amethyst, deckbuilder, multiplayerhub, multiplayerlobby, opponents, settings, singleplayer, transitions], homes as cacHomes
@@ -663,10 +663,7 @@ proc runFrontend*(app: App, connection: var Connection,
         if frontendState.browsingReplays: frameScreen = "Replays"
       app.beginCaptureFrame()
       # The arena's initialization and last battle leave 3D depth state active.
-      glDisable(GL_DEPTH_TEST)
-      glDisable(GL_STENCIL_TEST)
-      glDisable(GL_CULL_FACE)
-      glDisable(GL_SCISSOR_TEST)
+      prepareUi(sk)
       updateSounds()
       publishStatus(("Cards and Casters / " &
         (if deckMenu != NoDeckMenu: deckBuilder.status
@@ -676,7 +673,7 @@ proc runFrontend*(app: App, connection: var Connection,
       when not defined(emscripten):
         if frontendState.browsingReplays:
           replayAction = sk.drawReplayBrowser(window, replayBrowser)
-          sk.endUi()
+          sk.finishUi()
           presentMenuFrame()
           return
       if page == HomeMenu and deckMenu != NoDeckMenu:
@@ -978,7 +975,7 @@ proc runFrontend*(app: App, connection: var Connection,
         of CacRetryReplaySave:
           when not defined(emscripten):
             retryReplaySave = true
-        sk.endUi()
+        sk.finishUi()
         presentMenuFrame()
         return
       var layout: lobbies.LobbyLayout
@@ -1008,7 +1005,7 @@ proc runFrontend*(app: App, connection: var Connection,
       when not defined(emscripten):
         drawReplayRetry()
       sk.textStyle = "Default"
-      sk.endUi()
+      sk.finishUi()
       presentMenuFrame()
     pollEvents()
     waitForDisplay()

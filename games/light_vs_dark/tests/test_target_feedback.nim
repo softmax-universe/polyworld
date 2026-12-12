@@ -55,19 +55,6 @@ glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, 1200, 900)
 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth)
 doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 
-# Shared production shader/GL composite, redirect only its window framebuffer
-# to a readable color/depth FBO (hidden macOS windows have blank backbuffers).
-privateAccess(SelectionOutline)
-macro offscreenComposite(): untyped =
-  for node in parseStmt(staticRead("../../../src/polyworld/selectionoutlines.nim")):
-    if node.kind == nnkProcDef and node[0].repr == "drawOutline*":
-      result = node
-      result[0] = ident("drawOutline")
-      result[^1][1] = parseStmt("glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)")[0]
-      return
-  error("Missing outline composite")
-offscreenComposite()
-
 proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   ## Drives a contextual click through production picking and command routing.
   let hooks = GraphicsHooks()
@@ -119,15 +106,36 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   targetRoutine("playerMode")
   targetRoutine("screenPosition")
   targetRoutine("pickEntity")
+  targetRoutine("pickSelectionEntity")
+  targetRoutine("insideBox")
+  targetRoutine("boxedUnits")
   targetRoutine("structureAtTile")
   targetRoutine("buildGhostOrigin")
   targetRoutine("queuePendingBuild")
   targetRoutine("clickTilePoint")
   targetRoutine("issueSelectedMove")
+  targetRoutine("issueSelectedCast")
   targetRoutine("updatePlayerOrder")
   targetRoutine("drawBuildingOutline")
+  targetRoutine("drawUnitOutline")
   targetRoutine("drawSelectedOutline")
   targetRoutine("drawTargetOutline")
+  proc prepareOutlinePoses() =
+    ## Populate the visible pose cache that production outlines now consume.
+    unitPoseSlots.setLen(run.world.units.len)
+    unitPoses.setLen(0)
+    for index, unit in run.world.units:
+      unitPoseSlots[index] = -1
+      if not shownUnit(unit):
+        continue
+      let
+        model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
+        clip = renderUnitClip(unit, model,
+          unitClips[unit.owner][unit.kind][renderAnimation(unit)])
+      unitPoseSlots[index] = unitPoses.len
+      unitPoses.add CharacterPose()
+      scene.prepareUnitCharacter(unitPoses[^1], unit, model, clip,
+        renderUnitTime(unit, model, clip))
   let view = lookAt(cameraEye, vec3(0), vec3(0,1,0))
   let projection = perspective(45'f32, 1200'f32/900, 0.1, 1000)
   let vp = projection * view
@@ -154,6 +162,16 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     preferences: Preferences
     network: NetworkMatch
     actionCam = initActionCam(subjectMode = true)
+  targetRoutine("selectionTarget")
+  targetRoutine("selectEntity")
+  targetRoutine("clearSelection")
+  targetRoutine("selectBox")
+  targetRoutine("updateWorldSelection")
+  targetRoutine("applyPresentedSelection")
+  proc rebakeScene(initial = false) =
+    ## The extracted key handler may toggle terrain, outside these order cases.
+    raise newException(AssertionDefect,
+      "Target feedback input unexpectedly requested a terrain rebuild")
   targetRoutine("buttonHandler")
   targetRoutine("releaseHandler")
   shortcutState.resetShortcut()
@@ -166,9 +184,8 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   if invalid == "full": window.state.buttonDown.incl KeyLeftShift
   window.state.perFrame = PerFrame(buttonPressed: {MouseRight})
   updatePlayerOrder(vp, focused = invalid != "focus")
-  window.state.buttonDown = {}
+  window.state.buttonDown.excl MouseRight
   window.state.perFrame = PerFrame(buttonReleased: {MouseRight})
-  if invalid == "full": window.state.buttonDown.incl KeyLeftShift
   let before = run.stateHash()
   updatePlayerOrder(vp, focused = invalid != "focus")
   run.networked = true
@@ -208,6 +225,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   glViewport(0,0,1200,900)
   glClearColor(0,0,0,1)
   glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+  prepareOutlinePoses()
   drawSelectedOutline(view, projection, vp)
   drawTargetOutline(view, projection, vp)
   glFinish()
@@ -233,6 +251,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
     glClearColor(0,0,0,1)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+    prepareOutlinePoses()
     drawSelectedOutline(view, projection, vp)
     drawTargetOutline(view, projection, vp)
     glReadPixels(0,0,1200,900,GL_RGBA,GL_UNSIGNED_BYTE,image.data[0].addr)

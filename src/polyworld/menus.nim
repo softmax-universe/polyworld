@@ -180,7 +180,8 @@ proc readPreferences*(app: string): Preferences =
     discard app
     return Preferences()
   else:
-    let bytes = getConfig(app, "settings.json")
+    let bytes = when defined(backendBench): ""
+      else: getConfig(app, "settings.json")
     result = Preferences()
     if bytes.len > 0:
       try:

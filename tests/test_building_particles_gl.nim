@@ -1,28 +1,20 @@
 import
-  opengl, vmath, windy,
-  polyworld/particles
+  pixie, vmath, windy,
+  polyworld/particles,
+  polyworld/backends/passes/common
 
 const Size = 320
 
 let window = newWindow("Building fire fragment visibility", ivec2(Size, Size),
   visible = false, vsync = false)
-window.makeContextCurrent()
-loadExtensions()
-var framebuffer, texture, depth: GLuint
-glGenFramebuffers(1, framebuffer.addr)
-glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
-glGenTextures(1, texture.addr)
-glBindTexture(GL_TEXTURE_2D, texture)
-glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, Size, Size, 0,
-  GL_RGBA, GL_UNSIGNED_BYTE, nil)
-glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-  GL_TEXTURE_2D, texture, 0)
-glGenRenderbuffers(1, depth.addr)
-glBindRenderbuffer(GL_RENDERBUFFER, depth)
-glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, Size, Size)
-glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-  GL_RENDERBUFFER, depth)
-doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
+when defined(useMetal4):
+  initMetal(window)
+else:
+  when not (defined(useDirectX) or defined(useVulkan)):
+    window.makeContextCurrent()
+    loadExtensions()
+  initNative(window)
+let fixture = newRenderTarget(Size, Size)
 let
   eye = vec3(0, 3.4'f, 8)
   center = vec3(0, 2, 0)
@@ -39,17 +31,23 @@ system.setBuildingFireTime(1.3)
 
 proc capture(sight: openArray[uint8], viewer = -1'i32): seq[uint8] =
   ## Renders the actual flames and smoke with production fog clipping.
-  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
-  glViewport(0, 0, Size, Size)
-  glDepthMask(GL_TRUE)
-  glClearColor(0.5'f, 0.6'f, 0.5'f, 1)
-  glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+    beginFrame(Size, Size, color(0, 0, 0, 1))
+  pushTarget(fixture)
+  clear(color(0.5'f, 0.6'f, 0.5'f, 1))
   system.drawParticles(matrix, right, up, forward,
     visibility = sight, visibilityWidth = 4,
     visibilityOrigin = vec2(-2), viewer = viewer, clipToSight = true)
+  let image = captureTargetImage(fixture)
   result = newSeq[uint8](Size * Size * 4)
-  glReadPixels(0, 0, Size, Size, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
-  doAssert glGetError() == GL_NO_ERROR
+  for index, pixel in image.data:
+    result[index * 4] = pixel.r
+    result[index * 4 + 1] = pixel.g
+    result[index * 4 + 2] = pixel.b
+    result[index * 4 + 3] = pixel.a
+  popTarget()
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+    endFrame(false)
 
 proc difference(a, b: seq[uint8]): int =
   ## Counts pixels whose rendered colors differ from the empty frame.
@@ -113,9 +111,11 @@ system.setBuildingFireTime(2 + BuildingFireTail + 0.01'f)
 doAssert capture(fullSight) == hidden,
   "All flames and smoke must disappear after their finite tail."
 system.closeParticles()
-glDeleteRenderbuffers(1, depth.addr)
-glDeleteTextures(1, texture.addr)
-glDeleteFramebuffers(1, framebuffer.addr)
+fixture.destroy()
+when defined(useMetal4):
+  shutdownMetal()
+elif defined(useDirectX) or defined(useVulkan):
+  shutdownNative()
 window.close()
 echo "Building fire rendering passed: flame pixels=", flames,
   ", smoke pixels=", smoke, ", visible pixels=", full.difference(hidden),

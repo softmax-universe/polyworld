@@ -13,7 +13,7 @@ proc setupEmscripten*(
   loadingLogo = "loading-logo.png",
   logoWidth = 320,
   logoHeight = 240,
-  minimumWebglVersion = 1,
+  minimumWebglVersion = 2,
   linkOptions = ""
 ) =
   ## Configures the wasm backend and writes the bundle next to the game.
@@ -21,10 +21,13 @@ proc setupEmscripten*(
   ## preload roots below their cache directory.
   when defined(emscripten):
     let
+      checking = getCommand() == "check"
       repoDir = gameDir / ".." / ".."
       dataDir = getEnv("POLYWORLD_ART", repoDir / ".." / "polyworld_art")
       outputDir =
         if output.len > 0: absolutePath(output)
+        elif getEnv("POLYWORLD_WEB_DIR").len > 0:
+          absolutePath(getEnv("POLYWORLD_WEB_DIR"))
         else: gameDir / "emscripten"
       shellTemplate =
         if defined(replayViewer):
@@ -42,13 +45,14 @@ proc setupEmscripten*(
         preJs.add " --pre-js " & quoteShell(path)
     var preload = "--preload-file " & quoteShell(dataDir & "@/polyworld_art")
     var logo = ""
-    if not dirExists(outputDir):
+    if not checking and not dirExists(outputDir):
       mkDir(outputDir)
-    if game.len > 0:
+    # Semantic checks do not execute packers and must not require staged assets.
+    if game.len > 0 and not checking:
       let
         variant = if defined(webPng): "png" else: "ktx2"
         cache = repoDir / "tmp" / "webassets" / (game & "-" & variant)
-        packer = cache / ("pack_assets" & ExeExt)
+        packer = cache / "pack_assets".addFileExt(ExeExt)
         options = if defined(webPng): " -d:webPng" else: ""
       if not dirExists(cache):
         mkDir(cache)
@@ -60,16 +64,17 @@ proc setupEmscripten*(
         " " & quoteShell(cache)
       if dirExists(cache / "public"):
         cpDir(cache / "public", outputDir)
-      let
-        logoFile = outputDir / loadingLogo
-        logoData = readFile(cache / loadingLogo)
-      if not fileExists(logoFile) or readFile(logoFile) != logoData:
-        writeFile(logoFile, logoData)
-      logo = "<img id=\"loading-logo\" alt=\"Game logo\" " &
-        "width=\"" & $logoWidth & "\" height=\"" & $logoHeight &
-        "\" src=\"" & loadingLogo & "?v=" &
-        $hash(logoData) & "\" " &
-        "fetchpriority=\"high\">"
+      if loadingLogo.len > 0:
+        let
+          logoFile = outputDir / loadingLogo
+          logoData = readFile(cache / loadingLogo)
+        if not fileExists(logoFile) or readFile(logoFile) != logoData:
+          writeFile(logoFile, logoData)
+        logo = "<img id=\"loading-logo\" alt=\"Game logo\" " &
+          "width=\"" & $logoWidth & "\" height=\"" & $logoHeight &
+          "\" src=\"" & loadingLogo & "?v=" &
+          $hash(logoData) & "\" " &
+          "fetchpriority=\"high\">"
       preload = "--preload-file " & quoteShell(cache / "stage" & "@/polyworld_art")
       for asset in preloadMounts:
         preload.add " --preload-file " & quoteShell(
@@ -91,24 +96,23 @@ proc setupEmscripten*(
         "_main,_malloc,_free,_windy_websocket_open_callback," &
         "_windy_websocket_message_callback,_windy_websocket_error_callback," &
         "_windy_websocket_close_callback")
-    let shellData = readFile(shellTemplate).replace("<!-- GAME_LOGO -->", logo)
-    if not fileExists(shellFile) or readFile(shellFile) != shellData:
-      writeFile(shellFile, shellData)
-    switch("nimcache", outputDir / "tmp")
+    if not checking:
+      let shellData = readFile(shellTemplate).replace("<!-- GAME_LOGO -->", logo)
+      if not fileExists(shellFile) or readFile(shellFile) != shellData:
+        writeFile(shellFile, shellData)
+    if not checking:
+      switch("nimcache", outputDir / "tmp")
     switch("threads", "off")
     --os:linux
     --cpu:wasm32
     --cc:clang
-    when defined(windows):
-      --clang.exe:emcc.bat
-      --clang.linkerexe:emcc.bat
-      --clang.cpp.exe:emcc.bat
-      --clang.cpp.linkerexe:emcc.bat
-    else:
-      --clang.exe:emcc
-      --clang.linkerexe:emcc
-      --clang.cpp.exe:emcc
-      --clang.cpp.linkerexe:emcc
+    let emcc =
+      when defined(windows):
+        if findExe("emcc.exe").len > 0: "emcc.exe" else: "emcc.bat"
+      else:
+        "emcc"
+    for option in ["clang.exe", "clang.linkerexe", "clang.cpp.exe", "clang.cpp.linkerexe"]:
+      switch(option, emcc)
     --gc:arc
     --exceptions:goto
     --define:noSignalHandler

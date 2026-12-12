@@ -2,7 +2,7 @@ import gameviews
 import
   std/[algorithm, os],
   chroma, pixie, silky, vmath, windy,
-  actioncam, chrome, gameuis, inputs, metrics, screenshots
+  actioncam, chrome, gameuis, inputs, metrics, screenshots, renderer
 
 const
   StatsWidth* = 1440.0'f
@@ -529,7 +529,7 @@ proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
   if options.useHudScale:
     sk.beginPixelUi(window)
   else:
-    sk.beginUi(window, window.size)
+    sk.beginGameUi(window, window.size)
   sk.drawStats(window, statsViewport(layout, scale, options), state, current, history,
     options, drawFooter)
-  sk.endUi()
+  sk.finishUi()

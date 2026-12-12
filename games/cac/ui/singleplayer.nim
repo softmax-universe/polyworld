@@ -2,7 +2,7 @@
 ## hands a mutable deck to the editor or writes the player's collection.
 import std/tables
 import bumpy, pixie, silky, vmath, windy
-import polyworld/[homes, sounds]
+import polyworld/[homes, renderer, sounds]
 import ../app, ../core/[core, cardset, decks, explanations], ../scene/cardrenderer,
   amethyst, cardfaces, deckpanel, frontendassets, hud, silkyfaces, uiscale, carousel, multiplayerchrome, navigation
 export carousel
@@ -261,7 +261,7 @@ proc beginSinglePlayer*(app: App, title = "Single Player"): Vec2 =
   sk.uiScale = min(cacUiScale(window, canvas),
     min(pixels.x / singlePlayerCanvas(pixels).x,
       pixels.y / singlePlayerCanvas(pixels).y))
-  sk.beginUi(window, window.size)
+  sk.beginGameUi(window, window.size)
   sk.drawHomeBackground(window)
   result = pixels / sk.uiScale
   sk.drawRect(vec2(0), result, rgbx(7, 8, 20, 172))

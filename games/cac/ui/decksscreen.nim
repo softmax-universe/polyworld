@@ -6,8 +6,8 @@
 ## Its pieces of chrome (the sky and the title plaque) are shared with the
 ## Binder; ui/deckbuilder.nim runs the two screens, and their buttons.
 import
-  bumpy, chroma, opengl, pixie, silky, vmath, windy,
-  polyworld/[chrome, sounds],
+  bumpy, chroma, pixie, silky, vmath, windy,
+  polyworld/[chrome, renderer, sounds],
   ../app, ../core/[core, decks], ../scene/[cardrenderer, courtyard,
     heroselectstage], amethyst, cardfaces, frontendassets, uiscale
 from hud import HudGold, HudIvory
@@ -150,13 +150,10 @@ proc drawNightSky*(app: App, time: float32) =
     eye = selectionCamera(aspect)
     view = lookAt(eye, HeroSelectCameraTarget, vec3(0, 1, 0))
     projection = perspective(SkyFov, aspect, CameraNear, CameraFar)
-  glViewport(0, 0, size.x, size.y)
-  glDepthMask(GL_TRUE)
-  glClearColor(0.035, 0.045, 0.065, 1)
-  glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+  clearFrame(color(0.035, 0.045, 0.065, 1))
   app.selectionStage.drawSky(projection * view, eye, time,
     brightness = SkyBrightness)
-  glDisable(GL_DEPTH_TEST)
+  prepareUi(app.sk)
 
 proc beginDeckMenu*(app: App, time: float32, minimumCanvas = vec2(0)): Vec2 =
   ## Starts a Decks or Binder frame over the night sky, scaled as the other
@@ -172,7 +169,7 @@ proc beginDeckMenu*(app: App, time: float32, minimumCanvas = vec2(0)): Vec2 =
   if minimumCanvas.x > 0 and minimumCanvas.y > 0:
     sk.uiScale = min(sk.uiScale,
       min(size.x / minimumCanvas.x, size.y / minimumCanvas.y))
-  sk.beginUi(window, window.size)
+  sk.beginGameUi(window, window.size)
   size / sk.uiScale
 
 proc plaqueRect*(view: Vec2, centerX = -1'f32): Rect =

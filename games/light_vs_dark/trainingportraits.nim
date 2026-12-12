@@ -1,7 +1,8 @@
 ## Builds full-body production and summoning portraits from match models.
 import std/tables
-import opengl, pixie, silky, vmath
-import polyworld/[characters, shadows, toon]
+import chroma, pixie, silky, vmath
+import polyworld/[characters, renderer, shadows, toon]
+from polyworld/backends/passes/common import clear
 import appearances, content, symbols
 
 const
@@ -78,61 +79,25 @@ proc centerModel(image: Image): Image =
 proc addTrainingPortraits*(builder: AtlasBuilder, scene: CharacterScene,
     models: openArray[array[UnitKind, CharacterModel]]) =
   ## Renders each distinct model once and packs it into the match's HUD atlas.
-  var
-    framebuffer, texture, depth: GLuint
-    viewport: array[4, GLint]
-    clearColor: array[4, GLfloat]
-    readFbo, drawFbo, renderbuffer: GLint
+  var target = newFrameTarget(RenderSize, RenderSize)
   let
-    hadScissor = glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE
-    hadDepth = glIsEnabled(GL_DEPTH_TEST) == GL_TRUE
-    hadCull = glIsEnabled(GL_CULL_FACE) == GL_TRUE
     worldShadows = sunShadowsEnabled
     worldLight = scene.toon.lightDirection
-  glGetIntegerv(GL_VIEWPORT, viewport[0].addr)
-  glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor[0].addr)
-  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, readFbo.addr)
-  glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, drawFbo.addr)
-  glGetIntegerv(GL_RENDERBUFFER_BINDING, renderbuffer.addr)
+    worldView = scene.toon.view
+    worldProjection = scene.toon.proj
+    worldEye = scene.toon.cameraPosition
+  pushFrameTarget(target)
   defer:
     sunShadowsEnabled = worldShadows
     scene.toon.lightDirection = worldLight
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, readFbo.GLuint)
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo.GLuint)
-    glBindRenderbuffer(GL_RENDERBUFFER, renderbuffer.GLuint)
-    glDeleteRenderbuffers(1, depth.addr)
-    glDeleteTextures(1, texture.addr)
-    glDeleteFramebuffers(1, framebuffer.addr)
-    glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
-    glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3])
-    if hadScissor: glEnable(GL_SCISSOR_TEST)
-    if not hadDepth: glDisable(GL_DEPTH_TEST)
-    if not hadCull: glDisable(GL_CULL_FACE)
+    scene.toon.view = worldView
+    scene.toon.proj = worldProjection
+    scene.toon.cameraPosition = worldEye
+    popFrameTarget()
+    target.destroyFrameTarget()
   sunShadowsEnabled = false
-  glGenFramebuffers(1, framebuffer.addr)
-  glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
-  glGenTextures(1, texture.addr)
-  glBindTexture(GL_TEXTURE_2D, texture)
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8.GLint, RenderSize, RenderSize,
-    0, GL_RGBA, GL_UNSIGNED_BYTE, nil)
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST.GLint)
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST.GLint)
-  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
-    texture, 0)
-  glGenRenderbuffers(1, depth.addr)
-  glBindRenderbuffer(GL_RENDERBUFFER, depth)
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT16,
-    RenderSize, RenderSize)
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-    GL_RENDERBUFFER, depth)
-  if glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE:
-    raise newException(ValueError, "Unable to allocate the training portrait framebuffer.")
-  glViewport(0, 0, RenderSize, RenderSize)
-  glDisable(GL_SCISSOR_TEST)
-  glClearColor(0, 0, 0, 0)
   scene.toon.lightDirection = normalize(vec3(0.3, -0.7, -1))
 
-  let image = newImage(RenderSize, RenderSize)
   var cached: Table[pointer, string]
   for player, roster in models:
     for kind in UnitKind:
@@ -151,12 +116,9 @@ proc addTrainingPortraits*(builder: AtlasBuilder, scene: CharacterScene,
       scene.toon.view = camera.view
       scene.toon.proj = camera.projection
       scene.toon.cameraPosition = camera.eye
-      glDepthMask(GL_TRUE)
-      glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+      clear(color(0, 0, 0, 0))
       scene.drawCharacter(pose)
-      glReadPixels(0, 0, RenderSize, RenderSize, GL_RGBA, GL_UNSIGNED_BYTE,
-        image.data[0].addr)
-      image.flipVertical()
+      let image = renderer.readFrameImage(RenderSize, RenderSize)
       if not builder.addImage(key, image.centerModel()):
         raise newException(ValueError, "The UI atlas is too small for training portraits.")
       cached[identity] = key

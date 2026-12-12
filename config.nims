@@ -2,18 +2,33 @@ import std/[os, strutils]
 
 switch("hint", "[CC]:off")
 
+when (defined(useDirectX) and defined(useVulkan)) or
+    (defined(useMetal4) and (defined(useDirectX) or defined(useVulkan))):
+  error("Select one rendering backend per build.")
+
+# nim check skips the external compiler that writes glTF's temporary SPIR-V.
+# Use packaged shaders for semantic checks only, even on a clean checkout.
+when defined(useVulkan):
+  if getCommand() == "check":
+    switch("define", "shadyBinaryShaders")
+
 --path:"src"
 let
   projectRoot = currentSourcePath().parentDir
+  explicitDependencies = getEnv("POLYWORLD_DEPS")
+  localDependencies = projectRoot / ".deps"
   checkoutRoot = getHomeDir() / "p"
-  useCheckoutRoot = dirExists(checkoutRoot)
+  useCheckoutRoot = explicitDependencies.len == 0 and
+    not dirExists(localDependencies) and dirExists(checkoutRoot)
   localCache = projectRoot / "tmp" / "coworld" / "deps"
   dependencyRoot =
-    if useCheckoutRoot: checkoutRoot
-    else: getEnv("POLYWORLD_DEPS",
-      if dirExists(localCache): localCache else: projectRoot.parentDir)
-if useCheckoutRoot:
-  switch("noNimblePath")
+    if explicitDependencies.len > 0: explicitDependencies
+    elif dirExists(localDependencies): localDependencies
+    elif useCheckoutRoot: checkoutRoot
+    elif dirExists(localCache): localCache
+    else: projectRoot.parentDir
+# Never let an installed package silently override the selected checkout set.
+switch("noNimblePath")
 for line in readFile(projectRoot / "nimby.lock").splitLines():
   let fields = line.splitWhitespace()
   if fields.len == 0:
@@ -27,10 +42,9 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
         directory / "src"
       else:
         directory
-  if useCheckoutRoot:
-    if overridePath.len == 0 and not dirExists(directory):
-      raise newException(IOError, "Missing Polyworld dependency checkout at " & directory)
-    switch("excludePath", source)
+  if overridePath.len == 0 and not dirExists(directory):
+    raise newException(IOError, "Missing Polyworld dependency checkout at " & directory)
+  switch("excludePath", source)
   switch("path", if overridePath.len > 0: overridePath else: source)
 
 --define:nimTypeNames
@@ -50,15 +64,12 @@ when defined(cogent):
     {.error: "The cogent connection is native. Build browser clients without -d:cogent.".}
   when defined(headless) or defined(coworld):
     {.error: "A headless build is the server's and has no cogent. Build the client, without -d:headless: its tests run without a window.".}
-  if useCheckoutRoot:
-    let aideSource = checkoutRoot / "aide-sdk" / "nim" / "src"
-    if not dirExists(aideSource):
-      raise newException(IOError, "Missing Polyworld SDK checkout at " & aideSource)
-    switch("excludePath", aideSource)
-    switch("path", aideSource)
-  else:
-    switch("path", getEnv("SOFTMAX_AIDE_PATH",
-      getEnv("POLYWORLD_DEPS", projectRoot.parentDir) / "aide-sdk" / "nim" / "src"))
+  let aideSource = getEnv("SOFTMAX_AIDE_PATH",
+    dependencyRoot / "aide-sdk" / "nim" / "src")
+  if not dirExists(aideSource):
+    raise newException(IOError, "Missing Polyworld SDK checkout at " & aideSource)
+  switch("excludePath", aideSource)
+  switch("path", aideSource)
 
 when defined(coworld):
   when defined(emscripten):

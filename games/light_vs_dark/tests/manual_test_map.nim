@@ -19,7 +19,7 @@ proc riverbedHeight(x, y: int32): int16 =
     distance = abs(float32(x) - center)
   int16(round(clamp((distance - halfWidth - 1.1'f) * 2.0'f, -3.0'f, 0.0'f)))
 
-proc arenaMap(): MapData =
+proc arenaMap*(): MapData =
   ## Opens the middle field around a shallow ford, with lumber on the flanks.
   const Cells = TestMapSide * TestMapSide
   result = MapData(seed: DefaultSeed, side: TestMapSide,
@@ -64,13 +64,13 @@ proc arenaMap(): MapData =
         water.tiles[index] = Tile(flags: TileExists, tops: Surface, bottoms: Surface)
   result.terrain = @[ground, water]
 
-proc createTestMatch*(): Game =
+proc createTestMatch*(map = arenaMap()): Game =
   ## Use the regular game controls without adding this fixture to match setup.
   var config = defaultConfig(2)
   config.playerSlot = 1
   config.players[0].name = "Test Army"
   config.players[1].name = "Practice Targets"
-  result = newGame(arenaMap(), config.maxTicks, config.diplomacySettings)
+  result = newGame(map, config.maxTicks, config.diplomacySettings)
   result.replayData.config = config.gameConfig()
   result.replayPlayer = ReplayPlayer(data: result.replayData)
   let w = result.world

@@ -28,6 +28,13 @@ proc store[T](buffer: var UniformBuffer, offset: int, value: T) =
   ## Copies a single native scalar into an aligned uniform field.
   copyMem(buffer.data[offset].addr, value.unsafeAddr, sizeof(T))
 
+proc packedMat4(field: ShaderField): bool {.inline.} =
+  ## Vmath stores Mat4 columns contiguously; Metal float4 columns have no padding.
+  sizeof(Mat4) == 16 * sizeof(float32) and
+    field.size == sizeof(Mat4) and field.matrixStride == 4 * sizeof(float32) and
+    field.scalarBytes == sizeof(float32) and
+    field.columns == 4 and field.components == 4
+
 proc writeValue[T](
   buffer: var UniformBuffer,
   field: ShaderField,
@@ -95,6 +102,10 @@ proc writeValue[T](
   elif T is Mat3 or T is Mat4:
     const dimensions = when T is Mat3: 3 else: 4
     field.requireKind("float" & $dimensions & "x" & $dimensions)
+    when T is Mat4:
+      if field.packedMat4():
+        buffer.store(offset, value)
+        return
     for column in 0 ..< dimensions:
       for row in 0 ..< dimensions:
         buffer.store(offset + column * field.matrixStride + row * 4,
@@ -132,6 +143,13 @@ proc setUniform*[T](
         "Uniform " & field.name & " expects " & $field.count &
           " elements, got " & $value.len
       )
+    when typeof(value[low(value)]) is Mat4:
+      field.requireKind("float4x4")
+      if field.packedMat4() and field.stride == sizeof(Mat4):
+        if value.len > 0:
+          copyMem(buffer.data[field.offset].addr,
+            value[low(value)].unsafeAddr, value.len * sizeof(Mat4))
+        return true
     var offset = field.offset
     for item in value:
       buffer.writeValue(field, offset, item)

@@ -499,6 +499,8 @@ var
   waterOffset: Uniform[Vec2]
   waterOpacity: Uniform[float32]
   waterHighlightOpacity: Uniform[float32]
+  solidWaterColor: Uniform[Vec4]
+  solidWaterLift, solidWaterFog: Uniform[float32]
 
 proc waterVert(
     gl_Position: var Vec4,
@@ -557,6 +559,20 @@ proc waterFrag(
   fragColor = vec4(water.x, water.y, water.z,
     clamp(waterOpacity + specular * envLightLevel * waterHighlightOpacity,
       0.0, 1.0))
+
+## Prop shader: baked vertex colors with half-lambert lighting.
+
+proc solidWaterVert(gl_Position: var Vec4, vertPos: Vec3, worldXZ: var Vec2) =
+  worldXZ = vec2(vertPos.x, vertPos.z)
+  gl_Position = mvp * vec4(vertPos.x, vertPos.y + solidWaterLift, vertPos.z, 1.0)
+
+proc solidWaterFrag(fragColor: var Vec4, worldXZ: Vec2) =
+  ## Composites a flat colour with the scene already behind the water.
+  var opacity = solidWaterColor.w
+  if solidWaterFog > 0.5:
+    let uv = (worldXZ + vec2(visibilityOffset)) * visibilityScale
+    opacity = opacity * smoothstep(0.05, 0.95, texture(visibilityTex, uv).x)
+  fragColor = vec4(solidWaterColor.xyz * opacity, opacity)
 
 ## Prop shader: baked vertex colors with half-lambert lighting.
 
@@ -772,5 +788,73 @@ proc texturedInstantFrag(
     litColor.x * visibility + gray * (1.0 - visibility),
     litColor.y * visibility + gray * (1.0 - visibility),
     litColor.z * visibility + gray * (1.0 - visibility),
+    propTint.w
+  )
+
+proc texturedOpaqueFrag(
+    fragColor: var Vec4,
+    fragUv: Vec3,
+    fragmentNormal,
+    fragmentPosition: Vec3,
+    shadowPos: Vec3,
+    fragTint: Vec3
+) =
+  ## Opaque textured prop shading (tree trunks, rocks) without alpha discard.
+  let
+    texel = texture(treeTextures, fragUv)
+    visibilityUv = vec2(
+      (fragmentPosition.x + visibilityOffset) * visibilityScale,
+      (fragmentPosition.z + visibilityOffset) * visibilityScale
+    )
+    visibility = smoothstep(
+      0.05,
+      0.95,
+      texture(visibilityTex, visibilityUv).x
+    )
+    paint = vec3(
+      texel.x * fragTint.x, texel.y * fragTint.y, texel.z * fragTint.z)
+    litColor = envShadeTwoSided(
+      paint, fragmentNormal, sampleSunShadow(shadowPos)) *
+      ambientVisibility(fragmentPosition)
+    gray = dot(litColor, vec3(0.30, 0.59, 0.11)) * 0.32
+  fragColor = vec4(
+    litColor.x * visibility + gray * (1.0 - visibility),
+    litColor.y * visibility + gray * (1.0 - visibility),
+    litColor.z * visibility + gray * (1.0 - visibility),
     1.0
+  )
+
+proc texturedInstantOpaqueFrag(
+    fragColor: var Vec4,
+    fragUv: Vec3,
+    fragmentNormal,
+    fragmentPosition: Vec3,
+    shadowPos: Vec3,
+    fragTint: Vec3
+) =
+  ## Opaque standalone textured prop shading (buildings, rocks) without discard.
+  let
+    texel = texture(treeTextures, fragUv)
+    visibilityUv = vec2(
+      (fragmentPosition.x + visibilityOffset) * visibilityScale,
+      (fragmentPosition.z + visibilityOffset) * visibilityScale
+    )
+    visibility = smoothstep(
+      0.05,
+      0.95,
+      texture(visibilityTex, visibilityUv).x
+    )
+    paint = vec3(
+      texel.x * propTint.x * fragTint.x,
+      texel.y * propTint.y * fragTint.y,
+      texel.z * propTint.z * fragTint.z)
+    litColor = envShadeTwoSided(
+      paint, fragmentNormal, sampleSunShadow(shadowPos)) *
+      ambientVisibility(fragmentPosition)
+    gray = dot(litColor, vec3(0.30, 0.59, 0.11)) * 0.32
+  fragColor = vec4(
+    litColor.x * visibility + gray * (1.0 - visibility),
+    litColor.y * visibility + gray * (1.0 - visibility),
+    litColor.z * visibility + gray * (1.0 - visibility),
+    propTint.w
   )

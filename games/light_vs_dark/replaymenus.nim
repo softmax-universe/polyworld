@@ -5,13 +5,18 @@ import
 
 export sharedReplayMenus except drawReplayBrowser
 
+const LvdReplayBrowserStyle = ReplayBrowserStyle(
+  browserStorage: defined(emscripten), managedStorage: true
+)
+
 proc drawReplayBrowser*(
   sk: Silky, window: Window, ui: var ReplayBrowserUi,
   entries: openArray[ReplayEntry], folder: string, message = ""
 ): ReplayBrowserResult =
-  ## Supplies LvD's replay version and clock to the shared desktop browser.
+  ## Supplies LvD's replay version and clock to the shared replay browser.
   sharedReplayMenus.drawReplayBrowser(
-    sk, window, ui, entries, folder, ReplayGameVersion, TickRate, message
+    sk, window, ui, entries, folder, ReplayGameVersion, TickRate, message,
+    style = LvdReplayBrowserStyle, useHudScale = true
   )
 
 proc drawReplayBrowser*(
@@ -19,5 +24,6 @@ proc drawReplayBrowser*(
 ): ReplayBrowserResult =
   ## Supplies LvD's replay metadata to the shared library controller.
   sharedReplayMenus.drawReplayBrowser(
-    sk, window, browser, ReplayGameVersion, TickRate
+    sk, window, browser, ReplayGameVersion, TickRate,
+    style = LvdReplayBrowserStyle, useHudScale = true
   )

@@ -33,6 +33,18 @@ const
   GlyphDim = rgbx(112, 121, 138, 255)
 
 type
+  TransportStyle* = object
+    ## Optional presentation hooks; playback actions stay in the shared bar.
+    background*: proc(sk: Silky, panel: GameUiPanel)
+    control*: proc(sk: Silky, panel: GameUiPanel, active: bool)
+    timeline*: proc(sk: Silky, panel: GameUiPanel, value, maximum: float32,
+      recorded: bool)
+    glyphColor*: ColorRGBX = GlyphColor
+    activeColor*: ColorRGBX = GlyphActive
+    dimColor*: ColorRGBX = GlyphDim
+    textColor*: ColorRGBX = rgbx(190, 198, 214, 255)
+    font*: string = "Hud"
+
   TransportPanels* = object
     controls*: array[5, GameUiPanel]
     loop*: GameUiPanel
@@ -50,7 +62,7 @@ type
     recordedTicks*: int32
       ## Simulated tape extent, or contiguous received extent for streams.
     durationTicks*: int32
-      ## Configured match length. Live scrubber uses this until the game ends.
+      ## Configured match length; zero lets a live timeline grow with its tape.
     over*: bool
     restoreTick*: int32
       ## Checkpoint to restore before catching up. -1 means none.
@@ -59,8 +71,15 @@ type
     accumulator*: float32
     seekSerial*: int
     automaticSeek*: bool
+    loopHoldSeconds*: float32
+      ## Real-time hold at the final tick before an automatic loop seek.
+    loopHoldElapsed*: float32
     tickRate: int32
     customSpeed: int32
+
+proc unlimitedLive(player: Player): bool =
+  ## Returns whether a live match has no configured end or resolved outcome.
+  player.live and player.durationTicks == 0 and not player.over
 
 proc speed*(player: Player): int32 =
   ## Returns the selected realtime multiplier.
@@ -71,7 +90,7 @@ proc speed*(player: Player): int32 =
 
 proc timelineEnd*(player: Player): int32 =
   ## Returns the right edge of the scrubber.
-  if player.live and not player.over:
+  if player.live and not player.over and player.durationTicks > 0:
     player.durationTicks
   else:
     max(player.recordedTicks, 0)
@@ -100,13 +119,15 @@ proc initPlayer*(
     durationTicks: int32,
     playing = true,
     speed = 1'i32,
-    repeating = not live
+    repeating = not live,
+    loopHoldSeconds = 0.0'f32
 ): Player =
   ## Starts in play; recorded transports loop unless asked otherwise.
   result.live = live
   result.durationTicks = max(durationTicks, 0)
   result.playing = playing
   result.repeating = repeating
+  result.loopHoldSeconds = max(loopHoldSeconds, 0.0'f32)
   result.setPlaybackSpeed(speed)
   result.restoreTick = -1
   result.targetTick = -1
@@ -133,6 +154,7 @@ proc seekTo*(player: var Player, tick: int32, play = true,
   ## then resimulate up to it.
   inc player.seekSerial
   player.automaticSeek = automatic
+  player.loopHoldElapsed = 0
   let wanted = clamp(tick, 0'i32,
     if player.streamed: player.recordedTicks else: player.timelineEnd)
   if wanted < player.tick:
@@ -160,16 +182,23 @@ proc stepForward*(player: var Player) =
   ## Pauses and moves exactly one tick forward.
   player.playing = false
   player.accumulator = 0
-  player.seekTo(player.tick + 1, play = false)
+  let next = min(player.tick.int64 + 1, int32.high.int64).int32
+  player.seekTo(next, play = false)
+  if player.unlimitedLive and not player.streamed and
+      next > player.recordedTicks:
+    player.targetTick = next
 
 proc pause*(player: var Player) =
   ## Stops realtime playback and any catch-up.
   player.playing = false
   player.targetTick = -1
+  player.loopHoldElapsed = 0
 
 proc play*(player: var Player) =
   ## Starts playback, rewinding first when already at the end.
-  if not player.streamed and player.tick >= player.timelineEnd and player.timelineEnd > 0:
+  player.loopHoldElapsed = 0
+  if not player.streamed and not player.unlimitedLive and
+      player.tick >= player.timelineEnd and player.timelineEnd > 0:
     player.seekTo(0)
   else:
     player.playing = true
@@ -191,7 +220,7 @@ proc reachedEnd(player: Player): bool =
   if player.over:
     return true
   if player.live:
-    return player.tick >= player.durationTicks
+    return player.durationTicks > 0 and player.tick >= player.durationTicks
   player.tick >= player.recordedTicks
 
 proc takeRestore*(player: var Player): int32 =
@@ -201,9 +230,22 @@ proc takeRestore*(player: var Player): int32 =
   if result >= 0:
     player.accumulator = 0
 
+proc loopHoldRemaining*(player: Player): float32 =
+  ## Seconds remaining in the end-of-replay hold before automatic looping, or 0.
+  if player.reachedEnd and player.repeating and player.playing and
+      player.targetTick < 0 and player.loopHoldSeconds > 0:
+    max(0.0'f32, player.loopHoldSeconds - player.loopHoldElapsed)
+  else:
+    0.0'f32
+
 proc startFrame*(player: var Player, dt: float32, tickRate: int32) =
   ## Accounts realtime time when not catching up.
   player.tickRate = max(tickRate, 1)
+  if player.reachedEnd and player.repeating and player.playing and
+      player.targetTick < 0 and player.loopHoldSeconds > 0:
+    player.loopHoldElapsed += max(dt, 0.0'f32)
+    return
+  player.loopHoldElapsed = 0
   if player.targetTick >= 0 or not player.playing:
     return
   player.accumulator = min(
@@ -225,8 +267,12 @@ proc shouldTick*(
       return false
   if player.reachedEnd:
     if player.repeating and player.timelineEnd > 0:
-      player.seekTo(0, automatic = true)
+      if player.loopHoldSeconds <= 0 or
+          (player.playing and player.loopHoldElapsed >= player.loopHoldSeconds):
+        player.loopHoldElapsed = 0
+        player.seekTo(0, automatic = true)
       return false
+    player.loopHoldElapsed = 0
     player.playing = false
     player.targetTick = -1
     player.accumulator = 0
@@ -303,13 +349,16 @@ proc drawIcon(
     panel: GameUiPanel,
     name: string,
     active = false,
-    dim = false
+    dim = false,
+    style = TransportStyle()
 ) =
   ## Draws one transport glyph with no text label.
   let color =
-    if active: GlyphActive
-    elif dim: GlyphDim
-    else: GlyphColor
+    if active: style.activeColor
+    elif dim: style.dimColor
+    else: style.glyphColor
+  if style.control != nil:
+    style.control(sk, panel, active)
   sk.drawGlyph(name, panel, color)
 
 proc clicked(
@@ -324,13 +373,16 @@ proc clicked(
     else: window.buttonPressed[MouseLeft]
   pressed and panel.contains(sk.mousePos)
 
-proc drawFullscreen(sk: Silky, panel: GameUiPanel, active: bool) =
+proc drawFullscreen(sk: Silky, panel: GameUiPanel, active: bool,
+    style = TransportStyle()) =
   ## Draws expanding or contracting corners without an extra atlas asset.
   let
-    color = if active: GlyphActive else: GlyphColor
+    color = if active: style.activeColor else: style.glyphColor
     inset = 14.0'f
     length = 14.0'f
     thickness = 4.0'f
+  if style.control != nil:
+    style.control(sk, panel, active)
   for y in 0 .. 1:
     for x in 0 .. 1:
       let
@@ -359,10 +411,14 @@ proc drawTransport*(
     actionCam: var ActionCam,
     followSelection: var bool,
     statsToggle: ptr bool = nil,
-    keyboardAliases = true
+    keyboardAliases = true,
+    style = TransportStyle()
 ) =
   ## Draws the shared play/replay bar and applies clicks.
-  sk.drawRibbon(panel)
+  if style.background != nil:
+    style.background(sk, panel)
+  else:
+    sk.drawRibbon(panel)
   let playing = player.playing or player.targetTick >= 0
   # Size the tick label for the widest one this timeline can show, so a
   # large Hud font widens its column instead of clipping it.
@@ -370,8 +426,11 @@ proc drawTransport*(
   hudScratch.add "Tick "
   hudScratch.addHudInt(player.timelineEnd.int)
   hudScratch.add " / "
-  hudScratch.addHudInt(player.timelineEnd.int)
-  let tickLabelW = max(TickLabelW, sk.getTextSize("Hud", hudScratch).x + 16)
+  if player.unlimitedLive:
+    hudScratch.add "LIVE"
+  else:
+    hudScratch.addHudInt(player.timelineEnd.int)
+  let tickLabelW = max(TickLabelW, sk.getTextSize(style.font, hudScratch).x + 16)
   let
     slots = panel.transportPanels(statsToggle != nil, tickLabelW)
     skipStart = slots.controls[0]
@@ -381,12 +440,12 @@ proc drawTransport*(
     skipEnd = slots.controls[4]
     loopBtn = slots.loop
     speeds = slots.speeds
-  sk.drawIcon(skipStart, "skip_to_start")
-  sk.drawIcon(stepBackBtn, "previous_frame")
-  sk.drawIcon(playBtn, if playing: "pause" else: "play")
-  sk.drawIcon(stepFwdBtn, "next_frame")
-  sk.drawIcon(skipEnd, "skip_to_end")
-  sk.drawIcon(loopBtn, "loop", player.repeating)
+  sk.drawIcon(skipStart, "skip_to_start", style = style)
+  sk.drawIcon(stepBackBtn, "previous_frame", style = style)
+  sk.drawIcon(playBtn, if playing: "pause" else: "play", style = style)
+  sk.drawIcon(stepFwdBtn, "next_frame", style = style)
+  sk.drawIcon(skipEnd, "skip_to_end", style = style)
+  sk.drawIcon(loopBtn, "loop", player.repeating, style = style)
   if window.clicked(sk, skipStart, keyboardAliases):
     player.skipToStart()
   elif window.clicked(sk, stepBackBtn, keyboardAliases):
@@ -400,27 +459,32 @@ proc drawTransport*(
   elif window.clicked(sk, loopBtn, keyboardAliases):
     player.repeating = not player.repeating
   for i, button in speeds:
-    sk.drawIcon(button, SpeedIcons[i], player.speed == PlayerSpeeds[i])
+    sk.drawIcon(button, SpeedIcons[i], player.speed == PlayerSpeeds[i], style = style)
     if window.clicked(sk, button, keyboardAliases):
       player.setSpeed(i)
   let
     scrubOrigin = slots.scrub.origin
     scrubSize = slots.scrub.size
     endTick = max(player.timelineEnd, 1)
-  sk.drawBar(
-    scrubOrigin,
-    scrubSize,
-    player.tick.float32,
-    endTick.float32,
-    rgbx(96, 132, 190, 255)
-  )
-  sk.drawBar(
-    slots.recorded.origin,
-    slots.recorded.size,
-    player.recordedTicks.float32,
-    endTick.float32,
-    rgbx(151, 82, 199, 255)
-  )
+  if style.timeline != nil:
+    style.timeline(sk, slots.scrub, player.tick.float32, endTick.float32, false)
+    style.timeline(sk, slots.recorded, player.recordedTicks.float32,
+      endTick.float32, true)
+  else:
+    sk.drawBar(
+      scrubOrigin,
+      scrubSize,
+      player.tick.float32,
+      endTick.float32,
+      rgbx(96, 132, 190, 255)
+    )
+    sk.drawBar(
+      slots.recorded.origin,
+      slots.recorded.size,
+      player.recordedTicks.float32,
+      endTick.float32,
+      rgbx(151, 82, 199, 255)
+    )
   let scrubDown =
     if keyboardAliases: window.mouseDown(MouseLeft)
     else: window.buttonDown[MouseLeft]
@@ -436,18 +500,18 @@ proc drawTransport*(
   if statsToggle != nil:
     let automatic = actionCam.subjectMode and actionCam.enabled and
       (actionCam.director.overview or actionCam.director.finalResults)
-    sk.drawIcon(slots.stats, "stats", statsToggle[] or automatic)
+    sk.drawIcon(slots.stats, "stats", statsToggle[] or automatic, style = style)
     if window.clicked(sk, slots.stats, keyboardAliases):
       if automatic and not statsToggle[]:
         actionCam.director.dismissOverview()
       else:
         statsToggle[] = not statsToggle[]
   let actionBtn = slots.camera
-  sk.drawIcon(actionBtn, "action_cam", actionCam.enabled)
+  sk.drawIcon(actionBtn, "action_cam", actionCam.enabled, style = style)
   if window.clicked(sk, actionBtn, keyboardAliases):
     actionCam.toggle(followSelection)
   let fullscreen = window.isFullscreen
-  sk.drawFullscreen(slots.fullscreen, fullscreen)
+  sk.drawFullscreen(slots.fullscreen, fullscreen, style)
   if window.clicked(sk, slots.fullscreen, keyboardAliases):
     window.setFullscreen(not fullscreen)
   if slots.fullscreen.contains(sk.mousePos):
@@ -457,12 +521,15 @@ proc drawTransport*(
   hudScratch.add "Tick "
   hudScratch.addHudInt(player.tick.int)
   hudScratch.add " / "
-  hudScratch.addHudInt(player.timelineEnd.int)
+  if player.unlimitedLive:
+    hudScratch.add "LIVE"
+  else:
+    hudScratch.addHudInt(player.timelineEnd.int)
   discard sk.drawText(
-    "Hud",
+    style.font,
     hudScratch,
     slots.tick.origin,
-    rgbx(190, 198, 214, 255),
+    style.textColor,
     maxWidth = slots.tick.size.x,
     maxHeight = slots.tick.size.y,
     hAlign = RightAlign,

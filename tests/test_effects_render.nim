@@ -66,6 +66,17 @@ let depthImage = captureImage()
 doAssert depthImage[32, 64].r > 250
 doAssert depthImage[32, 64].g == 0
 
+# Placement overlays can explicitly bypass depth without altering later passes.
+shape.clear()
+shape.addQuad(
+  vec3(-0.9, -0.8, 0.5), vec3(-0.1, -0.8, 0.5),
+  vec3(-0.1, 0.8, 0.5), vec3(-0.9, 0.8, 0.5), rgbx(0, 0, 255, 254)
+)
+shape.draw(mat4(), depthTest = false)
+let overlayImage = captureImage()
+doAssert overlayImage[32, 64].b > 250
+doAssert overlayImage[32, 64].r < 5
+
 # Both textured shape geometry and colored billboards borrow the same atlas.
 let atlasImage = newImage(2, 2)
 atlasImage.fill(rgba(0, 0, 255, 255))
@@ -121,6 +132,15 @@ system.drawParticles(
   mat4(), vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1),
   hidden, 2, vec2(-1), viewer = 3, clipToSight = true
 )
+doAssert captureImage().illuminated > 0
+
+# Simulation-sampled projectiles render even when no wall-clock effects exist.
+system.clearParticles()
+let flights = [ParticleFlight(kind: CatapultImpact, origin: vec3(0),
+  target: vec3(0), elapsed: 0.15'f, duration: 0.55'f, seed: 42, owner: 3)]
+beginFrame(128, 128, color(0, 0, 0, 1))
+system.drawParticles(mat4(), vec3(1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1),
+  flights = flights)
 doAssert captureImage().illuminated > 0
 
 endFrame(false)

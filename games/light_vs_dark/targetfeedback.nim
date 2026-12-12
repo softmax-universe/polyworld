@@ -1,11 +1,12 @@
 ## Short-lived, game-owned target feedback. Never changes authoritative state.
 import vmath
 import polyworld/clickmarks
-import content, sim, controls, attackorders, orderfeedback
+import content, sim, maps, controls, attackorders, orderfeedback
 
 type
   TargetFlashKind* = enum
-    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash
+    NoTargetFlash, HarvestTreeFlash, HarvestEntityFlash, AttackEntityFlash,
+    RepairEntityFlash
   TargetFeedback* = object
     kind*: TargetFlashKind
     target*, player*: int32
@@ -30,7 +31,8 @@ proc targetFlashVisible*(feedback: TargetFeedback, world: World): bool =
       world.treeWood[target] > 0
   if world.hasUnit(target):
     let unit = world.units[world.unitIndex(target)]
-    return unit.hp > 0 and unit.state notin {UnitDying, UnitInMine} and
+    return unit.hp > 0 and unit.state != UnitDying and
+      not unit.state.isInsideBuilding and
       world.unitVisible(feedback.player, unit)
   if world.hasBuilding(target):
     let structure = world.buildings[world.buildingIndex(target)]
@@ -49,7 +51,7 @@ proc targetOrderUnits(world: World, player: int32, selected: openArray[int32],
     if not world.hasUnit(id): continue
     let unit = world.units[world.unitIndex(id)]
     if unit.owner != player or unit.hp <= 0 or unit.state == UnitDying or
-        (not append and unit.state == UnitInMine) or
+        (not append and unit.state.isInsideBuilding) or
         (append and unit.orderQueue.len >= MaxUnitOrders): continue
     result.add id
 
@@ -81,10 +83,59 @@ proc queueFeedbackHarvest*(world: World, player: int32, selected: openArray[int3
   if world.queueSelectedRally(player, selected, x, y):
     result = true
 
+proc nearestHarvestMine(world: World, unit: Unit): int32 =
+  ## Ranks usable mines by distance to their footprint, with stable ties.
+  var best = int64.high
+  for mine in world.buildings:
+    if mine.kind != GoldMineBuilding or mine.goldLeft <= 0 or
+        mine.hp <= 0 or mine.state != BuildingComplete:
+      continue
+    let
+      x = mine.origin.x.int32
+      y = mine.origin.y.int32
+      dx = unit.tile.x.int64 -
+        clamp(unit.tile.x.int32, x, x + mine.footprint.width - 1).int64
+      dy = unit.tile.y.int64 -
+        clamp(unit.tile.y.int32, y, y + mine.footprint.depth - 1).int64
+      distance = dx * dx + dy * dy
+    if (distance < best or (distance == best and mine.id < result)) and
+        world.map.inGrid(world.approachTile(
+          mine.origin, mine.footprint, unit.tile, unit.id)):
+      best = distance
+      result = mine.id
+
+proc queueNearestHarvest*(world: World, player: int32,
+    selected: openArray[int32], tree: bool, append = false): bool =
+  ## Sends each Worker to a target chosen from its own current position.
+  if world == nil or player < 0 or player >= world.players.len: return false
+  for id in world.targetOrderUnits(player, selected, append):
+    let unit = world.units[world.unitIndex(id)]
+    if unit.kind != PeonUnit:
+      continue
+    let target =
+      if tree: world.nearestTree(unit.tile)
+      else: world.nearestHarvestMine(unit)
+    if (tree and target >= 0) or (not tree and target != NoEntity):
+      queueHarvest(player, id, target, tree.int32, append = append)
+      result = true
+
 proc queueFeedbackDeposit*(world: World, player: int32,
     selected: openArray[int32], target: int32, append = false): bool =
   ## Routes only loaded peons whose cargo is accepted by the clicked depot.
   for id in world.targetOrderUnits(player, selected, append):
     if world.canDeposit(player, id, target):
       queueDeposit(player, id, target, append = append)
+      result = true
+
+proc queueFeedbackRepair*(world: World, player: int32,
+    selected: openArray[int32], target: int32, append = false): bool =
+  ## Assigns selected workers to an owned damaged completed building.
+  if world == nil or not world.hasBuilding(target): return false
+  let structure = world.buildings[world.buildingIndex(target)]
+  if structure.owner != player or structure.state != BuildingComplete or
+      structure.hp <= 0 or structure.hp >= structure.maxHp:
+    return false
+  for id in world.targetOrderUnits(player, selected, append):
+    if world.units[world.unitIndex(id)].kind == PeonUnit:
+      queueRepair(player, id, target, append = append)
       result = true

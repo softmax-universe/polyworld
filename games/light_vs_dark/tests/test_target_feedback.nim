@@ -68,7 +68,8 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   cameraTarget = vec3(0)
   cameraEye = vec3(0, 16, 16)
   let half = run.world.map.side div 2
-  let id = run.world.spawnUnit(0, PeonUnit, tile2(half-4, half))
+  let actorKind = if kind in ["unit", "building"]: SoldierUnit else: PeonUnit
+  let id = run.world.spawnUnit(0, actorKind, tile2(half-4, half))
   selectedIds = @[id]
   primaryId = id
   let tile = (half * run.world.map.side + half+3).int32
@@ -105,15 +106,36 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   targetRoutine("playerMode")
   targetRoutine("screenPosition")
   targetRoutine("pickEntity")
+  targetRoutine("pickSelectionEntity")
+  targetRoutine("insideBox")
+  targetRoutine("boxedUnits")
   targetRoutine("structureAtTile")
   targetRoutine("buildGhostOrigin")
   targetRoutine("queuePendingBuild")
   targetRoutine("clickTilePoint")
   targetRoutine("issueSelectedMove")
+  targetRoutine("issueSelectedCast")
   targetRoutine("updatePlayerOrder")
   targetRoutine("drawBuildingOutline")
+  targetRoutine("drawUnitOutline")
   targetRoutine("drawSelectedOutline")
   targetRoutine("drawTargetOutline")
+  proc prepareOutlinePoses() =
+    ## Populate the visible pose cache that production outlines now consume.
+    unitPoseSlots.setLen(run.world.units.len)
+    unitPoses.setLen(0)
+    for index, unit in run.world.units:
+      unitPoseSlots[index] = -1
+      if not shownUnit(unit):
+        continue
+      let
+        model = renderUnitModel(unit, unitModels[unit.owner][unit.kind])
+        clip = renderUnitClip(unit, model,
+          unitClips[unit.owner][unit.kind][renderAnimation(unit)])
+      unitPoseSlots[index] = unitPoses.len
+      unitPoses.add CharacterPose()
+      scene.prepareUnitCharacter(unitPoses[^1], unit, model, clip,
+        renderUnitTime(unit, model, clip))
   let view = lookAt(cameraEye, vec3(0), vec3(0,1,0))
   let projection = perspective(45'f32, 1200'f32/900, 0.1, 1000)
   let vp = projection * view
@@ -140,6 +162,16 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     preferences: Preferences
     network: NetworkMatch
     actionCam = initActionCam(subjectMode = true)
+  targetRoutine("selectionTarget")
+  targetRoutine("selectEntity")
+  targetRoutine("clearSelection")
+  targetRoutine("selectBox")
+  targetRoutine("updateWorldSelection")
+  targetRoutine("applyPresentedSelection")
+  proc rebakeScene(initial = false) =
+    ## The extracted key handler may toggle terrain, outside these order cases.
+    raise newException(AssertionDefect,
+      "Target feedback input unexpectedly requested a terrain rebuild")
   targetRoutine("buttonHandler")
   targetRoutine("releaseHandler")
   shortcutState.resetShortcut()
@@ -148,6 +180,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     window.onButtonRelease(KeyA)
     require attackMoveArmed
   window.state.buttonDown = {MouseRight}
+  # Append intent is captured when the order gesture starts.
   if invalid == "full": window.state.buttonDown.incl KeyLeftShift
   window.state.perFrame = PerFrame(buttonPressed: {MouseRight})
   updatePlayerOrder(vp, focused = invalid != "focus")
@@ -192,6 +225,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   glViewport(0,0,1200,900)
   glClearColor(0,0,0,1)
   glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+  prepareOutlinePoses()
   drawSelectedOutline(view, projection, vp)
   drawTargetOutline(view, projection, vp)
   glFinish()
@@ -217,6 +251,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer)
     glClearColor(0,0,0,1)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+    prepareOutlinePoses()
     drawSelectedOutline(view, projection, vp)
     drawTargetOutline(view, projection, vp)
     glReadPixels(0,0,1200,900,GL_RGBA,GL_UNSIGNED_BYTE,image.data[0].addr)

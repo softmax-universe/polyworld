@@ -758,9 +758,9 @@ proc newPipeline*(ctx: GpuContext, code: ProgramCode, layout: VertexLayout,
       pMultisampleState: multisample.addr, pDepthStencilState: depthState.addr,
       pColorBlendState: blending.addr, pDynamicState: dynamic.addr,
       layout: ctx.layout)
-  attachment.srcColorBlendFactor = (if state.blend == PremultipliedAlpha: VK_BLEND_FACTOR_ONE elif state.blend == Multiply: VK_BLEND_FACTOR_DST_COLOR else: VK_BLEND_FACTOR_SRC_ALPHA)
+  attachment.srcColorBlendFactor = (if state.blend in {PremultipliedAlpha, PremultipliedAlphaEraseAlpha}: VK_BLEND_FACTOR_ONE elif state.blend == Multiply: VK_BLEND_FACTOR_DST_COLOR else: VK_BLEND_FACTOR_SRC_ALPHA)
   attachment.dstColorBlendFactor = (if state.blend == Additive: VK_BLEND_FACTOR_ONE elif state.blend == Multiply: VK_BLEND_FACTOR_ZERO else: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
-  attachment.srcAlphaBlendFactor = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply}: VK_BLEND_FACTOR_ZERO elif state.blend == StraightAlpha: VK_BLEND_FACTOR_SRC_ALPHA else: VK_BLEND_FACTOR_ONE)
+  attachment.srcAlphaBlendFactor = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply, PremultipliedAlphaEraseAlpha}: VK_BLEND_FACTOR_ZERO elif state.blend == StraightAlpha: VK_BLEND_FACTOR_SRC_ALPHA else: VK_BLEND_FACTOR_ONE)
   attachment.dstAlphaBlendFactor = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply}: VK_BLEND_FACTOR_ONE else: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
   if state.stencilTest and hasDepth and depth == DepthStencil:
     depthState.stencilTestEnable = VK_TRUE

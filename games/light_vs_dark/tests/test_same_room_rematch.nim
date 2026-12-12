@@ -18,7 +18,7 @@ loadReturnControl()
 macro rendererLobbyReturn(): untyped =
   # Execute the production callback's transition, not a parallel test policy.
   proc search(node: NimNode): NimNode =
-    if node.kind == nnkIfStmt and node[0][0].repr == "network.reopenedLobby()":
+    if node.kind == nnkIfStmt and node[0][0].repr.contains("network.reopenedLobby()"):
       return node
     for child in node:
       let found = search(child)
@@ -77,6 +77,7 @@ proc frame(f: Fixture, i: int) =
     # The renderer must yield to the frontend on authoritative Lobby, even
     # when this participant has not clicked the Esc return control.
     let network = f.sessions[i]
+    let quitToMenu = false
     var leaveMatch = false
     proc renderedFrame() =
       rendererLobbyReturn()
@@ -319,8 +320,28 @@ suite "LvD reusable same room":
     check f.clients[0].events.len == 0
     discard f.playRound()
 
+  test "renderer yields when the next match starts before its lobby frame":
+    let f = lobby()
+    defer: f.cleanup()
+    discard f.playRound()
+    let previousGuestSession = f.sessions[1]
+    check f.inMatch[1]
+    check returnToMatchLobby(f.sessions[0])
+    f.inMatch[0] = false
+    f.exchange()
+    f.sessions[0] = requestStart(f.clients[0], f.sources[0])
+    f.exchange()
+    check f.clients[1].snapshot.phase == Playing
+    check f.clients[1].events.len == 1
+    check not previousGuestSession.reopenedLobby()
+    f.frame(1)
+    check not f.inMatch[1]
+    check f.clients[1].events.len == 1
+
   test "renderer routes reopened room back before flushing old match commands":
     const graphics = staticRead("../graphics.nim")
-    let networkFrame = graphics.split("connection.stats.tickRate = int(TickRate)")[1]
-    check networkFrame.contains("if network.reopenedLobby():")
-    check networkFrame.find("if network.reopenedLobby():") < networkFrame.find("network.flushSubmissions()")
+    let networkFrame = graphics.split("connection.stats.tickRate = network.relayTickRate")[1]
+    check networkFrame.contains(
+      "if network.reopenedLobby() or network.client.events.len > 0:")
+    check networkFrame.find("if network.reopenedLobby()") <
+      networkFrame.find("network.flushSubmissions()")

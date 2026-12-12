@@ -81,12 +81,31 @@ proc crowdedForeign*(grid: LocalGrid, pos: FixedVec2, radius: Fixed,
 proc onlyOwner*(grid: LocalGrid, owner: int32): bool {.inline.} =
   grid.commonOwner == owner or grid.commonOwner == -1
 
-iterator neighbors*(grid: LocalGrid, pos: FixedVec2): int32 =
+iterator neighbors*(grid: LocalGrid, pos: FixedVec2, radius = 1'i32): int32 =
   let x = whole(pos.x)
   let y = whole(pos.y)
-  for row in max(0'i32, y-1) .. min(grid.side-1, y+1):
-    for col in max(0'i32, x-1) .. min(grid.side-1, x+1):
-      var index = grid.heads[row*grid.side+col]
+  for row in max(0'i32, y-radius) .. min(grid.side-1, y+radius):
+    let rowBase = row * grid.side
+    for col in max(0'i32, x-radius) .. min(grid.side-1, x+radius):
+      var index = grid.heads[rowBase + col]
+      var visited = 0
+      while index >= 0 and visited < LocalBucketLimit:
+        yield index
+        index = grid.next[index]
+        inc visited
+
+iterator foreignNeighbors*(grid: LocalGrid, pos: FixedVec2, owner: int32,
+    radius = 1'i32): int32 =
+  ## Visits only buckets that may contain a body owned by someone other than `owner`.
+  let x = whole(pos.x)
+  let y = whole(pos.y)
+  for row in max(0'i32, y - radius) .. min(grid.side - 1, y + radius):
+    let rowBase = row * grid.side
+    for col in max(0'i32, x - radius) .. min(grid.side - 1, x + radius):
+      let cell = rowBase + col
+      var index = grid.heads[cell]
+      if index < 0 or grid.owners[cell] == owner:
+        continue
       var visited = 0
       while index >= 0 and visited < LocalBucketLimit:
         yield index

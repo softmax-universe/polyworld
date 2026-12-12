@@ -2,25 +2,36 @@
 ## Does not depend on the live match, HUD, graphics, or simulation state.
 
 import std/strutils
-import vmath, pixie, silky
+import vmath, pixie, silky, fixxy
 import polyworld/[gameuis, chrome]
-import content, assets
+import content, assets, passiveresearch
 
 const TooltipDelay* = 0.5
 
 type
   TooltipTargetKind* = enum
-    NoCommandTooltip, BuildingCommandTooltip, UnitCommandTooltip, ResearchCommandTooltip, CancelCommandTooltip
+    NoCommandTooltip, BuildingCommandTooltip, UnitCommandTooltip,
+    ResearchCommandTooltip, CancelCommandTooltip, RepairCommandTooltip,
+    SpellCommandTooltip, TowerUpgradeCommandTooltip,
+    WorkerBuildCommandTooltip, WorkerGatherCommandTooltip, WorkerBackCommandTooltip
+    ClearRallyCommandTooltip, AttackMoveCommandTooltip, UnitFireModeTooltip, CatapultGroundCommandTooltip,
+    HoldPositionCommandTooltip, StopCommandTooltip, FireOnMoveCommandTooltip,
+    AutoHealCommandTooltip, AutoRaiseCommandTooltip, SelfPreservationCommandTooltip,
+    RepeatTrainingCommandTooltip
   TooltipTarget* = object
     kind*: TooltipTargetKind
     building*: BuildingKind
     unit*: UnitKind
     research*: ResearchKind
+    spell*: SpellKind
+    towerUpgrade*: TowerUpgrade
     producer*: int32
     player*: int32
+    gatherWood*: bool
   DetailTooltip* = object
     title*, subtitle*, description*, requirements*, production*, unlocks*: string
     rows*: seq[tuple[label, value: string]]
+    warningRows*: seq[int]
   TooltipHover* = object
     target*: TooltipTarget
     anchor: GameUiPanel
@@ -34,11 +45,32 @@ type
 
 const NoTooltipTarget* = TooltipTarget(kind: NoCommandTooltip)
 
+proc showCostShortfalls*(card: var DetailTooltip, gold, wood: int64) =
+  ## Marks only costs the player cannot currently cover.
+  for i, row in card.rows.mpairs:
+    let shortfall = case row.label
+      of "Gold": gold
+      of "Wood": wood
+      else: 0'i64
+    if shortfall > 0:
+      row.value.add " (need " & $shortfall & " more)"
+      card.warningRows.add i
+
 proc buildingTooltipTarget*(kind: BuildingKind, player = LightPlayer): TooltipTarget =
   TooltipTarget(kind: BuildingCommandTooltip, building: kind, player: player)
 
 proc unitTooltipTarget*(kind: UnitKind, player = LightPlayer): TooltipTarget =
   TooltipTarget(kind: UnitCommandTooltip, unit: kind, player: player)
+
+proc spellTooltipTarget*(kind: SpellKind, player = LightPlayer): TooltipTarget =
+  ## Identifies one caster command without reading live simulation state.
+  TooltipTarget(kind: SpellCommandTooltip, spell: kind, player: player)
+
+proc towerUpgradeTooltipTarget*(kind: TowerUpgrade, player = LightPlayer,
+    producer = NoEntity): TooltipTarget =
+  ## Identifies a defensive path on one selected tower.
+  TooltipTarget(kind: TowerUpgradeCommandTooltip, towerUpgrade: kind,
+    player: player, producer: producer)
 
 proc updateTooltipHover*(state: var TooltipHover, target: TooltipTarget,
     anchor: GameUiPanel, mouse: Vec2, now: float64): bool =
@@ -84,10 +116,8 @@ proc tooltipBuildingName*(kind: BuildingKind, player: int32): string =
   of BarracksBuilding: "Barracks"
   of LumberMillBuilding: "Lumber Mill"
   of TowerBuilding: "Tower"
-  of StablesBuilding:
-    if player mod FactionCount == DarkPlayer: "Kennels" else: "Stables"
-  of ChurchBuilding:
-    if player mod FactionCount == DarkPlayer: "Temple" else: "Church"
+  of StablesBuilding: "Lizard Den"
+  of ChurchBuilding: "Sanctum"
   of BlacksmithBuilding: "Blacksmith"
   of GoldMineBuilding: "Gold Mine"
 
@@ -105,23 +135,23 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of TownHallBuilding:
-      "An economic base for workers and resource deliveries. Build near resources to shorten hauling routes."
+      "Trains workers and receives gold and wood. Keep the entire Town Hall outside the " & $TownHallMineRadius & "-tile circular zone around each gold mine's center."
     of FarmBuilding:
       "Adds food capacity so you can field more units. Food is supply capacity, not a harvested resource."
     of BarracksBuilding:
       "Your army's training site. Additional technology buildings unlock more unit types here."
     of LumberMillBuilding:
-      "A wood drop-off point. Place near forests to shorten hauling routes; also unlocks military technology."
+      "Receives harvested wood, unlocks military technology and researches Keenflight Arrows."
     of TowerBuilding:
-      "A defensive weapon and training site. Protect approaches to your base and resource lines."
+      "A defensive foundation that cannot attack until upgraded. Choose one permanent weapon: a fast Guard Tower or a long-range Cannon Tower."
     of StablesBuilding:
-      "Unlocks armored troops at the Barracks together with a Blacksmith. This building does not train units itself."
+      "Unlocks Riders at the Barracks together with a Blacksmith. This building does not train units itself."
     of ChurchBuilding:
-      "A training site for Clerics. Clerics automatically heal nearby friendly and allied living units using regenerating mana."
+      "Trains Necrolytes and Warlocks and researches their spells. Each caster has three spells; researching one unlocks it only for that caster type."
     of BlacksmithBuilding:
       "Unlocks advanced Barracks troops together with their other required buildings. Select it and open Upgrades to research Tempered Edges or Runed Plating."
     of GoldMineBuilding:
-      "A neutral source of gold for Peons. Workers must carry mined gold to a completed drop-off building."
+      "A neutral source of gold. Workers carry mined gold to the Town Hall."
   result.rows = @[
     ("Gold", $stats.gold),
     ("Wood", $stats.wood),
@@ -142,10 +172,15 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Damage", $stats.damage)
     result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
     result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
+  elif kind == TowerBuilding:
+    result.rows.add ("Base armor", $towerUpgradeStats(NoTowerUpgrade).armor)
+    result.rows.add ("Shield bonuses", "+" & $ResearchArmorPerTier & " / +" &
+      $(ResearchArmorPerTier * BuildingArmorLevels))
+    result.rows.add ("Weapon", "Upgrade required")
   var trains, unlocks: seq[string]
   for unit in UnitKind:
     let unitStats = unitOf(player, unit)
-    if unitStats.trainedAt == kind:
+    if unit.isTrainable and unitStats.trainedAt == kind:
       trains.add UnitNames[unit]
     if kind in unitStats.requires:
       unlocks.add UnitNames[unit]
@@ -155,8 +190,48 @@ proc buildingDetails*(kind: BuildingKind, player = LightPlayer): DetailTooltip =
   for research in ResearchKind:
     if researchBuilding(research) == kind:
       unlocks.add researchName(research)
+  for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+    if kind == TowerBuilding or kind in towerUpgradeStats(upgrade).requires:
+      unlocks.add towerUpgradeName(upgrade)
   result.production = if trains.len > 0: trains.join(", ") else: "None"
   result.unlocks = if unlocks.len > 0: unlocks.join(", ") else: "None"
+
+proc towerUpgradeDetails*(kind: TowerUpgrade,
+    player = LightPlayer): DetailTooltip =
+  ## Weapon prices and timing come from the same table as the simulation.
+  let stats = towerUpgradeStats(kind)
+  result.title = towerUpgradeName(kind)
+  result.subtitle = "Exclusive tower upgrade"
+  result.description = case kind
+    of NoTowerUpgrade:
+      "An unarmed defensive foundation. Choose Guard Tower or Cannon Tower to enable attacks."
+    of GuardTowerUpgrade:
+      "A fast defensive weapon. Enemy armor reduces basic damage; piercing ignores armor. Each hit rolls half to full damage after armor. This choice is permanent when complete; canceling gives no refund."
+    of CannonTowerUpgrade:
+      "A slow siege weapon with a minimum range. Each hit rolls half to full damage after enemy armor. Adjacent enemies take one third of their armor-adjusted damage roll. This choice is permanent when complete; canceling gives no refund."
+  result.rows = @[
+    ("Gold", $stats.gold),
+    ("Wood", $stats.wood),
+    ("Upgrade time", tooltipSeconds(stats.ticks)),
+    ("Health", $stats.hp & " HP"),
+    ("Base armor", $stats.armor),
+    ("Shield bonuses", "+" & $ResearchArmorPerTier & " / +" &
+      $(ResearchArmorPerTier * BuildingArmorLevels)),
+    ("Basic damage", $stats.basic),
+    ("Piercing damage", $stats.piercing),
+    ("Damage vs 0 armor", $((stats.damage + 1) div 2) & "-" & $stats.damage),
+    ("Attack interval", tooltipSeconds(stats.cooldownTicks)),
+    ("Attack range", $stats.rangeTiles & " tiles")
+  ]
+  if stats.minRangeTiles > 0:
+    result.rows.add ("Minimum range", $stats.minRangeTiles & " tiles")
+  if stats.splashDivisor > 0:
+    result.rows.add ("Adjacent splash", "1/" & $stats.splashDivisor &
+      " damage; max " & $stats.splash)
+  result.requirements = "Completed, idle, unupgraded Tower"
+  if stats.requires != {}:
+    result.requirements.add "; " & requirementsText(stats.requires, player)
+  result.production = "Selected Tower"
 
 proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
   ## Unit stats use the same player/faction lookup as training and combat.
@@ -166,72 +241,168 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
   result.description =
     case kind
     of PeonUnit:
-      "A worker for mining gold, chopping wood and constructing buildings. Deliver resources to completed drop-off sites."
+      "Mines gold, chops wood, constructs and repairs buildings. Can fight with a weak melee attack when ordered; otherwise flees when hurt. Carries resources more slowly. Delivers gold to Town Halls and wood to Town Halls or Lumber Mills."
     of SoldierUnit:
-      "A frontline melee fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
+      "A frontline melee fighter. Body contact and melee hits slow enemy Riders' movement and attack rate for " &
+        tooltipSeconds(SoldierContactSlowTicks) & ". Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of ArcherUnit:
       "A ranged fighter whose piercing attacks ignore armor. Keep behind tougher troops."
     of MageUnit:
-      "A fragile fighter with piercing attacks. Protect it with frontline units; its attack reach depends on your side."
+      "Uses the Warlock spellbook: Spiders, Poison Cloud and Daemon. Research each spell at a Sanctum. Attacks and spells spend its regenerating mana."
     of KnightUnit:
-      "An armored frontline fighter. Basic damage is reduced by enemy armor; piercing damage ignores armor."
+      "An armored Rider on a giant lizard who thrusts a long spear at nearby enemies. Basic damage is reduced by enemy armor; piercing damage ignores armor."
     of CatapultUnit:
-      "A slow siege fighter with long-range piercing attacks. Splash hits hostile units and structures neighbouring the impact tile."
+      let diameter = number(2 * CatapultSplashRadius.toFloat64)
+      "A wheeled catapult with basic damage reduced by armor. Piercing splash hits friendly and enemy units and hostile structures in a circle " &
+        diameter & " tiles across. Fires from 4 to 8 tiles away. Automatic fire waits for friendlies to clear the circle. Explicit targets and Attack Ground allow risky shots. Hold Fire allows manual shots only."
     of ClericUnit:
-      "A support fighter that automatically heals nearby friendly and allied living units, including itself. Lowest health ratio first, then lowest ID. Never heals enemies, neutral units, buildings or catapults. Healing does not interrupt movement or queued orders."
+      "Uses Raise Dead, Dark Vision and Flesh Bind, researched at a Sanctum. Auto Heal and Auto Raise start on and can be toggled off. Once researched, they heal nearby friendly units and raise nearby visible corpses without interrupting orders. Healing takes priority; raising spends 70 mana per corpse from the mana left."
     of SummonUnit:
-      "A powerful trained combat unit. Light and Dark versions have different health, damage types and attack reach."
+      "A powerful Daemon created by a Warlock's researched spell. It consumes no food and is not trained at a building. Its magic decays, followed by its health."
+    of SkeletonUnit:
+      "A dead warrior raised by a Necrolyte. It consumes no food and cannot be trained. Its magic decays, followed by its health."
+    of SpiderUnit:
+      "A Spider summoned by a Warlock. It consumes no food and cannot be trained. Its magic decays, followed by its health."
   result.rows = @[
-    ("Gold", $stats.gold), ("Wood", $stats.wood),
-    ("Train time", tooltipSeconds(stats.trainTicks)),
-    ("Health", $stats.hp & " HP"), ("Armor", $stats.armor),
-    ("Food used", $stats.food), ("Basic damage", $stats.basic),
-    ("Piercing damage", $stats.piercing),
-    ("Attack interval", tooltipSeconds(stats.cooldownTicks)),
-    ("Attack range", $stats.rangeTiles & " tiles"),
-    ("Miss chance", $stats.missPercent & "%"),
+    ("Food used", $stats.food), ("Health", $stats.hp & " HP"),
+    ("Armor", combatStatLabel(stats.armorTenths)),
     ("Sight", $stats.sightTiles & " tiles"),
-    ("Move speed", number(TickRate.float / stats.stepTicks.float) & " tiles/s")
+    ("Move speed", number(toFloat32(passiveMoveSpeed(player, kind,
+      default(array[ResearchKind, int32]))).float * TickRate.float) & " tiles/s")
   ]
-  if kind == ClericUnit:
-    result.rows.add ("Heal", $ClericHealAmount & " HP (capped at missing HP)")
-    result.rows.add ("Heal range", $ClericHealRange & " tiles (king-move)")
-    result.rows.add ("Heal interval", tooltipSeconds(ClericHealCooldown))
-    result.rows.add ("Mana", $ClericMaxMana)
-    result.rows.add ("Mana cost", $ClericHealManaCost)
-    result.rows.add ("Mana regen", "1 per " & tooltipSeconds(ClericManaRegenTicks))
+  if kind.isTrainable:
+    result.rows.insert(("Train time", tooltipSeconds(stats.trainTicks)), 0)
+    result.rows.insert(("Wood", $stats.wood), 0)
+    result.rows.insert(("Gold", $stats.gold), 0)
+  else:
+    let spell = case kind
+      of SkeletonUnit: RaiseDeadSpell
+      of SpiderUnit: SpidersSpell
+      else: DaemonSpell
+    result.rows.insert(("Creation", spellName(spell) & " spell"), 0)
+    result.rows.insert(("Mana per creature", $spellMana(spell)), 1)
+  if stats.basicTenths > 0 or stats.piercingTenths > 0:
+    result.rows.add ("Basic damage", combatStatLabel(stats.basicTenths))
+    result.rows.add ("Piercing damage", combatStatLabel(stats.piercingTenths))
+    result.rows.add ("Attack interval", tooltipSeconds(stats.cooldownTicks))
+    if kind == SoldierUnit:
+      result.rows.add ("Unit attack range", number(SoldierSwordReach.toFloat64) & " tiles")
+    else:
+      result.rows.add ("Attack range", $stats.rangeTiles & " tiles")
+    result.rows.add ("Miss chance", $stats.missPercent & "%")
+  if kind in {ClericUnit, MageUnit}:
+    result.rows.add ("Mana pool", $CasterMaxMana)
+    result.rows.add ("Starting mana", $CasterStartingMana)
+    result.rows.add ("Attack mana", $CasterAttackManaCost)
+    result.rows.add ("Mana regen", "1 per " & tooltipSeconds(casterManaRegenInterval(kind)))
   if stats.splash > 0: result.rows.add ("Splash damage", $stats.splash)
+  if kind == CatapultUnit:
+    result.rows.add ("Minimum range", $CatapultMinRangeTiles & " tiles")
   if kind == PeonUnit:
+    result.rows.add ("Combat", "Weak melee; explicit orders only")
+    result.rows.add ("Carrying speed", number(toFloat32(passiveMoveSpeed(
+      player, kind, default(array[ResearchKind, int32]), carrying = true)).float *
+      TickRate.float) & " tiles/s")
     result.rows.add ("Gold per trip", $GoldPerTrip)
     result.rows.add ("Wood per trip", $WoodPerTrip)
-  result.production = tooltipBuildingName(stats.trainedAt, player)
-  result.requirements = requirementsText(stats.requires, player)
+    result.rows.add ("Repair", "Up to " & $WorkerRepairHp & " HP for " &
+      $WorkerRepairGold & " gold + " & $WorkerRepairWood & " wood")
+  if kind.isTrainable:
+    result.production = tooltipBuildingName(stats.trainedAt, player)
+    result.requirements = requirementsText(stats.requires, player)
+  else:
+    let spell = case kind
+      of SkeletonUnit: RaiseDeadSpell
+      of SpiderUnit: SpidersSpell
+      else: DaemonSpell
+    result.production = UnitNames[spellCaster(spell)] & " spell"
+    result.requirements = "Research " & researchName(spellResearch(spell))
+
+proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
+  ## Describes the caster spellbooks shared by both factions.
+  let stats = spellStats(kind)
+  result.title = spellName(kind)
+  result.subtitle = UnitNames[stats.caster] & " spell"
+  result.description = case kind
+    of RaiseDeadSpell:
+      "Raises up to three nearby visible, mature corpses as Skeletons. Mana is paid separately for each corpse successfully raised. Auto Raise starts on and can be toggled off; it raises nearby corpses without following them or interrupting orders. Auto Heal uses mana first."
+    of DarkVisionSpell:
+      "Reveals a small area anywhere on the map. Select this spell, then choose the ground to inspect."
+    of FleshBindSpell:
+      "Mends a friendly unit, including the caster, using mana for each HP restored. Select a visible injured unit in range. Auto Heal starts on and casts this spell nearby without interrupting orders; it can be toggled off."
+    of SpidersSpell:
+      "Summons up to four Spiders beside the caster, spending mana for each creature that can be placed."
+    of PoisonCloudSpell:
+      "Creates a lingering poisonous cloud at a ground target in range. Units and buildings in the cloud take damage, including your own."
+    of DaemonSpell:
+      "Summons one Daemon beside the caster. It requires no gold, wood, food or building production time."
+  result.rows = @[("Mana", $stats.mana)]
+  if kind == RaiseDeadSpell:
+    result.rows[0].label = "Mana per corpse"
+    result.rows.add ("1 / 2 / 3 corpses", $stats.mana & " / " &
+      $(stats.mana * 2) & " / " & $(stats.mana * 3) & " mana")
+  elif kind == SpidersSpell:
+    result.rows[0].label = "Mana per creature"
+  elif kind == FleshBindSpell:
+    result.rows[0] = ("Mana per HP", combatStatLabel(FleshBindManaPerHpTenths))
+    result.rows.add ("Mana rounding", "Round up to whole mana")
+    result.rows.add ("Healing", "Up to " & $FleshBindMaxHeal & " HP per cast")
+    result.rows.add ("Cooldown", tooltipSeconds(FleshBindCooldownTicks))
+  if kind == DarkVisionSpell:
+    result.rows.add ("Range", "Anywhere on the map")
+  elif kind == RaiseDeadSpell:
+    result.rows.add ("Target", "Corpses within " & $stats.rangeTiles & " tiles")
+  elif kind in {SpidersSpell, DaemonSpell}:
+    result.rows.add ("Target", "Around the caster")
+  else:
+    result.rows.add ("Range", $stats.rangeTiles & " tiles")
+  result.requirements = "Research " & researchName(stats.research) & " at " &
+    tooltipBuildingName(researchBuilding(stats.research), player)
+  result.production = UnitNames[stats.caster]
 
 
 type TooltipPlacement* = object
   panel*: GameUiPanel
   scale*: float32
 
-proc placeTooltip*(anchor: GameUiPanel, viewport, naturalSize: Vec2): TooltipPlacement =
+proc placeTooltip*(anchor: GameUiPanel, viewport, naturalSize: Vec2,
+    avoid = GameUiPanel()): TooltipPlacement =
   ## Layout-space inputs: do NOT multiply by uiScale or use framebuffer pixels.
-  ## Uniformly fit unusually small viewports rather than truncating card text.
-  let available = max(viewport - vec2(16), vec2(0))
+  ## Fit the card in the largest space clear of the command panel.
+  const Margin = 8.0'f
+  const Gap = 10.0'f
+  let
+    available = max(viewport - vec2(2 * Margin), vec2(0))
+    low = vec2(Margin)
+    high = low + available
+    obstacle = if avoid.size == vec2(0): anchor else: avoid
+    before = clamp(obstacle.origin - vec2(Gap), low, high)
+    after = clamp(obstacle.origin + obstacle.size + vec2(Gap), low, high)
   if min(available.x, available.y) <= 0 or min(naturalSize.x, naturalSize.y) <= 0:
     return
-  result.scale = min(1'f32, min(available.x / naturalSize.x, available.y / naturalSize.y))
-  result.panel.size = naturalSize * result.scale
-  let size = result.panel.size
-  var at = vec2(anchor.origin.x + anchor.size.x / 2 - size.x / 2,
-    anchor.origin.y - size.y - 10)
-  if at.y < 8:
-    # If the top is crowded, try beside the command panel before overlapping it.
-    if anchor.origin.x - size.x - 10 >= 8:
-      at = vec2(anchor.origin.x - size.x - 10, anchor.origin.y)
-    elif anchor.origin.y + anchor.size.y + size.y + 10 <= viewport.y - 8:
-      at.y = anchor.origin.y + anchor.size.y + 10
-  result.panel.origin = vec2(
-    clamp(at.x, 8'f32, max(8'f32, viewport.x - size.x - 8)),
-    clamp(at.y, 8'f32, max(8'f32, viewport.y - size.y - 8)))
+  let spaces = [
+    (low, vec2(high.x, before.y)),
+    (low, vec2(before.x, high.y)),
+    (vec2(low.x, after.y), high),
+    (vec2(after.x, low.y), high)
+  ]
+  for side, (start, finish) in spaces:
+    let room = finish - start
+    let scale = min(1.0'f, min(room.x / naturalSize.x, room.y / naturalSize.y))
+    if scale <= result.scale:
+      continue
+    let
+      size = naturalSize * scale
+      x = anchor.origin.x + (anchor.size.x - size.x) / 2
+      y = anchor.origin.y
+      at = case side
+        of 0: vec2(x, finish.y - size.y)
+        of 1: vec2(finish.x - size.x, y)
+        of 2: vec2(x, start.y)
+        else: vec2(start.x, y)
+    result = TooltipPlacement(scale: scale,
+      panel: GameUiPanel(origin: clamp(at, start, max(start, finish - size)),
+        size: size))
 
 proc wrapTooltipText*(text: string, width: float32,
     measure: proc(text: string): float32 {.closure.}): seq[string] =
@@ -249,7 +420,7 @@ proc wrapTooltipText*(text: string, width: float32,
 proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     target: TooltipTarget, anchor: GameUiPanel, viewport: Vec2,
     now: float64, icon = "", tint = rgbx(255, 255, 255, 255),
-    details = DetailTooltip()): bool =
+    details = DetailTooltip(), avoid = GameUiPanel()): bool =
   ## Call once after the HUD, even when target == NoTooltipTarget (empty tab,
   ## off-slot, covered by a menu). `now` is wall/monotonic seconds, NOT match
   ## ticks. `anchor`, `viewport` and sk.mousePos are all layout-space values.
@@ -269,6 +440,8 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     state.card =
       if details.title.len > 0: details
       elif target.kind == BuildingCommandTooltip: buildingDetails(target.building, target.player)
+      elif target.kind == TowerUpgradeCommandTooltip:
+        towerUpgradeDetails(target.towerUpgrade, target.player)
       else: unitDetails(target.unit, target.player)
     state.icon = icon
     state.tint = tint
@@ -284,6 +457,7 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     Gold = rgbx(247, 221, 143, 255)
     White = rgbx(236, 238, 244, 255)
     Muted = rgbx(166, 174, 190, 255)
+    Warning = rgbx(255, 119, 109, 255)
   let
     lineHeight = max(16'f32, sk.getTextSize("Small", "Ag").y)
     rowHeight = lineHeight * 2 + 6
@@ -297,7 +471,9 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
   for line in wrapTooltipText("Requires: " & card.requirements, TextWidth, measure):
     sections.add (line, true)
   let productionLabel = if target.kind == BuildingCommandTooltip: "Trains: "
-    elif target.kind == ResearchCommandTooltip: "Research at: " else: "Trained at: "
+    elif target.kind == ResearchCommandTooltip: "Research at: "
+    elif target.kind == TowerUpgradeCommandTooltip: "Upgrade at: "
+    else: "Trained at: "
   for line in wrapTooltipText(productionLabel & card.production, TextWidth, measure):
     sections.add (line, true)
   if card.unlocks.len > 0 and card.unlocks != "None":
@@ -306,7 +482,7 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
       sections.add (line, true)
   let
     naturalSize = vec2(Width, 112 + statsHeight + 18 + sections.len.float32 * lineHeight + 16)
-    placement = placeTooltip(anchor, viewport, naturalSize)
+    placement = placeTooltip(anchor, viewport, naturalSize, avoid)
   if placement.scale <= 0:
     state.clearTooltip()
     return false
@@ -322,15 +498,19 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
   if icon.len > 0:
     sk.drawWellImage(GameUiPanel(origin: body, size: vec2(64)), icon,
       tint, iconSize = 64)
-  discard sk.drawText("Bold", card.title, body + vec2(78, 2), White,
-    maxWidth = TextWidth - 78, maxHeight = 48, wordWrap = true)
+  let title = wrapTooltipText(card.title, TextWidth - 78,
+    proc(text: string): float32 = sk.getTextSize("Bold", text).x).join("\n")
+  discard sk.drawText("Bold", title, body + vec2(78, 2), White,
+    maxWidth = TextWidth - 78, maxHeight = 48)
   sk.drawLabel(card.subtitle, body + vec2(78, 50), vec2(TextWidth - 78, 22), Gold, "Small")
   for i, row in card.rows:
     let at = body + vec2((i mod 2).float32 * (TextWidth / 2),
       96 + (i div 2).float32 * rowHeight)
-    sk.drawLabel(row.label, at, vec2(TextWidth / 2 - 8, lineHeight), Muted, "Small")
+    let warning = i in card.warningRows
+    sk.drawLabel(row.label, at, vec2(TextWidth / 2 - 8, lineHeight),
+      if warning: Warning else: Muted, "Small")
     sk.drawLabel(row.value, at + vec2(0, lineHeight),
-      vec2(TextWidth / 2 - 8, lineHeight), White, "Small")
+      vec2(TextWidth / 2 - 8, lineHeight), if warning: Warning else: White, "Small")
   let sectionTop = body + vec2(0, 96 + statsHeight + 8)
   sk.drawRect(sectionTop, vec2(TextWidth, 1), rgbx(96, 90, 68, 255))
   for i, line in sections:

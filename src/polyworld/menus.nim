@@ -1,8 +1,11 @@
-from polyworld/renderer import beginGameUi
+import gameviews
 import
   std/[os, strutils],
   chroma, jsony, pixie, silky, vmath, windy,
-  chrome, displays, gameuis, inputs, policies, rtscameras, sounds
+  chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds,
+  webfields
+
+const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
 
 type
   MenusError* = object of CatchableError
@@ -13,15 +16,30 @@ type
     SoundSettings = "Sound"
     ControlsSettings = "Controls"
     NetworkingSettings = "Networking"
+  AntiAliasingMode* = enum
+    AaOff = "Off"
+    Aa2x = "2×"
+    Aa4x = "4×"
+  TreeLodLevel* = enum
+    TreeLod0 = "LOD 0"
+    TreeLod1 = "LOD 1"
+    TreeLod2 = "LOD 2"
+    TreeLod3 = "LOD 3"
+    TreeLod4 = "LOD 4"
   Preferences* = object
     name*: string
-    server*: string = "ws://127.0.0.1:8090/ws"
+    server*: string = DefaultMultiplayerServer
+    customServer: bool
     fullscreen*: bool
     windowMode*: WindowMode
     resolution*: WindowResolution
     fps*: int = 60
     interpolation*: bool = true
     ambientOcclusion*: bool = true
+    disableShadows*: bool
+    simpleWater*: bool
+    antiAliasing*: AntiAliasingMode = Aa4x
+    treeLod*: TreeLodLevel = TreeLod2
     edgeScrolling*: EdgeScrollMode = FullscreenEdgeScroll
     bindings*: InputBindings = DefaultBindings
     mainVolume*: int = 100
@@ -30,6 +48,7 @@ type
     uiVolume*: int = 100
     uiScaleMode*: UiScaleMode
     uiScalePercent*: int = 100
+    uiScaleInPoints*: bool
   LocalPolicy* = object
     name*, bytes*: string
   ControlBinding* = object
@@ -69,35 +88,49 @@ var
   bindingError: string
   soundLaunch: SoundLaunch
 
+func aaSampleCount*(mode: AntiAliasingMode): int =
+  case mode
+  of AaOff: 0
+  of Aa2x: 2
+  of Aa4x: 4
+
 when defined(emscripten):
-  {.emit: """
-  #include <emscripten.h>
-  EM_ASYNC_JS(int, polyworldPickPolicy, (), {
-    return await new Promise(resolve => {
-      const input = document.createElement('input');
-      input.type = 'file'; input.accept = '.bas,.zip';
-      input.style.display = 'none';
-      document.body.appendChild(input);
-      let finished = false;
-      const done = value => {
-        if (finished) return;
-        finished = true; input.remove(); resolve(value);
-      };
-      input.oncancel = () => done(0);
-      input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return done(0);
-        if (file.size > 16 * 1024 * 1024) return done(-1);
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          FS.writeFile('/tmp/polyworld-local-policy.bin', bytes);
-          FS.writeFile('/tmp/polyworld-local-policy.name', file.name);
-          done(1);
-        } catch (e) { done(-2); }
-      };
-      input.click();
+  when defined(embedViewer):
+    {.emit: """
+    #include <emscripten.h>
+    static int polyworldPickPolicy(void) { return 0; }
+    """.}
+  else:
+    {.emit: """
+    #include <emscripten.h>
+    EM_ASYNC_JS(int, polyworldPickPolicy, (), {
+      return await new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file'; input.accept = '.bas,.zip';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        let finished = false;
+        const done = value => {
+          if (finished) return;
+          finished = true; input.remove(); resolve(value);
+        };
+        input.oncancel = () => done(0);
+        input.onchange = async () => {
+          const file = input.files[0];
+          if (!file) return done(0);
+          if (file.size > 16 * 1024 * 1024) return done(-1);
+          try {
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            FS.writeFile('/tmp/polyworld-local-policy.bin', bytes);
+            FS.writeFile('/tmp/polyworld-local-policy.name', file.name);
+            done(1);
+          } catch (e) { done(-2); }
+        };
+        input.click();
+      });
     });
-  });
+    """.}
+  {.emit: """
   EM_JS(void, polyworldInvite, (char* output, int length), {
     const url = new URL(window.location.href);
     stringToUTF8(url.origin + url.pathname, output, length);
@@ -123,14 +156,14 @@ when defined(emscripten):
   ) {.importc, nodecl.}
   proc polyworldSaveReplay(bytes: cstring, length: cint) {.importc, nodecl.}
 
-proc saveReplayFile*(bytes: string) =
+proc saveReplayFile*(bytes: string, defaultName = "") =
   ## Saves an ordinary replay locally without uploading its contents.
   when defined(emscripten):
     polyworldSaveReplay(bytes.cstring, cint(bytes.len))
   else:
     let path = saveFileDialog("Save replay", @[
       FileDialogFilter(name: "Polyworld replay", extensions: "replay")
-    ])
+    ], defaultName = defaultName)
     if path.len > 0:
       try:
         writeFile(path, bytes)
@@ -143,45 +176,56 @@ proc configureSoundLaunch*(silent: bool, explicit = true) =
 
 proc readPreferences*(app: string): Preferences =
   ## Loads native or browser settings through Windy's configuration storage.
-  let bytes = when defined(backendBench): ""
-    else: getConfig(app, "settings.json")
-  result = Preferences()
-  if bytes.len > 0:
-    try:
-      result = bytes.fromJson(Preferences)
-      if bytes.fromJson(LegacySoundPreferences).soundMuted:
-        result.mainVolume = 0
-    except JsonError as error:
-      raise newException(MenusError, "Cannot read settings: " & error.msg)
-  if result.windowMode == BorderlessWindow:
-    result.windowMode = Fullscreen
-  result.fps = clamp(result.fps, 0, 240)
-  result.mainVolume = clamp(result.mainVolume, 0, 100)
-  result.musicVolume = clamp(result.musicVolume, 0, 100)
-  result.fxVolume = clamp(result.fxVolume, 0, 100)
-  result.uiVolume = clamp(result.uiVolume, 0, 100)
-  if soundLaunch.explicit:
-    if not soundLaunch.applied:
-      soundLaunch.savedVolume = result.mainVolume
-      soundLaunch.volume =
-        if soundLaunch.silent: 0
-        elif result.mainVolume > 0: result.mainVolume
-        else: 100
-      soundLaunch.applied = true
-    result.mainVolume = soundLaunch.volume
-  result.uiScalePercent = clamp(result.uiScalePercent, 25, 400)
-  if result.name.len > 64:
-    result.name.setLen(64)
+  when defined(embedViewer):
+    discard app
+    return Preferences()
+  else:
+    let bytes = when defined(backendBench): ""
+      else: getConfig(app, "settings.json")
+    result = Preferences()
+    if bytes.len > 0:
+      try:
+        result = bytes.fromJson(Preferences)
+        if not result.customServer and result.server == PreviousDefaultServer:
+          result.server = DefaultMultiplayerServer
+        if bytes.fromJson(LegacySoundPreferences).soundMuted:
+          result.mainVolume = 0
+      except JsonError as error:
+        raise newException(MenusError, "Cannot read settings: " & error.msg)
+    if result.windowMode == BorderlessWindow:
+      result.windowMode = Fullscreen
+    result.fps = clamp(result.fps, 0, 240)
+    result.mainVolume = clamp(result.mainVolume, 0, 100)
+    result.musicVolume = clamp(result.musicVolume, 0, 100)
+    result.fxVolume = clamp(result.fxVolume, 0, 100)
+    result.uiVolume = clamp(result.uiVolume, 0, 100)
+    if soundLaunch.explicit:
+      if not soundLaunch.applied:
+        soundLaunch.savedVolume = result.mainVolume
+        soundLaunch.volume =
+          if soundLaunch.silent: 0
+          elif result.mainVolume > 0: result.mainVolume
+          else: 100
+        soundLaunch.applied = true
+      result.mainVolume = soundLaunch.volume
+    result.uiScalePercent = clamp(result.uiScalePercent, 25, 400)
+    if result.name.len > 64:
+      result.name.setLen(64)
 
 proc savePreferences*(preferences: Preferences, app: string) =
   ## Saves ordinary preferences without bot data or reconnect secrets.
-  var saved = preferences
-  if soundLaunch.explicit and soundLaunch.applied:
-    if preferences.mainVolume == soundLaunch.volume:
-      saved.mainVolume = soundLaunch.savedVolume
-    else:
-      soundLaunch = SoundLaunch()
-  setConfig(app, "settings.json", saved.toJson())
+  when defined(embedViewer):
+    discard preferences
+    discard app
+  else:
+    var saved = preferences
+    saved.customServer = saved.server != DefaultMultiplayerServer
+    if soundLaunch.explicit and soundLaunch.applied:
+      if preferences.mainVolume == soundLaunch.volume:
+        saved.mainVolume = soundLaunch.savedVolume
+      else:
+        soundLaunch = SoundLaunch()
+    setConfig(app, "settings.json", saved.toJson())
 
 proc applyPreferences*(
   preferences: Preferences,
@@ -208,6 +252,7 @@ proc customScale(preferences: var Preferences, percent: int) =
   ## Selects a fixed scale without changing other window settings.
   preferences.uiScaleMode = CustomUiScale
   preferences.uiScalePercent = clamp(percent, 25, 400)
+  preferences.uiScaleInPoints = true
   chrome.uiScaleMode = preferences.uiScaleMode
   chrome.uiScalePercent = preferences.uiScalePercent
 
@@ -342,6 +387,7 @@ proc menuInput*(
 ) =
   ## Draws an editable field using Silky's native text selection behavior.
   sk.at = position
+  sk.webField(window, id, value, vec2(width, height))
   sk.textBox(
     window, id, value, width, height,
     wrapWords = multiline, singleLine = not multiline
@@ -349,41 +395,35 @@ proc menuInput*(
 
 proc beginMenu*(sk: Silky, window: Window, title, subtitle: string): Vec2 =
   ## Starts a shared menu frame scaled to fit smaller windows.
-  sk.uiScale = selectedUiScale(max(0.7'f, min(window.size.x.float32 / 1150,
-    window.size.y.float32 / 880)), 1080.0'f / 880)
-  sk.beginGameUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(1150, 880))
+  sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   sk.clearScreen(rgbx(20, 29, 27, 255))
-  let size = window.size.vec2 / sk.uiScale
+  let size = window.viewSize.vec2 / sk.uiScale
   result = vec2(max(24.0'f, (size.x - 1040) / 2), 28)
   sk.menuLabel(title, result, color = MenuAccent, font = "H1")
   sk.menuLabel(subtitle, result + vec2(0, 42), width = 1040, color = MenuMuted)
   result.y += 92
 
 proc beginSettings*(
-    sk: Silky, window: Window, headerHeight = 0.0'f
+    sk: Silky, window: Window, headerHeight = 0.0'f, useHudScale = false
 ): Vec2 =
   ## Places the shared settings page below its heading at a readable scale.
-  sk.uiScale = selectedUiScale(max(0.1'f, min(
-    window.size.x.float32 / 800,
-    window.size.y.float32 / (540 + headerHeight)
-  )), 1080.0'f / (540 + headerHeight))
-  sk.beginGameUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(800, 540 + headerHeight), useHudScale)
+  sk.beginPixelUi(window)
   sk.clearScreen(rgbx(0, 0, 0, 255))
   result = vec2(
-    (window.size.x.float32 / sk.uiScale - 720) / 2,
+    (window.viewSize.x.float32 / sk.uiScale - 720) / 2,
     50 + headerHeight
   )
 
-proc beginOverlay*(sk: Silky, window: Window, size: Vec2): Vec2 =
+proc beginOverlay*(sk: Silky, window: Window, size: Vec2,
+    useHudScale = false): Vec2 =
   ## Centers a modal over the rendered game without clearing its framebuffer.
-  sk.uiScale = selectedUiScale(max(0.1'f, min(
-    window.size.x.float32 / 1000,
-    window.size.y.float32 / 800
-  )), 1080.0'f / 800)
-  sk.beginGameUi(window, window.size)
+  sk.uiScale = window.menuUiScale(size + vec2(48), useHudScale)
+  sk.beginPixelUi(window)
   sk.textStyle = "Default"
-  let view = window.size.vec2 / sk.uiScale
+  let view = window.viewSize.vec2 / sk.uiScale
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
   result = (view - size) * 0.5'f
 
@@ -485,7 +525,9 @@ proc settingsPanel*(
     app: string, origin: Vec2, title = "Settings", height = 440.0'f,
     controls = DefaultControlProfile,
     extension = ControlExtension(),
-    supportsAmbientOcclusion = false
+    supportsAmbientOcclusion = false,
+    displayExtension: proc(sk: Silky, preferences: var Preferences,
+      origin: Vec2) = nil
 ): bool =
   ## Edits preferences with the existing Silky theme and widgets.
   when defined(emscripten):
@@ -516,7 +558,7 @@ proc settingsPanel*(
       interaction = sk.interact(
         rect(tab.origin, tab.size), not bindingCapture, false
       )
-    if interaction == Released:
+    if interaction.isReleased(window):
       settingsTab = page
       playSound(ClickSound)
     sk.hoverSound(tab, not bindingCapture)
@@ -614,6 +656,8 @@ proc settingsPanel*(
     if supportsAmbientOcclusion:
       sk.at = origin + vec2(360, 160)
       checkBox "Ambient occlusion", preferences.ambientOcclusion
+    if displayExtension != nil:
+      displayExtension(sk, preferences, origin + vec2(0, 160))
     sk.drawLabel("FPS limit", origin + vec2(0, 204), vec2(210, 36),
       sk.theme.defaultTextColor)
     for i, fps in [30, 60, 120, 0]:
@@ -637,13 +681,13 @@ proc settingsPanel*(
     dropDown preferences.uiScaleMode, [AutoUiScale, CustomUiScale]
     sk.popLayout()
     let percent =
-      if previous.uiScaleMode == AutoUiScale:
-        int(sk.uiScale / uiScaleReference * 100 + 0.5'f)
-      else:
+      if preferences.uiScaleMode == CustomUiScale:
         preferences.uiScalePercent
+      else:
+        int(sk.uiScale / uiScaleReference * 100 + 0.5'f)
     if preferences.uiScaleMode == CustomUiScale and
       previous.uiScaleMode == AutoUiScale:
-        preferences.customScale(percent)
+      preferences.uiScaleInPoints = true
     sk.at = origin + vec2(420, 292)
     soundButton "-", percent > 25:
       preferences.customScale(percent - 10)

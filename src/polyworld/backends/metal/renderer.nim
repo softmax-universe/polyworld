@@ -78,6 +78,10 @@ proc atlasTexture*(sk: Silky): TextureHandle =
       MTLPixelFormatRGBA8Unorm, ownsHandle = true, anisotropy = 1)
   atlasViews[key]
 
+proc setUiAtlasMagnification*(sk: Silky, nearest: bool) =
+  ## Keeps integer UI zoom crisp while preserving linear minification.
+  sk.drawer.setAtlasMagnification(nearest)
+
 proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex],
     size: Vec2, scale: float32) =
   ## Encodes a supplied UI layer into the active target without submitting it.

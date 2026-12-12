@@ -67,6 +67,15 @@ proc checkShadows() =
   # Resource setup also works before the first explicit frame begins.
   initSunShadows()
   defer: closeSunShadows()
+  doAssert sunShadowsActive()
+  sunShadowsSuppressed = true
+  doAssert not sunShadowsActive() and sunShadowsEnabled
+  var suppressedPasses = 0
+  sunDepthPasses(ivec2(64)):
+    inc suppressedPasses
+  doAssert suppressedPasses == 0
+  sunShadowsSuppressed = false
+  doAssert sunShadowsActive()
   sunLightMvp0 = mat4(1)
   sunLightMvp1 = mat4(1)
   sunShadowBlend = 0.5'f

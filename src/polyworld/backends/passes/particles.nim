@@ -36,7 +36,8 @@ proc uploadParticleEffect(
   setUniform(program, "uParticleCameraRight", cameraRight)
   setUniform(program, "uParticleCameraUp", cameraUp)
   setUniform(program, "uParticleCameraForward", cameraForward)
-  setUniform(program, "uParticleTime", system.time)
+  setUniform(program, "uParticleTime",
+    if effect.kind == BuildingFire: system.buildingTime else: system.time)
   setUniform(program, "uParticleStartTime", effect.startTime)
   setUniform(program, "uParticleTravelTime", effect.travelTime)
   setUniform(program, "uParticleSeed", (effect.seed mod 65_521'u32).float32)
@@ -68,10 +69,12 @@ proc drawParticles*(
     visibilityOrigin = vec2(0),
     visibilityPadding = 0,
     viewer = -1'i32,
-    clipToSight = false
+    clipToSight = false,
+    flights: openArray[ParticleFlight] = []
 ) =
   ## Draws semantic particles with instancing, scene depth, and sight clipping.
-  if system.gpu == nil or system.gpu.program == nil or system.effects.len == 0:
+  if system.gpu == nil or system.gpu.program == nil or
+      (system.effects.len == 0 and flights.len == 0):
     return
   let clip = clipToSight and visibility.len > 0
   if clip and (visibilityWidth <= 0 or
@@ -84,8 +87,31 @@ proc drawParticles*(
       setUniform(program, "uParticleSightOrigin", visibilityOrigin)
       setUniform(program, "uParticleSightWidth", visibilityWidth.float32)
     bindTexture(program, "uParticleSight", system.gpu.sightTexture)
-    for effect in system.effects:
-      if effect.startTime > system.time:
+    let
+      r0 = vec4(viewProjection[0, 0], viewProjection[1, 0], viewProjection[2, 0], viewProjection[3, 0])
+      r1 = vec4(viewProjection[0, 1], viewProjection[1, 1], viewProjection[2, 1], viewProjection[3, 1])
+      r2 = vec4(viewProjection[0, 2], viewProjection[1, 2], viewProjection[2, 2], viewProjection[3, 2])
+      r3 = vec4(viewProjection[0, 3], viewProjection[1, 3], viewProjection[2, 3], viewProjection[3, 3])
+      frustum = [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 + r2, r3 - r2]
+    const ParticleCullMargin = vec3(6.0'f, 8.0'f, 6.0'f)
+    for (effect, smoke) in system.sampledEffects(flights):
+      let now =
+        if effect.kind == BuildingFire: system.buildingTime else: system.time
+      if effect.startTime > now:
+        continue
+      let
+        bMin = min(effect.origin, effect.target) - ParticleCullMargin
+        bMax = max(effect.origin, effect.target) + ParticleCullMargin
+      var visibleInFrustum = true
+      for p in frustum:
+        let
+          px = if p.x >= 0.0'f: bMax.x else: bMin.x
+          py = if p.y >= 0.0'f: bMax.y else: bMin.y
+          pz = if p.z >= 0.0'f: bMax.z else: bMin.z
+        if p.x * px + p.y * py + p.z * pz + p.w < 0.0'f:
+          visibleInFrustum = false
+          break
+      if not visibleInFrustum:
         continue
       let owned = viewer >= 0 and effect.owner == viewer
       setUniform(program, "uParticleClipSight", int32(clip and not owned))
@@ -98,10 +124,12 @@ proc drawParticles*(
         visibilityPadding
       ):
         continue
+      setUniform(program, "uParticleSmokePass", smoke.int32)
       let blend =
-        if effect.kind in {
+        if smoke or effect.kind in {
           ArrowWake, LeafBolt, LeafBurst, BloomSeed, BloomPetals, RootLeaves,
-          IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall
+          IceShard, FrostBurst, IceShatter, BlizzardShards, SnowSquall,
+          CatapultImpact, SiegeFireTrail
         }:
           AlphaBlend
         else:
@@ -118,5 +146,5 @@ proc drawParticles*(
         nil,
         4,
         DrawState(depthTest: true, blend: blend, primitive: TriangleStrip),
-        instanceCount = effect.kind.effectParticleCount
+        instanceCount = if smoke: BuildingSmokeCount else: effect.kind.effectParticleCount
       )

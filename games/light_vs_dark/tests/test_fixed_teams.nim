@@ -3,6 +3,7 @@
 import
   polyworld/tapes,
   ../[content, diplomacies, maps, replays, sim]
+from trafficfixture import trafficFixture
 
 proc teamSettings(): DiplomacySettings =
   ## Assigns alternating players to two fixed teams.
@@ -54,8 +55,10 @@ block validation:
 
 echo "Testing allied combat protection and shared vision"
 block combatAndVision:
+  var map = trafficFixture(0, "open").world.map
+  map.hallOrigin.add [tile2(3, 72), tile2(72, 3)]
   let
-    game = teamGame()
+    game = newGame(map, 1000, teamSettings())
     world = game.world
     center = world.map.side div 2
     attacker = world.spawnUnit(0, SoldierUnit, tile2(center, center))

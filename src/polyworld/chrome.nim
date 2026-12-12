@@ -1,10 +1,11 @@
 ## Shared Silky HUD chrome for Polyworld games.
 
+import gameviews
 import
   std/[math, strutils, tables, times, unicode],
   bumpy, chroma, pixie, silky, vmath, windy,
   bars, daycycles, gameuis, hovers, inputs, profiles, quadterrain, rtscameras,
-  networks, sounds
+  networks, sounds, renderer
 
 export daycycles
 
@@ -29,8 +30,8 @@ const
     0.25'f32, 0.5'f32, 1.0'f32, 1.25'f32, 2.0'f32, 2.5'f32, 4.0'f32
   ]
   UiCrispSteps* = [0.25'f32, 0.5'f32, 1.0'f32, 2.0'f32, 4.0'f32]
+  AutoUiSteps = [0.25'f, 0.5'f, 1.0'f, 2.0'f]
   HudReferenceSize* = vec2(1920, 1080)
-  HudDoubleScaleSize = HudReferenceSize * 2.0'f * 0.8'f
   DebugWindowTitle* = "Debug"
   DebugWindowOrigin* = vec2(360, 32)
   DebugWindowSize* = vec2(460, 380)
@@ -323,33 +324,56 @@ proc snapUiScalePercent*(percent: int): int =
     if candidate <= 400 and abs(candidate - value) < abs(result - value):
       result = candidate
 
-proc selectedUiScale*(automatic: float32, reference = 1.0'f): float32 =
-  ## Keeps custom scaling fixed when the window or fullscreen mode changes.
-  uiScaleReference = reference
+proc selectedUiScale*(automatic: float32, reference = 1.0'f,
+    density = 1.0'f): float32 =
+  ## Converts logical UI sizes to framebuffer pixels after applying zoom.
+  uiScaleReference = reference * density
   case uiScaleMode
   of AutoUiScale:
-    automatic
+    # Respect both the page's 100% reference and the atlas's native scale.
+    min(automatic, min(reference, 1.0'f)) * density
   of CustomUiScale:
-    reference * clamp(uiScalePercent, 25, 400).float32 / 100
+    uiScaleReference * clamp(uiScalePercent, 25, 400).float32 / 100
 
-proc gameUiScale*(windowSize: Vec2): float32 =
-  ## Uses the same crisp HUD breakpoints for every game window.
-  result = fitUiScale(
-    windowSize,
-    proc(layoutSize: Vec2): bool =
-      ## Checks both dimensions against the shared reference viewport.
-      layoutSize.x >= HudReferenceSize.x and
-        layoutSize.y >= HudReferenceSize.y,
-    UiCrispSteps
-  )
-  if windowSize.x >= HudDoubleScaleSize.x and
-    windowSize.y >= HudDoubleScaleSize.y:
-      result = max(result, 2.0'f)
-  result = selectedUiScale(result)
+proc uiDensity*(window: Window): float32 =
+  ## Reads the active monitor's framebuffer pixels per logical point.
+  let scale = window.contentScale
+  if scale > 0: scale else: 1.0'f
+
+proc pixelUiScale*(windowSize, contentSize: Vec2, density = 1.0'f): float32 =
+  ## Gives the requested percentage priority and uses exact doubling in Auto.
+  uiScaleReference = density
+  if uiScaleMode == CustomUiScale:
+    return density * clamp(uiScalePercent, 25, 400).float32 / 100
+  let
+    viewport = windowSize / density
+    fit = min(viewport.x / contentSize.x, viewport.y / contentSize.y)
+  result = AutoUiSteps[0] * density
+  for step in AutoUiSteps:
+    if fit >= step:
+      result = step * density
+
+proc gameUiScale*(windowSize: Vec2, density = 1.0'f): float32 =
+  ## Uses the same logical HUD breakpoints on standard and Retina displays.
+  pixelUiScale(windowSize, HudReferenceSize, density)
 
 proc gameUiScale*(window: Window): float32 =
   ## Uses the shared HUD breakpoints for the current drawable size.
-  gameUiScale(vec2(window.size.x.float32, window.size.y.float32))
+  let density = window.uiDensity
+  gameUiScale(window.viewSize.vec2, density)
+
+proc menuUiScale*(window: Window, contentSize: Vec2,
+    useHudScale = false): float32 =
+  ## Games can share the HUD's breakpoints across menus and overlays.
+  if useHudScale: gameUiScale(window)
+  else: pixelUiScale(window.viewSize.vec2, contentSize, window.uiDensity)
+
+proc beginPixelUi*(sk: Silky, window: Window) =
+  ## Repeats whole atlas texels at integer zoom to keep magnified edges crisp.
+  sk.beginGameUi(window, window.size)
+  let scale = sk.uiScale
+  sk.setUiAtlasMagnification(
+    nearest = scale >= 1 and abs(scale - round(scale)) < 0.001'f)
 
 proc inset*(panel: GameUiPanel, margin: float32): GameUiPanel =
   ## Returns the rectangle inside a uniform panel margin.
@@ -1017,7 +1041,7 @@ proc drawDebugMenu*(
       DebugWindowTitle,
       debugMenuOpen,
       DebugWindowOrigin,
-      vec2(500, min(860.0'f, window.size.y.float32 / sk.uiScale - 64))
+      vec2(500, min(860.0'f, window.viewSize.y.float32 / sk.uiScale - 64))
     ):
       for row in 0 ..< (extraTabs.len + 3) div 2:
         group "debugTabs" & $row:

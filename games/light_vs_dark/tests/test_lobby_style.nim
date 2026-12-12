@@ -1,12 +1,11 @@
 import std/strutils
 
-import ../lobbies
+import ../[lobbies, presets]
 let source = readFile("games/light_vs_dark/lobbies.nim")
 doAssert "seatWellTint(empty, tint)" in source
 when declared(seatWellTint):
   for seed in [1'i32, 2026'i32]:
-    for seat in 0 ..< 8:
-      let faction = rosterColor(seed, seat)
+    for faction in LvdConfig(seed: seed, playerCount: 8).rosterColors():
       let empty = seatWellTint(true, faction)
       doAssert empty.r == empty.g and empty.g == empty.b
       doAssert seatWellTint(false, faction) == faction

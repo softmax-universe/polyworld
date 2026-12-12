@@ -30,9 +30,29 @@ suite "LvD menu entry":
     check opensMultiplayer("", "ws://127.0.0.1:9911/ws")
 
 when not defined(headless):
+  import std/[monotimes, os]
+  import windy
   import polyworld/menus
 
   suite "LvD effective preferences":
+    test "shared server default migrates old preferences and keeps saved overrides":
+      const
+        production = "wss://polyworld.gg/next/ws"
+        local = "ws://127.0.0.1:8090/ws"
+      let
+        app = "Polyworld relay preferences test " & $getCurrentProcessId() &
+          "-" & $getMonoTime().ticks
+        directory = getConfigHome(app)
+      defer:
+        if dirExists(directory): removeDir(directory)
+      check readPreferences(app).server == production
+      setConfig(app, "settings.json", """{"server":"ws://127.0.0.1:8090/ws"}""")
+      check readPreferences(app).server == production
+      setConfig(app, "settings.json", """{"server":"ws://localhost:9911/ws"}""")
+      check readPreferences(app).server == "ws://localhost:9911/ws"
+      Preferences(server: local).savePreferences(app)
+      check readPreferences(app).server == local
+
     test "configured relay remains a fallback below the query override":
       let stored = Preferences(server: "wss://saved.example/ws")
       let configured = "ws://127.0.0.1:9911/ws"

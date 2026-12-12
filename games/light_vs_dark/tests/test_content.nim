@@ -11,21 +11,28 @@ block positiveUnitStats:
   for player in 0 ..< FactionCount:
     for kind in UnitKind:
       let stats = UnitTable[player][kind]
-      doAssert stats.gold > 0, &"{player} {kind} costs no gold"
+      if kind.isSummon:
+        doAssert not kind.isTrainable
+        doAssert stats.gold == 0 and stats.wood == 0
+        doAssert stats.trainTicks == 0 and stats.food == 0
+      else:
+        doAssert stats.gold > 0, &"{player} {kind} costs no gold"
+        doAssert stats.trainTicks > 0, &"{player} {kind} trains instantly"
+        doAssert stats.food > 0, &"{player} {kind} is free to supply"
       doAssert stats.wood >= 0, &"{player} {kind} has a negative wood cost"
-      doAssert stats.trainTicks > 0, &"{player} {kind} trains instantly"
       doAssert stats.hp > 0, &"{player} {kind} spawns dead"
-      doAssert stats.armor >= 0, &"{player} {kind} has negative armor"
-      doAssert stats.piercing + stats.basic > 0,
+      doAssert stats.armorTenths >= 0, &"{player} {kind} has negative armor"
+      doAssert stats.piercingTenths + stats.basicTenths > 0,
         &"{player} {kind} cannot hurt anything"
+      doAssert stats.cooldownTicks > 0,
+        &"{player} {kind} attacks every tick"
+      doAssert stats.rangeTiles > 0,
+        &"{player} {kind} cannot reach anything"
       doAssert stats.splash >= 0, &"{player} {kind} has negative splash"
       doAssert stats.missPercent >= 0 and stats.missPercent < 100,
         &"{player} {kind} has a broken miss chance"
-      doAssert stats.cooldownTicks > 0, &"{player} {kind} attacks every tick"
-      doAssert stats.rangeTiles > 0, &"{player} {kind} cannot reach anything"
       doAssert stats.sightTiles > 0, &"{player} {kind} is blind"
       doAssert stats.stepTicks > 0, &"{player} {kind} teleports"
-      doAssert stats.food > 0, &"{player} {kind} is free to supply"
 
 block positiveBuildingStats:
   for kind in BuildingKind:
@@ -42,17 +49,13 @@ block positiveBuildingStats:
       doAssert stats.wood > 0, &"{kind} costs no wood"
       doAssert stats.buildTicks > 0, &"{kind} builds instantly"
 
-## A tower is the only thing with a weapon, and it needs a complete weapon.
+## Buildings have no weapon until a tower's defensive upgrade completes.
 
-block towerIsTheOnlyArmedBuilding:
+block baseBuildingsAreUnarmed:
   for kind in BuildingKind:
     let stats = BuildingTable[kind]
-    if kind == TowerBuilding:
-      doAssert stats.damage > 0 and stats.cooldownTicks > 0 and
-        stats.rangeTiles > 0, "the tower has an incomplete weapon"
-    else:
-      doAssert stats.damage == 0 and stats.cooldownTicks == 0 and
-        stats.rangeTiles == 0, &"{kind} is unexpectedly armed"
+    doAssert stats.damage == 0 and stats.cooldownTicks == 0 and
+      stats.rangeTiles == 0, &"{kind} is unexpectedly armed"
 
 ## The opening position has to be playable: enough food for the starting
 ## peons, and enough gold to afford the first thing a bot would want.
@@ -62,7 +65,7 @@ block openingIsPlayable:
     startingFood = BuildingTable[TownHallBuilding].foodProvided
     peonFood = UnitTable[LightPlayer][PeonUnit].food * StartingPeons
   doAssert startingFood >= peonFood,
-    &"the town hall supplies {startingFood} food but {StartingPeons} peons " &
+    &"the opening hall supplies {startingFood} food but {StartingPeons} peons " &
     &"need {peonFood}"
   doAssert StartingGold >= BuildingTable[FarmBuilding].gold,
     "a player cannot afford a first farm"
@@ -95,9 +98,13 @@ block resourcesCanBeGatheredAndStored:
   doAssert BuildingTable[TownHallBuilding].dropOffGold,
     "the town hall must accept gold or the opening cannot function"
   doAssert BuildingTable[TownHallBuilding].dropOffWood,
-    "the town hall must accept wood when it is closer than a mill"
+    "the town hall must accept wood"
+  doAssert goldDropOffs == 1 and woodDropOffs == 2,
+    "town halls accept both resources and lumber mills accept wood"
   doAssert BuildingTable[LumberMillBuilding].dropOffWood,
     "the lumber mill must accept wood"
+  doAssert not BuildingTable[LumberMillBuilding].dropOffGold,
+    "the lumber mill must not accept gold"
   doAssert GoldPerTrip > 0 and MineTicks > 0 and MinersPerMine > 0
   doAssert WoodPerTrip > 0 and ChopTicks > 0
   doAssert WoodPerTree > 0 and WoodPerTree.int32 mod WoodPerTrip == 0,
@@ -146,29 +153,55 @@ block wc1TrainSites:
   doAssert BlacksmithBuilding in stats[CatapultUnit].requires
   doAssert LumberMillBuilding in stats[CatapultUnit].requires
   doAssert stats[ClericUnit].trainedAt == ChurchBuilding
-  doAssert stats[MageUnit].trainedAt == TowerBuilding
-  doAssert stats[SummonUnit].trainedAt == TowerBuilding
+  doAssert stats[MageUnit].trainedAt == ChurchBuilding
+  doAssert stats[SummonUnit].trainedAt == ChurchBuilding
   doAssert BuildingTable[StablesBuilding].requires == {BarracksBuilding}
   doAssert BuildingTable[ChurchBuilding].requires == {BarracksBuilding}
   doAssert BuildingTable[BlacksmithBuilding].requires == {BarracksBuilding}
 
+block advancedTechPrices:
+  doAssert BuildingTable[StablesBuilding].gold == 1200
+  doAssert BuildingTable[BlacksmithBuilding].gold == 1100
+  doAssert researchStats(SpidersResearch, 1).gold == 6_000
+  doAssert researchStats(DaemonResearch, 1).gold == 8_000
+  for player in 0 ..< FactionCount:
+    doAssert UnitTable[player][MageUnit].gold == 1500
+
 block wc1SideDifferences:
-  doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 5
+  doAssert UnitTable[LightPlayer][ArcherUnit].rangeTiles == 4
   doAssert UnitTable[DarkPlayer][ArcherUnit].rangeTiles == 4
-  doAssert UnitTable[LightPlayer][ArcherUnit].piercing == 4
-  doAssert UnitTable[DarkPlayer][ArcherUnit].piercing == 5
-  doAssert UnitTable[LightPlayer][ClericUnit].rangeTiles == 1
-  doAssert UnitTable[DarkPlayer][ClericUnit].rangeTiles == 2
-  doAssert UnitTable[LightPlayer][MageUnit].rangeTiles == 3
-  doAssert UnitTable[DarkPlayer][MageUnit].rangeTiles == 2
-  doAssert UnitTable[LightPlayer][SummonUnit].hp == 250
-  doAssert UnitTable[DarkPlayer][SummonUnit].hp == 300
-  doAssert UnitTable[LightPlayer][SummonUnit].rangeTiles == 3
-  doAssert UnitTable[DarkPlayer][SummonUnit].rangeTiles == 1
+  for player in 0 ..< FactionCount:
+    let
+      archer = UnitTable[player][ArcherUnit]
+      rider = UnitTable[player][KnightUnit]
+    doAssert archer.basicTenths == 0 and archer.piercingTenths == 45
+    doAssert rider.basicTenths == 153 and rider.piercingTenths == 11
+    doAssert rider.armorTenths == 55
+    for kind in [ClericUnit, MageUnit]:
+      doAssert UnitTable[player][kind].rangeTiles == 2
+      doAssert UnitTable[player][kind].sightTiles == 6
+    doAssert UnitTable[player][ClericUnit].cooldownTicks == wc1Ticks(50)
+    doAssert UnitTable[player][MageUnit].cooldownTicks == wc1Ticks(60)
   doAssert UnitTable[LightPlayer][CatapultUnit].splash == 63
   doAssert UnitTable[LightPlayer][CatapultUnit].missPercent == 0
-  doAssert attackDamage(UnitTable[LightPlayer][SoldierUnit], 2) == 8
-  doAssert attackDamage(UnitTable[DarkPlayer][SummonUnit], 0) == 65
+  doAssert combatStatLabel(45) == "4.5"
+  doAssert combatStatLabel(50) == "5"
+  doAssert attackDamageTenths(UnitTable[LightPlayer][SoldierUnit], 20) == 80
+
+block summonedCombatStats:
+  for player in 0 ..< FactionCount:
+    let
+      spider = UnitTable[player][SpiderUnit]
+      skeleton = UnitTable[player][SkeletonUnit]
+      daemon = UnitTable[player][SummonUnit]
+    doAssert spider.hp == 40 and spider.basicTenths == 30 and spider.piercingTenths == 70
+    doAssert spider.cooldownTicks == 12
+    doAssert skeleton.hp == 65 and skeleton.armorTenths == 50
+    doAssert skeleton.basicTenths == 40 and skeleton.piercingTenths == 90
+    doAssert skeleton.cooldownTicks == 27
+    doAssert daemon.hp == 660 and daemon.armorTenths == 40
+    doAssert attackDamageTenths(daemon, 0) == 1000 and daemon.cooldownTicks == 22
+    doAssert daemon.rangeTiles == 2 and daemon.sightTiles == 8
 
 ## Diagonal steps must cost more than orthogonal ones but less than two.
 

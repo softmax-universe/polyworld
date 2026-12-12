@@ -35,7 +35,8 @@ if a.backend == 'wasm':
                 '--exceptions:goto', '-d:noSignalHandler',
                 '--passL:-sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4194304']
 # The temporary main file does not inherit the repository config.
-deps = pathlib.Path(os.environ.get('POLYWORLD_DEPS', ROOT.parent))
+local_cache = ROOT / 'tmp' / 'coworld' / 'deps'
+deps = pathlib.Path(os.environ.get('POLYWORLD_DEPS', local_cache if local_cache.is_dir() else ROOT.parent))
 for line in (ROOT/'nimby.lock').read_text().splitlines():
     if not line.strip(): continue
     dep = deps/line.split()[0]

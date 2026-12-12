@@ -145,7 +145,7 @@
       <div class="fact"><img src="../../../../polyworld_art/icons/build.png" alt=""><div><b>8</b><span>BUILDINGS</span></div></div>
       <div class="fact"><img src="../../../../polyworld_art/icons/gold.png" alt=""><div><b>800</b><span>STARTING GOLD</span></div></div>
       <div class="fact"><img src="../../../../polyworld_art/icons/wood.png" alt=""><div><b>400</b><span>STARTING WOOD</span></div></div>
-      <div class="fact"><img src="../../../../polyworld_art/icons/food.png" alt=""><div><b>100</b><span>FOOD CAP</span></div></div>
+      <div class="fact"><img src="../../../../polyworld_art/icons/food.png" alt=""><div><b>300</b><span>FOOD CAP</span></div></div>
     </section>
 
     <section id="match" class="panel">
@@ -154,16 +154,19 @@
       <div class="split">
         <div>
           <p>
-            Each side starts with a town hall, five peasants or peons, 800 gold,
+            Each player starts with a town hall, five peasants or peons, 1000 gold,
             and 400 wood. Neutral gold mines sit on the map. Trees give four
-            wood trips then vanish. Food comes from the hall and farms, capped
-            at 100. Army size is also capped at 100 living units.
+            wood trips then vanish. The hall supplies 10 starting food and each
+            completed farm adds 4. Each player can have up to 300 food capacity
+            and 300 living units.
           </p>
           <p>
             Combat is piercing plus basic, then armor. Piercing always lands.
             Basic is reduced by armor and never goes below zero. Most swings
-            miss 20% of the time. Bombers never miss, deal 255 piercing, and
-            splash 63 piercing onto king-move neighbours.
+            miss 20% of the time. Catapult stones land at their aimed point,
+            dealing 255 basic damage on direct hits and 63 piercing splash
+            in a circle 2.4 tiles across.
+            Friendly and enemy units can both be hit.
           </p>
           <p>
             A player is defeated when they have no standing buildings and no
@@ -173,11 +176,11 @@
           </p>
         </div>
         <div class="lanes">
-          <div class="chip"><img src="../../../../polyworld_art/icons/gold.png" alt=""><div><b>Gold trip</b><div class="muted">100 gold, 2.5s in the mine, 4 miners</div></div></div>
+          <div class="chip"><img src="../../../../polyworld_art/icons/gold.png" alt=""><div><b>Gold trip</b><div class="muted">100 gold, 1.625s in the mine, one miner inside</div></div></div>
           <div class="chip"><img src="../../../../polyworld_art/icons/wood.png" alt=""><div><b>Wood trip</b><div class="muted">100 wood, 3.3s chop, 400 per tree</div></div></div>
-          <div class="chip"><img src="../../../../polyworld_art/icons/food.png" alt=""><div><b>Hall / farm</b><div class="muted">+5 and +4 food</div></div></div>
-          <div class="chip"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>Walk</b><div class="muted">Infantry 10 ticks/tile, siege 16</div></div></div>
-          <div class="chip"><img src="../../../../polyworld_art/icons/tower.png" alt=""><div><b>Tower</b><div class="muted">12 damage, 6 range, 1s cooldown</div></div></div>
+          <div class="chip"><img src="../../../../polyworld_art/icons/food.png" alt=""><div><b>Hall / farm</b><div class="muted">+10 and +4 food</div></div></div>
+          <div class="chip"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>Walk</b><div class="muted">Infantry 1.255 tiles/s, siege 0.674</div></div></div>
+          <div class="chip"><img src="../../../../polyworld_art/icons/tower.png" alt=""><div><b>Tower</b><div class="muted">Upgrade to Guard or Cannon to attack</div></div></div>
           <div class="chip"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>Clock</b><div class="muted">24 ticks a second, fog of war</div></div></div>
         </div>
       </div>
@@ -220,7 +223,7 @@
         The faction-colored elemental wears a grand laurel crown and has no face
         or ears. Existing stat differences
         remain listed below. Damage is
-        piercing / basic. Speed is ticks to cross one tile.
+        piercing / basic. Walking speeds include a 20% boost over measured WC1 Fast-setting rates, in tiles per second. Worker speeds show empty / carrying; the carrying rate (*) is an estimate. Cavalry shows base / upgrade I / upgrade II.
       </p>
       <p class="muted">Unit art is CC0 CharGen. Pickaxe and bomb models are still
         missing; interaction and ranged animations use temporary CC0 clips.</p>
@@ -233,17 +236,18 @@
               <div class="side light">LIGHT PEON</div>
               <div class="side dark">DARK PEON</div>
               <h3>Worker</h3>
-              <div class="muted">Town hall · 400 gold · 18.8s</div>
+              <div class="muted">Town hall · 400 gold · 15s</div>
             </div>
           </div>
           <div class="stats">
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>40</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>0 / 1</b><span class="muted">DMG</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>1 / 1</b><span class="muted">DMG</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>5</b><span class="muted">SIGHT</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.469 / 1.255*</b><span class="muted">TILES / SEC</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>7</b><span class="muted">SIGHT</span></div></div>
           </div>
+        <p class="diff">Carries 100 gold or wood. Chopping takes 30s; mining and depot delivery each take 1.625s inside. Gold goes to Town Halls; wood goes to Town Halls or Lumber Mills. Travel and access waits add to the trip. Custom LvD melee attack: 1 basic + 1 piercing every 1.5s when ordered. Idle and working workers flee when hurt.</p>
         </article>
 
         <article class="unit-card">
@@ -254,7 +258,7 @@
               <div class="side light">LIGHT SWORDSMAN</div>
               <div class="side dark">DARK SWORDSMAN</div>
               <h3>Soldier</h3>
-              <div class="muted">Barracks · 400 gold · 15s</div>
+              <div class="muted">Barracks · 400 gold · 12s</div>
             </div>
           </div>
           <div class="stats">
@@ -262,7 +266,7 @@
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>2</b><span class="muted">ARMOR</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>1 / 9</b><span class="muted">DMG</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.255</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>5</b><span class="muted">SIGHT</span></div></div>
           </div>
         </article>
@@ -275,59 +279,59 @@
               <div class="side light">LIGHT ARCHER</div>
               <div class="side dark">DARK ARCHER</div>
               <h3>Ranged</h3>
-              <div class="muted">Barracks · mill · 450g 50w · 17.5s</div>
+              <div class="muted">Barracks · mill · 450g 50w · 14s</div>
             </div>
           </div>
           <div class="stats">
-            <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>60</b><span class="muted">HP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>54</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>1</b><span class="muted">ARMOR</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>4–5 / 0</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>5 / 4</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>4.5 / 0</b><span class="muted">DMG</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>4</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.469</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>7</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Light: 4 piercing, 5 range. Dark: 5 piercing, 4 range. Cooldown 1.5s.</p>
+          <p class="diff">Archers have 4.5 piercing damage, 4 range, and about 1.21s between shots. They start with Fire on the Move enabled.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_3.png" alt="Mage" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_3.png" alt="Mage" width="256" height="256"></div>
+            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_3.png" alt="Warlock" width="256" height="256"></div>
+            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_3.png" alt="Warlock" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT MAGE</div>
-              <div class="side dark">DARK MAGE</div>
-              <h3>Mage</h3>
-              <div class="muted">Tower · 900 gold · 22.5s</div>
+              <div class="side light">LIGHT WARLOCK</div>
+              <div class="side dark">DARK WARLOCK</div>
+              <h3>Warlock</h3>
+              <div class="muted">Sanctum · 1500 gold · 36s</div>
             </div>
           </div>
           <div class="stats">
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>40</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>6 / 0</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>3 / 2</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>7</b><span class="muted">SIGHT</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>2</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.049</b><span class="muted">TILES / SEC</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>3</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Light range 3. Dark range 2. Cooldown 1.5s.</p>
+          <p class="diff">Both appearances use Orc stats. Range 2. Cooldown about 1.21s. Starts with 85/255 mana; attacks cost 5. Research Spiders, Poison Cloud, and Daemon at the Sanctum.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_4.png" alt="Armored knight" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_4.png" alt="Armored knight" width="256" height="256"></div>
+            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_4.png" alt="Rider" width="256" height="256"></div>
+            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_4.png" alt="Rider" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT ARMORED KNIGHT</div>
-              <div class="side dark">DARK ARMORED KNIGHT</div>
-              <h3>Armored knight</h3>
-              <div class="muted">Barracks · stables + smith · 850g · 20s</div>
+              <div class="side light">LIGHT RIDER</div>
+              <div class="side dark">DARK RIDER</div>
+              <h3>Rider</h3>
+              <div class="muted">Barracks · Lizard Den + smith · 850g · 16s</div>
             </div>
           </div>
           <div class="stats">
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>90</b><span class="muted">HP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>5</b><span class="muted">ARMOR</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>1 / 13</b><span class="muted">DMG</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>5.5</b><span class="muted">ARMOR</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>1.1 / 14.3</b><span class="muted">DMG</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.469 / 1.655 / 1.955</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>6</b><span class="muted">SIGHT</span></div></div>
           </div>
         </article>
@@ -340,62 +344,62 @@
               <div class="side light">LIGHT BOMBER</div>
               <div class="side dark">DARK BOMBER</div>
               <h3>Bomber</h3>
-              <div class="muted">Barracks · smith + mill · 900g 200w · 25s</div>
+              <div class="muted">Barracks · smith + mill · 900g 200w · 20s</div>
             </div>
           </div>
           <div class="stats">
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>120</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>255 / 0</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>8</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>16</b><span class="muted">STEP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>0 / 255</b><span class="muted">DMG</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>4–8</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>0.674</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>8</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Never misses. 63 splash piercing. 8s cooldown.</p>
+          <p class="diff">Fires at range 4–8. Direct basic damage is reduced by armor; 63 piercing splash bypasses armor and hits friendly units too. Automatic shots require a clear allied-unit splash area. Hold Fire allows manual targeting only; Attack Ground fires at a chosen point. Moving targets can escape the stone. About 6.42s cooldown.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_6.png" alt="Cleric" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_6.png" alt="Cleric" width="256" height="256"></div>
+            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_6.png" alt="Necrolyte" width="256" height="256"></div>
+            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_6.png" alt="Necrolyte" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT CLERIC</div>
-              <div class="side dark">DARK CLERIC</div>
-              <h3>Support</h3>
-              <div class="muted">Church / temple · 700 gold · 20s</div>
+              <div class="side light">LIGHT NECROLYTE</div>
+              <div class="side dark">DARK NECROLYTE</div>
+              <h3>Necrolyte</h3>
+              <div class="muted">Sanctum · 700 gold · 16s</div>
             </div>
           </div>
           <div class="stats">
             <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>40</b><span class="muted">HP</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>6 / 0</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>1 / 2</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>7</b><span class="muted">SIGHT</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>2</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.049</b><span class="muted">TILES / SEC</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>3</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Light range 1. Dark range 2. Cooldown 2s.</p>
+          <p class="diff">Both appearances use Orc stats. Range 2. Cooldown 1s. Starts with 85/255 mana; attacks cost 5. Research Raise Dead, Dark Vision, and Flesh Bind at the Sanctum. Auto Heal and Auto Raise start on and have separate toggles. Researched Flesh Bind restores up to 25 HP for 0.3 mana per HP (rounded up per cast), with a 0.29s cooldown; Raise Dead uses 70 mana per skeleton from a visible nearby corpse.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_7.png" alt="Elemental" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_7.png" alt="Elemental" width="256" height="256"></div>
+            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_7.png" alt="Daemon" width="256" height="256"></div>
+            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_7.png" alt="Daemon" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT ELEMENTAL</div>
-              <div class="side dark">DARK ELEMENTAL</div>
-              <h3>Elemental</h3>
-              <div class="muted">Tower · 1200 gold · 30s</div>
+              <div class="side light">LIGHT DAEMON</div>
+              <div class="side dark">DARK DAEMON</div>
+              <h3>Daemon</h3>
+              <div class="muted">Warlock spell · 255 mana · 8000-gold research · 56s research · no food</div>
             </div>
           </div>
           <div class="stats">
-            <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>250 / 300</b><span class="muted">HP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>0</b><span class="muted">ARMOR</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>40 / 65</b><span class="muted">DMG</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>3 / 1</b><span class="muted">RANGE</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>10</b><span class="muted">STEP</span></div></div>
-            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>6</b><span class="muted">SIGHT</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/health.png" alt=""><div><b>660</b><span class="muted">HP</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/armor.png" alt=""><div><b>4</b><span class="muted">ARMOR</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/attack.png" alt=""><div><b>0 / 100</b><span class="muted">DMG</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/range.png" alt=""><div><b>2</b><span class="muted">RANGE</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.076</b><span class="muted">TILES / SEC</span></div></div>
+            <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>8</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Light: 250 HP, 40 piercing, range 3. Dark: 300 HP, 65 basic, range 1.</p>
+          <p class="diff">Both factions use Orc Daemon rules. 660 HP, 100 basic damage, range 2, and a 0.92s attack interval. Summoned magic decays over time.</p>
         </article>
       </div>
     </section>
@@ -404,8 +408,14 @@
       <p class="kicker">THE TOWN</p>
       <h2>Buildings</h2>
       <p>
-        Same costs and hit points on both sides. Dark names stables as kennels
-        and church as temple. Gold mines are neutral, 45,000 on the main and
+        You pay for the first building in each Worker's orders immediately,
+        even if the Worker is still moving or gathering. Each following building
+        is charged when the previous one finishes. If gold or wood is short,
+        the full cost is deducted as soon as both are available. Cancelling a
+        plan before the foundation appears refunds its full payment.
+      </p>
+      <p>
+        Same costs and hit points on both sides. Build times use the shared WC1 Fast clock conversion. <a href="research.md#shared-fast-timing">Timing sources and remaining estimates</a>. Gold mines are neutral, 45,000 on the main and
         25,000 on expansions.
       </p>
       <div class="build-grid">
@@ -415,12 +425,12 @@
             <div>
               <h3>Town Hall</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">1200</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">800</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">2000</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">1200</span>
               </div>
             </div>
           </div>
-          <p class="diff">1200 HP. 30s. 4×3. +5 food. Gold and wood drop-off. Trains workers.</p>
+          <p class="diff">2500 HP. 20s. 4×3. +10 food. Gold and wood drop-off. Trains workers. Multiple Halls allowed; new Halls must stay outside a five-tile circular zone centered on each gold mine.</p>
           <div class="pair">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Light hall" width="256" height="256">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Dark hall" width="256" height="256">
@@ -432,12 +442,12 @@
             <div>
               <h3>Farm</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">400</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">200</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">500</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">300</span>
               </div>
             </div>
           </div>
-          <p class="diff">400 HP. 10s. 2×2. +4 food.</p>
+          <p class="diff">400 HP. 20s. 2×2. +4 food.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
@@ -446,11 +456,11 @@
               <h3>Barracks</h3>
               <div class="cost">
                 <span><img src="../../../../polyworld_art/icons/gold.png" alt="">600</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">400</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">500</span>
               </div>
             </div>
           </div>
-          <p class="diff">800 HP. 20s. 2×2. Trains soldiers, ranged, knights, siege.</p>
+          <p class="diff">800 HP. 30s. 3×3. Trains soldiers, ranged, riders, siege.</p>
           <div class="pair">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/barracks.png" alt="Light barracks" width="256" height="256">
             <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/barracks.png" alt="Dark barracks" width="256" height="256">
@@ -462,12 +472,12 @@
             <div>
               <h3>Lumber Mill</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">500</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">300</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">600</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">500</span>
               </div>
             </div>
           </div>
-          <p class="diff">600 HP. 15s. 2×2. Wood drop-off. Unlocks ranged and towers.</p>
+          <p class="diff">600 HP. 30s. 2×2. Accepts wood deliveries. Unlocks ranged units and Guard Tower upgrades.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
@@ -475,38 +485,38 @@
             <div>
               <h3>Tower</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">500</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">300</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">550</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">200</span>
               </div>
             </div>
           </div>
-          <p class="diff">700 HP. 15s. 2×2. Needs mill. 12 damage, 6 range, sight 9. Trains mages and elementals.</p>
+          <p class="diff">200 HP, 20 base armor. 15s. 2×2. Sight 9. Upgrading adds a weapon. Guard costs 500 gold / 150 wood and takes 30s. It has 286 HP and deals 4 basic + 12 piercing every 2s at range 6. Requires a Lumber Mill. Cannon costs 1000 gold / 300 wood and takes 40s. It has 387 HP and deals 50 basic every 5s at range 2–7. Requires a Blacksmith. Tower shots roll half to full after armor. Cannon deals one-third splash damage to adjacent hostile targets. Shield research adds armor. One permanent path per Tower.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/stables.png" alt="Stables" width="256" height="256">
+            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/lizard_den.png" alt="Lizard Den" width="256" height="256">
             <div>
-              <h3>Stables / Kennels</h3>
+              <h3>Lizard Den</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">600</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">1200</span>
                 <span><img src="../../../../polyworld_art/icons/wood.png" alt="">400</span>
               </div>
             </div>
           </div>
-          <p class="diff">700 HP. 20s. 3×2. Needs barracks. Unlocks cavalry with the smith.</p>
+          <p class="diff">500 HP. 60s. 3×2. Needs barracks. Unlocks riders with the smith.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/church.png" alt="Church" width="256" height="256">
+            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/stone_circle.png" alt="Sanctum" width="256" height="256">
             <div>
-              <h3>Church / Temple</h3>
+              <h3>Sanctum</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">700</span>
-                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">400</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">800</span>
+                <span><img src="../../../../polyworld_art/icons/wood.png" alt="">500</span>
               </div>
             </div>
           </div>
-          <p class="diff">700 HP. 20s. 2×2. Needs barracks. Trains cleric / necrolyte.</p>
+          <p class="diff">700 HP. 40s. 3×3. Needs barracks. Trains Necrolytes and Warlocks and researches their three spells each.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
@@ -514,12 +524,12 @@
             <div>
               <h3>Blacksmith</h3>
               <div class="cost">
-                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">600</span>
+                <span><img src="../../../../polyworld_art/icons/gold.png" alt="">1100</span>
                 <span><img src="../../../../polyworld_art/icons/wood.png" alt="">400</span>
               </div>
             </div>
           </div>
-          <p class="diff">700 HP. 15s. 2×3. Needs barracks. Unlocks knights and catapults.</p>
+          <p class="diff">800 HP. 60s. 2×3. Needs barracks. Unlocks riders and catapults.</p>
         </article>
         <article class="build-card">
           <div class="build-top">
@@ -529,7 +539,7 @@
               <div class="cost"><span>Neutral</span></div>
             </div>
           </div>
-          <p class="diff">2000 HP. 3×3. Main 45,000 gold. Expansion 25,000. Four miners at a time.</p>
+          <p class="diff">2000 HP. 3×3. Main 45,000 gold. Expansion 25,000. One miner inside at a time; other workers wait outside.</p>
         </article>
       </div>
     </section>

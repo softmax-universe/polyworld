@@ -8,6 +8,10 @@ type
     uvs: seq[float32]       # u v layer per vertex, into the pack's atlases
     textureArray: Texture    # the pack's atlas array; 0 draws vertex colors
     materialColors: bool   # Generated material tints and vertex shading.
+    opaqueVertexCount: int
+    geometrySource: PropModel
+    retextured: bool
+    retextureWhiteLayer: int
     texturedVertexArray: TerrainVertexArray       # immediate textured draw, on first use
     texturedVertexBuffer: TerrainBuffer
     texturedDepthVertexArray: TerrainVertexArray
@@ -25,6 +29,9 @@ type
     models: seq[PropModel]
     names: OrderedTable[system.string, int]
     textureArray: Texture    # set when the pack was loaded textured
+    textureImages: seq[Image]
+    sourceMatchLayer: int
+    sourceMatchHash: uint64
 
   TexturedBatch = object
     ## Retains one texture and caller-selected group between scene updates.
@@ -32,7 +39,9 @@ type
     group: int32
     placements, pending: seq[PropPlacement]
     dirty: bool
-    mesh: seq[float32]      # x y z u v layer nx ny nz r g b
+    mesh: seq[float32]      # Temporary upload geometry.
+    vertexCount, opaqueVertexCount: int
+    boundsMin, boundsMax: Vec3
     when defined(useDirectX) or defined(useVulkan):
       indices: TerrainBuffer
       bounds: seq[tuple[first, count, slot: int, box: AABounds]]
@@ -191,12 +200,15 @@ var
   meshVertexCount = 0
   propVertexArray: TerrainVertexArray
   propVertexBuffer: TerrainBuffer
+  propVertexCount = 0
   propMesh: seq[float32]   # x y z r g b nx ny nz; grass, boulders, props
   treeVertexArray: TerrainVertexArray
   treeVertexBuffer: TerrainBuffer
+  treeVertexCount = 0
   treeMesh: seq[float32]   # x y z u v layer nx ny nz brightness.
   waterVertexArray: TerrainVertexArray
   waterVertexBuffer: TerrainBuffer
+  waterVertexCount = 0
   waterMesh: seq[float32]  # x y z nx ny nz
 
 const CornerWeights = [

@@ -53,7 +53,7 @@ proc fixturePack(tint: Vec3, texture: Texture = nil): PropPack =
       0.0'f, 0, 1
     ]
     model.uvs.add [(point.x + 0.55'f) / 1.1'f, point.y / 1.4'f, 1.0'f]
-  result = PropPack(models: @[model])
+  result = PropPack(models: @[model], textureArray: texture)
   result.names[model.name] = 0
 
 proc installTreeFixture() =
@@ -200,6 +200,50 @@ block sharedRendering:
     "Transparent textured prop fragments must be discarded."
   updateTextureArrayLayer(propTexture, 1, @[green])
   assertCasterShadow(matrix, "Textured props", propTexture)
+
+  updateTextureArrayLayer(propTexture, 1, @[green])
+
+  # New building and ghost rendering must use the same material split on every backend.
+  for opaque in [false, true]:
+    textured.models[0].opaqueVertexCount = if opaque: 6 else: 0
+    let full = renderImage:
+      drawProp(textured, "card", vec3(0), 0, 1, matrix)
+    let ghost = renderImage:
+      drawProp(textured, "card", vec3(0), 0, 1, matrix, vec4(1, 1, 1, 0.35))
+    let
+      fullChannels = channelTotals(full)
+      ghostChannels = channelTotals(ghost)
+    doAssert fullChannels[1] > 0
+    doAssert ghostChannels[1] < fullChannels[1] * 6 div 10 and
+      ghostChannels[1] > fullChannels[1] div 5,
+      "Ghost alpha must apply to both opaque and cutout textured props."
+  updateTextureArrayLayer(propTexture, 1, @[solidImage(rgbx(20, 220, 35, 64))])
+  let opaqueLowAlpha = renderImage:
+    drawProp(textured, "card", vec3(0), 0, 1, matrix)
+  doAssert coloredPixels(opaqueLowAlpha) > 400,
+    "Opaque prop materials must not discard low-alpha texels."
+  textured.models[0].opaqueVertexCount = 0
+  let cutoutLowAlpha = renderImage:
+    drawProp(textured, "card", vec3(0), 0, 1, matrix)
+  doAssert coloredPixels(cutoutLowAlpha) == 0,
+    "Cutout prop materials must retain their alpha threshold."
+  updateTextureArrayLayer(propTexture, 1, @[green])
+
+  # Selective repainting keeps shared model geometry and UV layer indices intact.
+  textured.textureImages = @[solidImage(rgbx(240, 20, 20, 255)), green]
+  textured.sourceMatchLayer = -1
+  for attempt in 0 .. 1:
+    let repaint = retexturePropPack(textured, solidImage(rgbx(20, 35, 220, 255)),
+      textureSize = 4, sourceImage = green)
+    doAssert repaint.models[0].geometrySource == textured.models[0]
+    doAssert repaint.models[0].vertices.len == 0
+    doAssert repaint.propSize("card") == textured.propSize("card")
+    let repainted = renderImage:
+      drawProp(repaint, "card", vec3(0), 0, 1, matrix)
+    let channels = channelTotals(repainted)
+    doAssert channels[2] > channels[0] * 3 and channels[2] > channels[1] * 3,
+      "Selective retexturing must replace the requested atlas layer."
+    closePropPack(repaint)
 
   clearSceneProps()
   bakeProps()

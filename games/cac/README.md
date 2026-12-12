@@ -37,7 +37,10 @@ nim c -d:headless -o:build/cac-headless cac.nim
   their power to each other at once. Damage stays. A minion at 0 toughness
   dies to its owner's discard pile. A minion attacks from its controller's
   next turn, once per turn. A fight (Duel) is combat without an attack: it
-  uses up neither minion's attack.
+  uses up neither minion's attack. Several minions can attack one target
+  together: they hit one after another, in the order they were picked. Once
+  the target is gone the rest stay ready, and when an attack's trigger
+  waits for a choice the rest attack after it's made.
 - **Keywords.**
   - *Ranged*: takes no combat damage from non-Ranged minions, attacking or
     defending. Card effects still damage it.
@@ -449,12 +452,17 @@ core/               the game, no window: the card rules DSL (core), the
                     match engine (sim), the BASIC bot API (bots), bot
                     matches (match), replays, card lookups (cardset) and
                     reference (cardlist), event text, rule trees, session
-                    options and saved games
+                    options, saved games, and the player's decks and
+                    the rules for building them (decks)
 modes/              duel, multiplayer ring, headless and Coworld runners
 app.nim, play.nim, replayer.nim
                     what the table modes share: window, targeting, replays
 scene/              3D table, courtyard, ring, heroes, screen effects
-ui/, vfx/           HUD, card faces, tuning panels; card and combat effects
+frontend.nim, homes.nim
+                    main menu, battle setup and rooms
+ui/, vfx/           HUD, card faces, menus, the deck builder (the Decks
+                    screen, the 3D binder and the deck list), tuning
+                    panels; card and combat effects
 pack_assets.nim     browser asset staging for the shared build
 tools/              web build, asset staging and review renders
 tests/              game checks and the standard tests.nim suite

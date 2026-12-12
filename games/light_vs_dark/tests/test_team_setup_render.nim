@@ -2,8 +2,9 @@
 
 import
   std/[importutils, os],
+  bumpy,
   opengl, pixie, silky, vmath, windy, windy/internal,
-  polyworld/viewers,
+  polyworld/[chrome, viewers],
   ../[homes, lobbies, presets]
 
 privateAccess(Window)
@@ -14,6 +15,9 @@ window.makeContextCurrent()
 loadExtensions()
 pollEvents()
 doAssert not window.visible
+# Keep fixture positions in framebuffer pixels on standard and Retina displays.
+uiScaleMode = CustomUiScale
+uiScalePercent = int(100.0'f / window.uiDensity + 0.5'f)
 
 let builder = newHudAtlas(4096)
 builder.addDefaultFonts()
@@ -36,8 +40,9 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 var
   config = defaultConfig(8)
   ui = LobbyUi(selectedBot: "Base bot")
-  picker: TeamPicker
+  picker = TeamPicker()
   layout: LobbyLayout
+  rosterScroll = FrameState()
   editable = true
   online = false
   matchName = "Andrew's game"
@@ -49,11 +54,12 @@ for i in 0 ..< config.playerCount:
     "Avery", "Casey", "Jordan", "Taylor"][i]
 
 proc frame(point: Vec2, pressed = false, released = false,
-    right = false, escape = false): bool =
+    right = false, escape = false, wheel = 0.0'f): bool =
   ## Drives normal pointer frames while keeping the native window hidden.
   window.state.perFrame = PerFrame()
   window.state.buttonDown = {}
   window.state.mousePos = point.ivec2
+  window.state.perFrame.scrollDelta.y = wheel
   if pressed:
     window.state.perFrame.buttonPressed.incl MouseLeft
     window.state.buttonDown.incl MouseLeft
@@ -65,17 +71,23 @@ proc frame(point: Vec2, pressed = false, released = false,
   if escape:
     window.state.perFrame.buttonPressed.incl KeyEscape
   doAssert not window.visible
-  layout = sk.beginLvdBattle(window, ui, config.playerCount, picker.isOpen)
+  let grid = config.rosterGrid()
+  layout = sk.beginLvdBattle(window, ui, grid.height, picker.isOpen)
   sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
-  sk.pushRosterClip(layout)
-  for i in 0 ..< config.playerCount:
-    discard sk.seatButton(layout, i, 0, config.players[i].name,
+  sk.beginRoster(window, layout, rosterScroll, grid.height, not picker.isOpen)
+  let
+    scroll = rosterScroll.scrollPos.y
+    colors = config.rosterColors()
+  sk.drawRosterHeadings(layout, grid, scroll, config, colors)
+  for card in grid.cards:
+    let i = card.seat
+    discard sk.seatButton(layout, card, scroll, config.players[i].name,
       if i == 0: "HUMAN" else: "BOT", i == 0, false,
-      editable and not picker.isOpen, config.seed,
+      editable and not picker.isOpen, colors[i],
       if config.diplomacySettings.enabled: -1 else: config.playerTeam(i).int)
     if right and editable and not picker.isOpen and
         not config.diplomacySettings.enabled and
-        teamBadgeHit(layout, i, 0, sk.mousePos):
+        teamBadgeHit(layout, card, scroll, sk.mousePos):
       hoveredSeat = i
       picker.openTeamPicker(i, sk.mousePos)
   sk.popClipRect()
@@ -88,7 +100,7 @@ proc frame(point: Vec2, pressed = false, released = false,
     active = editable and not picker.isOpen
     fill = layout.left + vec2(22, layout.panelHeight - 164)
   discard sk.lobbyButton("Add player", controls, 210, "cross", active)
-  discard sk.lobbyButton("Remove last", controls + vec2(222, 0),
+  discard sk.lobbyButton("Remove slot " & $config.playerCount, controls + vec2(222, 0),
     210, "minus", active)
   sk.lobbyLabel($config.playerCount & " players", controls + vec2(454, 0), 180)
   sk.lobbyLabel("Fill empty slots", fill, 210, "LobbyBold")
@@ -114,6 +126,17 @@ proc click(point: Vec2): bool =
   discard frame(point)
   discard frame(point, pressed = true)
   frame(point, released = true)
+
+proc showBadge(seat: int): Vec2 =
+  ## Brings the requested stable seat into view after a change of teams.
+  let grid = config.rosterGrid()
+  for card in grid.cards:
+    if card.seat == seat:
+      rosterScroll.scrollPos.y = rosterScrollPosition(layout, grid.height,
+        card.offsetY - 32)
+      let badge = teamBadgeRect(layout, card, rosterScroll.scrollPos.y)
+      return badge.xy + badge.wh / 2
+  doAssert false, "Missing roster seat"
 
 proc capture(path: string): Image =
   ## Saves pixels from the explicit framebuffer without displaying a window.
@@ -185,9 +208,8 @@ doAssert config.resolvedTeamCount() == 4
 doAssert config.diplomacySettings.teams == beforeMissedRelease
 
 echo "Testing right-click assignment changes only the chosen player"
+var badgePoint = showBadge(0)
 let
-  badge = teamBadgeRect(layout, 0, 0)
-  badgePoint = badge.xy + badge.wh / 2
   beforeAssignment = @(config.diplomacySettings.teams)
   chosenTeam = (config.playerTeam(0).int + 1) mod 4
 discard frame(badgePoint)
@@ -206,6 +228,7 @@ for player in 1 ..< config.playerCount:
 
 echo "Testing outside clicks and Escape dismiss without changing assignments"
 let manualTeams = @(config.diplomacySettings.teams)
+badgePoint = showBadge(0)
 discard frame(badgePoint, right = true)
 doAssert picker.isOpen
 discard frame(vec2(12), pressed = true)
@@ -218,8 +241,10 @@ doAssert not picker.isOpen
 doAssert config.diplomacySettings.teams == manualTeams
 
 echo "Testing hidden badges cannot open a team picker"
-let hiddenBadge = teamBadgeRect(layout, 63, 0)
-doAssert not teamBadgeHit(layout, 63, 0, hiddenBadge.xy + hiddenBadge.wh / 2)
+let
+  hiddenCard = LvdConfig(playerCount: 64).rosterGrid().cards[^1]
+  hiddenBadge = teamBadgeRect(layout, hiddenCard, 0)
+doAssert not teamBadgeHit(layout, hiddenCard, 0, hiddenBadge.xy + hiddenBadge.wh / 2)
 
 echo "Testing every team remains reachable in a full 64-team picker"
 for view in [vec2(1514, 970), vec2(500, 400), vec2(320, 240)]:
@@ -248,6 +273,7 @@ config = LvdConfig(
 )
 config.normalizeTeams()
 config.validate()
+badgePoint = showBadge(0)
 discard frame(badgePoint)
 discard frame(badgePoint, right = true)
 doAssert picker.isOpen
@@ -262,20 +288,52 @@ doAssert config.resolvedTeamCount() == 64
 config = smallConfig
 
 config.setTeamCount(4)
+rosterScroll.scrollPos = vec2(0)
 discard frame(vec2(0))
 let
   output = getEnv("LVD_TEAM_SETUP_FIXTURE",
     getCurrentDir() / "output/lvd-team-setup.png")
   fixedImage = capture(output)
-for player in 0 ..< config.playerCount:
-  let area = teamBadgeRect(layout, player, 0)
-  doAssert fixedImage[area.x.int, (area.y + area.h / 2).int] ==
-    rosterColor(config.seed, config.playerTeam(player).int)
+  fixedColors = config.rosterColors()
+for card in config.rosterGrid().cards:
+  let area = teamBadgeRect(layout, card, 0)
+  if teamBadgeHit(layout, card, 0, area.xy + area.wh / 2):
+    doAssert fixedImage[area.x.int, (area.y + area.h / 2).int] ==
+      fixedColors[card.seat]
 
 discard click(modePoint)
 doAssert config.diplomacySettings.enabled
 discard frame(vec2(0))
 discard capture(getCurrentDir() / "output/lvd-diplomacy-setup.png")
+
+echo "Testing roster scrolling keeps the Battle Setup title and page in place"
+window.size = ivec2(1000, 970)
+config = smallConfig
+ui.scroll = 0
+rosterScroll.scrollPos = vec2(0)
+discard frame(vec2(0))
+doAssert layout.compact
+
+proc titlePixels(): seq[uint8] =
+  let height = int32(120 * sk.uiScale)
+  result = newSeq[uint8](window.size.x * height * 4)
+  glReadPixels(0, window.size.y - height, window.size.x, height,
+    GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+
+let
+  rosterPoint = (rosterViewport(layout).xy + vec2(20)) * sk.uiScale
+  titleBefore = titlePixels()
+  pageBefore = layout
+  wheelDown = 40.0'f / ScrollSpeed.float32
+discard frame(rosterPoint, wheel = wheelDown)
+doAssert rosterScroll.scrollPos.y > 0
+doAssert ui.scroll == 0 and layout == pageBefore
+doAssert titlePixels() == titleBefore
+
+echo "Testing the compact page still scrolls outside the roster"
+discard frame(vec2(0), wheel = wheelDown)
+doAssert ui.scroll > 0 and layout.origin.y < pageBefore.origin.y
+doAssert titlePixels() != titleBefore
 
 glDeleteTextures(1, colorTexture.addr)
 glDeleteFramebuffers(1, framebuffer.addr)

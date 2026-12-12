@@ -1,17 +1,20 @@
 ## Town Hall loss is a tick-based grace period, including unfinished halls.
 import std/unittest
-import trafficfixture
+import trafficfixture, constructionfixture
 
 proc hall(w: World, owner: int32): int32 =
+  ## Finds the player's remaining Town Hall.
   for b in w.buildings:
     if b.owner == owner and b.kind == TownHallBuilding and b.state != BuildingDying:
       return b.id
   NoEntity
 proc loseHall(w: World, owner: int32) =
+  ## Destroys the Town Hall through the normal damage path.
   let id = w.hall(owner)
   doAssert id != NoEntity
   w.damageEntity(id, w.buildings[w.buildingIndex(id)].hp + 1)
 proc run(w: World, count: int32) =
+  ## Advances the deterministic world without player decisions.
   for _ in 0 ..< count: w.tickWorld(nil)
 
 suite "Town Hall defeat grace":
@@ -46,18 +49,20 @@ suite "Town Hall defeat grace":
     w.tickWorld(nil)
     check w.players[1].defeated and w.winner == 0
 
-  test "multiple halls and simultaneous expiry produce no premature win":
+  test "a second unfinished hall prevents defeat until the last hall is lost":
     let w = trafficFixture(0, "open").world
     let builder = w.spawnUnit(0, PeonUnit, tile2(40, 30))
     w.players[0].gold = 20000
     w.players[0].wood = 20000
+    check w.canBuild(0, TownHallBuilding)
     doAssert w.applyBuild(0, builder, TownHallBuilding.ord.int32, 40, 30)
-    let second = w.buildings[^1].id
+    let expansion = w.buildings[^1].id
     doAssert w.applyCancel(0, builder)
     w.loseHall(0)
+    check w.players[0].hallLossDeadline == 0
     w.run(15 * TickRate + 1)
     check not w.players[0].defeated and not w.over
-    doAssert w.applyCancel(0, second)
+    doAssert w.applyCancel(0, expansion)
     w.loseHall(1)
     w.run(15 * TickRate - 1)
     check not w.over
@@ -65,7 +70,7 @@ suite "Town Hall defeat grace":
     check w.players[0].defeated and w.players[1].defeated
     check w.over and w.winner == -1
 
-  test "deadline is hashed, snapshot-safe, read-only while paused and cleared at build acceptance":
+  test "deadline is hashed, snapshot-safe, read-only while paused and cleared when the replacement foundation starts":
     let w = trafficFixture(0, "open").world
     let builder = w.spawnUnit(1, PeonUnit, tile2(60, 60))
     w.players[1].gold = 20000
@@ -84,7 +89,10 @@ suite "Town Hall defeat grace":
     w.run(50)
     peer.run(50)
     check Game(world: peer).stateHash() == Game(world: w).stateHash()
-    doAssert w.applyBuild(1, builder, TownHallBuilding.ord.int32, 60, 60)
+    let deadline = w.players[1].hallLossDeadline
+    doAssert w.applyBuild(1, builder, TownHallBuilding.ord.int32, 65, 60)
+    check w.players[1].hallLossDeadline == deadline
+    discard w.awaitFoundation(1, TownHallBuilding, 65, 60)
     check w.players[1].hallLossDeadline == 0
     check w.hallDefeatTicksRemaining(1) == 0
     check w.hallDefeatTicksRemaining(-1) == 0

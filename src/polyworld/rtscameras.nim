@@ -1,5 +1,6 @@
 ## Shared fixed-north camera and minimap geometry for RTS games.
 
+import gameviews
 import
   std/math,
   vmath, windy,
@@ -95,7 +96,8 @@ proc minimapViewport*(
     origin,
     size: Vec2,
     worldHalfSize: float32,
-    pitch = RtsCameraPitch
+    pitch = RtsCameraPitch,
+    worldHalfHeight = 0.0'f32
 ): MinimapViewRect =
   ## Approximates the camera's ground footprint in minimap pixels.
   let
@@ -116,14 +118,16 @@ proc minimapViewport*(
       target.x + halfWidth,
       target.z + nearOffset
     )
-    worldSize = worldHalfSize * 2
+    worldHalf = vec2(worldHalfSize,
+      if worldHalfHeight > 0: worldHalfHeight else: worldHalfSize)
+    worldSize = worldHalf * 2
     normalizedMinimum = clamp(
-      (minimum + vec2(worldHalfSize)) / worldSize,
+      (minimum + worldHalf) / worldSize,
       vec2(0),
       vec2(1)
     )
     normalizedMaximum = clamp(
-      (maximum + vec2(worldHalfSize)) / worldSize,
+      (maximum + worldHalf) / worldSize,
       vec2(0),
       vec2(1)
     )
@@ -232,7 +236,10 @@ proc rtsPanDir*(
       window.mouseCaptured,
       edgeScrolling
     ):
-      rtsEdgePanDir(window.mousePos.vec2, window.size.vec2, edgeMargin)
+      # A pointer over a side panel is not at the edge of the game view.
+      if window.mousePos.x >= window.viewSize.x: vec2(0)
+      else:
+        rtsEdgePanDir(window.mousePos.vec2, window.viewSize.vec2, edgeMargin)
     else:
       vec2(0)
   rtsPanDir(rtsKeyPanDir(window), edge)

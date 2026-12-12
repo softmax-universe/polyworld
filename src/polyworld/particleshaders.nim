@@ -40,9 +40,15 @@ type ParticleEffectKind* = enum
   SnowSquall,
     ## Snow whirling over a disc as wide as the target is far, for as long
     ## as the travel time.
-  LightningBolt
+  LightningBolt,
     ## A forked bolt from the origin down to the target, flickering, with a
     ## flash and sparks where it strikes.
+  BuildingFire,
+    ## Finite wall and roof flames with rising smoke over building dimensions.
+  CatapultImpact,
+    ## A compact stone strike with a short flash, chips and a fading dust cloud.
+  SiegeFireTrail
+    ## Fire, sparks and soot shed by an airborne catapult stone.
 
 var
   uParticleViewProjection*: Uniform[Mat4]
@@ -54,6 +60,7 @@ var
   uParticleTravelTime*: Uniform[float32]
   uParticleSeed*: Uniform[float32]
   uParticleEffectKind*: Uniform[int32]
+  uParticleSmokePass*: Uniform[int32]
   uParticleOrigin*: Uniform[Vec3]
   uParticleTarget*: Uniform[Vec3]
   uParticleSight*: Uniform[Sampler2D]
@@ -90,6 +97,9 @@ func safeParticleDirection(value: Vec3): Vec3 =
     result = value / valueLength
 
 const
+  BuildingFlameCount* = 48
+  BuildingSmokeCount* = 24
+  BuildingEmberCount* = 8
   BoltKnees = 11.0'f
   BoltCoreEnd = 66.0'f
   BoltFlashEnd = 69.0'f
@@ -97,6 +107,16 @@ const
   BoltRingEnd = 120.0'f
   BoltForkEnd = 168.0'f
   LightningParticleCount* = 180
+  SiegeSootCount = 8
+  SiegeFlameCount = 28
+  SiegeTrailCount* = SiegeSootCount + SiegeFlameCount + 12
+
+func siegeFlightPosition*(origin, target: Vec3, phase: float32): Vec3 =
+  ## One parabola for both the rendered stone and the fire shed along its flight.
+  let
+    t = clamp(phase, 0.0'f, 1.0'f)
+    lift = clamp(length(target - origin) * 0.22'f, 0.3'f, 2.2'f)
+  result = mix(origin, target, t) + vec3(0, 4.0'f * lift * t * (1.0'f - t), 0)
 
 func cloudNoise(point: Vec2): float32 =
   ## Smooth value noise for the soft lobes in a cloud puff.
@@ -144,6 +164,104 @@ proc evaluateParticle(
     return
   var state: float32 = particleId * 17.0'f +
     uParticleSeed * 0.123'f
+
+  if uParticleEffectKind == CatapultImpact.ord.int32:
+    let
+      flash = particleId < 4.0'f
+      dust = particleId >= 36.0'f
+      birth = if flash: 0.0'f else: particleRandom(state) * 0.055'f
+      age = elapsed - birth
+      lifetime =
+        if flash: 0.09'f
+        elif dust: 0.32'f + particleRandom(state) * 0.16'f
+        else: 0.22'f + particleRandom(state) * 0.12'f
+    if age < 0.0'f or age >= lifetime:
+      return
+    let
+      progress = age / lifetime
+      angle = particleRandom(state) * 6.2831853'f
+      direction = vec3(cos(angle), 0, sin(angle))
+      fade = 1.0'f - smoothstep(0.3'f, 1.0'f, progress)
+    life = progress
+    alive = 1.0'f
+    if flash:
+      position = uParticleOrigin + direction * 0.035'f
+      size = (0.10'f + particleRandom(state) * 0.035'f) *
+        (1.0'f - progress * 0.5'f)
+      color = vec4(1.0'f, 0.82'f, 0.43'f, fade * 0.95'f)
+    elif dust:
+      let radius = (0.04'f + particleRandom(state) * 0.12'f) *
+        (1.0'f - exp(-age * 8.0'f))
+      position = uParticleOrigin + direction * radius +
+        vec3(0, 0.03'f + age * 0.28'f, 0)
+      velocity = direction * 0.35'f + vec3(0, 0.20'f, 0)
+      size = 0.055'f + progress * 0.06'f
+      color = vec4(0.36'f, 0.34'f, 0.30'f,
+        smoothstep(0.0'f, 0.10'f, age) * fade * 0.62'f)
+    else:
+      let
+        speed = 0.35'f + particleRandom(state) * 0.37'f
+        lift = 0.55'f + particleRandom(state) * 0.85'f
+        shade = 0.22'f + particleRandom(state) * 0.22'f
+      position = uParticleOrigin + direction * speed * age +
+        vec3(0, lift * age - 1.7'f * age * age, 0)
+      velocity = direction * speed + vec3(0, lift - 3.4'f * age, 0)
+      size = (0.028'f + particleRandom(state) * 0.030'f) *
+        (1.0'f - progress * 0.25'f)
+      color = vec4(shade, shade * 0.96'f, shade * 0.90'f, fade)
+    return
+
+  if uParticleEffectKind == BuildingFire.ord.int32:
+    let
+      smoke = uParticleSmokePass != 0
+      ember = not smoke and particleId >= BuildingFlameCount.float32
+      phase = particleRandom(state)
+      lifetime =
+        if smoke: 1.6'f + particleRandom(state) * 0.6'f
+        elif ember: 0.65'f + particleRandom(state) * 0.45'f
+        else: 0.5'f + particleRandom(state) * 0.38'f
+      age = fract(elapsed / lifetime + phase) * lifetime
+      birth = elapsed - age
+    if birth < 0.0'f or birth > uParticleTravelTime:
+      return
+    let
+      progress = age / lifetime
+      angle = particleRandom(state) * 6.2831853'f
+      roof = particleRandom(state) > 0.72'f
+      radius = if roof: 0.24'f else: 0.48'f
+      dimensions = max(uParticleTarget, vec3(0.2'f))
+      scale = clamp(sqrt(dimensions.x * dimensions.z) * 0.28'f,
+        0.65'f, 1.35'f)
+      anchor = vec3(cos(angle) * dimensions.x * radius,
+        dimensions.y * (if roof: 0.70'f else: 0.20'f),
+        sin(angle) * dimensions.z * radius)
+      sway = sin(age * 7.0'f + particleId) * 0.075'f * scale
+      fadeIn = smoothstep(0.0'f, 0.12'f, age)
+      fadeOut = 1.0'f - smoothstep(0.45'f, 1.0'f, progress)
+    position = uParticleOrigin + anchor
+    life = progress
+    alive = 1.0'f
+    if smoke:
+      position += vec3(age * 0.18'f + sway,
+        0.40'f * scale + age * 0.85'f, sin(angle) * age * 0.10'f)
+      velocity = vec3(0.18'f, 0.85'f, 0)
+      size = (0.19'f + progress * 0.32'f) * scale
+      color = vec4(0.24'f, 0.23'f, 0.22'f,
+        fadeIn * fadeOut * 0.56'f)
+    elif ember:
+      position += vec3(sway, age * 1.8'f, cos(angle) * age * 0.12'f)
+      velocity = vec3(0, 1.8'f, 0)
+      size = 0.016'f * scale * (1.0'f - progress * 0.6'f)
+      color = vec4(1.0'f, 0.55'f, 0.10'f, fadeIn * fadeOut)
+    else:
+      position += vec3(sway, (0.32'f + age * 0.28'f) * scale, 0)
+      velocity = vec3(0, 0.6'f, 0)
+      size = (0.12'f + particleRandom(state) * 0.08'f) * scale *
+        (0.75'f + sin(progress * 3.14159265'f) * 0.25'f)
+      color = mix(vec4(1.0'f, 0.76'f, 0.12'f, 1.0'f),
+        vec4(1.0'f, 0.16'f, 0.015'f, 1.0'f), progress)
+      color.w = fadeIn * fadeOut * 0.95'f
+    return
 
   if uParticleEffectKind == LeafBolt.ord.int32 or
     uParticleEffectKind == LeafBurst.ord.int32:
@@ -730,6 +848,43 @@ proc evaluateParticle(
     pathSpeed: float32 = length(path) / travel
     progress: float32 = clamp(elapsed / travel, 0.0'f, 1.0'f)
 
+  if uParticleEffectKind == SiegeFireTrail.ord.int32:
+    if elapsed > travel: return
+    let
+      soot = particleId < SiegeSootCount.float32
+      flame = not soot and particleId < (SiegeSootCount + SiegeFlameCount).float32
+      head = flame and particleId < (SiegeSootCount + 4).float32
+      lifetime = if soot: 0.46'f elif flame: 0.27'f else: 0.39'f
+      cycle = elapsed / lifetime + particleRandom(state)
+      age = if head: 0.0'f else: fract(cycle) * lifetime
+      birth = elapsed - age
+    if birth < 0.0'f: return
+    state += floor(cycle) * 11.0'f
+    let
+      t = birth / travel
+      scatter = particleDirection(state)
+      anchor = siegeFlightPosition(uParticleOrigin, uParticleTarget, t)
+      previous = siegeFlightPosition(uParticleOrigin, uParticleTarget, t - 0.02'f)
+      wake = safeParticleDirection(previous - anchor + vec3(0, 0.04'f, 0))
+    life = age / lifetime
+    alive = 1.0'f
+    position = anchor + scatter * (0.08'f + age * 0.63'f) +
+      vec3(0, 0.07'f + age * 0.56'f, 0)
+    velocity = wake + vec3(0, 0.30'f, 0)
+    if soot:
+      size = 0.08'f + life * 0.12'f
+      color = vec4(0.25'f, 0.21'f, 0.19'f,
+        sin(life * 3.14159'f) * 0.48'f)
+    elif flame:
+      size = (0.105'f + particleRandom(state) * 0.054'f) * (1.0'f - life * 0.70'f)
+      color = mix(vec4(1.0'f, 0.79'f, 0.16'f, 1.0'f),
+        vec4(0.96'f, 0.19'f, 0.018'f, 0.0'f), life)
+    else:
+      position += scatter * age * 1.65'f
+      size = 0.025'f * (1.0'f - life * 0.65'f)
+      color = vec4(1.0'f, 0.64'f, 0.10'f, 1.0'f - life)
+    return
+
   if uParticleEffectKind == PoisonCapsule.ord.int32:
     let
       arcHeight = clamp(length(path) * 0.3'f, 0.6'f, 2.2'f)
@@ -970,7 +1125,15 @@ proc gameParticleVertex*(
   ## Expands one GPU instance into a camera-facing particle quad.
   let
     vertexId = gl_VertexID
-    particleId = gl_InstanceID.float32
+    buildingFire = uParticleEffectKind == BuildingFire.ord.int32
+    instance = gl_InstanceID.float32
+    particleId =
+      if buildingFire and uParticleSmokePass != 0:
+        instance + BuildingFlameCount.float32
+      elif buildingFire and gl_InstanceID >= BuildingFlameCount:
+        instance + BuildingSmokeCount.float32
+      else:
+        instance
   # Pass the material family as a float varying; sharing the integer
   # effect uniform across stages gives WebGL mismatched default precision.
   fragmentBotanical = 0.0'f
@@ -989,8 +1152,22 @@ proc gameParticleVertex*(
   if uParticleEffectKind == LeafBolt.ord.int32 or
       uParticleEffectKind == LeafBurst.ord.int32:
     fragmentLeaf = 1.0'f
-  if uParticleEffectKind == SolarFlames.ord.int32:
-    fragmentFlame = 1.0'f
+  if uParticleEffectKind == SolarFlames.ord.int32 or
+    (uParticleEffectKind == BuildingFire.ord.int32 and particleId < 48.0'f):
+      fragmentFlame = 1.0'f
+  if uParticleEffectKind == BuildingFire.ord.int32 and
+    particleId >= 48.0'f and particleId < 72.0'f:
+      fragmentCloud = 2.0'f
+  if uParticleEffectKind == CatapultImpact.ord.int32:
+    if particleId >= 36.0'f:
+      fragmentCloud = 2.0'f
+    elif particleId >= 4.0'f:
+      fragmentCrystal = 2.0'f
+  if uParticleEffectKind == SiegeFireTrail.ord.int32:
+    if particleId < SiegeSootCount.float32:
+      fragmentCloud = 2.0'f
+    elif particleId < (SiegeSootCount + SiegeFlameCount).float32:
+      fragmentFlame = 2.0'f
   if uParticleEffectKind == BloomPetals.ord.int32 or
       uParticleEffectKind == BloomSeed.ord.int32 or
       uParticleEffectKind == RootLeaves.ord.int32:
@@ -1031,7 +1208,7 @@ proc gameParticleVertex*(
       uParticleEffectKind == IceShard.ord.int32 or
       uParticleEffectKind == BlizzardShards.ord.int32 or
       uParticleEffectKind == LightningBolt.ord.int32 or
-      fragmentCrystal > 0.5'f or fragmentCloud > 0.5'f:
+      fragmentCrystal > 0.5'f or fragmentCloud > 0.5'f or fragmentFlame > 1.5'f:
     var along: Vec3 = velocity
     along -= uParticleCameraForward * dot(
       velocity,
@@ -1086,7 +1263,9 @@ proc gameParticleVertex*(
     right = uParticleCameraUp * cos(turn) - uParticleCameraRight * sin(turn)
     up = uParticleCameraRight * cos(turn) + uParticleCameraUp * sin(turn)
     lengthScale = 2.8'f
-  if uParticleEffectKind == SolarFlames.ord.int32:
+  if fragmentFlame > 1.5'f:
+    lengthScale = 1.65'f
+  elif fragmentFlame > 0.5'f:
     up = vec3(0.0'f, 1.0'f, 0.0'f)
     lengthScale = 2.3'f
   let worldPosition: Vec3 = position +
@@ -1150,7 +1329,11 @@ proc gameParticleFragment*(
       tint: Vec3 = mix(vec3(0.20'f, 0.29'f, 0.43'f),
         vec3(0.68'f, 0.80'f, 0.91'f), lit)
     if alpha < 0.004'f: discardFragment()
-    fragColor = vec4(tint, alpha)
+    var cloudTint = tint
+    if fragmentCloud > 1.5'f:
+      cloudTint = mix(fragmentColor.xyz * 0.65'f,
+        fragmentColor.xyz + vec3(0.20'f), lit)
+    fragColor = vec4(cloudTint, alpha)
     return
   if fragmentElectric > 1.5'f:
     let
@@ -1188,6 +1371,13 @@ proc gameParticleFragment*(
       opacity = mix(0.29'f + face * 0.13'f, 0.94'f, highlight)
       alpha = coverage * opacity * fragmentColor.w
       tint: Vec3 = mix(vec3(0.18'f, 0.47'f, 0.74'f), fragmentColor.xyz, face)
+    if fragmentCrystal > 1.5'f:
+      let stoneAlpha = coverage * fragmentColor.w
+      if stoneAlpha < 0.004'f:
+        discardFragment()
+      fragColor = vec4(mix(fragmentColor.xyz * 0.68'f,
+        fragmentColor.xyz * 1.22'f, face), stoneAlpha)
+      return
     if alpha < 0.004'f: discardFragment()
     fragColor = vec4(mix(tint, vec3(0.93'f, 0.98'f, 1.0'f), highlight), alpha)
     return

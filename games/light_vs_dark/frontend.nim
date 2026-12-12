@@ -1,28 +1,57 @@
+import polyworld/gameviews
 import
   std/[os, random, strutils, uri],
   bumpy, chroma, jsony, silky, vmath, windy,
   polyworld/[renderer, displays, chrome, connections, menus, roomclients, rooms, policies,
-    pointers, sounds, viewers],
-  content, controls, game, graphics, homes, lobbies, multiplayer, presets,
-  rosterstate, participantcontext, lobbyreadiness, joiningseats
+    pointers, keygrabs, sounds, viewers],
+  content, controls, game, graphics, homes, lobbies, multiplayer, presets, replays,
+  rosterstate, participantcontext, lobbyreadiness, joiningseats, resultsactions,
+  cogentchat, cogentopponents, cogentpanels, cogentreplays, reconnectstore,
+  replaymenus, replaysettings, replaystores
 
 from polyworld/cli import WindowSizeFlag, BotFlag, PlayerFlag, RecordFlag,
   SeedFlag, DurationFlags, ServerFlag, RoomFlag
 
 when not defined(emscripten):
-  import polyworld/[replaysaves, tapes], replaylibraries, replaymenus, replays,
-    replaysettings
+  import polyworld/[replaysaves, tapes]
 
-const AppName = "Polyworld LvD"
+const
+  AppName = "Polyworld LvD"
+  RoomRefreshSeconds = 3.0
 
 proc bundledBot(name, file: string): LocalPolicy =
-  ## Loads the base bot from the native checkout or the web data bundle.
+  ## Loads a built-in bot from the native checkout or the web data bundle.
   let path =
     when defined(emscripten):
       "/policies/lvd/" & file & ".bas"
     else:
       currentSourcePath().parentDir / "players" / (file & ".bas")
   LocalPolicy(name: name, bytes: readPolicyBytes(path))
+
+proc playCompletedReplay*(connection: Connection = nil,
+    network: NetworkMatch = nil): bool {.discardable.} =
+  ## Watches the completed recording while retaining its rematch context.
+  let
+    completed = run
+    previousOptions = options
+    data = if completed.replayMode: completed.replayPlayer.data
+      else: recordingData()
+  try:
+    options.playerSlot = 0
+    options.viewMode = 0
+    options.pauseOnStart = false
+    options.speed = 1
+    options.replayPath = ""
+    options.recordPath = ""
+    while not window.closeRequested:
+      initializeReplayMatch(data)
+      result = runGraphics(connection = connection, resultsNetwork = network,
+        rematchAvailable = not completed.replayMode, resultsPlayback = true)
+      if matchExitAction != WatchReplay: break
+  finally:
+    options = previousOptions
+    clearPlayerCommands()
+    run = completed
 
 proc runFrontend*() =
   ## Owns menu, lobby, match and return transitions on the same window.
@@ -43,7 +72,7 @@ proc runFrontend*() =
   let inviteServer = inviteParameter("server")
   var
     preferences = Preferences()
-    page = HomeMenu
+    page = if matchExitAction == ReturnToLobby: SingleMenu else: HomeMenu
     error: string
     roomName: string
     matchName, namedRoom, publishedName: string
@@ -51,17 +80,18 @@ proc runFrontend*() =
       else: inviteParameter("room")
     joinRequested = invite.len > 0
     connection: Connection
+    nextRoomRefresh: float64
     prepared: NetworkMatch
     preparedRevision = 0'u32
     joiningSeat: JoiningSeat
     viewedRevision = 0'u32
-    config = defaultConfig()
+    config = defaultLobbyConfig()
     viewedPayload: string
     roster: RosterState
     lobbyUi = LobbyUi()
     rosterScroll = FrameState()
     participantMenu: ParticipantContext
-    teamPicker: TeamPicker
+    teamPicker = TeamPicker()
     contextDismissGuard: bool
     rng = initRand(2026)
     publicRoom = true
@@ -71,16 +101,68 @@ proc runFrontend*() =
     networkPolicies = newSeq[LocalPolicy](config.playerCount)
     chosenPolicy: LocalPolicy
     launchLocal, launchNetwork: bool
+    rematchPending: bool
     homeFocus: int
     playerName: string
     editingPlayer: bool
     connectRequested: bool
+    softmaxScreen: bool
+    savedRoom, rememberedRoom, rejoining: SavedLvdRoom
+    rejoinRequested, cancelRejoin: bool
+
+  proc forgetRoom(room: SavedLvdRoom) =
+    if room.room.len > 0:
+      discard clearLvdRoom(room, lvdIdentity())
+      if savedRoom == room:
+        savedRoom = SavedLvdRoom()
+
+  proc rememberRoom() =
+    ## Records an acknowledged seat once and removes it on a deliberate leave.
+    let
+      client = connection.client
+      snapshot = client.snapshot
+    if not client.welcomed and not client.leavingRoom:
+      return
+    var current: SavedLvdRoom
+    if not client.leavingRoom and snapshot.room.len > 0 and
+        snapshot.phase in {rooms.Lobby, rooms.Playing, Waiting} and
+        snapshot.humanSeatFor(client.participant) >= 0:
+      current = SavedLvdRoom(
+        server: connection.address, room: snapshot.room, token: client.token)
+    if current == rememberedRoom:
+      return
+    forgetRoom(rememberedRoom)
+    rememberedRoom = current
+    if current.room.len > 0:
+      discard saveLvdRoom(current, lvdIdentity())
+      savedRoom = current
+
+  proc stopRejoining(problem: string) =
+    connection.close()
+    connection = nil
+    rejoining = SavedLvdRoom()
+    prepared = nil
+    page = MultiplayerMenu
+    error = problem
+
+  proc enterSingleSetup() =
+    ## Seats the local player once per entry, leaving later choices editable.
+    localPolicies.setLen(config.playerCount)
+    humanSeat = localPolicies.localHumanSeat(humanSeat)
+    config.playerSlot = 0
+    page = SingleMenu
+
+  var
+    replayPreferences = ReplayPreferences()
+    browsingReplays = false
+    replayBrowser = ReplayBrowserState(folder: ReplayStoreLocation)
+    replayAction, replayRead: ReplayBrowserResult
+    listRequest, loadRequest: FileStoreRequest
+  defer:
+    discardFileRequest(listRequest)
+    discardFileRequest(loadRequest)
   when not defined(emscripten):
     var
-      replayPreferences = ReplayPreferences()
-      browsingReplays = false
-      replayBrowser = initReplayBrowser(Library)
-      replayAction: ReplayBrowserResult
       unsavedReplays: seq[ReplayData]
       retryReplaySave: bool
 
@@ -101,44 +183,81 @@ proc runFrontend*() =
         retryReplaySave = true
 
   template automaticReplaySave(): bool =
-    ## Enables automatic recording only for desktop games.
-    when defined(emscripten): false
-    else: replayPreferences.saveReplay and not captureActive()
+    replayPreferences.saveReplay and not captureActive()
 
   try:
-    preferences = readLvdPreferences()
-    when not defined(emscripten):
-      replayPreferences = readReplayPreferences()
+    preferences = readLvdPreferences(
+      if captureActive(): nil else: window)
+    replayPreferences = readReplayPreferences()
   except MenusError, IOError, OSError:
     error = getCurrentExceptionMsg()
   preferences = effectivePreferences(preferences, inviteServer, options.serverUrl)
+  savedRoom = loadLvdRoom(preferences.server, lvdIdentity())
+  if savedRoom.room.len > 0 and invite.strip().toUpperAscii() == savedRoom.room:
+    joinRequested = false
   preferences.applyPreferences(window, configureDisplay =
     not captureActive() and WindowSizeFlag notin options.specifiedFlags)
   window.updateCursorConfinement(preferences.edgeScrolling)
+  window.updateKeyboardGrab()
   roomName = defaultGameName(preferences.name)
-  let bots = @[
-    bundledBot("Base bot", "base")
-  ]
-  let base = bots[0]
+  let
+    base = bundledBot("Base bot", "base")
+    bundled = @[base, bundledBot("Beliy (v14)", "beliy"),
+      bundledBot("Podlyanka (proxy rush)", "podlyanka"),
+      bundledBot("Natisk (Soldier rush)", "natisk"),
+      bundledBot("Chernoknizhnik (Daemon rush)", "chernoknizhnik"),
+      bundledBot("Macromackie (Dec 5)", "macromackie-dec-5"),
+      bundledBot("James Botts (Dec 7)", "james-botts-dec-7"),
+      bundledBot("Nightjar (v33)", "nightjar"),
+      bundledBot("Wave5 Siege", "wave5_siege")]
+  var
+    bots = bundled
+    opponentsSeen = -1
+
+  proc readOpponents() =
+    ## Offers the league policies the player downloaded, and the policies
+    ## their cogent sent, beside the bundled bots.
+    if opponentsSeen == opponentRevision():
+      return
+    opponentsSeen = opponentRevision()
+    bots = bundled
+    when not defined(emscripten):
+      for opponent in listOpponents():
+        if opponent.problem.len == 0:
+          try:
+            bots.add LocalPolicy(name: opponent.title,
+              bytes: opponent.opponentSource)
+          except IOError:
+            discard
 
   chosenPolicy = base
   config.seed = options.seed
-  config.maxTicks = options.maximumTicks
+  if options.specifiedFlags * DurationFlags != {}:
+    config.maxTicks = options.maximumTicks
   config.mapSettings = mapSettings
   config.diplomacySettings = diplomacySettings
   if opensMultiplayer(invite, options.serverUrl):
     page = MultiplayerMenu
     connectRequested = true
+  elif page == SingleMenu:
+    enterSingleSetup()
 
   while not window.closeRequested:
+    pumpCogent()
+    readOpponents()
+    when defined(emscripten):
+      pumpBrowserReplaySave()
     when not defined(emscripten):
       if not captureActive():
         window.updateWindowSettings()
     launchLocal = false
     launchNetwork = false
+    replayAction = ReplayBrowserResult()
     when not defined(emscripten):
-      replayAction = ReplayBrowserResult()
       retryReplaySave = false
+    if cancelRejoin:
+      cancelRejoin = false
+      stopRejoining("")
     if connectRequested and not editingPlayer and
       confirmedPlayerName(preferences.name):
         connectRequested = false
@@ -146,10 +265,14 @@ proc runFrontend*() =
           preferences.server = serverUrl(preferences.server)
           preferences.savePreferences(AppName)
           connection.close()
+          rememberedRoom = SavedLvdRoom()
+          rejoining = if rejoinRequested: savedRoom else: SavedLvdRoom()
+          rejoinRequested = false
           connection = connect(
             preferences.server,
             preferences.name,
-            lvdIdentity()
+            lvdIdentity(),
+            token = rejoining.token
           )
           prepared = nil
           preparedRevision = 0
@@ -158,17 +281,37 @@ proc runFrontend*() =
           viewedPayload = ""
           roster = RosterState()
           multiplayerHuman = -1
+          nextRoomRefresh = networkTime() + RoomRefreshSeconds
           networkPolicies = newSeq[LocalPolicy](config.playerCount)
+          rematchPending = false
           error = ""
         except CatchableError as problem:
+          rejoining = SavedLvdRoom()
           error = problem.msg
     if connection != nil and not editingPlayer and
         confirmedPlayerName(preferences.name):
       connection.pump()
       let client = connection.client
-      let joinedSeat = joiningSeat.claimJoiningSeat(client)
-      if joinedSeat.updated:
-        multiplayerHuman = joinedSeat.seat
+      if rejoining.room.len > 0:
+        if client.error.len > 0 or
+            (client.welcomed and client.snapshot.room != rejoining.room):
+          if client.restartRejected or
+              (client.welcomed and client.snapshot.room != rejoining.room):
+            forgetRoom(rejoining)
+          stopRejoining(if client.error.len > 0: client.error
+            else: SavedRoomUnavailable)
+          continue
+        if client.welcomed and client.snapshot.phase == rooms.Lobby:
+          rejoining = SavedLvdRoom()
+      rememberRoom()
+      if page == MultiplayerMenu and client.welcomed and
+          client.snapshot.room.len == 0 and networkTime() >= nextRoomRefresh:
+        client.send(RoomMessage(kind: ListRooms))
+        nextRoomRefresh = networkTime() + RoomRefreshSeconds
+      if not client.leavingRoom:
+        let joinedSeat = joiningSeat.claimJoiningSeat(client)
+        if joinedSeat.updated:
+          multiplayerHuman = joinedSeat.seat
       if client.welcomed and not editingPlayer and
         confirmedPlayerName(preferences.name) and joinRequested and invite.len > 0 and
         client.snapshot.room.len == 0:
@@ -176,7 +319,9 @@ proc runFrontend*() =
         joinRequested = false
       if client.snapshot.room.len == 0 and
           (page == LobbyMenu or viewedRevision != 0 or prepared != nil):
-        if page == LobbyMenu: page = MultiplayerMenu
+        if page == LobbyMenu:
+          page = MultiplayerMenu
+          lobbyUi.scroll = 0
         prepared = nil
         preparedRevision = 0
         viewedRevision = 0
@@ -184,6 +329,7 @@ proc runFrontend*() =
         roster = RosterState()
         multiplayerHuman = -1
         networkPolicies = newSeq[LocalPolicy](config.playerCount)
+        rematchPending = false
       if client.snapshot.room.len > 0:
         if namedRoom != client.snapshot.room:
           namedRoom = client.snapshot.room
@@ -201,7 +347,17 @@ proc runFrontend*() =
             except CatchableError as problem:
               error = problem.msg
           viewedRevision = client.snapshot.revision
-      if client.events.len > 0:
+      if rematchPending and client.snapshot.phase == rooms.Lobby and not client.leavingRoom:
+        rematchPending = false
+        if client.snapshot.participant == client.participant:
+          try:
+            var sources = newSeq[string](networkPolicies.len)
+            for i, policy in networkPolicies: sources[i] = policy.bytes
+            prepared = client.requestStart(sources)
+            preparedRevision = prepared.revision
+          except CatchableError as problem:
+            error = problem.msg
+      if client.events.len > 0 and not client.leavingRoom:
         let event = client.events[0]
         client.events.delete(0)
         try:
@@ -212,17 +368,38 @@ proc runFrontend*() =
             prepared = prepareNetworkMatch(client, sources)
             preparedRevision = event.revision
           prepared.start(event)
-          launchNetwork = true
+          launchNetwork = rejoining.room.len == 0
+          rematchPending = false
         except CatchableError as problem:
           error = problem.msg
-          client.send(RoomMessage(
-            kind: AbortMatch, match: event.match, detail: error
-          ))
+          if rejoining.room.len > 0:
+            stopRejoining(error)
+            continue
+          else:
+            client.send(RoomMessage(
+              kind: AbortMatch, match: event.match, detail: error
+            ))
       if client.error.len > 0:
+        rematchPending = false
         error = client.error
         if roster.pending and client.snapshot.room.len > 0:
           roster.rejectSettings(config, matchName, client.snapshot)
           networkPolicies.setLen(config.playerCount)
+      if rejoining.room.len > 0 and prepared != nil and prepared.started:
+        try:
+          # Replay history without building the renderer for every old tick.
+          let deadline = networkTime() + 0.012
+          while prepared.advance():
+            if networkTime() >= deadline:
+              break
+          if not client.catchingUp:
+            if client.snapshot.phase == rooms.Ended:
+              forgetRoom(rejoining)
+            rejoining = SavedLvdRoom()
+            launchNetwork = true
+        except CatchableError as problem:
+          stopRejoining(problem.msg)
+          continue
     if launchNetwork:
       run = prepared.game
       options.playerSlot = int32(
@@ -233,8 +410,15 @@ proc runFrontend*() =
         quitToMenu = false
         matchError: string
       try:
-        quitToMenu = runGraphics(prepared, connection,
+        let hooks = GraphicsHooks(frame: proc(): bool =
+          rememberRoom()
+          false
+        )
+        quitToMenu = runGraphics(prepared, connection, hooks,
           autoSaveReplay = automaticReplaySave())
+        rememberRoom()
+        if matchExitAction == WatchReplay:
+          quitToMenu = playCompletedReplay(connection, prepared)
       except CatchableError as problem:
         matchError = problem.msg
         quitToMenu = connection.client.snapshot.room.len == 0
@@ -243,6 +427,8 @@ proc runFrontend*() =
       preferences = effectivePreferences(
         readLvdPreferences(), inviteServer, options.serverUrl
       )
+      rematchPending = not quitToMenu and matchError.len == 0 and
+        matchExitAction == Rematch
       if quitToMenu:
         connection.close()
         connection = nil
@@ -269,22 +455,25 @@ proc runFrontend*() =
       )
     window.onFrame = proc() =
       ## Draws this lifecycle state without constructing a hidden match.
+      cogentScreen = if page == HomeMenu: "menu" else: "lobby"
+      reportPlayback(Playback(menu: page == HomeMenu))
+      window.updateCogentPanel()
       discard beginScreenshotFrame(captureTarget, window)
       updateSounds()
       window.updateCursorConfinement(preferences.edgeScrolling)
+      window.updateKeyboardGrab()
       var contextInputBlocked = false
-      if page != LobbyMenu:
-        participantMenu.dismiss()
       if page notin {SingleMenu, LobbyMenu}:
+        participantMenu.dismiss()
         teamPicker.dismiss()
         contextDismissGuard = false
       let needsPlayerName = not confirmedPlayerName(preferences.name)
       if editingPlayer or (page == MultiplayerMenu and needsPlayerName):
           sk.textStyle = "Default"
-          discard sk.beginSettings(window)
+          discard sk.beginSettings(window, useHudScale = true)
           sk.drawHomeBackground(window)
           let
-            view = window.size.vec2 / sk.uiScale
+            view = window.viewSize.vec2 / sk.uiScale
             at = (view - vec2(620, 260)) * 0.5'f
           sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
           sk.lobbyPanel(at, vec2(620, 260))
@@ -329,24 +518,50 @@ proc runFrontend*() =
                 error = getCurrentExceptionMsg()
           if error.len > 0:
             sk.menuLabel(error, at + vec2(0, 272), color = LobbyRed)
+          sk.drawCogentPanel(window)
           sk.finishUi()
           presentMenu()
           return
+      if browsingReplays:
+        replayAction = sk.drawReplayBrowser(window, replayBrowser)
+        sk.drawCogentPanel(window)
+        sk.finishUi()
+        presentMenu()
+        return
       when not defined(emscripten):
-        if browsingReplays:
-          replayAction = sk.drawReplayBrowser(window, replayBrowser)
+        if softmaxScreen:
+          softmaxScreen = sk.drawSoftmaxScreen(window)
+          sk.drawCogentPanel(window)
           sk.finishUi()
           presentMenu()
           return
+      if rejoining.room.len > 0:
+        discard sk.beginSettings(window, useHudScale = true)
+        sk.drawHomeBackground(window)
+        let
+          view = window.viewSize.vec2 / sk.uiScale
+          at = (view - vec2(560, 187)) * 0.5'f
+          client = connection.client
+          message = if client.began:
+            "Catching up to the match (" & $client.applied & " / " &
+              $client.serverTick & " ticks)"
+            else: connection.status()
+        sk.lobbyPanel(at, vec2(560, 187))
+        sk.lobbyLabel("Rejoining " & rejoining.room, at + vec2(24, 14), 512,
+          "LobbyHeading")
+        sk.lobbyLabel(message, at + vec2(24, 56), 512)
+        if sk.lobbyButton("Cancel", at + vec2(24, 118), 180) or
+            window.buttonPressed[KeyEscape]:
+          cancelRejoin = true
+        sk.finishUi()
+        presentMenu()
+        return
       if page == HomeMenu:
-        case sk.drawLvdHome(window, homeFocus)
+        case sk.drawLvdHome(window, homeFocus, cogentSignedIn())
         of LvdStayHome: discard
         of LvdPlaySingle:
           roster = RosterState()
-          localPolicies.setLen(config.playerCount)
-          if humanSeat >= config.playerCount: humanSeat = -1
-          config.playerSlot = 0
-          page = SingleMenu
+          enterSingleSetup()
           lobbyUi.scroll = 0
           lobbyUi.selectedSeat = -1
           rosterScroll.scrollPos = vec2(0)
@@ -359,33 +574,47 @@ proc runFrontend*() =
           lobbyUi.scroll = 0
           lobbyUi.selectedSeat = -1
         of LvdOpenReplays:
+          browsingReplays = true
+          replayBrowser.refreshRequested = true
+          replayBrowser.message = ""
+        of LvdOpenSoftmax:
           when not defined(emscripten):
-            browsingReplays = true
-            replayBrowser.refreshRequested = true
-            replayBrowser.message = ""
+            softmaxScreen = true
         of LvdOpenSettings: page = SettingsMenu
         of LvdExitGame:
           when not defined(emscripten):
             window.closeRequested = true
         if error.len > 0:
           sk.menuLabel(error, vec2(24, 24), color = rgbx(245, 151, 139, 255))
+        sk.menuLabel(LvdVersionLabel,
+          vec2(24, window.size.y.float32 / sk.uiScale - 38), color = MenuMuted)
         when not defined(emscripten):
           drawReplayRetry()
+        else:
+          if browserReplaySaveFailed:
+            if sk.lobbyButton("Download unsaved replay", vec2(24, 64), 280):
+              discard downloadUnsavedBrowserReplay()
+            sk.lobbyLabel(browserReplaySaveStatus, vec2(24, 110), 520,
+              tint = LobbyRed)
+        sk.drawCogentPanel(window)
         sk.finishUi()
         presentMenu()
         return
       var layout: LobbyLayout
+      let
+        battleSetup = page in {SingleMenu, LobbyMenu}
+        grid = if battleSetup: config.rosterGrid() else: RosterGrid()
       let origin =
         if page == SettingsMenu:
           sk.textStyle = "Default"
-          sk.beginLobbySettings(window)
+          sk.beginLobbySettings(window, useHudScale = true)
         else:
           layout =
-            if page in {SingleMenu, LobbyMenu}:
-              sk.beginLvdBattle(window, lobbyUi, config.playerCount,
+            if battleSetup:
+              sk.beginLvdBattle(window, lobbyUi, grid.height,
                 participantMenu.isOpen or teamPicker.isOpen or contextDismissGuard)
             else:
-              sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true)
+              sk.beginLobby(window, lobbyUi, "MULTIPLAYER", true, useHudScale = true)
           layout.origin
       try:
         case page
@@ -404,6 +633,7 @@ proc runFrontend*() =
             p + vec2(112, 15), totalWidth - 470)
           if preferences.server != previousServer:
             preferences.savePreferences(AppName)
+            savedRoom = loadLvdRoom(preferences.server, lvdIdentity())
           if sk.lobbyButton(if connected: "Reconnect" else: "Connect",
             p + vec2(totalWidth - 340, 15), 160):
               connectRequested = true
@@ -416,11 +646,13 @@ proc runFrontend*() =
           sk.lobbyIcon("units", list + vec2(0, 8), 38)
           sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
             "LobbyHeading")
-          sk.lobbyLabel("Rooms for this game version", list + vec2(50, 38),
+          const versionLabel = roomVersionLabel(lvdIdentity(), ReplayFormatVersion)
+          sk.lobbyLabel(versionLabel, list + vec2(50, 38),
             500, tint = LobbyMuted)
           if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
             160, "loop", connected):
               connection.client.send(RoomMessage(kind: ListRooms))
+              nextRoomRefresh = networkTime() + RoomRefreshSeconds
           sk.lobbyIcon("search", list + vec2(4, 94))
           sk.lobbyInput(window, "roomSearch", lobbyUi.search,
             list + vec2(44, 84), layout.leftWidth - 88)
@@ -475,6 +707,12 @@ proc runFrontend*() =
                 list + vec2(12, 278), layout.leftWidth - 68, tint = LobbyMuted)
           sk.lobbyLabel($matches.len & " rooms",
             list + vec2(0, layout.panelHeight - 68), 300)
+          if savedRoom.room.len > 0 and sk.lobbyButton("Rejoin match",
+              list + vec2(layout.leftWidth - 248, layout.panelHeight - 72),
+              202, "loop"):
+            rejoinRequested = true
+            connectRequested = true
+            joinRequested = false
           sk.lobbyPanel(layout.right, vec2(layout.rightWidth, layout.panelHeight))
           let
             create = layout.right + vec2(22)
@@ -499,7 +737,7 @@ proc runFrontend*() =
             "cross", connected and roomName.strip().len > 0):
               connection.client.send(RoomMessage(
                 kind: CreateRoom, name: roomName, number: uint32(config.playerCount),
-                tickRate: uint32(TickRate), flag: publicRoom,
+                tickRate: LvdRelayTickRate.uint32, flag: publicRoom,
                 payload: config.toJson()
               ))
               lobbyUi.scroll = 0
@@ -528,22 +766,26 @@ proc runFrontend*() =
             online = page == LobbyMenu
             client = if online: connection.client else: nil
             snapshot = if online: client.snapshot else: RoomMessage()
-            editable = not online or snapshot.phase == rooms.Lobby
+            editable = not online or (snapshot.phase == rooms.Lobby and not client.leavingRoom)
             owner = not online or snapshot.participant == client.participant
+            canChangeTeam = owner and editable and not config.diplomacySettings.enabled
             contextBlocked = participantMenu.isOpen or teamPicker.isOpen or
               contextDismissGuard
             modal = lobbyUi.selectedSeat != -1 or contextBlocked
           # Keep the underlying UI inert for the entire dismissal gesture.
           contextInputBlocked = contextBlocked
           contextDismissGuard = contextBlocked and window.buttonDown[MouseLeft]
-          participantMenu.update(client, sk.mousePos, window.size.vec2 / sk.uiScale,
+          if participantMenu.teamSeat >= 0 and (not canChangeTeam or
+              participantMenu.teamSeat >= config.playerCount):
+            participantMenu.dismiss()
+          participantMenu.update(client, sk.mousePos, window.viewSize.vec2 / sk.uiScale,
             leftPressed = window.buttonPressed[MouseLeft],
             leftReleased = window.buttonReleased[MouseLeft],
             rightPressed = window.buttonPressed[MouseRight],
             escape = window.buttonPressed[KeyEscape])
           if online and not roster.pending and snapshot.seats.len != config.playerCount:
             raise newException(MenusError, "Room roster does not match its settings")
-          if teamPicker.isOpen and (not owner or not editable):
+          if teamPicker.isOpen and not canChangeTeam:
             teamPicker.dismiss()
           var occupiedSeats: seq[int]
           for i in 0 ..< config.playerCount:
@@ -553,13 +795,18 @@ proc runFrontend*() =
             if occupied:
               occupiedSeats.add i
           sk.lvdRosterPanel(layout, config.diplomacySettings.enabled)
-          sk.beginRoster(window, layout, rosterScroll, config.playerCount, not modal)
+          sk.beginRoster(window, layout, rosterScroll, grid.height, not modal)
+          let
+            scroll = rosterScroll.scrollPos.y
+            colors = config.rosterColors()
+          sk.drawRosterHeadings(layout, grid, scroll, config, colors)
           var
             emptyCount = 0
             ownCount = 0
             selfReady = client.cosmeticReady()
-          for i in 0 ..< config.playerCount:
+          for card in grid.cards:
             let
+              i = card.seat
               seat = if online and i < snapshot.seats.len: snapshot.seats[i] else: Seat()
               empty = if online: seat.owner == 0
                 else: i != humanSeat and localPolicies[i].bytes.len == 0
@@ -583,61 +830,65 @@ proc runFrontend*() =
                 inc ownCount
             if empty:
               inc emptyCount
-            if sk.seatButton(layout, i, rosterScroll.scrollPos.y, name, controller, human, empty,
+            if sk.seatButton(layout, card, scroll, name, controller, human, empty,
               editable and (owner or mine or empty) and not modal and
-                roster.assignmentsEnabled(online), config.seed,
+                roster.assignmentsEnabled(online), colors[i],
               team = if config.diplomacySettings.enabled: -1
                 else: config.playerTeam(i).int):
                 lobbyUi.selectedSeat = i
             if not modal and window.buttonPressed[MouseRight] and
-                not config.diplomacySettings.enabled and
-                teamBadgeHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos):
-              if owner and editable:
+                rosterCardHit(layout, card, scroll, sk.mousePos):
+              if canChangeTeam and teamBadgeHit(layout, card, scroll, sk.mousePos):
                 teamPicker.openTeamPicker(i, sk.mousePos)
-            elif online and not modal and window.buttonPressed[MouseRight] and
-                rosterCardHit(layout, i, rosterScroll.scrollPos.y, sk.mousePos):
-              participantMenu.openSeat(client, i, sk.mousePos)
+              else:
+                participantMenu.openSeat(client, i, sk.mousePos, canChangeTeam)
           sk.popClipRect()
           let rosterAt = rosterControlsPosition(layout)
           sk.lobbyLabel($config.playerCount & " players", rosterAt + vec2(454, 0), 180)
           if owner:
-            let canResize = owner and editable and not modal and not roster.pending
-            if sk.lobbyButton("Add player", rosterAt, 210, "cross",
-              canResize and config.playerCount < MaxSeats):
+            let
+              canResize = owner and editable and not modal and not roster.pending
+              step = config.rosterStep()
+              minimum = if config.mapSettings.layout.requiresEqualTeams: 2 else: 1
+            if sk.lobbyButton(if step == 2: "Add 2 players" else: "Add player",
+              rosterAt, 210, "cross", canResize and config.playerCount + step <= MaxSeats):
                 if online: client.error = ""
-                roster.resizeRoster(config, client, config.playerCount + 1,
+                roster.resizeRoster(config, client, config.playerCount + step,
                   if online: snapshot.flag else: publicRoom)
                 if online:
                   networkPolicies.setLen(config.playerCount)
-                else:
-                  localPolicies.add LocalPolicy()
-            if sk.lobbyButton("Remove last", rosterAt + vec2(222, 0), 210, "minus",
-              canResize and config.playerCount > 1):
-                if online: client.error = ""
-                roster.resizeRoster(config, client, config.playerCount - 1,
-                  if online: snapshot.flag else: publicRoom)
-                if online:
-                  networkPolicies.setLen(config.playerCount)
-                  multiplayerHuman = humanAfterRemoval(multiplayerHuman, config.playerCount)
                 else:
                   localPolicies.setLen(config.playerCount)
-                  humanSeat = humanAfterRemoval(humanSeat, config.playerCount)
+            if sk.lobbyButton(if step == 2: "Remove 2 slots"
+              else: "Remove slot " & $config.playerCount,
+              rosterAt + vec2(222, 0), 210, "minus",
+              canResize and config.playerCount - step >= minimum):
+                if online: client.error = ""
+                roster.resizeRoster(config, client, config.playerCount - step,
+                  if online: snapshot.flag else: publicRoom)
+                if online:
+                  networkPolicies.setLen(config.playerCount)
+                  multiplayerHuman = humanAfterRemoval(multiplayerHuman, config.playerCount, step)
+                else:
+                  localPolicies.setLen(config.playerCount)
+                  humanSeat = humanAfterRemoval(humanSeat, config.playerCount, step)
             let
               fill = layout.left + vec2(22, layout.panelHeight - 164)
-              botWidth = 216.0'f
-            sk.lobbyLabel("Fill empty slots", fill, 210, "LobbyBold")
+              botWidth = 346.0'f
+            sk.lobbyLabel("Fill empty slots", fill, 156, "LobbyBold")
             var botNames: seq[string]
             for bot in bots:
               botNames.add bot.name
             if chosenPolicy.name notin botNames:
               botNames.add chosenPolicy.name
-            sk.lobbySelect(window, lobbyUi.selectedBot, botNames, fill + vec2(216, 0),
-              botWidth, editable and not modal)
+            sk.lobbyBotSelect(window, lobbyUi.selectedBot, botNames,
+              lobbyUi.fillBotMenu, fill + vec2(162, 0), botWidth,
+              editable and not modal)
             for bot in bots:
               if bot.name == lobbyUi.selectedBot:
                 chosenPolicy = bot
             if sk.lobbyButton("Fill " & $emptyCount & " slots",
-              fill + vec2(444, 0), 198, "cross",
+              fill + vec2(520, 0), 168, "cross",
               editable and emptyCount > 0 and not modal and
                 roster.assignmentsEnabled(online)):
                 for i in 0 ..< config.playerCount:
@@ -649,7 +900,7 @@ proc runFrontend*() =
                   elif i != humanSeat and localPolicies[i].bytes.len == 0:
                     localPolicies[i] = chosenPolicy
             if sk.lobbyButton("Shuffle players",
-              fill + vec2(654, 0), layout.leftWidth - 698, "shuffle",
+              fill + vec2(700, 0), layout.leftWidth - 744, "shuffle",
               editable and not modal and roster.assignmentsEnabled(online)):
                 var seats: seq[int]
                 for i in 0 ..< config.playerCount:
@@ -709,25 +960,17 @@ proc runFrontend*() =
                   prepared = client.requestStart(sources)
                   preparedRevision = prepared.revision
             if sk.lobbyButton(
-              if owner and snapshot.phase in {rooms.Ended, Desynced}:
+              if client.leavingRoom: "Leaving room..."
+              elif owner and snapshot.phase in {rooms.Ended, Desynced}:
                 "Return to lobby" else: "Leave room",
-              layout.footer, 190, "arrow_left", not modal
+              layout.footer, 190, "arrow_left", not modal and not client.leavingRoom
             ):
               if owner and snapshot.phase in {rooms.Ended, Desynced}:
                 client.send(RoomMessage(kind: ReturnLobby))
                 client.error = ""
                 error = ""
               else:
-                client.send(RoomMessage(kind: LeaveRoom))
-                page = MultiplayerMenu
-                prepared = nil
-                preparedRevision = 0
-                viewedRevision = 0
-                viewedPayload = ""
-                roster = RosterState()
-                multiplayerHuman = -1
-                networkPolicies = newSeq[LocalPolicy](config.playerCount)
-                lobbyUi.scroll = 0
+                client.requestLeaveRoom()
           else:
             if sk.lobbyButton("Back", layout.footer, 190, "arrow_left", not modal):
               page = HomeMenu
@@ -739,12 +982,11 @@ proc runFrontend*() =
             sk.lobbyLabel(if humanSeat < 0: "Spectating bots"
               else: "Playing seat " & $(humanSeat + 1),
               layout.left + vec2(22, layout.panelHeight - 74), 800, tint = LobbyMuted)
-          when not defined(emscripten):
-            if sk.drawReplaySaveOption(
-              window, layout.left + vec2(22, layout.panelHeight - 38),
-              replayPreferences.saveReplay, not modal
-            ):
-              replayPreferences.saveReplayPreferences()
+          if sk.drawReplaySaveOption(
+            window, layout.left + vec2(22, layout.panelHeight - 38),
+            replayPreferences.saveReplay, not modal
+          ):
+            replayPreferences.saveReplayPreferences()
           let selectedSeat = lobbyUi.selectedSeat
           let choice =
             if modal and not contextBlocked and lobbyUi.selectedSeat >= 0:
@@ -784,7 +1026,7 @@ proc runFrontend*() =
                   humanSeat = -1
                 localPolicies[selectedSeat] = selected
               lobbyUi.selectedSeat = -1
-          if sk.drawTeamPicker(window, teamPicker, config):
+          if sk.drawTeamPicker(window, teamPicker, config, occupiedSeats):
             roster.dirty = online
           if online and owner and editable and page == LobbyMenu:
             if roster.publishSettings(config, client, matchName):
@@ -794,19 +1036,26 @@ proc runFrontend*() =
           if participantMenu.isOpen:
             sk.pushLayer(PopupsLayer)
             let
-              view = window.size.vec2 / sk.uiScale
+              view = window.viewSize.vec2 / sk.uiScale
               panel = participantMenu.bounds(view)
-              item = participantMenu.itemRect(view)
             discard sk.interact(rect(vec2(0), view), true)
             sk.lobbyPanel(panel.xy, panel.wh)
-            discard sk.lobbyButton(participantMenu.label(client), item.xy,
-              item.w, tint = LobbyRed)
-            sk.lobbyLabel(participantMenu.warning(client), panel.xy + vec2(12, 60),
-              panel.w - 24, tint = LobbyMuted)
+            if participantMenu.teamSeat in 0 ..< colors.len:
+              let item = participantMenu.teamItemRect(view)
+              if sk.lobbyButton("Change team", item.xy, item.w,
+                  "chevron_down", tint = colors[participantMenu.teamSeat]):
+                teamPicker.openTeamPicker(participantMenu.teamSeat, panel.xy)
+                participantMenu.dismiss()
+            if participantMenu.target != 0:
+              let item = participantMenu.itemRect(view)
+              discard sk.lobbyButton(participantMenu.label(client), item.xy,
+                item.w, tint = LobbyRed)
+              sk.lobbyLabel(participantMenu.warning(client), item.xy + vec2(0, 48),
+                item.w, tint = LobbyMuted)
             sk.popLayer()
         of SettingsMenu:
           let height = max(440.0'f,
-            window.size.y.float32 / sk.uiScale - origin.y - 50)
+            window.viewSize.y.float32 / sk.uiScale - origin.y - 50)
           if sk.lvdSettingsPanel(
             window, preferences, AppName, origin, "", height
           ):
@@ -828,59 +1077,133 @@ proc runFrontend*() =
       when not defined(emscripten):
         drawReplayRetry()
       sk.textStyle = "Default"
+      sk.drawCogentPanel(window)
       sk.finishUi()
       presentMenu()
     pollEvents()
     waitForDisplay()
+    template watchLibraryReplay(initialize: untyped) =
+      ## Plays one library replay and comes back to this menu.
+      let previousOptions = options
+      try:
+        window.onFrame = nil
+        options.replayPath = ""
+        options.recordPath = ""
+        options.botGroups.setLen(0)
+        options.playerSlot = 0
+        options.serverUrl = ""
+        options.roomCode = ""
+        options.specifiedFlags = options.specifiedFlags -
+          {BotFlag, PlayerFlag, RecordFlag, SeedFlag, ServerFlag, RoomFlag} -
+          DurationFlags
+        options.viewMode = 0
+        initialize
+        runGraphics()
+        if matchExitAction == WatchReplay:
+          discard playCompletedReplay()
+        if matchExitAction == ReturnToLobby:
+          browsingReplays = false
+          enterSingleSetup()
+        preferences = effectivePreferences(
+          readLvdPreferences(), inviteServer, previousOptions.serverUrl
+        )
+        replayBrowser.message = ""
+      finally:
+        options = previousOptions
+        clearPlayerCommands()
+        run = nil
+        replayBrowser.refreshRequested = true
     when not defined(emscripten):
       if retryReplaySave:
         try:
           unsavedReplays.retryReplaySaves(
             proc(data: ReplayData): string =
               ## Writes a retained game recording to its desktop library.
-              saveLibraryReplay(data)
+              saveStoredReplay(data)
           )
           error = ""
           replayBrowser.refreshRequested = true
         except CatchableError as problem:
           error = "Cannot save replay: " & problem.msg
-      if browsingReplays:
+      let asked = takeReplayRequest()
+      if asked.path.len > 0:
+        # The player's cogent asked to open a replay.
         try:
-          let selected = replayBrowser.updateReplayBrowser(Library, replayAction)
-          case selected.action
-          of BackFromReplays:
-            browsingReplays = false
-            sk.resetInteractions()
-          of PlayReplay:
-            let previousOptions = options
-            try:
-              window.onFrame = nil
-              options.replayPath = selected.path
-              options.recordPath = ""
-              options.botGroups.setLen(0)
-              options.playerSlot = 0
-              options.serverUrl = ""
-              options.roomCode = ""
-              options.specifiedFlags = options.specifiedFlags -
-                {BotFlag, PlayerFlag, RecordFlag, SeedFlag, ServerFlag, RoomFlag} -
-                DurationFlags
-              options.viewMode = 0
+          watchLibraryReplay:
+            if asked.stored:
+              initializeReplayMatch(loadStoredReplay(asked.path))
+              options.replayPath = asked.name & ".replay"
+            else:
+              options.replayPath = asked.path
               initializeMatch()
-              runGraphics()
-              preferences = effectivePreferences(
-                readLvdPreferences(), inviteServer, previousOptions.serverUrl
-              )
-              replayBrowser.message = ""
-            finally:
-              options = previousOptions
-              clearPlayerCommands()
-              run = nil
-              replayBrowser.refreshRequested = true
-          else:
-            discard
         except CatchableError as problem:
-          replayBrowser.message = problem.msg
+          replayOpenFailed(asked, problem.msg)
         continue
+    if browsingReplays:
+      try:
+        case replayAction.action
+        of BackFromReplays:
+          discardFileRequest(listRequest)
+          discardFileRequest(loadRequest)
+          browsingReplays = false
+          sk.resetInteractions()
+          continue
+        of RefreshReplays:
+          replayBrowser.refreshRequested = true
+          replayBrowser.message = ""
+        of ImportReplayFile:
+          when not defined(emscripten):
+            let source = openFileDialog("Import replay", @[
+              FileDialogFilter(name: "Polyworld replay", extensions: "replay")
+            ])
+            if source.len > 0:
+              replayBrowser.ui.selectedPath = importStoredReplay(source)
+              replayBrowser.refreshRequested = true
+              replayBrowser.message = "Replay imported."
+        of PlayReplay, DownloadReplayFile:
+          if not loadRequest.pending:
+            replayRead = replayAction
+            loadRequest = beginReplayStoreLoad(replayRead.path)
+            replayBrowser.message = "Loading replay..."
+        else:
+          discard
+        if replayBrowser.refreshRequested and not listRequest.pending:
+          replayBrowser.refreshRequested = false
+          listRequest = beginReplayStoreList()
+          if replayBrowser.message.len == 0:
+            replayBrowser.message = "Loading replay library..."
+        let listing = pollFileRequest(listRequest)
+        if listing.ready:
+          if listing.error.len > 0:
+            replayBrowser.message = listing.error
+          else:
+            replayBrowser.entries = replayStoreEntries(listing.entries)
+            if replayBrowser.message == "Loading replay library...":
+              replayBrowser.message = ""
+        let loaded = pollFileRequest(loadRequest)
+        if loaded.ready:
+          if loaded.error.len > 0:
+            replayBrowser.message = loaded.error
+          else:
+            var name = "LvD.replay"
+            for entry in replayBrowser.entries:
+              if entry.path == replayRead.path:
+                name = entry.name
+                break
+            if replayRead.action == PlayReplay:
+              watchLibraryReplay:
+                initializeReplayMatch(decodeReplay(loaded.data))
+                options.replayPath = name
+            else:
+              when defined(emscripten):
+                replayBrowser.message = if downloadBrowserFile(name, loaded.data):
+                  "Replay downloaded." else: "Could not download replay."
+              else:
+                replayBrowser.message = ""
+                saveReplayFile(loaded.data, defaultName = name)
+      except CatchableError as problem:
+        replayBrowser.message = problem.msg
+      continue
     if launchLocal:
       connection.close()
       connection = nil
@@ -896,16 +1219,23 @@ proc runFrontend*() =
           config.players[i].name = policy.name
       try:
         config.playerSlot = int32(humanSeat + 1)
-        initializeLocalMatch(config, sources)
-        runGraphics(autoSaveReplay = automaticReplaySave())
-        preferences = effectivePreferences(
-          readLvdPreferences(), inviteServer, options.serverUrl
-        )
+        page = HomeMenu
+        while not window.closeRequested:
+          initializeLocalMatch(config, sources)
+          runGraphics(autoSaveReplay = automaticReplaySave())
+          if matchExitAction == WatchReplay:
+            discard playCompletedReplay()
+          preferences = effectivePreferences(
+            readLvdPreferences(), inviteServer, options.serverUrl
+          )
+          if matchExitAction == ReturnToLobby:
+            enterSingleSetup()
+          if matchExitAction != Rematch: break
       except CatchableError as problem:
         error = problem.msg
         when not defined(emscripten):
           retainUnsavedReplay(problem)
-      page = HomeMenu
+      clearPlayerCommands()
       run = nil
   window.onFrame = nil
   connection.close()

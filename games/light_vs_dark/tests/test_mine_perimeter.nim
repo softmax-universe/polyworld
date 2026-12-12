@@ -7,6 +7,7 @@ proc insideMiner(w: World): Unit =
   doAssert w.applyHarvest(0,id,FirstMineId,0)
   w.tickWorld(nil)
   doAssert result.state == UnitInMine
+  doAssert result.carryGold == GoldPerTrip
   result.stateTicks = 0
 
 proc sealExcept(w: World, origin: Tile2, size: Footprint, opening: Tile2) =
@@ -52,7 +53,7 @@ block everySideAndCorner:
     spawned.tickWorld(nil)
     doAssert spawned.units.len == 1 and spawned.units[0].tile == at
 
-block sealedWaitsWithoutCargoOrTeleport:
+block sealedWaitsWithReservedCargoAndNoTeleport:
   let w = trafficFixture(0,"miners").world
   let miner = insideMiner(w)
   let mine = w.buildings[w.buildingIndex(FirstMineId)]
@@ -62,7 +63,7 @@ block sealedWaitsWithoutCargoOrTeleport:
   for tick in 0 ..< 120:
     w.tickWorld(nil)
     doAssert miner.state == UnitInMine and miner.body.pos == position
-    doAssert miner.carryGold == 0 and miner.orderQueue.len == 1
+    doAssert miner.carryGold == GoldPerTrip and miner.orderQueue.len == 1
     doAssert w.buildings[w.buildingIndex(FirstMineId)].goldLeft == mine.goldLeft
     doAssert w.buildings[w.buildingIndex(FirstMineId)].minersInside == 1
   # Open a rear point only, then finish the deposit and Shift successor.
@@ -93,7 +94,7 @@ block freeTileMustAlsoBeForeignBodySafe:
   # The opening occupancy slot is empty, but the foreign circle overlaps it.
   doAssert w.freeTileAround(mine.origin,mine.footprint) == opening
   w.tickWorld(nil)
-  doAssert miner.state == UnitInMine and miner.carryGold == 0,
+  doAssert miner.state == UnitInMine and miner.carryGold == GoldPerTrip,
     "Mine exits must reject foreign circle overlap even in an empty tile"
 
 block frontBlockedOtherSidesDeposit:

@@ -4,9 +4,9 @@
 ## still. Seeks rebuild the match from its setup and apply actions with no
 ## animation. Every tick's state is checked against the recorded hash.
 import std/[strformat, times]
-import silky, vmath, windy
-import core/[sim, match, replays], play, ui/hud
-import polyworld/[actioncam, chrome, gameuis, player, viewers]
+import bumpy, silky, vmath, windy
+import core/[sim, match, replays], play, ui/[amethyst, hud, replaychrome]
+import polyworld/[actioncam, gameuis, player, viewers]
 
 const
   ReplayStepSeconds = 1.2'f32  ## Between actions at 1x, like a bot.
@@ -100,9 +100,10 @@ proc present(replayer: Replayer, play: var TablePlay, game: var GameState,
   discard game.takeVisualEvents()
   let before = game.copyGameState()
   case action.kind
-  of ActionAttack:
-    # The damage lands with the lunge; its hash is checked then.
-    play.startAttack(game, layout, @[action.attacker.int],
+  of ActionAttack, ActionMultiAttack:
+    # Each hit lands with its lunge, as the recorded action applied them;
+    # the tick's hash is checked once the last hit has landed.
+    play.startAttack(game, layout, action.attackers,
       action.choices[0].toChoice)
     play.statusMessage = name & " is attacking..."
     replayer.attackTick = replayer.tick
@@ -163,9 +164,8 @@ proc update*(replayer: Replayer, play: var TablePlay, game: var GameState,
       else: replayer.playerName(game.currentPlayer) & "'s turn."
     replayer.wait = ReplayStepSeconds
     return true
-  let attackFinished = play.advanceAttack(game, dt)
-  if replayer.attackTick >= 0 and
-      (play.attackDamageApplied or attackFinished):
+  discard play.advanceAttack(game, dt)
+  if replayer.attackTick >= 0 and play.attackLanded:
     replayer.checkTick(game, replayer.attackTick)
     replayer.data.applyReplayMailboxes(replayer.cursor,
       replayer.attackTick.uint32)
@@ -192,13 +192,16 @@ proc drawTransport*(replayer: Replayer, sk: Silky, window: Window) =
   replayer.transport.drawTransport(sk, window,
     GameUiPanel(origin: vec2(0, size.y - TransportHeight),
       size: vec2(size.x, TransportHeight)),
-    replayer.actionCam, replayer.follow)
+    replayer.actionCam, replayer.follow, style = replayTransportStyle())
   if window.buttonPressed[KeySpace]:
     replayer.transport.handleKey(KeySpace)
   if replayer.check.mismatches > 0:
-    sk.drawError(size,
-      &"REPLAY DIVERGED - {replayer.check.mismatches} mismatches, " &
-        &"first at tick {replayer.check.firstTick}")
+    let area = rect(32, 32, size.x - 64, 64)
+    sk.drawAmethystHintPanel(area)
+    sk.drawAmethystLabel(
+      &"Replay diverged: {replayer.check.mismatches} mismatches, " &
+        &"first at action {replayer.check.firstTick}", area,
+      font = "AmethystHelper", color = AmethystCopper)
 
 proc reportFrame*(replayer: Replayer) =
   ## Tells the replay page the first frame is up, or that it diverged.

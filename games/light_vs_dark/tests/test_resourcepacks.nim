@@ -41,6 +41,12 @@ for resource in 0 .. 1:
       doAssert worker.pack == NoPack
       break
   doAssert collected and worker.carryGold + worker.carryWood == 0
+  doAssert worker.state == UnitInHall
+  doAssert not world.applyCancel(worker.owner, worker.id)
+  for _ in 0 ..< DepositTicks + TickRate:
+    world.tickWorld(nil)
+    if not worker.isInsideBuilding: break
+  doAssert not worker.isInsideBuilding
   worker.carryGold = 25
   doAssert world.applyCancel(worker.owner, worker.id)
   let before = game.stateHash()

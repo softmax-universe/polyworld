@@ -15,9 +15,11 @@ when defined(headless):
       outcome: "winner_" & $run.world.winner
     ))
 else:
-  import windy, polyworld/[menus, pointers, sounds, viewers],
+  import windy, polyworld/[menus, pointers, keygrabs, sounds, viewers],
     game, graphics, frontend,
-    lobbies, assets
+    lobbies, assets, resultsactions, cogentchat, cogentpanels
+  when defined(emscripten):
+    import replaysettings
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,
@@ -29,15 +31,33 @@ else:
       preferences.fxVolume, preferences.uiVolume, preferences.musicVolume
     )
     initSounds(MusicPath)
+    startCogent(live = not captureActive())
+    restoreCogentPanel()
     if playerNameOverride.len > 0:
       preferences.name = playerNameOverride
       preferences.savePreferences("Polyworld LvD")
     if options.botGroups.len > 0 or options.replayPath.len > 0 or
         options.playerSlot > 0 or defined(takeScreenshot):
-      initializeMatch()
-      runGraphics()
+      while true:
+        run = nil
+        initializeMatch()
+        when defined(emscripten):
+          var automaticSave = ReplayPreferences().saveReplay
+          try:
+            automaticSave = readReplayPreferences().saveReplay
+          except MenusError:
+            discard
+          runGraphics(autoSaveReplay = automaticSave)
+        else:
+          runGraphics()
+        if matchExitAction == WatchReplay:
+          playCompletedReplay()
+        if window.closeRequested or matchExitAction != Rematch: break
+      run = nil
     if window == nil or not window.closeRequested:
       runFrontend()
   finally:
+    closeCogent()
     releaseCursorConfinement()
+    releaseKeyboardGrab()
     closeSounds()

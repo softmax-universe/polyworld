@@ -1,17 +1,18 @@
 import
-  std/[json, monotimes, options, os, strutils, tables, times, uri],
+  std/[json, monotimes, os, strutils, tables, uri],
   bassy, jsony,
   oracles, timings
 
 const
-  NativeRequests* = not defined(emscripten) and not defined(js)
+  NativeRequests* =
+    not defined(emscripten) and not defined(js) and compileOption("threads")
   MaxRequestBytes* = 64 * 1024
   MaxResponseBytes* = 256 * 1024
   MaxHeaderBytes = 16 * 1024
   DefaultOracleModel* = "typesafe/jev-1.13"
 
 when NativeRequests:
-  import std/locks, curly
+  import std/[locks, options, times], curly
 
   type
     LlmReply = ref LlmReplyObj
@@ -297,12 +298,12 @@ proc ask*(client: LlmClient, verb, path, body: string): int32 =
   if client.nextId == int32.high:
     raise newException(LlmError, "LLM request ID limit reached")
   validateBaseUrl(client.config.baseUrl)
-  var headers = @[("Content-Type", "application/json")]
-  if client.config.sidecar:
-    headers.add ("X-Coworld-Player-Slot", $client.slot)
-  elif client.config.key.len > 0:
-    headers.add ("Authorization", "Bearer " & client.config.key)
   when NativeRequests:
+    var headers = @[("Content-Type", "application/json")]
+    if client.config.sidecar:
+      headers.add ("X-Coworld-Player-Slot", $client.slot)
+    elif client.config.key.len > 0:
+      headers.add ("Authorization", "Bearer " & client.config.key)
     if client.config.timeoutMs <= 0:
       raise newException(LlmError, "LLM timeout must be positive")
     client.started = getMonoTime()

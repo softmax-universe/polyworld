@@ -5,14 +5,11 @@ import
 
 const
   MaxBattleSounds* = 64
-  # Sword_Attack is 1.533 seconds, with its downstroke around 0.4 seconds.
-  ChopSoundTicks = 37'i32
-  ChopSoundLeadTicks = 10'i32
   MineSoundLeadTicks = 6'i32
 
 type
   UnitSoundState = object
-    id, hp, cooldown, healCooldown: int32
+    id, hp, cooldown, castSerial: int32
     state: UnitState
     stateTicks, carryGold, carryWood: int32
   BuildingSoundState = object
@@ -71,15 +68,11 @@ proc prepareBattleSounds*(
     smallestFootprint = min(smallestFootprint,
       stats.footprint.width * stats.footprint.depth)
   doAssert smallestFootprint > 0
-  for owner in 0'i32 ..< FactionCount.int32:
-    for kind in UnitKind:
-      doAssert unitOf(owner, kind).food >= 1,
-        "Audio's living-unit capacity requires food-reserved units"
-  # Training reserves food before spawn. Corpses and rubble need no history.
+  # The unit cap includes food-free summons. Corpses need no history.
   # Living building footprints do not overlap, so map area bounds their count.
   let
     units = max(unitCapacity,
-      max(livingUnits, world.players.len * FoodCapMax.int))
+      max(livingUnits, world.players.len * UnitsPerPlayer.int))
     buildings = max(buildingCapacity,
       max(livingBuildings,
         world.map.side.int * world.map.side.int div smallestFootprint.int))
@@ -95,12 +88,12 @@ proc attackSound(kind: UnitKind): SoundCue =
   of ArcherUnit: BowSound
   of MageUnit, ClericUnit: MagicSound
   of CatapultUnit, SummonUnit: FireSound
-  of PeonUnit, SoldierUnit, KnightUnit: SwordSound
+  of PeonUnit, SoldierUnit, KnightUnit, SkeletonUnit, SpiderUnit: SwordSound
 
 proc deathSound(kind: UnitKind): SoundCue =
   ## Gives summoned creatures and siege engines distinct deaths.
   case kind
-  of SummonUnit: CreatureDeathSound
+  of SummonUnit, SkeletonUnit, SpiderUnit: CreatureDeathSound
   of CatapultUnit: BuildingDeathSound
   else: HumanDeathSound
 
@@ -193,10 +186,24 @@ proc observeBattleSounds*(
         if index >= 0:
           let mine = world.buildings[index]
           if mine.kind == GoldMineBuilding and mine.hp > 0 and
-              mine.state == BuildingComplete and mine.goldLeft > 0 and
+              mine.state == BuildingComplete and
               world.miningVisible(viewMode, unit, mine):
             result.addBattleSound BattleSound(cue: MineSound,
               position: mine.soundPosition(half))
+      if unit.kind == PeonUnit and unit.hp > 0 and
+          unit.state == UnitInHall and previous.state != UnitInHall:
+        let index = world.buildingIndex(unit.targetId)
+        if index >= 0:
+          let hall = world.buildings[index]
+          if hall.kind == TownHallBuilding and hall.hp > 0 and
+              hall.state == BuildingComplete and
+              world.renderBuildingVisible(viewMode, hall):
+            if previous.carryGold > 0 and unit.carryGold == 0:
+              result.addBattleSound BattleSound(cue: DeliverGoldSound,
+                position: hall.soundPosition(half))
+            elif previous.carryWood > 0 and unit.carryWood == 0:
+              result.addBattleSound BattleSound(cue: DeliverWoodSound,
+                position: hall.soundPosition(half))
       if not world.renderUnitVisible(viewMode, unit):
         continue
       let position = vec3(toFloat32(unit.body.pos.x) - half, 0,
@@ -205,28 +212,19 @@ proc observeBattleSounds*(
         result.addBattleSound BattleSound(
           cue: deathSound(unit.kind), position: position)
       elif unit.hp > 0:
-        if unit.kind == PeonUnit:
-          if unit.state == UnitChopping and
-              unit.workSoundBeat(previous, ChopTicks, ChopSoundTicks,
-                ChopSoundLeadTicks) and
-              world.map.inGrid(unit.targetTile) and
-              world.treeWood[world.map.tileIndex(unit.targetTile)] > 0:
-            result.addBattleSound BattleSound(cue: ChopSound, position: position)
-          if previous.state in {UnitDepositGold, UnitDepositWood} and
-              previous.stateTicks == 0:
-            if previous.carryGold > 0 and unit.carryGold == 0:
-              result.addBattleSound BattleSound(
-                cue: DeliverGoldSound, position: position)
-            elif previous.carryWood > 0 and unit.carryWood == 0:
-              result.addBattleSound BattleSound(
-                cue: DeliverWoodSound, position: position)
+        if unit.kind == PeonUnit and previous.state == UnitChopping and
+            unit.carryWood > previous.carryWood:
+          result.addBattleSound BattleSound(cue: ChopSound, position: position)
         if unit.hp < previous.hp:
           result.addBattleSound BattleSound(cue: ImpactSound, position: position)
-        if unit.state == UnitAttacking and unit.cooldown > previous.cooldown:
+        if (unit.state == UnitAttacking or
+            (unit.kind == KnightUnit and unit.mountedAttackTick == world.tick)) and
+            unit.cooldown > previous.cooldown:
           result.addBattleSound BattleSound(
             cue: attackSound(unit.kind), position: position)
-        if unit.healCooldown > previous.healCooldown:
-          result.addBattleSound BattleSound(cue: HealSound, position: position)
+        if unit.castSerial > previous.castSerial:
+          result.addBattleSound BattleSound(
+            cue: attackSound(MageUnit), position: position)
     var buildingSlot = 0
     for building in world.buildings:
       while buildingSlot < state.buildingCount and
@@ -287,7 +285,7 @@ proc observeBattleSounds*(
       raise newException(LvdError,
         "Unit audio capacity exceeded; prepare custom match capacity first")
     state.units[state.unitCount] = UnitSoundState(id: unit.id, hp: unit.hp,
-      cooldown: unit.cooldown, healCooldown: unit.healCooldown,
+      cooldown: unit.cooldown, castSerial: unit.castSerial,
       state: unit.state, stateTicks: unit.stateTicks,
       carryGold: unit.carryGold, carryWood: unit.carryWood)
     inc state.unitCount

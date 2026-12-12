@@ -402,7 +402,8 @@ proc runFrontend*() =
           sk.lobbyIcon("units", list + vec2(0, 8), 38)
           sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
             "LobbyHeading")
-          sk.lobbyLabel("Rooms for this game version", list + vec2(50, 38),
+          const versionLabel = roomVersionLabel(gotaIdentity(), ReplayFormatVersion)
+          sk.lobbyLabel(versionLabel, list + vec2(50, 38),
             500, tint = LobbyMuted)
           if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
             160, "loop", connected):

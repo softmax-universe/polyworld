@@ -53,7 +53,7 @@ proc initSunShadows*(
 
 proc sunShadowsActive*(): bool =
   ## Returns whether depth maps exist and directional shadows are enabled.
-  sunShadowsEnabled and sunTargets[0] != nil
+  sunShadowsEnabled and not sunShadowsSuppressed and sunTargets[0] != nil
 
 proc sunDepthProgramId*(): ShaderProgram =
   ## Returns the plain caster program for a backend vertex layout.

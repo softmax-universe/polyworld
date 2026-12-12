@@ -101,7 +101,8 @@ async function openPeer(browser,role) {
 }
 
 async function multiplayer(peer) {
-  // CaC's shared-theme home uses 480-pixel buttons, 80 pixels apart.
+  // CaC's shared-theme home uses 480-pixel buttons, 80 pixels apart:
+  // Single Player, Multiplayer, Decks, Settings.
   const scale=Math.min(viewport.width/760,viewport.height/940);
   await click(peer.page,viewport.width/2,viewport.height/2+(-130+80+26)*scale);
   await wait(peer.role+' connected to relay',()=>last(peer,'Welcome'));
@@ -113,7 +114,7 @@ async function multiplayer(peer) {
 
 async function configureSettings(peer) {
   const homeScale=Math.min(viewport.width/760,viewport.height/940);
-  await click(peer.page,757,485+(-130+160+30)*homeScale);
+  await click(peer.page,757,485+(-130+240+30)*homeScale);
   await shot(peer,'settings-display');
   const scale=Math.min(viewport.width/800,viewport.height/640);
   const origin={x:(viewport.width-720*scale)/2,y:150*scale};

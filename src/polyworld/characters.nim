@@ -12,11 +12,13 @@
 import
   std/[tables, json, strutils, sets, os, options],
   chroma, gltf, vmath, windy,
-  animblend, charactermeshes, picking, shadows, toon
+  animblend, charactermeshes, gameviews, picking, shadows, toon
 
 when defined(useDirectX) or defined(useVulkan) or defined(useMetal4):
   import backends/passes/charactercontexts
   export charactercontexts
+else:
+  import backends/opengl/passprograms as sharedDraws
 
 type
   CharacterShading* = enum
@@ -44,7 +46,7 @@ type
 
   CharacterPose* = object
     model: CharacterModel
-    position: Vec3
+    position*: Vec3
     facing, animTime, sizeFactor: float32
     clip: int
     toon*: ToonPose
@@ -218,7 +220,7 @@ proc beginCharacters*(
   ## enables depth test and back-face culling). Never clears the screen —
   ## the caller owns the frame's single clear.
   let context = scene.context
-  context.size = window.size
+  context.size = window.viewSize
   context.view = view
   context.proj = projection
   context.useTrs = true
@@ -239,7 +241,10 @@ proc beginCharacters*(
   toon.view = view
   toon.proj = projection
   toon.cameraPosition = cameraEye
-  scene.renderer.beginFrame(window, window.size)
+  when not (defined(useMetal4) or defined(useDirectX) or defined(useVulkan)):
+    # glTF establishes its own raster state, including culling and depth writes.
+    sharedDraws.endSceneDraws()
+  scene.renderer.beginFrame(window, window.viewSize)
 
 proc prepareCharacterParts(model: CharacterModel) =
   if model.partNodes.len > 0:
@@ -251,12 +256,16 @@ proc prepareCharacterParts(model: CharacterModel) =
       node.baseVisible = true
       node.visible = true
 
-proc mergeCharacterParts*(model: CharacterModel): int =
+proc mergeCharacterParts*(model: CharacterModel, atlasSize = 512): int =
   ## Compiles a shared toon mesh for the current immutable outfit and face.
   model.prepareCharacterParts()
   model.file.root.updateAnimation(0)
   result = model.mergedMeshes.len
-  model.mergedMeshes.add mergeCharacterMesh(model.file.root, model.unlitParts)
+  model.mergedMeshes.add mergeCharacterMesh(
+    model.file.root,
+    model.unlitParts,
+    atlasSize
+  )
 
 proc setCharacterPose(
     model: CharacterModel, clip: int, animTime: float32
@@ -339,6 +348,7 @@ proc drawModel(
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
       scene.renderer.drawPbr(scene.context, root)
     else:
+      sharedDraws.endSceneDraws()
       scene.context.draw(root)
   of ToonCharacters:
     scene.toon.unlitNodes.clear()

@@ -59,19 +59,23 @@ suite "selected producer command routing":
         if action.entityId == id: inc count
       check count == QueueSlots
 
-  test "food and wood reservations, dead or foreign producers, local acceptance":
+  test "full food allows purchases while wood and producer eligibility still apply":
     let g = fixture()
-    g.world.players[0].foodCap = g.world.players[0].foodUsed + unitOf(0, SoldierUnit).food
+    let food = g.world.players[0].foodUsed
+    g.world.players[0].foodCap = food
     require g.world.queueSelectedTrain(0, selected, SoldierUnit)
-    check not g.world.queueSelectedTrain(0, selected, SoldierUnit)
+    require g.world.queueSelectedTrain(0, selected, SoldierUnit)
+    g.flushPlayerCommands()
+    check g.submissions.len == 2
+    for action in g.submissions: check not action.append
+    g.submissions.setLen(0)
     clearPlayerCommands()
-    g.world.players[0].foodCap = 100
     g.world.players[0].wood = 0
     check not g.world.queueSelectedTrain(0, selected, CatapultUnit)
     g.world.players[0].wood = 10000
     g.world.buildings[0].hp = 0
     g.world.buildings[1].owner = 1
-    g.world.buildings[2].state = BuildingUnderConstruction
+    g.world.buildings[2].state = BuildingDying
     check not g.world.queueSelectedTrain(0, selected, SoldierUnit)
     g.world.buildings[2].state = BuildingComplete
     g.networked = false
@@ -80,9 +84,39 @@ suite "selected producer command routing":
     check g.world.selectedTrainingCount(0, selected, SoldierUnit) == 1
     g.flushPlayerCommands()
     check g.world.players[0].gold == gold - unitOf(0, SoldierUnit).gold
+    check g.world.players[0].foodUsed == food
     check g.world.buildings[2].queueLength == 1
     check g.world.selectedTrainingCount(0, selected, SoldierUnit) == 1
     check g.submissions.len == 0
+
+  test "ordinary training routes unpaid to unfinished producers even without funds or food":
+    let
+      g = fixture()
+      producer = selected[2]
+    g.world.players[0].gold = 0
+    g.world.players[0].wood = 0
+    let food = g.world.players[0].foodUsed
+    g.world.players[0].foodCap = food
+    g.world.buildings[2].state = BuildingUnderConstruction
+    check g.world.selectedTrainingIsDeferred(0, selected, SoldierUnit)
+    check TrainSoldierShortcut in g.world.contextualActions(0, @[producer])
+    check CancelSiteShortcut in g.world.contextualActions(0, @[producer])
+    require g.world.performShortcut(0, selected, TrainSoldierShortcut)
+    g.flushPlayerCommands()
+    require g.submissions.len == 1
+    let train = g.submissions[0]
+    check train.kind == ActionTrain and train.entityId == producer and train.append
+    require g.world.applyReplayAction(train)
+    g.settleProductionReservation(train, 0, accepted = true)
+    check g.world.players[0].gold == 0 and g.world.players[0].foodUsed == food
+    check g.world.selectedTrainingCount(0, @[producer], SoldierUnit) == 1
+    require g.world.queueSelectedUntrain(0, @[producer], SoldierUnit)
+    g.flushPlayerCommands()
+    require g.submissions.len == 2
+    check g.submissions[1].kind == ActionCancelTraining
+    check g.submissions[1].first == g.world.buildings[2].queueTickets[0]
+    require g.world.applyReplayAction(g.submissions[1])
+    check g.world.selectedTrainingCount(0, @[producer], SoldierUnit) == 0
 
   test "authority rejection retires reservation and selection changes do not discard it":
     let g = fixture()
@@ -95,3 +129,55 @@ suite "selected producer command routing":
     check not g.world.applyReplayAction(action)
     g.world.retireProductionReservation(action)
     require g.world.queueSelectedTrain(0, @[selected[1]], SoldierUnit)
+
+  test "unpaid requests consume a slot but leave the direct purchase budget available":
+    let g = fixture()
+    let producer = @[selected[0]]
+    g.world.players[0].gold = unitOf(0, SoldierUnit).gold
+    require g.world.queueSelectedTrain(0, producer, SoldierUnit, deferred = true)
+    g.flushPlayerCommands()
+    require g.world.queueSelectedTrain(0, producer, SoldierUnit)
+    check not g.world.queueSelectedTrain(0, producer, SoldierUnit)
+    g.flushPlayerCommands()
+    require g.submissions.len == 2
+    check g.submissions[0].append
+    check not g.submissions[1].append
+
+  test "undoing a submitted direct train uses its ticket ahead of unpaid entries":
+    let
+      g = fixture()
+      producer = selected[0]
+      kind = SoldierUnit.ord.int32
+    require g.world.applyTrain(0, producer, kind, deferred = true)
+    let unpaid = g.world.buildings[0].queueTickets[0]
+    require g.world.queueSelectedTrain(0, @[producer], SoldierUnit)
+    g.flushPlayerCommands()
+    require g.submissions.len == 1
+    let train = g.submissions[0]
+    g.world.tagProductionSubmission(train, 1)
+    require g.world.queueSelectedUntrain(0, @[producer], SoldierUnit)
+    require g.world.applyReplayAction(train)
+    let paid = g.world.buildings[0].queueTickets[0]
+    require paid > unpaid and g.world.buildings[0].queueTickets[1] == unpaid
+    g.settleProductionReservation(train, 1, accepted = true)
+    require g.submissions.len == 2
+    check g.submissions[1].kind == ActionCancelTraining
+    check g.submissions[1].first == paid
+
+  test "repeat toggles use the latest local setting while waiting for the relay":
+    let
+      g = fixture()
+      producer = selected[0]
+    check not g.world.repeatTrainingEnabled(0, producer)
+    queueRepeatTraining(0, producer, true)
+    g.flushPlayerCommands()
+    check g.world.repeatTrainingEnabled(0, producer)
+    queueRepeatTraining(0, producer, false)
+    check not g.world.repeatTrainingEnabled(0, producer)
+    g.flushPlayerCommands()
+    require g.submissions.len == 2
+    for action in g.submissions:
+      check action.kind == ActionRepeatTraining
+      require g.world.applyReplayAction(action)
+      g.settleProductionReservation(action, 0, accepted = true)
+    check not g.world.repeatTrainingEnabled(0, producer)

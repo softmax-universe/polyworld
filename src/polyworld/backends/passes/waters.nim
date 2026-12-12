@@ -128,7 +128,7 @@ proc buildShoreFields*() =
 proc captureScene*(size: IVec2) {.measure.} =
   ## Copies the current color and resolved depth while preserving its target.
   if size.x <= 0 or size.y <= 0:
-    raise newException(PolyworldWaterError, "water capture size must be positive")
+    return
   ensureFrame(size.x, size.y)
   let source = gpuRenderer.target
   if source == nil or source.color == nil or source.depth == nil:
@@ -147,8 +147,16 @@ proc captureScene*(size: IVec2) {.measure.} =
     sceneCopy.depth.setPassSampling(linear = false)
   copyTarget(source, sceneCopy, color = true, depth = true)
 
+proc drawSimpleWaterBody*(body: WaterBody, viewProjection: Mat4,
+    terrainFog = false) {.measure.} =
+  ## Draws one body as transparent solid colour without a scene capture.
+  let vertices = waterLayerRanges[body.layer]
+  drawSolidWater(viewProjection, body.params.color, body.params.colorStrength,
+    body.params.lift, vertices.a, vertices.len, terrainFog)
+
 proc drawWaterBody*(body: WaterBody, viewProjection: Mat4, eye: Vec3, windowSize: IVec2,
-    sunToward: Vec3, sunLight: Color, rect: IVec4, reflected: bool) {.measure.} =
+    sunToward: Vec3, sunLight: Color, rect: IVec4, reflected: bool,
+    terrainFog = false) {.measure.} =
   ## Draws one body of water over the captured scene.
   if shoreFields.len != layers.len:
     buildShoreFields()
@@ -169,6 +177,7 @@ proc drawWaterBody*(body: WaterBody, viewProjection: Mat4, eye: Vec3, windowSize
   uniform("sunColor", vec3(sunLight.r, sunLight.g, sunLight.b))
   uniform("waterSunToward", sunToward)
   uniform("waterLift", params.lift)
+  uniform("waterFog", if terrainFog: 1.0'f else: 0.0'f)
   # A view without its reflection pass reflects nothing at any angle.
   uniform("reflectiveness", if reflected: params.reflectiveness else: 0.0'f)
   uniform("fresnelStrength", if reflected: params.fresnelStrength else: 0.0'f)

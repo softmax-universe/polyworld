@@ -15,7 +15,7 @@ window.makeContextCurrent()
 loadExtensions()
 let
   map = generateMap(DefaultSeed)
-  grove = generateGrove(DefaultSeed, {LightTree, LightRock})
+  grove = generateGrove(DefaultSeed, {LightTree, LightRock}, withStumps = true)
   placements = grovePlacements(map.treeWood, DefaultSeed, map.forestRocks)
   size = vec2(1600, 1000)
 var candidates: seq[GrovePlacement]
@@ -81,19 +81,43 @@ suite "LvD contextual tree harvesting":
   test "a canopy order reaches the queue and deposits harvested wood":
     clearPlayerCommands()
     let game = newGame(map, DefaultSeconds * TickRate)
+    let beforeHarvest = game.world.clone()
     let tree = grove.pickHarvestTree(placements, game.world.treeWood,
       pointer, size, vp, planeY)
     if tree >= 0:
       queueHarvest(LightPlayer, game.world.units[0].id, tree, 1)
     proc decide(w: World) = game.flushPlayerCommands()
-    let before = game.world.players[LightPlayer].wood
-    for tick in 0 ..< TickRate * 100:
+    let
+      before = game.world.players[LightPlayer].wood
+      loads = (game.world.treeWood[clicked.tile].int32 + WoodPerTrip - 1) div
+        WoodPerTrip
+    # Bound every chop and return trip using the current load size and timing.
+    for tick in 0 ..< loads * (ChopTicks + TickRate * 30):
       game.world.tickWorld(decide)
+      if game.world.treeWood[clicked.tile] == 0 and
+          game.world.players[LightPlayer].wood > before:
+        break
     check tree == clicked.tile.int32
     check game.world.treeWood[clicked.tile] == 0
+    check game.world.map.treeWood[clicked.tile] > 0
     check game.world.players[LightPlayer].wood > before
     check (game.world.players[LightPlayer].wood - before) mod WoodPerTrip == 0
     echo "Wood deposited: ", game.world.players[LightPlayer].wood - before
+    let stump = clicked.sceneryModel(game.world.treeWood)
+    check stump == stumpName(clicked.kind, clicked.variant)
+    check grove.trees.hasProp(stump)
+    let tile = tile2(tree mod map.side, tree div map.side)
+    check game.world.tileOpen(tile)
+    let worker = game.world.units[0]
+    doAssert game.world.applyMove(LightPlayer, worker.id, tile.x, tile.y,
+      append = worker.isInsideBuilding)
+    for tick in 0 ..< TickRate * 30:
+      game.world.tickWorld(nil)
+      if worker.tile == tile: break
+    check worker.tile == tile
+    game.world.restore(beforeHarvest)
+    check clicked.sceneryModel(game.world.treeWood) == modelName(clicked.kind, clicked.variant)
+    check not game.world.tileOpen(tile)
 
   test "depleted rendered placements cannot be targeted":
     var wood = newSeq[int16](map.treeWood.len)

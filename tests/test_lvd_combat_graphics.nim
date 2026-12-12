@@ -64,11 +64,16 @@ suite "LvD production combat clicks":
           require world.applyMove(0, id, 39, 45)
           require world.applyMove(0, id, 38, 45, append = true)
         attackMoveArmed = not rightClick
+        if not rightClick:
+          pressAttackModifier(KeyA)
+          releaseAttackModifier(KeyA)
         rightOrderStarted = rightClick
+        rightOrderAppend = append
+        attackLeftStarted = not rightClick
         window.state.buttonDown = if append: {KeyLeftShift} else: {}
         window.state.perFrame = if rightClick:
           PerFrame(buttonReleased: {MouseRight}) else: PerFrame(buttonPressed: {MouseLeft})
-        updatePlayerOrder(projection)
+        updatePlayerOrder(projection, focused = true)
         check not attackMoveArmed
         check selectedIds == selection
         run.flushPlayerCommands()
@@ -88,17 +93,21 @@ suite "LvD production combat clicks":
 
     # With no A mode, left click belongs to selection and issues no orders.
     attackMoveArmed = false
+    attackLeftStarted = false
     window.state.buttonDown = {}
     window.state.perFrame = PerFrame(buttonPressed: {MouseLeft})
     for id in [soldier, worker]: require world.applyCancel(0, id)
-    updatePlayerOrder(projection)
+    updatePlayerOrder(projection, focused = true)
     run.flushPlayerCommands()
     for id in [soldier, worker]: check world.units[world.unitIndex(id)].state == UnitIdle
 
     # Friendly or peaceful entities are not interpreted as attack-move ground.
     attackMoveArmed = true
+    pressAttackModifier(KeyA)
+    releaseAttackModifier(KeyA)
+    attackLeftStarted = true
     world.diplomacy.pairs[world.diplomacy.pairIndex(0, 1)].state = Neutral
-    updatePlayerOrder(projection)
+    updatePlayerOrder(projection, focused = true)
     check attackMoveArmed
     run.flushPlayerCommands()
     for id in [soldier, worker]: check world.units[world.unitIndex(id)].state == UnitIdle
@@ -108,7 +117,7 @@ suite "LvD production combat clicks":
     window.state.mousePos = ivec2(ownPoint.x.int32, ownPoint.y.int32)
     sk.mousePos = window.mousePos.vec2
     require pickEntity(projection) == soldier
-    updatePlayerOrder(projection)
+    updatePlayerOrder(projection, focused = true)
     check attackMoveArmed
     run.flushPlayerCommands()
     for id in [soldier, worker]: check world.units[world.unitIndex(id)].state == UnitIdle
@@ -120,7 +129,7 @@ suite "LvD production combat clicks":
     window.state.mousePos = ivec2(groundPoint.x.int32, groundPoint.y.int32)
     sk.mousePos = window.mousePos.vec2
     require pickEntity(projection) == NoEntity
-    updatePlayerOrder(projection)
+    updatePlayerOrder(projection, focused = true)
     check not attackMoveArmed
     run.flushPlayerCommands()
     for id in [soldier, worker]: check world.units[world.unitIndex(id)].attackMove

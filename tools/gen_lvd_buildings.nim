@@ -1,5 +1,5 @@
 import
-  std/[math, os],
+  std/[math, os, strutils],
   chroma, opengl, pixie, vmath, windy,
   polyworld/[assets, groves, quadterrain, shadows, toon],
   ../games/light_vs_dark/[assets, buildings, content, factions, sim]
@@ -8,7 +8,7 @@ const
   RenderSize = 512
   CardColor = color(0.10, 0.12, 0.16)
   Names = ["Town hall", "Farm", "Barracks", "Lumber mill", "Tower",
-    "Stables", "Church", "Blacksmith", "Gold mine"]
+    "Lizard Den", "Sanctum", "Blacksmith", "Gold mine"]
 
 type
   Bounds = object
@@ -130,6 +130,12 @@ proc capture(
 
 proc main() =
   ## Renders all CC0 building portraits with the game's exact assemblies.
+  var selectedBuilding = ""
+  for argument in commandLineParams():
+    if argument.startsWith("--building="):
+      selectedBuilding = argument["--building=".len .. ^1]
+  if selectedBuilding.len > 0 and selectedBuilding notin BuildingProps:
+    raise newException(ValueError, "Unknown building: " & selectedBuilding)
   let window = newWindow(
     "LvD building portraits",
     ivec2(RenderSize, RenderSize),
@@ -163,12 +169,28 @@ proc main() =
     sheet.fill(CardColor)
     for faction in Faction:
       for kind in TownHallBuilding .. BuildableHigh:
+        if selectedBuilding.len > 0 and
+          BuildingProps[kind] != selectedBuilding:
+            continue
         let
           parts = art.buildingParts(kind, vec3(0), owner = faction.ord.int32)
           portrait = capture(window, output, parts, bounds(parts))
           path = buildingPortraitPath(faction, kind)
         createDir(path.parentDir)
         portrait.resize(256, 256).writeFile(path)
+        if kind == TowerBuilding:
+          for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+            let
+              upgradedParts = art.buildingParts(
+                kind, vec3(0), owner = faction.ord.int32,
+                towerUpgrade = upgrade
+              )
+              upgradedPortrait = capture(
+                window, output, upgradedParts, bounds(upgradedParts)
+              )
+            upgradedPortrait.resize(256, 256).writeFile(
+              towerUpgradePortraitPath(faction, upgrade)
+            )
         if kind == TownHallBuilding:
           let
             x = (faction.ord mod 4) * 384
@@ -181,8 +203,9 @@ proc main() =
             color(0.95, 0.95, 0.95)
           )
       echo "Rendered ", faction, " building portraits."
-    createDir("tmp")
-    sheet.writeFile("tmp/lvd-faction-buildings.png")
+    if selectedBuilding.len == 0:
+      createDir("tmp")
+      sheet.writeFile("tmp/lvd-faction-buildings.png")
     return
   let
     grove = generateGrove(DefaultSeed, {LightRock})
@@ -193,6 +216,8 @@ proc main() =
   sheet.fill(CardColor)
   constructionSheet.fill(CardColor)
   for kind in BuildingKind:
+    if selectedBuilding.len > 0 and BuildingProps[kind] != selectedBuilding:
+      continue
     let
       parts = art.buildingParts(kind, vec3(0))
       frame = bounds(parts)
@@ -210,6 +235,18 @@ proc main() =
       $kind & " extends beyond its footprint depth"
     createDir(path.parentDir)
     portrait.resize(256, 256).writeFile(path)
+    if kind == TowerBuilding:
+      for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+        let
+          upgradedParts = art.buildingParts(
+            kind, vec3(0), towerUpgrade = upgrade
+          )
+          upgradedPortrait = capture(
+            window, output, upgradedParts, bounds(upgradedParts)
+          )
+        upgradedPortrait.resize(256, 256).writeFile(
+          towerUpgradePortraitPath(upgrade)
+        )
     sheet.draw(portrait.resize(384, 384), translate(vec2(x.float32, y.float32)))
     sheet.label(
       font, Names[kind.ord], x + 16, y + 384, 352, 24,
@@ -240,8 +277,9 @@ proc main() =
           font, Names[kind.ord] & " / " & stageName,
           stageX + 8, stageY + 256, 240, 15, color(0.95, 0.95, 0.95)
         )
-  createDir("tmp")
-  sheet.writeFile("tmp/lvd-cc0-buildings.png")
-  constructionSheet.writeFile("tmp/lvd-construction-stages.png")
+  if selectedBuilding.len == 0:
+    createDir("tmp")
+    sheet.writeFile("tmp/lvd-cc0-buildings.png")
+    constructionSheet.writeFile("tmp/lvd-construction-stages.png")
 
 main()

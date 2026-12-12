@@ -791,6 +791,9 @@ proc pipeline(program: MetalProgram, state: DrawState,
     case state.blend
     of PremultipliedAlpha:
       source = MTLBlendFactorOne
+    of PremultipliedAlphaEraseAlpha:
+      source = MTLBlendFactorOne
+      alphaSource = MTLBlendFactorZero
     of Additive:
       destination = MTLBlendFactorOne
       alphaSource = MTLBlendFactorZero
@@ -970,15 +973,18 @@ proc initMetal*(window: Window) =
     -1.0'f, -1, 0, 1, 1, 1, 1, 0, -1, 1, 0, 0
   ])
 
-proc setFrameSamples*(samples: int) =
-  ## Chooses the highest supported frame sample count up to the request.
+proc supportedSampleCount*(samples: int): int =
+  ## Chooses the highest supported sample count up to the request.
   requireRenderer()
-  var supported = 1
+  result = 1
   for count in [2, 4, 8, 16]:
     if count <= samples and
       metalRenderer.ctx.device.supportsTextureSampleCount(count.uint):
-        supported = count
-  metalRenderer.frameSamples = supported
+        result = count
+
+proc setFrameSamples*(samples: int) =
+  ## Chooses a supported frame sample count for the presentation target.
+  metalRenderer.frameSamples = supportedSampleCount(samples)
 
 proc ensureFrame*(width, height: int) =
   ## Appends scene rendering after uploads and resizes attachments as needed.

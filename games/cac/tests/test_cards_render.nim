@@ -10,6 +10,7 @@ else:
 import polyworld/backends/passes/common
 from polyworld/renderer import initRenderer, drawUiLayer
 import ../scene/[cardrenderer, table]
+from ../scene/post import initPostFx, beginScene, present
 import ../baseset
 
 const
@@ -115,6 +116,72 @@ for frame in 0 .. 1:
       image.writeFile("tmp/backends/cac-cards.png")
   echo "Shared cards frame ", frame, ": ", changed,
     " face pixels; consistent world and HUD orientation."
+# Current main's binder and HUD use these features on every selected backend.
+proc quad(x, y, width, height, depth: float32): array[4, Vec3] =
+  [vec3(x, y, depth), vec3(x, y + height, depth),
+    vec3(x + width, y + height, depth), vec3(x + width, y, depth)]
+
+let redImage = newImage(8, 8)
+redImage.fill(rgbx(255, 0, 0, 255))
+let red = imageTexture(redImage)
+var effects = initPostFx()
+effects.settings.enabled = true
+beginFrame(Width, Height, color(0, 0, 0, 1))
+effects.beginScene(ivec2(Width, Height), 0.1, 100)
+clear(color(0, 0, 0, 1))
+cards.clear()
+cards.addTextured(quad(20, 20, 100, 100, 20), red, vec2(8))
+cards.addTextured(quad(140, 20, 100, 100, 20), red, vec2(8),
+  materialHsv = vec4(1'f32 / 3, 1, 1, 1))
+# The second overlapping quad is farther away but must paint over the first.
+cards.addTextured(quad(260, 20, 100, 100, 20), red, vec2(8))
+cards.addTextured(quad(260, 20, 100, 100, -20), red, vec2(8),
+  materialHsv = vec4(1'f32 / 3, 1, 1, 1))
+cards.addTextured(quad(380, 20, 100, 100, 20), red, vec2(8))
+cards.draw(sk, projection, depthTest = false)
+cards.clear()
+cards.addTextured(quad(380, 20, 100, 100, -40), red, vec2(8),
+  materialHsv = vec4(2'f32 / 3, 1, 1, 1))
+cards.draw(sk, projection)
+let scene = captureTargetImage(gpuRenderer.target)
+doAssert scene[70, 70].r > 245 and scene[70, 70].g < 10,
+  "An ordinary textured card lost its pigment."
+doAssert scene[190, 70].g > 245 and scene[190, 70].r < 10,
+  "Consecutive batches must keep independent material adjustments."
+doAssert scene[310, 70].g > 245 and scene[310, 70].r < 10,
+  "Binder quads must obey painter order when depth testing is disabled."
+doAssert scene[430, 70].b > 245 and scene[430, 70].r < 10,
+  "Painter-only card drawing must leave depth available for later scene draws."
+doAssert scene[70, 70].a < 5 and scene[190, 70].a < 5 and
+  scene[10, 10].a > 250,
+  "Card faces must clear scene alpha so FXAA leaves their text sharp."
+when defined(useMetal4):
+  effects.present(ivec2(Width, Height))
+else:
+  effects.present(ivec2(Width, Height), fixtureTarget.framebuffer)
+endFrame(false)
+
+beginFrame(Width, Height, color(0, 0, 0, 1))
+sk.beginUi(window, ivec2(Width, Height))
+sk.pushClipRect(rect(100, 100, 100, 150))
+sk.drawFace(state, vec2(40, 50), vec2(300, 425))
+sk.popClipRect()
+sk.endUiWithFaces()
+endFrame(false)
+let clipped = captureImage()
+var clippedPixels = 0
+for y in 100 ..< 250:
+  for x in 100 ..< 200:
+    let pixel = clipped[x, y]
+    if pixel.r.int + pixel.g.int + pixel.b.int > 60:
+      inc clippedPixels
+for point in [ivec2(90, 150), ivec2(210, 150), ivec2(150, 90), ivec2(150, 260)]:
+  let pixel = clipped[point.x, point.y]
+  doAssert pixel.r < 5 and pixel.g < 5 and pixel.b < 5,
+    "Cached HUD faces must respect their queued UI clipping bounds."
+doAssert clippedPixels > 5000, "Clipping must retain the visible card interior."
+red.destroy()
+echo "Shared card materials, painter order, FXAA mask, and HUD clipping passed."
 when defined(useMetal4):
   drawer.close()
   shutdownMetal()

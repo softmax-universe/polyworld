@@ -46,6 +46,30 @@ type
     version, serial: uint32
     changedCells*: seq[int32]
       ## Tiles whose current visibility changed in the latest update.
+  VisionFootprintSlot = object
+    key: uint64
+    id: int32
+  VisionFootprintEntry* = object
+    key*: uint64
+    x*, z*, radius*: int32
+    eyeHeight*: int16
+    valid*, inUse*: bool
+    touchSerial*: uint32
+    activeSeats*, nextSeats*: uint64
+    cells*: seq[int32]
+  VisionFootprintPool* = object
+    ## Shared ray-footprint cache keyed by packed (x, z, radius, eyeHeight).
+    ## Shares immutable per-observer cell lists across all seats and supports
+    ## localized invalidation when individual blocker tiles change.
+    width*, height*: int32
+    touchSerial*: uint32
+    entries*: seq[VisionFootprintEntry]
+    freeIds: seq[int32]
+    slots: seq[VisionFootprintSlot]
+    slotCount: int
+    activeIds*: seq[int32]
+    touchedIds*: seq[int32]
+    touchedCount*: int
 
 var
   visionRayOffsets: seq[VisionRayStep]
@@ -62,7 +86,7 @@ proc roundedDivision(numerator, denominator: int64): int64 =
   else:
     -((-numerator + denominator div 2) div denominator)
 
-proc visionKernelIndex(dx, dz: int): int =
+proc visionKernelIndex(dx, dz: int): int {.inline.} =
   ## Packs a signed offset into the square kernel table.
   (dz + MaxVisionRadius) * VisionKernelSide + (dx + MaxVisionRadius)
 
@@ -184,7 +208,7 @@ proc offsetVisible*(
     sourceZ: int32,
     sourceY: int64,
     offset: VisionOffset
-): bool =
+): bool {.inline.} =
   ## Tests one kernel circle offset from a known observer height.
   let
     rayIndex = visionKernelIndex(int(offset.dx), int(offset.dz))
@@ -624,9 +648,14 @@ proc revealVisionCached*(
         cache.sources.del(source)
   swap(cache.previous, cache.next)
 
-proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8] =
-  ## Softens only presentation edges with one deterministic box-blur pass.
-  result = newSeq[uint8](visible.len)
+proc blurVisibilityInto*(
+    dest: var seq[uint8],
+    visible: openArray[uint8],
+    width, height: int32
+) =
+  ## Softens only presentation edges into a reusable caller buffer.
+  if dest.len != visible.len:
+    dest.setLen(visible.len)
   for z in 0 ..< height:
     for x in 0 ..< width:
       var
@@ -642,4 +671,218 @@ proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8
             continue
           total += int32(visible[sampleZ * width + sampleX])
           inc count
-      result[z * width + x] = uint8(total div max(count, 1))
+      dest[z * width + x] = uint8(total div max(count, 1))
+
+proc blurVisibility*(visible: openArray[uint8], width, height: int32): seq[uint8] =
+  ## Softens only presentation edges with one deterministic box-blur pass.
+  blurVisibilityInto(result, visible, width, height)
+
+proc packVisionKey*(x, z, radius: int32, eyeHeight: int16): uint64 {.inline.} =
+  ## Packs an integer-radius observer into one hashable key.
+  uint64(uint16(x)) or
+    (uint64(uint16(z)) shl 16) or
+    (uint64(uint16(radius)) shl 32) or
+    (uint64(cast[uint16](eyeHeight)) shl 48)
+
+proc hashVisionKey(key: uint64): uint64 {.inline.} =
+  var k = key
+  k = (k xor (k shr 30)) * 0xbf58476d1ce4e5b9'u64
+  k = (k xor (k shr 27)) * 0x94d049bb133111eb'u64
+  k xor (k shr 31)
+
+proc nextPow2(n: int): int {.inline.} =
+  result = 1
+  while result < n:
+    result = result shl 1
+
+proc initPoolSlots(pool: var VisionFootprintPool, cap: int) =
+  pool.slots.setLen(cap)
+  for i in 0 ..< cap:
+    pool.slots[i].id = -1'i32
+  pool.slotCount = 0
+
+proc rehashPoolSlots(pool: var VisionFootprintPool, newCap: int) =
+  var newSlots = newSeq[VisionFootprintSlot](newCap)
+  for i in 0 ..< newCap:
+    newSlots[i].id = -1'i32
+  let mask = uint64(newCap - 1)
+  var count = 0
+  for id in 0 ..< pool.entries.len:
+    if not pool.entries[id].inUse:
+      continue
+    let key = pool.entries[id].key
+    var idx = int(hashVisionKey(key) and mask)
+    while newSlots[idx].id >= 0:
+      idx = (idx + 1) and int(mask)
+    newSlots[idx] = VisionFootprintSlot(key: key, id: int32(id))
+    inc count
+  pool.slots = move(newSlots)
+  pool.slotCount = count
+
+proc resetFootprintPool*(pool: var VisionFootprintPool, width, height: int32) =
+  ## Drops all cached footprints and prepares the pool for a grid of `width` x `height`.
+  pool.width = width
+  pool.height = height
+  pool.touchSerial = 0'u32
+  pool.entries.setLen(0)
+  pool.freeIds.setLen(0)
+  pool.slots.setLen(0)
+  pool.slotCount = 0
+  pool.activeIds.setLen(0)
+  pool.touchedIds.setLen(0)
+  pool.touchedCount = 0
+
+proc reclaimInactiveFootprints*(pool: var VisionFootprintPool, maxEntries = 16384) =
+  ## Reclaims inactive cached footprints once the pool exceeds `maxEntries`,
+  ## preserving entry indices for all currently active observers.
+  if pool.slotCount < maxEntries:
+    return
+  var activeCount = 0
+  for id in 0 ..< pool.entries.len:
+    if not pool.entries[id].inUse:
+      continue
+    if pool.entries[id].activeSeats == 0'u64:
+      pool.entries[id].inUse = false
+      pool.entries[id].valid = false
+      pool.entries[id].cells.setLen(0)
+      pool.freeIds.add int32(id)
+    else:
+      inc activeCount
+  let targetCap = nextPow2(max(2048, activeCount * 2 + 512))
+  pool.rehashPoolSlots(targetCap)
+
+proc fillFootprintCells(
+    cells: var seq[int32],
+    width, height: int32,
+    terrainHeights, blockerHeights: openArray[int16],
+    sourceX, sourceZ, radius: int32,
+    eyeHeight: int16
+) =
+  if radius <= MaxVisionRadius:
+    let
+      circle = addr visionCircle[radius]
+      maxLen = circle[].len
+      sourceY = int64(terrainHeights[sourceZ * width + sourceX]) + int64(eyeHeight)
+    cells.setLen(maxLen)
+    var n = 0
+    for i in 0 ..< maxLen:
+      let
+        offset = circle[][i]
+        x = sourceX + int32(offset.dx)
+        z = sourceZ + int32(offset.dz)
+      if x < 0 or x >= width or z < 0 or z >= height:
+        continue
+      if offsetVisible(
+        width,
+        terrainHeights,
+        blockerHeights,
+        sourceX,
+        sourceZ,
+        sourceY,
+        offset
+      ):
+        cells[n] = z * width + x
+        inc n
+    cells.setLen(n)
+  else:
+    cells.setLen(0)
+    for z in max(0'i32, sourceZ - radius) .. min(height - 1, sourceZ + radius):
+      for x in max(0'i32, sourceX - radius) .. min(width - 1, sourceX + radius):
+        if lineVisible(
+          width,
+          height,
+          terrainHeights,
+          blockerHeights,
+          sourceX,
+          sourceZ,
+          x,
+          z,
+          radius,
+          eyeHeight
+        ):
+          cells.add z * width + x
+
+proc pushTouched*(pool: var VisionFootprintPool, id: int32) {.inline.} =
+  ## Records one touched footprint id without per-element seq.add overhead.
+  if pool.touchedCount >= pool.touchedIds.len:
+    pool.touchedIds.setLen(max(256, pool.touchedIds.len * 2))
+  pool.touchedIds[pool.touchedCount] = id
+  inc pool.touchedCount
+
+proc beginFootprintPass*(pool: var VisionFootprintPool): uint32 =
+  ## Starts one shared visibility pass across all seats.
+  initVisionKernel()
+  inc pool.touchSerial
+  if pool.touchSerial == 0'u32:
+    for i in 0 ..< pool.entries.len:
+      pool.entries[i].touchSerial = 0'u32
+    pool.touchSerial = 1'u32
+  pool.touchedCount = 0
+  pool.touchSerial
+
+proc getOrComputeFootprint*(
+    pool: var VisionFootprintPool,
+    x, z, radius: int32,
+    eyeHeight: int16,
+    terrainHeights, blockerHeights: openArray[int16]
+): int32 =
+  ## Returns the dense entry id for `(x, z, radius, eyeHeight)`, computing its
+  ## exact ray footprint only on cache miss or localized blocker invalidation.
+  if pool.slots.len == 0:
+    pool.initPoolSlots(2048)
+  elif (pool.slotCount + 1) * 10 >= pool.slots.len * 7:
+    pool.rehashPoolSlots(pool.slots.len * 2)
+  let
+    key = packVisionKey(x, z, radius, eyeHeight)
+    mask = uint64(pool.slots.len - 1)
+  var idx = int(hashVisionKey(key) and mask)
+  while true:
+    let slotId = pool.slots[idx].id
+    if slotId < 0:
+      let id =
+        if pool.freeIds.len > 0:
+          pool.freeIds.pop()
+        else:
+          let nid = int32(pool.entries.len)
+          pool.entries.setLen(nid + 1)
+          nid
+      pool.entries[id].key = key
+      pool.entries[id].x = x
+      pool.entries[id].z = z
+      pool.entries[id].radius = radius
+      pool.entries[id].eyeHeight = eyeHeight
+      pool.entries[id].inUse = true
+      pool.entries[id].valid = true
+      pool.entries[id].activeSeats = 0'u64
+      pool.entries[id].nextSeats = 0'u64
+      pool.entries[id].touchSerial = 0'u32
+      fillFootprintCells(
+        pool.entries[id].cells,
+        pool.width,
+        pool.height,
+        terrainHeights,
+        blockerHeights,
+        x,
+        z,
+        radius,
+        eyeHeight
+      )
+      pool.slots[idx] = VisionFootprintSlot(key: key, id: id)
+      inc pool.slotCount
+      return id
+    if pool.slots[idx].key == key:
+      if not pool.entries[slotId].valid:
+        fillFootprintCells(
+          pool.entries[slotId].cells,
+          pool.width,
+          pool.height,
+          terrainHeights,
+          blockerHeights,
+          x,
+          z,
+          radius,
+          eyeHeight
+        )
+        pool.entries[slotId].valid = true
+      return slotId
+    idx = (idx + 1) and int(mask)

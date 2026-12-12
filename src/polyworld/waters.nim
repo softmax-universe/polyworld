@@ -125,6 +125,8 @@ const
 var
   mvp: Uniform[Mat4]
   reflectionTex: Uniform[Sampler2D]
+  visibilityTex: Uniform[Sampler2D]
+  visibilityOffset, visibilityScale, waterFog: Uniform[float32]
   sceneDepthTex: Uniform[Sampler2D]
   sceneColorTex: Uniform[Sampler2D]
   captureFlipY: Uniform[float32]
@@ -293,7 +295,12 @@ proc watersFrag(fragColor: var Vec4, worldPos: Vec3, screenPos: Vec4) =
     alpha = pow(clamp(shoreDistance / max(fadeDistance, 0.001), 0.0, 1.0), fadeCurve)
     straight = texture(sceneColorTex, capturedUv(depthUv)).xyz
     shaded: Vec3 = mix(straight, mix(color, foamColor, foam), alpha)
-  fragColor = vec4(shaded.x, shaded.y, shaded.z, 1.0)
+  var visible: Vec3 = shaded
+  if waterFog > 0.5:
+    let uv = (xz + vec2(visibilityOffset)) * visibilityScale
+    let sight = texture(visibilityTex, uv).x
+    visible = mix(straight, shaded, smoothstep(0.05, 0.95, sight))
+  fragColor = vec4(visible.x, visible.y, visible.z, 1.0)
 
 ## Reflection sky: the background's colours laid out by view direction, without a sun.
 

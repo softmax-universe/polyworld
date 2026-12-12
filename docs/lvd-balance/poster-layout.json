@@ -1,0 +1,632 @@
+{
+  "width": 4608,
+  "height": 5572,
+  "cases": [
+    {
+      "id": "archers7-soldiers8",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 268,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers17-archers7",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 464,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapult-counter-soldiers",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 660,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapult-counter-archers",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 856,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "mixed-vs-soldiers",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 1052,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "mixed-vs-archers",
+      "panel": "Archers & Soldiers",
+      "x": 56,
+      "y": 1248,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapult-counter-riders",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 268,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders5-archers9",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 464,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "fully-upgraded-archers7-riders9",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 660,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "fully-upgraded-archers15-riders13",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 856,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "guard-holds-riders",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 1052,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-take-guard",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 1248,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "cannon-holds-riders",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 1444,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-take-cannon",
+      "panel": "Cavalry / Riders",
+      "x": 1186,
+      "y": 1640,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "guard-holds-soldiers",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 268,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-take-guard",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 464,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "guard-holds-archers",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 660,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-take-guard",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 856,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "cannon-holds-soldiers",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 1052,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-take-cannon",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 1248,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "cannon-holds-archers",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 1444,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-take-cannon",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 1640,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults3-guards5",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 1836,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults5-cannons6",
+      "panel": "Towers & Siege",
+      "x": 2316,
+      "y": 2032,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healer5-soldiers",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 268,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healer5-archers",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 464,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healer-screen-riders",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 660,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healer5-catapults",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 856,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healing-unlock-35",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 1052,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "healing-unlock-50",
+      "panel": "Healers",
+      "x": 3446,
+      "y": 1248,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-weapon-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 2324,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-weapon-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 2520,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-armor-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 2716,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-armor-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 2912,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-weapon-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 3108,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-weapon-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 3304,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-armor-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 3500,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-armor-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 3696,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-weapon-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 3892,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-weapon-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 4088,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-armor-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 4284,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-armor-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 4480,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-speed-1",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 4676,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-speed-2",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 4872,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults-armor-1-n15",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 5068,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults-armor-2-n15",
+      "panel": "Upgrades · 15 troops",
+      "x": 56,
+      "y": 5264,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-weapon-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 2324,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-weapon-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 2520,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-armor-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 2716,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "soldiers-armor-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 2912,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-weapon-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 3108,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-weapon-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 3304,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-armor-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 3500,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "archers-armor-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 3696,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-weapon-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 3892,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-weapon-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 4088,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-armor-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 4284,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-armor-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 4480,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-speed-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 4676,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "riders-speed-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 4872,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults-armor-1-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 5068,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "catapults-armor-2-n30",
+      "panel": "Upgrades · 30 troops",
+      "x": 1186,
+      "y": 5264,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spiders4-soldiers",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 2324,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spider-package-soldiers",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 2520,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spiders4-archers",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 2716,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spider-package-archers",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 2912,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spiders4-riders",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 3108,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spider-package-riders",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 3304,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spiders4-catapults",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 3500,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "spider-package-catapults",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 3696,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "daemon-spider-package",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 3892,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "daemon-guards",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 4088,
+      "width": 1106,
+      "height": 196
+    },
+    {
+      "id": "daemon-cannons",
+      "panel": "Spiders & Daemons",
+      "x": 2316,
+      "y": 4284,
+      "width": 1106,
+      "height": 196
+    }
+  ],
+  "design_goals": [
+    {
+      "id": "territory",
+      "panel": "Design goals",
+      "x": 3462,
+      "y": 2324,
+      "width": 1074,
+      "height": 164
+    },
+    {
+      "id": "frontline",
+      "panel": "Design goals",
+      "x": 3462,
+      "y": 2488,
+      "width": 1074,
+      "height": 164
+    },
+    {
+      "id": "healing-trio",
+      "panel": "Design goals",
+      "x": 3462,
+      "y": 2652,
+      "width": 1074,
+      "height": 164
+    },
+    {
+      "id": "tech-progression",
+      "panel": "Design goals",
+      "x": 3462,
+      "y": 2816,
+      "width": 1074,
+      "height": 164
+    },
+    {
+      "id": "skeletons",
+      "panel": "Design goals",
+      "x": 3462,
+      "y": 2980,
+      "width": 1074,
+      "height": 164
+    }
+  ]
+}

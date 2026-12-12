@@ -1,4 +1,5 @@
 import
+  vmath,
   polyworld/[daycycles, soundassets],
   trafficfixture,
   ../battlesounds
@@ -8,6 +9,74 @@ proc hasCue(events: BattleSoundEvents, cue: SoundCue): bool =
   for event in events:
     if event.cue == cue:
       return true
+
+block movingRiderSwingsAreAudible:
+  let
+    world = trafficFixture(0, "open").world
+    riderId = world.spawnUnit(0, KnightUnit, tile2(30, 30))
+    enemyId = world.spawnUnit(1, ArcherUnit, tile2(30, 31))
+    rider = world.units[world.unitIndex(riderId)]
+    enemy = world.units[world.unitIndex(enemyId)]
+    start = rider.body.pos
+  enemy.holdFire = true
+  enemy.standGround = true
+  world.rebuildVision()
+  var state: BattleSounds
+  discard state.observeBattleSounds(world, 0)
+  doAssert world.applyMove(0, riderId, 40, 30)
+  world.tickWorld(nil)
+  doAssert rider.state == UnitMoving and rider.body.pos != start
+  doAssert rider.mountedAttackTick == world.tick
+  doAssert state.observeBattleSounds(world, 0).hasCue(SwordSound)
+  doAssert not state.observeBattleSounds(world, 0).hasCue(SwordSound)
+
+block hallDelivery:
+  for wood in [false, true]:
+    for viewMode in 0'i32 .. 2'i32:
+      let world = trafficFixture(0, "open").world
+      var hall: Building
+      for building in world.buildings:
+        if building.owner == 0 and building.kind == TownHallBuilding:
+          hall = building
+          break
+      doAssert hall.id != NoEntity
+      let
+        id = world.spawnUnit(0, PeonUnit,
+          tile2(hall.origin.x.int32 - 1, hall.origin.y.int32))
+        unit = world.units[world.unitIndex(id)]
+        cue = if wood: DeliverWoodSound else: DeliverGoldSound
+        half = world.map.side.float32 / 2
+      if wood: unit.carryWood = WoodPerTrip
+      else: unit.carryGold = GoldPerTrip
+      world.rebuildVision()
+      var state: BattleSounds
+      discard state.observeBattleSounds(world, viewMode)
+      doAssert world.applyDeposit(0, id, hall.id)
+      var deliveries = 0
+      var entered = false
+      for _ in 0 ..< DepositTicks + 5:
+        world.tickWorld(nil)
+        let before = Game(world: world).stateHash()
+        let events = state.observeBattleSounds(world, viewMode)
+        doAssert Game(world: world).stateHash() == before
+        for event in events:
+          if event.cue == cue:
+            inc deliveries
+            doAssert unit.state == UnitInHall and unit.targetId == hall.id,
+              "Delivery is audible on Hall entry, not on exit"
+            doAssert event.position.x == hall.origin.x.float32 +
+              hall.footprint.width.float32 / 2 - half
+            doAssert event.position.z == hall.origin.y.float32 +
+              hall.footprint.depth.float32 / 2 - half
+        entered = entered or unit.state == UnitInHall
+        if entered and unit.state != UnitInHall: break
+      doAssert entered and unit.state != UnitInHall
+      doAssert unit.carryGold == 0 and unit.carryWood == 0
+      doAssert deliveries == (if viewMode == 2: 0 else: 1),
+        "Visible deliveries play once; unseen enemy deliveries stay silent"
+      world.tickWorld(nil)
+      doAssert not state.observeBattleSounds(world, viewMode).hasCue(cue),
+        "Exiting the Hall never repeats the delivery sound"
 
 block realCombat:
   let world = trafficFixture(0, "open").world
@@ -286,7 +355,7 @@ when defined(nimAllocStats):
       for unit in world.units:
         dec unit.hp
         inc unit.cooldown
-        inc unit.healCooldown
+        inc unit.castSerial
       for building in world.buildings.mitems:
         dec building.hp
         inc building.cooldown

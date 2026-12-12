@@ -13,6 +13,7 @@ window.makeContextCurrent()
 loadExtensions()
 pollEvents()
 let atlas = newHudAtlas(4096)
+atlas.addOrderIcons()
 let badges = loadUnitSymbols()
 for kind in UnitKind:
   doAssert atlas.addImage(unitSymbolKey(kind), badges[kind])
@@ -22,7 +23,7 @@ for player in 0'i32 ..< int32(min(factionList.len, FactionFiles.len)):
     if kind == GoldMineBuilding and player != LightPlayer: continue
     doAssert atlas.addImage(buildingPortraitKey(player, kind),
       readImage(buildingPortraitPath(factionList[Faction(player)], kind)))
-atlas.addDefaultFonts()
+atlas.addDefaultFonts(subpixelText = true)
 let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
 sk.applyThemePatches()
 var config = defaultConfig(2)
@@ -60,32 +61,45 @@ proc frame(at: Vec2, press: set[Button] = {}) =
   glClear(GL_COLOR_BUFFER_BIT)
   sk.beginUi(window, window.size)
   drawUi(sk, window, transport, vec3(0), 45, viewMode, primaryId,
-    selectedIds, follow, director, colors)
+    selectedIds, follow, director, colors, commandMenuArmed = true)
+  sk.drawHudNotices(window, "")
   sk.endUi()
   window.state.perFrame = PerFrame()
 proc pixels(): Image =
   result = newImage(window.size.x, window.size.y)
   glReadPixels(0,0,window.size.x,window.size.y,GL_RGBA,GL_UNSIGNED_BYTE,result.data[0].addr)
   result.flipVertical()
+proc costWarnings(): seq[tuple[label, value: string]] =
+  for index in commandHover.card.warningRows:
+    result.add commandHover.card.rows[index]
+
 sk.uiScale = gameUiScale(window)
 sk.beginUi(window, window.size)
 let build = sk.beginFrame(currentLayout(window).panel(GameUiRegion.BottomRight, PanelBuild)).buildPanels()
 sk.endUi()
 selectedIds = @[run.world.units[0].id]
 let a = build.slots[0].origin + vec2(20)
-let b = build.slots[1].origin + vec2(20)
+let barracksSlot = if run.world.canFoundTownHall(0): 2 else: 1
+let b = build.slots[barracksSlot].origin + vec2(20)
 frame(a)
 doAssert not commandHover.visible
 sleep(550)
 frame(a)
 doAssert commandHover.visible
 frame(b)
-doAssert commandHover.visible and commandHover.target.building == FarmBuilding
+doAssert commandHover.visible and commandHover.target.building == BarracksBuilding
+let originalWood = run.world.players[0].wood
+let barracks = BuildingTable[BarracksBuilding]
+let originalGold = run.world.players[0].gold
+run.world.players[0].wood = barracks.wood - 15
+run.world.players[0].gold = barracks.gold
+frame(b)
+doAssert costWarnings() == @[("Wood", $barracks.wood & " (need 15 more)")]
 let panel = commandHover.panel
 let retained = panel.origin + panel.size / 2
 let before = pixels()
 frame(retained, {MouseLeft})
-doAssert commandHover.visible and commandHover.target.building == FarmBuilding
+doAssert commandHover.visible and commandHover.target.building == BarracksBuilding
 doAssert pendingBuild == -1, "Popup cannot activate an underlying build action"
 doAssert window.mouseOverUi(retained), "Popup blocks world input outside HUD panels"
 # A clamped card may cover a minimap/control: input must respect that same
@@ -112,13 +126,26 @@ for y in int((panel.origin.y+4)*scale) ..< int((panel.origin.y+panel.size.y-4)*s
     doAssert before[x,y] == after[x,y], "Retained card pixels must be identical"
     if after[x,y].r > 140: inc ink
 doAssert ink > 100, "Real tooltip text/icon pixels must be rendered"
+run.world.players[0].wood = originalWood
+run.world.players[0].gold = originalGold
 # All catalog paths share warmth (no intervening empty frame).
 selectedIds = @[run.world.buildings[producerIndex].id]
 frame(a)
 doAssert commandHover.visible and commandHover.target.kind == UnitCommandTooltip
+let worker = unitOf(0, PeonUnit)
+let originalFoodUsed = run.world.players[0].foodUsed
+run.world.players[0].gold = worker.gold - 25
+run.world.players[0].foodUsed = run.world.players[0].foodCap
+frame(a)
+doAssert costWarnings() == @[("Gold", $worker.gold & " (need 25 more)")]
+run.world.players[0].gold = worker.gold
+frame(a)
+doAssert costWarnings().len == 0
+run.world.players[0].gold = originalGold
+run.world.players[0].foodUsed = originalFoodUsed
 run.world.buildings[producerIndex].kind = BlacksmithBuilding
 selectedIds = @[run.world.buildings[producerIndex].id]
-let researchAt = researchPanels(build.contents)[0].origin + vec2(20)
+let researchAt = build.slots[0].origin + vec2(20)
 frame(researchAt)
 doAssert commandHover.visible and commandHover.target.kind == ResearchCommandTooltip
 let researchPopup = commandHover.panel.origin + commandHover.panel.size / 2
@@ -189,7 +216,7 @@ for b in run.world.buildings.mitems:
 run.world.players[0].hallLossDeadline = run.world.tick + TickRate + 1
 frame(vec2(500,400))
 let warningPixels = pixels()
-let warningAt = vec2((currentLayout(window).size.x - 350) / 2 + 2, 86) * gameUiScale(window)
+let warningAt = vec2(currentLayout(window).size.x / 2 + 160, 84) * gameUiScale(window)
 doAssert warningPixels[warningAt.x.int, warningAt.y.int].r > 45
 options.playerSlot = 0
 frame(vec2(500,400))
@@ -212,9 +239,10 @@ doAssert cancelId != NoEntity
 selectedIds = @[cancelId]
 primaryId = cancelId
 resetHudTooltips()
-frame(a)
+let cancelAt = build.footer[0].origin + vec2(20)
+frame(cancelAt)
 sleep(550)
-frame(a)
+frame(cancelAt)
 doAssert commandHover.visible and commandHover.target.kind == CancelCommandTooltip
 doAssert commandHover.card.rows == @[("Gold refund", $BuildingTable[FarmBuilding].gold),
   ("Wood refund", $BuildingTable[FarmBuilding].wood)]

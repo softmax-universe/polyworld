@@ -262,7 +262,7 @@ block:
   var landed = false
   for iteration in 0 ..< 2_000:
     replay.advance(play, game, layout, view, time, 1.0'f / 240)
-    if play.attackDamageApplied:
+    if play.attackLanded:
       landed = true
       doAssert game.stateHash == data.hashes[attackTick.int - 1]
     checkMail(if landed: attackTick else: attackTick - 1)

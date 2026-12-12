@@ -3,9 +3,7 @@
 ## Implemented
 
 `humancommunication.nim`, `ui.nim`, and `graphics.nim` are wired. Native callback,
-HUD/render and real binary in-process relay regressions pass. Final full-suite,
-WASM build and two-browser acceptance remain separate parent-owned gates; no
-server deployment or commit was performed for this integration.
+HUD/render and real binary in-process relay regressions pass.
 
 ### Graphics lifecycle and input
 
@@ -17,9 +15,9 @@ server deployment or commit was performed for this integration.
   Entry cancels gestures, build placement and armed attack. Repeated Enter is
   quarantined until release; release forwarding is unconditional.
 - The rune callback forwards Unicode to communication only with the match menu
-  hidden. Enter requests native rune capture immediately. The frame restores it
-  **after all Silky UI passes**, since an unfocused Silky text field otherwise
-  disables rune input at `endUi`. Settings retain Silky's ordinary text routing.
+  hidden. Enter requests native rune capture immediately. Silky keeps chat
+  capture active across HUD frames. A HUD action that closes chat releases
+  capture, and Settings manages its own text fields.
 - Camera/minimap/Ctrl+A polling and world selection/order polling are gated by
   communication capture and window focus. HUD drawing stays active. Closing
   events remain blocked through input and rendering; `finishHumanCommunicationFrame`
@@ -86,7 +84,7 @@ All commands above passed during integration (graphics has existing unused
   suite.** It creates a real Windy GL window and art-backed Silky HUD, compiles
   and invokes the actual production callback/routine AST (not string-presence
   assertions), and verifies Enter/runes/send/repeat/Escape, Stop/build/attack/
-  pause suppression, camera/Ctrl+A polling, post-Silky rune restoration, native
+  pause suppression, camera/Ctrl+A polling, chat capture across HUD frames, native
   focus loss, select-alias suppression and panel Offer/Decline/Accept from both
   player perspectives. It first failed on missing Enter routing; its expanded
   HUD test also caught and regressed typed select aliases clicking Diplomacy.

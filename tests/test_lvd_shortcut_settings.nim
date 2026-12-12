@@ -40,7 +40,7 @@ suite "LvD shortcut settings integration":
     custom.resetShortcuts()
     saveShortcuts(custom, app)
     check readShortcuts(app) == DefaultShortcuts
-  test "single-key editor keeps old assignment on duplicate and commits complete input":
+  test "suffix editor keeps old assignment on duplicate and commits input":
     var editor: ShortcutEditor
     var bindings = DefaultShortcuts
     editor.beginEdit(BuildBarracksShortcut)
@@ -53,25 +53,48 @@ suite "LvD shortcut settings integration":
     editor.beginEdit(TrainPeonShortcut)
     check editor.editKey(bindings, '\e') == false
     check not editor.active
-    check bindings[TrainPeonShortcut] == "Q"
+    check bindings[TrainPeonShortcut] == "W"
     editor.beginEdit(IdlePeonShortcut)
     check editor.editKey(bindings, ',')
     check bindings[IdlePeonShortcut] == ","
 
-  test "defaults never conflict with active game controls":
+  test "standalone defaults do not conflict with active game controls":
     for action in ShortcutAction:
-      if action != CancelSiteShortcut:
+      if not action.isContextualShortcut and action != CancelSiteShortcut:
         check LvdControlProfile.defaults.shortcutInputConflict(
           DefaultShortcuts[action][0]) == ""
 
-  test "both editors reject cross-palette control conflicts and fixed X":
+  test "menu suffixes can share global keys without changing their controls":
     var editor: ShortcutEditor
     var bindings = DefaultShortcuts
     var controls = LvdControlProfile.defaults
     controls[CameraInput] = [KeyJ, ButtonUnknown]
     editor.beginEdit(BuildBarracksShortcut)
-    check not editor.editKey(bindings, 'J', controls)
+    check editor.editKey(bindings, 'J', controls)
+    check bindings[BuildBarracksShortcut] == "J"
+    check controls[CameraInput] == [KeyJ, ButtonUnknown]
+    for item in [(TrainArcherShortcut, 'A'), (TrainSoldierShortcut, 'H'),
+        (TrainKnightShortcut, 'X'), (ResearchEdgesShortcut, 'D')]:
+      editor.beginEdit(item[0])
+      check editor.editKey(bindings, item[1], controls)
+      check bindings[item[0]] == $item[1]
+    check controls[AttackMoveInput] == [KeyA, ButtonUnknown]
+    check controls[StopInput] == [KeyS, ButtonUnknown]
+    editor.beginEdit(TrainSoldierShortcut)
+    check not editor.editKey(bindings, 'S', controls)
+    check editor.error == "S is reserved for Stop."
+    check bindings[TrainSoldierShortcut] == "H"
+
+  test "standalone keys and current Build binding stay protected in both editors":
+    var editor: ShortcutEditor
+    var bindings = DefaultShortcuts
+    let controls = LvdControlProfile.defaults
+    editor.beginEdit(IdlePeonShortcut)
+    check not editor.editKey(bindings, 'A', controls)
     check editor.error.len > 0
+    check bindings == DefaultShortcuts
+    editor.beginEdit(IdlePeonShortcut)
+    check not editor.editKey(bindings, 'B', controls)
     check bindings == DefaultShortcuts
     editor.beginEdit(CancelSiteShortcut)
     check not editor.active
@@ -79,32 +102,92 @@ suite "LvD shortcut settings integration":
     check bindings[CancelSiteShortcut] == "X"
     currentShortcuts = DefaultShortcuts
     let extension = lvdShortcutExtension()
-    check extension.validateBinding(CameraInput, KeyQ).len > 0
+    check extension.validateBinding(CameraInput, KeyB).len > 0
     check extension.validateBinding(CameraInput, KeyX).len > 0
-    check extension.validateBinding(CameraInput, KeyPeriod).len > 0
+    check extension.validateBinding(CameraInput, KeyG).len > 0
+    check extension.validateBinding(CameraInput, KeyQ) == ""
+    check extension.validateBinding(CameraInput, KeyA) == ""
+    check extension.validateBinding(CameraInput, KeyPeriod) == ""
     check extension.validateBinding(CameraInput, KeyJ) == ""
     check extension.validateBinding(CameraInput, ButtonUnknown) == ""
 
-  test "saved custom controls take precedence during shortcut migration":
+  test "Build can be rebound independently and controls protect its current key":
+    var editor: ShortcutEditor
+    var bindings = DefaultShortcuts
+    let
+      controls = LvdControlProfile.defaults
+      saved = currentShortcuts
+    defer: currentShortcuts = saved
+    editor.beginEdit(BuildMenuShortcut)
+    check editor.active
+    check not editor.editKey(bindings, 'A', controls)
+    check bindings[BuildMenuShortcut] == "B"
+    editor.beginEdit(BuildMenuShortcut)
+    check editor.editKey(bindings, 'V', controls)
+    check bindings[BuildMenuShortcut] == "V"
+    check bindings[BuildTownHallShortcut] == "Q"
+    currentShortcuts = bindings
+    let extension = lvdShortcutExtension()
+    check extension.validateBinding(CameraInput, KeyV).len > 0
+    check extension.validateBinding(CameraInput, KeyB) == ""
+    editor.beginEdit(RepairShortcut)
+    check not editor.editKey(bindings, 'V', controls)
+    check bindings[RepairShortcut] == "R"
+    bindings.resetShortcuts()
+    check bindings[BuildMenuShortcut] == "B"
+    check bindings[BuildTownHallShortcut] == "Q"
+
+  test "saved global controls do not move B-menu suffixes":
     var controls = LvdControlProfile.defaults
     controls[CameraInput] = [KeyQ, ButtonUnknown]
     var bindings = DefaultShortcuts
     let report = bindings.reconcileShortcutInputs(controls)
-    check report.len > 0
+    check report == ""
     check controls[CameraInput] == [KeyQ, ButtonUnknown]
-    check bindings[BuildTownHallShortcut] != "Q"
-    check bindings[TrainPeonShortcut] != "Q"
-    for action in ShortcutAction:
-      if action != CancelSiteShortcut:
-        check controls.shortcutInputConflict(bindings[action][0]) == ""
+    check bindings == DefaultShortcuts
     check bindings.reconcileShortcutInputs(controls) == ""
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings
 
-  test "custom period control keeps priority over the new idle peon default":
+  test "legacy B controls migrate without blocking the command prefix":
     var controls = LvdControlProfile.defaults
-    controls[CameraInput] = [KeyPeriod, ButtonUnknown]
+    controls[CameraInput] = [KeyB, KeyJ]
+    controls[OrderInput] = [MouseRight, KeyB]
+    let previousReport = shortcutSettingsError
+    defer: shortcutSettingsError = previousReport
+    shortcutSettingsError = ""
+    controls.migrateLvdBindings()
+    check controls[CameraInput] == [ButtonUnknown, KeyJ]
+    check controls[OrderInput] == [MouseRight, ButtonUnknown]
+    check controls[ShopInput] == [KeyB, ButtonUnknown]
+    check shortcutSettingsError.len > 0
+    for action in LvdInputActions:
+      check KeyB notin controls[action]
+    let migrated = controls
+    let report = shortcutSettingsError
+    controls.migrateLvdBindings()
+    check controls == migrated
+    check shortcutSettingsError == report
+
+  test "global B is preserved once Build uses another key":
+    let saved = currentShortcuts
+    defer: currentShortcuts = saved
+    currentShortcuts = DefaultShortcuts
+    check currentShortcuts.setShortcut(BuildMenuShortcut, "V") == ""
+    var controls = LvdControlProfile.defaults
+    controls[CameraInput] = [KeyB, KeyJ]
+    controls.migrateLvdBindings()
+    check controls[CameraInput] == [KeyB, KeyJ]
+    check currentShortcuts[BuildMenuShortcut] == "V"
+
+  test "custom G control keeps priority over the idle Worker default":
+    var controls = LvdControlProfile.defaults
+    controls[CameraInput] = [KeyG, ButtonUnknown]
     var bindings = DefaultShortcuts
     check bindings.reconcileShortcutInputs(controls).len > 0
-    check bindings[IdlePeonShortcut] != "."
-    check controls[CameraInput] == [KeyPeriod, ButtonUnknown]
+    check bindings[IdlePeonShortcut] != "G"
+    check controls.shortcutInputConflict(bindings[IdlePeonShortcut][0]) == ""
+    check controls[CameraInput] == [KeyG, ButtonUnknown]
+    for action in ShortcutAction:
+      if action.isContextualShortcut:
+        check bindings[action] == DefaultShortcuts[action]
     check decodeShortcuts(encodeShortcuts(bindings)) == bindings

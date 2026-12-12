@@ -33,12 +33,13 @@ proc addTexture(
   let
     width = image.width + AtlasPadding * 2
     height = image.height + AtlasPadding * 2
-  if x + width > AtlasSize:
+  if x + width > atlas.width:
     x = 0
     y += rowHeight
     rowHeight = 0
-  if width > AtlasSize or y + height > AtlasSize - AtlasPadding * 2:
-    raise newException(CharacterMeshError, "Character face atlas exceeds 512.")
+  if width > atlas.width or y + height > atlas.height - AtlasPadding * 2:
+    raise newException(CharacterMeshError,
+      "Character textures exceed the " & $atlas.width & " pixel atlas.")
   result = TextureRegion(x: x + AtlasPadding, y: y + AtlasPadding,
     width: image.width, height: image.height)
   for dz in -AtlasPadding ..< image.height + AtlasPadding:
@@ -115,15 +116,15 @@ proc mergePrimitive(
       ids: JointIds
       weights = vec4(1, 0, 0, 0)
       vertexColor = solid
-      uv = vec2((AtlasSize - 1).float32 / AtlasSize.float32)
+      uv = vec2((atlas.width - 1).float32 / atlas.width.float32)
     if source.colors.len > 0:
       vertexColor = tint(vertexColor, source.colors[i].straight)
     if textured:
       uv = vec2(
         (region.x.float32 + source.uvs[i].x * region.width.float32) /
-          AtlasSize.float32,
+          atlas.width.float32,
         (region.y.float32 + source.uvs[i].y * region.height.float32) /
-          AtlasSize.float32
+          atlas.height.float32
       )
     if node.skin == nil:
       ids[0] = skin.jointIndex(node, mat4())
@@ -193,12 +194,19 @@ proc appendNodes(
     appendNodes(child, opaque, blended, skin, unlitParts, atlas,
       regions, x, y, rowHeight)
 
-proc mergeCharacterMesh*(root: Node, unlitParts: openArray[string]): Node =
+proc mergeCharacterMesh*(
+  root: Node,
+  unlitParts: openArray[string],
+  atlasSize = AtlasSize
+): Node =
   ## Creates an immutable toon mesh for the visible outfit and expression.
   ## UV1 stores unlit/cutout settings, and tangents store emission/sidedness.
+  if atlasSize < AtlasPadding * 4:
+    raise newException(CharacterMeshError,
+      "Character atlas must be at least " & $(AtlasPadding * 4) & " pixels.")
   root.ensureNormals()
   let
-    atlas = newImage(AtlasSize, AtlasSize)
+    atlas = newImage(atlasSize, atlasSize)
     material = Material(
       name: "Character atlas",
       baseColor: atlas,

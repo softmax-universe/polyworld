@@ -5,7 +5,7 @@ import
   ../../screenshots,
   passapi, ../passes/meshes as passMeshes,
   silky/drawers/shader as uiShaders, shady
-from silky/drawers/ogl import DrawerVertex
+import silky/drawers/ogl as silkyOgl
 
 const
   RendererBackend* = when defined(emscripten): "webgl" else: "opengl"
@@ -30,7 +30,8 @@ type
   ScreenshotTarget* = FrameTarget
   TargetState = object
     read, draw: GLint
-    viewport: array[4, GLint]
+    viewport, scissorBox: array[4, GLint]
+    scissorEnabled: bool
 
 var
   uiProgram: passapi.ShaderProgram
@@ -85,11 +86,64 @@ proc atlasTexture*(sk: Silky): TextureHandle =
   ## Borrows the current atlas texture for world-space text.
   sk.atlasTextureId()
 
+proc setUiAtlasMagnification*(sk: Silky, nearest: bool) =
+  ## Keeps integer UI zoom crisp while preserving linear minification.
+  passapi.endSceneDraws()
+  var active, texture: GLint
+  glGetIntegerv(GL_ACTIVE_TEXTURE, active.addr)
+  glActiveTexture(GL_TEXTURE0)
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, texture.addr)
+  glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+    (if nearest: GL_NEAREST else: GL_LINEAR).GLint)
+  glBindTexture(GL_TEXTURE_2D, texture.GLuint)
+  glActiveTexture(active.GLenum)
+
+proc drawIndependentUiLayer(sk: Silky, vertices: openArray[DrawerVertex],
+    size: Vec2, scale: float32) =
+  ## Lets Silky bind its independently owned images while retaining pass state.
+  passapi.endSceneDraws()
+  var
+    viewport: array[4, GLint]
+    active, texture, sampler: GLint
+  let scissor = glIsEnabled(GL_SCISSOR_TEST)
+  glGetIntegerv(GL_VIEWPORT, viewport[0].addr)
+  glGetIntegerv(GL_ACTIVE_TEXTURE, active.addr)
+  glActiveTexture(GL_TEXTURE0)
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, texture.addr)
+  glGetIntegerv(GL_SAMPLER_BINDING, sampler.addr)
+  defer:
+    glActiveTexture(GL_TEXTURE0)
+    glBindTexture(GL_TEXTURE_2D, texture.GLuint)
+    glBindSampler(0, sampler.GLuint)
+    glActiveTexture(active.GLenum)
+    glViewport(viewport[0], viewport[1], viewport[2], viewport[3])
+    if scissor == GL_TRUE: glEnable(GL_SCISSOR_TEST)
+    else: glDisable(GL_SCISSOR_TEST)
+    passapi.invalidateDrawState()
+  var scaled = @vertices
+  for vertex in scaled.mitems:
+    vertex.pos *= scale
+    vertex.clipPos *= scale
+    vertex.clipSize *= scale
+  passapi.preserveDrawState:
+    glDisable(GL_DEPTH_TEST)
+    glDisable(GL_STENCIL_TEST)
+    glDisable(GL_CULL_FACE)
+    glDisable(GL_SCISSOR_TEST)
+    glBindSampler(0, 0)
+    silkyOgl.endFrame(sk.drawer, sk.image, size,
+      scaled[0].addr, scaled.len)
+
 proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex], size: Vec2,
     scale: float32) =
   ## Renders shared Silky geometry into the application's current target.
   if vertices.len == 0:
     return
+  for vertex in vertices:
+    if vertex.texture != 0:
+      drawIndependentUiLayer(sk, vertices, size, scale)
+      return
   if uiProgram == nil:
     uiProgram = newProgram(
       nativeStage(uiShaders.silkyVert, shaderVertex),
@@ -329,23 +383,32 @@ proc readFramebuffer(drawing: GLuint): GLuint =
   drawing
 
 proc pushFrameTarget*(target: FrameTarget) =
-  ## Saves the current framebuffer and viewport before an offscreen pass.
+  ## Saves the current framebuffer, viewport, and clipping for an offscreen pass.
+  passapi.endSceneDraws()
   var previous: TargetState
   glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, previous.read.addr)
   glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, previous.draw.addr)
   glGetIntegerv(GL_VIEWPORT, previous.viewport[0].addr)
+  glGetIntegerv(GL_SCISSOR_BOX, previous.scissorBox[0].addr)
+  previous.scissorEnabled = glIsEnabled(GL_SCISSOR_TEST) == GL_TRUE
   targetStack.add(previous)
+  glDisable(GL_SCISSOR_TEST)
   bindFrameTarget(target.framebuffer)
   setRenderViewport(target.size)
 
 proc popFrameTarget*() =
-  ## Restores the framebuffer and viewport after an offscreen pass.
+  ## Restores the framebuffer, viewport, and clipping after an offscreen pass.
   doAssert targetStack.len > 0, "No offscreen target to restore"
+  passapi.endSceneDraws()
   let previous = targetStack.pop()
   glBindFramebuffer(GL_READ_FRAMEBUFFER, previous.read.GLuint)
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previous.draw.GLuint)
   glViewport(previous.viewport[0], previous.viewport[1],
     previous.viewport[2], previous.viewport[3])
+  glScissor(previous.scissorBox[0], previous.scissorBox[1],
+    previous.scissorBox[2], previous.scissorBox[3])
+  if previous.scissorEnabled: glEnable(GL_SCISSOR_TEST)
+  else: glDisable(GL_SCISSOR_TEST)
   passapi.syncFrameTarget(previous.draw.GLuint,
     ivec2(previous.viewport[2], previous.viewport[3]))
 

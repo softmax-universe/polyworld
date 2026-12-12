@@ -112,13 +112,28 @@ proc twoHumanCombat*() =
     clients[i].events.setLen(0)
   exchange()
   var selected: array[2, int32]
-  let centre = sessions[0].game.world.map.side div 2
+  let
+    initialWorld = sessions[0].game.world
+    centre = initialWorld.map.side div 2
+  # The map's central mine blocks the original meeting tiles. Find a clear
+  # lane for the two Workers and the attack-move destination beside it.
+  var fightX = -1'i32
+  var clearTiles = 0
+  for x in countdown(centre + 1, 1):
+    if initialWorld.tileFree(x, centre):
+      inc clearTiles
+      if clearTiles == 5:
+        fightX = x + 3
+        break
+    else:
+      clearTiles = 0
+  doAssert fightX >= 0, "No clear combat lane near the center"
   for i, session in sessions:
     for unit in session.game.world.units:
       if unit.owner == int32(i):
         selected[i] = unit.id
         break
-    queueMove(int32(i), selected[i], centre + int32(i), centre)
+    queueMove(int32(i), selected[i], fightX + int32(i), centre)
     session.flushSubmissions()
   var attacked = false
   var initialHp: array[2, int32]
@@ -128,12 +143,12 @@ proc twoHumanCombat*() =
       attacked = true
       for i, session in sessions:
         initialHp[i] = world.units[world.unitIndex(selected[i])].hp
-        doAssert world.units[world.unitIndex(selected[i])].tile == tile2(centre + int32(i), centre)
+        doAssert world.units[world.unitIndex(selected[i])].tile == tile2(fightX + int32(i), centre)
         let before = session.game.stateHash()
         if i == 0:
           doAssert session.game.world.queueSelectedAttack(0, [selected[0]], selected[1])
         else:
-          doAssert session.game.world.queueSelectedAttackMove(1, [selected[1]], centre - 3, centre)
+          doAssert session.game.world.queueSelectedAttackMove(1, [selected[1]], fightX - 3, centre)
         session.flushSubmissions()
         doAssert session.game.stateHash() == before, "Intent mutated local world"
     exchange()

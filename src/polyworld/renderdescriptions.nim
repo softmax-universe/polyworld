@@ -17,7 +17,7 @@ type
     CullNone, CullBack, CullFront
   BlendMode* = enum
     Opaque, AlphaBlend, PremultipliedAlpha, Additive, Multiply,
-    StraightAlpha, AlphaBlendPreserveAlpha
+    StraightAlpha, AlphaBlendPreserveAlpha, PremultipliedAlphaEraseAlpha
   Primitive* = enum
     Triangles, Lines, Points, TriangleStrip
   DrawState* = object

@@ -277,7 +277,8 @@ proc serve(address: ServerAddress) {.thread.} =
   ## Runs the contract server independently of deterministic simulation ticks.
   address.server.serve(address.port, address.host)
 
-proc coworldOptions*(requiredSlots: int): GameOptions =
+proc coworldOptions*(requiredSlots: int,
+    tickLimit = DefaultDurationTicks): GameOptions =
   ## Loads the file handoff, opens logs, and starts the optional host wrapper.
   var tokens: CoworldTokens
   try:
@@ -294,9 +295,9 @@ proc coworldOptions*(requiredSlots: int): GameOptions =
     seats.seats.len != slotCount or tokens.tokens.len != slotCount or
     config.players.len != slotCount:
       raise newException(CoworldError, "Coworld roster does not match the game")
-  if config.maxTicks <= 0 or config.maxTicks > DefaultDurationTicks or
-    config.spawnIntervalTicks <= 0:
-      raise newException(CoworldError, "Coworld tick limits are invalid")
+  if config.maxTicks <= 0 or config.maxTicks > tickLimit or
+      config.spawnIntervalTicks <= 0:
+    raise newException(CoworldError, "Coworld tick limits are invalid")
   resultsPath = localPath(getEnv("COGAME_RESULTS_URI"))
   replayPath = localPath(getEnv("COGAME_SAVE_REPLAY_URI"))
   failurePath = localPath(getEnv("COGAME_PLAYER_FAILURE_URI"))

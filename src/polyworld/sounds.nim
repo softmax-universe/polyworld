@@ -3,7 +3,7 @@ import
   vmath,
   soundassets, sounddevices
 
-when not defined(headless):
+when not (defined(headless) or defined(embedViewer)):
   import std/os, common
 
 export soundassets
@@ -184,7 +184,7 @@ proc configureSounds*(silent: bool, main, effects, ui: int, music = 100) =
 
 proc initSounds*(musicPath = "") =
   ## Preloads the curated library once without changing simulation state.
-  when not defined(headless):
+  when not (defined(headless) or defined(embedViewer)):
     if initialized:
       if available and musicPath.len > 0 and not loadMusic(musicPath):
         echo "Cannot load soundtrack: ", musicPath

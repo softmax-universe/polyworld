@@ -1,6 +1,6 @@
 ## Selection details read the live primary unit, never player stockpiles.
 import std/[os, strutils, unittest]
-import ../[content, maps, sim, hudpresentation]
+import ../[content, controls, maps, sim, shortcuts, hudpresentation]
 
 suite "LvD cargo HUD integration":
   test "primary portrait cargo is drawn every frame with reserved grid space":
@@ -8,30 +8,39 @@ suite "LvD cargo HUD integration":
     check source.contains("sk.drawWorkerCargo(")
     check source.contains("selectionPanels(portraitWorker != nil)")
 
-  test "build styling uses authoritative affordability and prerequisites, not UI guesses":
+  test "build commands allow unpaid plans and enforce technology prerequisites":
     let source = readFile(currentSourcePath().parentDir / "../ui.nim")
     check source.contains("sk.drawBuildPortrait(")
-    check source.contains("run.world.canBuild(player, kind)")
+    check source.contains("run.world.canPlanBuild(player, kind)")
     check source.contains("sk.drawSlotCosts(slot, stats.gold, stats.wood)")
-    check source.contains("pendingBuild = int32(kind.ord)")
+    check source.contains("discard performAudibleShortcut(run.world, player,")
     check source.contains("buildingTooltipTarget(kind, player)")
     let world = newWorld(generateMap(DefaultSeed), TickRate * 120)
     world.players[0].gold = BuildingTable[FarmBuilding].gold
     world.players[0].wood = BuildingTable[FarmBuilding].wood
     check world.canBuild(0, FarmBuilding)
+    clearPlayerCommands()
+    check world.performShortcut(0, [world.units[0].id], BuildFarmShortcut)
+    check pendingBuild == FarmBuilding.ord.int32
+    pendingBuild = -1
     dec world.players[0].gold
     check not world.canBuild(0, FarmBuilding)
+    check world.performShortcut(0, [world.units[0].id], BuildFarmShortcut)
+    check pendingBuild == FarmBuilding.ord.int32
+    pendingBuild = -1
     inc world.players[0].gold
     dec world.players[0].wood
     check not world.canBuild(0, FarmBuilding)
     world.players[0].gold = 10000
     world.players[0].wood = 10000
-    check not world.canBuild(0, TowerBuilding)
+    check not world.canBuild(0, StablesBuilding)
+    check not world.performShortcut(0, [world.units[0].id], BuildStablesShortcut)
+    check pendingBuild == -1
     # Complete the actual required structure without inventing a UI tech flag.
     for building in world.buildings.mitems:
       if building.owner == 0 and building.kind == TownHallBuilding:
-        building.kind = LumberMillBuilding
-    check world.canBuild(0, TowerBuilding)
+        building.kind = BarracksBuilding
+    check world.canBuild(0, StablesBuilding)
 
 suite "LvD selected worker cargo":
   test "type and amount follow the current worker, including empty":

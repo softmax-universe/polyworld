@@ -32,7 +32,8 @@ proc initShapeRenderer*(): ShapeRenderer =
 proc draw*(
     renderer: var ShapeRenderer,
     viewProjection: Mat4,
-    opaque = false
+    opaque = false,
+    depthTest = true
 ) =
   ## Draws the world-space batch and optionally writes opaque surface depth.
   if renderer.vertices.len == 0:
@@ -44,7 +45,7 @@ proc draw*(
     if renderer.texture == nil: renderer.gpu.whiteTexture else: renderer.texture
   )
   let state = DrawState(
-      depthTest: true,
+      depthTest: depthTest,
       depthWrite: opaque,
       blend: if opaque: Opaque else: StraightAlpha
     )

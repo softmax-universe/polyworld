@@ -35,10 +35,15 @@ proc bakedTexel(image: Image, x, y: int): ColorRGBX =
             255)
   rgbx(128, 128, 128, 255)
 
-proc atlasLayer(images: var seq[Image], image: Image): float32 =
-  ## The layer one material image will occupy in a pack's texture array.
+proc atlasLayer(
+  images: var seq[Image], image: Image, unpaintedLayer: int
+): float32 =
+  ## Shares one texture layer for separately decoded copies of an atlas.
   for i, known in images:
-    if known == image:
+    # Authored white textures must remain distinct from unpainted primitives.
+    if i != unpaintedLayer and (known == image or
+        (known.width == image.width and known.height == image.height and
+        known.data == image.data)):
       return float32(i)
   images.add image
   float32(images.len - 1)
@@ -47,7 +52,7 @@ proc collectPropModels(
     node: gltf.Node, parent: Mat4, models: var seq[PropModel],
     skipPrefix = "", only: seq[string] = @[], images: ptr seq[Image] = nil,
     centerModels = true, materialColors = false,
-    textureOverride: Image = nil
+    textureOverride: Image = nil, unpaintedLayer = -1
 ) =
   ## Flattens renderable glTF nodes into normalized colored triangle models.
   ## With `only` given, nodes not named in it are skipped. With `images`
@@ -62,6 +67,7 @@ proc collectPropModels(
       colors: seq[Vec3]
       uvs: seq[Vec3]
       sourceNormals: seq[Vec3]
+      cutoutFlags: seq[bool]
       low = vec3(float32.high, float32.high, float32.high)
       high = vec3(float32.low, float32.low, float32.low)
     # Normals need the inverse transpose: node scales can be wildly
@@ -69,6 +75,9 @@ proc collectPropModels(
     let normalMatrix = world.inverse.transpose
     for primitive in node.mesh.primitives:
       let
+        isCutout =
+          primitive.material != nil and
+          primitive.material.alphaMode == MaskAlphaMode
         image =
           if primitive.material == nil or primitive.material.baseColor == nil:
             nil
@@ -77,13 +86,15 @@ proc collectPropModels(
           else:
             primitive.material.baseColor
         layer =
-          if images != nil and image != nil: atlasLayer(images[], image)
+          if images != nil and image != nil:
+            atlasLayer(images[], image, unpaintedLayer)
           else: 0.0'f32
       template addCorner(index: int) =
         let point = world * primitive.points[index]
         low = min(low, point)
         high = max(high, point)
         points.add point
+        cutoutFlags.add isCutout
         if index < primitive.uvs.len:
           uvs.add vec3(primitive.uvs[index].x, primitive.uvs[index].y, layer)
         else:
@@ -145,42 +156,47 @@ proc collectPropModels(
       var model = PropModel(
         name: node.name, height: height, materialColors: materialColors
       )
-      for t in countup(0, points.len - 3, 3):
-        # Authored normals when the model has them; otherwise flat facet
-        # normals from the triangle.
-        var facet = cross(
-          points[t + 1] - points[t], points[t + 2] - points[t])
-        if facet.length > 0:
-          facet = facet.normalize
-        else:
-          facet = vec3(0, 1, 0)
-        for i in t .. t + 2:
-          let
-            point =
-              if centerModels:
-                points[i] - vec3(center.x, low.y, center.z)
-              else:
-                points[i]
-            normal =
-              if sourceNormals[i].length > 0.5: sourceNormals[i]
-              else: facet
-          model.vertices.add point.x
-          model.vertices.add point.y
-          model.vertices.add point.z
-          model.vertices.add colors[i].x
-          model.vertices.add colors[i].y
-          model.vertices.add colors[i].z
-          model.vertices.add normal.x
-          model.vertices.add normal.y
-          model.vertices.add normal.z
-          model.uvs.add uvs[i].x
-          model.uvs.add uvs[i].y
-          model.uvs.add uvs[i].z
+      for cutoutPass in [false, true]:
+        if cutoutPass:
+          model.opaqueVertexCount = model.vertices.len div 9
+        for t in countup(0, points.len - 3, 3):
+          if cutoutFlags[t] != cutoutPass:
+            continue
+          # Authored normals when the model has them; otherwise flat facet
+          # normals from the triangle.
+          var facet = cross(
+            points[t + 1] - points[t], points[t + 2] - points[t])
+          if facet.length > 0:
+            facet = facet.normalize
+          else:
+            facet = vec3(0, 1, 0)
+          for i in t .. t + 2:
+            let
+              point =
+                if centerModels:
+                  points[i] - vec3(center.x, low.y, center.z)
+                else:
+                  points[i]
+              normal =
+                if sourceNormals[i].length > 0.5: sourceNormals[i]
+                else: facet
+            model.vertices.add point.x
+            model.vertices.add point.y
+            model.vertices.add point.z
+            model.vertices.add colors[i].x
+            model.vertices.add colors[i].y
+            model.vertices.add colors[i].z
+            model.vertices.add normal.x
+            model.vertices.add normal.y
+            model.vertices.add normal.z
+            model.uvs.add uvs[i].x
+            model.uvs.add uvs[i].y
+            model.uvs.add uvs[i].z
       models.add model
   for child in node.nodes:
     collectPropModels(
       child, world, models, skipPrefix, only, images, centerModels,
-      materialColors, textureOverride)
+      materialColors, textureOverride, unpaintedLayer)
 
 proc mergePropModels(models: seq[PropModel], name: string): PropModel =
   ## Centers a complete asset once, preserving offsets between its meshes.
@@ -191,8 +207,24 @@ proc mergePropModels(models: seq[PropModel], name: string): PropModel =
     low = vec3(float32.high)
     high = vec3(float32.low)
   for model in models:
-    result.vertices.add model.vertices
-    result.uvs.add model.uvs
+    let
+      opaqueVerts = model.opaqueVertexCount
+      opaqueFloats = opaqueVerts * 9
+      opaqueUvFloats = opaqueVerts * 3
+    if opaqueFloats > 0:
+      result.vertices.add model.vertices.toOpenArray(0, opaqueFloats - 1)
+      result.uvs.add model.uvs.toOpenArray(0, opaqueUvFloats - 1)
+  result.opaqueVertexCount = result.vertices.len div 9
+  for model in models:
+    let
+      opaqueVerts = model.opaqueVertexCount
+      opaqueFloats = opaqueVerts * 9
+      opaqueUvFloats = opaqueVerts * 3
+    if opaqueFloats < model.vertices.len:
+      result.vertices.add model.vertices.toOpenArray(
+        opaqueFloats, model.vertices.high)
+      result.uvs.add model.uvs.toOpenArray(
+        opaqueUvFloats, model.uvs.high)
     for i in countup(0, model.vertices.len - 9, 9):
       let point = vec3(
         model.vertices[i], model.vertices[i + 1], model.vertices[i + 2])
@@ -382,6 +414,19 @@ proc loadTreeTextures(style: TreeStyle): seq[seq[Image]] =
         c.a = uint8(min(c.a.float32 * alphaScale, 255))
     result.add chain
 
+proc imageFingerprint(image: Image): uint64 =
+  ## Computes a fast FNV-1a fingerprint over image dimensions and RGBA pixels.
+  result = 14695981039346656037'u64
+  result = (result xor image.width.uint64) * 1099511628211'u64
+  result = (result xor image.height.uint64) * 1099511628211'u64
+  for pixel in image.data:
+    let packed =
+      pixel.r.uint64 or
+      (pixel.g.uint64 shl 8) or
+      (pixel.b.uint64 shl 16) or
+      (pixel.a.uint64 shl 24)
+    result = (result xor packed) * 1099511628211'u64
+
 proc loadPropPack*(
     paths: openArray[string], unitHeight = true, brightness = 1.0'f,
     only: seq[string] = @[], textured = false, repeatTexture = false,
@@ -405,7 +450,8 @@ proc loadPropPack*(
       readGltfFile(path).root, mat4(), models, only = only,
       images = if textured: images.addr else: nil,
       centerModels = not mergeNodes, materialColors = materialColors,
-      textureOverride = textureOverride)
+      textureOverride = textureOverride,
+      unpaintedLayer = if materialColors: 0 else: -1)
     if mergeNodes:
       result.models.add mergePropModels(models, path.splitFile.name)
     else:
@@ -428,6 +474,8 @@ proc loadPropPack*(
       else:
         false
     result.textureArray = createTextureArray(chains, wrap)
+    result.textureImages = images
+    result.sourceMatchLayer = -1
     for model in result.models:
       model.textureArray = result.textureArray
   if unitHeight:
@@ -488,9 +536,10 @@ proc retexturePropPack*(
   source: PropPack,
   image: Image,
   textureSize = 512,
-  whiteLayer = -1
+  whiteLayer = -1,
+  sourceImage: Image = nil
 ): PropPack =
-  ## Reuses flattened geometry with a new atlas and optional unpainted layer.
+  ## Replaces all painted layers, or only layers matching SourceImage pixels.
   if source == nil or source.textureArray == default(Texture) or image == nil:
     raise newException(QuadTerrainError, "Retexturing needs a textured pack.")
   for model in source.models:
@@ -498,38 +547,70 @@ proc retexturePropPack*(
       raise newException(
         QuadTerrainError, "Retexturing needs material colors, not baked paint."
       )
-  var size = max(image.width, image.height)
+  var images: seq[Image]
+  if sourceImage != nil:
+    let fingerprint = imageFingerprint(sourceImage)
+    var matched = false
+    if source.sourceMatchLayer >= 0 and
+        source.sourceMatchLayer < source.textureImages.len and
+        source.sourceMatchHash == fingerprint:
+      for idx, original in source.textureImages:
+        if idx == source.sourceMatchLayer:
+          images.add image
+          matched = true
+        else:
+          images.add original
+    else:
+      for idx, original in source.textureImages:
+        if original != nil and
+            original.width == sourceImage.width and
+            original.height == sourceImage.height and
+            original.data == sourceImage.data:
+          source.sourceMatchLayer = idx
+          source.sourceMatchHash = fingerprint
+          source.textureImages[idx] = nil
+          images.add image
+          matched = true
+        else:
+          images.add original
+    if not matched:
+      raise newException(QuadTerrainError, "Source atlas is not in the pack.")
+  else:
+    if whiteLayer >= 0:
+      let white = newImage(1, 1)
+      white.fill(rgbx(255, 255, 255, 255))
+      images.add white
+    images.add image
+  var size = 1
+  for atlas in images:
+    size = max(size, max(atlas.width, atlas.height))
   if textureSize > 0:
     size = min(size, textureSize)
   var chains: seq[seq[Image]]
-  if whiteLayer >= 0:
-    let white = newImage(size, size)
-    white.fill(rgbx(255, 255, 255, 255))
-    chains.add mipChain(white)
-  let square =
-    if image.width == size and image.height == size:
-      image
-    else:
-      image.resize(size, size)
-  chains.add mipChain(square)
+  for atlas in images:
+    let square =
+      if atlas.width == size and atlas.height == size:
+        atlas
+      else:
+        atlas.resize(size, size)
+    chains.add mipChain(square)
   result = PropPack(
-    textureArray: createTextureArray(chains, false)
+    textureArray: createTextureArray(chains, false),
+    sourceMatchLayer: -1
   )
   for original in source.models:
+    let rootModel =
+      if original.geometrySource != nil: original.geometrySource
+      else: original
     let model = PropModel(
       name: original.name,
       height: original.height,
-      vertices: original.vertices,
-      uvs: original.uvs,
       materialColors: true,
-      textureArray: result.textureArray
+      textureArray: result.textureArray,
+      geometrySource: rootModel,
+      retextured: sourceImage == nil,
+      retextureWhiteLayer: whiteLayer
     )
-    for i in countup(2, model.uvs.high, 3):
-      model.uvs[i] =
-        if whiteLayer >= 0 and model.uvs[i] != whiteLayer.float32:
-          1
-        else:
-          0
     result.names[model.name] = result.models.len
     result.models.add model
 
@@ -537,11 +618,20 @@ proc hasProp*(pack: PropPack, name: string): bool =
   ## Returns whether a pack contains a model with the requested node name.
   pack != nil and name in pack.names
 
+template propSource(model: PropModel): PropModel =
+  if model.geometrySource != nil: model.geometrySource else: model
+
+template propUvLayer(model: PropModel, rawLayer: float32): float32 =
+  if model.retextured:
+    (if model.retextureWhiteLayer >= 0 and rawLayer != model.retextureWhiteLayer.float32: 1.0'f32 else: 0.0'f32)
+  else:
+    rawLayer
+
 proc propSize*(pack: PropPack, name: string): Vec3 =
   ## Measures one loaded prop after normalization, before placement scaling.
   if not pack.hasProp(name):
     raise newException(QuadTerrainError, "Unknown prop model: " & name)
-  let model = pack.models[pack.names[name]]
+  let model = propSource(pack.models[pack.names[name]])
   var
     low = vec3(float32.high)
     high = vec3(float32.low)
@@ -566,7 +656,7 @@ proc pickProp*(
   if not pack.hasProp(name):
     return
   let
-    model = pack.models[pack.names[name]]
+    model = propSource(pack.models[pack.names[name]])
     world =
       translate(position) * rotateY(rotation) *
       scale(vec3(propScale, propScale, propScale))
@@ -1032,22 +1122,23 @@ proc bakeInstance(
   let
     cosine = cos(rotation)
     sine = sin(rotation)
+    src = propSource(model)
   var i = 0
-  while i < model.vertices.len:
+  while i < src.vertices.len:
     let
-      x = model.vertices[i] * instanceScale * stretch.x
-      y = model.vertices[i + 1] * instanceScale * stretch.y
-      z = model.vertices[i + 2] * instanceScale * stretch.z
-      normalX = model.vertices[i + 6]
-      normalZ = model.vertices[i + 8]
+      x = src.vertices[i] * instanceScale * stretch.x
+      y = src.vertices[i + 1] * instanceScale * stretch.y
+      z = src.vertices[i + 2] * instanceScale * stretch.z
+      normalX = src.vertices[i + 6]
+      normalZ = src.vertices[i + 8]
     propMesh[writeIndex] = position.x + cosine * x - sine * z
     propMesh[writeIndex + 1] = position.y + y
     propMesh[writeIndex + 2] = position.z + sine * x + cosine * z
-    propMesh[writeIndex + 3] = model.vertices[i + 3] * tint.x
-    propMesh[writeIndex + 4] = model.vertices[i + 4] * tint.y
-    propMesh[writeIndex + 5] = model.vertices[i + 5] * tint.z
+    propMesh[writeIndex + 3] = src.vertices[i + 3] * tint.x
+    propMesh[writeIndex + 4] = src.vertices[i + 4] * tint.y
+    propMesh[writeIndex + 5] = src.vertices[i + 5] * tint.z
     propMesh[writeIndex + 6] = cosine * normalX - sine * normalZ
-    propMesh[writeIndex + 7] = model.vertices[i + 7]
+    propMesh[writeIndex + 7] = src.vertices[i + 7]
     propMesh[writeIndex + 8] = sine * normalX + cosine * normalZ
     writeIndex += 9
     i += 9
@@ -1222,7 +1313,62 @@ proc propMeshFloatCount(): int =
       result += rockModels[placement.model].vertices.len
   for placement in propPlacements:
     if placement.model.textureArray == default(Texture):
-      result += placement.model.vertices.len
+      result += propSource(placement.model).vertices.len
+
+proc bakeTexturedInstanceRange(
+    model: PropModel,
+    position: Vec3,
+    rotation,
+    instanceScale: float32,
+    tint: Vec3,
+    stretch: Vec3,
+    startVertex,
+    endVertex: int,
+    mesh: var seq[float32],
+    boundsMin,
+    boundsMax: var Vec3
+) =
+  ## Appends a vertex range of one transformed textured prop and updates bounds.
+  if endVertex <= startVertex:
+    return
+  let
+    cosine = cos(rotation)
+    sine = sin(rotation)
+    src = propSource(model)
+  var i = startVertex * 9
+  let stop = endVertex * 9
+  while i < stop:
+    let
+      x = src.vertices[i] * instanceScale * stretch.x
+      y = src.vertices[i + 1] * instanceScale * stretch.y
+      z = src.vertices[i + 2] * instanceScale * stretch.z
+      wx = position.x + cosine * x - sine * z
+      wy = position.y + y
+      wz = position.z + sine * x + cosine * z
+      normalX = src.vertices[i + 6]
+      normalZ = src.vertices[i + 8]
+      uv = i div 9 * 3
+    boundsMin.x = min(boundsMin.x, wx)
+    boundsMin.y = min(boundsMin.y, wy)
+    boundsMin.z = min(boundsMin.z, wz)
+    boundsMax.x = max(boundsMax.x, wx)
+    boundsMax.y = max(boundsMax.y, wy)
+    boundsMax.z = max(boundsMax.z, wz)
+    mesh.add wx
+    mesh.add wy
+    mesh.add wz
+    mesh.add src.uvs[uv]
+    mesh.add src.uvs[uv + 1]
+    mesh.add propUvLayer(model, src.uvs[uv + 2])
+    mesh.add cosine * normalX - sine * normalZ
+    mesh.add src.vertices[i + 7]
+    mesh.add sine * normalX + cosine * normalZ
+    for channel in 0 ..< 3:
+      mesh.add tint[channel] * (
+        if model.materialColors: src.vertices[i + 3 + channel]
+        else: 1.0'f
+      )
+    i += 9
 
 proc bakeTexturedInstance(
     model: PropModel,
@@ -1232,35 +1378,13 @@ proc bakeTexturedInstance(
     tint: Vec3,
     stretch: Vec3,
     mesh: var seq[float32]
-) =
-  ## Appends one transformed textured prop to a batch mesh.
-  let
-    cosine = cos(rotation)
-    sine = sin(rotation)
-  var i = 0
-  while i < model.vertices.len:
-    let
-      x = model.vertices[i] * instanceScale * stretch.x
-      y = model.vertices[i + 1] * instanceScale * stretch.y
-      z = model.vertices[i + 2] * instanceScale * stretch.z
-      normalX = model.vertices[i + 6]
-      normalZ = model.vertices[i + 8]
-      uv = i div 9 * 3
-    mesh.add position.x + cosine * x - sine * z
-    mesh.add position.y + y
-    mesh.add position.z + sine * x + cosine * z
-    mesh.add model.uvs[uv]
-    mesh.add model.uvs[uv + 1]
-    mesh.add model.uvs[uv + 2]
-    mesh.add cosine * normalX - sine * normalZ
-    mesh.add model.vertices[i + 7]
-    mesh.add sine * normalX + cosine * normalZ
-    for channel in 0 ..< 3:
-      mesh.add tint[channel] * (
-        if model.materialColors: model.vertices[i + 3 + channel]
-        else: 1.0'f
-      )
-    i += 9
+) {.used.} =
+  ## Appends all transformed vertices of one textured prop to a batch mesh.
+  var bMin, bMax: Vec3
+  bakeTexturedInstanceRange(
+    model, position, rotation, instanceScale, tint, stretch,
+    0, propSource(model).vertices.len div 9, mesh, bMin, bMax
+  )
 
 proc queueTexturedPlacement(
   placement: PropPlacement,
@@ -1295,23 +1419,79 @@ proc prepareTexturedBatches() =
     ), slots)
   for placement in propPlacements:
     queueTexturedPlacement(placement, slots)
-  profileBlock "textured geometry":
-    for batch in texturedBatches.mitems:
-      batch.dirty = batch.pending != batch.placements
-      if not batch.dirty:
-        continue
+  for batch in texturedBatches.mitems:
+    batch.dirty = batch.pending != batch.placements
+    if batch.dirty:
       swap(batch.placements, batch.pending)
-      batch.mesh.setLen(0)
-      for placement in batch.placements:
-        bakeTexturedInstance(
-          placement.model,
-          placement.position,
-          placement.rotation,
-          placement.scale,
-          placement.tint,
-          placement.stretch,
-          batch.mesh
-        )
+    batch.pending.setLen(0)
+
+proc bakeTexturedBatchMesh(batch: var TexturedBatch): seq[float32] =
+  ## Builds temporary upload geometry for one dirty batch, placing opaque
+  ## vertices first and computing a tight world-space bounding box.
+  var totalFloats = 0
+  for placement in batch.placements:
+    totalFloats += (propSource(placement.model).vertices.len div 9) * 12
+  when defined(useDirectX) or defined(useVulkan): batch.bounds.setLen(0)
+  batch.opaqueVertexCount = 0
+  batch.boundsMin = vec3(float32.high)
+  batch.boundsMax = vec3(float32.low)
+  if totalFloats == 0:
+    return
+  result = newSeqOfCap[float32](totalFloats)
+  for placement in batch.placements:
+    let src = propSource(placement.model)
+    let first = result.len div 12
+    bakeTexturedInstanceRange(
+      placement.model,
+      placement.position,
+      placement.rotation,
+      placement.scale,
+      placement.tint,
+      placement.stretch,
+      0,
+      src.opaqueVertexCount,
+      result,
+      batch.boundsMin,
+      batch.boundsMax
+    )
+    when defined(useDirectX) or defined(useVulkan):
+      let count = result.len div 12 - first
+      if count > 0:
+        var box = emptyBounds()
+        for vertex in first ..< first + count:
+          box.extend(vec3(result[vertex * 12], result[vertex * 12 + 1], result[vertex * 12 + 2]))
+        batch.bounds.add (first, count, placement.slot, box)
+  batch.opaqueVertexCount = (result.len div 12)
+  for placement in batch.placements:
+    let
+      src = propSource(placement.model)
+      totalVerts = src.vertices.len div 9
+    let first = result.len div 12
+    bakeTexturedInstanceRange(
+      placement.model,
+      placement.position,
+      placement.rotation,
+      placement.scale,
+      placement.tint,
+      placement.stretch,
+      src.opaqueVertexCount,
+      totalVerts,
+      result,
+      batch.boundsMin,
+      batch.boundsMax
+    )
+    when defined(useDirectX) or defined(useVulkan):
+      let count = result.len div 12 - first
+      if count > 0:
+        var box = emptyBounds()
+        for vertex in first ..< first + count:
+          box.extend(vec3(result[vertex * 12], result[vertex * 12 + 1], result[vertex * 12 + 2]))
+        batch.bounds.add (first, count, placement.slot, box)
+
+proc bakeTexturedBatchMesh(batch: TexturedBatch): seq[float32] {.used.} =
+  ## Builds temporary upload geometry for an immutable batch snapshot.
+  var copy = batch
+  bakeTexturedBatchMesh(copy)
 
 proc clearSceneProps*() =
   ## Releases match placements and their batches while keeping shared assets.
@@ -1340,9 +1520,12 @@ proc rebuildTexturedBatches() {.measure.} =
       if batch.placements.len == 0:
         releaseTexturedBatch(batch)
         continue
-      if batch.mesh.len == 0:
-        continue
-      uploadTexturedBatch(batch)
+      profileBlock "textured geometry":
+        batch.mesh = bakeTexturedBatchMesh(batch)
+      batch.vertexCount = batch.mesh.len div 12
+      if batch.vertexCount > 0:
+        uploadTexturedBatch(batch)
+      batch.mesh = @[]
   var kept = 0
   for i in 0 ..< texturedBatches.len:
     if texturedBatches[i].placements.len == 0:
@@ -1394,8 +1577,10 @@ proc rebuildTreeMesh() {.measure.} =
   var treeIndex = 0
   bakeTreeTiles(treeIndex)
   doAssert treeIndex == treeMesh.len
+  treeVertexCount = treeMesh.len div TreeVertexSize
   if treeMesh.len > 0:
     uploadTreeMesh()
+  treeMesh = @[]
   propMesh = newSeq[float32](propMeshFloatCount())
   var writeIndex = 0
   bakeGrassPlacements(writeIndex)
@@ -1413,9 +1598,11 @@ proc rebuildTreeMesh() {.measure.} =
       placement.tint
     )
   doAssert writeIndex == propMesh.len
-  rebuildTexturedBatches()
+  propVertexCount = propMesh.len div 9
   if propMesh.len > 0:
     uploadPropMesh()
+  propMesh = @[]
+  rebuildTexturedBatches()
 
 proc bakeProps*() {.measure.} =
   ## Refreshes scenery without touching ground geometry, materials, or water.
@@ -1816,7 +2003,8 @@ proc emitLayer(
             splatRange
           )
           mesh.len
-      tileTopOffsets[layerIndex][i] = firstTop ..< lastTop
+      if tileTopOffsets.len > 0:
+        tileTopOffsets[layerIndex][i] = firstTop ..< lastTop
 
       if layer.slab:
         # Underside of the slab; never walkable.
@@ -2211,17 +2399,25 @@ proc bakeTerrain*(
     stairKind = uint32.high,
     stairTreads = 0,
     hardMaterials: openArray[int] = [],
-    wallRecesses: openArray[WallRecess] = []
+    wallRecesses: openArray[WallRecess] = [],
+    retainEdges = false
 ) {.measure.} =
   ## Rebuilds and uploads terrain and props, with optional tile edge blockers.
   ## Nonzero per-layer blockers affect the overlay only. Omitted grids are open.
   ## Skip walkability rebuilding only after computing the final terrain edits.
-  mesh.setLen(0)
-  tileTopOffsets.setLen(layers.len)
-  for i, layer in layers:
-    tileTopOffsets[i] = newSeq[Slice[int]](layer.tiles.len)
-    for span in tileTopOffsets[i].mitems:
-      span = 0 ..< 0
+  var landTiles = 0
+  for layer in layers:
+    if not layer.water:
+      landTiles += layer.tiles.len
+  mesh = newSeqOfCap[float32](landTiles * 6 * TerrainVertexSize)
+  if retainEdges:
+    tileTopOffsets.setLen(layers.len)
+    for i, layer in layers:
+      tileTopOffsets[i] = newSeq[Slice[int]](layer.tiles.len)
+      for span in tileTopOffsets[i].mitems:
+        span = 0 ..< 0
+  else:
+    tileTopOffsets = @[]
   waterMesh.setLen(0)
   layerVertexRanges.setLen(0)
   waterLayerRanges.setLen(0)
@@ -2248,14 +2444,21 @@ proc bakeTerrain*(
       layerVertexRanges.add first ..< (mesh.len div TerrainVertexSize)
       waterLayerRanges.add firstWater ..< (waterMesh.len div 6)
   rebuildTreeMesh()
+  waterVertexCount = waterMesh.len div 6
   if waterMesh.len > 0:
     uploadWaterMesh()
+  waterMesh = @[]
   meshVertexCount = mesh.len div TerrainVertexSize
   if mesh.len > 0:
     uploadTerrainMesh()
+  if not retainEdges:
+    mesh = @[]
+    tileTopOffsets = @[]
 
 proc updateTerrainEdges*(walkable: PathWalkable) =
   ## Refreshes debug edges from live navigation without rebuilding terrain.
+  if mesh.len == 0 or tileTopOffsets.len == 0:
+    return
   var
     firstChanged = mesh.len
     lastChanged = 0
@@ -2279,21 +2482,22 @@ proc updateTerrainEdges*(walkable: PathWalkable) =
 
 proc texturedPropMesh(model: PropModel): seq[float32] =
   ## Builds the model-space textured vertex layout used by both renderers.
+  let src = propSource(model)
   var i = 0
-  while i < model.vertices.len:
+  while i < src.vertices.len:
     let uv = i div 9 * 3
-    result.add model.vertices[i]
-    result.add model.vertices[i + 1]
-    result.add model.vertices[i + 2]
-    result.add model.uvs[uv]
-    result.add model.uvs[uv + 1]
-    result.add model.uvs[uv + 2]
-    result.add model.vertices[i + 6]
-    result.add model.vertices[i + 7]
-    result.add model.vertices[i + 8]
+    result.add src.vertices[i]
+    result.add src.vertices[i + 1]
+    result.add src.vertices[i + 2]
+    result.add src.uvs[uv]
+    result.add src.uvs[uv + 1]
+    result.add propUvLayer(model, src.uvs[uv + 2])
+    result.add src.vertices[i + 6]
+    result.add src.vertices[i + 7]
+    result.add src.vertices[i + 8]
     for channel in 0 ..< 3:
       result.add(
-        if model.materialColors: model.vertices[i + 3 + channel]
+        if model.materialColors: src.vertices[i + 3 + channel]
         else: 1.0'f
       )
     i += 9

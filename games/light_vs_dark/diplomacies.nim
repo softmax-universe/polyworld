@@ -144,11 +144,12 @@ proc advance*(diplomacy: var Diplomacy, tick: int32) =
         discard
 
 proc eliminate*(diplomacy: var Diplomacy, player: int32) =
-  ## Clears all relationships and offers belonging to a defeated player.
+  ## End negotiations and shared vision, but keep existing enemies hostile.
   for other in 0'i32 ..< diplomacy.players:
     let index = diplomacy.pairIndex(player, other)
     if index >= 0:
-      diplomacy.pairs[index] = Relation()
+      let state = if diplomacy.pairs[index].state == AtWar: AtWar else: Neutral
+      diplomacy.pairs[index] = Relation(state: state)
 
 proc apply*(
   diplomacy: var Diplomacy,

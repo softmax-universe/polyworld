@@ -1,5 +1,5 @@
-from polyworld/renderer import beginGameUi
 ## Game-specific art and startup routing over the shared main menu.
+import polyworld/gameviews
 proc opensMultiplayer*(room: string, configuredServer = ""): bool =
   ## Explicit server launches and room invites open the multiplayer menu.
   room.len > 0 or configuredServer.len > 0
@@ -13,66 +13,104 @@ when not defined(headless):
 
   const
     HomeSize = vec2(1672, 941)
-    DesktopLabels = ["Single Player", "Multiplayer", "Replays", "Settings", "Exit"]
-    DesktopImages = [
-      "button-single-player", "button-multiplayer", "button-settings",
-      "button-settings", "button-exit"
-    ]
 
   type LvdHomeAction* = enum
     LvdStayHome, LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays,
-    LvdOpenSettings, LvdExitGame
+    LvdOpenSettings, LvdOpenSoftmax, LvdExitGame
 
-  proc drawLvdHome*(sk: Silky, window: Window, focus: var int): LvdHomeAction =
-    ## Keeps LvD's compact branding and exposes the replay library on desktop.
+  when defined(emscripten):
+    const
+      HomeLabels = ["Single Player", "Multiplayer", "Replays", "Settings"]
+      HomeImages = [
+        "button-single-player", "button-multiplayer", "button-settings",
+        "button-settings"
+      ]
+      HomeActions = [
+        LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays, LvdOpenSettings
+      ]
+      ButtonHeight = 76.0'f
+      ButtonStep = 86.0'f
+  elif defined(cogent):
+    const
+      HomeLabels = [
+        "Single Player", "Multiplayer", "Replays", "Settings",
+        "Connect with Softmax", "Exit"
+      ]
+      HomeImages = [
+        "button-single-player", "button-multiplayer", "button-settings",
+        "button-settings", "button-settings", "button-exit"
+      ]
+      HomeActions = [
+        LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays, LvdOpenSettings,
+        LvdOpenSoftmax, LvdExitGame
+      ]
+      # Six buttons fit the canvas at this step.
+      ButtonHeight = 70.0'f
+      ButtonStep = 74.0'f
+  else:
+    const
+      HomeLabels = [
+        "Single Player", "Multiplayer", "Replays", "Settings", "Exit"
+      ]
+      HomeImages = [
+        "button-single-player", "button-multiplayer", "button-settings",
+        "button-settings", "button-exit"
+      ]
+      HomeActions = [
+        LvdPlaySingle, LvdPlayMultiplayer, LvdOpenReplays, LvdOpenSettings,
+        LvdExitGame
+      ]
+      ButtonHeight = 70.0'f
+      ButtonStep = 80.0'f
+
+  proc drawLvdHome*(
+    sk: Silky, window: Window, focus: var int, softmaxSignedIn = false
+  ): LvdHomeAction =
+    ## Draws LvD's home actions using the same art in each client.
     when defined(emscripten):
-      case sharedHomes.drawHome(sk, window, focus, compact = true)
-      of StayHome: LvdStayHome
-      of PlaySingle: LvdPlaySingle
-      of PlayMultiplayer: LvdPlayMultiplayer
-      of OpenSettings: LvdOpenSettings
-      of ExitGame: LvdExitGame
+      sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y), useHudScale = true)
     else:
-      sk.uiScale = selectedUiScale(max(0.1'f, min(
-        window.size.x.float32 / 720,
-        window.size.y.float32 / HomeSize.y
-      )), 1080.0'f / HomeSize.y)
-      sk.beginGameUi(window, window.size)
-      sk.mousePos = window.mousePos.vec2 / sk.uiScale
+      sk.uiScale = gameUiScale(window)
+    sk.beginPixelUi(window)
+    sk.mousePos = window.mousePos.vec2 / sk.uiScale
+    let
+      view = window.viewSize.vec2 / sk.uiScale
+      origin = (view - HomeSize) * 0.5'f
+    sk.drawHomeBackground(window)
+    sk.drawSprite("home-shade", origin + vec2(386, 95), vec2(900, 850))
+    sk.drawSprite("home-logo", origin + vec2(536, 105), vec2(600, 400))
+    focus = clamp(focus, 0, HomeLabels.high)
+    if window.buttonPressed[KeyUp]:
+      focus = (focus + HomeLabels.len - 1) mod HomeLabels.len
+      playSound(SelectSound)
+    if window.buttonPressed[KeyDown] or window.buttonPressed[KeyTab]:
+      focus = (focus + 1) mod HomeLabels.len
+      playSound(SelectSound)
+    for index, homeLabel in HomeLabels:
       let
-        view = window.size.vec2 / sk.uiScale
-        origin = (view - HomeSize) * 0.5'f
-      sk.drawHomeBackground(window)
-      sk.drawSprite("home-shade", origin + vec2(386, 95), vec2(900, 850))
-      sk.drawSprite("home-logo", origin + vec2(536, 105), vec2(600, 400))
-      focus = clamp(focus, 0, DesktopLabels.high)
-      if window.buttonPressed[KeyUp]:
-        focus = (focus + DesktopLabels.len - 1) mod DesktopLabels.len
-        playSound(SelectSound)
-      if window.buttonPressed[KeyDown] or window.buttonPressed[KeyTab]:
-        focus = (focus + 1) mod DesktopLabels.len
-        playSound(SelectSound)
-      for index, label in DesktopLabels:
-        let
-          at = origin + vec2(596, 490 + index.float32 * 80)
-          size = vec2(480, 70)
-          panel = GameUiPanel(origin: at, size: size)
-          hovered = panel.contains(sk.mousePos)
-        if hovered and window.mouseDelta != ivec2(0):
-          focus = index
-        sk.hoverSound(panel)
-        let
-          tint = if hovered or focus == index: 255'u8 else: 226'u8
-          ink =
-            if index == 0: rgbx(39, 24, 10, 255)
-            else: rgbx(255, 242, 213, 255)
-        sk.drawSprite("home-" & DesktopImages[index], at, size,
-          rgbx(tint, tint, tint, 255))
-        sk.drawLabel(label, at, size, ink, "H1", CenterAlign)
-        if (hovered and window.buttonReleased[MouseLeft]) or
-          (focus == index and window.buttonPressed[KeyEnter]):
-            result = LvdHomeAction(index + 1)
-            playSound(ClickSound)
+        label =
+          if softmaxSignedIn and HomeActions[index] == LvdOpenSoftmax:
+            "Softmax"
+          else: homeLabel
+        at = origin + vec2(596, 490 + index.float32 * ButtonStep)
+        size = vec2(480, ButtonHeight)
+        panel = GameUiPanel(origin: at, size: size)
+        hovered = panel.contains(sk.mousePos)
+      if hovered and window.mouseDelta != ivec2(0):
+        focus = index
+      sk.hoverSound(panel)
+      let
+        tint = if hovered or focus == index: 255'u8 else: 226'u8
+        ink =
+          if index == 0: rgbx(39, 24, 10, 255)
+          else: rgbx(255, 242, 213, 255)
+      sk.drawSprite("home-" & HomeImages[index], at, size,
+        rgbx(tint, tint, tint, 255))
+      sk.drawLabel(label, at, size, ink, "H1", CenterAlign)
+      if (hovered and window.buttonReleased[MouseLeft]) or
+        (focus == index and window.buttonPressed[KeyEnter]):
+          result = HomeActions[index]
+          playSound(ClickSound)
 
   proc effectivePreferences*(stored: Preferences, queryServer,
     configuredServer: string): Preferences =

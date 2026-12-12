@@ -5,6 +5,8 @@ import
   polyworld/pathing,
   ../[content, maps, sim]
 
+import constructionfixture
+
 export fixxy, content, maps, sim
 
 const
@@ -86,28 +88,12 @@ proc plantTrees(scene: var PathingScene, obstacle: PathingRect) =
   inc scene.world.pathTerrainRevision
 
 proc addBuilding(scene: var PathingScene, kind: BuildingKind, x, y: int32) =
-  ## Creates a completed real structure through the normal placement pipeline.
-  let
-    world = scene.world
-    builder = world.spawnUnit(0, PeonUnit, tile2(18, 24))
-  world.players[0].gold = 10000
-  world.players[0].wood = 10000
-  doAssert world.applyBuild(0, builder, kind.ord.int32, x, y)
-  world.buildings[^1].state = BuildingComplete
-  world.buildings[^1].hp = world.buildings[^1].maxHp
-  world.buildings[^1].buildTicks = 0
-  world.buildings[^1].builderId = NoEntity
-  let size = world.buildings[^1].footprint
+  ## Registers the building's full footprint before spawning moving units.
+  discard scene.world.addFixtureBuilding(0, kind, x, y)
+  let size = BuildingTable[kind].footprint
   scene.obstacles.add PathingRect(
     x: x, y: y, width: size.width, height: size.depth
   )
-  # Setup builders never enter the test scene or leave pending requests.
-  world.units.setLen(0)
-  for slot in world.unitSlot.mitems:
-    slot = -1
-  for occupant in world.occupancy.mitems:
-    occupant = NoEntity
-  world.pathQueue.setLen(0)
 
 proc addUnit(scene: var PathingScene, start, goal: FixedVec2, group: int) =
   ## Registers an ordinary soldier and issues its exact movement destination.

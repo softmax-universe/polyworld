@@ -646,9 +646,9 @@ proc newPipeline*(ctx: GpuContext, code: ProgramCode, layout: VertexLayout,
     SrcBlendAlpha: D3D12_BLEND_ONE, DestBlendAlpha: D3D12_BLEND_INV_SRC_ALPHA,
     BlendOpAlpha: D3D12_BLEND_OP_ADD,
     RenderTargetWriteMask: 15)
-  desc.BlendState.RenderTarget[0].SrcBlend = (if state.blend == PremultipliedAlpha: D3D12_BLEND_ONE elif state.blend == Multiply: D3D12_BLEND_DEST_COLOR else: D3D12_BLEND_SRC_ALPHA)
+  desc.BlendState.RenderTarget[0].SrcBlend = (if state.blend in {PremultipliedAlpha, PremultipliedAlphaEraseAlpha}: D3D12_BLEND_ONE elif state.blend == Multiply: D3D12_BLEND_DEST_COLOR else: D3D12_BLEND_SRC_ALPHA)
   desc.BlendState.RenderTarget[0].DestBlend = (if state.blend == Additive: D3D12_BLEND_ONE elif state.blend == Multiply: D3D12_BLEND_ZERO else: D3D12_BLEND_INV_SRC_ALPHA)
-  desc.BlendState.RenderTarget[0].SrcBlendAlpha = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply}: D3D12_BLEND_ZERO elif state.blend == StraightAlpha: D3D12_BLEND_SRC_ALPHA else: D3D12_BLEND_ONE)
+  desc.BlendState.RenderTarget[0].SrcBlendAlpha = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply, PremultipliedAlphaEraseAlpha}: D3D12_BLEND_ZERO elif state.blend == StraightAlpha: D3D12_BLEND_SRC_ALPHA else: D3D12_BLEND_ONE)
   desc.BlendState.RenderTarget[0].DestBlendAlpha = (if state.blend in {AlphaBlendPreserveAlpha, Additive, Multiply}: D3D12_BLEND_ONE else: D3D12_BLEND_INV_SRC_ALPHA)
   if attributes.len > 0:
     desc.InputLayout = D3D12_INPUT_LAYOUT_DESC(

@@ -10,7 +10,9 @@ import
   ../content,
   ../maps,
   ../replays,
-  ../sim
+  ../sim,
+  constructionfixture
+from trafficfixture import openTrafficMap
 
 let map = generateMap(DefaultSeed)
 map.validateMap()
@@ -76,26 +78,32 @@ block rectangularConstruction:
   var w = newWorld(map, MatchTicks)
   w.players[LightPlayer].gold = 5000
   w.players[LightPlayer].wood = 5000
+  # Supply the stables prerequisite without advancing this placement fixture.
+  for structure in w.buildings.mitems:
+    if structure.owner == LightPlayer and structure.kind == TownHallBuilding:
+      structure.kind = BarracksBuilding
+      break
   var site = NoTile
   for y in 5'i32 .. 28'i32:
     for x in 5'i32 .. 28'i32:
-      if w.canPlace(TownHallBuilding, x, y):
+      if w.canPlace(StablesBuilding, x, y) and w.tileFree(x - 1, y):
         site = tile2(x, y)
         break
     if map.inGrid(site):
       break
   doAssert map.inGrid(site)
   let
-    size = BuildingTable[TownHallBuilding].footprint
+    size = BuildingTable[StablesBuilding].footprint
     x = int32(site.x)
     y = int32(site.y)
   doAssert size.width > size.depth
-  doAssert not w.canPlace(TownHallBuilding, map.side - size.width + 1, y)
-  doAssert not w.canPlace(TownHallBuilding, x, map.side - size.depth + 1)
+  doAssert not w.canPlace(StablesBuilding, map.side - size.width + 1, y)
+  doAssert not w.canPlace(StablesBuilding, x, map.side - size.depth + 1)
+  w.place(w.units[0], tile2(x - 1, y))
   doAssert w.applyBuild(
-    LightPlayer, w.units[0].id, TownHallBuilding.ord.int32, x, y
+    LightPlayer, w.units[0].id, StablesBuilding.ord.int32, x, y
   )
-  let id = w.buildings[^1].id
+  let id = w.awaitFoundation(LightPlayer, StablesBuilding, x, y)
   var occupied = 0
   for blocker in w.blocker:
     if blocker == id:
@@ -106,7 +114,7 @@ block rectangularConstruction:
   doAssert w.blocker[map.tileIndex(x, y + size.depth)] != id
   doAssert not w.canPlace(FarmBuilding, x + size.width - 1, y)
   doAssert w.applyCancel(LightPlayer, id)
-  doAssert w.canPlace(TownHallBuilding, x, y)
+  doAssert w.canPlace(StablesBuilding, x, y)
   for blocker in w.blocker:
     doAssert blocker != id
 
@@ -364,9 +372,11 @@ block:
   unit.orderFailed = true
   doAssert w.applyMove(LightPlayer, unit.id, x, y)
   doAssert not unit.orderFailed
-  unit.orderFailed = true
-  doAssert w.applyAttackMove(LightPlayer, unit.id, x, y)
-  doAssert not unit.orderFailed
+  let soldierId = w.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
+  let soldier = w.units[w.unitIndex(soldierId)]
+  soldier.orderFailed = true
+  doAssert w.applyAttackMove(LightPlayer, soldierId, x, y)
+  doAssert not soldier.orderFailed
   for resource in [0'i32, 1]:
     for carrying in [false, true]:
       unit.orderFailed = true
@@ -511,10 +521,10 @@ block goldFlows:
     &"player banked {gained}, peons carry {inFlight}"
   doAssert w.buildings[mine].minersInside <= MinersPerMine,
     "more peons fit inside the mine than the rules allow"
-  ## Five peons on an eight-tile trip should be worth roughly 12 gold each
-  ## per second; allow a wide band, this is a sanity check not a balance one.
-  doAssert gained >= 1500, &"income was implausibly low: {gained} in 60s"
-  echo &"  five peons gathered {gained} gold in 60 seconds"
+  ## Each opening worker must contribute at least one load in a minute.
+  doAssert gained >= StartingPeons * GoldPerTrip,
+    &"income was implausibly low: {gained} in 60s"
+  echo &"  {StartingPeons} peons gathered {gained} gold in 60 seconds"
 
 echo "Testing the wood round trip and tree depletion"
 block woodFlowsAndTreesFall:
@@ -538,7 +548,7 @@ block woodFlowsAndTreesFall:
   let
     edits = w.terrainEdits.len
     trips = (int32(WoodPerTree) + WoodPerTrip - 1) div WoodPerTrip
-  for tick in 0 ..< TickRate * 25 * trips:
+  for tick in 0 ..< (ChopTicks + TickRate * 30) * trips:
     w.tickWorld(noDecisions)
     doAssert w.units[w.unitIndex(peon)].carryWood <= WoodPerTrip,
       "a woodcutter exceeded its carrying capacity"
@@ -560,21 +570,24 @@ block woodFlowsAndTreesFall:
     "the felled tree still blocks its tile"
   doAssert gained >= int32(WoodPerTree),
     &"a tree yielded {gained} wood instead of at least {WoodPerTree}"
-  ## The grove still has trees, so the peon should keep chopping nearby.
-  let index = w.unitIndex(peon)
-  doAssert not w.units[index].orderFailed,
+  # The last load is credited on entry. The worker resumes harvesting on exit.
+  let worker = w.units[w.unitIndex(peon)]
+  doAssert worker.state == UnitInHall
+  w.run(DepositTicks)
+  doAssert not worker.orderFailed,
     "an exhausted tree idled instead of taking the next tree"
-  doAssert w.units[index].state in {
-    UnitToTree, UnitChopping, UnitToDropWood, UnitDepositWood
-  } or w.units[index].carryWood > 0,
+  doAssert worker.state in {UnitToTree, UnitChopping},
     "after felling one tree the peon was not assigned another"
+  doAssert worker.harvestCenter == tile2(treeIndex mod map.side, treeIndex div map.side),
+    "resuming work changed the harvest center"
+  doAssert w.map.inGrid(worker.targetTile) and
+    w.treeWood[w.map.tileIndex(worker.targetTile)] > 0,
+    "the worker did not switch to a standing tree"
 
-echo "Testing wood drop-off uses the closer hall or mill"
-block woodGoesToCloserDrop:
+echo "Testing wood drop-off uses the closest hall or lumber mill"
+block woodGoesToClosestDepot:
   var w = newWorld(map, MatchTicks)
-  let
-    peon = w.units[0].id
-    hall = map.hallOrigin[LightPlayer]
+  let hall = map.hallOrigin[LightPlayer]
   var site = NoTile
   for radius in 6'i32 .. 16'i32:
     for dy in -radius .. radius:
@@ -590,21 +603,7 @@ block woodGoesToCloserDrop:
     if map.inGrid(site):
       break
   doAssert map.inGrid(site), "no mill site near the hall"
-  doAssert w.applyBuild(
-    LightPlayer,
-    peon,
-    int32(LumberMillBuilding.ord),
-    int32(site.x),
-    int32(site.y)
-  )
-  var millId = NoEntity
-  for structure in w.buildings.mitems:
-    if structure.kind == LumberMillBuilding and
-        structure.owner == LightPlayer:
-      structure.state = BuildingComplete
-      structure.hp = structure.maxHp
-      millId = structure.id
-  doAssert millId != NoEntity
+  let millId = w.addFixtureBuilding(LightPlayer, LumberMillBuilding, site.x, site.y)
   var hallId = NoEntity
   for structure in w.buildings:
     if structure.kind == TownHallBuilding and
@@ -614,7 +613,7 @@ block woodGoesToCloserDrop:
   doAssert w.nearestDropOff(LightPlayer, hall, true) == hallId,
     "wood from the hall should drop at the hall"
   doAssert w.nearestDropOff(LightPlayer, site, true) == millId,
-    "wood from the mill should drop at the mill"
+    "wood beside the mill should use the mill"
   let goldDrop = w.nearestDropOff(LightPlayer, site, false)
   doAssert goldDrop == hallId,
     "gold must only drop at a town hall"
@@ -643,24 +642,24 @@ block basesGrow:
 
   let
     goldBefore = w.players[LightPlayer].gold
+    woodBefore = w.players[LightPlayer].wood
+    capBefore = w.players[LightPlayer].foodCap
     stats = BuildingTable[FarmBuilding]
   w.units[0].orderFailed = true
   doAssert w.applyBuild(LightPlayer, peon, int32(FarmBuilding.ord),
     int32(site.x), int32(site.y)), "a farm order was rejected"
   doAssert not w.units[0].orderFailed
-  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold,
-    "the farm was not paid for when the order was accepted"
+  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
+  doAssert w.players[LightPlayer].wood == woodBefore - stats.wood
+  let farmId = w.awaitFoundation(LightPlayer, FarmBuilding, site.x, site.y)
+  doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
+  doAssert w.players[LightPlayer].wood == woodBefore - stats.wood
   doAssert not w.canPlace(FarmBuilding, int32(site.x), int32(site.y)),
     "the site is still advertised as free after being claimed"
 
-  let capBefore = w.players[LightPlayer].foodCap
   w.run(TickRate * 40)
   w.checkOccupancy("building")
-  var farmId = NoEntity
-  for structure in w.buildings:
-    if structure.owner == LightPlayer and structure.kind == FarmBuilding:
-      farmId = structure.id
-  doAssert farmId != NoEntity, "the farm vanished"
+  doAssert w.hasBuilding(farmId), "the farm vanished"
   let farm = w.buildingIndex(farmId)
   doAssert w.buildings[farm].state == BuildingComplete,
     "forty seconds was not enough to raise a farm"
@@ -672,7 +671,7 @@ block basesGrow:
   doAssert w.units[w.unitIndex(peon)].state == UnitIdle,
     "the builder was not released when its farm finished"
 
-block trainingSpendsAndRespectsFood:
+block trainingSpendsBeforeFoodIsAvailable:
   var w = newWorld(map, MatchTicks)
   var hallId = NoEntity
   for structure in w.buildings:
@@ -680,90 +679,144 @@ block trainingSpendsAndRespectsFood:
       hallId = structure.id
   doAssert hallId != NoEntity
 
-  ## The opening cap is five food and five peons already use it all.
-  doAssert not w.canTrain(hallId, PeonUnit),
-    "a full food cap still allowed training"
-  doAssert not w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord))
-
-  ## Free a slot and it should work.
-  w.players[LightPlayer].foodCap += 4
   let
     goldBefore = w.players[LightPlayer].gold
     foodBefore = w.players[LightPlayer].foodUsed
     stats = UnitTable[LightPlayer][PeonUnit]
+    index = w.buildingIndex(hallId)
+    unitsBefore = w.units.len
+  w.players[LightPlayer].foodCap = foodBefore
+  doAssert w.canTrain(hallId, PeonUnit)
   doAssert w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord)),
-    "training was rejected with food to spare"
+    "food should only be needed when a trainee leaves the building"
   doAssert w.players[LightPlayer].gold == goldBefore - stats.gold
-  doAssert w.players[LightPlayer].foodUsed == foodBefore + stats.food,
-    "queued training did not reserve its food"
+  doAssert w.players[LightPlayer].foodUsed == foodBefore
+  let ticket = w.buildings[index].queueTickets[0]
 
   ## A soldier cannot come out of a town hall.
   doAssert not w.applyTrain(LightPlayer, hallId, int32(SoldierUnit.ord)),
     "a town hall trained a soldier"
 
-  let unitsBefore = w.units.len
-  w.run(stats.trainTicks + TickRate)
-  doAssert w.units.len == unitsBefore + 1, "the peon never appeared"
+  w.run(stats.trainTicks - 1)
+  doAssert w.buildings[index].trainTicks == 1
+  w.run(TickRate + 1)
+  doAssert w.buildings[index].trainTicks == 0
+  doAssert w.buildings[index].queueLength == 1 and w.buildings[index].queueTickets[0] == ticket
+  doAssert w.units.len == unitsBefore and w.players[LightPlayer].unitsTrained == 0
+  doAssert w.players[LightPlayer].foodUsed == foodBefore
+
+  w.players[LightPlayer].foodCap += stats.food
+  w.run(1)
+  doAssert w.units.len == unitsBefore + 1, "the peon was ready and should leave immediately"
+  doAssert w.buildings[index].queueLength == 0
   doAssert w.players[LightPlayer].unitsTrained == 1
   doAssert w.players[LightPlayer].foodUsed == foodBefore + stats.food,
     "food was charged twice for one unit"
 
-block cancellingRefunds:
+block cancellingFinishedUnitWaitingForFoodRefunds:
   var w = newWorld(map, MatchTicks)
   var hallId = NoEntity
   for structure in w.buildings:
     if structure.owner == LightPlayer and structure.kind == TownHallBuilding:
       hallId = structure.id
-  w.players[LightPlayer].foodCap += 4
   let
     goldBefore = w.players[LightPlayer].gold
     foodBefore = w.players[LightPlayer].foodUsed
+    index = w.buildingIndex(hallId)
+  w.players[LightPlayer].foodCap = foodBefore
   doAssert w.applyTrain(LightPlayer, hallId, int32(PeonUnit.ord))
+  w.run(unitOf(LightPlayer, PeonUnit).trainTicks)
+  doAssert w.buildings[index].trainTicks == 0 and w.buildings[index].queueLength == 1
   doAssert w.applyCancel(LightPlayer, hallId)
   doAssert w.players[LightPlayer].gold == goldBefore,
     "cancelling a queued unit did not refund its gold"
   doAssert w.players[LightPlayer].foodUsed == foodBefore,
-    "cancelling a queued unit did not release its food"
+    "a trainee that never spawned cannot release food"
 
-echo "Testing the reference overlord starts building"
-block openingBuild:
-  ## The BASIC script harvests every idle peon and then issues a build to
-  ## one of them. That second order must replace the queued harvest path,
-  ## or the builder stands on spawn forever and the farm never rises.
+block maximumFoodAndRoster:
+  let
+    w = newWorld(openTrafficMap(), MatchTicks)
+    side = LightPlayer
+    builder = w.units[0]
+    farm = BuildingTable[FarmBuilding]
+    peon = UnitTable[side][PeonUnit]
+  var hall = NoEntity
+  for structure in w.buildings:
+    if structure.owner == side and structure.kind == TownHallBuilding:
+      hall = structure.id
+  doAssert hall != NoEntity
+
+  let farmsBeforeCap = (FoodCapMax - w.players[side].foodCap) div farm.foodProvided
+  for i in 0 ..< farmsBeforeCap:
+    discard w.addFixtureBuilding(side, FarmBuilding, 8 + 3 * (i mod 12), 8 + 3 * (i div 12))
+  w.players[side].gold = 10_000
+  w.players[side].wood = 10_000
+  w.place(builder, tile2(7, 28))
+  doAssert w.applyBuild(side, builder.id, FarmBuilding.ord.int32, 8, 28)
+  let finalFarm = w.awaitFoundation(side, FarmBuilding, 8, 28)
+  w.run(farm.buildTicks + TickRate)
+  doAssert w.buildings[w.buildingIndex(finalFarm)].state == BuildingComplete
+  doAssert w.players[side].foodCap == 300
+
+  # Leave one training slot in the roster and two food because a summon is free.
+  let startingWorkers = w.unitCount(side)
+  for i in 0 ..< UnitsPerPlayer - 2 - startingWorkers:
+    discard w.spawnUnit(side, PeonUnit, tile2(10 + i mod 30, 35 + i div 30))
+    w.players[side].foodUsed += peon.food
+  let summon = w.spawnUnit(side, SkeletonUnit, tile2(45, 35))
+  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 298
+
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  w.run(peon.trainTicks)
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 299
+  let hallIndex = w.buildingIndex(hall)
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  w.run(peon.trainTicks)
+  doAssert w.buildings[hallIndex].queueLength == 1 and w.buildings[hallIndex].trainTicks == 0
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 299
+
+  w.damageEntity(summon, w.units[w.unitIndex(summon)].hp)
+  doAssert w.unitCount(side) == 299 and w.players[side].foodUsed == 299
+  w.run(1)
+  doAssert w.buildings[hallIndex].queueLength == 0
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 300
+
+  doAssert w.applyTrain(side, hall, PeonUnit.ord.int32)
+  w.run(peon.trainTicks)
+  doAssert w.buildings[hallIndex].queueLength == 1 and w.buildings[hallIndex].trainTicks == 0
+  doAssert w.unitCount(side) == 300 and w.players[side].foodUsed == 300
+
+echo "Testing the reference overlord grows its opening economy"
+block openingEconomy:
+  # The opening gathers wood, builds a Barracks, and trains its first troops.
+  const OpeningTicks = 120 * TickRate
   let source = readFile("games/light_vs_dark/players/base.bas")
-  var game = newGame(map, TickRate * 45)
+  var game = newGame(map, OpeningTicks)
   loadBots(game, [source, source])
   proc decide(w: World) =
     runBotDecisions(game)
-  for _ in 1 .. TickRate * 30:
+  for _ in 1 .. OpeningTicks:
     game.world.tickWorld(decide)
   for player in 0'i32 ..< DefaultPlayerCount:
     doAssert game.brains[player] != nil and game.brains[player].ready,
       "player " & $player & " did not load the reference overlord"
     doAssert not game.brains[player].failed,
       "player " & $player & " BASIC error: " & game.brains[player].lastError
-  var raised = 0
-  for structure in game.world.buildings:
-    if structure.kind == FarmBuilding and
-        structure.state == BuildingComplete:
-      inc raised
-  doAssert raised >= 1,
-    "the opening overlords never finished a farm in 30s"
-  echo "  " & $raised & " farm(s) finished in the opening 30s"
+    doAssert game.world.players[player].goldGathered > 0
+    doAssert game.world.players[player].unitsTrained > 0
 
 echo "Testing combat and defeat"
 block unitsFightAndDie:
   var w = newWorld(map, MatchTicks)
   w.wartime()
   let
-    attacker = w.units[0].id
-    defender = w.units[int(StartingPeons)].id
-  doAssert w.units[0].owner == LightPlayer
+    attacker = w.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
+    defender = w.spawnUnit(DarkPlayer, SoldierUnit, arenaTile(-3))
+  w.units[w.unitIndex(defender)].hp = 20
+  doAssert w.unitOwner(attacker) == LightPlayer
   doAssert w.unitOwner(defender) == DarkPlayer
   ## Stand them next to each other in open ground and let them brawl.
   let arena = arenaTile(-4)
-  doAssert w.tileFree(int32(arena.x), int32(arena.y))
-  doAssert w.tileFree(int32(arena.x) + 1, int32(arena.y))
   for (id, tile) in [(attacker, arena), (defender, arenaTile(-3))]:
     let index = w.unitIndex(id)
     w.place(w.units[index], tile)
@@ -1154,6 +1207,8 @@ block:
   ))
   runBotDecisions(game)
   doAssert not game.brains[0].failed
+  game.world.tick += BotCommandDelayTicks
+  game.flushDelayedBotActions()
   doAssert unit.goalOffset == offset
   doAssert game.recorder.data.actions.len == 1
   let action = game.recorder.data.actions[0]

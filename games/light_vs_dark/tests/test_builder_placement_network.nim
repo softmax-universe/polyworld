@@ -41,17 +41,54 @@ for unit in w.units:
 doAssert worker != nil, "Fresh generated map must offer a farm over an opening peon"
 doAssert w.canBuild(0, FarmBuilding)
 doAssert not w.canPlace(FarmBuilding, origin.x.int32, origin.y.int32)
-let baseline = a.game.stateHash()
-queueBuild(0, worker.id, FarmBuilding.ord.int32, origin.x.int32, origin.y.int32)
-a.flushSubmissions()
-doAssert a.game.stateHash() == baseline, "Submission cannot mutate local authority"
-var commands: seq[Command]
-for bytes in a.client.outgoing:
-  let message = decode(bytes)
-  if message.kind == SubmitCommand:
-    commands.add Command(participant: 1, seat: message.seat,
-      sequence: message.sequence, payload: message.payload)
-doAssert commands.len == 1
+proc submitFarm(session: NetworkMatch, append = false): seq[Command] =
+  let before = session.game.stateHash()
+  queueBuild(0, worker.id, FarmBuilding.ord.int32, origin.x.int32, origin.y.int32,
+    append = append)
+  session.flushSubmissions()
+  doAssert session.game.stateHash() == before, "Submission cannot mutate local authority"
+  for bytes in session.client.outgoing:
+    let message = decode(bytes)
+    if message.kind == SubmitCommand:
+      result.add Command(participant: 1, seat: message.seat,
+        sequence: message.sequence, payload: message.payload)
+  session.client.outgoing.setLen(0)
+  doAssert result.len == 1
+
+block onlyShiftCanQueueWithoutFunds:
+  let session = prepareNetworkMatch(clientFor(1), ["", ""])
+  session.start(event)
+  let world = session.game.world
+  world.players[0].gold = 0
+  world.players[0].wood = 0
+  let before = world.buildings.len
+  let submitted = session.submitFarm()
+  for tick in 1'u32 .. uint32(DecisionTicks):
+    session.applyPacket(RoomMessage(kind: TickPacket,
+      seats: session.client.snapshot.seats, match: 1, tick: tick,
+      commands: (if tick == 1: submitted else: @[])))
+  doAssert session.game.recorder.data.actions.len == 0,
+    "The authority must refuse a direct order without full payment"
+  let waiting = world.units[world.unitIndex(worker.id)]
+  doAssert not waiting.hasBuildPlan
+
+  let deferred = session.submitFarm(append = true)
+  let nextTick = uint32(DecisionTicks) + 1
+  for tick in nextTick .. 2 * uint32(DecisionTicks):
+    session.applyPacket(RoomMessage(kind: TickPacket,
+      seats: session.client.snapshot.seats, match: 1, tick: tick,
+      commands: (if tick == nextTick: deferred else: @[])))
+  doAssert session.game.recorder.data.actions.len == 1,
+    "The authority must accept an unpaid Shift order"
+  let action = session.game.recorder.data.actions[0]
+  doAssert action.kind == ActionBuild and action.append
+  doAssert waiting.hasBuildPlan and waiting.pendingBuildKind == FarmBuilding
+  doAssert not waiting.buildPlanPaid
+  doAssert waiting.targetTile == origin
+  doAssert world.buildings.len == before
+  doAssert world.players[0].gold == 0 and world.players[0].wood == 0
+
+let commands = a.submitFarm()
 var siteId = NoEntity
 var snapshot: World
 for tick in 1'u32 .. uint32(Duration):

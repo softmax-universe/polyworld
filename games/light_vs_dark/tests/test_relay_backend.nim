@@ -38,7 +38,7 @@ var config = defaultConfig(3)
 config.maxTicks = 48
 config.mapSettings = MapSettings(layout: RandomLayout, expansions: 0)
 clients[0].send(RoomMessage(kind: CreateRoom, name: "LvD relay test", number: 3,
-  tickRate: uint32(TickRate), flag: true, payload: config.toJson()))
+  tickRate: LvdRelayTickRate.uint32, flag: true, payload: config.toJson()))
 exchange()
 clients[1].send(RoomMessage(kind: JoinRoom, room: clients[0].snapshot.room))
 exchange()
@@ -53,6 +53,8 @@ for client in clients:
   for i, seat in client.snapshot.seats:
     if i != 0 and seat.owner == client.participant: sources[i] = source
   let session = prepareNetworkMatch(client, sources)
+  doAssert session.relayTickRate == 29
+  doAssert session.game.recorder.data.header.setup.tickRate == TickRate.uint16
   sessions.add session
 
 exchange()
@@ -63,8 +65,13 @@ for session in sessions:
   doAssert session.client.events.len == 1
   session.start(session.client.events[0])
 exchange()
+now = 1.0 / TickRate.float64 - 0.001
+relay.advance(now)
+doAssert relay.room(clients[0].snapshot.room).tick == 1,
+  "The first tick must arrive earlier than at the old pace"
+exchange()
 for iteration in 0 ..< 200:
-  now += 1.0 / 24
+  now += 1.0 / LvdRelayTickRate.float64 + 0.000001
   if iteration == 10:
     relay.disconnect(1)
     clients[0].lost()
@@ -88,6 +95,18 @@ for session in sessions:
   doAssert session.client.snapshot.phase == Ended
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   doAssert data.actions.len > 0
+  for player in 1'i32 .. 2'i32:
+    var goldOrders, woodOrders: int
+    for action in data.actions:
+      if action.tick == 1 and action.playerId == player and
+          action.kind == ActionHarvest:
+        if action.second == 0:
+          doAssert action.first == FirstMineId + player
+          inc goldOrders
+        else:
+          inc woodOrders
+    doAssert goldOrders == StartingPeons - 2
+    doAssert woodOrders == 2
   let playback = newGame(session.game.world.map, 48)
   let cursor = initReplayPlayer(data)
   proc replay(w: World) =

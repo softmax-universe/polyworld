@@ -13,8 +13,9 @@ let builder = newHudAtlas(2048)
 builder.addDefaultFonts()
 let badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
+let grass = newGrassPortraitField()
 for kind in TownHallBuilding .. BuildableHigh:
-  let image = readImage(buildingPortraitPath(Faction(0), kind))
+  let image = readGrassBuildingPortrait(buildingPortraitPath(Faction(0), kind), grass)
   var count, luminance: int
   for pixel in image.data:
     if pixel.a > 240:
@@ -77,6 +78,8 @@ suite "LvD native build availability contrast":
       let border = image[x+1,41]
       check border.r >= 220
       check border.g >= 180
+      let backdrop = image[x+7,47]
+      check backdrop.g > backdrop.r and backdrop.r > backdrop.b
   test "cargo and multiselect grid never overlap or overflow the selection panel":
     let panel = GameUiPanel(origin: vec2(0), size: PanelSelection)
     let selection = panel.selectionPanels(true)

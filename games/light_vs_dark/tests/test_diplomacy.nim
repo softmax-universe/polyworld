@@ -1,6 +1,7 @@
 import
   polyworld/tapes,
   ../[bots, content, diplomacies, maps, replays, sim]
+from trafficfixture import trafficFixture
 
 const
   FastDiplomacy = DiplomacySettings(
@@ -98,13 +99,17 @@ block offers:
 
 echo "Testing combat permissions, shared vision, and independent snapshots"
 block combatAndVision:
+  # Keep the war-permission check independent of generated terrain blockers.
+  var map = trafficFixture(0, "open").world.map
+  map.hallOrigin.add tile2(3, 72)
   let
-    game = newGame(generateMap(42, 3), 1000, FastDiplomacy)
+    game = newGame(map, 1000, FastDiplomacy)
     world = game.world
     centre = world.map.side div 2
     attacker = world.spawnUnit(0, SoldierUnit, tile2(centre, centre))
     target = world.spawnUnit(1, PeonUnit, tile2(centre + 1, centre))
   world.rebuildVision()
+  doAssert world.unitVisible(0, world.units[world.unitIndex(target)])
   let hp = world.units[world.unitIndex(target)].hp
   doAssert not world.applyAttack(0, attacker, target)
   world.damageEntity(target, 1000, 0)
@@ -148,7 +153,7 @@ block policy:
   sources[0] = BasePolicy
   game.loadBots(sources)
   let ranked = game.world.rankedNeighbors(0)
-  game.step()
+  game.step(1 + BotCommandDelayTicks)
   for rank, other in ranked:
     let pair = game.world.diplomacy.relation(0, other)
     if rank < 2:
@@ -161,7 +166,7 @@ block policy:
     doAssert game.world.atWar(0, ranked[rank])
 
   game.defeat(ranked[0])
-  game.step(2)
+  game.step(2 + BotCommandDelayTicks)
   let newNeighbor = ranked[2]
   doAssert game.world.players[ranked[0]].defeated
   doAssert game.world.diplomacy.relation(0, newNeighbor).offer == PeaceOffer
@@ -173,7 +178,7 @@ block policy:
   for other in ranked:
     if other != newNeighbor and not game.world.players[other].defeated:
       game.defeat(other)
-  game.step(2)
+  game.step(2 + BotCommandDelayTicks)
   let ending = game.world.diplomacy.relation(0, newNeighbor)
   doAssert ending.state == AllianceEnding
   let earliestWar = ending.deadline + TickRate

@@ -29,7 +29,7 @@ proc point(x: int32, y = 0'i32): LinePoint =
 
 proc openWorld(side: int32): World =
   ## Art-free empty terrain isolates planner work from map generation.
-  result = World(players: newSeq[Player](2),
+  result = World(players: newSeq[Player](2), pathQueues: newSeq[seq[PathRequest]](2),
     map: MapData(side: side, passable: newSeq[uint8](side*side)),
     blocker: newSeq[int32](side*side), occupancy: newSeq[int32](side*side),
     nextUnitId: FirstUnitId)
@@ -90,13 +90,16 @@ suite "LvD legal formation plans":
       arenaTile(4,1).y.int32)] = TreeBlocker
     let plan = game.world.planLineMove(LightPlayer, ids, [point(4),point(4)])
     require plan.len == ids.len
-    var cells = initHashSet[int]()
-    for target in plan:
+    let enemy = game.world.units[game.world.unitIndex(occupied)]
+    for i, target in plan:
       check game.world.tileOpen(target.tile)
-      check target.tile != game.world.units[game.world.unitIndex(occupied)].tile
-      let cell = game.world.map.tileIndex(target.tile.x.int32,target.tile.y.int32).int
-      check cell notin cells
-      cells.incl cell
+      let unit = game.world.units[game.world.unitIndex(target.unitId)]
+      check length(target.destinationPosition() - enemy.body.pos) >=
+        unit.body.radius + enemy.body.radius
+      for j in 0 ..< i:
+        let peer = game.world.units[game.world.unitIndex(plan[j].unitId)]
+        check length(target.destinationPosition() - plan[j].destinationPosition()) >=
+          unit.body.radius + peer.body.radius
 
   test "unreachable open ground across a wall is never assigned":
     let game = fixture()
@@ -108,14 +111,14 @@ suite "LvD legal formation plans":
     require plan.len == 1
     check plan[0].tile.x.int32 < wallX
 
-  test "fractional stroke preview is the exact integer-control destination":
+  test "fractional stroke preview preserves its requested position":
     let game = fixture()
     let unit = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4))
     let p = point(4)
     let plan = game.world.planLineMove(0,[unit],[linePoint(p.x+0.17,p.y+0.23)])
     require plan.len == 1
-    check plan[0].offset == FixedVec2Zero
-    check plan[0].destinationPoint() == point(4)
+    check plan[0].offset == fixedVec2(0.17'fx, 0.23'fx)
+    check plan[0].tile == arenaTile(4)
 
   test "eligibility excludes enemies dead hidden buildings invalid and duplicate IDs":
     let game = fixture()
@@ -133,44 +136,47 @@ suite "LvD legal formation plans":
 suite "LvD bounded nearest-slot correctness":
   test "expanding rings match exhaustive distance and row-major ties":
     let world = openWorld(16)
-    var ids: seq[int32]
-    for y in 1'i32 .. 8:
-      ids.add world.spawnUnit(0, SoldierUnit, tile2(1,y))
+    let id = world.spawnUnit(0, SoldierUnit, tile2(1,2))
+    let unit = world.units[world.unitIndex(id)]
     # A wall and one gap exercise unreachable-looking samples and long searches.
     for y in 0 ..< 16:
       if y != 2: world.blocker[y*16+8] = TreeBlocker
     for x in [ -50.0, -0.4, 0.0, 0.5, 1.0, 7.99, 8.1, 15.5, 16.0, 50.0 ]:
       for y in [ -10.0, 0.5, 2.0, 7.1, 8.5, 15.9, 40.0 ]:
         let sample = linePoint(x,y)
-        let plan = world.planLineMove(0, ids, [sample])
-        require plan.len == ids.len
-        check lastLinePlanWork.slotCells <= ids.len*16*16
-        var reserved = initHashSet[int]()
-        for i, target in plan:
-          var best = -1
-          var bestCost = Inf
-          for cell in 0 ..< 16*16:
-            if cell in reserved or world.blocker[cell] != 0: continue
-            let dx = (cell mod 16).float64 + 0.5 - x
-            let dy = (cell div 16).float64 + 0.5 - y
-            let cost = dx*dx + dy*dy
-            if cost < bestCost:
-              best = cell
-              bestCost = cost
-          check target.unitId == ids[i]
-          check target.tile == tile2((best mod 16).int32,(best div 16).int32)
-          reserved.incl best
+        let plan = world.planLineMove(0, [id], [sample])
+        require plan.len == 1
+        check lastLinePlanWork.slotCells <= 16*16
+        var best: LineDestination
+        var bestCost = Inf
+        for cell in 0 ..< 16*16:
+          if world.blocker[cell] != 0: continue
+          let left = (cell mod 16).float64
+          let top = (cell div 16).float64
+          let limit = 1 - 1.0 / FixedScale.float64
+          var target = groundDestination(linePoint(
+            clamp(x, left, left + limit), clamp(y, top, top + limit)), 16)
+          target.offset = world.legalGoalOffset(unit, target.tile, target.offset)
+          let pos = target.destinationPoint()
+          let cost = (pos.x - x) * (pos.x - x) + (pos.y - y) * (pos.y - y)
+          if cost < bestCost:
+            best = target
+            bestCost = cost
+        check plan[0].tile == best.tile
+        check plan[0].offset == best.offset
 
   test "map bound terminates when a component runs out of distinct slots":
     let world = openWorld(16)
-    let a = world.spawnUnit(0, SoldierUnit, tile2(0,0))
-    let b = world.spawnUnit(0, SoldierUnit, tile2(0,0))
+    var ids: seq[int32]
+    for _ in 0 ..< 8:
+      ids.add world.spawnUnit(0, SoldierUnit, tile2(0,0))
     world.blocker[1] = TreeBlocker
     world.blocker[16] = TreeBlocker
-    let plan = world.planLineMove(0, [a,b], [linePoint(1000000,1000000)])
-    require plan.len == 1
-    check plan[0].tile == tile2(0,0)
-    check lastLinePlanWork.slotCells <= 2*16*16
+    let plan = world.planLineMove(0, ids, [linePoint(1000000,1000000)])
+    require plan.len > 0 and plan.len < ids.len
+    for target in plan:
+      check target.tile == tile2(0,0)
+    check lastLinePlanWork.slotCells <= ids.len*16*16
 
 suite "LvD connectivity cache invalidation":
   setup: clearPlayerCommands()
@@ -180,8 +186,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     require gesture.targets.len == 1
     check gesture.targets[0].tile == tile2(12,8)
@@ -200,20 +206,45 @@ suite "LvD connectivity cache invalidation":
     gesture.updateLine(world, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(7,8)
 
-  test "moving nonselected occupants invalidate a cached narrow passage":
+  test "an enemy in a narrow passage leaves destinations beyond it available":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     let other = world.spawnUnit(1, SoldierUnit, tile2(15,15))
     for y in 0 ..< 16:
       if y != 8: world.blocker[y*16+8] = TreeBlocker
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(12,8)
-    world.units[world.unitIndex(other)].tile = tile2(8,8)
+    let enemy = world.units[world.unitIndex(other)]
+    enemy.tile = tile2(8,8)
+    enemy.body.pos = fixedVec2(8.5'fx, 8.5'fx)
     gesture.updateLine(world, [id], target, linePoint(100,0))
-    check gesture.targets[0].tile == tile2(7,8)
+    check gesture.targets[0].tile == tile2(12,8)
+    check lastLinePlanWork.connectivityBuilds == 0
+    check gesture.releaseLine(world, [id]) == LineCommitted
+
+  test "riders sharing enemy tiles receive their displayed formation orders":
+    let world = openWorld(16)
+    let game = Game(world: world)
+    let first = world.spawnUnit(0, KnightUnit, tile2(3,5))
+    let second = world.spawnUnit(0, KnightUnit, tile2(3,6))
+    let contact = world.spawnUnit(1, SoldierUnit, tile2(3,5))
+    world.units[world.unitIndex(contact)].body.pos = fixedVec2(3.95'fx, 5.5'fx)
+    var gesture: LineGesture
+    gesture.beginLine(world, 0, [first, second], linePoint(10,5), linePoint(0,0))
+    gesture.updateLine(world, [first, second], linePoint(10,8), linePoint(100,0))
+    let preview = gesture.targets
+    require preview.len == 2
+    let other = world.spawnUnit(1, SoldierUnit, tile2(3,6))
+    world.units[world.unitIndex(other)].body.pos = fixedVec2(3.95'fx, 6.5'fx)
+    require gesture.releaseLine(world, [first, second]) == LineCommitted
+    game.flushPlayerCommands()
+    for target in preview:
+      let rider = world.units[world.unitIndex(target.unitId)]
+      check rider.state == UnitMoving
+      check rider.goal == target.tile and rider.goalOffset == target.offset
 
   test "world switches cancel and a new gesture cannot reuse old connectivity":
     let first = openWorld(16)
@@ -222,13 +253,13 @@ suite "LvD connectivity cache invalidation":
     check second.spawnUnit(0, SoldierUnit, tile2(2,8)) == id
     for y in 0 ..< 16: second.blocker[y*16+8] = TreeBlocker
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(first, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(first, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(first, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(12,8)
     gesture.updateLine(second, [id], target, linePoint(100,0))
     check not gesture.active
-    gesture.beginLine(second, 0, [id], target, linePoint(0,0))
+    gesture.beginLine(second, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(second, [id], target, linePoint(100,0))
     check gesture.targets[0].tile == tile2(7,8)
 
@@ -236,8 +267,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     let preview = gesture.targets
     world.blocker[0] = TreeBlocker
@@ -250,8 +281,8 @@ suite "LvD connectivity cache invalidation":
     let world = openWorld(16)
     let id = world.spawnUnit(0, SoldierUnit, tile2(2,8))
     var gesture: LineGesture
-    let target = linePoint(12.5,8.5)
-    gesture.beginLine(world, 0, [id], target, linePoint(0,0))
+    let target = linePoint(12.5,9.0)
+    gesture.beginLine(world, 0, [id], linePoint(12.5,8.0), linePoint(0,0))
     gesture.updateLine(world, [id], target, linePoint(100,0))
     for y in 0 ..< 16: world.blocker[y*16+8] = TreeBlocker
     check gesture.releaseLine(world, [id]) == LineCancelled
@@ -319,9 +350,16 @@ suite "LvD formation release lifecycle":
     let game = fixture()
     let a = game.world.spawnUnit(LightPlayer, SoldierUnit, arenaTile(-4))
     var gesture: LineGesture
-    gesture.beginLine(game.world, 0, [a], point(4), linePoint(100,100))
-    gesture.updateLine(game.world, [a], point(4), linePoint(103,102))
-    check gesture.releaseLine(game.world, [a]) == LineClick
+    let start = point(4)
+    for (destination, cursor) in [
+        (start, linePoint(100, 100)),
+        (point(5), linePoint(109, 100)),
+        (linePoint(start.x + 0.75, start.y), linePoint(125, 100))]:
+      gesture.beginLine(game.world, 0, [a], start, linePoint(100, 100))
+      gesture.updateLine(game.world, [a], destination, cursor)
+      check not gesture.dragging
+      check gesture.targets.len == 0
+      check gesture.releaseLine(game.world, [a]) == LineClick
     for cancelKind in 0 .. 3:
       gesture.beginLine(game.world, 0, [a], point(3), linePoint(100,100))
       gesture.updateLine(game.world, [a], point(4), linePoint(140,100))
@@ -334,17 +372,17 @@ suite "LvD formation release lifecycle":
     game.flushPlayerCommands()
     check game.world.units[game.world.unitIndex(a)].state == UnitIdle
 
-  test "empty selection and one-unit zero-world-length drag are safe":
+  test "empty drag cancels and zero-length stroke acts as a point click":
     let game = fixture()
     var gesture: LineGesture
-    gesture.beginLine(game.world,0,[],point(4),linePoint(0,0))
+    gesture.beginLine(game.world,0,[],point(3),linePoint(0,0))
     gesture.updateLine(game.world,[],point(4),linePoint(20,0))
     check gesture.releaseLine(game.world,[]) == LineCancelled
     let a = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4))
     gesture.beginLine(game.world,0,[a],point(4),linePoint(0,0))
     gesture.updateLine(game.world,[a],point(4),linePoint(20,0))
-    require gesture.targets.len == 1
-    check gesture.releaseLine(game.world,[a]) == LineCommitted
+    check gesture.targets.len == 0
+    check gesture.releaseLine(game.world,[a]) == LineClick
 
   test "Shift formation preserves active order and arrives at queued destinations":
     let game = fixture()
@@ -377,8 +415,12 @@ suite "LvD formation release lifecycle":
     let a = game.world.spawnUnit(0,SoldierUnit,arenaTile(-4,-2))
     let b = game.world.spawnUnit(0,PeonUnit,arenaTile(-4,2))
     var gesture: LineGesture
-    gesture.beginLine(game.world,0,[a,b],point(4,-2),linePoint(0,0),attackMove=true)
-    gesture.updateLine(game.world,[a,b],point(4,2),linePoint(0,100))
+    let start = point(4,-2)
+    let finish = point(4,2)
+    gesture.beginLine(game.world,0,[a,b],linePoint(start.x + 0.25, start.y),
+      linePoint(0,0),attackMove=true)
+    gesture.updateLine(game.world,[a,b],linePoint(finish.x + 0.25, finish.y),
+      linePoint(0,100))
     let preview = gesture.targets
     check gesture.releaseLine(game.world,[a,b],append=true) == LineCommitted
     game.flushPlayerCommands()
@@ -387,16 +429,20 @@ suite "LvD formation release lifecycle":
       check action.entityId == preview[i].unitId
       check action.first == preview[i].tile.x.int32
       check action.second == preview[i].tile.y.int32
+      check action.offset == preview[i].offset and action.offset != FixedVec2Zero
       check action.append
-      check action.kind == (if action.entityId == a: ActionAttackMove else: ActionMove)
-      check game.world.units[game.world.unitIndex(action.entityId)].state == UnitIdle
+      let unit = game.world.units[game.world.unitIndex(action.entityId)]
+      check action.kind == ActionAttackMove
+      check unit.state == UnitIdle
       let wire = decodeSubmission(action.encodeSubmission())
       check wire.append
       check wire.entityId == action.entityId
       check wire.first == action.first
       check wire.second == action.second
+      check wire.offset == action.offset
       check game.world.applyReplayAction(wire)
     for target in preview:
       let unit = game.world.units[game.world.unitIndex(target.unitId)]
       check unit.goal == target.tile
-      check unit.attackMove == (target.unitId == a)
+      check unit.goalOffset == target.offset
+      check unit.attackMove

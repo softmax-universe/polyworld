@@ -32,7 +32,7 @@ suite "LvD command tooltip content":
         let stats = BuildingTable[kind]
         for unit in UnitKind:
           let unitStats = unitOf(player, unit)
-          if unitStats.trainedAt == kind:
+          if unit.isTrainable and unitStats.trainedAt == kind:
             check card.production.contains(UnitNames[unit])
           if kind in unitStats.requires:
             check card.unlocks.contains(UnitNames[unit])
@@ -51,10 +51,11 @@ suite "LvD command tooltip content":
         if stats.dropOffWood: check card.row("Drop-off").contains("Wood")
         for required in stats.requires:
           check card.requirements.contains(tooltipBuildingName(required, player))
-    check buildingDetails(StablesBuilding, DarkPlayer).title == "Kennels"
-    check buildingDetails(ChurchBuilding, DarkPlayer).title == "Temple"
+    check buildingDetails(StablesBuilding, DarkPlayer).title == "Lizard Den"
+    for player in [LightPlayer, DarkPlayer, 7'i32]:
+      check buildingDetails(ChurchBuilding, player).title == "Sanctum"
     check buildingDetails(StablesBuilding).production == "None"
-    check buildingDetails(ChurchBuilding).description.contains("automatically heal")
+    check buildingDetails(ChurchBuilding).description.contains("Necrolyte")
 
   test "all units report side-specific combat, training and prerequisites":
     for player in [LightPlayer, DarkPlayer, 7'i32]:
@@ -63,31 +64,50 @@ suite "LvD command tooltip content":
         let card = unitDetails(kind, player)
         check card.title == UnitNames[kind]
         check card.description.len > 20
-        check card.row("Gold") == $stats.gold
-        check card.row("Wood") == $stats.wood
-        check card.row("Train time") == tooltipSeconds(stats.trainTicks)
+        if kind.isTrainable:
+          check card.row("Gold") == $stats.gold
+          check card.row("Wood") == $stats.wood
+          check card.row("Train time") == tooltipSeconds(stats.trainTicks)
+          check card.production == tooltipBuildingName(stats.trainedAt, player)
+        else:
+          check card.row("Gold") == ""
+          check card.row("Train time") == ""
+          check card.row("Creation").contains("spell")
+          check card.row("Mana per creature").len > 0
+          check card.production.contains("spell")
         check card.row("Health") == $stats.hp & " HP"
-        check card.row("Armor") == $stats.armor
-        check card.row("Basic damage") == $stats.basic
-        check card.row("Piercing damage") == $stats.piercing
+        check card.row("Armor") == combatStatLabel(stats.armorTenths)
+        if kind == PeonUnit:
+          check card.row("Combat") == "Weak melee; explicit orders only"
+        check card.row("Basic damage") == combatStatLabel(stats.basicTenths)
+        check card.row("Piercing damage") == combatStatLabel(stats.piercingTenths)
         check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
         check card.row("Attack range") == $stats.rangeTiles & " tiles"
         check card.row("Miss chance") == $stats.missPercent & "%"
         check card.row("Food used") == $stats.food
         check card.row("Sight") == $stats.sightTiles & " tiles"
         check card.row("Move speed").endsWith(" tiles/s")
-        check card.production == tooltipBuildingName(stats.trainedAt, player)
         for required in stats.requires:
           check card.requirements.contains(tooltipBuildingName(required, player))
         if stats.splash > 0:
           check card.row("Splash damage") == $stats.splash
-    check unitDetails(ClericUnit).description.contains("automatically heals")
-    check unitDetails(ClericUnit).row("Heal") == $ClericHealAmount & " HP (capped at missing HP)"
-    check unitDetails(ClericUnit).row("Mana cost") == $ClericHealManaCost
-    check unitDetails(ClericUnit).row("Mana") == $ClericMaxMana
-    check unitDetails(ClericUnit).row("Heal interval") == tooltipSeconds(ClericHealCooldown)
-    check unitDetails(CatapultUnit).description.contains("neighbour")
+    let necrolyte = unitDetails(ClericUnit)
+    check necrolyte.title == "Necrolyte"
+    for spell in ["Raise Dead", "Dark Vision", "Flesh Bind"]:
+      check necrolyte.description.contains(spell)
+    check unitDetails(MageUnit).description.contains("Warlock")
+    for kind in [ClericUnit, MageUnit]:
+      check unitDetails(kind).row("Heal") == ""
+      check unitDetails(kind).row("Mana pool") == $CasterMaxMana
+      check unitDetails(kind).row("Starting mana") == $CasterStartingMana
+      check unitDetails(kind).row("Attack mana") == $CasterAttackManaCost
+    check unitDetails(CatapultUnit).description.contains("circle 2.4 tiles across")
     check unitDetails(CatapultUnit).description.contains("structures")
+    check unitDetails(CatapultUnit).description.contains("basic damage reduced by armor")
+    check unitDetails(CatapultUnit).description.contains("Piercing splash")
+    check unitDetails(CatapultUnit).description.contains("friendly and enemy units")
+    check unitDetails(CatapultUnit).description.contains("Hold Fire")
+    check unitDetails(CatapultUnit).row("Minimum range") == "4 tiles"
     check unitDetails(PeonUnit).row("Gold per trip") == $GoldPerTrip
     check unitDetails(PeonUnit).row("Wood per trip") == $WoodPerTrip
 
@@ -171,14 +191,23 @@ suite "LvD tooltip HUD integration":
     check source.contains("if playbackControlsVisible():")
 
   test "menu focus and match lifecycle explicitly clear global hover":
-    let source = readFile(currentSourcePath().parentDir / "../graphics.nim")
-    check source.contains("hudNetwork = network\n  resetHudTooltips()")
-    check source.contains("hudNetwork = nil\n    resetHudTooltips()")
+    let
+      source = readFile(currentSourcePath().parentDir / "../graphics.nim")
+      startup = source.split("hudNetwork = network\n")[1].split("  defer:")[0]
+      cleanup = source.split("hudNetwork = nil\n")[1].split(
+        "    window.onFrame = nil")[0]
+    check startup.contains("resetHudTooltips()")
+    check cleanup.contains("resetHudTooltips()")
     check source.contains("if matchMenu != HiddenMatchMenu:\n          resetHudTooltips()")
     check source.contains("if matchMenu != HiddenMatchMenu:\n        resetHudTooltips()")
-    check source.contains("if not window.focused:\n      resetHudTooltips()")
+    let
+      focus = source.split("  window.onFocusChange = proc() =")[^1]
+      lostFocus = focus.split("    if not window.focused:\n")[1].split(
+        "  while ")[0]
+    check lostFocus.contains("resetHudTooltips()")
 
 when defined(tooltipRenderTest):
+  import std/[math, tables, unicode]
   import pixie, silky
   import polyworld/viewers
   import ../symbols
@@ -189,7 +218,7 @@ when defined(tooltipRenderTest):
       window.makeContextCurrent()
       loadExtensions()
       let builder = newHudAtlas(2048)
-      builder.addDefaultFonts()
+      builder.addDefaultFonts(subpixelText = true)
       let badges = loadUnitSymbols()
       check builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
       let sk = newSilky(window, builder.atlasImage, builder.atlas)
@@ -233,6 +262,29 @@ when defined(tooltipRenderTest):
         check not sk.drawCommandTooltip(state, NoTooltipTarget, GameUiPanel(), viewport, 10.8)
         sk.mousePos = anchor.origin + vec2(10)
         check not sk.drawCommandTooltip(state, target, anchor, viewport, 10.9)
+        # The second letter of a known kerned pair must use its fractional
+        # atlas variant even when the popup itself is scaled to fit.
+        var sample: TooltipHover
+        let
+          details = DetailTooltip(title: "Kerning", description: "AV")
+          font = sk.atlas.fonts["Small"]
+          advance = sk.getTextSize("Small", "AV").x -
+            sk.getTextSize("Small", "V").x
+          rasterX = (16 + advance) * font.rasterScale
+          variant = int((rasterX - floor(rasterX)) * font.subpixelSteps.float32)
+        check advance < sk.getTextSize("Small", "A").x
+        check variant > 0
+        check not sk.drawCommandTooltip(sample, target, anchor, viewport, 20.0,
+          details = details)
+        check sk.drawCommandTooltip(sample, target, anchor, viewport, 20.5,
+          details = details)
+        var glyph: ptr LetterEntry
+        require font.lookupLetter(Rune('V'), variant, glyph)
+        var found = false
+        for vertex in sk.drawer.layers[PopupsLayer]:
+          if vertex.uv == vec2(glyph.x.float32, glyph.y.float32):
+            found = true
+        check found
         check sk.uiScale == scale
         check sk.currentDrawLayer == NormalLayer
         sk.endUi()

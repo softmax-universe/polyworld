@@ -2,9 +2,10 @@
 ## Force recompilation: the graphics procedures are extracted with staticRead.
 import std/[macros, tables, math]
 import opengl, vmath, windy
+import polyworld/characters
 import polyworld/particles as particlefx
 import polyworld/particleshaders
-import ../[rendervisibility, assets]
+import ../[rendervisibility, assets, buildings, mountedcombat, siegesplashes]
 import trafficfixture
 
 const Size = 256
@@ -26,16 +27,29 @@ let run = Game(world: world)
 var viewMode = 1'i32
 var particles = initParticleSystem()
 var currentSight: seq[uint8]
+let frameAlpha = 0'f32
+# These scenarios exercise towers and archers; mounted state keeps the full
+# production emitter type-checked without loading unrelated character art.
+var
+  mountedBattles: MountedCombat
+  unitModels = newSeq[array[UnitKind, CharacterModel]](world.players.len)
+  unitClips = newSeq[array[UnitKind, array[AnimationSlot, int]]](
+    world.players.len
+  )
+let catapultRelease = vec3(0)
 proc mapHalf(): float32 = world.map.side.float32 / 2
-proc renderPoint(u: Unit): Vec3 =
-  vec3(toFloat32(u.body.pos.x) - mapHalf(), 0, toFloat32(u.body.pos.y) - mapHalf())
+proc movementMarkerPoint(position: FixedVec2): Vec3 =
+  ## This flat fixture has no terrain displacement.
+  vec3(toFloat32(position.x) - mapHalf(), 0, toFloat32(position.y) - mapHalf())
+proc renderPoint(u: Unit): Vec3 = movementMarkerPoint(u.body.pos)
 proc buildingCentre(b: Building): Vec3 =
   vec3(b.origin.x.float32 + b.footprint.width.float32 / 2 - mapHalf(), 0,
     b.origin.y.float32 + b.footprint.depth.float32 / 2 - mapHalf())
 proc shownUnit(u: Unit): bool = world.renderUnitVisible(viewMode, u)
 proc shownBuilding(b: Building): bool = world.renderBuildingVisible(viewMode, b)
-var buildingArt: tuple[heights: array[BuildingKind, float32]]
-buildingArt.heights[TowerBuilding] = 3
+var buildingArt: BuildingArt
+for upgrade in TowerUpgrade:
+  buildingArt.towerSizes[upgrade].y = 3
 # Top-down orthographic view makes each pixel's fog tile unambiguous.
 let viewProjection = ortho(-8'f32, 8'f32, -8'f32, 8'f32, 0.1'f32, 100'f32) *
   lookAt(vec3(0, 30, 0), vec3(0, 0, 0), vec3(0, 0, -1))
@@ -45,10 +59,13 @@ let cameraForward = vec3(0, -1, 0)
 macro productionCombat(): untyped =
   result = newStmtList()
   for node in parseStmt(staticRead("../graphics.nim")):
+    if node.kind == nnkProcDef and node[0].repr == "unitYaw":
+      result.add node
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
         if child.kind == nnkProcDef and child[0].repr in
-            ["particleTargetPosition", "expectedTowerTargets", "emitTickParticles"]:
+            ["particleTargetPosition", "projectileDestination", "shotYaw",
+              "projectileOrigin", "projectileFlights", "emitTickParticles"]:
           result.add child
 macro productionDraw(): untyped =
   proc find(n: NimNode): NimNode =
@@ -88,29 +105,32 @@ var towerIndex = -1
 for i, b in world.buildings:
   if b.kind == GoldMineBuilding: towerIndex = i
 world.buildings[towerIndex].kind = TowerBuilding
+world.buildings[towerIndex].towerUpgrade = GuardTowerUpgrade
+world.buildings[towerIndex].hp = towerUpgradeStats(GuardTowerUpgrade).hp
+world.buildings[towerIndex].maxHp = towerUpgradeStats(GuardTowerUpgrade).hp
 world.buildings[towerIndex].owner = 1
 world.buildings[towerIndex].origin = tile2(34, 39)
 world.buildings[towerIndex].footprint = BuildingTable[TowerBuilding].footprint
-let victimId = world.spawnUnit(0, PeonUnit, tile2(41, 40))
+let victimId = world.spawnUnit(0, SoldierUnit, tile2(41, 40))
 let victim = world.units[world.unitIndex(victimId)]
+doAssert world.applyHoldPosition(0, victimId, true)
 world.rebuildVision()
 doAssert not shownBuilding(world.buildings[towerIndex])
 let initialHp = victim.hp
-for tick in 0 ..< 4:
+for _ in 0 ..< TickRate:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if victim.hp < initialHp: break
 doAssert victim.hp < initialHp, "Fixture must execute an authoritative tower strike"
-particles.advanceParticles(0.36'f32)
+particles.advanceParticles(0.10'f32)
 let incoming = draw()
 echo "real hidden tower -> own visible victim: ", incoming
-doAssert incoming.visible > 10, "Incoming fireball must draw inside current sight despite hidden source"
-doAssert incoming.hidden == 0, "Enemy fireball fragments must not leak through fog"
+doAssert incoming.visible > 10, "An incoming impact must draw inside current sight despite hidden source"
+doAssert incoming.hidden == 0, "Enemy impact fragments must not leak through fog"
 
 # Existing effects obey current sight every frame, including paused frames.
 for stamp in world.visibleStamp[0].mitems: stamp = 0
@@ -136,7 +156,6 @@ let beforeRanged = victim.hp
 for tick in 0 ..< 80:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
   # Model source reveal expiring or LOS changing before presentation. Keep
   # just the victim-side strip; this must not suppress the entire arrow.
@@ -147,7 +166,7 @@ for tick in 0 ..< 80:
           world.visionGeneration[0]
         else: 0
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if victim.hp < beforeRanged: break
 doAssert victim.hp < beforeRanged
@@ -188,18 +207,20 @@ world.buildings[towerIndex].cooldown = 0
 let enemyId = world.spawnUnit(1, PeonUnit, tile2(41, 40))
 let enemy = world.units[world.unitIndex(enemyId)]
 let enemyHp = enemy.hp
-for tick in 0 ..< 4:
+world.rebuildVision()
+for _ in 0 ..< TickRate:
   var old: Table[int32, int32]
   for u in world.units: old[u.id] = u.cooldown
-  let targets = expectedTowerTargets()
   world.tickWorld(nil)
-  for stamp in world.visibleStamp[0].mitems: stamp = 0
+  # Hide the victim for presentation only once the authoritative shot occurs.
+  if enemy.hp < enemyHp:
+    for stamp in world.visibleStamp[0].mitems: stamp = 0
   let hashBeforeEmission = run.stateHash()
-  emitTickParticles(old, targets)
+  emitTickParticles(old)
   doAssert run.stateHash() == hashBeforeEmission
   if enemy.hp < enemyHp: break
 doAssert enemy.hp < enemyHp
-particles.advanceParticles(0.36'f32)
+particles.advanceParticles(0.10'f32)
 let ownTower = draw()
 echo "real own tower with hidden victim: ", ownTower
 doAssert ownTower.hidden > 10

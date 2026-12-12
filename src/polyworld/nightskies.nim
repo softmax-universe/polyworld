@@ -73,7 +73,7 @@ proc cloudLayers(point: Vec3): float32 =
 
 proc stars(
     position: Vec2,
-    cells, fill, brightness, layer: float32
+    cells, fill, brightness, layer, across: float32
 ): Vec3 =
   ## Filters neighboring stars with camera parallax and timed twinkling.
   result = vec3(0.0'f)
@@ -94,8 +94,9 @@ proc stars(
       id.x = fmod(id.x, cells)
       let random: Vec3 = skyHash(id + vec2(layer * 79.1'f))
       if random.z <= fill:
+        var delta: Vec2 = neighbor + vec2(0.15'f) + random.xy * 0.70'f - local
+        delta *= vec2(sqrt(across), 1.0'f / sqrt(across))
         let
-          delta: Vec2 = neighbor + vec2(0.15'f) + random.xy * 0.70'f - local
           radius = 1.5'f * (0.030'f + pow(random.x, 10.0'f) * 0.054'f)
           effective = max(radius, pixel * 0.48'f)
           distanceSquared = dot(delta, delta)
@@ -155,9 +156,10 @@ proc nightSkyFragment(outputColor: var Vec4, skyUv: Vec2) =
     vec3(0.36'f, 0.16'f, 0.32'f), rose) * density * breath
   sky += mix(vec3(0.17'f, 0.22'f, 0.40'f),
     vec3(0.52'f, 0.29'f, 0.40'f), rose) * filaments
-  sky += stars(uv, 420.0'f, 0.32'f, 0.68'f, 0.0'f)
-  sky += stars(uv, 210.0'f, 0.22'f, 1.00'f, 1.0'f)
-  sky += stars(uv, 85.0'f, 0.15'f, 1.45'f, 2.0'f)
+  let across = clamp(2.0'f * sqrt(max(0.0'f, 1.0'f - ray.y * ray.y)), 0.75'f, 2.0'f)
+  sky += stars(uv, 420.0'f, 0.32'f, 0.68'f, 0.0'f, across)
+  sky += stars(uv, 210.0'f, 0.22'f, 1.00'f, 1.0'f, across)
+  sky += stars(uv, 85.0'f, 0.15'f, 1.45'f, 2.0'f, across)
   outputColor = vec4(sky * skyBrightness, 1.0'f)
 
 const

@@ -35,7 +35,7 @@ proc fixturePlacement(
   )
 
 proc changedGroups(): seq[int32] =
-  ## Reads dirty groups while comparing cached geometry with a fresh bake.
+  ## Reads dirty groups while comparing baked batch geometry with a fresh bake.
   for batch in texturedBatches:
     if batch.dirty:
       result.add batch.group
@@ -50,7 +50,8 @@ proc changedGroups(): seq[int32] =
         placement.stretch,
         fresh
       )
-    doAssert batch.mesh == fresh, "Cached geometry differs from a fresh bake."
+    doAssert bakeTexturedBatchMesh(batch) == fresh,
+      "Baked batch geometry differs from a fresh bake."
 
 echo "Testing independent building and scenery batches"
 block updates:
@@ -65,18 +66,15 @@ block updates:
   propPlacements = @[firstTree, secondTree, house]
   prepareTexturedBatches()
   doAssert changedGroups() == @[-1'i32, -2, 100]
-  let
-    forestBuffer = unsafeAddr texturedBatches[0].mesh[0]
-    forestMesh = texturedBatches[0].mesh
+  let forestMesh = bakeTexturedBatchMesh(texturedBatches[0])
   prepareTexturedBatches()
   doAssert changedGroups().len == 0
-  doAssert unsafeAddr(texturedBatches[0].mesh[0]) == forestBuffer
+  doAssert bakeTexturedBatchMesh(texturedBatches[0]) == forestMesh
 
   propPlacements[2].model = walls
   prepareTexturedBatches()
   doAssert changedGroups() == @[100'i32]
-  doAssert texturedBatches[0].mesh == forestMesh
-  doAssert unsafeAddr(texturedBatches[0].mesh[0]) == forestBuffer
+  doAssert bakeTexturedBatchMesh(texturedBatches[0]) == forestMesh
   propPlacements.add farm
   prepareTexturedBatches()
   doAssert changedGroups() == @[101'i32]
@@ -85,14 +83,14 @@ block updates:
   propPlacements = @[secondTree, house]
   prepareTexturedBatches()
   doAssert changedGroups() == @[-1'i32, 100, 101]
-  doAssert texturedBatches[0].mesh.len == 0
-  doAssert texturedBatches[3].mesh.len == 0
+  doAssert texturedBatches[0].placements.len == 0
+  doAssert texturedBatches[3].placements.len == 0
 
   # A replay seek restores old placements, including harvested trees.
   propPlacements = @[firstTree, secondTree, house]
   prepareTexturedBatches()
   doAssert changedGroups() == @[-1'i32]
-  doAssert texturedBatches[0].mesh == forestMesh
+  doAssert bakeTexturedBatchMesh(texturedBatches[0]) == forestMesh
   prepareTexturedBatches()
   doAssert changedGroups().len == 0
 
@@ -122,8 +120,8 @@ block transforms:
   propPlacements[0].model = fixtureModel(fixtureTexture(8))
   prepareTexturedBatches()
   doAssert texturedBatches.len == 2
-  doAssert texturedBatches[0].mesh.len == 0
-  doAssert texturedBatches[1].mesh.len > 0
+  doAssert texturedBatches[0].placements.len == 0
+  doAssert texturedBatches[1].placements.len > 0
   doAssert changedGroups() == @[11'i32, 11]
 
 echo "Textured prop batch cache passed"

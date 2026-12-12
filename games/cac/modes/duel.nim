@@ -1,3 +1,4 @@
+import ../ui/transitions
 ## The duel: two players across Tower Arena. A client of the core that
 ## presents its match with the shared app, table and HUD.
 import std/[math, options, os, random, strformat, times]
@@ -123,7 +124,7 @@ proc runDuel*(app: App) =
   template gamePressed(button: Button): bool =
     ## A press the board should react to (not one meant for a window).
     battleInputEnabled and window.battlePressed(button) and not uiCapturesMouse and
-      not menu.visible and not menu.paused
+      not menu.visible and not menu.battlePaused
 
   proc gameSeed(): int64 =
     ## --seed replays one deal; otherwise every game gets a fresh one.
@@ -136,7 +137,13 @@ proc runDuel*(app: App) =
     if sessionOptions.human or phase == ChooseClasses: 0
     else: game.currentPlayer
 
-  var duelLayout = towerTable(duelView, cameraPlayer)
+  var handFit = 1'f32
+    ## How wide the camera's hand fans (see fitHand).
+  proc fittedView(): TowerArenaView =
+    result = duelView()
+    result.handFit = handFit
+
+  var duelLayout = towerTable(fittedView, cameraPlayer)
 
   proc humanTurn(): bool =
     sessionOptions.human and botVms[game.currentPlayer] == nil
@@ -220,7 +227,10 @@ proc runDuel*(app: App) =
     phase = ChooseClasses
     play.statusMessage = "Bots are choosing classes..."
 
-  var screenshotFrame = 0
+  var
+    screenshotFrame = 0
+    handLifts: seq[float32]
+      ## The camera hand as last drawn, for the next frame's hit test.
   if getEnv("CAC_AUTOSTART") == "1":
     startDuel([precon(Archer), precon(Mage)], 20260904)
     play.statusMessage =
@@ -465,7 +475,7 @@ proc runDuel*(app: App) =
           MinionState(id: 7, owner: 1, card: baseCard("bear-2"),
             currentToughness: 2)]
         game.nextMinionId = 8
-        play.selectedAttacker = 5
+        play.selectedAttackers = @[5]
         play.statusMessage = "Demo: hidden minions."
       if getEnv("CAC_DEMO_MULTICLASS") == "1":
         # A Mage holding Archer cards: the purple +X shows what the
@@ -616,6 +626,10 @@ proc runDuel*(app: App) =
     discard window.scaleKey(button, app.preferences, sk.uiScale, AppName)
   var benchmarkFinished = false
   window.onFrame = proc() =
+    when not defined(takeScreenshot):
+      if app.screenFade.drawActive(window.size, epochTime()):
+        window.presentFrame(framePaceHz)
+        return
     when defined(frameBench): beginBenchFrame(window)
     let benchmarkGameplay = phase == PlayGame
     if benchmarkGameplay:
@@ -628,15 +642,15 @@ proc runDuel*(app: App) =
     var dt = frameDelta(lastFrameTime)
     hudTime += dt
     let menuWasVisible = menu.visible
-    menu.handleEscape(window, play.pendingTargeting or
-      play.selectedAttacker != 0)
+    menu.handleEscape(app, play.pendingTargeting or
+      play.selectedAttackers.len > 0)
     battleInputEnabled = not menuWasVisible and not menu.visible
     if app.atLaunchTickLimit():
       menu.paused = true
       battleInputEnabled = false
       play.statusMessage = "Tick limit reached."
     let audible = window.focused and
-      not captureActive() and not menu.visible and not menu.paused and
+      not captureActive() and not menu.visible and not menu.battlePaused and
       (app.replay == nil or (app.replay.transport.playing and
         app.replay.timeScale == 1 and app.replay.transport.targetTick < 0 and
         app.replay.transport.restoreTick < 0))
@@ -645,7 +659,7 @@ proc runDuel*(app: App) =
     play.setAudioEnabled(game, audible)
     if not menuWasVisible and menu.visible:
       playSound(ClickSound)
-    if menu.paused:
+    if menu.battlePaused:
       dt = 0
     if app.replay != nil:
       dt *= app.replay.timeScale
@@ -682,7 +696,7 @@ proc runDuel*(app: App) =
     if phase == PlayGame:
       if app.replay != nil:
         discard app.replay.update(play, game, duelLayout, dt)
-      elif not menu.paused:
+      elif not menu.battlePaused:
         discard play.updateBots(game, duelLayout, botVms, botClock, humanActs,
           dt)
         if app.atLaunchTickLimit():
@@ -717,6 +731,19 @@ proc runDuel*(app: App) =
         classSelectionHover(viewProjection)
         else: none(HeroClass)
 
+    if phase == PlayGame:
+      # The camera's hand fans only as wide as fits on screen, clear of
+      # END TURN: on a narrow screen, its cards overlap more.
+      let
+        viewer = cameraPlayer()
+        count = play.presentedHand(game, viewer).len
+      handFit = fitHand(viewProjection, HandMargin, endTurnCorner(window),
+        proc(fit: float32): seq[CardPose] =
+          var view = duelView()
+          view.handFit = fit
+          view.handPoses(viewer, count, viewer),
+        leftButton = menuCorner(window))
+
     var
       hoverIndex = -1
       chooseHover = -1
@@ -726,13 +753,14 @@ proc runDuel*(app: App) =
       # The choose screen covers the table: nothing under it is hovered.
       if play.choosing:
         discard
-      elif play.tossPicking:
-        hoverIndex = hoveredCard(window, viewProjection, game, duelLayout,
-          handOwner = game.pendingToss.player)
       else:
-        # The hand facing the camera can be read on any turn.
+        # The hand facing the camera can be read on any turn; the
+        # discarding hand while cards are picked to discard.
+        let owner = if play.tossPicking: game.pendingToss.player
+          else: cameraPlayer()
         hoverIndex = hoveredCard(window, viewProjection, game, duelLayout,
-          handOwner = cameraPlayer())
+          handOwner = owner,
+          lifts = if owner == cameraPlayer(): handLifts else: @[])
       if hoverIndex < 0 and not play.choosing:
         var boardChoices: seq[Choice]
         for owner in 0 ..< PlayerCount:
@@ -744,21 +772,23 @@ proc runDuel*(app: App) =
           game, play, duelLayout, boardChoices)
       if play.tossPicking and humanActs() and play.presentationIdle(game) and
           not game.gameOver:
-        play.updateTossPicking(game, hoverIndex,
-          pick = gamePressed(MouseLeft),
-          clear = gamePressed(KeyEscape) or gamePressed(MouseRight))
+        let pick = gamePressed(MouseLeft)
+        play.updateTossPicking(game, hoverIndex, pick,
+          clear = gamePressed(KeyEscape) or gamePressed(MouseRight),
+          overBoard = pick and not overHudButton(window, sk.mousePos) and
+            mouseOverBoard(window, viewProjection, duelLayout))
       elif humanTurn() and play.presentationIdle(game) and
           not play.pendingTargeting and not play.attackActive and not game.gameOver:
         if hoverIndex >= 0 and
             gamePressed(MouseLeft) and
-            not finishRect(window).contains(sk.mousePos):
+            not overHudButton(window, sk.mousePos):
           if play.playHandCard(game, duelLayout, hoverIndex):
             hoverIndex = -1
         else:
           play.updateAttack(game, duelLayout, window, viewProjection,
             hoveredBoard,
             pick = gamePressed(MouseLeft) and
-              not finishRect(window).contains(sk.mousePos),
+              not overHudButton(window, sk.mousePos),
             cancel = gamePressed(MouseRight) or
               gamePressed(KeyEscape))
       elif humanActs() and play.choosing and play.presentationIdle(game) and
@@ -771,20 +801,26 @@ proc runDuel*(app: App) =
         let clicked = gamePressed(MouseLeft)
         play.updateChoosing(game, duelLayout, chooseHover,
           pick = clicked and chooseHover >= 0,
-          # Anywhere off the offered cards cancels, as does the button.
-          cancel = (clicked and chooseHover < 0) or
-            (chooseCanceled and not menu.visible) or
+          # Only the button cancels: a click off the offered cards does
+          # nothing. A right-click or Escape still do.
+          cancel = (chooseCanceled and not menu.visible) or
             gamePressed(MouseRight) or gamePressed(KeyEscape),
           time = animationTime)
         if not play.choosing:
           play.chooseStart = 0
       elif humanActs() and play.pendingTargeting and play.presentationIdle(game) and
           not game.gameOver:
-        hoveredTarget = play.updateTargeting(game, duelLayout, window,
-          viewProjection, hoverIndex,
-          pick = gamePressed(MouseLeft) and
-            not finishRect(window).contains(sk.mousePos),
-          cancel = gamePressed(KeyEscape) or gamePressed(MouseRight))
+        let pick = gamePressed(MouseLeft) and
+          not overHudButton(window, sk.mousePos)
+        if pick and hoverIndex >= 0 and not play.aimingFromHand(hoverIndex):
+          # Another card in hand: played instead of an aimed spell, or
+          # told to wait for the card in play being aimed.
+          if play.playHandCard(game, duelLayout, hoverIndex):
+            hoverIndex = -1
+        else:
+          hoveredTarget = play.updateTargeting(game, duelLayout, window,
+            viewProjection, hoverIndex, pick,
+            cancel = gamePressed(KeyEscape) or gamePressed(MouseRight))
 
     when defined(takeScreenshot):
       if getEnv("CAC_CAPTURE_NO_HOVER") == "1":
@@ -834,15 +870,17 @@ proc runDuel*(app: App) =
     benchStart(CardsBuild)
     # Silky's frame starts here: it draws card faces into their textures as
     # the cards are built.
+    let frameScreen = "Battle/" & menu.screenKey
     menu.beginFrame(app)
     solid.clear()
     cardSurfaces.clear()
     vfx.clear()
     if phase == PlayGame:
+      handLifts = play.handLifts(game, cameraPlayer(), hoverIndex)
       addTableCards(solid, cardSurfaces, vfx, sk, play, game, duelLayout,
         animationTime, cameraPlayer(), hoverIndex, hoveredBoard,
-        humanTurn(), attackChoices, play.selectedAttacker,
-        play.lungingMinion(), cameraEye)
+        humanTurn(), attackChoices, play.selectedAttackers,
+        play.lungingMinions(), cameraEye)
       addAttackCard(solid, cardSurfaces, vfx, sk, play, game, duelLayout,
         animationTime)
     benchStop(CardsBuild)
@@ -940,18 +978,17 @@ proc runDuel*(app: App) =
     if not menu.visible:
       if phase == ChooseClasses:
         let picked = classSelection(viewProjection, sessionOptions.human,
-          battleInputEnabled and not uiCapturesMouse and not menu.paused)
+          battleInputEnabled and not uiCapturesMouse and not menu.battlePaused)
         if picked.isSome:
           let seed = gameSeed()
           startDuel([precon(picked.get), botSeat(1, seed)], seed)
           play.statusMessage = humanStatus()
       else:
-        drawPlayerPanel(sk, window, game, 0, sessionOptions.human,
+        drawMatchPlayerPanel(sk, window, game, 0, sessionOptions.human,
           hudTime, names)
-        drawPlayerPanel(sk, window, game, 1, sessionOptions.human,
+        drawMatchPlayerPanel(sk, window, game, 1, sessionOptions.human,
           hudTime, names)
-        drawTurnHeader(sk, window, game, sessionOptions.human,
-          play.statusMessage, names)
+        drawMatchTurnHeader(sk, window, game, sessionOptions.human, names)
         let inspectingCard = drawCardReadingView(
           sk,
           window,
@@ -960,45 +997,50 @@ proc runDuel*(app: App) =
           play,
           duelLayout,
           hoverIndex,
-          play.choosing or not battleInputEnabled,
+          play.choosing or not battleInputEnabled or previewHidden(),
           handOwner =
             if play.tossPicking: game.pendingToss.player else: cameraPlayer()
         )
-        if battleInputEnabled and not play.choosing and not uiCapturesMouse:
+        if battleInputEnabled and not play.choosing and not uiCapturesMouse and
+            not previewHidden():
           sk.drawPileTooltip(window, hoveredPile(window, viewProjection, game,
             play, duelLayout, viewer = cameraPlayer(), hoverIndex = hoverIndex,
             hoveredBoard = hoveredBoard, attackChoices = attackChoices),
             viewProjection, avoid = cardReadingRect(window),
             avoiding = inspectingCard)
         if app.replay == nil:
-          sk.drawLabel(
-            play.playHelp(sessionOptions.human) & " " & menuShortcut() & ": menu.",
-            vec2(32, hudSize(window).y - 66),
-            vec2(820, 42),
-            HudMuted,
-            "Small"
-          )
-          let canFinish = humanTurn() and battleInputEnabled and not menu.paused and
-            not game.waitingChoice and
-            not play.pendingTargeting and not play.attackActive and not game.gameOver and
-            play.presentationIdle(game)
-          if drawEndTurnButton(sk, window,
-              (if game.gameOver: "MATCH ENDED"
-               elif not humanTurn(): "OPPONENT"
-               else: "END TURN"), canFinish):
+          if sk.drawMatchMenuButton(window, inputEnabled = not menu.visible):
+            menu.open(app)
+          let
+            canFinish = humanTurn() and battleInputEnabled and not menu.battlePaused and
+              not game.waitingChoice and
+              not play.pendingTargeting and not play.attackActive and not game.gameOver and
+              play.presentationIdle(game)
+            # Once it is over, the button leaves: as the menu's last one does.
+            canLeave = game.gameOver and not menu.visible and
+              play.presentationIdle(game)
+          if drawMatchEndTurnButton(sk, window,
+              (if game.gameOver: "Main menu"
+               elif not humanTurn(): "Opponent"
+               else: "End turn"),
+              enabled = humanTurn() or game.gameOver,
+              inputEnabled = canFinish or canLeave):
             play.audio.queueSound(ClickSound)
-            play.selectedAttacker = 0
-            when not defined(emscripten):
-              let player = game.currentPlayer
-            game.finishTurn()
-            when not defined(emscripten):
-              play.recordAccepted(game, ReplayAction(
-                kind: ActionEndTurn, playerId: player.int32))
-            botClock.wait = 1.2'f32
-            play.statusMessage = "Your opponent is thinking..."
-            play.pendingTargeting = false
-            play.pendingCardIndex = -1
-            play.pendingChoices.setLen(0)
+            if canLeave:
+              menu.leave(app)
+            else:
+              play.selectedAttackers.setLen(0)
+              when not defined(emscripten):
+                let player = game.currentPlayer
+              game.finishTurn()
+              when not defined(emscripten):
+                play.recordAccepted(game, ReplayAction(
+                  kind: ActionEndTurn, playerId: player.int32))
+              botClock.wait = 1.2'f32
+              play.statusMessage = "Your opponent is thinking..."
+              play.pendingTargeting = false
+              play.pendingCardIndex = -1
+              play.pendingChoices.setLen(0)
 
         if play.choosing:
           chooseCanceled = drawChooseScreen(sk, window, play.pendingCard,
@@ -1007,10 +1049,7 @@ proc runDuel*(app: App) =
             sincePick = animationTime - play.choosePickedAt)
         else:
           chooseCanceled = false
-        sk.drawTossPrompt(window, play, game)
-        sk.drawTargetPrompt(window, play, game)
-
-        sk.drawCombatPrompt(window, play, game)
+        sk.drawMatchContext(window, play, game)
 
         if not play.attackActive:
           sk.drawMatchResult(window, play, game,
@@ -1057,6 +1096,8 @@ proc runDuel*(app: App) =
     menu.draw(app)
     sk.finishUi()
     sk.drawHudFaces()
+    when not defined(takeScreenshot):
+      app.screenFade.present(window.size, frameScreen, epochTime())
     benchStop(Ui)
     benchEndFrame("duel")
     if benchmarkGameplay and endBenchmarkFrame(game.turnNumber):

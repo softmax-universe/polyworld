@@ -44,13 +44,15 @@ proc shouldRetainReplay*(
 proc saveReplaySnapshot*[T](
   state: var ReplaySaveState,
   data: T,
-  save: proc(data: T): string
+  save: proc(data: T): string,
+  exists: proc(path: string): bool = fileExists
 ): string =
-  ## Writes an append-only recorded prefix once, recreating a removed file.
+  ## Writes each recorded prefix once. A nil existence check trusts completed writes.
   state.requestReplaySave()
-  if state.savedPath.len == 0 or not fileExists(state.savedPath) or
+  if state.savedPath.len == 0 or
     state.savedHashes != data.hashes.len or
-    state.savedActions != data.actions.len:
+    state.savedActions != data.actions.len or
+    (exists != nil and not exists(state.savedPath)):
       let path = save(data)
       state.savedPath = path
       state.savedHashes = data.hashes.len

@@ -3,6 +3,8 @@ import
   windy,
   rooms, roomclients, networks
 
+const DefaultMultiplayerServer* = "wss://polyworld.gg/next/ws"
+
 type Connection* = ref object
   client*: RoomClient
   address*: string
@@ -135,11 +137,11 @@ proc reconnectAfter*(connection: Connection, seconds: float64) =
   connection.opening = false
   connection.retryAt = networkTime() + max(seconds, 0)
 
-proc connect*(address, name: string, identity: GameIdentity): Connection =
-  ## Creates a reusable game-independent connection.
+proc connect*(address, name: string, identity: GameIdentity, token = ""): Connection =
+  ## Opens a room connection, optionally restarting from a saved session token.
   result = Connection(
     address: serverUrl(address),
-    client: RoomClient(identity: identity, name: name),
+    client: RoomClient(identity: identity, name: name, restartToken: token),
     stats: NetworkStats(smoothPlayback: true), rng: initRand(8128)
   )
   result.open()

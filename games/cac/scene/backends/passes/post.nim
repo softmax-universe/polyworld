@@ -44,6 +44,12 @@ const
 when PostLayerControls:
   const LayerFragment = nativeStage(postLayer, shaderFragment)
 
+var sceneTarget: RenderTarget
+
+proc drawingScene*(): bool =
+  ## Cards in the active scene suppress FXAA inside their sharp faces.
+  sceneTarget != nil and gpuRenderer != nil and gpuRenderer.target == sceneTarget
+
 proc texel(target: RenderTarget): Vec2 =
   ## Returns the reciprocal texture dimensions for filter offsets.
   vec2(1.0'f / target.width.float32, 1.0'f / target.height.float32)
@@ -58,6 +64,8 @@ proc showing(post: PostFx, layer: PostLayer): bool =
 proc releaseTargets(post: var PostFx) =
   ## Releases size-dependent attachments before rebuilding them.
   destroy(post.materialNormals)
+  if sceneTarget == post.scene:
+    sceneTarget = nil
   destroy(post.scene)
   destroy(post.beforeVfx)
   for target in post.occlusion.mitems:
@@ -138,6 +146,7 @@ proc beginScene*(post: var PostFx, size: IVec2, near, far: float32) =
   clear(color(0, 0, 0, 0), depth = false)
   popTarget()
   pushTarget(post.scene)
+  sceneTarget = post.scene
   post.sceneActive = true
 
 proc beginMaterialNormals*(post: PostFx): bool =

@@ -1,8 +1,8 @@
-from polyworld/renderer import beginGameUi
+import gameviews
 import
   std/strutils,
   bumpy, chroma, pixie, silky, vmath, windy,
-  assets, chrome, homes, menus, sounds
+  assets, chrome, homes, menus, rooms, sounds, webfields
 
 const
   LobbyCanvas = vec2(1514, 970)
@@ -41,6 +41,11 @@ type
 proc readinessColor*(ready: bool): ColorRGBX =
   ## Keeps the ready button's status pip explicit in either readiness state.
   if ready: LobbyGreen else: LobbyRed
+
+func roomVersionLabel*(identity: GameIdentity, replayFormat: uint16): string =
+  ## Shows the room compatibility versions and the replay file format.
+  "Game v" & $identity.gameplay & " / Replay format v" & $replayFormat &
+    " / Net v" & $identity.protocol
 
 proc addLobbyFonts*(builder: AtlasBuilder) =
   ## Uses the mockup's three sizes with the existing Rubik typefaces.
@@ -84,9 +89,9 @@ proc lobbyTitle*(sk: Silky, title, icon: string, center: Vec2) =
     "LobbyTitle"
   )
 
-proc beginLobbySettings*(sk: Silky, window: Window): Vec2 =
+proc beginLobbySettings*(sk: Silky, window: Window, useHudScale = false): Vec2 =
   ## Places the matching settings heading above the standard Silky panel.
-  result = sk.beginSettings(window, 100)
+  result = sk.beginSettings(window, 100, useHudScale)
   sk.drawHomeBackground(window)
   sk.lobbyTitle("SETTINGS", "settings", result + vec2(360, -74))
 
@@ -131,7 +136,12 @@ proc lobbyButton*(
     "LobbyBody",
     CenterAlign
   )
-  result = interaction == Released
+  # Like Silky's isReleased: a touchscreen tap presses and releases in one
+  # frame, which interact reports as Pressed.
+  result = case interaction
+    of Released: true
+    of Pressed: sk.buttonReleased[MouseLeft]
+    else: false
   if result:
     playSound(ClickSound)
 
@@ -140,7 +150,7 @@ proc playerButton*(
 ): bool =
   ## Opens the player profile from the top-right corner of a menu.
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     label = if name.len == 0: "Player name" else: name
   sk.lobbyButton(
     sk.fittedLabel(label, 180, "LobbyBody"),
@@ -156,6 +166,7 @@ proc lobbyInput*(
 ) =
   ## Reuses Silky's themed text field and editing behavior.
   sk.at = at
+  sk.webField(window, id, value, vec2(width, 44))
   sk.textBox(window, id, value, width, 44, wrapWords = false, singleLine = true)
 
 proc lobbySelect*[T](
@@ -170,10 +181,11 @@ proc lobbySelect*[T](
   else:
     sk.lobbyLabel($value, at, width, tint = LobbyMuted)
 
-proc lobbyBotPopup*(at, size, view: Vec2, count: int): Rect =
-  ## Opens above the selector when needed and keeps its popup in the viewport.
+proc lobbyBotPopup*(at, size, view: Vec2, count: int,
+    contentWidth = 0.0'f): Rect =
+  ## Opens above the selector when needed, widens to fit long names, and stays in view.
   let
-    width = min(size.x, max(0.0'f, view.x - 16))
+    width = min(max(size.x, contentWidth), max(0.0'f, view.x - 16))
     height = min(size.y * count.float32, max(0.0'f, view.y - 16))
     below = at.y + size.y
     top = if below + height <= view.y - 8: below else: at.y - height
@@ -199,10 +211,12 @@ proc lobbyBotSelect*(
       sk.theme.padding.float32 * 2
     bounds = rect(at, vec2(width, height))
     interaction = sk.interact(bounds, true)
+    # A tap that opens the popup must not also pick a row under the finger.
+    wasOpen = menu.open
   if interaction == Pressed:
     menu.pressed = true
   if window.buttonReleased[MouseLeft]:
-    if menu.pressed and interaction == Released:
+    if menu.pressed and interaction.isReleased(window):
       menu.open = not menu.open
       menu.scroll = 0
       playSound(ClickSound)
@@ -222,7 +236,14 @@ proc lobbyBotSelect*(
     (height - arrowSize.y) / 2
   ))
   if menu.open:
-    let popup = lobbyBotPopup(at, bounds.wh, sk.rootSize, options.len)
+    popupOpen()
+    var maxOptionWidth = 0.0'f
+    for option in options:
+      maxOptionWidth = max(maxOptionWidth, sk.getTextSize(sk.textStyle, option).x)
+    let
+      contentWidth = maxOptionWidth + sk.theme.padding.float32 * 2 + 12.0'f
+      view = window.viewSize.vec2 / sk.uiScale
+      popup = lobbyBotPopup(at, bounds.wh, view, options.len, contentWidth)
     sk.pushLayer(PopupsLayer)
     sk.pushRawClipRect(popup)
     sk.draw9Patch("dropdown.9patch", sk.theme.dropdownPatch,
@@ -236,9 +257,9 @@ proc lobbyBotSelect*(
         row = rect(popup.xy + vec2(0, i.float32 * height - menu.scroll),
           vec2(popup.w, height))
         interaction = sk.interact(row, true)
-      if interaction == Pressed:
+      if interaction == Pressed and wasOpen:
         menu.pressedOption = i
-      if interaction == Released and menu.pressedOption == i:
+      if interaction.isReleased(window) and menu.pressedOption == i:
         value = option
         menu.open = false
         playSound(SelectSound)
@@ -279,54 +300,52 @@ proc lobbyNumber*[T: SomeNumber](
 
 proc beginLobby*(
     sk: Silky, window: Window, ui: var LobbyUi,
-    title: string, multiplayer = false
+    title: string, multiplayer = false, useHudScale = false,
+    nestedOwnsScroll: proc(layout: LobbyLayout, mouse: Vec2): bool = nil
 ): LobbyLayout =
   ## Fits landscape layouts and stacks panels with scrolling in tall windows.
-  result.compact = window.size.x.float32 / window.size.y.float32 < 1.3
-  let canvas = if result.compact: vec2(1000, 1722) else: LobbyCanvas
-  sk.uiScale = selectedUiScale(max(0.1'f, min(
-    window.size.x.float32 / canvas.x,
-    if result.compact: window.size.x.float32 / canvas.x
-    else: window.size.y.float32 / canvas.y
-  )), if result.compact: 1920.0'f / canvas.x else: 1080.0'f / canvas.y)
-  sk.beginGameUi(window, window.size)
+  let compact = window.viewSize.x.float32 / window.viewSize.y.float32 < 1.3
+  let canvas = if compact: vec2(1000, 1722) else: LobbyCanvas
+  let reference = if compact: vec2(canvas.x, 1) else: canvas
+  sk.uiScale = window.menuUiScale(reference, useHudScale)
+  sk.beginPixelUi(window)
   sk.textStyle = "LobbyBody"
   let
-    view = window.size.vec2 / sk.uiScale
+    view = window.viewSize.vec2 / sk.uiScale
     height = max(canvas.y, view.y)
     top = if multiplayer: 238.0'f else: 150.0'f
-    leftWidth = if result.compact: 936.0'f else: 930.0'f
+    leftWidth = if compact: 936.0'f else: 930.0'f
     panelHeight = max(
       if multiplayer: 622.0'f else: LobbyPanelHeight,
-      if result.compact: (height - top - 24 - 110) / 2
+      if compact: (height - top - 24 - 110) / 2
       else: height - top - 110
     )
-    roomList = rect(
-      (view.x - canvas.x) / 2 + 54,
-      444 - ui.scroll,
-      leftWidth - 44,
-      panelHeight - 268
-    )
-    scrollingRooms = multiplayer and ui.roomListOverflow and
-      overlaps(sk.mousePos, roomList)
-  if not scrollingRooms and not ui.fillBotMenu.open and not ui.seatBotMenu.open:
-    ui.scroll += window.scrollDelta.y * ScrollSpeed.float32
-  ui.scroll = clamp(ui.scroll, 0.0'f, max(0.0'f, canvas.y - view.y))
-  result.origin = vec2((view.x - canvas.x) / 2, -ui.scroll)
+    maxScroll = max(0.0'f, canvas.y - view.y)
+    wheel = window.scrollDelta.y
+  proc layoutAtScroll(scroll: float32): LobbyLayout =
+    result = LobbyLayout(compact: compact, leftWidth: leftWidth,
+      rightWidth: (if compact: 936.0'f else: 500.0'f), panelHeight: panelHeight)
+    result.origin = vec2((view.x - canvas.x) / 2, -scroll)
+    result.left = result.origin + vec2(32, top)
+    result.right =
+      if compact: result.left + vec2(0, panelHeight + 24)
+      else: result.origin + vec2(982, top)
+    result.footer = vec2(result.left.x, result.right.y + panelHeight + 30)
+    result.primary = vec2(result.right.x + result.rightWidth - 250, result.footer.y)
+
+  ui.scroll = clamp(ui.scroll, 0.0'f, maxScroll)
+  result = layoutAtScroll(ui.scroll)
+  let scrollingRooms = multiplayer and ui.roomListOverflow and
+    overlaps(sk.mousePos, rect(result.origin + vec2(54, 444),
+      vec2(leftWidth - 44, panelHeight - 268)))
+  # Determine which panel owns the wheel before drawing the page.
+  if wheel != 0 and not scrollingRooms and not ui.fillBotMenu.open and
+      not ui.seatBotMenu.open and
+      (nestedOwnsScroll == nil or not nestedOwnsScroll(result, sk.mousePos)):
+    ui.scroll = clamp(ui.scroll + wheel * ScrollSpeed.float32, 0.0'f, maxScroll)
+    result = layoutAtScroll(ui.scroll)
   sk.drawHomeBackground(window)
   sk.lobbyTitle(title, "battle", result.origin + vec2(canvas.x / 2, 72))
-  result.left = result.origin + vec2(32, top)
-  result.leftWidth = if result.compact: 936 else: 930
-  result.rightWidth = if result.compact: 936 else: 500
-  result.panelHeight = panelHeight
-  result.right =
-    if result.compact: result.left + vec2(0, panelHeight + 24)
-    else: result.origin + vec2(982, top)
-  result.footer = vec2(result.left.x, result.right.y + panelHeight + 30)
-  result.primary = vec2(
-    result.right.x + result.rightWidth - 250,
-    result.footer.y
-  )
 
 proc rosterPanel*(sk: Silky, layout: LobbyLayout) =
   ## Draws the team headings over the ten-seat grid.
@@ -379,33 +398,37 @@ proc seatPicker*(
     return
   sk.pushLayer(PopupsLayer)
   let
-    view = window.size.vec2 / sk.uiScale
-    at = (view - vec2(520, 480)) * 0.5'f
+    view = window.viewSize.vec2 / sk.uiScale
+    modalWidth = min(620.0'f, max(520.0'f, view.x - 32.0'f))
+    innerWidth = modalWidth - 48.0'f
+    halfWidth = (innerWidth - 20.0'f) * 0.5'f
+    at = (view - vec2(modalWidth, 480)) * 0.5'f
   discard sk.interact(rect(vec2(0), view), true)
   sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 180))
-  sk.lobbyPanel(at, vec2(520, 480))
+  sk.lobbyPanel(at, vec2(modalWidth, 480))
   sk.lobbyLabel("PLAYER " & $(ui.selectedSeat + 1), at + vec2(24, 16),
-    400, "LobbyHeading")
-  if sk.lobbyButton("Play as you", at + vec2(24, 72), 472, "character"):
+    innerWidth, "LobbyHeading")
+  if sk.lobbyButton("Play as you", at + vec2(24, 72), innerWidth, "character"):
     result = SlotChoice(chosen: true, human: true)
   var botNames: seq[string]
   for bot in bots:
     botNames.add bot.name
   if botNames.len > 0 and ui.selectedSeatBot notin botNames:
     ui.selectedSeatBot = botNames[0]
-  sk.lobbyLabel("Bot policy", at + vec2(24, 124), 472)
+  sk.lobbyLabel("Bot policy", at + vec2(24, 124), innerWidth)
   if sk.lobbyButton("Add bot", at + vec2(24, 220),
-    472, "settings", bots.len > 0):
+    innerWidth, "settings", bots.len > 0):
       for i, bot in bots:
         if bot.name == ui.selectedSeatBot:
           result = SlotChoice(chosen: true, bot: i)
           break
   if sk.lobbyButton("Choose local .bas / .zip...", at + vec2(24, 324),
-    472, "cross"):
+    innerWidth, "cross"):
       result = SlotChoice(chosen: true, file: true)
-  if sk.lobbyButton("Clear slot", at + vec2(24, 376), 226, "minus"):
+  if sk.lobbyButton("Clear slot", at + vec2(24, 376), halfWidth, "minus"):
     result = SlotChoice(chosen: true, clear: true)
-  if sk.lobbyButton("Cancel", at + vec2(270, 376), 226, "arrow_left") or
+  if sk.lobbyButton("Cancel", at + vec2(24 + halfWidth + 20, 376), halfWidth,
+      "arrow_left") or
     window.buttonPressed[KeyEscape]:
       ui.selectedSeat = -1
   # Draw last so dropdown rows cover the modal's other controls.
@@ -416,11 +439,11 @@ proc seatPicker*(
       botNames,
       ui.seatBotMenu,
       at + vec2(24, 164),
-      472
+      innerWidth
     )
   else:
     sk.lobbyLabel("No bundled bots", at + vec2(24, 164),
-      472, tint = LobbyMuted)
+      innerWidth, tint = LobbyMuted)
   if result.chosen or ui.selectedSeat < 0:
     ui.seatBotMenu = LobbyBotMenu()
   sk.popLayer()

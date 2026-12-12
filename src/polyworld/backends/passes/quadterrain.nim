@@ -20,6 +20,7 @@ include ../../shared/terrainstate
 var
   terrainProgram, waterProgram, propProgram, treeProgram: ShaderProgram
   texturedPropProgram, texturedInstantProgram: ShaderProgram
+  texturedOpaqueProgram, texturedInstantOpaqueProgram, solidWaterProgram: ShaderProgram
 
 include ../../shared/terrainhooks
 include ../../shared/terrainmeshes
@@ -129,6 +130,21 @@ proc initTerrainPrograms() =
         nativeStage(waterVert, shaderVertex),
         nativeStage(waterFrag, shaderFragment), waterLayout()
       )
+  solidWaterProgram = newProgram(
+    nativeStage(solidWaterVert, shaderVertex),
+    nativeStage(solidWaterFrag, shaderFragment),
+    VertexLayout(stride: 6 * sizeof(float32), attributes: @[
+      VertexAttribute(name: "vertPos", format: Float3, offset: 0)
+    ])
+  )
+  texturedOpaqueProgram = newProgram(
+    nativeStage(texturedPropVert, shaderVertex),
+    nativeStage(texturedOpaqueFrag, shaderFragment), texturedLayout()
+  )
+  texturedInstantOpaqueProgram = newProgram(
+    nativeStage(texturedPropVert, shaderVertex),
+    nativeStage(texturedInstantOpaqueFrag, shaderFragment), texturedLayout()
+  )
   propProgram = newProgram(
     nativeStage(propVert, shaderVertex),
     nativeStage(propFrag, shaderFragment), propLayout()
@@ -156,6 +172,10 @@ template invalidateTerrainShadows() =
 
 proc initTerrainBuffers() =
   ## Defers GPU allocations until the shared geometry is first uploaded.
+  meshVertexCount = 0
+  waterVertexCount = 0
+  treeVertexCount = 0
+  propVertexCount = 0
   invalidateTerrainShadows()
   when defined(useDirectX) or defined(useVulkan):
     visibilityByGroup.clear()
@@ -185,15 +205,18 @@ proc uploadTerrainMesh() =
 
 proc uploadWaterMesh() =
   ## Uploads surface geometry after the shared water bake.
+  waterVertexCount = waterMesh.len div 6
   replaceBuffer(waterVertexBuffer, waterMesh)
 
 proc uploadTreeMesh() =
   ## Uploads the packed foliage geometry.
+  treeVertexCount = treeMesh.len div TreeVertexSize
   invalidateTerrainShadows()
   replaceBuffer(treeVertexBuffer, treeMesh)
 
 proc uploadPropMesh() =
   ## Uploads the packed colored scenery geometry.
+  propVertexCount = propMesh.len div 9
   invalidateTerrainShadows()
   replaceBuffer(propVertexBuffer, propMesh)
 
@@ -221,17 +244,6 @@ proc uploadTexturedBatch(batch: var TexturedBatch) =
       let index = cache.mgetOrPut(v, next)
       if index == next: unique.add v
       indices[i] = index
-    batch.bounds.setLen(0)
-    var first = 0
-    for placement in batch.placements:
-      let size = placement.model.vertices.len div 9
-      if size == 0: continue
-      var box = emptyBounds()
-      for i in first ..< first + size:
-        box.extend(vec3(batch.mesh[12*i], batch.mesh[12*i+1], batch.mesh[12*i+2]))
-      batch.bounds.add (first, size, placement.slot, box)
-      first += size
-    doAssert first == count
     replaceBuffer(batch.vertexBuffer, unique)
     replaceBuffer(batch.indices, indices)
   else:
@@ -393,91 +405,144 @@ proc drawTerrainRange*(
 proc uploadPropModel(model: PropModel) =
   ## Uploads the original colored model once for immediate prop drawing.
   if model.vertexBuffer == nil:
-    model.vertexBuffer = newBuffer(model.vertices)
-    model.vertexCount = model.vertices.len div 9
+    model.vertexBuffer = newBuffer(propSource(model).vertices)
+    model.vertexCount = propSource(model).vertices.len div 9
 
 proc uploadTexturedPropModel(model: PropModel) =
   ## Uploads the shared model-space textured representation on first use.
   if model.texturedVertexBuffer == nil:
     model.texturedVertexBuffer = newBuffer(texturedPropMesh(model))
-    model.vertexCount = model.vertices.len div 9
+    model.vertexCount = propSource(model).vertices.len div 9
 
 proc drawProp*(
     pack: PropPack, name: string, position: Vec3,
     rotation, propScale: float32, viewProjection: Mat4,
     tint = vec4(1, 1, 1, 1)
 ) =
-  ## Draws one standalone prop with the same palette and shadows as terrain.
+  ## Draws standalone props with opaque/cutout materials and optional ghost alpha.
   if not pack.hasProp(name):
     return
   let
     model = pack.models[pack.names[name]]
     transform = translate(position) * rotateY(rotation) * scale(vec3(propScale))
-    textured = model.textureArray != nil
-    program = if textured: texturedInstantProgram else: propProgram
-  var state = DrawState(depthTest: true, depthWrite: true)
-  program.setEnvUniforms()
-  program.setShadowUniforms()
-  program.setVisibilityUniforms()
-  program.setUniform("mvp", viewProjection * transform)
-  program.setUniform("propModel", transform)
-  program.setUniform("propTint", tint)
-  if textured:
+  var state = DrawState(depthTest: true, depthWrite: tint.w >= 1.0'f)
+  if tint.w < 1.0'f:
+    state.blend = StraightAlpha
+  template uniforms(program: ShaderProgram) =
+    program.setEnvUniforms()
+    program.setShadowUniforms()
+    program.setVisibilityUniforms()
+    program.setUniform("mvp", viewProjection * transform)
+    program.setUniform("propModel", transform)
+    program.setUniform("propTint", tint)
+  if model.textureArray != nil:
     model.uploadTexturedPropModel()
-    program.setUniform("treeAlphaCutoff", TreeAlphaCutoff)
-    program.bindTexture("treeTextures", model.textureArray)
-    draw(program, model.texturedVertexBuffer, model.vertexCount, state)
+    let opaqueCount = min(propSource(model).opaqueVertexCount, model.vertexCount)
+    for opaque in [true, false]:
+      let
+        first = if opaque: 0 else: opaqueCount
+        count = if opaque: opaqueCount else: model.vertexCount - opaqueCount
+        program = if opaque: texturedInstantOpaqueProgram else: texturedInstantProgram
+      if count <= 0: continue
+      uniforms(program)
+      program.setUniform("treeAlphaCutoff", TreeAlphaCutoff)
+      program.bindTexture("treeTextures", model.textureArray)
+      state.cull = if opaque: CullBack else: CullNone
+      draw(program, model.texturedVertexBuffer, count, state, first = first)
   else:
     model.uploadPropModel()
-    if tint.w < 1.0'f:
-      state.blend = StraightAlpha
-      state.depthWrite = false
-    draw(program, model.vertexBuffer, model.vertexCount, state)
+    uniforms(propProgram)
+    draw(propProgram, model.vertexBuffer, model.vertexCount, state)
+
+type FrustumPlanes* = array[6, Vec4]
+
+proc normalizePlane(p: Vec4): Vec4 {.inline.} =
+  let len = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+  if len > 1e-6'f32: p / len else: p
+
+proc extractFrustumPlanes*(vp: Mat4): FrustumPlanes =
+  ## Extracts the six normalized clip-space frustum planes from a VP matrix.
+  let
+    r0 = vec4(vp[0, 0], vp[1, 0], vp[2, 0], vp[3, 0])
+    r1 = vec4(vp[0, 1], vp[1, 1], vp[2, 1], vp[3, 1])
+    r2 = vec4(vp[0, 2], vp[1, 2], vp[2, 2], vp[3, 2])
+    r3 = vec4(vp[0, 3], vp[1, 3], vp[2, 3], vp[3, 3])
+  result[0] = normalizePlane(r3 + r0) # left
+  result[1] = normalizePlane(r3 - r0) # right
+  result[2] = normalizePlane(r3 + r1) # bottom
+  result[3] = normalizePlane(r3 - r1) # top
+  result[4] = normalizePlane(r3 + r2) # near
+  result[5] = normalizePlane(r3 - r2) # far
+
+proc frustumIntersectsBox*(planes: FrustumPlanes, bMin, bMax: Vec3): bool =
+  ## Conservative AABB vs frustum test using each plane's positive vertex.
+  for p in planes:
+    let
+      px = if p.x >= 0.0'f32: bMax.x else: bMin.x
+      py = if p.y >= 0.0'f32: bMax.y else: bMin.y
+      pz = if p.z >= 0.0'f32: bMax.z else: bMin.z
+    if p.x * px + p.y * py + p.z * pz + p.w < 0.0'f32:
+      return false
+  true
+
+proc frustumIntersectsSphere*(planes: FrustumPlanes, center: Vec3,
+    radius: float32): bool =
+  ## Conservative sphere vs frustum test in world-space units.
+  for p in planes:
+    if p.x * center.x + p.y * center.y + p.z * center.z + p.w < -radius:
+      return false
+  true
 
 when defined(useDirectX) or defined(useVulkan):
-  proc drawVisible(batch: TexturedBatch, transform: Mat4, program: ShaderProgram, layout = VertexLayout()) =
-    # Consecutive visible placements share one indexed range. All positions are
-    # world-space and each pass supplies the exact matrix used by its shader.
-    var planes: array[6, Vec4]
-    for axis in 0 .. 2:
-      for col in 0 .. 3:
-        planes[2*axis][col] = transform[col, 3] + transform[col, axis]
-        planes[2*axis+1][col] = transform[col, 3] - transform[col, axis]
+  proc drawVisible(batch: TexturedBatch, transform: Mat4, program: ShaderProgram,
+      first, count: int, state: DrawState, layout = VertexLayout()) =
+    # Retain native per-placement visibility while clipping to the material pass.
+    let planes = extractFrustumPlanes(transform)
     var ranges: seq[IndexRange]
     var active: ptr seq[bool]
     visibilityByGroup.withValue(batch.group, slots): active = slots
     for instance in batch.bounds:
-      if active != nil and not active[][instance.slot]: continue
-      var visible = true
-      for plane in planes:
-        let x = if plane.x < 0: instance.box.min.x else: instance.box.max.x
-        let y = if plane.y < 0: instance.box.min.y else: instance.box.max.y
-        let z = if plane.z < 0: instance.box.min.z else: instance.box.max.z
-        if plane.x*x + plane.y*y + plane.z*z + plane.w < -0.001'f32:
-          visible = false
-          break
-      if not visible: continue
-      if ranges.len > 0 and ranges[^1].first + ranges[^1].count == instance.first:
-        ranges[^1].count += instance.count
+      if active != nil and instance.slot < active[].len and not active[][instance.slot]:
+        continue
+      if not frustumIntersectsBox(planes, instance.box.min, instance.box.max):
+        continue
+      let
+        begin = max(first, instance.first)
+        finish = min(first + count, instance.first + instance.count)
+      if finish <= begin: continue
+      if ranges.len > 0 and ranges[^1].first + ranges[^1].count == begin:
+        ranges[^1].count += finish - begin
       else:
-        ranges.add (instance.first, instance.count)
+        ranges.add (begin, finish - begin)
     if ranges.len > 0:
-      draw(program, batch.vertexBuffer, batch.mesh.len div 12, DrawState(depthTest: true, depthWrite: true),
+      draw(program, batch.vertexBuffer, batch.vertexCount, state,
         indices = batch.indices, layout = layout, ranges = ranges)
 
-proc drawTexturedBatch(batch: TexturedBatch, viewProjection: Mat4) =
-  ## Draws a textured scenery batch using its per-vertex material tint.
-  texturedPropProgram.setEnvUniforms()
-  texturedPropProgram.setShadowUniforms()
-  texturedPropProgram.setVisibilityUniforms()
-  texturedPropProgram.setUniform("mvp", viewProjection)
-  texturedPropProgram.setUniform("propModel", mat4())
-  texturedPropProgram.setUniform("treeAlphaCutoff", TreeAlphaCutoff)
-  texturedPropProgram.bindTexture("treeTextures", batch.textureArray)
-  when defined(useDirectX) or defined(useVulkan):
-    batch.drawVisible(viewProjection, texturedPropProgram)
-  else:
-    draw(texturedPropProgram, batch.vertexBuffer, batch.mesh.len div 12, DrawState(depthTest: true, depthWrite: true))
+proc drawTexturedBatches(viewProjection: Mat4) =
+  ## Draws visible opaque geometry first, then cutout foliage in shared batches.
+  let planes = extractFrustumPlanes(viewProjection)
+  for opaque in [true, false]:
+    let
+      program = if opaque: texturedOpaqueProgram else: texturedPropProgram
+      state = DrawState(depthTest: true, depthWrite: true,
+        cull: if opaque: CullBack else: CullNone)
+    program.setEnvUniforms()
+    program.setShadowUniforms()
+    program.setVisibilityUniforms()
+    program.setUniform("mvp", viewProjection)
+    program.setUniform("propModel", mat4())
+    program.setUniform("treeAlphaCutoff", TreeAlphaCutoff)
+    for batch in texturedBatches:
+      let
+        first = if opaque: 0 else: batch.opaqueVertexCount
+        count = if opaque: batch.opaqueVertexCount else: batch.vertexCount - first
+      if count <= 0 or not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
+        continue
+      program.bindTexture("treeTextures", batch.textureArray)
+      when defined(useDirectX) or defined(useVulkan):
+        batch.drawVisible(viewProjection, program, first, count, state)
+      else:
+        draw(program, batch.vertexBuffer, count, state, first = first)
 
 proc drawTerrain*(
     viewProjection: Mat4, showEdges = false,
@@ -490,29 +555,41 @@ proc drawTerrain*(
     if not drawProps:
       return
     let state = DrawState(depthTest: true, depthWrite: true)
-    if propMesh.len > 0:
+    if propVertexCount > 0:
       propProgram.setEnvUniforms()
       propProgram.setShadowUniforms()
       propProgram.setVisibilityUniforms()
       propProgram.setUniform("mvp", viewProjection)
       propProgram.setUniform("propModel", mat4())
       propProgram.setUniform("propTint", vec4(1))
-      draw(propProgram, propVertexBuffer, propMesh.len div 9, state)
-    if treeMesh.len > 0:
+      draw(propProgram, propVertexBuffer, propVertexCount, state)
+    if treeVertexCount > 0:
       treeProgram.setEnvUniforms()
       treeProgram.setShadowUniforms()
       treeProgram.setVisibilityUniforms()
       treeProgram.setUniform("mvp", viewProjection)
       treeProgram.setUniform("treeAlphaCutoff", TreeAlphaCutoff)
       treeProgram.bindTexture("treeTextures", treeTextureArray)
-      draw(treeProgram, treeVertexBuffer, treeMesh.len div TreeVertexSize, state)
-    for batch in texturedBatches:
-      if batch.mesh.len > 0:
-        drawTexturedBatch(batch, viewProjection)
+      draw(treeProgram, treeVertexBuffer, treeVertexCount, state)
+    drawTexturedBatches(viewProjection)
 
 proc waterShaderProgram*(): ShaderProgram =
   ## Returns the active water program for additional override shader inputs.
   waterProgram
+
+proc drawSolidWater*(viewProjection: Mat4, color: Vec3, opacity, lift: float32,
+    firstVertex, vertexCount: int, terrainFog: bool) =
+  ## Composites simple water from the same baked positions and visibility map.
+  if vertexCount <= 0 or waterVertexBuffer == nil:
+    return
+  solidWaterProgram.setUniform("mvp", viewProjection)
+  solidWaterProgram.setUniform("solidWaterColor", vec4(color, clamp(opacity, 0, 1)))
+  solidWaterProgram.setUniform("solidWaterLift", lift)
+  solidWaterProgram.setUniform("solidWaterFog", float32(terrainFog))
+  solidWaterProgram.setVisibilityUniforms()
+  draw(solidWaterProgram, waterVertexBuffer, vertexCount,
+    DrawState(depthTest: true, depthWrite: false, blend: PremultipliedAlpha),
+    first = firstVertex)
 
 proc drawWater*(
     viewProjection: Mat4, cameraEye: Vec3, offset = vec2(0),
@@ -522,7 +599,7 @@ proc drawWater*(
   ## Draws transparent water after opaque objects, preserving override inputs.
   let count =
     if vertexCount < 0:
-      waterMesh.len div 6 - firstVertex
+      waterVertexCount - firstVertex
     else:
       vertexCount
   if count <= 0 or waterVertexBuffer == nil:
@@ -546,7 +623,7 @@ proc drawWater*(
 
 proc drawDepthMesh(
     buffer: VertexBuffer, count, stride: int,
-    transform: Mat4, texture: Texture = nil, first = 0
+    transform: Mat4, texture: Texture = nil, first = 0, cull = CullNone
 ) =
   ## Reuses the baked vertex buffer in the current sun depth target.
   if count <= 0 or buffer == nil:
@@ -561,7 +638,7 @@ proc drawDepthMesh(
       bindSunDepth(transform)
       sunDepthProgramId()
   draw(program, buffer, count,
-    DrawState(depthTest: true, depthWrite: true), first = first,
+    DrawState(depthTest: true, depthWrite: true, cull: cull), first = first,
     layout = depthLayout(stride, cutout))
 
 proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
@@ -576,16 +653,33 @@ proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
           vertexCount
     drawDepthMesh(vertexBuffer, count, TerrainVertexSize, transform,
       first = firstVertex)
-    drawDepthMesh(propVertexBuffer, propMesh.len div 9, 9, transform)
-    drawDepthMesh(treeVertexBuffer, treeMesh.len div TreeVertexSize,
+    drawDepthMesh(propVertexBuffer, propVertexCount, 9, transform)
+    drawDepthMesh(treeVertexBuffer, treeVertexCount,
       TreeVertexSize, transform, treeTextureArray)
-    for batch in texturedBatches:
-      when defined(useDirectX) or defined(useVulkan):
-        bindSunCutoutDepth(transform, TreeAlphaCutoff)
-        sunBindCutoutTexture(batch.textureArray)
-        batch.drawVisible(transform, sunCutoutProgramId(), depthLayout(12, true))
-      else:
-        drawDepthMesh(batch.vertexBuffer, batch.mesh.len div 12, 12, transform, batch.textureArray)
+    let planes = extractFrustumPlanes(transform)
+    for opaque in [true, false]:
+      for batch in texturedBatches:
+        let
+          first = if opaque: 0 else: batch.opaqueVertexCount
+          count = if opaque: batch.opaqueVertexCount else: batch.vertexCount - first
+          cull = if opaque: CullBack else: CullNone
+        if count <= 0 or not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
+          continue
+        when defined(useDirectX) or defined(useVulkan):
+          let program =
+            if opaque:
+              bindSunDepth(transform)
+              sunDepthProgramId()
+            else:
+              bindSunCutoutDepth(transform, TreeAlphaCutoff)
+              sunBindCutoutTexture(batch.textureArray)
+              sunCutoutProgramId()
+          batch.drawVisible(transform, program, first, count,
+            DrawState(depthTest: true, depthWrite: true, cull: cull),
+            depthLayout(12, not opaque))
+        else:
+          drawDepthMesh(batch.vertexBuffer, count, 12, transform,
+            if opaque: nil else: batch.textureArray, first, cull)
 
 when defined(useDirectX) or defined(useVulkan):
   proc drawCachedTerrainSunDepth*(step: int) =
@@ -621,8 +715,11 @@ proc drawPropSunDepth*(
       rotateY(rotation) * scale(vec3(propScale))
   if model.textureArray != nil:
     model.uploadTexturedPropModel()
-    drawDepthMesh(model.texturedVertexBuffer, model.vertexCount,
-      12, transform, model.textureArray)
+    let opaqueCount = min(propSource(model).opaqueVertexCount, model.vertexCount)
+    drawDepthMesh(model.texturedVertexBuffer, opaqueCount, 12, transform,
+      cull = CullBack)
+    drawDepthMesh(model.texturedVertexBuffer, model.vertexCount - opaqueCount,
+      12, transform, model.textureArray, first = opaqueCount)
   else:
     model.uploadPropModel()
     drawDepthMesh(model.vertexBuffer, model.vertexCount, 9, transform)

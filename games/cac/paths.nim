@@ -17,11 +17,11 @@ proc artworkRoot*(): string =
     absolutePath(DataRoot, repo) / "cac"
 
 proc menuArtworkRoot*(): string =
-  ## Finds the menu art bundled with CaC on desktop and in the browser pack.
+  ## Finds CaC's menu art: bundled with a desktop build, else in the shared
+  ## Polyworld data folder, as in the browser pack.
   when defined(emscripten):
     DataRoot / "cac/ui/menu"
   else:
-    const SourceMenu =
-      currentSourcePath().parentDir / "assets/menu"
     let bundled = getAppDir() / "assets/menu"
-    if fileExists(bundled / "button-primary.png"): bundled else: SourceMenu
+    if fileExists(bundled / "binder-leather.png"): bundled
+    else: artworkRoot() / "ui/menu"

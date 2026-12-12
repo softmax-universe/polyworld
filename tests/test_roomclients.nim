@@ -204,6 +204,9 @@ block reconnectMembership:
       relay.receive(2, RoomMessage(kind: JoinRoom, room: room), 0)
       pump(1)
     doAssert client.submit(0, "queued during disconnect")
+    if not retained:
+      relay.receive(1, RoomMessage(kind: AbortMatch, match: client.match,
+        detail: "Test completion"), 0)
     relay.disconnect(1)
     client.lost()
     client.opened()
@@ -230,6 +233,66 @@ block reconnectMembership:
         number: 2, tickRate: 24))
       pump(3)
       doAssert relay.rooms.len == 1 and client.snapshot.room.len > 0
+
+block leavingRoomAcrossReconnect:
+  echo "Testing a pending room departure survives reconnect exactly once"
+  proc leavePackets(client: RoomClient): int =
+    for bytes in client.outgoing:
+      if decode(bytes).kind == LeaveRoom: inc result
+
+  let lobby = RoomMessage(kind: RoomState, room: "pending-leave", phase: Lobby)
+  for requestBeforeDisconnect in [false, true]:
+    for retained in [false, true]:
+      let departing = RoomClient(participant: 7, connected: true,
+        welcomed: true, snapshot: lobby)
+      if requestBeforeDisconnect:
+        departing.requestLeaveRoom()
+        departing.requestLeaveRoom()
+        doAssert departing.leavingRoom and departing.leavePackets() == 1
+      departing.lost()
+      departing.requestLeaveRoom()
+      doAssert departing.leavingRoom and departing.leavePackets() == 0
+      departing.opened()
+      departing.accept(RoomMessage(kind: Welcome, participant: 7,
+        token: "secret").encode())
+      doAssert not departing.welcomed and departing.leavePackets() == 0
+
+      if retained:
+        departing.accept(lobby.encode())
+        doAssert departing.leavingRoom and departing.leavePackets() == 1
+        departing.requestLeaveRoom()
+        departing.accept(lobby.encode())
+        doAssert departing.leavePackets() == 1
+        departing.accept(RoomMessage(kind: RoomState).encode())
+      else:
+        departing.accept(RoomMessage(kind: RoomList).encode())
+        doAssert departing.leavePackets() == 0
+      doAssert departing.welcomed and not departing.leavingRoom
+      doAssert departing.snapshot.room.len == 0
+
+  let active = RoomMessage(kind: RoomState, room: "active-leave",
+    phase: Playing, match: 2, seats: @[Seat(owner: 7, name: "Player")])
+  let departing = RoomClient(participant: 7, connected: true,
+    welcomed: true, snapshot: active)
+  var begin = active
+  begin.kind = BeginMatch
+  begin.hash = setupHash(begin)
+  departing.accept(begin.encode())
+  departing.events.setLen(0)
+  doAssert departing.submit(0, "unsent game command")
+  departing.requestLeaveRoom()
+  departing.lost()
+  departing.opened()
+  departing.welcomeWithRoom()
+  departing.accept(begin.encode())
+  departing.accept(RoomMessage(kind: TickPacket, match: 2, tick: 1).encode())
+  departing.accept(RoomMessage(kind: CaughtUp, match: 2).encode())
+  doAssert departing.leavePackets() == 1
+  for bytes in departing.outgoing:
+    doAssert decode(bytes).kind in {Hello, ListRooms, LeaveRoom}
+  doAssert departing.events.len == 0 and departing.packets.len == 0
+  departing.accept(RoomMessage(kind: RoomState).encode())
+  doAssert not departing.leavingRoom and not departing.hasPendingCommand(0)
 
 block consumedEdgeDiscovery:
   echo "Testing bounded discovery at the consumed history edge"

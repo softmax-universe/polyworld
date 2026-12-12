@@ -36,13 +36,14 @@ proc quadCount*(renderer: CardRenderer): int =
 
 proc addQuad(renderer: var CardRenderer, corners: array[4, Vec3],
     uvs: array[4, Vec2], brightness, damageFlash: float32, tint: Vec3,
-    texture: CardTexture, size: Vec2) =
+    texture: CardTexture, size: Vec2, materialHsv = vec4(0, 1, 1, 0)) =
   let first = renderer.vertices.len div FloatsPerVertex
-  if renderer.batches.len > 0 and renderer.batches[^1].texture == texture:
+  if renderer.batches.len > 0 and renderer.batches[^1].texture == texture and
+      renderer.batches[^1].materialHsv == materialHsv:
     renderer.batches[^1].count += 6
   else:
     renderer.batches.add Batch(texture: texture, size: size, first: first,
-      count: 6)
+      count: 6, materialHsv: materialHsv)
   for i in [0, 1, 2, 0, 2, 3]:
     let p = corners[i]
     renderer.vertices.add [p.x, p.y, p.z, uvs[i].x, uvs[i].y,
@@ -66,6 +67,15 @@ proc addSurface*(renderer: var CardRenderer, sk: Silky,
     vec2(right, bottom), vec2(right, top)], brightness, damageFlash, tint,
     atlasTexture(sk), vec2(atlasSize.x.float32, atlasSize.y.float32))
 
+proc addTextured*(renderer: var CardRenderer, corners: array[4, Vec3],
+    texture: CardTexture, size: Vec2, brightness = 1.0'f32,
+    tint = vec3(1, 1, 1), materialHsv = vec4(0, 1, 1, 0)) =
+  ## A whole texture of `size` texels (from `imageTexture`) over these
+  ## corners, as `addSurface` draws an atlas image.
+  renderer.addQuad(corners, [vec2(0.5, 0.5), vec2(0.5, size.y - 0.5),
+    size - vec2(0.5), vec2(size.x - 0.5, 0.5)], brightness, 0, tint, texture,
+    size, materialHsv)
+
 proc addFace*(renderer: var CardRenderer, sk: Silky,
     corners: array[4, Vec3], state: FaceState, brightness = 1.0'f32,
     damageFlash = 0.0'f32) =
@@ -85,7 +95,8 @@ proc drawFace*(sk: Silky, state: FaceState, origin, size: Vec2,
   ## A card face in the HUD: the face's texture, drawn over the HUD once
   ## silky has drawn it (`drawHudFaces`).
   hudFaces.add HudFace(texture: sk.faceTexture(state), origin: origin,
-    size: size, tint: tint)
+    size: size, textureSize: vec2(CardFaceWidth.float32, CardFaceHeight.float32),
+    tint: tint, clip: sk.clipRect)
 
 proc drawFlatFace*(sk: Silky, card: Card, origin, size: Vec2,
     tint = rgbx(255, 255, 255, 255)) =

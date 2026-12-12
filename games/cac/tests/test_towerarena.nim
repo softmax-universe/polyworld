@@ -18,6 +18,16 @@ iterator corners(pose: CardPose): Vec3 =
     for z in [-CardDepth * 0.5'f, CardDepth * 0.5'f]:
       yield pose.position + pose.transformCardVector(vec3(x, 0, z))
 
+proc footprint(pose: CardPose): (Vec2, Vec2) =
+  ## The card's extent on the table, as x and z.
+  var
+    lo = vec2(Inf, Inf)
+    hi = vec2(-Inf, -Inf)
+  for corner in pose.corners:
+    lo = min(lo, vec2(corner.x, corner.z))
+    hi = max(hi, vec2(corner.x, corner.z))
+  (lo, hi)
+
 var
   currentView = DefaultTowerArenaView
   viewedSeat = 0
@@ -42,6 +52,20 @@ for seat in 0 .. 1:
   doAssert abs(hero.x) < PavingHalfWidth and abs(hero.z) < PavingHalfDepth
   let lunge = layout.heroLungePoint(layout.boardPoses(1 - seat, 1)[0], hero)
   doAssert layout.overBoard(lunge)
+  # An attack on the hero lands at the hero from any attacking slot, and
+  # never on a card of the hero's own row, however full it is.
+  for attackers in [1, 7, 12]:
+    for attacker in layout.boardPoses(1 - seat, attackers):
+      var landed = attacker
+      landed.position = layout.heroLungePoint(attacker, hero)
+      doAssert length(vec2(landed.position.x - hero.x,
+        landed.position.z - hero.z)) <= 1.2'f
+      let (lo, hi) = landed.footprint
+      for defenders in [1, 7, 12]:
+        for defender in layout.boardPoses(seat, defenders):
+          let (dlo, dhi) = defender.footprint
+          doAssert hi.x <= dlo.x or dhi.x <= lo.x or
+            hi.y <= dlo.y or dhi.y <= lo.y
 
 echo "Testing both cameras frame cards, piles and heroes"
 for viewer in 0 .. 1:

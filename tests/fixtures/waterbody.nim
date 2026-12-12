@@ -105,6 +105,26 @@ proc checkWaterBody() =
       if reflected: [204, 51, 26] else: [26, 204, 51]
     )
     echo "Shared water body rendered with reflection ", reflected
+  # Both water paths must respect the current terrain sight mask.
+  for visible in [false, true]:
+    var sight = newSeq[uint8](16)
+    if visible:
+      for value in sight.mitems:
+        value = 255
+    uploadTerrainVisibility(sight, 4)
+    for simple in [false, true]:
+      beginFixture(color(0.1, 0.2, 0.3, 1))
+      if simple:
+        drawSimpleWaterBody(body, viewProjection, terrainFog = true)
+      else:
+        captureScene(size)
+        drawWaterBody(body, viewProjection, eye, size, vec3(0, 1, 0),
+          color(1, 1, 1, 1), ivec4(0, 0, 64, 64), reflected = false,
+          terrainFog = true)
+      captureImage()[32, 32].checkColor(
+        if visible: [26, 204, 51] else: [26, 51, 77]
+      )
+  echo "Shared simple and captured water obey terrain fog"
   let
     background = newProgram(
       nativeStage(backgroundVert, shaderVertex),

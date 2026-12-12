@@ -19,9 +19,9 @@ Install the repository's locked Nim dependencies, then run from the checkout:
 nim r tools/gameserver.nim --port 9911 --address 127.0.0.1
 ```
 
-Connect a native or browser game client to `ws://localhost:9911/ws`. Each
-game owns its launch options and menus. An HTTPS game page needs a `wss://`
-relay. `GET /healthz` provides a health check.
+Game clients default to `wss://polyworld.gg/next/ws`. For local testing,
+set the client server to `ws://localhost:9911/ws`. An HTTPS game page needs
+a `wss://` relay. `GET /healthz` provides a health check.
 
 The executable defaults to port 8090 on `127.0.0.1`. `PORT` and `BIND`
 override those defaults; `--port` and `--address` override the environment.
@@ -62,12 +62,13 @@ commands and routing metadata, never bot source, weights or VM memory.
 Assigning a bot slot does not transfer a bot implementation between clients.
 Each game's client decides how a newly controlled slot maps to its gameplay.
 
-A room exists while at least one participant remains connected, including
-seatless spectators and bot owners. The last departure, disconnect or
-15-second inactivity timeout deletes the room and its history. A reconnect
-token can restore a participant identity, but cannot restore a deleted room.
-Replacing an existing connection with its authenticated reconnect token
-counts as continuous presence.
+A connected participant keeps a room open, including seatless spectators and
+bot owners. When every socket is gone during a live match with reserved seats,
+the relay keeps the room and history for two minutes and pauses tick delivery.
+The first returning participant resumes the timeline. An empty lobby, a
+completed room with no viewers, or a room whose last participant leaves
+deliberately closes immediately. Replacing a socket with its authenticated
+reconnect token counts as continuous presence.
 
 ## Initialization and readiness
 
@@ -138,18 +139,21 @@ The relay sends the immutable `BeginMatch` setup separately from the current
 `RoomState`. A late client can reconstruct from that setup and replay retained
 tick packets. A reconnecting live client keeps its simulation and private bot
 VMs and requests packets after its applied tick. Unacknowledged commands and
-hash reports are retried without duplicating accepted commands.
+hash reports are retried without duplicating accepted commands. A restarted
+client can request recovery with a saved token. The relay keeps the same
+participant and seats, resets that client's playback cursor to zero, and
+reports its last consumed command sequence. The client rebuilds from
+`BeginMatch` and applies the retained history before returning to play.
 
 Slow or disconnected controllers do not pause the room while another
 participant remains connected. Slow clients pull bounded history batches
 instead of accumulating unbounded live packets. Spectators use the same
 history and hash checks without executing other participants' bots.
 
-Room state is in memory. Restarting the relay loses its rooms. Recovering a
-private bot VM after a browser refresh or client process restart is not
-provided by the relay. Clients remain trusted to submit their own commands
-and simulation hashes; hash agreement is consistency checking, not
-server-authoritative anti-cheat.
+Room state is in memory. Restarting the relay loses its rooms. Private bot
+VM execution state lives in client memory and is lost on client restart.
+Clients remain trusted to submit their own commands and simulation hashes.
+Hash agreement checks consistency between the clients' simulations.
 
 ## Pause, departure and limits
 
@@ -157,7 +161,11 @@ The host or a controller can pause or resume tick production. Already issued tic
 immutable, queued commands stay queued, and acknowledgements and hash checks
 continue. Resume resets the scheduling deadline without producing a burst of
 missed wall-clock ticks. Leaving or being removed releases assignments; the
-remaining participants can continue. An explicit `AbortMatch` reports a fatal
+remaining participants can continue. Disconnected controllers in an active
+match can reconnect while the room exists. In the lobby or after the match,
+the server removes disconnected participants and releases their assignments
+after 15 seconds without traffic. When the owner is removed, the first
+connected participant takes over. An explicit `AbortMatch` reports a fatal
 client-side failure and stops the match.
 
 There is no fixed match-duration or history-tick ceiling. Resource limits

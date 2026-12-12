@@ -63,7 +63,7 @@ proc checkOrder(attack, minimap: bool, drag = false, enemy = false,
     for stamp in run.world.visibleStamp[0].mitems:
       stamp = 0
   clearPlayerCommands()
-  lineGesture.cancelLine()
+  cancelGameplayGestures()
   rightOrderStarted = false
   cameraTarget = vec3(0)
   let half = run.world.map.side div 2
@@ -117,6 +117,14 @@ proc checkOrder(attack, minimap: bool, drag = false, enemy = false,
     scene: CharacterScene
     hooks: GraphicsHooks
     actionCam = initActionCam(subjectMode = true)
+  feedbackRoutine("selectionTarget")
+  feedbackRoutine("selectedCount")
+  feedbackRoutine("clearSelection")
+  feedbackRoutine("selectAllUnits")
+  feedbackRoutine("pruneSelection")
+  feedbackRoutine("selectedCenter")
+  feedbackRoutine("selectedRadius")
+  feedbackRoutine("updateCamera")
   feedbackRoutine("buttonHandler")
   feedbackRoutine("releaseHandler")
   shortcutState.resetShortcut()
@@ -136,15 +144,19 @@ proc checkOrder(attack, minimap: bool, drag = false, enemy = false,
     window.state.buttonDown = {MouseLeft}
     if shift: window.state.buttonDown.incl KeyLeftShift
     window.state.perFrame = PerFrame(buttonPressed: {MouseLeft})
+    updateCamera(0, focused = true)
     updatePlayerOrder(vp, focused = true)
   else:
     window.state.buttonDown = {MouseRight}
+    if shift: window.state.buttonDown.incl KeyLeftShift
     window.state.perFrame = PerFrame(buttonPressed: {MouseRight})
+    updateCamera(0, focused = true)
     updatePlayerOrder(vp, focused = true)
     if drag:
       sk.mousePos = screenPosition(clickTilePoint(target.x.int32, target.y.int32+4), vp) / sk.uiScale
       window.state.mousePos = ivec2((sk.mousePos.x*sk.uiScale).int32, (sk.mousePos.y*sk.uiScale).int32)
       window.state.perFrame = PerFrame()
+      updateCamera(0, focused = true)
       updatePlayerOrder(vp, focused = true)
       require lineGesture.dragging
       require lineGesture.targets.len == selectedIds.len
@@ -169,6 +181,7 @@ proc checkOrder(attack, minimap: bool, drag = false, enemy = false,
     window.state.buttonDown = {}
     if shift: window.state.buttonDown.incl KeyLeftShift
     window.state.perFrame = PerFrame(buttonReleased: {MouseRight})
+    updateCamera(0, focused = true)
     updatePlayerOrder(vp, focused = true)
   run.networked = true
   run.recorder = initReplayRecorder(Setup(gridTiles: run.world.map.side.uint16,

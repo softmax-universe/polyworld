@@ -1,19 +1,34 @@
 ## LvD owns gameplay bytes; the universal relay only orders seat commands.
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
-  bots, content, controls, presets, replays, sim
+  content, controls, mappings, presets, replays, sim
 
-const LvdNetworkProtocol* = 5'u32
+when not defined(embedViewer):
+  import bots
+
+const
+  LvdNetworkProtocol* = 10'u32
+  LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
+  LiveMatchSpeed* =
+    LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
+  LvdRelayTickRate* = int32(TickRate.float32 * LiveMatchSpeed + 0.5'f)
+    ## The relay accepts whole ticks per wall-clock second.
 
 type NetworkMatch* = ref object
   client*: RoomClient
   game*: Game
+  relayTickRate*: int
   revision*: uint32
+  roomId: string
+  matchId: uint32
   playerSeats*: seq[int] ## Packed simulation player -> stable lobby seat.
   started*, finished*: bool
   setupDigest: uint64
   sources: seq[string]
   controllers: seq[Seat]
   decisionTick: int32 = -1
+  drainingOrders: bool
+  submissionEdge: uint32
+  submittedAtEdge: int
 
 proc lvdIdentity*(): GameIdentity =
   GameIdentity(game: ReplayGame, gameplay: uint32(ReplayGameVersion),
@@ -55,8 +70,16 @@ proc encodeSubmission*(action: ReplayAction): string =
 proc decodeSubmission*(bytes: string): ReplayAction =
   var reader = PacketReader(data: bytes)
   let kind = reader.get32()
-  if kind < uint32(ActionMove) or kind > uint32(ActionDeposit):
-    reject("Unknown LvD action")
+  if kind < uint32(ActionMove) or
+    (kind > uint32(ActionDeposit) and
+      kind notin [uint32(ActionPing), uint32(ActionRepair), uint32(ActionCast),
+        uint32(ActionUpgradeTower), uint32(ActionClearRally),
+        uint32(ActionCancelTraining), uint32(ActionAttackGround),
+        uint32(ActionHoldFire), uint32(ActionHoldPosition), uint32(ActionSurrender),
+        uint32(ActionFireOnMove), uint32(ActionAutoHeal), uint32(ActionAutoRaise),
+        uint32(ActionSelfPreservation), uint32(ActionCancelQueuedBuild),
+        uint32(ActionRepeatTraining), uint32(ActionCancelResearch)]):
+      reject("Unknown LvD action")
   result.kind = uint8(kind)
   result.playerId = cast[int32](reader.get32())
   result.entityId = cast[int32](reader.get32())
@@ -95,9 +118,10 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
     diplomacy.teams = newSeq[int32](config.playerCount)
     for player in 0 ..< config.playerCount:
       diplomacy.teams[player] = config.playerTeam(player)
-  let map = generateMap(config.seed, config.playerCount, config.mapSettings)
+  let map = generateMap(config.seed, config.playerCount, config.mapSettings,
+    diplomacy.teams)
   map.validateMap()
-  result = newGame(map, config.maxTicks, diplomacy)
+  result = newGame(map, config.maxTicks, diplomacy, config.botCommandDelayTicks)
   var setup = Setup(mapSeed: config.seed, tickRate: uint16(TickRate),
     gridTiles: uint16(map.side), decisionTicks: uint16(DecisionTicks),
     maximumTicks: uint32(config.maxTicks), mapHash: map.hash,
@@ -109,16 +133,20 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
   result.recorder = initReplayRecorder(setup)
   result.recorder.data.config = config.gameConfig()
   result.replayPlayer = ReplayPlayer(data: result.recorder.data)
-  result.loadBots(sources)
+  when not defined(embedViewer):
+    result.loadBots(sources)
+  else:
+    discard sources
   clearPlayerCommands()
 
 proc prepareNetworkMatch*(client: RoomClient,
     sources: openArray[string]): NetworkMatch =
   let snapshot = client.setupSnapshot()
   var config = parseConfig(snapshot.payload)
-  if client.identity != lvdIdentity() or snapshot.tickRate != uint32(TickRate) or
-    snapshot.seats.len != config.playerCount:
-      reject("LvD identity, roster, or tick rate differs from room setup")
+  if client.identity != lvdIdentity() or
+      snapshot.tickRate notin [TickRate.uint32, LvdRelayTickRate.uint32] or
+      snapshot.seats.len != config.playerCount:
+    reject("LvD identity, roster, or tick rate differs from room setup")
   config.playerSlot = 0
   let
     potentialPlayers = config.players
@@ -150,7 +178,8 @@ proc prepareNetworkMatch*(client: RoomClient,
   let game = newLocalMatch(config, owned)
   game.networked = true
   result = NetworkMatch(client: client, game: game, revision: snapshot.revision,
-    playerSeats: playerSeats, setupDigest: snapshot.setupHash())
+    relayTickRate: snapshot.tickRate.int, playerSeats: playerSeats,
+    setupDigest: snapshot.setupHash())
   for source in sources: result.sources.add source
   for seat in snapshot.seats: result.controllers.add seat
 
@@ -191,14 +220,24 @@ proc syncControllers*(session: NetworkMatch) =
         previous.owner != 0 and previous.kind == BotSeat
       isLocalBot = current.owner == session.client.participant and
         current.owner != 0 and current.kind == BotSeat
-    if not isLocalBot:
-      session.game.brains[player] = nil
-    elif not wasLocalBot or previous.name != current.name:
-      let source = if stableSeat < session.sources.len:
-          session.sources[stableSeat] else: ""
-      session.game.loadBot(player, source)
+    when not defined(embedViewer):
+      if not isLocalBot:
+        session.game.brains[player] = nil
+      elif not wasLocalBot or previous.name != current.name:
+        let source = if stableSeat < session.sources.len:
+            session.sources[stableSeat] else: ""
+        session.game.loadBot(player, source)
+    else:
+      discard (player, wasLocalBot, isLocalBot)
   session.controllers = @[]
   for seat in seats: session.controllers.add seat
+
+proc runsBot*(session: NetworkMatch, seat: int): bool =
+  ## True when the applied roster has this participant running `seat` as a bot.
+  if seat in 0 ..< session.client.appliedSeats.len:
+    let slot = session.client.appliedSeats[seat]
+    result = slot.owner == session.client.participant and slot.owner != 0 and
+      slot.kind == BotSeat
 
 proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   ## Registers private code for a locally owned bot, including live takeovers.
@@ -206,9 +245,8 @@ proc setBotSource*(session: NetworkMatch, seat: int, source: string) =
   if seat >= session.sources.len: session.sources.setLen(seat + 1)
   session.sources[seat] = source
   let player = session.playerForSeat(seat)
-  if player >= 0 and seat < session.client.appliedSeats.len:
-    let slot = session.client.appliedSeats[seat]
-    if slot.owner == session.client.participant and slot.kind == BotSeat:
+  if player >= 0 and session.runsBot(seat):
+    when not defined(embedViewer):
       session.game.loadBot(player, source)
 
 proc nextMatchSeats*(session: NetworkMatch): seq[int] =
@@ -222,50 +260,95 @@ proc submissionSeat(session: NetworkMatch, player: int32): uint32 =
     reject("LvD submission player is outside the occupied roster")
   uint32(session.playerSeats[player])
 
+proc controlsSubmissionSeat(session: NetworkMatch, seat: uint32): bool =
+  ## The applied seat identifies who generated the order; the live seat routes it.
+  let client = session.client
+  if seat >= uint32(client.snapshot.seats.len) or seat >= uint32(session.controllers.len):
+    return false
+  let
+    applied = session.controllers[seat]
+    live = client.snapshot.seats[seat]
+  client.participant != 0 and applied.owner == client.participant and
+    live.owner == applied.owner and live.kind == applied.kind
+
 proc flushSubmissions*(session: NetworkMatch) =
-  ## Discards stale input and retires reservations for rejected local commands.
+  ## Keeps unsent orders until their original match and controller can send them.
+  let client = session.client
   var rejected: RoomMessage
-  while session.client.takeRejected(rejected):
+  while client.takeRejected(rejected):
     var reader = PacketReader(data: rejected.payload)
     if reader.get32() != 0:
       session.game.world.retireProductionReservation(
-        rejected.payload.decodeSubmission())
+        rejected.payload.decodeSubmission(), rejected.sequence)
   session.game.flushPlayerCommands()
-  if not session.client.connected or not session.client.welcomed or
-      session.client.catchingUp or session.client.snapshot.phase != Playing:
+  if session.finished or client.leavingRoom or not client.began or
+      client.match != session.matchId or client.snapshot.room != session.roomId or
+      client.snapshot.phase notin {Playing, Waiting}:
     for action in session.game.submissions:
       session.game.world.retireProductionReservation(action)
     session.game.submissions.setLen(0)
     session.game.chatSubmissions.setLen(0)
     return
+  if not client.connected or not client.welcomed:
+    session.drainingOrders = session.game.submissions.len > 0
+    session.game.chatSubmissions.setLen(0)
+    return
+  if session.game.submissions.len == 0 and session.game.chatSubmissions.len == 0:
+    return
+
+  if client.serverTick != session.submissionEdge:
+    session.submissionEdge = client.serverTick
+    session.submittedAtEdge = 0
+  # Spread deferred bursts across relay ticks so a reconnect cannot fill a tick.
+  let
+    limited = session.drainingOrders or client.catchingUp
+    batchSize = MaxCommandsPerTick div max(2, client.snapshot.participants.len)
+  var
+    kept = 0
+    capacity = client.submissionCapacity()
   for action in session.game.submissions:
     if action.playerId < 0: continue
     let seat = session.submissionSeat(action.playerId)
-    if seat >= uint32(session.client.snapshot.seats.len) or
-        session.client.snapshot.seats[seat].owner != session.client.participant:
+    if not session.controlsSubmissionSeat(seat):
       session.game.world.retireProductionReservation(action)
       continue
-    if not session.client.submit(seat, action.encodeSubmission()):
+    let canSend = capacity > 0 and (action.kind == ActionSurrender or
+      (client.snapshot.phase == Playing and
+        (not limited or session.submittedAtEdge < batchSize)))
+    if not canSend:
+      session.game.submissions[kept] = action
+      inc kept
+      continue
+    if not client.submit(seat, action.encodeSubmission()):
       reject("Unable to queue a local LvD command")
-  session.game.submissions.setLen(0)
+    dec capacity
+    inc session.submittedAtEdge
+    session.game.world.tagProductionSubmission(action, client.lastSubmissionSequence)
+  session.game.submissions.setLen(kept)
+  session.drainingOrders = kept > 0
+  if client.snapshot.phase != Playing:
+    session.game.chatSubmissions.setLen(0)
+    return
   for chat in session.game.chatSubmissions:
     if chat.player < 0: continue
     let seat = session.submissionSeat(chat.player)
-    if seat >= uint32(session.client.snapshot.seats.len) or
-        session.client.snapshot.seats[seat].owner != session.client.participant:
+    if not session.controlsSubmissionSeat(seat) or capacity <= 0:
       continue
-    if not session.client.submit(seat, chat.encodeChat()):
+    if not client.submit(seat, chat.encodeChat()):
       reject("Unable to queue a local LvD mailbox message")
+    dec capacity
   session.game.chatSubmissions.setLen(0)
 
 proc decide(session: NetworkMatch) =
-  if session.decisionTick == session.game.world.tick or session.finished or
-      not session.client.connected or not session.client.welcomed or
-      session.client.catchingUp or session.client.snapshot.phase != Playing:
-    return
-  session.decisionTick = session.game.world.tick
-  if session.game.world.tick mod DecisionTicks == 0:
-    session.game.runBotDecisions()
+  let client = session.client
+  if session.decisionTick != session.game.world.tick and not session.finished and
+      client.connected and client.welcomed and not client.catchingUp and
+      not client.leavingRoom and client.match == session.matchId and
+      client.snapshot.phase == Playing:
+    session.decisionTick = session.game.world.tick
+    if session.game.world.tick mod DecisionTicks == 0:
+      when not defined(embedViewer):
+        session.game.runBotDecisions()
   session.flushSubmissions()
 
 proc start*(session: NetworkMatch, event: RoomMessage) =
@@ -274,6 +357,8 @@ proc start*(session: NetworkMatch, event: RoomMessage) =
       reject("LvD setup changed before startup")
   if event.hash != session.setupDigest:
     reject("LvD initialization differs from the shared setup hash")
+  session.roomId = session.client.snapshot.room
+  session.matchId = event.match
   session.client.send(RoomMessage(kind: ReportHash, match: session.client.match,
     tick: 0, hash: session.game.networkHash()))
   session.started = true
@@ -287,6 +372,7 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
       reject("LvD received an unexpected simulation tick")
   var
     actions: seq[ReplayAction]
+    localSequences = newSeq[uint64](game.networkActions.len)
     chatCount = game.recorder.chatCount
   for command in packet.commands:
     # The relay authenticates ownership when accepting each command. Later
@@ -305,17 +391,24 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
         except ReplayError as error:
           reject(error.msg)
         actions.add chat
+        localSequences.add 0
         inc chatCount
       continue
     var action = decodeSubmission(command.payload)
     action.tick = packet.tick
     try:
-      action.validateAction(game.recorder.data.header.setup)
+      if action.kind == ActionPing:
+        action.validatePing(game.recorder.data.header.setup, submission = true)
+      else:
+        action.validateAction(game.recorder.data.header.setup)
     except ReplayError as error:
       reject(error.msg)
     if action.playerId != int32(session.playerForSeat(int(command.seat))):
       reject("LvD command player does not belong to this seat")
-    if action.kind != ActionDiplomacy:
+    # Orders in flight can still name surrendered assets after their transfer.
+    # The simulation discards orders from the former player.
+    if action.kind notin {ActionDiplomacy, ActionPing, ActionSurrender} and
+        not game.world.players[action.playerId].surrendered:
       let index = game.world.unitIndex(action.entityId)
       if (index >= 0 and game.world.units[index].owner != action.playerId) or
         (action.entityId.isPlayerBuildingId and
@@ -323,23 +416,32 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
           game.world.buildingOwner(action.entityId) != action.playerId):
             reject("LvD entity belongs to another player")
     actions.add action
+    localSequences.add(if command.participant == client.participant: command.sequence else: 0'u64)
   if chatCount > MaxReplayChats:
     reject("LvD replay chat limit exceeded")
   if game.recorder.data.actions.len + actions.len > MaxReplayActions:
     reject("LvD replay action limit exceeded")
   game.networkActions.add actions
   proc apply(w: World) =
-    for pending in game.networkActions:
+    for i, pending in game.networkActions:
       var action = pending
       action.tick = packet.tick
       if action.kind == ActionChat:
-        discard game.deliverChat(int(action.playerId), int(action.target),
-          action.text, int32(packet.tick))
+        when not defined(embedViewer):
+          discard game.deliverChat(int(action.playerId), int(action.target),
+            action.text, int32(packet.tick))
+      elif action.kind == ActionPing:
+        discard game.deliverMapPing(action.playerId, action.first,
+          action.second, int32(packet.tick), action.pingKind())
       else:
-        if w.applyReplayAction(action):
+        let accepted = w.applyReplayAction(action)
+        if accepted:
           game.recorder.record(action)
           game.metrics.command(int(action.playerId), w.tick)
-        w.retireProductionReservation(action)
+        elif action.playerId == int32(session.humanPlayerFor(client.participant)):
+          w.reportPurchaseFailure(action)
+        if localSequences[i] != 0:
+          game.settleProductionReservation(action, localSequences[i], accepted)
     game.networkActions.setLen(0)
   game.world.tickWorld(apply)
   if packet.tick mod uint32(DecisionTicks) != 0:
@@ -347,14 +449,15 @@ proc applyPacket*(session: NetworkMatch, packet: RoomMessage) =
   if uint32(game.world.tick) != packet.tick:
     reject("LvD failed to execute authoritative tick")
   game.recorder.recordHash(game.stateHash())
-  session.finished = game.world.over or game.world.tick >= game.maximumTicks
+  session.finished = game.world.over or
+    (game.maximumTicks > 0 and game.world.tick >= game.maximumTicks)
   game.sampleMetrics(session.finished)
   game.metrics.finishTick(game.world.tick)
   client.appliedTick(packet.tick)
   client.appliedSeats = @[]
   for seat in packet.seats: client.appliedSeats.add seat
   session.syncControllers()
-  if packet.tick mod uint32(TickRate) == 0:
+  if packet.tick mod uint32(session.relayTickRate) == 0:
     client.send(RoomMessage(kind: ReportHash, match: client.match,
       tick: packet.tick, hash: game.networkHash()))
   if session.finished:

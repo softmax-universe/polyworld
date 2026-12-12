@@ -18,7 +18,7 @@ elif defined(recordLvd):
 else:
   import ../games/call_to_adventure/[content, game, replays, sim]
 
-when defined(recordGota):
+when defined(recordGota) or defined(recordLvd):
   initializeOptions()
   initializeMatch()
 
@@ -28,8 +28,7 @@ when not defined(headless):
 proc playFile(path: string): tuple[output: string, exitCode: int] =
   ## Verifies a replay in a fresh process using the same game runner.
   execCmdEx(
-    quoteShell(getAppFilename()) & " --replay " & quoteShell(path) &
-    " --seed -123 --ticks 1"
+    quoteShell(getAppFilename()) & " --replay " & quoteShell(path)
   )
 
 when not defined(recordHlf):
@@ -174,7 +173,10 @@ proc testRecording() =
   let rewound = loadReplay(path)
   doAssert rewound.config == config
   doAssert rewound == partial
-  doAssert run.recorder.data == partial
+  when defined(recordGota) or defined(recordLvd):
+    doAssert recordingData() == partial
+  else:
+    doAssert run.recorder.data == partial
   let rewoundPlayback = playFile(path)
   doAssert rewoundPlayback.exitCode == 0, rewoundPlayback.output
 

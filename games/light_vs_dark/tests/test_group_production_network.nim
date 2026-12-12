@@ -2,6 +2,7 @@
 ## In-process relay only: no sockets/server/browser.
 import jsony, polyworld/[rooms, relays, roomclients, tapes]
 import ../[multiplayer, presets, sim, replays, content, controls]
+import constructionfixture
 
 var relay = Relay()
 var clients: seq[RoomClient]
@@ -52,17 +53,10 @@ for client in clients:
     w.players[player].gold = 10000
     w.players[player].wood = 10000
     w.players[player].foodCap = 100
-    var worker: int32
-    for u in w.units:
-      if u.owner == player: worker = u.id; break
     for y in countup(10'i32, w.map.side - 10, 6):
       for x in countup(10'i32, w.map.side - 10, 6):
         if localGroups[player].len < 3 and w.canPlace(BarracksBuilding, x, y):
-          doAssert w.applyBuild(player, worker, BarracksBuilding.ord.int32, x, y)
-          w.buildings[^1].state = BuildingComplete
-          w.buildings[^1].hp = w.buildings[^1].maxHp
-          localGroups[player].add w.buildings[^1].id
-          doAssert w.applyCancel(player, worker)
+          localGroups[player].add w.addFixtureBuilding(player, BarracksBuilding, x, y)
     doAssert localGroups[player].len == 3
     for i, count in [2, 2, 1]:
       for n in 0 ..< count:
@@ -93,8 +87,13 @@ for i, session in sessions:
   doAssert session.game.stateHash() == baseline
   for id in groups[i]: queueSetRally(i.int32, id, 40, 40)
   session.flushSubmissions()
+# Undo the second player's last click before the relay assigns a training ticket.
+let secondWorld = sessions[1].game.world
+doAssert secondWorld.queueSelectedUntrain(1, groups[1], SoldierUnit)
+doAssert secondWorld.selectedTrainingCount(1, groups[1], SoldierUnit) == 8
 exchange()
 var checkedApplied = false
+var newestTicket: array[2, int32]
 for frame in 0 ..< config.maxTicks + 80:
   now += 1.0 / TickRate.float64
   relay.advance(now)
@@ -107,25 +106,40 @@ for frame in 0 ..< config.maxTicks + 80:
     checkedApplied = true
     for session in sessions:
       for i in 0 .. 1:
-        doAssert session.game.world.selectedTrainingCount(i.int32, groups[i], SoldierUnit) == 9,
-          "Reservations must retire at application without double-counting accepted queue"
+        let expectedCount = if i == 1 and session.game.world == secondWorld: 8 else: 9
+        doAssert session.game.world.selectedTrainingCount(i.int32, groups[i], SoldierUnit) == expectedCount
         for id in groups[i]:
           let b = session.game.world.buildings[session.game.world.buildingIndex(id)]
           doAssert b.queueLength == 3
           doAssert b.hasRally and b.rally == tile2(40, 40)
+          newestTicket[i] = max(newestTicket[i], b.queueTickets[2])
+    let world = sessions[0].game.world
+    doAssert not world.queueSelectedUntrain(0, groups[0], ArcherUnit)
+    doAssert world.queueSelectedUntrain(0, groups[0], SoldierUnit)
+    sessions[0].flushSubmissions()
+    exchange()
   if sessions[0].finished and sessions[1].finished: break
 
 doAssert checkedApplied
 for session in sessions:
   doAssert session.finished
-  doAssert session.game.recorder.data.actions.len == 14
+  doAssert session.game.recorder.data.actions.len == 16
   for player in 0'i32 .. 1:
     var trainIds: seq[int32]
+    var cancellations = 0
     for action in session.game.recorder.data.actions:
-      if action.playerId == player and action.kind == ActionTrain:
+      if action.playerId != player: continue
+      if action.kind == ActionTrain:
         trainIds.add action.entityId
         doAssert action.first == SoldierUnit.ord.int32
+      elif action.kind == ActionCancelTraining:
+        inc cancellations
+        doAssert action.entityId == groups[player][2] and action.first == newestTicket[player]
     doAssert trainIds == @[groups[player][2], groups[player][0], groups[player][1], groups[player][2]]
+    doAssert cancellations == 1
+    let world = session.game.world
+    doAssert world.selectedTrainingCount(player, groups[player], SoldierUnit) == 8
+    doAssert world.players[player].gold == unitOf(player, SoldierUnit).gold
   let data = decodeReplay(encodeReplay(session.game.recorder.data))
   let playback = Game(world: initial.clone())
   let cursor = initReplayPlayer(data)
@@ -137,5 +151,5 @@ for session in sessions:
     doAssert playback.stateHash() == hash
   doAssert playback.stateHash() == session.game.stateHash()
 doAssert sessions[0].game.recorder.data.hashes == sessions[1].game.recorder.data.hashes
-echo "PASS group production: 8 accepted trains balanced 3/3/3 per human, 6 rallies, ",
+echo "PASS group production: 8 accepted trains, 6 rallies, 2 right-click cancellations, ",
   sessions[0].game.world.tick, " peer ticks, reservation retirement and both serialized replays"

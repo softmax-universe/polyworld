@@ -14,7 +14,7 @@ proc pickHarvestTree*(
   let (origin, direction) = mouseRay(mouse, windowSize, viewProjection)
   var nearest = float32.high
   for placement in placements:
-    if placement.kind != LightTree or not placement.visible(wood):
+    if not placement.standingTree(wood):
       continue
     let distance = grove.trees.pickProp(
       modelName(placement.kind, placement.variant), origin, direction,

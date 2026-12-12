@@ -187,4 +187,55 @@ block sparseNetworkTeamsAndReplay:
     tape.header.setup.diplomacySettings)
   doAssert playback.stateHash() == first.game.stateHash()
 
+block sparseNetworkFixedTeamReplay:
+  for layout in [CoastalIslandLayout, IslandLayout, RingLayout, ChokepointLayout,
+      WoodlandChokepointLayout, CompactChokepointLayout, GoldRushLayout,
+      WaterGoldRushLayout, MeadowLayout, CompactMeadowLayout]:
+    var config = defaultConfig(6)
+    config.useLayout(layout)
+    config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 1, 0]
+    let snapshot = RoomMessage(
+      kind: RoomState, revision: 2, phase: Playing,
+      tickRate: uint32(TickRate), payload: config.toJson(),
+      seats: @[Seat(owner: 1), Seat(), Seat(owner: 2), Seat(owner: 3),
+        Seat(owner: 4), Seat()],
+      participants: @[Participant(id: 1, name: "Alice"),
+        Participant(id: 2, name: "Bob"), Participant(id: 3, name: "Chan"),
+        Participant(id: 4, name: "Devi")]
+    )
+    let
+      first = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
+        participant: 1, match: 1, snapshot: snapshot), [])
+      second = prepareNetworkMatch(RoomClient(identity: lvdIdentity(),
+        participant: 3, match: 1, snapshot: snapshot), [])
+      teams = @[0'i32, 0, 1, 1]
+    doAssert first.playerSeats == @[0, 2, 3, 4]
+    doAssert first.game.world.diplomacy.settings.teams == teams
+    doAssert first.game.networkHash() == second.game.networkHash()
+    let setup = decodeReplay(encodeReplay(first.game.recorder.data)).header.setup
+    doAssert setup.mapSettings.layout == layout
+    doAssert setup.diplomacySettings.teams == teams
+    let replayMap = generateMap(setup.mapSeed, setup.players.len,
+      setup.mapSettings, setup.diplomacySettings.teams)
+    doAssert setup.mapHash == replayMap.hash
+    let playback = newGame(replayMap, setup.maximumTicks.int32, setup.diplomacySettings)
+    doAssert playback.stateHash() == first.game.stateHash()
+
+block movePlayerToTeamReusesEmptySlot:
+  var config = defaultConfig(6)
+  config.setTeamCount(2)
+  config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 0, 1]
+  # Slots 0 and 1 are occupied; slots 2..5 are empty.
+  config.movePlayerToTeam(0, 1, [0, 1])
+  doAssert config.playerTeam(0) == 1
+  doAssert config.playerTeam(1) == 1
+  doAssert config.populations() == @[3, 3],
+    "Moving a player to a team with an empty slot must not grow that team"
+  # On equal-team layouts with all slots occupied, moving swaps to keep teams equal.
+  config.useLayout(NvnLayout)
+  config.diplomacySettings.teams = @[0'i32, 1, 0, 1, 0, 1]
+  config.movePlayerToTeam(0, 1, [0, 1, 2, 3, 4, 5])
+  doAssert config.playerTeam(0) == 1
+  doAssert config.populations() == @[3, 3]
+
 echo "Team setup, roster edits, sparse network teams and replay passed"

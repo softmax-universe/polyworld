@@ -26,7 +26,10 @@ for scenario in PathingScenario:
           let building = scene.world.buildingIndex(scene.world.blocker[index])
           doAssert building >= 0
           doAssert scene.world.buildings[building].state == BuildingComplete
-  doAssert scene.world.pathQueue.len == PathingUnitCount
+  var queued = 0
+  for queue in scene.world.pathQueues:
+    queued += queue.len
+  doAssert queued == PathingUnitCount
   doAssert Game(world: scene.world).stateHash() ==
     Game(world: repeated.world).stateHash()
   var reached = newSeq[bool](PathingUnitCount)

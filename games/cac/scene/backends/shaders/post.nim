@@ -164,15 +164,26 @@ proc luminance(color: Vec3): float32 =
   result = dot(color, vec3(0.299'f, 0.587'f, 0.114'f))
 
 proc fxaa(point: Vec2): Vec3 =
-  ## Runs the FXAA 3.11 console filter along the local luminance edge.
-  let middle = sampleScene(point)
+  ## Smooths scene edges while leaving the insides of card faces sharp.
+  let
+    center = texture(sceneTexture, point)
+    middle = center.xyz
   if useFxaa < 0.5'f:
     return middle
   let
-    nw = luminance(sampleScene(point + vec2(-1.0'f, -1.0'f) * texel))
-    ne = luminance(sampleScene(point + vec2(1.0'f, -1.0'f) * texel))
-    sw = luminance(sampleScene(point + vec2(-1.0'f, 1.0'f) * texel))
-    se = luminance(sampleScene(point + vec2(1.0'f, 1.0'f) * texel))
+    cornerNw = texture(sceneTexture, point + vec2(-1.0'f, -1.0'f) * texel)
+    cornerNe = texture(sceneTexture, point + vec2(1.0'f, -1.0'f) * texel)
+    cornerSw = texture(sceneTexture, point + vec2(-1.0'f, 1.0'f) * texel)
+    cornerSe = texture(sceneTexture, point + vec2(1.0'f, 1.0'f) * texel)
+    weight = max(center.w, max(max(cornerNw.w, cornerNe.w),
+      max(cornerSw.w, cornerSe.w)))
+  if weight <= 0.0'f:
+    return middle
+  let
+    nw = luminance(cornerNw.xyz)
+    ne = luminance(cornerNe.xyz)
+    sw = luminance(cornerSw.xyz)
+    se = luminance(cornerSe.xyz)
     lm = luminance(middle)
     lumaMin = min(lm, min(min(nw, ne), min(sw, se)))
     lumaMax = max(lm, max(max(nw, ne), max(sw, se)))
@@ -193,7 +204,7 @@ proc fxaa(point: Vec2): Vec3 =
       sampleScene(point + direction * 0.5'f)
     )
     lb = luminance(b)
-  result = if lb < lumaMin or lb > lumaMax: a else: b
+  result = mix(middle, (if lb < lumaMin or lb > lumaMax: a else: b), weight)
 
 proc postFinal*(uv: Vec2, gl_FragCoord: Vec4, fragColor: var Vec4) =
   ## Composes antialiasing, bloom, grading, vignette and one-bit dither.

@@ -1451,6 +1451,51 @@ proc attack*(game: var GameState, attackerId: int, target: Choice): bool =
   of CreatureChoice: game.attackMinion(attackerId, target.creatureId)
   of CanceledChoice, NoTargetChoice, OptionChoice: false
 
+type
+  AttackStep* = enum
+    ## What the next attacker of a chain does when its turn comes.
+    AttackNow  ## It hits the target.
+    SkipAttacker  ## It left the board or can no longer attack.
+    StopAttacks  ## The target is gone, or the match is over: the rest drop.
+    AwaitChoice
+      ## A rule an attack fired waits for a choice: the chain stops, and
+      ## the rest are still ready to attack once it's made.
+
+proc attackStep*(game: GameState, attackerId: int,
+    target: Choice): AttackStep =
+  ## Decides the next attacker of a chain at `target`.
+  if game.gameOver or game.dead(game.currentPlayer):
+    StopAttacks
+  elif game.waitingChoice:
+    AwaitChoice
+  else:
+    let targets = game.attackTargets(attackerId)
+    if targets.len == 0: SkipAttacker
+    elif target in targets: AttackNow
+    else: StopAttacks
+
+proc multiAttack*(game: var GameState, attackerIds: openArray[int],
+    target: Choice): bool =
+  ## The attackers hit `target` one after another, in order. Each must be
+  ## able to attack it when the chain starts, and none may repeat. The
+  ## chain then goes on as `attackStep` decides: an attacker that has left
+  ## the board is skipped, and the rest drop once the target is gone or
+  ## stay ready while a choice waits.
+  if attackerIds.len == 0:
+    return false
+  for i, attackerId in attackerIds:
+    for earlier in attackerIds[0 ..< i]:
+      if earlier == attackerId:
+        return false
+    if target notin game.attackTargets(attackerId):
+      return false
+  for attackerId in attackerIds:
+    case game.attackStep(attackerId, target)
+    of AttackNow: discard game.attack(attackerId, target)
+    of SkipAttacker: discard
+    of StopAttacks, AwaitChoice: break
+  true
+
 proc eligibleAttackers*(game: GameState): seq[int] =
   if game.waitingChoice or game.gameOver or game.dead(game.currentPlayer):
     return

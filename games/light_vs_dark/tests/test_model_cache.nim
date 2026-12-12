@@ -1,10 +1,20 @@
 ## Requires the LvD CharGen library to compare cached and fresh variants.
 
 import
-  std/[sets, tables],
+  std/[math, sets, tables],
   gltf, vmath,
   polyworld/[characters, chargen],
-  ../[appearances, assets, content, factions]
+  ../[appearances, assets, content, factions, specialmodels]
+
+proc meshNodes(root: Node, kind: UnitKind): Table[string, Node] =
+  ## Disambiguates repeated procedural details by their stable traversal order.
+  if kind notin {SkeletonUnit, SpiderUnit}:
+    return partNodes(root)
+  var index = 0
+  for node in root.walkNodes:
+    if node.mesh != nil:
+      result[node.name & "#" & $index] = node
+      inc index
 
 proc vertex(
   node: Node, primitive: Primitive, joints: openArray[Mat4], index: int
@@ -18,8 +28,48 @@ proc vertex(
         primitive.points[index] * primitive.jointWeights[index][component]
   node.mat * point
 
+proc checkUnmerged(model: CharacterModel, kind: UnitKind) =
+  ## Checks custom rigs without forcing their trim textures into a face atlas.
+  doAssert model.mergedMeshes.len == 0
+  let
+    root = model.file.root
+    scene = CharacterScene(shading: ToonCharacters)
+  var
+    ownNodes: HashSet[pointer]
+    visibleMeshes = 0
+    pose: CharacterPose
+  for node in root.walkNodes:
+    ownNodes.incl cast[pointer](node)
+    if node.visible and node.mesh != nil:
+      inc visibleMeshes
+  doAssert visibleMeshes > 1
+  for slot in AnimationSlot:
+    let clip = model.clipIndex(kind.unitClip(slot))
+    for fraction in [0'f, 0.5'f, 1'f]:
+      scene.prepareCharacter(
+        pose, model, vec3(3, 1, -2), 0.7'f, clip,
+        model.clipDuration(clip) * fraction
+      )
+      doAssert pose.toon.meshCount == visibleMeshes
+      for index in 0 ..< pose.toon.meshCount:
+        let mesh = pose.toon.meshes[index]
+        doAssert not mesh.packedParts
+        doAssert cast[pointer](mesh.node) in ownNodes
+        doAssert mesh.node.skin != nil
+        doAssert mesh.joints.len == mesh.node.skin.joints.len
+        for joint in mesh.node.skin.joints:
+          doAssert cast[pointer](joint) in ownNodes
+        for primitive in mesh.node.mesh.primitives:
+          for point in primitive.points:
+            for axis in 0 ..< 3:
+              doAssert classify(point[axis]) notin {fcNan, fcInf, fcNegInf}
+  echo kind, ": ", visibleMeshes, " custom skinned parts; all slots prepare"
+
 proc checkMerged(model: CharacterModel, kind: UnitKind) =
   ## Checks merged geometry against every original part throughout animation.
+  if kind == CatapultUnit:
+    model.checkUnmerged(kind)
+    return
   doAssert model.mergedMeshes.len == 1
   let
     root = model.file.root
@@ -83,9 +133,9 @@ for kind in UnitKind:
     first = cache.loadUnitModel(manifest, original, kind)
     second = cache.loadUnitModel(manifest, recolored, kind)
     fresh = loadUnitModel(manifest, recolored, kind)
-    firstParts = partNodes(first.file.root)
-    secondParts = partNodes(second.file.root)
-    freshParts = partNodes(fresh.file.root)
+    firstParts = meshNodes(first.file.root, kind)
+    secondParts = meshNodes(second.file.root, kind)
+    freshParts = meshNodes(fresh.file.root, kind)
   doAssert first != second
   doAssert first.file.root != second.file.root
   doAssert first.baseTransform == second.baseTransform
@@ -94,13 +144,14 @@ for kind in UnitKind:
   doAssert cache.loadUnitModel(manifest, recolored, kind) == second
   for model in [first, second, fresh]:
     checkMerged(model, kind)
-  let
-    merged = second.mergedMeshes[0]
-    reference = fresh.mergedMeshes[0]
-  doAssert merged != first.mergedMeshes[0]
-  for i, primitive in merged.mesh.primitives:
-    doAssert primitive.colors == reference.mesh.primitives[i].colors
-    doAssert primitive.uvs == reference.mesh.primitives[i].uvs
+  if kind != CatapultUnit:
+    let
+      merged = second.mergedMeshes[0]
+      reference = fresh.mergedMeshes[0]
+    doAssert merged != first.mergedMeshes[0]
+    for i, primitive in merged.mesh.primitives:
+      doAssert primitive.colors == reference.mesh.primitives[i].colors
+      doAssert primitive.uvs == reference.mesh.primitives[i].uvs
   for name, node in secondParts:
     let
       firstNode = firstParts[name]
@@ -112,15 +163,18 @@ for kind in UnitKind:
         firstPrimitive = firstNode.mesh.primitives[i]
         freshPrimitive = freshNode.mesh.primitives[i]
       doAssert primitive != firstPrimitive
-      doAssert primitive.data == firstPrimitive.data
-      doAssert primitive.data != nil
+      if kind notin {SkeletonUnit, SpiderUnit}:
+        doAssert primitive.data == firstPrimitive.data
+        doAssert primitive.data != nil
       doAssert primitive.material != firstPrimitive.material
       doAssert primitive.material.baseColorFactor ==
         freshPrimitive.material.baseColorFactor
       doAssert primitive.points == freshPrimitive.points
       doAssert primitive.normals == freshPrimitive.normals
       doAssert primitive.jointWeights == freshPrimitive.jointWeights
-  let inventory = manifest.presetManifest(original.preset)
+  let inventory =
+    if kind in {SkeletonUnit, SpiderUnit} or kind.specialUnit(): Manifest()
+    else: manifest.presetManifest(original.preset)
   for name in inventory.skinNodes:
     let tint = firstParts[name].mesh.primitives[0].material.baseColorFactor
     doAssert tint.r == original.skinRgb[0]

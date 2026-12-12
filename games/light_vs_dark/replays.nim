@@ -1,6 +1,6 @@
 ## Light vs Dark ordered command replay and playback cursor.
 ##
-## A replay contains the match config, accepted commands, player messages,
+## A replay contains the match config, accepted commands, messages and pings,
 ## and one canonical simulation hash per tick. It never stores bot source.
 
 import
@@ -16,7 +16,7 @@ const
   ReplayFormatVersion* = 9'u16
   ## This client supports only this gameplay version. Bump it when rules change.
   ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 53'u16
+  ReplayGameVersion* = 152'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8
@@ -30,17 +30,44 @@ const
   ActionResearch* = 10'u8
   ActionDeposit* = 11'u8
   ActionChat* = 12'u8
-  ActionKindHigh* = ActionChat
+  ActionPing* = 13'u8
+  ActionRepair* = 14'u8
+  ActionCast* = 15'u8
+  ActionUpgradeTower* = 16'u8
+  ActionClearRally* = 17'u8
+  ActionCancelTraining* = 18'u8
+  ActionAttackGround* = 19'u8
+  ActionHoldFire* = 20'u8
+  ActionHoldPosition* = 21'u8
+  ActionSurrender* = 22'u8
+  ActionFireOnMove* = 23'u8
+  ActionAutoHeal* = 24'u8
+  ActionAutoRaise* = 25'u8
+  ActionSelfPreservation* = 26'u8
+  ActionCancelQueuedBuild* = 27'u8
+  ActionRepeatTraining* = 28'u8
+  ActionCancelResearch* = 29'u8
+  ActionKindHigh* = ActionCancelResearch
+  AppendableActions = {ActionMove, ActionAttackMove, ActionAttack,
+    ActionHarvest, ActionDeposit, ActionBuild, ActionRepair, ActionAttackGround,
+    ActionTrain, ActionResearch, ActionUpgradeTower, ActionSetRally}
 
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 4_000_000
   MaxReplayHashes* = 10_000_000
   MaxReplayChats* = 64 * 1024
     ## Bounds chat actions; the full tape also obeys MaxReplayBytes.
+  MaxReplayPings* = 64 * 1024
+    ## Bounds presentation pings without filling bot mailboxes.
   MaxMatchTicks* = uint32(TickRate) * 60 * 60
-    ## One hour, an absolute ceiling well above any configured match.
+    ## One hour is the largest finite time limit; zero means no time limit.
 
 type
+  MapPingKind* = enum
+    NeutralPing, AttackPing, DefendPing, WarningPing, FallbackPing, HeartPing,
+    BrokenHeartPing
+    ## Serialized by ordinal in the ping action's entity field. Keep zero neutral.
+
   ReplayPlayerSetup* = object
     id*: int32
       ## Zero-based player slot, independent of its faction.
@@ -53,6 +80,7 @@ type
     gridTiles*: uint16
     decisionTicks*: uint16
     maximumTicks*: uint32
+      ## Zero means unlimited; hash count is the saved replay's playback length.
     mapHash*: uint64
       ## Fingerprint of the generated terrain, checked against a fresh
       ## generation at load so a generator change fails by name.
@@ -67,25 +95,41 @@ type
     playerId*: int32
     kind*: uint8
     append*: bool
-      ## Appends a unit order to its FIFO instead of replacing its assignment.
+      ## Queues a unit order, or defers funding for construction and training.
     offset*: FixedVec2
       ## Movement and ground aim offsets from the named tile center.
     entityId*: int32
-      ## The owned acting entity, or zero for diplomacy commands.
+      ## The owned acting entity, a ping type, or zero for diplomacy and surrender.
     first*, second*, third*: int32
       ## Payload interpreted per kind:
       ##   Move      x, y, unused
       ##   Attack    target id, unused, unused
+      ##   AttackGround x, y, zero
+      ##   HoldFire  enabled (0 or 1), zero, zero
+      ##   HoldPosition enabled (0 or 1), zero, zero
+      ##   FireOnMove enabled (0 or 1), zero, zero
+      ##   AutoHeal enabled (0 or 1), zero, zero
+      ##   AutoRaise enabled (0 or 1), zero, zero
+      ##   SelfPreservation enabled (0 or 1), zero, zero
+      ##   Surrender zero, zero, zero
       ##   Harvest   mine id or tile index, tree flag, unused
       ##   Deposit   depot id, zero, zero
+      ##   Repair    building id, zero, zero
+      ##   Cast      spell kind, tile x or unit id, tile y or zero
       ##   Build     building kind, x, y
-      ##   Train     unit kind, unused, unused
+      ##   Train     unit kind, zero, zero
+      ##   RepeatTraining enabled (0 or 1), zero, zero
       ##   Research  research category, zero, zero (next sequential tier)
+      ##   CancelResearch research ticket, zero, zero
+      ##   UpgradeTower tower upgrade kind, zero, zero
       ##   SetRally  x, y, unused
       ##   Cancel    unused, unused, unused
+      ##   CancelQueuedBuild build ticket, zero, zero
       ##   Diplomacy target player, command kind, offer ID
+      ##   Ping      x, y, low 32 bits of the accepted audience
     target*: int32
       ## Chat only: -2 for broadcasts or a zero-based direct recipient.
+      ## Ping only: high 32 bits of the accepted audience.
     text*: string
       ## Chat only: bounded mailbox bytes, filtered as UTF-8 for public display.
 
@@ -101,6 +145,8 @@ type
     data*: ReplayData
     chatCount*: int
       ## Append-only count derived from chat actions, never serialized.
+    pingCount*: int
+      ## Append-only count derived from ping actions, never serialized.
 
   ReplayPlayer* = ref object
     data*: ReplayData
@@ -128,9 +174,9 @@ proc initReplayRecorder*(setup: Setup): ReplayRecorder =
   ReplayRecorder(data: initReplayData(setup))
 
 proc commandCount*(data: ReplayData): int =
-  ## Counts gameplay commands without including presentation chat actions.
+  ## Counts gameplay commands without including chat or map pings.
   for action in data.actions:
-    if action.kind != ActionChat:
+    if action.kind notin {ActionChat, ActionPing}:
       inc result
 
 proc validateChat(action: ReplayAction, setup: Setup) =
@@ -142,21 +188,50 @@ proc validateChat(action: ReplayAction, setup: Setup) =
       fail("replay chat names an unknown target")
   if action.text.len == 0 or action.text.len > MaxChatBytes:
     fail("replay chat has an invalid message length")
-  if action.tick > setup.maximumTicks:
+  if setup.maximumTicks > 0 and action.tick > setup.maximumTicks:
     fail("replay chat exceeds the configured duration")
   if action.append or action.entityId != NoEntity or
     action.first != 0 or action.second != 0 or action.third != 0 or
     action.offset != FixedVec2Zero:
       fail("replay chat has an invalid command payload")
 
+proc pingAudience*(action: ReplayAction): uint64 =
+  ## Restores the immutable recipients from a recorded ping's payload.
+  uint64(cast[uint32](action.third)) or
+    (uint64(cast[uint32](action.target)) shl 32)
+
+proc pingKind*(action: ReplayAction): MapPingKind =
+  ## Interprets the entity field of a validated ping action.
+  MapPingKind(action.entityId)
+
+proc validatePing*(action: ReplayAction, setup: Setup,
+    submission = false) =
+  ## Validates pings independently of decision ticks and owned entities.
+  if action.kind != ActionPing or action.playerId < 0 or
+    int(action.playerId) >= setup.players.len or action.playerId >= 64:
+      fail("replay ping names an unknown sender")
+  if setup.maximumTicks > 0 and action.tick > setup.maximumTicks:
+    fail("replay ping exceeds the configured duration")
+  if action.first < 0 or action.first >= int32(setup.gridTiles) or
+    action.second < 0 or action.second >= int32(setup.gridTiles):
+      fail("replay ping names a tile outside the map")
+  if action.append or action.entityId notin 0'i32 .. int32(high(MapPingKind)) or
+    action.offset != FixedVec2Zero or action.text.len > 0:
+      fail("replay ping has an invalid command payload")
+  let audience = action.pingAudience()
+  if submission:
+    if audience != 0:
+      fail("ping submission cannot choose its recipients")
+  elif (audience and (1'u64 shl action.playerId)) == 0 or
+    (setup.players.len < 64 and (audience shr setup.players.len) != 0):
+      fail("replay ping has an invalid audience")
+
 proc record*(recorder: ReplayRecorder, action: ReplayAction) =
   ## Appends one accepted command in deterministic tick order.
   if recorder == nil:
     return
-  if action.append and action.kind notin
-      {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild}:
-    fail("replay action kind cannot append unit orders")
+  if action.append and action.kind notin AppendableActions:
+    fail("replay action kind cannot append")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
   if action.kind == 0 or action.kind > ActionKindHigh:
@@ -168,11 +243,17 @@ proc record*(recorder: ReplayRecorder, action: ReplayAction) =
     action.validateChat(recorder.data.header.setup)
     if recorder.chatCount >= MaxReplayChats:
       fail("replay chat limit exceeded")
+  elif action.kind == ActionPing:
+    action.validatePing(recorder.data.header.setup)
+    if recorder.pingCount >= MaxReplayPings:
+      fail("replay ping limit exceeded")
   elif action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")
   recorder.data.actions.appendAction(action, MaxReplayActions)
   if action.kind == ActionChat:
     inc recorder.chatCount
+  elif action.kind == ActionPing:
+    inc recorder.pingCount
 
 proc recordAction*(
     recorder: ReplayRecorder,
@@ -217,8 +298,6 @@ proc validateSetup(setup: Setup) =
     fail("replay setup has an unsupported map size")
   if setup.decisionTicks != uint16(DecisionTicks):
     fail("replay setup has an unsupported decision interval")
-  if setup.maximumTicks == 0:
-    fail("replay setup has an invalid duration")
   if setup.maximumTicks > MaxMatchTicks:
     fail("replay setup duration exceeds the match limit")
   if setup.maximumTicks > uint32(MaxReplayHashes):
@@ -246,20 +325,21 @@ proc validateSetup(setup: Setup) =
 
 proc validateAction*(action: ReplayAction, setup: Setup) =
   ## Validates one command's kind, ownership range, and payload bounds.
-  if action.append and action.kind notin
-      {ActionMove, ActionAttackMove, ActionAttack, ActionHarvest, ActionDeposit,
-        ActionBuild}:
-    fail("replay action kind cannot append unit orders")
+  if action.append and action.kind notin AppendableActions:
+    fail("replay action kind cannot append")
   if not action.offset.validTileOffset:
     fail("replay point offset is outside its tile")
   if action.kind == 0 or action.kind > ActionKindHigh:
     fail("replay action kind is invalid")
   if action.playerId < 0 or int(action.playerId) >= setup.players.len:
     fail("replay action names an unknown player")
-  if action.tick > setup.maximumTicks:
+  if setup.maximumTicks > 0 and action.tick > setup.maximumTicks:
     fail("replay action exceeds the configured duration")
   if action.kind == ActionChat:
     action.validateChat(setup)
+    return
+  if action.kind == ActionPing:
+    action.validatePing(setup)
     return
   if action.target != 0 or action.text.len > 0:
     fail("replay command has an unexpected chat payload")
@@ -273,6 +353,29 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         fail("replay action names a tile outside the map")
 
   case action.kind
+  of ActionSurrender:
+    if action.entityId != NoEntity or action.first != 0 or action.second != 0 or
+        action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay surrender command is invalid")
+  of ActionCast:
+    if not action.entityId.isUnitId or
+        action.first notin 0'i32 .. SpellKind.high.ord.int32 or
+        action.offset != FixedVec2Zero:
+      fail("replay spell command is invalid")
+    case SpellKind(action.first)
+    of DarkVisionSpell, PoisonCloudSpell:
+      requireTile(action.second, action.third)
+    of FleshBindSpell:
+      if not action.second.isUnitId or action.third != 0:
+        fail("replay spell command has an invalid unit target")
+    of RaiseDeadSpell, SpidersSpell, DaemonSpell:
+      if action.second != 0 or action.third != 0:
+        fail("replay spell command has an unused target")
+  of ActionRepair:
+    if not action.entityId.isUnitId or not action.first.isPlayerBuildingId or
+        action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      fail("replay repair command is invalid")
   of ActionDeposit:
     if not action.entityId.isUnitId or not action.first.isPlayerBuildingId or
         action.second != 0 or action.third != 0 or
@@ -284,6 +387,12 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
         action.second != 0 or action.third != 0 or
         action.offset != FixedVec2Zero:
       fail("replay research command is invalid")
+  of ActionUpgradeTower:
+    if not action.entityId.isPlayerBuildingId or
+        action.first notin GuardTowerUpgrade.ord.int32 .. TowerUpgrade.high.ord.int32 or
+        action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      fail("replay tower upgrade command is invalid")
   of ActionDiplomacy:
     if action.entityId != NoEntity or action.offset != FixedVec2Zero or
       action.first < 0 or action.first >= int32(setup.players.len) or
@@ -300,6 +409,16 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay attack does not name a unit")
     if not (action.first.isUnitId or action.first.isBuildingId):
       fail("replay attack does not name an entity")
+  of ActionAttackGround:
+    if not action.entityId.isUnitId or action.third != 0:
+      fail("replay ground attack command is invalid")
+    requireTile(action.first, action.second)
+  of ActionHoldFire, ActionHoldPosition, ActionFireOnMove, ActionAutoHeal,
+      ActionAutoRaise, ActionSelfPreservation:
+    if not action.entityId.isUnitId or action.first notin 0'i32 .. 1'i32 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay unit stance command is invalid")
   of ActionHarvest:
     if not action.entityId.isUnitId:
       fail("replay harvest does not name a unit")
@@ -314,7 +433,7 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay harvest has an invalid resource flag")
   of ActionBuild:
     if not action.entityId.isUnitId:
-      fail("replay build does not name a peon")
+      fail("replay build does not name a worker")
     if action.first < 0 or action.first > int32(BuildableHigh.ord):
       fail("replay build names an unbuildable structure")
     if action.offset != FixedVec2Zero:
@@ -325,10 +444,36 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
       fail("replay train does not name a structure")
     if action.first < 0 or action.first > int32(UnitKind.high.ord):
       fail("replay train names an unknown unit")
+    if action.second != 0 or action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay train has an invalid command payload")
+  of ActionRepeatTraining:
+    if not action.entityId.isPlayerBuildingId or action.first notin 0'i32 .. 1'i32 or
+        action.second != 0 or action.third != 0 or action.offset != FixedVec2Zero:
+      fail("replay repeat training command is invalid")
   of ActionSetRally:
     if not action.entityId.isPlayerBuildingId:
       fail("replay rally does not name a structure")
     requireTile(action.first, action.second)
+  of ActionClearRally:
+    if not action.entityId.isPlayerBuildingId or
+        action.first != 0 or action.second != 0 or action.third != 0 or
+        action.offset != FixedVec2Zero:
+      fail("replay clear rally command is invalid")
+  of ActionCancelTraining:
+    if not action.entityId.isPlayerBuildingId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay training cancellation is invalid")
+  of ActionCancelResearch:
+    if not action.entityId.isPlayerBuildingId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay research cancellation is invalid")
+  of ActionCancelQueuedBuild:
+    if not action.entityId.isUnitId or action.first <= 0 or
+        action.second != 0 or action.third != 0 or action.append or
+        action.offset != FixedVec2Zero:
+      fail("replay build cancellation is invalid")
   of ActionCancel:
     if not (action.entityId.isUnitId or action.entityId.isPlayerBuildingId):
       fail("replay cancel does not name an owned entity")
@@ -337,7 +482,7 @@ proc validateAction*(action: ReplayAction, setup: Setup) =
 
 proc validate*(data: ReplayData) =
   ## Validates setup, commands, message bounds, and recorded tick coverage.
-  data.config.validateConfig(data.header.setup.players.len)
+  data.config.validateConfig(data.header.setup.players.len, allowUnlimited = true)
   if data.config.seed != data.header.setup.mapSeed or
     data.config.maxTicks != int32(data.header.setup.maximumTicks):
       fail("replay configuration does not match its simulation setup")
@@ -351,11 +496,12 @@ proc validate*(data: ReplayData) =
     fail("replay action limit exceeded")
   if data.hashes.len > MaxReplayHashes:
     fail("replay hash limit exceeded")
-  if data.hashes.len > int(setup.maximumTicks):
+  if setup.maximumTicks > 0 and data.hashes.len > int(setup.maximumTicks):
     fail("replay hashes exceed the configured duration")
   var
     lastTick = 0'u32
     chatCount = 0
+    pingCount = 0
   for index, action in data.actions:
     if action.tick > uint32(data.hashes.len):
       fail("replay action exceeds the recorded duration")
@@ -366,6 +512,10 @@ proc validate*(data: ReplayData) =
       inc chatCount
       if chatCount > MaxReplayChats:
         fail("replay chat limit exceeded")
+    elif action.kind == ActionPing:
+      inc pingCount
+      if pingCount > MaxReplayPings:
+        fail("replay ping limit exceeded")
     lastTick = action.tick
   try:
     data.metrics.validate(

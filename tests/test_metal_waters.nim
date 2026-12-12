@@ -55,6 +55,8 @@ for samples in [1, 4]:
   pushTarget(scene)
   clear(color(0, 0, 0, 1), stencil = true)
   draw(fill, vertices, 3, DrawState(depthTest: true, depthWrite: true))
+  captureScene(ivec2(0))
+  doAssert metalRenderer.target == scene
   captureScene(ivec2(64))
   doAssert metalRenderer.target == scene
   beginReflection(ivec2(64))

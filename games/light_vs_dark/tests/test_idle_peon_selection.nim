@@ -1,6 +1,6 @@
 ## Idle-worker cycling selects owned available peons without changing the world.
-import trafficfixture
-import ../[replays, unitselection]
+import trafficfixture, constructionfixture
+import ../[replays, shortcuts, unitselection]
 
 block stableCycleAndReadOnlySelection:
   let
@@ -61,3 +61,34 @@ block invalidScopesAndEmptySelection:
   doAssert w.nextIdlePeon(w.players.len.int32, NoEntity) == NoEntity
 
 echo "Busy, dead, queued and out-of-scope workers are excluded"
+
+block townHallCycle:
+  let
+    w = trafficFixture(0, "open").world
+    first = w.nextTownHall(0, NoEntity)
+    worker = w.spawnUnit(0, PeonUnit, tile2(29, 30))
+  w.players[0].gold = 20000
+  w.players[0].wood = 20000
+  var halls = @[first]
+  for (x, y) in [(30'i32, 30'i32), (40'i32, 30'i32)]:
+    doAssert w.applyBuild(0, worker, TownHallBuilding.ord.int32, x, y)
+    halls.add w.awaitFoundation(0, TownHallBuilding, x, y)
+    doAssert w.applyCancel(0, worker)
+  let before = Game(world: w).stateHash()
+  var state: ShortcutState
+  var primary = worker
+  for expected in halls & @[first]:
+    let matched = state.pressShortcut(DefaultShortcuts, 'H', 0,
+      actions = w.contextualActions(0, [primary]) + {TownHallCycleShortcut})
+    doAssert matched.action == TownHallCycleShortcut.ord
+    primary = w.nextTownHall(0, primary)
+    doAssert primary == expected
+    doAssert state.pressShortcut(DefaultShortcuts, 'H', 0).action == -1
+    state.releaseShortcut('H')
+  doAssert w.nextTownHall(1, first) notin halls
+  doAssert w.nextTownHall(-1, NoEntity) == NoEntity
+  doAssert Game(world: w).stateHash() == before
+  w.damageEntity(halls[1], w.buildings[w.buildingIndex(halls[1])].hp)
+  doAssert w.nextTownHall(0, first) == halls[2]
+
+echo "Town Hall hotkey wraps, skips destroyed Halls and preserves simulation state"

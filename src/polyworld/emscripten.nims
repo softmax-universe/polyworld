@@ -21,6 +21,7 @@ proc setupEmscripten*(
   ## preload roots below their cache directory.
   when defined(emscripten):
     let
+      checking = getCommand() == "check"
       repoDir = gameDir / ".." / ".."
       dataDir = getEnv("POLYWORLD_ART", repoDir / ".." / "polyworld_art")
       outputDir =
@@ -44,9 +45,10 @@ proc setupEmscripten*(
         preJs.add " --pre-js " & quoteShell(path)
     var preload = "--preload-file " & quoteShell(dataDir & "@/polyworld_art")
     var logo = ""
-    if not dirExists(outputDir):
+    if not checking and not dirExists(outputDir):
       mkDir(outputDir)
-    if game.len > 0:
+    # Semantic checks do not execute packers and must not require staged assets.
+    if game.len > 0 and not checking:
       let
         variant = if defined(webPng): "png" else: "ktx2"
         cache = repoDir / "tmp" / "webassets" / (game & "-" & variant)
@@ -83,7 +85,9 @@ proc setupEmscripten*(
           @["base", "rusher", "puller", "jev", "khors", "lane_sustain",
             "red-kite", "black-kite", "cogas"]
         else:
-          @["base"]
+          @["base", "beliy", "podlyanka", "natisk", "chernoknizhnik",
+            "macromackie-dec-5", "james-botts-dec-7", "nightjar",
+            "wave5_siege"]
       for bot in bots:
         preload.add " --preload-file " & quoteShell(
           gameDir / "players" / (bot & ".bas") &
@@ -92,10 +96,12 @@ proc setupEmscripten*(
         "_main,_malloc,_free,_windy_websocket_open_callback," &
         "_windy_websocket_message_callback,_windy_websocket_error_callback," &
         "_windy_websocket_close_callback")
-    let shellData = readFile(shellTemplate).replace("<!-- GAME_LOGO -->", logo)
-    if not fileExists(shellFile) or readFile(shellFile) != shellData:
-      writeFile(shellFile, shellData)
-    switch("nimcache", outputDir / "tmp")
+    if not checking:
+      let shellData = readFile(shellTemplate).replace("<!-- GAME_LOGO -->", logo)
+      if not fileExists(shellFile) or readFile(shellFile) != shellData:
+        writeFile(shellFile, shellData)
+    if not checking:
+      switch("nimcache", outputDir / "tmp")
     switch("threads", "off")
     --os:linux
     --cpu:wasm32

@@ -51,8 +51,8 @@ block gpuUpdates:
     taller = fixturePlacement(fixtureModel(texture, 2), 10)
   propPlacements = @[tree, house]
   bakeTerrain()
+  doAssert mesh.len == 0
   let
-    ground = mesh
     groundUpload = readBuffer(vertexBuffer)
     forestBuffer = texturedBatches[groupIndex(-1)].vertexBuffer
     forestHandle = forestBuffer.handle
@@ -68,7 +68,6 @@ block gpuUpdates:
   doAssert readBuffer(forestBuffer) == forestUpload
   doAssert texturedBatches[groupIndex(10)].vertexBuffer == houseBuffer
   doAssert readBuffer(houseBuffer) != houseUpload
-  doAssert mesh == ground
   doAssert readBuffer(vertexBuffer) == groundUpload
 
   echo "Testing removal releases buffers and replay restoration recreates them"
@@ -87,7 +86,7 @@ block gpuUpdates:
   propPlacements = @[fixturePlacement(PropModel(textureArray: texture), 10)]
   bakeProps()
   doAssert texturedBatches.len == 1
-  doAssert texturedBatches[0].mesh.len == 0
+  doAssert texturedBatches[0].vertexCount == 0
   for i in 0 ..< 4:
     propPlacements.setLen(0)
     bakeProps()

@@ -27,7 +27,7 @@ doAssert glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
 initTerrain(treeStyle = NoTrees, rockStyle = NoRocks,
   terrainStyle = GeneratedTerrain, settings = TerrainAssets(size: 256))
 initSunShadows(lightRadius = 60)
-let grove = generateGrove(73021, {LightTree, LightRock})
+let grove = generateGrove(73021, {LightTree, LightRock}, withStumps = true)
 let art = loadBuildingArt(grove, factions = [Emerald, Emerald])
 let world = trafficFixture(0, "open").world
 var enemyIndex = -1
@@ -71,14 +71,19 @@ proc buildingCentre(b: Building): Vec3 =
   vec3(b.origin.x.float32 + b.footprint.width.float32 / 2 - half, 0,
     b.origin.y.float32 + b.footprint.depth.float32 / 2 - half)
 macro productionPlacement(): untyped =
+  result = newStmtList()
+  var found = 0
   for node in parseStmt(staticRead("../graphics.nim")):
     if node.kind == nnkProcDef and node[0].repr == "runGraphics*":
       for child in node[^1]:
-        if child.kind == nnkProcDef and child[0].repr == "placeSceneProps":
-          result = child
-          result[4] = newEmptyNode() # profiling pragma is not relevant here
-          return
-  error("Missing production placement")
+        if child.kind == nnkProcDef and child[0].repr in [
+            "placeSceneProps", "drawWorldBuildings", "drawWorldBuildingsSunDepth"]:
+          var copy = child
+          copy[4] = newEmptyNode() # profiling pragma is not relevant here
+          result.add copy
+          inc found
+  if found != 3:
+    error("Missing production placement or immediate building draw procs")
 productionPlacement()
 
 proc draw(kind: int, viewer = -1'i32): int =
@@ -90,6 +95,7 @@ proc draw(kind: int, viewer = -1'i32): int =
   if kind == 1:
     beginSunDepthPass(0)
     drawTerrainSunDepth(vertexCount = 0)
+    drawWorldBuildingsSunDepth()
     var pixels = newSeq[float32](SunShadowMapSize * SunShadowMapSize)
     glReadPixels(0, 0, SunShadowMapSize, SunShadowMapSize,
       GL_DEPTH_COMPONENT, cGL_FLOAT, pixels[0].addr)
@@ -104,6 +110,7 @@ proc draw(kind: int, viewer = -1'i32): int =
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     if kind == 0:
       drawTerrain(vp, drawGround = false)
+      drawWorldBuildings(vp)
     if kind == 2:
       let forward = normalize(center - (center + vec3(6, 9, 12)))
       let right = normalize(cross(forward, vec3(0, 1, 0)))
@@ -175,9 +182,11 @@ let treeTile = world.map.tileIndex(40, 40)
 scenery = @[GrovePlacement(kind: LightTree, tile: treeTile, variant: 0,
   position: center, scale: 1.0'f)]
 world.treeWood[treeTile] = 100
-doAssert draw(0) > 10
+let treePixels = draw(0)
+doAssert treePixels > 10
 world.treeWood[treeTile] = 0
-doAssert draw(0) == 0
+let stumpPixels = draw(0)
+doAssert stumpPixels > 0 and stumpPixels < treePixels
 echo "Whole buildings, resources, and owner-aware combat effects passed"
 
 effects.closeParticles()

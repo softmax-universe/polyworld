@@ -76,16 +76,83 @@ proc main() {.async.} =
   await observer.send(RoomMessage(kind: JoinRoom, room: secondInvite))
   discard await observer.until(Failure)
   host = await connect(url, token)
-  discard await host.create()
-  # Leave the sole participant completely inactive; keep the outside observer alive.
+  let timeoutInvite = await host.create()
+  await host.send(RoomMessage(kind: ClaimSeat, seat: 0, name: "Human"))
+  discard await host.until(RoomState)
+  await host.send(RoomMessage(kind: ClaimSeat, seat: 1, name: "Private bot",
+    seatKind: BotSeat))
+  discard await host.until(RoomState)
+  await watcher.send(RoomMessage(kind: JoinRoom, room: timeoutInvite))
+  let setup = await watcher.until(RoomState)
+  doAssert setup.seats[0].owner == host.id and setup.seats[1].owner == host.id
+  # Leave the controller inactive while another person remains in the room.
   for second in 0 ..< 17:
     await sleepAsync(1000)
     await observer.send(RoomMessage(kind: Keepalive))
     discard await observer.until(Keepalive)
-  doAssert (await observer.listings()).len == 0, "15-second timeout must delete room"
+    await watcher.send(RoomMessage(kind: Keepalive))
+    discard await watcher.until(Keepalive)
+  let rooms = await observer.listings()
+  doAssert rooms.len == 1 and rooms[0].occupied == 0,
+    "A timed-out player's seats must be empty while the room remains open"
+  await watcher.send(RoomMessage(kind: ClaimSeat, seat: 0, name: "Replacement"))
+  let reclaimed = await watcher.until(RoomState)
+  doAssert reclaimed.participant == watcher.id
+  doAssert reclaimed.seats[0].owner == watcher.id
+  doAssert reclaimed.seats[1] == Seat()
+  await watcher.send(RoomMessage(kind: LeaveRoom))
+  discard await watcher.until(RoomState, emptyRoom = true)
+  doAssert (await observer.listings()).len == 0
   observer.socket.hangup()
   watcher.socket.hangup()
   host.socket.hangup()
-  echo "Socket cleanup passed: spectator retention, Leave, disconnect, timeout, listing disappearance, stale invites and reconnect non-resurrection"
+
+  let solo = await connect(url)
+  let liveInvite = await solo.create()
+  await solo.send(RoomMessage(kind: ClaimSeat, seat: 0, name: "Survivor"))
+  let liveSetup = await solo.until(RoomState)
+  await solo.send(RoomMessage(kind: StartMatch, revision: liveSetup.revision,
+    hash: liveSetup.setupHash()))
+  let initial = await solo.until(BeginMatch)
+  await solo.send(RoomMessage(kind: SubmitCommand, match: initial.match,
+    seat: 0, sequence: 1, payload: "accepted before restart"))
+  var admitted = await solo.until(TickPacket)
+  while admitted.commands.len == 0:
+    admitted = await solo.until(TickPacket)
+  await solo.send(RoomMessage(kind: AppliedTick, match: initial.match,
+    tick: admitted.tick))
+  solo.socket.hangup()
+  await sleepAsync(100)
+
+  let restored = Client(socket: await newWebSocket(url))
+  await restored.send(RoomMessage(kind: Hello, name: "Restarted client",
+    token: solo.token, flag: true,
+    identity: GameIdentity(game: "cleanup-socket-test", gameplay: 1, protocol: 1)))
+  let welcome = await restored.until(Welcome)
+  doAssert welcome.flag and welcome.match == initial.match
+  doAssert welcome.participant == solo.id and welcome.sequence == 1
+  let liveState = await restored.until(RoomState)
+  doAssert liveState.room == liveInvite and liveState.seats[0].owner == solo.id
+  doAssert (await restored.until(BeginMatch)).hash == initial.hash
+  await restored.send(RoomMessage(kind: Catchup, match: initial.match))
+  for i in 0 ..< 100:
+    let packet = await restored.next()
+    doAssert packet.kind != Failure, packet.detail
+    if packet.kind == TickPacket and packet.tick == admitted.tick:
+      doAssert packet.commands == admitted.commands
+      break
+    doAssert packet.kind != CaughtUp, "Catch-up omitted the original command"
+  await restored.send(RoomMessage(kind: AppliedTick, match: initial.match,
+    tick: admitted.tick))
+  await restored.send(RoomMessage(kind: SubmitCommand, match: initial.match,
+    seat: 0, sequence: 2, payload: "accepted after restart"))
+  var newCommand = await restored.until(TickPacket)
+  while newCommand.tick <= admitted.tick or newCommand.commands.len == 0:
+    newCommand = await restored.until(TickPacket)
+  doAssert newCommand.commands[0].sequence == 2
+  await restored.send(RoomMessage(kind: LeaveRoom))
+  discard await restored.until(RoomState, emptyRoom = true)
+  restored.socket.hangup()
+  echo "Socket cleanup, crash recovery, and command continuation passed"
 
 waitFor main()

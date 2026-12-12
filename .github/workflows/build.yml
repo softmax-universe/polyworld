@@ -20,6 +20,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - name: Install UnZip for Windows Nim setup
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
       - uses: treeform/setup-nim-action@v6
       - name: Install dependencies
         shell: bash
@@ -32,3 +35,12 @@ jobs:
         run: |
           nim check -d:release tests/unit_tests.nim
           nim r -d:release tests/unit_tests.nim
+      - name: Test LvD replay storage
+        run: nim r -d:release games/light_vs_dark/tests/test_recording_library.nim
+      - name: Test Softmax accounts (RFC 8628)
+        shell: bash
+        run: |
+          if [ ! -d ../aide-sdk ]; then
+            git clone --depth 1 https://github.com/softmax-universe/aide-sdk.git ../aide-sdk
+          fi
+          nim r -d:cogent tests/test_softmaxaccounts.nim

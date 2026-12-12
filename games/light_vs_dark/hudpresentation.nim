@@ -1,7 +1,9 @@
 ## Live selection presentation; never caches cargo or reads player stockpiles.
-import content, sim
+import attackorders, content, sim, symbols
 import chroma, pixie, silky, vmath
 import polyworld/[chrome, gameuis]
+
+const HoldFireIcon* = "lvd_hold_fire"
 
 proc hallDefeatWarning*(world: World, playerSlot: int32): string =
   ## The local seat alone sees the authoritative, tick-based grace period.
@@ -14,14 +16,8 @@ proc hallDefeatWarning*(world: World, playerSlot: int32): string =
   if ticks > 0:
     result = "No Town Hall — defeat in " & $((ticks + TickRate - 1) div TickRate) & "s"
 
-proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) =
-  ## Preserve the authored colors when available. Fade the entire unavailable
-  ## well, not just the sprite: the dark atlas art otherwise disappears into
-  ## equally bright chrome. Silky uses premultiplied GL_ONE blending, so the
-  ## neutral veil's RGB must already be premultiplied (not RGB 255 + low alpha).
-  sk.drawWellImage(slot, key, iconSize = 64)
-  if not ready:
-    sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, 200))
+proc drawCommandBorder*(sk: Silky, slot: GameUiPanel, ready: bool) =
+  ## Uses the action card border to signal when a command is available.
   let edge = if ready: rgbx(255, 219, 117, 255)
     else: rgbx(54, 60, 70, 255)
   let thickness = if ready: 2'f32 else: 1'f32
@@ -32,25 +28,107 @@ proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool) 
   sk.drawRect(slot.origin + vec2(slot.size.x - thickness, 0),
     vec2(thickness, slot.size.y), edge)
 
+proc drawBuildPortrait*(sk: Silky, slot: GameUiPanel, key: string, ready: bool,
+    veilAlpha = 200'u8, iconSize = 64'f32) =
+  ## Preserve the authored colors when available. Fade the entire unavailable
+  ## well, not just the sprite: the dark atlas art otherwise disappears into
+  ## equally bright chrome. Silky uses premultiplied GL_ONE blending, so the
+  ## neutral veil's RGB must already be premultiplied (not RGB 255 + low alpha).
+  sk.drawWellImage(slot, key,
+    iconSize = min(iconSize, min(slot.size.x, slot.size.y)))
+  if not ready:
+    sk.drawRect(slot.origin, slot.size, rgbx(3, 4, 5, veilAlpha))
+  sk.drawCommandBorder(slot, ready)
+
+proc drawStancePortrait*(sk: Silky, slot: GameUiPanel, icon, status: string,
+    stance: SelectedStance) =
+  ## Gives the stance glyph and its readable status separate space on the card.
+  sk.drawSlot(slot)
+  sk.drawCommandBorder(slot, true)
+  let
+    iconSize = 36'f32
+    iconOpacity = case stance
+      of StanceOff: 64'u8
+      of StanceMixed: 153'u8
+      of StanceOn: 255'u8
+    badgeSize = vec2(34, 16)
+    badgeOrigin = slot.origin + vec2(slot.size.x - badgeSize.x - 2, 2)
+    badgeColor = case stance
+      of StanceOff: rgbx(192, 198, 208, 255)
+      of StanceMixed: rgbx(229, 204, 150, 255)
+      of StanceOn: rgbx(178, 220, 175, 255)
+  sk.drawSprite(icon, slot.origin + vec2((slot.size.x - iconSize) / 2, 13),
+    vec2(iconSize), rgba(255, 255, 255, iconOpacity).rgbx)
+  sk.drawRect(badgeOrigin, badgeSize, badgeColor)
+  sk.drawLabel(status, badgeOrigin, badgeSize, rgbx(0, 0, 0, 255), "Small",
+    CenterAlign)
+
+proc drawTrainingCount*(sk: Silky, slot: GameUiPanel, queueCount: int) =
+  ## Keeps queued work prominent even when the purchase button is disabled.
+  if queueCount <= 0: return
+  let
+    badgeSize = vec2(24, 18)
+    origin = slot.origin + slot.size - badgeSize - vec2(2)
+  sk.drawRect(origin, badgeSize, rgbx(255, 219, 117, 255))
+  sk.drawLabel($queueCount, origin, badgeSize, rgbx(18, 20, 25, 255),
+    if queueCount < 100: "Bold" else: "Small", CenterAlign)
+
 proc drawTrainPortrait*(sk: Silky, slot: GameUiPanel, key: string,
-    tint: ColorRGBX, ready: bool, queueCount: int) =
-  ## Tint is the runtime player's actual faction color, not its seat ordinal.
-  ## Keep symbols pale against a full-strength faction field. Fade unavailable
-  ## commands before drawing the badge: existing queued work stays legible.
+    tint: ColorRGBX, ready: bool, queueCount: int, modelPortrait = false,
+    portraitTopPadding = 0'f32) =
+  ## Frames full-color models with grass and preserves faction colors for symbols.
   sk.drawSlot(slot)
   let inner = slot.inset(2)
-  sk.drawRect(inner.origin, inner.size, tint)
-  let iconSize = min(64'f32, min(inner.size.x, inner.size.y))
-  sk.drawSprite(key, slot.origin + (slot.size - vec2(iconSize)) * 0.5'f32,
+  let
+    padding = vec2(0, portraitTopPadding)
+    artSize = inner.size - padding
+    side = min(artSize.x, artSize.y)
+    iconSize = if modelPortrait: side else: min(64'f, side)
+  if modelPortrait:
+    sk.drawSprite(GrassPortraitKey, inner.origin, inner.size)
+  else:
+    sk.drawRect(inner.origin, inner.size, tint)
+  sk.drawSprite(key, inner.origin + padding + (artSize - vec2(iconSize)) * 0.5'f32,
     vec2(iconSize), rgbx(255, 255, 255, 255))
   if not ready:
-    sk.drawRect(inner.origin, inner.size, rgbx(3, 4, 5, 170))
-  if queueCount > 0:
-    let badgeSize = vec2(20, 18)
-    let origin = slot.origin + slot.size - badgeSize - vec2(2)
-    sk.drawRect(origin, badgeSize, rgbx(18, 20, 25, 255))
-    sk.drawLabel($queueCount, origin, badgeSize, rgbx(255, 219, 117, 255),
-      "Small", CenterAlign)
+    sk.drawRect(inner.origin, inner.size,
+      rgbx(3, 4, 5, if modelPortrait: 116 else: 170))
+  sk.drawTrainingCount(slot, queueCount)
+
+proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
+    funding: TrainingFunding, repeating: bool) =
+  ## A blue stripe marks an unfunded slot, including a blocked front slot.
+  if funding == TrainingWaiting:
+    let waiting = rgbx(119, 189, 240, 255)
+    sk.drawRect(slot.origin + vec2(2), vec2(slot.size.x - 4, 2), waiting)
+    if slot.size.x >= 42:
+      let
+        size = vec2(slot.size.x - 4, 14)
+        at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+      sk.drawRect(at, size, rgbx(13, 22, 35, 255))
+      sk.drawLabel("Unpaid", at, size, waiting, "Small", CenterAlign)
+  if repeating:
+    let
+      side = min(14'f32, slot.size.x * 0.45'f32)
+      at = slot.origin + vec2(slot.size.x - side - 2, 4)
+    sk.drawRect(at, vec2(side), rgbx(13, 22, 35, 255))
+    sk.drawSprite("loop", at, vec2(side), rgbx(161, 225, 179, 255))
+
+proc drawTrainingFoodWait*(sk: Silky, slot: GameUiPanel) =
+  ## Marks a completed trainee that needs more food to spawn.
+  let
+    size = vec2(slot.size.x - 4, 14)
+    at = slot.origin + vec2(2, slot.size.y - size.y - 2)
+    warning = rgbx(247, 207, 145, 255)
+  sk.drawRect(at, size, rgbx(48, 34, 23, 255))
+  if slot.size.x < 34:
+    let side = min(size.x, size.y)
+    sk.drawSprite("food", at + (size - vec2(side)) * 0.5'f, vec2(side))
+  else:
+    const FullLabel = "Needs food"
+    let label = if sk.getTextSize("Small", FullLabel).x <= size.x: FullLabel
+      else: "Food"
+    sk.drawLabel(label, at, size, warning, "Small", CenterAlign)
 
 proc drawTrainCosts*(sk: Silky, slot: GameUiPanel, gold, wood: int32) =
   ## Unit costs occupy the upper two rows, leaving the lower-right count clear.
@@ -90,18 +168,19 @@ proc cargoLabel*(unit: Unit): string =
   if result.len == 0: result = "CARGO: EMPTY"
 
 proc manaLabel*(unit: Unit): string =
-  ## Only the live portrait Cleric, never a summed group resource.
-  if unit == nil or unit.kind != ClericUnit or unit.hp <= 0 or
+  ## Shows the selected caster's pool rather than a summed group resource.
+  if unit == nil or unit.kind notin {ClericUnit, MageUnit} or unit.hp <= 0 or
       unit.state == UnitDying: return ""
-  "MANA " & $unit.mana & "/" & $ClericMaxMana
+  "MANA " & $unit.mana & "/" & $CasterMaxMana
 
 proc drawClericMana*(sk: Silky, panel: GameUiPanel, cleric: Unit) =
+  ## Draws the shared mana panel for either caster role.
   let label = cleric.manaLabel
   if label.len == 0: return
-  sk.drawLabel("PORTRAIT CLERIC", panel.origin, vec2(panel.size.x, 20),
+  sk.drawLabel("PORTRAIT CASTER", panel.origin, vec2(panel.size.x, 20),
     rgbx(166, 174, 190, 255), "Small")
   sk.drawValueBar(panel.origin + vec2(0, 23), vec2(panel.size.x, 23),
-    cleric.mana.float32, ClericMaxMana.float32, rgbx(90, 140, 240, 255), label)
+    cleric.mana.float32, CasterMaxMana.float32, rgbx(90, 140, 240, 255), label)
 
 proc drawWorkerCargo*(sk: Silky, panel: GameUiPanel, worker: Unit) =
   ## This caption explicitly refers to the large portrait, not the group.

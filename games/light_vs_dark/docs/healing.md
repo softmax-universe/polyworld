@@ -1,56 +1,146 @@
-# Cleric automatic healing
+# Spellcasting and healing
 
-Both factions use identical support balance; their existing attacks are unchanged.
+Both player appearances use Necrolytes and Warlocks, based on the WC1 Orc caster
+roster. There are six researched spells, three per caster type. Flesh Bind replaces
+the original Unholy Armor with healing. Necrolytes cannot cast Warlock spells,
+and Warlocks cannot cast Necrolyte spells. Basic attacks are separate from these
+six unlocks. Necrolytes automatically heal nearby wounded friendly units after
+Flesh Bind is researched and raise visible nearby corpses after Raise Dead is
+researched. Their Auto Heal and Auto Raise toggles both start enabled.
 
-| Setting | Default |
+The Sanctum trains both caster types and researches every spell. Casters cost
+700 gold (Necrolyte) or 1,500 gold (Warlock), with no wood. Their training
+reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
+[Fast timing calibration](research.md#shared-fast-timing).
+
+Both appearances use identical caster stats: 40 HP, zero armor, six piercing
+damage, range two, sight six, and the Soldier's walking speed of about 1.255
+tiles per game second.
+Necrolyte attacks have a 50-frame reference cooldown (1 second); Warlock attacks
+use 60 frames (29 ticks,
+approximately 1.208 seconds after rounding).
+
+On Attack Move, Necrolytes follow behind nearby Soldiers on the same advance.
+They fire at targets within range and back away if an enemy closes in. Auto Heal
+keeps working during the advance. Hold Fire suppresses the bolts, and Hold
+Position suppresses the automatic step back.
+
+| Mana rule | Value |
 |---|---:|
-| Starting / maximum mana | 100 |
-| Heal | up to 8 HP, capped at missing HP |
-| Mana per successful heal | 5 (even for a partial heal) |
-| Heal cooldown | 1 second / 24 simulation ticks |
-| Mana regeneration | 1 mana per second / 24 simulation ticks |
-| Range | 4 tiles, king-move distance |
+| Starting mana | 85 |
+| Maximum mana | 255 |
+| Necrolyte regeneration | 1 per 20 LvD ticks (about 0.83s) |
+| Warlock regeneration | 1 per 40 LvD ticks (about 1.67s) |
+| Basic attack | 5 mana |
 
-At each Cleric's authoritative unit update, mana regenerates and the independent
-heal timer counts down. A ready Cleric automatically heals the eligible unit with
-the lowest current/max HP ratio, breaking ties by lowest entity ID. Ratios use
-integer cross-products, never floating point. Clerics resolve in the simulation's
-ascending unit-ID order, so a later Cleric sees earlier healing and cannot overheal.
+Research is an independent, one-time unlock. Each spell can be researched without
+buying the others. All research costs zero wood. Necrolyte spell research takes
+24 seconds. Summon Spiders and Poison Cloud take 28 seconds, and Summon Daemon
+takes 56 seconds. The Sanctum handles all spell research.
 
-Eligible targets are living, damaged own or allied mobile units, including the
-Cleric itself and living Elementals. Catapults are machines and cannot be healed.
-Dead units, miners inside mines, enemies, neutral players, buildings, full-health
-units and targets outside range are excluded. An ending alliance remains allied
-until its diplomatic deadline, matching shared vision. Range uses authoritative
-tiles, like combat, and does not add a separate line-of-sight requirement.
+| Caster | Spell | Research gold | Cast mana | Target |
+|---|---|---:|---:|---|
+| Necrolyte | Raise Dead | 750 | 70 per skeleton, up to 3 | Nearby corpses |
+| Necrolyte | Dark Vision | 1500 | 50 | Any map location |
+| Necrolyte | Flesh Bind | 750 | 0.3 per HP restored, rounded up, up to 8 | Wounded friendly unit within 8 tiles |
+| Warlock | Summon Spiders | 6,000 | 60 per spider, up to 4 | Near the caster |
+| Warlock | Poison Cloud | 1500 | 50 | Location within 9 tiles |
+| Warlock | Summon Daemon | 8,000 | 255 | Near the caster |
 
-Healing is passive support: no chasing, target replacement, animation/order reset,
-movement pause, or consuming a Shift successor. Weapon cooldown remains independent.
-No valid target means no mana spent and no new cooldown. No mana means no heal;
-regeneration can make a Cleric ready again on that tick. Regen progress resets at
-full mana; there is no banked fractional mana while full. Death freezes support.
+Select a Sanctum to research spells. Select a caster to use its spell
+cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around
+the caster. Mana is spent only on successful casts or successful individual
+summon placements. Invalid targets, missing research, insufficient mana and
+blocked summon space do not charge mana. Spell commands use ActionCast in the
+same human/script/network/replay path. Casts are immediate, not queued training.
+Flesh Bind and automatic Raise Dead preserve current movement, combat and queued
+orders. Manual Raise Dead retains its normal cast-and-stop behavior.
 
-This gives a short-term 8 HP/second ceiling while mana lasts and a long-term
-1.6 HP/second mana-limited rate. It is deliberately support, not unlimited repair.
+Summons cannot be trained or purchased and consume no food. Their initial magic
+is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;
+after magic runs out, each interval removes five HP. The existing Elemental role
+now uses Daemon rules and is named Daemon. Skeletons and Spiders have separate
+unit kinds and procedural models.
 
-All three per-unit fields (`mana`, `manaRegenTicks`, `healCooldown`) are hashed and
-copied by clone/restore. All six tuning constants enter the content fingerprint.
-No spell command or network payload is needed: peers and action-only replay apply
-healing during the ordinary tick. **The parent integration must bump gameplay
-version once alongside siege/reveal; this isolated patch leaves it unchanged.**
+| Summon | HP | Armor | Basic / piercing damage | Attack range / sight (tiles) |
+|---|---:|---:|---:|---:|
+| Spider | 50 | 0 | 3 / 7 | 1 / 5 |
+| Skeleton | 65 | 5 | 4 / 9 | 1 / 5 |
+| Daemon | 660 | 4 | 100 / 0 | 2 / 8 |
 
-The primary selected Cleric has a labeled mana bar (also in multiselect, explicitly
-not a group sum). Cleric training tooltips describe effective capped healing,
-range, interval, mana cost/cap/regen and eligibility; Church/Temple text is updated.
+## Flesh Bind and Auto Heal
 
-## Verification
+Flesh Bind restores up to **25 HP** for **0.3 mana per HP actually restored**,
+rounding the total mana charge up for each cast. One mana can restore three HP.
+Restoring 25 HP costs 8 mana. It can spend the available mana on a smaller heal
+and never overheals or charges for health it cannot restore. Manual and automatic
+healing share a **7-tick cooldown (about 0.29 seconds)**. This is LvD healing behavior, not the original WC1 Unholy Armor effect;
+it grants no invulnerability and never removes health.
 
-- `test_healing.nim`: actual healing, exact cooldown, exhaustion/recovery, mana cap,
-  lowest ratio/ID, alliances, exclusions, self healing/death, clone/restore/hashes.
-- `test_healing_network.nim`: real in-process binary relay, two humans' ordinary
-  move + Shift submissions without immediate mutation, actual healing, both
-  waypoints reached, same-tick peer hashes and serialized replay hashes. The
-  fixture deliberately seeds Clerics and injuries before readiness; replay starts
-  from that identical cloned fixture, not from an unmodified opening economy.
-- `test_healing_hud.nim` and `test_tooltips.nim`: live labels and content/UI routes.
-- Native rendering fixture: `test_healing_render.nim` (no browser/server required).
+Eligible patients are the caster, owned units and allied units within eight tiles.
+Targets must be alive, visible, wounded and outside buildings or mines. Summons
+and catapults can be healed; buildings, neutral units and enemies cannot. Healing
+summons restores health without extending their magic lifetime.
+
+Every newly created Necrolyte has **Auto Heal: On**. Research Flesh Bind at a
+Sanctum to unlock both manual and automatic healing. The Auto Heal button
+can be toggled before research, persists across orders and shows On, Off or
+Mixed for a selection. Disabling it leaves manual Flesh Bind available.
+
+Automatic healing chooses the eligible unit with the lowest fraction of remaining
+health, resolving equal fractions by the lowest unit ID. It heals only within its
+current range and never follows a patient. Both healing modes retain movement and
+queued orders, and Auto Heal works while holding position or holding fire. Invalid
+casts and ticks with no eligible patient consume no mana. The toggle uses the
+same authoritative command, multiplayer and replay path as other unit stances.
+
+## Raise Dead and Auto Raise
+
+Every newly created Necrolyte has **Auto Raise: On**. Research Raise Dead at a
+Sanctum to enable it. The toggle can be changed before research, persists
+across orders and shows On, Off or Mixed for a selection. Turning it off leaves
+manual Raise Dead available with **H**; **T** toggles Auto Raise.
+
+Raise Dead costs **70 mana for each skeleton successfully raised**: one costs 70,
+two cost 140 and three cost 210. A newly trained Necrolyte's 85 mana can raise one;
+a full 255-mana pool can raise three. There is no extra charge per activation, and
+invalid corpses, blocked locations or a full unit cap consume no mana. Raised
+skeletons consume no food. Both automatic and manual casting use these rules.
+
+Eligible corpses must be mature, unconsumed, currently visible and within a
+six-tile circular radius of the caster, with space for the skeleton on the corpse's
+tile. Remains of ordinary units from any player can be raised. Dead summons and
+catapults cannot. Current vision is required even for the caster's own dead units.
+A corpse is consumed once, so multiple Necrolytes cannot raise it twice.
+
+Auto Raise uses corpses in its current range and never chases them or replaces
+current movement, combat or queued orders. Dead casters and casters inside mines
+or buildings cannot raise units. When both automatic spells are enabled, Auto Heal
+uses mana first, then Auto Raise uses the remainder.
+
+Selecting a Necrolyte with Raise Dead researched shows an orb beside each visible
+corpse that is ready to raise. Orbs glow twice as brightly inside casting range.
+Dark Vision permanently explores a five-by-five area and briefly makes it
+visible; normal fog resumes afterward.
+
+## Sources and timing limits
+
+- [Original Blizzard manual, Orc Necrolyte and Warlock spellbooks](https://www.bestoldgames.net/download/games/warcraft/warcraft-manual.pdf#page=69).
+- [Original attack range and damage tables](https://github.com/NSArtem/warcraft-i-decompile/blob/main/analysis/symbols/mod_104b0.toml).
+- [WC1 caster cooldown, sight and movement values](https://warcraft.wiki.gg/wiki/Warcraft_1_units).
+- [Orc spell research and mana](https://strategywiki.org/wiki/Warcraft%3A_Orcs_%26_Humans/Orc_units).
+- [Original caster creation](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/unit_create_reference.c).
+- [Original mana regeneration and summon decay](https://github.com/NSArtem/warcraft-i-decompile/blob/main/src/mod_2ced0/update_unit_timers_and_resources_reference.c).
+
+WC1-derived timings use the shared DOS Fast clock conversion, rounded up to whole
+simulation ticks. Exact original animation scheduling remains unverified.
+At normal live speed, a corpse becomes raisable about three seconds after
+death and remains raisable for another 25 seconds. The
+[Warcraft I Insider's Guide](https://www.blizzardarchive.com/pub/Misc/INSIDE.PDF#page=22)
+reports those timings for its normal-speed setup. Replay playback can run at
+a different speed.
+The exact Dark Vision mask is unavailable, so LvD reveals the full five-by-five
+square. Poison Cloud's 50-mana cost and nine-tile range are verified; its stationary
+three-by-three area, one damage every quarter-second and ten-second duration are
+LvD approximations, not verified original WC1 effect constants.
+The cloud damages friendly and enemy units and buildings inside its area.

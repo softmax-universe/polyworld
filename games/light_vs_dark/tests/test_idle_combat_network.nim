@@ -1,7 +1,8 @@
 ## In-process real binary relay, two control queues, both serialized replays.
 ## Declared fixture isolates idle combat/cancel from production economy; no sockets.
-import jsony, polyworld/[rooms, relays, roomclients, tapes],
+import jsony, polyworld/[rooms, relays, roomclients],
   ../[multiplayer, presets, sim, replays, content, controls]
+import constructionfixture
 
 var relay = Relay()
 var clients: seq[RoomClient]
@@ -42,9 +43,25 @@ exchange()
 clients[0].claimHumanSeat(0)
 clients[1].claimHumanSeat(1)
 exchange()
+proc combatLane(world: World): Tile2 =
+  ## Find open ground for the move and visibility exercises on Battle Map.
+  let center = world.map.side div 2
+  for distance in 0'i32 .. 20'i32:
+    for y in center - 3 .. center + 3:
+      for x in [center - distance, center + distance]:
+        var clear = true
+        for row in y - 1 .. y + 5:
+          for column in x - 3 .. x + 4:
+            if not world.tileFree(column, row):
+              clear = false
+        if clear:
+          return tile2(x, y)
+  raise newException(ValueError, "Battle Map has no open combat lane for this fixture")
+
 var initial: World
 var mover, attacker, siege, farm, cancelled, builder, hallBuilder: int32
 var centre: int32
+var duel: Tile2
 for client in clients:
   let session = prepareNetworkMatch(client, ["", ""])
   let w = session.game.world
@@ -52,19 +69,11 @@ for client in clients:
   for player in w.players.mitems:
     player.gold = 10000
     player.wood = 10000
-  # Remote enemy farm, with legal ordinary placement and blockers.
-  var remoteBuilder = NoEntity
-  for u in w.units:
-    if u.owner == 1: remoteBuilder = u.id; break
-  doAssert w.applyBuild(1, remoteBuilder, FarmBuilding.ord.int32, centre + 4, centre - 12)
-  farm = w.buildings[^1].id
-  doAssert w.applyCancel(1, remoteBuilder)
-  w.buildings[^1].state = BuildingComplete
-  w.buildings[^1].hp = BuildingTable[FarmBuilding].hp
-  w.buildings[^1].maxHp = BuildingTable[FarmBuilding].hp
+  farm = w.addFixtureBuilding(1, FarmBuilding, centre + 4, centre - 12)
   siege = w.spawnUnit(0, SoldierUnit, tile2(centre, centre - 12))
-  mover = w.spawnUnit(0, SoldierUnit, tile2(centre - 2, centre))
-  attacker = w.spawnUnit(1, ArcherUnit, tile2(centre + 2, centre + 4))
+  duel = w.combatLane()
+  mover = w.spawnUnit(0, SoldierUnit, tile2(duel.x.int32 - 2, duel.y.int32))
+  attacker = w.spawnUnit(1, ArcherUnit, tile2(duel.x.int32 + 2, duel.y.int32 + 4))
   w.units[w.unitIndex(mover)].hp = 500
   w.units[w.unitIndex(attacker)].hp = 500
   builder = w.spawnUnit(0, PeonUnit, tile2(centre - 8, centre + 12))
@@ -94,8 +103,8 @@ exchange()
 for i, session in sessions:
   let baseline = session.game.stateHash()
   if i == 0:
-    queueMove(0, mover, centre, centre)
-    queueMove(0, mover, centre + 2, centre, append = true)
+    queueMove(0, mover, duel.x.int32, duel.y.int32)
+    queueMove(0, mover, duel.x.int32 + 2, duel.y.int32, append = true)
     queueCancel(0, cancelled)
     queueCancel(0, cancelled) # duplicate authoritative command must not refund twice
   else:
@@ -104,7 +113,7 @@ for i, session in sessions:
   session.flushSubmissions()
   doAssert session.game.stateHash() == baseline, "Input mutated before authority"
 exchange()
-var damagedUnit, damagedBuilding, arrived = false
+var damagedUnit, damagedBuilding, arrived, retreated = false
 var checked = 0
 var hallCancelled = false
 var deadline = 0'i32
@@ -128,10 +137,16 @@ for frame in 0 ..< config.maxTicks + 80:
   if hallCancelled and w.players[1].hallLossDeadline > 0:
     deadline = w.players[1].hallLossDeadline
     doAssert w.players[1].defeated == (w.tick >= deadline)
-  let u = w.units[w.unitIndex(mover)]
-  if u.state == UnitIdle and u.orderQueue.len == 0 and u.tile.x == centre + 2:
+  let
+    u = w.units[w.unitIndex(mover)]
+    archer = w.units[w.unitIndex(attacker)]
+  if u.state == UnitIdle and u.orderQueue.len == 0 and
+      u.tile == tile2(duel.x.int32 + 2, duel.y.int32):
     arrived = true
-  if w.units[w.unitIndex(attacker)].hp < 500: damagedUnit = true
+  if archer.hp < 500: damagedUnit = true
+  if archer.hasGoal and archer.targetId == mover and
+      tileDistance(archer.goal, u.tile) > tileDistance(archer.tile, u.tile):
+    retreated = true
   if not w.entityAlive(farm) or
       w.buildings[w.buildingIndex(farm)].hp < BuildingTable[FarmBuilding].hp:
     damagedBuilding = true
@@ -140,7 +155,7 @@ for frame in 0 ..< config.maxTicks + 80:
     inc checked
   if sessions[0].finished and sessions[1].finished: break
 
-doAssert arrived and damagedUnit and damagedBuilding
+doAssert arrived and damagedUnit and damagedBuilding and retreated
 doAssert hallCancelled and deadline > 120
 for session in sessions:
   let w = session.game.world
@@ -163,5 +178,5 @@ for session in sessions:
     doAssert playback.stateHash() == hash
   doAssert playback.stateHash() == session.game.stateHash()
 doAssert sessions[0].game.recorder.data.hashes == sessions[1].game.recorder.data.hashes
-echo "PASS idle/cancel: Move + Shift then retaliation, uncommanded siege, full one-shot refund, ",
+echo "PASS idle/cancel: Move + Shift, retaliation, ranged retreat, uncommanded siege, full one-shot refund, ",
   checked, " matching peer observations, hall rebuild/cancel/exact defeat, both serialized fixture replays"

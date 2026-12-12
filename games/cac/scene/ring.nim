@@ -15,6 +15,9 @@ type
     camera*: MultiplayerCamera
     nearHand*, farHand*: Placement
     handRoll*: float32
+    handFit*: float32 = 1
+      ## The share of its full width the viewed hand fans to: less where it
+      ## wouldn't fit on screen, clear of END TURN (see fitHand).
   PlayerBalcony* = object
     playerIndex*: int
     center*: Vec3

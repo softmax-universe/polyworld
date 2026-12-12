@@ -1,3 +1,4 @@
+import gameviews
 import
   std/[algorithm, os],
   chroma, pixie, silky, vmath, windy,
@@ -5,6 +6,7 @@ import
 
 const
   StatsWidth* = 1440.0'f
+  RosterWidth* = 560.0'f
   StatsRowHeight* = 64.0'f
   StatsHeaderHeight* = 40.0'f
   StatsBandHeight* = 32.0'f
@@ -41,13 +43,21 @@ type
     showingResults*: bool
     automatic*, automaticFinal*: bool
     finalTable: StatsTable
+    interactions: Interactor
   StatsOptions* = object
     ## Opt-in presentation; defaults preserve all existing game layouts.
     headline*, headlineSuffix*, statusText*: string
     individualPlayers*: bool
+    rosterOnly*: bool
+      ## Shows public identities in stable order without metrics or history.
+    useHudScale*: bool
+    suppressHeldTab*: bool
+      ## The game consumed the held Tab press for another action.
     scores*: seq[int64] ## Optional game-owned Score values indexed by stable slot.
+    footerHeight*: float32
+      ## Optional game-owned actions below the scrollable statistics rows.
   StatsLayout* = object
-    panel*, headline*, kills*, status*, header*, body*: GameUiPanel
+    panel*, headline*, kills*, status*, header*, body*, footer*: GameUiPanel
     contentHeight*, maxScroll*: float32
   StatsColumn = object
     label: string
@@ -98,6 +108,11 @@ proc sortRows(table: var StatsTable, options = StatsOptions()) =
   let kind = table.kind
   table.rows.sort(proc(first, second: StatsRow): int =
     ## Keeps blue before red in Gota, then compares gold and stable seats.
+    if options.rosterOnly:
+      result = cmp(first.team, second.team)
+      if result == 0: result = cmp(first.slot, second.slot)
+      if result == 0: result = cmp(first.name, second.name)
+      return
     if options.scores.len > 0:
       result = cmp(options.scores[second.slot], options.scores[first.slot])
       if result == 0: result = cmp(first.slot, second.slot)
@@ -116,6 +131,17 @@ proc sortRows(table: var StatsTable, options = StatsOptions()) =
 proc displayedTable*(state: var StatsState, current: StatsTable,
     transportInput = false, options = StatsOptions()): StatsTable =
   ## Keeps results readable during automatic looping until playback is used.
+  if options.rosterOnly:
+    state.finalTable = StatsTable()
+    state.showingResults = false
+    state.automaticFinal = false
+    result = StatsTable(kind: current.kind, tick: current.tick, winner: -1)
+    for row in current.rows:
+      result.rows.add StatsRow(slot: row.slot, name: row.name,
+        subtitle: row.subtitle, portrait: row.portrait,
+        portraitTint: row.portraitTint, team: row.team, selected: row.selected)
+    result.sortRows(options)
+    return
   if current.complete:
     state.finalTable = current
   if not state.toggled or transportInput:
@@ -199,14 +225,22 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
   let
     area = layout.gameAreaSize
     headline = if options.headline.len > 0: StatsKillsHeight else: 0.0'f
-    killsHeight = if table.kind == GotaStats: StatsKillsHeight else: 0.0'f
+    killsHeight =
+      if table.kind == GotaStats and not options.rosterOnly: StatsKillsHeight
+      else: 0.0'f
     statusHeight = if options.statusText.len > 0: StatsHeaderHeight else: 0.0'f
     topHeight = headline + killsHeight + statusHeight
+    requestedFooter =
+      if options.rosterOnly: 0.0'f else: max(options.footerHeight, 0.0'f)
     content = table.rows.len.float32 * StatsRowHeight +
       bands.float32 * StatsBandHeight
-    height = min(content + StatsHeaderHeight + topHeight + StatsPadding * 2,
+    height = min(content + StatsHeaderHeight + topHeight + requestedFooter +
+      StatsPadding * 2,
       max(area.y - layout.margin * 2, 0))
-    width = min(StatsWidth, max(area.x - layout.margin * 2, 0))
+    width = min(if options.rosterOnly: RosterWidth else: StatsWidth,
+      max(area.x - layout.margin * 2, 0))
+    footerHeight = min(requestedFooter,
+      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight, 0))
   result.panel = layout.panel(GameUiRegion.Center, vec2(width, height))
   result.headline = GameUiPanel(
     origin: result.panel.origin + vec2(StatsPadding),
@@ -227,18 +261,24 @@ proc statsLayout*(layout: GameUiLayout, table: StatsTable,
   result.body = GameUiPanel(
     origin: result.header.origin + vec2(0, StatsHeaderHeight),
     size: vec2(result.header.size.x,
-      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight, 0))
+      max(height - StatsPadding * 2 - topHeight - StatsHeaderHeight -
+        footerHeight, 0))
+  )
+  result.footer = GameUiPanel(
+    origin: result.body.origin + vec2(0, result.body.size.y),
+    size: vec2(result.body.size.x, footerHeight)
   )
   result.contentHeight = content
   result.maxScroll = max(content - result.body.size.y, 0)
 
-proc statsScale*(hudScale: float32): float32 =
-  ## Keeps overview type readable independently of narrow-window HUD chrome.
-  max(hudScale, 0.75'f)
+proc statsScale*(hudScale: float32, options = StatsOptions()): float32 =
+  ## Games can follow the HUD scale or keep the default readability floor.
+  if options.useHudScale: hudScale else: max(hudScale, 0.75'f)
 
-proc statsViewport*(layout: GameUiLayout, hudScale: float32): GameUiLayout =
-  ## Preserves physical panel placement at the readable statistics scale.
-  let ratio = hudScale / statsScale(hudScale)
+proc statsViewport*(layout: GameUiLayout, hudScale: float32,
+    options = StatsOptions()): GameUiLayout =
+  ## Preserves physical panel placement at the chosen statistics scale.
+  let ratio = hudScale / statsScale(hudScale, options)
   initGameUiLayout(layout.size * ratio, layout.transportHeight * ratio,
     layout.margin * ratio)
 
@@ -247,10 +287,11 @@ proc mouseOverStats*(state: StatsState, window: Window,
     options = StatsOptions()): bool =
   ## Blocks underlying input only within the visible statistics window.
   let
-    scale = window.size.x.float32 / max(layout.size.x, 1)
-    viewport = statsViewport(layout, scale)
-  state.visible(window.tabHeld) and
-    statsLayout(viewport, table, options).panel.contains(mouse * scale / statsScale(scale))
+    scale = window.viewSize.x.float32 / max(layout.size.x, 1)
+    viewport = statsViewport(layout, scale, options)
+  state.visible(not options.suppressHeldTab and window.tabHeld) and
+    statsLayout(viewport, table, options).panel.contains(
+      mouse * scale / statsScale(scale, options))
 
 proc statsColor(kind: StatsKind, team: int): ColorRGBX =
   ## Selects familiar faction accents for bands and trends.
@@ -276,7 +317,8 @@ proc fittedStatsHeadline*(sk: Silky, options: StatsOptions, width: float32): str
 
 proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
     state: var StatsState, current: StatsTable, history: MetricHistory,
-    options = StatsOptions()) =
+    options = StatsOptions(),
+    drawFooter: proc(panel: GameUiPanel) {.closure.} = nil) =
   ## Draws the overlay after the normal world, HUD, and transport pass.
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
@@ -287,11 +329,13 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         layout.transportPanel.contains(sk.mousePos)),
     options
   )
-  if not state.visible(window.tabHeld):
+  if not state.visible(not options.suppressHeldTab and window.tabHeld):
     return
   let
     slots = statsLayout(layout, table, options)
-    specs = columns(table.kind, layout.size.x < 1000, options.scores.len > 0)
+    specs =
+      if options.rosterOnly: newSeq[StatsColumn]()
+      else: columns(table.kind, layout.size.x < 1000, options.scores.len > 0)
     innerWidth = slots.header.size.x
   state.scroll = clamp(state.scroll, 0, slots.maxScroll)
   if slots.panel.contains(sk.mousePos):
@@ -304,7 +348,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
   if options.statusText.len > 0:
     sk.drawLabel(sk.fittedLabel(options.statusText, slots.status.size.x),
       slots.status.origin, slots.status.size, GoldColor, align = CenterAlign)
-  if table.kind == GotaStats:
+  if table.kind == GotaStats and not options.rosterOnly:
     let center = slots.kills.origin + vec2(slots.kills.size.x / 2, 0)
     sk.drawLabel($table.kills[1], center - vec2(132, 0), vec2(88, 48),
       BlueColor, "H1", align = RightAlign)
@@ -331,7 +375,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         maxima[spec.metric],
         row.metrics.displayedValue(table.kind, spec.metric)
       )
-  let lastFrame = history.frameIndex(table.tick)
+  let lastFrame = if options.rosterOnly: -1 else: history.frameIndex(table.tick)
   for i in 0 .. lastFrame:
     for row in history.frames[i].rows:
       for spec in specs:
@@ -452,28 +496,40 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
           else: metricText(value)
         sk.drawLabel(text, cell.origin, cell.size, align = CenterAlign)
   sk.popClipRect()
-  if slots.maxScroll > 0:
+  if slots.maxScroll > 0 and slots.body.size.y > 0:
     let
-      height = max(20.0'f, slots.body.size.y * slots.body.size.y /
-        slots.contentHeight)
+      height = min(slots.body.size.y,
+        max(20.0'f, slots.body.size.y * slots.body.size.y / slots.contentHeight))
       offset = state.scroll / slots.maxScroll * (slots.body.size.y - height)
     sk.drawRect(slots.body.origin + vec2(innerWidth - 4, offset),
       vec2(3, height), MutedColor)
+  if drawFooter != nil and slots.footer.size.y > 0:
+    drawFooter(slots.footer)
 
 proc drawStatsOverlay*(sk: Silky, window: Window, layout: GameUiLayout,
     state: var StatsState, current: StatsTable, history: MetricHistory,
-    options = StatsOptions()) =
+    options = StatsOptions(),
+    drawFooter: proc(panel: GameUiPanel) {.closure.} = nil) =
   ## Draws the readable overlay in its own pass after the ordinary HUD.
   if captureActive() and existsEnv("SHOW_STATS"):
     state.toggled = true
-  if not state.visible(window.tabHeld):
+  if not state.visible(not options.suppressHeldTab and window.tabHeld):
+    state.interactions.resetInteractions()
     return
   let
     scale = sk.uiScale
     mouse = sk.mousePos
-  sk.uiScale = statsScale(scale)
-  sk.beginGameUi(window, window.size)
-  sk.drawStats(window, statsViewport(layout, scale), state, current, history, options)
+  # The HUD has its own UI pass; retain this overlay's previous hit regions.
+  swap(sk.interactor, state.interactions)
+  defer:
+    swap(sk.interactor, state.interactions)
+    sk.uiScale = scale
+    sk.mousePos = mouse
+  sk.uiScale = statsScale(scale, options)
+  if options.useHudScale:
+    sk.beginPixelUi(window)
+  else:
+    sk.beginGameUi(window, window.size)
+  sk.drawStats(window, statsViewport(layout, scale, options), state, current, history,
+    options, drawFooter)
   sk.finishUi()
-  sk.uiScale = scale
-  sk.mousePos = mouse

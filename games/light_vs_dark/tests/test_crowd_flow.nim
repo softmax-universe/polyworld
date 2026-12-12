@@ -11,8 +11,9 @@ block turnWhileWalking:
   doAssert unit.body.pos.x > before.x,
     "Facing changes must not pause a clear movement step"
 
-proc clumpFixture(opposing: bool, spreadGoals = false): TrafficFixture =
-  ## Packs exact goals and starts more closely than an exclusive tile grid.
+proc clumpFixture(opposing, wall, overpacked: bool): TrafficFixture =
+  ## All scenarios start with overlapping bodies. Only the overpacked case
+  ## also issues goals closer together than the bodies can fit.
   result = trafficFixture(0, "opposing")
   let w = result.world
   for i in 0 ..< 100:
@@ -27,13 +28,15 @@ proc clumpFixture(opposing: bool, spreadGoals = false): TrafficFixture =
         34.5'fx + fixed(row.int32) * 0.4'fx
       )
       goal =
-        if spreadGoals:
+        if overpacked:
+          start + fixedVec2(24'fx, FixedZero)
+        elif wall:
           fixedVec2(46.5'fx + fixed(column.int32),
             34.5'fx + fixed(row.int32))
         else:
-          start + fixedVec2(
-            (if group == 0: 24'fx else: -24'fx), FixedZero
-          )
+          let x = if group == 0: 48.5'fx else: 24.5'fx
+          fixedVec2(x + fixed(column.int32) * 0.75'fx,
+            34.5'fx + fixed(row.int32) * 0.75'fx)
       id = w.spawnUnit(0, SoldierUnit, tile2(whole(start.x), whole(start.y)))
       unit = w.units[w.unitIndex(id)]
       goalTile = tile2(whole(goal.x), whole(goal.y))
@@ -49,10 +52,13 @@ proc clumpFixture(opposing: bool, spreadGoals = false): TrafficFixture =
     )
 
 for scenario in ["together", "opposing", "building", "overpacked-building"]:
-  let fixture = clumpFixture(
-    scenario == "opposing", spreadGoals = scenario == "building"
-  )
-  if scenario in ["building", "overpacked-building"]:
+  let
+    wall = scenario in ["building", "overpacked-building"]
+    overpacked = scenario == "overpacked-building"
+    fixture = clumpFixture(scenario == "opposing", wall, overpacked)
+    # The far slots behind the wall require longer routes than the open lanes.
+    deadline = if wall: 50 * TickRate else: 40 * TickRate
+  if wall:
     for y in 32'i32 .. 39'i32:
       for x in 35'i32 .. 41'i32:
         fixture.world.blocker[fixture.world.map.tileIndex(x, y)] = TreeBlocker
@@ -60,7 +66,7 @@ for scenario in ["together", "opposing", "building", "overpacked-building"]:
   var
     stalled = 0
     reached = newSeq[bool](fixture.world.units.len)
-  for tick in 0 ..< 900:
+  for tick in 0 ..< deadline:
     var before: seq[FixedVec2]
     for unit in fixture.world.units:
       before.add unit.body.pos
@@ -86,22 +92,36 @@ for scenario in ["together", "opposing", "building", "overpacked-building"]:
   var
     completed = 0
     maximumDistance = FixedZero
+    lower = fixture.goals[0]
+    upper = lower
+  for goal in fixture.goals:
+    lower = fixedVec2(min(lower.x, goal.x), min(lower.y, goal.y))
+    upper = fixedVec2(max(upper.x, goal.x), max(upper.y, goal.y))
   for i, unit in fixture.world.units:
     let distance = length(unit.body.pos - fixture.goals[i])
     maximumDistance = max(maximumDistance, distance)
     if distance <= 0.4'fx:
       inc completed
-    doAssert reached[i], "Every actor must reach its destination area"
+    doAssert unit.state == UnitIdle and not unit.hasGoal,
+      "Crowd movement must settle without leaving units running in place"
+    if overpacked:
+      # Overlapping slots can spill into the neighboring area. Require
+      # physical separation and keep the settled crowd within one tile.
+      doAssert unit.body.pos.x >= lower.x - FixedOne and
+        unit.body.pos.x <= upper.x + FixedOne and
+        unit.body.pos.y >= lower.y - FixedOne and
+        unit.body.pos.y <= upper.y + FixedOne,
+        "The packed crowd must settle around its requested formation"
+      for j in 0 ..< i:
+        let peer = fixture.world.units[j]
+        doAssert length(unit.body.pos - peer.body.pos) >=
+          unit.body.radius + peer.body.radius - 0.005'fx,
+          "Nearby resting units must have room for their bodies"
+    else:
+      doAssert reached[i], "Every actor must reach its destination area"
   echo "Clump ", scenario, " completed=", completed,
     " stationary unit-ticks=", stalled, " max distance=", maximumDistance
-  if scenario == "overpacked-building":
-    # These goals are 0.4 tiles apart for circles 0.44 tiles wide. The real
-    # formation planner reserves distinct tiles, as in the building case.
-    # This stress case checks arrival and bounded dispersal, not impossible
-    # exact resting positions for intersecting circles.
-    doAssert maximumDistance <= 1'fx,
-      "An overpacked clump must remain near its destination after yielding"
-  else:
+  if not overpacked:
     doAssert completed >= 95,
       "A dense clump must follow its route and settle at its destinations"
   doAssert stalled < 1000,
@@ -113,7 +133,8 @@ block tileDestinationsSettle:
     fixture.world.tickWorld(nil)
   for i, unit in fixture.world.units:
     doAssert not unit.orderFailed
-    doAssert length(unit.body.pos - fixture.goals[i]) <= 0.4'fx,
-      "Whole-tile moves must settle close enough to survive passing traffic"
+    doAssert unit.state == UnitIdle and not unit.hasGoal
+    doAssert length(unit.body.pos - fixture.goals[i]) <= 2 * unit.body.radius,
+      "Whole-tile arrivals may yield up to one body width to passing traffic"
 
 echo "Crowd flow tests passed"

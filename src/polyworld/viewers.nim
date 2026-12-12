@@ -1,5 +1,6 @@
 ## Shared graphical viewer bootstrap for Polyworld games.
 
+import gameviews
 import
   std/[math, os, strutils, times],
   chroma, pixie, silky, vmath, windy,
@@ -29,7 +30,7 @@ type Splash* = object
   startedAt*: float64
   name*: string
 
-when defined(emscripten):
+when defined(emscripten) and not defined(embedViewer):
   # Hidden tabs never fire requestAnimationFrame, so the timeout keeps
   # networked and bot games ticking in the background.
   {.emit: """
@@ -46,7 +47,7 @@ proc waitForDisplay*() =
   ## Paces a browser game loop to the display's refresh. windy's pollEvents
   ## only yields a setTimeout(0), so without this the game renders frames
   ## the browser never shows and stalls when the GPU queue fills up.
-  when defined(emscripten):
+  when defined(emscripten) and not defined(embedViewer):
     polyworldWaitForDisplay()
 
 type ViewingClock* = object
@@ -112,13 +113,15 @@ proc addThemeLogo*(builder: AtlasBuilder, path: string) =
       "the UI atlas is too small for the theme logo"
     )
 
-proc addDefaultFonts*(builder: AtlasBuilder) =
+proc addDefaultFonts*(builder: AtlasBuilder, subpixelText = false) =
   ## Adds the shared HUD type ramp used by every graphical client.
-  builder.addFont(BoldFontPath, "H1", 32.0)
-  builder.addFont(DefaultFontPath, "Default", 18.0)
-  builder.addFont(BoldFontPath, "Bold", 18.0)
-  builder.addFont(DefaultFontPath, "Hud", 15.0)
-  builder.addFont(DefaultFontPath, "Small", 12.0)
+  let
+    steps = if subpixelText: 4 else: 0
+    density = if subpixelText: 2.0'f else: 1.0'f
+  for (path, name, size) in [(BoldFontPath, "H1", 32.0'f),
+      (DefaultFontPath, "Default", 18.0'f), (BoldFontPath, "Bold", 18.0'f),
+      (DefaultFontPath, "Hud", 15.0'f), (DefaultFontPath, "Small", 12.0'f)]:
+    builder.addFont(path, name, size, subpixelSteps = steps, pixelScale = density)
   builder.addFont(MonoFontPath, "Mono", 18.0)
 
 proc applyThemePatches*(sk: Silky) =
@@ -222,7 +225,7 @@ proc drawSplash*(
     let
       uv = sk.atlas.entries[name]
       src = vec2(uv.width.float32, uv.height.float32)
-      view = window.size.vec2 / sk.uiScale
+      view = window.viewSize.vec2 / sk.uiScale
       area = view * 0.78
       scale = min(area.x / max(src.x, 1), area.y / max(src.y, 1))
       dest = src * scale
@@ -316,7 +319,7 @@ proc simulationActive*(transport: Player): bool =
 
 proc atLiveTickCap*(tick, maximumTicks: int32, live: bool): bool =
   ## Returns whether a live match has used its configured tick budget.
-  live and tick >= maximumTicks
+  live and maximumTicks > 0 and tick >= maximumTicks
 
 proc applyScreenshotCamera*(cameraDistance: var float32) =
   ## Overrides camera distance from CAM_DIST when capturing.

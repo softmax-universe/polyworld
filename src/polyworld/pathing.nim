@@ -110,10 +110,20 @@ var
   terrainSpace*: TerrainSpace
   dormantPathingContext: PathingContext
 
+proc navigableLayerCount(sourceLayers: openArray[QuadLayer]): int =
+  result = sourceLayers.len
+  while result > 0 and sourceLayers[result - 1].water:
+    dec result
+
 proc computeWalkable*() {.measure.} =
   ## Copies edited terrain into Pathy and rebuilds its navigation topology.
-  var terrainLayers = newSeq[TerrainLayer](layers.len)
-  for i, layer in layers:
+  # Trailing water layers are never walkable and cannot be entered from other
+  # layers. Omitting them from Pathy keeps single-floor river maps eligible for
+  # flat pathing without shifting any earlier layer index.
+  let navCount = navigableLayerCount(layers)
+  var terrainLayers = newSeq[TerrainLayer](navCount)
+  for i in 0 ..< navCount:
+    let layer = layers[i]
     terrainLayers[i] = TerrainLayer(
       originX: layer.originX, originZ: layer.originZ,
       width: layer.width, depth: layer.depth, water: layer.water,
@@ -124,7 +134,11 @@ proc computeWalkable*() {.measure.} =
         tops: tile.tops, flags: tile.flags
       )
   terrainSpace = newTerrainSpace(terrainLayers)
-  layerWalkable = terrainSpace.layerWalkable
+  layerWalkable = newSeq[seq[bool]](layers.len)
+  for i in 0 ..< navCount:
+    layerWalkable[i] = terrainSpace.layerWalkable[i]
+  for i in navCount ..< layers.len:
+    layerWalkable[i] = newSeq[bool](layers[i].tiles.len)
 
 proc sameLayers(contextLayers: openArray[QuadLayer]): bool =
   ## Returns whether the installed geometry is the requested immutable map.
@@ -218,13 +232,11 @@ proc tileTopHit(origin, dir: Vec3, layer: QuadLayer, x, z: int): float32 =
     if distance > 0 and (result < 0 or distance < result):
       result = distance
 
-proc pickTile*(
+proc pickTileTop(
     origin, dir: Vec3,
-    minLayer = 0,
-    maxLayer = -1
-): tuple[hit: bool, layer, x, z: int] =
-  ## Returns the nearest existing tile top hit by a ray.
-  ## Missing tiles do not block, so a shaft hole picks the ramp below.
+    minLayer, maxLayer: int, includeWater: bool
+): tuple[hit: bool, layer, x, z: int, position: Vec3] =
+  ## Returns the nearest top triangle the ray hits, including its exact world point.
   if dir.length < 1e-8:
     return
   let
@@ -241,7 +253,7 @@ proc pickTile*(
     hitLayer, hitX, hitZ = 0
   for li in first .. last:
     let layer = layers[li]
-    if layer.water:
+    if layer.water and not includeWater:
       continue
     for z in 0 ..< layer.depth:
       for x in 0 ..< layer.width:
@@ -253,7 +265,21 @@ proc pickTile*(
           hitX = x
           hitZ = z
   if found:
-    result = (true, hitLayer, hitX, hitZ)
+    result = (true, hitLayer, hitX, hitZ, origin + ray * best)
+
+proc pickTile*(
+    origin, dir: Vec3,
+    minLayer = 0,
+    maxLayer = -1
+): tuple[hit: bool, layer, x, z: int] =
+  ## Returns the nearest solid tile top. Holes can expose a lower ramp.
+  let pick = pickTileTop(origin, dir, minLayer, maxLayer, includeWater = false)
+  (pick.hit, pick.layer, pick.x, pick.z)
+
+proc pickSurfacePoint*(origin, dir: Vec3): tuple[hit: bool, position: Vec3] =
+  ## Resolves a cursor ray against the visible terrain, including water and decks.
+  let pick = pickTileTop(origin, dir, 0, -1, includeWater = true)
+  (pick.hit, pick.position)
 
 proc pickWalkableTile*(
     origin, dir: Vec3,
@@ -352,6 +378,18 @@ proc tileTop*(layerIndex, x, z: int): int32 =
 
 proc pathPoint*(layerIndex, x, z: int): PathPoint =
   ## Returns one exact integer tile center for authoritative game setup.
+  if terrainSpace != nil and layerIndex >= terrainSpace.layers.len and
+      inLayer(layerIndex, x, z):
+    let
+      layer = layers[layerIndex]
+      h = layer.tiles[z * layer.width + x].tops
+    return PathPoint(
+      x: int32(layer.originX + x) * PathUnitsPerTile + PathUnitsPerTile div 2 -
+        int32(GridTiles div 2) * PathUnitsPerTile,
+      y: int32(h[0]) + int32(h[1]) + int32(h[2]) + int32(h[3]),
+      z: int32(layer.originZ + z) * PathUnitsPerTile + PathUnitsPerTile div 2 -
+        int32(GridTiles div 2) * PathUnitsPerTile
+    )
   result = terrainSpace.pathPoint(layerIndex, x, z)
   result.x -= int32(GridTiles div 2) * PathUnitsPerTile
   result.z -= int32(GridTiles div 2) * PathUnitsPerTile
@@ -394,18 +432,21 @@ proc groundHeight*(worldX, worldZ: float32): float32 =
   ## Rendered height of the ground layer at a world position.
   discard layerHeight(0, worldX, worldZ, result)
 
-proc surfaceHeight*(worldX, worldZ: float32): float32 =
-  ## The topmost solid surface at a world position: the highest non-water
-  ## layer with a tile there (a bridge deck wins over the riverbed below).
+proc surfaceHeight*(worldX, worldZ: float32, includeWater: bool): float32 =
+  ## The highest solid surface, optionally including the visible water surface.
   var found = false
   for layerIndex in 0 ..< layers.len:
-    if layers[layerIndex].water:
+    if layers[layerIndex].water and not includeWater:
       continue
     var height: float32
     if layerHeight(layerIndex, worldX, worldZ, height):
       if not found or height > result:
         result = height
       found = true
+
+proc surfaceHeight*(worldX, worldZ: float32): float32 {.inline.} =
+  ## Solid surface for units and other callers that follow the riverbed.
+  surfaceHeight(worldX, worldZ, includeWater = false)
 
 proc surfaceHeightNear*(
     worldX, worldZ, referenceY: float32
@@ -466,6 +507,21 @@ proc fillTilePath*(
 ): PathSearch {.measure.} =
   ## Searches Pathy with caller-owned output and persistent scratch buffers.
   terrainSpace.fillTilePath(query, tiles)
+
+proc flatTerrainReady*(width, depth: int): bool {.inline.} =
+  ## Returns whether Pathy holds one navigable floor matching the caller's grid.
+  terrainSpace != nil and terrainSpace.layers.len == 1 and
+    terrainSpace.layers[0].width == width and
+    terrainSpace.layers[0].depth == depth
+
+proc fillFlatTilePath*(
+    query: PathQuery,
+    passable: openArray[uint8], blockers, occupants: openArray[int32],
+    ignoreOccupant, occupiedCost: int32, tiles: var seq[PathTile]
+): PathSearch {.measure.} =
+  ## Routes on one floor with direct reads of the simulation's tile grids.
+  terrainSpace.fillFlatTilePath(query, passable, blockers, occupants,
+    ignoreOccupant, occupiedCost, tiles)
 
 proc findTilePath*(query: PathQuery): PathSearch =
   ## Finds a route with the requested costs, occupancy, and expansion budget.

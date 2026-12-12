@@ -101,7 +101,7 @@ block soldiersNeverReceiveHarvestAssignments:
   w.addTree(tree)
   doAssert w.applyBuild(0, worker, BarracksBuilding.ord.int32, 12, 12)
   var barracks = NoEntity
-  for tick in 0 ..< TickRate * 30:
+  for tick in 0 ..< BuildingTable[BarracksBuilding].buildTicks + TickRate * 10:
     w.tickWorld(nil)
     for building in w.buildings:
       if building.kind == BarracksBuilding and
@@ -150,4 +150,20 @@ block serializedRalliesAndTrainingRemainDeterministic:
         break
     doAssert a.world.players[0].goldGathered + a.world.players[0].woodGathered > 0
 
-echo "Resource rallies train miners, woodcutters, and ordinary movers"
+block clearRallyKeepsTraining:
+  let (w, hall) = fixture()
+  let mine = w.buildings[w.buildingIndex(FirstMineId)].origin
+  w.addTree(tile2(20, 20))
+  for target in [tile2(15, 15), tile2(20, 20), mine]:
+    doAssert w.applySetRally(0, hall, target.x.int32, target.y.int32)
+    doAssert w.applyTrain(0, hall, PeonUnit.ord.int32)
+    doAssert not w.applyClearRally(1, hall)
+    let action = ReplayAction(kind: ActionClearRally, entityId: hall)
+    doAssert w.applyReplayAction(decodeSubmission(action.encodeSubmission()))
+    let building = w.buildings[w.buildingIndex(hall)]
+    doAssert not building.hasRally and building.rally == NoTile
+    doAssert building.rallyKind == RallyMove and building.queueLength == 1
+    let unit = w.nextTrained()
+    doAssert unit.state == UnitIdle and not unit.hasGoal
+
+echo "Resource rallies and clearing them preserve deterministic training"

@@ -10,6 +10,8 @@ const
   MaxUnacknowledgedBytes* = 512 * 1024
   MaxInputBytesPerSecond* = 256 * 1024
   CatchupBatch* = 16
+  RoomReconnectSeconds* = 120.0
+  InactivitySeconds = 15.0
 
 type
   Delivery = object
@@ -58,6 +60,7 @@ type
     finalTick: uint32
     finalHash: uint64
     deadline*: float64
+    reconnectUntil: float64
     detail*, pausedBy: string
   Outgoing* = object
     connection*: int
@@ -242,6 +245,25 @@ proc retainedBytes(relay: Relay): int =
     result += room.historyBytes + room.pendingBytes +
       room.checkpoints.len * sizeof(Checkpoint)
 
+proc requiresChosenDecks(room: RelayRoom): bool =
+  ## CaC uses explicit deck choices and unanimous readiness. Other games
+  ## retain their existing preparation rules on the shared relay.
+  room.identity.game == "awm" and room.identity.protocol >= 4
+
+proc hasDeck(seat: Seat): bool =
+  seat.kind == BotSeat or (seat.name.startsWith("Human:") and seat.name.len > 6)
+
+proc allControllersReady(relay: Relay, room: RelayRoom): bool =
+  var occupied = 0
+  for seat in room.seats:
+    if seat.owner == 0: continue
+    inc occupied
+    let controller = relay.guest(seat.owner)
+    if controller == nil or controller.connection == 0 or not seat.hasDeck:
+      return false
+    if seat.kind == HumanSeat and not controller.ready: return false
+  occupied >= 2
+
 proc changed(relay: Relay, room: RelayRoom) =
   ## Revises routing and setup without changing cosmetic readiness.
   inc room.revision
@@ -260,17 +282,26 @@ proc clearMembership(guest: Guest) =
   guest.receipts.setLen(0)
 
 proc closeIfUnwatched(relay: Relay, room: RelayRoom): bool =
-  ## Seats and private bots have no residency independent of connected people.
+  ## Retains a live match briefly when its last connection disappears.
   for id in room.participants:
     let guest = relay.guest(id)
     if guest != nil and guest.room == room.id and guest.connection != 0:
       return false
+  if room.phase in {Playing, Waiting} and room.finalTick == 0:
+    for seat in room.seats:
+      if seat.owner != 0:
+        if room.reconnectUntil == 0:
+          room.reconnectUntil = relay.now + RoomReconnectSeconds
+        if relay.now < room.reconnectUntil:
+          return false
+        break
   relay.logEvent("room.closed", room = room)
   for guest in relay.guests:
     if guest.room == room.id:
       guest.clearMembership()
   room.paused = false
   room.deadline = 0
+  room.reconnectUntil = 0
   room.owner = 0
   room.participants.setLen(0)
   room.seats.setLen(0)
@@ -305,8 +336,14 @@ proc disconnectConnection(relay: Relay, connection: int, preserveRoom = false) =
   relay.publish(room)
 
 proc disconnect*(relay: Relay, connection: int) =
-  ## Ordinary socket closure retires a room when its final watcher leaves.
+  ## A live room keeps its seats when its final socket closes unexpectedly.
   relay.disconnectConnection(connection)
+
+proc resumeTimeline(relay: Relay, room: RelayRoom) =
+  ## Starts issuing ticks again from the retained edge when someone returns.
+  if room.reconnectUntil > 0:
+    room.reconnectUntil = 0
+    room.deadline = relay.now + 1.0 / float64(room.tickRate)
 
 proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
   ## Binds a new connection or restores an existing participant securely.
@@ -314,6 +351,8 @@ proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
     reject("A game identity and display name are required")
   if relay.connectionGuest(connection) != nil:
     reject("Connection already identified")
+  if message.flag and message.token.len == 0:
+    reject("Restart requires a reconnect token")
   var guest: Guest
   if message.token.len > 0:
     for candidate in relay.guests:
@@ -321,8 +360,12 @@ proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
         guest = candidate
         break
     if guest == nil or guest.identity != message.identity:
-      reject("Reconnect token is unknown or belongs to another game version")
+      reject(ReconnectTokenInvalid)
+    if message.flag and guest.room.len == 0:
+      reject(SavedRoomUnavailable)
     if guest.connection != 0:
+      if message.flag:
+        reject("Your previous game is still connected. Close it and try again.")
       let oldConnection = guest.connection
       relay.outgoing.add Outgoing(connection: oldConnection, close: true)
       # A token-authenticated takeover is continuous presence, not abandonment.
@@ -336,9 +379,13 @@ proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
       identity: message.identity
     )
     relay.guests.add guest
-  let
-    room = relay.room(guest.room)
-    renamed = guest.name != message.name
+  var room = relay.room(guest.room)
+  if room != nil and room.reconnectUntil > 0 and
+      now >= room.reconnectUntil and relay.closeIfUnwatched(room):
+    room = nil
+  if message.flag and room == nil:
+    reject(SavedRoomUnavailable)
+  let renamed = guest.name != message.name
   if room == nil or room.phase == Lobby:
     guest.name = message.name
   guest.connection = connection
@@ -354,11 +401,21 @@ proc hello(relay: Relay, connection: int, message: RoomMessage, now: float64) =
   guest.received = 0
   guest.deliveries.setLen(0)
   guest.unacknowledged = 0
+  let restartingMatch = message.flag and room.phase != Lobby
+  if restartingMatch:
+    guest.applied = 0
   relay.send(guest, RoomMessage(
-    kind: Welcome, participant: guest.id, token: guest.token
+    kind: Welcome, participant: guest.id, token: guest.token,
+    flag: message.flag,
+    match: (if restartingMatch: room.match else: 0),
+    sequence: (if restartingMatch: uint64(guest.receipts.len) else: 0)
   ))
   if room != nil:
-    if room.phase == Lobby and renamed and room.controls(guest.id):
+    relay.resumeTimeline(room)
+    let missingOwner = room.owner == 0
+    if missingOwner:
+      room.owner = guest.id
+    if missingOwner or (room.phase == Lobby and renamed and room.controls(guest.id)):
       relay.changed(room)
     else:
       relay.publish(room)
@@ -398,27 +455,34 @@ proc catchup(relay: Relay, guest: Guest, room: RelayRoom, tick: uint32) =
     kind: CaughtUp, match: room.match, tick: last, number: edge
   ))
 
-proc removeGuest(relay: Relay, room: RelayRoom, guest: Guest) =
-  ## Removes membership and releases owned slots in every room phase.
+proc detachGuest(relay: Relay, room: RelayRoom, guest: Guest): bool =
+  ## Removes membership and reports whether routing or ownership changed.
   relay.logEvent("room.left", guest.connection, room,
     "player=" & $guest.id)
   guest.clearMembership()
-  var seatsChanged = false
   for seat in room.seats.mitems:
     if seat.owner == guest.id:
       seat = Seat()
-      seatsChanged = true
+      result = true
   for i in 0 ..< room.participants.len:
     if room.participants[i] == guest.id:
       room.participants.delete(i)
       break
   if room.owner == guest.id:
-    if room.participants.len > 0:
-      room.owner = room.participants[0]
+    room.owner = 0
+    for id in room.participants:
+      if relay.guest(id).connection != 0:
+        room.owner = id
+        break
+    result = true
+
+proc removeGuest(relay: Relay, room: RelayRoom, guest: Guest) =
+  ## Releases the participant's slots and publishes the resulting room state.
+  let routingChanged = relay.detachGuest(room, guest)
   relay.send(guest, RoomMessage(kind: RoomState))
   if relay.closeIfUnwatched(room):
     return
-  if seatsChanged:
+  if routingChanged:
     relay.changed(room)
   else:
     relay.publish(room)
@@ -514,20 +578,27 @@ proc receive*(
       room = relay.room(message.room.toUpperAscii)
     if room == nil or room.identity != guest.identity:
       reject("Room not found or incompatible exact game/protocol version")
+    if room.reconnectUntil > 0 and now >= room.reconnectUntil and
+        relay.closeIfUnwatched(room):
+      reject("Room is no longer available")
     if room.participants.len >= MaxParticipants:
       reject("Room participant limit reached")
     guest.room = room.id
     guest.ready = false
     room.participants.add guest.id
+    relay.resumeTimeline(room)
     relay.logEvent("room.joined", connection, room)
-    if room.phase == Lobby:
-      # Joining does not claim a seat or alter the prepared game setup.
-      relay.publish(room)
-    else:
+    if room.phase != Lobby:
       guest.applied = 0
       guest.hashTick = 0
       guest.hash = 0
+    if room.owner == 0:
+      room.owner = guest.id
+      relay.changed(room)
+    else:
+      # Joining does not claim a seat or alter the prepared game setup.
       relay.publish(room)
+    if room.phase != Lobby:
       relay.send(guest, room.initial)
       relay.send(guest, RoomMessage(
         kind: MatchStatus, match: room.match, phase: room.phase,
@@ -563,13 +634,16 @@ proc receive*(
     room.payload = message.payload
     room.public = message.flag
     room.tickRate = message.tickRate
+    if room.requiresChosenDecks:
+      for id in room.participants: relay.guest(id).ready = false
     relay.logEvent("room.configured", connection, room)
     relay.changed(room)
   of ClaimSeat, ReleaseSeat:
     if message.seat >= uint32(room.seats.len):
       reject("Seat is outside this room")
     let
-      owner = room.seats[message.seat].owner
+      previousSeat = room.seats[message.seat]
+      owner = previousSeat.owner
       host = guest.id == room.owner
       target = if message.participant == 0: guest.id else: message.participant
     if not host and owner notin [0'u32, guest.id]:
@@ -585,8 +659,21 @@ proc receive*(
         kind: message.seatKind)
     else:
       room.seats[message.seat] = Seat()
+    if room.requiresChosenDecks and previousSeat != room.seats[message.seat]:
+      if previousSeat.owner != 0 and previousSeat.kind == HumanSeat:
+        relay.guest(previousSeat.owner).ready = false
+      let currentSeat = room.seats[message.seat]
+      if currentSeat.owner != 0 and currentSeat.kind == HumanSeat:
+        relay.guest(currentSeat.owner).ready = false
     relay.changed(room)
   of ReadyStatus:
+    if room.requiresChosenDecks and message.flag:
+      var selected = false
+      for seat in room.seats:
+        if seat.owner == guest.id and seat.kind == HumanSeat:
+          if not seat.hasDeck: reject("Choose a deck before getting ready")
+          selected = true
+      if not selected: reject("Take a player seat and choose a deck first")
     guest.ready = message.flag
     relay.publish(room)
   of StartMatch:
@@ -594,6 +681,8 @@ proc receive*(
       reject("Only the owner can start a lobby")
     if message.revision != room.revision:
       reject("Start refers to outdated room settings")
+    if room.requiresChosenDecks and not relay.allControllersReady(room):
+      reject("Every player must choose a deck and be ready")
     let snapshot = relay.state(room)
     if message.hash != snapshot.setupHash():
       reject("Start setup hash differs from the room configuration")
@@ -766,6 +855,10 @@ proc receive*(
   of ReturnLobby:
     if guest.id != room.owner or room.phase notin {Ended, Desynced}:
       reject("Only the owner can reopen a completed room")
+    for i in countdown(room.participants.high, 0):
+      let member = relay.guest(room.participants[i])
+      if member.connection == 0 and now - member.lastSeen > InactivitySeconds:
+        discard relay.detachGuest(room, member)
     room.phase = Lobby
     room.initial = RoomMessage()
     relay.logEvent("room.reopened", connection, room)
@@ -781,6 +874,7 @@ proc receive*(
     room.checkpoints.setLen(0)
     for id in room.participants:
       relay.guest(id).receipts.setLen(0)
+      if room.requiresChosenDecks: relay.guest(id).ready = false
     relay.changed(room)
   else:
     reject("Message is not a client room operation")
@@ -789,13 +883,18 @@ proc advance*(relay: Relay, now: float64) =
   ## Emits ticks independently of client progress; hashes are checked on receipt.
   relay.now = now
   for guest in relay.guests:
-    if guest.connection != 0 and now - guest.lastSeen > 15:
+    if now - guest.lastSeen <= InactivitySeconds:
+      continue
+    if guest.connection != 0:
       let connection = guest.connection
       relay.logEvent("connection.timeout", connection)
       relay.outgoing.add Outgoing(connection: connection, close: true)
       relay.disconnect(connection)
+    let room = relay.room(guest.room)
+    if room != nil and room.phase notin {Playing, Waiting}:
+      relay.removeGuest(room, guest)
   for room in relay.rooms:
-    if room.phase notin {Playing, Waiting}:
+    if room.phase notin {Playing, Waiting} or room.reconnectUntil > 0:
       continue
     var reason: string
     if room.finalTick != 0:

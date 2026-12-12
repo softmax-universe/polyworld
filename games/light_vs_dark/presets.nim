@@ -16,6 +16,7 @@ const
 type LvdConfig* = object
   seed*: int32 = 2026
   maxTicks*: int32 = DefaultDurationTicks
+  botCommandDelayTicks*: int32 = 3
   playerCount*: int = 2
   teamCount*: int
   players*: seq[PlayerConfig]
@@ -28,8 +29,10 @@ proc newHook*(settings: var DiplomacySettings) = settings = DiplomacySettings()
 proc newHook*(config: var LvdConfig) = config = LvdConfig()
 
 proc resolvedTeamCount*(config: LvdConfig): int =
-  ## An omitted team count gives every player an independent team.
-  if config.teamCount == 0: config.playerCount else: config.teamCount
+  ## An omitted team count follows the selected layout's default.
+  if config.teamCount != 0: config.teamCount
+  elif config.mapSettings.layout.requiresEqualTeams: 2
+  else: config.playerCount
 
 proc playerTeam*(config: LvdConfig, player: int): int32 =
   ## Reads a stable zero-based team number before or after normalization.
@@ -97,6 +100,35 @@ proc assignTeam*(config: var LvdConfig, player: int, team: int32) =
   config.normalizeTeams()
   config.diplomacySettings.teams[player] = team
 
+proc movePlayerToTeam*(config: var LvdConfig, player: int, team: int32,
+    occupied: openArray[int] = []) =
+  ## Moves a player onto `team`, reusing an empty slot on `team` when available
+  ## so team slot counts stay balanced instead of growing the destination team.
+  if player notin 0 ..< config.playerCount or
+    team < 0 or team >= config.resolvedTeamCount():
+      raise newException(LvdError, "Player or team is outside the roster")
+  config.normalizeTeams()
+  let oldTeam = config.diplomacySettings.teams[player]
+  if oldTeam == team:
+    return
+  var active = newSeq[bool](config.playerCount)
+  for slot in occupied:
+    if slot in 0 ..< config.playerCount:
+      active[slot] = true
+  if active[player]:
+    for candidate in 0 ..< config.playerCount:
+      if not active[candidate] and config.diplomacySettings.teams[candidate] == team:
+        config.diplomacySettings.teams[player] = team
+        config.diplomacySettings.teams[candidate] = oldTeam
+        return
+    if config.mapSettings.layout.requiresEqualTeams:
+      for candidate in countdown(config.playerCount - 1, 0):
+        if candidate != player and config.diplomacySettings.teams[candidate] == team:
+          config.diplomacySettings.teams[player] = team
+          config.diplomacySettings.teams[candidate] = oldTeam
+          return
+  config.diplomacySettings.teams[player] = team
+
 proc resizePlayers*(config: var LvdConfig, count: int) =
   ## Preserves existing teams and gives new players the least-populated team.
   if count notin 1 .. MaxSeats:
@@ -112,7 +144,8 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
   for population in populations:
     independent = independent and population == 1
   config.teamCount =
-    if independent: count
+    if config.mapSettings.layout.requiresEqualTeams: 2
+    elif independent: count
     else: min(config.teamCount, count)
   config.playerCount = count
   config.players.setLen(count)
@@ -134,15 +167,49 @@ proc resizePlayers*(config: var LvdConfig, count: int) =
         team = candidate
     config.diplomacySettings.teams[player] = int32(team)
     inc populations[team]
+  if config.mapSettings.layout.requiresEqualTeams and abs(populations[0] - populations[1]) > 1:
+    let majority = ord(populations[1] > populations[0])
+    var transfers = abs(populations[0] - populations[1]) div 2
+    for player in countdown(count - 1, 0):
+      if transfers == 0: break
+      if config.playerTeam(player) == majority:
+        config.diplomacySettings.teams[player] = int32(1 - majority)
+        dec transfers
   if config.playerSlot > count:
     config.playerSlot = 0
+
+proc useLayout*(config: var LvdConfig, layout: MapLayout, occupied: openArray[int] = []) =
+  ## Preserves a balanced assignment when the layout requires fixed teams.
+  let previousTeams = config.resolvedTeamCount()
+  config.mapSettings.layout = layout
+  if not layout.requiresEqualTeams: return
+  config.diplomacySettings.enabled = false
+  if config.playerCount < 2:
+    config.teamCount = 2
+    config.diplomacySettings.teams = @[0'i32]
+    return
+  var teamOne = 0
+  if previousTeams == 2:
+    for player in 0 ..< config.playerCount:
+      if config.playerTeam(player) == 0: inc teamOne
+  if previousTeams != 2 or abs(2 * teamOne - config.playerCount) > 1:
+    config.setTeamCount(2, occupied)
+
+proc useBattleMap*(config: var LvdConfig, occupied: openArray[int] = []) =
+  config.useLayout(NvnLayout, occupied)
+
+proc rosterStep*(config: LvdConfig): int =
+  ## Adds or removes a pair when the fixed-team roster is even.
+  if config.mapSettings.layout.requiresEqualTeams and config.playerCount mod 2 == 0: 2
+  else: 1
 
 proc validate*(config: LvdConfig) =
   if config.playerCount notin 1 .. MaxSeats:
     raise newException(LvdError, "Player count exceeds relay seat capacity")
-  if config.maxTicks notin 1'i32 .. SharedTickRate * 60 * 60 or
+  if config.maxTicks notin 0'i32 .. SharedTickRate * 60 * 60 or
+    config.botCommandDelayTicks notin 0'i32 .. SharedTickRate or
     config.playerSlot < 0 or config.playerSlot > config.playerCount:
-      raise newException(LvdError, "Invalid match duration or human slot")
+      raise newException(LvdError, "Invalid match duration, command delay, or human slot")
   if config.players.len notin [0, config.playerCount]:
     raise newException(LvdError, "Player names must match the complete roster")
   if config.teamCount notin 0 .. MaxSeats:
@@ -167,6 +234,11 @@ proc defaultConfig*(playerCount = 2): LvdConfig =
   result.normalizeTeams()
   result.validate()
   result.players = unnamedPlayers(playerCount)
+
+proc defaultLobbyConfig*(playerCount = 2): LvdConfig =
+  ## Player-created matches keep running until victory or surrender.
+  result = defaultConfig(playerCount)
+  result.maxTicks = 0
 
 proc parseConfig*(bytes: string): LvdConfig =
   try:

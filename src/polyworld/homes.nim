@@ -1,4 +1,4 @@
-from polyworld/renderer import beginGameUi
+import gameviews
 import
   std/os,
   pixie, silky, vmath, windy,
@@ -72,23 +72,20 @@ proc addHomeAssets*(
 proc drawHomeBackground*(sk: Silky, window: Window) =
   ## Fills any menu viewport with the same centered arena background.
   let
-    size = window.size.vec2 / sk.uiScale
+    size = window.viewSize.vec2 / sk.uiScale
     backdrop = HomeSize * max(size.x / HomeSize.x, size.y / HomeSize.y)
   sk.clearScreen(rgbx(12, 18, 23, 255))
   sk.drawSprite("home-background", (size - backdrop) * 0.5'f, backdrop)
   sk.drawRect(vec2(0), size, rgbx(8, 12, 22, 35))
 
 proc drawHome*(sk: Silky, window: Window, focus: var int,
-    compact = false): HomeAction =
+    compact = false, useHudScale = false): HomeAction =
   ## Draws the centered arena menu with pointer and keyboard navigation.
-  sk.uiScale = selectedUiScale(max(0.1'f, min(
-    window.size.x.float32 / 720,
-    window.size.y.float32 / HomeSize.y
-  )), 1080.0'f / HomeSize.y)
-  sk.beginGameUi(window, window.size)
+  sk.uiScale = window.menuUiScale(vec2(720, HomeSize.y), useHudScale)
+  sk.beginPixelUi(window)
   sk.mousePos = window.mousePos.vec2 / sk.uiScale
   let
-    size = window.size.vec2 / sk.uiScale
+    size = window.viewSize.vec2 / sk.uiScale
     origin = (size - HomeSize) * 0.5'f
     count = when defined(emscripten): 3 else: 4
     logoY = if compact: 105'f else: 30'f

@@ -1,14 +1,27 @@
 ## Default local configuration: never force diplomacy to make combat pass.
+import std/sequtils
 import jsony
 import polyworld/tapes
 import ../[content, multiplayer, presets, replays, sim]
 
+proc combatStart(w: World): Tile2 =
+  ## Keep the default map and find room for the adjacent units and move order.
+  let center = w.map.side div 2
+  for y in center - 8 .. center + 8:
+    for x in center - 8 .. center + 8:
+      if (x - 1 .. x + 4).allIt(w.tileFree(it, y)):
+        return tile2(x, y)
+  raise newException(AssertionDefect, "Default map has no open combat test lane")
+
 block defaultMilitaryAutoattack:
   let game = newLocalMatch(defaultConfig(2), ["", ""])
   let w = game.world
-  let c = w.map.side div 2
-  let attacker = w.spawnUnit(0, SoldierUnit, tile2(c, c))
-  let target = w.spawnUnit(1, PeonUnit, tile2(c + 1, c))
+  let start = w.combatStart()
+  let attacker = w.spawnUnit(0, SoldierUnit, start)
+  let target = w.spawnUnit(1, PeonUnit, tile2(start.x.int32 + 1, start.y.int32))
+  # Isolate acquisition and damage from the worker's retreat behavior.
+  doAssert w.applyHoldPosition(1, target, true)
+  doAssert w.applyHoldFire(1, target, true)
   w.rebuildVision()
   let hp = w.units[w.unitIndex(target)].hp
   for tick in 1 .. 96: w.tickWorld(nil)
@@ -42,31 +55,41 @@ block explicitAttackMoveAndWorkerCapability:
   for kind in [SoldierUnit, PeonUnit]:
     for attackMove in [false, true]:
       let w = newLocalMatch(defaultConfig(2), ["", ""]).world
-      let c = w.map.side div 2
-      let attacker = w.spawnUnit(0, kind, tile2(c - 1, c))
-      let target = w.spawnUnit(1, PeonUnit, tile2(c + 1, c))
+      let start = w.combatStart()
+      let attacker = w.spawnUnit(0, kind, tile2(start.x.int32 - 1, start.y.int32))
+      let target = w.spawnUnit(1, PeonUnit, tile2(start.x.int32 + 1, start.y.int32))
+      doAssert w.applyHoldPosition(1, target, true)
+      doAssert w.applyHoldFire(1, target, true)
       w.rebuildVision()
+      let startingHp = w.units[w.unitIndex(target)].hp
       if attackMove:
-        doAssert w.applyAttackMove(0, attacker, c + 4, c)
+        doAssert w.applyAttackMove(0, attacker, start.x.int32 + 4, start.y.int32)
       else:
         doAssert w.applyAttack(0, attacker, target)
       for tick in 1 .. 240: w.tickWorld(nil)
       let index = w.unitIndex(target)
       let hp = if index < 0: 0'i32 else: w.units[index].hp
-      echo "ORDER kind=", kind, " attackMove=", attackMove, " targetHp=40 -> ", hp
-      doAssert hp < 40
+      echo "ORDER kind=", kind, " attackMove=", attackMove,
+        " targetHp=", startingHp, " -> ", hp
+      doAssert hp < startingHp
 
 block idlePeonsAndArmorAreIntentional:
   let w = newLocalMatch(defaultConfig(2), ["", ""]).world
-  let c = w.map.side div 2
-  let a = w.spawnUnit(0, PeonUnit, tile2(c, c))
-  let b = w.spawnUnit(1, PeonUnit, tile2(c + 1, c))
+  let start = w.combatStart()
+  let a = w.spawnUnit(0, PeonUnit, start)
+  let b = w.spawnUnit(1, PeonUnit, tile2(start.x.int32 + 1, start.y.int32))
   w.rebuildVision()
+  let
+    startingHp = w.units[w.unitIndex(a)].hp
+    worker = unitOf(0, PeonUnit)
+    soldier = unitOf(1, SoldierUnit)
   for tick in 1 .. 96: w.tickWorld(nil)
-  doAssert w.units[w.unitIndex(a)].hp == 40
-  doAssert w.units[w.unitIndex(b)].hp == 40
-  doAssert attackDamage(unitOf(0, PeonUnit), 0) == 1
-  doAssert attackDamage(unitOf(0, PeonUnit), unitOf(1, SoldierUnit).armor) == 0
+  doAssert w.units[w.unitIndex(a)].hp == startingHp
+  doAssert w.units[w.unitIndex(b)].hp == startingHp
+  doAssert attackDamageTenths(worker, 0) > 0
+  doAssert attackDamageTenths(worker, soldier.armorTenths) > 0
+  doAssert attackDamageTenths(worker, soldier.armorTenths) <
+    attackDamageTenths(soldier, soldier.armorTenths)
 
 block negotiatedWarStartPeaceThenAlliance:
   var config = defaultConfig(2)

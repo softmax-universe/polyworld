@@ -1,18 +1,19 @@
 ## Main menu, local setup and shared Polyworld room lifecycle for CaC.
 import
-  std/[os, strutils, tables, uri],
+  std/[options, os, strutils, tables, times, uri],
   bumpy, chroma, pixie, silky, vmath, windy,
   polyworld/[renderer, chrome, connections, homes, lobbies, menus, policies,
     roomclients, rooms, sounds, viewers],
-  app, core/[battlesetup, sessions, sim], net/[multiplayer, web], ui/controls,
-  homes as cacHomes
+  app, scene/cardrenderer, core/[battlesetup, decks, replays, sessions, sim], net/[multiplayer, web],
+  ui/[amethyst, deckbuilder, multiplayerhub, multiplayerlobby, opponents, settings, singleplayer, transitions], homes as cacHomes
 
 when not defined(emscripten):
   import polyworld/displays, replaylibraries, replaymenus, replaysettings
 
-const ClassChoices = [Archer, Warrior, Mage]
-
 type
+  DeckMenu = enum
+    ## The deck screens, which open over the home page.
+    NoDeckMenu, DecksMenu
   FrontendKind* = enum
     ExitFrontend, LocalFrontend, NetworkFrontend, ReplayFrontend
   FrontendResult* = object
@@ -34,13 +35,25 @@ type
     browsingReplays: bool
     when not defined(emscripten):
       replayBrowser: ReplayBrowserState
+    playerDecks: seq[SavedDeck]  ## The player's decks that can be played.
+    unplayableDecks: int  ## Kept decks that can't be, yet.
+    humanDeck: int
+      ## The player's deck in `playerDecks`, or -1 for their class's precon.
+    humanDeckName: string  ## Its name, to find it again among fresh decks.
+    onlineDeckName, onlineDeckFace: string
+    onlineSeatName: string
+      ## The seat name the player last chose in a room (see
+      ## `humanSeatName`), claimed again as they join or change seats.
 
 var frontendState: FrontendState
 
+when defined(takeScreenshot):
+  const CaptureClock = 1000.0
+    ## Captures stop the deck screens' clock, at a moment they choose.
+
 proc eligibleName(name: string): bool =
-  ## Require an intentional player identity before joining a room.
-  validName(name) and name.len <= 64 and
-    name.strip().toLowerAscii() != "player"
+  ## Keep the relay name limits; the default Player identity is valid.
+  validName(name) and name.len <= 64
 
 proc defaultRoomName(name: string): string =
   ## Names new rooms after the chosen player identity.
@@ -60,6 +73,60 @@ proc policySources(policies: seq[LocalPolicy]): seq[string] =
   for policy in policies:
     result.add policy.bytes
 
+proc loadPlayerDecks() =
+  ## Reads the player's decks for their seat's selector: those that can be
+  ## played. The deck they chose stays chosen if it still can be.
+  frontendState.playerDecks.setLen(0)
+  frontendState.unplayableDecks = 0
+  let kept =
+    try: decodeDecks(getConfig(AppName, DecksFile))
+    except DecksError: @[]
+  for deck in kept:
+    if deck.isPlayable:
+      frontendState.playerDecks.add deck
+    else:
+      inc frontendState.unplayableDecks
+  let decks = frontendState.playerDecks
+  if frontendState.humanDeck notin 0 ..< decks.len or
+      decks[frontendState.humanDeck].name != frontendState.humanDeckName:
+    frontendState.humanDeck = -1
+    for index, deck in decks:
+      if deck.name == frontendState.humanDeckName:
+        frontendState.humanDeck = index
+        break
+
+proc openSinglePlayer(): SinglePlayerScreen =
+  loadPlayerDecks()
+  let
+    seat = max(0, frontendState.humanSeat)
+    owned =
+      try: decodeDecks(getConfig(AppName, DecksFile))
+      except DecksError: @[]
+  var selected = -1
+  for index, deck in owned:
+    if frontendState.humanDeckName.len > 0 and
+        deck.name == frontendState.humanDeckName:
+      selected = index
+      break
+  result = initSinglePlayer(owned, selected,
+    frontendState.setup.classes[min(seat, frontendState.setup.classes.high)])
+  # The lobby and battle setup keep their playable-only index. The carousel
+  # also includes drafts, so map each playable entry back into that list.
+  var playableIndex = 0
+  for entry in result.decks.mitems:
+    if entry.starter:
+      continue
+    if entry.deck.isPlayable:
+      entry.savedIndex = playableIndex
+      inc playableIndex
+    else:
+      entry.savedIndex = -1
+
+proc onlineSeatName(seat: int): string =
+  ## A room seat starts empty of a deck until Use deck is committed.
+  discard seat
+  if frontendState.onlineSeatName.len > 0: frontendState.onlineSeatName else: "Human"
+
 proc localSelection(name: string): FrontendResult =
   ## Pack occupied lobby slots into the game's contiguous player order.
   frontendState.setup.validateBattleSetup()
@@ -71,6 +138,12 @@ proc localSelection(name: string): FrontendResult =
       result.humanSeat = result.seats.len
       result.playerNames.add name
       result.botSources.add ""
+      if frontendState.humanDeck in 0 ..< frontendState.playerDecks.len:
+        # The player's own deck, rather than their class's precon.
+        let deck = frontendState.playerDecks[frontendState.humanDeck]
+        result.seats.add sim.Seat(heroClass: deck.heroClass,
+          deck: deck.deckList)
+        continue
     elif frontendState.localPolicies[index].bytes.len > 0:
       result.playerNames.add frontendState.localPolicies[index].name
       result.botSources.add frontendState.localPolicies[index].bytes
@@ -132,6 +205,8 @@ proc runFrontend*(app: App, connection: var Connection,
     sk.atlas.fonts["Hud"] = gameHudFont
     sk.atlas.fonts["Small"] = gameSmallFont
   template preferences: untyped = app.preferences
+  if preferences.name.strip().len == 0:
+    preferences.name = "Player"
   if not frontendState.initialized:
     frontendState = FrontendState(initialized: true,
       setup: app.options.initialBattleSetup(),
@@ -161,16 +236,189 @@ proc runFrontend*(app: App, connection: var Connection,
     viewedPayload, matchName, pendingPayload, pendingName: string
     configDirty, configPending, pendingResize: bool
     lobbyUi = LobbyUi()
+    settingsUi: CacSettings
+    singleUi: SinglePlayerScreen
+    multiplayerDeckUi: SinglePlayerScreen
+    multiplayerUi: MultiplayerUi
+    lobbyState = MultiplayerLobby(botSeat: -1)
+    deckChoicePending: string
+    pendingPublic: bool
+    opponentsUi: OpponentsScreen
+    opponentProfiles: seq[LocalPolicy]
     invite = inviteParameter("room")
     joinRequested: bool
     connectRequested: bool
-    autoClaim: bool
+    seatClaim: SeatClaim  ## Takes a free seat on creating or joining a room.
     homeFocus: int
-    playerName = preferences.name
-    editingPlayer, localLaunchRequested: bool
+    homeNameEditor: HomeNameEditor
+    deckMenu: DeckMenu
+    deckBuilder: DeckBuilder
+    menuStart = epochTime()  ## The sky's clock on the deck screens.
+    menuFrames: int  ## Menu frames drawn, to tell when Home reappears.
+    homeFrame = -2  ## The last menu frame that drew Home.
+    homeShownAt: float  ## When Home last appeared: its logo fades in.
+    frameScreen: string
     launchLocal, launchNetwork: bool
     launchReplay: bool
     selection: FrontendResult
+
+  proc publishLobbyConfig() =
+    if activeConnection == nil: return
+    let client = activeConnection.client
+    if page != LobbyMenu or client.snapshot.participant != client.participant or
+        not client.connected or not client.welcomed or client.snapshot.phase != rooms.Lobby or
+        not configDirty or configPending or not validName(matchName) or matchName.len > 96:
+      return
+    pendingPayload = frontendState.setup.encodeBattleSetup()
+    pendingName = matchName
+    pendingPublic = frontendState.publicRoom
+    pendingResize = frontendState.setup.classes.len != client.snapshot.seats.len
+    client.error = ""
+    error = ""
+    client.send(RoomMessage(kind: if pendingResize: ResizeRoom else: ConfigureRoom,
+      name: pendingName, number: frontendState.setup.classes.len.uint32,
+      tickRate: CacNetworkTickRate.uint32, flag: pendingPublic, payload: pendingPayload))
+    configPending = true
+
+  proc applyLobbyAction(action: LobbyAction) =
+    if activeConnection == nil or action.kind == LobbyStay: return
+    let client = activeConnection.client
+    let snapshot = client.snapshot
+    let owner = snapshot.participant == client.participant
+    let editable = client.connected and client.welcomed and snapshot.phase == rooms.Lobby
+    let pending = configPending or configDirty or deckChoicePending.len > 0
+    case action.kind
+    of LobbyStay: discard
+    of LobbyLeave:
+      client.send(RoomMessage(kind: LeaveRoom))
+      page = MultiplayerMenu
+      multiplayerUi = MultiplayerUi(page: MultiplayerHub, server: preferences.server)
+      lobbyState = MultiplayerLobby(botSeat: -1)
+      frontendState.onlineSeatName = ""
+      frontendState.onlineDeckName = ""
+      frontendState.onlineDeckFace = ""
+      prepared = nil
+      preparedRevision = 0
+      viewedRevision = 0
+      viewedPayload = ""
+      configDirty = false
+      configPending = false
+      pendingResize = false
+      pendingPayload = ""
+      pendingName = ""
+      deckChoicePending = ""
+      frontendState.networkPolicies.setLen(0)
+      error = ""
+      client.error = ""
+      sk.resetInteractions()
+    of LobbyChooseDeck:
+      if not editable or pending: return
+      let seat = snapshot.humanSeatFor(client.participant)
+      if seat < 0: return
+      multiplayerDeckUi = openSinglePlayer()
+      let current = snapshot.seats[seat].name.seatChoice
+      if current.isSome:
+        for index, entry in multiplayerDeckUi.decks:
+          if (entry.starter and current.get.cards.len == 0 and
+              entry.deck.heroClass == current.get.heroClass) or
+              (not entry.starter and entry.deck.choice.encode == current.get.encode):
+            multiplayerDeckUi.selectDeck(index)
+            break
+      if snapshot.participantReady(client.participant):
+        client.send(RoomMessage(kind: ReadyStatus, flag: false))
+      lobbyState.deckOpen = true
+      sk.resetInteractions()
+    of LobbyReady:
+      if editable and not pending and snapshot.canReady(client.participant):
+        client.send(RoomMessage(kind: ReadyStatus,
+          flag: not snapshot.participantReady(client.participant)))
+        client.error = ""
+        error = ""
+    of LobbyStart:
+      if owner and editable and not pending and snapshot.allPlayersReady:
+        client.error = ""
+        error = ""
+        prepared = client.requestStart(frontendState.networkPolicies.policySources())
+        preparedRevision = prepared.revision
+    of LobbyCopyInvite:
+      copyInvite(inviteBase() & "?server=" & encodeUrl(preferences.server) &
+        "&room=" & encodeUrl(snapshot.room))
+    of LobbyResize:
+      if owner and editable and not pending and action.count in MinBattlePlayers .. MaxBattlePlayers:
+        frontendState.setup.resizeSetup(action.count)
+        configDirty = true
+    of LobbyRemove:
+      if owner and editable and not pending and action.seat in 0 ..< snapshot.seats.len:
+        let seat = snapshot.seats[action.seat]
+        if seat.kind == HumanSeat and seat.owner != client.participant:
+          client.send(RoomMessage(kind: KickParticipant, participant: seat.owner))
+        elif seat.kind == BotSeat:
+          client.send(RoomMessage(kind: ReleaseSeat, seat: action.seat.uint32))
+          frontendState.networkPolicies[action.seat] = LocalPolicy()
+    of LobbyTakeSeat:
+      if editable and not pending:
+        client.claimHumanSeat(action.seat, snapshot.humanSeatFor(client.participant),
+          onlineSeatName(action.seat))
+    of LobbyAddBot, LobbyFillBots:
+      if not owner or not editable or pending or bots.len == 0: return
+      for index, seat in snapshot.seats:
+        if seat.owner != 0 or (action.kind == LobbyAddBot and index != action.seat): continue
+        let hero = if action.kind == LobbyAddBot: action.hero else: frontendState.setup.classes[index]
+        var profile = hero.ord mod bots.len
+        for candidate, bot in bots:
+          if bot.name == $hero & " bot": profile = candidate
+        if frontendState.setup.classes[index] != hero:
+          frontendState.setup.classes[index] = hero
+          configDirty = true
+          publishLobbyConfig()
+        frontendState.networkPolicies[index] = bots[profile]
+        client.send(RoomMessage(kind: ClaimSeat, seat: index.uint32,
+          seatKind: BotSeat, name: bots[profile].name))
+    of LobbySettingsChanged:
+      if owner and editable: configDirty = true
+
+  proc prepareOpponents() =
+    opponentProfiles = @bots
+    for policy in frontendState.localPolicies:
+      if policy.bytes.len == 0: continue
+      var found = false
+      for available in opponentProfiles:
+        if available.bytes == policy.bytes:
+          found = true
+          break
+      if not found: opponentProfiles.add policy
+    var names: seq[string]
+    for profile in opponentProfiles: names.add profile.name
+    opponentsUi = initOpponents(names)
+    for index, policy in frontendState.localPolicies:
+      if index == frontendState.humanSeat or policy.bytes.len == 0: continue
+      for profileIndex, available in opponentProfiles:
+        if available.bytes == policy.bytes:
+          discard opponentsUi.addOpponent(frontendState.setup.classes[index], profileIndex)
+          break
+    if opponentsUi.lineup.len > 0:
+      opponentsUi.selectedRow = 0
+      opponentsUi.resetCarousel(opponentsUi.lineup[0].heroClass.ord)
+
+  proc applyOpponents() =
+    frontendState.setup.resizeSetup(max(2, opponentsUi.lineup.len + 1))
+    frontendState.humanSeat = 0
+    frontendState.setup.classes[0] = singleUi.selectedDeck.deck.heroClass
+    frontendState.localPolicies = newSeq[LocalPolicy](frontendState.setup.classes.len)
+    for index, opponent in opponentsUi.lineup:
+      frontendState.setup.classes[index + 1] = opponent.heroClass
+      frontendState.localPolicies[index + 1] = opponentProfiles[opponent.profile]
+
+  proc savePlayerName(name: string) =
+    ## Both editors share persistence and any existing connection rename.
+    var updated = preferences
+    updated.name = name
+    updated.savePreferences(AppName)
+    preferences = updated
+    if activeConnection != nil and activeConnection.client.name != preferences.name:
+      activeConnection.client.name = preferences.name
+      activeConnection.reconnectAfter(0)
+    error = ""
   when not defined(emscripten):
     template replayBrowser: untyped = frontendState.replayBrowser
     var
@@ -182,7 +430,7 @@ proc runFrontend*(app: App, connection: var Connection,
 
     proc drawReplayRetry() =
       ## Keeps failed exports available without discarding the completed match.
-      if sk.drawReplaySaveRetry(app.unsavedReplays.len > 0):
+      if sk.drawReplaySaveRetry(window, app.unsavedReplays.len > 0):
         retryReplaySave = true
 
     if app.replaySaveError.len > 0:
@@ -212,22 +460,47 @@ proc runFrontend*(app: App, connection: var Connection,
     joinRequested = false
     case getEnv("CAC_CAPTURE_PAGE", "home").toLowerAscii()
     of "home": page = HomeMenu
-    of "single": page = SingleMenu
+    of "single":
+      page = SingleMenu
+      singleUi = openSinglePlayer()
+    of "single-opponents":
+      page = SingleMenu
+      singleUi = openSinglePlayer()
+      singleUi.step = ChooseOpponents
+      prepareOpponents()
     of "settings": page = SettingsMenu
-    of "multiplayer": page = MultiplayerMenu
+    of "multiplayer", "multiplayer-hub", "multiplayer-rooms":
+      page = MultiplayerMenu
+      multiplayerDeckUi = openSinglePlayer()
+      multiplayerUi = MultiplayerUi(page: MultiplayerHub, server: preferences.server)
+      if getEnv("CAC_CAPTURE_PAGE") == "multiplayer-rooms":
+        multiplayerUi.page = MultiplayerRooms
     of "replays":
       when defined(emscripten):
         raise newException(MenusError, "The replay library is desktop-only")
       else:
         frontendState.browsingReplays = true
         replayBrowser.refreshRequested = true
+    of "decks", "delete", "binder":
+      deckMenu = DecksMenu
+      deckBuilder.openDecks()
+      case getEnv("CAC_CAPTURE_PAGE").toLowerAscii()
+      of "delete": deckBuilder.captureDelete()
+      of "binder":
+        # CAC_CAPTURE_PHASE: opening, open, closing, flip (to spread
+        # CAC_CAPTURE_FLIP_TO) or new, CAC_CAPTURE_T seconds in.
+        deckBuilder.captureBinder(getEnv("CAC_CAPTURE_PHASE", "open"),
+          parseFloat(getEnv("CAC_CAPTURE_T", "0")), CaptureClock,
+          parseInt(getEnv("CAC_CAPTURE_FLIP_TO", "2")))
+      else: discard
     of "name":
-      page = MultiplayerMenu
-      preferences.name = ""
-      playerName = ""
+      page = HomeMenu
+      preferences.name = "Player"
     else:
       raise newException(MenusError, "Unknown CAC_CAPTURE_PAGE")
   template presentMenuFrame() =
+    when not defined(takeScreenshot):
+      app.screenFade.present(window.size, frameScreen, epochTime())
     ## Capture the rendered back buffer before swapping the hidden window.
     if captureFrame(window, screenshotFrame,
       (when defined(takeScreenshot):
@@ -243,6 +516,8 @@ proc runFrontend*(app: App, connection: var Connection,
       window.updateWindowSettings()
       replayAction = ReplayBrowserResult()
       retryReplaySave = false
+    if page != SettingsMenu and preferences.name.strip().len == 0:
+      preferences.name = "Player"
     let roomNameDefault = defaultRoomName(preferences.name)
     if frontendState.roomName == frontendState.roomNameDefault:
       frontendState.roomName = roomNameDefault
@@ -278,6 +553,12 @@ proc runFrontend*(app: App, connection: var Connection,
           frontendState.pendingInvite = ""
       if client.snapshot.room.len == 0 and page == LobbyMenu:
         page = MultiplayerMenu
+        multiplayerUi.page = MultiplayerHub
+        lobbyState = MultiplayerLobby(botSeat: -1)
+        deckChoicePending = ""
+        frontendState.onlineSeatName = ""
+        frontendState.onlineDeckName = ""
+        frontendState.onlineDeckFace = ""
         prepared = nil
         preparedRevision = 0
         viewedRevision = 0
@@ -290,15 +571,17 @@ proc runFrontend*(app: App, connection: var Connection,
         frontendState.networkPolicies.setLen(0)
       if client.snapshot.room.len > 0:
         page = LobbyMenu
-        frontendState.publicRoom = client.snapshot.flag
+        if not configDirty and not configPending:
+          frontendState.publicRoom = client.snapshot.flag
         frontendState.networkPolicies.setLen(client.snapshot.seats.len)
         if viewedRevision != client.snapshot.revision:
           try:
             if configPending and client.snapshot.payload == pendingPayload and
-              client.snapshot.name == pendingName:
+              client.snapshot.name == pendingName and client.snapshot.flag == pendingPublic:
                 # Acknowledgements must preserve edits made while in flight.
                 configDirty = frontendState.setup.encodeBattleSetup() !=
-                  client.snapshot.payload or matchName != client.snapshot.name
+                  client.snapshot.payload or matchName != client.snapshot.name or
+                  frontendState.publicRoom != client.snapshot.flag
                 configPending = false
                 pendingResize = false
                 pendingPayload = ""
@@ -318,13 +601,13 @@ proc runFrontend*(app: App, connection: var Connection,
             viewedRevision = client.snapshot.revision
           except CatchableError as problem:
             error = problem.msg
-        if autoClaim and client.snapshot.phase == rooms.Lobby:
-          autoClaim = false
-          if client.snapshot.humanSeatFor(client.participant) < 0:
-            for index, seat in client.snapshot.seats:
-              if seat.owner == 0:
-                client.claimHumanSeat(index)
-                break
+        if seatClaim.claimFreeSeat(client, onlineSeatName):
+          error = ""  # The lost claim's failure: a seat has landed since.
+      if deckChoicePending.len > 0:
+        let ownSeat = client.snapshot.humanSeatFor(client.participant)
+        if client.error.len > 0 or (ownSeat >= 0 and
+            client.snapshot.seats[ownSeat].name == deckChoicePending):
+          deckChoicePending = ""
       if client.events.len > 0:
         let event = client.events[0]
         client.events.delete(0)
@@ -366,83 +649,307 @@ proc runFrontend*(app: App, connection: var Connection,
       discard window.scaleKey(button, preferences, sk.uiScale, AppName)
     window.onFrame = proc() =
       ## Render one menu state while the outer loop owns network pumping.
+      inc menuFrames
+      when not defined(takeScreenshot):
+        if app.screenFade.drawActive(window.size, epochTime()):
+          window.presentFrame(framePaceHz)
+          return
+      frameScreen = $page & "/" & $deckMenu
+      if page == SingleMenu: frameScreen.add "/" & $singleUi.step
+      if page == MultiplayerMenu: frameScreen.add "/" & $multiplayerUi.page & "/" & $multiplayerUi.connectionOpen
+      if page == LobbyMenu: frameScreen.add "/" & $lobbyState.deckOpen & "/" & $lobbyState.settingsOpen
+      if page == SettingsMenu: frameScreen.add "/" & $settingsUi.page
+      when not defined(emscripten):
+        if frontendState.browsingReplays: frameScreen = "Replays"
       app.beginCaptureFrame()
       # The arena's initialization and last battle leave 3D depth state active.
       prepareUi(sk)
       updateSounds()
-      publishStatus(("Cards and Casters / " & $page).cstring)
-      let needsName = not eligibleName(preferences.name)
-      if editingPlayer or (page == MultiplayerMenu and needsName):
-        sk.textStyle = "Default"
-        discard sk.beginSettings(window)
-        sk.drawHomeBackground(window)
-        let
-          view = window.size.vec2 / sk.uiScale
-          at = (view - vec2(620, 260)) * 0.5'f
-          valid = eligibleName(playerName)
-        sk.drawRect(vec2(0), view, rgbx(0, 0, 0, 110))
-        sk.lobbyPanel(at, vec2(620, 260))
-        sk.drawLabel("Choose your player name", at + vec2(24, 20),
-          vec2(572, 40), sk.theme.defaultTextColor, "H1")
-        sk.menuInput(window, "newPlayerName", playerName,
-          at + vec2(24, 80), 572, 44)
-        if playerName.len > 0 and not valid:
-          sk.drawLabel("Use 1–64 bytes and choose a name other than Player.",
-            at + vec2(24, 128), vec2(572, 28), sk.theme.disabledTextColor)
-        if sk.lobbyButton("Cancel", at + vec2(24, 188), 180) or
-          window.buttonPressed[KeyEscape]:
-            editingPlayer = false
-            localLaunchRequested = false
-            if page == MultiplayerMenu and needsName:
-              page = HomeMenu
-              connectRequested = false
-        elif sk.lobbyButton("Continue", at + vec2(396, 188), 200,
-          enabled = valid) or (valid and window.buttonPressed[KeyEnter]):
-            try:
-              var updated = preferences
-              updated.name = playerName
-              updated.savePreferences(AppName)
-              preferences = updated
-              editingPlayer = false
-              if localLaunchRequested:
-                launchLocal = true
-                localLaunchRequested = false
-              if activeConnection != nil and
-                activeConnection.client.name != preferences.name:
-                  activeConnection.client.name = preferences.name
-                  activeConnection.reconnectAfter(0)
-              error = ""
-            except CatchableError as problem:
-              error = problem.msg
-        if error.len > 0:
-          sk.menuLabel(error, at + vec2(0, 272), color = LobbyRed)
-        sk.finishUi()
-        presentMenuFrame()
-        return
+      publishStatus(("Cards and Casters / " &
+        (if deckMenu != NoDeckMenu: deckBuilder.status
+        elif page == SingleMenu:
+          "Single Player / " & $singleUi.step
+        else: $page)).cstring)
       when not defined(emscripten):
         if frontendState.browsingReplays:
           replayAction = sk.drawReplayBrowser(window, replayBrowser)
           sk.finishUi()
           presentMenuFrame()
           return
+      if page == HomeMenu and deckMenu != NoDeckMenu:
+        let
+          skyTime =
+            when defined(takeScreenshot):
+              parseFloat(getEnv("CAC_SCENE_TIME", "12")).float32
+            else: float32(epochTime() - menuStart)
+          now = when defined(takeScreenshot): CaptureClock else: epochTime()
+        # The deck screens are laid out as the match HUD is, in its fonts:
+        # the card previewer's explanations among them.
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        let leaving = app.drawDeckBuilder(deckBuilder, skyTime, now)
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        if leaving:
+          deckMenu = NoDeckMenu
+        presentMenuFrame()
+        return
+      if page == MultiplayerMenu:
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        let
+          connected = activeConnection != nil and activeConnection.client.welcomed
+          listings = if connected: activeConnection.client.listings else: @[]
+          hubMessage = if error.len > 0: error
+            elif activeConnection != nil and not connected and not activeConnection.connecting:
+              activeConnection.status()
+            else: ""
+          action = app.drawMultiplayer(multiplayerUi, frontendState.roomName,
+            frontendState.publicRoom, connected, activeConnection.connecting,
+            listings, hubMessage)
+        try:
+          case action.kind
+          of MultiplayerStay: discard
+          of MultiplayerBack:
+            if multiplayerUi.page == MultiplayerRooms:
+              multiplayerUi.page = MultiplayerHub
+            else:
+              activeConnection.close()
+              activeConnection = nil
+              connectRequested = false
+              joinRequested = false
+              page = HomeMenu
+              error = ""
+            sk.resetInteractions()
+          of MultiplayerBrowse:
+            multiplayerUi.page = MultiplayerRooms
+            error = ""
+            joinRequested = false
+            frontendState.pendingInvite = ""
+            if connected:
+              activeConnection.client.error = ""
+              activeConnection.client.send(RoomMessage(kind: ListRooms))
+            sk.resetInteractions()
+          of MultiplayerRefresh:
+            error = ""
+            if connected:
+              activeConnection.client.error = ""
+              activeConnection.client.send(RoomMessage(kind: ListRooms))
+          of MultiplayerConnect:
+            preferences.server = multiplayerUi.server
+            connectRequested = true
+            error = ""
+          of MultiplayerDisconnect:
+            activeConnection.close()
+            activeConnection = nil
+            connectRequested = false
+            joinRequested = false
+            error = ""
+          of MultiplayerJoinInvite:
+            if connected:
+              activeConnection.client.error = ""
+              invite = multiplayerUi.invite.inviteRoomCode
+              joinRequested = invite.len > 0
+              seatClaim = SeatClaim(wanted: joinRequested)
+              error = ""
+          of MultiplayerJoinListing:
+            if connected:
+              activeConnection.client.error = ""
+              activeConnection.client.send(RoomMessage(kind: JoinRoom, room: action.room))
+              seatClaim = SeatClaim(wanted: not action.watch)
+              error = ""
+          of MultiplayerCreate:
+            if connected:
+              activeConnection.client.error = ""
+              activeConnection.client.send(RoomMessage(kind: CreateRoom,
+                name: frontendState.roomName.strip(), number: frontendState.setup.classes.len.uint32,
+                tickRate: CacNetworkTickRate.uint32, flag: frontendState.publicRoom,
+                payload: frontendState.setup.encodeBattleSetup()))
+              seatClaim = SeatClaim(wanted: true)
+              error = ""
+        except CatchableError as problem:
+          error = problem.msg
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        presentMenuFrame()
+        return
+      if page == LobbyMenu:
+        let client = activeConnection.client
+        let connected = client.connected and client.welcomed
+        let pending = configDirty or configPending or deckChoicePending.len > 0
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        try:
+          if lobbyState.deckOpen:
+            let time = float32(epochTime() - menuStart)
+            let choice = app.drawSinglePlayer(multiplayerDeckUi, time, multiplayer = true,
+              finish = false, interactive = not lobbyState.settingsOpen,
+              confirmEnabled = connected and not pending)
+            let view = window.size.vec2 / sk.uiScale
+            sk.pushRawClipRect(rect(vec2(0), view))
+            sk.pushLayer(PopupsLayer)
+            if sk.drawMultiplayerGear(window, view, not lobbyState.settingsOpen):
+              lobbyState.settingsOpen = true
+              sk.resetInteractions()
+            let settingsAction = sk.drawLobbySettings(window, view, lobbyState,
+              matchName, frontendState.publicRoom, client.snapshot.seats.len,
+              connected and client.snapshot.participant == client.participant)
+            applyLobbyAction(settingsAction)
+            sk.popLayer()
+            sk.popClipRect()
+            case choice
+            of SingleStay: discard
+            of SingleBack:
+              lobbyState.deckOpen = false
+              sk.resetInteractions()
+            of SingleNext:
+              let selected = multiplayerDeckUi.selectedDeck
+              let ownSeat = client.snapshot.humanSeatFor(client.participant)
+              if selected.deck.isPlayable and ownSeat >= 0 and connected and not pending:
+                frontendState.humanDeck = selected.savedIndex
+                frontendState.humanDeckName = if selected.starter: "" else: selected.deck.name
+                frontendState.onlineDeckName = selected.deck.displayName
+                frontendState.onlineDeckFace = selected.deck.faceCard.name
+                frontendState.onlineSeatName = humanSeatName(
+                  if selected.starter: DeckChoice(heroClass: selected.deck.heroClass)
+                  else: selected.deck.choice)
+                deckChoicePending = frontendState.onlineSeatName
+                client.send(RoomMessage(kind: ClaimSeat, seat: ownSeat.uint32,
+                  seatKind: HumanSeat, name: deckChoicePending))
+                lobbyState.deckOpen = false
+                error = ""
+                sk.resetInteractions()
+            sk.endUiWithFaces()
+          else:
+            let action = app.drawLobby(lobbyState, client.snapshot, client.participant,
+              matchName, frontendState.publicRoom, connected,
+              pending, bots.len > 0, frontendState.onlineDeckName, error,
+              ownDeckFace = frontendState.onlineDeckFace)
+            applyLobbyAction(action)
+          publishLobbyConfig()
+        except CatchableError as problem:
+          error = problem.msg
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        presentMenuFrame()
+        return
+      if page == SingleMenu and singleUi.step == ChooseDeck:
+        let skyTime = when defined(takeScreenshot): 12'f32
+          else: float32(epochTime() - menuStart)
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        let action = app.drawSinglePlayer(singleUi, skyTime)
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        let selected = singleUi.selectedDeck
+        frontendState.humanDeck = selected.savedIndex
+        frontendState.humanDeckName = if selected.starter: "" else: selected.deck.name
+        frontendState.setup.classes[clamp(frontendState.humanSeat, 0,
+          frontendState.setup.classes.high)] = selected.deck.heroClass
+        case action
+        of SingleStay: discard
+        of SingleBack:
+          page = HomeMenu
+          sk.resetInteractions()
+        of SingleNext:
+          if not selected.deck.isPlayable:
+            presentMenuFrame()
+            return
+          frontendState.humanSeat = clamp(frontendState.humanSeat, 0,
+            frontendState.setup.classes.high)
+          frontendState.setup.classes[frontendState.humanSeat] = selected.deck.heroClass
+          singleUi.step = ChooseOpponents
+          if not opponentsUi.initialized: prepareOpponents()
+          lobbyUi = LobbyUi()
+          sk.resetInteractions()
+        presentMenuFrame()
+        return
+      if page == SingleMenu and singleUi.step == ChooseOpponents:
+        if not opponentsUi.initialized: prepareOpponents()
+        let skyTime = when defined(takeScreenshot): 12'f32
+          else: float32(epochTime() - menuStart)
+        sk.atlas.fonts["Default"] = gameDefaultFont
+        sk.atlas.fonts["H1"] = gameHeadingFont
+        sk.atlas.fonts["Hud"] = gameHudFont
+        sk.atlas.fonts["Small"] = gameSmallFont
+        let action = app.drawOpponents(opponentsUi, singleUi.selectedDeck.deck, skyTime)
+        sk.atlas.fonts["Default"] = sk.atlas.fonts["MenuDefault"]
+        sk.atlas.fonts["H1"] = sk.atlas.fonts["MenuHeading"]
+        sk.atlas.fonts["Hud"] = sk.atlas.fonts["MenuHud"]
+        sk.atlas.fonts["Small"] = sk.atlas.fonts["MenuSmall"]
+        applyOpponents()
+        case action
+        of OpponentsStay: discard
+        of OpponentsBack:
+          singleUi.step = ChooseDeck
+          singleUi.selectDeck(singleUi.selected)
+          sk.resetInteractions()
+        of OpponentsStart:
+          if opponentsUi.canStart and singleUi.canChooseOpponents:
+            frontendState.setup.validateBattleSetup()
+            launchLocal = true
+        presentMenuFrame()
+        return
       if page == HomeMenu:
-        case sk.drawCacHome(window, homeFocus)
+        let retryPending =
+          when defined(emscripten): false
+          else: app.unsavedReplays.len > 0
+        if homeFrame != menuFrames - 1:
+          homeShownAt = epochTime()
+        homeFrame = menuFrames
+        let shownFor =
+          when defined(takeScreenshot):
+            parseFloat(getEnv("CAC_HOME_TIME", "10")).float32
+          else: float32(epochTime() - homeShownAt)
+        case sk.drawCacHome(window, homeFocus, preferences.name, error,
+          retryPending, shownFor, homeNameEditor.addr)
         of CacStayHome: discard
         of CacPlaySingle:
           page = SingleMenu
+          singleUi = openSinglePlayer()
           frontendState.localPolicies.setLen(frontendState.setup.classes.len)
-          if frontendState.humanSeat >= frontendState.setup.classes.len:
-            frontendState.humanSeat = -1
+          frontendState.humanSeat = clamp(frontendState.humanSeat, 0,
+            frontendState.setup.classes.high)
+          prepareOpponents()
           lobbyUi = LobbyUi()
         of CacPlayMultiplayer:
           page = MultiplayerMenu
+          frontendState.setup.resizeSetup(2)
+          frontendState.humanSeat = 0
+          frontendState.onlineSeatName = ""
+          frontendState.onlineDeckName = ""
+          frontendState.onlineDeckFace = ""
+          multiplayerUi = MultiplayerUi(page: MultiplayerHub,
+            server: preferences.server, invite: frontendState.pendingInvite)
+          lobbyState = MultiplayerLobby(botSeat: -1)
+          deckChoicePending = ""
           connectRequested = preferences.server.strip().len > 0 and
             (activeConnection == nil or not activeConnection.client.connected)
           if frontendState.pendingInvite.len > 0:
-            invite = frontendState.pendingInvite
-            joinRequested = true
-            autoClaim = true
+            invite = frontendState.pendingInvite.inviteRoomCode
+            joinRequested = invite.len > 0
+            seatClaim = SeatClaim(wanted: joinRequested)
           lobbyUi = LobbyUi()
+          sk.resetInteractions()
+        of CacOpenDecks:
+          deckBuilder.openDecks()
+          deckMenu = DecksMenu
         of CacOpenReplays:
           when not defined(emscripten):
             frontendState.browsingReplays = true
@@ -452,455 +959,49 @@ proc runFrontend*(app: App, connection: var Connection,
         of CacExitGame:
           when not defined(emscripten):
             window.closeRequested = true
-        if sk.playerButton(window, preferences.name):
-          playerName = preferences.name
-          editingPlayer = true
-        if error.len > 0:
-          sk.menuLabel(error, vec2(24, 24), color = LobbyRed)
-        when not defined(emscripten):
-          drawReplayRetry()
+        of CacEditName:
+          discard  # Home owns its inline editor; no modal is opened.
+        of CacSaveName:
+          let name = if homeNameEditor.draft.strip().len == 0: "Player"
+            else: homeNameEditor.draft
+          if eligibleName(name):
+            if name != preferences.name:
+              try:
+                savePlayerName(name)
+              except CatchableError as problem:
+                error = problem.msg
+          else:
+            error = "Use 1–64 printable bytes for your name."
+        of CacRetryReplaySave:
+          when not defined(emscripten):
+            retryReplaySave = true
         sk.finishUi()
         presentMenuFrame()
         return
-      var layout: LobbyLayout
+      var layout: lobbies.LobbyLayout
       let origin =
         if page == SettingsMenu:
-          sk.textStyle = "Default"
-          sk.beginLobbySettings(window)
+          sk.beginCacSettings(window)
         else:
           layout = sk.beginLobby(window, lobbyUi,
-            if page == MultiplayerMenu: "MULTIPLAYER" else: "BATTLE SETUP",
+            if page == MultiplayerMenu: "MULTIPLAYER"
+            elif page == SingleMenu: "Single Player" else: "BATTLE SETUP",
             page == MultiplayerMenu)
           layout.origin
       try:
         case page
         of HomeMenu: discard
-        of MultiplayerMenu:
-          let
-            connected = activeConnection != nil and activeConnection.client.welcomed
-            p = layout.origin + vec2(32, 144)
-            totalWidth = if layout.compact: 936.0'f else: 1450.0'f
-          sk.lobbyPanel(p, vec2(totalWidth, 74))
-          sk.lobbyLabel("Server", p + vec2(20, 16), 90, "LobbyBold")
-          let previousServer = preferences.server
-          sk.lobbyInput(window, "server", preferences.server,
-            p + vec2(112, 15), totalWidth - 470)
-          if preferences.server != previousServer:
-            preferences.savePreferences(AppName)
-          if sk.lobbyButton(if connected: "Reconnect" else: "Connect",
-            p + vec2(totalWidth - 340, 15), 160):
-              connectRequested = true
-          sk.lobbyIcon("status", p + vec2(totalWidth - 156, 23), 24,
-            if connected: rgbx(130, 215, 110, 255) else: LobbyMuted)
-          sk.lobbyLabel(if connected: "Connected" else: "Offline",
-            p + vec2(totalWidth - 122, 16), 116)
-          sk.lobbyPanel(layout.left, vec2(layout.leftWidth, layout.panelHeight))
-          let list = layout.left + vec2(22)
-          sk.lobbyIcon("units", list + vec2(0, 8), 38)
-          sk.lobbyLabel("PUBLIC ROOMS", list + vec2(50, 0), 500,
-            "LobbyHeading")
-          sk.lobbyLabel("Rooms for this game version", list + vec2(50, 38),
-            500, tint = LobbyMuted)
-          if sk.lobbyButton("Refresh", list + vec2(layout.leftWidth - 204, 6),
-            160, "loop", connected):
-              activeConnection.client.send(RoomMessage(kind: ListRooms))
-          sk.lobbyIcon("search", list + vec2(4, 94))
-          sk.lobbyInput(window, "roomSearch", lobbyUi.search,
-            list + vec2(44, 84), layout.leftWidth - 88)
-          sk.lobbyLabel("ROOM", list + vec2(0, 136), 360, tint = LobbyMuted)
-          sk.lobbyLabel("PLAYERS", list + vec2(390, 136), 130,
-            tint = LobbyMuted)
-          sk.lobbyLabel("STATUS", list + vec2(540, 136), 130,
-            tint = LobbyMuted)
-          var matches: seq[int]
-          if connected:
-            for i, room in activeConnection.client.listings:
-              if lobbyUi.search.toLowerAscii() in room.name.toLowerAscii():
-                matches.add i
-          let
-            rowsAt = list + vec2(0, 184)
-            rowsSize = vec2(layout.leftWidth - 44, layout.panelHeight - 268)
-            contentSize = vec2(rowsSize.x, matches.len.float32 * 68)
-          if lobbyUi.roomScroll == nil:
-            lobbyUi.roomScroll = FrameState()
-          lobbyUi.roomListOverflow = contentSize.y > rowsSize.y
-          sk.frameScrollbars(window, lobbyUi.roomScroll,
-            rect(rowsAt, rowsSize), contentSize, vec2(1))
-          sk.pushClipRect(rect(rowsAt, rowsSize - vec2(14, 0)))
-          let rowsOrigin = rowsAt - lobbyUi.roomScroll.scrollPos
-          for row in 0 ..< matches.len:
-            let
-              room = activeConnection.client.listings[matches[row]]
-              point = rowsOrigin + vec2(0, row.float32 * 68)
-              watching = room.phase != rooms.Lobby or room.occupied == room.seats
-            sk.lobbyPanel(point, vec2(rowsSize.x - 16, 60), true)
-            sk.lobbyLabel(room.name, point + vec2(12, 10), 365, "LobbyBold")
-            sk.lobbyLabel($room.occupied & " / " & $room.seats,
-              point + vec2(390, 10), 130)
-            sk.lobbyIcon("status", point + vec2(540, 20), 20,
-              if watching: LobbyMuted else: rgbx(130, 215, 110, 255))
-            sk.lobbyLabel(if room.phase != rooms.Lobby: $room.phase
-              elif watching: "Full" else: "Open", point + vec2(570, 10), 120)
-            if sk.lobbyButton(if watching: "Watch" else: "Join",
-              point + vec2(rowsSize.x - 156, 8), 128, "arrow_right"):
-                activeConnection.client.send(RoomMessage(kind: JoinRoom, room: room.id))
-                autoClaim = not watching
-                lobbyUi.scroll = 0
-          sk.popClipRect()
-          if matches.len == 0:
-            sk.lobbyLabel(if connected: "No rooms found. Create one to begin."
-              elif error.len > 0: error
-              else: activeConnection.status(),
-              list + vec2(12, 200), layout.leftWidth - 68, tint = LobbyMuted)
-            if not connected:
-              sk.lobbyLabel("Plain server: ws://host:port/ws",
-                list + vec2(12, 240), layout.leftWidth - 68, tint = LobbyMuted)
-              sk.lobbyLabel("wss:// requires a server with TLS enabled.",
-                list + vec2(12, 278), layout.leftWidth - 68, tint = LobbyMuted)
-          sk.lobbyLabel($matches.len & " rooms",
-            list + vec2(0, layout.panelHeight - 68), 300)
-          sk.lobbyPanel(layout.right, vec2(layout.rightWidth, layout.panelHeight))
-          let
-            create = layout.right + vec2(22)
-            width = layout.rightWidth - 44
-          sk.lobbyIcon("cross", create + vec2(0, 8), 32)
-          sk.lobbyLabel("CREATE ROOM", create + vec2(44, 0), width - 44,
-            "LobbyHeading")
-          sk.lobbyLabel("Room name", create + vec2(0, 52), width)
-          sk.lobbyInput(window, "frontendState.roomName", frontendState.roomName,
-            create + vec2(0, 96), width)
-          sk.lobbyLabel("Visibility", create + vec2(0, 146), width)
-          if sk.lobbyButton("Public", create + vec2(0, 190),
-            width / 2 - 6, "globe", selected = frontendState.publicRoom):
-              frontendState.publicRoom = true
-          if sk.lobbyButton("Private", create + vec2(width / 2 + 6, 190),
-            width / 2 - 6, "lock", selected = not frontendState.publicRoom):
-              frontendState.publicRoom = false
-          sk.lobbyLabel(if frontendState.publicRoom: "Listed in public rooms."
-            else: "Only people with an invite can join.",
-            create + vec2(0, 238), width, tint = LobbyMuted)
-          if sk.lobbyButton("Create Room", create + vec2(0, 288), width,
-            "cross", connected and frontendState.roomName.strip().len > 0):
-              activeConnection.client.send(RoomMessage(
-                kind: CreateRoom, name: frontendState.roomName, number: frontendState.setup.classes.len.uint32,
-                tickRate: uint32(CacNetworkTickRate), flag: frontendState.publicRoom,
-                payload: frontendState.setup.encodeBattleSetup()
-              ))
-              autoClaim = true
-              lobbyUi.scroll = 0
-          sk.lobbyIcon("link", create + vec2(0, 368))
-          sk.lobbyLabel("JOIN BY INVITE", create + vec2(44, 360), width - 44,
-            "LobbyHeading")
-          sk.lobbyLabel("Invite link or room code", create + vec2(0, 410), width)
-          sk.lobbyInput(window, "inviteRoom", invite,
-            create + vec2(0, 456), width)
-          if sk.lobbyButton("Join Room", create + vec2(0, layout.panelHeight - 72), width,
-            "arrow_right", connected and invite.strip().len > 0):
-              if invite.contains("?"):
-                let parsed = parseUri(invite)
-                for key, value in decodeQuery(parsed.query):
-                  if key == "room":
-                    invite = value
-              joinRequested = true
-              autoClaim = true
-              lobbyUi.scroll = 0
-          if sk.lobbyButton("Back", layout.footer, 190, "arrow_left"):
-            activeConnection.close()
-            activeConnection = nil
-            error = ""
-            page = HomeMenu
-        of SingleMenu, LobbyMenu:
-          let
-            online = page == LobbyMenu
-            client = if online: activeConnection.client else: nil
-            snapshot = if online: client.snapshot else: RoomMessage()
-            editable = not online or (client.connected and client.welcomed and
-              snapshot.phase == rooms.Lobby)
-            owner = not online or snapshot.participant == client.participant
-            modal = lobbyUi.selectedSeat >= 0
-            count = frontendState.setup.classes.len
-            rosterPending = online and (count != snapshot.seats.len or
-              (configPending and pendingResize))
-          sk.lobbyPanel(layout.left, vec2(layout.leftWidth, layout.panelHeight))
-          sk.lobbyIcon("units", layout.left + vec2(24, 26), 34)
-          sk.lobbyLabel("PLAYERS", layout.left + vec2(70, 22), 400,
-            "LobbyHeading")
-          sk.lobbyLabel("CLASS / DECK", layout.left +
-            vec2(layout.leftWidth - 240, 22), 210, "LobbyHeading")
-          var
-            emptyCount, ownCount, occupied: int
-            selfReady: bool
-          for index in 0 ..< count:
-            let
-              exists = not online or index < snapshot.seats.len
-              seat = if online and exists: snapshot.seats[index]
-                else: rooms.Seat()
-              empty = if online: seat.owner == 0
-                else: index != frontendState.humanSeat and
-                  frontendState.localPolicies[index].bytes.len == 0
-              mine = not online or seat.owner == client.participant
-              human = if online: seat.kind == HumanSeat
-                else: index == frontendState.humanSeat
-              at = layout.left + vec2(22, 84 + index.float32 * 72)
-              seatWidth = layout.leftWidth - 294
-            var
-              name = if empty: "Add player"
-                elif human:
-                  if eligibleName(preferences.name): preferences.name
-                  else: "Choose name"
-                elif online: seat.name
-                else: frontendState.localPolicies[index].name
-              controller = if not exists: "Updating room slots..."
-                elif empty: "Empty slot" elif human: "HUMAN" else: "BOT"
-            if empty:
-              inc emptyCount
-            else:
-              inc occupied
-            if online and not empty:
-              for participant in snapshot.participants:
-                if participant.id == seat.owner:
-                  controller = participant.name &
-                    (if participant.ready: " / Ready" else: " / Not ready")
-                  if human:
-                    name = participant.name
-                  if mine:
-                    selfReady = participant.ready
-              if mine:
-                inc ownCount
-            if sk.lobbyButton("", at, seatWidth,
-              enabled = editable and exists and
-                (empty or mine or owner) and
-                not modal and not rosterPending, height = 62):
-                  lobbyUi.selectedSeat = index
-            sk.lobbyLabel($(index + 1), at + vec2(10, 10), 32,
-              "LobbyBold", LobbyMuted)
-            sk.lobbyIcon(if empty: "cross" elif human: "character"
-              else: "settings", at + vec2(44, 17), 28)
-            sk.lobbyLabel(name, at + vec2(86, 0), seatWidth - 126,
-              "LobbyBold", if empty: LobbyMuted else: rgbx(240, 237, 225, 255))
-            sk.lobbyLabel(controller, at + vec2(86, 26), seatWidth - 126,
-              tint = LobbyMuted)
-            let previousClass = frontendState.setup.classes[index]
-            sk.lobbySelect(window, frontendState.setup.classes[index],
-              ClassChoices, at + vec2(seatWidth + 18, 8), 220,
-              editable and owner and not modal)
-            if previousClass != frontendState.setup.classes[index]:
-              configDirty = online
-          let fill = layout.left + vec2(22, layout.panelHeight - 98)
-          if sk.lobbyButton("Fill empty slots with bots", fill, 340,
-            "settings", editable and emptyCount > 0 and bots.len > 0 and
-              not modal and not rosterPending):
-                for index in 0 ..< count:
-                  let bot = bots[frontendState.setup.classes[index].ord mod
-                    bots.len]
-                  if online:
-                    if index < snapshot.seats.len and
-                      snapshot.seats[index].owner == 0:
-                        frontendState.networkPolicies[index] = bot
-                        client.send(RoomMessage(kind: ClaimSeat,
-                          seat: index.uint32, seatKind: BotSeat,
-                          name: bot.name))
-                  elif index != frontendState.humanSeat and
-                    frontendState.localPolicies[index].bytes.len == 0:
-                      frontendState.localPolicies[index] = bot
-          sk.lobbyLabel(if online: snapshot.name & " / " & $snapshot.phase
-            elif frontendState.humanSeat < 0: "Spectating bots"
-            else: "Playing seat " & $(frontendState.humanSeat + 1),
-            fill + vec2(0, 46), layout.leftWidth - 44, tint = LobbyMuted)
-          sk.lobbyPanel(layout.right, vec2(layout.rightWidth, layout.panelHeight))
-          let
-            options = layout.right + vec2(22)
-            width = layout.rightWidth - 44
-            controls = owner and editable and not modal
-          sk.lobbyLabel("BATTLE SETTINGS", options, width, "LobbyHeading")
-          if online:
-            sk.lobbyLabel("Room name", options + vec2(0, 56), width)
-            let previousName = matchName
-            if controls:
-              sk.lobbyInput(window, "matchName", matchName,
-                options + vec2(0, 100), width)
-            else:
-              sk.lobbyLabel(matchName, options + vec2(0, 100), width)
-            if previousName != matchName:
-              configDirty = true
-          else:
-            sk.lobbyLabel("Choose your hero and opponents.",
-              options + vec2(0, 68), width, tint = LobbyMuted)
-            sk.lobbyLabel("Each hero starts with a 40-card deck.",
-              options + vec2(0, 108), width, tint = LobbyMuted)
-          var slots = count
-          sk.lobbyNumber("Player slots", slots, options + vec2(0, 176),
-            width, 2, 7, 1, controls)
-          if slots != count:
-            frontendState.setup.resizeSetup(slots)
-            if not online:
-              frontendState.localPolicies.setLen(slots)
-              if frontendState.humanSeat >= slots:
-                frontendState.humanSeat = -1
-            configDirty = online
-          let previousSeed = frontendState.setup.seed
-          sk.lobbyNumber("Seed", frontendState.setup.seed,
-            options + vec2(0, 238), width, 0'i32, int32.high, 1'i32, controls)
-          let previousLimit = frontendState.setup.maxActions
-          if online:
-            sk.lobbyNumber("Action limit", frontendState.setup.maxActions,
-              options + vec2(0, 300), width, 1000'u32, 1_000_000'u32,
-              1000'u32, controls)
-          if previousSeed != frontendState.setup.seed or
-            previousLimit != frontendState.setup.maxActions:
-              configDirty = online
-          sk.lobbyLabel(
-            if online and not validName(matchName): "Enter a room name."
-            elif online and matchName.len > 96: "Room name is too long."
-            else: "Two to seven players. Empty slots sit out.",
-            options + vec2(0, 382), width, tint = LobbyMuted)
-          sk.lobbyLabel(if occupied <= 2: "Map: Tower Arena"
-            else: "Map: Ring Arena",
-            options + vec2(0, 422), width, tint = LobbyMuted)
-          sk.lobbyLabel(if online: "Ready is optional. The host can start anytime."
-            else: "Clear your human slot to watch the bots.",
-            options + vec2(0, 462), width, tint = LobbyMuted)
-          when not defined(emscripten):
-            if sk.drawReplaySaveOption(
-              window, options + vec2(0, 510),
-              app.replayPreferences.saveReplay, not modal, width
-            ):
-              app.replayPreferences.saveReplayPreferences()
-          if online:
-            configDirty = frontendState.setup.encodeBattleSetup() !=
-              snapshot.payload or matchName != snapshot.name
-            if sk.lobbyButton("Copy invite", layout.footer + vec2(204, 0),
-              200, "link", not modal):
-                copyInvite(inviteBase() & "?server=" &
-                  encodeUrl(preferences.server) & "&room=" &
-                  encodeUrl(snapshot.room))
-            if sk.lobbyButton(if selfReady: "Ready" else: "Ready up",
-              layout.footer + vec2(420, 0), 190, "status",
-              editable and ownCount > 0 and not modal,
-              iconTint = readinessColor(selfReady)):
-                client.error = ""
-                error = ""
-                client.send(RoomMessage(kind: ReadyStatus, flag: not selfReady))
-            if owner:
-              if sk.lobbyButton("Start Game", layout.primary, 250,
-                "arrow_right", editable and not configDirty and
-                  not configPending and
-                  not modal and
-                  occupied in MinBattlePlayers .. MaxBattlePlayers):
-                    client.error = ""
-                    error = ""
-                    prepared = client.requestStart(
-                      frontendState.networkPolicies.policySources())
-                    preparedRevision = prepared.revision
-            if sk.lobbyButton(if owner and
-              snapshot.phase in {rooms.Ended, Desynced}: "Return to lobby"
-              else: "Leave room", layout.footer, 190, "arrow_left", not modal):
-                if owner and snapshot.phase in {rooms.Ended, Desynced}:
-                  client.send(RoomMessage(kind: ReturnLobby))
-                else:
-                  client.send(RoomMessage(kind: LeaveRoom))
-                  page = MultiplayerMenu
-                  prepared = nil
-                  preparedRevision = 0
-                  viewedRevision = 0
-                  viewedPayload = ""
-                  configDirty = false
-                  configPending = false
-                  pendingResize = false
-                  pendingPayload = ""
-                  pendingName = ""
-                  frontendState.networkPolicies.setLen(0)
-                  lobbyUi = LobbyUi()
-                client.error = ""
-                error = ""
-          else:
-            if sk.lobbyButton("Back", layout.footer, 190, "arrow_left",
-              not modal):
-                page = HomeMenu
-            if sk.lobbyButton("Start Game", layout.primary, 250,
-              "arrow_right", occupied >= 2 and not modal):
-                frontendState.setup.validateBattleSetup()
-                if frontendState.humanSeat >= 0 and
-                  not eligibleName(preferences.name):
-                    editingPlayer = true
-                    localLaunchRequested = true
-                else:
-                  launchLocal = true
-          let selectedSeat = lobbyUi.selectedSeat
-          let foreignSeat = online and selectedSeat in 0 ..< snapshot.seats.len and
-            snapshot.seats[selectedSeat].owner notin [0'u32, client.participant]
-          let choice =
-            if foreignSeat: sk.removePlayerPicker(window, lobbyUi)
-            elif selectedSeat >= 0: sk.seatPicker(window, lobbyUi, bots)
-            else: SlotChoice()
-          if choice.chosen:
-            var selected = if choice.file: selectPolicy()
-              elif choice.human or choice.clear: LocalPolicy()
-              else: bots[choice.bot]
-            if not choice.file or selected.bytes.len > 0:
-              if selected.bytes.isPackage():
-                selected.bytes = loadPolicy(selected.bytes).source
-              if online:
-                if selectedSeat notin 0 ..< snapshot.seats.len:
-                  raise newException(MenusError, "This player slot has changed")
-                if choice.human:
-                  client.claimHumanSeat(selectedSeat,
-                    snapshot.humanSeatFor(client.participant))
-                  for index, seat in snapshot.seats:
-                    if seat.owner == client.participant and
-                      seat.kind == HumanSeat:
-                        frontendState.networkPolicies[index] = LocalPolicy()
-                else:
-                  client.send(RoomMessage(
-                    kind: if choice.clear: ReleaseSeat else: ClaimSeat,
-                    seat: selectedSeat.uint32, seatKind: BotSeat,
-                    name: selected.name))
-                frontendState.networkPolicies[selectedSeat] = selected
-              else:
-                if choice.human:
-                  if frontendState.humanSeat >= 0 and
-                    frontendState.humanSeat != selectedSeat:
-                      frontendState.localPolicies[frontendState.humanSeat] =
-                        LocalPolicy()
-                  frontendState.humanSeat = selectedSeat
-                elif frontendState.humanSeat == selectedSeat:
-                  frontendState.humanSeat = -1
-                frontendState.localPolicies[selectedSeat] = selected
-              lobbyUi.selectedSeat = -1
-          if online and page == LobbyMenu and owner and editable and
-            configDirty and not configPending and validName(matchName) and
-            matchName.len <= 96:
-              # Publish the latest edits once the previous update is confirmed.
-              pendingPayload = frontendState.setup.encodeBattleSetup()
-              pendingName = matchName
-              pendingResize = frontendState.setup.classes.len !=
-                snapshot.seats.len
-              client.error = ""
-              error = ""
-              client.send(RoomMessage(
-                kind: if pendingResize: ResizeRoom else: ConfigureRoom,
-                name: pendingName,
-                number: frontendState.setup.classes.len.uint32,
-                tickRate: CacNetworkTickRate.uint32,
-                flag: frontendState.publicRoom,
-                payload: pendingPayload))
-              configPending = true
+        of MultiplayerMenu: discard  # The amethyst flow renders above.
+        of SingleMenu, LobbyMenu: discard  # Their custom screens render above.
         of SettingsMenu:
-          let height = max(440.0'f,
-            window.size.y.float32 / sk.uiScale - origin.y - 50)
-          if sk.settingsPanel(window, preferences, AppName, origin, "", height,
-            controls = CacControlProfile):
+          if sk.drawCacSettings(window, settingsUi, preferences, AppName, origin):
             page = HomeMenu
       except CatchableError as problem:
         error = problem.msg
-      if page in {SingleMenu, MultiplayerMenu, LobbyMenu, SettingsMenu} and
-        lobbyUi.selectedSeat == -1 and sk.playerButton(window, preferences.name,
-          page != LobbyMenu or activeConnection.client.snapshot.phase ==
-            rooms.Lobby):
-              playerName = preferences.name
-              editingPlayer = true
       if error.len > 0:
-        sk.lobbyLabel(error, vec2(24, 0), 1400, tint = LobbyRed)
+        sk.drawAmethystLabel(error,
+          rect(24, 8, window.size.x.float32 / sk.uiScale - 48, 28),
+          font = "AmethystHelper", textScale = 0.72, color = AmethystCopper)
       when not defined(emscripten):
         drawReplayRetry()
       sk.textStyle = "Default"

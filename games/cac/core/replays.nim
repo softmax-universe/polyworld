@@ -32,9 +32,13 @@ const
   ActionEndTurn* = 3'u8
   ActionResolveTrigger* = 4'u8
   ActionToss* = 5'u8
-  ActionGameKindHigh* = ActionToss
   ActionMailbox* = 6'u8
-  ActionKindHigh* = ActionMailbox
+  ActionMultiAttack* = 7'u8
+    ## Several attackers at one target, one after another. A lone attacker
+    ## still records ActionAttack, so older clients can play it back.
+  ActionKindHigh* = ActionMultiAttack
+  GameActionKinds* = {ActionPlayCard .. ActionToss, ActionMultiAttack}
+    ## The kinds that complete a game tick; the others are mailbox messages.
 
 type
   ReplayChoice* = object
@@ -63,8 +67,12 @@ type
     handIndex*: int32  ## PlayCard: the hand card.
     attacker*: int32  ## Attack: the minion's id.
     choices*: seq[ReplayChoice]
-      ## PlayCard and ResolveTrigger: one per target. Attack: the target.
-    indices*: seq[int32]  ## Toss: the hand cards discarded.
+      ## PlayCard and ResolveTrigger: one per target. Attack and
+      ## MultiAttack: the target.
+    indices*: seq[int32]
+      ## Toss: the hand cards discarded. MultiAttack: the attackers' minion
+      ## ids, in the order they attack. Reusing this field keeps the replay
+      ## file and the wire format unchanged.
     target*: int32  ## Mailbox: -2 for everyone, otherwise the recipient seat.
     text*: string  ## Mailbox only; private VM source/output is never recorded.
 
@@ -149,6 +157,27 @@ proc toChoices*(choices: openArray[ReplayChoice]): seq[Choice] =
   for choice in choices:
     result.add choice.toChoice
 
+proc attackers*(action: ReplayAction): seq[int] =
+  ## The minions an Attack or MultiAttack sends, in order.
+  case action.kind
+  of ActionAttack: result.add action.attacker.int
+  of ActionMultiAttack:
+    for id in action.indices:
+      result.add id.int
+  else: discard
+
+proc attackAction*(player: int, attackers: openArray[int],
+    target: Choice): ReplayAction =
+  ## The action that sends `attackers` at `target`: a plain Attack for one.
+  result = ReplayAction(playerId: player.int32, choices: @[target.toReplay])
+  if attackers.len == 1:
+    result.kind = ActionAttack
+    result.attacker = attackers[0].int32
+  else:
+    result.kind = ActionMultiAttack
+    for id in attackers:
+      result.indices.add id.int32
+
 proc applyAction*(game: var GameState, action: ReplayAction): bool =
   ## Applies one recorded action. False when the game refuses it.
   case action.kind
@@ -157,6 +186,9 @@ proc applyAction*(game: var GameState, action: ReplayAction): bool =
   of ActionAttack:
     action.choices.len == 1 and
       game.attack(action.attacker.int, action.choices[0].toChoice)
+  of ActionMultiAttack:
+    action.choices.len == 1 and
+      game.multiAttack(action.attackers, action.choices[0].toChoice)
   of ActionEndTurn:
     if game.waitingChoice or game.gameOver:
       false

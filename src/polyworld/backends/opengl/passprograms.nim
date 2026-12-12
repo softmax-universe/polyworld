@@ -577,6 +577,9 @@ proc applyDraw(state: DrawState) =
     case state.blend
     of PremultipliedAlpha:
       source = GL_ONE
+    of PremultipliedAlphaEraseAlpha:
+      source = GL_ONE
+      alphaSource = GL_ZERO
     of Additive:
       destination = GL_ONE
       alphaSource = GL_ZERO

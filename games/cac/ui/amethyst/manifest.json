@@ -1,0 +1,1068 @@
+{
+  "name": "CaC Midnight Amethyst \u2014 reference artwork",
+  "version": "2.0.0",
+  "replaces": "Rejected v1 vector approximation",
+  "format": "PNG RGBA only",
+  "reference_size": [
+    1448,
+    1086
+  ],
+  "frames": [
+    {
+      "id": "button-primary-prominent",
+      "source_rect": [
+        183,
+        174,
+        287,
+        75
+      ],
+      "width": 287,
+      "height": 75,
+      "corner_cut": 23,
+      "border_band": 10,
+      "glow_margin": 3,
+      "face_alpha": 0.115,
+      "role": "amethyst",
+      "frame": "frames/button-primary-prominent.png",
+      "face": "faces/button-primary-prominent.png",
+      "png_1x": "png/1x/button-primary-prominent.png",
+      "png_2x": "png/2x/button-primary-prominent.png",
+      "nine_slice_insets": [
+        33,
+        15,
+        33,
+        15
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        283,
+        71
+      ]
+    },
+    {
+      "id": "button-primary-normal",
+      "source_rect": [
+        59,
+        759,
+        296,
+        65
+      ],
+      "width": 296,
+      "height": 65,
+      "corner_cut": 18,
+      "border_band": 8,
+      "glow_margin": 2,
+      "face_alpha": 0.11,
+      "role": "amethyst",
+      "frame": "frames/button-primary-normal.png",
+      "face": "faces/button-primary-normal.png",
+      "png_1x": "png/1x/button-primary-normal.png",
+      "png_2x": "png/2x/button-primary-normal.png",
+      "nine_slice_insets": [
+        28,
+        12,
+        28,
+        12
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        292,
+        61
+      ]
+    },
+    {
+      "id": "button-primary-hover",
+      "source_rect": [
+        403,
+        752,
+        302,
+        76
+      ],
+      "width": 302,
+      "height": 76,
+      "corner_cut": 21,
+      "border_band": 12,
+      "glow_margin": 5,
+      "face_alpha": 0.14,
+      "role": "amethyst",
+      "frame": "frames/button-primary-hover.png",
+      "face": "faces/button-primary-hover.png",
+      "png_1x": "png/1x/button-primary-hover.png",
+      "png_2x": "png/2x/button-primary-hover.png",
+      "nine_slice_insets": [
+        31,
+        19,
+        31,
+        19
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        7,
+        9,
+        288,
+        58
+      ]
+    },
+    {
+      "id": "button-primary-pressed",
+      "source_rect": [
+        751,
+        759,
+        296,
+        65
+      ],
+      "width": 296,
+      "height": 65,
+      "corner_cut": 17,
+      "border_band": 8,
+      "glow_margin": 2,
+      "face_alpha": 0.095,
+      "role": "amethyst",
+      "frame": "frames/button-primary-pressed.png",
+      "face": "faces/button-primary-pressed.png",
+      "png_1x": "png/1x/button-primary-pressed.png",
+      "png_2x": "png/2x/button-primary-pressed.png",
+      "nine_slice_insets": [
+        27,
+        12,
+        27,
+        12
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        292,
+        61
+      ]
+    },
+    {
+      "id": "button-primary-focus",
+      "source_rect": [
+        1091,
+        751,
+        317,
+        82
+      ],
+      "width": 317,
+      "height": 82,
+      "corner_cut": 22,
+      "border_band": 18,
+      "glow_margin": 2,
+      "face_alpha": 0.11,
+      "role": "amethyst",
+      "frame": "frames/button-primary-focus.png",
+      "face": "faces/button-primary-focus.png",
+      "png_1x": "png/1x/button-primary-focus.png",
+      "png_2x": "png/2x/button-primary-focus.png",
+      "nine_slice_insets": [
+        32,
+        22,
+        32,
+        22
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        10,
+        9,
+        297,
+        64
+      ],
+      "focus_gap": 4
+    },
+    {
+      "id": "button-primary-disabled",
+      "source_rect": [
+        403,
+        904,
+        300,
+        69
+      ],
+      "width": 300,
+      "height": 69,
+      "corner_cut": 20,
+      "border_band": 9,
+      "glow_margin": 2,
+      "face_alpha": 0.055,
+      "role": "amethyst",
+      "frame": "frames/button-primary-disabled.png",
+      "face": "faces/button-primary-disabled.png",
+      "png_1x": "png/1x/button-primary-disabled.png",
+      "png_2x": "png/2x/button-primary-disabled.png",
+      "nine_slice_insets": [
+        30,
+        13,
+        30,
+        13
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        296,
+        65
+      ]
+    },
+    {
+      "id": "button-secondary-normal",
+      "source_rect": [
+        188,
+        274,
+        282,
+        67
+      ],
+      "width": 282,
+      "height": 67,
+      "corner_cut": 18,
+      "border_band": 8,
+      "glow_margin": 2,
+      "face_alpha": 0.095,
+      "role": "amethyst",
+      "frame": "frames/button-secondary-normal.png",
+      "face": "faces/button-secondary-normal.png",
+      "png_1x": "png/1x/button-secondary-normal.png",
+      "png_2x": "png/2x/button-secondary-normal.png",
+      "nine_slice_insets": [
+        28,
+        12,
+        28,
+        12
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        278,
+        63
+      ]
+    },
+    {
+      "id": "button-secondary-compact",
+      "source_rect": [
+        886,
+        595,
+        190,
+        56
+      ],
+      "width": 190,
+      "height": 56,
+      "corner_cut": 13,
+      "border_band": 7,
+      "glow_margin": 2,
+      "face_alpha": 0.095,
+      "role": "amethyst",
+      "frame": "frames/button-secondary-compact.png",
+      "face": "faces/button-secondary-compact.png",
+      "png_1x": "png/1x/button-secondary-compact.png",
+      "png_2x": "png/2x/button-secondary-compact.png",
+      "nine_slice_insets": [
+        23,
+        11,
+        23,
+        11
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        186,
+        52
+      ]
+    },
+    {
+      "id": "button-primary-compact",
+      "source_rect": [
+        1102,
+        592,
+        281,
+        62
+      ],
+      "width": 281,
+      "height": 62,
+      "corner_cut": 18,
+      "border_band": 9,
+      "glow_margin": 3,
+      "face_alpha": 0.115,
+      "role": "amethyst",
+      "frame": "frames/button-primary-compact.png",
+      "face": "faces/button-primary-compact.png",
+      "png_1x": "png/1x/button-primary-compact.png",
+      "png_2x": "png/2x/button-primary-compact.png",
+      "nine_slice_insets": [
+        28,
+        14,
+        28,
+        14
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        277,
+        58
+      ]
+    },
+    {
+      "id": "button-destructive-normal",
+      "source_rect": [
+        188,
+        362,
+        282,
+        68
+      ],
+      "width": 282,
+      "height": 68,
+      "corner_cut": 18,
+      "border_band": 9,
+      "glow_margin": 3,
+      "face_alpha": 0.1,
+      "role": "warning",
+      "frame": "frames/button-destructive-normal.png",
+      "face": "faces/button-destructive-normal.png",
+      "png_1x": "png/1x/button-destructive-normal.png",
+      "png_2x": "png/2x/button-destructive-normal.png",
+      "nine_slice_insets": [
+        28,
+        14,
+        28,
+        14
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        278,
+        64
+      ]
+    },
+    {
+      "id": "button-icon-normal",
+      "source_rect": [
+        291,
+        442,
+        77,
+        74
+      ],
+      "width": 77,
+      "height": 74,
+      "corner_cut": 20,
+      "border_band": 10,
+      "glow_margin": 2,
+      "face_alpha": 0.11,
+      "role": "amethyst",
+      "frame": "frames/button-icon-normal.png",
+      "face": "faces/button-icon-normal.png",
+      "png_1x": "png/1x/button-icon-normal.png",
+      "png_2x": "png/2x/button-icon-normal.png",
+      "nine_slice_insets": [
+        25,
+        14,
+        25,
+        14
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        73,
+        70
+      ],
+      "scaling": "uniform"
+    },
+    {
+      "id": "button-toggle-selected",
+      "source_rect": [
+        57,
+        904,
+        302,
+        69
+      ],
+      "width": 302,
+      "height": 69,
+      "corner_cut": 21,
+      "border_band": 9,
+      "glow_margin": 2,
+      "face_alpha": 0.115,
+      "role": "amethyst",
+      "frame": "frames/button-toggle-selected.png",
+      "face": "faces/button-toggle-selected.png",
+      "png_1x": "png/1x/button-toggle-selected.png",
+      "png_2x": "png/2x/button-toggle-selected.png",
+      "nine_slice_insets": [
+        31,
+        13,
+        31,
+        13
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        298,
+        65
+      ]
+    },
+    {
+      "id": "combo-open",
+      "source_rect": [
+        748,
+        219,
+        439,
+        57
+      ],
+      "width": 439,
+      "height": 57,
+      "corner_cut": 15,
+      "border_band": 8,
+      "glow_margin": 2,
+      "face_alpha": 0.105,
+      "role": "amethyst",
+      "frame": "frames/combo-open.png",
+      "face": "faces/combo-open.png",
+      "png_1x": "png/1x/combo-open.png",
+      "png_2x": "png/2x/combo-open.png",
+      "nine_slice_insets": [
+        25,
+        12,
+        25,
+        12
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        435,
+        53
+      ]
+    },
+    {
+      "id": "combo-normal",
+      "source_rect": [
+        1091,
+        904,
+        316,
+        69
+      ],
+      "width": 316,
+      "height": 69,
+      "corner_cut": 21,
+      "border_band": 9,
+      "glow_margin": 2,
+      "face_alpha": 0.105,
+      "role": "amethyst",
+      "frame": "frames/combo-normal.png",
+      "face": "faces/combo-normal.png",
+      "png_1x": "png/1x/combo-normal.png",
+      "png_2x": "png/2x/combo-normal.png",
+      "nine_slice_insets": [
+        31,
+        13,
+        31,
+        13
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        312,
+        65
+      ]
+    },
+    {
+      "id": "field-error",
+      "source_rect": [
+        741,
+        904,
+        314,
+        69
+      ],
+      "width": 314,
+      "height": 69,
+      "corner_cut": 20,
+      "border_band": 10,
+      "glow_margin": 3,
+      "face_alpha": 0.1,
+      "role": "warning",
+      "frame": "frames/field-error.png",
+      "face": "faces/field-error.png",
+      "png_1x": "png/1x/field-error.png",
+      "png_2x": "png/2x/field-error.png",
+      "nine_slice_insets": [
+        30,
+        15,
+        30,
+        15
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        310,
+        65
+      ]
+    },
+    {
+      "id": "panel",
+      "source_rect": [
+        533,
+        156,
+        688,
+        365
+      ],
+      "width": 688,
+      "height": 365,
+      "corner_cut": 20,
+      "border_band": 9,
+      "glow_margin": 2,
+      "face_alpha": 0.065,
+      "role": "amethyst",
+      "frame": "frames/panel.png",
+      "face": "faces/panel.png",
+      "png_1x": "png/1x/panel.png",
+      "png_2x": "png/2x/panel.png",
+      "nine_slice_insets": [
+        30,
+        13,
+        30,
+        13
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        684,
+        361
+      ]
+    },
+    {
+      "id": "dropdown",
+      "source_rect": [
+        748,
+        274,
+        438,
+        143
+      ],
+      "width": 438,
+      "height": 143,
+      "corner_cut": 14,
+      "border_band": 7,
+      "glow_margin": 2,
+      "face_alpha": 0.075,
+      "role": "amethyst",
+      "frame": "frames/dropdown.png",
+      "face": "faces/dropdown.png",
+      "png_1x": "png/1x/dropdown.png",
+      "png_2x": "png/2x/dropdown.png",
+      "nine_slice_insets": [
+        24,
+        11,
+        24,
+        11
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        434,
+        139
+      ]
+    },
+    {
+      "id": "menu-row-selected",
+      "source_rect": [
+        752,
+        321,
+        432,
+        48
+      ],
+      "width": 432,
+      "height": 48,
+      "corner_cut": 6,
+      "border_band": 3,
+      "glow_margin": 2,
+      "face_alpha": 0.085,
+      "role": "amethyst",
+      "frame": "frames/menu-row-selected.png",
+      "face": "faces/menu-row-selected.png",
+      "png_1x": "png/1x/menu-row-selected.png",
+      "png_2x": "png/2x/menu-row-selected.png",
+      "nine_slice_insets": [
+        16,
+        7,
+        16,
+        7
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        428,
+        44
+      ]
+    },
+    {
+      "id": "menu-row-hover",
+      "source_rect": [
+        752,
+        368,
+        432,
+        45
+      ],
+      "width": 432,
+      "height": 45,
+      "corner_cut": 6,
+      "border_band": 0,
+      "glow_margin": 2,
+      "face_alpha": 0.065,
+      "role": "amethyst",
+      "frame": "frames/menu-row-hover.png",
+      "face": "faces/menu-row-hover.png",
+      "png_1x": "png/1x/menu-row-hover.png",
+      "png_2x": "png/2x/menu-row-hover.png",
+      "nine_slice_insets": [
+        16,
+        4,
+        16,
+        4
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        428,
+        41
+      ]
+    },
+    {
+      "id": "divider",
+      "source_rect": [
+        545,
+        453,
+        663,
+        4
+      ],
+      "width": 663,
+      "height": 4,
+      "corner_cut": 0,
+      "border_band": 3,
+      "glow_margin": 0,
+      "face_alpha": 0,
+      "role": "amethyst",
+      "frame": "frames/divider.png",
+      "face": "faces/divider.png",
+      "png_1x": "png/1x/divider.png",
+      "png_2x": "png/2x/divider.png",
+      "nine_slice_insets": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        659,
+        0
+      ],
+      "scaling": "horizontal"
+    },
+    {
+      "id": "title",
+      "source_rect": [
+        74,
+        590,
+        385,
+        68
+      ],
+      "width": 385,
+      "height": 68,
+      "corner_cut": 20,
+      "border_band": 9,
+      "glow_margin": 2,
+      "face_alpha": 0.085,
+      "role": "amethyst",
+      "frame": "frames/title.png",
+      "face": "faces/title.png",
+      "png_1x": "png/1x/title.png",
+      "png_2x": "png/2x/title.png",
+      "nine_slice_insets": [
+        30,
+        13,
+        30,
+        13
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        381,
+        64
+      ],
+      "open_right": true
+    },
+    {
+      "id": "panel-section-buttons",
+      "source_rect": [
+        15,
+        100,
+        475,
+        434
+      ],
+      "width": 475,
+      "height": 434,
+      "corner_cut": 20,
+      "border_band": 6,
+      "glow_margin": 2,
+      "face_alpha": 0.025,
+      "role": "amethyst",
+      "frame": "frames/panel-section-buttons.png",
+      "face": "faces/panel-section-buttons.png",
+      "png_1x": "png/1x/panel-section-buttons.png",
+      "png_2x": "png/2x/panel-section-buttons.png",
+      "nine_slice_insets": [
+        30,
+        10,
+        30,
+        10
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        471,
+        430
+      ]
+    },
+    {
+      "id": "panel-section-wide",
+      "source_rect": [
+        507,
+        100,
+        925,
+        434
+      ],
+      "width": 925,
+      "height": 434,
+      "corner_cut": 20,
+      "border_band": 6,
+      "glow_margin": 2,
+      "face_alpha": 0.025,
+      "role": "amethyst",
+      "frame": "frames/panel-section-wide.png",
+      "face": "faces/panel-section-wide.png",
+      "png_1x": "png/1x/panel-section-wide.png",
+      "png_2x": "png/2x/panel-section-wide.png",
+      "nine_slice_insets": [
+        30,
+        10,
+        30,
+        10
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        921,
+        430
+      ]
+    },
+    {
+      "id": "panel-section-title",
+      "source_rect": [
+        15,
+        544,
+        1417,
+        129
+      ],
+      "width": 1417,
+      "height": 129,
+      "corner_cut": 22,
+      "border_band": 6,
+      "glow_margin": 2,
+      "face_alpha": 0.025,
+      "role": "amethyst",
+      "frame": "frames/panel-section-title.png",
+      "face": "faces/panel-section-title.png",
+      "png_1x": "png/1x/panel-section-title.png",
+      "png_2x": "png/2x/panel-section-title.png",
+      "nine_slice_insets": [
+        32,
+        10,
+        32,
+        10
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        1413,
+        125
+      ]
+    },
+    {
+      "id": "panel-section-states",
+      "source_rect": [
+        15,
+        678,
+        1417,
+        345
+      ],
+      "width": 1417,
+      "height": 345,
+      "corner_cut": 22,
+      "border_band": 6,
+      "glow_margin": 2,
+      "face_alpha": 0.025,
+      "role": "amethyst",
+      "frame": "frames/panel-section-states.png",
+      "face": "faces/panel-section-states.png",
+      "png_1x": "png/1x/panel-section-states.png",
+      "png_2x": "png/2x/panel-section-states.png",
+      "nine_slice_insets": [
+        32,
+        10,
+        32,
+        10
+      ],
+      "text_free": true,
+      "art_source": "approved reference pixels; no vector redraw",
+      "body_rect": [
+        2,
+        2,
+        1413,
+        341
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "id": "class-archer",
+      "source_rect": [
+        780,
+        282,
+        36,
+        37
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/class-archer.png",
+      "png_2x": "icons/2x/class-archer.png",
+      "width": 36,
+      "height": 37,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "class-warrior",
+      "source_rect": [
+        773,
+        229,
+        37,
+        36
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/class-warrior.png",
+      "png_2x": "icons/2x/class-warrior.png",
+      "width": 37,
+      "height": 36,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "class-mage",
+      "source_rect": [
+        782,
+        369,
+        38,
+        39
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/class-mage.png",
+      "png_2x": "icons/2x/class-mage.png",
+      "width": 38,
+      "height": 39,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "settings",
+      "source_rect": [
+        308,
+        455,
+        42,
+        44
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/settings.png",
+      "png_2x": "icons/2x/settings.png",
+      "width": 42,
+      "height": 44,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "trash",
+      "source_rect": [
+        222,
+        374,
+        36,
+        44
+      ],
+      "role": "warning",
+      "png_1x": "icons/1x/trash.png",
+      "png_2x": "icons/2x/trash.png",
+      "width": 36,
+      "height": 44,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "check",
+      "source_rect": [
+        1130,
+        331,
+        36,
+        31
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/check.png",
+      "png_2x": "icons/2x/check.png",
+      "width": 36,
+      "height": 31,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "check-selected",
+      "source_rect": [
+        115,
+        919,
+        35,
+        29
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/check-selected.png",
+      "png_2x": "icons/2x/check-selected.png",
+      "width": 35,
+      "height": 29,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "warning",
+      "source_rect": [
+        765,
+        914,
+        36,
+        36
+      ],
+      "role": "warning",
+      "png_1x": "icons/1x/warning.png",
+      "png_2x": "icons/2x/warning.png",
+      "width": 36,
+      "height": 36,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "chevron-up",
+      "source_rect": [
+        1136,
+        235,
+        29,
+        24
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/chevron-up.png",
+      "png_2x": "icons/2x/chevron-up.png",
+      "width": 29,
+      "height": 24,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "chevron-down",
+      "source_rect": [
+        1004,
+        920,
+        32,
+        26
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/chevron-down.png",
+      "png_2x": "icons/2x/chevron-down.png",
+      "width": 32,
+      "height": 26,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "marker-menu",
+      "source_rect": [
+        756,
+        323,
+        13,
+        44
+      ],
+      "role": "ivory",
+      "png_1x": "icons/1x/marker-menu.png",
+      "png_2x": "icons/2x/marker-menu.png",
+      "width": 13,
+      "height": 44,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    },
+    {
+      "id": "marker-selected",
+      "source_rect": [
+        66,
+        914,
+        13,
+        39
+      ],
+      "role": "amethyst",
+      "png_1x": "icons/1x/marker-selected.png",
+      "png_2x": "icons/2x/marker-selected.png",
+      "width": 13,
+      "height": 39,
+      "art_source": "exact approved glyph pixels, alpha-isolated; not redrawn"
+    }
+  ],
+  "face": {
+    "amethyst": "#705EA4",
+    "warning": "#A65948",
+    "alpha_default": 0.11,
+    "implementation": "Separate low-alpha color layer; future gloss shader replaces only the face."
+  },
+  "font": {
+    "family": "Gelasio",
+    "weight": 700,
+    "path": "fonts/Gelasio-Bold.ttf",
+    "note": "Classic serif matched against the reference; replaces the incorrect v1 Grenze UI labels. Existing card typography is unchanged."
+  },
+  "inset_order": [
+    "left",
+    "top",
+    "right",
+    "bottom"
+  ],
+  "scale_note": "2x files are upsampled from the reference-native artwork, not new detail. Prefer native scale and preserve cap thickness.",
+  "state_note": "Focus and hover effects include different transparent paint extents. Align the body rect, not the full texture extent. No state resynthesis using generic polygon borders."
+}

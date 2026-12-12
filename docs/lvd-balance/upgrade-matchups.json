@@ -1,0 +1,1364 @@
+{
+  "minimum": 1,
+  "maximum": 65,
+  "seedCount": 8,
+  "mirrors": 2,
+  "trials": 16,
+  "budgetRounding": "nearest-whole-unit",
+  "reusedArchiveStudies": [],
+  "additionalBattles": 2138,
+  "rows": [
+    {
+      "unit": "Archers",
+      "upgrade": "Keenflight Arrows",
+      "tier": 1,
+      "researchGold": 750,
+      "researchWood": 0,
+      "unitGold": 450,
+      "unitWood": 50,
+      "extraUnits": 2,
+      "id": "archer-arrows-1",
+      "count": 24,
+      "opponentCount": 26,
+      "wins": 13,
+      "trials": 16,
+      "examinedThrough": 24,
+      "additionalBattles": 246,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 9,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 10,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 11,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 12,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 13,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 14,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 15,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 16,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 17,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 18,
+          "wins": 4,
+          "trials": 12
+        },
+        {
+          "count": 19,
+          "wins": 5,
+          "trials": 14
+        },
+        {
+          "count": 20,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 21,
+          "wins": 8,
+          "trials": 16
+        },
+        {
+          "count": 22,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 23,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 24,
+          "wins": 13,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Soldiers",
+      "upgrade": "Tempered Edges",
+      "tier": 1,
+      "researchGold": 750,
+      "researchWood": 0,
+      "unitGold": 400,
+      "unitWood": 0,
+      "extraUnits": 2,
+      "id": "soldier-sword-1",
+      "count": 8,
+      "opponentCount": 10,
+      "wins": 13,
+      "trials": 16,
+      "examinedThrough": 8,
+      "additionalBattles": 76,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 7,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 8,
+          "wins": 13,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Soldiers",
+      "upgrade": "Runed Plating",
+      "tier": 1,
+      "researchGold": 750,
+      "researchWood": 0,
+      "unitGold": 400,
+      "unitWood": 0,
+      "extraUnits": 2,
+      "id": "soldier-armor-1",
+      "count": 12,
+      "opponentCount": 14,
+      "wins": 12,
+      "trials": 16,
+      "examinedThrough": 12,
+      "additionalBattles": 120,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 9,
+          "wins": 5,
+          "trials": 14
+        },
+        {
+          "count": 10,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 11,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 12,
+          "wins": 12,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Archers",
+      "upgrade": "Runed Plating",
+      "tier": 1,
+      "researchGold": 750,
+      "researchWood": 0,
+      "unitGold": 450,
+      "unitWood": 50,
+      "extraUnits": 2,
+      "id": "archer-armor-1",
+      "count": null,
+      "opponentCount": null,
+      "wins": null,
+      "trials": 16,
+      "examinedThrough": 65,
+      "additionalBattles": 526,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 9,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 10,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 11,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 12,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 13,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 14,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 15,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 16,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 17,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 18,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 19,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 20,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 21,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 22,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 23,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 24,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 25,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 26,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 27,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 28,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 29,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 30,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 31,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 32,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 33,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 34,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 35,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 36,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 37,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 38,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 39,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 40,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 41,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 42,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 43,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 44,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 45,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 46,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 47,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 48,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 49,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 50,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 51,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 52,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 53,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 54,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 55,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 56,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 57,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 58,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 59,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 60,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 61,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 62,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 63,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 64,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 65,
+          "wins": 0,
+          "trials": 8
+        }
+      ]
+    },
+    {
+      "unit": "Archers",
+      "upgrade": "Keenflight Arrows",
+      "tier": 2,
+      "researchGold": 1500,
+      "researchWood": 0,
+      "unitGold": 450,
+      "unitWood": 50,
+      "extraUnits": 3,
+      "id": "archer-arrows-2",
+      "count": 44,
+      "opponentCount": 47,
+      "wins": 12,
+      "trials": 16,
+      "examinedThrough": 44,
+      "additionalBattles": 438,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 9,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 10,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 11,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 12,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 13,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 14,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 15,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 16,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 17,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 18,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 19,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 20,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 21,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 22,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 23,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 24,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 25,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 26,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 27,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 28,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 29,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 30,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 31,
+          "wins": 2,
+          "trials": 10
+        },
+        {
+          "count": 32,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 33,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 34,
+          "wins": 4,
+          "trials": 12
+        },
+        {
+          "count": 35,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 36,
+          "wins": 7,
+          "trials": 16
+        },
+        {
+          "count": 37,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 38,
+          "wins": 4,
+          "trials": 12
+        },
+        {
+          "count": 39,
+          "wins": 8,
+          "trials": 16
+        },
+        {
+          "count": 40,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 41,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 42,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 43,
+          "wins": 6,
+          "trials": 14
+        },
+        {
+          "count": 44,
+          "wins": 12,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Soldiers",
+      "upgrade": "Tempered Edges",
+      "tier": 2,
+      "researchGold": 1500,
+      "researchWood": 0,
+      "unitGold": 400,
+      "unitWood": 0,
+      "extraUnits": 4,
+      "id": "soldier-sword-2",
+      "count": 7,
+      "opponentCount": 11,
+      "wins": 10,
+      "trials": 16,
+      "examinedThrough": 7,
+      "additionalBattles": 66,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 7,
+          "wins": 10,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Soldiers",
+      "upgrade": "Runed Plating",
+      "tier": 2,
+      "researchGold": 1500,
+      "researchWood": 0,
+      "unitGold": 400,
+      "unitWood": 0,
+      "extraUnits": 4,
+      "id": "soldier-armor-2",
+      "count": 15,
+      "opponentCount": 19,
+      "wins": 13,
+      "trials": 16,
+      "examinedThrough": 15,
+      "additionalBattles": 146,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 9,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 10,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 11,
+          "wins": 1,
+          "trials": 10
+        },
+        {
+          "count": 12,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 13,
+          "wins": 3,
+          "trials": 12
+        },
+        {
+          "count": 14,
+          "wins": 8,
+          "trials": 16
+        },
+        {
+          "count": 15,
+          "wins": 13,
+          "trials": 16
+        }
+      ]
+    },
+    {
+      "unit": "Archers",
+      "upgrade": "Runed Plating",
+      "tier": 2,
+      "researchGold": 1500,
+      "researchWood": 0,
+      "unitGold": 450,
+      "unitWood": 50,
+      "extraUnits": 3,
+      "id": "archer-armor-2",
+      "count": null,
+      "opponentCount": null,
+      "wins": null,
+      "trials": 16,
+      "examinedThrough": 65,
+      "additionalBattles": 520,
+      "observations": [
+        {
+          "count": 1,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 2,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 3,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 4,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 5,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 6,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 7,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 8,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 9,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 10,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 11,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 12,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 13,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 14,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 15,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 16,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 17,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 18,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 19,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 20,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 21,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 22,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 23,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 24,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 25,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 26,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 27,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 28,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 29,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 30,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 31,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 32,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 33,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 34,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 35,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 36,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 37,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 38,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 39,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 40,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 41,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 42,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 43,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 44,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 45,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 46,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 47,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 48,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 49,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 50,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 51,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 52,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 53,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 54,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 55,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 56,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 57,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 58,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 59,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 60,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 61,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 62,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 63,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 64,
+          "wins": 0,
+          "trials": 8
+        },
+        {
+          "count": 65,
+          "wins": 0,
+          "trials": 8
+        }
+      ]
+    }
+  ]
+}

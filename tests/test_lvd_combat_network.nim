@@ -4,15 +4,18 @@ import ../games/light_vs_dark/[multiplayer, presets, sim, replays, content, cont
 
 const Duration = TickRate * 8
 proc clientFor(id: uint32): RoomClient =
+  ## Mirrors the setup snapshot retained by a connected relay client.
   var config = defaultConfig(2)
   config.maxTicks = Duration
   config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
   result = RoomClient(identity: lvdIdentity(), participant: id, match: 1,
-    began: true, welcomed: true)
+    began: true, welcomed: true, connected: true)
   result.snapshot = RoomMessage(kind: RoomState, revision: 2, phase: Playing,
     tickRate: uint32(TickRate), payload: config.toJson(), seats: @[
       Seat(owner: 1, name: "Human"), Seat(owner: 2, name: "Human")], participants: @[
       Participant(id: 1, name: "Alice"), Participant(id: 2, name: "Bob")])
+  result.initialSnapshot = result.snapshot
+  result.appliedSeats = result.snapshot.seats
 
 proc combatFixture(w: World): tuple[selected: seq[int32], enemy: int32] =
   w.diplomacy.pairs[w.diplomacy.pairIndex(0, 1)].state = AtWar
@@ -26,7 +29,7 @@ let b = prepareNetworkMatch(clientFor(2), ["", ""])
 let fixture = combatFixture(a.game.world)
 doAssert combatFixture(b.game.world) == fixture
 let event = RoomMessage(kind: BeginMatch, revision: 2, match: 1,
-  hash: a.game.networkHash())
+  hash: setupHash(a.client.snapshot))
 a.start(event)
 b.start(event)
 let hpBefore = a.game.world.units[a.game.world.unitIndex(fixture.enemy)].hp

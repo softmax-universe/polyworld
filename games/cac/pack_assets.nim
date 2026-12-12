@@ -1,7 +1,7 @@
 import
   std/os,
   polyworld/assets,
-  scene/heroes, tools/stage_card_art
+  scene/heroes, tools/stage_card_art, ui/amethystart
 
 const GameDir = currentSourcePath().parentDir
 
@@ -62,7 +62,13 @@ proc main() =
   for name in ["tavern-dance.ogg", "tavern-dance.json"]:
     stageFile(data / "music/cac" / name, stage / "music/cac" / name)
   stageFiles(data / "icons", stage / "icons", "*.png")
-  stageFiles(GameDir / "assets/menu", stage / "cac/ui/menu", "button-*.png")
+  for name in ["binder-leather.png", "multiplayer-join.png",
+      "multiplayer-host.png", "lobby-archer.png", "lobby-warrior.png",
+      "lobby-mage.png"]:
+    stageFile(data / "cac/ui/menu" / name, stage / "cac/ui/menu" / name)
+  for path in amethystFiles():
+    stageFile(data / "cac/ui/amethyst-v2" / path,
+      stage / "cac/ui/amethyst-v2" / path)
   discard stageCardArt(data / "cac/cards/art", stage / "cac/cards/art")
   stageFiles(GameDir / "players", players, "*.bas")
 

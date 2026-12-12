@@ -10,6 +10,8 @@ privateAccess(Window)
 proc renameDirector(node: NimNode): NimNode {.compileTime.} =
   ## Routes local camera and focus inputs into extracted production callbacks.
   if node.kind == nnkIdent and node.strVal == "actionCam": return ident("director")
+  if node.kind == nnkIdent and node.strVal == "clickMarks":
+    return ident("fixtureClickMarks")
   if node.kind == nnkDotExpr and node.repr == "window.focused":
     return ident("fixtureFocused")
   result = copyNimNode(node)
@@ -35,13 +37,13 @@ macro productionRoutine(name: static[string]): untyped =
 macro finishProductionUi(): untyped =
   proc search(node: NimNode): NimNode =
     if node.kind == nnkIfStmt and node.repr.contains(
-        "window.runeInputEnabled = humanCommunicationTyping() and window.focused") and
+        "syncRuneInput((humanCommunicationTyping() or cogentPanelTyping()) and") and
         node[0][0].repr == "matchMenu == HiddenMatchMenu": return node
     for child in node:
       let found = search(child)
       if found != nil: return found
   result = renameDirector(search(parseStmt(staticRead("../graphics.nim"))))
-  if result == nil: error("Missing production post-Silky rune restoration")
+  if result == nil: error("Missing gameplay chat capture update")
 
 window = newWindow("LvD communication callback regression", ivec2(1920, 1080), visible = false)
 window.makeContextCurrent()
@@ -82,16 +84,39 @@ var preferences = readLvdPreferences()
 var director = initActionCam(subjectMode = true)
 let network: NetworkMatch = nil
 let hooks = GraphicsHooks()
-var scene: CharacterScene
+var
+  scene: CharacterScene
+  presentedProjection: Mat4
+  presentedSize: IVec2
+  buildingArt: BuildingArt
+  grove: Grove
+  scenery: seq[GrovePlacement]
+  fixtureClickMarks, attackClickMarks: ClickMarkSystem
 productionRoutine("playerMode")
 productionRoutine("selectionTarget")
 productionRoutine("selectedCount")
+productionRoutine("selectEntity")
 productionRoutine("clearSelection")
 productionRoutine("selectAllUnits")
 productionRoutine("pruneSelection")
 productionRoutine("selectedCenter")
 productionRoutine("selectedRadius")
+productionRoutine("screenPosition")
+productionRoutine("pickEntity")
+productionRoutine("pickSelectionEntity")
+productionRoutine("structureAtTile")
+productionRoutine("insideBox")
+productionRoutine("boxedUnits")
+productionRoutine("selectBox")
 productionRoutine("updateCamera")
+productionRoutine("updateWorldSelection")
+productionRoutine("applyPresentedSelection")
+productionRoutine("buildGhostOrigin")
+productionRoutine("queuePendingBuild")
+productionRoutine("clickTilePoint")
+productionRoutine("issueSelectedMove")
+productionRoutine("issueSelectedCast")
+productionRoutine("updatePlayerOrder")
 productionCallback("onButtonPress")
 productionCallback("onButtonRelease")
 productionCallback("onRune")
@@ -110,11 +135,12 @@ doAssert humanCommunicationBlocksGameplay(), "Enter must open chat through graph
 doAssert window.onRune != nil, "Graphics must register rune callback"
 doAssert window.runeInputEnabled, "Enter must request native rune input immediately"
 release(KeyEnter)
-sk.beginUi(window, window.size)
-sk.endUi()
-doAssert not window.runeInputEnabled, "Fixture must exercise Silky ending unused text capture"
-finishProductionUi()
-doAssert window.runeInputEnabled, "Graphics must restore capture after Silky"
+for frame in 0 ..< 3:
+  sk.beginUi(window, window.size)
+  sk.endUi()
+  doAssert window.runeInputEnabled, "HUD rendering must preserve chat input"
+  finishProductionUi()
+  doAssert window.runeInputEnabled, "Chat must keep native input between frames"
 for rune in "Hi 雪🙂".runes: window.onRune(rune)
 let selectedBefore = selectedIds
 let cameraBefore = cameraTarget
@@ -139,6 +165,7 @@ doAssert run.submissions.len == 0, "Typed Stop/build must not queue gameplay com
 run.networked = false
 press(KeyEnter)
 doAssert run.inboxes[1].count == 1, "Enter must send exactly one authoritative local chat"
+doAssert not window.runeInputEnabled, "Sending chat must release native input"
 press(KeyEnter) # OS auto-repeat cannot reopen chat or double-send.
 doAssert run.inboxes[1].count == 1
 release(KeyEnter)
@@ -156,6 +183,7 @@ release(KeyEnter)
 window.onRune(Rune('x'))
 press(KeyEscape)
 doAssert matchMenu == HiddenMatchMenu, "Escape cancels chat rather than opening pause"
+doAssert not window.runeInputEnabled, "Cancelling chat must release native input"
 release(KeyEscape)
 finishHumanCommunicationFrame()
 doAssert run.inboxes[1].count == 0
@@ -367,4 +395,4 @@ glDeleteFramebuffers(1, framebuffer.addr)
 window.close()
 window = nil
 run = nil
-echo "PASS production graphics Enter/rune/send/repeat/Escape, Silky capture restoration, focus loss, hotkeys and camera/Ctrl+A polling suppression; HUD alias/Tab isolation, diplomacy actions, colored player badges, action icons, paging and defeated guards"
+echo "PASS production graphics Enter/rune/send/repeat/Escape, continuous chat input, focus loss, hotkeys and camera/Ctrl+A polling suppression; HUD alias/Tab isolation, diplomacy actions, colored player badges, action icons, paging and defeated guards"

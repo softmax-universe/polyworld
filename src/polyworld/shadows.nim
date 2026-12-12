@@ -40,6 +40,7 @@ const
 
 var
   sunShadowsEnabled* = true      ## Master switch; SUN_SHADOWS=0 disables.
+  sunShadowsSuppressed* = false  ## A viewer can hide shadows without changing the master switch.
   sunAzimuth* = 48.0'f         ## Degrees around the map.
   sunElevation* = 53.0'f       ## Degrees above the horizon.
   sunShadowStrength* = 0.75'f  ## 1: full shadow drops to the shadow band.

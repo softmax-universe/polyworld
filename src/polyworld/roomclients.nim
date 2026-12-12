@@ -2,6 +2,7 @@ import rooms
 
 const
   MaxClientCommands* = 4096
+  MaxOutgoingMessages = 1024
   MaxBufferedTicks* = 128
 
 type
@@ -12,8 +13,11 @@ type
   RoomClient* = ref object
     identity*: GameIdentity
     name*, token*, error*, status*: string
+    restartToken*: string
+    restartRejected*: bool
     participant*, match*, applied*, serverTick*: uint32
     connected*, welcomed*, catchupPending*, began*: bool
+    leavingRoom*: bool
     snapshot*, initialSnapshot*: RoomMessage
     appliedSeats*: seq[Seat]
     takenTick: uint32
@@ -25,6 +29,8 @@ type
     pending: seq[PendingCommand]
     rejected: seq[RoomMessage]
     sequence: uint64
+    restartSequence: uint64
+    restartMatch: uint32
     received: uint64
     timing*: PacketTiming
     receiptPending*: bool
@@ -48,7 +54,7 @@ proc send*(client: RoomClient, message: RoomMessage) =
     client.lastHash = message
   elif message.kind == FinishMatch:
     client.finalHash = message
-  if client.outgoing.len >= 1024:
+  if client.outgoing.len >= MaxOutgoingMessages:
     reject("Client outgoing queue exhausted")
   var packet = message
   packet.timing.echo = client.timing.server
@@ -56,8 +62,16 @@ proc send*(client: RoomClient, message: RoomMessage) =
   client.outgoing.add packet.encode()
   client.receiptPending = false
 
+proc requestLeaveRoom*(client: RoomClient) =
+  ## Retains the leave intent until the relay confirms it or membership expires.
+  if client.leavingRoom or client.snapshot.room.len == 0:
+    return
+  if client.connected and client.welcomed:
+    client.send(RoomMessage(kind: LeaveRoom))
+  client.leavingRoom = true
+
 proc opened*(client: RoomClient) =
-  ## Identifies this connection without persisting the private reconnect token.
+  ## Identifies this socket and requests a fresh replay when restoring from disk.
   client.connected = true
   client.welcomed = false
   client.awaitingRoomState = false
@@ -65,8 +79,11 @@ proc opened*(client: RoomClient) =
   client.timing = PacketTiming()
   client.receiptPending = false
   client.outgoing.setLen(0)
+  let restarting = client.restartToken.len > 0
   client.send(RoomMessage(
-    kind: Hello, identity: client.identity, name: client.name, token: client.token
+    kind: Hello, identity: client.identity, name: client.name,
+    token: (if restarting: client.restartToken else: client.token),
+    flag: restarting
   ))
 
 proc lost*(client: RoomClient) =
@@ -83,7 +100,7 @@ proc lost*(client: RoomClient) =
 
 proc requestHistory*(client: RoomClient, recovery = true) =
   ## Requests recovery or probes the live edge without blocking gameplay.
-  if not client.welcomed or not client.began:
+  if not client.welcomed or not client.began or client.leavingRoom:
     return
   if recovery:
     client.recoveryReplyPending = true
@@ -109,9 +126,22 @@ proc hasPendingCommand*(client: RoomClient, seat: uint32): bool =
     if pending.message.seat == seat:
       return true
 
+proc lastSubmissionSequence*(client: RoomClient): uint64 =
+  ## Identifies the last successful submission on this client.
+  client.sequence
+
+proc submissionCapacity*(client: RoomClient): int =
+  ## Leaves room for tick acknowledgements and for resending after reconnect.
+  var unconfirmed = 0
+  for pending in client.pending:
+    if pending.echoedTick == 0:
+      inc unconfirmed
+  min(MaxClientCommands - client.pending.len,
+    MaxOutgoingMessages - MaxBufferedTicks - max(unconfirmed, client.outgoing.len))
+
 proc submit*(client: RoomClient, seat: uint32, payload: string): bool =
   ## Reports queue acceptance only, never gameplay success.
-  if not client.began or payload.len > MaxCommandBytes or
+  if not client.began or client.leavingRoom or payload.len > MaxCommandBytes or
     client.pending.len >= MaxClientCommands or
     seat >= uint32(client.snapshot.seats.len) or
     client.snapshot.seats[seat].owner != client.participant or
@@ -156,13 +186,23 @@ proc accept*(client: RoomClient, bytes: string) =
     client.received = message.delivery
     client.receiptPending = true
   client.timing = message.timing
+  if client.leavingRoom and message.kind in
+      {BeginMatch, TickPacket, CommandAck, CaughtUp, MatchStatus}:
+    # Keep acknowledging transport while waiting for the membership update.
+    return
   case message.kind
   of Welcome:
     if client.participant != 0 and client.participant != message.participant:
       reject("Reconnect changed participant identity")
+    let restarting = client.restartToken.len > 0
+    if restarting:
+      if not message.flag or message.token != client.restartToken:
+        reject("The relay did not confirm the saved session.")
+      client.restartSequence = message.sequence
+      client.restartMatch = message.match
     client.participant = message.participant
     client.token = message.token
-    client.awaitingRoomState = client.snapshot.room.len > 0
+    client.awaitingRoomState = restarting or client.snapshot.room.len > 0
     client.welcomed = not client.awaitingRoomState
     if client.welcomed:
       client.status = "Connected"
@@ -172,16 +212,28 @@ proc accept*(client: RoomClient, bytes: string) =
   of RoomList:
     client.listings = message.rooms
     if client.awaitingRoomState:
+      if client.restartToken.len > 0:
+        client.restartRejected = true
+        reject(SavedRoomUnavailable)
       # Hello sends a membership snapshot before replying to ListRooms.
       client.awaitingRoomState = false
       client.welcomed = true
       client.snapshot = RoomMessage(kind: RoomState)
+      client.leavingRoom = false
       client.clearMatch()
-      client.status = "The previous room is no longer available."
+      client.status = "You are no longer in the previous room."
   of RoomState:
+    if client.awaitingRoomState and client.restartToken.len > 0:
+      if message.room.len == 0 or
+          (message.phase != Lobby and message.match != client.restartMatch):
+        reject("The relay did not restore the saved room.")
+      if message.phase == Lobby:
+        client.restartToken = ""
     let resume = client.awaitingRoomState and client.began and
       message.room == client.snapshot.room and message.match == client.match and
       message.phase != Lobby
+    if message.room != client.snapshot.room:
+      client.leavingRoom = false
     client.snapshot = message
     if message.phase == Lobby or message.room.len == 0 or
         (client.awaitingRoomState and not resume):
@@ -190,13 +242,18 @@ proc accept*(client: RoomClient, bytes: string) =
       client.awaitingRoomState = false
       client.welcomed = true
       client.status = "Connected"
-    if resume:
-      client.flushCommands()
-      if client.lastHash.kind == ReportHash:
-        client.send(client.lastHash)
-      if client.finalHash.kind == FinishMatch:
-        client.send(client.finalHash)
+      if client.leavingRoom:
+        client.send(RoomMessage(kind: LeaveRoom))
+      elif resume:
+        client.flushCommands()
+        if client.lastHash.kind == ReportHash:
+          client.send(client.lastHash)
+        if client.finalHash.kind == FinishMatch:
+          client.send(client.finalHash)
   of BeginMatch:
+    if client.restartToken.len > 0 and (not client.welcomed or
+        message.match != client.restartMatch or message.room != client.snapshot.room):
+      reject("The relay did not restore the saved match.")
     if message.hash != message.setupHash():
       reject("Initial setup hash does not match the received configuration")
     var initial = message
@@ -215,7 +272,9 @@ proc accept*(client: RoomClient, bytes: string) =
       client.began = true
       client.applied = 0
       client.serverTick = 0
-      client.sequence = 0
+      client.sequence =
+        if client.restartToken.len > 0: client.restartSequence else: 0
+      client.restartToken = ""
       client.packets.setLen(0)
       client.pending.setLen(0)
       client.rejected.setLen(0)
@@ -292,6 +351,12 @@ proc accept*(client: RoomClient, bytes: string) =
     if message.phase == Desynced:
       client.error = message.detail
   of Failure:
+    if client.restartToken.len > 0:
+      if message.detail == "Trailing packet bytes":
+        reject("The relay must be updated before it can restore a restarted game.")
+      client.restartRejected = message.detail in
+        [SavedRoomUnavailable, ReconnectTokenInvalid]
+      reject(message.detail)
     client.error = message.detail
   of Keepalive:
     discard

@@ -49,6 +49,9 @@ APIs adapt to explicit borrowed resource views, so ownership stays with callers.
 Shared draw groups save and restore OpenGL state once around a pass. Individual
 low-level draws also preserve state when called outside a group. This allows
 shared passes to compose with glTF, Silky, and existing OpenGL clients.
+Legacy glTF frame setup and PBR draws end the shared draw scope before changing
+OpenGL state, so the next shared pass reapplies culling, depth, and blend state.
+`tests/test_character_draw_state.nim` checks this handoff with actual overlay pixels.
 
 WebGL uses the same adapter with WebGL Shady output and supported attachment
 formats. Water reflections use RGBA8 on WebGL and RGBA16F on desktop. Backend
@@ -81,6 +84,19 @@ and atlas instances are supported. MSAA resolves before UI composition, and
 subsequent passes preserve that composition. The drivers choose a supported
 sample count for each target. DirectX uses a single sample for depth-stencil
 targets on devices that cannot resolve that format.
+
+Use `allocateUiTexture`, `uploadUiTextureRows`, and `deleteUiTexture` from
+`polyworld/renderer` for independent UI images, then draw them with Silky's
+`drawTexture`. This keeps ownership with the selected game renderer, including
+DirectX and Vulkan. Both ordinary UI completion and direct layer composition
+preserve image ordering, alpha, clipping, and each image's sampling policy.
+`beginPixelUi` keeps integer atlas magnification crisp without changing image
+filters or linear minification.
+
+Multisample targets, siege stones, training portraits, card transitions, and
+terrain previews also use shared targets and passes. Offscreen rendering restores
+the caller's viewport and scissor state; depth-disabled card composition does
+not write depth on any backend.
 
 ## Shader coordinates
 
@@ -134,6 +150,12 @@ nim r -d:useMetal4 tests/test_screen_occlusions_metal.nim
 nim r -d:useMetal4 tests/test_selection_outlines_metal.nim
 nim r -d:useMetal4 tests/test_metal_xray_distortions.nim
 ```
+
+The shared fixtures `test_antialiasing_render`, `test_ui_textures`,
+`test_shared_terrain_render`, and `test_effects_render` run on OpenGL and Metal
+(the latter with `-d:useMetal4`). Game fixtures also cover CaC transitions,
+card composition, LvD siege stones, and training portraits. The UI image fixture
+can run on Windows with `-d:useDirectX` or `-d:useVulkan`.
 
 The tests cover depth and stencil, cutout textures, skinning, independent model
 instances, texture lifetime, visibility masks, screen coordinates, resizing,

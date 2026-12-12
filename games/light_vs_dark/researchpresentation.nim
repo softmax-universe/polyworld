@@ -3,25 +3,68 @@
 import std/strutils
 import chroma, pixie, silky, vmath, fixxy
 import polyworld/[chrome, gameuis]
-import content, sim, tooltips
+import assets, content, sim, tooltips, passiveresearch
 
-const ResearchIconKeys*: array[ResearchKind, array[3, string]] = [
-  ["keenflight_arrows_1", "keenflight_arrows_2", "keenflight_arrows_3"],
-  ["tempered_edges_1", "tempered_edges_2", "tempered_edges_3"],
-  ["runed_plating_1", "runed_plating_2", "runed_plating_3"],
-  ["windrunner_training_1", "windrunner_training_2", "windrunner_training_3"]]
 const TemporaryResearchIcons*: array[ResearchKind, string] = [
-  "bow", "attack", "armor", "speed_1x"]
+  "bow", "attack", "armor", "speed_1x", "skull", "vision",
+  "lvd_flesh_bind", "bow", "poison", "fire"]
 
 type ResearchCard* = object
   name*, icon*, reason*: string
-  level*: int32
-  maxLevel*: int32 = 3
+  level*, targetLevel*: int32
+  maxLevel*: int32 = MaxResearchLevel
   gold*, wood*, ticks*, ticksRemaining*: int32
   active*, queued*, allowed*: bool
 
+proc researchIconKey*(kind: ResearchKind, tier: int32): string =
+  ## Keeps colored research art distinct from action glyphs in the same atlas.
+  "lvd_research_" & $kind.ord & "_" & $tier
+
+proc paintSpider(icon: Image) =
+  ## Places a legible eight-legged silhouette in the glowing eclipse.
+  let
+    legs = "M 61 66 L 43 48 L 30 48 L 22 59 M 60 69 L 38 60 L 28 67 L 24 78 " &
+      "M 59 73 L 38 73 L 31 83 L 31 96 M 60 77 L 46 84 L 44 98 L 47 107 " &
+      "M 67 66 L 85 48 L 98 48 L 106 59 M 68 69 L 90 60 L 100 67 L 104 78 " &
+      "M 69 73 L 90 73 L 97 83 L 97 96 M 68 77 L 82 84 L 84 98 L 81 107"
+    shell = newPath()
+    highlight = newPath()
+  shell.ellipse(64, 58, 15, 21)
+  shell.ellipse(64, 77, 11, 10)
+  highlight.ellipse(61, 52, 6, 10)
+  icon.strokePath(legs, color(0.11, 0.02, 0.22), strokeWidth = 7,
+    lineCap = RoundCap, lineJoin = RoundJoin)
+  icon.strokePath(legs, color(0.78, 0.52, 1), strokeWidth = 3,
+    lineCap = RoundCap, lineJoin = RoundJoin)
+  icon.fillPath(shell, color(0.35, 0.14, 0.62))
+  icon.strokePath(shell, color(0.89, 0.71, 1), strokeWidth = 2)
+  icon.fillPath(highlight, color(0.65, 0.35, 0.94))
+
+proc fleshBindIcon*(): Image =
+  ## Shares one healing glyph across research, casting and the auto-heal toggle.
+  result = newImage(128, 128)
+  let healingCross = parsePath(
+    "M 51 25 L 77 25 L 77 51 L 103 51 L 103 77 L 77 77 " &
+    "L 77 103 L 51 103 L 51 77 L 25 77 L 25 51 L 51 51 Z")
+  result.strokePath(healingCross, color(0.09, 0.20, 0.13), strokeWidth = 9)
+  result.fillPath(healingCross, color(0.57, 0.88, 0.67))
+
+proc addResearchIcons*(builder: AtlasBuilder) =
+  ## Packs a separate illustrated icon for every available tier.
+  for kind in ResearchKind:
+    for tier in 1'i32 .. researchMaxLevel(kind):
+      let icon =
+        if kind == FleshBindResearch: fleshBindIcon()
+        else: readImage(researchIconPath(kind, tier)).resize(128, 128)
+      if kind == SpidersResearch:
+        icon.paintSpider()
+      if not builder.addImage(researchIconKey(kind, tier), icon):
+        raise newException(ValueError, "The UI atlas is too small for research icons.")
+
 proc researchTitle*(card: ResearchCard): string =
-  let target = min(card.level + 1, card.maxLevel)
+  if card.maxLevel == 1: return card.name
+  let target = if card.targetLevel > 0: card.targetLevel
+    else: min(card.level + 1, card.maxLevel)
   let numeral = case target
     of 1: "I"
     of 2: "II"
@@ -33,7 +76,8 @@ proc researchEnabled*(card: ResearchCard): bool =
   card.allowed and card.level < card.maxLevel and not card.active and not card.queued
 
 proc researchStatus*(card: ResearchCard): string =
-  if card.level >= card.maxLevel: "MAX LEVEL"
+  if card.level >= card.maxLevel:
+    if card.maxLevel == 1: "LEARNED" else: "MAX LEVEL"
   elif card.queued: "QUEUED"
   elif card.active: "RESEARCHING"
   elif card.reason.len > 0: card.reason
@@ -59,42 +103,54 @@ proc researchTiming*(card: ResearchCard, tickRate: int32): string =
 
 proc researchKinds*(w: World, player, buildingId: int32): seq[ResearchKind] =
   ## Never silently redirect research to another producer.
-  let index = w.buildingIndex(buildingId)
-  if index < 0: return
-  let building = w.buildings[index]
-  if building.owner != player or building.hp <= 0: return
+  let building = w.productionSite(buildingId)
+  if building.id == NoEntity or building.owner != player or
+      building.hp <= 0 or building.state == BuildingDying: return
   for kind in ResearchKind:
     if researchBuilding(kind) == building.kind: result.add kind
 
 proc researchCard*(w: World, player, buildingId: int32,
-    kind: ResearchKind): ResearchCard =
+    kind: ResearchKind, deferred = false): ResearchCard =
   result.name = researchName(kind)
   result.level = w.researchLevel(player, kind)
-  result.maxLevel = MaxResearchLevel
-  result.icon = ResearchIconKeys[kind][clamp(result.level, 0, MaxResearchLevel - 1)]
-  let cost = researchStats(kind, min(MaxResearchLevel, result.level + 1))
+  result.maxLevel = researchMaxLevel(kind)
+  let next = w.nextResearchLevel(player, kind, deferred)
+  result.targetLevel = if next > 0: next else: min(result.level + 1, result.maxLevel)
+  result.icon = researchIconKey(kind, result.targetLevel)
+  let cost = researchStats(kind, result.targetLevel)
   result.gold = cost.gold
   result.wood = cost.wood
   result.ticks = cost.ticks
-  result.allowed = w.canResearch(player, buildingId, kind)
-  let index = w.buildingIndex(buildingId)
-  if index < 0 or w.buildings[index].owner != player:
+  result.allowed = w.canResearch(player, buildingId, kind, deferred)
+  let building = w.productionSite(buildingId)
+  if building.id == NoEntity or building.owner != player:
     result.reason = "Select your " & tooltipBuildingName(researchBuilding(kind), player)
     return
-  let building = w.buildings[index]
+  if deferred:
+    if result.allowed:
+      result.reason = "Queue research"
+    elif next == 0 and result.level < result.maxLevel:
+      result.queued = true
+    elif building.queuedProductionCount() >= QueueSlots:
+      result.reason = "Queue full"
+    return
   if building.state != BuildingComplete:
-    result.reason = "Finish construction"
+    result.reason = "Shift-click to queue"
   elif building.researchTicks > 0 and building.researchKind == kind:
     result.active = true
+    result.targetLevel = building.researchLevel
+    result.icon = researchIconKey(kind, result.targetLevel)
     result.ticks = building.researchTotal
     result.ticksRemaining = building.researchTicks
   elif w.researchInProgress(player, kind):
     result.reason = "Researching elsewhere"
+  elif next == 0 and result.level < result.maxLevel:
+    result.queued = true
   elif building.researchTicks > 0 or building.queueLength > 0:
     result.reason = "Building busy"
   elif not w.techMet(player, BuildingTable[building.kind].requires):
     result.reason = "Missing prerequisites"
-  elif not result.allowed and result.level < MaxResearchLevel:
+  elif not result.allowed and result.level < result.maxLevel:
     result.reason = "Need resources"
 
 proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
@@ -107,23 +163,56 @@ proc researchQueueCard*(w: World, buildingId: int32): ResearchCard =
     building.researchTicks <= 0:
       return
   result = w.researchCard(building.owner, buildingId, building.researchKind)
-  result.level = clamp(building.researchLevel - 1, 0, MaxResearchLevel - 1)
-  result.icon = ResearchIconKeys[building.researchKind][result.level]
+  result.level = clamp(building.researchLevel - 1, 0, result.maxLevel - 1)
+  result.targetLevel = building.researchLevel
+  result.icon = researchIconKey(building.researchKind, result.level + 1)
 
 proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     temporaryIcon: bool): DetailTooltip =
   result.title = card.researchTitle
-  result.subtitle = if temporaryIcon: "Passive research - Temporary icon" else: "Passive research"
+  result.subtitle =
+    if card.maxLevel == 1: "Spell research"
+    elif temporaryIcon: "Passive research - Temporary icon"
+    else: "Passive research"
   result.description = case kind
     of KeenflightArrows:
-      "Archers gain +2 piercing damage per tier (+6 at III). No other unit types are affected."
+      "Archers gain +" & $ArcherDamagePerTier & " piercing damage per tier (+" &
+        $(2 * ArcherDamagePerTier) & " at II)."
     of TemperedEdges:
-      "Soldier, Knight, Cleric and Mage gain +2 basic damage per tier (+6 at III). Peon, Archer, Catapult and Elemental are excluded."
+      let soldierBonus = combatStatLabel(2 * ResearchDamagePerTier * CombatStatScale +
+        SoldierTemperedEdgesTierTwoBonusTenths)
+      "Soldiers gain +2 basic damage at tier I and +" & soldierBonus &
+        " total at tier II. Riders, Necrolytes and Warlocks gain +2 basic damage per tier (+4 at II)."
     of RunedPlating:
-      "All mobile units gain +2 armor per tier (+6 at III), including workers, casters, siege and elementals; never buildings."
+      "Units and owned buildings gain +2 armor per tier, up to +4 at tier II. Includes workers, casters, siege and summons; neutral gold mines receive no bonus."
     of WindrunnerTraining:
-      "Knights gain +10% of base movement speed per tier: 110%, 120%, 130%. Additive, not compounded; no other unit types are affected."
-  result.description.add " Applies to existing and newly trained units of your side, in both factions. Cancel or destruction loses the investment without a refund."
+      var speeds: array[3, string]
+      for level in 0 .. 2:
+        var levels: array[ResearchKind, int32]
+        levels[WindrunnerTraining] = level.int32
+        let speed = toFloat64(passiveMoveSpeed(player, KnightUnit, levels)) *
+          TickRate.float64
+        speeds[level] = formatFloat(speed, ffDecimal, 2)
+      "Rider top speed is " & speeds[0] & " tiles/s before research, " &
+        speeds[1] & " at tier I and " & speeds[2] &
+        " at tier II. Acceleration and braking rates stay the same."
+    of RaiseDeadResearch:
+      "Necrolytes learn Raise Dead: animate nearby visible, mature corpses as Skeletons for " &
+        $spellMana(RaiseDeadSpell) & " mana per corpse. Auto Raise starts on and can be toggled off. It preserves orders and uses mana remaining after Auto Heal."
+    of DarkVisionResearch:
+      "Necrolytes learn Dark Vision: reveal a distant area for 50 mana."
+    of FleshBindResearch:
+      "Necrolytes learn Flesh Bind: heal a nearby friendly unit for up to " &
+        $FleshBindMaxHeal & " HP at " & combatStatLabel(FleshBindManaPerHpTenths) &
+        " mana per HP (rounded up per cast), with a " & tooltipSeconds(FleshBindCooldownTicks) &
+        " cooldown. Auto Heal starts on and can be toggled off."
+    of SpidersResearch:
+      "Warlocks learn to summon up to four Spiders for 60 mana each. Summons use no food."
+    of PoisonCloudResearch:
+      "Warlocks learn Poison Cloud: create a persistent damaging cloud for 50 mana."
+    of DaemonResearch:
+      "Warlocks learn to summon a Daemon for 255 mana. Daemons use no food and have no gold purchase or training timer."
+  result.description.add " Applies to existing and newly trained units of your side, in both factions. Shift-click queues research. Gold and wood are charged when it starts. Canceling active research forfeits the investment."
   result.rows = @[("Completed tier", $card.level & "/" & $card.maxLevel),
     ("Status", card.researchStatus), ("Gold", $card.gold), ("Wood", $card.wood),
     ("Research time", seconds(card.ticks, TickRate)),
@@ -131,18 +220,35 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
   var needs = "Completed owned " & tooltipBuildingName(researchBuilding(kind), player)
   for required in BuildingTable[researchBuilding(kind)].requires:
     needs.add ", " & tooltipBuildingName(required, player)
-  if card.level > 0 and card.level < MaxResearchLevel:
+  if card.level > 0 and card.level < card.maxLevel:
     needs.add "; preceding tier " & $card.level
-  result.requirements = needs & "; idle building and sufficient gold/wood. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
+  result.requirements = needs & "; idle building and sufficient gold. One active research per building; same upgrade cannot run twice for a player. No campaign gates."
   result.production = tooltipBuildingName(researchBuilding(kind), player)
 
 proc selectedResearchStats*(w: World, player: int32,
     kind: UnitKind): array[4, string] =
-  let stats = w.unitStats(player, kind)
-  let speed = w.unitMoveSpeed(player, kind).int64.float64 /
-    FixedOne.int64.float64 * TickRate.float64
-  ["Basic: " & $stats.basic, "Piercing: " & $stats.piercing,
-    "Armor: " & $stats.armor, "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
+  let
+    stats = w.unitStats(player, kind)
+    basic = combatStatLabel(stats.basicTenths)
+    piercing = combatStatLabel(stats.piercingTenths)
+    armor = combatStatLabel(stats.armorTenths)
+    speed = w.unitMoveSpeed(player, kind).int64.float64 /
+      FixedOne.int64.float64 * TickRate.float64
+  if kind == PeonUnit:
+    let carryingSpeed = toFloat64(passiveMoveSpeed(player, kind,
+      w.players[player].researchLevels, carrying = true)) * TickRate.float64
+    result = ["Attack: " & basic & " basic, " & piercing & " pierce",
+      "Armor: " & armor,
+      "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s",
+      "Carrying: " & formatFloat(carryingSpeed, ffDecimal, 2) & " tiles/s"]
+  else:
+    result = ["Basic: " & basic, "Piercing: " & piercing,
+      "Armor: " & armor,
+      "Speed: " & formatFloat(speed, ffDecimal, 2) & " tiles/s"]
+
+proc selectedBuildingResearchStats*(w: World, building: Building): string =
+  ## Displays the selected structure's current shield research protection.
+  "Armor: " & $w.buildingArmor(building)
 
 proc researchPanels*(panel: GameUiPanel): array[3, GameUiPanel] =
   let width = max(0'f32, (panel.size.x - 12) / 3)

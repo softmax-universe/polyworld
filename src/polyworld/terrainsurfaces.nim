@@ -1,6 +1,11 @@
-import
-  std/math,
-  noisy
+import std/math
+
+when defined(wasm32):
+  import noisy/opensimplexes
+  type GrassNoise = OpenSimplex2
+else:
+  import noisy
+  type GrassNoise = Simplex
 
 const
   SurfaceNames* = [
@@ -19,13 +24,17 @@ const
   MarshSurface* = 8
 
 type GrassRegions* = object
-  moisture, cover: Simplex
+  moisture, cover: GrassNoise
 
 proc initGrassRegions*(seed: int, size: float32): GrassRegions {.raises: [].} =
   ## Builds broad, seeded grass regions independently of texture repeat size.
   doAssert size > 0, "Grass region size must be positive."
-  result.moisture = initSimplex(seed xor 0x5731)
-  result.cover = initSimplex(seed xor 0x126B)
+  when defined(wasm32):
+    result.moisture = initOpenSimplex2(seed xor 0x5731)
+    result.cover = initOpenSimplex2(seed xor 0x126B)
+  else:
+    result.moisture = initSimplex(seed xor 0x5731)
+    result.cover = initSimplex(seed xor 0x126B)
   result.moisture.frequency = 1.0'f / size
   result.moisture.octaves = 2
   result.moisture.gain = 0.25'f

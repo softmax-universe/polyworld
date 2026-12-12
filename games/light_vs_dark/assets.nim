@@ -22,6 +22,13 @@ const
     when defined(emscripten): LvdWebTerrainAssets
     else: TerrainAssets(size: 1024)
   RosterPath* = ChargenLibrary & "/lvd.json"
+  MountedKnightPath* = DataRoot & "/characters/mounts/lizard-rider.glb"
+  CatapultModelPath* = DataRoot & "/vehicles/catapult-game.glb"
+  LizardDenLizardPath* =
+    DataRoot & "/characters/mounts/lizard-bare-animated.glb"
+  SpecialUnitScale* = 0.5'f
+  MountedKnightSizeMultiplier* = 1.4'f
+  SpecialTextureSize* = 512
   CharacterClips* = [
     "Idle_Loop", "Jog_Fwd_Loop", "Death01", "Dance_Loop", "Interact",
     "Sword_Idle", "Sword_Attack", "Pistol_Idle_Loop", "Pistol_Shoot",
@@ -32,24 +39,44 @@ const
     SoldierUnit: 1.20'f,
     ArcherUnit: 1.20'f,
     MageUnit: 1.20'f,
-    KnightUnit: 1.50'f,
-    CatapultUnit: 1.20'f,
+    KnightUnit: 1.65'f * MountedKnightSizeMultiplier,
+    CatapultUnit: 1.65'f,
     ClericUnit: 1.20'f,
-    SummonUnit: 1.56'f
+    SummonUnit: 2.34'f,
+    SkeletonUnit: 1.15'f,
+    SpiderUnit: 0.465'f
   ]
   UnitNames*: array[UnitKind, string] = [
-    "Peon", "Swordsman", "Archer", "Mage", "Armored knight", "Bomber",
-    "Cleric", "Elemental"
+    "Worker", "Soldier", "Archer", "Warlock", "Rider", "Catapult",
+    "Necrolyte", "Daemon", "Skeleton", "Spider"
+  ]
+  ResearchArt: array[ResearchKind, array[MaxResearchLevel, string]] = [
+    ["verdant_arrow", "hail_of_arrows"],
+    ["sword_attack", "blazing_blade"],
+    ["stone_armor", "inferno_aegis"],
+    ["winged_boot", "gale_slash"],
+    ["bone_marionette", ""],
+    ["dragon_sight", ""],
+    ["turnblade_rune", ""],
+    ["dark_eclipse", ""],
+    ["sporeburst", ""],
+    ["void_portal", ""]
   ]
   BuildingModelRoot* = DataRoot & "/terrain/lvd_buildings/models"
+  BuildingManifestPath* = DataRoot & "/terrain/lvd_buildings/manifest.json"
+  BuildingTexturePath* =
+    DataRoot & "/terrain/lvd_buildings/textures/buildings-atlas.png"
   FactionTextureRoot* = DataRoot & "/terrain/lvd_buildings/textures/factions"
   ConstructionManifestPath* =
     DataRoot & "/terrain/lvd_buildings/construction-manifest.json"
   ConstructionNames* = ["foundation", "walls"]
   BuildingScale* = 0.5'f
+  TowerProps*: array[TowerUpgrade, string] = [
+    "tower_observation", "tower", "tower_cannon"
+  ]
   BuildingProps*: array[BuildingKind, string] = [
-    "town_hall", "farm", "barracks", "lumber_mill", "tower",
-    "stables", "church", "blacksmith", "gold_mine"
+    "town_hall", "farm", "barracks", "lumber_mill", TowerProps[NoTowerUpgrade],
+    "lizard_den", "stone_circle", "blacksmith", "gold_mine"
   ]
 
 type
@@ -100,17 +127,22 @@ proc readCharacterRoster*(
       result.players[player] = looks[player mod FactionCount]
     result.factions = @factions
   for player, units in result.players.mpairs:
-    if units.len != UnitKind.high.ord + 1:
-      raise newException(ChargenError, "LvD roster needs all eight roles.")
+    if units.len != SummonUnit.ord + 1:
+      raise newException(ChargenError, "LvD roster needs eight authored roles.")
+    for kind in SkeletonUnit .. SpiderUnit:
+      units.add UnitPreset(kind: $kind)
     for kind in UnitKind:
       units[kind.ord].skinRgb = result.factions[player].skinRgb()
-      if kind == KnightUnit:
+      if kind in {ArcherUnit, KnightUnit}:
         # Looks repeat across seats; separate their mutable part lists.
         var parts: seq[PresetPart]
         for part in units[kind.ord].preset.parts:
           parts.add part
         units[kind.ord].preset.parts = parts
-        units[kind.ord].preset.tintVanguardTeam(result.factions[player].skinRgb())
+        if kind == ArcherUnit:
+          units[kind.ord].preset.tintRangerTeam(units[kind.ord].skinRgb)
+        else:
+          units[kind.ord].preset.tintVanguardTeam(units[kind.ord].skinRgb)
       let entry = units[kind.ord]
       if entry.kind != $kind:
         raise newException(ChargenError, "LvD roster is missing " & $kind)
@@ -119,9 +151,13 @@ proc readCharacterRoster*(
           raise newException(ChargenError, "Invalid LvD skin color.")
 
 proc unitPortraitPath*(player: int32, kind: UnitKind): string =
-  ## Returns a runtime-rendered portrait of the approved player and role.
+  ## Returns the output path used by the offline character portrait tool.
   DataRoot / "characters/chargen/portraits/lvd" /
     ($player & "_" & $kind.ord & ".png")
+
+proc researchIconPath*(kind: ResearchKind, tier: int32): string =
+  ## Maps a research tier to the shared painted ability art.
+  DataRoot / "abilities" / (ResearchArt[kind][tier - 1] & ".png")
 
 proc constructionProp*(
   kind: BuildingKind,
@@ -130,10 +166,20 @@ proc constructionProp*(
   ## Names one authored construction stage for a buildable structure.
   BuildingProps[kind] & "_" & ConstructionNames[stage.ord]
 
+proc buildingProp*(kind: BuildingKind,
+    towerUpgrade = NoTowerUpgrade): string =
+  ## Selects the completed mesh without changing the simulation building kind.
+  if kind == TowerBuilding:
+    TowerProps[towerUpgrade]
+  else:
+    BuildingProps[kind]
+
 proc buildingModelPaths*(): seq[string] =
   ## Lists completed buildings and both stages of each buildable structure.
   for name in BuildingProps:
     result.add BuildingModelRoot / (name & ".glb")
+  for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+    result.add BuildingModelRoot / (TowerProps[upgrade] & ".glb")
   for kind in TownHallBuilding .. BuildableHigh:
     for stage in ConstructionStage:
       result.add BuildingModelRoot / "construction" /
@@ -155,13 +201,30 @@ proc buildingPortraitPath*(faction: Faction, kind: BuildingKind): string =
     DataRoot / "terrain/lvd_buildings/portraits" / FactionFiles[faction] /
       (BuildingProps[kind] & ".png")
 
+proc towerUpgradePortraitPath*(upgrade: TowerUpgrade): string =
+  ## Returns the neutral portrait for a tower's actual completed model.
+  DataRoot / "terrain/lvd_buildings/portraits" /
+    (TowerProps[upgrade] & ".png")
+
+proc towerUpgradePortraitPath*(faction: Faction,
+    upgrade: TowerUpgrade): string =
+  ## Returns the faction portrait for a tower's actual completed model.
+  DataRoot / "terrain/lvd_buildings/portraits" / FactionFiles[faction] /
+    (TowerProps[upgrade] & ".png")
+
 proc generatedCharacterAssets*(): seq[Asset] =
-  ## Packs approved parts and CC0 clips without the former unit models.
+  ## Packs selected humanoids and self-contained mounted and siege units.
   let
     directory = DataRoot / "characters/chargen"
     manifest = readManifest(directory)
     roster = readCharacterRoster()
   result.add fileAsset("characters/chargen/lvd.json")
+  result.add modelAsset(MountedKnightPath, textureSize = SpecialTextureSize)
+  result.add modelAsset(CatapultModelPath, textureSize = SpecialTextureSize)
+  result.add modelAsset(LizardDenLizardPath, textureSize = SpecialTextureSize)
+  result.add fileAsset("characters/mounts/source/lizard-rider/license.md")
+  result.add fileAsset("characters/mounts/source/lizard/license.md")
+  result.add fileAsset("vehicles/source/catapult-game/license.md")
   for path in ["manifest.json", manifest.skinPalette, manifest.hairPalette,
       manifest.pupilPalette, manifest.hatPalette]:
     result.add fileAsset(directory / path)
@@ -173,6 +236,8 @@ proc generatedCharacterAssets*(): seq[Asset] =
     result.add modelAsset(directory / "clothing/backs" / (name & ".glb"))
   for units in roster.players:
     for entry in units:
+      if entry.kind in [$SkeletonUnit, $SpiderUnit, $KnightUnit, $CatapultUnit]:
+        continue
       var presets = @[entry.preset]
       if entry.kind == $PeonUnit:
         presets.add woodAxePreset(entry.preset)
@@ -204,6 +269,9 @@ proc browserAssets*(): seq[Asset] =
   result.add fileAsset("music/yearning-of-the-deep-woods.json")
   for name in MenuImages:
     result.add fileAsset(MenuRoot & name & ".png")
+  for kind in ResearchKind:
+    for tier in 1'i32 .. researchMaxLevel(kind):
+      result.add imageAsset(researchIconPath(kind, tier), 128)
   for path in ["LICENSE", "licenses/lvd.md",
       "terrain/lvd_buildings/license.md",
       "fonts/OFL-Rubik.txt", "fonts/OFL-OverpassMono.txt",
@@ -217,13 +285,19 @@ proc browserAssets*(): seq[Asset] =
   result.add imageAsset(RockgenTexture, GeneratorTextureSize)
   for path in buildingModelPaths():
     result.add modelAsset(path, textureSize = 512)
+  result.add imageAsset(BuildingTexturePath, 512)
+  result.add fileAsset(BuildingManifestPath)
   result.add fileAsset(ConstructionManifestPath)
   result.add fileAsset(FactionTextureRoot / "manifest.json")
   for faction in Faction:
     result.add imageAsset(factionTexturePath(faction), 512)
     for kind in TownHallBuilding .. BuildableHigh:
       result.add fileAsset(buildingPortraitPath(faction, kind))
+    for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+      result.add fileAsset(towerUpgradePortraitPath(faction, upgrade))
   result.add generatedCharacterAssets()
   result.add fileAsset(UnitSymbolsPath)
   for kind in BuildingKind:
     result.add fileAsset(buildingPortraitPath(0, kind))
+  for upgrade in GuardTowerUpgrade .. CannonTowerUpgrade:
+    result.add fileAsset(towerUpgradePortraitPath(upgrade))

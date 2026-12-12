@@ -43,6 +43,32 @@ block:
     rejected = true
   doAssert rejected
 
+block battleMapLaunch:
+  var
+    settings = MapSettings()
+    diplomacy = DiplomacySettings()
+  discard parseGameOptions(settings, diplomacy, @[], battleMapInMenu = true)
+  doAssert settings.layout == NvnLayout
+  discard parseGameOptions(settings, diplomacy, @["--map-layout", "spoke"],
+    battleMapInMenu = true)
+  doAssert settings.layout == SpokeLayout
+  for name in ["battle", "nvn"]:
+    discard parseGameOptions(settings, diplomacy, @["--map-layout", name])
+    doAssert settings.layout == NvnLayout
+
+block fixedTeamLayoutLaunch:
+  for (name, layout) in [("island", CoastalIslandLayout), ("ring", CoastalIslandLayout),
+      ("Ring Map", CoastalIslandLayout), ("chokepoint", CompactChokepointLayout),
+      ("Choke", CompactChokepointLayout), ("gold-rush", WaterGoldRushLayout),
+      ("goldrush", WaterGoldRushLayout), ("Gold Rush", WaterGoldRushLayout),
+      ("meadow", CompactMeadowLayout)]:
+    var
+      settings = MapSettings()
+      diplomacy = DiplomacySettings()
+    discard parseGameOptions(settings, diplomacy, @["--map-layout", name,
+      "--bots", "players/base.bas:4"])
+    doAssert settings.layout == layout
+
 when defined(headless):
   echo "Testing LvD headless pacing and LLM barriers"
   block:

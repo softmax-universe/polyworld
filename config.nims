@@ -6,6 +6,12 @@ when (defined(useDirectX) and defined(useVulkan)) or
     (defined(useMetal4) and (defined(useDirectX) or defined(useVulkan))):
   error("Select one rendering backend per build.")
 
+# nim check skips the external compiler that writes glTF's temporary SPIR-V.
+# Use packaged shaders for semantic checks only, even on a clean checkout.
+when defined(useVulkan):
+  if getCommand() == "check":
+    switch("define", "shadyBinaryShaders")
+
 --path:"src"
 let
   projectRoot = currentSourcePath().parentDir

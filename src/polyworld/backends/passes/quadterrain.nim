@@ -228,7 +228,7 @@ proc updateTerrainMeshRange(offset, count: int) =
 proc uploadTexturedBatch(batch: var TexturedBatch) =
   ## Uploads only a changed batch while preserving clean scene batches.
   invalidateTerrainShadows()
-  when defined(useDirectX) or defined(useVulkan):
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
     # Keep the original triangle order and every material seam. Local sharing
     # bounds bake-time memory even for forests with millions of vertices.
     type Vertex = array[12, uint32]
@@ -252,7 +252,8 @@ proc uploadTexturedBatch(batch: var TexturedBatch) =
 proc releaseTexturedBatch(batch: var TexturedBatch) =
   ## Releases a batch's geometry while leaving its shared texture alive.
   invalidateTerrainShadows()
-  when defined(useDirectX) or defined(useVulkan): destroy(batch.indices)
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+    destroy(batch.indices)
   destroy(batch.vertexBuffer)
   batch = TexturedBatch()
 
@@ -541,6 +542,9 @@ proc drawTexturedBatches(viewProjection: Mat4) =
       program.bindTexture("treeTextures", batch.textureArray)
       when defined(useDirectX) or defined(useVulkan):
         batch.drawVisible(viewProjection, program, first, count, state)
+      elif defined(useMetal4):
+        draw(program, batch.vertexBuffer, count, state,
+          indices = batch.indices, first = first)
       else:
         draw(program, batch.vertexBuffer, count, state, first = first)
 
@@ -623,7 +627,8 @@ proc drawWater*(
 
 proc drawDepthMesh(
     buffer: VertexBuffer, count, stride: int,
-    transform: Mat4, texture: Texture = nil, first = 0, cull = CullNone
+    transform: Mat4, texture: Texture = nil, first = 0, cull = CullNone,
+    indices: VertexBuffer = nil
 ) =
   ## Reuses the baked vertex buffer in the current sun depth target.
   if count <= 0 or buffer == nil:
@@ -639,7 +644,7 @@ proc drawDepthMesh(
       sunDepthProgramId()
   draw(program, buffer, count,
     DrawState(depthTest: true, depthWrite: true, cull: cull), first = first,
-    layout = depthLayout(stride, cutout))
+    indices = indices, layout = depthLayout(stride, cutout))
 
 proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
   ## Draws baked terrain and all scenery into the active sun depth map.
@@ -677,6 +682,10 @@ proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
           batch.drawVisible(transform, program, first, count,
             DrawState(depthTest: true, depthWrite: true, cull: cull),
             depthLayout(12, not opaque))
+        elif defined(useMetal4):
+          drawDepthMesh(batch.vertexBuffer, count, 12, transform,
+            if opaque: nil else: batch.textureArray, first, cull,
+            indices = batch.indices)
         else:
           drawDepthMesh(batch.vertexBuffer, count, 12, transform,
             if opaque: nil else: batch.textureArray, first, cull)

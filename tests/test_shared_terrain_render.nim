@@ -245,6 +245,61 @@ block sharedRendering:
       "Selective retexturing must replace the requested atlas layer."
     closePropPack(repaint)
 
+  when defined(useMetal4):
+    block indexedForestMaterials:
+      # Adjacent quads share positions at their seam, but retain different UVs
+      # and tint. The opaque prefix and cutout suffix must use index offsets.
+      clearSceneProps()
+      let
+        bark = fixturePack(vec3(1, 0.5, 0.3), propTexture)
+        leaves = fixturePack(vec3(0.3, 1, 0.5), propTexture)
+        halfCutout = solidImage(rgbx(20, 220, 35, 255))
+      for y in 0 ..< halfCutout.height:
+        for x in halfCutout.width div 2 ..< halfCutout.width:
+          halfCutout[x, y] = rgbx(20, 220, 35, 0)
+      updateTextureArrayLayer(propTexture, 1, @[halfCutout])
+      bark.models[0].opaqueVertexCount = 6
+      bark.placeProp("card", vec3(-0.55'f * 0.8'f, 0, 0), 0, 0.8'f, group = 17)
+      leaves.placeProp("card", vec3(0.55'f * 0.8'f, 0, 0), 0, 0.8'f, group = 17)
+      bakeProps()
+      doAssert texturedBatches.len == 1
+      let batch = addr texturedBatches[0]
+      doAssert batch.vertexCount == 12 and batch.opaqueVertexCount == 6
+      doAssert batch.indices != nil and batch.indices.size == 12 * sizeof(uint32)
+      doAssert batch.vertexBuffer.size == 8 * 12 * sizeof(float32),
+        "Indexing must retain UV/tint seams while sharing repeated corners"
+      let indexedColor = renderImage:
+        drawTerrain(matrix, drawGround = false)
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      let indexedShadow = groundCapture(matrix, true)
+      let
+        originalVertices = batch.vertexBuffer
+        originalIndices = batch.indices
+        expanded = newBuffer(bakeTexturedBatchMesh(batch[]))
+      defer:
+        batch.vertexBuffer = originalVertices
+        batch.indices = originalIndices
+        destroy(expanded)
+      batch.vertexBuffer = expanded
+      batch.indices = nil
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      let expandedColor = renderImage:
+        drawTerrain(matrix, drawGround = false)
+      doAssert indexedColor.data == expandedColor.data,
+        "Indexed opaque/cutout draws must match the expanded triangle stream"
+      sunShadowsEnabled = true
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.04, 0.04, 0.04),
+        -sunDirection)
+      let expandedShadow = groundCapture(matrix, true)
+      doAssert indexedShadow.data == expandedShadow.data,
+        "Indexed shadow ranges must preserve triangle order and alpha cutouts"
+      sunShadowsEnabled = false
+      setEnvironmentPalette(color(0.8, 0.8, 0.8), color(0.8, 0.8, 0.8))
+      echo "Indexed forest material seams and shadow pixels match expanded geometry"
+
   clearSceneProps()
   bakeProps()
   let blue = solidImage(rgbx(20, 35, 220, 255))

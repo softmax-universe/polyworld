@@ -15,9 +15,9 @@ type AmethystFrameTile* = object
   source*: array[4, int]
   slice*, padding*: int
 
-const AmethystIcons* = ["class-archer", "class-warrior", "class-mage",
-  "trash", "check-selected", "marker-menu", "warning", "chevron-up",
-  "chevron-down"]
+const AmethystIcons* = ["class-archer", "class-warrior", "class-mage"]
+const AmethystControlIcons* = ["trash", "check-selected", "marker-menu",
+  "warning", "chevron-up", "chevron-down"]
 
 const AmethystMatchClassIcons* = ["class-archer", "class-warrior", "class-mage"]
 const AmethystMatchClassScale* = 8
@@ -135,11 +135,9 @@ const AmethystResultDividerTiles* = block:
 proc amethystFiles*(): seq[string] =
   ## Only production frontend artwork; no concept sheets or preview files.
   for skin in AmethystSkins:
-    result.add skin.frame
-    if skin.id != "button-primary-focus":
+    if skin.id in ["title", "button-primary-prominent"]:
+      result.add skin.frame
       result.add skin.face
-  for name in AmethystSettingsAssets:
-    result.add "settings/" & name & ".png"
   for icon in AmethystIcons:
     result.add "icons/1x/" & icon & ".png"
   for icon in AmethystMatchClassIcons:

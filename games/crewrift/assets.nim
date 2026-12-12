@@ -10,7 +10,7 @@ proc browserAssets*(): seq[Asset] =
   ## Packs the ship, astronaut parts, animation clips, and shared HUD art.
   for path in [DefaultFontPath, BoldFontPath, MonoFontPath]:
     result.add fileAsset(path)
-  for path in [MainThemeDir, UiDir, IconDir]:
+  for path in [UiDir, IconDir]:
     result.add Asset(kind: ImageDirectory, source: path.assetName)
   for path in ["LICENSE", "crewrift/license.md",
       "characters/chargen/license.md", "fonts/OFL-Rubik.txt",

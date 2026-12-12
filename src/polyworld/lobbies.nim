@@ -1,6 +1,6 @@
 import gameviews
 import
-  std/strutils,
+  std/[math, strutils],
   bumpy, chroma, pixie, silky, vmath, windy,
   assets, chrome, homes, menus, rooms, sounds, webfields
 
@@ -47,7 +47,7 @@ func roomVersionLabel*(identity: GameIdentity, replayFormat: uint16): string =
   "Game v" & $identity.gameplay & " / Replay format v" & $replayFormat &
     " / Net v" & $identity.protocol
 
-proc addLobbyFonts*(builder: AtlasBuilder) =
+proc addLobbyFonts*(builder: AtlasBuilder | AtlasSources) =
   ## Uses the mockup's three sizes with the existing Rubik typefaces.
   builder.addFont(BoldFontPath, "LobbyTitle", 48)
   builder.addFont(BoldFontPath, "LobbyHeading", 28)
@@ -72,7 +72,11 @@ proc lobbyIcon*(
     tint = rgbx(240, 237, 225, 255)
 ) =
   ## Draws a shared neutral icon with an optional team tint.
-  sk.drawSprite(name, at, vec2(size), tint)
+  let variant = name & "." & $size.int
+  if size == size.int.float32 and variant in sk.atlas.entries:
+    sk.drawImage(variant, at, tint)
+  else:
+    sk.drawSprite(name, at, vec2(size), tint)
 
 proc lobbyTitle*(sk: Silky, title, icon: string, center: Vec2) =
   ## Centers the icon and measured title together on a shared baseline.
@@ -244,10 +248,14 @@ proc lobbyBotSelect*(
       contentWidth = maxOptionWidth + sk.theme.padding.float32 * 2 + 12.0'f
       view = window.viewSize.vec2 / sk.uiScale
       popup = lobbyBotPopup(at, bounds.wh, view, options.len, contentWidth)
+      scale = sk.uiScale
+      inset = max(2.0'f, round(sk.theme.textPadding.float32 * scale)) / scale
     sk.pushLayer(PopupsLayer)
-    sk.pushRawClipRect(popup)
     sk.draw9Patch("dropdown.9patch", sk.theme.dropdownPatch,
       popup.xy, popup.wh, sk.theme.dropdownPopupBgColor)
+    # Keep partial rows clear of the rim while scrolling.
+    sk.pushRawClipRect(rect(popup.xy + vec2(inset),
+      max(vec2(0), popup.wh - vec2(2 * inset))))
     if overlaps(sk.mousePos, popup):
       menu.scroll += window.scrollDelta.y * ScrollSpeed.float32
     menu.scroll = clamp(menu.scroll, 0.0'f,
@@ -263,10 +271,12 @@ proc lobbyBotSelect*(
         value = option
         menu.open = false
         playSound(SelectSound)
-      if interaction in {Pressed, Held, Hovered}:
-        sk.drawRect(row.xy, row.wh, sk.theme.menuPopupHoverColor)
-      elif value == option:
-        sk.drawRect(row.xy, row.wh, sk.theme.menuPopupSelectedColor)
+      let hovered = interaction in {Pressed, Held, Hovered}
+      if hovered or value == option:
+        let color =
+          if hovered: sk.theme.menuPopupHoverColor
+          else: sk.theme.menuPopupSelectedColor
+        sk.drawRect(row.xy + vec2(inset), row.wh - vec2(2 * inset), color)
       sk.drawLabel(option, row.xy + vec2(sk.theme.padding.float32, 0),
         row.wh - vec2(sk.theme.padding.float32 * 2, 0),
         sk.theme.defaultTextColor, sk.textStyle)

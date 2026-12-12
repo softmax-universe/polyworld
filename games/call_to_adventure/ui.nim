@@ -24,16 +24,14 @@ const
   ClassMarkers: array[HeroClass, string] = ["defend", "cosmic", "bow", "leaf"]
     ## The glyph each hero shows on the map.
   ParchmentKey = "cta_parchment"
-  ## Fonts packed for this HUD by `addHudArt`.
+  ## The role-specific fonts are rasterized at the current zoom.
   TitleFont = "CtaTitle"
   BarFont = "CtaBar"
   CaptionFont = "CtaCaption"
   TimerFont = "CtaTimer"
   MapFont = "CtaMap"
 
-  PanelTop = rgbx(30, 27, 30, 242)
   PanelBottom = rgbx(14, 13, 16, 242)
-  TrimBright = rgbx(196, 156, 80, 255)
   TrimDark = rgbx(92, 71, 40, 255)
   TrimSelected = rgbx(255, 222, 130, 255)
   Gold = rgbx(234, 194, 106, 255)
@@ -64,13 +62,22 @@ type
     paper: GameUiPanel
 
 const
-  WellColors: array[WellTint, tuple[top, bottom, edge: ColorRGBX]] = [
-    (rgbx(30, 29, 33, 255), rgbx(18, 18, 21, 255), rgbx(66, 60, 52, 255)),
-    (rgbx(104, 84, 34, 255), rgbx(52, 40, 16, 255), rgbx(196, 160, 78, 255)),
-    (rgbx(38, 56, 112, 255), rgbx(18, 26, 58, 255), rgbx(86, 116, 188, 255)),
-    (rgbx(42, 64, 40, 255), rgbx(20, 32, 22, 255), rgbx(96, 128, 78, 255)),
-    (rgbx(72, 40, 104, 255), rgbx(34, 18, 52, 255), rgbx(158, 108, 214, 255))
+  WellNames: array[WellTint, string] = [
+    "cta.plain", "cta.gold", "cta.blue", "cta.green", "cta.magic"
   ]
+  AdventureSkin = [
+    ("cta.panel", staticRead("skin/panel.svg")),
+    ("cta.selected", staticRead("skin/selected.svg")),
+    ("cta.map", staticRead("skin/map.svg")),
+    ("cta.gem", staticRead("skin/gem.svg")),
+    ("cta.progress", staticRead("skin/progress.svg")),
+    (WellNames[PlainWell], staticRead("skin/plain.svg")),
+    (WellNames[GoldWell], staticRead("skin/gold.svg")),
+    (WellNames[BlueWell], staticRead("skin/blue.svg")),
+    (WellNames[GreenWell], staticRead("skin/green.svg")),
+    (WellNames[MagicWell], staticRead("skin/magic.svg"))
+  ]
+  StatsStyle = StatsOptions(useHudScale: true)
   SlotCaptions: array[EquipSlot, string] = [
     "MAIN HAND", "ARMOR", "OFF HAND", "HELMET", "GLOVES", "BOOTS",
     "BELT", "AMULET", "RING", "RING"
@@ -83,6 +90,7 @@ const
   ]
 
 var
+  hudZoomPercent* = 100
   statsState: StatsState
   lastMap: MapView
     ## The map as last drawn, so a click lands where the player saw it.
@@ -91,11 +99,15 @@ var
     ## meanwhile: scrolling after the camera would move the ground under
     ## the pointer and run the pan away.
 
+proc hudUiScale*(window: Window): float32 =
+  ## Uses the same zoom for layout, pointer input and native font pixels.
+  gameUiScale(window) * hudZoomPercent.float32 / 100
+
 proc currentLayout*(window: Window): GameUiLayout =
   ## Returns the nine-region HUD layout in Silky layout space.
   initGameUiLayout(
     vec2(window.size.x.float32, window.size.y.float32) /
-      gameUiScale(window),
+      window.hudUiScale(),
     TransportHeight
   )
 
@@ -176,18 +188,23 @@ proc parchmentImage(width, height: int): Image =
       )
 
 proc addHudArt*(builder: AtlasBuilder) =
-  ## Packs the fonts, gear art and parchment the hero sheets and map draw.
+  ## Packs the original gear and parchment pixels for every zoom.
   for name in gearIcons():
     let path = DataRoot & "/" & GearIconDir & name & ".png"
     if not builder.addImage(gearKey(name), keyedIcon(path)):
       raise newException(ValueError, "the UI atlas is too small for gear art")
   if not builder.addImage(ParchmentKey, parchmentImage(256, 128)):
     raise newException(ValueError, "the UI atlas is too small for the map")
-  builder.addFont(BoldFontPath, TitleFont, 26.0)
-  builder.addFont(BoldFontPath, BarFont, 12.0)
-  builder.addFont(BoldFontPath, CaptionFont, 10.0)
-  builder.addFont(BoldFontPath, TimerFont, 17.0)
-  builder.addFont(BoldFontPath, MapFont, 14.0)
+
+proc addAdventureSkin*(sources: AtlasSources) =
+  ## Adds the gold panel trim, equipment wells and expedition typography.
+  for (key, svg) in AdventureSkin:
+    sources.addSvg(key, svg)
+  sources.addFont(BoldFontPath, TitleFont, 26.0)
+  sources.addFont(BoldFontPath, BarFont, 12.0)
+  sources.addFont(BoldFontPath, CaptionFont, 10.0)
+  sources.addFont(BoldFontPath, TimerFont, 17.0)
+  sources.addFont(BoldFontPath, MapFont, 14.0)
 
 ## Stats overlay
 
@@ -237,8 +254,13 @@ proc statsContains(window: Window, mouse: Vec2): bool =
   ## Tests the overlay before allowing input through to the existing HUD.
   if not statsState.visible(window.tabHeld):
     return false
-  statsState.mouseOverStats(window, currentLayout(window),
-    currentStats(), mouse)
+  statsState.mouseOverStats(
+    window,
+    currentLayout(window),
+    currentStats(),
+    mouse,
+    StatsStyle
+  )
 
 proc hudClicked(window: Window, sk: Silky, panel: GameUiPanel): bool =
   ## Keeps covered HUD controls from receiving an overlay click.
@@ -300,17 +322,6 @@ proc whiteUv(sk: Silky): Vec2 =
   vec2(white.x.float32 + white.width.float32 / 2,
     white.y.float32 + white.height.float32 / 2)
 
-proc drawGradient(sk: Silky, pos, size: Vec2, top, bottom: ColorRGBX) =
-  ## Fills a rectangle shading from one color at the top to another below.
-  let
-    uv = sk.whiteUv
-    a = pos
-    b = pos + vec2(size.x, 0)
-    c = pos + size
-    d = pos + vec2(0, size.y)
-  sk.drawTriangle([a, b, c], [uv, uv, uv], [top, top, bottom])
-  sk.drawTriangle([a, c, d], [uv, uv, uv], [top, bottom, bottom])
-
 proc drawBorder(sk: Silky, pos, size: Vec2, width: float32,
     color: ColorRGBX) =
   ## Strokes the inside edge of a rectangle.
@@ -320,39 +331,18 @@ proc drawBorder(sk: Silky, pos, size: Vec2, width: float32,
   sk.drawRect(pos + vec2(size.x - width, width),
     vec2(width, size.y - width * 2), color)
 
-proc drawDiamond(sk: Silky, center: Vec2, radius: float32,
-    color: ColorRGBX) =
-  ## Draws a small square stood on its corner.
-  let
-    uv = sk.whiteUv
-    n = center + vec2(0, -radius)
-    e = center + vec2(radius, 0)
-    s = center + vec2(0, radius)
-    w = center + vec2(-radius, 0)
-  sk.drawTriangle([n, e, s], [uv, uv, uv], [color, color, color])
-  sk.drawTriangle([n, s, w], [uv, uv, uv], [color, color, color])
-
-proc drawTrim(sk: Silky, panel: GameUiPanel, selected = false) =
-  ## Strokes the gold trim of a panel: a bright outer line, a dark inner
-  ## one, and a stud at each corner.
-  let trim = if selected: TrimSelected else: TrimBright
-  sk.drawBorder(panel.origin, panel.size, 2, trim)
-  sk.drawBorder(panel.origin + vec2(4), panel.size - vec2(8), 1, TrimDark)
-  for corner in [vec2(0), vec2(1, 0), vec2(0, 1), vec2(1)]:
-    let point = panel.origin + vec2(3) + corner * (panel.size - vec2(6))
-    sk.drawDiamond(point, 5, trim)
-    sk.drawDiamond(point, 2, PanelBottom)
-
 proc drawGoldPanel(sk: Silky, panel: GameUiPanel, selected = false) =
-  ## Draws one dark HUD panel in its gold trim.
-  sk.drawGradient(panel.origin, panel.size, PanelTop, PanelBottom)
-  sk.drawTrim(panel, selected)
+  ## The corner diamonds extend two logical pixels beyond the frame.
+  sk.draw9Patch(
+    if selected: "cta.selected" else: "cta.panel",
+    10,
+    panel.origin - vec2(2),
+    panel.size + vec2(4)
+  )
 
 proc drawWell(sk: Silky, well: GameUiPanel, tint: WellTint) =
   ## Draws an equipment or skill well, tinted like the item it holds.
-  let colors = WellColors[tint]
-  sk.drawGradient(well.origin, well.size, colors.top, colors.bottom)
-  sk.drawBorder(well.origin, well.size, 1, colors.edge)
+  sk.draw9Patch(WellNames[tint], 2, well.origin, well.size)
 
 proc drawShadowLabel(sk: Silky, text: string, pos, size: Vec2,
     color: ColorRGBX, font: string, align = CenterAlign) =
@@ -442,7 +432,7 @@ proc drawSkillIcon(
   let pos = well.origin + (well.size - vec2(size)) * 0.5'f32
   sk.drawSprite(abilityIconKey(ability), pos, vec2(size))
   sk.drawAbilityState(pos, size, ability, actor, renderAlpha, true)
-  sk.drawBorder(well.origin, well.size, 1, WellColors[PlainWell].edge)
+  sk.drawBorder(well.origin, well.size, 1, rgbx(66, 60, 52, 255))
 
 proc selectedVisible*(tile: TileRef): bool =
   ## Returns whether any living party member sees a tile.
@@ -836,18 +826,7 @@ proc drawMap(
     [sk.whiteUv, sk.whiteUv, sk.whiteUv], [Ink, Ink, Ink])
   sk.drawLabel("N", north + vec2(-8, 5), vec2(16, 14), Ink, CaptionFont,
     CenterAlign)
-  sk.drawBorder(paper.origin, paper.size, 1, rgbx(120, 88, 50, 255))
-  sk.drawBorder(panel.origin, panel.size, 2, TrimBright)
-  for corner in [vec2(0), vec2(1, 0), vec2(0, 1), vec2(1)]:
-    let
-      point = panel.origin + corner * panel.size
-      inward = vec2(1) - corner * 2
-    sk.drawRect(
-      point + vec2(min(inward.x, 0) * 16, min(inward.y, 0) * 4),
-      vec2(16, 4), TrimBright)
-    sk.drawRect(
-      point + vec2(min(inward.x, 0) * 4, min(inward.y, 0) * 16),
-      vec2(4, 16), TrimBright)
+  sk.draw9Patch("cta.map", 16, panel.origin, panel.size)
 
 ## Level plate
 
@@ -871,18 +850,14 @@ proc drawPlate(sk: Silky, panel: GameUiPanel, level: int) =
   ## Draws the level plate: the floor's name and number, the quest, and a
   ## status line with the fight, the foes in sight and the clock.
   sk.drawGoldPanel(panel)
-  sk.drawDiamond(panel.origin + vec2(panel.size.x / 2, 1), 7, TrimBright)
-  sk.drawDiamond(panel.origin + vec2(panel.size.x / 2, 1), 4,
-    rgbx(70, 140, 230, 255))
+  sk.drawImage("cta.gem", panel.origin + vec2(panel.size.x / 2 - 7, -6))
   let parts = panel.platePanels()
   sk.drawGlyph("door", parts.icon.origin + parts.icon.size / 2, 34, Gold)
   sk.drawLabel(
     sk.fittedLabel(Themes[level].name, parts.title.size.x, TitleFont),
     parts.title.origin, parts.title.size, Gold, TitleFont
   )
-  sk.drawGradient(parts.progress.origin, parts.progress.size,
-    rgbx(36, 32, 30, 255), rgbx(20, 18, 18, 255))
-  sk.drawBorder(parts.progress.origin, parts.progress.size, 1, TrimDark)
+  sk.draw9Patch("cta.progress", 2, parts.progress.origin, parts.progress.size)
   hudScratch.setLen(0)
   hudScratch.addHudInt(level + 1)
   hudScratch.add " / "
@@ -1060,7 +1035,7 @@ proc drawSheet(
         # never holds it back: the blue would mark a mana potion unusable
         # just when it is needed.
         sk.drawAbilityState(pos, size, ability, actor, renderAlpha, false)
-        sk.drawBorder(pos, vec2(size), 1, WellColors[MagicWell].edge)
+        sk.drawBorder(pos, vec2(size), 1, rgbx(158, 108, 214, 255))
       if playerHero:
         if window.hudClicked(sk, well):
           queueUseItem(int32(slot), int32(bag))
@@ -1169,5 +1144,10 @@ proc drawUi*(
 proc drawStatsOverlay*(sk: Silky, window: Window) =
   ## Presents readable statistics above the HUD at every window width.
   sk.drawStatsOverlay(
-    window, currentLayout(window), statsState, currentStats(), run.history
+    window,
+    currentLayout(window),
+    statsState,
+    currentStats(),
+    run.history,
+    StatsStyle
   )

@@ -27,7 +27,6 @@ import
 
 const
   WindowTitle = "Heartleaf"
-  AtlasPath = TmpRoot & "/heartleaf.atlas.png"
   LogoPath = DataRoot & "/themes/heartleaf/heartleaf_logo.png"
   SeekCheckpointTicks = TickRate * 10
   VillagerHeight = GnomeHeight
@@ -61,10 +60,6 @@ var
   havePoses = false
 
 ## Presentation helpers
-
-proc addHudIcons(builder: AtlasBuilder) =
-  ## Packs the supplied Heartleaf logo with its original transparency.
-  builder.addThemeLogo(LogoPath)
 
 proc tileCentreXZ(tile: Tile2): Vec2 =
   ## Converts a tile coordinate to the world-space centre of that tile.
@@ -120,17 +115,15 @@ proc runGraphics*() =
   configureCapture(options.capture, "heartleaf.png")
   startGameProfile()
   profileBlock "atlas":
-    let builder = newHudAtlas(4096)
-    addHudIcons(builder)
-    builder.addDefaultFonts()
-    builder.write(AtlasPath)
+    let art = newHudArt()
+    art.addThemeLogo(LogoPath)
   profileBlock "window":
-    (window, sk) = initGameWindow(
+    window = newGameWindow(
       WindowTitle,
-      AtlasPath,
       gameWindowSize(options.windowWidth, options.windowHeight),
       options.vsync
     )
+    sk = newHudUi(window, newHudSources(art), hudUiScale(window))
   var screenshotTarget: ScreenshotTarget
   defer: releaseScreenshotTarget(screenshotTarget)
   discard beginScreenshotFrame(screenshotTarget, window)
@@ -233,11 +226,17 @@ proc runGraphics*() =
   scene.useToonShading()
   scene.setToonHour(12)
   profileBlock "portraits":
+    # Keep all nine portraits at their original density on every HUD rebuild.
     for slot in 0 ..< VillagerCount:
-      sk.addAtlasImage(
-        villagerPortraitKey(int32(slot)),
-        gnomePortrait(window, scene, villagerModels[slot])
-      )
+      let
+        key = villagerPortraitKey(int32(slot))
+        portrait = gnomePortrait(window, scene, villagerModels[slot])
+      if not art.addImage(key, portrait):
+        raise newException(SilkyAtlasError, "Cannot pack portrait " & key)
+    let sources = newHudSources(art)
+    sources.addScoreButtons()
+    sources.addDefaultFonts()
+    sk.setAtlas(sources.build(sk.uiScale))
   setEnvironmentPalette(scene.toon)
   drawSplash(sk, window, splash.name)
   var
@@ -774,6 +773,9 @@ proc runGraphics*() =
         window.closeRequested = true
 
   window.onButtonPress = proc(button: Button) =
+    ## Adjusts the HUD independently of camera and playback controls.
+    if window.adjustUiZoom(button, hudZoomPercent):
+      return
     case button
     of KeySpace: transport.handleKey(button)
     of KeyC:

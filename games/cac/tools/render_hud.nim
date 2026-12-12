@@ -10,13 +10,13 @@ let
   root = currentSourcePath().parentDir.parentDir
   output = root / "build/ui-review"
 setCurrentDir(root.parentDir.parentDir)
-let builder = newHudAtlas(2048)
+let sources = newHudSources(newHudArt())
 createDir(output)
-builder.addCacHudAssets(artworkRoot() / "cards")
-builder.addFont(DefaultFontPath, "Small", 22.5)
-builder.write(output / "hud.atlas.png")
-let (window, sk) = initGameWindow("CaC HUD review", output / "hud.atlas.png",
-  ivec2(2400, 1500))
+sources.addCacHudAssets(artworkRoot() / "cards")
+sources.addFont(DefaultFontPath, "Small", 22.5)
+let
+  window = newGameWindow("CaC HUD review", ivec2(2400, 1500))
+  sk = newHudUi(window, sources, hudScale(window))
 doAssert sk.getTextSize("Heading", "OPPONENT").x <= 176
 doAssert sk.getTextSize("Number", "100").x <= 94
 doAssert sk.getTextSize("Action", "MATCH ENDED").x <= 424

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <linearGradient id="night" gradientUnits="userSpaceOnUse" x1="0" y1="128" x2="128" y2="0">
+    <stop offset="0" stop-color="#09102c"/>
+    <stop offset=".53" stop-color="#093e86"/>
+    <stop offset="1" stop-color="#03091d"/>
+  </linearGradient>
+  <linearGradient id="ice" gradientUnits="userSpaceOnUse" x1="22" y1="20" x2="110" y2="112">
+    <stop offset="0" stop-color="#2062dc"/>
+    <stop offset=".42" stop-color="#08cfff"/>
+    <stop offset=".75" stop-color="#a1faff"/>
+    <stop offset="1" stop-color="#ffffff"/>
+  </linearGradient>
+  <rect width="128" height="128" fill="url(#night)"/>
+  <path d="M0 12L99 82L0 32Z M30 0L82 74L52 0Z M0 48L85 105L0 69Z" fill="#1789fc" opacity=".27"/>
+  <path d="M0 9L53 38 M0 30L75 79 M32 0L69 45 M53 0L74 33 M0 55L39 77" fill="none" stroke="#4dbaff" stroke-width="2"/>
+  <path d="M4 91L50 102L18 82Z M81 8L98 42L96 19Z M54 13L66 25L58 10Z" fill="#228cee" stroke="#5dc9ff"/>
+  <path d="M4 91L50 102L25 96Z M81 8L98 42L88 16Z M14 65L39 78L27 68Z" fill="#caefff"/>
+  <path d="M19 19L55 26L117 112L28 59Z" fill="#1eaaff" stroke="#0097ff" stroke-width="20" stroke-linejoin="round" opacity=".26"/>
+  <path d="M19 19L55 26L117 112L28 59Z" fill="#359cff" stroke="#53d6ff" stroke-width="8" stroke-linejoin="round" opacity=".36"/>
+  <path d="M19 19L55 26L117 112L28 59Z" fill="url(#ice)" stroke="#9bffff" stroke-width="2"/>
+  <path d="M19 19L52 46L55 26Z" fill="#4891ed"/>
+  <path d="M19 19L52 46L28 59Z" fill="#154bc7"/>
+  <path d="M19 19L36 33L28 59Z" fill="#26a3ef"/>
+  <path d="M55 26L77 57L52 46Z M77 57L117 112L70 66Z" fill="#e9ffff"/>
+  <path d="M28 59L52 46L70 66Z" fill="#1d75d6"/>
+  <path d="M28 59L70 66L117 112Z" fill="#48ccff"/>
+  <path d="M28 59L117 112L57 70Z" fill="#176dd3"/>
+  <path d="M19 19L52 46L117 112 M28 59L52 46L55 26" stroke="#f9ffff" stroke-width="2" fill="none"/>
+  <path d="M52 25L55 43L73 46L55 49L52 67L49 49L31 46L49 43Z M97 54L99 61L106 63L99 65L97 72L95 65L88 63L95 61Z" fill="white"/>
+  <path d="M30 99L32 106L39 108L32 110L30 117L28 110L21 108L28 106Z M111 25L113 31L111 37L109 31Z M53 83L55 88L53 93L51 88Z" fill="#80e6ff"/>
+</svg>

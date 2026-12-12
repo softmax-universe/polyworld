@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="254">
+    <stop offset="0" stop-color="#8b7550"/>
+    <stop offset="1" stop-color="#4f4229"/>
+  </linearGradient>
+  <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="38.4" y1="38.4" x2="65.28" y2="65.28">
+    <stop offset="0" stop-color="rgba(255,248,223,0.5)"/>
+    <stop offset="0.15" stop-color="rgba(255,248,223,0.4)"/>
+    <stop offset="0.65" stop-color="rgba(255,248,223,0.15)"/>
+    <stop offset="1" stop-color="rgba(255,248,223,0)"/>
+  </linearGradient>
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="5" x2="0" y2="250">
+    <stop offset="0" stop-color="#41382a"/>
+    <stop offset="1" stop-color="#342d22"/>
+  </linearGradient>
+  <circle cx="128" cy="128" r="128" fill="#0a0a0a" fill-opacity="0.9"/>
+  <circle cx="128" cy="128" r="127" fill="url(#rim)"/>
+  <circle cx="128" cy="128" r="127" fill="url(#shine)"/>
+  <circle cx="128" cy="128" r="123" fill="url(#edge)"/>
+  <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="249">
+    <stop offset="0" stop-color="#020202"/>
+    <stop offset="1" stop-color="#0a0907"/>
+  </linearGradient>
+  <circle cx="128" cy="128" r="122" fill="url(#line)"/>
+  <linearGradient id="recess" gradientUnits="userSpaceOnUse" x1="0" y1="7" x2="0" y2="248">
+    <stop offset="0" stop-color="#080809"/>
+    <stop offset="1" stop-color="#1c1916"/>
+  </linearGradient>
+  <circle cx="128" cy="128" r="121" fill="url(#recess)"/>
+  <linearGradient id="inset" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="247">
+    <stop offset="0" stop-color="#0e0e0f"/>
+    <stop offset="1" stop-color="#171615"/>
+  </linearGradient>
+  <circle cx="128" cy="128" r="120" fill="url(#inset)"/>
+  <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="245">
+    <stop offset="0" stop-color="#101011"/>
+    <stop offset="1" stop-color="#131314"/>
+  </linearGradient>
+  <circle cx="128" cy="128" r="118" fill="url(#shade)"/>
+  <circle cx="128" cy="128" r="115" fill="#121213"/>
+</svg>

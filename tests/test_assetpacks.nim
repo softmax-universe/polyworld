@@ -387,6 +387,14 @@ block:
   removeFile(source / "images/a.png")
   discard packAssets(images, source, output, "baker-v2")
   doAssert not fileExists(stage / "images/a.png")
+  let icons = @[Asset(kind: ImageDirectory, source: IconDir.assetName)]
+  createDir(source / "icons")
+  for name in ["gold", "settings", "play"]:
+    writeFile(source / "icons" / (name & ".png"), encodePng(image))
+  discard packAssets(icons, source, output, "baker-v2")
+  doAssert fileExists(stage / "icons/gold.png")
+  doAssert not fileExists(stage / "icons/settings.png")
+  doAssert not fileExists(stage / "icons/play.png")
 
 echo "Testing cached external model dependencies and preset selections"
 block:

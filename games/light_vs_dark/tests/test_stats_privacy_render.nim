@@ -1,8 +1,7 @@
 ## Native LvD overlay output cannot depend on hidden live-player statistics.
 import std/importutils
 import opengl, windy/internal
-import polyworld/viewers
-import ../presets
+import ../[presets, skins]
 include ../ui
 privateAccess(Window)
 
@@ -18,13 +17,11 @@ proc main() =
   window.makeContextCurrent()
   loadExtensions()
   pollEvents()
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  builder.addLobbyFonts()
-  let badges = loadUnitSymbols()
+  let
+    builder = newLvdArt(2048)
+    badges = loadUnitSymbols()
   doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let sk = newLvdUi(window, builder)
   var config = defaultLobbyConfig(2)
   config.players[0].name = "Local commander"
   config.players[1].name = "Hidden opponent"

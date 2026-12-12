@@ -8,7 +8,7 @@ proc browserAssets(): seq[Asset] =
   ## Selects the village's terrain, models, portraits, and shared HUD art.
   for path in [DefaultFontPath, BoldFontPath, MonoFontPath]:
     result.add fileAsset(path)
-  for path in [MainThemeDir, UiDir, IconDir]:
+  for path in [UiDir, IconDir]:
     result.add Asset(kind: ImageDirectory, source: path.assetName)
   result.add terrainAssets(
     NoTrees, GeneratedTerrain, NoRocks,

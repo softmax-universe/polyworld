@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="24" y1="12" x2="24" y2="36">
+    <stop offset="0" stop-color="#fefefe"/>
+    <stop offset="1" stop-color="#eaeaea"/>
+  </linearGradient>
+  <rect x="13" y="9.5" width="9" height="28" rx="1.4" fill="#dedede"/>
+  <path fill="#aaa" d="M13 36L14.5 35.5H20.5L22 36Q22 37.5 20.6 37.5H14.4Q13 37.5 13 36Z"/>
+  <path fill="#fff" d="M13 11Q13 9.5 14.5 9.5H20.5Q22 9.5 22 11L20.5 12H14.5Z"/>
+  <rect x="14.5" y="11" width="6" height="25" rx=".75" fill="url(#silver)"/>
+  <g transform="translate(13 0)">
+    <rect x="13" y="9.5" width="9" height="28" rx="1.4" fill="#dedede"/>
+    <path fill="#aaa" d="M13 36L14.5 35.5H20.5L22 36Q22 37.5 20.6 37.5H14.4Q13 37.5 13 36Z"/>
+    <path fill="#fff" d="M13 11Q13 9.5 14.5 9.5H20.5Q22 9.5 22 11L20.5 12H14.5Z"/>
+    <rect x="14.5" y="11" width="6" height="25" rx=".75" fill="url(#silver)"/>
+  </g>
+</svg>

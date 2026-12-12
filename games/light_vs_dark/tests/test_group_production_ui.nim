@@ -18,9 +18,8 @@ proc main() =
   window = newWindow("LvD producer group HUD", ivec2(1280, 900), visible = false)
   window.makeContextCurrent()
   loadExtensions()
-  let atlas = buildUiAtlas(factionOrder(DefaultSeed.int64))
-  sk = newSilky(window, atlas.atlasImage, atlas.atlas)
-  sk.applyThemePatches()
+  let atlas = buildGameArt(factionOrder(DefaultSeed.int64))
+  sk = newLvdUi(window, atlas)
   defer: window.close()
   var target: ScreenshotTarget
   discard target.beginScreenshotFrame(window, enabled = true)

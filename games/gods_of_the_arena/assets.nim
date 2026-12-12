@@ -11,10 +11,7 @@ const
   MenuRoot* = DataRoot & "/themes/gota/menu/"
   LogoPath* = MenuRoot & "logo.png"
   GotaMusicPath* = DataRoot & "/music/gota/the-celtic-storm.ogg"
-  MenuImages* = [
-    "background", "logo", "button-single-player", "button-multiplayer",
-    "button-settings", "button-exit"
-  ]
+  MenuImages* = ["background", "logo"]
   LicensePaths* = [
     "LICENSE", "licenses/gota.md",
     "fonts/OFL-Rubik.txt", "fonts/OFL-OverpassMono.txt",
@@ -242,13 +239,7 @@ proc browserAssets*(artRoot = DataRoot): seq[Asset] =
   for asset in result.mitems:
     if asset.source == LogoPath.assetName:
       asset = imageAsset(LogoPath, 768)
-  for name in MenuImages:
-    if name == "logo":
-      continue
-    result.add imageAsset(
-      MenuRoot & name & ".png",
-      if name == "background": 1536 else: 768
-    )
+  result.add imageAsset(MenuRoot & "background.png", 1536)
   for path in LicensePaths:
     result.add fileAsset(path)
   result.add terrainAssets(

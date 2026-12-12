@@ -12,6 +12,7 @@ const
   PlayerPanelWidth* = 680.0'f32
   PlayerPanelHeight* = 140.0'f32
   MatchPlayerPanelScale* = 0.85'f32
+  HeartSize = 88.0'f * 1.15'f
   MatchPlayerPanelWidth* = PlayerPanelWidth * MatchPlayerPanelScale
   MatchPlayerPanelHeight* = PlayerPanelHeight * MatchPlayerPanelScale
 
@@ -56,31 +57,59 @@ const
   HudClassIcon*: array[HeroClass, string] = [
     "class-archer", "class-warrior", "class-mage"]
 
-proc addCacHudAssets*(builder: AtlasBuilder, cardRoot: string) =
+proc addCacHudAssets*(sources: AtlasSources, cardRoot: string) =
+  ## Reads the HUD vectors and typeface once for native rendering at each zoom.
   let hudRoot = cardRoot.parentDir / "ui/hud"
   for name in ["player-panel", "class-archer", "class-warrior", "class-mage",
       "life-heart", "energy-gem", "energy-glow", "energy-ready", "energy-spent", "energy-locked",
       "turn-plaque", "turn-active", "turn-waiting", "button", "button-hover",
       "button-disabled", "pile-label", "notice", "status-line"]:
-    if not builder.addImage("hud/" & name, readImage(hudRoot / (name & ".svg"))):
-      raise newException(IOError, "CaC HUD does not fit the UI atlas: " & name)
-  let heading = cardRoot / "fonts/Grenze-SemiBold.ttf"
-  builder.addFont(heading, "Display", 94)
-  builder.addFont(heading, "TurnState", 45)
-  builder.addFont(heading, "Prompt", 32)
-  builder.addFont(heading, "Heading", 36)
-  builder.addFont(heading, "Class", 32)
-  builder.addFont(heading, "Number", 48)
-  builder.addFont(heading, "Action", 48)
+    let svg = readFile(hudRoot / (name & ".svg"))
+    sources.addSvg("hud/" & name, svg)
+    # Match panels use smaller icons and a different palette.
+    var match = svg
+    let side = case name
+      of "life-heart": HeartSize
+      of "energy-gem": 36.0'f
+      of "energy-ready": 22.0'f
+      of "energy-spent":
+        match = svg.replace("#243a3f", "#6f627f").replace("#729591", "#b2a2c4").
+          replace("#84988c", "#d2bedf")
+        22.0'f
+      of "energy-locked":
+        match = svg.replace("#121a1e", "none").replace("#444b48", "#91839f").
+          replace("#49514d", "none")
+        22.0'f
+      else:
+        continue
+    sources.addSvg("amethyst/match-stat/" & name, match,
+      vec2(side * MatchPlayerPanelScale))
+  let heading = readTypeface(cardRoot / "fonts/Grenze-SemiBold.ttf")
+  sources.addFont(heading, "Display", 94)
+  sources.addFont(heading, "TurnState", 45)
+  sources.addFont(heading, "Prompt", 32)
+  sources.addFont(heading, "Heading", 36)
+  sources.addFont(heading, "Class", 32)
+  sources.addFont(heading, "Number", 48)
+  sources.addFont(heading, "Action", 48)
 
 proc hudSprite*(sk: Silky, name: string, origin, size: Vec2,
     tint = rgbx(255, 255, 255, 255), flipX = false) =
-  let entry = sk.atlas.entries["hud/" & name]
+  ## Keeps native HUD sprites pixel-aligned and supports mirrored panels.
+  let key = "hud/" & name
+  if not flipX:
+    sk.drawSprite(key, origin, size, tint)
+    return
   let
-    uvX = if flipX: entry.x + entry.width else: entry.x
-    uvWidth = if flipX: -entry.width else: entry.width
-  sk.drawQuad(origin, size, vec2(uvX.float32, entry.y.float32),
-    vec2(uvWidth.float32, entry.height.float32), tint)
+    entry = sk.atlas.entries[key]
+    uvX = entry.x + entry.width
+  sk.drawQuad(
+    origin,
+    size,
+    vec2(uvX.float32, entry.y.float32),
+    vec2(-entry.width.float32, entry.height.float32),
+    tint
+  )
 
 when defined(emscripten):
   {.emit: """
@@ -602,9 +631,12 @@ proc drawPlayerPanelColumn*(sk: Silky, window: Window,
         elif i == human: "YOU" else: "PLAYER " & $(i + 1),
       i == current, true, time)
 
-proc paintMatchPlayerPanel(sk: Silky, origin: Vec2, player: PlayerState,
+proc drawMatchPlayerPanel*(sk: Silky, origin: Vec2, player: PlayerState,
     name: string, active, mirrored: bool, time: float32) =
-  ## Match-only frame/type/glyphs; semantic life and energy art is retained.
+  ## Lay out the panel at its final scale before snapping text and symbols.
+  const Scale = MatchPlayerPanelScale
+  template panelRect(pos, size: Vec2): Rect =
+    rect(origin + pos * Scale, size * Scale)
   template panelX(x, width: float32): float32 =
     (if mirrored: PlayerPanelWidth - x - width else: x)
   let
@@ -614,57 +646,59 @@ proc paintMatchPlayerPanel(sk: Silky, origin: Vec2, player: PlayerState,
     nameScale = min(0.8'f32, max(0.55'f32,
       140 / max(1'f32, sk.getTextSize("AmethystAction", name).x)))
     glow = rgbx(255, 255, 255, uint8(135 + 65 * sin(time * PI.float32 / 2)))
-  sk.drawAmethystPlayerPanel(rect(origin, vec2(PlayerPanelWidth, PlayerPanelHeight)),
-    active and not player.dead, opacity)
+  sk.drawAmethystPlayerPanel(
+    rect(origin, vec2(MatchPlayerPanelWidth, MatchPlayerPanelHeight)),
+    active and not player.dead,
+    opacity,
+    AmethystPlayerScale * Scale
+  )
   sk.drawMatchClassGlyph(HudClassIcon[player.heroClass],
-    rect(origin + vec2(panelX(20, 88), 14), vec2(88, 112)), opacity)
+    panelRect(vec2(panelX(20, 88), 14), vec2(88, 112)), opacity)
   sk.drawAmethystLabel(name,
-    rect(origin + vec2(panelX(120, 142), 24), vec2(142, 44)),
-    textScale = nameScale, align = alignment, disabled = player.dead)
-  sk.drawAmethystLabel(if player.dead: "Dead" else: player.heroClass.className(),
-    rect(origin + vec2(panelX(120, 142), 79), vec2(142, 32)),
-    font = "AmethystHelper", textScale = 0.9, align = alignment, disabled = player.dead,
-    color = HudClassInk[player.heroClass])
+    panelRect(vec2(panelX(120, 142), 24), vec2(142, 44)),
+    textScale = nameScale * Scale, align = alignment, disabled = player.dead)
+  sk.drawAmethystLabel(
+    if player.dead: "Dead" else: player.heroClass.className(),
+    panelRect(vec2(panelX(120, 142), 79), vec2(142, 32)),
+    font = "AmethystHelper",
+    textScale = 0.9'f * Scale,
+    align = alignment,
+    disabled = player.dead,
+    color = HudClassInk[player.heroClass]
+  )
   if player.dead:
     return
-  const HeartSize = 88'f32 * 1.15'f32
   let
     lifeText = $player.life
     energyText = $player.energy & " / " & $player.totalEnergy
     lifeScale = min(0.56'f32, 48 / max(1'f32, sk.getTextSize("AmethystTitle", lifeText).x))
     energyScale = min(0.78'f32, 166 / max(1'f32, sk.getTextSize("AmethystAction", energyText).x))
   sk.drawMatchStatGlyph("life-heart",
-    rect(origin + vec2(panelX((PlayerPanelWidth - HeartSize) * 0.5'f32, HeartSize),
+    panelRect(vec2(panelX((PlayerPanelWidth - HeartSize) * 0.5'f32, HeartSize),
       (PlayerPanelHeight - HeartSize) * 0.5'f32), vec2(HeartSize)))
   sk.drawAmethystLabel(lifeText,
-    rect(origin + vec2(panelX(314, 52), 44), vec2(52, 34)),
-    font = "AmethystTitle", textScale = lifeScale)
-  sk.hudSprite("energy-glow", origin + vec2(energyX - 14, 14), vec2(64), glow)
-  sk.drawMatchStatGlyph("energy-gem", rect(origin + vec2(energyX, 28), vec2(36)))
+    panelRect(vec2(panelX(314, 52), 44), vec2(52, 34)),
+    font = "AmethystTitle", textScale = lifeScale * Scale)
+  sk.hudSprite(
+    "energy-glow",
+    origin + vec2(energyX - 14, 14) * Scale,
+    vec2(64) * Scale,
+    glow
+  )
+  sk.drawMatchStatGlyph("energy-gem", panelRect(vec2(energyX, 28), vec2(36)))
   sk.drawAmethystLabel(energyText,
-    rect(origin + vec2(energyX + 48, 24), vec2(166, 48)),
-    textScale = energyScale, align = LeftAlign)
+    panelRect(vec2(energyX + 48, 24), vec2(166, 48)),
+    textScale = energyScale * Scale, align = LeftAlign)
   if player.totalEnergy <= 10:
     for i in 0 ..< 10:
       let
         sprite = if i < player.energy: "energy-ready"
           elif i < player.totalEnergy: "energy-spent" else: "energy-locked"
-        dot = origin + vec2(energyX + i.float32 * 21, 84)
+        dot = vec2(energyX + i.float32 * 21, 84)
       if i < player.energy:
-        sk.hudSprite("energy-glow", dot - vec2(8), vec2(32), glow)
-      sk.drawMatchStatGlyph(sprite, rect(dot, vec2(22)))
-
-proc drawMatchPlayerPanel*(sk: Silky, origin: Vec2, player: PlayerState,
-    name: string, active, mirrored: bool, time: float32) =
-  ## Scale the complete painted panel uniformly, including caps, light and
-  ## text. UI-size preferences and shared/binder HUD resources stay scoped.
-  let
-    layer = sk.drawer.currentLayer
-    first = sk.drawer.layers[layer].len
-  sk.paintMatchPlayerPanel(origin, player, name, active, mirrored, time)
-  for i in first ..< sk.drawer.layers[layer].len:
-    sk.drawer.layers[layer][i].pos = origin +
-      (sk.drawer.layers[layer][i].pos - origin) * MatchPlayerPanelScale
+        sk.hudSprite("energy-glow",
+          origin + (dot - vec2(8)) * Scale, vec2(32) * Scale, glow)
+      sk.drawMatchStatGlyph(sprite, panelRect(dot, vec2(22)))
 
 proc matchPlayerPanelColumnX*(view: Vec2): float32 =
   view.x - MatchPlayerPanelWidth - 24

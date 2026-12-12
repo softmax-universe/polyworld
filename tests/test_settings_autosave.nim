@@ -22,12 +22,26 @@ proc testSettingsAutosave() =
       removeDir(directory)
   window.makeContextCurrent()
   loadExtensions()
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let sources = newHudSources(newHudArt())
+  sources.addDefaultFonts()
+  let sk = newHudUi(window, sources)
   var preferences = Preferences(name: "Original", server: "ws://original/ws")
   preferences.savePreferences(app)
+
+  block zoomShortcuts:
+    var percent = 100
+    doAssert not window.adjustUiZoom(KeyEqual, percent)
+    for modifier in [KeyLeftControl, KeyRightSuper]:
+      window.state.buttonDown = {modifier}
+      doAssert window.adjustUiZoom(KeyEqual, percent) and percent == 110
+      doAssert window.adjustUiZoom(KeyMinus, percent) and percent == 100
+      doAssert window.adjustUiZoom(NumpadSubtract, percent) and percent == 90
+      doAssert window.adjustUiZoom(Key0, percent) and percent == 100
+      bindingCapture = true
+      doAssert not window.adjustUiZoom(KeyEqual, percent)
+      bindingCapture = false
+    window.state.buttonDown = {}
+    doAssert percent == 100
 
   proc frame(pressed: set[Button] = {}) =
     ## Draws one settings frame without activating the navigation button.

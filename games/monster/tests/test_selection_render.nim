@@ -1,8 +1,8 @@
 import
-  std/[os, tempfiles],
-  jsony, opengl, silky, vmath, windy,
-  polyworld/[assets, rtscameras, viewers],
-  ../[common, maps, resources, scenes, selections, sim]
+  std/[os, tables],
+  jsony, pixie, silky, vmath, windy,
+  polyworld/[rtscameras, viewers],
+  ../[common, hudassets, maps, resources, scenes, selections, sim]
 
 const
   RepositoryRoot = currentSourcePath().parentDir.parentDir.parentDir.parentDir
@@ -44,33 +44,50 @@ proc pickNear(
             return mouse
   doAssert false, "Visible mesh was not selectable: " & expected.id
 
-proc pixelAt(position: Vec2): array[4, uint8] =
+proc pixelAt(position: Vec2): ColorRGBX =
   ## Reads a rendered pixel to detect stale intact scenery after destruction.
-  glReadPixels(position.x.GLint, (ViewSize.y - position.y - 1).GLint,
-    1, 1, GL_RGBA, GL_UNSIGNED_BYTE, result[0].addr)
+  let pixels = readFrameImage(ViewSize.x.int, ViewSize.y.int)
+  pixels[position.x.int, position.y.int]
 
 echo "Testing native Monster mesh selection without a visible window"
 block:
   setCurrentDir(RepositoryRoot)
-  let
-    directory = createTempDir("monster-selection-render-", "")
-    atlasPath = directory / "hud.png"
-  defer:
-    removeDir(directory)
-  let builder = newHudAtlas(2048)
-  builder.addFont(DefaultFontPath, "WorldName", 32, AsciiGlyphs)
-  builder.write(atlasPath)
-  let (window, sk) = initGameWindow("Monster selection test", atlasPath,
-    ivec2(ViewSize.x.int32, ViewSize.y.int32), vsync = false, visible = false)
+  let window = newGameWindow(
+    "Monster selection test",
+    ivec2(ViewSize.x.int32, ViewSize.y.int32),
+    vsync = false,
+    visible = false
+  )
   pollEvents()
   defer:
+    shutdownRenderer()
     window.close()
+  let
+    sk = newMonsterUi(window)
+    art = sk.atlas.entries[HudFrameKey]
+    labels = sk.atlas.fonts["WorldName"]
+  when RendererBackend == "opengl":
+    let texture = sk.atlasTexture()
+  for scale in [0.5'f, 1.0'f, 1.25'f, 1.6'f]:
+    sk.uiScale = scale
+    sk.beginGameUi(window, window.size)
+    when RendererBackend == "opengl":
+      doAssert sk.atlasTexture() == texture
+    doAssert sk.atlas.entries[HudFrameKey] == art
+    doAssert sk.atlas.fonts["WorldName"] == labels
+    doAssert sk.atlas.fonts["Hud"].pixelScale == scale
+    doAssert "é" in sk.atlas.fonts["Hud"].entries
+    for key in ["button", "button.hover", "button.down", "button.disabled",
+        "send.hover", "error", "scrollbar", "scrollbar.track"]:
+      doAssert sk.atlas.entries[key & ".9patch"].rasterScale == scale
+    doAssert sk.getImageSize("button.9patch") == vec2(27)
+    sk.finishUi()
   var world = newWorld(generateMap())
   world.creature.position = vec2(0)
   world.villagers[0].position = vec2(-5, 0)
   let
     cameraTarget = rtsFollowFrame(vec3(0), CameraDistance, 0.23'f)
-    scene = newMonsterScene(window, world.map, sk.atlas, sk.atlasTextureId())
+    scene = newMonsterScene(window, world.map, sk)
   defer:
     scene.close()
   scene.drawScene(window, world, cameraTarget, CameraDistance, 0)

@@ -1,8 +1,8 @@
 ## Native GL fixture of the production endgame overlay with real match history.
 import std/[os, unittest, strutils, importutils]
 import chroma, pixie, silky, vmath, windy, windy/internal, opengl
-import polyworld/[chrome, gameuis, stats, metrics, viewers, lobbies]
-import ../[game, sim, ui, presets, symbols, content, resultsactions]
+import polyworld/[chrome, gameuis, stats, metrics]
+import ../[game, sim, ui, presets, symbols, content, resultsactions, skins]
 
 privateAccess(Window)
 
@@ -10,13 +10,11 @@ let window = newWindow("LvD finished match", ivec2(1600,1000), visible=false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-builder.addLobbyFonts()
-let badges = loadUnitSymbols()
+let
+  builder = newLvdArt(2048)
+  badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 sk.uiScale = gameUiScale(window)
 var config = defaultConfig()
 config.players[0].name = "Treeform"

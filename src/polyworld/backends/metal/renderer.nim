@@ -30,7 +30,7 @@ type
 
 var
   renderWindow: Window
-  atlasViews: Table[uint, MetalTexture]
+  atlasViews: Table[pointer, MetalTexture]
 
 proc ensureFrame() =
   ## Starts one shared command buffer before the first rendering operation.
@@ -50,16 +50,28 @@ proc shutdownRenderer*() =
   atlasViews.clear()
   renderWindow = nil
 
+proc newGameUi*(window: Window, builder: AtlasBuilder): Silky =
+  ## Shares the renderer's device with an externally submitted UI drawer.
+  if builder == nil:
+    raise newException(SilkyError, "Expected a UI atlas builder.")
+  let drawer = silkyMetal.newDrawer(
+    metalRenderer.ctx.device,
+    builder.atlasImage,
+    window.size,
+    MTLPixelFormatRGBA8Unorm
+  )
+  newSilky(window, builder, drawer)
+
 proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
-  ## Accept a game-built atlas without writing a temporary file.
-  let drawer = silkyMetal.newDrawer(metalRenderer.ctx.device, image,
-    window.size, MTLPixelFormatRGBA8Unorm)
-  newSilky(window, image, atlas, drawer)
+  ## Accepts a game-built atlas without writing a temporary file.
+  result = newGameUi(window, newAtlasBuilderFromAtlas(atlas, image))
+  result.uiScale = 1
 
 proc newGameUi*(window: Window, atlasPath: string): Silky =
-  ## Shares the renderer's device with an externally submitted UI drawer.
+  ## Keeps prebuilt atlas pixels available for explicit magnification.
   let data = readAtlas(atlasPath)
-  newGameUi(window, data.image, data.atlas)
+  result = newGameUi(window, data.image, data.atlas)
+  result.autoScaleAtlas = false
 
 proc presentRenderer*(window: Window) =
   ## Submits the shared scene and UI command buffer for presentation.
@@ -72,14 +84,32 @@ proc atlasTexture*(sk: Silky): TextureHandle =
   if sk.drawer.needsAtlasPreparation():
     flushEncoder()
     sk.drawer.prepareAtlas(metalRenderer.commandBuffer)
-  let handle = sk.drawer.atlasTexture()
-  let key = uint(handle)
-  if key notin atlasViews or atlasViews[key].handle.isNil:
-    let size = sk.atlasImageSize()
+  let
+    key = cast[pointer](sk)
+    handle = sk.drawer.atlasTexture()
+  checkNil(handle, "Cannot borrow a closed Metal UI atlas")
+  result = atlasViews.getOrDefault(key)
+  if result != nil and uint(result.handle) == uint(handle):
+    return
+  let size = sk.atlasImageSize()
+  if result == nil or result.handle.isNil:
+    result = textureFromNative(
+      handle,
+      size.x,
+      size.y,
+      MTLPixelFormatRGBA8Unorm,
+      ownsHandle = true,
+      anisotropy = 1
+    )
     handle.retain()
-    atlasViews[key] = textureFromNative(handle, size.x, size.y,
-      MTLPixelFormatRGBA8Unorm, ownsHandle = true, anisotropy = 1)
-  atlasViews[key]
+    atlasViews[key] = result
+  else:
+    # Keep one view per UI. Encoded commands retain the previous texture.
+    handle.retain()
+    result.handle.release()
+    result.handle = handle
+    result.width = size.x
+    result.height = size.y
 
 proc setUiAtlasMagnification*(sk: Silky, nearest: bool) =
   ## Keeps integer UI zoom crisp while preserving linear minification.
@@ -92,6 +122,11 @@ proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex],
     return
   if size.x <= 0 or size.y <= 0 or scale <= 0:
     raise newException(PolyworldMetalError, "Invalid UI layer dimensions")
+  # Partial UI submissions bypass Silky's normal end-of-frame upload.
+  let update = sk.builder.takeGlyphUpdate()
+  if update.success:
+    sk.image = sk.builder.atlasImage
+    sk.uploadAtlasRegion(update.x, update.y, update.width, update.height)
   ensureFrame()
   let
     target = metalRenderer.target.color

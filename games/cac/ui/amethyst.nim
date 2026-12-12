@@ -3,7 +3,7 @@
 import std/[tables, unicode]
 import bumpy, pixie, silky, vmath, windy
 import polyworld/[chrome, sounds, webfields]
-import amethystart, amethystmaterial
+import amethystart, amethystcontrols, amethystfonts, amethystmaterial
 export amethystart
 
 when defined(emscripten):
@@ -111,6 +111,10 @@ proc amethystTint*(color: ColorRGBX, opacity: float32): ColorRGBX =
 
 proc drawAmethystLayer(sk: Silky, skin: AmethystSkin, layer: string,
     body: Rect, tint: ColorRGBX, scale: float32) =
+  ## Vector controls snap their patches while painted pieces use the manifest.
+  if skin.isControl:
+    sk.drawControlLayer(skin, layer, body, tint, scale)
+    return
   let slices = skin.amethystSlices(body, scale)
   if skin.id == AmethystResultPanel.id and layer == "frame":
     for i, tile in AmethystResultFrameTiles:
@@ -141,8 +145,7 @@ proc drawAmethystSkin*(sk: Silky, id: string, body: Rect,
   let
     skin = amethystSkin(id)
     tint = amethystTint(rgbx(255, 255, 255, 255), opacity)
-  # Pixie's readImage and Silky's existing atlas/upload path already handle
-  # premultiplication. These are separate face and frame PNGs, drawn once.
+  # Draw the translucent face and the rim exactly once each.
   sk.drawAmethystLayer(skin, "face", body, tint, scale)
   sk.drawAmethystLayer(skin, "frame", body, tint, scale)
 
@@ -184,11 +187,12 @@ proc drawAmethystHintPanel*(sk: Silky, body: Rect, solid = false,
   sk.drawAmethystSkin(AmethystHintPanel.id, body, scale = AmethystHintScale)
 
 proc drawAmethystPlayerPanel*(sk: Silky, body: Rect, active: bool,
-    opacity = 1'f32) =
-  sk.drawAmethystSkin(AmethystPlayerPanel.id, body, opacity, AmethystPlayerScale)
+    opacity = 1'f32, scale = AmethystPlayerScale) =
+  ## Scale the frame and rim light together at the final panel bounds.
+  sk.drawAmethystSkin(AmethystPlayerPanel.id, body, opacity, scale)
   if active:
     sk.drawAmethystLayer(amethystPlayerLightSkin(), "light", body,
-      amethystTint(rgbx(255, 255, 255, 255), opacity), AmethystPlayerScale)
+      amethystTint(rgbx(255, 255, 255, 255), opacity), scale)
 
 proc drawAmethystResultPanel*(sk: Silky, body: Rect, scale: float32) =
   sk.drawAmethystSkin(AmethystResultPanel.id, body, scale = scale)
@@ -217,15 +221,28 @@ proc drawAmethystGlyphImage(sk: Silky, key: string, area: Rect,
   ## Uniformly fit the full raster, retaining its original canvas proportions.
   let
     entry = sk.atlas.entries[key]
-    natural = vec2(entry.width.float32, entry.height.float32)
+    natural = entry.logicalSize
     size = natural * min(area.w / natural.x, area.h / natural.y)
   sk.drawSprite(key, area.xy + (area.wh - size) * 0.5'f32, size,
     amethystTint(rgbx(255, 255, 255, 255), opacity))
 
 proc drawAmethystGlyph*(sk: Silky, id: string, area: Rect,
     opacity = 1'f32) =
-  ## Accepted frontend glyph pixels remain unchanged.
-  sk.drawAmethystGlyphImage("amethyst/icon/" & id, area, opacity)
+  ## Select the native SVG size for each control while preserving class art.
+  var key = "amethyst/icon/" & id
+  case id
+  of "check-selected":
+    if area.w == 20 or area.w == 25:
+      key.add "-" & $area.w.int
+  of "chevron-up", "chevron-down":
+    if area.w == 24:
+      key.add "-24"
+  of "warning":
+    if area.w == 30:
+      key.add "-30"
+  else:
+    discard
+  sk.drawAmethystGlyphImage(key, area, opacity)
 
 proc drawMatchClassGlyph*(sk: Silky, id: string, area: Rect,
     opacity = 1'f32) =
@@ -264,7 +281,7 @@ proc drawAmethystIconPlate*(sk: Silky, area: Rect, hovered = false,
     fitted = amethystIconBody(area)
     shade = if pressed: 0.65'f32 else: 1'f32
   if hovered or focused:
-    sk.drawAmethystLayer(amethystButtonGlowSkin(amethystSkin("button-icon-normal")),
+    sk.drawAmethystLayer(amethystSkin("button-icon-normal"),
       "glow", fitted.body, amethystTint(rgbx(255, 255, 255, 255), opacity),
       fitted.scale)
   sk.drawAmethystSkin("button-icon-normal", fitted.body,
@@ -298,47 +315,37 @@ proc labelInk(font: FontAtlas, value: string): Rect =
 proc drawAmethystLabel*(sk: Silky, text: string, area: Rect,
     font = "AmethystAction", opacity = 1'f32, disabled = false,
     align = CenterAlign, textScale = 1'f32, color = AmethystIvory) =
+  ## Fit and center the label with the metrics of its native glyphs.
   if area.w <= 0 or area.h <= 0 or textScale <= 0:
     return
   let
-    value = sk.fittedLabel(text, area.w / textScale, font)
-    face = sk.atlas.fonts[font]
+    run = amethystFont(font, textScale)
+    value = sk.fittedLabel(text, area.w, run)
+    face = sk.atlas.fonts[run]
     ink = face.labelInk(value)
     x = case align
-      of LeftAlign: area.x - ink.x * textScale
-      of RightAlign: area.x + area.w - (ink.w + ink.x) * textScale
-      of CenterAlign: area.x + (area.w - ink.w * textScale) * 0.5'f32 -
-        ink.x * textScale
-    at = vec2(x, area.y + (area.h - ink.h * textScale) * 0.5'f32 -
-      (ink.y + face.ascent) * textScale)
-    alpha = opacity * (if disabled: 0.58'f32 else: 1'f32)
-  proc paint(origin: Vec2, ink: ColorRGBX) =
-    let
-      layer = sk.drawer.currentLayer
-      first = sk.drawer.layers[layer].len
-    discard sk.drawText(font, value, vec2(0), ink, clip = false)
-    for i in first ..< sk.drawer.layers[layer].len:
-      sk.drawer.layers[layer][i].pos = origin +
-        sk.drawer.layers[layer][i].pos * textScale
-  paint(at + vec2(0, max(1'f32, 2 * textScale)),
-    amethystTint(rgbx(2, 3, 9, 240), alpha))
-  paint(at, amethystTint(if disabled: AmethystMuted else: color, alpha))
+      of LeftAlign: area.x - ink.x
+      of RightAlign: area.x + area.w - ink.w - ink.x
+      of CenterAlign: area.x + (area.w - ink.w) * 0.5'f - ink.x
+    at = vec2(x, area.y + (area.h - ink.h) * 0.5'f - ink.y - face.ascent)
+    alpha = opacity * (if disabled: 0.58'f else: 1.0'f)
+    shadow = at + vec2(0, max(1.0'f, 2 * textScale))
+    tint = amethystTint(if disabled: AmethystMuted else: color, alpha)
+  discard sk.drawText(
+    run, value, shadow, amethystTint(rgbx(2, 3, 9, 240), alpha), clip = false
+  )
+  discard sk.drawText(run, value, at, tint, clip = false)
 
 proc drawAmethystInlineText*(sk: Silky, text, font: string, baseline: Vec2,
     textScale: float32, color: ColorRGBX) =
   ## Runs of different fonts share a baseline. Wrapping and widths are
   ## measured by the caller, so no independent fitting/ellipsis is applied.
-  let at = baseline - vec2(0, sk.atlas.fonts[font].ascent * textScale)
-  proc paint(origin: Vec2, ink: ColorRGBX) =
-    let
-      layer = sk.drawer.currentLayer
-      first = sk.drawer.layers[layer].len
-    discard sk.drawText(font, text, vec2(0), ink, clip = false)
-    for i in first ..< sk.drawer.layers[layer].len:
-      sk.drawer.layers[layer][i].pos = origin +
-        sk.drawer.layers[layer][i].pos * textScale
-  paint(at + vec2(0, max(1'f32, 2 * textScale)), rgbx(2, 3, 9, 240))
-  paint(at, color)
+  let
+    run = amethystFont(font, textScale)
+    at = baseline - vec2(0, sk.atlas.fonts[run].ascent)
+    shadow = at + vec2(0, max(1.0'f, 2 * textScale))
+  discard sk.drawText(run, text, shadow, rgbx(2, 3, 9, 240), clip = false)
+  discard sk.drawText(run, text, at, color, clip = false)
 
 proc paintAmethystButton*(sk: Silky, area: Rect, label: string,
     interaction: Interaction, kind = AmethystPrimary, focused = false,
@@ -354,7 +361,7 @@ proc paintAmethystButton*(sk: Silky, area: Rect, label: string,
       else: "button-secondary-compact"
     shade = if disabled: 0.45'f32 elif pressed: 0.65'f32 else: 1'f32
   if hovered and not disabled:
-    sk.drawAmethystLayer(amethystButtonGlowSkin(amethystSkin(skin)), "glow",
+    sk.drawAmethystLayer(amethystSkin(skin), "glow",
       area, amethystTint(rgbx(255, 255, 255, 255), opacity), scale)
   sk.drawAmethystSkin(skin, area, opacity * shade, scale)
   if focused and not disabled:

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <g transform="scale(0.203125)">
+    <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="40" y1="22" x2="78" y2="104">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.75" stop-color="#f0f0f0"/>
+      <stop offset="1" stop-color="#d5d5d5"/>
+    </linearGradient>
+    <g fill="url(#silver)" stroke="#aaa" stroke-width="1.5">
+      <path d="M10 92Q10 66 30 66Q50 66 50 92Q31 100 10 92Z
+        M78 92Q78 66 98 66Q118 66 118 92Q97 100 78 92Z"/>
+      <ellipse cx="30" cy="52" rx="14" ry="16"/>
+      <ellipse cx="98" cy="52" rx="14" ry="16"/>
+      <path d="M34 99Q34 61 64 61Q94 61 94 99Q65 111 34 99Z"/>
+      <ellipse cx="64" cy="42" rx="17" ry="20"/>
+    </g>
+  </g>
+</svg>

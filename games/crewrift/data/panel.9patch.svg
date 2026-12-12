@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 17 17">
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="17">
+    <stop offset="0" stop-color="#ffffff"/>
+    <stop offset="1" stop-color="#757575"/>
+  </linearGradient>
+  <rect width="17" height="17" rx="5" fill="url(#edge)"/>
+  <rect x="1" y="1" width="15" height="15" rx="4" fill="#f4f4f4"/>
+</svg>

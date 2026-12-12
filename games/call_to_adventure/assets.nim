@@ -6,6 +6,13 @@ import
 
 const
   LogoPath* = DataRoot & "/themes/cta/cta_logo.png"
+  AbilityVectors* = block:
+    var icons: array[Ability, string]
+    icons[Icicle] = staticRead("skin/icicle.svg")
+    icons[Glacier] = staticRead("skin/glacier.svg")
+    icons[Lightning] = staticRead("skin/lightning.svg")
+    icons[Blizzard] = staticRead("skin/blizzard.svg")
+    icons
   RosterPath* = ChargenLibrary & "/cta.json"
   HeroTargetHeight* = 1.7'f
   DeathClip* = "Death01"
@@ -180,8 +187,8 @@ proc browserAssets*(): seq[Asset] =
   result.add generatedCharacterAssets()
   for path in HeroPortraitPaths:
     result.add fileAsset(path)
-  for name in AbilityIconFiles:
-    if name.len > 0:
+  for ability, name in AbilityIconFiles:
+    if name.len > 0 and AbilityVectors[ability].len == 0:
       result.add fileAsset(abilityIconPath(name))
   for name in gearIcons():
     result.add fileAsset(GearIconDir & name & ".png")

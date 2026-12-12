@@ -388,9 +388,11 @@ when not defined(headless):
       if config.diplomacySettings.enabled:
         config.diplomacySettings.neutralStart = true
       result = true
-    sk.drawSprite(
-      if config.diplomacySettings.enabled: "check.on" else: "check.off",
-      mode.xy + vec2(0, 4), vec2(32), ink
+    sk.drawImage(
+      if config.diplomacySettings.enabled: "diplomacy.check.on"
+      else: "diplomacy.check.off",
+      mode.xy + vec2(0, 4),
+      ink
     )
     sk.lobbyLabel("Diplomacy mode", mode.xy + vec2(42, 0), mode.w - 42,
       "LobbyBold", ink)
@@ -418,9 +420,11 @@ when not defined(headless):
       sk.draw9Patch("scrubber.body.9patch", sk.theme.scrubberPatch,
         slider.xy, slider.wh)
       let fraction = float32(count - 1) / max(1, config.playerCount - 1).float32
-      sk.drawSprite("scrubber.handle",
-        slider.xy + vec2(fraction * (slider.w - 24), 0), vec2(24, slider.h),
-        LobbyMuted)
+      sk.drawImage(
+        "team.handle",
+        slider.xy + vec2(fraction * (slider.w - 24), 0),
+        LobbyMuted
+      )
 
   proc teamBadgeRect*(layout: LobbyLayout, card: RosterCard, scroll: float32): Rect =
     ## Keeps the numbered team badge separate from the player chooser.

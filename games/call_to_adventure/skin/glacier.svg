@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <linearGradient id="night" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="128">
+    <stop offset="0" stop-color="#010922"/>
+    <stop offset=".62" stop-color="#11509e"/>
+    <stop offset="1" stop-color="#03163b"/>
+  </linearGradient>
+  <linearGradient id="ice" gradientUnits="userSpaceOnUse" x1="0" y1="23" x2="0" y2="110">
+    <stop offset="0" stop-color="#e4ffff"/>
+    <stop offset=".32" stop-color="#77e5ff"/>
+    <stop offset=".72" stop-color="#1780e7"/>
+    <stop offset="1" stop-color="#0b39a4"/>
+  </linearGradient>
+  <rect width="128" height="128" fill="url(#night)"/>
+  <ellipse cx="63" cy="78" rx="53" ry="50" fill="#40b0ff" opacity=".18"/>
+  <ellipse cx="64" cy="105" rx="60" ry="17" fill="#007de7" opacity=".42"/>
+  <path d="M5 105L28 91L110 90L126 105L70 118Z" fill="#2faeff"/>
+  <path d="M7 104L34 95L82 100L122 103L68 113Z" fill="#b6ffff"/>
+  <path d="M74 99L93 43L113 29L116 77L100 100Z M8 62L15 38L41 55L63 101L18 98Z" fill="url(#ice)" stroke="#8becff" stroke-width="2"/>
+  <path d="M15 38L21 68L41 55Z M93 43L113 29L108 60Z" fill="#f4ffff"/>
+  <path d="M8 62L21 68L18 98Z M41 55L21 68L52 95Z M113 29L108 60L116 77Z M108 60L100 100L81 90Z" fill="#115fc1"/>
+  <path d="M28 96L39 33L63 10L84 44L99 103L64 108Z" fill="url(#ice)" stroke="#8af5ff" stroke-width="9" stroke-linejoin="round" opacity=".35"/>
+  <path d="M28 96L39 33L63 10L84 44L99 103L64 108Z" fill="url(#ice)" stroke="#dbffff" stroke-width="2"/>
+  <path d="M39 33L63 10L56 52Z" fill="#fcffff"/>
+  <path d="M63 10L84 44L56 52Z" fill="#9ceaff"/>
+  <path d="M63 10L73 40L56 52Z" fill="#ddffff"/>
+  <path d="M39 33L56 52L28 96Z" fill="#32bbff"/>
+  <path d="M56 52L84 44L75 78Z" fill="#208fe8"/>
+  <path d="M84 44L75 78L99 103Z M28 96L56 52L48 82Z" fill="#0b4bba"/>
+  <path d="M56 52L48 82L75 78Z M48 82L64 108L28 96Z" fill="#0e75da"/>
+  <path d="M75 78L48 82L64 108Z" fill="#1352af"/>
+  <path d="M10 87L29 98L25 76L49 106L31 104Z M85 106L103 80L103 98L123 86L112 103Z" fill="url(#ice)" stroke="#71dcff" stroke-width="1.5"/>
+  <path d="M39 33L56 52L84 44 M56 52L48 82L64 108" fill="none" stroke="#a2ffff" stroke-width="1.5"/>
+  <path d="M56 35L59 49L72 52L59 55L56 70L53 55L38 52L53 49Z M22 12L24 20L32 22L24 24L22 32L20 24L12 22L20 20Z M97 11L99 18L106 20L99 22L97 29L95 22L88 20L95 18Z" fill="#ecffff"/>
+  <path d="M7 31L10 36L7 40L5 36Z M117 48L120 53L117 58L115 53Z M80 13L82 19L80 23L78 19Z" fill="#50beff"/>
+</svg>

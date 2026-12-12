@@ -79,9 +79,8 @@ proc main() =
   window.makeContextCurrent()
   loadExtensions()
   pollEvents()
-  let builder = buildUiAtlas(factionOrder(run.mapSeed.int64))
-  sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let builder = buildGameArt(factionOrder(run.mapSeed.int64))
+  sk = newLvdUi(window, builder)
   sk.uiScale = gameUiScale(window)
   inputBindings = LvdControlProfile.defaults
   customBindingsEnabled = true

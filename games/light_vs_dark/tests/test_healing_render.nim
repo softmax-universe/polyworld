@@ -1,17 +1,16 @@
 ## Native offscreen pixels from the production mana renderer (no game art).
 import std/os
 import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[chrome, gameuis, viewers]
-import ../[content, maps, sim, hudpresentation, layouts]
+import polyworld/[chrome, gameuis]
+import ../[content, maps, sim, hudpresentation, layouts, skins]
 
 let window = newWindow("Caster mana regression", ivec2(760, 245), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let
+  builder = newLvdArt(2048)
+  sk = newLvdUi(window, builder)
 sk.uiScale = 1
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

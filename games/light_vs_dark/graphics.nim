@@ -13,12 +13,13 @@ when not defined(embedViewer):
 import
   std/[math, monotimes, sets, tables, times, unicode],
   chroma, fixxy, gltf, pixie, vmath, windy, silky,
-  polyworld/[renderer, actioncam, antialiasing, assets, characters, chargen, chrome, clickmarks, common,
+  polyworld/[renderer, actioncam, antialiasing, assets, characters, chargen,
+    chrome, clickmarks,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
     keygrabs, profiles, gameuis,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, waters, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
-  appearances, assets, backpacks, buildings, content, factions, groves, teamlooks,
+  appearances, assets, backpacks, buildings, content, factions, groves, skins, teamlooks,
   resourcepacks, symbols, treeorders,
   sim, maps,
   game,
@@ -59,7 +60,6 @@ const
   DefaultCameraDistance = 17.0'f
   ControlGroupDoubleTapSeconds = 0.35
   WindowTitle = "Light vs Dark"
-  AtlasPath = TmpRoot & "/lvd.atlas.png"
   SeekCheckpointTicks = TickRate * 10
     ## Save every ten seconds; unlimited live matches coarsen older snapshots.
   MaxUnlimitedSeekCheckpoints = 128
@@ -965,33 +965,28 @@ elif defined(embedViewer):
     embedLastDrawnCamZ*: float32 = 1e9'f32
     embedLastDrawnCamDist*: float32 = -1.0'f32
 
-proc buildUiAtlas(factions: openArray[Faction]): AtlasBuilder =
+proc buildGameArt(factions: openArray[Faction]): AtlasBuilder =
+  ## Keeps the original artwork and cached world glyphs independent of zoom.
+  result = newLvdArt()
   when defined(embedViewer):
     discard factions
-    result = newAtlasBuilder(1024, 4)
-    result.addDir(MainThemeDir, MainThemeDir)
-    result.addDefaultFonts(subpixelText = false)
-    result.addFont(DefaultFontPath, "WorldName", 32.0)
   else:
-    result = newHudAtlas(4096)
     addHudIcons(result, factions)
     result.addResearchIcons()
-    result.addDefaultFonts(subpixelText = true)
-    result.addLobbyFonts()
     result.addHomeAssets()
-    result.addFont(DefaultFontPath, "WorldName", 32.0)
 
 proc initializeGraphics*(visible = true) =
   ## Creates one application window without constructing a hidden match.
   if window != nil: return
-  when defined(embedViewer):
-    createDir(TmpRoot)
-  let builder = buildUiAtlas(factionOrder(DefaultSeed.int64))
-  builder.write(AtlasPath)
-  (window, sk) = initGameWindow(WindowTitle, AtlasPath,
+  let art = buildGameArt(factionOrder(DefaultSeed.int64))
+  window = newGameWindow(
+    WindowTitle,
     gameWindowSize(options.windowWidth, options.windowHeight),
-    options.vsync, msaa = msaaDisabled,
-    visible = visible and not captureActive())
+    options.vsync,
+    msaa = msaaDisabled,
+    visible = visible and not captureActive()
+  )
+  sk = newLvdUi(window, art, gameUiScale(window))
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
     window.updateCursorConfinement()
@@ -1371,11 +1366,22 @@ proc runGraphics*(network: NetworkMatch = nil,
     worldBarRenderer = initWorldBarRenderer()
     playerLabels: seq[WorldText]
     mineCountLabels: seq[WorldText]
+    worldAtlasSize: int
     damageTrails: DamageTrailTracker
     selectionOutline = initSelectionOutline()
     grove: Grove
     buildingArt: BuildingArt
     scenery: seq[GrovePlacement]
+
+  proc refreshWorldLabels() =
+    ## The world shader uses UVs normalized by the current atlas size.
+    worldAtlasSize = sk.atlas.size
+    mineCountLabels.setLen(0)
+    playerLabels = layoutNames(
+      sk.atlas.fonts["WorldName"],
+      sk.atlas.size,
+      run.config.players
+    )
 
   when defined(embedHooks):
     profileBlock "terrain":
@@ -1411,10 +1417,11 @@ proc runGraphics*(network: NetworkMatch = nil,
     if network != nil and hooks.reload != nil:
       raise newException(GraphicsError, "Cannot replace a network match in place")
     assetSeed = run.mapSeed
-    let
-      order = appearanceOrder(run.mapSeed,
-        run.world.diplomacy.settings, run.world.players.len)
-      builder = buildUiAtlas(order)
+    when not defined(embedViewer):
+      let
+        order = appearanceOrder(run.mapSeed,
+          run.world.diplomacy.settings, run.world.players.len)
+        builder = buildGameArt(order)
     playerFactions = teamlooks.playerFactions(run.mapSeed,
       run.world.diplomacy.settings, run.world.players.len)
     if options.playerSlot > 0 and not run.replayMode:
@@ -1504,10 +1511,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     when not defined(embedViewer):
       profileBlock "training portraits":
         builder.addTrainingPortraits(scene, unitModels)
-        sk.builder = builder
-        sk.image = builder.atlasImage
-        sk.atlas = builder.atlas
-        sk.uploadAtlas()
+        sk.setAtlas(lvdSources(builder).build(sk.uiScale))
     setEnvironmentPalette(scene.toon)
     let stone = loadSiegeStone(CatapultModelPath, SpecialUnitScale)
     stoneRenderer = initSiegeStoneRenderer(stone)
@@ -1529,11 +1533,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       root.resetToBase()
       root.updateTransforms()
       offset
-    playerLabels = layoutNames(
-      sk.atlas.fonts["WorldName"],
-      sk.atlas.size,
-      run.config.players
-    )
+    refreshWorldLabels()
     scenery = grovePlacements(
       run.world.map.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
     )
@@ -1777,7 +1777,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         viewProjection,
         cameraRight,
         cameraUp,
-        sk.atlasTextureId()
+        sk.atlasTexture()
       )
 
   proc placeSceneProps() {.measure.} =
@@ -3990,8 +3990,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     clickMarks.advanceClickMarks(ClickMarkDuration)
     attackClickMarks.advanceClickMarks(ClickMarkDuration)
     damageTrails = DamageTrailTracker()
-    playerLabels = layoutNames(sk.atlas.fonts["WorldName"],
-      sk.atlas.size, run.config.players)
+    refreshWorldLabels()
     scenery = grovePlacements(
       run.world.map.treeWood, run.mapSeed, run.world.map.forestRocks, run.world.map.boulders
     )
@@ -4133,6 +4132,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       window.updateKeyboardGrab()
       if hooks.reload != nil and hooks.reload():
         reloadMatch()
+      if worldAtlasSize != sk.atlas.size:
+        refreshWorldLabels()
       let dt = frameDelta(lastFrameTime, Step)
       let frameTime = getMonoTime()
       if lastMeasuredFrame != MonoTime():

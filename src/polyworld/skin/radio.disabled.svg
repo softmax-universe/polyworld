@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="19">
+    <stop offset="0" stop-color="#45403a"/>
+    <stop offset="1" stop-color="#302c27"/>
+  </linearGradient>
+  <circle cx="11" cy="11" r="9" fill="#0a0a0a" fill-opacity="0.9"/>
+  <circle cx="11" cy="11" r="8" fill="url(#rim)"/>
+  <circle cx="11" cy="11" r="7" fill="#0b0b0b"/>
+  <circle cx="11" cy="11" r="6" fill="#1b1b1b"/>
+</svg>

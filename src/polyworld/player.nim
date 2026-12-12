@@ -332,15 +332,10 @@ proc drawGlyph(
   ## Draws one atlas icon centered in a hit target.
   if name notin sk.atlas.entries:
     return
-  let
-    uv = sk.atlas.entries[name]
-    size = vec2(IconSize - IconPad * 2)
-    pos = panel.origin + vec2(IconPad)
-  sk.drawQuad(
-    pos,
-    size,
-    vec2(uv.x.float32, uv.y.float32),
-    vec2(uv.width.float32, uv.height.float32),
+  sk.drawSprite(
+    name,
+    panel.origin + vec2(IconPad),
+    vec2(IconSize - IconPad * 2),
     color
   )
 

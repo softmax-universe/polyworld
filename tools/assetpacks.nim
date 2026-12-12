@@ -557,6 +557,8 @@ proc imageFiles(source, name: string): seq[string] =
     raise newException(AssetError, "Missing image directory: " & directory)
   for kind, path in walkDir(directory):
     if kind == pcFile and path.endsWith(".png"):
+      if name == IconDir.assetName and path.splitFile.name in HudSvgIcons:
+        continue
       result.add relativePath(path, source).replace('\\', '/')
   result.sort()
 

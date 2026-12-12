@@ -9,10 +9,7 @@ const
   MusicPath* = DataRoot & "/music/yearning-of-the-deep-woods.ogg"
   LogoPath* = DataRoot & "/themes/lvd/lvd_logo.png"
   MenuRoot* = DataRoot & "/themes/lvd/menu/"
-  MenuImages* = [
-    "background", "logo", "button-single-player", "button-multiplayer",
-    "button-settings", "button-exit"
-  ]
+  MenuImages* = ["background", "logo"]
   UnitSymbolsPath* = DataRoot & "/themes/lvd/unit-symbols.png"
   LvdTerrainTiles* = ["crypt-rock-1", "courtyard-stone-1"]
   LvdRockSurface* = SurfaceNames.len.float32

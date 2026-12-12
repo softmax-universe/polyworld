@@ -2,8 +2,7 @@
 import std/[importutils, math, os]
 import opengl
 import windy/internal
-import polyworld/viewers
-import ../presets, trafficfixture, constructionfixture
+import ../[presets, skins], trafficfixture, constructionfixture
 include ../ui
 
 privateAccess(Window)
@@ -32,15 +31,13 @@ pollEvents()
 # Keep the same cramped framebuffer layout on standard and Retina displays.
 uiScalePercent = round(175'f / window.uiDensity).int
 let
-  atlas = newHudAtlas(4096)
+  atlas = newLvdArt(4096)
   factionList = factionOrder(run.mapSeed.int64)
   towerPortrait = readImage(buildingPortraitPath(factionList[Faction.low],
     TowerBuilding))
-atlas.addDefaultFonts()
 doAssert atlas.addImage(buildingPortraitKey(0, TowerBuilding), towerPortrait)
 atlas.addTowerUpgradePortraits(0, factionList[Faction.low])
-let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, atlas)
 sk.uiScale = gameUiScale(window)
 var director = initActionCam(subjectMode = true)
 let colors = @[rgbx(230, 100, 100, 255), rgbx(100, 100, 230, 255)]

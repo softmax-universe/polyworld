@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 22 22">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="19">
+    <stop offset="0" stop-color="#c5493b"/>
+    <stop offset="1" stop-color="#792921"/>
+  </linearGradient>
+  <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="5.5" x2="0" y2="8.5">
+    <stop offset="0" stop-color="#160b09"/>
+    <stop offset="1" stop-color="#2a1412"/>
+  </linearGradient>
+  <rect x="2" y="2" width="18" height="18" rx="6" fill="#0a0a0a" fill-opacity="0.9"/>
+  <rect x="3" y="3" width="16" height="16" rx="5" fill="url(#rim)"/>
+  <rect x="4" y="4" width="14" height="14" rx="4" fill="#0d0606"/>
+  <rect x="5" y="5" width="12" height="12" rx="3" fill="url(#face)"/>
+</svg>

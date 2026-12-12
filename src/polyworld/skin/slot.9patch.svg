@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="33" height="34" viewBox="0 0 33 34">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="32">
+    <stop offset="0" stop-color="#5a4c33"/>
+    <stop offset="1" stop-color="#342b1e"/>
+  </linearGradient>
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="31">
+    <stop offset="0" stop-color="#020202"/>
+    <stop offset="0.3" stop-color="#050505"/>
+    <stop offset="0.9" stop-color="#050505"/>
+    <stop offset="1" stop-color="#090807"/>
+  </linearGradient>
+  <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="30">
+    <stop offset="0" stop-color="#060607"/>
+    <stop offset="0.08" stop-color="#0d0d0e"/>
+    <stop offset="0.16" stop-color="#121213"/>
+    <stop offset="0.96" stop-color="#121213"/>
+    <stop offset="1" stop-color="#151414"/>
+  </linearGradient>
+  <rect x="0" y="0" width="33" height="34" rx="7" fill="#0a0a0a" fill-opacity="0.9"/>
+  <rect x="1" y="1" width="31" height="32" rx="6" fill="url(#rim)"/>
+  <rect x="2" y="2" width="29" height="30" rx="5" fill="url(#edge)"/>
+  <rect x="3" y="3" width="27" height="28" rx="4" fill="url(#face)"/>
+</svg>

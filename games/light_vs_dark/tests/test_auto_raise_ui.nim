@@ -36,9 +36,8 @@ proc main() =
   defer:
     glDeleteTextures(1, texture.addr)
     glDeleteFramebuffers(1, framebuffer.addr)
-  let builder = buildUiAtlas(factionOrder(run.mapSeed.int64))
-  sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let builder = buildGameArt(factionOrder(run.mapSeed.int64))
+  sk = newLvdUi(window, builder)
   sk.uiScale = gameUiScale(window)
   var actionCam = initActionCam(subjectMode = true)
   let colors = @[rgbx(230, 100, 100, 255), rgbx(100, 100, 230, 255)]

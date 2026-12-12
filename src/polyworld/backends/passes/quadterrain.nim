@@ -7,7 +7,7 @@ import
     terrainmaps, terrainreliefs, terrainsurfaces, toon]
 import ./textures
 import ./common as driver
-when defined(useDirectX) or defined(useVulkan): import ../../frustums
+when defined(useMetal4) or defined(useDirectX) or defined(useVulkan): import ../../frustums
 
 type
   TerrainVertexArray = VertexBuffer
@@ -25,7 +25,7 @@ var
 include ../../shared/terrainhooks
 include ../../shared/terrainmeshes
 
-when defined(useDirectX) or defined(useVulkan):
+when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
   var visibilityByGroup: Table[int32, seq[bool]]
   var visibilityRevision: uint64
 
@@ -177,8 +177,9 @@ proc initTerrainBuffers() =
   treeVertexCount = 0
   propVertexCount = 0
   invalidateTerrainShadows()
-  when defined(useDirectX) or defined(useVulkan):
+  when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
     visibilityByGroup.clear()
+  when defined(useDirectX) or defined(useVulkan):
     for cached in terrainShadowCache.mitems:
       destroy(cached.target)
       cached.target = nil
@@ -494,23 +495,22 @@ proc frustumIntersectsSphere*(planes: FrustumPlanes, center: Vec3,
       return false
   true
 
-when defined(useDirectX) or defined(useVulkan):
-  proc drawVisible(batch: TexturedBatch, transform: Mat4, program: ShaderProgram,
+when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+  proc drawVisible(batch: TexturedBatch, planes: FrustumPlanes, program: ShaderProgram,
       first, count: int, state: DrawState, layout = VertexLayout()) =
-    # Retain native per-placement visibility while clipping to the material pass.
-    let planes = extractFrustumPlanes(transform)
+    # Cull each placement in the current camera or light frustum.
     var ranges: seq[IndexRange]
     var active: ptr seq[bool]
     visibilityByGroup.withValue(batch.group, slots): active = slots
     for instance in batch.bounds:
-      if active != nil and instance.slot < active[].len and not active[][instance.slot]:
-        continue
-      if not frustumIntersectsBox(planes, instance.box.min, instance.box.max):
-        continue
       let
         begin = max(first, instance.first)
         finish = min(first + count, instance.first + instance.count)
       if finish <= begin: continue
+      if active != nil and instance.slot < active[].len and not active[][instance.slot]:
+        continue
+      if not frustumIntersectsBox(planes, instance.box.min, instance.box.max):
+        continue
       if ranges.len > 0 and ranges[^1].first + ranges[^1].count == begin:
         ranges[^1].count += finish - begin
       else:
@@ -540,11 +540,8 @@ proc drawTexturedBatches(viewProjection: Mat4) =
       if count <= 0 or not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
         continue
       program.bindTexture("treeTextures", batch.textureArray)
-      when defined(useDirectX) or defined(useVulkan):
-        batch.drawVisible(viewProjection, program, first, count, state)
-      elif defined(useMetal4):
-        draw(program, batch.vertexBuffer, count, state,
-          indices = batch.indices, first = first)
+      when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
+        batch.drawVisible(planes, program, first, count, state)
       else:
         draw(program, batch.vertexBuffer, count, state, first = first)
 
@@ -670,7 +667,7 @@ proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
           cull = if opaque: CullBack else: CullNone
         if count <= 0 or not frustumIntersectsBox(planes, batch.boundsMin, batch.boundsMax):
           continue
-        when defined(useDirectX) or defined(useVulkan):
+        when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
           let program =
             if opaque:
               bindSunDepth(transform)
@@ -679,13 +676,9 @@ proc drawTerrainSunDepth*(firstVertex = 0, vertexCount = -1) {.measure.} =
               bindSunCutoutDepth(transform, TreeAlphaCutoff)
               sunBindCutoutTexture(batch.textureArray)
               sunCutoutProgramId()
-          batch.drawVisible(transform, program, first, count,
+          batch.drawVisible(planes, program, first, count,
             DrawState(depthTest: true, depthWrite: true, cull: cull),
             depthLayout(12, not opaque))
-        elif defined(useMetal4):
-          drawDepthMesh(batch.vertexBuffer, count, 12, transform,
-            if opaque: nil else: batch.textureArray, first, cull,
-            indices = batch.indices)
         else:
           drawDepthMesh(batch.vertexBuffer, count, 12, transform,
             if opaque: nil else: batch.textureArray, first, cull)

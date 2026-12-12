@@ -44,7 +44,6 @@ type
     boundsMin, boundsMax: Vec3
     when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
       indices: TerrainBuffer
-    when defined(useDirectX) or defined(useVulkan):
       bounds: seq[tuple[first, count, slot: int, box: AABounds]]
     vertexArray, depthVertexArray: TerrainVertexArray
     vertexBuffer: TerrainBuffer
@@ -52,7 +51,7 @@ type
   PropPlacement = object
     model: PropModel
     group: int32
-    when defined(useDirectX) or defined(useVulkan): slot: int
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan): slot: int
     position: Vec3
     rotation: float32
     scale: float32

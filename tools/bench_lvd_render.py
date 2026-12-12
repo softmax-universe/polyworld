@@ -27,10 +27,60 @@ import sys
 import time
 
 import bench_backends as common
-from bench_gota_throughput import clean_environment, dependencies, read_json, sha256
+from bench_gota_throughput import clean_environment as base_environment
+from bench_gota_throughput import dependencies, read_json, sha256
 
 ROOT = common.ROOT
 SOURCE = ROOT / "games/light_vs_dark/tests/bench_render.nim"
+GRAPHICS_OVERRIDES = {
+    # characters/lighting, shadow setup, capture camera and stats overlays.
+    "TOON_HOUR", "TOON_LIGHT", "SUN_SHADOWS", "CAM_DIST", "CAM_X", "CAM_Z",
+    "VIEW_MODE", "SHOW_TILES", "SIM_SECONDS", "SHOW_STATS", "SCREENSHOT_PATH",
+}
+
+
+def clean_environment() -> tuple[dict, list[str]]:
+    """Uses default lighting/shadows and removes inherited capture/trace tuning."""
+    environment, removed = base_environment()
+    for key in list(environment):
+        if key in GRAPHICS_OVERRIDES or key.startswith("LVD_BENCH_"):
+            removed.append(key)
+            del environment[key]
+    return environment, sorted(removed)
+
+
+def art_snapshot() -> dict:
+    """Records the configured native art repository without scanning its parent."""
+    source = (ROOT / "src/polyworld/common.nim").read_text()
+    match = re.search(r'DataRoot\*.*?\belse:\s*"([^"]+)"', source, re.DOTALL)
+    if not match:
+        raise common.BenchmarkError("Cannot resolve the native DataRoot default")
+    directory = (ROOT / match.group(1)).resolve()
+    if not directory.is_relative_to(ROOT) and directory != ROOT.parent / "polyworld_art":
+        raise common.BenchmarkError(f"Art path is outside the configured benchmark workspace: {directory}")
+
+    def git(*arguments: str) -> bytes:
+        return subprocess.check_output(["git", "-C", str(directory), *arguments])
+
+    commit = git("rev-parse", "HEAD").decode().strip()
+    index = git("ls-files", "--stage", "-z")
+    changes = git("diff", "--binary", "--no-ext-diff", "HEAD", "--")
+    status = git("status", "--porcelain=v1", "-z")
+    untracked = sorted(name for name in git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0") if name)
+    digest = hashlib.sha256(index + b"\0" + changes + b"\0" + status)
+    for name in untracked:
+        path = directory / os.fsdecode(name)
+        if path.is_symlink():
+            content = os.fsencode(os.readlink(path))
+        elif path.is_file():
+            content = sha256(path).encode()
+        else:
+            raise common.BenchmarkError(f"Untracked art entry changed while fingerprinting: {path}")
+        digest.update(b"\0" + name + b"\0" + content)
+    return {"path": str(directory), "commit": commit,
+            "worktreeHash": digest.hexdigest(), "clean": not status,
+            "untrackedFiles": len(untracked),
+            "hashScope": "Git index and tracked diff, plus untracked file contents; ignored files excluded"}
 
 
 def logged_process(command: list[str], environment: dict, log: Path, timeout: float) -> dict:
@@ -110,7 +160,8 @@ def snapshot() -> dict:
         if path.is_file() and path.suffix in {".nim", ".nims", ".cfg", ".lock"}:
             digest.update(relative.encode() + b"\0" + path.read_bytes() + b"\0")
     return {"commit": common.repository_commit(), "sourceHash": digest.hexdigest(),
-            "dependencies": dependencies(), "fixtureSourceSha256": sha256(SOURCE)}
+            "dependencies": dependencies(), "fixtureSourceSha256": sha256(SOURCE),
+            "art": art_snapshot()}
 
 
 def binary(path: Path) -> dict:
@@ -169,6 +220,8 @@ def load_build(args: argparse.Namespace, name: str) -> dict:
         required.update(("usemetal4", "metalprofile"))
     if not required <= defines or "metalsynchronous" in defines:
         raise common.BenchmarkError(f"Build flags differ from the throughput/profile contract: {name}")
+    if any(flag.startswith("dataroot=") for flag in defines):
+        raise common.BenchmarkError("Custom DataRoot builds require a matching art-provenance implementation")
     if binary(Path(built["binary"]["path"])) != built["binary"]:
         raise common.BenchmarkError(f"Executable changed after its build: {name}")
     return built
@@ -216,11 +269,13 @@ def run(args: argparse.Namespace) -> None:
     if run_dir.exists():
         raise common.BenchmarkError(f"Preserve prior measurements; choose a new run directory: {run_dir}")
     environment, removed = clean_environment()
-    for key in list(environment):
-        if key.startswith("LVD_BENCH_"):
-            removed.append(key)
-            del environment[key]
-    manifest = {"started": datetime.now(timezone.utc).isoformat(), "start": snapshot(),
+    launch_arguments = ["-NSAppSleepDisabled", "YES"] if sys.platform == "darwin" else []
+    initial = snapshot()
+    for name, built in builds.items():
+        built_art = built["end"].get("art")
+        if built_art is not None and built_art["path"] != initial["art"]["path"]:
+            raise common.BenchmarkError(f"Recorded build art path differs from this runtime workspace: {name}")
+    manifest = {"started": datetime.now(timezone.utc).isoformat(), "start": initial,
                 "builds": builds, "passed": False,
                 "method": {"metric": "elapsedMs / completedFrames, including final GPU drain",
                            "scope": "Frozen simulation, deterministic animation and real game rendering",
@@ -229,6 +284,14 @@ def run(args: argparse.Namespace) -> None:
                            "frames": args.frames, "trials": args.trials,
                            "timedConcurrency": 1, "cooldownSeconds": args.cooldown,
                            "order": "Rotate labels and crowd sizes each trial",
+                           "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+                           "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+                           "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+                           "buildsWithoutArtProvenance": [name for name, item in builds.items()
+                                                         if "art" not in item["end"]],
+                           "appNap": {"processArguments": launch_arguments,
+                                      "appliedToAllBackends": sys.platform == "darwin",
+                                      "persistentSystemSettingsChanged": False},
                            "removedEnvironmentKeys": sorted(removed)}, "cases": []}
     common.write_json(run_dir / "run.json", manifest)
     references, groups, failures = {}, {}, []
@@ -255,7 +318,7 @@ def run(args: argparse.Namespace) -> None:
                     try:
                         if load_build(args, name) != builds[name]:
                             raise common.BenchmarkError("Frozen build manifest changed during measurement")
-                        record["process"] = logged_process([builds[name]["binary"]["path"]],
+                        record["process"] = logged_process([builds[name]["binary"]["path"], *launch_arguments],
                             settings, run_dir / "logs" / f"{stem}.log", args.timeout)
                         payload, fixture = read_json(raw), read_json(fixture_path)
                         record["msPerCompletedFrame"] = validate(payload, fixture, args, builds[name]["backend"], units)

@@ -12,6 +12,9 @@ independent character-sampling, bounds, and travel-track changes through
 `738da757`, plus dependency updates. Those later changes are not included in
 these timings. This report isolates the two Metal changes on the recorded base.
 
+The [post-merge comparison](lvd-metal-merged.md) measures the combined renderer
+after those main-branch changes, with the old Metal executable rerun as a control.
+
 ## Results
 
 The retained changes reduced Metal's median frame time by 7.6–13.2% across the

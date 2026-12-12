@@ -2,7 +2,7 @@ import
   std/tables,
   metal4, pixie, shady, vmath, windy,
   uniforms, uploads, submissions,
-  ../../[renderdescriptions, shadermetadata, targetplans]
+  ../../[renderdescriptions, shadermetadata, shaderbindings, targetplans]
 
 when defined(metalProfile):
   import profiles
@@ -33,7 +33,6 @@ type
     stencil*: bool
     borrowsColor, borrowsDepth: bool
     resolved: bool
-  TextureBinding = ShaderTextureBinding
   PipelineEntry = object
     layout: VertexLayout
     blend: renderdescriptions.BlendMode
@@ -46,8 +45,7 @@ type
     layout*: VertexLayout
     vertexFunction, fragmentFunction: MTLFunction
     vertexUniforms, fragmentUniforms: UniformBuffer
-    vertexTextures, fragmentTextures: seq[TextureBinding]
-    textures: Table[system.string, MetalTexture]
+    bindings: ShaderBindings[MetalTexture]
     pipelines: seq[PipelineEntry]
   MetalRenderer* = ref object
     ctx*: MetalContext
@@ -490,8 +488,8 @@ proc newProgram*(
     vertexUniforms: initUniformBuffer(vertexSource),
     fragmentUniforms: initUniformBuffer(fragmentSource)
   )
-  result.vertexTextures = result.vertexUniforms.layout.textures
-  result.fragmentTextures = result.fragmentUniforms.layout.textures
+  result.bindings = initShaderBindings[MetalTexture](
+    result.vertexUniforms.layout, result.fragmentUniforms.layout)
   try:
     result.vertexFunction = compileFunction(vertexSource, "vertexMain")
     result.fragmentFunction = compileFunction(fragmentSource, "fragmentMain")
@@ -506,12 +504,15 @@ proc setVertexLayout*(program: MetalProgram, layout: VertexLayout) =
 
 proc setUniform*[T](program: MetalProgram, name: string, value: T) =
   ## Packs a named uniform into every stage that declares it.
-  discard program.vertexUniforms.setUniform(name, value)
-  discard program.fragmentUniforms.setUniform(name, value)
+  let fields = program.bindings.uniformFields(name)
+  if fields[0] >= 0:
+    discard program.vertexUniforms.setUniform(fields[0], value)
+  if fields[1] >= 0:
+    discard program.fragmentUniforms.setUniform(fields[1], value)
 
 proc bindTexture*(program: MetalProgram, name: string, texture: MetalTexture) =
   ## Associates a named shader input with a texture for subsequent draws.
-  program.textures[name] = texture
+  program.bindings.bindTexture(name, texture)
 
 proc compareFunction(compare: DepthCompare): MTLCompareFunction =
   ## Maps engine comparison choices to native Metal values.
@@ -880,11 +881,11 @@ proc bindUniforms(buffer: var UniformBuffer, vertex: bool) =
     else:
       metalRenderer.encoder.setFragmentBuffer(slice.buffer, slice.offset, index)
 
-proc bindTextures(program: MetalProgram, bindings: seq[TextureBinding],
-    vertex: bool) =
+proc bindTextures(program: MetalProgram) =
   ## Applies each reflected texture and sampler to its shader stage.
-  for binding in bindings:
-    let texture = program.textures.getOrDefault(binding.name)
+  for slot in program.bindings.textures:
+    template binding: untyped = slot.input
+    let texture = slot.resource
     if texture == nil or texture.handle.isNil:
       raise newException(PolyworldMetalError,
         "Unbound Metal shader texture: " & binding.name)
@@ -894,7 +895,7 @@ proc bindTextures(program: MetalProgram, bindings: seq[TextureBinding],
         texture.comparisonSampler = sampler(linearSampler(comparison = true,
           maxAnisotropy = 8))
       nativeSampler = texture.comparisonSampler
-    if vertex:
+    if slot.stage == 0:
       metalRenderer.encoder.setVertexTexture(texture.handle, binding.index.uint)
       metalRenderer.encoder.setVertexSamplerState(
         nativeSampler, binding.samplerIndex.uint
@@ -908,14 +909,13 @@ proc bindTextures(program: MetalProgram, bindings: seq[TextureBinding],
 proc draw*(
   program: MetalProgram, vertices: MetalBuffer, count: int,
   state = DrawState(), indices: MetalBuffer = nil, first = 0,
-  index32 = true, instanceCount = 1, layout = VertexLayout()
+  index32 = true, instanceCount = 1, layout = VertexLayout(),
+  ranges: openArray[IndexRange] = []
 ) =
-  ## Encodes one explicit indexed, procedural or instanced draw.
+  ## Binds shared draw state once, then encodes absolute vertex or index ranges.
   if count <= 0 or instanceCount <= 0:
     return
   ensureEncoder()
-  when defined(metalProfile):
-    profileDraw()
   var effectiveState = state
   if metalRenderer.hasStencilOverride:
     effectiveState.stencilTest = metalRenderer.stencilOverride.stencilTest
@@ -939,20 +939,29 @@ proc draw*(
     encoder.setVertexBuffer(vertices.handle, 0, GeometryBufferIndex)
   bindUniforms(program.vertexUniforms, true)
   bindUniforms(program.fragmentUniforms, false)
-  bindTextures(program, program.vertexTextures, true)
-  bindTextures(program, program.fragmentTextures, false)
+  bindTextures(program)
   let primitive = case effectiveState.primitive
     of Triangles: MTLPrimitiveTypeTriangle
     of Lines: MTLPrimitiveTypeLine
     of Points: MTLPrimitiveTypePoint
     of TriangleStrip: MTLPrimitiveTypeTriangleStrip
-  if indices == nil:
-    encoder.drawPrimitives(primitive, first.uint, count.uint, instanceCount.uint)
+  template drawRange(start, length: int) =
+    if length > 0:
+      when defined(metalProfile):
+        profileDraw(length * instanceCount)
+      if indices == nil:
+        encoder.drawPrimitives(primitive, start.uint, length.uint,
+          instanceCount.uint)
+      else:
+        encoder.drawIndexedPrimitives(
+          primitive, length.uint, (if index32: 1'u else: 0'u), indices.handle,
+          (start * (if index32: 4 else: 2)).uint, instanceCount.uint
+        )
+  if ranges.len == 0:
+    drawRange(first, count)
   else:
-    encoder.drawIndexedPrimitives(
-      primitive, count.uint, (if index32: 1'u else: 0'u), indices.handle,
-      (first * (if index32: 4 else: 2)).uint, instanceCount.uint
-    )
+    for span in ranges:
+      drawRange(span.first, span.count)
 
 proc initMetal*(window: Window) =
   ## Creates the single device, queue and presentation layer for the engine.

@@ -42,7 +42,7 @@ type
     mesh: seq[float32]      # Temporary upload geometry.
     vertexCount, opaqueVertexCount: int
     boundsMin, boundsMax: Vec3
-    when defined(useDirectX) or defined(useVulkan):
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan):
       indices: TerrainBuffer
       bounds: seq[tuple[first, count, slot: int, box: AABounds]]
     vertexArray, depthVertexArray: TerrainVertexArray
@@ -51,7 +51,7 @@ type
   PropPlacement = object
     model: PropModel
     group: int32
-    when defined(useDirectX) or defined(useVulkan): slot: int
+    when defined(useMetal4) or defined(useDirectX) or defined(useVulkan): slot: int
     position: Vec3
     rotation: float32
     scale: float32

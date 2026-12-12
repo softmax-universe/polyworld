@@ -1,0 +1,20 @@
+{
+  "cpu": "Apple M4 Pro",
+  "memoryBytes": 25769803776,
+  "os": "ProductName:\t\tmacOS\nProductVersion:\t\t27.2.1\nBuildVersion:\t\t26B131",
+  "baseCommit": "c40aaeb43ff07ff54c85f47f560fdbdd7eda4312",
+  "loadAverage": [
+    3.623046875,
+    3.1201171875,
+    2.6435546875
+  ],
+  "benchmarkScope": "1280x800 physical pixels, offscreen completed render frames, fixed simulation and animated units",
+  "gpus": [
+    {
+      "_name": "Apple M4 Pro",
+      "spdisplays_vendor": "sppci_vendor_Apple",
+      "sppci_bus": "spdisplays_builtin",
+      "sppci_model": "Apple M4 Pro"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "cases": 30,
+  "completedFrames": 54000,
+  "allProcessesExitZero": true,
+  "allFixturesEqualWithinViewAndPopulation": true,
+  "stateHashesUnchanged": true,
+  "allFramesCompleted": true,
+  "queueBoundsRespected": true,
+  "statisticsRecomputedFromRawFrames": true,
+  "runStartEqualsEnd": true,
+  "sameFrozenBuildsAcrossViews": true,
+  "dependenciesArtAndFixtureSourceMatchBetweenBuilds": true,
+  "executableHashesMatch": true,
+  "observer": {
+    "wide": {
+      "samples": 80,
+      "externalBuildSamples": 0
+    },
+    "focused": {
+      "samples": 62,
+      "externalBuildSamples": 0
+    }
+  },
+  "observerScope": "Five-second samples of recognized compiler/build tools, not proof that arbitrary tests or background CPU/GPU activity were absent.",
+  "geometryMetric": "Submitted vertex/index entries multiplied by instance count, divided by completed frames; not unique vertex-shader invocations.",
+  "sourceFingerprints": {
+    "metal-unculled": "2731454ab93b656d1b50ec892baf790df45d20a0c5f6a16b56ef5136356965c1",
+    "metal-culled": "3bbb4563ca644156f26e80a57c83236285ee8c92fe4d5ccf96e93e1d6aadf2ee"
+  },
+  "files": {
+    "README.md": {
+      "bytes": 1576,
+      "sha256": "357d405c487e8bf5807748d3ef500c6c9c7ad08fbd495706a174d53f42fb01db"
+    },
+    "checks.json": {
+      "bytes": 14835,
+      "sha256": "414e8f5525aa556296f4ede326ebf4930963e44af089a4b55e83c450a220a17c"
+    },
+    "final-frames.json.gz": {
+      "bytes": 1853653,
+      "sha256": "482e4cba27d559c174302453824aa8d5e536facbe9cbe6bf805f151144da64cc"
+    },
+    "final-manifests.json": {
+      "bytes": 192933,
+      "sha256": "bb0f0584bf2e92af0b498ea32e6d370ecbdd049189c176101474edce004b6b40"
+    },
+    "final-summaries.json": {
+      "bytes": 13697,
+      "sha256": "0c1e987b0d1e37ef6eb014cc2870e57c4cf1edded35e7898a27e11bb42b53778"
+    },
+    "observers.json": {
+      "bytes": 27949,
+      "sha256": "c34faccafce96324eb708fc8dbd47222f3d51af46845f295dbc55fb72149641b"
+    }
+  },
+  "productionCommits": {
+    "metal-unculled": "73e5f0f6",
+    "metal-culled": "88c7ff83"
+  },
+  "buildHead": "820644dd",
+  "sourceFingerprintNote": "Both builds were made with uncommitted changes; control production code matches 73e5f0f6, but its whole-tree fingerprint also includes the then-uncommitted terrain regression.",
+  "independentVerificationPassed": true,
+  "supportingChecksPassed": true
+}

@@ -81,6 +81,8 @@ const
 type
   GraphicsHooks* = object
     ## Optional tools share the full game renderer and playback lifecycle.
+    configure*: proc(preferences: var Preferences)
+      ## Overrides session preferences before renderer setup, without saving them.
     ready*: proc(camera: var ActionCam)
       ## Frames the initial world and each replacement after its reset.
     reload*: proc(): bool
@@ -88,6 +90,8 @@ type
     key*: proc(button: Button, camera: var ActionCam): bool
       ## Handles tool keys before gameplay shortcuts, after chat and menu guards.
     overlay*: proc()
+    beforeFrame*: proc()
+      ## Runs outside frame profiling and timing, for capture boundaries.
     frame*: proc(): bool
       ## Returns true to leave the current match after presenting its frame.
     cameraPitch*: float32
@@ -1204,6 +1208,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     matchMenu = HiddenMatchMenu
     preferences = readLvdPreferences(if captureHidden: nil else: window)
     saveError: string
+  if hooks.configure != nil:
+    hooks.configure(preferences)
   when not defined(emscripten):
     let defaultCloseRequest = window.onCloseRequest
     defer: window.onCloseRequest = defaultCloseRequest
@@ -4116,6 +4122,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       return
     when not defined(embedViewer):
       window.updateCogentPanel()
+    if hooks.beforeFrame != nil:
+      hooks.beforeFrame()
     when defined(frameBench): beginBenchFrame(window)
     beginBenchmarkFrame("lvd", window.size)
     profileBlock "frame":

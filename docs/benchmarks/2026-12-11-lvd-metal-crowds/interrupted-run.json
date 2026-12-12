@@ -1,0 +1,13 @@
+{
+  "validForPerformanceConclusions": false,
+  "reason": "Interrupted after external concurrent Nim builds, graphics test and iOS Simulator activity appeared during timing. Preserve all samples; do not use for final comparison.",
+  "observedLoadAverage": [
+    17.87,
+    8.2,
+    5.75
+  ],
+  "observedCompilerCount": 8,
+  "observedGraphicsTest": "test_svg_ui",
+  "observedSimulatorService": "donotdisturbd",
+  "baseline100Ms": 8.257
+}

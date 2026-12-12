@@ -1,0 +1,536 @@
+{
+  "original": {
+    "wide": {
+      "passed": true,
+      "method": {
+        "metric": "elapsedMs / completedFrames, including final GPU drain",
+        "scope": "Frozen simulation, deterministic animation and real game rendering",
+        "worldAa": 4,
+        "captureSamples": 1,
+        "units": [
+          100,
+          300,
+          600
+        ],
+        "camera": "wide",
+        "width": 1280,
+        "height": 800,
+        "warmup": 600,
+        "frames": 1800,
+        "trials": 3,
+        "timedConcurrency": 1,
+        "cooldownSeconds": 2,
+        "order": "Rotate labels and crowd sizes each trial",
+        "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+        "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+        "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+        "buildsWithoutArtProvenance": [],
+        "appNap": {
+          "processArguments": [
+            "-NSAppSleepDisabled",
+            "YES"
+          ],
+          "appliedToAllBackends": true,
+          "persistentSystemSettingsChanged": false
+        },
+        "removedEnvironmentKeys": []
+      },
+      "results": [
+        {
+          "label": "metal-unculled",
+          "units": 100,
+          "trialMs": [
+            3.2913290050294663,
+            3.2924862966603703,
+            3.294248680571715
+          ],
+          "medianMs": 3.2924862966603703,
+          "minMs": 3.2913290050294663,
+          "maxMs": 3.294248680571715
+        },
+        {
+          "label": "metal-culled",
+          "units": 100,
+          "trialMs": [
+            3.2954460877842373,
+            3.2899354399906264,
+            3.5622082405620152
+          ],
+          "medianMs": 3.2954460877842373,
+          "minMs": 3.2899354399906264,
+          "maxMs": 3.5622082405620152
+        },
+        {
+          "label": "metal-culled",
+          "units": 300,
+          "trialMs": [
+            6.418185926112864,
+            6.448504305548138,
+            6.472764976653788
+          ],
+          "medianMs": 6.448504305548138,
+          "minMs": 6.418185926112864,
+          "maxMs": 6.472764976653788
+        },
+        {
+          "label": "metal-unculled",
+          "units": 300,
+          "trialMs": [
+            6.472351805567741,
+            6.424590578873953,
+            6.421977384454674
+          ],
+          "medianMs": 6.424590578873953,
+          "minMs": 6.421977384454674,
+          "maxMs": 6.472351805567741
+        },
+        {
+          "label": "metal-unculled",
+          "units": 600,
+          "trialMs": [
+            11.13980837997463,
+            11.125633680555556,
+            11.069833518895837
+          ],
+          "medianMs": 11.125633680555556,
+          "minMs": 11.069833518895837,
+          "maxMs": 11.13980837997463
+        },
+        {
+          "label": "metal-culled",
+          "units": 600,
+          "trialMs": [
+            11.155768726666768,
+            11.114795208341546,
+            11.071646412213644
+          ],
+          "medianMs": 11.114795208341546,
+          "minMs": 11.071646412213644,
+          "maxMs": 11.155768726666768
+        }
+      ]
+    },
+    "focused": {
+      "passed": true,
+      "method": {
+        "metric": "elapsedMs / completedFrames, including final GPU drain",
+        "scope": "Frozen simulation, deterministic animation and real game rendering",
+        "worldAa": 4,
+        "captureSamples": 1,
+        "units": [
+          300,
+          600
+        ],
+        "camera": "focused",
+        "width": 1280,
+        "height": 800,
+        "warmup": 600,
+        "frames": 1800,
+        "trials": 3,
+        "timedConcurrency": 1,
+        "cooldownSeconds": 2,
+        "order": "Rotate labels and crowd sizes each trial",
+        "lighting": "Default game lighting; TOON_HOUR, TOON_LIGHT and SUN_SHADOWS overrides removed",
+        "ambientOcclusionMeaning": "Configured preference only; LvD has no separate AO pass",
+        "artProvenance": "Runtime art revision and working tree checked before and after all trials",
+        "buildsWithoutArtProvenance": [],
+        "appNap": {
+          "processArguments": [
+            "-NSAppSleepDisabled",
+            "YES"
+          ],
+          "appliedToAllBackends": true,
+          "persistentSystemSettingsChanged": false
+        },
+        "removedEnvironmentKeys": []
+      },
+      "results": [
+        {
+          "label": "metal-unculled",
+          "units": 300,
+          "trialMs": [
+            6.243699328899384,
+            6.219712060524357,
+            6.198392592800988
+          ],
+          "medianMs": 6.219712060524357,
+          "minMs": 6.198392592800988,
+          "maxMs": 6.243699328899384
+        },
+        {
+          "label": "metal-culled",
+          "units": 300,
+          "trialMs": [
+            6.187247522804472,
+            6.162973680562443,
+            6.171385323868858
+          ],
+          "medianMs": 6.171385323868858,
+          "minMs": 6.162973680562443,
+          "maxMs": 6.187247522804472
+        },
+        {
+          "label": "metal-culled",
+          "units": 600,
+          "trialMs": [
+            10.794877407782607,
+            10.783436342775822,
+            10.845278333359294
+          ],
+          "medianMs": 10.794877407782607,
+          "minMs": 10.783436342775822,
+          "maxMs": 10.845278333359294
+        },
+        {
+          "label": "metal-unculled",
+          "units": 600,
+          "trialMs": [
+            10.8288808566663,
+            10.856456412242519,
+            10.802801758911874
+          ],
+          "medianMs": 10.8288808566663,
+          "minMs": 10.802801758911874,
+          "maxMs": 10.856456412242519
+        }
+      ]
+    }
+  },
+  "comparisons": [
+    {
+      "view": "wide",
+      "units": 100,
+      "visibleUnitCenters": 100,
+      "beforeMs": {
+        "median": 3.2924862966603703,
+        "min": 3.2913290050294663,
+        "max": 3.294248680571715,
+        "trials": [
+          3.2913290050294663,
+          3.2924862966603703,
+          3.294248680571715
+        ]
+      },
+      "culledMs": {
+        "median": 3.2954460877842373,
+        "min": 3.2899354399906264,
+        "max": 3.5622082405620152,
+        "trials": [
+          3.2954460877842373,
+          3.2899354399906264,
+          3.5622082405620152
+        ]
+      },
+      "frameTimeReductionPercent": -0.08989532095757813,
+      "beforeSubmittedEntries": {
+        "median": 9953559.0,
+        "min": 9953559.0,
+        "max": 9953559.0,
+        "trials": [
+          9953559.0,
+          9953559.0,
+          9953559.0
+        ]
+      },
+      "culledSubmittedEntries": {
+        "median": 9953559.0,
+        "min": 9953559.0,
+        "max": 9953559.0,
+        "trials": [
+          9953559.0,
+          9953559.0,
+          9953559.0
+        ]
+      },
+      "beforeDrawCalls": {
+        "median": 336.0,
+        "min": 336.0,
+        "max": 336.0,
+        "trials": [
+          336.0,
+          336.0,
+          336.0
+        ]
+      },
+      "culledDrawCalls": {
+        "median": 336.0,
+        "min": 336.0,
+        "max": 336.0,
+        "trials": [
+          336.0,
+          336.0,
+          336.0
+        ]
+      },
+      "submittedEntryReductionPercent": 0.0
+    },
+    {
+      "view": "wide",
+      "units": 300,
+      "visibleUnitCenters": 300,
+      "beforeMs": {
+        "median": 6.424590578873953,
+        "min": 6.421977384454674,
+        "max": 6.472351805567741,
+        "trials": [
+          6.472351805567741,
+          6.424590578873953,
+          6.421977384454674
+        ]
+      },
+      "culledMs": {
+        "median": 6.448504305548138,
+        "min": 6.418185926112864,
+        "max": 6.472764976653788,
+        "trials": [
+          6.418185926112864,
+          6.448504305548138,
+          6.472764976653788
+        ]
+      },
+      "frameTimeReductionPercent": -0.372221799671113,
+      "beforeSubmittedEntries": {
+        "median": 26353959.0,
+        "min": 26353959.0,
+        "max": 26353959.0,
+        "trials": [
+          26353959.0,
+          26353959.0,
+          26353959.0
+        ]
+      },
+      "culledSubmittedEntries": {
+        "median": 26353959.0,
+        "min": 26353959.0,
+        "max": 26353959.0,
+        "trials": [
+          26353959.0,
+          26353959.0,
+          26353959.0
+        ]
+      },
+      "beforeDrawCalls": {
+        "median": 736.0,
+        "min": 736.0,
+        "max": 736.0,
+        "trials": [
+          736.0,
+          736.0,
+          736.0
+        ]
+      },
+      "culledDrawCalls": {
+        "median": 736.0,
+        "min": 736.0,
+        "max": 736.0,
+        "trials": [
+          736.0,
+          736.0,
+          736.0
+        ]
+      },
+      "submittedEntryReductionPercent": 0.0
+    },
+    {
+      "view": "wide",
+      "units": 600,
+      "visibleUnitCenters": 600,
+      "beforeMs": {
+        "median": 11.125633680555556,
+        "min": 11.069833518895837,
+        "max": 11.13980837997463,
+        "trials": [
+          11.13980837997463,
+          11.125633680555556,
+          11.069833518895837
+        ]
+      },
+      "culledMs": {
+        "median": 11.114795208341546,
+        "min": 11.071646412213644,
+        "max": 11.155768726666768,
+        "trials": [
+          11.155768726666768,
+          11.114795208341546,
+          11.071646412213644
+        ]
+      },
+      "frameTimeReductionPercent": 0.09741892035284305,
+      "beforeSubmittedEntries": {
+        "median": 50954559.0,
+        "min": 50954559.0,
+        "max": 50954559.0,
+        "trials": [
+          50954559.0,
+          50954559.0,
+          50954559.0
+        ]
+      },
+      "culledSubmittedEntries": {
+        "median": 50954559.0,
+        "min": 50954559.0,
+        "max": 50954559.0,
+        "trials": [
+          50954559.0,
+          50954559.0,
+          50954559.0
+        ]
+      },
+      "beforeDrawCalls": {
+        "median": 1336.0,
+        "min": 1336.0,
+        "max": 1336.0,
+        "trials": [
+          1336.0,
+          1336.0,
+          1336.0
+        ]
+      },
+      "culledDrawCalls": {
+        "median": 1336.0,
+        "min": 1336.0,
+        "max": 1336.0,
+        "trials": [
+          1336.0,
+          1336.0,
+          1336.0
+        ]
+      },
+      "submittedEntryReductionPercent": 0.0
+    },
+    {
+      "view": "focused",
+      "units": 300,
+      "visibleUnitCenters": 246,
+      "beforeMs": {
+        "median": 6.219712060524357,
+        "min": 6.198392592800988,
+        "max": 6.243699328899384,
+        "trials": [
+          6.243699328899384,
+          6.219712060524357,
+          6.198392592800988
+        ]
+      },
+      "culledMs": {
+        "median": 6.171385323868858,
+        "min": 6.162973680562443,
+        "max": 6.187247522804472,
+        "trials": [
+          6.187247522804472,
+          6.162973680562443,
+          6.171385323868858
+        ]
+      },
+      "frameTimeReductionPercent": 0.7769931499276739,
+      "beforeSubmittedEntries": {
+        "median": 24157060.375,
+        "min": 24157060.375,
+        "max": 24157060.375,
+        "trials": [
+          24157060.375,
+          24157060.375,
+          24157060.375
+        ]
+      },
+      "culledSubmittedEntries": {
+        "median": 23917120.375,
+        "min": 23917120.375,
+        "max": 23917120.375,
+        "trials": [
+          23917120.375,
+          23917120.375,
+          23917120.375
+        ]
+      },
+      "beforeDrawCalls": {
+        "median": 677.6505555555556,
+        "min": 677.6505555555556,
+        "max": 677.6505555555556,
+        "trials": [
+          677.6505555555556,
+          677.6505555555556,
+          677.6505555555556
+        ]
+      },
+      "culledDrawCalls": {
+        "median": 740.6505555555556,
+        "min": 740.6505555555556,
+        "max": 740.6505555555556,
+        "trials": [
+          740.6505555555556,
+          740.6505555555556,
+          740.6505555555556
+        ]
+      },
+      "submittedEntryReductionPercent": 0.9932499909977133
+    },
+    {
+      "view": "focused",
+      "units": 600,
+      "visibleUnitCenters": 492,
+      "beforeMs": {
+        "median": 10.8288808566663,
+        "min": 10.802801758911874,
+        "max": 10.856456412242519,
+        "trials": [
+          10.8288808566663,
+          10.856456412242519,
+          10.802801758911874
+        ]
+      },
+      "culledMs": {
+        "median": 10.794877407782607,
+        "min": 10.783436342775822,
+        "max": 10.845278333359294,
+        "trials": [
+          10.794877407782607,
+          10.783436342775822,
+          10.845278333359294
+        ]
+      },
+      "frameTimeReductionPercent": 0.3140070459151878,
+      "beforeSubmittedEntries": {
+        "median": 46957772.5,
+        "min": 46957772.5,
+        "max": 46957772.5,
+        "trials": [
+          46957772.5,
+          46957772.5,
+          46957772.5
+        ]
+      },
+      "culledSubmittedEntries": {
+        "median": 46717832.5,
+        "min": 46717832.5,
+        "max": 46717832.5,
+        "trials": [
+          46717832.5,
+          46717832.5,
+          46717832.5
+        ]
+      },
+      "beforeDrawCalls": {
+        "median": 1235.0155555555555,
+        "min": 1235.0155555555555,
+        "max": 1235.0155555555555,
+        "trials": [
+          1235.0155555555555,
+          1235.0155555555555,
+          1235.0155555555555
+        ]
+      },
+      "culledDrawCalls": {
+        "median": 1298.0155555555555,
+        "min": 1298.0155555555555,
+        "max": 1298.0155555555555,
+        "trials": [
+          1298.0155555555555,
+          1298.0155555555555,
+          1298.0155555555555
+        ]
+      },
+      "submittedEntryReductionPercent": 0.5109697228504628
+    }
+  ]
+}

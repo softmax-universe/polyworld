@@ -1,0 +1,382 @@
+{
+  "supporting": [
+    {
+      "name": "unit_tests",
+      "command": [
+        "nim",
+        "r",
+        "--hints:off",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-unit_tests",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/unit_tests",
+        "tests/unit_tests.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 9.538994499947876
+    },
+    {
+      "name": "test_metal_uniforms",
+      "command": [
+        "nim",
+        "r",
+        "--hints:off",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-test_metal_uniforms",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_uniforms",
+        "tests/test_metal_uniforms.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 1.111145833041519
+    },
+    {
+      "name": "test_metal_uploads",
+      "command": [
+        "nim",
+        "r",
+        "--hints:off",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-test_metal_uploads",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_uploads",
+        "tests/test_metal_uploads.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 2.7148465830250643
+    },
+    {
+      "name": "test_shader_metadata",
+      "command": [
+        "nim",
+        "r",
+        "--hints:off",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-test_shader_metadata",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_shader_metadata",
+        "tests/test_shader_metadata.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 1.3946985000511631
+    }
+  ],
+  "metal": [
+    {
+      "name": "test_metal_shader_bindings",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_shader_bindings",
+        "tests/test_metal_shader_bindings.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 4.008255625027232,
+      "metalApiValidation": true
+    },
+    {
+      "name": "test_metal_core",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_core",
+        "tests/test_metal_core.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 3.9235188749735244,
+      "metalApiValidation": true
+    },
+    {
+      "name": "test_metal_sampling",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_sampling",
+        "tests/test_metal_sampling.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 3.8580212499946356,
+      "metalApiValidation": true
+    },
+    {
+      "name": "test_metal_resource_ordering",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_resource_ordering",
+        "tests/test_metal_resource_ordering.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 3.5886561250081286,
+      "metalApiValidation": true
+    },
+    {
+      "name": "test_metal_pass_reuse",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_pass_reuse",
+        "tests/test_metal_pass_reuse.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 3.8220954170101322,
+      "metalApiValidation": true
+    },
+    {
+      "name": "test_metal_frames_in_flight",
+      "command": [
+        "nim",
+        "c",
+        "--hints:off",
+        "-d:useMetal4",
+        "-d:metalProfile",
+        "--nimcache:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/cache-metal",
+        "--out:/Users/me/p/polyworld/tmp/lvd-shared-lowlevel/test_metal_frames_in_flight",
+        "tests/test_metal_frames_in_flight.nim"
+      ],
+      "exitCode": 0,
+      "seconds": 4.22973883303348,
+      "metalApiValidation": true
+    }
+  ],
+  "lvdSemantic": {
+    "timestampUtc": "2026-12-12T12:17:31.026106+00:00",
+    "projectEntry": "games/light_vs_dark/lvd.nim",
+    "dependencyEnvironment": {},
+    "checks": [
+      {
+        "name": "lvd-windows-directx",
+        "command": [
+          "nim",
+          "check",
+          "--skipProjCfg:on",
+          "--skipParentCfg:on",
+          "--skipUserCfg:on",
+          "--noNimblePath",
+          "--os:windows",
+          "--cpu:amd64",
+          "-d:release",
+          "-d:noAutoGLerrorCheck",
+          "-d:nimTypeNames",
+          "-d:flatty64",
+          "-d:ssl",
+          "-d:bassyNative",
+          "--path:/Users/me/p/polyworld/src",
+          "--path:/Users/me/p/polyworld/.deps/bassy/src",
+          "--path:/Users/me/p/polyworld/.deps/curly/src",
+          "--path:/Users/me/p/polyworld/.deps/libcurl",
+          "--path:/Users/me/p/polyworld/.deps/fixxy/src",
+          "--path:/Users/me/p/polyworld/.deps/silky/src",
+          "--path:/Users/me/p/polyworld/.deps/pixie/src",
+          "--path:/Users/me/p/polyworld/.deps/vmath/src",
+          "--path:/Users/me/p/polyworld/.deps/chroma/src",
+          "--path:/Users/me/p/polyworld/.deps/zippy/src",
+          "--path:/Users/me/p/polyworld/.deps/flatty/src",
+          "--path:/Users/me/p/polyworld/.deps/nimsimd/src",
+          "--path:/Users/me/p/polyworld/.deps/bumpy/src",
+          "--path:/Users/me/p/polyworld/.deps/spacy/src",
+          "--path:/Users/me/p/polyworld/.deps/pathy/src",
+          "--path:/Users/me/p/polyworld/.deps/crunchy/src",
+          "--path:/Users/me/p/polyworld/.deps/shady/src",
+          "--path:/Users/me/p/polyworld/.deps/windy/src",
+          "--path:/Users/me/p/polyworld/.deps/slappy/src",
+          "--path:/Users/me/p/polyworld/.deps/openal/src",
+          "--path:/Users/me/p/polyworld/.deps/supersnappy/src",
+          "--path:/Users/me/p/polyworld/.deps/opengl/src",
+          "--path:/Users/me/p/polyworld/.deps/urlly/src",
+          "--path:/Users/me/p/polyworld/.deps/ws/src",
+          "--path:/Users/me/p/polyworld/.deps/dx12/src",
+          "--path:/Users/me/p/polyworld/.deps/vk14/src",
+          "--path:/Users/me/p/polyworld/.deps/metal4/src",
+          "--path:/Users/me/p/polyworld/.deps/jsony/src",
+          "--path:/Users/me/p/polyworld/.deps/fluffy/src",
+          "--path:/Users/me/p/polyworld/.deps/gltf/src",
+          "--path:/Users/me/p/polyworld/.deps/webby/src",
+          "--path:/Users/me/p/polyworld/.deps/noisy/src",
+          "--path:/Users/me/p/polyworld/.deps/benchy/src",
+          "--path:/Users/me/p/polyworld/.deps/mummy/src",
+          "--path:/Users/me/p/polyworld/.deps/marky/src",
+          "-d:useDirectX",
+          "games/light_vs_dark/lvd.nim"
+        ],
+        "cwd": "/Users/me/p/polyworld",
+        "exitCode": 1,
+        "seconds": 10.828,
+        "log": "tmp/shared-lowlevel/lvd-windows-directx.log"
+      },
+      {
+        "name": "lvd-windows-vulkan",
+        "command": [
+          "nim",
+          "check",
+          "--skipProjCfg:on",
+          "--skipParentCfg:on",
+          "--skipUserCfg:on",
+          "--noNimblePath",
+          "--os:windows",
+          "--cpu:amd64",
+          "-d:release",
+          "-d:noAutoGLerrorCheck",
+          "-d:nimTypeNames",
+          "-d:flatty64",
+          "-d:ssl",
+          "-d:bassyNative",
+          "--path:/Users/me/p/polyworld/src",
+          "--path:/Users/me/p/polyworld/.deps/bassy/src",
+          "--path:/Users/me/p/polyworld/.deps/curly/src",
+          "--path:/Users/me/p/polyworld/.deps/libcurl",
+          "--path:/Users/me/p/polyworld/.deps/fixxy/src",
+          "--path:/Users/me/p/polyworld/.deps/silky/src",
+          "--path:/Users/me/p/polyworld/.deps/pixie/src",
+          "--path:/Users/me/p/polyworld/.deps/vmath/src",
+          "--path:/Users/me/p/polyworld/.deps/chroma/src",
+          "--path:/Users/me/p/polyworld/.deps/zippy/src",
+          "--path:/Users/me/p/polyworld/.deps/flatty/src",
+          "--path:/Users/me/p/polyworld/.deps/nimsimd/src",
+          "--path:/Users/me/p/polyworld/.deps/bumpy/src",
+          "--path:/Users/me/p/polyworld/.deps/spacy/src",
+          "--path:/Users/me/p/polyworld/.deps/pathy/src",
+          "--path:/Users/me/p/polyworld/.deps/crunchy/src",
+          "--path:/Users/me/p/polyworld/.deps/shady/src",
+          "--path:/Users/me/p/polyworld/.deps/windy/src",
+          "--path:/Users/me/p/polyworld/.deps/slappy/src",
+          "--path:/Users/me/p/polyworld/.deps/openal/src",
+          "--path:/Users/me/p/polyworld/.deps/supersnappy/src",
+          "--path:/Users/me/p/polyworld/.deps/opengl/src",
+          "--path:/Users/me/p/polyworld/.deps/urlly/src",
+          "--path:/Users/me/p/polyworld/.deps/ws/src",
+          "--path:/Users/me/p/polyworld/.deps/dx12/src",
+          "--path:/Users/me/p/polyworld/.deps/vk14/src",
+          "--path:/Users/me/p/polyworld/.deps/metal4/src",
+          "--path:/Users/me/p/polyworld/.deps/jsony/src",
+          "--path:/Users/me/p/polyworld/.deps/fluffy/src",
+          "--path:/Users/me/p/polyworld/.deps/gltf/src",
+          "--path:/Users/me/p/polyworld/.deps/webby/src",
+          "--path:/Users/me/p/polyworld/.deps/noisy/src",
+          "--path:/Users/me/p/polyworld/.deps/benchy/src",
+          "--path:/Users/me/p/polyworld/.deps/mummy/src",
+          "--path:/Users/me/p/polyworld/.deps/marky/src",
+          "-d:useVulkan",
+          "-d:shadyBinaryShaders",
+          "games/light_vs_dark/lvd.nim"
+        ],
+        "cwd": "/Users/me/p/polyworld",
+        "exitCode": 0,
+        "seconds": 10.828,
+        "log": "tmp/shared-lowlevel/lvd-windows-vulkan.log"
+      },
+      {
+        "name": "lvd-macos-opengl",
+        "command": [
+          "nim",
+          "check",
+          "-d:release",
+          "games/light_vs_dark/lvd.nim"
+        ],
+        "cwd": "/Users/me/p/polyworld",
+        "exitCode": 0,
+        "seconds": 11.071,
+        "log": "tmp/shared-lowlevel/lvd-macos-opengl.log"
+      },
+      {
+        "name": "lvd-windows-directx-packaged-shaders",
+        "command": [
+          "nim",
+          "check",
+          "--skipProjCfg:on",
+          "--skipParentCfg:on",
+          "--skipUserCfg:on",
+          "--noNimblePath",
+          "--os:windows",
+          "--cpu:amd64",
+          "-d:release",
+          "-d:noAutoGLerrorCheck",
+          "-d:nimTypeNames",
+          "-d:flatty64",
+          "-d:ssl",
+          "-d:bassyNative",
+          "--path:/Users/me/p/polyworld/src",
+          "--path:/Users/me/p/polyworld/.deps/bassy/src",
+          "--path:/Users/me/p/polyworld/.deps/curly/src",
+          "--path:/Users/me/p/polyworld/.deps/libcurl",
+          "--path:/Users/me/p/polyworld/.deps/fixxy/src",
+          "--path:/Users/me/p/polyworld/.deps/silky/src",
+          "--path:/Users/me/p/polyworld/.deps/pixie/src",
+          "--path:/Users/me/p/polyworld/.deps/vmath/src",
+          "--path:/Users/me/p/polyworld/.deps/chroma/src",
+          "--path:/Users/me/p/polyworld/.deps/zippy/src",
+          "--path:/Users/me/p/polyworld/.deps/flatty/src",
+          "--path:/Users/me/p/polyworld/.deps/nimsimd/src",
+          "--path:/Users/me/p/polyworld/.deps/bumpy/src",
+          "--path:/Users/me/p/polyworld/.deps/spacy/src",
+          "--path:/Users/me/p/polyworld/.deps/pathy/src",
+          "--path:/Users/me/p/polyworld/.deps/crunchy/src",
+          "--path:/Users/me/p/polyworld/.deps/shady/src",
+          "--path:/Users/me/p/polyworld/.deps/windy/src",
+          "--path:/Users/me/p/polyworld/.deps/slappy/src",
+          "--path:/Users/me/p/polyworld/.deps/openal/src",
+          "--path:/Users/me/p/polyworld/.deps/supersnappy/src",
+          "--path:/Users/me/p/polyworld/.deps/opengl/src",
+          "--path:/Users/me/p/polyworld/.deps/urlly/src",
+          "--path:/Users/me/p/polyworld/.deps/ws/src",
+          "--path:/Users/me/p/polyworld/.deps/dx12/src",
+          "--path:/Users/me/p/polyworld/.deps/vk14/src",
+          "--path:/Users/me/p/polyworld/.deps/metal4/src",
+          "--path:/Users/me/p/polyworld/.deps/jsony/src",
+          "--path:/Users/me/p/polyworld/.deps/fluffy/src",
+          "--path:/Users/me/p/polyworld/.deps/gltf/src",
+          "--path:/Users/me/p/polyworld/.deps/webby/src",
+          "--path:/Users/me/p/polyworld/.deps/noisy/src",
+          "--path:/Users/me/p/polyworld/.deps/benchy/src",
+          "--path:/Users/me/p/polyworld/.deps/mummy/src",
+          "--path:/Users/me/p/polyworld/.deps/marky/src",
+          "-d:useDirectX",
+          "-d:shadyBinaryShaders",
+          "games/light_vs_dark/lvd.nim"
+        ],
+        "cwd": "/Users/me/p/polyworld",
+        "exitCode": 0,
+        "seconds": 9.314,
+        "log": "tmp/shared-lowlevel/lvd-windows-directx-packaged-shaders.log",
+        "note": "Use packaged shader binaries for semantic checks; initial invocation attempted host-incompatible Windows compile-time shader output paths."
+      }
+    ]
+  },
+  "notes": [
+    "Metal core and shader-binding tests were rebuilt and rerun against final source after replacing a copied binding with a borrowed template alias.",
+    "Windows semantic checks use packaged shaders; the initial DX12 host-path tooling failure and successful retry are both retained. These are not Windows GPU runtime tests."
+  ],
+  "metalFinalOutput": {
+    "test_metal_shader_bindings": [
+      "Metal shared stage names, resource rebinding, and sampler changes passed"
+    ],
+    "test_metal_core": [
+      "Metal rendering, MSAA, stencil, viewport, UI and uploads passed"
+    ],
+    "test_metal_sampling": [
+      "Metal normalized vertices, sampler axes, filtering, and limits passed"
+    ],
+    "test_metal_resource_ordering": [
+      "Metal vertex and large-uniform draw ordering passed"
+    ],
+    "test_metal_pass_reuse": [
+      "Metal pass reuse pixels and counters passed, samples=1",
+      "Metal pass reuse pixels and counters passed, samples=4"
+    ],
+    "test_metal_frames_in_flight": [
+      "Metal queued frames, partial uploads, resizing and shutdown passed"
+    ]
+  }
+}

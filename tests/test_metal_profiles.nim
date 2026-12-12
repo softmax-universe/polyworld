@@ -8,6 +8,9 @@ import polyworld/backends/metal/profiles
 let firstEpoch = resetMetalProfile()
 doAssert profileEpoch() == firstEpoch
 profileRenderPass()
+profileDraw(12)
+profileEndRenderPass()
+profileRenderPass()
 let oldSubmission = profileSubmitCommandBuffer()
 doAssert oldSubmission == firstEpoch
 
@@ -16,6 +19,9 @@ doAssert secondEpoch != firstEpoch
 profileEndRenderPass()
 let newSubmission = profileSubmitCommandBuffer()
 doAssert newSubmission == secondEpoch
+profileRenderPass()
+profileDraw(18)
+profileDraw(6)
 
 profileCompleteCommandBuffer(1.0, 1.25, oldSubmission)
 let pending = readMetalProfile()
@@ -45,7 +51,9 @@ doAssert lifetime.pendingBuffers == 0
 doAssert lifetime.gpuTimedBuffers == 2
 doAssert lifetime.gpuUntimedBuffers == 1
 doAssert lifetime.gpuMs == 750.0
-doAssert lifetime.renderPasses == 1
+doAssert lifetime.renderPasses == 3
 doAssert lifetime.emptyPasses == 1
+doAssert interval.drawCalls == 2 and interval.drawVertices == 24
+doAssert lifetime.drawCalls == 3 and lifetime.drawVertices == 36
 
 echo "Metal profile epoch accounting passed"

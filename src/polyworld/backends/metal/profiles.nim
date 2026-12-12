@@ -5,7 +5,7 @@ when defined(metalProfile):
   type MetalFrameProfile* = object
     gpuMs*: float64
     gpuTimedBuffers*, gpuUntimedBuffers*: int
-    renderPasses*, emptyPasses*, drawCalls*, blitPasses*: int
+    renderPasses*, emptyPasses*, drawCalls*, drawVertices*, blitPasses*: int
     commandBuffers*, totalCommandBuffers*: int
     submittedBuffers*, pendingBuffers*: int
     backpressureWaits*, completionWaits*: int
@@ -50,10 +50,12 @@ when defined(metalProfile):
       if passEpoch == currentEpoch:
         inc frameProfile.emptyPasses
 
-  proc profileDraw*() {.inline.} =
-    ## Counts one engine draw command regardless of instance or vertex count.
+  proc profileDraw*(vertices = 0) {.inline.} =
+    ## Counts commands and submitted vertices/indices, including all instances.
     inc frameProfile.drawCalls
     inc lifetimeProfile.drawCalls
+    frameProfile.drawVertices += vertices
+    lifetimeProfile.drawVertices += vertices
     inc passDraws
 
   proc profileBlitPass*() {.inline.} =

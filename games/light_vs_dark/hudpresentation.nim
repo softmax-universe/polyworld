@@ -112,7 +112,8 @@ proc drawTrainingFunding*(sk: Silky, slot: GameUiPanel,
       side = min(14'f32, slot.size.x * 0.45'f32)
       at = slot.origin + vec2(slot.size.x - side - 2, 4)
     sk.drawRect(at, vec2(side), rgbx(13, 22, 35, 255))
-    sk.drawSprite("loop", at, vec2(side), rgbx(161, 225, 179, 255))
+    let icon = if side == 14: "loop.14" else: "loop"
+    sk.drawSprite(icon, at, vec2(side), rgbx(161, 225, 179, 255))
 
 proc drawTrainingFoodWait*(sk: Silky, slot: GameUiPanel) =
   ## Marks a completed trainee that needs more food to spawn.

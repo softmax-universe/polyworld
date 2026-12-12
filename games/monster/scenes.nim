@@ -9,6 +9,7 @@ import
   ../light_vs_dark/appearances as lvdlooks,
   ../light_vs_dark/content as lvdcontent,
   common, maps, resources, selections
+from silky import Silky, atlasTextureId
 
 const
   BuildingNames = ["town_hall", "farm"]
@@ -56,7 +57,7 @@ type
     creatureText: WorldText
     labelFont: FontAtlas
     atlasSize: int
-    labelTexture: GLuint
+    ui: Silky
     closed: bool
 
 proc addBox(node: Node, position, size, tint: Vec3) =
@@ -275,8 +276,7 @@ proc addClip(model: CharacterModel, manifest: Manifest, name: string) =
 proc newMonsterScene*(
   window: Window,
   map: MonsterMap,
-  atlas: SilkyAtlas,
-  atlasTexture: GLuint
+  ui: Silky
 ): MonsterScene =
   ## Loads the village, generated woodland, and the temporary LvD creature.
   result = MonsterScene()
@@ -408,17 +408,7 @@ proc newMonsterScene*(
     setEnvironmentPalette(scene.characters.toon)
     scene.labels = initWorldBarRenderer()
     scene.selectionOutline = initSelectionOutline()
-    scene.labelTexture = atlasTexture
-    let font = atlas.fonts["WorldName"]
-    scene.labelFont = font
-    scene.atlasSize = atlas.size
-    for place in map.landmarks:
-      scene.landmarkTexts.add layoutText(
-        font, atlas.size, place.name, height = 0.55'f, maximumWidth = 8'f
-      )
-    scene.creatureText = layoutText(
-      font, atlas.size, "Moss", height = 0.75'f
-    )
+    scene.ui = ui
   except CatchableError as error:
     scene.close()
     raise newException(MonsterError, "Cannot load the meadow: " & error.msg)
@@ -438,6 +428,28 @@ proc creatureClip(world: World): string =
     else:
       discard
   "Idle_Loop"
+
+proc refreshLabels(scene: MonsterScene, map: MonsterMap) =
+  ## Rebuilds normalized world UVs if packing at a new zoom grew the atlas.
+  let atlas = scene.ui.atlas
+  if scene.atlasSize == atlas.size:
+    return
+  scene.atlasSize = atlas.size
+  scene.labelFont = atlas.fonts["WorldName"]
+  scene.villagerTexts.setLen(0)
+  scene.villageTexts.setLen(0)
+  scene.landmarkTexts.setLen(0)
+  for place in map.landmarks:
+    scene.landmarkTexts.add layoutText(
+      scene.labelFont,
+      atlas.size,
+      place.name,
+      height = 0.55'f,
+      maximumWidth = 8'f
+    )
+  scene.creatureText = layoutText(
+    scene.labelFont, atlas.size, "Moss", height = 0.75'f
+  )
 
 proc updateText(
   scene: MonsterScene,
@@ -858,6 +870,7 @@ proc drawScene*(
       scene.supplies.drawProp(item.name, item.position, item.yaw,
         item.size, viewProjection)
   scene.selectionOutline.drawOutline()
+  scene.refreshLabels(world.map)
   scene.labels.clear()
   let labelScale = clamp(cameraDistance / 40, 1'f, 1.25'f)
   for i, place in world.map.landmarks:
@@ -889,4 +902,9 @@ proc drawScene*(
     scene.creatureText, position + vec3(0, 3.7'f, 0),
     LabelInk, LabelBackground
   )
-  scene.labels.draw(viewProjection, cameraRight, cameraUp, scene.labelTexture)
+  scene.labels.draw(
+    viewProjection,
+    cameraRight,
+    cameraUp,
+    scene.ui.atlasTextureId()
+  )

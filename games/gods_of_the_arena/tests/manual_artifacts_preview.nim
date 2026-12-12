@@ -12,15 +12,14 @@ let
     ivec2(width.int32, height.int32), visible = false)
 window.makeContextCurrent()
 loadExtensions()
-let builder = newHudAtlas(4096)
+let art = newHudArt(4096)
 for item in ShopItems:
   let icon = readImage(DataRoot / "items" /
     (item.itemSpec.icon & ".png")).resize(128, 128)
-  doAssert builder.addImage(itemIconKey(item), icon)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = 1
+  doAssert art.addImage(itemIconKey(item), icon)
+let sources = newHudSources(art)
+sources.addDefaultFonts()
+let sk = newHudUi(window, sources)
 
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

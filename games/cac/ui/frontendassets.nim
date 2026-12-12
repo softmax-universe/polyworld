@@ -3,13 +3,15 @@ import
   std/[os, strutils, tables],
   pixie, pixie/fileformats/svg, silky, vmath,
   polyworld/[assets, common, lobbies, menus],
-  ../baseset, ../paths, amethystart, amethystmaterial, binderart, cardfaces,
-  silkyfaces
+  ../baseset, ../paths, amethystart, amethystcontrols, amethystfonts,
+  amethystmaterial, binderart, cardfaces, settingart, silkyfaces
 
 const
   FrontendBackgroundPath* =
     DataRoot & "/cac/loading/source/moonlit-table.png"
   FrontendBackgroundWidth = 1672
+  HomeDiscSize* = 72.0'f
+  HomeChipHeight* = 56.0'f
 
 const HomeTileCards* = ["Commander", "Rally", "Study"]
   ## The cards whose art the Home screen's tiles show, in the tiles' order:
@@ -123,19 +125,13 @@ proc wordmarkImage*(width: int): Image =
   whole.subImage(left, upper, right - left + 1, lower - upper + 1)
 
 proc addHomeTiles(builder: AtlasBuilder) =
-  ## Packs the tiles' art now, so the UI atlas has it even where card faces
-  ## aren't added; addFaceAssets then finds it already packed. Then the
-  ## corner icons and the logo.
+  ## Shares the home illustrations with the card faces and packs the logo.
   for name in HomeTileCards:
     for card in baseCards:
       if card.name == name and card.artKey notin builder.atlas.entries and
           not builder.addImage(card.artKey, card.cardArtImage()):
         raise newException(MenusError,
           "The UI atlas is too small for the Home screen's tiles")
-  for (name, paths) in HomeIcons:
-    if not builder.addImage(name, decodeImage(homeIconSvg(paths))):
-      raise newException(MenusError,
-        "The UI atlas is too small for the Home screen's icons")
   if not builder.addImage("home-wordmark", wordmarkImage(HomeLogoPixels)):
     raise newException(MenusError,
       "The UI atlas is too small for the Home screen's logo")
@@ -178,10 +174,12 @@ proc drawPill*(sk: Silky, area: Rect, color: ColorRGBX) =
   let
     disc = sk.atlas.entries["deck-disc"]
     radius = area.h * 0.5'f32
-    # The disc's circle, inset 2 texels in its 128: its left and right
-    # halves.
-    corner = vec2(disc.x.float32 + 2, disc.y.float32 + 2)
-    half = vec2(disc.width.float32 * 0.5'f32 - 2, disc.height.float32 - 4)
+    inset = disc.width.float32 * (2.0'f / 128.0'f)
+    corner = vec2(disc.x.float32, disc.y.float32) + vec2(inset)
+    half = vec2(
+      disc.width.float32 * 0.5'f - inset,
+      disc.height.float32 - 2 * inset
+    )
   sk.drawQuad(area.xy, vec2(radius, area.h), corner, half, color)
   sk.drawRect(vec2(area.x + radius, area.y),
     vec2(max(0, area.w - radius * 2), area.h), color)
@@ -194,20 +192,11 @@ const ChevronSvg = """<svg xmlns="http://www.w3.org/2000/svg" width="48"
   <path d="M6 9l6 6 6-6"/></svg>"""
 
 proc addDeckAssets(builder: AtlasBuilder) =
-  ## The Decks screen's own images: the trash icon and the round button it
-  ## sits on, the dashed pocket of the New Deck slot, and the glow under a
-  ## hovered deck.
+  ## Packs the dashed pocket, fade and hover glow with the fixed artwork.
   proc add(name: string, image: Image) =
     if not builder.addImage(name, image):
       raise newException(MenusError,
         "The UI atlas is too small for the Decks screen")
-  add("deck-trash", decodeImage(TrashIconSvg))
-  let disc = newImage(128, 128)
-  disc.fillPath(block:
-    let path = newPath()
-    path.circle(64, 64, 62)
-    path, rgba(255, 255, 255, 255))
-  add("deck-disc", disc)
   let
     pocket = newImage(DeckPocketSize.x.int, DeckPocketSize.y.int)
     inner = rect(3, 3, DeckPocketSize.x - 6, DeckPocketSize.y - 6)
@@ -219,7 +208,6 @@ proc addDeckAssets(builder: AtlasBuilder) =
   context.setLineDash(@[16'f32, 10])
   context.strokeRoundedRect(inner, 15)
   add("deck-pocket", pocket)
-  add("deck-chevron", decodeImage(ChevronSvg))
   # The fade over a deck line's art: the line's slate, thinning to the right.
   let fade = newImage(256, 4)
   fade.fill(block:
@@ -242,39 +230,15 @@ proc addDeckAssets(builder: AtlasBuilder) =
   add("deck-glow", glow)
 
 proc addAmethystAssets(builder: AtlasBuilder) =
+  ## Preserves the original painted layers and their source coordinates.
   let root = amethystRoot()
-  for name in AmethystSettingsAssets:
-    if not builder.addImage("amethyst/settings/" & name,
-        readImage(root / "settings" / (name & ".png")), pixelScale = 2):
-      raise newException(MenusError, "Settings controls do not fit the UI atlas")
   for skin in AmethystSkins:
+    if skin.isControl:
+      continue
     let frame = readImage(root / skin.frame)
-    if skin.id in ["button-primary-normal", "button-primary-prominent",
-        "button-secondary-compact", "button-destructive-normal", "button-icon-normal"]:
-      if not builder.addImage("amethyst/glow/" & skin.id, amethystButtonGlow(frame)):
-        raise newException(MenusError, "Button glow does not fit the UI atlas")
-    if skin.id == "button-primary-focus":
-      # Keep the supplied OUTER focus paint independent of the body skin.
-      # Alpha-isolate its inner octagon; the remaining pixels are original
-      # artwork, including the dark gap. Hover/press may then coexist with it.
-      let
-        left = skin.body[0] - 1
-        top = skin.body[1] - 1
-        right = skin.body[0] + skin.body[2]
-        bottom = skin.body[1] + skin.body[3]
-        cut = 19
-      for y in 0 ..< frame.height:
-        for x in 0 ..< frame.width:
-          if x >= left and x <= right and y >= top and y <= bottom and
-              x + y >= left + top + cut and
-              x - y >= left - bottom + cut and
-              x - y <= right - top - cut and
-              x + y <= right + bottom - cut:
-            frame[x, y] = rgbx(0, 0, 0, 0)
     if not builder.addImage("amethyst/frame/" & skin.id, frame):
       raise newException(MenusError, "Amethyst frames do not fit the UI atlas")
-    if skin.id != "button-primary-focus" and
-        not builder.addImage("amethyst/face/" & skin.id,
+    if not builder.addImage("amethyst/face/" & skin.id,
           amethystFaceImage(skin, readImage(root / skin.face))):
       raise newException(MenusError, "Amethyst faces do not fit the UI atlas")
   let
@@ -313,42 +277,35 @@ proc addAmethystAssets(builder: AtlasBuilder) =
     if not builder.addImage("amethyst/match-class/" & icon,
         readImage(root / "icons/hd" / (icon & ".png"))):
       raise newException(MenusError, "Match class glyphs do not fit the UI atlas")
-  for (name, pixels) in [("life-heart", 416), ("energy-gem", 144),
-      ("energy-ready", 72), ("energy-spent", 72), ("energy-locked", 72)]:
-    # Larger match symbols keep the original SVG silhouettes crisp. Frozen
-    # hud/* entries retain their original pixels and colors for other paths.
-    var source = readFile(artworkRoot() / "ui/hud" / (name & ".svg"))
-    if name == "energy-spent":
-      source = source.replace("#243a3f", "#6f627f").replace("#729591", "#b2a2c4").
-        replace("#84988c", "#d2bedf")
-    elif name == "energy-locked":
-      source = source.replace("#121a1e", "none").replace("#444b48", "#91839f").
-        replace("#49514d", "none")
-    if not builder.addImage("amethyst/match-stat/" & name,
-        newImage(parseSvg(source, pixels, pixels))):
-      raise newException(MenusError, "Match life/energy glyphs do not fit the UI atlas")
-  let font = root / "fonts/Gelasio-Bold.ttf"
-  builder.addFont(font, "AmethystAction", 44, pixelScale = 2)
-  builder.addFont(font, "AmethystTitle", 60, pixelScale = 2)
-  builder.addFont(DefaultFontPath, "AmethystInput", 36, pixelScale = 2)
-  builder.addFont(DefaultFontPath, "AmethystHelper", 26,
-    chars = AsciiGlyphs & @["·"], pixelScale = 2)
   if not builder.addImage("amethyst/clear-textbox", newImage(32, 32)):
     raise newException(MenusError, "Amethyst editor does not fit the UI atlas")
 
+proc addFrontendSources*(sources: AtlasSources) =
+  ## Rasterizes the frontend controls, icons and fonts at each UI density.
+  sources.addAmethystControls()
+  sources.addSettingsArt()
+  sources.addAmethystFonts(amethystRoot())
+  sources.addLobbyFonts()
+  sources.addFont(DefaultFontPath, "MenuDefault", 18)
+  sources.addFont(BoldFontPath, "MenuHeading", 32)
+  sources.addFont(DefaultFontPath, "MenuHud", 15)
+  sources.addFont(DefaultFontPath, "MenuSmall", 12)
+  let display = readTypeface(artworkRoot() / "cards/fonts/Grenze-SemiBold.ttf")
+  sources.addFont(display, "HomeTitle", 60)
+  sources.addFont(display, "MenuDisplay", 34)
+  sources.addFont(display, "HomeSmall", 24)
+  for (name, paths) in HomeIcons:
+    let side =
+      if name == "home-player": HomeChipHeight * 0.5'f
+      else: HomeDiscSize * 0.52'f
+    sources.addSvg(name, homeIconSvg(paths), vec2(side))
+  sources.addSvg("deck-trash", TrashIconSvg, vec2(32))
+  sources.addSvg("deck-chevron", ChevronSvg)
+  sources.addSvg("deck-disc", """<svg viewBox="0 0 128 128">
+    <circle cx="64" cy="64" r="62" fill="#ffffff"/></svg>""")
+
 proc addFrontendAssets*(builder: AtlasBuilder) =
-  ## Adds the Home tiles' art, display type, lobby fonts and the table
-  ## backdrop.
-  builder.addLobbyFonts()
-  builder.addFont(DefaultFontPath, "MenuDefault", 18)
-  builder.addFont(BoldFontPath, "MenuHeading", 32)
-  builder.addFont(DefaultFontPath, "MenuHud", 15)
-  builder.addFont(DefaultFontPath, "MenuSmall", 12)
-  let displayFont = artworkRoot() / "cards/fonts/Grenze-SemiBold.ttf"
-  builder.addFont(displayFont, "HomeTitle", 60)
-  builder.addFont(displayFont, "MenuDisplay", 34)
-  # Home's name pill and corner button captions.
-  builder.addFont(displayFont, "HomeSmall", 24)
+  ## Packs the fixed illustrations, painted materials and table backdrop.
   builder.addHomeTiles()
   let
     original = readImage(FrontendBackgroundPath)

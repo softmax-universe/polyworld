@@ -2,7 +2,7 @@
 ## choice's whole faces for the choose screen, the HUD's images and its
 ## fonts must fit it. Building it raises when they outgrow it.
 import std/[os, tables]
-import pixie, pixie/fileformats/svg, vmath
+import pixie, pixie/fileformats/svg, silky, vmath
 import ../app, ../paths, ../ui/[amethystart, amethystmaterial, cardfaces]
 
 proc testAtlasFits() =
@@ -69,7 +69,8 @@ proc testAtlasFits() =
     doAssert builder.atlasImage.subImage(light.x, light.y, light.width,
       light.height).data == amethystPlayerLight(readImage(amethystRoot() /
       AmethystPlayerPanel.frame)).data
-    for (name, pixels) in [("life-heart", 416), ("energy-gem", 144), ("energy-ready", 72)]:
+    for (name, pixels) in [("life-heart", 86), ("energy-gem", 31),
+        ("energy-ready", 19)]:
       let
         entry = builder.atlas.entries["amethyst/match-stat/" & name]
         source = newImage(parseSvg(readFile(artworkRoot() / "ui/hud" / (name & ".svg")),
@@ -83,6 +84,27 @@ proc testAtlasFits() =
     let future = builder.atlas.entries["amethyst/match-stat/energy-locked"]
     doAssert builder.atlasImage[future.x + future.width div 2,
       future.y + future.height div 2].a == 0, "Future capacity should be a hollow ring"
+    let
+      zoomed = builder.rebuild(1.25'f)
+      atlas = zoomed.atlas
+    for key in ["card/back", "home-wordmark", "amethyst/frame/match-player"]:
+      doAssert atlas.entries[key] == builder.atlas.entries[key]
+    for key in [
+      "hud/button", "home-player", "amethyst/settings/radio-ring",
+      "amethyst/match-stat/life-heart", "button.9patch",
+      "amethyst/frame/button-primary-normal", "amethyst/face/dropdown",
+      "amethyst/frame/combo-open-36", "amethyst/icon/check-selected"
+    ]:
+      doAssert atlas.entries[key].rasterScale == 1.25'f
+      doAssert atlas.entries[key].logicalSize ==
+        builder.atlas.entries[key].logicalSize
+    for key in ["Default", "Hud", "Heading", "AmethystHelper", "LobbyTitle"]:
+      doAssert atlas.fonts[key].rasterScale == 1.25'f
+      doAssert atlas.fonts[key].lineHeight ==
+        builder.atlas.fonts[key].lineHeight
+    doAssert atlas.entries["amethyst/settings/radio-ring"].width == 30
+    doAssert not zoomed.needsRebuild(1.25'f)
+    doAssert zoomed.needsRebuild(1.5'f)
     echo "Every card face part, the HUD and its fonts fit the UI atlas"
     echo "Original amethyst glyph pixels and alpha are preserved in the atlas"
     echo "Stronger face materials and the separate golden turn action are packed"

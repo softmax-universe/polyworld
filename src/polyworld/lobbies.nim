@@ -72,7 +72,11 @@ proc lobbyIcon*(
     tint = rgbx(240, 237, 225, 255)
 ) =
   ## Draws a shared neutral icon with an optional team tint.
-  sk.drawSprite(name, at, vec2(size), tint)
+  let variant = name & "." & $size.int
+  if size == size.int.float32 and variant in sk.atlas.entries:
+    sk.drawImage(variant, at, tint)
+  else:
+    sk.drawSprite(name, at, vec2(size), tint)
 
 proc lobbyTitle*(sk: Silky, title, icon: string, center: Vec2) =
   ## Centers the icon and measured title together on a shared baseline.

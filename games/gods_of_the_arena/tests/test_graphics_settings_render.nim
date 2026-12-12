@@ -20,12 +20,10 @@ proc verifySettings(size: IVec2): Image =
       removeDir(directory)
   window.makeContextCurrent()
   loadExtensions()
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
-  sk.uiScale = window.size.x.float32 / 1100
+  let sources = newHudSources(newHudArt(2048))
+  sources.addDefaultFonts()
   let
+    sk = newHudUi(window, sources, window.size.x.float32 / 1100)
     width = window.size.x.int
     height = window.size.y.int
     origin = vec2(190, 70)

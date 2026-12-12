@@ -8,6 +8,7 @@ export sharedHomes except MenuImages
 
 const
   HomeSize = vec2(1672, 941)
+  GotaButtonHeight* = when defined(emscripten): 76 else: 70
   DesktopLabels = ["Single Player", "Multiplayer", "Replays", "Settings", "Exit"]
   DesktopImages = [
     "button-single-player", "button-multiplayer", "button-settings",
@@ -56,7 +57,7 @@ proc drawGotaHome*(sk: Silky, window: Window, focus: var int): GotaHomeAction =
     for index, label in DesktopLabels:
       let
         at = origin + vec2(596, 490 + index.float32 * 80)
-        size = vec2(480, 70)
+        size = vec2(480, GotaButtonHeight)
         panel = GameUiPanel(origin: at, size: size)
         hovered = panel.contains(sk.mousePos)
       if hovered and window.mouseDelta != ivec2(0):

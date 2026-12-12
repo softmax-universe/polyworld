@@ -16,6 +16,11 @@ const
   PanelMinimap = vec2(252, 296)
   HudClearance = 24.0'f32
   RosterRowHeight = 36.0'f32
+  ScoreButtons = [
+    ("score.button", staticRead("skin/score.svg")),
+    ("score.hover", staticRead("skin/score.hover.svg")),
+    ("score.down", staticRead("skin/score.down.svg"))
+  ]
 
   VillagerColors*: array[VillagerCount, ColorRGBX] = [
     rgbx(226, 108, 92, 255),   # Ivan
@@ -29,15 +34,21 @@ const
     rgbx(196, 132, 190, 255)   # Egor
   ]
 
-var scorePresentation*: ScorePresentation
-
-var villagerPortraitKeys: array[VillagerCount, string]
+var
+  scorePresentation*: ScorePresentation
+  hudZoomPercent* = 100
+  villagerPortraitKeys: array[VillagerCount, string]
 for slot in 0 ..< VillagerCount:
   villagerPortraitKeys[slot] = "hlf_p" & $slot
 
 proc villagerPortraitKey*(slot: int32): string =
-  ## Returns the atlas name packed from one villager's profile PNG.
+  ## Returns the atlas name of a portrait rendered from the villager model.
   villagerPortraitKeys[slot]
+
+proc addScoreButtons*(sources: AtlasSources) =
+  ## Rasterizes the scorecard's sage buttons at the current HUD zoom.
+  for (name, svg) in ScoreButtons:
+    sources.addSvg(name, svg)
 
 type
   HudChrome = object
@@ -65,13 +76,13 @@ proc hudLayoutFits(layoutSize: Vec2): bool =
   )
 
 proc hudUiScale*(windowSize: Vec2): float32 =
-  ## Applies the shared scale preference to the HUD and scorecard.
+  ## Applies keyboard zoom to the automatic HUD and scorecard layout.
   let automatic =
     if run.world.phase in {ScorePhase, GameOverPhase}:
       fitUiScale(windowSize, scoreLayoutFits, ScoreUiScales)
     else:
       fitUiScale(windowSize, hudLayoutFits, UiCrispSteps)
-  selectedUiScale(automatic)
+  selectedUiScale(automatic) * hudZoomPercent.float32 / 100
 
 proc hudUiScale*(window: Window): float32 =
   ## Returns the stepped Silky scale that fits the HUD on this window.
@@ -466,9 +477,19 @@ proc drawUi*(
       let
         panel = chrome.layout.panel(GameUiRegion.Center,
           vec2(ScorecardWidth, ScorecardHeight))
-        button = GameUiPanel(origin: panel.origin + vec2(440, 580),
-          size: vec2(340, 28))
-      sk.drawRect(button.origin, button.size, rgbx(55, 66, 55, 255))
+        size = sk.getImageSize("score.button")
+        button = GameUiPanel(
+          origin: panel.origin + vec2((panel.size.x - size.x) / 2, 580),
+          size: size
+        )
+        face =
+          if not sk.hovered(button):
+            "score.button"
+          elif window.mouseDown(MouseLeft):
+            "score.down"
+          else:
+            "score.hover"
+      sk.drawImage(face, button.origin)
       sk.drawLabel((if finalNight: "Finish match" else: "Next morning"),
         button.origin, button.size, rgbx(240, 226, 180, 255), "Small", CenterAlign)
       if window.clicked(sk, button):

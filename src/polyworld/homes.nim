@@ -5,9 +5,9 @@ import
   chrome, gameuis, menus, sounds
 
 const
-  MenuImages* = [
-    "background", "logo", "button-single-player", "button-multiplayer",
-    "button-settings", "button-exit"
+  MenuImages* = ["background", "logo"]
+  HomeButtons = [
+    "button-single-player", "button-multiplayer", "button-settings", "button-exit"
   ]
   HomeSize = vec2(1672, 941)
   HomeLabels = ["Single Player", "Multiplayer", "Settings", "Exit"]
@@ -18,11 +18,11 @@ type HomeAction* = enum
 proc addHomeAssets*(
     builder: AtlasBuilder, root: string, images: openArray[string] = MenuImages
 ) =
-  ## Packs the generated menu art, trimming empty space around button faces.
-  if images.len notin [2, MenuImages.len]:
+  ## Packs the background and logo beside the separately rasterized SVG buttons.
+  if images.len != MenuImages.len:
     raise newException(
       MenusError,
-      "Expected a background and logo with optional art for four buttons."
+      "Expected a menu background and logo."
     )
   let
     shade = newImage(256, 256)
@@ -40,26 +40,6 @@ proc addHomeAssets*(
     raise newException(MenusError, "The UI atlas is too small for menu shade")
   for i, name in images:
     var picture = readImage(root / (name & ".png"))
-    if i >= 2:
-      var
-        left = picture.width
-        top = picture.height
-        right, bottom: int
-      for y in 0 ..< picture.height:
-        for x in 0 ..< picture.width:
-          if picture[x, y].a > 200:
-            left = min(left, x)
-            top = min(top, y)
-            right = max(right, x)
-            bottom = max(bottom, y)
-      if left > right or top > bottom:
-        raise newException(MenusError, "Empty menu button: " & name)
-      let padding = max(1, picture.width div 200)
-      left = max(0, left - padding)
-      top = max(0, top - padding)
-      right = min(picture.width - 1, right + padding)
-      bottom = min(picture.height - 1, bottom + padding)
-      picture = picture.subImage(left, top, right - left + 1, bottom - top + 1)
     let
       limit = if i == 0: 1672 else: 768
       ratio = min(1.0, limit.float / picture.width.float)
@@ -118,7 +98,7 @@ proc drawHome*(sk: Silky, window: Window, focus: var int,
       tint = if active: 255'u8 else: 226'u8
       ink = if i == 0: rgbx(39, 24, 10, 255) else: rgbx(255, 242, 213, 255)
     sk.drawSprite(
-      "home-" & MenuImages[i + 2], position, buttonSize,
+      "home-" & HomeButtons[i], position, buttonSize,
       rgbx(tint, tint, tint, 255)
     )
     sk.drawLabel(HomeLabels[i], position, buttonSize, ink, "H1", CenterAlign)

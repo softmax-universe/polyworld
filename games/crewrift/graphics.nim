@@ -8,7 +8,8 @@ import
   sim, maps, cameras, game, replays, skins, stars
 
 const
-  AtlasPath = TmpRoot & "/crewrift.atlas.png"
+  PanelPatch = "crew.panel.9patch"
+  PanelSvg = staticRead("data/panel.9patch.svg")
   CrewHeight = 1.8'f
   CrewLibrary = DataRoot & "/characters/chargen"
   CrewClips = ["Idle_Loop", "Walk_Loop", "Interact"]
@@ -137,6 +138,10 @@ proc inside(mouse, origin, size: Vec2): bool =
   mouse.x >= origin.x and mouse.y >= origin.y and
     mouse.x < origin.x + size.x and mouse.y < origin.y + size.y
 
+proc drawPlate(sk: Silky, origin, size: Vec2, tint: ColorRGBX) =
+  ## Tints the same rounded SVG frame for panels, cards and chat controls.
+  sk.draw9Patch(PanelPatch, 5, origin, size, tint)
+
 proc label(
   sk: Silky,
   text: string,
@@ -145,7 +150,7 @@ proc label(
   font = "Hud",
   height = 24.0'f
 ) =
-  ## Draws one clipped label in window pixel coordinates.
+  ## Draws one clipped label in logical HUD coordinates.
   sk.drawLabel(text, vec2(x, y), vec2(width, height), tint, font)
 
 proc rosterPanel(
@@ -168,14 +173,14 @@ proc drawRoster(
   game: Game,
   state: var ViewState,
   slot: int,
-  transportHeight: float32
+  layout: GameUiLayout
 ): bool =
   ## Shows each portrait, name, and task count, kill count, or dead status.
   let
     world = game.world
     panel = rosterPanel(
-      window.size.vec2,
-      transportHeight,
+      layout.size,
+      layout.transportHeight,
       world.players.len
     )
     content = GameUiPanel(
@@ -184,13 +189,12 @@ proc drawRoster(
     )
     totalHeight = world.players.len.float32 *
       (RosterRowHeight + RosterRowGap) - RosterRowGap
-  sk.drawRect(panel.origin, panel.size, Panel)
+  sk.drawPlate(panel.origin, panel.size, Panel)
   sk.label("CREW / " & $world.players.len,
     panel.origin.x + 16, panel.origin.y + 10, 270, Ink, "Bold")
   let scrollEnd = max(0.0'f, totalHeight - content.size.y)
-  if panel.contains(window.mousePos.vec2) and
-    not mouseOverDebugMenu(window.mousePos.vec2):
-      state.rosterScroll -= window.scrollDelta.y * 18
+  if panel.contains(sk.mousePos) and not mouseOverDebugMenu(sk.mousePos):
+    state.rosterScroll -= window.scrollDelta.y * 18
   state.rosterScroll = clamp(state.rosterScroll, 0.0'f, scrollEnd)
   sk.pushClipRect(rect(content.origin, content.size))
   var y = content.origin.y - state.rosterScroll
@@ -211,7 +215,7 @@ proc drawRoster(
       )
       x = card.origin.x + 60
       width = card.size.x - 68
-    sk.drawRect(card.origin, card.size,
+    sk.drawPlate(card.origin, card.size,
       if selected: rgbx(40, 66, 91, 245) else: rgbx(24, 37, 56, 245))
     sk.drawWellImage(portrait, portraitKey(i),
       color = (if crew.alive: White else: rgbx(160, 172, 186, 255)),
@@ -234,9 +238,9 @@ proc drawRoster(
       status = "Tasks: " & $remaining
     sk.label(status, x, card.origin.y + 29, width, Muted, "Small")
     if window.buttonPressed[MouseLeft] and
-      not mouseOverDebugMenu(window.mousePos.vec2) and
-      content.contains(window.mousePos.vec2) and
-      portrait.contains(window.mousePos.vec2) and
+      not mouseOverDebugMenu(sk.mousePos) and
+      content.contains(sk.mousePos) and
+      portrait.contains(sk.mousePos) and
       (crew.alive or i == slot) and world.visibleFrom(slot, crew.x, crew.y):
         state.camera.selectCrew([i])
         result = true
@@ -359,7 +363,7 @@ proc drawDiscussion(
     seconds = (world.voteState.voteTimer + TargetFps - 1) div TargetFps
     canInteract = slot >= 0 and not game.playback and
       game.frame >= game.recording.frames.len and world.players[slot].alive and
-      not mouseOverDebugMenu(window.mousePos.vec2)
+      not mouseOverDebugMenu(sk.mousePos)
   sk.label($seconds & "s left", origin.x + width - 124,
     origin.y + 28, 100, Muted)
   let caller = world.meetingCallCallerIndex()
@@ -380,7 +384,7 @@ proc drawDiscussion(
       inc voted
   sk.label("VOTE  /  " & $voted & " cast", voteOrigin.x,
     origin.y + 94, voteWidth, Ink, "Bold")
-  sk.drawRect(chatOrigin, vec2(chatWidth, contentHeight),
+  sk.drawPlate(chatOrigin, vec2(chatWidth, contentHeight),
     rgbx(10, 18, 31, 245))
   let
     visible = min(world.chatMessages.len, VoteChatVisibleMessages)
@@ -394,7 +398,7 @@ proc drawDiscussion(
       message = world.chatMessages[world.chatMessages.len - visible + i]
       at = chatOrigin + vec2(6, 6 + i.float32 * messageHeight)
       bubbleSize = vec2(chatWidth - 12, messageHeight - 5)
-    sk.drawRect(at, bubbleSize, rgbx(25, 39, 58, 255))
+    sk.drawPlate(at, bubbleSize, rgbx(25, 39, 58, 255))
     sk.drawRect(at, vec2(3, bubbleSize.y), crewInk(message.color))
     sk.label(playerColorText(message.color).toUpperAscii(),
       at.x + 12, at.y + 3, bubbleSize.x - 24,
@@ -427,13 +431,13 @@ proc drawDiscussion(
             (if not active: " (dead)"
              elif world.voteState.votes[i] != -1: "  voted"
              else: "")
-    sk.drawRect(at, rowSize,
+    sk.drawPlate(at, rowSize,
       if selected: rgbx(55, 83, 111, 255) else: rgbx(25, 39, 58, 255))
     sk.label(name, at.x + 10, at.y, rowSize.x - 20,
       tint, "Hud", rowSize.y)
     if active and canInteract and world.voteState.votes[slot] == -1 and
       window.buttonPressed[MouseLeft] and
-      inside(window.mousePos.vec2, at, rowSize):
+      inside(sk.mousePos, at, rowSize):
         game.choice = i
   let
     inputOrigin = origin + vec2(24, height - 64)
@@ -450,7 +454,7 @@ proc drawDiscussion(
       elif cooldown > 0:
         "Chat available in " & $((cooldown + TargetFps - 1) div TargetFps) & "s"
       else: "Enter to chat, or click here..."
-  sk.drawRect(inputOrigin, inputSize,
+  sk.drawPlate(inputOrigin, inputSize,
     if state.typing: rgbx(43, 65, 88, 255) else: rgbx(25, 39, 58, 255))
   sk.label(
     if state.typing: state.text & "|" else: placeholder,
@@ -462,40 +466,39 @@ proc drawDiscussion(
     inputSize.y
   )
   let sendOrigin = inputOrigin + vec2(inputSize.x - 72, 5)
-  sk.drawRect(sendOrigin, vec2(66, 34), rgbx(55, 83, 111, 255))
+  sk.drawPlate(sendOrigin, vec2(66, 34), rgbx(55, 83, 111, 255))
   sk.label("Send", sendOrigin.x + 10, sendOrigin.y, 46, Ink, "Hud", 34)
   if canInteract and cooldown == 0 and window.buttonPressed[MouseLeft]:
-    if inside(window.mousePos.vec2, sendOrigin, vec2(66, 34)):
+    if inside(sk.mousePos, sendOrigin, vec2(66, 34)):
       if state.text.len > 0:
         game.chat = state.text
         state.text.setLen(0)
         state.typing = false
-    elif inside(window.mousePos.vec2, inputOrigin, inputSize):
+    elif inside(sk.mousePos, inputOrigin, inputSize):
       state.typing = true
 
-proc mouseOverHud(window: Window, game: Game, slot: int,
-    transportHeight: float32): bool =
-  ## Reserves the HUD, meeting cards, and bottom transport from camera gestures.
-  let
-    pointer = window.mousePos.vec2
-    width = window.size.x.float32
-    height = window.size.y.float32
+proc mouseOverHud(layout: GameUiLayout, pointer: Vec2, game: Game): bool =
+  ## Reserves HUD, meeting cards and transport space from camera gestures.
+  let width = layout.size.x
   if mouseOverDebugMenu(pointer) or
-    pointer.y >= height - transportHeight or
+    layout.transportPanel.contains(pointer) or
     inside(pointer, vec2(16), vec2(302, HeaderHeight)) or
     inside(pointer, vec2(width - 322, 16), vec2(306, 218)) or
     inside(pointer, vec2(338, 20), vec2(max(100.0'f, width - 680), 58)):
       return true
   if rosterPanel(
-    window.size.vec2,
-    transportHeight,
+    layout.size,
+    layout.transportHeight,
     game.world.players.len
   ).contains(pointer):
     return true
   if game.world.phase in
     {MeetingCall, Voting, VoteResult, RoleReveal, GameOver}:
-    return meetingPanel(window.size.vec2, transportHeight,
-      game.world.phase).contains(pointer)
+    return meetingPanel(
+      layout.size,
+      layout.transportHeight,
+      game.world.phase
+    ).contains(pointer)
 
 proc addNavigationGrid(renderer: var ShapeRenderer, ship: ShipMap) =
   ## Outlines the actual navigation tiles once per edge above the ship floor.
@@ -523,17 +526,17 @@ proc drawHud(
   game: Game,
   state: var ViewState,
   slot: int,
-  transportHeight: float32,
+  layout: GameUiLayout,
   viewProjection: Mat4
 ): bool =
   ## Draws roles, tasks, meeting votes, chat, and contextual controls.
   let
-    width = window.size.x.float32
-    height = window.size.y.float32
+    width = layout.size.x
+    height = layout.size.y
     world = game.world
     roomToggle = GameUiPanel(origin: vec2(32, 100), size: vec2(270, 32))
-    toggleHovered = roomToggle.contains(window.mousePos.vec2) and
-      not mouseOverDebugMenu(window.mousePos.vec2)
+    toggleHovered = roomToggle.contains(sk.mousePos) and
+      not mouseOverDebugMenu(sk.mousePos)
   if toggleHovered and window.buttonReleased[MouseLeft]:
     state.showRooms = not state.showRooms
   glDisable(GL_DEPTH_TEST)
@@ -571,10 +574,10 @@ proc drawHud(
     if room.found:
       sk.drawLabel(
         room.name.toUpperAscii(),
-        vec2(width / 2 - 160, height - transportHeight - 64),
+        vec2(width / 2 - 160, height - layout.transportHeight - 64),
         vec2(320, 40), White, "Room", CenterAlign
       )
-  sk.drawRect(vec2(16, 16), vec2(302, HeaderHeight), Panel)
+  sk.drawPlate(vec2(16, 16), vec2(302, HeaderHeight), Panel)
   sk.label("CREWRIFT", 32, 24, 270, Ink, "H1", 36)
   let role =
     if game.playback: "REPLAY"
@@ -591,12 +594,12 @@ proc drawHud(
     "Hud",
     CenterAlign
   )
-  sk.drawRect(vec2(width - 322, 16), vec2(306, 218), Panel)
+  sk.drawPlate(vec2(width - 322, 16), vec2(306, 218), Panel)
   sk.label(world.gameMap.name.toUpperAscii(),
     width - 306, 24, 270, Ink, "Bold")
   sk.drawMap(
     game,
-    minimapPanel(window.size.vec2),
+    minimapPanel(layout.size),
     slot,
     state.camera,
     width / max(height, 1)
@@ -607,7 +610,7 @@ proc drawHud(
   for player in world.players:
     if player.role == Crewmate:
       total += player.assignedTasks.len
-  sk.drawRect(vec2(338, 20), vec2(max(100.0'f, width - 680), 58), Panel)
+  sk.drawPlate(vec2(338, 20), vec2(max(100.0'f, width - 680), 58), Panel)
   sk.label("CREW TASKS  " & $(total - remaining) & " / " & $total,
     354, 25, max(100.0'f, width - 710))
   let barWidth = max(80.0'f, width - 712)
@@ -616,15 +619,15 @@ proc drawHud(
     sk.drawRect(vec2(354, 57),
       vec2(barWidth * (total - remaining).float32 / total.float32, 6),
       rgbx(85, 205, 142, 255))
-  result = sk.drawRoster(window, game, state, slot, transportHeight)
+  result = sk.drawRoster(window, game, state, slot, layout)
   if world.phase in {MeetingCall, Voting, VoteResult, RoleReveal, GameOver}:
     let
-      panel = meetingPanel(window.size.vec2, transportHeight, world.phase)
+      panel = meetingPanel(layout.size, layout.transportHeight, world.phase)
       boxWidth = panel.size.x
       x = panel.origin.x
       y = panel.origin.y
       panelHeight = panel.size.y
-    sk.drawRect(vec2(x, y), vec2(boxWidth, panelHeight),
+    sk.drawPlate(vec2(x, y), vec2(boxWidth, panelHeight),
       if world.phase == Voting: rgbx(17, 26, 42, 255) else: Panel)
     let title =
       case world.phase
@@ -670,7 +673,9 @@ proc drawHud(
     else:
       sk.drawDiscussion(window, game, state, slot, panel)
   if state.camera.selecting(window.mousePos.vec2):
-    let panel = state.camera.selectionBox(window.mousePos.vec2)
+    var panel = state.camera.selectionBox(window.mousePos.vec2)
+    panel.origin /= sk.uiScale
+    panel.size /= sk.uiScale
     sk.drawRect(panel.origin, panel.size, rgbx(87, 164, 224, 35))
     sk.drawOutline(panel, rgbx(130, 205, 255, 255))
 
@@ -680,21 +685,12 @@ proc drawReplayControls(
   transport: var player.Player,
   actionCam: var ActionCam,
   following: var bool,
-  scale: float32
+  layout: GameUiLayout
 ) =
-  ## Scales the shared ribbon inside the single HUD input and drawing frame.
-  let layout = initGameUiLayout(window.size.vec2 / scale, TransportHeight)
-  var starts: array[2, int]
-  for i in 0 ..< starts.len:
-    starts[i] = sk.drawer.layers[i].len
-  sk.popClipRect()
-  sk.pushClipRect(rect(0, 0,
-    window.size.x.float32 / scale, window.size.y.float32 / scale))
-  sk.mousePos =
-    if mouseOverDebugMenu(window.mousePos.vec2):
-      vec2(-10000)
-    else:
-      window.mousePos.vec2 / scale
+  ## Keeps the shared replay ribbon in the same logical space as the HUD.
+  let pointer = sk.mousePos
+  if mouseOverDebugMenu(pointer):
+    sk.mousePos = vec2(-10000)
   transport.drawTransport(
     sk,
     window,
@@ -703,15 +699,18 @@ proc drawReplayControls(
     following,
     keyboardAliases = false
   )
-  for i in 0 ..< starts.len:
-    for j in starts[i] ..< sk.drawer.layers[i].len:
-      sk.drawer.layers[i][j].pos *= scale
-      sk.drawer.layers[i][j].clipPos *= scale
-      sk.drawer.layers[i][j].clipSize *= scale
-  sk.popClipRect()
-  sk.pushClipRect(rect(0, 0,
-    window.size.x.float32, window.size.y.float32))
-  sk.mousePos = window.mousePos.vec2
+  sk.mousePos = pointer
+
+proc hudScale(window: Window, percent: int): float32 =
+  ## Fits the replay controls at the default scale before applying user zoom.
+  window.menuUiScale(vec2(TransportMinWidth, 720)) * percent.float32 / 100
+
+proc crewSources(art: AtlasBuilder): AtlasSources =
+  ## Rasterizes the panels and HUD fonts at each requested zoom.
+  result = newHudSources(art)
+  result.addSvg(PanelPatch, PanelSvg)
+  result.addDefaultFonts()
+  result.addFont(BoldFontPath, "Room", 24.0'f)
 
 proc runGraphics*(initial: Options) =
   ## Runs the playable native or browser viewer with fixed simulation ticks.
@@ -742,6 +741,7 @@ proc runGraphics*(initial: Options) =
     clock: ViewingClock
     renderedFrames = 0
     captureFrames = 0
+    zoomPercent = 100
   if existsEnv("SHOW_TILES"):
     try:
       showTiles = getEnv("SHOW_TILES").parseBool()
@@ -803,18 +803,11 @@ proc runGraphics*(initial: Options) =
     )
 
   syncTransport()
-  let
-    builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  builder.addFont(BoldFontPath, "Room", 24.0'f)
-  builder.write(AtlasPath)
-  let (window, sk) = initGameWindow(
+  let window = newGameWindow(
     "Crewrift / Polyworld",
-    AtlasPath,
     ivec2(options.width.int32, options.height.int32),
     options.vsync
   )
-  sk.builder = builder
   defer:
     saveReplay(options.record, game.recording)
     window.close()
@@ -838,10 +831,13 @@ proc runGraphics*(initial: Options) =
     for visual in visuals:
       visual.model.file.root.clearFromGpu()
     scene.context.destroy()
+  let art = newHudArt()
   for i in 0 ..< game.world.players.len:
     visuals.add Visual(model: loadCrew(game.world.players[i].color, manifest))
-    sk.addAtlasImage(portraitKey(i),
-      crewPortrait(window, scene, visuals[i].model))
+    let portrait = crewPortrait(window, scene, visuals[i].model)
+    if not art.addImage(portraitKey(i), portrait):
+      raise newException(CrewriftError, "Cannot fit the crew portraits.")
+  let sk = newHudUi(window, crewSources(art), window.hudScale(zoomPercent))
   installImmutableLayers(@[game.ship.layer])
   if game.world.gameMap.path != "map1":
     initTerrain(
@@ -856,18 +852,25 @@ proc runGraphics*(initial: Options) =
     ## Collects bounded ASCII meeting text while preserving Silky callbacks.
     if previousRune != nil:
       previousRune(rune)
-    if state.typing and rune.int >= 32 and rune.int <= 126 and
-      state.text.len < VoteChatMaxChars:
+    if state.typing and not window.scaleModifier and
+      rune.int >= 32 and rune.int <= 126 and state.text.len < VoteChatMaxChars:
         state.text.add rune.toUTF8()
   while not window.closeRequested:
     pollEvents()
+    for key in [KeyEqual, KeyMinus, Key0, NumpadAdd, NumpadSubtract]:
+      if not window.buttonPressed[key] or window.adjustUiZoom(key, zoomPercent):
+        continue
+      if not state.typing:
+        if key == KeyEqual:
+          transport.setSpeed(transport.speedIndex + 1)
+        elif key == KeyMinus:
+          transport.setSpeed(transport.speedIndex - 1)
+    sk.uiScale = window.hudScale(zoomPercent)
     let
       dt = min(clock.viewingDelta(window), 0.1'f)
       slot = if game.playback: -1 else: options.player
-      uiScale = min(
-        gameUiScale(window),
-        window.size.x.float32 / (TransportMinWidth + 160)
-      )
+      layout = initGameUiLayout(window.size.vec2 / sk.uiScale, TransportHeight)
+      pointer = window.mousePos.vec2 / sk.uiScale
     for key in [KeyF1, KeyF2]:
       if window.buttonPressed[key]:
         discard handleChromeKey(key)
@@ -885,10 +888,6 @@ proc runGraphics*(initial: Options) =
       if window.buttonPressed[KeyP] or
         (slot < 0 and window.buttonPressed[KeySpace]):
           transport.togglePlay()
-      if window.buttonPressed[KeyEqual]:
-        transport.setSpeed(transport.speedIndex + 1)
-      if window.buttonPressed[KeyMinus]:
-        transport.setSpeed(transport.speedIndex - 1)
     if window.buttonPressed[KeyR] and not state.typing and not game.playback:
       saveReplay(options.record, game.recording)
       inc options.seed
@@ -991,7 +990,8 @@ proc runGraphics*(initial: Options) =
         game.world,
         slot,
         dt,
-        mouseOverHud(window, game, slot, TransportHeight * uiScale),
+        layout.mouseOverHud(pointer, game),
+        sk.uiScale,
         actionCam
       )
     if actionCam.enabled and game.world.phase == Playing:
@@ -1024,7 +1024,7 @@ proc runGraphics*(initial: Options) =
         slot,
         vp,
         actionCam,
-        blocked = mouseOverDebugMenu(window.mousePos.vec2)
+        blocked = mouseOverDebugMenu(pointer)
       )
     scene.beginCharacters(window, view, projection, eye)
     discard captureTarget.beginScreenshotFrame(window)
@@ -1127,16 +1127,15 @@ proc runGraphics*(initial: Options) =
           else: color(0.5, 0.85, 1, 0.4))
       )
     scene.finishCharacters()
-    sk.uiScale = 1
-    sk.beginUi(window, window.size)
-    if sk.drawHud(window, game, state, slot, TransportHeight * uiScale, vp):
+    sk.beginPixelUi(window)
+    if sk.drawHud(window, game, state, slot, layout, vp):
       actionCam.takeManual()
     sk.drawReplayControls(
       window,
       transport,
       actionCam,
       state.camera.following,
-      uiScale
+      layout
     )
     sk.drawDebugMenu(window)
     sk.endUi()

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <linearGradient id="copper" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="33">
+    <stop offset="0" stop-color="#ffdda4"/>
+    <stop offset=".25" stop-color="#ffaa7a"/>
+    <stop offset=".55" stop-color="#ffb57d"/>
+    <stop offset=".68" stop-color="#ffc593"/>
+    <stop offset="1" stop-color="#ffa473"/>
+  </linearGradient>
+  <path fill="url(#copper)" fill-rule="evenodd"
+    d="M16.5 5 Q19 1 21.2 5 L35 29 Q37.1 33 32.5 33 H5.4
+       Q.6 33 2.9 29 Z M19 6.5 L5.2 30.4 H32.6 Z"/>
+  <path fill="url(#copper)" d="M17.4 14.3 H20.9 L20 23 H18.2 Z"/>
+  <circle cx="19" cy="26.7" r="1.6" fill="#ffb577"/>
+</svg>

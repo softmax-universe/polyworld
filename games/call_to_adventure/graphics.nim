@@ -57,7 +57,6 @@ const
     ## Bodies receive a quarter of the full effect.
     ## CTA_SSAO=0 or F8 turns it off; CTA_SSAO_RADIUS, _INTENSITY and _BIAS
     ## override these.
-  AtlasPath = TmpRoot & "/cta.atlas.png"
   SimulationStep = 1.0'f32 / TickRate.float32
   SeekCheckpointTicks = TickRate * 10
   PathLift = 0.2'f32
@@ -313,32 +312,11 @@ proc addActorPaths(
     if points.len >= 2:
       renderer.addPolyline(points, color, PathHalfWidth)
 
-proc makeCircleIcon(size: int, fill: ColorRGBA): Image =
-  ## Builds a filled circle sprite for compact HUD chrome.
-  result = newImage(size, size)
-  let ctx = newContext(result)
-  ctx.fillStyle = fill
-  ctx.fillCircle(
-    circle(vec2(size.float32 * 0.5'f32), size.float32 * 0.46'f32)
-  )
-
-proc addHudIcons(builder: AtlasBuilder) =
-  ## Packs the theme logo and compact HUD glyphs.
-  builder.addThemeLogo(LogoPath)
-  if not builder.addImage(
-      "cta_badge",
-      makeCircleIcon(22, rgba(18, 20, 28, 255))
-    ):
-    raise newException(
-      ValueError,
-      "the UI atlas is too small for HUD glyphs"
-    )
-
 proc addAbilityIcons(builder: AtlasBuilder) =
-  ## Packs every ability art file used by the action bar.
+  ## Packs the painted ability icons once and leaves the vector ones live.
   const AbilityDir = DataRoot & "/abilities/"
-  for _, name in AbilityIconFiles:
-    if name.len == 0:
+  for ability, name in AbilityIconFiles:
+    if name.len == 0 or AbilityVectors[ability].len > 0:
       continue
     let icon = readImage(AbilityDir & name & ".png").resize(128, 128)
     if not builder.addImage("ability_" & name, icon):
@@ -352,7 +330,7 @@ proc runGraphics*() =
   configureCapture(options.capture, "games/call_to_adventure/shot.png")
   startGameProfile()
   profileBlock "atlas":
-    let builder = newHudAtlas(4096)
+    let builder = newHudArt(4096)
     for class in HeroClass:
       let portrait = readImage(HeroPortraitPaths[class])
       if not builder.addImage(HeroPortraitKeys[class], portrait):
@@ -360,21 +338,26 @@ proc runGraphics*() =
           ValueError,
           "Failed to allocate hero portrait: " & HeroPortraitPaths[class]
         )
-    addHudIcons(builder)
+    builder.addThemeLogo(LogoPath)
     addAbilityIcons(builder)
     addHudArt(builder)
-    builder.addDefaultFonts()
     builder.addFont(DefaultFontPath, "WorldName", 32.0)
-    builder.write(AtlasPath)
+    let sources = newHudSources(builder)
+    sources.addDefaultFonts()
+    sources.addAdventureSkin()
+    for ability, svg in AbilityVectors:
+      if svg.len > 0:
+        let key = "ability_" & AbilityIconFiles[ability]
+        sources.addSvg(key, svg, vec2(62))
   var window: Window
   profileBlock "window":
-    (window, sk) = initGameWindow(
+    window = newGameWindow(
       "Call to Adventure",
-      AtlasPath,
       gameWindowSize(options.windowWidth, options.windowHeight),
       options.vsync,
       msaa = msaa4x
     )
+    sk = newHudUi(window, sources, window.hudUiScale())
   let splash = startSplash(sk, window)
   var screenshotTarget: ScreenshotTarget
   defer: screenshotTarget.releaseScreenshotTarget()
@@ -403,11 +386,8 @@ proc runGraphics*() =
     particles = initParticleSystem()
     clickMarks = initClickMarks()
     worldBarRenderer = initWorldBarRenderer()
-    playerLabels = layoutNames(
-      sk.atlas.fonts["WorldName"],
-      sk.atlas.size,
-      run.config.players
-    )
+    playerLabels: seq[WorldText]
+    labelAtlasSize: int
     worldShapes = initShapeRenderer()
     abilityShapes = initShapeRenderer()
     damageTrails: DamageTrailTracker
@@ -1424,6 +1404,14 @@ proc runGraphics*() =
 
   proc addPlayerNames(visibleFrom: int) =
     ## Labels party slots on the visible dungeon floors.
+    # World-space glyph UVs are normalized by the current texture side.
+    if labelAtlasSize != sk.atlas.size:
+      labelAtlasSize = sk.atlas.size
+      playerLabels = layoutNames(
+        sk.atlas.fonts["WorldName"],
+        labelAtlasSize,
+        run.config.players
+      )
     for slot in 0 ..< min(PartySize, run.world.actors.len):
       let actor = run.world.actors[slot]
       if slot >= run.config.players.len or not actor.alive or
@@ -1774,7 +1762,9 @@ proc runGraphics*() =
         )
 
   window.onButtonPress = proc(button: Button) =
-    sk.uiScale = gameUiScale(window)
+    if window.adjustUiZoom(button, hudZoomPercent):
+      return
+    sk.uiScale = window.hudUiScale()
     sk.mousePos = window.mousePos.vec2 / sk.uiScale
     case button
     of MouseLeft, MouseLeftKey:
@@ -1831,7 +1821,7 @@ proc runGraphics*() =
       discard
 
   window.onScroll = proc() =
-    sk.uiScale = gameUiScale(window)
+    sk.uiScale = window.hudUiScale()
     sk.mousePos = window.mousePos.vec2 / sk.uiScale
     if not mouseOverUi(window, sk.mousePos):
       cancelCameraEase(cameraEase)
@@ -1964,7 +1954,7 @@ proc runGraphics*() =
       if cameraSeekSerial != transport.seekSerial:
         actionCam.resetDirector(transport.automaticSeek)
         cameraSeekSerial = transport.seekSerial
-      sk.uiScale = gameUiScale(window)
+      sk.uiScale = window.hudUiScale()
       sk.mousePos = window.mousePos.vec2 / sk.uiScale
       let recorded =
         if run.recorder != nil: int32(run.recorder.data.hashes.len)
@@ -2439,7 +2429,7 @@ proc runGraphics*() =
           glDisable(GL_MULTISAMPLE)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, sk.atlasTextureId())
-        sk.beginUi(window, window.size)
+        sk.beginPixelUi(window)
         drawUi(
           sk,
           window,

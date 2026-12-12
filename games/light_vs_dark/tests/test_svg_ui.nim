@@ -35,6 +35,8 @@ proc checkZoom() =
     at = vec2(10.3'f, 12.7'f)
   doAssert texture != 0
   doAssert "gold" in art.atlas.entries
+  doAssert "play" notin art.atlas.entries
+  doAssert "settings" notin art.atlas.entries
   doAssert "button.9patch" notin art.atlas.entries
   doAssert "home-button-single-player" notin art.atlas.entries
   var previousHeight = 0.0'f
@@ -64,8 +66,12 @@ proc checkZoom() =
     previousHeight = height
     sk.drawPanel(GameUiPanel(origin: at, size: vec2(220, 70)))
     sk.checkNative(6)
+    doAssert sk.getImageSize("play") == vec2(48)
+    doAssert sk.getImageSize("settings") == vec2(26)
+    doAssert sk.getImageSize("settings.60") == vec2(60)
     for name in ["check.on", "droparrow", "diplomacy.check.on",
-        "team.handle", "home-button-single-player"]:
+        "team.handle", "home-button-single-player", "play", "loop.26",
+        "settings", "settings.60", "speed_16x"]:
       let index = sk.drawer.layers[NormalLayer].len
       sk.drawSprite(name, at, sk.getImageSize(name))
       sk.checkNative(index)

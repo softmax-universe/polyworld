@@ -152,9 +152,12 @@ block:
         glyph = drawnBounds(positions("amethyst/match-class/class-archer"))
         orb = drawnBounds(positions("amethyst/match-stat/energy-gem"))
         rim = drawnBounds(frame)
-      doAssert abs(heart.w - 88 * 0.85'f32 * 1.15'f32) < 0.001 and abs(heart.h - heart.w) < 0.001
-      doAssert abs(heart.w - glyph.w * 1.15'f32) < 0.001, "Heart must be 15% larger"
-      doAssert abs(orb.w - 36 * 0.85'f32) < 0.001, "Contents must also shrink by 15%"
+      doAssert heart.w == round(88 * MatchPlayerPanelScale * 1.15'f)
+      doAssert heart.h == heart.w
+      doAssert heart.w == round(glyph.w * 1.15'f), "Heart must be 15% larger"
+      doAssert orb.w == round(36 * MatchPlayerPanelScale)
+      doAssert orb.w ==
+        sk.atlas.entries["amethyst/match-stat/energy-gem"].width.float32
       doAssert abs(MatchPlayerPanelWidth - 578) < 0.001 and
         abs(MatchPlayerPanelHeight - 119) < 0.001
       doAssert abs(rim.w - (680 + 24 * AmethystPlayerScale) * 0.85'f32) < 0.001,
@@ -183,13 +186,18 @@ block:
       for vertex in sk.drawer.layers[0]:
         if vertex.color != AmethystIvory:
           continue
-        for digit in "0123456789":
-          let entry = sk.atlas.fonts["AmethystTitle"].entries[$digit][0]
-          if vertex.uv.x >= entry.x.float32 and vertex.uv.y >= entry.y.float32 and
-              vertex.uv.x <= entry.x.float32 + entry.boundsWidth * 2 and
-              vertex.uv.y <= entry.y.float32 + entry.boundsHeight * 2:
-            digits.add vertex.pos
-            break
+        for fontName in ["AmethystTitleLife", "AmethystTitle"]:
+          let font = sk.atlas.fonts[fontName]
+          for digit in "0123456789":
+            let
+              entry = font.entries[$digit][0]
+              right = entry.x.float32 + entry.boundsWidth * font.rasterScale
+              bottom = entry.y.float32 + entry.boundsHeight * font.rasterScale
+            if vertex.uv.x >= entry.x.float32 and
+              vertex.uv.y >= entry.y.float32 and
+              vertex.uv.x <= right and vertex.uv.y <= bottom:
+                digits.add vertex.pos
+                break
       let ink = drawnBounds(digits)
       doAssert ink.x >= heart.x + heart.w * 0.18'f32
       doAssert ink.x + ink.w <= heart.x + heart.w * 0.82'f32

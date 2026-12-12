@@ -260,9 +260,7 @@ proc generatedCharacterAssets*(): seq[Asset] =
 
 proc browserAssets*(): seq[Asset] =
   ## Declares every presentation asset reachable by either faction.
-  for path in [DefaultFontPath, BoldFontPath, MonoFontPath, LogoPath]:
-    result.add fileAsset(path)
-  result.add Asset(kind: ImageDirectory, source: IconDir.assetName)
+  result = hudAssets(LogoPath)
   result.add soundAssets()
   result.add fileAsset(MusicPath)
   result.add fileAsset("music/yearning-of-the-deep-woods.json")

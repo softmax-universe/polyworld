@@ -7,15 +7,15 @@ import
   ../[rewardtexts, sim]
 
 let
-  builder = newHudAtlas(2048)
+  art = newHudArt(2048)
   window = newWindow("GotA reward feedback", ivec2(1200, 720), visible = false)
-builder.addDefaultFonts()
-builder.addRewardIcons()
+art.addRewardIcons()
 window.makeContextCurrent()
 loadExtensions()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.uiScale = 1.5'f
+let sources = newHudSources(art)
+sources.addDefaultFonts()
 let
+  sk = newHudUi(window, sources, 1.5'f)
   width = window.size.x.int
   height = window.size.y.int
   viewport = window.size.vec2

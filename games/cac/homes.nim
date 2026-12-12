@@ -48,9 +48,9 @@ const
   ArtFocus = 0.3'f32
     ## Where a tile crops its card art from, between its top (0) and its
     ## bottom (1): faces sit in the upper half.
-  DiscSize = 72'f32  ## A corner button.
+  DiscSize = HomeDiscSize
   DiscGap = 14'f32
-  ChipHeight = 56'f32  ## The player's name.
+  ChipHeight = HomeChipHeight
   ChipWidth = 270'f32
   HomeNameField* = "home-player-name"
   Ring = 2'f32  ## The gold rim of a corner button or the name.

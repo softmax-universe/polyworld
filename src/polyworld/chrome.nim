@@ -318,6 +318,26 @@ proc fitUiScale*(windowSize, contentSize: Vec2): float32 =
       need.x <= layoutSize.x and need.y <= layoutSize.y
   )
 
+proc scaleModifier*(window: Window): bool =
+  ## Recognizes the browser-style shortcut modifier on each platform.
+  window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl] or
+    window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
+
+proc adjustUiZoom*(window: Window, button: Button, percent: var int): bool =
+  ## Applies a zoom shortcut without requiring saved menu preferences.
+  if bindingCapture or not window.scaleModifier:
+    return false
+  case button
+  of KeyEqual, NumpadAdd:
+    percent = clamp(percent + 10, 25, 400)
+  of KeyMinus, NumpadSubtract:
+    percent = clamp(percent - 10, 25, 400)
+  of Key0:
+    percent = 100
+  else:
+    return false
+  true
+
 proc snapUiScalePercent*(percent: int): int =
   ## Snaps to tenths plus quarter and three-quarter scale stops.
   let value = clamp(percent, 25, 400)

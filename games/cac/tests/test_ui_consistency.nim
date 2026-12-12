@@ -6,10 +6,33 @@ import ../ui/[amethyst, frontendassets, navigation, transitions]
 
 privateAccess(Silky)
 
-let builder = newHudAtlas(6144)
-builder.addFrontendAssets()
-let sk = Silky(atlas: builder.atlas, drawer: Drawer(), inFrame: true)
+let art = newHudArt(4096)
+art.addFrontendAssets()
+let sources = newHudSources(art)
+sources.addFrontendSources()
+let sk = Silky(
+  atlas: sources.build(1.25'f).atlas,
+  drawer: Drawer(),
+  inFrame: true,
+  uiScale: 1.25'f
+)
 sk.pushClipRect(rect(0, 0, 2400, 1500))
+
+block:
+  sk.drawAmethystLabel(
+    "A",
+    rect(600.3'f, 500.9'f, 50, 24),
+    font = "AmethystHelper",
+    textScale = 0.74'f
+  )
+  let vertices = sk.drawer.layers[0]
+  doAssert vertices.len == 12
+  for i in [0, 6]:
+    for j in i + 1 .. i + 5:
+      let
+        screen = (vertices[j].pos - vertices[i].pos) * sk.uiScale
+        source = vertices[j].uv - vertices[i].uv
+      doAssert (screen - source).length < 0.001
 
 proc button(kind: AmethystButtonKind, state: Interaction): seq[DrawerVertex] =
   sk.drawer.layers[0].setLen(0)

@@ -148,7 +148,6 @@ proc drawWaterTuning(sk: Silky, window: Window) =
 const
   DefaultCameraDistance = 17.0'f
   ProfileWarmupFrames {.intdefine.} = 0
-  AtlasPath = TmpRoot & "/gota.atlas.png"
   MossyStoneSurface = SurfaceNames.len
   CourtyardSurface = MossyStoneSurface + 1
   CryptRockSurface = SurfaceNames.len + FortTextures.len
@@ -295,8 +294,9 @@ proc initializeGraphics*() =
     startGameProfile()
   when ActiveTracePath.len > 0:
     framePaceHz = 0
+  var sources: AtlasSources
   profileBlock "atlas":
-    let builder = newHudAtlas(4096)
+    let builder = newHudArt(4096)
     for class in HeroClass:
       let
         portrait = readImage(HeroPortraitPaths[class])
@@ -317,27 +317,32 @@ proc initializeGraphics*() =
     builder.addRewardIcons()
     addAbilityIcons(builder)
     addItemIcons(builder)
-    builder.addDefaultFonts()
-    builder.addResultFonts()
-    builder.addLobbyFonts()
     builder.addHomeAssets()
-    builder.addFont(DefaultFontPath, "HeroVersus", 24.0)
     builder.addFont(DefaultFontPath, "WorldName", 32.0)
-    builder.write(AtlasPath)
+    sources = newHudSources(
+      builder,
+      homeButtons = true,
+      homeButtonHeight = GotaButtonHeight
+    )
+    sources.addDefaultFonts()
+    sources.addResultFonts()
+    sources.addLobbyFonts()
+    sources.addFont(DefaultFontPath, "HeroVersus", 24.0)
   profileBlock "window":
-    (window, sk) = initGameWindow(
+    window = newGameWindow(
       "Gods of the Arena",
-      AtlasPath,
       gameWindowSize(options.windowWidth, options.windowHeight),
       options.vsync,
       msaa = msaa4x
     )
+    sk = newHudUi(window, sources, gameUiScale(window))
   window.onFocusChange = proc() =
     ## Releases confinement immediately when switching to another app.
     window.updateCursorConfinement()
   window.onCloseRequest = proc() =
     ## Restores the pointer before closing the game window.
     releaseCursorConfinement()
+
 proc runGraphics*(
     network: NetworkMatch = nil, connection: Connection = nil,
     autoSaveReplay = false
@@ -606,17 +611,23 @@ proc runGraphics*(
     occlusionOutline = initSelectionOutline(OccludedOutline)
     showOccludedCharacters = true
     worldBarRenderer = initWorldBarRenderer()
-    playerLabels = layoutNames(
-      sk.atlas.fonts["WorldName"],
-      sk.atlas.size,
-      run.config.players
-    )
-    portalLabels = [
-      layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size, "Teleporting 1s"),
-      layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size, "Teleporting 2s"),
-      layoutText(sk.atlas.fonts["WorldName"], sk.atlas.size, "Teleporting 3s")
-    ]
+    worldAtlasSize: int
+    playerLabels: seq[WorldText]
+    portalLabels: array[3, WorldText]
     damageTrails: DamageTrailTracker
+
+  proc refreshWorldLabels() =
+    ## World text uses normalized UVs even when the fixed glyphs stay put.
+    worldAtlasSize = sk.atlas.size
+    let font = sk.atlas.fonts["WorldName"]
+    playerLabels = layoutNames(font, worldAtlasSize, run.config.players)
+    for i in 0 ..< portalLabels.len:
+      portalLabels[i] = layoutText(
+        font,
+        worldAtlasSize,
+        "Teleporting " & $(i + 1) & "s"
+      )
+    waypointLabels.setLen(0)
 
   preferences.ambientOcclusion = occlusion.settings.enabled
   let debugTabs = @[
@@ -2844,6 +2855,8 @@ proc runGraphics*(
         actionCam.resetDirector(transport.automaticSeek)
         cameraSeekSerial = transport.seekSerial
       sk.uiScale = gameUiScale(window)
+      if worldAtlasSize != sk.atlas.size:
+        refreshWorldLabels()
       sk.mousePos = window.mousePos.vec2 / sk.uiScale
       profileBlock "camera":
         updateCamera(dt)
@@ -3670,6 +3683,8 @@ proc runGraphics*(
               resultsInputReady = true
           when not defined(emscripten):
             if saveAutomatically:
+              # Keep the replay notice at the result card's raster density.
+              sk.uiScale = resultScale(window.size.vec2, sk.uiScale)
               sk.beginUi(window, window.size)
               sk.menuLabel(if saveError.len > 0: saveError
                 elif replaySaving.savedPath.len > 0:

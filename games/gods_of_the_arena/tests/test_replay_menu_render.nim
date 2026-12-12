@@ -22,12 +22,19 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     window.close()
   window.makeContextCurrent()
   loadExtensions()
-  let builder = newHudAtlas(4096)
-  builder.addDefaultFonts()
-  builder.addLobbyFonts()
-  builder.addHomeAssets()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let art = newHudArt(4096)
+  art.addHomeAssets()
+  let sources = newHudSources(
+    art,
+    homeButtons = true,
+    homeButtonHeight = GotaButtonHeight
+  )
+  sources.addDefaultFonts()
+  sources.addLobbyFonts()
+  let
+    sk = newHudUi(window, sources)
+    atlasTexture = sk.atlasTextureId()
+  doAssert atlasTexture != 0
   var
     browser = ReplayBrowserUi()
     entries: seq[ReplayEntry]
@@ -82,6 +89,7 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     input(point, pressed, released, key)
     result = sk.drawReplayBrowser(window, browser, entries,
       "User folder / Polyworld / Gods of the Arena / Replays")
+    doAssert sk.atlasTextureId() == atlasTexture
     sk.endUi()
 
   proc click(point: Vec2): ReplayBrowserResult =
@@ -90,6 +98,17 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     render(point, released = true)
 
   discard render()
+  if zoom > 0:
+    # A forced zoom may exceed the viewport. Check native pixels, then fit.
+    let zoomed = sk.atlas
+    doAssert sk.uiScale == window.uiDensity * zoom.float32 / 100
+    doAssert zoomed.fonts["LobbyBody"].pixelScale == sk.uiScale
+    doAssert zoomed.entries["home-button-single-player"].rasterScale == sk.uiScale
+    doAssert render(key = KeyEscape).action == BackFromReplays
+    doAssert sk.atlas == zoomed
+    uiScaleMode = AutoUiScale
+    discard render()
+    doAssert sk.atlas != zoomed
   let layout = replayBrowserLayout(window.size.vec2 / sk.uiScale)
   doAssert layout.back.y + layout.back.h < window.size.y.float32 / sk.uiScale
   doAssert layout.folderButton.x + layout.folderButton.w < layout.refresh.x
@@ -131,6 +150,11 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   var focus = 2
   input(key = KeyEnter)
   doAssert sk.drawGotaHome(window, focus) == GotaOpenReplays
+  let button = sk.atlas.entries["home-button-single-player"]
+  doAssert button.logicalSize == vec2(480, 70)
+  doAssert button.rasterScale == sk.uiScale
+  doAssert sk.atlas.fonts["H1"].pixelScale == sk.uiScale
+  doAssert sk.atlasTextureId() == atlasTexture
   sk.endUi()
   input(key = KeyDown)
   doAssert sk.drawGotaHome(window, focus) == GotaStayHome
@@ -138,10 +162,11 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
   sk.endUi()
   input(key = KeyEnter)
   doAssert sk.drawGotaHome(window, focus) == GotaOpenSettings
+  doAssert sk.atlasTextureId() == atlasTexture
   sk.endUi()
 
 verifyReplayMenu(ivec2(1280, 900),
-  getEnv("GOTA_REPLAY_MENU_SCREENSHOT", "/tmp/gota-replay-browser.png"))
+  getEnv("GOTA_REPLAY_MENU_SCREENSHOT"))
 verifyReplayMenu(ivec2(800, 600), "")
 verifyReplayMenu(ivec2(800, 600), "", zoom = 300)
 echo "Replay browser mouse, keyboard, disabled versions, and scrolling passed."

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="0.8" x2="0" y2="23.2">
+    <stop offset="0" stop-color="#b898cd"/>
+    <stop offset="0.03" stop-color="#f2e4f5"/>
+    <stop offset="0.05" stop-color="#c49bdc"/>
+    <stop offset="0.1" stop-color="#806296"/>
+    <stop offset="0.5" stop-color="#86699b"/>
+    <stop offset="0.89" stop-color="#ab88be"/>
+    <stop offset="0.93" stop-color="#faf6fd"/>
+    <stop offset="0.96" stop-color="#b38aca"/>
+    <stop offset="1" stop-color="#735986"/>
+  </linearGradient>
+  <path fill="url(#rim)" fill-rule="evenodd"
+    d="M12 .8 A11.2 11.2 0 1 1 12 23.2 A11.2 11.2 0 1 1 12 .8 Z
+       M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 Z"/>
+</svg>

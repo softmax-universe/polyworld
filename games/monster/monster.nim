@@ -5,10 +5,10 @@ import
 
 when not defined(headless):
   import
-    std/unicode,
-    pixie, silky, vmath, windy,
-    polyworld/[assets, rtscameras, viewers],
+    silky, vmath, windy,
+    polyworld/[rtscameras, viewers],
     scenes, ui, hudassets, selections, voices, launches
+  from polyworld/chrome import adjustUiZoom
 
 const RepositoryRoot = currentSourcePath().parentDir.parentDir.parentDir
 
@@ -66,27 +66,12 @@ when defined(headless):
     world.saveWorld(savePath)
     echo world.observation()
 else:
-  proc addFonts(builder: AtlasBuilder) =
-    ## Includes conversational punctuation and Latin accents in the UI atlas.
-    var glyphs = AsciiGlyphs
-    for value in 160 .. 255:
-      glyphs.add Rune(value).toUTF8()
-    for rune in "‘’“”–—…•→←".runes:
-      glyphs.add rune.toUTF8()
-    builder.addFont(BoldFontPath, "H1", 32, glyphs)
-    builder.addFont(DefaultFontPath, "Default", 18, glyphs)
-    builder.addFont(BoldFontPath, "Bold", 18, glyphs)
-    builder.addFont(DefaultFontPath, "Hud", 15, glyphs)
-    builder.addFont(DefaultFontPath, "Small", 12, glyphs)
-    builder.addFont(DefaultFontPath, "WorldName", 32, glyphs)
-
   proc runGame(settings: Options) =
     ## Runs a responsive camera and chat around the fixed creature simulation.
     let
       capturing = captureActive()
       worldPath = settings.saveDir / "world.json"
       savePath = if capturing: "" else: worldPath
-      atlasPath = RepositoryRoot / "tmp" / "monster.atlas.png"
       brain = newBrain(
         settings.saveDir / "conversation.json", settings.model,
         not settings.offline and (not capturing or settings.prompt.len > 0)
@@ -97,18 +82,12 @@ else:
       brain.close()
     var world = newWorld(generateMap(settings.game.seed.int))
     world.restoreWorld(worldPath)
-    createDir(atlasPath.parentDir)
-    let builder = newHudAtlas(4096)
-    builder.addFonts()
-    builder.addHudAssets()
-    builder.write(atlasPath)
-    let (window, sk) = initGameWindow(
-      "Monster / Polyworld", atlasPath,
+    let window = newGameWindow(
+      "Monster / Polyworld",
       ivec2(settings.game.windowWidth, settings.game.windowHeight),
       vsync = settings.game.vsync,
       visible = not capturing
     )
-    sk.builder = builder
     defer:
       if not capturing:
         world.saveWorld(savePath)
@@ -116,9 +95,9 @@ else:
     var captureTarget: ScreenshotTarget
     defer:
       captureTarget.releaseScreenshotTarget()
-    let scene = newMonsterScene(
-      window, world.map, sk.atlas, sk.atlasTextureId()
-    )
+    let
+      sk = newMonsterUi(window)
+      scene = newMonsterScene(window, world.map, sk)
     defer:
       scene.close()
     let voice = newMonsterVoice(
@@ -179,7 +158,10 @@ else:
       voice.observe(brain.messages)
       voice.submitPending(world, brain)
       discard world.sendPrompt(brain, settings.prompt, autoSent)
-      chat.scale = chatScale(window.size.vec2)
+      for key in [KeyEqual, KeyMinus, NumpadAdd, NumpadSubtract, Key0]:
+        if window.buttonPressed[key]:
+          discard window.adjustUiZoom(key, chat.zoomPercent)
+      chat.updateScale(window.size.vec2)
       chat.updateMinimapCamera(window, world, cameraTarget, following)
       let blocked = chat.mouseOverUi(window)
       if not blocked:

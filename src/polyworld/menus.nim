@@ -5,6 +5,8 @@ import
   chrome, connections, displays, gameuis, inputs, policies, rtscameras, sounds,
   webfields
 
+export chrome.scaleModifier
+
 const PreviousDefaultServer = "ws://127.0.0.1:8090/ws"
 
 type
@@ -255,11 +257,6 @@ proc customScale(preferences: var Preferences, percent: int) =
   chrome.uiScaleMode = preferences.uiScaleMode
   chrome.uiScalePercent = preferences.uiScalePercent
 
-proc scaleModifier*(window: Window): bool =
-  ## Recognizes the browser-style shortcut modifier on each platform.
-  window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl] or
-    window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
-
 proc scaleKey*(
   window: Window,
   button: Button,
@@ -268,21 +265,14 @@ proc scaleKey*(
   app: string
 ): bool =
   ## Handles browser-style scale shortcuts and saves the explicit choice.
-  if bindingCapture or not window.scaleModifier or
-    button notin {KeyEqual, KeyMinus, Key0}:
-      return false
-  let percent =
+  var percent =
     if preferences.uiScaleMode == AutoUiScale:
       int(currentScale / uiScaleReference * 100 + 0.5'f)
     else:
       preferences.uiScalePercent
-  case button
-  of KeyEqual:
-    preferences.customScale(percent + 10)
-  of KeyMinus:
-    preferences.customScale(percent - 10)
-  else:
-    preferences.customScale(100)
+  if not window.adjustUiZoom(button, percent):
+    return false
+  preferences.customScale(percent)
   preferences.savePreferences(app)
   true
 

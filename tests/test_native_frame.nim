@@ -101,6 +101,20 @@ draw(sampled, fullscreen, 3)
 let wrapped = captureTargetImage()[32, 32]
 doAssert wrapped.r == 0 and wrapped.g > 240 and wrapped.b == 0
 
+# A reused descriptor table must still see each draw's new uniforms.
+draw(sampled, left, 6)
+sampled.setUniform("sampleUv", vec2(1.25, 0.75))
+draw(sampled, right, 6)
+captureTargetImage().verifySplit(rgbx(0, 255, 0, 255), rgbx(255, 255, 0, 255))
+
+# Change just the sampler, then return to the original table.
+draw(sampled, fullscreen, 3)
+striped.sampling.wrapS = Repeat
+draw(sampled, left, 6)
+striped.sampling.wrapS = MirrorRepeat
+draw(sampled, right, 6)
+captureTargetImage().verifySplit(rgbx(0, 0, 255, 255), rgbx(255, 255, 0, 255))
+
 pushTarget(target)
 clear(color(0, 0, 1, 1), stencil = true)
 discard resolveForUi()

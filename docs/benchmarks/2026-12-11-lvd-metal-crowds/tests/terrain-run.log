@@ -1,0 +1,8 @@
+2026-12-11 21:06:39.447 terrain[94432:30204180] Metal API Validation Enabled
+Terrain: 13439 pixels
+Colored props shadow: 1370 pixels
+Textured props shadow: 1370 pixels
+Indexed forest material seams and shadow pixels match expanded geometry
+Trees shadow: 1370 pixels
+Default water: 4720 pixels
+Shared terrain, scenery, water, texture arrays, and shadows passed

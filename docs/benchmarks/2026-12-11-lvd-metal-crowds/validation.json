@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "scope": "Validation of retained matrix packing and indexed forest renderer changes; excludes reverted shadow/cache candidates.",
+  "rendererCommits": [
+    "3ca8cb83",
+    "a276c66b"
+  ],
+  "runnerCommit": "e50e3369",
+  "tests": [
+    {
+      "log": "tests/units.log",
+      "passed": true,
+      "passMarker": "All Polyworld unit tests passed",
+      "sha256": "7798871a1643e8047efd949d1a3ff0c16092bc94fbc3667d7a1b64561d765074",
+      "bytes": 9844
+    },
+    {
+      "log": "tests/uniforms-run.log",
+      "passed": true,
+      "passMarker": "Metal uniform packing passed",
+      "sha256": "5a93eaeaef10b04ddcabdb99b2f089c6e2dc0763d260208898d4c7f19d24b675",
+      "bytes": 29
+    },
+    {
+      "log": "tests/characters-run.log",
+      "passed": true,
+      "passMarker": "Metal toon/PBR instances, cutouts, cache invalidation, and skinning passed.",
+      "sha256": "ced562f333acf2f094ddabae901c4e2cfc9d39d3640536c1b596078701e7512c",
+      "bytes": 156
+    },
+    {
+      "log": "tests/resource-ordering-run.log",
+      "passed": true,
+      "passMarker": "Metal vertex and large-uniform draw ordering passed",
+      "sha256": "2928c0f82d36a43397337d14a31d868bd8afd673c4ec8446d53f93897aec8509",
+      "bytes": 139
+    },
+    {
+      "log": "tests/frames-async-run.log",
+      "passed": true,
+      "passMarker": "Metal queued frames, partial uploads, resizing and shutdown passed",
+      "sha256": "586b78f272d531d5e3619aa7b8ae6e918a30b5b3a6bdb109f50afc762d842416",
+      "bytes": 149
+    },
+    {
+      "log": "tests/frames-sync-run.log",
+      "passed": true,
+      "passMarker": "Metal queued frames, partial uploads, resizing and shutdown passed",
+      "sha256": "03d45d35babcd51c324ab592f0270d19742d0a82fe53103844bee6fb97247046",
+      "bytes": 148
+    },
+    {
+      "log": "tests/terrain-run.log",
+      "passed": true,
+      "passMarker": "Shared terrain, scenery, water, texture arrays, and shadows passed",
+      "sha256": "4e94db716297e83fd79471594cb7f4119034af0240c71bf7c53df3f21aeabbc9",
+      "bytes": 360
+    },
+    {
+      "log": "tests/terrain-gl-run.log",
+      "passed": true,
+      "passMarker": "Shared terrain, scenery, water, texture arrays, and shadows passed",
+      "sha256": "bbee5b05f006d5125da13658a0a8089fcadf56e16a60660ad5a3b3ae9947db43",
+      "bytes": 211
+    },
+    {
+      "log": "tests/aa-run.log",
+      "passed": true,
+      "passMarker": "Antialiasing settings, resize, edge coverage and HUD composition passed",
+      "sha256": "28e48b16e594f0a065851074243707f52e2d5d4cfebc09f3c838c85d99474549",
+      "bytes": 143
+    }
+  ],
+  "benchmark": {
+    "passed": true,
+    "cases": 27,
+    "completedFrames": 48600,
+    "allProcessesExitZero": true,
+    "allFixturesEqualWithinPopulation": true,
+    "stateHashesUnchanged": true,
+    "runStartEqualsEnd": true,
+    "finalNimSourceHashMatchesFrozenIndexedBuild": true,
+    "sourceHash": "514e628bdd83d5ae59b89f1ce888ae85eb0ff5d51161186ad50e2dcadcabf618",
+    "externalBuildTestsObserved": 0,
+    "observerSamples": 62
+  }
+}

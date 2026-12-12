@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <g transform="scale(0.203125)">
+    <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="40" y1="22" x2="78" y2="104">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.75" stop-color="#f0f0f0"/>
+      <stop offset="1" stop-color="#d5d5d5"/>
+    </linearGradient>
+    <path fill="url(#silver)" d="M58 31Q64 28 70 31L94 43Q99 45 99 52V77
+        Q99 83 94 86L70 98Q64 101 58 98L34 86Q29 83 29 77V52Q29 45 34 43Z"/>
+    <path fill="#d3d3d3" d="M65 62L98 46L99 78Q99 83 94 86L70 98L65 99Z"/>
+    <path fill="#fff" d="M58 31Q64 28 70 31L94 43L98 46L65 62L30 46L34 43Z"/>
+    <g fill="#aaa">
+      <ellipse cx="51" cy="40" rx="5" ry="2.5"/>
+      <ellipse cx="64" cy="46" rx="5" ry="2.5"/>
+      <ellipse cx="77" cy="52" rx="5" ry="2.5"/>
+      <ellipse cx="82" cy="72" rx="4.8" ry="6.5" transform="rotate(28 82 72)"/>
+      <ellipse cx="40" cy="57" rx="3.2" ry="5" transform="rotate(-30 40 57)"/>
+      <ellipse cx="56" cy="65" rx="3.2" ry="5" transform="rotate(-30 56 65)"/>
+      <ellipse cx="48" cy="70" rx="3.2" ry="5" transform="rotate(-30 48 70)"/>
+      <ellipse cx="40" cy="75" rx="3.2" ry="5" transform="rotate(-30 40 75)"/>
+      <ellipse cx="56" cy="83" rx="3.2" ry="5" transform="rotate(-30 56 83)"/>
+    </g>
+  </g>
+</svg>

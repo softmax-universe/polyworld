@@ -14,11 +14,9 @@ let window = newWindow("GotA structure minimap", ivec2(Width, Height),
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = 1
+let sources = newHudSources(newHudArt(2048))
+sources.addDefaultFonts()
+let sk = newHudUi(window, sources)
 run = newGame(generateMap(7), 100000, 10, false, ReplayData(),
   drafting = false)
 let

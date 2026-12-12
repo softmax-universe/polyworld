@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="27" height="27" viewBox="0 0 27 27">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="26">
+    <stop offset="0" stop-color="#80725c"/>
+    <stop offset="0.35" stop-color="#594d3d"/>
+    <stop offset="1" stop-color="#403429"/>
+  </linearGradient>
+  <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="24">
+    <stop offset="0" stop-color="#3d372e"/>
+    <stop offset="0.5" stop-color="#29251f"/>
+    <stop offset="1" stop-color="#232019"/>
+  </linearGradient>
+  <path fill="#180e08" d="M6 0H21L27 6V21L21 27H6L0 21V6Z"/>
+  <path fill="url(#rim)" d="M6 1H21L26 6V21L21 26H6L1 21V6Z"/>
+  <path fill="#28150a" d="M7 3H20L24 7V20L20 24H7L3 20V7Z"/>
+  <path fill="url(#face)" d="M7 4H20L23 7V20L20 23H7L4 20V7Z"/>
+  <path fill="#544c3b" d="M1 8Q0 2 8 1Q7 8 1 8 M19 26Q20 19 26 19Q27 25 19 26"/>
+  <path fill="#796e52" d="M1 8Q0 2 8 1Q4 3 1 8 M19 26Q20 19 26 19Q22 21 19 26"/>
+</svg>

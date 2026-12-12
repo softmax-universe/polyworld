@@ -105,13 +105,13 @@ proc main() =
   loadExtensions()
   pollEvents()
   let
-    builder = newHudAtlas(2048)
+    builder = newHudArt()
     portrait = newImage(64, 64)
   portrait.fill(rgbx(220, 220, 220, 255))
-  builder.addDefaultFonts()
   doAssert builder.addImage("roster-test-portrait", portrait)
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let sources = newHudSources(builder)
+  sources.addDefaultFonts()
+  let sk = newHudUi(window, sources)
   sk.uiScale = 1
   var framebuffer, texture: GLuint
   glGenFramebuffers(1, framebuffer.addr)

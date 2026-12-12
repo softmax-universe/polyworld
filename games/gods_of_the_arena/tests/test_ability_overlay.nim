@@ -20,24 +20,22 @@ let window = newWindow(
 )
 window.makeContextCurrent()
 loadExtensions()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-builder.addFont(DefaultFontPath, "HeroVersus", 24.0)
-doAssert builder.addImage(
+let art = newHudArt(2048)
+doAssert art.addImage(
   HeroPortraitKeys[VanguardKnight],
   readImage(HeroPortraitPaths[VanguardKnight])
 )
 for slot in HeroAbilitySlot:
   let ability = heroAbility(VanguardKnight, slot)
-  doAssert builder.addImage(
+  doAssert art.addImage(
     abilityIconKey(ability),
     readImage(DataRoot / "abilities" / (ability.abilitySpec.icon & ".png"))
       .resize(128, 128)
   )
-let
-  sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = 1
+let sources = newHudSources(art)
+sources.addDefaultFonts()
+sources.addFont(DefaultFontPath, "HeroVersus", 24.0)
+let sk = newHudUi(window, sources)
 run = newGame(
   generateMap(7),
   100000,

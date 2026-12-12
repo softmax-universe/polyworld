@@ -8,11 +8,9 @@ let window = newWindow("GotA preparation HUD", ivec2(1600, 1000), visible = fals
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = 1
+let sources = newHudSources(newHudArt(2048))
+sources.addDefaultFonts()
+let sk = newHudUi(window, sources)
 run = Game(world: World(phase: Playing, drafting: true, heroes: @[
   Hero(id: 1, team: RedTeam), Hero(id: 2, team: BlueTeam)]))
 options.playerSlot = 1

@@ -10,11 +10,9 @@ let window = newWindow("GotA inspection 4K", ivec2(3840, 2160), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = gameUiScale(window)
+let sources = newHudSources(newHudArt(2048))
+sources.addDefaultFonts()
+let sk = newHudUi(window, sources, gameUiScale(window))
 run = Game(networked: true, world: World(phase: Playing, heroes: @[
   Hero(id: 104, team: RedTeam, slot: 3, class: VanguardKnight, hp: 900, maxHp: 1000),
   Hero(id: 109, team: RedTeam, slot: 4, class: VanguardKnight,

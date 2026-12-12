@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 13 13">
+  <linearGradient id="honey" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="13">
+    <stop offset="0" stop-color="#ecb545"/>
+    <stop offset="0.28" stop-color="#945c1e"/>
+    <stop offset="1" stop-color="#64360c"/>
+  </linearGradient>
+  <path fill="url(#honey)" fill-opacity="0.65" d="M3 0H10L13 3V10L10 13H3L0 10V3Z"/>
+</svg>

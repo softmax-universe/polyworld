@@ -1,5 +1,5 @@
 import
-  std/[os, strutils],
+  std/[algorithm, os, strutils],
   common, terrainsurfaces
 
 type
@@ -30,6 +30,14 @@ const
   MainThemeDir* = DataRoot & "/themes/main/"
   UiDir* = DataRoot & "/ui/"
   IconDir* = DataRoot & "/icons/"
+  HudIconDir* = currentSourcePath().parentDir / "skin" / "icons"
+  HudSvgIcons* = block:
+    var names: seq[string]
+    for kind, path in walkDir(HudIconDir):
+      if kind == pcFile and path.endsWith(".svg"):
+        names.add path.splitFile.name
+    names.sort()
+    names
   CartoonMaterials* = @[
     "grass", "sand", "cliff", "marsh", "stone", "dirt", "volcanic",
     "underwater"
@@ -128,7 +136,7 @@ proc hudAssets*(logo: string): seq[Asset] =
   ## Declares the files consumed by the shared HUD atlas builder.
   for path in [DefaultFontPath, BoldFontPath, MonoFontPath, logo]:
     result.add fileAsset(path)
-  for path in [MainThemeDir, UiDir, IconDir]:
+  for path in [UiDir, IconDir]:
     result.add Asset(kind: ImageDirectory, source: path.assetName)
 
 proc terrainAssets*(

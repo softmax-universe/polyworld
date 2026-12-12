@@ -8,8 +8,8 @@ import
   std/[importutils, json, os, strutils, tables],
   opengl, pixie, silky, silky/internal/inputs, silky/richtextboxes, vmath,
   windy/internal,
-  polyworld/[chrome, gameviews, lobbies, viewers],
-  ../[cogentchat, cogentpanels, cogentviews, homes]
+  polyworld/[chrome, gameviews],
+  ../[cogentchat, cogentpanels, cogentviews, homes, skins]
 
 when not defined(cogent):
   quit("Build with -d:cogent: this build has no cogent panel.", 0)
@@ -22,12 +22,9 @@ let
   window = newWindow("LvD cogent panel test", size, visible = false)
 window.makeContextCurrent()
 loadExtensions()
-let builder = newHudAtlas(4096)
-builder.addDefaultFonts()
-builder.addLobbyFonts()
+let builder = newLvdArt(4096)
 builder.addHomeAssets()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

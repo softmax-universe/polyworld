@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="40" y1="22" x2="78" y2="104">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.75" stop-color="#f0f0f0"/>
+    <stop offset="1" stop-color="#d5d5d5"/>
+  </linearGradient>
+  <g transform="scale(0.203125)">
+    <path fill="url(#silver)" fill-rule="evenodd" stroke="#ccc" stroke-width="1.5"
+      d="M56 25Q56 22 59 22H69Q72 22 72 25V33L81 36L87 30Q89 28 91 31
+        L97 37Q99 39 97 41L91 47L95 56H103Q105 56 105 59V69Q105 71 103 71
+        H95L91 80L97 86Q99 88 97 90L90 97Q88 99 86 97L80 91L71 95V103
+        Q71 105 69 105H59Q56 105 56 103V95L47 91L41 97Q39 99 37 97
+        L30 90Q28 88 30 86L36 80L32 71H24Q22 71 22 69V59Q22 56 24 56
+        H32L36 47L30 41Q28 39 30 37L37 30Q39 28 41 30L47 36L56 33Z
+        M64 47A17 17 0 1 0 64 81A17 17 0 1 0 64 47Z"/>
+  </g>
+</svg>

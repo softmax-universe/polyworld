@@ -6,21 +6,6 @@ import amethystart
 const AmethystTurnGlowMargin* = 18
 const AmethystPlayerGlowMargin* = 24
 
-proc amethystButtonGlowSkin*(skin: AmethystSkin): AmethystSkin =
-  result = skin
-  result.width += AmethystTurnGlowMargin * 2
-  result.height += AmethystTurnGlowMargin * 2
-  result.body[0] += AmethystTurnGlowMargin
-  result.body[1] += AmethystTurnGlowMargin
-  for inset in result.caps.mitems:
-    inset += AmethystTurnGlowMargin
-
-proc amethystButtonGlow*(frame: Image): Image =
-  let padded = frame.superImage(-AmethystTurnGlowMargin,
-    -AmethystTurnGlowMargin, frame.width + AmethystTurnGlowMargin * 2,
-    frame.height + AmethystTurnGlowMargin * 2)
-  result = padded.shadow(vec2(0), 1, 8, rgba(181, 145, 255, 175))
-
 proc amethystPlayerLightSkin*(): AmethystSkin =
   result = AmethystPlayerPanel
   result.width += AmethystPlayerGlowMargin * 2

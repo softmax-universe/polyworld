@@ -89,10 +89,9 @@ proc captureBars(directory: string, scale: float32, label: string,
     window.close()
   window.makeContextCurrent()
   loadExtensions()
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let sources = newHudSources(newHudArt())
+  sources.addDefaultFonts()
+  let sk = newHudUi(window, sources)
   sk.uiScale = scale
   var
     target: ScreenshotTarget

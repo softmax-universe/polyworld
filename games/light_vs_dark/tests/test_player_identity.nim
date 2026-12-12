@@ -1,8 +1,8 @@
 ## Execute production frontend gates; no sockets, browser, or game startup.
 import std/[macros, strutils, unittest, os, unicode, importutils]
 import chroma, opengl, silky, vmath, windy, windy/internal
-import polyworld/[chrome, gameviews, menus, rooms, roomclients, viewers]
-import ../[lobbies, homes]
+import polyworld/[chrome, gameviews, menus, rooms, roomclients]
+import ../[lobbies, homes, reconnectstore, skins]
 privateAccess(Window)
 
 # Only the transport boundary is replaced. The modal, native textbox, storage,
@@ -121,11 +121,9 @@ suite "LvD frontend confirmed identity":
 let window = newWindow("LvD identity regression", ivec2(800, 540), visible = false)
 window.makeContextCurrent()
 loadExtensions()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-builder.addLobbyFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let
+  builder = newLvdArt(2048)
+  sk = newLvdUi(window, builder)
 # Set LVD_IDENTITY_TEST_DIR to put all real setConfig I/O in isolated scratch.
 let configPath = getEnv("LVD_IDENTITY_TEST_DIR", getTempDir()) /
   ("lvd-identity-" & $getCurrentProcessId())
@@ -135,6 +133,7 @@ var
   page = MultiplayerMenu
   playerName, roomName, error: string
   editingPlayer, connectRequested, joinRequested: bool
+  rejoining: SavedLvdRoom
   connection: TestConnection
   invite = "Ab12Cd"
   backgroundActions: int
@@ -153,6 +152,7 @@ proc reset(saved = "", editing = false) =
   editingPlayer = editing
   connectRequested = true
   joinRequested = true
+  rejoining = SavedLvdRoom()
   connection = nil
   error = ""
   backgroundActions = 0

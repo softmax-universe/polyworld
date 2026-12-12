@@ -41,12 +41,20 @@ proc shutdownRenderer*() =
   nextUiTexture = 0
   uiProgram = nil
 
+proc newGameUi*(window: Window, builder: AtlasBuilder): Silky =
+  ## Collects Silky geometry while the game owns the device and atlas.
+  newSilky(window, builder, uiDrawer.Drawer(), externalAtlas = true)
+
 proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
-  ## Accept a game-built atlas without writing a temporary file.
-  newSilky(window, image, atlas, uiDrawer.Drawer())
+  ## Accepts a game-built atlas without writing a temporary file.
+  result = newGameUi(window, newAtlasBuilderFromAtlas(atlas, image))
+  result.uiScale = 1
 
 proc newGameUi*(window: Window, atlasPath: string): Silky =
-  newSilky(window, atlasPath, uiDrawer.Drawer())
+  ## Keeps prebuilt atlas pixels available for explicit magnification.
+  let data = readAtlas(atlasPath)
+  result = newGameUi(window, data.image, data.atlas)
+  result.autoScaleAtlas = false
 
 proc allocateUiTexture*(sk: Silky, width, height: int,
     nearest = false): uint32 =
@@ -86,12 +94,18 @@ proc deleteUiTexture*(sk: Silky, texture: uint32) =
     uiImages.del(key)
 
 proc beginGameUi*(sk: Silky, window: Window, size: IVec2) =
+  ## Updates CPU pixels before the renderer resolves the current atlas view.
+  sk.refreshAtlas()
   sk.beginUiShared(window, size)
 
 proc presentRenderer*(window: Window) =
   endFrame(not captureActive() and not NativeBenchmarkBuild)
 
 proc atlasTexture*(sk: Silky): TextureHandle =
+  ## Refreshes the host texture when this frame introduces new glyphs.
+  let changed = sk.builder.takeGlyphUpdate().success
+  if changed:
+    sk.image = sk.builder.atlasImage
   let view = atlasViews.getOrDefault(cast[pointer](sk))
   if view.image != sk.image or view.entries != sk.atlas.entries.len or view.texture == nil:
     view.texture.destroy()
@@ -100,6 +114,8 @@ proc atlasTexture*(sk: Silky): TextureHandle =
       magLinear: not uiAtlasNearest.getOrDefault(cast[pointer](sk)),
       maxAnisotropy: 1))
     atlasViews[cast[pointer](sk)] = (sk.image, sk.atlas.entries.len, texture)
+  elif changed:
+    view.texture.updateTexture(sk.image)
   atlasViews[cast[pointer](sk)].texture
 
 proc setUiAtlasMagnification*(sk: Silky, nearest: bool) =

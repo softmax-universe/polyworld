@@ -54,14 +54,16 @@ proc main() =
   for name in ["Rubik-Regular.ttf", "Rubik-Bold.ttf"]:
     stageFile(data / "fonts" / name, stage / "fonts" / name)
   for directory in [
-    "themes/main", "sounds", "ui", "cac/cards/fonts", "cac/cards/frames",
+    "sounds", "ui", "cac/cards/fonts", "cac/cards/frames",
     "cac/cards/icons", "cac/vfx/textures", "cac/ui/hud",
     "cac/battlefield/textures"
   ]:
     copyDir(data / directory, stage / directory)
   for name in ["tavern-dance.ogg", "tavern-dance.json"]:
     stageFile(data / "music/cac" / name, stage / "music/cac" / name)
-  stageFiles(data / "icons", stage / "icons", "*.png")
+  for path in walkFiles(data / "icons" / "*.png"):
+    if path.splitFile.name notin HudSvgIcons:
+      stageFile(path, stage / "icons" / path.extractFilename)
   for name in ["binder-leather.png", "multiplayer-join.png",
       "multiplayer-host.png", "lobby-archer.png", "lobby-warrior.png",
       "lobby-mage.png"]:

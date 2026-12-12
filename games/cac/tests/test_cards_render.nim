@@ -5,10 +5,9 @@ when defined(saveRenderCaptures):
 import pixie, silky, vmath, windy
 when defined(useMetal4):
   import silky/drawers/metal4
-else:
-  import silky/drawers/ogl
 import polyworld/backends/passes/common
-from polyworld/renderer import initRenderer, drawUiLayer
+from polyworld/renderer import initRenderer, newGameUi, beginGameUi, finishUi,
+  drawUiLayer, shutdownRenderer
 import ../scene/[cardrenderer, table]
 from ../scene/post import initPostFx, beginScene, present
 import ../baseset
@@ -20,42 +19,39 @@ const
 let window = newWindow("CaC shared card verification", ivec2(Width, Height),
   visible = false)
 initRenderer(window)
-when not defined(useMetal4):
+when not PassTopLeftOrigin:
   let fixtureTarget = newRenderTarget(Width, Height)
   proc beginFrame(width, height: int, value: Color) =
     ## Clears the hidden offscreen fixture target.
     setTarget(fixtureTarget)
     clear(value)
-  proc captureImage(): Image =
-    ## Reads the completed fixture in top-left image order.
-    captureTargetImage(fixtureTarget)
   proc endFrame(present: bool) =
     ## Completes offscreen GL rendering without presenting a window.
     waitForGpu()
 let builder = newAtlasBuilder(5632, 1)
 builder.addFaceAssets()
+let sources = newAtlasSources(builder, 1)
+sources.addSvg("marker", """<svg viewBox="0 0 16 16">
+  <rect width="16" height="16" fill="#ffffff"/></svg>""")
 let
-  drawer =
-    when defined(useMetal4):
-      newDrawer(metalRenderer.ctx.device, builder.atlasImage,
-        ivec2(Width, Height), MTLPixelFormatRGBA8Unorm)
-    else:
-      newDrawer(window, builder.atlasImage)
-  sk = newSilky(window, builder.atlasImage, builder.atlas, drawer)
+  sk = newGameUi(window, sources.build())
   state = FaceState(card: baseCards[3], power: -1, toughness: -1)
   projection = ortho(0.0'f, Width.float32, Height.float32, 0.0'f, -100.0'f, 100.0'f)
 var
   cards = initCardRenderer()
   solids = initSolidRenderer()
 
-for frame in 0 .. 1:
+for frame, scale in [1.0'f, 1.25'f]:
   beginFrame(Width, Height, color(0.03, 0.05, 0.08, 1))
-  sk.beginUi(window, ivec2(Width, Height))
-  sk.drawImage(WhiteTileKey, vec2(4, 4))
+  sk.uiScale = scale
+  sk.beginGameUi(window, ivec2(Width, Height))
+  doAssert sk.atlas.entries[CardBackKey] == builder.atlas.entries[CardBackKey]
+  doAssert sk.atlas.entries["marker"].width == int(16 * scale)
+  sk.drawImage("marker", vec2(4, 4))
   cards.clear()
   cards.addFace(sk, [vec3(420, 50, 0), vec3(420, 475, 0),
     vec3(720, 475, 0), vec3(720, 50, 0)], state)
-  sk.drawFace(state, vec2(40, 50), vec2(300, 425))
+  sk.drawFace(state, vec2(40, 50) / scale, vec2(300, 425) / scale)
   cards.addSurface(sk, [vec3(40, 510, 0), vec3(40, 590, 0),
     vec3(100, 590, 0), vec3(100, 510, 0)], CardBackKey)
   cards.draw(sk, projection)
@@ -63,18 +59,15 @@ for frame in 0 .. 1:
   solids.addBox(vec3(600, 540, 0), vec3(100, 40, 10),
     vec4(0.1, 0.7, 0.2, 1))
   solids.draw(projection)
-  when defined(useMetal4):
-    flushEncoder()
-    drawer.setExternalFrame(metalRenderer.commandBuffer,
-      metalRenderer.target.color.handle)
-  sk.endUi()
+  sk.finishUi()
   sk.drawHudFaces()
   sk.isolatedDrawing(rect(370, 270, 4, 8)):
     sk.drawRect(vec2(368, 268), vec2(12, 12), rgbx(255, 0, 0, 255))
     sk.drawUiLayer(sk.drawer.layers[0], vec2(Width, Height), 2)
+  let image = captureTargetImage(gpuRenderer.target)
   endFrame(false)
-  let image = captureImage()
   doAssert image[8, 8].r > 240, "Face baking lost previously queued UI."
+  doAssert (image[22, 8].r > 240) == (scale > 1)
   doAssert image[744, 544].r > 240 and image[744, 544].g < 10,
     "Supplied UI layers must honor their logical scale."
   doAssert image[752, 544].r < 20,
@@ -155,20 +148,21 @@ doAssert scene[430, 70].b > 245 and scene[430, 70].r < 10,
 doAssert scene[70, 70].a < 5 and scene[190, 70].a < 5 and
   scene[10, 10].a > 250,
   "Card faces must clear scene alpha so FXAA leaves their text sharp."
-when defined(useMetal4):
+when PassTopLeftOrigin:
   effects.present(ivec2(Width, Height))
 else:
   effects.present(ivec2(Width, Height), fixtureTarget.framebuffer)
 endFrame(false)
 
 beginFrame(Width, Height, color(0, 0, 0, 1))
-sk.beginUi(window, ivec2(Width, Height))
+sk.uiScale = 1
+sk.beginGameUi(window, ivec2(Width, Height))
 sk.pushClipRect(rect(100, 100, 100, 150))
 sk.drawFace(state, vec2(40, 50), vec2(300, 425))
 sk.popClipRect()
 sk.endUiWithFaces()
+let clipped = captureTargetImage(gpuRenderer.target)
 endFrame(false)
-let clipped = captureImage()
 var clippedPixels = 0
 for y in 100 ..< 250:
   for x in 100 ..< 200:
@@ -183,8 +177,8 @@ doAssert clippedPixels > 5000, "Clipping must retain the visible card interior."
 red.destroy()
 echo "Shared card materials, painter order, FXAA mask, and HUD clipping passed."
 when defined(useMetal4):
-  drawer.close()
-  shutdownMetal()
-else:
+  sk.drawer.close()
+elif not PassTopLeftOrigin:
   fixtureTarget.destroy()
+shutdownRenderer()
 window.close()

@@ -1,7 +1,7 @@
 ## Content-backed command cards. All geometry is in Silky layout space.
 ## Does not depend on the live match, HUD, graphics, or simulation state.
 
-import std/strutils
+import std/[math, strutils]
 import vmath, pixie, silky, fixxy
 import polyworld/[gameuis, chrome]
 import content, assets, passiveresearch
@@ -487,6 +487,10 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
     state.clearTooltip()
     return false
   state.panel = placement.panel
+  # Keep the final translation on the framebuffer grid for native glyphs.
+  if placement.scale == 1:
+    let pixels = state.panel.origin * sk.uiScale
+    state.panel.origin = vec2(round(pixels.x), round(pixels.y)) / sk.uiScale
   state.visible = true
   # Draw in unscaled card coordinates then transform just its vertex span.
   # uiScale remains untouched; Silky applies HUD scaling once at endUi.
@@ -518,8 +522,8 @@ proc drawCommandTooltip*(sk: Silky, state: var TooltipHover,
       vec2(TextWidth, lineHeight), if line.gold: Gold else: White, "Small")
   for i in mark ..< sk.drawer.layers[PopupsLayer].len:
     template vertex: untyped = sk.drawer.layers[PopupsLayer][i]
-    vertex.pos = placement.panel.origin + vertex.pos * placement.scale
-    vertex.clipPos = placement.panel.origin + vertex.clipPos * placement.scale
+    vertex.pos = state.panel.origin + vertex.pos * placement.scale
+    vertex.clipPos = state.panel.origin + vertex.clipPos * placement.scale
     vertex.clipSize *= placement.scale
   sk.popClipRect()
   sk.popLayer()

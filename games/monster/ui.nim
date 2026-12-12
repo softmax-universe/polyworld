@@ -14,13 +14,12 @@ else:
 const
   InputLimit = 2000
   Ink = rgbx(255, 255, 255, 255)
-  Panel = rgbx(0, 0, 0, 160)
-  Line = rgbx(55, 55, 55, 55)
 
 type
   ChatUi* = object
     selection*: Selection
     scale*: float32 = 1
+    zoomPercent*: int = 100
     typing*: bool
     input*: string
     scroll*: float32
@@ -46,6 +45,11 @@ proc initChatUi*(): ChatUi {.raises: [].} =
   ## Begins with the creature's conversation ready for typing.
   ChatUi(scale: 1, typing: true, historyFrame: FrameState(),
     utilityFrame: FrameState())
+
+proc updateScale*(ui: var ChatUi, size: Vec2) =
+  ## The illustrated frame fills 60% at its default and 96% at maximum.
+  ui.zoomPercent = clamp(ui.zoomPercent, 25, 160)
+  ui.scale = chatScale(size) * (ui.zoomPercent.float32 / 100)
 
 proc select*(ui: var ChatUi, world: World, picked: Selection): bool =
   ## Inspects a picked entity without issuing orders or changing the draft.
@@ -89,8 +93,8 @@ proc drawLabel(
 proc mouseOverUi*(ui: ChatUi, window: Window): bool =
   ## Reserves the panels and an active minimap drag from world gestures.
   let
-    scale = max(0.1'f, ui.scale)
-    boxes = chatLayout(window.size.vec2 / scale)
+    scale = max(0.01'f, ui.scale)
+    boxes = chatLayout(window.size.vec2 / scale, ui.zoomPercent)
     mouse = window.mousePos.vec2 / scale
   ui.minimapPanning or
     (not ui.historyFrame.isNil and ui.historyFrame.scrollingY) or
@@ -106,8 +110,8 @@ proc updateMinimapCamera*(
 ) =
   ## Navigates the map by dragging, or follows Moss when its icon is clicked.
   let
-    scale = max(0.1'f, ui.scale)
-    panel = chatLayout(window.size.vec2 / scale).minimap
+    scale = max(0.01'f, ui.scale)
+    panel = chatLayout(window.size.vec2 / scale, ui.zoomPercent).minimap
     area = panel.minimapArea()
     mouse = window.mousePos.vec2 / scale
   if window.buttonPressed[MouseLeft] and area.contains(mouse):
@@ -169,6 +173,25 @@ proc insert(ui: var ChatUi, text: string) =
   ui.cursor += cleaned.len
   ui.localError.setLen(0)
 
+proc shortcutModifier(window: Window): bool =
+  ## Recognizes both platform shortcut modifiers in native and test windows.
+  window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl] or
+    window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
+
+proc zoomText(window: Window, text: string): bool =
+  ## Prevents zoom shortcuts from typing into the focused conversation.
+  if not window.shortcutModifier():
+    return false
+  case text
+  of "+", "=":
+    window.buttonDown[KeyEqual] or window.buttonDown[NumpadAdd]
+  of "-":
+    window.buttonDown[KeyMinus] or window.buttonDown[NumpadSubtract]
+  of "0":
+    window.buttonDown[Key0]
+  else:
+    false
+
 proc installInput*(window: Window, ui: ptr ChatUi) =
   ## Routes native committed text to Monster while preserving other handlers.
   let
@@ -177,13 +200,16 @@ proc installInput*(window: Window, ui: ptr ChatUi) =
   window.onTextInput = proc(text: string) =
     ## Receives native typing, composed text, and platform paste events.
     if ui[].typing:
-      ui[].insert(text)
+      if not window.zoomText(text):
+        ui[].insert(text)
     elif previousText != nil:
       previousText(text)
   window.onRune = proc(rune: Rune) =
     ## Receives legacy rune events on platforms without committed text.
     if ui[].typing:
-      ui[].insert(rune.toUTF8())
+      let text = rune.toUTF8()
+      if not window.zoomText(text):
+        ui[].insert(text)
     elif previous != nil:
       previous(rune)
   window.runeInputEnabled = ui[].typing
@@ -219,21 +245,6 @@ proc textLines(
   if result.len == 0:
     result.add ""
 
-proc outline(sk: Silky, panel: GameUiPanel, tint = Line) =
-  ## Draws only the edges so the interior retains its transparency.
-  sk.drawRect(panel.origin, vec2(panel.size.x, 1), tint)
-  sk.drawRect(panel.origin + vec2(0, panel.size.y - 1),
-    vec2(panel.size.x, 1), tint)
-  sk.drawRect(panel.origin + vec2(0, 1),
-    vec2(1, panel.size.y - 2), tint)
-  sk.drawRect(panel.origin + vec2(panel.size.x - 1, 1),
-    vec2(1, panel.size.y - 2), tint)
-
-proc plate(sk: Silky, panel: GameUiPanel, fill = Panel) =
-  ## Draws a translucent black plate with a fine neutral outline.
-  sk.drawRect(panel.origin, panel.size, fill)
-  sk.outline(panel)
-
 proc button(
   sk: Silky,
   window: Window,
@@ -248,7 +259,7 @@ proc button(
     over = hit.contains(window.mousePos.vec2 / sk.uiScale)
     font = if panel.size.y >= 17: "Hud" else: "Small"
   if over and enabled:
-    sk.drawRect(panel.origin, panel.size, rgbx(110, 91, 51, 90))
+    sk.draw9Patch("send.hover.9patch", 3, panel.origin, panel.size)
   sk.drawLabel(text, panel.origin, panel.size, Ink, font, CenterAlign)
   enabled and over and window.buttonPressed[MouseLeft]
 
@@ -265,9 +276,7 @@ proc keyboard(ui: var ChatUi, window: Window): bool =
       ui.cursor = ui.input.len
   if not ui.typing:
     return
-  let command = window.buttonDown[KeyLeftControl] or
-    window.buttonDown[KeyRightControl] or
-    window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
+  let command = window.shortcutModifier()
   if command and window.buttonPressed[KeyA]:
     ui.selected = true
   if command and window.buttonPressed[KeyC] and ui.selected:
@@ -418,14 +427,14 @@ proc voiceButton(
   selected = false
 ): bool =
   ## Reserves an exact voice-control hit area without overlapping the input.
-  let over = panel.contains(window.mousePos.vec2 / sk.uiScale)
-  sk.plate(panel,
-    if selected: rgbx(110, 91, 51, 180)
-    elif over and enabled: rgbx(110, 91, 51, 130)
-    else: rgbx(0, 0, 0, 150))
-  if selected:
-    sk.drawRect(panel.origin + vec2(0, panel.size.y - 2),
-      vec2(panel.size.x, 2), rgbx(225, 184, 79, 255))
+  let
+    over = panel.contains(window.mousePos.vec2 / sk.uiScale)
+    patch =
+      if not enabled: "button.disabled.9patch"
+      elif selected: "button.down.9patch"
+      elif over: "button.hover.9patch"
+      else: "button.9patch"
+  sk.draw9Patch(patch, sk.theme.buttonPatch, panel.origin, panel.size)
   sk.drawLabel(text, panel.origin, panel.size, Ink, "Hud", CenterAlign)
   enabled and over and window.buttonPressed[MouseLeft]
 
@@ -479,7 +488,7 @@ proc drawUi*(
   ## Draws the creature's conversation and returns a newly submitted message.
   let
     size = window.size.vec2 / sk.uiScale
-    boxes = chatLayout(size)
+    boxes = chatLayout(size, ui.zoomPercent)
   ui.cursor = clamp(ui.cursor, 0, ui.input.len)
   var submit = ui.keyboard(window)
   let inputHit = GameUiPanel(origin: boxes.input.origin - vec2(6, 7),
@@ -533,7 +542,7 @@ proc drawUi*(
         size: vec2(history.size.x, height)
       )
     history.size.y = max(0'f, history.size.y - height - 10)
-    sk.plate(box, rgbx(0, 0, 0, 190))
+    sk.draw9Patch("error.9patch", 6, box.origin, box.size)
     discard sk.drawText("Hud", error, box.origin + vec2(8, 3), Ink,
       maxWidth = box.size.x - 16, maxHeight = box.size.y - 6,
       wordWrap = true)

@@ -8,14 +8,15 @@ import
 include ../ui
 privateAccess(Window)
 
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
+let art = newHudArt(2048)
 for heroClass in HeroClass:
-  doAssert builder.addImage(
+  doAssert art.addImage(
     HeroPortraitKeys[heroClass],
     readImage(HeroPortraitPaths[heroClass]).resize(128, 128)
   )
 
+let sources = newHudSources(art)
+sources.addDefaultFonts()
 run = newGame(generateMap(7), 100000, 10, false, ReplayData(), drafting = false)
 run.networked = true
 run.world.tick = 258 * TickRate
@@ -59,18 +60,18 @@ proc verifyScoreboard(size: IVec2): Image =
   let window = newWindow("GotA scoreboard layout", size, visible = false)
   window.makeContextCurrent()
   loadExtensions()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
-  sk.uiScale = gameUiScale(window)
+  let sk = newHudUi(window, sources, gameUiScale(window))
   statsState = StatsState(toggled: true)
   window.state.perFrame = PerFrame()
   window.state.buttonDown = {}
   let
+    hudAtlas = sk.atlas
     width = window.size.x.int
     height = window.size.y.int
-    scale = statsScale(sk.uiScale)
-    viewport = statsViewport(currentLayout(window), sk.uiScale)
-    slots = statsLayout(viewport, currentStats(), matchStatsOptions())
+    settings = matchStatsOptions()
+    scale = statsScale(sk.uiScale, settings)
+    viewport = statsViewport(currentLayout(window), sk.uiScale, settings)
+    slots = statsLayout(viewport, currentStats(), settings)
   doAssert currentStats().rows.len == 10
   doAssert slots.headline.origin.y + slots.headline.size.y <= slots.kills.origin.y
   doAssert slots.kills.origin.y + slots.kills.size.y <= slots.header.origin.y
@@ -91,6 +92,7 @@ proc verifyScoreboard(size: IVec2): Image =
     glClearColor(0.035, 0.045, 0.065, 1)
     glClear(GL_COLOR_BUFFER_BIT)
     sk.drawStatsOverlay(window)
+    doAssert sk.atlas == hudAtlas, "The scoreboard must reuse the HUD atlas"
     result = newImage(width, height)
     glReadPixels(0, 0, width.GLsizei, height.GLsizei,
       GL_RGBA, GL_UNSIGNED_BYTE, result.data[0].addr)

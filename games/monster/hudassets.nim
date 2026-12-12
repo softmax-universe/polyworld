@@ -8,7 +8,10 @@ import
 when defined(silkyTesting):
   import silky/testwindow
 else:
-  import windy
+  import
+    std/unicode,
+    windy,
+    polyworld/[assets, viewers]
 
 const
   HudAssetDir =
@@ -87,6 +90,41 @@ proc addHudAssets*(builder: AtlasBuilder) =
       bottom = (row + 1) * sheet.height div 2
       icon = sheet.subImage(left, top, right - left, bottom - top)
     builder.pack(HudResourceKeys[kind], icon.resize(128, 128))
+
+when not defined(silkyTesting):
+  const WoodlandSkin = block:
+    var entries: seq[tuple[name, svg: string]]
+    for key in ["button", "button.hover", "button.down", "button.disabled",
+        "send.hover", "error", "scrollbar", "scrollbar.track"]:
+      let name = key & ".9patch"
+      entries.add (
+        name,
+        staticRead(currentSourcePath().parentDir / "skin" / (name & ".svg"))
+      )
+    entries
+
+  proc newMonsterUi*(window: Window): Silky =
+    ## Keeps illustrated art and world labels fixed as chat and controls zoom.
+    var glyphs = AsciiGlyphs
+    for value in 160 .. 255:
+      glyphs.add Rune(value).toUTF8()
+    for rune in "‘’“”–—…•→←".runes:
+      glyphs.add rune.toUTF8()
+    let art = newHudArt(4096)
+    art.addHudAssets()
+    art.addFont(DefaultFontPath, "WorldName", 32, glyphs)
+    let sources = newAtlasSources(art, 2)
+    for (name, svg) in WoodlandSkin:
+      sources.addSvg(name, svg)
+    sources.addFont(BoldFontPath, "H1", 32, glyphs)
+    sources.addFont(DefaultFontPath, "Default", 18, glyphs)
+    sources.addFont(BoldFontPath, "Bold", 18, glyphs)
+    sources.addFont(DefaultFontPath, "Hud", 15, glyphs)
+    sources.addFont(DefaultFontPath, "Small", 12, glyphs)
+    result = newHudUi(window, sources, chatScale(window.size.vec2))
+    result.theme.buttonPatch = 8
+    result.theme.scrollbarPatch = 3
+    result.theme.scrollbarTrackPatch = 3
 
 proc drawHudSprite*(
   sk: Silky,

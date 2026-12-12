@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="23">
+    <stop offset="0" stop-color="#a07fb7"/>
+    <stop offset="0.04" stop-color="#f2daf6"/>
+    <stop offset="0.12" stop-color="#c79cdd"/>
+    <stop offset="0.35" stop-color="#9974b0"/>
+    <stop offset="0.6" stop-color="#7c5c90"/>
+    <stop offset="0.86" stop-color="#b187ca"/>
+    <stop offset="1" stop-color="#684c7f"/>
+  </linearGradient>
+  <linearGradient id="gem" gradientUnits="userSpaceOnUse" x1="0" y1="2.5" x2="0" y2="20.6">
+    <stop offset="0" stop-color="#eed2f2"/>
+    <stop offset="0.07" stop-color="#bb93d4"/>
+    <stop offset="0.2" stop-color="#997bb2"/>
+    <stop offset="0.35" stop-color="#9073a8"/>
+    <stop offset="0.52" stop-color="#9d7cb6"/>
+    <stop offset="0.75" stop-color="#caa2e4"/>
+    <stop offset="0.9" stop-color="#e2bcf7"/>
+    <stop offset="1" stop-color="#edd2f9"/>
+  </linearGradient>
+  <path fill="url(#rim)"
+    d="M9 1 H15 Q16.4 1 17.4 2 L21.9 6.5 Q23 7.6 23 9 V15
+       Q23 16.4 21.9 17.5 L17.4 22 Q16.4 23 15 23 H9 Q7.6 23 6.6 22
+       L2.1 17.5 Q1 16.4 1 15 V9 Q1 7.6 2.1 6.5 L6.6 2 Q7.6 1 9 1 Z"/>
+  <path fill="url(#gem)"
+    d="M9 2.5 H15 L21 8.5 V15 L15 20.6 H9 L3 15 V8.5 Z"/>
+  <path fill="#fff0ff" fill-opacity=".44"
+    d="M2 8 L8 1.8 H16 L22 8 L15 2.8 H9 Z"/>
+  <path fill="#f0c0ff" fill-opacity=".44"
+    d="M3 15 L9 20.6 H15 L21 15 L16 21 H8 Z"/>
+</svg>

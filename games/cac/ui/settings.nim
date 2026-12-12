@@ -113,7 +113,7 @@ proc radio(state: var CacSettings, sk: Silky, window: Window,
     interaction = state.interact(sk, window, id, area, not state.blocked)
     icon = rect(area.x, area.y + (area.h - 24) * 0.5'f32, 24, 24)
   if state.focus == id:
-    sk.drawSprite("amethyst/settings/radio-ring", icon.xy - vec2(3),
+    sk.drawSprite("amethyst/settings/radio-focus", icon.xy - vec2(3),
       icon.wh + vec2(6), amethystTint(AmethystEdge, 0.7))
   sk.drawSprite("amethyst/settings/radio-ring", icon.xy, icon.wh,
     amethystTint(rgbx(255, 255, 255, 255),
@@ -185,7 +185,7 @@ proc slider(state: var CacSettings, sk: Silky, window: Window,
     let fill = vec2(max(3'f32, width * fraction), 8)
     sk.draw9Patch("amethyst/settings/slider-fill", 3, 6, 3, 6, track.xy, fill)
   if state.focus == id:
-    sk.drawSprite("amethyst/settings/radio-ring", center - vec2(15), vec2(30),
+    sk.drawSprite("amethyst/settings/radio-focus", center - vec2(15), vec2(30),
       amethystTint(AmethystEdge, 0.65))
   sk.drawSprite("amethyst/settings/slider-thumb", center - vec2(12), vec2(24),
     amethystTint(rgbx(255, 255, 255, 255),

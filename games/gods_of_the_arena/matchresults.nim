@@ -65,7 +65,7 @@ proc matchResult*(game: Game, heroId = 0'i32): MatchResult =
       result.title = "DEFEAT"
       result.detail = "Your god has fallen. The enemy team wins."
 
-proc addResultFonts*(builder: AtlasBuilder) =
+proc addResultFonts*(builder: AtlasSources) =
   ## Adds the prominent result title and compact final-score numerals.
   builder.addFont(BoldFontPath, "ResultTitle", 64)
   builder.addFont(BoldFontPath, "ResultNumber", 38)

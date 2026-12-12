@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="33" height="34" viewBox="0 0 33 34">
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="32">
+    <stop offset="0" stop-color="#2a2b30"/>
+    <stop offset="0.07" stop-color="#1d1e22"/>
+    <stop offset="0.86" stop-color="#1d1e22"/>
+    <stop offset="1" stop-color="#151519"/>
+  </linearGradient>
+  <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="31">
+    <stop offset="0" stop-color="#222328"/>
+    <stop offset="0.0333" stop-color="#1f2025"/>
+    <stop offset="0.9667" stop-color="#1f2025"/>
+    <stop offset="1" stop-color="#1b1c20"/>
+  </linearGradient>
+  <rect x="0" y="0" width="33" height="33" rx="6" fill="url(#edge)"/>
+  <rect x="1" y="1" width="31" height="31" rx="5" fill="url(#face)"/>
+</svg>

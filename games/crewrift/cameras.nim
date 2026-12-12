@@ -30,7 +30,7 @@ proc initCamera*(slot: int): CameraState =
     result.following = true
 
 proc minimapPanel*(size: Vec2): GameUiPanel =
-  ## Returns the ship minimap rectangle in window pixel coordinates.
+  ## Returns the ship minimap rectangle in logical HUD coordinates.
   GameUiPanel(origin: vec2(size.x - 308, 54), size: vec2(278, 164))
 
 proc minimapSize*(panel: GameUiPanel): Vec2 =
@@ -92,6 +92,7 @@ proc updateCamera*(
   slot: int,
   dt: float32,
   overUi: bool,
+  uiScale: float32,
   actionCam: var ActionCam
 ) =
   ## Applies the GOTA and LVD pan, zoom, minimap, and selection gestures.
@@ -104,7 +105,8 @@ proc updateCamera*(
     camera.following = false
   let
     pointer = window.mousePos.vec2
-    panel = minimapPanel(window.size.vec2)
+    hudPointer = pointer / uiScale
+    panel = minimapPanel(window.size.vec2 / uiScale)
     content = GameUiPanel(origin: panel.origin, size: panel.minimapSize())
     middlePressed = window.buttonPressed[MouseMiddle] or
       (slot < 0 and window.buttonPressed[KeyS])
@@ -113,7 +115,7 @@ proc updateCamera*(
     rightDown = window.buttonDown[MouseRight] or
       (slot < 0 and window.buttonDown[KeyD])
   if window.buttonPressed[MouseLeft]:
-    if content.contains(pointer):
+    if content.contains(hudPointer):
       camera.minimapPanning = true
     elif not overUi:
       camera.selectionStarted = true
@@ -137,7 +139,7 @@ proc updateCamera*(
         actionCam.takeManual()
   if camera.minimapPanning:
     let ratio = clamp(
-      (pointer - content.origin) / content.size,
+      (hudPointer - content.origin) / content.size,
       vec2(0),
       vec2(1)
     )

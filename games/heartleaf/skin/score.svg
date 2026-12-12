@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="28" viewBox="0 0 340 28">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="28">
+    <stop offset="0" stop-color="#808760"/>
+    <stop offset="1" stop-color="#252e23"/>
+  </linearGradient>
+  <linearGradient id="sage" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="27">
+    <stop offset="0" stop-color="#49573f"/>
+    <stop offset="0.32" stop-color="#374237"/>
+    <stop offset="0.68" stop-color="#374237"/>
+    <stop offset="1" stop-color="#313b30"/>
+  </linearGradient>
+  <rect width="340" height="28" rx="5" fill="url(#rim)"/>
+  <rect x="1" y="1" width="338" height="26" rx="4" fill="url(#sage)"/>
+</svg>

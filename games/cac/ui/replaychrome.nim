@@ -29,5 +29,5 @@ proc replayTransportStyle*(): TransportStyle =
       sk.draw9Patch("amethyst/settings/slider-fill", 3, 6, 3, 6,
         at, vec2(max(3'f32, size.x * fraction), height))
     if not recorded:
-      sk.drawSprite("amethyst/settings/slider-thumb",
+      sk.drawSprite("amethyst/settings/replay-thumb",
         at + vec2(size.x * fraction - 10, height * 0.5'f32 - 10), vec2(20))

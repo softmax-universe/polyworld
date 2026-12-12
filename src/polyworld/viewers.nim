@@ -2,7 +2,7 @@
 
 import gameviews
 import
-  std/[math, os, strutils, times],
+  std/[algorithm, math, os, strutils, times],
   chroma, pixie, silky, vmath, windy,
   actioncam, assets, fullscreens, player, screenshots, renderer, benchmarks
 
@@ -19,6 +19,24 @@ when defined(emscripten):
   {.emit: "#include <emscripten.h>".}
 
 const
+  HudSkinDir* = currentSourcePath().parentDir / "skin"
+  Skin = block:
+    var
+      paths: seq[string]
+      entries: seq[tuple[name, svg: string]]
+    for kind, path in walkDir(HudSkinDir):
+      if kind == pcFile and path.endsWith(".svg"):
+        paths.add path
+    paths.sort()
+    for path in paths:
+      let name = path.splitFile.name
+      when defined(embedViewer):
+        if name.startsWith("home-"):
+          continue
+      entries.add (name, staticRead(path))
+    for name in HudSvgIcons:
+      entries.add (name, staticRead(HudIconDir / (name & ".svg")))
+    entries
   DefaultWindowSize* = ivec2(1920, 1080)
   HudIconSize = 64
   SplashName* = "logo"
@@ -113,51 +131,102 @@ proc addThemeLogo*(builder: AtlasBuilder, path: string) =
       "the UI atlas is too small for the theme logo"
     )
 
-proc addDefaultFonts*(builder: AtlasBuilder, subpixelText = false) =
+proc addDefaultFonts*(
+    builder: AtlasBuilder | AtlasSources, subpixelText = false
+) =
   ## Adds the shared HUD type ramp used by every graphical client.
-  let
-    steps = if subpixelText: 4 else: 0
-    density = if subpixelText: 2.0'f else: 1.0'f
+  let steps = if subpixelText: 4 else: 0
   for (path, name, size) in [(BoldFontPath, "H1", 32.0'f),
       (DefaultFontPath, "Default", 18.0'f), (BoldFontPath, "Bold", 18.0'f),
       (DefaultFontPath, "Hud", 15.0'f), (DefaultFontPath, "Small", 12.0'f)]:
-    builder.addFont(path, name, size, subpixelSteps = steps, pixelScale = density)
+    when builder is AtlasSources:
+      builder.addFont(path, name, size, subpixelSteps = steps)
+    else:
+      let density = if subpixelText: 2.0'f else: 1.0'f
+      builder.addFont(
+        path,
+        name,
+        size,
+        subpixelSteps = steps,
+        pixelScale = density
+      )
   builder.addFont(MonoFontPath, "Mono", 18.0)
 
-proc applyThemePatches*(sk: Silky) =
-  ## Uses the measured corner slices of the main theme 9-patches.
-  sk.theme.windowPatch = 7
-  sk.theme.headerPatch = 4
-  sk.theme.framePatch = 5
-  sk.theme.buttonPatch = 5
-  sk.theme.dropdownPatch = 5
-  sk.theme.textboxPatch = 4
-  sk.theme.tooltipPatch = 3
-  sk.theme.scrollbarPatch = 5
-  sk.theme.scrollbarTrackPatch = 3
-  sk.theme.progressBarPatch = 3
-  sk.theme.scrubberPatch = 3
-
-proc addHudGlyphs(builder: AtlasBuilder) =
-  ## Packs the shared transport and HUD glyphs every game can draw.
+proc addGameIcons(builder: AtlasBuilder) =
+  ## Packs the painted game icons without duplicating the vector controls.
   for file in walkDir(IconDir):
     if not file.path.endsWith(".png"):
       continue
-    let
-      name = splitFile(file.path).name
-      icon = readImage(file.path).resize(HudIconSize, HudIconSize)
+    let name = splitFile(file.path).name
+    if name in HudSvgIcons:
+      continue
+    let icon = readImage(file.path).resize(HudIconSize, HudIconSize)
     if not builder.addImage(name, icon):
       raise newException(
         ValueError,
         "the UI atlas is too small for HUD icons"
       )
 
-proc newHudAtlas*(size = 1024): AtlasBuilder =
-  ## Starts an atlas with the shared main theme and UI images.
+proc newHudArt*(size = 2048): AtlasBuilder =
+  ## Keeps packed game artwork at its original resolution across zoom levels.
   result = newAtlasBuilder(size, 4)
-  result.addDir(MainThemeDir, MainThemeDir)
   result.addDir(UiDir, UiDir)
-  result.addHudGlyphs()
+  result.addGameIcons()
+
+proc newHudSources*(
+    art: AtlasBuilder, homeButtons = false, homeButtonHeight = 76
+): AtlasSources =
+  ## Adds the shared SVG controls to a game's fixed artwork before its fonts.
+  result = newAtlasSources(art, 2)
+  for (name, svg) in Skin:
+    if name.startsWith("home-button-"):
+      if homeButtons:
+        result.addSvg(name, svg, vec2(480, homeButtonHeight.float32))
+    else:
+      result.addSvg(name, svg)
+    # A few icons appear in multiple fixed-size slots on the same screen.
+    template variant(side: int) =
+      ## Renders a second size directly from the original outline.
+      result.addSvg(name & "." & $side, svg, vec2(side.float32))
+    case name
+    of "chevron_down":
+      variant(22)
+    of "status":
+      variant(20)
+      variant(24)
+    of "cross", "character":
+      variant(32)
+    of "link", "search":
+      variant(28)
+    of "settings":
+      variant(28)
+      variant(32)
+      variant(60)
+    of "units":
+      variant(36)
+      variant(38)
+    of "loop":
+      variant(14)
+      variant(26)
+    else:
+      discard
+
+proc newHudUi*(
+    window: Window, sources: AtlasSources, scale = 1.0'f
+): Silky =
+  ## Uses the SVG corner radii for the fixed edges of each nine-patch.
+  result = newGameUi(window, sources.build(scale))
+  result.theme.windowPatch = 9
+  result.theme.headerPatch = 7
+  result.theme.framePatch = 7
+  result.theme.buttonPatch = 7
+  result.theme.dropdownPatch = 7
+  result.theme.textboxPatch = 5
+  result.theme.tooltipPatch = 5
+  result.theme.scrollbarPatch = 7
+  result.theme.scrollbarTrackPatch = 5
+  result.theme.progressBarPatch = 5
+  result.theme.scrubberPatch = 5
 
 proc gameWindowSize*(width, height: int32): IVec2 =
   ## Returns a requested window size, or the shared default.
@@ -166,14 +235,13 @@ proc gameWindowSize*(width, height: int32): IVec2 =
   else:
     DefaultWindowSize
 
-proc initGameWindow*(
-    title,
-    atlasPath: string,
+proc newGameWindow*(
+    title: string,
     size = DefaultWindowSize,
     vsync = true,
     msaa = msaaDisabled,
     visible = true
-): (Window, Silky) =
+): Window =
   ## Creates the viewer and renderer with capture and benchmark windows hidden.
   let
     selectedSize =
@@ -209,9 +277,7 @@ proc initGameWindow*(
   )
   window.prepareDesktopFullscreen()
   initRenderer(window, max(1, ord(selectedMsaa)))
-  let sk = newGameUi(window, atlasPath)
-  sk.applyThemePatches()
-  (window, sk)
+  window
 
 proc drawSplash*(
     sk: Silky,

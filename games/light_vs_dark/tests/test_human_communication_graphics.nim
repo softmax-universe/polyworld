@@ -49,11 +49,11 @@ window = newWindow("LvD communication callback regression", ivec2(1920, 1080), v
 window.makeContextCurrent()
 loadExtensions()
 glClearColor(0, 0, 0, 1)
-let atlas = buildUiAtlas(factionOrder(DefaultSeed.int64))
+let atlas = buildGameArt(factionOrder(DefaultSeed.int64))
 for icon in ["battle", "diplomacy", "alliance", "confirm", "cancel",
     "arrow_left", "hostile", unitSymbolKey(PeonUnit)]:
   doAssert atlas.atlas.entries.hasKey(icon), "Missing diplomacy icon: " & icon
-sk = newSilky(window, atlas.atlasImage, atlas.atlas)
+sk = newLvdUi(window, atlas)
 var
   fixtureFocused = true
   framebuffer, texture: GLuint

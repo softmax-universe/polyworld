@@ -2,8 +2,7 @@
 import std/[importutils, os]
 import windy/internal
 import opengl
-import polyworld/viewers
-import ../presets
+import ../[presets, skins]
 include ../ui
 privateAccess(Window)
 privateAccess(TooltipHover)
@@ -12,7 +11,7 @@ let window = newWindow("LvD global tooltip regression", ivec2(1280,900), visible
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let atlas = newHudAtlas(4096)
+let atlas = newLvdArt(4096)
 atlas.addOrderIcons()
 let badges = loadUnitSymbols()
 for kind in UnitKind:
@@ -23,9 +22,7 @@ for player in 0'i32 ..< int32(min(factionList.len, FactionFiles.len)):
     if kind == GoldMineBuilding and player != LightPlayer: continue
     doAssert atlas.addImage(buildingPortraitKey(player, kind),
       readImage(buildingPortraitPath(factionList[Faction(player)], kind)))
-atlas.addDefaultFonts(subpixelText = true)
-let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, atlas)
 var config = defaultConfig(2)
 config.maxTicks = TickRate * 600
 config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)

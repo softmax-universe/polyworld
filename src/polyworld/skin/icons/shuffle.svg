@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="40" y1="22" x2="78" y2="104">
+    <stop offset="0" stop-color="#fff"/>
+    <stop offset="0.75" stop-color="#f0f0f0"/>
+    <stop offset="1" stop-color="#d5d5d5"/>
+  </linearGradient>
+  <g transform="scale(0.203125)">
+    <path fill="url(#silver)" stroke="#ccc" stroke-width="1.5"
+      d="M14 41Q14 37 18 37H35Q47 37 55 46L65 56L53 66L43 56Q40 53
+        34 53H18Q14 53 14 49Z
+        M63 73L76 61L84 70Q87 73 92 73V67Q92 63 97 66L113 80
+        Q116 83 113 86L97 99Q92 101 92 97V90Q80 90 72 82Z"/>
+    <path fill="url(#silver)" stroke="#ccc" stroke-width="1.5"
+      d="M14 78Q14 74 18 74H35Q41 74 45 70L70 46Q79 37 93 37V30
+        Q93 26 97 28L113 42Q116 45 113 48L97 61Q93 63 93 59V53
+        Q86 53 82 57L57 81Q48 90 35 90H18Q14 90 14 86Z"/>
+  </g>
+</svg>

@@ -11,12 +11,12 @@ import polyworld/[renderer, assets, characters, chargen, connections,
   menus, viewers]
 from polyworld/cli import CliError, DurationFlags
 
+when defined(cacWebAtlasCheck):
+  import tools/webatlas
+
 when not defined(emscripten):
   import polyworld/replaysaves, core/replays, replaylibraries, replaysettings
   export replaysettings
-
-when PostPanelControls:
-  import polyworld/common
 
 const
   WindowTitle = "Cards and Casters"
@@ -48,7 +48,7 @@ type
     humanSeat*: Option[Seat]
       ## The class and deck the human brought with `--deck PATH.bas`;
       ## without one they choose a class and play its precon.
-    appDir*: string  ## The project folder: players/, the atlas, screenshots.
+    appDir*: string  ## The game folder containing the bundled players.
     window*: Window
     screenFade*: ScreenFade
     sk*: Silky
@@ -143,23 +143,22 @@ proc lightLikeCourtyard*(scene: CharacterScene, cameraSide: float32) =
   context.environmentMapStrength = 0.25
   context.exposure = 0.9
 
-proc buildUiAtlas*(cardAssets: string): AtlasBuilder =
-  ## The UI atlas: every card face part, the HUD's images and its fonts.
-  ## Raises when they outgrow it. Call initCardAssets first.
-  # Room for the separate painted frontend layers, class menu and dense Gelasio glyphs;
-  # card and binder assets retain their existing resolution.
-  result = newHudAtlas(6144)
-  result.addFrontendAssets()
-  result.addFaceAssets()
+proc newCacSources*(cardAssets: string): AtlasSources =
+  ## Keeps printed cards and painted materials fixed while UI vectors zoom.
+  let art = newHudArt(6144)
+  art.addFrontendAssets()
+  art.addFaceAssets(cardAssets)
+  result = newHudSources(art)
+  result.addFrontendSources()
   result.addCacHudAssets(cardAssets)
-  when PostPanelControls:
-    # Silky's widget images, for the screen-effects tuning window.
-    const EditorTheme = DataRoot & "/themes/editor/"
-    result.addDir(EditorTheme, EditorTheme)
   result.addFont(cardAssets / "fonts/Grenze-SemiBold.ttf", "H1", 60.0)
   result.addFont(DefaultFontPath, "Default", 34.5)
   result.addFont(DefaultFontPath, "Hud", 28.5)
   result.addFont(DefaultFontPath, "Small", 22.5)
+
+proc buildUiAtlas*(cardAssets: string): AtlasBuilder =
+  ## Builds the same atlas without a window for geometry and material checks.
+  newCacSources(cardAssets).build()
 
 proc initApp*(sessionOptions: SessionOptions): App =
   ## Opens the window and loads everything the modes draw with.
@@ -183,22 +182,23 @@ proc initApp*(sessionOptions: SessionOptions): App =
         "Could not find Polyworld. Set POLYWORLD_REPO to its repository root.")
     setCurrentDir(root)
 
-  let
-    cardAssets = artworkRoot() / "cards"
-    atlasPath = appDir / "cac.atlas.png"
+  let cardAssets = artworkRoot() / "cards"
   initCardAssets(cardAssets)
-  buildUiAtlas(cardAssets).write(atlasPath)
-
-  var window: Window
-  var sk: Silky
-  (window, sk) = initGameWindow(
-    WindowTitle,
-    atlasPath,
-    (if sessionOptions.windowWidth > 0:
-      ivec2(sessionOptions.windowWidth, sessionOptions.windowHeight)
-    else: ivec2(3200, 2000)),
-    vsync = sessionOptions.common.vsync
-  )
+  let sources = newCacSources(cardAssets)
+  when defined(cacWebAtlasCheck):
+    checkWebAtlas(sources)
+  let
+    size =
+      if sessionOptions.windowWidth > 0:
+        ivec2(sessionOptions.windowWidth, sessionOptions.windowHeight)
+      else:
+        ivec2(3200, 2000)
+    window = newGameWindow(
+      WindowTitle,
+      size,
+      vsync = sessionOptions.common.vsync
+    )
+    sk = newHudUi(window, sources, hudScale(window))
 
   var
     solid = initSolidRenderer()

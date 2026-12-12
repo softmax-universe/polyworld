@@ -244,7 +244,12 @@ proc currentStats(): lent StatsTable =
   statsTable
 
 proc matchStatsOptions(): StatsOptions =
-  StatsOptions(headline: "TIME REMAINING", headlineSuffix: "  " & run.remainingMatchText())
+  ## Keep the HUD and its statistics overlay at one raster density.
+  StatsOptions(
+    headline: "TIME REMAINING",
+    headlineSuffix: "  " & run.remainingMatchText(),
+    useHudScale: true
+  )
 
 proc statsContains(window: Window, mouse: Vec2): bool =
   ## Tests the overlay before allowing input through to the existing HUD.

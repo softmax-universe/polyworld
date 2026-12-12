@@ -1,17 +1,19 @@
 ## Actual atlas + native GL pixels, not RGB constants or mocked draw calls.
 import std/[os, unittest]
 import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[chrome, gameuis, viewers]
-import ../[assets, content, factions, hudpresentation, layouts, sim, symbols]
+import polyworld/[chrome, gameuis]
+import ../[
+  assets, content, factions, hudpresentation, layouts, sim, symbols, skins
+]
 
 
 let window = newWindow("LvD HUD regression", ivec2(1140, 470), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let badges = loadUnitSymbols()
+let
+  builder = newLvdArt(2048)
+  badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
 let grass = newGrassPortraitField()
 for kind in TownHallBuilding .. BuildableHigh:
@@ -23,8 +25,7 @@ for kind in TownHallBuilding .. BuildableHigh:
       luminance += (pixel.r.int + pixel.g.int + pixel.b.int) div 3
   echo "Atlas ", kind, " opaque mean RGB ", luminance div max(count, 1)
   doAssert builder.addImage($kind, image)
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 sk.uiScale = 1
 # Offscreen framebuffer avoids hidden Cocoa drawable allocation/timing.
 var framebuffer, colorTexture: GLuint

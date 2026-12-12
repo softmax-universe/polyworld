@@ -1,23 +1,22 @@
 ## Real native framebuffer assertions for faction backgrounds and queue badges.
 import std/[os, unittest]
 import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[gameuis, viewers]
-import ../[content, factions, hudpresentation, symbols]
+import polyworld/gameuis
+import ../[content, factions, hudpresentation, symbols, skins]
 
 let window = newWindow("LvD training badges", ivec2(760, 270), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let badges = loadUnitSymbols()
+let
+  builder = newLvdArt(2048)
+  badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
 doAssert builder.addImage(GrassPortraitKey, newGrassPortraitField())
 let silhouette = newImage(32, 32)
 silhouette[16,16] = rgbx(255, 255, 255, 255)
 doAssert builder.addImage("model", silhouette)
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 sk.uiScale = 1
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

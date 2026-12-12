@@ -17,7 +17,6 @@ const
   ErrorLine* = rgbx(245, 80, 85, 255)
   CameraFrame* = rgbx(238, 235, 205, 255)
   WindowMargin* = 16.0'f32
-  SlotPatch = 5
   TabPatch = 3
   BarTrackName = "bartrack.9patch"
   BarFillName = "barfill.9patch"
@@ -315,6 +314,26 @@ proc fitUiScale*(windowSize, contentSize: Vec2): float32 =
       need.x <= layoutSize.x and need.y <= layoutSize.y
   )
 
+proc scaleModifier*(window: Window): bool =
+  ## Recognizes the browser-style shortcut modifier on each platform.
+  window.buttonDown[KeyLeftControl] or window.buttonDown[KeyRightControl] or
+    window.buttonDown[KeyLeftSuper] or window.buttonDown[KeyRightSuper]
+
+proc adjustUiZoom*(window: Window, button: Button, percent: var int): bool =
+  ## Applies a zoom shortcut without requiring saved menu preferences.
+  if bindingCapture or not window.scaleModifier:
+    return false
+  case button
+  of KeyEqual, NumpadAdd:
+    percent = clamp(percent + 10, 25, 400)
+  of KeyMinus, NumpadSubtract:
+    percent = clamp(percent - 10, 25, 400)
+  of Key0:
+    percent = 100
+  else:
+    return false
+  true
+
 proc snapUiScalePercent*(percent: int): int =
   ## Snaps to tenths plus quarter and three-quarter scale stops.
   let value = clamp(percent, 25, 400)
@@ -369,8 +388,10 @@ proc menuUiScale*(window: Window, contentSize: Vec2,
   else: pixelUiScale(window.viewSize.vec2, contentSize, window.uiDensity)
 
 proc beginPixelUi*(sk: Silky, window: Window) =
-  ## Repeats whole atlas texels at integer zoom to keep magnified edges crisp.
+  ## Retains integer magnification only for legacy pixel art.
   sk.beginGameUi(window, window.size)
+  if sk.autoScaleAtlas:
+    return
   let scale = sk.uiScale
   sk.setUiAtlasMagnification(
     nearest = scale >= 1 and abs(scale - round(scale)) < 0.001'f)
@@ -456,7 +477,7 @@ proc drawSlot*(
       "slot.selected.9patch"
     else:
       "slot.9patch"
-  sk.draw9Patch(name, SlotPatch, panel.origin, panel.size)
+  sk.draw9Patch(name, sk.theme.framePatch, panel.origin, panel.size)
 
 proc hoverSound*(sk: Silky, panel: GameUiPanel, enabled = true) =
   ## Plays a quiet cue on pointer entry, without repeating during hover or drag.
@@ -538,12 +559,7 @@ proc drawBarTexture(sk: Silky, name: string, cap: int, bounds: BarRect,
   let
     uv = sk.atlas.entries[name]
     sourceSize = vec2(uv.width.float32, uv.height.float32)
-    density =
-      when compiles(uv.pixelScale):
-        max(uv.pixelScale, 1)
-      else:
-        1
-    sourceCap = (cap * max(sk.sliceScale, 1) * density).float32
+    sourceCap = round((cap * max(sk.sliceScale, 1)).float32 * uv.rasterScale)
   for slice in barSlices(bounds, sourceSize, sourceCap, sk.uiScale):
     if slice.bounds.size.x <= 0 or slice.bounds.size.y <= 0:
       continue
@@ -589,7 +605,7 @@ proc drawSprite*(
     color = rgbx(255, 255, 255, 255),
     radius = 0.0'f32
 ) =
-  ## Draws one atlas image stretched to an explicit rectangle.
+  ## Scales game art into a slot and keeps native skin images pixel aligned.
   if name notin sk.atlas.entries:
     sk.drawRect(pos, size, rgbx(28, 33, 44, 255))
     return
@@ -597,6 +613,9 @@ proc drawSprite*(
     sk.drawRoundedImage(name, pos, size, radius, color)
     return
   let uv = sk.atlas.entries[name]
+  if sk.autoScaleAtlas and uv.logicalSize == size:
+    sk.drawImage(name, pos, color)
+    return
   sk.drawQuad(
     pos,
     size,

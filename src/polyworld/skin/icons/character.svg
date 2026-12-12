@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">
+  <g transform="scale(0.203125)">
+    <linearGradient id="silver" gradientUnits="userSpaceOnUse" x1="40" y1="22" x2="78" y2="104">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.75" stop-color="#f0f0f0"/>
+      <stop offset="1" stop-color="#d5d5d5"/>
+    </linearGradient>
+    <linearGradient id="torso" gradientUnits="userSpaceOnUse" x1="24" y1="95" x2="108" y2="95">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.65" stop-color="#dcdcdc"/>
+      <stop offset="1" stop-color="#aaa"/>
+    </linearGradient>
+    <path fill="url(#torso)" stroke="#aaa" d="M50 64L78 64V77Q78 84 96 88Q110 92 110 104
+        Q103 113 64 113Q25 113 18 104Q18 92 32 88Q50 84 50 77Z"/>
+    <path fill="#b8b8b8" d="M50 64H78V77L64 95L50 81Z"/>
+    <path fill="url(#silver)" stroke="#aaa" d="M41 42Q41 15 64 15Q87 15 87 42
+        Q94 39 91 52Q90 59 85 60Q74 80 64 80Q54 80 43 60Q38 59 37 52Q34 39 41 42Z"/>
+  </g>
+</svg>

@@ -27,11 +27,12 @@ proc verifyReplayMenu(requestedSize: IVec2, screenshot: string, zoom = 0) =
     window.close()
   window.makeContextCurrent()
   loadExtensions()
-  let builder = newHudAtlas(6144)
-  builder.addFont(DefaultFontPath, "Default", 18)
-  builder.addFrontendAssets()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let art = newHudArt(4096)
+  art.addFrontendAssets()
+  let sources = newHudSources(art)
+  sources.addFont(DefaultFontPath, "Default", 18)
+  sources.addFrontendSources()
+  let sk = newHudUi(window, sources)
   var
     browser = ReplayBrowserUi()
     entries: seq[ReplayEntry]

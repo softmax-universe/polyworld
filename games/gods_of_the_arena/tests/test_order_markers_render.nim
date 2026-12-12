@@ -193,10 +193,9 @@ proc main() =
   refill()
   # Capture at 0.08 seconds into the next pulse, before its brightness fades.
   discard frame(ClickMarkDuration - 0.14'f)
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.uiScale = 1.5'f
+  let sources = newHudSources(newHudArt(2048))
+  sources.addDefaultFonts()
+  let sk = newHudUi(window, sources, 1.5'f)
   glClearColor(0.035'f, 0.055'f, 0.07'f, 1)
   glClear(GL_COLOR_BUFFER_BIT)
   var grid = initShapeRenderer()

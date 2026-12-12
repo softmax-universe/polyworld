@@ -73,8 +73,13 @@ proc newGameUi*(window: Window, image: Image, atlas: SilkyAtlas): Silky =
   newSilky(window, image, atlas)
 
 proc newGameUi*(window: Window, atlasPath: string): Silky =
-  ## Creates the UI drawer for the active graphics context.
-  newSilky(window, atlasPath)
+  ## Keeps prebuilt atlas pixels available for explicit magnification.
+  result = newSilky(window, atlasPath)
+  result.autoScaleAtlas = false
+
+proc newGameUi*(window: Window, builder: AtlasBuilder): Silky =
+  ## Keeps the source artwork for zoom changes in the active GL context.
+  newSilky(window, builder)
 
 proc presentRenderer*(window: Window) =
   ## Presents the completed OpenGL back buffer.
@@ -144,6 +149,11 @@ proc drawUiLayer*(sk: Silky, vertices: openArray[DrawerVertex], size: Vec2,
   ## Renders shared Silky geometry into the application's current target.
   if vertices.len == 0:
     return
+  # Partial UI submissions bypass Silky's normal end-of-frame upload.
+  let update = sk.builder.takeGlyphUpdate()
+  if update.success:
+    sk.image = sk.builder.atlasImage
+    sk.uploadAtlasRegion(update.x, update.y, update.width, update.height)
   for vertex in vertices:
     if vertex.texture != 0:
       drawIndependentUiLayer(sk, vertices, size, scale)

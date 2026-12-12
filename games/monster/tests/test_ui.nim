@@ -34,6 +34,14 @@ block input:
   harness.window.installInput(addr chat)
   discard frame(harness, chat)
   doAssert harness.window.runeInputEnabled
+  for modifier in [KeyLeftControl, KeyLeftSuper]:
+    harness.window.pressButton(modifier)
+    for (key, text) in [(KeyEqual, "+"), (KeyMinus, "-"), (Key0, "0")]:
+      harness.window.pressButton(key)
+      harness.window.typeText(text)
+      harness.window.releaseButton(key)
+    harness.window.releaseButton(modifier)
+    doAssert chat.input.len == 0
   harness.window.typeText("é🙂")
   doAssert chat.input == "é🙂", "Committed Unicode text reaches Monster."
   harness.window.pressButton(KeyBackspace)
@@ -118,6 +126,33 @@ block scaledInput:
   harness.window.moveMouse(40, 40)
   doAssert not chat.mouseOverUi(harness.window),
     "World gestures remain available outside scaled panels."
+
+block zoomedInput:
+  var
+    harness = newTestHarness(SilkyAtlas(), 1440, 900)
+    chat = initChatUi()
+  let
+    size = harness.window.size.vec2
+    baseline = chatLayout(size / chatScale(size))
+  for percent in [25, 90, 100, 110, 160, 400]:
+    chat.zoomPercent = percent
+    chat.updateScale(size)
+    let
+      logical = size / chat.scale
+      boxes = chatLayout(logical, chat.zoomPercent)
+    doAssert abs(boxes.send.size.x - baseline.send.size.x) < 0.001'f
+    doAssert abs(boxes.frame.size.x - baseline.frame.size.x) < 0.001'f
+    doAssert boxes.frame.size.x <= logical.x
+    doAssert boxes.send.inside(logical)
+    doAssert boxes.minimap.inside(logical)
+    chat.restoreInput("Walk to the village")
+    harness.window.movePointer(
+      (boxes.send.origin + boxes.send.size / 2) * chat.scale
+    )
+    harness.window.pressButton(MouseLeft)
+    doAssert chat.mouseOverUi(harness.window)
+    doAssert frame(harness, chat) == "Walk to the village"
+    harness.window.releaseButton(MouseLeft)
 
 echo "Monster scaled layout and click tests passed."
 

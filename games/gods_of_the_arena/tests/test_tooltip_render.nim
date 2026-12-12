@@ -8,11 +8,9 @@ let window = newWindow("GotA tooltip persistence", ivec2(800, 700), visible = fa
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
-sk.uiScale = 1
+let sources = newHudSources(newHudArt(2048))
+sources.addDefaultFonts()
+let sk = newHudUi(window, sources)
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)
 glGenTextures(1, texture.addr)

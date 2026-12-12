@@ -30,11 +30,12 @@ proc sourcePanel(
   GameUiPanel(origin: frame.origin + vec2(x, y) * scale,
     size: vec2(width, height) * scale)
 
-proc chatLayout*(size: Vec2): ChatLayout {.raises: [].} =
+proc chatLayout*(size: Vec2, zoomPercent = 100): ChatLayout {.raises: [].} =
   ## Aligns every live widget with its opening in the woodland frame.
   let
     width = min(size.x,
-      size.y * 0.65'f * HudSourceSize.x / HudSourceSize.y) * HudSize
+      size.y * 0.65'f * HudSourceSize.x / HudSourceSize.y) *
+        HudSize * (zoomPercent.float32 / 100)
     scale = width / HudSourceSize.x
     frameSize = HudSourceSize * scale
   result.artScale = scale

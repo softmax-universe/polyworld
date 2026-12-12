@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="36" viewBox="0 0 172 36">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1=".5" x2="0" y2="36">
+    <stop offset="0" stop-color="#806692"/>
+    <stop offset="0.04" stop-color="#d6c0e4"/>
+    <stop offset="0.14" stop-color="#a288b5"/>
+    <stop offset="0.5" stop-color="#786789"/>
+    <stop offset="1" stop-color="#62566f"/>
+  </linearGradient>
+  <linearGradient id="face" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="36">
+    <stop offset="0" stop-color="#a38ab8"/>
+    <stop offset="0.1" stop-color="#806b95"/>
+    <stop offset="0.22" stop-color="#635675"/>
+    <stop offset="0.46" stop-color="#494158"/>
+    <stop offset="0.76" stop-color="#413b4f"/>
+    <stop offset="1" stop-color="#484156"/>
+  </linearGradient>
+  <path d="M.5 36 V13 Q.5 10.5 2.5 8.5 L8.5 2.5 Q10.5 .5 14 .5 H158
+           Q161.5 .5 163.5 2.5 L169.5 8.5 Q171.5 10.5 171.5 13 V36 Z"
+    fill="url(#rim)" fill-opacity=".93"/>
+  <path d="M2 36 V13 Q2 10.5 4 8.5 L8.5 4 Q10.5 2 14 2 H158
+           Q161.5 2 163.5 4 L168 8.5 Q170 10.5 170 13 V36 Z"
+    fill="url(#face)"/>
+  <path d="M2 9 L9 2 L6 7 Z M170 9 L163 2 L166 7 Z"
+    fill="#f6e1ff" fill-opacity=".22"/>
+</svg>

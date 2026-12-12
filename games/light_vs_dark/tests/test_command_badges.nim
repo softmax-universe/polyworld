@@ -3,8 +3,7 @@ import std/[importutils, os]
 from std/strutils import endsWith
 import windy/internal
 import opengl
-import polyworld/viewers
-import ../presets, constructionfixture
+import ../[presets, skins], constructionfixture
 include ../ui
 privateAccess(Window)
 privateAccess(TooltipHover)
@@ -13,8 +12,9 @@ let window = newWindow("LvD command key badges", ivec2(1280,900), visible = fals
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let atlas = newHudAtlas(4096)
-let badges = loadUnitSymbols()
+let
+  atlas = newLvdArt(4096)
+  badges = loadUnitSymbols()
 for kind in UnitKind:
   doAssert atlas.addImage(unitSymbolKey(kind), badges[kind])
 let factionList = factionOrder(DefaultSeed.int64)
@@ -27,10 +27,8 @@ for kind, key in TemporaryResearchIcons:
   let icon = if kind == FleshBindResearch: fleshBindIcon()
              else: readImage("../polyworld_art/icons/" & key & ".png")
   doAssert atlas.addImage(key, icon)
-atlas.addDefaultFonts(subpixelText = true)
 atlas.addOrderIcons()
-let sk = newSilky(window, atlas.atlasImage, atlas.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, atlas)
 var config = defaultConfig(2)
 config.maxTicks = TickRate * 600
 config.mapSettings = MapSettings(layout: RandomLayout, size: 90, expansions: 0)
@@ -59,6 +57,9 @@ proc frame(at: Vec2): Image =
   sk.beginUi(window, window.size)
   drawUi(sk, window, transport, vec3(0), 45, viewMode, primaryId,
     selectedIds, follow, director, colors, commandMenuArmed = true)
+  for layer in sk.drawer.layers:
+    for vertex in layer:
+      doAssert vertex.texture == 0, "Command icons and labels share one atlas."
   sk.endUi()
   result = newImage(window.size.x, window.size.y)
   glReadPixels(0,0,window.size.x,window.size.y,GL_RGBA,GL_UNSIGNED_BYTE,result.data[0].addr)
@@ -127,9 +128,10 @@ proc paneLayout(sk: Silky): BuildPanels =
     paneActions().len + ord(extra), reserveFooter = contextual * StanceActions != {})
   sk.endUi()
 var build: BuildPanels
-for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
+for target in [0.5'f, 1.0'f, 1.25'f, 2.0'f]:
   uiScaleMode = CustomUiScale
-  uiScalePercent = int(scale * 100)
+  uiScalePercent = int(target * 100 / window.uiDensity + 0.5'f)
+  let scale = gameUiScale(window)
   sk.uiScale = scale
   for pane in 0 .. producerIds.len:
     selectPane(pane)
@@ -172,7 +174,7 @@ for scale in [0.5'f32, 1'f32, 1.25'f32, 2'f32]:
       image.writeFile(output & "-" & $scale & "-" & $pane & ".png")
   echo "PASS: native HUD badges scale ", scale
 # Tooltip route follows the same edited bindings, without reloading the HUD.
-uiScalePercent = 100
+uiScalePercent = int(100 / window.uiDensity + 0.5'f)
 sk.uiScale = 1
 selectPane(0)
 build = sk.paneLayout()

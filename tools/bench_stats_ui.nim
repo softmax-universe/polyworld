@@ -1,7 +1,14 @@
 import
   std/[algorithm, monotimes, times],
-  jsony, opengl, silky, vmath, windy,
+  jsony, opengl, pixie, silky, vmath, windy,
   polyworld/[gameuis, metrics, player, stats, viewers]
+
+when defined(benchLvd):
+  import ../games/light_vs_dark/[content, symbols]
+elif defined(benchGota):
+  import ../games/gods_of_the_arena/assets
+else:
+  import ../games/call_to_adventure/assets
 
 type DrawingMeasurement = object
   game: string
@@ -19,12 +26,18 @@ proc measureOverlay*(game: string, kind: StatsKind, source: MetricHistory) =
   ## Times the real overlay renderer with a resimulated metric history.
   var history = source
   let
-    (window, sk) = initGameWindow(
-      "Stats benchmark",
-      "tmp/" & game & ".atlas.png",
-      ivec2(1920, 1080),
-      vsync = false
-    )
+    art = newHudArt()
+    portrait =
+      when defined(benchLvd):
+        loadUnitSymbols()[PeonUnit]
+      else:
+        readImage(HeroPortraitPaths[HeroPortraitPaths.low])
+  doAssert art.addImage("portrait", portrait)
+  let sources = newHudSources(art)
+  sources.addDefaultFonts()
+  let
+    window = newGameWindow("Stats benchmark", ivec2(1920, 1080), vsync = false)
+    sk = newHudUi(window, sources)
     layout = initGameUiLayout(vec2(1920, 1080), TransportHeight)
     original = history
   defer:
@@ -43,20 +56,12 @@ proc measureOverlay*(game: string, kind: StatsKind, source: MetricHistory) =
         history.frames[i].tick = int32(i) * history.tickRate
     var table = StatsTable(kind: kind, tick: history.frames[^1].tick)
     for slot, row in history.frames[^1].rows:
-      let
-        portrait =
-          case kind
-          of GotaStats: "gota_vanguard_knight"
-          of RtsStats: "lvd_u" & $(slot mod 2) & "_0"
-          of AdventureStats: "hero_fighter"
-        team =
-          if kind == GotaStats: slot div 5
-          else: slot
+      let team = if kind == GotaStats: slot div 5 else: slot
       table.rows.add StatsRow(
         slot: slot,
         name: "base",
         subtitle: "PLAYER " & $(slot + 1),
-        portrait: portrait,
+        portrait: "portrait",
         team: team,
         metrics: row
       )

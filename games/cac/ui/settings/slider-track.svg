@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="170" height="12" viewBox="0 0 170 12">
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1=".5" x2="0" y2="11.5">
+    <stop offset="0" stop-color="#88719b"/>
+    <stop offset="0.065" stop-color="#cab1dc"/>
+    <stop offset="0.16" stop-color="#8c789c"/>
+    <stop offset="0.48" stop-color="#776487"/>
+    <stop offset="0.92" stop-color="#9c88b0"/>
+    <stop offset="1" stop-color="#7b668b"/>
+  </linearGradient>
+  <linearGradient id="bed" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="10.5">
+    <stop offset="0" stop-color="#584d66"/>
+    <stop offset="0.32" stop-color="#4d455b"/>
+    <stop offset="0.65" stop-color="#544b62"/>
+    <stop offset="0.91" stop-color="#635971"/>
+    <stop offset="1" stop-color="#756785"/>
+  </linearGradient>
+  <rect x=".5" y=".5" width="169" height="11" rx="5.5" fill="url(#edge)"/>
+  <rect x="1.5" y="2" width="167" height="8.5" rx="4.25" fill="url(#bed)"/>
+</svg>

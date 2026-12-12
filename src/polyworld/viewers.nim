@@ -106,15 +106,25 @@ proc addThemeLogo*(builder: AtlasBuilder, path: string) =
       "the UI atlas is too small for the theme logo"
     )
 
-proc addDefaultFonts*(builder: AtlasBuilder, subpixelText = false) =
+proc addDefaultFonts*(
+    builder: AtlasBuilder | AtlasSources, subpixelText = false
+) =
   ## Adds the shared HUD type ramp used by every graphical client.
-  let
-    steps = if subpixelText: 4 else: 0
-    density = if subpixelText: 2.0'f else: 1.0'f
+  let steps = if subpixelText: 4 else: 0
   for (path, name, size) in [(BoldFontPath, "H1", 32.0'f),
       (DefaultFontPath, "Default", 18.0'f), (BoldFontPath, "Bold", 18.0'f),
       (DefaultFontPath, "Hud", 15.0'f), (DefaultFontPath, "Small", 12.0'f)]:
-    builder.addFont(path, name, size, subpixelSteps = steps, pixelScale = density)
+    when builder is AtlasSources:
+      builder.addFont(path, name, size, subpixelSteps = steps)
+    else:
+      let density = if subpixelText: 2.0'f else: 1.0'f
+      builder.addFont(
+        path,
+        name,
+        size,
+        subpixelSteps = steps,
+        pixelScale = density
+      )
   builder.addFont(MonoFontPath, "Mono", 18.0)
 
 proc applyThemePatches*(sk: Silky) =
@@ -131,7 +141,7 @@ proc applyThemePatches*(sk: Silky) =
   sk.theme.progressBarPatch = 3
   sk.theme.scrubberPatch = 3
 
-proc addHudGlyphs(builder: AtlasBuilder) =
+proc addHudGlyphs*(builder: AtlasBuilder) =
   ## Packs the shared transport and HUD glyphs every game can draw.
   for file in walkDir(IconDir):
     if not file.path.endsWith(".png"):
@@ -159,26 +169,37 @@ proc gameWindowSize*(width, height: int32): IVec2 =
   else:
     DefaultWindowSize
 
-proc initGameWindow*(
-    title,
-    atlasPath: string,
+proc newGameWindow*(
+    title: string,
     size = DefaultWindowSize,
     vsync = true,
     msaa = msaaDisabled,
     visible = true
-): (Window, Silky) =
+): Window =
   ## Creates the viewer and GL context, keeping screenshot captures hidden.
-  let window = newWindow(
+  result = newWindow(
     title,
     size,
     visible = visible and not captureActive(),
     vsync = vsync and not captureActive(),
     msaa = msaa
   )
-  window.prepareDesktopFullscreen()
-  window.makeContextCurrent()
+  result.prepareDesktopFullscreen()
+  result.makeContextCurrent()
   loadExtensions()
-  let sk = newSilky(window, atlasPath)
+
+proc initGameWindow*(
+    title, atlasPath: string,
+    size = DefaultWindowSize,
+    vsync = true,
+    msaa = msaaDisabled,
+    visible = true
+): (Window, Silky) =
+  ## Keeps the original texture and cached UVs for games using baked atlases.
+  let
+    window = newGameWindow(title, size, vsync, msaa, visible)
+    sk = newSilky(window, atlasPath)
+  sk.autoScaleAtlas = false
   sk.applyThemePatches()
   (window, sk)
 

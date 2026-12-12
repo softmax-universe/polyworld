@@ -1,0 +1,96 @@
+import
+  std/[math, monotimes, os, times],
+  chroma, pixie, silky, vmath,
+  polyworld/[chrome, gameuis],
+  ../[homes, skins]
+
+proc close(a, b: Vec2): bool =
+  ## Compares screen and atlas coordinates after a float round trip.
+  abs(a.x - b.x) < 0.001'f and abs(a.y - b.y) < 0.001'f
+
+proc checkNative(sk: Silky, index: int) =
+  ## Requires one framebuffer pixel per atlas pixel on a fixed-size quad.
+  let
+    a = sk.drawer.layers[NormalLayer][index]
+    b = sk.drawer.layers[NormalLayer][index + 2]
+  for pos in [a.pos, b.pos]:
+    let pixel = pos * sk.uiScale
+    doAssert close(pixel, vec2(round(pixel.x), round(pixel.y)))
+  doAssert close((b.pos - a.pos) * sk.uiScale, b.uv - a.uv)
+
+proc checkZoom() =
+  ## Exercises labels, fixed artwork and SVGs in one OpenGL texture.
+  let window = newWindow("Light vs Dark", ivec2(1672, 942), visible = false)
+  defer:
+    window.close()
+  window.makeContextCurrent()
+  loadExtensions()
+  let art = newLvdArt()
+  art.addHomeAssets()
+  let
+    sk = newLvdUi(window, art)
+    texture = sk.atlasTextureId()
+    world = art.atlas.fonts["WorldName"]
+    measured = sk.getTextSize("Default", "Player")
+    at = vec2(10.3'f, 12.7'f)
+  doAssert texture != 0
+  doAssert "gold" in art.atlas.entries
+  doAssert "button.9patch" notin art.atlas.entries
+  doAssert "home-button-single-player" notin art.atlas.entries
+  var previousHeight = 0.0'f
+  for scale in [0.25'f, 0.5'f, 1.0'f, 1.1'f, 1.25'f, 1.5'f, 2.0'f, 4.0'f]:
+    sk.uiScale = scale
+    let start = getMonoTime()
+    sk.beginPixelUi(window)
+    let atlas = sk.atlas
+    echo "Scale ", scale, ", atlas side ", atlas.size, ", rebuild ",
+      (getMonoTime() - start).inMilliseconds, " ms"
+    doAssert sk.atlasTextureId() == texture
+    doAssert atlas.fonts["WorldName"] == world
+    doAssert atlas.entries["gold"] == art.atlas.entries["gold"]
+    doAssert close(sk.getTextSize("Default", "Player"), measured)
+    for name, font in atlas.fonts:
+      if name != "WorldName":
+        doAssert font.pixelScale == scale, name
+    for name, entry in atlas.entries:
+      if name notin art.atlas.entries:
+        doAssert entry.rasterScale == scale, name
+    discard sk.drawText("Default", "W", at, rgbx(255, 255, 255, 255))
+    sk.checkNative(0)
+    let
+      vertices = sk.drawer.layers[NormalLayer]
+      height = (vertices[2].pos.y - vertices[0].pos.y) * scale
+    doAssert height > previousHeight
+    previousHeight = height
+    sk.drawPanel(GameUiPanel(origin: at, size: vec2(220, 70)))
+    sk.checkNative(6)
+    for name in ["check.on", "droparrow", "diplomacy.check.on",
+        "team.handle", "home-button-single-player"]:
+      let index = sk.drawer.layers[NormalLayer].len
+      sk.drawSprite(name, at, sk.getImageSize(name))
+      sk.checkNative(index)
+    sk.drawSprite("gold", at, vec2(24))
+    let last = sk.drawer.layers[NormalLayer][^1]
+    doAssert close(last.pos, at + vec2(0, 24))
+    for vertex in sk.drawer.layers[NormalLayer]:
+      doAssert vertex.texture == 0
+    sk.endUi()
+    sk.beginUi(window, ivec2(1280, 720))
+    doAssert sk.atlas == atlas
+    sk.endUi()
+    doAssert glGetError() == GL_NO_ERROR
+  let path = getEnv("LVD_HOME_FIXTURE")
+  if path.len > 0:
+    uiScaleMode = CustomUiScale
+    uiScalePercent = round(100.0'f / window.uiDensity).int
+    var focus = 0
+    discard sk.drawLvdHome(window, focus)
+    sk.endUi()
+    let frame = newImage(window.size.x, window.size.y)
+    glReadPixels(0, 0, window.size.x, window.size.y, GL_RGBA,
+      GL_UNSIGNED_BYTE, frame.data[0].addr)
+    frame.flipVertical()
+    frame.writeFile(path)
+
+checkZoom()
+echo "LvD native text, SVG controls and scaled game artwork passed."

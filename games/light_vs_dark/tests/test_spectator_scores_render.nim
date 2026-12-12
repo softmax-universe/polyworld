@@ -1,7 +1,7 @@
 ## Native scoreboard pixels cover every observer row and disappear for players.
 import std/importutils
 import opengl, windy/internal
-import polyworld/viewers
+import ../skins
 include ../ui
 privateAccess(Window)
 
@@ -62,10 +62,9 @@ proc main() =
   window.makeContextCurrent()
   loadExtensions()
   pollEvents()
-  let builder = newHudAtlas(2048)
-  builder.addDefaultFonts()
-  let sk = newSilky(window, builder.atlasImage, builder.atlas)
-  sk.applyThemePatches()
+  let
+    builder = newLvdArt(2048)
+    sk = newLvdUi(window, builder)
   uiScaleMode = AutoUiScale
   var framebuffer, texture: GLuint
   glGenFramebuffers(1, framebuffer.addr)

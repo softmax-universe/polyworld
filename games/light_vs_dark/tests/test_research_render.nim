@@ -1,17 +1,17 @@
 ## Native FBO proof of every generated research icon, contrast, and progress.
 import std/[os, tables, unittest]
 import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[gameuis, viewers]
-import ../[content, researchpresentation, symbols]
+import polyworld/gameuis
+import ../[content, researchpresentation, symbols, skins]
 
 let window = newWindow("LvD research cards",
   ivec2(340, (ResearchKind.high.ord + 1) * 168 + 8), visible = false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let badges = loadUnitSymbols()
+let
+  builder = newLvdArt(2048)
+  badges = loadUnitSymbols()
 for kind in UnitKind:
   doAssert builder.addImage(unitSymbolKey(kind), badges[kind])
 builder.addResearchIcons()
@@ -19,8 +19,7 @@ for kind in ResearchKind:
   for tier in 1'i32 .. researchMaxLevel(kind):
     let key = researchIconKey(kind, tier)
     doAssert builder.atlas.entries.hasKey(key), "Missing research icon: " & key
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 sk.uiScale = 1
 var framebuffer, texture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

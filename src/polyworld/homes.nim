@@ -19,9 +19,10 @@ proc addHomeAssets*(
     builder: AtlasBuilder, root: string, images: openArray[string] = MenuImages
 ) =
   ## Packs the generated menu art, trimming empty space around button faces.
-  if images.len != MenuImages.len:
+  if images.len notin [2, MenuImages.len]:
     raise newException(
-      MenusError, "Main menu art requires a background, logo and four buttons"
+      MenusError,
+      "Expected a background and logo with optional art for four buttons."
     )
   let
     shade = newImage(256, 256)

@@ -1,20 +1,19 @@
 ## Native GL rendering of the production held-Tab match clock row.
 import std/[os, unittest]
 import chroma, pixie, silky, vmath, windy, opengl
-import polyworld/[chrome, gameuis, stats, viewers]
-import ../[game, sim, presets, symbols, content]
+import polyworld/[chrome, gameuis, stats]
+import ../[game, sim, presets, symbols, content, skins]
 include ../ui
 
 let window = newWindow("LvD match clock", ivec2(1000,700), visible=false)
 window.makeContextCurrent()
 loadExtensions()
 pollEvents()
-let builder = newHudAtlas(2048)
-builder.addDefaultFonts()
-let badges = loadUnitSymbols()
+let
+  builder = newLvdArt(2048)
+  badges = loadUnitSymbols()
 doAssert builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 var config = defaultConfig()
 config.maxTicks = TickRate * 200
 initializeLocalMatch(config, ["", ""])

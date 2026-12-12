@@ -5,6 +5,8 @@ switch("hint", "[CC]:off")
 --path:"src"
 let
   projectRoot = currentSourcePath().parentDir
+  # Use the local SVG checkout until these Silky changes are published.
+  svgSource = projectRoot.parentDir / "silky-svg-atlas" / "src"
   checkoutRoot = getHomeDir() / "p"
   useCheckoutRoot = dirExists(checkoutRoot)
   localCache = projectRoot / "tmp" / "coworld" / "deps"
@@ -20,7 +22,8 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
     continue
   let
     name = fields[0]
-    overridePath = getEnv(name.toUpperAscii() & "_PATH")
+    overridePath = getEnv(name.toUpperAscii() & "_PATH",
+      if name == "silky" and dirExists(svgSource): svgSource else: "")
     directory = dependencyRoot / name
     source =
       if dirExists(directory / "src"):

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+  <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="26">
+    <stop offset="0" stop-color="#8b7550"/>
+    <stop offset="1" stop-color="#4f4229"/>
+  </linearGradient>
+  <linearGradient id="shine" gradientUnits="userSpaceOnUse" x1="4.2" y1="4.2" x2="7.14" y2="7.14">
+    <stop offset="0" stop-color="rgba(255,248,223,0.68)"/>
+    <stop offset="0.15" stop-color="rgba(255,248,223,0.54)"/>
+    <stop offset="0.65" stop-color="rgba(255,248,223,0.15)"/>
+    <stop offset="1" stop-color="rgba(255,248,223,0)"/>
+  </linearGradient>
+  <linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="24">
+    <stop offset="0" stop-color="#0e0e0e"/>
+    <stop offset="1" stop-color="#060606"/>
+  </linearGradient>
+  <circle cx="14" cy="14" r="14" fill="#0a0a0a" fill-opacity="0.9"/>
+  <circle cx="14" cy="14" r="13" fill="url(#rim)"/>
+  <circle cx="14" cy="14" r="13" fill="url(#shine)"/>
+  <circle cx="14" cy="14" r="11" fill="url(#edge)"/>
+  <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="23">
+    <stop offset="0" stop-color="#1f1f20"/>
+    <stop offset="0.5" stop-color="#1c1c1d"/>
+    <stop offset="1" stop-color="#131314"/>
+  </linearGradient>
+  <circle cx="14" cy="14" r="10" fill="url(#shade)"/>
+  <circle cx="14" cy="14" r="9" fill="#1c1c1d"/>
+</svg>

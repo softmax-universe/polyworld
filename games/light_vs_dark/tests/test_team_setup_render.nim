@@ -4,8 +4,8 @@ import
   std/[importutils, os],
   bumpy,
   opengl, pixie, silky, vmath, windy, windy/internal,
-  polyworld/[chrome, viewers],
-  ../[homes, lobbies, presets]
+  polyworld/chrome,
+  ../[homes, lobbies, presets, skins]
 
 privateAccess(Window)
 
@@ -19,12 +19,9 @@ doAssert not window.visible
 uiScaleMode = CustomUiScale
 uiScalePercent = int(100.0'f / window.uiDensity + 0.5'f)
 
-let builder = newHudAtlas(4096)
-builder.addDefaultFonts()
-builder.addLobbyFonts()
+let builder = newLvdArt(4096)
 builder.addHomeAssets()
-let sk = newSilky(window, builder.atlasImage, builder.atlas)
-sk.applyThemePatches()
+let sk = newLvdUi(window, builder)
 
 var framebuffer, colorTexture: GLuint
 glGenFramebuffers(1, framebuffer.addr)

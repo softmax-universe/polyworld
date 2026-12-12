@@ -9,10 +9,7 @@ const
   MusicPath* = DataRoot & "/music/yearning-of-the-deep-woods.ogg"
   LogoPath* = DataRoot & "/themes/lvd/lvd_logo.png"
   MenuRoot* = DataRoot & "/themes/lvd/menu/"
-  MenuImages* = [
-    "background", "logo", "button-single-player", "button-multiplayer",
-    "button-settings", "button-exit"
-  ]
+  MenuImages* = ["background", "logo"]
   UnitSymbolsPath* = DataRoot & "/themes/lvd/unit-symbols.png"
   LvdTerrainTiles* = ["crypt-rock-1", "courtyard-stone-1"]
   LvdRockSurface* = SurfaceNames.len.float32
@@ -263,7 +260,9 @@ proc generatedCharacterAssets*(): seq[Asset] =
 
 proc browserAssets*(): seq[Asset] =
   ## Declares every presentation asset reachable by either faction.
-  result = hudAssets(LogoPath)
+  for path in [DefaultFontPath, BoldFontPath, MonoFontPath, LogoPath]:
+    result.add fileAsset(path)
+  result.add Asset(kind: ImageDirectory, source: IconDir.assetName)
   result.add soundAssets()
   result.add fileAsset(MusicPath)
   result.add fileAsset("music/yearning-of-the-deep-woods.json")

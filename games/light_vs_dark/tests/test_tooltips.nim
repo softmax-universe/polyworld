@@ -1,5 +1,5 @@
 import std/[os, strutils, unittest]
-import vmath
+import fixxy, vmath
 import polyworld/gameuis
 import ../[assets, content, tooltips]
 
@@ -82,7 +82,13 @@ suite "LvD command tooltip content":
         check card.row("Basic damage") == combatStatLabel(stats.basicTenths)
         check card.row("Piercing damage") == combatStatLabel(stats.piercingTenths)
         check card.row("Attack interval") == tooltipSeconds(stats.cooldownTicks)
-        check card.row("Attack range") == $stats.rangeTiles & " tiles"
+        if kind == SoldierUnit:
+          let reach = card.row("Unit attack range").splitWhitespace()
+          require reach.len == 2
+          check reach[1] == "tiles"
+          check abs(parseFloat(reach[0]) - SoldierSwordReach.toFloat64) < 0.005
+        else:
+          check card.row("Attack range") == $stats.rangeTiles & " tiles"
         check card.row("Miss chance") == $stats.missPercent & "%"
         check card.row("Food used") == $stats.food
         check card.row("Sight") == $stats.sightTiles & " tiles"
@@ -209,25 +215,23 @@ suite "LvD tooltip HUD integration":
 when defined(tooltipRenderTest):
   import std/[math, tables, unicode]
   import pixie, silky
-  import polyworld/viewers
-  import ../symbols
+  import ../[skins, symbols]
 
   suite "LvD tooltip rendering":
     test "real themed draw is delayed and its vertices fit at every HUD scale":
       let window = newWindow("Tooltip regression", ivec2(960, 540), visible = false)
       window.makeContextCurrent()
       loadExtensions()
-      let builder = newHudAtlas(2048)
-      builder.addDefaultFonts(subpixelText = true)
-      let badges = loadUnitSymbols()
+      let
+        builder = newLvdArt(2048)
+        badges = loadUnitSymbols()
       check builder.addImage(unitSymbolKey(PeonUnit), badges[PeonUnit])
-      let sk = newSilky(window, builder.atlasImage, builder.atlas)
-      sk.applyThemePatches()
+      let sk = newLvdUi(window, builder)
       for scale in [0.5'f32, 1'f32, 2'f32]:
         sk.uiScale = scale
         sk.beginUi(window, window.size)
         let viewport = window.size.vec2 / scale
-        let anchor = GameUiPanel(origin: viewport - vec2(82), size: vec2(72))
+        let anchor = GameUiPanel(origin: viewport - vec2(82.25'f), size: vec2(72))
         sk.mousePos = anchor.origin + vec2(10)
         var state: TooltipHover
         let target = unitTooltipTarget(PeonUnit, DarkPlayer)
@@ -284,6 +288,10 @@ when defined(tooltipRenderTest):
         for vertex in sk.drawer.layers[PopupsLayer]:
           if vertex.uv == vec2(glyph.x.float32, glyph.y.float32):
             found = true
+            if sample.panel.size.x == 420:
+              let pixels = vertex.pos * scale
+              check abs(pixels.x - round(pixels.x)) < 0.001'f
+              check abs(pixels.y - round(pixels.y)) < 0.001'f
         check found
         check sk.uiScale == scale
         check sk.currentDrawLayer == NormalLayer

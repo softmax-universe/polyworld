@@ -4732,6 +4732,42 @@ proc runGraphics*(network: NetworkMatch = nil,
             if point.x >= 0 and point.y >= 0 and
                 point.x < window.viewSize.x.float32 and point.y < window.viewSize.y.float32:
               sk.drawMapPingBadge(point / sk.uiScale, ping.kind, age)
+          if RepairOrderIcon in sk.atlas.entries:
+            let frustum = extractFrustumPlanes(viewProjection)
+            for unit in run.world.units:
+              if unit.kind != PeonUnit or not shownUnit(unit) or
+                  unit.state == UnitDying or unit.hp <= 0:
+                continue
+              let activeRepair = unit.state in {UnitToRepair, UnitRepairing}
+              var queuedRepair = false
+              if not activeRepair and (viewMode == 0 or
+                  unit.owner == viewMode - 1 or
+                  (options.playerSlot > 0 and unit.owner == options.playerSlot - 1)):
+                for order in unit.orderQueue:
+                  if order.kind == ActionRepair:
+                    queuedRepair = true
+                    break
+              if not activeRepair and not queuedRepair:
+                continue
+              let anchor = renderPoint(unit) +
+                vec3(0, UnitHeights[PeonUnit] + 0.65'f32, 0)
+              if not frustumIntersectsSphere(frustum, anchor, 1.5'f32):
+                continue
+              let point = screenPosition(anchor, viewProjection)
+              if point.x >= 0 and point.y >= 0 and
+                  point.x < window.viewSize.x.float32 and
+                  point.y < window.viewSize.y.float32:
+                const BadgeSize = 22.0'f32
+                let
+                  origin = point / sk.uiScale - vec2(BadgeSize * 0.5'f32, BadgeSize)
+                  rim =
+                    if unit.state == UnitRepairing: rgbx(255, 224, 130, 255)
+                    elif activeRepair: rgbx(232, 196, 110, 235)
+                    else: rgbx(119, 189, 240, 220)
+                sk.drawRect(origin - vec2(1), vec2(BadgeSize + 2), rim)
+                sk.drawRect(origin, vec2(BadgeSize), rgbx(18, 21, 28, 225))
+                sk.drawSprite(RepairOrderIcon, origin + vec2(3),
+                  vec2(BadgeSize - 6), rim)
         else:
           let dialogHeight = case matchMenu
             of ConfirmQuitMenu: 220.0'f

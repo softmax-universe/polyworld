@@ -9,6 +9,7 @@ import
   polyworld/[stats, metrics, actioncam, chrome, configs, gameuis, inputs, pathing, player, rtscameras,
     stackpanels, networks, rooms, roomclients, sounds, lobbies],
   assets, content, sim, game, controls, layouts, symbols, maps, factions, tooltips, multiplayer,
+  replays,
   hudpresentation, researchpresentation, rendervisibility,
   shortcutsettings, shortcutpresentation, teamlooks, controlgroups,
   buildingprogress,
@@ -1473,8 +1474,31 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
   if selectedIds.len <= 1 and portraitId.isUnitId and
       run.world.hasUnit(portraitId):
     let unit = run.world.units[run.world.unitIndex(portraitId)]
-    let statsOrigin = selection.details.origin +
+    var repairLabel = ""
+    if unit.kind == PeonUnit:
+      if unit.state == UnitRepairing:
+        repairLabel = "Repairing"
+      elif unit.state == UnitToRepair:
+        repairLabel = "Going to repair"
+      else:
+        for order in unit.orderQueue:
+          if order.kind == ActionRepair:
+            repairLabel = "Repair queued"
+            break
+    var statsOrigin = selection.details.origin +
       (if portraitWorker != nil or portraitCleric != nil: vec2(0, 60) else: vec2(0))
+    if repairLabel.len > 0:
+      let badgeTint =
+        if unit.state in {UnitRepairing, UnitToRepair}: rgbx(255, 224, 130, 255)
+        else: rgbx(119, 189, 240, 255)
+      if RepairOrderIcon in sk.atlas.entries:
+        sk.drawSprite(RepairOrderIcon, statsOrigin + vec2(0, 2), vec2(18), badgeTint)
+        sk.drawLabel(repairLabel, statsOrigin + vec2(24, 0),
+          vec2(selection.details.size.x - 24, 24), badgeTint, "Small")
+      else:
+        sk.drawLabel(repairLabel, statsOrigin,
+          vec2(selection.details.size.x, 24), badgeTint, "Small")
+      statsOrigin.y += 26
     for i, line in run.world.selectedResearchStats(unit.owner, unit.kind):
       sk.drawLabel(line, statsOrigin + vec2(0, i.float32 * 26),
         vec2(selection.details.size.x, 24), rgbx(226, 230, 239, 255), "Small")

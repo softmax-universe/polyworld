@@ -36,10 +36,14 @@ proc placementKind(world: World, player, index, ignored: int32,
       OccupiedPlacementCell
     else:
       UnseenPlacementCell
-  elif blocker != NoEntity or
-      (world.occupancy[index] != NoEntity and world.occupancy[index] != ignored) or
-      index in occupied:
+  elif blocker != NoEntity or index in occupied:
     OccupiedPlacementCell
+  elif world.occupancy[index] != NoEntity and world.occupancy[index] != ignored:
+    let occIdx = world.unitIndex(world.occupancy[index])
+    if occIdx >= 0 and canStepAsideForBuild(world.units[occIdx], player, ignored):
+      OpenPlacementCell
+    else:
+      OccupiedPlacementCell
   else: OpenPlacementCell
 
 proc inMineClearance(tile: Tile2, mine: Building): bool =
@@ -72,7 +76,8 @@ proc placementCells*(world: World, player: int32, origin: Tile2,
   var occupied: HashSet[int32]
   for unit in world.units:
     if unit.id == ignored or unit.state in
-        {UnitDying, UnitInMine, UnitInHall}:
+        {UnitDying, UnitInMine, UnitInHall} or
+        canStepAsideForBuild(unit, player, ignored):
       continue
     if world.map.inGrid(unit.tile):
       occupied.incl world.map.tileIndex(unit.tile)

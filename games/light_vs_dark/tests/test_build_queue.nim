@@ -110,7 +110,9 @@ block temporaryOccupancyWaitsButStaticObstructionsSkip:
     unit = w.peon()
     buildingsBefore = w.buildings.len
   doAssert w.plan(unit, 24, 20)
-  let blocker = w.peon(24, 20)
+  w.diplomacy = initDiplomacy(2, DiplomacySettings(teams: @[0'i32, 0'i32]))
+  let blockerId = w.spawnUnit(1, PeonUnit, tile2(24, 20))
+  let blocker = w.units[w.unitIndex(blockerId)]
   for tick in 0 ..< TickRate * 5: w.tickWorld(nil)
   doAssert unit.inFarmRange(tile2(24, 20))
   doAssert w.buildings.len == buildingsBefore
@@ -574,5 +576,31 @@ block unfundedWorkersTravelAndCompeteForOneBudget:
     w.tickWorld(nil)
     if second.tile == tile2(36, 25) and second.state == UnitIdle: break
   doAssert second.tile == tile2(36, 25) and second.state == UnitIdle
+
+block friendlyUnitsStepAsideForBuildingFoundation:
+  let
+    w = buildingWorld()
+    worker = w.peon(20, 20)
+    origin = tile2(26, 20)
+    soldierId = w.spawnUnit(0, SoldierUnit, tile2(26, 20))
+    archerId = w.spawnUnit(0, ArcherUnit, tile2(27, 21))
+  # Can place a Tower even while own military units stand on the footprint.
+  doAssert w.applyBuild(0, worker.id, TowerBuilding.ord.int32, origin.x, origin.y)
+  var founded = false
+  for tick in 0 ..< 60 * TickRate:
+    for site in w.buildings:
+      if site.kind == TowerBuilding and site.origin == origin and
+          site.state == BuildingUnderConstruction:
+        founded = true
+        break
+    if founded: break
+    w.tickWorld(nil)
+  doAssert founded, "Own military units must step aside so the Tower can be built"
+  let soldier = w.units[w.unitIndex(soldierId)]
+  let archer = w.units[w.unitIndex(archerId)]
+  doAssert not covers(origin, BuildingTable[TowerBuilding].footprint,
+    soldier.tile.x.int32, soldier.tile.y.int32)
+  doAssert not covers(origin, BuildingTable[TowerBuilding].footprint,
+    archer.tile.x.int32, archer.tile.y.int32)
 
 echo "Build queue tests passed."

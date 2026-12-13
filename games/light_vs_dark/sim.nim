@@ -5877,6 +5877,11 @@ proc openBuildGround(w: World, origin: Tile2, kind: BuildingKind,
       if not w.buildTileOpen(x, y, observer): return false
   true
 
+proc canStepAsideForBuild*(unit: Unit, player, builderId: int32): bool {.inline.} =
+  ## Own movable units yield space for friendly building foundations.
+  unit.id != builderId and unit.owner == player and unit.hp > 0 and
+    unit.state notin {UnitDying, UnitInMine, UnitInHall, UnitBuilding}
+
 proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
     builderId = NoEntity, planning = false): bool =
   ## Planning uses the player's current sight. A paid foundation needs clear ground.
@@ -5898,6 +5903,10 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
     for tileX in x ..< x + size.width:
       let occupant = w.occupancy[w.map.tileIndex(tileX, tileY)]
       if occupant == NoEntity or occupant == builderId: continue
+      if planning:
+        let occIdx = w.unitIndex(occupant)
+        if occIdx >= 0 and canStepAsideForBuild(w.units[occIdx], player, builderId):
+          continue
       if not planning or not w.rivalOccupant(player, w.unitOwner(occupant)) or
           w.visible(player, tileX, tileY): return false
   # Occupancy stores only one ID per tile; overlapping bodies must not hide a
@@ -5905,9 +5914,11 @@ proc canPlace*(w: World, player: int32, kind: BuildingKind, x, y: int32,
   for ui in 0 ..< w.units.len:
     let unit {.cursor.} = w.units[ui]
     if unit.id != builderId and unit.state notin {UnitDying, UnitInMine, UnitInHall} and
-        covers(origin, size, unit.tile.x.int32, unit.tile.y.int32) and
-        (not planning or not w.rivalOccupant(player, unit.owner) or w.unitVisible(player, unit)):
-      return false
+        covers(origin, size, unit.tile.x.int32, unit.tile.y.int32):
+      if planning and canStepAsideForBuild(unit, player, builderId):
+        continue
+      if not planning or not w.rivalOccupant(player, unit.owner) or w.unitVisible(player, unit):
+        return false
   true
 
 proc canPlanBuild*(w: World, player: int32, kind: BuildingKind): bool =
@@ -6721,12 +6732,67 @@ proc layFoundation(w: World, unit: Unit) =
   if site.kind == TownHallBuilding:
     w.refreshHallDeadline(unit.owner)
 
+proc stepAsideTileForBuild(w: World, origin: Tile2, size: Footprint,
+    fromTile: Tile2): Tile2 =
+  ## Finds the nearest open tile outside `(origin, size)` for a yielding unit.
+  var bestFree = NoTile
+  var bestFreeDist = high(int64)
+  var bestOpen = NoTile
+  var bestOpenDist = high(int64)
+  for ring in 1'i32 .. 3'i32:
+    let
+      minX = max(0'i32, origin.x.int32 - ring)
+      maxX = min(w.map.side - 1, origin.x.int32 + size.width - 1 + ring)
+      minY = max(w.map.topRow, origin.y.int32 - ring)
+      maxY = min(w.map.topRow + w.map.height - 1, origin.y.int32 + size.depth - 1 + ring)
+    for y in minY .. maxY:
+      for x in minX .. maxX:
+        if x != minX and x != maxX and y != minY and y != maxY:
+          continue
+        if covers(origin, size, x, y) or not w.tileOpen(x, y):
+          continue
+        let
+          candidate = tile2(x, y)
+          dist = tileDistanceSquared(fromTile, candidate)
+        if w.tileFree(x, y) and dist < bestFreeDist:
+          bestFreeDist = dist
+          bestFree = candidate
+        elif dist < bestOpenDist:
+          bestOpenDist = dist
+          bestOpen = candidate
+    if bestFree != NoTile:
+      return bestFree
+  bestOpen
+
+proc clearFriendlyUnitsFromBuildSite(w: World, player, builderId: int32,
+    origin: Tile2, size: Footprint) =
+  ## Nudges own movable units off a planned foundation so construction proceeds.
+  for ui in 0 ..< w.units.len:
+    let other = w.units[ui]
+    if not canStepAsideForBuild(other, player, builderId):
+      continue
+    if not covers(origin, size, other.tile.x.int32, other.tile.y.int32):
+      continue
+    if other.state == UnitMoving and other.hasGoal and
+        not covers(origin, size, other.goal.x.int32, other.goal.y.int32):
+      continue
+    let dest = w.stepAsideTileForBuild(origin, size, other.tile)
+    if dest == NoTile:
+      continue
+    other.state = UnitMoving
+    other.holdPosition = false
+    other.attackMove = false
+    other.autoAttacking = false
+    other.targetId = NoEntity
+    w.setGoal(int32(ui), dest)
+
 proc updateBuildPlan(w: World, index: int32) =
   ## Walks to a ghost and leaves unpaid work for the funding scheduler.
   let
     unit = w.units[index]
     origin = unit.targetTile
     kind = unit.pendingBuildKind
+    size = BuildingTable[kind].footprint
   if not unit.arrivedAtBuildPlan():
     # The traversable ghost lets pathfinding approach from any open side.
     if not unit.hasGoal: w.setGoal(index, origin)
@@ -6736,9 +6802,13 @@ proc updateBuildPlan(w: World, index: int32) =
   unit.animation = IdleAnimation
   if not w.canPlanBuild(unit.owner, kind) or not w.openBuildGround(origin, kind, unit.owner):
     w.clearOrder(unit, true)
-  elif unit.buildPlanPaid and
-      w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
-    w.layFoundation(unit)
+  elif unit.buildPlanPaid:
+    if w.canPlace(unit.owner, kind, origin.x.int32, origin.y.int32, unit.id):
+      w.layFoundation(unit)
+    else:
+      w.clearFriendlyUnitsFromBuildSite(unit.owner, unit.id, origin, size)
+  else:
+    w.clearFriendlyUnitsFromBuildSite(unit.owner, unit.id, origin, size)
 
 proc fundDeferredPurchases(w: World) =
   ## Give each player one turn among sources whose next job is ready to start.
@@ -6937,6 +7007,9 @@ proc applyBuild*(w: World, player, peonId, kindValue, x, y: int32,
       second: x, third: y, buildTicket: ticket, buildId: buildId)
   else:
     w.beginBuildOrder(index, kind, origin, ticket, NoEntity, deferred = append)
+    if worker.hasBuildPlan:
+      w.clearFriendlyUnitsFromBuildSite(player, worker.id, origin,
+        BuildingTable[kind].footprint)
   true
 
 proc applyCancelQueuedBuild*(w: World, player, workerId, ticket: int32): bool =

@@ -62,15 +62,17 @@ block bouldersCoverTheirEntireSolidFootprint:
   for item in cells:
     doAssert item.kind == SolidPlacementCell and item.inFootprint
 
-block onlyTheOwnedBuilderIsIgnored:
+block ownMovableUnitsYieldWhileEnemiesAndLockedBuildersBlock:
   let
     world = fixture()
     at = tile2(33, 30)
     builder = world.spawnUnit(0, PeonUnit, at)
-  doAssert world.cell(at).kind == OccupiedPlacementCell
+  doAssert world.cell(at).kind == OpenPlacementCell
   doAssert world.cell(at, builder).kind == OpenPlacementCell
   let other = world.spawnUnit(0, PeonUnit, at)
   world.occupancy[world.map.tileIndex(at)] = builder
+  doAssert world.cell(at, builder).kind == OpenPlacementCell
+  world.units[world.unitIndex(other)].state = UnitBuilding
   doAssert world.cell(at, builder).kind == OccupiedPlacementCell
   world.units[world.unitIndex(other)].state = UnitInMine
   doAssert world.cell(at, builder).kind == OpenPlacementCell

@@ -91,27 +91,28 @@ proc placementCells*(world: World, player: int32, origin: Tile2,
     included.incl world.map.tileIndex(cell.tile)
   for mine in world.buildings:
     if mine.kind != GoldMineBuilding or mine.hp <= 0 or
-        mine.state == BuildingDying or not world.buildingVisible(player, mine):
+        mine.state == BuildingDying or not world.buildingExplored(player, mine):
       continue
     for cell in result.mitems:
-      if world.visible(player, cell.tile) and cell.tile.inMineClearance(mine):
+      if cell.tile.inMineClearance(mine):
         cell.mineClearance = true
     let
       centerX = mine.origin.x.int32 + mine.footprint.width div 2
       centerY = mine.origin.y.int32 + mine.footprint.depth div 2
       lowX = max(0'i32, centerX - TownHallMineRadius)
-      lowY = max(0'i32, centerY - TownHallMineRadius)
+      lowY = max(world.map.topRow, centerY - TownHallMineRadius)
       highX = min(world.map.side - 1,
         centerX + TownHallMineRadius)
-      highY = min(world.map.side - 1,
+      highY = min(world.map.topRow + world.map.height - 1,
         centerY + TownHallMineRadius)
     for y in lowY .. highY:
       for x in lowX .. highX:
         let index = world.map.tileIndex(x, y)
-        if index in included or not world.visible(player, x, y) or
+        if index in included or
             not inMineExclusion(x, y, mine.origin, mine.footprint):
           continue
         included.incl index
         result.add PlacementCell(tile: tile2(x, y),
-          kind: world.placementKind(player, index, ignored, occupied, visible = true),
+          kind: world.placementKind(player, index, ignored, occupied,
+            visible = world.visible(player, x, y)),
           inFootprint: covers(origin, size, x, y), mineClearance: true)

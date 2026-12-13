@@ -304,7 +304,7 @@ block mineZonesOnlyApplyToTownHallsAndLivingMines:
   doAssert world.placementCells(0, origin, (1'i32, 1'i32),
     kind = TownHallBuilding).clearanceTiles(world).len == 0
 
-block hiddenMinesCannotRevealTheirBufferThroughVisibleGround:
+block unexploredMinesStayHiddenWhileExploredMinesShowFullBuffer:
   let
     world = mineFixture()
     mine = world.buildings[world.buildingIndex(FirstMineId)]
@@ -314,24 +314,33 @@ block hiddenMinesCannotRevealTheirBufferThroughVisibleGround:
     mineIndex = world.map.tileIndex(mine.origin)
   for stamp in world.visibleStamp[0].mitems:
     stamp = 0
+  for i in 0 ..< world.explored[0].len:
+    world.explored[0][i] = 0
   world.visibleStamp[0][probeIndex] = world.visionGeneration[0]
-  world.explored[0][mineIndex] = 1
-  doAssert not world.buildingVisible(0, mine)
+  # Unexplored mine must not leak its exclusion ring.
+  doAssert not world.buildingExplored(0, mine)
   let hidden = world.placementCells(0, probe, (1'i32, 1'i32),
     margin = 0, kind = TownHallBuilding)
   doAssert hidden.len == 1 and not hidden[0].mineClearance
-  world.visibleStamp[0][mineIndex] = world.visionGeneration[0]
+  # Once any tile of the mine is explored (even in fog of war), its full
+  # exclusion ring is shown so multi-mine Town Hall placement is never blind.
+  world.explored[0][mineIndex] = 1
+  doAssert not world.buildingVisible(0, mine)
+  doAssert world.buildingExplored(0, mine)
   let revealed = world.placementCells(0, probe, (1'i32, 1'i32),
     margin = 0, kind = TownHallBuilding)
-  doAssert revealed.len == 2
-  doAssert revealed.clearanceTiles(world).len == 2
+  var expectedCount = 0
+  for y in 0'i32 ..< world.map.side:
+    for x in 0'i32 ..< world.map.side:
+      if inMineExclusion(x, y, mine.origin, mine.footprint):
+        inc expectedCount
+  doAssert revealed.clearanceTiles(world).len == expectedCount
+  var foundProbe = false
   for item in revealed:
-    doAssert world.visible(0, item.tile)
-  world.visibleStamp[0][probeIndex] = 0
-  world.explored[0][probeIndex] = 1
-  let fogged = world.placementCells(0, mine.origin, (1'i32, 1'i32),
-    margin = 0, kind = TownHallBuilding)
-  doAssert fogged.len == 1 and fogged[0].tile == mine.origin
+    if item.tile == probe:
+      doAssert item.mineClearance
+      foundProbe = true
+  doAssert foundProbe
 
 block overlappingZonesAndLocalGridEmitEachCellOnce:
   let

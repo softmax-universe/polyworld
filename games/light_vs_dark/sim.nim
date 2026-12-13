@@ -1229,6 +1229,17 @@ proc buildingVisible*(w: World, player: int32, structure: Building): bool {.inli
         int32(structure.origin.x) + structure.footprint.width:
       if w.visible(player, x, y):
         return true
+
+proc buildingExplored*(w: World, player: int32, structure: Building): bool {.inline.} =
+  ## Returns whether the player has explored (or currently sees) any tile of `structure`.
+  if structure.owner == player:
+    return true
+  for y in int32(structure.origin.y) ..<
+      int32(structure.origin.y) + structure.footprint.depth:
+    for x in int32(structure.origin.x) ..<
+        int32(structure.origin.x) + structure.footprint.width:
+      if w.visible(player, x, y) or w.explored(player, x, y):
+        return true
   false
 
 proc rivalOccupant(w: World, player, owner: int32): bool =

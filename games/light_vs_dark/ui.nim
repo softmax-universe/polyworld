@@ -1650,8 +1650,25 @@ proc drawUi*(
     ralliesToClear: seq[int32]
     repeatProducers: seq[int32]
     repeatingProducers = 0
+    activeSiteBuilders: seq[int32]
+    hasBuildingWorker = false
+  if canCommand:
+    for id in selectedIds:
+      if id.isUnitId and run.world.hasUnit(id):
+        let unit = run.world.units[run.world.unitIndex(id)]
+        if unit.owner == player and unit.hp > 0 and unit.isConstructionLocked:
+          hasBuildingWorker = true
+          break
   if canCommand and not workerSelected:
     for id in commandIds:
+      let b = run.world.productionSite(id)
+      if b.id != NoEntity and b.owner == player and b.state == BuildingUnderConstruction and
+          run.world.hasBuilding(id):
+        let builderIndex = run.world.activeBuilderFor(b)
+        if builderIndex >= 0:
+          let builderId = run.world.units[builderIndex].id
+          if builderId notin activeSiteBuilders:
+            activeSiteBuilders.add builderId
       if run.world.canRepeatTraining(player, id):
         repeatProducers.add id
         if run.world.repeatTrainingEnabled(player, id):
@@ -1692,6 +1709,7 @@ proc drawUi*(
        of ClearRallyCommandTooltip: showClearRally
        of AttackMoveCommandTooltip: showAttackMove
        of RepeatTrainingCommandTooltip: repeatProducers.len > 0
+       of CancelBuildWorkerCommandTooltip: activeSiteBuilders.len > 0
        of NoCommandTooltip: false)
     if not valid:
       # Changing to another catalog is allowed to inherit warmth, but an
@@ -1917,17 +1935,23 @@ proc drawUi*(
       key = if workerBuildMenu: "" else: actionLabel(StopInput)
       hasKey = key.len > 0 and key != "-"
       keyPanel = commandKeyPanel(slot, false)
+      caption = if hasBuildingWorker: "Cancel build" else: "Stop"
     sk.drawBuildPortrait(slot, StopOrderIcon, true, iconSize = StopIconSize)
     sk.hoverSound(slot, hoverCommands)
-    drawCommandCaption(slot, "Stop", true)
+    drawCommandCaption(slot, caption, true)
     if hasKey:
       sk.drawCommandKey(keyPanel, key)
     if sk.hovered(slot):
       hoveredAnchor = slot
       hoveredTarget = TooltipTarget(kind: StopCommandTooltip, player: player)
       hoveredIcon = StopOrderIcon
-      hoveredDetails = DetailTooltip(title: "Stop", subtitle: "Selected units",
-        description: "Clear the current order and queued orders for selected units.")
+      hoveredDetails =
+        if hasBuildingWorker:
+          DetailTooltip(title: "Cancel build", subtitle: "Building worker",
+            description: "Pop the worker out of construction. The unfinished building stays standing so another worker can finish it, or you can destroy it for a full refund.")
+        else:
+          DetailTooltip(title: "Stop", subtitle: "Selected units",
+            description: "Clear the current order and queued orders for selected units.")
       if hasKey:
         hoveredDetails.subtitle.add " / Shortcut: " & key
     if window.hudClicked(sk, slot) and
@@ -2191,15 +2215,28 @@ proc drawUi*(
         hoveredDetails.requirements =
           "An owned completed building with missing health. Repair stops when you cannot pay."
     elif action == CancelSiteShortcut:
+      var hasUnfinishedBuilding = false
+      for id in commandIds:
+        let b = run.world.productionSite(id)
+        if b.id != NoEntity and b.owner == player and b.state == BuildingUnderConstruction and
+            run.world.hasBuilding(id):
+          hasUnfinishedBuilding = true
+          break
       sk.drawBuildPortrait(slot, "cancel", true, iconSize = CancelIconSize)
       sk.hoverSound(slot, hoverCommands)
-      drawCommandCaption(slot, "Cancel", true)
+      drawCommandCaption(slot,
+        if hasUnfinishedBuilding: "Destroy" else: "Cancel", true)
       if hovered:
         hoveredTarget = TooltipTarget(kind: CancelCommandTooltip, player: player)
         hoveredIcon = "cancel"
-        hoveredDetails.title = "Cancel construction"
+        hoveredDetails.title =
+          if hasUnfinishedBuilding: "Destroy building" else: "Cancel construction"
         hoveredDetails.subtitle = "Unfinished selected sites"
-        hoveredDetails.description = "Remove the selected building plans or unfinished buildings and refund any paid costs."
+        hoveredDetails.description =
+          if hasUnfinishedBuilding:
+            "Destroy the selected unfinished building, release any worker inside, and refund 100% of its gold and wood."
+          else:
+            "Remove the selected building plans or unfinished buildings and refund any paid costs."
         var gold, wood: int32
         var sites, upgrades: int
         for id in commandIds:
@@ -2287,6 +2324,24 @@ proc drawUi*(
       let kind = UnitKind(action.ord - TrainPeonShortcut.ord)
       sk.drawTrainingCount(slot,
         run.world.selectedTrainingCount(player, commandIds, kind))
+
+  if activeSiteBuilders.len > 0 and CancelSiteShortcut in palette:
+    let slot = build.footer[1]
+    sk.drawBuildPortrait(slot, StopOrderIcon, true, iconSize = StopIconSize)
+    sk.hoverSound(slot, hoverCommands)
+    drawCommandCaption(slot, "Cancel build", true)
+    if sk.hovered(slot):
+      hoveredAnchor = slot
+      hoveredTarget = TooltipTarget(kind: CancelBuildWorkerCommandTooltip,
+        player: player)
+      hoveredIcon = StopOrderIcon
+      hoveredDetails = DetailTooltip(title: "Cancel build",
+        subtitle: "Worker inside construction",
+        description: "Pop the worker out of this construction site without destroying the building.")
+    if window.hudClicked(sk, slot):
+      for builderId in activeSiteBuilders:
+        queueCancel(player, builderId)
+      playSound(CancelSound)
 
   if showAttackMove:
     let

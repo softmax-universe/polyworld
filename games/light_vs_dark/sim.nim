@@ -454,6 +454,11 @@ proc isInsideBuilding*(unit: Unit): bool {.inline.} =
   ## Shares interior visibility, collision, and command rules with the UI.
   unit.state.isInsideBuilding
 
+proc isConstructionLocked*(unit: Unit): bool {.inline.} =
+  ## Workers actively building a foundation stay locked in build mode until
+  ## released via Cancel Build (`applyCancel`) or completion.
+  unit.state == UnitBuilding
+
 proc hasBuildPlan*(unit: Unit): bool =
   ## A worker travels to or waits at this site before a foundation exists.
   unit.state == UnitToBuild and unit.targetId == NoEntity
@@ -6018,11 +6023,13 @@ proc canPlanBuildAt*(w: World, player, peonId, kindValue, x, y: int32,
     size = BuildingTable[kind].footprint
   if worker.kind != PeonUnit or worker.hp <= 0 or
       (append and worker.orderQueue.len >= MaxUnitOrders) or
-      (not append and worker.isInsideBuilding) or
+      (not append and (worker.isInsideBuilding or worker.isConstructionLocked)) or
       not w.map.inGrid(x, y) or not w.map.inGrid(x + size.width - 1, y + size.depth - 1) or
       not w.canPlanBuild(player, kind) or not w.mineClearance(kind, x, y):
     return false
-  let builder = if worker.isInsideBuilding: NoEntity else: peonId
+  let builder =
+    if worker.isInsideBuilding or worker.isConstructionLocked: NoEntity
+    else: peonId
   if w.resumableSite(worker, kind, tile2(x, y)) < 0 and
       not w.canPlace(player, kind, x, y, builder, planning = true):
     return false
@@ -6154,7 +6161,7 @@ proc applyMove*(w: World, player, unitId, x, y: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionMove,
       first: x, second: y, offset: offset)
     return true
-  if w.units[index].isInsideBuilding:
+  if w.units[index].isInsideBuilding or w.units[index].isConstructionLocked:
     return false
   let
     unit = w.units[index]
@@ -6185,7 +6192,7 @@ proc applyAttackMove*(w: World, player, unitId, x, y: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttackMove,
       first: x, second: y, offset: offset)
     return true
-  if w.units[index].isInsideBuilding:
+  if w.units[index].isInsideBuilding or w.units[index].isConstructionLocked:
     return false
   let
     unit = w.units[index]
@@ -6209,7 +6216,8 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
   ## Sends a unit after an enemy.
   let index = w.ownedUnit(player, unitId)
   if index < 0 or
-      (not append and w.units[index].isInsideBuilding):
+      (not append and (w.units[index].isInsideBuilding or
+        w.units[index].isConstructionLocked)):
     return false
   if not w.entityAlive(targetId):
     return false
@@ -6375,7 +6383,8 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
   ## Puts a peon on a gold mine or a tree.
   let index = w.ownedUnit(player, unitId)
   if index < 0 or w.units[index].kind != PeonUnit or
-      (not append and w.units[index].isInsideBuilding) or
+      (not append and (w.units[index].isInsideBuilding or
+        w.units[index].isConstructionLocked)) or
       isTree notin 0'i32 .. 1'i32:
     return false
   ## Mine assignments deliver existing cargo first. Tree assignments discard
@@ -6440,6 +6449,8 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
     if unit.orderQueue.len >= MaxUnitOrders: return false
     unit.orderQueue.add UnitOrder(kind: ActionDeposit, first: depotId)
     return true
+  if unit.isConstructionLocked:
+    return false
   let
     source = unit.sourceId
     tree = unit.targetTile
@@ -6457,7 +6468,8 @@ proc applyDeposit*(w: World, player, unitId, depotId: int32,
 proc canRepair*(w: World, player, unitId, buildingId: int32): bool =
   ## Checks an immediate worker repair order without changing simulation state.
   let index = w.ownedUnit(player, unitId)
-  if index < 0 or w.units[index].isInsideBuilding:
+  if index < 0 or w.units[index].isInsideBuilding or
+      w.units[index].isConstructionLocked:
     return false
   let target = w.repairTarget(w.units[index], buildingId)
   target >= 0 and w.buildings[target].hp < w.buildings[target].maxHp
@@ -6467,7 +6479,8 @@ proc applyRepair*(w: World, player, unitId, buildingId: int32,
   ## Sends a worker to repair its completed building, retaining carried goods.
   let index = w.ownedUnit(player, unitId)
   if index < 0 or
-      (not append and w.units[index].isInsideBuilding):
+      (not append and (w.units[index].isInsideBuilding or
+        w.units[index].isConstructionLocked)):
     return false
   let
     unit = w.units[index]

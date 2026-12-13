@@ -161,7 +161,17 @@ block queuedBuilderAdoptsStalledSiteWithoutPayingAgain:
   doAssert w.applyBuild(0, unit.id, FarmBuilding.ord.int32, 24, 20)
   doAssert not w.plan(replacement, 24, 20)
   let site = w.buildingIndex(w.waitForSite(unit, tile2(24, 20)).id)
+  # Once in UnitBuilding, non-append move/work orders cannot pull the worker off.
+  doAssert unit.state == UnitBuilding
+  doAssert not w.applyMove(0, unit.id, 18, 20)
+  doAssert not w.applyAttackMove(0, unit.id, 18, 20)
+  doAssert not w.applyBuild(0, unit.id, FarmBuilding.ord.int32, 30, 20, append = false)
+  # Shift-queued (append = true) orders still queue behind the active build.
+  doAssert w.applyMove(0, unit.id, 18, 20, append = true)
+  doAssert unit.state == UnitBuilding and unit.orderQueue.len == 1
+  # Explicit Cancel Build pops the worker out while leaving the unfinished site standing.
   doAssert w.applyCancel(0, unit.id)
+  doAssert unit.state == UnitIdle and w.buildings[site].state == BuildingUnderConstruction
   w.players[0].gold = 0
   w.players[0].wood = 0
   let buildingsBefore = w.buildings.len

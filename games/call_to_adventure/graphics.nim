@@ -1819,29 +1819,6 @@ proc runGraphics*() =
     else:
       discard
 
-  window.onScroll = proc() =
-    sk.uiScale = window.hudUiScale()
-    sk.mousePos = window.mousePos.vec2 / sk.uiScale
-    if not mouseOverUi(window, sk.mousePos):
-      cancelCameraEase(cameraEase)
-      if not playerMode():
-        actionCam.takeManual()
-      if not playerMode() and
-          followSelection and selectedLivingCount() > 1:
-        groupCameraScale = clamp(
-          groupCameraScale *
-            (1.0'f32 - window.scrollDelta.y * 0.1'f32 / 3.0'f32),
-          0.75,
-          3.0
-        )
-      else:
-        cameraDistance = clamp(
-          cameraDistance *
-            (1.0'f32 - window.scrollDelta.y * 0.1'f32 / 3.0'f32),
-          8,
-          160
-        )
-
   var screenshotFrame = 0
   applyScreenshotCamera(cameraDistance)
   when defined(takeScreenshot):
@@ -2016,7 +1993,18 @@ proc runGraphics*() =
 
       # Camera
       profileBlock "camera":
-        let overUi = mouseOverUi(window, sk.mousePos)
+        let
+          overUi = mouseOverUi(window, sk.mousePos)
+          wheel = window.scrollDelta.y
+        if not overUi and wheel != 0:
+          cancelCameraEase(cameraEase)
+          if not playerMode():
+            actionCam.takeManual()
+          let zoomFactor = pow(0.9'f32, wheel / 3.0'f32)
+          if not playerMode() and followSelection and selectedLivingCount() > 1:
+            groupCameraScale = clamp(groupCameraScale * zoomFactor, 0.75, 3.0)
+          else:
+            cameraDistance = clamp(cameraDistance * zoomFactor, 8, 160)
         if focusPlayerHero:
           focusPlayerHero = false
           startCameraEase(cameraEase, cameraTarget)

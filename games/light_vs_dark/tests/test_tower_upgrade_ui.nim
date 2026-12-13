@@ -130,6 +130,22 @@ run.world.players[0].gold = 0
 doAssert run.world.selectedTowerUpgradeProducer(0, [second, tower], GuardTowerUpgrade) == tower
 doAssert run.world.applyCancel(0, tower)
 
+# Grayed-out tower upgrade tooltips must still show on unfinished towers.
+run.world.buildings[index].state = BuildingUnderConstruction
+run.world.buildings[index].buildTicks = 10
+run.world.buildings[index].buildTotal = 100
+selectedIds = @[tower]
+primaryId = tower
+resetHudTooltips()
+frame(build.slots[0].origin + vec2(32))
+sleep(550)
+frame(build.slots[0].origin + vec2(32))
+doAssert commandHover.visible and commandHover.target.towerUpgrade == GuardTowerUpgrade
+# Must stay visible on subsequent frames while hovering.
+frame(build.slots[0].origin + vec2(32))
+doAssert commandHover.visible and commandHover.target.towerUpgrade == GuardTowerUpgrade
+run.world.buildings[index].state = BuildingComplete
+
 if existsEnv("LVD_TOWER_PREVIEW"):
   resetHudTooltips()
   frame(vec2(0))

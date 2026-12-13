@@ -96,11 +96,9 @@ for player in 0 ..< FactionFiles.len:
 proc towerUpgradeProducerVisible(world: World, player, producer: int32): bool =
   ## A stale tooltip cannot outlive the selected tower's upgrade choices.
   if world == nil: return false
-  let index = world.buildingIndex(producer)
-  if index < 0: return false
-  let building = world.buildings[index]
-  building.owner == player and building.hp > 0 and
-    building.kind == TowerBuilding and building.state == BuildingComplete and
+  let building = world.productionSite(producer)
+  building.id != NoEntity and building.owner == player and building.hp > 0 and
+    building.kind == TowerBuilding and building.state != BuildingDying and
     building.towerUpgrade == NoTowerUpgrade
 
 proc resetHudTooltips*() =
@@ -2002,7 +2000,7 @@ proc drawUi*(
         hoveredIcon = buildingPortraitKey(player, kind)
         hoveredDetails = buildingDetails(kind, player)
         hoveredDetails.rows.add ("Click site", "Pay now")
-        hoveredDetails.rows.add ("Shift-click site", "Pay when the Worker starts")
+        hoveredDetails.rows.add ("Shift-click / drag", "Pay when the Worker starts")
     elif action <= TrainSummonShortcut:
       let
         kind = UnitKind(action.ord - TrainPeonShortcut.ord)

@@ -167,16 +167,14 @@
     // - A hold points the game at the finger, which shows the card under
     //   it (and follows the finger), and its release clicks nothing. The
     //   game shows card previews only while one is held (window.cacTouch).
-    // - A drag scrolls the list under the finger, as wheel events. The
-    //   game's wheel reading flips a Mac's deltas and shrinks the others' to
-    //   a fifth (iPadOS Safari reports a Mac), so the delta undoes that.
-    //   Lists move 10 UI units per unit read, and menus draw about one UI
-    //   unit per CSS pixel, so a list follows the finger.
+    // - A drag scrolls the list under the finger. Lists move 10 UI units
+    //   per Windy scroll unit, and menus draw about one UI unit per CSS pixel.
     // A real mouse or trackpad moving the pointer brings hover back.
     window.cacTouch = { active: false, holding: false };
     (function touchInput() {
       var TapSlop = 8, HoldMs = 300, MouseAfterTouchMs = 800;
-      var mac = /Mac/.test(navigator.platform || "");
+      var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+      var mac = /Mac/i.test(platform), windows = /^Win/i.test(platform);
       var touch = window.cacTouch;
       var start = null, last = 0, dragging = false, holdTimer = 0, touchedAt = 0;
       function pointAt(type, x, y) {
@@ -222,8 +220,9 @@
         var units = (y - last) / 10;
         last = y;
         canvas.dispatchEvent(new WheelEvent("wheel", {
-          clientX: start.x, clientY: start.y, deltaMode: 0,
-          deltaY: mac ? -units : units * 5, bubbles: true, cancelable: true
+          clientX: start.x, clientY: start.y,
+          deltaMode: windows ? WheelEvent.DOM_DELTA_LINE : WheelEvent.DOM_DELTA_PIXEL,
+          deltaY: (windows || mac) ? -units : units * 5, bubbles: true, cancelable: true
         }));
       }, { passive: true });
       canvas.addEventListener("touchend", function (event) {

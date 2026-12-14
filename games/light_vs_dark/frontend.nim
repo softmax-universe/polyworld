@@ -211,7 +211,8 @@ proc runFrontend*() =
       bundledBot("Macromackie (Dec 5)", "macromackie-dec-5"),
       bundledBot("James Botts (Dec 7)", "james-botts-dec-7"),
       bundledBot("Nightjar (v33)", "nightjar"),
-      bundledBot("Wave5 Siege", "wave5_siege")]
+      bundledBot("Wave5 Siege", "wave5_siege"),
+      bundledBot("Keen Cat Scout (v7)", "keen-cat-scout")]
   var
     bots = bundled
     opponentsSeen = -1

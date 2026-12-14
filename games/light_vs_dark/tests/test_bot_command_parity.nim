@@ -1,10 +1,10 @@
-## Bundled LvD policies observe delayed orders, including rejected purchases.
+## LvD policy fixtures observe delayed orders, including rejected purchases.
 import std/[os, strutils], bassy
 import trafficfixture, ../[bots, content, diplomacies, maps, replays, sim]
 
 const
   MatchTicks = 40 * 60 * TickRate
-  Players = currentSourcePath().parentDir.parentDir / "players"
+  Fixtures = currentSourcePath().parentDir / "fixtures"
   Policies = ["natisk", "natisk-60-40-exp1", "natisk-60-40-exp2", "natisk-60-40-exp3"]
 
 proc fixture(policy: string, delay: int32): Game =
@@ -14,7 +14,7 @@ proc fixture(policy: string, delay: int32): Game =
     DiplomacySettings(teams: teams), delay)
   result.world.players[0].gold = 20000
   result.world.players[0].wood = 20000
-  result.loadBots([readFile(Players / (policy & ".bas")), "end\n"])
+  result.loadBots([readFile(Fixtures / (policy & ".bas")), "end\n"])
 
 proc decide(game: Game, tick: int32) =
   game.world.tick = tick
@@ -70,7 +70,7 @@ for policy in Policies:
     block deferredTrainingDoesNotCountUntilFunded:
       # Isolate the payment observer from the opening policy. The actual policy's
       # observer must handle an accepted queue whose resources disappear en route.
-      let source = readFile(Players / (policy & ".bas"))
+      let source = readFile(Fixtures / (policy & ".bas"))
       let observer = source[0 ..< source.find("sub placeBuilding")]
       let game = fixture(policy, delay)
       var hall: int32
@@ -94,7 +94,7 @@ for policy in Policies:
       doAssert game.value("economySpent") == unitOf(0, PeonUnit).gold
 
 # Exercise the actual proxy controller without waiting for its opening economy.
-let proxy = readFile(Players / "podlyanka.bas")
+let proxy = readFile(Fixtures / "podlyanka.bas")
 let controllerStart = proxy.find("sub proxyCombat()")
 let controllerEnd = proxy.find("end sub", controllerStart) + "end sub".len
 let controller = proxy[0 ..< proxy.find("sub proxyHomePlace")] &
@@ -139,7 +139,7 @@ for delay in [3'i32, MaxBotCommandDelayTicks]:
           retried = true
       doAssert retried
 
-let daemon = readFile(Players / "chernoknizhnik.bas")
+let daemon = readFile(Fixtures / "chernoknizhnik.bas")
 let casterControl = daemon[0 ..< daemon.find("if worldTick < nextEconomy then end")]
 for delay in [3'i32, MaxBotCommandDelayTicks]:
   let game = newGame(openTrafficMap(), MatchTicks,

@@ -205,9 +205,6 @@ proc runFrontend*() =
   let
     base = bundledBot("Base bot", "base")
     bundled = @[base, bundledBot("Beliy (v14)", "beliy"),
-      bundledBot("Podlyanka (proxy rush)", "podlyanka"),
-      bundledBot("Natisk (Soldier rush)", "natisk"),
-      bundledBot("Chernoknizhnik (Daemon rush)", "chernoknizhnik"),
       bundledBot("Macromackie (Wave13)", "wave13_generalist"),
       bundledBot("James Botts (Dec 7)", "james-botts-dec-7"),
       bundledBot("Nightjar (v42)", "nightjar"),

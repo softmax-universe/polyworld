@@ -2694,7 +2694,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       elif viewMode > 0: viewMode - 1
       else: -1'i32
     var moves, attacks: seq[Vec3]
-    for marker in run.world.selectedOrderMarkers(selectedIds, owner):
+    for marker in run.world.previewWorld().selectedOrderMarkers(selectedIds, owner):
       let point = movementMarkerPoint(marker.position, includeWater = marker.attack)
       if marker.attack: attacks.add point
       else: moves.add point
@@ -2774,7 +2774,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     const Stride = 0.65'f32
     var ink: HashSet[tuple[x, z: int, kind: OrderTrailKind]]
     worldShapes.clear()
-    for trail in orderTrailCache.selectedOrderTrails(run.world, selectedIds, owner):
+    for trail in orderTrailCache.selectedOrderTrails(run.world.previewWorld(), selectedIds, owner):
       var color = case trail.kind
         of MoveTrail: orderFeedbackColor(false)
         of AttackTrail: orderFeedbackColor(true)
@@ -2951,18 +2951,20 @@ proc runGraphics*(network: NetworkMatch = nil,
             workers = selectedBuildWorkers()
           buildDragActive = false
           if commit and workers.len > 0:
+            let preview = run.world.previewWorld()
             var remaining = newSeq[int](workers.len)
             for i, id in workers:
-              let idx = run.world.unitIndex(id)
-              remaining[i] = max(0, MaxUnitOrders - run.world.units[idx].orderQueue.len)
+              let idx = preview.unitIndex(id)
+              remaining[i] = max(0, MaxUnitOrders - preview.units[idx].orderQueue.len)
             var
               queued = 0
               cursor = 0
             for site in sites:
+              let currentPreview = run.world.previewWorld()
               var chosen = -1
               for attempt in 0 ..< workers.len:
                 let i = (cursor + attempt) mod workers.len
-                if remaining[i] > 0 and run.world.canOrderBuild(player, workers[i],
+                if remaining[i] > 0 and currentPreview.canOrderBuild(player, workers[i],
                     pendingBuild, site[0], site[1], append = true):
                   chosen = i
                   break
@@ -2992,10 +2994,11 @@ proc runGraphics*(network: NetworkMatch = nil,
       minimapPanning = false
       if not inside or overUi or onMinimap: return
       let
+        viewWorld = run.world.previewWorld()
         origin = buildGhostOrigin(viewProjection)
         append = window.actionDown(ShiftInput)
         worker = selectedBuildWorker()
-        valid = run.world.canOrderBuild(player, worker, pendingBuild,
+        valid = viewWorld.canOrderBuild(player, worker, pendingBuild,
           origin[0], origin[1], append)
       if append:
         if valid:
@@ -3009,7 +3012,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         queuePendingBuild(origin[0], origin[1], false)
         clickMarks.emitClickMark(clickTilePoint(origin[0], origin[1]))
       else:
-        if run.world.canPlanBuildAt(player, worker, pendingBuild,
+        if viewWorld.canPlanBuildAt(player, worker, pendingBuild,
             origin[0], origin[1]):
           let stats = BuildingTable[BuildingKind(pendingBuild)]
           let reason = run.world.purchaseResourceReason(player, stats.gold, stats.wood)
@@ -3407,7 +3410,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       if playerMode(): options.playerSlot - 1
       elif viewMode > 0: viewMode - 1
       else: -1'i32
-    for marker in run.world.plannedBuildMarkers(owner):
+    for marker in run.world.previewWorld().plannedBuildMarkers(owner):
       drawBuildingGhost(marker.kind, marker.owner, marker.origin, viewProjection,
         if marker.paid: FundedBuildGhost else: WaitingBuildGhost)
 
@@ -3417,6 +3420,7 @@ proc runGraphics*(network: NetworkMatch = nil,
     if not playerMode() or pendingBuild < 0:
       return
     let
+      viewWorld = run.world.previewWorld()
       player = options.playerSlot - 1
       kind = BuildingKind(pendingBuild)
     if buildDragActive and kind == buildDragKind:
@@ -3426,12 +3430,12 @@ proc runGraphics*(network: NetworkMatch = nil,
         worker = if workers.len > 0: workers[0] else: NoEntity
       var capacity = 0
       for id in workers:
-        let idx = run.world.unitIndex(id)
-        capacity += max(0, MaxUnitOrders - run.world.units[idx].orderQueue.len)
+        let idx = viewWorld.unitIndex(id)
+        capacity += max(0, MaxUnitOrders - viewWorld.units[idx].orderQueue.len)
       var accepted = 0
       for site in sites:
         let valid = accepted < capacity and
-          run.world.canOrderBuild(player, worker, pendingBuild,
+          viewWorld.canOrderBuild(player, worker, pendingBuild,
             site[0], site[1], append = true)
         if valid:
           inc accepted
@@ -3444,7 +3448,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       origin = buildGhostOrigin(viewProjection)
       append = window.actionDown(ShiftInput)
     let
-      valid = run.world.canOrderBuild(player,
+      valid = viewWorld.canOrderBuild(player,
         selectedBuildWorker(), pendingBuild, origin[0], origin[1], append)
       tint =
         if not valid: InvalidBuildGhost
@@ -4733,8 +4737,10 @@ proc runGraphics*(network: NetworkMatch = nil,
                 point.x < window.viewSize.x.float32 and point.y < window.viewSize.y.float32:
               sk.drawMapPingBadge(point / sk.uiScale, ping.kind, age)
           if RepairOrderIcon in sk.atlas.entries:
-            let frustum = extractFrustumPlanes(viewProjection)
-            for unit in run.world.units:
+            let
+              frustum = extractFrustumPlanes(viewProjection)
+              viewWorld = run.world.previewWorld()
+            for unit in viewWorld.units:
               if unit.kind != PeonUnit or not shownUnit(unit) or
                   unit.state == UnitDying or unit.hp <= 0:
                 continue

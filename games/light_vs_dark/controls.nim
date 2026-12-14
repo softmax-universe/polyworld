@@ -56,6 +56,14 @@ type
 var
   pending: seq[PlayerCommand]
   inFlight: seq[ProductionReservation]
+  pendingVersion: uint64
+  previewBase: World
+  previewResult: World
+  previewTick: int32
+  previewEpoch: uint64
+  previewVersion: uint64
+  previewAppliedLen: int
+  previewNeedsRebuild: bool
   rotationWorld: World
   feedbackWorld: World
   feedbackPlayer = -1'i32
@@ -243,10 +251,22 @@ proc matchesOrderSelection*(world: World, original, current: openArray[int32]): 
       return false
   next == current.len
 
+proc resetPreview() =
+  previewBase = nil
+  previewResult = nil
+  previewAppliedLen = 0
+  previewNeedsRebuild = true
+  inc pendingVersion
+
+proc addPending(command: PlayerCommand) =
+  pending.add command
+  inc pendingVersion
+
 proc clearPlayerCommands*() =
   ## Prevent menu transitions from carrying stale orders into another world.
   pending.setLen(0)
   inFlight.setLen(0)
+  resetPreview()
   rotationWorld = nil
   feedbackWorld = nil
   feedbackPlayer = -1
@@ -262,7 +282,7 @@ proc clearPlayerCommands*() =
 proc queueMove*(player, unitId, x, y: int32, append = false,
     offset = FixedVec2Zero) =
   ## Queues a move for one owned unit.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandMove,
     append: append,
     player: player,
@@ -275,7 +295,7 @@ proc queueMove*(player, unitId, x, y: int32, append = false,
 proc queueAttackMove*(player, unitId, x, y: int32, append = false,
     offset = FixedVec2Zero) =
   ## Queues an attack-move for one owned unit.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandAttackMove,
     append: append,
     player: player,
@@ -287,7 +307,7 @@ proc queueAttackMove*(player, unitId, x, y: int32, append = false,
 
 proc queueAttack*(player, unitId, targetId: int32, append = false) =
   ## Queues an attack on one enemy.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandAttack,
     append: append,
     player: player,
@@ -298,41 +318,41 @@ proc queueAttack*(player, unitId, targetId: int32, append = false) =
 proc queueAttackGround*(player, unitId, x, y: int32, append = false,
     offset = FixedVec2Zero) =
   ## Queues a catapult impact point through the ordinary command path.
-  pending.add PlayerCommand(kind: CommandAttackGround, player: player,
+  addPending PlayerCommand(kind: CommandAttackGround, player: player,
     entityId: unitId, first: x, second: y, append: append, offset: offset)
 
 proc queueHoldFire*(player, unitId: int32, enabled: bool) =
   ## Queues an explicit fire mode so grouped toggles remain deterministic.
-  pending.add PlayerCommand(kind: CommandHoldFire, player: player,
+  addPending PlayerCommand(kind: CommandHoldFire, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueHoldPosition*(player, unitId: int32, enabled: bool) =
   ## Queues a persistent position stance through normal command authority.
-  pending.add PlayerCommand(kind: CommandHoldPosition, player: player,
+  addPending PlayerCommand(kind: CommandHoldPosition, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueFireOnMove*(player, unitId: int32, enabled: bool) =
   ## Queues an explicit movement-fire stance through normal command authority.
-  pending.add PlayerCommand(kind: CommandFireOnMove, player: player,
+  addPending PlayerCommand(kind: CommandFireOnMove, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueAutoHeal*(player, unitId: int32, enabled: bool) =
   ## Queues an explicit healing mode through normal command authority.
-  pending.add PlayerCommand(kind: CommandAutoHeal, player: player,
+  addPending PlayerCommand(kind: CommandAutoHeal, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueAutoRaise*(player, unitId: int32, enabled: bool) =
   ## Queues an explicit corpse-raising mode through normal command authority.
-  pending.add PlayerCommand(kind: CommandAutoRaise, player: player,
+  addPending PlayerCommand(kind: CommandAutoRaise, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueSelfPreservation*(player, unitId: int32, enabled: bool) =
-  pending.add PlayerCommand(kind: CommandSelfPreservation, player: player,
+  addPending PlayerCommand(kind: CommandSelfPreservation, player: player,
     entityId: unitId, first: int32(enabled))
 
 proc queueHarvest*(player, unitId, target, isTree: int32, append = false) =
   ## Queues a harvest on a mine or tree.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandHarvest,
     append: append,
     player: player,
@@ -343,7 +363,7 @@ proc queueHarvest*(player, unitId, target, isTree: int32, append = false) =
 
 proc queueBuild*(player, peonId, kindValue, x, y: int32, append = false) =
   ## Queues a building placement.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandBuild,
     player: player,
     entityId: peonId,
@@ -355,27 +375,27 @@ proc queueBuild*(player, peonId, kindValue, x, y: int32, append = false) =
 
 proc queueSurrender*(player: int32) =
   ## Queues this player's defeat through the ordinary authoritative commands.
-  pending.add PlayerCommand(kind: CommandSurrender, player: player)
+  addPending PlayerCommand(kind: CommandSurrender, player: player)
 
 proc queueDeposit*(player, peonId, depotId: int32, append = false) =
   ## Queues delivery of carried resources to one specific owned depot.
-  pending.add PlayerCommand(kind: CommandDeposit, player: player,
+  addPending PlayerCommand(kind: CommandDeposit, player: player,
     entityId: peonId, first: depotId, append: append)
 
 proc queueRepair*(player, peonId, buildingId: int32, append = false) =
   ## Queues repairs to one owned damaged building.
-  pending.add PlayerCommand(kind: CommandRepair, player: player,
+  addPending PlayerCommand(kind: CommandRepair, player: player,
     entityId: peonId, first: buildingId, append: append)
 
 proc queueCast*(player, casterId, spellValue: int32,
     first = 0'i32, second = 0'i32) =
   ## Submits a spell with its unit target, ground point, or empty self payload.
-  pending.add PlayerCommand(kind: CommandCast, player: player,
+  addPending PlayerCommand(kind: CommandCast, player: player,
     entityId: casterId, first: spellValue, second: first, third: second)
 
 proc queueTrain*(player, buildingId, kindValue: int32, deferred = false) =
   ## Queues one unit for immediate purchase or deferred funding.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandTrain,
     player: player,
     entityId: buildingId,
@@ -384,7 +404,7 @@ proc queueTrain*(player, buildingId, kindValue: int32, deferred = false) =
   )
 
 proc queueRepeatTraining*(player, buildingId: int32, enabled: bool) =
-  pending.add PlayerCommand(kind: CommandRepeatTraining, player: player,
+  addPending PlayerCommand(kind: CommandRepeatTraining, player: player,
     entityId: buildingId, first: int32(enabled))
 
 proc repeatTrainingEnabled*(world: World, player, buildingId: int32): bool =
@@ -526,7 +546,7 @@ proc canRequestResearch*(world: World, player, buildingId: int32,
 
 proc queueResearch*(player, buildingId: int32, kind: ResearchKind, deferred = false) =
   ## Queues research for immediate payment or deferred funding.
-  pending.add PlayerCommand(kind: CommandResearch, player: player,
+  addPending PlayerCommand(kind: CommandResearch, player: player,
     entityId: buildingId, first: kind.ord.int32, append: deferred)
 
 proc canRequestTowerUpgrade*(world: World, player, buildingId: int32,
@@ -554,12 +574,12 @@ proc canRequestTowerUpgrade*(world: World, player, buildingId: int32,
 proc queueUpgradeTower*(player, buildingId, upgradeValue: int32,
     deferred = false) =
   ## Queues one permanent tower path through the authoritative command stream.
-  pending.add PlayerCommand(kind: CommandUpgradeTower, player: player,
+  addPending PlayerCommand(kind: CommandUpgradeTower, player: player,
     entityId: buildingId, first: upgradeValue, append: deferred)
 
 proc queueSetRally*(player, buildingId, x, y: int32, attackMove = false) =
   ## Queues a rally point.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandRally,
     player: player,
     entityId: buildingId,
@@ -581,23 +601,23 @@ proc queueSelectedRally*(world: World, player: int32,
 
 proc queueClearRally*(player, buildingId: int32) =
   ## Clears a building's rally through the ordinary command queue.
-  pending.add PlayerCommand(kind: CommandClearRally, player: player,
+  addPending PlayerCommand(kind: CommandClearRally, player: player,
     entityId: buildingId)
 
 proc queueCancel*(player, entityId: int32) =
   ## Queues a cancel on one owned entity.
-  pending.add PlayerCommand(
+  addPending PlayerCommand(
     kind: CommandCancel,
     player: player,
     entityId: entityId
   )
 
 proc queueCancelTraining*(player, buildingId, ticket: int32) =
-  pending.add PlayerCommand(kind: CommandCancelTraining, player: player,
+  addPending PlayerCommand(kind: CommandCancelTraining, player: player,
     entityId: buildingId, first: ticket)
 
 proc queueCancelResearch*(player, buildingId, ticket: int32) =
-  pending.add PlayerCommand(kind: CommandCancelResearch, player: player,
+  addPending PlayerCommand(kind: CommandCancelResearch, player: player,
     entityId: buildingId, first: ticket)
 
 proc queueSelectedUnresearch*(world: World, player: int32, selected: openArray[int32],
@@ -616,6 +636,8 @@ proc queueSelectedUnresearch*(world: World, player: int32, selected: openArray[i
   for i in countdown(pending.high, 0):
     if matches(pending[i]):
       pending.delete(i)
+      previewNeedsRebuild = true
+      inc pendingVersion
       return true
   for i in countdown(inFlight.high, 0):
     if inFlight[i].world == world and not inFlight[i].cancelOnAcceptance and
@@ -652,6 +674,8 @@ proc queueSelectedUntrain*(world: World, player: int32, selected: openArray[int3
   for i in countdown(pending.high, 0):
     if matchingTrain(pending[i]):
       pending.delete(i)
+      previewNeedsRebuild = true
+      inc pendingVersion
       return true
   for i in countdown(inFlight.high, 0):
     if inFlight[i].world == world and not inFlight[i].cancelOnAcceptance and
@@ -759,12 +783,101 @@ proc applyCommand(game: Game, command: PlayerCommand): bool =
   of CommandCancelResearch:
     game.applyCancelResearch(command.player, command.entityId, command.first)
 
+proc applyPreviewCommand(world: World, command: PlayerCommand): bool =
+  ## Applies one local pending command to a read-only preview clone.
+  case command.kind
+  of CommandMove:
+    world.applyMove(command.player, command.entityId, command.first, command.second,
+      append = command.append, offset = command.offset)
+  of CommandAttackMove:
+    world.applyAttackMove(command.player, command.entityId, command.first, command.second,
+      append = command.append, offset = command.offset)
+  of CommandAttack:
+    world.applyAttack(command.player, command.entityId, command.first, command.append)
+  of CommandAttackGround:
+    world.applyAttackGround(command.player, command.entityId, command.first,
+      command.second, append = command.append, offset = command.offset)
+  of CommandHoldFire:
+    world.applyHoldFire(command.player, command.entityId, command.first != 0)
+  of CommandHoldPosition:
+    world.applyHoldPosition(command.player, command.entityId, command.first != 0)
+  of CommandFireOnMove:
+    world.applyFireOnMove(command.player, command.entityId, command.first != 0)
+  of CommandAutoHeal:
+    world.applyAutoHeal(command.player, command.entityId, command.first != 0)
+  of CommandAutoRaise:
+    world.applyAutoRaise(command.player, command.entityId, command.first != 0)
+  of CommandSelfPreservation:
+    world.applySelfPreservation(command.player, command.entityId, command.first != 0)
+  of CommandSurrender, CommandCast:
+    false
+  of CommandHarvest:
+    world.applyHarvest(command.player, command.entityId, command.first,
+      command.second, command.append)
+  of CommandDeposit:
+    world.applyDeposit(command.player, command.entityId, command.first,
+      append = command.append)
+  of CommandRepair:
+    world.applyRepair(command.player, command.entityId, command.first,
+      append = command.append)
+  of CommandBuild:
+    world.applyBuild(command.player, command.entityId, command.first,
+      command.second, command.third, append = command.append)
+  of CommandTrain:
+    world.applyTrain(command.player, command.entityId, command.first, command.append)
+  of CommandRepeatTraining:
+    world.applyRepeatTraining(command.player, command.entityId, command.first == 1)
+  of CommandResearch:
+    world.applyResearch(command.player, command.entityId, command.first,
+      deferred = command.append)
+  of CommandUpgradeTower:
+    world.applyUpgradeTower(command.player, command.entityId, command.first,
+      deferred = command.append)
+  of CommandRally:
+    world.applySetRally(command.player, command.entityId, command.first, command.second,
+      attackMove = command.append)
+  of CommandClearRally:
+    world.applyClearRally(command.player, command.entityId)
+  of CommandCancel:
+    world.applyCancel(command.player, command.entityId)
+  of CommandCancelTraining:
+    world.applyCancelTraining(command.player, command.entityId, command.first)
+  of CommandCancelResearch:
+    world.applyCancelResearch(command.player, command.entityId, command.first)
+
+proc previewWorld*(world: World): World =
+  ## Returns a read-only view of `world` with local pending commands applied so
+  ## paused single-player Shift-queues and placement checks reflect them right away.
+  if world == nil or pending.len == 0:
+    return world
+  if previewBase == world and previewResult != nil and
+      previewTick == world.tick and previewEpoch == world.restoreEpoch:
+    if not previewNeedsRebuild and previewVersion == pendingVersion:
+      return previewResult
+    if not previewNeedsRebuild and previewAppliedLen <= pending.len:
+      for i in previewAppliedLen ..< pending.len:
+        discard previewResult.applyPreviewCommand(pending[i])
+      previewAppliedLen = pending.len
+      previewVersion = pendingVersion
+      return previewResult
+  previewResult = world.clone()
+  for command in pending:
+    discard previewResult.applyPreviewCommand(command)
+  previewBase = world
+  previewTick = world.tick
+  previewEpoch = world.restoreEpoch
+  previewVersion = pendingVersion
+  previewAppliedLen = pending.len
+  previewNeedsRebuild = false
+  previewResult
+
 proc flushPlayerCommands*(game: Game) =
   ## Drains the human queue on a decision tick.
   if pending.len == 0:
     return
   let commands = pending
   pending.setLen(0)
+  resetPreview()
   for command in commands:
     if game.applyCommand(command):
       if game.networked and

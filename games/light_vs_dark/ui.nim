@@ -996,9 +996,11 @@ proc shownBuilding(structure: Building, viewMode: int32): bool =
 proc selectedBuilding(id, viewMode: int32): Building =
   ## A planned producer is only an inspectable site for its owner.
   if not id.isBuildingId: return
-  let structure = run.world.productionSite(id)
+  let
+    viewWorld = run.world.previewWorld()
+    structure = viewWorld.productionSite(id)
   if structure.id == NoEntity: return
-  if run.world.hasBuilding(id):
+  if viewWorld.hasBuilding(id):
     if shownBuilding(structure, viewMode): return structure
   elif options.playerSlot > 0 and structure.owner == options.playerSlot - 1 and
       not run.replayMode and not run.historyPlayback:
@@ -1229,7 +1231,9 @@ proc drawHudNotices*(sk: Silky, window: Window, commandHint: string) =
 proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiPanel],
     teamColors: openArray[ColorRGBX], player: int32, canCommand: bool) =
   ## Waiting jobs show their icon and funding state before work starts.
-  let planned = not run.world.hasBuilding(building.id)
+  let
+    viewWorld = run.world.previewWorld()
+    planned = not viewWorld.hasBuilding(building.id)
   if slots.len == 0 or building.state == BuildingDying or
       (building.hp <= 0 and not planned): return
   let
@@ -1241,7 +1245,7 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
       well = slots[0]
       icon = case job.work
         of ResearchWork:
-          let card = run.world.researchQueueCard(building.id)
+          let card = viewWorld.researchQueueCard(building.id)
           if card.icon in sk.atlas.entries: card.icon
           else: TemporaryResearchIcons[building.researchKind]
         of TowerUpgradeWork: towerUpgradeIcon(building.owner, building.towerUpgradeTarget)
@@ -1284,7 +1288,7 @@ proc drawProductionItems(sk: Silky, building: Building, slots: openArray[GameUiP
       funding != TrainingWaiting, 0, modelPortrait = icon != unitSymbolKey(kind))
     sk.drawTrainingFunding(slot, funding, building.repeatTraining)
     if training == 0 and job.work == TrainingWork and job.done == job.total and
-        not run.world.hasTrainingFood(building.owner, kind):
+        not viewWorld.hasTrainingFood(building.owner, kind):
       sk.drawTrainingFoodWait(slot)
     if canCommand and building.owner == player and building.queueTickets[training] > 0:
       productionQueueTargets.add ProductionQueueTarget(panel: slot,
@@ -1473,7 +1477,9 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
   sk.drawClericMana(selection.cargo, portraitCleric)
   if selectedIds.len <= 1 and portraitId.isUnitId and
       run.world.hasUnit(portraitId):
-    let unit = run.world.units[run.world.unitIndex(portraitId)]
+    let
+      viewWorld = run.world.previewWorld()
+      unit = viewWorld.units[viewWorld.unitIndex(portraitId)]
     var repairLabel = ""
     if unit.kind == PeonUnit:
       if unit.state == UnitRepairing:
@@ -1697,7 +1703,7 @@ proc drawUi*(
         repeatProducers.add id
         if run.world.repeatTrainingEnabled(player, id):
           inc repeatingProducers
-      let producer = run.world.rallyProducer(player, id)
+      let producer = run.world.previewWorld().rallyProducer(player, id)
       if producer.id == NoEntity: continue
       showClearRally = true
       if producer.hasRally:
@@ -1758,7 +1764,7 @@ proc drawUi*(
     minimapPanel = sk.beginFrame(chrome.minimap)
     selectionPanel = sk.beginFrame(chrome.selection)
     buildPanel = sk.beginFrame(chrome.build)
-    light = run.world.players[commandPlayer(viewMode)]
+    light = run.world.previewWorld().players[commandPlayer(viewMode)]
     resources = resourcePanel.resourcePanels()
     minimap = minimapPanel.minimapPanels()
     gridCount = (palette - footerActions).card + ord(showAttackMove) +
@@ -2124,7 +2130,7 @@ proc drawUi*(
         kind = action.shortcutTowerUpgrade
         producer = run.world.selectedTowerUpgradeProducer(player, commandIds, kind,
           deferred = shiftQueue)
-        site = run.world.productionSite(producer)
+        site = run.world.previewWorld().productionSite(producer)
         reason = run.world.towerUpgradeBlockReason(player, producer, kind,
           deferred = shiftQueue)
         enabled = reason.len == 0
@@ -2301,7 +2307,7 @@ proc drawUi*(
         if card.researchEnabled and shortfall != default(PurchaseShortfall):
           card.allowed = false
           card.reason = "Need resources"
-      let site = run.world.productionSite(producer)
+      let site = run.world.previewWorld().productionSite(producer)
       var queuedHere = card.queued
       if not queuedHere and site.id != NoEntity:
         for order in site.researchQueue:

@@ -1651,7 +1651,7 @@ proc drawUi*(
   hudBuildMenuRequest = KeepBuildMenu
   clearTrainingQueueTargets()
   trainingQueueWorld = run.world
-  let tooltipsBlocked = not transport.playing or humanCommunicationBlocksGameplay() or
+  let tooltipsBlocked = humanCommunicationBlocksGameplay() or
     resultsDialogVisible() or window.statsContains(sk.mousePos) or mouseOverDebugMenu(sk.mousePos)
   if tooltipsBlocked:
     resetHudTooltips()

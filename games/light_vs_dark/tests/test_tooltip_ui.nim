@@ -162,16 +162,22 @@ frame(vec2(500,400))
 doAssert not commandHover.visible
 frame(b)
 doAssert not commandHover.visible
-# Explicit pause clears warmth without relying on a long skipped-frame timeout.
+# Tooltips remain available while the game is paused.
 sleep(550)
 frame(b)
 doAssert commandHover.visible
 transport.playing = false
 frame(b)
+doAssert commandHover.visible
+frame(vec2(500,400))
 doAssert not commandHover.visible
+frame(b)
+sleep(550)
+frame(b)
+doAssert commandHover.visible
 transport.playing = true
 frame(b)
-doAssert not commandHover.visible
+doAssert commandHover.visible
 # Leaving/replacing the selected producer cannot keep an orphaned research card.
 run.world.buildings[producerIndex].hp = 100
 primaryId = run.world.buildings[producerIndex].id

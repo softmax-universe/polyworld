@@ -8,9 +8,7 @@ const
   # Keep runtime requirements explicit, including networking code that may
   # only be reached after startup. The PE import table alone misses these.
   Runtime = [
-    ("soft_oal.dll", "alcOpenDevice"),
-    ("libcrypto-3-x64.dll", "OPENSSL_init_crypto"),
-    ("libssl-3-x64.dll", "OPENSSL_init_ssl")
+    ("soft_oal.dll", "alcOpenDevice")
   ]
   # Windows 10/11 components. A file being in System32 on a developer PC is
   # insufficient evidence: installers can put libcurl and VC runtimes there.

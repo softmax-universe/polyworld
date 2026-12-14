@@ -50,8 +50,9 @@ for line in readFile(projectRoot / "nimby.lock").splitLines():
 --define:nimTypeNames
 --define:flatty64
 
-# Native networking uses OpenSSL. Browser TLS is managed by the browser.
-when not defined(emscripten):
+# Native Unix networking uses OpenSSL. Windows uses WinHTTP + Schannel via Windy,
+# and browser TLS is managed by the browser.
+when not defined(emscripten) and not defined(windows):
   --define:ssl
 
 # Compile BASIC policies to machine code on supported native targets.

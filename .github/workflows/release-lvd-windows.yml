@@ -135,25 +135,11 @@ jobs:
           # Networking (HTTP/HTTPS/WS/WSS) uses Windows native WinHTTP + Schannel via Windy.
           cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
 
-          # Ensure no stray libcurl dependency crept back in.
-          if strings "$pkg/Light vs Dark.exe" | grep -qi "libcurl\.dll"; then
-            echo "ERROR: Light vs Dark.exe still references libcurl.dll" >&2
+          # Ensure no stray libcurl or OpenSSL dependencies crept back in.
+          if strings "$pkg/Light vs Dark.exe" | grep -qiE "(libcurl|libssl|libcrypto).*\.dll"; then
+            echo "ERROR: Light vs Dark.exe still references libcurl or OpenSSL DLLs" >&2
             exit 1
           fi
-
-          # Use one pinned UCRT build for both OpenSSL libraries. Picking DLLs
-          # from unrelated runner applications can introduce a VC runtime.
-          ssl_pkg=mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst
-          ssl_sha=773e021ebad83f14b5c103db467411e8ff064663e1c7e7f730e2be72f4117064
-          mkdir -p tmp/win-ssl
-          curl -fsSL --retry 3 "https://repo.msys2.org/mingw/ucrt64/$ssl_pkg" \
-            -o "tmp/win-ssl/$ssl_pkg"
-          echo "$ssl_sha  tmp/win-ssl/$ssl_pkg" | sha256sum -c -
-          zstd -dc "tmp/win-ssl/$ssl_pkg" | tar -xf - -C tmp/win-ssl \
-            ucrt64/bin/libssl-3-x64.dll ucrt64/bin/libcrypto-3-x64.dll \
-            ucrt64/share/licenses/openssl/LICENSE
-          cp tmp/win-ssl/ucrt64/bin/{libssl,libcrypto}-3-x64.dll "$pkg/"
-          cp tmp/win-ssl/ucrt64/share/licenses/openssl/LICENSE "$pkg/LICENSE-OpenSSL.txt"
           ls -lh "$pkg"
       - name: Create release zip
         shell: pwsh

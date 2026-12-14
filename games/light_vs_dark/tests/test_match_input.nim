@@ -171,6 +171,7 @@ suite "LvD match menu input isolation":
       doAssert current == window
       captureCalls.add(button)
     proc applyPresentedSelection() = discard
+    proc rebakeScene(initial = false) = discard
     graphicsRoutine("playerMode")
     graphicsRoutine("buttonHandler")
     graphicsRoutine("releaseHandler")

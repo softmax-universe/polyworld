@@ -46,6 +46,9 @@ proc main() =
     proc selectionEventPoint(current: Window, button: Button): Vec2 =
       ## The fixture calls callbacks directly, without a Win32 mouse message.
       current.mousePos.vec2
+  proc rebakeScene(initial = false) =
+    ## The tile overlay shortcut has no terrain to upload in this input fixture.
+    discard
   production("playerMode")
   production("selectionTarget")
   production("selectedCount")
@@ -1037,8 +1040,12 @@ proc main() =
       check attackMoveArmed
       check run.submissions.len == 0
 
-    test "A cannot arm a selection containing only buildings or enemies":
+    test "A can arm a rally producer but not a farm or enemy unit":
       discard depotFixture(TownHallBuilding)
+      selectEntity(FirstBuildingId)
+      inputFrame({KeyA})
+      check attackMoveArmed
+      discard depotFixture(FarmBuilding)
       selectEntity(FirstBuildingId)
       inputFrame({KeyA})
       check not attackMoveArmed

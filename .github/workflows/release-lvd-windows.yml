@@ -1,0 +1,215 @@
+name: Release Light vs Dark (Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label (e.g. v1, v2). Leave blank to auto-increment."
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark GitHub release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+      include_cogent:
+        description: "Build with Softmax Cogent support (-d:cogent)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  package-windows:
+    timeout-minutes: 30
+    runs-on: windows-latest
+    env:
+      POLYWORLD_DEPS: ${{ github.workspace }}/..
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout polyworld
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and art revision
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          art_rev=$(python -c "import json; print(json.load(open('coworld/assets.json'))['revision'])")
+          echo "art_rev=$art_rev" >> "$GITHUB_OUTPUT"
+
+          raw_ver="${{ inputs.version }}"
+          raw_ver=$(echo "$raw_ver" | tr -d '[:space:]')
+          if [ -z "$raw_ver" ]; then
+            max_n=0
+            while IFS= read -r tag; do
+              n="${tag#lvd-v}"
+              if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt "$max_n" ]; then
+                max_n="$n"
+              fi
+            done < <(git tag -l 'lvd-v*')
+            ver="v$((max_n + 1))"
+          else
+            if [[ "$raw_ver" =~ ^[0-9]+$ ]]; then
+              ver="v$raw_ver"
+            else
+              ver="$raw_ver"
+            fi
+          fi
+
+          release_tag="lvd-$ver"
+          release_title="Light vs Dark $ver"
+          package_dir="Light vs Dark $ver"
+          zip_name="Light-vs-Dark-$ver-windows-x64.zip"
+
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "release_title=$release_title" >> "$GITHUB_OUTPUT"
+          echo "package_dir=$package_dir" >> "$GITHUB_OUTPUT"
+          echo "zip_name=$zip_name" >> "$GITHUB_OUTPUT"
+          echo "Resolved release: $release_title ($release_tag) -> $zip_name (art $art_rev)"
+
+      - name: Checkout polyworld_art
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-checkout --filter=blob:none \
+            https://github.com/softmax-universe/polyworld_art.git ../polyworld_art
+          git -C ../polyworld_art checkout "${{ steps.meta.outputs.art_rev }}"
+
+      - name: Install UnZip for Windows Nim setup
+        run: choco install unzip --yes --no-progress
+
+      - name: Setup Nim
+        uses: treeform/setup-nim-action@v6
+
+      - name: Install Nim dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ..
+          nimby create
+          nimby sync "${{ github.event.repository.name }}/nimby.lock"
+          if [ "${{ inputs.include_cogent }}" = "true" ] && [ ! -d aide-sdk ]; then
+            git clone --depth 1 https://github.com/softmax-universe/aide-sdk.git aide-sdk
+          fi
+
+      - name: Pack Light vs Dark assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p tmp/win-assets
+          nim c -d:release -d:webPng --hints:off \
+            -o:tmp/win-assets/pack_assets.exe \
+            games/light_vs_dark/pack_assets.nim
+          ./tmp/win-assets/pack_assets.exe ../polyworld_art tmp/win-assets
+
+      - name: Build Light vs Dark Windows executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="dist/${{ steps.meta.outputs.package_dir }}"
+          mkdir -p "$pkg"
+          extra_flags=""
+          if [ "${{ inputs.include_cogent }}" = "true" ]; then
+            extra_flags="-d:cogent"
+          fi
+          nim c -d:release -d:DataRoot:assets --app:gui $extra_flags \
+            --passL:-static-libgcc --passL:-static-libstdc++ \
+            --hints:off \
+            -o:"$pkg/Light vs Dark.exe" \
+            games/light_vs_dark/lvd.nim
+
+      - name: Assemble portable Windows package
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="dist/${{ steps.meta.outputs.package_dir }}"
+
+          # Copy packed LvD assets and bundled bot policies.
+          cp -r tmp/win-assets/stage "$pkg/assets"
+          mkdir -p "$pkg/players"
+          cp games/light_vs_dark/players/*.bas "$pkg/players/"
+          cp LICENSE "$pkg/LICENSE"
+
+          # Bundle OpenAL Soft DLL required by slappy/openal on Windows.
+          cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
+
+          # Bundle OpenSSL x64 DLLs used by Nim's -d:ssl networking.
+          for dir in \
+            "/c/Program Files/OpenSSL-Win64/bin" \
+            "/c/Program Files/Git/mingw64/bin" \
+            "/c/Strawberry/c/bin" \
+            "/mingw64/bin"; do
+            if [ -d "$dir" ]; then
+              for dll in libssl-3-x64.dll libcrypto-3-x64.dll libssl-1_1-x64.dll libcrypto-1_1-x64.dll; do
+                if [ -f "$dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
+                  cp "$dir/$dll" "$pkg/$dll"
+                fi
+              done
+            fi
+          done
+
+          # Inspect imported DLLs and copy any non-system MinGW runtime DLLs.
+          gcc_dir=$(dirname "$(command -v gcc)")
+          objdump -p "$pkg/Light vs Dark.exe" | grep "DLL Name:" | awk '{print $3}' | while read -r dll; do
+            echo "Imported DLL: $dll"
+            if [ -f "$gcc_dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
+              cp "$gcc_dir/$dll" "$pkg/$dll"
+              echo "  Bundled $dll from $gcc_dir"
+            fi
+          done
+
+          ls -lh "$pkg"
+
+      - name: Create release zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkg = "dist/${{ steps.meta.outputs.package_dir }}"
+          $zip = "dist/${{ steps.meta.outputs.zip_name }}"
+          Compress-Archive -Path $pkg -DestinationPath $zip -Force
+          Get-Item $zip | Select-Object Name, Length
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.zip_name }}
+          path: dist/${{ steps.meta.outputs.zip_name }}
+
+      - name: Publish GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.meta.outputs.release_tag }}"
+          title="${{ steps.meta.outputs.release_title }}"
+          zip="dist/${{ steps.meta.outputs.zip_name }}"
+          sha=$(git rev-parse --short HEAD)
+          notes="Portable Windows x64 build of **Light vs Dark** (${{ steps.meta.outputs.version }}).
+
+          - Commit: \`$sha\`
+          - Art revision: \`${{ steps.meta.outputs.art_rev }}\`
+
+          ### How to play
+          1. Download \`${{ steps.meta.outputs.zip_name }}\`
+          2. Extract the zip
+          3. Run \`Light vs Dark.exe\`"
+
+          extra=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then
+            extra="--prerelease"
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$zip" --clobber
+          else
+            gh release create "$tag" "$zip" \
+              --title "$title" \
+              --notes "$notes" \
+              $extra
+          fi

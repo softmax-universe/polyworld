@@ -15,11 +15,14 @@ when defined(headless):
       outcome: "winner_" & $run.world.winner
     ))
 else:
-  import windy, polyworld/[menus, pointers, keygrabs, sounds, viewers],
+  import std/os, windy, polyworld/[common, menus, pointers, keygrabs, sounds, viewers],
     game, graphics, frontend,
     lobbies, assets, resultsactions, cogentchat, cogentpanels
   when defined(emscripten):
     import replaysettings
+  else:
+    if not dirExists(DataRoot) and dirExists(getAppDir() / DataRoot):
+      setCurrentDir(getAppDir())
   initializeOptions()
   configureCapture(options.capture, "light_vs_dark.png")
   configureSoundLaunch(captureActive() or options.soundMuted,

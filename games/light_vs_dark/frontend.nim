@@ -20,12 +20,14 @@ const
   RoomRefreshSeconds = 3.0
 
 proc bundledBot(name, file: string): LocalPolicy =
-  ## Loads a built-in bot from the native checkout or the web data bundle.
+  ## Loads a built-in bot from the packaged app folder, native checkout, or web data bundle.
   let path =
     when defined(emscripten):
       "/policies/lvd/" & file & ".bas"
     else:
-      currentSourcePath().parentDir / "players" / (file & ".bas")
+      let packaged = getAppDir() / "players" / (file & ".bas")
+      if fileExists(packaged): packaged
+      else: currentSourcePath().parentDir / "players" / (file & ".bas")
   LocalPolicy(name: name, bytes: readPolicyBytes(path))
 
 proc playCompletedReplay*(connection: Connection = nil,

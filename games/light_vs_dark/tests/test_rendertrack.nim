@@ -369,7 +369,8 @@ when isMainModule:
     baseBot = loadBotSource("base")
     beliyBot = loadBotSource("beliy")
     jamesBot = loadBotSource("james-botts-dec-7")
-    macroBot = loadBotSource("macromackie-dec-5")
+    # Keep the heavy benchmark workload stable when the bundled bot changes.
+    macroBot = staticRead("fixtures/macromackie-dec-5.bas")
   var results: seq[BenchResult]
 
   # 1. duel (2p, SpokeLayout, up to 28,800 ticks)

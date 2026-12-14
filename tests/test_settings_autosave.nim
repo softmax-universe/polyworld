@@ -84,6 +84,20 @@ proc testSettingsAutosave() =
     else:
       doAssert preferences.server == value and loaded.server == value
   doAssert readPreferences(app).bindings[CameraInput][0] == KeyJ
+  doAssert not readPreferences(app).invertScroll
+  doAssert readPreferences(app).scrollStrength == 100
+  settingsTab = ControlsSettings
+  preferences.invertScroll = true
+  preferences.scrollStrength = 225
+  preferences.savePreferences(app)
+  let savedScroll = readPreferences(app)
+  doAssert savedScroll.invertScroll and savedScroll.scrollStrength == 225
+  preferences.scrollStrength = 500
+  preferences.savePreferences(app)
+  doAssert readPreferences(app).scrollStrength == 300
+  preferences.scrollStrength = 5
+  preferences.savePreferences(app)
+  doAssert readPreferences(app).scrollStrength == 25
   echo "Settings edits persist immediately; cancelled binding capture is inert"
 
 testSettingsAutosave()

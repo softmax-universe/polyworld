@@ -2512,10 +2512,12 @@ proc runGraphics*(network: NetworkMatch = nil,
       actionCam.takeManual()
     if not overUi and window.scrollDelta.y != 0:
       actionCam.takeManual()
+      let
+        scrollSign = if preferences.invertScroll: -1.0'f32 else: 1.0'f32
+        scrollScale = clamp(preferences.scrollStrength, 25, 300).float32 / 100.0'f32
+        zoomFactor = pow(0.92'f32, window.scrollDelta.y * scrollSign * scrollScale / 3.0'f32)
       when defined(embedViewer):
-        let
-          zoomFactor = pow(0.92'f32, window.scrollDelta.y / 3.0'f32)
-          size = window.viewSize.vec2
+        let size = window.viewSize.vec2
         if size.x > 1.0'f32 and size.y > 1.0'f32:
           let
             aspect = size.x / size.y
@@ -2536,19 +2538,13 @@ proc runGraphics*(network: NetworkMatch = nil,
       else:
         if followSelection and selectedCount() > 1:
           groupCameraScale = clamp(
-            groupCameraScale * pow(
-              0.92'f32,
-              window.scrollDelta.y / 3.0'f32
-            ),
+            groupCameraScale * zoomFactor,
             0.75'f32,
             3.0'f32
           )
         else:
           cameraDistance = clamp(
-            cameraDistance * pow(
-              0.92'f32,
-              window.scrollDelta.y / 3.0'f32
-            ),
+            cameraDistance * zoomFactor,
             8.0'f32,
             400.0'f32
           )

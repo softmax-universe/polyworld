@@ -43,6 +43,8 @@ type
     antiAliasing*: AntiAliasingMode = Aa4x
     treeLod*: TreeLodLevel = TreeLod2
     edgeScrolling*: EdgeScrollMode = FullscreenEdgeScroll
+    invertScroll*: bool
+    scrollStrength*: int = 100
     bindings*: InputBindings = DefaultBindings
     mainVolume*: int = 100
     musicVolume*: int = 25
@@ -197,6 +199,7 @@ proc readPreferences*(app: string): Preferences =
     if result.windowMode == BorderlessWindow:
       result.windowMode = Fullscreen
     result.fps = clamp(result.fps, 0, 240)
+    result.scrollStrength = clamp(result.scrollStrength, 25, 300)
     result.mainVolume = clamp(result.mainVolume, 0, 100)
     result.musicVolume = clamp(result.musicVolume, 0, 100)
     result.fxVolume = clamp(result.fxVolume, 0, 100)
@@ -423,65 +426,6 @@ proc resetBindings*(
   ## Resets this game's bindings without changing other preferences.
   preferences.bindings = controls.defaults
 
-proc bindingsPanel(
-    sk: Silky,
-    window: Window,
-    preferences: var Preferences,
-    origin: Vec2,
-    height: float32,
-    controls: ControlProfile,
-    extension: ControlExtension
-) =
-  ## Edits two bindings per action using the existing Silky buttons.
-  let capturing = bindingCapture
-  let extensionCapturing = extension.capturing != nil and extension.capturing()
-  if capturing and not extensionCapturing:
-    for key in Button:
-      if key in {ButtonUnknown, DoubleClick, TripleClick, QuadrupleClick}:
-        continue
-      if window.buttonPressed[key]:
-        if key != KeyEscape:
-          let binding = if key == KeyBackspace: ButtonUnknown else: key
-          bindingError =
-            if extension.validateBinding == nil: ""
-            else: extension.validateBinding(captureAction, binding)
-          if bindingError.len == 0:
-            preferences.bindings.bindInput(captureAction, captureSlot, binding)
-        bindingCapture = false
-        break
-  sk.drawLabel(
-    if capturing: "Press a key or mouse button. Esc cancels; Backspace clears."
-    elif bindingError.len > 0: bindingError
-    else: "Click a binding to change it. Conflicting bindings are cleared.",
-    origin + vec2(0, 49), vec2(720, 34), sk.theme.defaultTextColor
-  )
-  frame "Control bindings", origin + vec2(0, 90), vec2(720, height - 136):
-    sk.startCurrentChildren()
-    let listOrigin = sk.at
-    for i, control in controls.actions:
-      let
-        action = control.action
-        row = listOrigin + vec2(0, i.float32 * 38)
-      sk.drawLabel(control.label, row, vec2(295, 36), sk.theme.defaultTextColor)
-      for slot in 0 .. 1:
-        sk.at = row + vec2((300 + slot * 190).float32, 0)
-        let label =
-          if capturing and action == captureAction and slot == captureSlot:
-            "Press a button..."
-          else:
-            preferences.bindings[action][slot].bindingLabel
-        soundButton label, not capturing:
-          bindingError = ""
-          captureAction = action
-          captureSlot = slot
-          bindingCapture = true
-    if extension.draw != nil:
-      extension.draw(sk, window, listOrigin + vec2(0, controls.actions.len.float32 * 38 + 12))
-  sk.at = origin + vec2(500, height - 32)
-  soundButton "Reset bindings", not capturing:
-    preferences.resetBindings(controls)
-    bindingError = ""
-
 proc percentageSlider(
   sk: Silky,
   window: Window,
@@ -509,6 +453,71 @@ proc percentageSlider(
     vec2(75, 36),
     sk.theme.defaultTextColor
   )
+
+proc bindingsPanel(
+    sk: Silky,
+    window: Window,
+    preferences: var Preferences,
+    origin: Vec2,
+    height: float32,
+    controls: ControlProfile,
+    extension: ControlExtension
+) =
+  ## Edits two bindings per action using the existing Silky buttons.
+  let capturing = bindingCapture
+  let extensionCapturing = extension.capturing != nil and extension.capturing()
+  if capturing and not extensionCapturing:
+    for key in Button:
+      if key in {ButtonUnknown, DoubleClick, TripleClick, QuadrupleClick}:
+        continue
+      if window.buttonPressed[key]:
+        if key != KeyEscape:
+          let binding = if key == KeyBackspace: ButtonUnknown else: key
+          bindingError =
+            if extension.validateBinding == nil: ""
+            else: extension.validateBinding(captureAction, binding)
+          if bindingError.len == 0:
+            preferences.bindings.bindInput(captureAction, captureSlot, binding)
+        bindingCapture = false
+        break
+  sk.at = origin + vec2(0, 56)
+  checkBox "Invert mouse scroll", preferences.invertScroll
+  sk.percentageSlider(
+    window, "Scroll wheel strength", preferences.scrollStrength,
+    origin + vec2(0, 96), 25, 300
+  )
+  sk.drawLabel(
+    if capturing: "Press a key or mouse button. Esc cancels; Backspace clears."
+    elif bindingError.len > 0: bindingError
+    else: "Click a binding to change it. Conflicting bindings are cleared.",
+    origin + vec2(0, 138), vec2(720, 34), sk.theme.defaultTextColor
+  )
+  frame "Control bindings", origin + vec2(0, 178), vec2(720, height - 224):
+    sk.startCurrentChildren()
+    let listOrigin = sk.at
+    for i, control in controls.actions:
+      let
+        action = control.action
+        row = listOrigin + vec2(0, i.float32 * 38)
+      sk.drawLabel(control.label, row, vec2(295, 36), sk.theme.defaultTextColor)
+      for slot in 0 .. 1:
+        sk.at = row + vec2((300 + slot * 190).float32, 0)
+        let label =
+          if capturing and action == captureAction and slot == captureSlot:
+            "Press a button..."
+          else:
+            preferences.bindings[action][slot].bindingLabel
+        soundButton label, not capturing:
+          bindingError = ""
+          captureAction = action
+          captureSlot = slot
+          bindingCapture = true
+    if extension.draw != nil:
+      extension.draw(sk, window, listOrigin + vec2(0, controls.actions.len.float32 * 38 + 12))
+  sk.at = origin + vec2(500, height - 32)
+  soundButton "Reset bindings", not capturing:
+    preferences.resetBindings(controls)
+    bindingError = ""
 
 proc settingsPanel*(
     sk: Silky, window: Window, preferences: var Preferences,

@@ -1,3 +1,185 @@
+' Light vs Dark overlord: "a-nost" (turn 283, release 2026.12.10.4).
+'
+' a-instr without Stables: the Mill, second Church rule and extra Barracks wait for the Blacksmith.
+'
+' a-instr header follows.
+'
+' Light vs Dark overlord: "a-instr" (turn 283, release 2026.12.10.4).
+'
+' nightjar:v41 with the same decisions in fewer BASIC instructions: v41 crossed the 300,000-instruction
+' decision limit in 16 / 360 lvd-cheap games (the engine then disables the policy). Observation scan nested
+' on kind / owner, each mine's distance computed once, cleric follow over a fighter list, and squad points
+' memoized (tools/gen/a_instr.py).
+'
+' nightjar:v41 header follows.
+'
+' Light vs Dark overlord: "a-cheapc" (turn 282, release 2026.12.10.4).
+'
+' a-cheap with one cleric per 4 fighters up to 8 and up to 6 Barracks.
+'
+' nightjar:v40 header follows.
+'
+' Light vs Dark overlord: "a-mraid" (turn 277, release 2026.12.10.3).
+'
+' nightjar:v39 with a counter-raid. When macromackie is not the mirrored
+' foe it razes one of our allies first (median ~8.2k) while its home holds
+' 1-2 units and its army is ~100 tiles away; it does not recall the army
+' when its home is hit (records/turn277-raid counterraid.out). Change:
+'   * An at-war owner with raidMin (4) troops within raidR (8) of a
+'     damaged finished allied building is razing an ally. If its home is
+'     not on our row (the mirrored foe is the stream's target already),
+'     the pressure stream goes to its home (across the map, its row: the
+'     Battle Map rows are raidRow 46 apart; a seen Hall of that owner
+'     within 20 replaces the estimate) until raidHold (3600) ticks after
+'     the last such sighting. Each new raid prints a RAID line.
+'
+' nightjar:v39 header follows.
+'
+' Light vs Dark overlord: "a-huntr" (turn 275, release 2026.12.10.3).
+'
+' nightjar:v38 with continuous pressure on the mirrored foe. In lvd-seat40
+' (turn 274, records/turn274-seat40) macromackie v40 in OUR seat beat v38
+' 50 v 6 on the same 299 rosters (macro-foe W 47 v 18). It does not trade
+' better (~1:1 before 12k v v38's ~1.8:1); it streams troops into the foe
+' across its row: first foe peon kill 6.2k, first building razed 8.1k
+' (v38 10.7k, none by 12k in 180 / 299), and it kills the opposing macro
+' itself in 43 / 47 macro-foe wins. Turn 250's a-doct moved macro's
+' production onto v36 but kept the gather-to-laneGo strike (6 v 48).
+' Changes:
+'   * Production, rush and knights as in v38.
+'   * Hunt (a-hunt / a-huntr): the first wave leaves at pressMin (8)
+'     troopers and the stream keeps going while pressKeep (3) stand. An
+'     idle trooper within huntR (15) of the goal attacks (attackUnit) the
+'     nearest at-war peon within huntR of the goal (up to 8 tracked from
+'     last tick's goal), else fights as before. In lvd-seat40 mack40
+'     locked onto peons in 8.2%% of unit-slots at 4.8-12k (v38 0.5%%) and
+'     aimed 36%% of them at the mirrored home (v38 7%%).
+'   * Pressure: until the army is ready (armyReady) and with no threat at
+'     home, every trooper once pressMin (4) stand streams by attack-move
+'     to the mirrored foe's Hall (same row, across the Battle Map; a seen
+'     at-war Hall within 12 of the estimate replaces it) and fights what
+'     it meets there (idle troopers leash onto foes within 12: peons,
+'     troops, buildings). New trainees rally home, then follow. Once a
+'     trooper arrives and no at-war Hall is known there, the stream goes
+'     to the nearest at-war home (enemyHomeX / enemyHomeY) instead.
+'
+' nightjar:v38 header follows.
+'
+' Light vs Dark overlord: "a-chopw" (turn 266, release 2026.12.10.3).
+'
+' a-chop with fewer woodcutters. lvd-chop (records/turn266-chop) REJECT 18 v
+' 21: wood +31% at 4.8k but gold -27% and troops 6 v 10 at 9.6k -- the early
+' wood unlocks v37's wood-gated building plans, whose reserved gold stops
+' peon training (local seed 4401: free gold -300 at tick 732 v 900).
+' Change on top of a-chop:
+'   * woodWant is scaled by chopNum / chopDen (3 / 4: wood per wood-state
+'     peon-tick 0.099 -> 0.13-0.14 once walking is counted), so wood income
+'     stays near v37's and the freed peons mine gold. 11 / 20 (the raw
+'     chop-rate ratio) starved wood locally (gold banked 4-10k).
+'   * The re-take runs only before chopUntil (14,400) ticks: one lvd-chop
+'     game hit the BASIC instruction limit late.
+'
+' a-chop header follows.
+'
+' Light vs Dark overlord: "a-chop" (turn 266, release 2026.12.10.3).
+'
+' nightjar:v37 whose woodcutters re-take their tree every chopEvery ticks.
+' Engine (sim.nim handleChopping): a load is 20 hits of 5 wood; the first
+' hit lands FirstChopHitTicks = 17 ticks after a peon enters Chopping, then
+' one hit per ChopSwingTicks = 37. A harvest order on a tree re-enters
+' Chopping (stateTicks = ChopTicks = 720), so the next hit is again 17
+' ticks away. Replays of 3 lvd-adopt macro-foe games (records/turn266-battle
+' woodcycle.out, bin/lvd103t per-tick peon trace): macromackie's cutters
+' re-enter Chopping one tick after every hit (5 wood per 18 ticks, 0.24-0.25
+' wood per chopping tick); ours swing the full 37 (0.132). Over 1.2-3.6k
+' macromackie gathers more wood with 3.7 wood peons than we do with 4.3.
+' Change:
+'   * Every chopEvery (20) ticks, each own peon in Chopping (obsState 9) gets
+'     harvest() on the nearest tree to where it stands (its own or an
+'     adjacent one), staggered by unit id over the order ticks. With the
+'     3-tick command delay the order lands every 20 ticks, after the hit,
+'     so each cutter makes 5 wood per 20 ticks instead of per 37.
+'
+' nightjar:v37 header follows.
+'
+' Light vs Dark overlord: "a-adopt" (turn 263, release 2026.12.10.3).
+'
+' nightjar:v36 that finishes abandoned foundations. In lvd-praid (turn
+' 262) v36 never completed a Barracks in 13 / 493 games (12 losses; 12
+' with cogent-lvd-core as a foe, 12% of its foe games): gold piled up to
+' 15-37k with 0 troops. Hosted debug reruns of three of those seeds
+' (records/turn263-bstall) show the Barracks foundation laid at 2.7-4.7k
+' and never finished: the pkMax peons nearest a raider peon (cogent's
+' wandering worker) include the peon constructing next to our Hall, and
+' the engine pauses a foundation "until another peon adopts the site".
+' haveBarracks counts the foundation, so no Barracks is planned again and
+' nothing that needs a finished one (Blacksmith, troops) follows.
+' Changes:
+'   * Peons walking to a site or constructing (states 12 / 13) or
+'     holding a plan are never drafted against a raider peon.
+'   * An own foundation within adoptReach of home whose hp has not risen
+'     for adoptStall ticks is adopted by the nearest free peon: build() on the foundation's own
+'     origin resumes it (pw103 resumableSite) without paying again.
+'     ADOPT lines go to the slot log.
+'
+' nightjar:v36 header follows.
+'
+' Light vs Dark overlord: "a-healef" (turn 245, release 2026.12.10.3).
+'
+' nightjar:v35 with Flesh Bind clerics. In lvd-seat37 (turn 241) and
+' lvd-macro (turn 244) the first seat to fall decides: v35 converts 17-30%
+' of games where an ally falls first and 80-82% where a foe falls first;
+' macromackie v37 in our seat converts 64% and 97%, with 41 v 15 troops
+' when the ally falls, and keeps ~5 clerics (losing only ~1.4 per game).
+' pw103: clerics auto-heal by default (8 tiles, up to 25 hp per 7 ticks,
+' 0.3 mana per hp; 85 mana at birth, +1 per 20 ticks, max 255 = ~850 hp)
+' once Flesh Bind (750 g) is known at a Church (800 g + 500 wood). Changes:
+'   * A Church once the Blacksmith is placed, ahead of the Stables (not while saving for a Hall),
+'     then Flesh Bind there.
+'   * Clerics at the Church: one per clericEvery (6) fighters, up to
+'     clericMax (5). Clerics do not count toward combatCount (strike
+'     thresholds unchanged), hold fire (each attack burns 5 mana) and walk
+'     to their nearest own fighter every clericPeriod ticks.
+'
+' nightjar:v35 header follows.
+'
+' Light vs Dark overlord: "a-trush" (turn 239, release 2026.12.10.3).
+'
+' nightjar:v34 + an opening Tower rush on the lane foe, after Beliy v14
+' (the #1 entrant). In lvd-long103 (records/turn239-rush) Beliy in our
+' seat had its own Tower by 9.6k in 116 / 169 games; against v34 in the
+' same seat and roster the foe team had 6 fewer peons and 5k less gold
+' at 9.6k, and a foe seat lost its last Hall by 14.4k in 113 v 98 games.
+' A first foe seat lost decides most games (turn 186). Changes:
+'   * One peon (hold fire) walks at once to 7 tiles short of the foe Hall
+'     mirrored across the Battle Map (a seen foe Hall within 12 replaces
+'     the estimate).
+'   * While it walks, a Lumber Mill comes before the first Barracks (the
+'     Guard upgrade needs one); once a Mill stands, 550 gold / 200 wood
+'     are held back for the Tower.
+'   * The Tower goes within 7 of the foe Hall centre, nearest the middle
+'     of the Hall and its mine (it covers the mining line; each refused
+'     placement moves the site one more tile off that line), then becomes
+'     a Guard Tower (500 / 150, held back too) and the peon repairs it.
+'   * No foundation by rushEnd ticks, a lost peon or a lost Tower ends
+'     the rush and the peon returns to work.
+'
+' Light vs Dark overlord: "a-twr" (turn 235, release 2026.12.10.3).
+'
+' nightjar:v33 + a home-tower response. In lvd-ff102 (turn 234) Beliy v14
+' was a foe in all 21 games where v33 was eliminated with under 30k
+' gathered. Locally (seed 3902) its worker builds a Tower beside our Hall
+' at ~2,600 ticks and upgrades it to a Guard Tower; nearestEnemy returns
+' buildings, so idle troopers leash onto it one at a time and die, peons
+' fall 16 -> 7 and we never build an army. The threat check ignored
+' peons and buildings. Changes:
+'   * The pkMax own peons nearest an at-war peon within peonReach of home
+'     attack it; they are released once it is gone.
+'   * An at-war Tower within twrReach of home is the army's goal: at once
+'     while it is a foundation or an unarmed base Tower (max hp 200), after
+'     twrMass troops when armed. Until then the gather point keeps out of
+'     its range and idle troopers do not leash onto it.
+'
 ' Light vs Dark overlord: "a-ff" (turn 234, release 2026.12.10.2).
 '
 ' nightjar:v32 ported to fire-and-forget commands. On 2026.12.10.2 every
@@ -461,56 +643,83 @@ end sub
 ' Sets squad q's patrol point: step sqStep(q) of squadPoints along map edge q
 ' (top, right, bottom, left), inset huntInset, moved to the nearest open tile
 ' within pointReach.
-sub squadPoint(q)
-  perLo = huntInset
-  perHi = mapSize - 1 - huntInset
-  edgePos = perLo + (perHi - perLo) * sqStep(q) \ (squadPoints - 1)
-  if q = 0 then
-    edgeX = edgePos
-    edgeY = perLo
+sub pointAt(q, ptStep, ptForce)
+  ' a-instr: squad point ptStep of edge q into ptX, ptY; memoized unless ptForce.
+  memoK = q * squadPoints + ptStep
+  ' A point with no open tile within pointReach (sqMF 0) stays the edge tile itself.
+  memoOk = 0
+  if ptForce = 0 and sqMT(memoK) > 0 and worldTick - sqMT(memoK) < squadMemo then
+    if sqMF(memoK) = 0 or tilePassable(sqMX(memoK), sqMY(memoK)) = 1 then
+      memoOk = 1
+    end if
   end if
-  if q = 1 then
-    edgeX = perHi
-    edgeY = edgePos
-  end if
-  if q = 2 then
-    edgeX = edgePos
-    edgeY = perHi
-  end if
-  if q = 3 then
-    edgeX = perLo
-    edgeY = edgePos
-  end if
-  sqX(q) = edgeX
-  sqY(q) = edgeY
-  bestReach = 100000
-  ring = 0
-  while ring <= pointReach and bestReach > ring
-    dy = 0 - ring
-    while dy <= ring
-      ' Only the ring's border, in the old row-major order: interior rows
-      ' visit dx = -ring and dx = ring only.
-      dx = 0 - ring
-      dxStep = 1
-      if dy > 0 - ring and dy < ring and ring > 0 then
-        dxStep = ring + ring
-      end if
-      while dx <= ring
-        px = edgeX + dx
-        py = edgeY + dy
-        if px >= 0 and py >= 0 and px < mapSize and py < mapSize then
-          if tilePassable(px, py) = 1 and bestReach > ring then
-            bestReach = ring
-            sqX(q) = px
-            sqY(q) = py
-          end if
+  if memoOk = 1 then
+    ptX = sqMX(memoK)
+    ptY = sqMY(memoK)
+  else
+    perLo = huntInset
+    perHi = mapSize - 1 - huntInset
+    edgePos = perLo + (perHi - perLo) * ptStep \ (squadPoints - 1)
+    if q = 0 then
+      edgeX = edgePos
+      edgeY = perLo
+    end if
+    if q = 1 then
+      edgeX = perHi
+      edgeY = edgePos
+    end if
+    if q = 2 then
+      edgeX = edgePos
+      edgeY = perHi
+    end if
+    if q = 3 then
+      edgeX = perLo
+      edgeY = edgePos
+    end if
+    ptX = edgeX
+    ptY = edgeY
+    bestReach = 100000
+    ring = 0
+    while ring <= pointReach and bestReach > ring
+      dy = 0 - ring
+      while dy <= ring
+        ' Only the ring's border, in the old row-major order: interior rows
+        ' visit dx = -ring and dx = ring only.
+        dx = 0 - ring
+        dxStep = 1
+        if dy > 0 - ring and dy < ring and ring > 0 then
+          dxStep = ring + ring
         end if
-        dx = dx + dxStep
+        while dx <= ring
+          px = edgeX + dx
+          py = edgeY + dy
+          if px >= 0 and py >= 0 and px < mapSize and py < mapSize then
+            if tilePassable(px, py) = 1 and bestReach > ring then
+              bestReach = ring
+              ptX = px
+              ptY = py
+            end if
+          end if
+          dx = dx + dxStep
+        wend
+        dy = dy + 1
       wend
-      dy = dy + 1
+      ring = ring + 1
     wend
-    ring = ring + 1
-  wend
+    sqMX(memoK) = ptX
+    sqMY(memoK) = ptY
+    sqMT(memoK) = worldTick
+    sqMF(memoK) = 0
+    if bestReach <= pointReach then
+      sqMF(memoK) = 1
+    end if
+  end if
+end sub
+
+sub squadPoint(q)
+  call pointAt(q, sqStep(q), 0)
+  sqX(q) = ptX
+  sqY(q) = ptY
 end sub
 
 
@@ -544,6 +753,25 @@ dim asgId(41)
 dim asgMine(41)
 dim asgSeen(41)
 dim mineCnt(8)
+dim pkId(8)
+dim stId(6)
+dim stHp(6)
+dim stT(6)
+dim stSeen(6)
+dim huntId(8)
+dim huntX(8)
+dim huntY(8)
+dim dmgX(4)
+dim dmgY(4)
+dim raidCnt(8)
+dim mineD(48)
+dim flX(160)
+dim flY(160)
+dim flI(160)
+dim sqMX(52)
+dim sqMY(52)
+dim sqMT(52)
+dim sqMF(52)
 
 ' Conquest diplomacy, reconsidered each second and after eliminations.
 armyGo = 32
@@ -551,12 +779,14 @@ armyRegroup = 6
 peonCap = 22
 foodSlack = 6
 siteMax = 2
-barracksMax = 4
+barracksMax = 6
 goldReach = 34
 mineCap0 = 6
 mineCapFar = 8
 woodBank = 2000
 soldierFloor = 0
+' a-cheap: 0 = the Barracks never switch to knights.
+knightOn = 0
 rallyDist = 10
 reorderTicks = 720
 defendRadius = 16
@@ -567,12 +797,24 @@ huntMin = 40
 huntOff = 24
 squadMod = 5
 squadShare = 1
+chopEvery = 20
+chopNum = 3
+chopDen = 4
+chopUntil = 14400
 squadPoints = 13
 huntInset = 3
 pointReach = 8
 squadTimeout = 900
+' a-instr: a squad point found in the last squadMemo ticks is reused while its tile is passable.
+squadMemo = 3600
 foeReach = 10
 leashReach = 12
+peonReach = 12
+pkMax = 3
+adoptStall = 600
+adoptReach = 45
+twrReach = 20
+twrMass = 5
 smithAfter = 4
 laneGo = 16
 laneRatio = 3
@@ -588,6 +830,22 @@ expandMin = 8000
 hallSpace = 14
 boomReach = 70
 peonPerHall = 6
+rushEnd = 7200
+FleshBindId = 6
+clericEvery = 4
+clericMax = 8
+clericPeriod = 24
+clericNear = 3
+rushStage = 7
+pressOn = 1
+pressMin = 8
+pressKeep = 3
+pressHoldT = 600
+huntR = 15
+raidMin = 4
+raidR = 8
+raidHold = 3600
+raidRow = 46
 if worldTick >= nextDiplomacyTick or neighborCount <> lastNeighborCount then
   nextDiplomacyTick = worldTick + tickRate
   if neighborCount <> lastNeighborCount then
@@ -729,6 +987,8 @@ barracksCount = 0
 haveBarracks = 0
 haveSmith = 0
 haveStables = 0
+haveChurch = 0
+clericCount = 0
 haveMill = 0
 catapultCount = 0
 mineN = 0
@@ -737,174 +997,325 @@ goldWalker = 0
 gwN = 0
 threatN = 0
 laneNow = 0
+pressOwn = 0
+pressFoe = 0
+huntN = 0
+dmgN = 0
+rk = 0
+while rk < 8
+  raidCnt(rk) = 0
+  rk = rk + 1
+wend
+rushAt = 0 - 1
+rushResG = 0
+rushResW = 0
+hTwr = 0
+twrD = 1000
+hPeon = 0
+hPeonD = 1000
+adoptId = 0
 
 index = 0
 while index < obsCount
   kind = obsKind(index)
-  owner = obsOwner(index)
-  flags = obsIdle(index)
-  underConstruction = obsUnderConstruction(index)
-
-  if kind = 1 and owner = selfPlayer then
-    what = obsSub(index)
-    if what = HallKind and flags = 1 then
-      myHall = obsId(index)
-    end if
-    if what = HallKind and ownHN < 8 then
-      ownHX(ownHN) = obsX(index) + 2
-      ownHY(ownHN) = obsY(index) + 1
-      ownHId(ownHN) = 0
-      if underConstruction = 0 then
-        ownHId(ownHN) = obsId(index)
-        hallsDone = hallsDone + 1
+  ' a-instr: nested on kind and owner (same blocks, same order per observation).
+  if kind = 2 then
+    owner = obsOwner(index)
+    if owner = selfPlayer then
+      flags = obsIdle(index)
+      what = obsSub(index)
+      if what = SoldierKind then
+        soldierCount = soldierCount + 1
       end if
-      ownHN = ownHN + 1
-    end if
-    if what = BarracksKind and flags = 1 then
-      barracksCount = barracksCount + 1
-      myBarracks = obsId(index)
-    end if
-    if what = MillKind and flags = 1 then
-      myMill = obsId(index)
-    end if
-    if what = TowerKind and flags = 1 then
-      myTower = obsId(index)
-    end if
-    if what = StablesKind and flags = 1 then
-      myStables = obsId(index)
-    end if
-    if what = ChurchKind and flags = 1 then
-      myChurch = obsId(index)
-    end if
-    if what = BlacksmithKind and flags = 1 then
-      myBlacksmith = obsId(index)
-    end if
-    if what = FarmKind then
-      farmCount = farmCount + 1
-    end if
-    if what = BarracksKind then
-      haveBarracks = haveBarracks + 1
-    end if
-    if what = BlacksmithKind then
-      haveSmith = haveSmith + 1
-    end if
-    if what = StablesKind then
-      haveStables = haveStables + 1
-    end if
-    if what = MillKind then
-      haveMill = haveMill + 1
-    end if
-    if underConstruction = 1 then
-      busySites = busySites + 1
-    end if
-  end if
-
-  if kind = 2 and owner = selfPlayer then
-    what = obsSub(index)
-    if what = SoldierKind then
-      soldierCount = soldierCount + 1
-    end if
-    if what = CatapultKind then
-      catapultCount = catapultCount + 1
-    end if
-    if what <> PeonKind then
-      combatCount = combatCount + 1
-    end if
-    if what = PeonKind then
-      peonTotal = peonTotal + 1
-      pk = plannedBuildKind(obsId(index))
-      if pk >= 0 then
-        planN = planN + 1
-        planGold = planGold + buildCostGold(pk)
-        planWood = planWood + buildCostWood(pk)
+      if what = CatapultKind then
+        catapultCount = catapultCount + 1
       end if
-      ' Harvesting peons are rarely idle: a woodcutter on its way to a tree
-      ' (state 8, empty-handed) is drafted as the builder.
-      peonState = obsState(index)
-      if peonState = 8 then
-        spareBuilder = obsId(index)
+      if what <> PeonKind and what <> ClericKind then
+        combatCount = combatCount + 1
       end if
-      if peonState >= 8 and peonState <= 11 then
-        woodPeons = woodPeons + 1
+      if what = ClericKind then
+        clericCount = clericCount + 1
       end if
-      if peonState = 4 and obsCarrying(index) = 0 then
-        goldWalker = obsId(index)
-        if gwN < 4 then
-          gwId(gwN) = obsId(index)
-          gwN = gwN + 1
+      if what = PeonKind and obsId(index) = rushId and rushId <> 0 then
+        rushAt = index
+        pk = plannedBuildKind(rushId)
+        if pk >= 0 then
+          planGold = planGold + buildCostGold(pk)
+          planWood = planWood + buildCostWood(pk)
+        end if
+      end if
+      if what = PeonKind and (obsId(index) <> rushId or rushId = 0) then
+        peonTotal = peonTotal + 1
+        pk = plannedBuildKind(obsId(index))
+        if pk >= 0 then
+          planN = planN + 1
+          planGold = planGold + buildCostGold(pk)
+          planWood = planWood + buildCostWood(pk)
+        end if
+        ' Harvesting peons are rarely idle: a woodcutter on its way to a tree
+        ' (state 8, empty-handed) is drafted as the builder.
+        peonState = obsState(index)
+        if peonState = 8 then
+          spareBuilder = obsId(index)
+        end if
+        if peonState >= 8 and peonState <= 11 then
+          woodPeons = woodPeons + 1
+        end if
+        if peonState = 4 and obsCarrying(index) = 0 then
+          goldWalker = obsId(index)
+          if gwN < 4 then
+            gwId(gwN) = obsId(index)
+            gwN = gwN + 1
+          end if
+        end if
+      end if
+      if what = PeonKind and flags = 1 and (obsId(index) <> rushId or rushId = 0) then
+        peonsIdle = peonsIdle + 1
+        if builderPeon = 0 then
+          builderPeon = obsId(index)
+        end if
+      end if
+      if pressLX > 0 then
+        if what <> PeonKind and what <> CatapultKind and what <> ClericKind then
+          if distance(pressLX, pressLY, obsX(index), obsY(index)) <= 12 then
+            pressOwn = pressOwn + 1
+          end if
+        end if
+      end if
+      if owner = enemyPlayer and what <> PeonKind then
+        laneNow = laneNow + 1
+      end if
+    else
+      if owner >= 0 then
+        what = obsSub(index)
+        rel = relation(owner)
+        if pressGX > 0 and huntN < 8 then
+          if what = PeonKind and rel = 2 then
+            if distance(pressGX, pressGY, obsX(index), obsY(index)) <= huntR then
+              huntId(huntN) = obsId(index)
+              huntX(huntN) = obsX(index)
+              huntY(huntN) = obsY(index)
+              huntN = huntN + 1
+            end if
+          end if
+        end if
+        if pressLX > 0 and rel = 2 then
+          if what <> PeonKind and what <> CatapultKind and what <> ClericKind then
+            if distance(pressLX, pressLY, obsX(index), obsY(index)) <= 12 then
+              pressFoe = pressFoe + 1
+            end if
+          end if
+        end if
+        if owner = enemyPlayer and what <> PeonKind then
+          laneNow = laneNow + 1
+        end if
+        if rel = 2 then
+          if dmgN > 0 and owner < 8 and obsSub(index) <> PeonKind then
+            rk = 0
+            while rk < dmgN
+              if distance(dmgX(rk) + 1, dmgY(rk) + 1, obsX(index), obsY(index)) <= raidR then
+                raidCnt(owner) = raidCnt(owner) + 1
+                rk = dmgN
+              end if
+              rk = rk + 1
+            wend
+          end if
+          if enemyTarget = 0 then
+            enemyTarget = obsId(index)
+          end if
+          if obsSub(index) <> PeonKind then
+            nearOwn = 0
+            if distance(homeX, homeY, obsX(index), obsY(index)) <= defendRadius then
+              nearOwn = 1
+            end if
+            hk = 0
+            while hk < keepHN and nearOwn = 0
+              if distance(keepHX(hk), keepHY(hk), obsX(index), obsY(index)) <= defendRadius then
+                nearOwn = 1
+              end if
+              hk = hk + 1
+            wend
+            if nearOwn = 1 then
+              if threatN = 0 then
+                threatX = obsX(index)
+                threatY = obsY(index)
+              end if
+              threatN = threatN + 1
+            end if
+          end if
+          if what = PeonKind then
+            dTw = distance(homeX, homeY, obsX(index), obsY(index))
+            if dTw <= peonReach and dTw < hPeonD then
+              hPeonD = dTw
+              hPeon = obsId(index)
+              hPeonX = obsX(index)
+              hPeonY = obsY(index)
+            end if
+          end if
         end if
       end if
     end if
-    if what = PeonKind and flags = 1 then
-      peonsIdle = peonsIdle + 1
-      if builderPeon = 0 then
-        builderPeon = obsId(index)
-      end if
-    end if
-  end if
-
-  if kind = 1 and owner >= 0 and owner <> selfPlayer then
-    if obsSub(index) = HallKind then
-      hallId = obsId(index)
-      known = 0
-      k = 0
-      while k < tgtN
-        if tgtId(k) = hallId then
-          known = 1
-          tgtSeen(k) = decisions
+  else
+    if kind = 1 then
+      owner = obsOwner(index)
+      underConstruction = obsUnderConstruction(index)
+      if owner = selfPlayer then
+        flags = obsIdle(index)
+        what = obsSub(index)
+        if what = HallKind and flags = 1 then
+          myHall = obsId(index)
         end if
-        k = k + 1
-      wend
-      if known = 0 and tgtN < 48 then
-        tgtId(tgtN) = hallId
-        tgtX(tgtN) = obsX(index)
-        tgtY(tgtN) = obsY(index)
-        tgtSeen(tgtN) = decisions
-        tgtOwner(tgtN) = owner
-        tgtN = tgtN + 1
-      end if
-    end if
-  end if
-  if kind = 3 and mineN < 48 then
-    mineX(mineN) = obsX(index)
-    mineY(mineN) = obsY(index)
-    mineIdA(mineN) = obsId(index)
-    mineLeft(mineN) = obsResource(index)
-    mineN = mineN + 1
-  end if
-
-  if kind = 2 and owner = enemyPlayer and owner >= 0 then
-    if obsSub(index) <> PeonKind then
-      laneNow = laneNow + 1
-    end if
-  end if
-  if kind = 2 and owner >= 0 and relation(owner) = 2 then
-    if enemyTarget = 0 then
-      enemyTarget = obsId(index)
-    end if
-    if obsSub(index) <> PeonKind then
-      nearOwn = 0
-      if distance(homeX, homeY, obsX(index), obsY(index)) <= defendRadius then
-        nearOwn = 1
-      end if
-      hk = 0
-      while hk < keepHN and nearOwn = 0
-        if distance(keepHX(hk), keepHY(hk), obsX(index), obsY(index)) <= defendRadius then
-          nearOwn = 1
+        if what = HallKind and ownHN < 8 then
+          ownHX(ownHN) = obsX(index) + 2
+          ownHY(ownHN) = obsY(index) + 1
+          ownHId(ownHN) = 0
+          if underConstruction = 0 then
+            ownHId(ownHN) = obsId(index)
+            hallsDone = hallsDone + 1
+          end if
+          ownHN = ownHN + 1
         end if
-        hk = hk + 1
-      wend
-      if nearOwn = 1 then
-        if threatN = 0 then
-          threatX = obsX(index)
-          threatY = obsY(index)
+        if what = BarracksKind and flags = 1 then
+          barracksCount = barracksCount + 1
+          myBarracks = obsId(index)
         end if
-        threatN = threatN + 1
+        if what = MillKind and flags = 1 then
+          myMill = obsId(index)
+        end if
+        if what = TowerKind and flags = 1 then
+          myTower = obsId(index)
+        end if
+        if what = StablesKind and flags = 1 then
+          myStables = obsId(index)
+        end if
+        if what = ChurchKind and flags = 1 then
+          myChurch = obsId(index)
+        end if
+        if what = BlacksmithKind and flags = 1 then
+          myBlacksmith = obsId(index)
+        end if
+        if what = FarmKind then
+          farmCount = farmCount + 1
+        end if
+        if what = BarracksKind then
+          haveBarracks = haveBarracks + 1
+        end if
+        if what = BlacksmithKind then
+          haveSmith = haveSmith + 1
+        end if
+        if what = StablesKind then
+          haveStables = haveStables + 1
+        end if
+        if what = ChurchKind then
+          haveChurch = haveChurch + 1
+        end if
+        if what = MillKind then
+          haveMill = haveMill + 1
+        end if
+        if underConstruction = 1 then
+          busySites = busySites + 1
+          stK = 0 - 1
+          stF = 0 - 1
+          stJ = 0
+          while stJ < 6
+            if stId(stJ) = obsId(index) then
+              stK = stJ
+            end if
+            if stF < 0 and (stId(stJ) = 0 or worldTick - stSeen(stJ) > 600) then
+              stF = stJ
+            end if
+            stJ = stJ + 1
+          wend
+          if stK < 0 and stF >= 0 then
+            stK = stF
+            stId(stK) = obsId(index)
+            stHp(stK) = obsHp(index)
+            stT(stK) = worldTick
+          end if
+          if stK >= 0 then
+            stSeen(stK) = worldTick
+            if obsHp(index) > stHp(stK) then
+              stHp(stK) = obsHp(index)
+              stT(stK) = worldTick
+            end if
+            if worldTick - stT(stK) >= adoptStall and distance(homeX, homeY, obsX(index), obsY(index)) <= adoptReach then
+              adoptId = obsId(index)
+              adoptK = stK
+              adoptKind = what
+              adoptX = obsX(index)
+              adoptY = obsY(index)
+            end if
+          end if
+        end if
+      else
+        if owner >= 0 then
+          if dmgN < 4 then
+            if relation(owner) = 3 and underConstruction = 0 and obsHp(index) < obsMaxHp(index) then
+              dmgX(dmgN) = obsX(index)
+              dmgY(dmgN) = obsY(index)
+              dmgN = dmgN + 1
+            end if
+          end if
+          if obsSub(index) = HallKind then
+            hallId = obsId(index)
+            known = 0
+            k = 0
+            while k < tgtN
+              if tgtId(k) = hallId then
+                known = 1
+                tgtSeen(k) = decisions
+              end if
+              k = k + 1
+            wend
+            if known = 0 and tgtN < 48 then
+              tgtId(tgtN) = hallId
+              tgtX(tgtN) = obsX(index)
+              tgtY(tgtN) = obsY(index)
+              tgtSeen(tgtN) = decisions
+              tgtOwner(tgtN) = owner
+              tgtN = tgtN + 1
+            end if
+          end if
+          if obsSub(index) = TowerKind then
+            if relation(owner) = 2 then
+              dTw = distance(homeX, homeY, obsX(index), obsY(index))
+              if dTw <= twrReach and dTw < twrD then
+                twrD = dTw
+                hTwr = obsId(index)
+                hTwrX = obsX(index)
+                hTwrY = obsY(index)
+                hTwrArmed = 0
+                if underConstruction = 0 and obsMaxHp(index) > 200 then
+                  hTwrArmed = 1
+                end if
+              end if
+            end if
+          end if
+        end if
+      end if
+    else
+      if kind = 3 and mineN < 48 then
+        mineX(mineN) = obsX(index)
+        mineY(mineN) = obsY(index)
+        mineIdA(mineN) = obsId(index)
+        mineLeft(mineN) = obsResource(index)
+        mineN = mineN + 1
       end if
     end if
   end if
-
   index = index + 1
+wend
+' Counter-raid: an off-row at-war army razing an ally.
+rk = 0
+while rk < 8
+  if raidCnt(rk) >= raidMin and (rk mod 3) <> (selfPlayer mod 3) then
+    if raidQ <> rk + 1 or worldTick >= raidUntil then
+      print "RAID t="; worldTick; " q="; rk; " n="; raidCnt(rk)
+    end if
+    raidQ = rk + 1
+    raidUntil = worldTick + raidHold
+  end if
+  rk = rk + 1
 wend
 ' Keep this tick's Halls for next tick's threat check (Halls can follow
 ' enemy troops in the observation list).
@@ -920,6 +1331,25 @@ goldKMax = 2 + hallsDone
 if goldKMax > 6 then
   goldKMax = 6
 end if
+' a-instr: each mine's distance is computed once, not once per chosen mine.
+m = 0
+while m < mineN
+  if mineLeft(m) > 0 then
+    d = distance(homeX, homeY, mineX(m) + 1, mineY(m) + 1)
+    k = 0
+    while k < ownHN
+      if ownHId(k) <> 0 then
+        dk = distance(ownHX(k), ownHY(k), mineX(m) + 1, mineY(m) + 1)
+        if dk < d then
+          d = dk
+        end if
+      end if
+      k = k + 1
+    wend
+    mineD(m) = d
+  end if
+  m = m + 1
+wend
 goldK = 0
 goldDone = 0
 while goldK < goldKMax and goldDone = 0
@@ -928,17 +1358,7 @@ while goldK < goldKMax and goldDone = 0
   m = 0
   while m < mineN
     if mineLeft(m) > 0 then
-      d = distance(homeX, homeY, mineX(m) + 1, mineY(m) + 1)
-      k = 0
-      while k < ownHN
-        if ownHId(k) <> 0 then
-          dk = distance(ownHX(k), ownHY(k), mineX(m) + 1, mineY(m) + 1)
-          if dk < d then
-            d = dk
-          end if
-        end if
-        k = k + 1
-      wend
+      d = mineD(m)
       taken = 0
       k = 0
       while k < goldK
@@ -1025,6 +1445,11 @@ if ownHN < hallMax and (ownHN < 2 or haveBarracks >= 2) and worldTick >= boomTic
   end if
 end if
 
+' a-chopw: re-taken cutters chop ~1.8x faster; keep wood income, mine more.
+if worldTick < chopUntil then
+  woodWant = woodWant * chopNum \ chopDen
+end if
+
 ' Count tracked miners per chosen mine. A peon inside a mine or Hall is not
 ' observed, so an entry is dropped when its peon cuts wood or builds, or has
 ' been unseen for 1,200 ticks (dead); an idle peon keeps it until re-assigned.
@@ -1086,9 +1511,185 @@ if hallWood = 1 and ordTick = 1 then
     k = k + 1
   wend
 end if
+' Opening Tower rush (a-trush): see the header.
+if rushSt = 0 and worldTick >= 1 and ordTick = 1 then
+  index = 0
+  while index < obsCount and rushId = 0
+    if obsKind(index) = 2 and obsOwner(index) = selfPlayer and obsSub(index) = PeonKind and obsCarrying(index) = 0 then
+      if plannedBuildKind(obsId(index)) < 0 then
+        rushId = obsId(index)
+        rushAt = index
+      end if
+    end if
+    index = index + 1
+  wend
+  if rushId <> 0 then
+    rushSt = 1
+    rushTX = mapSize - 4 - homeX + 2
+    rushTY = homeY + 1
+    discardResult = setHoldFire(rushId, 1)
+    if builderPeon = rushId then
+      builderPeon = 0
+    end if
+  end if
+end if
+if rushSt >= 1 and rushSt <= 3 and rushAt < 0 and rushId <> 0 then
+  ' The peon is gone (or out of sight inside a building): wait 1,200 ticks.
+  if rushLost = 0 then
+    rushLost = worldTick
+  end if
+  if worldTick - rushLost > 1200 then
+    rushSt = 9
+    rushId = 0
+  end if
+end if
+if rushAt >= 0 then
+  rushLost = 0
+end if
+if rushSt = 1 and rushAt >= 0 and worldTick > rushEnd then
+  discardResult = setHoldFire(rushId, 0)
+  discardResult = moveUnit(rushId, homeX + 2, homeY + 1)
+  rushSt = 9
+  rushId = 0
+end if
+if rushSt = 1 and haveMill > 0 then
+  rushResG = 550
+  rushResW = 200
+end if
+if rushSt >= 2 and rushSt <= 3 and rushUp = 0 then
+  rushResG = 500
+  rushResW = 150
+end if
+if rushSt = 1 and rushAt >= 0 and worldTick >= rushNext and ordTick = 1 then
+  rushNext = worldTick + 48
+  k = 0
+  while k < tgtN
+    if relation(tgtOwner(k)) = 2 and distance(tgtX(k) + 2, tgtY(k) + 1, mapSize - 4 - homeX + 2, homeY + 1) <= 12 then
+      rushTX = tgtX(k) + 2
+      rushTY = tgtY(k) + 1
+    end if
+    k = k + 1
+  wend
+  rushMX = rushTX
+  rushMY = rushTY
+  rm = nearestMine(rushTX, rushTY)
+  rmAt = obsIndexOf(rm)
+  if rmAt >= 0 then
+    if distance(obsX(rmAt), obsY(rmAt), rushTX, rushTY) < 14 then
+      rushMX = (rushTX + obsX(rmAt) + 1) \ 2
+      rushMY = (rushTY + obsY(rmAt) + 1) \ 2
+    end if
+  end if
+  placedR = 0
+  if haveMill > 0 and gold - planGold >= 550 and wood - planWood >= 200 and canBuild(TowerKind) <> 0 then
+    bestR = 99999
+    rushOff = rushFail
+    if rushOff > 4 then
+      rushOff = 4
+    end if
+    dx = 0 - 4
+    while dx <= 4
+      dy = 0 - 4
+      while dy <= 4
+        px = rushMX + dx - 1
+        py = rushMY + dy - 1
+        if distance(px + 1, py + 1, rushTX, rushTY) <= 7 and distance(px + 1, py + 1, rushMX, rushMY) >= rushOff then
+          if canPlaceFor(rushId, TowerKind, px, py) <> 0 then
+            sc = distance(px + 1, py + 1, rushMX, rushMY) * 10 + distance(px, py, homeX, homeY)
+            if sc < bestR then
+              bestR = sc
+              rushPX = px
+              rushPY = py
+              placedR = 1
+            end if
+          end if
+        end if
+        dy = dy + 1
+      wend
+      dx = dx + 1
+    wend
+  end if
+  if placedR = 1 then
+    discardResult = build(rushId, TowerKind, rushPX, rushPY)
+    rushSt = 2
+    rushPlan = worldTick
+    rushResG = 0
+    rushResW = 0
+    planGold = planGold + 550
+    planWood = planWood + 200
+  else
+    dH = distance(homeX, homeY, rushTX - 2, rushTY - 1)
+    if dH > 0 then
+      discardResult = moveUnit(rushId, rushTX + (homeX - rushTX + 2) * rushStage \ dH, rushTY + (homeY - rushTY + 1) * rushStage \ dH)
+    end if
+  end if
+end if
+if rushSt >= 2 and rushSt <= 3 and rushTwr = 0 then
+  index = 0
+  while index < ownBuildings and index < obsCount
+    if obsKind(index) = 1 and obsOwner(index) = selfPlayer and obsSub(index) = TowerKind then
+      if obsX(index) = rushPX and obsY(index) = rushPY then
+        rushTwr = obsId(index)
+        rushSt = 3
+      end if
+    end if
+    index = index + 1
+  wend
+  if rushSt = 2 and rushAt >= 0 and worldTick - rushPlan > 96 and plannedBuildKind(rushId) < 0 then
+    ' Refused plan (often foe peons crossing the site): try again, each
+    ' time one tile further off the Hall-mine line.
+    rushSt = 1
+    rushFail = rushFail + 1
+  end if
+end if
+if rushSt = 3 and rushTwr <> 0 then
+  tAt = obsIndexOf(rushTwr)
+  if tAt < 0 then
+    rushSt = 9
+    if rushAt >= 0 then
+      discardResult = setHoldFire(rushId, 0)
+    end if
+    rushId = 0
+  else
+    if obsUnderConstruction(tAt) = 0 then
+      if towerUpgrade(rushTwr) <> 0 or towerUpgradeTarget(rushTwr) <> 0 then
+        rushUp = 1
+      end if
+      if rushUp = 0 and myMill <> 0 and gold - planGold >= 500 and wood - planWood >= 150 and ordTick = 1 then
+        if canUpgradeTower(rushTwr, GuardTowerPath) <> 0 then
+          discardResult = upgradeTower(rushTwr, GuardTowerPath)
+          rushUp = 1
+        end if
+      end if
+      if rushAt >= 0 and obsHp(tAt) < obsMaxHp(tAt) and ordTick = 1 then
+        if obsState(rushAt) <> 15 and obsState(rushAt) <> 16 then
+          discardResult = repair(rushId, rushTwr)
+        end if
+      end if
+    else
+      if rushAt >= 0 and obsNeedsBuilder(tAt) <> 0 and worldTick mod 48 = 0 then
+        discardResult = build(rushId, TowerKind, rushPX, rushPY)
+      end if
+    end if
+  end if
+end if
+if rushUp = 1 then
+  rushResG = 0
+  rushResW = 0
+end if
+
 index = 0
 while index < obsCount
-  if obsKind(index) = 2 and obsOwner(index) = selfPlayer then
+  if obsKind(index) = 2 and obsOwner(index) = selfPlayer and (obsId(index) <> rushId or rushId = 0) then
+    ' a-chop: re-take the tree so the next hit is FirstChopHitTicks away.
+    if obsSub(index) = PeonKind and obsState(index) = 9 and ordTick = 1 and worldTick < chopUntil then
+      if ((worldTick \ ordPeriod) + obsId(index)) mod (chopEvery \ ordPeriod) = 0 then
+        chopTree = nearestTree(obsX(index), obsY(index))
+        if chopTree >= 0 then
+          discardResult = harvest(obsId(index), chopTree, 1)
+        end if
+      end if
+    end if
     if obsSub(index) = PeonKind and obsIdle(index) = 1 and ordTick = 1 then
       ' Every idle peon works, the builder included. A build order issued
       ' further down overrides whatever this assigns, and a peon holding a
@@ -1150,13 +1751,108 @@ while index < obsCount
   index = index + 1
 wend
 
+' Home raider peon (often a tower builder): the pkMax nearest own peons
+' attack it, re-picked every 96 ticks; released once it is gone.
+if hPeon <> 0 and ordTick = 1 and (hPeon <> pkTgt or worldTick >= pkNext) then
+  pkTgt = hPeon
+  pkNext = worldTick + 96
+  pk = 0
+  while pk < pkMax
+    pkId(pk) = 0
+    pkBestD = 17
+    index = 0
+    while index < obsCount
+      if obsKind(index) = 2 and obsOwner(index) = selfPlayer and obsSub(index) = PeonKind and obsId(index) <> builderPeon and (obsId(index) <> rushId or rushId = 0) then
+        dTw = distance(hPeonX, hPeonY, obsX(index), obsY(index))
+        if obsState(index) = 12 or obsState(index) = 13 then
+          dTw = 1000
+        end if
+        if dTw < pkBestD then
+          if plannedBuildKind(obsId(index)) >= 0 then
+            dTw = 1000
+          end if
+        end if
+        if dTw < pkBestD then
+          pkPick = 1
+          j = 0
+          while j < pk
+            if pkId(j) = obsId(index) then
+              pkPick = 0
+            end if
+            j = j + 1
+          wend
+          if pkPick = 1 then
+            pkBestD = dTw
+            pkId(pk) = obsId(index)
+          end if
+        end if
+      end if
+      index = index + 1
+    wend
+    if pkId(pk) <> 0 then
+      discardResult = attackUnit(pkId(pk), hPeon)
+    end if
+    pk = pk + 1
+  wend
+end if
+if hPeon = 0 and pkTgt <> 0 and ordTick = 1 then
+  pk = 0
+  while pk < pkMax
+    if pkId(pk) <> 0 then
+      if obsIndexOf(pkId(pk)) >= 0 then
+        discardResult = cancel(pkId(pk))
+      end if
+      pkId(pk) = 0
+    end if
+    pk = pk + 1
+  wend
+  pkTgt = 0
+end if
+
+' A foundation whose hp has not risen for adoptStall ticks lost its builder:
+' the nearest peon that is not inside a building, building, raiding or
+' chasing a raider peon adopts it (build() on its own origin).
+if adoptId <> 0 and ordTick = 1 then
+  adoptPeon = 0
+  adoptD = 100000
+  index = 0
+  while index < obsCount
+    if obsKind(index) = 2 and obsOwner(index) = selfPlayer and obsSub(index) = PeonKind and (obsId(index) <> rushId or rushId = 0) then
+      st = obsState(index)
+      if st <> 5 and st <> 12 and st <> 13 and st <> 14 and st <> 17 then
+        d = distance(adoptX, adoptY, obsX(index), obsY(index))
+        if d < adoptD and pkTgt <> 0 then
+          if obsId(index) = pkId(0) or obsId(index) = pkId(1) or obsId(index) = pkId(2) then
+            d = 100000
+          end if
+        end if
+        if d < adoptD then
+          if plannedBuildKind(obsId(index)) < 0 then
+            adoptD = d
+            adoptPeon = obsId(index)
+          end if
+        end if
+      end if
+    end if
+    index = index + 1
+  wend
+  if adoptPeon <> 0 then
+    discardResult = build(adoptPeon, adoptKind, adoptX, adoptY)
+    print "ADOPT t="; worldTick; " k="; adoptKind; " x="; adoptX; " y="; adoptY; " p="; adoptPeon; " stall="; worldTick - stT(adoptK)
+    if builderPeon = adoptPeon then
+      builderPeon = 0
+    end if
+  end if
+  stT(adoptK) = worldTick
+end if
+
 ' Build out the base. One site at a time, so a rejected placement does not
 ' spend the whole treasury guessing. First match wins.
 if builderPeon = 0 then
   builderPeon = spareBuilder
 end if
-freeGold = gold - planGold
-freeWood = wood - planWood
+freeGold = gold - planGold - rushResG
+freeWood = wood - planWood - rushResW
 if builderPeon <> 0 and busySites + planN < siteMax and planN = 0 and ordTick = 1 then
   wanted = 0 - 1
   smithWait = 0
@@ -1172,19 +1868,29 @@ if builderPeon <> 0 and busySites + planN < siteMax and planN = 0 and ordTick = 
       wanted = FarmKind
     end if
   end if
+  if wanted < 0 and rushSt = 1 and haveMill = 0 and canBuild(MillKind) <> 0 then
+    wanted = MillKind
+  end if
   if wanted < 0 and haveBarracks = 0 and canBuild(BarracksKind) <> 0 then
     wanted = BarracksKind
   end if
   if wanted < 0 and myBarracks <> 0 and haveSmith = 0 and hallSave = 0 and canBuild(BlacksmithKind) <> 0 then
     wanted = BlacksmithKind
   end if
-  if wanted < 0 and myBarracks <> 0 and haveStables = 0 and expFirst = 0 and canBuild(StablesKind) <> 0 then
+  if wanted < 0 and myBarracks <> 0 and haveSmith > 0 and haveChurch = 0 and hallSave = 0 and hallWood = 0 and canBuild(ChurchKind) <> 0 then
+    wanted = ChurchKind
+  end if
+  ' a-nost: no Stables (no knights to train).
+  if wanted < 0 and knightOn <> 0 and myBarracks <> 0 and haveStables = 0 and expFirst = 0 and canBuild(StablesKind) <> 0 then
     wanted = StablesKind
   end if
-  if wanted < 0 and haveStables > 0 and haveSmith > 0 and haveMill = 0 and canBuild(MillKind) <> 0 then
+  if wanted < 0 and haveSmith > 0 and haveMill = 0 and canBuild(MillKind) <> 0 then
     wanted = MillKind
   end if
-  if wanted < 0 and (haveStables > 0 or hallsDone >= 2) and haveBarracks < barracksMax and gold >= 1500 and hallSave = 0 and hallWood = 0 then
+  if wanted < 0 and haveSmith > 0 and haveChurch = 0 and hallSave = 0 and hallWood = 0 and canBuild(ChurchKind) <> 0 then
+    wanted = ChurchKind
+  end if
+  if wanted < 0 and (haveSmith > 0 or hallsDone >= 2) and haveBarracks < barracksMax and gold >= 1500 and hallSave = 0 and hallWood = 0 then
     if canBuild(BarracksKind) <> 0 then
       wanted = BarracksKind
     end if
@@ -1264,7 +1970,14 @@ if myBlacksmith <> 0 and hallSave = 0 and expFirst = 0 then
     end if
   end if
 end if
-if myStables <> 0 and hallSave = 0 and researchLevel(2) >= 2 and researchLevel(1) >= 2 then
+' Flesh Bind at the Church: clerics then auto-heal wounded troops nearby.
+if myChurch <> 0 and hallSave = 0 and researchLevel(FleshBindId) = 0 and researchTicks(myChurch) = 0 then
+  if freeGold >= 750 and canResearch(myChurch, FleshBindId) <> 0 and ordTick = 1 then
+    discardResult = research(myChurch, FleshBindId)
+    freeGold = freeGold - 750
+  end if
+end if
+if knightOn <> 0 and myStables <> 0 and hallSave = 0 and researchLevel(2) >= 2 and researchLevel(1) >= 2 then
   if freeGold >= 750 * (researchLevel(3) + 1) and canResearch(myStables, 3) <> 0 and ordTick = 1 then
     discardResult = research(myStables, 3)
   end if
@@ -1298,7 +2011,7 @@ wend
 ' Blacksmith stand (gold is saved for them), else soldiers.
 knightsReady = 0
 if myStables <> 0 and myBlacksmith <> 0 then
-  knightsReady = 1
+  knightsReady = knightOn
 end if
 ' Gather point rallyDist tiles from home toward the nearest enemy home.
 gatherX = homeX + 2
@@ -1317,6 +2030,44 @@ while gatherStep < rallyDist and tilePassable(gatherX, gatherY) = 0
   gatherX = homeX + 2 + (gatherX - homeX - 2) * (rallyDist - gatherStep) \ rallyDist
   gatherY = homeY + 2 + (gatherY - homeY - 2) * (rallyDist - gatherStep) \ rallyDist
 wend
+' Armed home Tower and too few troops: gather out of its range.
+twrGo = 0
+if hTwr <> 0 then
+  if hTwrArmed = 0 or combatCount >= twrMass then
+    twrGo = 1
+  else
+    dTw = distance(gatherX, gatherY, hTwrX, hTwrY)
+    if dTw < 9 then
+      if dTw = 0 then
+        gatherX = homeX + 2
+        gatherY = homeY + 2
+        dTw = distance(gatherX, gatherY, hTwrX, hTwrY)
+      end if
+      if dTw > 0 then
+        twX = hTwrX + (gatherX - hTwrX) * 9 \ dTw
+        twY = hTwrY + (gatherY - hTwrY) * 9 \ dTw
+        if tilePassable(twX, twY) <> 0 then
+          gatherX = twX
+          gatherY = twY
+        end if
+      end if
+    end if
+  end if
+end if
+' Clerics: one per clericEvery fighters, up to clericMax, once Flesh Bind
+' is known.
+if myChurch <> 0 and ordTick = 1 then
+  if rallyKind(myChurch) <> 0 or rallyX(myChurch) <> gatherX or rallyY(myChurch) <> gatherY then
+    discardResult = setRally(myChurch, gatherX, gatherY)
+  end if
+  if hallSave = 0 and researchLevel(FleshBindId) > 0 and clericCount < clericMax and clericCount * clericEvery < combatCount then
+    if trainingCount(myChurch) = 0 and freeGold >= unitCostGold(ClericKind) and canTrain(myChurch, ClericKind) <> 0 then
+      discardResult = train(myChurch, ClericKind)
+      freeGold = freeGold - unitCostGold(ClericKind)
+      clericCount = clericCount + 1
+    end if
+  end if
+end if
 index = 0
 while index < obsCount
   if obsKind(index) = 1 and obsOwner(index) = selfPlayer then
@@ -1461,6 +2212,100 @@ if threatN >= threatMin then
   goHall = 0
   goMine = 0
 end if
+' Home Tower: every trooper attacks it (unarmed at once, armed at twrMass).
+if twrGo = 1 and defending = 0 then
+  defending = 1
+  goX = hTwrX
+  goY = hTwrY
+  goHall = hTwr
+  goMine = 0
+end if
+
+' Pressure: until the army is ready, troopers stream to the mirrored foe's
+' Hall (same row) and fight there; then to the nearest at-war home. When
+' outweighed near the lead trooper, all walk back and the next wave is larger.
+pressing = 0
+pressBack = 0
+raiding = 0
+if pressNeed = 0 then
+  pressNeed = pressMin
+end if
+if pressOn = 1 and attacking = 0 and defending = 0 then
+  if worldTick < pressHold then
+    pressBack = 1
+  else
+    if combatCount < pressNeed then
+      pressNeed = pressMin
+    end if
+    if combatCount >= pressNeed then
+      if pressSt = 0 then
+        goX = mapSize - 4 - homeX + 2
+        goY = homeY + 1
+        pressEX = goX
+        k = 0
+        while k < tgtN
+          if relation(tgtOwner(k)) = 2 then
+            if distance(tgtX(k) + 1, tgtY(k) + 1, pressEX, homeY + 1) <= 12 then
+              goX = tgtX(k) + 1
+              goY = tgtY(k) + 1
+            end if
+          end if
+          k = k + 1
+        wend
+      else
+        if enemyPlayer >= 0 then
+          goX = enemyHomeX
+          goY = enemyHomeY
+        end if
+      end if
+      if raidQ > 0 and worldTick < raidUntil then
+        if relation(raidQ - 1) = 2 then
+          raiding = 1
+          goX = mapSize - 4 - homeX + 2
+          goY = homeY + 1 + raidRow * (((raidQ - 1) mod 3) - (selfPlayer mod 3))
+          rEX = goX
+          rEY = goY
+          k = 0
+          while k < tgtN
+            if tgtOwner(k) = raidQ - 1 then
+              if distance(tgtX(k) + 1, tgtY(k) + 1, rEX, rEY) <= 20 then
+                goX = tgtX(k) + 1
+                goY = tgtY(k) + 1
+              end if
+            end if
+            k = k + 1
+          wend
+        end if
+      end if
+      if goX >= 0 then
+        pressing = 1
+        pressNeed = pressKeep
+        if pressFoe > 0 and pressOwn * 4 < pressFoe * 5 and pressKeep = 0 then
+          pressHold = worldTick + pressHoldT
+          if pressFoe * 5 \ 4 + 1 > pressNeed then
+            pressNeed = pressFoe * 5 \ 4 + 1
+          end if
+          pressBack = 1
+        end if
+      end if
+    end if
+  end if
+  if pressBack = 1 then
+    pressing = 1
+    goX = gatherX
+    goY = gatherY
+  end if
+  if pressing = 1 then
+    goHall = 0
+    goMine = 0
+  end if
+end if
+pressGX = 0
+pressGY = 0
+if pressing = 1 and pressBack = 0 then
+  pressGX = goX
+  pressGY = goY
+end if
 
 ' Re-order marching troops when the destination changes and periodically.
 reorder = 0
@@ -1480,6 +2325,11 @@ else
 end if
 
 ' Edge squads: a fifth of the troops patrol the four map edges late.
+' a-instr: refresh one squad point every 24 ticks (off the cleric tick) so a huntOn start finds them all.
+if worldTick mod 24 = 12 then
+  call pointAt(sqWarm \ squadPoints, sqWarm mod squadPoints, 1)
+  sqWarm = (sqWarm + 1) mod (4 * squadPoints)
+end if
 if huntOn = 1 and combatCount < huntOff then
   huntOn = 0
 end if
@@ -1511,11 +2361,14 @@ while q < 4
 wend
 
 arrived = 0
+pressBest = 100000
+pressNX = 0 - 1
+pressNY = 0 - 1
 index = 0
 while index < obsCount
   isSquad = 0
   if obsKind(index) = 2 and obsOwner(index) = selfPlayer and huntOn = 1 and defending = 0 then
-    if obsSub(index) <> PeonKind and obsSub(index) <> CatapultKind and (obsId(index) mod squadMod) < squadShare then
+    if obsSub(index) <> PeonKind and obsSub(index) <> CatapultKind and obsSub(index) <> ClericKind and (obsId(index) mod squadMod) < squadShare then
       isSquad = 1
     end if
   end if
@@ -1549,11 +2402,23 @@ while index < obsCount
       end if
     end if
   end if
-  if isSquad = 0 and obsKind(index) = 2 and obsOwner(index) = selfPlayer then
-    if reorder = 1 and obsSub(index) <> PeonKind and obsState(index) = 1 then
+  if isSquad = 0 and obsKind(index) = 2 and obsOwner(index) = selfPlayer and obsSub(index) <> ClericKind then
+    if pressing = 1 and pressBack = 0 and obsSub(index) <> PeonKind and obsSub(index) <> CatapultKind then
+      d = distance(obsX(index), obsY(index), goX, goY)
+      if d < pressBest then
+        pressBest = d
+        pressNX = obsX(index)
+        pressNY = obsY(index)
+      end if
+    end if
+    if reorder = 1 and obsSub(index) <> PeonKind and (obsState(index) = 1 or pressBack = 1) then
       id = obsId(index)
       hallSeen = 0
-      if goHall <> 0 then
+      if pressBack = 1 then
+        discardResult = moveUnit(id, goX, goY)
+        hallSeen = 1
+      end if
+      if goHall <> 0 and hallSeen = 0 then
         if obsIndexOf(goHall) >= 0 then
           discardResult = attackUnit(id, goHall)
           hallSeen = 1
@@ -1571,6 +2436,28 @@ while index < obsCount
     if obsSub(index) <> PeonKind and obsIdle(index) = 1 and ordTick = 1 then
       id = obsId(index)
       foe = nearestEnemy(id)
+      ' Hunt: near the stream's goal, lock onto the nearest tracked peon.
+      huntSent = 0
+      if huntN > 0 and pressGX > 0 then
+        if distance(obsX(index), obsY(index), pressGX, pressGY) <= huntR then
+          huntBest = 0 - 1
+          huntD = 100000
+          hk = 0
+          while hk < huntN
+            d = distance(obsX(index), obsY(index), huntX(hk), huntY(hk))
+            if d < huntD then
+              huntD = d
+              huntBest = hk
+            end if
+            hk = hk + 1
+          wend
+          if huntBest >= 0 then
+            discardResult = attackUnit(id, huntId(huntBest))
+            huntSent = 1
+            foe = 0
+          end if
+        end if
+      end if
       ' Leash: only a foe within leashReach of this trooper; farther ones
       ' (often seen through allied vision) would draw it off alone.
       if foe <> 0 then
@@ -1583,6 +2470,9 @@ while index < obsCount
           end if
         end if
       end if
+      if foe <> 0 and foe = hTwr and twrGo = 0 then
+        foe = 0
+      end if
       if foe <> 0 then
         ' Attack-move onto the foe: the engine rescans and strikes in-range
         ' units (lowest hp first) instead of chasing one locked target.
@@ -1591,7 +2481,12 @@ while index < obsCount
         if goX < 0 and distance(obsX(index), obsY(index), gatherX, gatherY) > 6 then
           discardResult = moveUnit(id, gatherX, gatherY)
         end if
-        if goX >= 0 then
+        if goX >= 0 and pressBack = 1 then
+          if distance(obsX(index), obsY(index), goX, goY) > 6 then
+            discardResult = moveUnit(id, goX, goY)
+          end if
+        end if
+        if goX >= 0 and pressBack = 0 and huntSent = 0 then
           hallSeen = 0
           if goHall <> 0 then
             if obsIndexOf(goHall) >= 0 then
@@ -1608,6 +2503,63 @@ while index < obsCount
   end if
   index = index + 1
 wend
+
+pressLX = pressNX
+pressLY = pressNY
+
+' Clerics hold fire (each attack burns heal mana) and walk to their nearest
+' own fighter; with none, to the gather point.
+if clericCount > 0 and worldTick mod clericPeriod = 0 then
+  ' a-instr: own fighters listed once, in observation order.
+  flN = 0
+  index = 0
+  while index < obsCount
+    if obsOwner(index) = selfPlayer then
+      if obsKind(index) = 2 then
+        clSub = obsSub(index)
+        if clSub <> PeonKind and clSub <> ClericKind and clSub <> CatapultKind and flN < 160 then
+          flX(flN) = obsX(index)
+          flY(flN) = obsY(index)
+          flI(flN) = index
+          flN = flN + 1
+        end if
+      end if
+    end if
+    index = index + 1
+  wend
+  index = 0
+  while index < obsCount
+    if obsKind(index) = 2 and obsOwner(index) = selfPlayer and obsSub(index) = ClericKind then
+      id = obsId(index)
+      if unitHoldFire(id) = 0 then
+        discardResult = setHoldFire(id, 1)
+      end if
+      clBestD = 1000
+      clBest = 0 - 1
+      clJ = 0
+      clX = obsX(index)
+      clY = obsY(index)
+      while clJ < flN
+        clD = distance(clX, clY, flX(clJ), flY(clJ))
+        if clD < clBestD then
+          clBestD = clD
+          clBest = flI(clJ)
+        end if
+        clJ = clJ + 1
+      wend
+      if clBest >= 0 then
+        if clBestD > clericNear then
+          discardResult = moveUnit(id, obsX(clBest), obsY(clBest))
+        end if
+      else
+        if distance(obsX(index), obsY(index), gatherX, gatherY) > 6 then
+          discardResult = moveUnit(id, gatherX, gatherY)
+        end if
+      end if
+    end if
+    index = index + 1
+  wend
+end if
 
 ' A squad at its point, or out of time, moves on along its edge.
 q = 0
@@ -1629,7 +2581,27 @@ while q < 4
   q = q + 1
 wend
 
-if goX >= 0 and goHall = 0 and worldTick - goSince >= goTimeout then
+' A pressing trooper at the mirrored Hall estimate with no at-war Hall
+' known there: stream to the nearest at-war home from now on.
+if pressing = 1 then
+  if arrived = 1 and pressSt = 0 and raiding = 0 then
+    pressHall = 0
+    k = 0
+    while k < tgtN
+      if relation(tgtOwner(k)) = 2 then
+        if distance(tgtX(k) + 1, tgtY(k) + 1, goX, goY) <= 12 then
+          pressHall = 1
+        end if
+      end if
+      k = k + 1
+    wend
+    if pressHall = 0 then
+      pressSt = 1
+    end if
+  end if
+  arrived = 0
+end if
+if goX >= 0 and goHall = 0 and pressing = 0 and worldTick - goSince >= goTimeout then
   arrived = 1
 end if
 if defending = 1 then

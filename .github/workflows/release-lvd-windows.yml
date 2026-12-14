@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version label (e.g. v1, v2). Leave blank to auto-increment."
+        description: "Version label (e.g. v152). Leave blank to use ReplayGameVersion from replays.nim."
         required: false
         default: ""
         type: string
@@ -46,14 +46,8 @@ jobs:
           raw_ver="${{ inputs.version }}"
           raw_ver=$(echo "$raw_ver" | tr -d '[:space:]')
           if [ -z "$raw_ver" ]; then
-            max_n=0
-            while IFS= read -r tag; do
-              n="${tag#lvd-v}"
-              if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -gt "$max_n" ]; then
-                max_n="$n"
-              fi
-            done < <(git tag -l 'lvd-v*')
-            ver="v$((max_n + 1))"
+            game_ver=$(python -c "import re; m = re.search(r'ReplayGameVersion\*\s*=\s*(\d+)', open('games/light_vs_dark/replays.nim').read()); assert m, 'ReplayGameVersion not found'; print(m.group(1))")
+            ver="v$game_ver"
           else
             if [[ "$raw_ver" =~ ^[0-9]+$ ]]; then
               ver="v$raw_ver"

@@ -113,7 +113,7 @@ jobs:
           if [ "${{ inputs.include_cogent }}" = "true" ]; then
             extra_flags="-d:cogent"
           fi
-          nim c -d:release -d:DataRoot:assets --app:gui $extra_flags \
+          nim c -d:release -d:DataRoot:assets -d:sslVersion=3-x64 --app:gui $extra_flags \
             --passL:-static-libgcc --passL:-static-libstdc++ \
             --hints:off \
             -o:"$pkg/Light vs Dark.exe" \
@@ -131,35 +131,95 @@ jobs:
           cp games/light_vs_dark/players/*.bas "$pkg/players/"
           cp LICENSE "$pkg/LICENSE"
 
-          # Bundle OpenAL Soft DLL required by slappy/openal on Windows.
+          # 1. Bundle OpenAL Soft DLL required by slappy/openal on Windows.
           cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
 
-          # Bundle OpenSSL x64 DLLs used by Nim's -d:ssl networking.
-          for dir in \
-            "/c/Program Files/OpenSSL-Win64/bin" \
-            "/c/Program Files/Git/mingw64/bin" \
-            "/c/Strawberry/c/bin" \
-            "/mingw64/bin"; do
-            if [ -d "$dir" ]; then
-              for dll in libssl-3-x64.dll libcrypto-3-x64.dll libssl-1_1-x64.dll libcrypto-1_1-x64.dll; do
-                if [ -f "$dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
-                  cp "$dir/$dll" "$pkg/$dll"
-                fi
-              done
+          # 2. Bundle self-contained official libcurl x64 DLL (uses Windows Schannel,
+          #    required at startup by curly / libcurl).
+          mkdir -p tmp/win-curl
+          curl -fsSL -L "https://curl.se/windows/latest.cgi?p=win64-mingw.zip" \
+            -o tmp/win-curl/curl.zip
+          unzip -q -o tmp/win-curl/curl.zip -d tmp/win-curl/extracted
+          libcurl_src=$(find tmp/win-curl/extracted -name "libcurl-x64.dll" | head -n 1)
+          if [ -z "$libcurl_src" ] || [ ! -f "$libcurl_src" ]; then
+            echo "ERROR: libcurl-x64.dll not found in official curl archive" >&2
+            exit 1
+          fi
+          cp "$libcurl_src" "$pkg/libcurl.dll"
+
+          # 3. Bundle OpenSSL 3 x64 DLLs required by Nim's -d:ssl -d:sslVersion=3-x64 (ws/wss).
+          for dll in libssl-3-x64.dll libcrypto-3-x64.dll; do
+            found=""
+            for dir in \
+              "/c/Program Files/OpenSSL-Win64/bin" \
+              "/c/Program Files/Git/mingw64/bin" \
+              "/c/Program Files/PostgreSQL/16/bin" \
+              "/c/Strawberry/c/bin" \
+              "/c/msys64/ucrt64/bin" \
+              "/c/msys64/mingw64/bin" \
+              "/mingw64/bin"; do
+              if [ -f "$dir/$dll" ]; then
+                found="$dir/$dll"
+                break
+              fi
+            done
+            if [ -z "$found" ]; then
+              found=$(find "/c/Program Files" "/c/hostedtoolcache" -maxdepth 4 -name "$dll" 2>/dev/null | head -n 1 || true)
             fi
+            if [ -z "$found" ] || [ ! -f "$found" ]; then
+              echo "ERROR: $dll not found on runner" >&2
+              exit 1
+            fi
+            echo "Bundled $dll from $found"
+            cp "$found" "$pkg/$dll"
           done
 
-          # Inspect imported DLLs and copy any non-system MinGW runtime DLLs.
+          # 4. Inspect imported DLLs on the exe and all bundled DLLs, and copy any
+          #    non-system MinGW runtime DLLs if referenced.
           gcc_dir=$(dirname "$(command -v gcc)")
-          objdump -p "$pkg/Light vs Dark.exe" | grep "DLL Name:" | awk '{print $3}' | while read -r dll; do
-            echo "Imported DLL: $dll"
-            if [ -f "$gcc_dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
-              cp "$gcc_dir/$dll" "$pkg/$dll"
-              echo "  Bundled $dll from $gcc_dir"
-            fi
+          for bin in "$pkg/Light vs Dark.exe" "$pkg"/*.dll; do
+            echo "Checking imports of $(basename "$bin"):"
+            objdump -p "$bin" | grep "DLL Name:" | awk '{print $3}' | while read -r dll; do
+              echo "  $dll"
+              if [ -f "$gcc_dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
+                cp "$gcc_dir/$dll" "$pkg/$dll"
+                echo "    -> Bundled $dll from $gcc_dir"
+              fi
+            done
+          done
+
+          # Verify all required third-party DLLs are present.
+          for req in soft_oal.dll libcurl.dll libssl-3-x64.dll libcrypto-3-x64.dll; do
+            test -f "$pkg/$req" || { echo "ERROR: Missing required DLL: $req" >&2; exit 1; }
           done
 
           ls -lh "$pkg"
+
+      - name: Verify DLL loading with clean Windows PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkg = (Resolve-Path "dist/${{ steps.meta.outputs.package_dir }}").Path
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class DllCheck {
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern IntPtr LoadLibrary(string lpFileName);
+            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+            public static extern bool SetDllDirectory(string lpPathName);
+          }
+          "@
+          [void][DllCheck]::SetDllDirectory($pkg)
+          foreach ($dll in @("soft_oal.dll", "libcurl.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll")) {
+            $h = [DllCheck]::LoadLibrary((Join-Path $pkg $dll))
+            if ($h -eq [IntPtr]::Zero) {
+              $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+              throw "Failed to LoadLibrary($dll) with clean PATH (Win32 error $err)"
+            }
+            Write-Host "OK: Loaded $dll"
+          }
 
       - name: Create release zip
         shell: pwsh

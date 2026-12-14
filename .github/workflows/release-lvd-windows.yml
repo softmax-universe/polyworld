@@ -113,7 +113,7 @@ jobs:
           if [ "${{ inputs.include_cogent }}" = "true" ]; then
             extra_flags="-d:cogent"
           fi
-          nim c -d:release -d:DataRoot:assets -d:sslVersion=3-x64 --app:gui $extra_flags \
+          nim c -d:release -d:DataRoot:assets --app:gui $extra_flags \
             --passL:-static-libgcc --passL:-static-libstdc++ \
             --hints:off \
             -o:"$pkg/Light vs Dark.exe" \
@@ -132,19 +132,14 @@ jobs:
           cp LICENSE "$pkg/LICENSE"
 
           # OpenAL Soft is loaded at runtime by slappy/openal.
+          # Networking (HTTP/HTTPS/WS/WSS) uses Windows native WinHTTP + Schannel via Windy.
           cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
 
-          # Nim's libcurl binding loads this exact filename at startup.
-          mkdir -p tmp/win-curl
-          curl -fsSL -L "https://curl.se/windows/latest.cgi?p=win64-mingw.zip" \
-            -o tmp/win-curl/curl.zip
-          unzip -q -o tmp/win-curl/curl.zip -d tmp/win-curl/extracted
-          libcurl_src=$(find tmp/win-curl/extracted -name "libcurl-x64.dll" | head -n 1)
-          if [ -z "$libcurl_src" ] || [ ! -f "$libcurl_src" ]; then
-            echo "ERROR: libcurl-x64.dll not found in official curl archive" >&2
+          # Ensure no stray libcurl dependency crept back in.
+          if strings "$pkg/Light vs Dark.exe" | grep -qi "libcurl\.dll"; then
+            echo "ERROR: Light vs Dark.exe still references libcurl.dll" >&2
             exit 1
           fi
-          cp "$libcurl_src" "$pkg/libcurl.dll"
 
           # Use one pinned UCRT build for both OpenSSL libraries. Picking DLLs
           # from unrelated runner applications can introduce a VC runtime.
@@ -160,7 +155,6 @@ jobs:
           cp tmp/win-ssl/ucrt64/bin/{libssl,libcrypto}-3-x64.dll "$pkg/"
           cp tmp/win-ssl/ucrt64/share/licenses/openssl/LICENSE "$pkg/LICENSE-OpenSSL.txt"
           ls -lh "$pkg"
-
       - name: Create release zip
         shell: pwsh
         run: |

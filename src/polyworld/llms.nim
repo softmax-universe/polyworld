@@ -12,58 +12,57 @@ const
   DefaultOracleModel* = "typesafe/jev-1.13"
 
 when NativeRequests:
-  import std/[locks, options, times], curly
+  import std/[locks, times]
+  when defined(windows):
+    import windy
+  else:
+    import windy/[common, http]
 
   type
-    LlmReply = ref LlmReplyObj
-    LlmReplyObj = object
+    LlmReply = ref object
       complete: bool
       status, headerBytes: int
       body, failure: string
     LlmConnection = object
       reply: LlmReply
+      handle: HttpRequestHandle
       inFlight: bool
 
-  # Curly recommends one client for the process lifetime. Logical clients
-  # retain their reply slots until completion, including after a timeout.
-  let transport = newCurly()
   var transportLock: Lock
   initLock(transportLock)
 
-  proc receive(connection: var LlmConnection): bool {.raises: [].} =
-    ## Routes completed HTTP replies to their originating logical clients.
-    withLock transportLock:
-      while true:
-        var completed = transport.pollForResponse()
-        if completed.isNone:
-          break
-        var received = move(completed.get())
-        var address: uint
+  proc pumpNativeHttp() {.raises: [], gcsafe.} =
+    {.gcsafe.}:
+      when defined(windows):
         try:
-          address = parseUInt(received.response.request.tag)
-        except ValueError:
-          raise newException(AssertionDefect, "Invalid native LLM reply tag")
-        # The tag is Curly's local request metadata, never provider output.
-        # The connection owns this slot until its reply has been consumed.
-        let reply = cast[ptr LlmReplyObj](address)
-        reply.status = received.response.code
-        for (name, value) in received.response.headers:
-          reply.headerBytes += name.len + value.len + 4
-        reply.body = move(received.response.body)
-        reply.failure = move(received.error)
-        reply.complete = true
+          pollEvents()
+        except Exception:
+          discard
+      else:
+        try:
+          pollHttp()
+        except Exception:
+          discard
+
+  proc receive(connection: var LlmConnection): bool {.raises: [].} =
+    ## Polls Windy's HTTP transport and reports whether this client's reply arrived.
+    withLock transportLock:
+      pumpNativeHttp()
       result = connection.reply != nil and connection.reply.complete
 
-  proc close(connection: var LlmConnection) {.raises: [].} =
-    ## Drains this client's request while retaining the process HTTP worker.
+  proc close(connection: var LlmConnection) {.raises: [], gcsafe.} =
+    ## Cancels any in-flight request for this client.
     if connection.inFlight:
-      while not connection.receive():
-        sleep(1)
+      withLock transportLock:
+        pumpNativeHttp()
+        {.gcsafe.}:
+          connection.handle.cancel()
+        pumpNativeHttp()
     connection.reply = nil
     connection.inFlight = false
 
   proc `=destroy`(connection: var LlmConnection) =
-    ## Releases the player's reply only after the native request finishes.
+    ## Cancels any in-flight request when the client is destroyed.
     connection.close()
 
 type
@@ -299,23 +298,36 @@ proc ask*(client: LlmClient, verb, path, body: string): int32 =
     raise newException(LlmError, "LLM request ID limit reached")
   validateBaseUrl(client.config.baseUrl)
   when NativeRequests:
-    var headers = @[("Content-Type", "application/json")]
+    var headers = @[HttpHeader(key: "Content-Type", value: "application/json")]
     if client.config.sidecar:
-      headers.add ("X-Coworld-Player-Slot", $client.slot)
+      headers.add HttpHeader(key: "X-Coworld-Player-Slot", value: $client.slot)
     elif client.config.key.len > 0:
-      headers.add ("Authorization", "Bearer " & client.config.key)
+      headers.add HttpHeader(key: "Authorization", value: "Bearer " & client.config.key)
     if client.config.timeoutMs <= 0:
       raise newException(LlmError, "LLM timeout must be positive")
     client.started = getMonoTime()
-    client.connection.reply = LlmReply()
-    transport.startRequest(
-      verb,
-      client.config.baseUrl & path,
-      headers = headers,
-      body = body,
-      timeout = max(1, (client.config.timeoutMs + 999) div 1000),
-      tag = $cast[uint](client.connection.reply)
-    )
+    let reply = LlmReply()
+    client.connection.reply = reply
+    let deadline = epochTime() + float64(max(1, (client.config.timeoutMs + 999) div 1000))
+    withLock transportLock:
+      {.gcsafe.}:
+        let handle = startHttpRequest(
+          client.config.baseUrl & path,
+          verb = verb,
+          headers = headers,
+          body = body
+        )
+        handle.deadline = deadline
+        handle.onResponse = proc(response: HttpResponse) =
+          reply.status = response.code
+          for header in response.headers:
+            reply.headerBytes += header.key.len + header.value.len + 4
+          reply.body = response.body
+          reply.complete = true
+        handle.onError = proc(msg: string) =
+          reply.failure = if msg.len > 0: msg else: "LLM HTTP request failed"
+          reply.complete = true
+        client.connection.handle = handle
     client.connection.inFlight = true
   inc client.nextId
   client.pending = client.nextId

@@ -8,7 +8,6 @@ const
   # Keep runtime requirements explicit, including networking code that may
   # only be reached after startup. The PE import table alone misses these.
   Runtime = [
-    ("libcurl.dll", "curl_easy_init"),
     ("soft_oal.dll", "alcOpenDevice"),
     ("libcrypto-3-x64.dll", "OPENSSL_init_crypto"),
     ("libssl-3-x64.dll", "OPENSSL_init_ssl")

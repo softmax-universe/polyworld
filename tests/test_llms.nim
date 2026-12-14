@@ -228,7 +228,7 @@ block:
   doAssert client.response(id).contains("tool_calls")
   let request = received.recv()
   doAssert request.endsWith(body)
-  doAssert request.contains("X-Coworld-Player-Slot: 3")
+  doAssert request.toLowerAscii.contains("x-coworld-player-slot: 3")
   doAssert not request.toLowerAscii.contains("authorization:")
   doAssert not request.contains("must-not-be-sent")
   doAssert client.ready == 1
@@ -457,7 +457,7 @@ end if
     waitForRequests([scriptClient.requestPoller()])
     let request = received.recv()
     doAssert request.startsWith("POST /v1/systemone HTTP/")
-    doAssert request.contains("X-Coworld-Player-Slot: 0")
+    doAssert request.toLowerAscii.contains("x-coworld-player-slot: 0")
     doAssert not request.toLowerAscii.contains("authorization:")
     doAssert not request.contains("must-not-be-sent")
     runtime.restart()
@@ -509,7 +509,7 @@ end if
       let
         sent = received.recv()
         body = parseDocument(sent[sent.find('{') .. ^1])
-      doAssert sent.contains("X-Coworld-Player-Slot: 0")
+      doAssert sent.toLowerAscii.contains("x-coworld-player-slot: 0")
       let expectedStage =
         if round < 2: "early laning and farming"
         elif round < 4: "mid game rotations and objectives"

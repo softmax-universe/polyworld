@@ -12,7 +12,7 @@
 
 import
   std/[json, math, monotimes, options, os, strutils, sysrand, times, uri],
-  curly, webby/httpheaders, windy,
+  windy,
   softmax_aide/workspaces
 
 when not defined(windows) and not defined(emscripten):
@@ -102,7 +102,9 @@ type
 
   SoftmaxHttp* = ref object
     endpoints*: SoftmaxEndpoints
-    transport: Curly
+    online: bool
+    pending: seq[HttpRequestHandle]
+    completed: seq[HttpReply]
     started*: seq[HttpStart]
       ## Requests an offline client would have started, for tests.
 
@@ -316,11 +318,11 @@ proc refreshDelayForLifetime(expiresIn: float): float =
   let margin = min(RefreshMarginSeconds, expiresIn * 0.5)
   max(1.0, expiresIn - margin)
 
-proc parseRetryAfter(headers: HttpHeaders): int =
-  for (key, value) in headers:
-    if cmpIgnoreCase(key, "retry-after") == 0:
+proc parseRetryAfter(headers: openArray[HttpHeader]): int =
+  for header in headers:
+    if cmpIgnoreCase(header.key, "retry-after") == 0:
       try:
-        let parsed = parseInt(value.strip())
+        let parsed = parseInt(header.value.strip())
         if parsed > 0:
           return min(parsed, MaxRetryAfterSeconds)
       except ValueError:
@@ -479,27 +481,35 @@ proc defaultPlayer*(players: JsonNode): string =
 # HTTPS.
 
 proc newSoftmaxHttp*(endpoints: SoftmaxEndpoints): SoftmaxHttp =
-  ## Makes the HTTPS client. Each client owns its transport, so its replies
-  ## are never taken by another part of the program.
-  SoftmaxHttp(endpoints: endpoints, transport: newCurly(4))
+  ## Makes the HTTPS client backed by Windy's native/platform HTTP transport.
+  SoftmaxHttp(endpoints: endpoints, online: true)
 
 proc newOfflineSoftmaxHttp*(endpoints = SoftmaxEndpoints()): SoftmaxHttp =
   ## Makes a client that records requests and sends nothing, for tests.
   SoftmaxHttp(endpoints: endpoints)
 
 proc hasPending*(http: SoftmaxHttp): bool =
-  ## True when the HTTP transport still has queued or in-flight requests.
-  http != nil and http.transport != nil and http.transport.hasRequests()
+  ## True when the HTTP transport still has in-flight requests.
+  http != nil and http.online and http.pending.len > 0
 
 proc close*(http: SoftmaxHttp) =
-  ## Cancels queued work, drains completed responses, and shuts down the
-  ## background HTTP transport.
-  if http != nil and http.transport != nil:
-    http.transport.clearQueue()
-    while http.transport.pollForResponse().isSome:
-      discard
-    http.transport.close()
-    http.transport = nil
+  ## Cancels in-flight work and clears queued replies.
+  if http != nil and http.online:
+    let handles = http.pending
+    http.pending.setLen(0)
+    http.completed.setLen(0)
+    http.online = false
+    if handles.len > 0:
+      when not defined(windows) and not defined(emscripten):
+        pollHttp()
+      for handle in handles:
+        handle.cancel()
+
+proc removePending(http: SoftmaxHttp, handle: HttpRequestHandle) =
+  for i in 0 ..< http.pending.len:
+    if http.pending[i] == handle:
+      http.pending.delete(i)
+      return
 
 proc start*(
   http: SoftmaxHttp, tag, verb, route: string, token = "", body = "",
@@ -511,37 +521,55 @@ proc start*(
   ## give it no `token` when calling external or OAuth endpoints.
   ## `extra` is headers a storage link or form request must be sent with;
   ## a body sent to a whole address is not assumed to be JSON.
-  if http.transport == nil:
+  if not http.online:
     http.started.add HttpStart(tag: tag, verb: verb, route: route, body: body)
     return
-  var headers: HttpHeaders
+  var headers: seq[HttpHeader]
   if token.len > 0:
-    headers["Authorization"] = "Bearer " & token
+    headers.add HttpHeader(key: "Authorization", value: "Bearer " & token)
   let whole = route.startsWith("http://") or route.startsWith("https://")
   if body.len > 0 and not whole:
-    headers["Content-Type"] = "application/json"
+    headers.add HttpHeader(key: "Content-Type", value: "application/json")
   for (name, value) in extra:
-    headers[name] = value
-  let url = if whole: route else: http.endpoints.api & route
-  http.transport.startRequest(
-    verb, url, headers, body, timeout = timeout, tag = tag
-  )
+    headers.add HttpHeader(key: name, value: value)
+  let
+    url = if whole: route else: http.endpoints.api & route
+    deadline = epochTime() + float64(max(1, timeout))
+    handle = startHttpRequest(
+      url, verb = verb, headers = headers, body = body
+    )
+  handle.deadline = deadline
+  http.pending.add handle
+  handle.onResponse = proc(response: HttpResponse) =
+    http.removePending(handle)
+    if not http.online:
+      return
+    http.completed.add HttpReply(
+      tag: tag,
+      status: response.code,
+      body: response.body,
+      retryAfter: parseRetryAfter(response.headers)
+    )
+  handle.onError = proc(msg: string) =
+    http.removePending(handle)
+    if not http.online:
+      return
+    http.completed.add HttpReply(
+      tag: tag,
+      failure: if msg.len > 0: msg else: "HTTP request failed"
+    )
 
 proc poll*(http: SoftmaxHttp): Option[HttpReply] =
   ## Returns one finished request, if any has finished.
-  if http.transport == nil:
+  if not http.online:
     return
-  let finished = http.transport.pollForResponse()
-  if finished.isSome:
-    let done = finished.get()
-    result = some(HttpReply(
-      tag: done.response.request.tag,
-      status: done.response.code,
-      body: done.response.body,
-      failure: done.error,
-      finalUrl: done.response.url,
-      retryAfter: parseRetryAfter(done.response.headers)
-    ))
+  when defined(windows):
+    pollEvents()
+  elif not defined(emscripten):
+    pollHttp()
+  if http.completed.len > 0:
+    result = some(http.completed[0])
+    http.completed.delete(0)
 
 proc jsonBody*(reply: HttpReply): JsonNode =
   ## Parses a reply body, or returns null for anything that is not JSON.

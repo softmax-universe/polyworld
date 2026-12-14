@@ -131,11 +131,10 @@ jobs:
           cp games/light_vs_dark/players/*.bas "$pkg/players/"
           cp LICENSE "$pkg/LICENSE"
 
-          # 1. Bundle OpenAL Soft DLL required by slappy/openal on Windows.
+          # OpenAL Soft is loaded at runtime by slappy/openal.
           cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
 
-          # 2. Bundle self-contained official libcurl x64 DLL (uses Windows Schannel,
-          #    required at startup by curly / libcurl).
+          # Nim's libcurl binding loads this exact filename at startup.
           mkdir -p tmp/win-curl
           curl -fsSL -L "https://curl.se/windows/latest.cgi?p=win64-mingw.zip" \
             -o tmp/win-curl/curl.zip
@@ -147,79 +146,20 @@ jobs:
           fi
           cp "$libcurl_src" "$pkg/libcurl.dll"
 
-          # 3. Bundle OpenSSL 3 x64 DLLs required by Nim's -d:ssl -d:sslVersion=3-x64 (ws/wss).
-          for dll in libssl-3-x64.dll libcrypto-3-x64.dll; do
-            found=""
-            for dir in \
-              "/c/Program Files/OpenSSL-Win64/bin" \
-              "/c/Program Files/Git/mingw64/bin" \
-              "/c/Program Files/PostgreSQL/16/bin" \
-              "/c/Strawberry/c/bin" \
-              "/c/msys64/ucrt64/bin" \
-              "/c/msys64/mingw64/bin" \
-              "/mingw64/bin"; do
-              if [ -f "$dir/$dll" ]; then
-                found="$dir/$dll"
-                break
-              fi
-            done
-            if [ -z "$found" ]; then
-              found=$(find "/c/Program Files" "/c/hostedtoolcache" -maxdepth 4 -name "$dll" 2>/dev/null | head -n 1 || true)
-            fi
-            if [ -z "$found" ] || [ ! -f "$found" ]; then
-              echo "ERROR: $dll not found on runner" >&2
-              exit 1
-            fi
-            echo "Bundled $dll from $found"
-            cp "$found" "$pkg/$dll"
-          done
-
-          # 4. Inspect imported DLLs on the exe and all bundled DLLs, and copy any
-          #    non-system MinGW runtime DLLs if referenced.
-          gcc_dir=$(dirname "$(command -v gcc)")
-          for bin in "$pkg/Light vs Dark.exe" "$pkg"/*.dll; do
-            echo "Checking imports of $(basename "$bin"):"
-            objdump -p "$bin" | grep "DLL Name:" | awk '{print $3}' | while read -r dll; do
-              echo "  $dll"
-              if [ -f "$gcc_dir/$dll" ] && [ ! -f "$pkg/$dll" ]; then
-                cp "$gcc_dir/$dll" "$pkg/$dll"
-                echo "    -> Bundled $dll from $gcc_dir"
-              fi
-            done
-          done
-
-          # Verify all required third-party DLLs are present.
-          for req in soft_oal.dll libcurl.dll libssl-3-x64.dll libcrypto-3-x64.dll; do
-            test -f "$pkg/$req" || { echo "ERROR: Missing required DLL: $req" >&2; exit 1; }
-          done
-
+          # Use one pinned UCRT build for both OpenSSL libraries. Picking DLLs
+          # from unrelated runner applications can introduce a VC runtime.
+          ssl_pkg=mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst
+          ssl_sha=773e021ebad83f14b5c103db467411e8ff064663e1c7e7f730e2be72f4117064
+          mkdir -p tmp/win-ssl
+          curl -fsSL --retry 3 "https://repo.msys2.org/mingw/ucrt64/$ssl_pkg" \
+            -o "tmp/win-ssl/$ssl_pkg"
+          echo "$ssl_sha  tmp/win-ssl/$ssl_pkg" | sha256sum -c -
+          zstd -dc "tmp/win-ssl/$ssl_pkg" | tar -xf - -C tmp/win-ssl \
+            ucrt64/bin/libssl-3-x64.dll ucrt64/bin/libcrypto-3-x64.dll \
+            ucrt64/share/licenses/openssl/LICENSE
+          cp tmp/win-ssl/ucrt64/bin/{libssl,libcrypto}-3-x64.dll "$pkg/"
+          cp tmp/win-ssl/ucrt64/share/licenses/openssl/LICENSE "$pkg/LICENSE-OpenSSL.txt"
           ls -lh "$pkg"
-
-      - name: Verify DLL loading with clean Windows PATH
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $pkg = (Resolve-Path "dist/${{ steps.meta.outputs.package_dir }}").Path
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          Add-Type -TypeDefinition @"
-          using System;
-          using System.Runtime.InteropServices;
-          public static class DllCheck {
-            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-            public static extern IntPtr LoadLibrary(string lpFileName);
-            [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-            public static extern bool SetDllDirectory(string lpPathName);
-          }
-          "@
-          [void][DllCheck]::SetDllDirectory($pkg)
-          foreach ($dll in @("soft_oal.dll", "libcurl.dll", "libcrypto-3-x64.dll", "libssl-3-x64.dll")) {
-            $h = [DllCheck]::LoadLibrary((Join-Path $pkg $dll))
-            if ($h -eq [IntPtr]::Zero) {
-              $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-              throw "Failed to LoadLibrary($dll) with clean PATH (Win32 error $err)"
-            }
-            Write-Host "OK: Loaded $dll"
-          }
 
       - name: Create release zip
         shell: pwsh
@@ -229,6 +169,31 @@ jobs:
           $zip = "dist/${{ steps.meta.outputs.zip_name }}"
           Compress-Archive -Path $pkg -DestinationPath $zip -Force
           Get-Item $zip | Select-Object Name, Length
+
+      - name: Audit DLLs and start the game from the extracted ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dest = Join-Path $env:RUNNER_TEMP "lvd-verify-$env:GITHUB_RUN_ID"
+          Expand-Archive -LiteralPath "dist/${{ steps.meta.outputs.zip_name }}" -DestinationPath $dest
+          $pkg = Join-Path $dest "${{ steps.meta.outputs.package_dir }}"
+          nim c --hints:off --nimcache:tmp/dll-cache -o:tmp/windows_dlls.exe tools/lvd/windows_dlls.nim
+          if ($LASTEXITCODE -ne 0) { throw "Could not build DLL checker" }
+          & ./tmp/windows_dlls.exe $pkg
+          if ($LASTEXITCODE -ne 0) { throw "Windows dependency audit failed" }
+
+          # Exercise startup imports without requiring GPU drivers on the runner.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $game = Start-Process -FilePath "$pkg\Light vs Dark.exe" -WorkingDirectory $pkg `
+            -ArgumentList "--help" -PassThru -RedirectStandardOutput "$dest\help.txt"
+          if (!$game.WaitForExit(15000)) {
+            $game.Kill()
+            throw "Light vs Dark startup timed out"
+          }
+          $game.WaitForExit() # Finish draining redirected output.
+          if ($game.ExitCode -ne 0 -or !(Select-String -Quiet -SimpleMatch "Light vs Dark" -Path "$dest\help.txt")) {
+            throw "Light vs Dark startup failed with exit code $($game.ExitCode)"
+          }
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4

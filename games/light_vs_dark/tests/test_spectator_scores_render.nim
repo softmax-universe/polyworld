@@ -66,6 +66,7 @@ proc main() =
     builder = newLvdArt(2048)
     sk = newLvdUi(window, builder)
   uiScaleMode = AutoUiScale
+  var view = 0'i32
   var framebuffer, texture: GLuint
   glGenFramebuffers(1, framebuffer.addr)
   glGenTextures(1, texture.addr)
@@ -112,7 +113,7 @@ proc main() =
         CenterAlign)
       sk.popClipRect()
     else:
-      sk.drawSpectatorScores(window, colors)
+      sk.drawSpectatorScores(window, colors, view)
     sk.endUi()
     doAssert glGetError() == GL_NO_ERROR
     result = newImage(size.x, size.y)
@@ -190,6 +191,23 @@ proc main() =
   doAssert render(colors, size).data == afterLast.data,
     "Offscreen rows must remain clipped while the final player is visible"
   echo "PASS wheel scrolling reaches the last player in a 64-player roster"
+
+  let last = slots.spectatorScoreRow(63, slots.maxScroll)
+  let point = last.name.origin + last.name.size / 2
+  let hover = render(colors, size, mouse = point)
+  discard changedInside(afterLast, hover, last.panel, sk.uiScale)
+  window.selectSpectatorScore(point, view)
+  doAssert view == 64
+  let selected = render(colors, size)
+  doAssert selected.data != hover.data
+  checkCell(selected, afterLast, slots.spectatorScoreRow(62, slots.maxScroll).panel,
+    sk.uiScale)
+  window.selectSpectatorScore(slots.header.origin + vec2(2), view)
+  doAssert view == 64
+  window.selectSpectatorScore(point, view)
+  doAssert view == 0
+  doAssert render(colors, size).data == afterLast.data
+  echo "PASS hover, player view and global view on a scrolled roster"
 
   options.playerSlot = 1
   for replay in [false, true]:

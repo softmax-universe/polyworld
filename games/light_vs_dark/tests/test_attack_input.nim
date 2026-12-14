@@ -2,7 +2,8 @@
 import std/[unittest, macros, importutils]
 import windy/internal
 from constructionfixture import addFixtureBuilding, awaitFoundation
-from trafficfixture import trafficFixture
+from trafficfixture import openTrafficMap, trafficFixture
+from ../diplomacies import DiplomacySettings
 include ../graphics
 privateAccess(Window)
 privateAccess(BuildingArt)
@@ -195,6 +196,40 @@ proc main() =
     run.world.buildingSlot[run.world.map.mines.len] = 0
     let size = BuildingTable[kind].footprint
     pointAtTile(tile2(half+2+size.width div 2, half-1+size.depth div 2))
+
+  suite "LvD spectator views":
+    test "score clicks switch shared sight while paused and toggle back to global":
+      fixture(newWorld(openTrafficMap(4), 1000,
+        DiplomacySettings(teams: @[0'i32, 1, 0, 1])))
+      options.playerSlot = 0
+      transport.playing = false
+      followSelection = true
+      let
+        world = run.world
+        ally = world.spawnUnit(2, PeonUnit, tile2(25, 25))
+        nearby = world.spawnUnit(1, PeonUnit, tile2(26, 25))
+        distant = world.spawnUnit(1, PeonUnit, tile2(55, 55))
+        scores = currentLayout(window).spectatorScoreLayout(world.players.len)
+      world.rebuildVision()
+      proc visibleUnit(id: int32): bool =
+        shownUnit(world.units[world.unitIndex(id)])
+      let name = scores.spectatorScoreRow(0).name
+      pointAt((name.origin + name.size / 2) * sk.uiScale)
+      leftClick()
+      check viewMode == 1
+      check visibleUnit(soldier) and visibleUnit(ally) and visibleUnit(nearby)
+      check not visibleUnit(distant)
+      check selectedIds == @[soldier] and followSelection
+      let kills = scores.spectatorScoreRow(1).metrics[ScoreKills]
+      pointAt((kills.origin + kills.size / 2) * sk.uiScale)
+      leftClick()
+      check viewMode == 2
+      check visibleUnit(distant) and not visibleUnit(soldier)
+      check selectedIds.len == 0 and primaryId == NoEntity and not followSelection
+      leftClick()
+      check viewMode == 0
+      check visibleUnit(soldier) and visibleUnit(distant)
+      check not transport.playing and run.submissions.len == 0
 
   suite "LvD map ping input":
     test "backtick pings the battlefield without changing selection":

@@ -103,6 +103,9 @@ surrendering your kingdom does not reveal statistics while others are playing.
 The top-left scoreboard appears only while spectating or watching a replay.
 It lists each player's gold, wood, food used and capacity, kills, and deaths in
 seat order. Food uses the same format as the player HUD, such as `17 / 30`.
+Click a player's row to see their view of the battlefield and minimap, including
+shared vision from allies. The highlighted row shows whose view is active.
+Click another row to switch players, or click the same row again for global view.
 Scroll over the panel to reach rows that do not fit on screen. Player-controlled
 games hide this panel entirely, including its mouse-input area.
 

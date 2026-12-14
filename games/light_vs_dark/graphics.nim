@@ -2433,6 +2433,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       cancelGameplayGestures()
       return
     if mapPingGesture.active or mapPingPointerCaptured: return
+    if not worldSelectionPress and window.mousePressed(MouseLeft):
+      window.selectSpectatorScore(pressUi, viewMode)
     pruneSelection()
     if controlGroupFocusPending:
       controlGroupFocusPending = false
@@ -4396,7 +4398,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             vec2(-mapHalf()))
         frameAlpha = 0.0'f32
       else:
-        harvesting.updateHarvest(run.world, dt, viewer = -1, paused = not active)
+        harvesting.updateHarvest(run.world, dt, viewer = viewMode - 1, paused = not active)
         currentSight = run.world.renderVisibilityValues(viewMode, CurrentSightMask)
         stoneRenderer.updateSight(currentSight, run.world.map.side.int,
           vec2(-mapHalf()))
@@ -4667,7 +4669,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             flights = projectileFlights()
           )
           harvestBars.clear()
-          harvestBars.addHarvestBillboards(harvesting, run.world, -1, harvestAnchor)
+          harvestBars.addHarvestBillboards(harvesting, run.world, viewMode - 1, harvestAnchor)
           harvestBars.draw(viewProjection, barCameraRight, barCameraUp)
           clickMarks.drawClickMarks(viewProjection)
           attackClickMarks.drawClickMarks(viewProjection)
@@ -5429,7 +5431,7 @@ proc runGraphics*(network: NetworkMatch = nil,
             playSound(CancelSound)
         pendingBuild = -1
         attackMoveArmed = false
-    elif button == KeyV and not playerMode():
+    elif button == KeyV and spectatorScoresVisible():
       viewMode = (viewMode + 1) mod int32(run.world.players.len + 1)
 
   window.onButtonRelease = proc(button: Button) =

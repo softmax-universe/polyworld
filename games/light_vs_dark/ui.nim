@@ -1118,8 +1118,24 @@ proc writeSpectatorScore(buffer: var string, entry: SpectatorScoreEntry,
   of ScoreKills: writeInt(buffer, entry.kills)
   of ScoreDeaths: writeInt(buffer, entry.deaths)
 
+proc scoreInputAllowed(window: Window, mouse: Vec2): bool =
+  not humanCommunicationBlocksGameplay() and not window.statsContains(mouse) and
+    not hudTooltipContains(mouse) and not mouseOverDebugMenu(mouse)
+
+proc selectSpectatorScore*(window: Window, mouse: Vec2, viewMode: var int32) =
+  ## Apply the press before pruning selection and drawing the world and minimap.
+  if not embedChrome or not spectatorScoresVisible() or
+      not window.scoreInputAllowed(mouse):
+    return
+  let
+    slots = currentLayout(window).spectatorScoreLayout(run.world.players.len)
+    view = slots.spectatorScoreViewAt(mouse, spectatorScoreScroll)
+  if view != 0:
+    viewMode = if viewMode == view: 0'i32 else: view
+    playSound(ClickSound)
+
 proc drawSpectatorScores*(sk: Silky, window: Window,
-    teamColors: openArray[ColorRGBX] = []) =
+    teamColors: openArray[ColorRGBX] = [], viewMode = 0'i32) =
   ## Draws the complete spectator roster, scrolling when it exceeds HUD space.
   const Labels: array[SpectatorScoreColumn, string] =
     ["GOLD", "WOOD", "FOOD", "KILLS", "DEATHS"]
@@ -1132,16 +1148,21 @@ proc drawSpectatorScores*(sk: Silky, window: Window,
   if slots.panel.size.x <= 0 or slots.panel.size.y <= 0:
     return
   spectatorScoreScroll = clamp(spectatorScoreScroll, 0, slots.maxScroll)
-  if slots.panel.contains(sk.mousePos) and
-      not humanCommunicationBlocksGameplay() and
-      not window.statsContains(sk.mousePos) and
-      not hudTooltipContains(sk.mousePos) and not mouseOverDebugMenu(sk.mousePos):
+  var hoveredView = 0'i32
+  if slots.panel.contains(sk.mousePos) and window.scoreInputAllowed(sk.mousePos):
     spectatorScoreScroll = clamp(spectatorScoreScroll -
       window.scrollDelta.y * SpectatorScoreRowHeight, 0, slots.maxScroll)
+    hoveredView = slots.spectatorScoreViewAt(sk.mousePos, spectatorScoreScroll)
   discard sk.beginFrame(slots.panel)
-  let heading = rgbx(166, 174, 190, 255)
-  sk.drawLabel("PLAYER", slots.nameHeader.origin, slots.nameHeader.size,
-    heading, "Small")
+  let
+    heading = rgbx(166, 174, 190, 255)
+    viewLabel = if viewMode == 0: "GLOBAL" else: "P" & $viewMode & " POV"
+    header = slots.nameHeader
+  if header.size.x >= sk.getTextSize("Small", "PLAYER   " & viewLabel).x:
+    sk.drawLabel("PLAYER", header.origin, header.size, heading, "Small")
+  sk.drawLabel(sk.fittedLabel(viewLabel, header.size.x, "Small"),
+    header.origin, header.size,
+    if viewMode == 0: heading else: IconTint, "Small", RightAlign)
   for column in SpectatorScoreColumn:
     let cell = slots.metricHeaders[column]
     sk.drawLabel(sk.fittedLabel(Labels[column], cell.size.x, "Small"),
@@ -1152,7 +1173,17 @@ proc drawSpectatorScores*(sk: Silky, window: Window,
     if row.panel.origin.y + row.panel.size.y <= slots.body.origin.y or
         row.panel.origin.y >= slots.body.origin.y + slots.body.size.y:
       continue
-    sk.drawRect(row.marker.origin, row.marker.size, entry.color)
+    let
+      active = viewMode == entry.player + 1
+      hovered = hoveredView == entry.player + 1
+    if active or hovered:
+      let highlight = row.panel.inset(2)
+      sk.drawRect(highlight.origin, highlight.size,
+        if active: rgba(255, 201, 94, 46).rgbx else: rgba(255, 255, 255, 24).rgbx)
+    if active:
+      sk.drawRect(row.marker.origin, row.marker.size, IconTint)
+    let marker = if active: row.marker.inset(2) else: row.marker
+    sk.drawRect(marker.origin, marker.size, entry.color)
     sk.drawLabel(sk.fittedLabel(entry.name, row.name.size.x, "Small"),
       row.name.origin, row.name.size, entry.color, "Small")
     for column in SpectatorScoreColumn:
@@ -1779,7 +1810,7 @@ proc drawUi*(
       build.contents.origin + vec2(0, build.contents.size.y - 22),
       vec2(build.contents.size.x, 22), rgbx(226, 230, 239, 255), "Small")
 
-  sk.drawSpectatorScores(window, teamColors)
+  sk.drawSpectatorScores(window, teamColors, viewMode)
 
   let resourceRows = [
     ("GOLD", light.gold),
@@ -1895,7 +1926,7 @@ proc drawUi*(
     sk.drawAttackAlertMarker(point,
       (run.world.tick - alert.tick).float32 / TickRate.float32)
   sk.popClipRect()
-  let canSwitchView = options.playerSlot == 0 or run.replayMode
+  let canSwitchView = spectatorScoresVisible()
   for i, button in minimap.views:
     sk.drawWellImage(
       button,

@@ -160,6 +160,18 @@ proc spectatorScoreRow*(layout: SpectatorScoreLayout, index: int,
       size: vec2(layout.metricHeaders[column].size.x,
         SpectatorScoreRowHeight))
 
+proc spectatorScoreViewAt*(layout: SpectatorScoreLayout, mouse: Vec2,
+    scroll = 0.0'f): int32 =
+  ## Rows follow seat order. Return the one-based view, or zero outside the list.
+  if not layout.body.contains(mouse): return 0
+  let offset = mouse - layout.body.origin
+  if layout.maxScroll > 0 and
+      offset.x >= layout.body.size.x - SpectatorScoreScrollbarWidth:
+    return 0
+  let y = offset.y + clamp(scroll, 0.0'f, layout.maxScroll)
+  if y < layout.contentHeight:
+    result = int32(y / SpectatorScoreRowHeight) + 1
+
 proc resourcePanels*(panel: GameUiPanel): array[3, GameUiPanel] =
   ## Places three equal resource cells across the top ribbon.
   var row = panel.stack(LeftToRight, vec2(12, 14))

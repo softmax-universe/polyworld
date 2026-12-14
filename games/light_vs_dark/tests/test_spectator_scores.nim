@@ -74,6 +74,11 @@ proc main() =
   doAssert not mouseOverUi(window, corner),
     "Hidden scores must not leave a blocked top-left battlefield region"
   let layout = currentLayout(window)
+  let first = layout.spectatorScoreLayout(4).spectatorScoreRow(0).name
+  let click = first.origin + first.size / 2
+  var view = 0'i32
+  window.selectSpectatorScore(click, view)
+  doAssert view == 0
   for panel in [layout.resourcePanel(),
       layout.panel(GameUiRegion.TopRight, PanelMinimap),
       layout.panel(GameUiRegion.BottomLeft, PanelSelection),
@@ -105,6 +110,10 @@ proc main() =
   doAssert spectatorScoresVisible(),
     "Recorded playback is a viewer even with an original human slot"
   doAssert mouseOverUi(window, corner)
+  window.selectSpectatorScore(click, view)
+  doAssert view == 1
+  window.selectSpectatorScore(click, view)
+  doAssert view == 0
   run.replayMode = false
   doAssert not spectatorScoresVisible()
   doAssert not mouseOverUi(window, corner)
@@ -120,6 +129,8 @@ proc main() =
   doAssert not spectatorScoresVisible(),
     "Applied human ownership overrides a stale spectator presentation slot"
   doAssert not mouseOverUi(window, corner)
+  window.selectSpectatorScore(click, view)
+  doAssert view == 0
   hudNetwork.client.snapshot.seats = @[]
   doAssert not spectatorScoresVisible(),
     "A speculative lobby roster cannot override applied human ownership"
@@ -131,6 +142,8 @@ proc main() =
   doAssert hudNetwork.humanPlayerFor(hudNetwork.client.participant) == -1
   doAssert spectatorScoresVisible()
   doAssert mouseOverUi(window, corner)
+  window.selectSpectatorScore(click, view)
+  doAssert view == 1
   hudNetwork.client.participant = participant
   run.replayMode = true
   doAssert spectatorScoresVisible()

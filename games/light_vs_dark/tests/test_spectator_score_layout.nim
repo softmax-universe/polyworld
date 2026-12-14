@@ -58,11 +58,15 @@ for size in [vec2(640, 480), vec2(1280, 720), vec2(1600, 1000),
           "Every roster slot must be reachable as a complete visible row"
         doAssert row.panel.encloses(row.name)
         doAssert row.panel.encloses(row.marker)
+        doAssert scores.spectatorScoreViewAt(row.name.origin +
+          row.name.size / 2, scroll) == index + 1
         doAssert not row.name.overlaps(row.marker)
         doAssert row.metrics.len == 5
         for column in SpectatorScoreColumn:
           let cell = row.metrics[column]
           doAssert row.panel.encloses(cell)
+          doAssert scores.spectatorScoreViewAt(cell.origin +
+            cell.size / 2, scroll) == index + 1
           doAssert not cell.overlaps(row.name)
           doAssert not cell.overlaps(row.marker)
           doAssert abs(cell.origin.x -
@@ -86,4 +90,11 @@ for count in [2, 4, 8, 16]:
 let full = roomy.spectatorScoreLayout(64)
 doAssert full.maxScroll > 0
 doAssert full.body.encloses(full.spectatorScoreRow(63, full.maxScroll).panel)
+doAssert full.spectatorScoreViewAt(full.header.origin + vec2(2), full.maxScroll) == 0
+doAssert full.spectatorScoreViewAt(full.body.origin + vec2(2, full.body.size.y)) == 0
+doAssert full.spectatorScoreViewAt(full.body.origin + vec2(full.body.size.x - 1, 2)) == 0
+doAssert full.spectatorScoreViewAt(full.body.origin + vec2(2, 0),
+  SpectatorScoreRowHeight - 1) == 1
+doAssert full.spectatorScoreViewAt(full.body.origin + vec2(2, 1),
+  SpectatorScoreRowHeight - 1) == 2
 echo "Spectator scores fit the HUD and expose all 64 slots through scrolling"

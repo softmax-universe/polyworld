@@ -16,6 +16,7 @@ type
     hits*: seq[int32]
   MetricRow* = object
     values*: MetricValues
+    wood*, foodUsed*, foodCap*, unitCount*: int64
     instructions*, budget*, commands*: int64
     hasCpu*, hasApm*: bool
   TelemetryRow* = object
@@ -123,6 +124,15 @@ proc set*(metrics: MatchMetrics, slot: int, kind: MetricKind,
   ## Updates a current value derived from the world.
   if metrics.valid(slot):
     metrics.players[slot].row.values[kind] = amount
+
+proc setRtsStats*(metrics: MatchMetrics, slot: int,
+    wood, foodUsed, foodCap, unitCount: int64) =
+  ## Updates RTS-specific resource and population counters without changing CombatStats.
+  if metrics.valid(slot):
+    metrics.players[slot].row.wood = wood
+    metrics.players[slot].row.foodUsed = foodUsed
+    metrics.players[slot].row.foodCap = foodCap
+    metrics.players[slot].row.unitCount = unitCount
 
 proc bucketIndex(metrics: MatchMetrics, slot: int, tick: int32): int =
   ## Rotates one second bucket without retaining an unbounded event log.

@@ -1177,11 +1177,18 @@ block:
     if unit.owner == DarkPlayer:
       victim = unit.id
       break
+  game.world.players[0].woodGathered = 345
   game.world.damageEntity(victim, 100_000, LightPlayer)
   game.world.damageEntity(victim, 100_000, LightPlayer)
   game.sampleMetrics()
-  doAssert game.metrics.read(0, 0).values[KillsMetric] == 2
+  let lightRow = game.metrics.read(0, 0)
+  doAssert lightRow.values[KillsMetric] == 2
+  doAssert lightRow.wood == 345
+  doAssert lightRow.foodUsed == game.world.players[0].foodUsed
+  doAssert lightRow.foodCap == game.world.players[0].foodCap
+  doAssert lightRow.unitCount == StartingPeons
   doAssert game.metrics.read(1, 0).values[LossesMetric] == 1
+  doAssert game.metrics.read(1, 0).unitCount == StartingPeons - 1
   doAssert snapshot.stats.values[0][KillsMetric] == 1
   game.world.restore(snapshot)
   game.sampleMetrics()

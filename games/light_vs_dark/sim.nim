@@ -8592,11 +8592,20 @@ proc sampleMetrics*(game: Game, force = false) =
     game.metrics.set(slot, GoldMetric, game.world.players[slot].goldGathered)
     game.metrics.set(slot, LossesMetric, game.world.players[slot].unitsLost)
     var army = 0'i64
+    var units = 0'i64
     for unit in game.world.units:
-      if unit.owner == slot and unit.kind != PeonUnit and
-        unit.state != UnitDying and unit.hp > 0:
+      if unit.owner == slot and unit.state != UnitDying and unit.hp > 0:
+        inc units
+        if unit.kind != PeonUnit:
           army += unitOf(unit.owner, unit.kind).gold
     game.metrics.set(slot, ArmyMetric, army)
+    game.metrics.setRtsStats(
+      slot,
+      game.world.players[slot].woodGathered,
+      game.world.players[slot].foodUsed,
+      game.world.players[slot].foodCap,
+      units
+    )
   game.history.capture(game.metrics, game.world.tick, force)
 
 proc newGame*(

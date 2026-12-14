@@ -13,6 +13,7 @@ const
   StatsKillsHeight* = 56.0'f
   StatsPadding* = 16.0'f
   GoldColor = rgbx(235, 196, 95, 255)
+  WoodColor = rgbx(196, 168, 120, 255)
   BlueColor = rgbx(76, 154, 239, 255)
   RedColor = rgbx(232, 93, 96, 255)
   PurpleColor = rgbx(192, 124, 234, 255)
@@ -59,11 +60,14 @@ type
   StatsLayout* = object
     panel*, headline*, kills*, status*, header*, body*, footer*: GameUiPanel
     contentHeight*, maxScroll*: float32
+  StatsColumnKind = enum
+    MetricColumn, ScoreColumn, WoodColumn, PopColumn, UnitsColumn
   StatsColumn = object
     label: string
+    kind: StatsColumnKind
     metric: MetricKind
     width: float32
-    spark, score: bool
+    spark: bool
 
 var
   sparkSamples: seq[SparkSample]
@@ -160,12 +164,29 @@ proc tabHeld*(window: Window): bool =
 proc columns(kind: StatsKind, compact = false, showScore = false): seq[StatsColumn] =
   ## Selects explicit per-game columns for the shared renderer.
   if compact and showScore:
+    if kind == RtsStats:
+      return @[
+        StatsColumn(label: "SCORE", kind: ScoreColumn, width: 13),
+        StatsColumn(label: "GOLD", metric: GoldMetric, width: 14),
+        StatsColumn(label: "WOOD", kind: WoodColumn, width: 14),
+        StatsColumn(label: "POP", kind: PopColumn, width: 12),
+        StatsColumn(label: "UNITS", kind: UnitsColumn, width: 10),
+        StatsColumn(label: "KILLS", metric: KillsMetric, width: 10)
+      ]
     return @[
-      StatsColumn(label: "SCORE", width: 18, score: true),
+      StatsColumn(label: "SCORE", kind: ScoreColumn, width: 18),
       StatsColumn(label: "GOLD", metric: GoldMetric, width: 25),
       StatsColumn(label: "KILLS", metric: KillsMetric, width: 13)
     ]
   if compact:
+    if kind == RtsStats:
+      return @[
+        StatsColumn(label: "GOLD", metric: GoldMetric, width: 16),
+        StatsColumn(label: "WOOD", kind: WoodColumn, width: 16),
+        StatsColumn(label: "POP", kind: PopColumn, width: 14),
+        StatsColumn(label: "UNITS", kind: UnitsColumn, width: 11),
+        StatsColumn(label: "KILLS", metric: KillsMetric, width: 11)
+      ]
     return @[
       StatsColumn(label: "GOLD", metric: GoldMetric, width: 22),
       StatsColumn(label: "DAMAGE", metric: DamageMetric, width: 22),
@@ -186,14 +207,18 @@ proc columns(kind: StatsKind, compact = false, showScore = false): seq[StatsColu
     ]
   of RtsStats:
     result = @[
-      StatsColumn(label: "GOLD GATHERED", metric: GoldMetric, width: 25,
+      StatsColumn(label: "GOLD", metric: GoldMetric, width: 15,
         spark: true),
-      StatsColumn(label: "ARMY VALUE", metric: ArmyMetric, width: 22,
+      StatsColumn(label: "WOOD", kind: WoodColumn, width: 15,
         spark: true),
-      StatsColumn(label: "KILLS", metric: KillsMetric, width: 7),
-      StatsColumn(label: "LOSSES", metric: LossesMetric, width: 7),
-      StatsColumn(label: "CPU%", metric: CpuMetric, width: 9),
-      StatsColumn(label: "APM", metric: ApmMetric, width: 7)
+      StatsColumn(label: "POP", kind: PopColumn, width: 7),
+      StatsColumn(label: "UNITS", kind: UnitsColumn, width: 6),
+      StatsColumn(label: "ARMY", metric: ArmyMetric, width: 15,
+        spark: true),
+      StatsColumn(label: "KILLS", metric: KillsMetric, width: 6),
+      StatsColumn(label: "LOSSES", metric: LossesMetric, width: 6),
+      StatsColumn(label: "CPU%", metric: CpuMetric, width: 7),
+      StatsColumn(label: "APM", metric: ApmMetric, width: 6)
     ]
   of AdventureStats:
     result = @[
@@ -208,9 +233,18 @@ proc columns(kind: StatsKind, compact = false, showScore = false): seq[StatsColu
     ]
 
   if showScore:
-    result[0].width -= 5
-    result[1].width -= 4
-    result.insert(StatsColumn(label: "SCORE", width: 9, score: true), 0)
+    if kind == RtsStats:
+      result[0].width -= 2
+      result[1].width -= 2
+      result[4].width -= 2
+      result[5].width -= 0.5
+      result[7].width -= 1
+      result[8].width -= 0.5
+      result.insert(StatsColumn(label: "SCORE", kind: ScoreColumn, width: 7), 0)
+    else:
+      result[0].width -= 5
+      result[1].width -= 4
+      result.insert(StatsColumn(label: "SCORE", kind: ScoreColumn, width: 9), 0)
 
 proc statsLayout*(layout: GameUiLayout, table: StatsTable,
     options = StatsOptions()): StatsLayout =
@@ -368,21 +402,29 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
     sk.drawLabel(spec.label, vec2(x + 6, slots.header.origin.y),
       vec2(width - 12, StatsHeaderHeight), align = CenterAlign)
     x += width
-  var maxima: MetricValues
+  var
+    maxima: MetricValues
+    woodMax = 0'i64
   for row in table.rows:
     for spec in specs:
-      maxima[spec.metric] = max(
-        maxima[spec.metric],
-        row.metrics.displayedValue(table.kind, spec.metric)
-      )
+      if spec.kind == WoodColumn:
+        woodMax = max(woodMax, row.metrics.wood)
+      elif spec.kind == MetricColumn:
+        maxima[spec.metric] = max(
+          maxima[spec.metric],
+          row.metrics.displayedValue(table.kind, spec.metric)
+        )
   let lastFrame = if options.rosterOnly: -1 else: history.frameIndex(table.tick)
   for i in 0 .. lastFrame:
     for row in history.frames[i].rows:
       for spec in specs:
-        maxima[spec.metric] = max(
-          maxima[spec.metric],
-          row.displayedValue(table.kind, spec.metric)
-        )
+        if spec.kind == WoodColumn:
+          woodMax = max(woodMax, row.wood)
+        elif spec.kind == MetricColumn:
+          maxima[spec.metric] = max(
+            maxima[spec.metric],
+            row.displayedValue(table.kind, spec.metric)
+          )
   sk.pushClipRect(rect(slots.body.origin, slots.body.size))
   var
     y = slots.body.origin.y - state.scroll
@@ -447,11 +489,14 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         width = spec.width * innerWidth / 100
         cell = GameUiPanel(origin: vec2(x + 8, rowPanel.origin.y + 8),
           size: vec2(width - 16, StatsRowHeight - 16))
-        value =
-          if spec.score: options.scores[row.slot]
-          else: row.metrics.displayedValue(table.kind, spec.metric)
+        value = case spec.kind
+          of ScoreColumn: options.scores[row.slot]
+          of WoodColumn: row.metrics.wood
+          of PopColumn: row.metrics.foodUsed
+          of UnitsColumn: row.metrics.unitCount
+          of MetricColumn: row.metrics.displayedValue(table.kind, spec.metric)
       x += width
-      if not spec.score and spec.metric == CpuMetric:
+      if spec.kind == MetricColumn and spec.metric == CpuMetric:
         sk.drawLabel(if row.metrics.hasCpu: metricText(value, true) else: "-",
           cell.origin, vec2(cell.size.x, 24), align = CenterAlign)
         if row.metrics.hasCpu:
@@ -463,7 +508,7 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
             min(value, 100).float32, 100, fill)
       elif spec.spark:
         let
-          numberWidth = min(80.0'f, cell.size.x * 0.43'f)
+          numberWidth = min(72.0'f, cell.size.x * 0.45'f)
           graph = GameUiPanel(
             origin: cell.origin + vec2(0, 5),
             size: vec2(cell.size.x - numberWidth - 8, cell.size.y - 10)
@@ -471,28 +516,44 @@ proc drawStats*(sk: Silky, window: Window, layout: GameUiLayout,
         sparkSamples.setLen(0)
         for i in 0 .. lastFrame:
           if row.slot < history.frames[i].rows.len:
+            let sampleValue =
+              if spec.kind == WoodColumn: history.frames[i].rows[row.slot].wood
+              else:
+                history.frames[i].rows[row.slot].displayedValue(
+                  table.kind,
+                  spec.metric
+                )
             sparkSamples.add SparkSample(
               tick: history.frames[i].tick,
-              value: history.frames[i].rows[row.slot].displayedValue(
-                table.kind,
-                spec.metric
-              )
+              value: sampleValue
             )
         if sparkSamples.len == 0 or sparkSamples[^1].tick < table.tick:
           sparkSamples.add SparkSample(tick: table.tick, value: value)
+        let
+          sparkMax = if spec.kind == WoodColumn: woodMax else: maxima[spec.metric]
+          sparkColor =
+            if spec.kind == WoodColumn: WoodColor
+            elif spec.metric == GoldMetric: GoldColor
+            else: color
+          labelColor =
+            if spec.kind == WoodColumn: WoodColor
+            elif spec.metric == GoldMetric: GoldColor
+            else: LabelColor
         sk.drawSparkline(graph, sparkSamples, 0, max(table.tick, 1),
-          0, max(maxima[spec.metric], 1),
-          if spec.metric == GoldMetric: GoldColor else: color,
-          sparkScratch, if spec.metric == KillsMetric: Stepped else: Linear)
+          0, max(sparkMax, 1), sparkColor,
+          sparkScratch, if spec.kind == MetricColumn and spec.metric == KillsMetric: Stepped else: Linear)
         sk.drawLabel(
           metricText(value),
           cell.origin + vec2(graph.size.x + 8, 0),
           vec2(numberWidth, cell.size.y),
-          if spec.metric == GoldMetric: GoldColor else: LabelColor
+          labelColor
         )
+      elif spec.kind == PopColumn:
+        let text = $row.metrics.foodUsed & " / " & $row.metrics.foodCap
+        sk.drawLabel(text, cell.origin, cell.size, align = CenterAlign)
       else:
         let text =
-          if not spec.score and spec.metric == ApmMetric and not row.metrics.hasApm: "-"
+          if spec.kind == MetricColumn and spec.metric == ApmMetric and not row.metrics.hasApm: "-"
           else: metricText(value)
         sk.drawLabel(text, cell.origin, cell.size, align = CenterAlign)
   sk.popClipRect()

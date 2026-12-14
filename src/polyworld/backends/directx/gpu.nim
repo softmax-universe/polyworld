@@ -329,28 +329,64 @@ proc finishFrame*(ctx: GpuContext) =
   ctx.submitFrame()
   ctx.awaitFence(ctx.submitted)
 
+proc freePages(frame: var FrameStorage) =
+  for page in frame.uploadPages:
+    page.resource.unmap(0, nil)
+    page.resource.release()
+  for page in frame.uniformPages:
+    page.local.release()
+    page.resource.unmap(0, nil)
+    page.resource.release()
+  for page in frame.descriptorPages:
+    page.textures.release()
+    page.samplers.release()
+  frame.uploadPages.setLen(0)
+  frame.uniformPages.setLen(0)
+  frame.descriptorPages.setLen(0)
+  frame.uploads = UploadPlan()
+  frame.uniforms = UploadPlan()
+
+proc trimFrameStorage*(ctx: GpuContext) =
+  ## Release scratch pages after their last submission. In the middle of a draw
+  ## the active slot can contain unsubmitted copies and mapped reservations.
+  ctx.awaitFence(ctx.submitted)
+  for i, frame in ctx.frames.mpairs:
+    if ctx.command == nil or i != ctx.slot:
+      frame.freePages()
+  if ctx.command == nil: ctx.activePage = nil
+
 proc destroy*(ctx: GpuContext) =
   ## Finishes submitted work before releasing its native context.
   if ctx == nil or ctx.native.device == nil:
     return
   ctx.finishFrame()
   for frame in ctx.frames.mitems:
-    for page in frame.uploadPages:
-      page.resource.unmap(0, nil)
-      page.resource.release()
+    frame.freePages()
     frame.constantsList.release()
-    for page in frame.uniformPages:
-      page.local.release()
-      page.resource.unmap(0, nil)
-      page.resource.release()
-    for page in frame.descriptorPages:
-      page.textures.release()
-      page.samplers.release()
   ctx.frames[1].allocator.release()
   when defined(polyworldGpuValidation): ctx.infoQueue.release()
   ctx.resolveList.release()
   ctx.root.release()
   ctx.native.cleanup()
+
+proc committedResource(ctx: GpuContext, heap: var D3D12_HEAP_PROPERTIES,
+    desc: var D3D12_RESOURCE_DESC, initialState: uint32): ID3D12Resource =
+  for attempt in 0 .. 1:
+    try:
+      return ctx.native.device.createCommittedResource(heap.addr, 0, desc.addr, initialState, nil)
+    except Exception as error:
+      # dx12/vtable reports the signed HRESULT in the message of a plain Exception.
+      if error.msg != "CreateCommittedResource HRESULT -2147024882": raise
+      if attempt == 0:
+        ctx.trimFrameStorage()
+      else:
+        let request = if desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER:
+            $desc.Width & " byte buffer, heap " & $heap.typ
+          else:
+            $desc.Width & "x" & $desc.Height & " texture, format " & $desc.Format &
+              ", samples " & $desc.SampleDesc.Count & ", layers " & $desc.DepthOrArraySize
+        raise newException(GpuError, error.msg & " (out of memory after freeing temporary storage, " &
+          request & ", submission " & $ctx.submitted & ")")
 
 proc buffer(ctx: GpuContext, size: int, kind: uint32): ID3D12Resource =
   counted: inc bufferCreates
@@ -362,9 +398,9 @@ proc buffer(ctx: GpuContext, size: int, kind: uint32): ID3D12Resource =
       Width: max(256, size).uint64, Height: 1, DepthOrArraySize: 1,
       MipLevels: 1, SampleDesc: DXGI_SAMPLE_DESC(Count: 1),
       Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR)
-  result = ctx.native.device.createCommittedResource(heap.addr, 0, desc.addr,
+  result = ctx.committedResource(heap, desc,
     (if kind != D3D12_HEAP_TYPE_UPLOAD: D3D12_RESOURCE_STATE_COPY_DEST
-      else: D3D12_RESOURCE_STATE_GENERIC_READ), nil)
+      else: D3D12_RESOURCE_STATE_GENERIC_READ))
 
 proc uploadUniform(ctx: GpuContext, data: GpuConstants): uint64 =
   ## Copies one immutable draw snapshot into retained aligned upload storage.
@@ -398,7 +434,7 @@ proc uploadSlice(ctx: GpuContext, bytes, alignment: int): tuple[resource: ID3D12
   let
     frame = addr ctx.frames[ctx.slot]
     reservation = frame.uploads.reserveUpload(
-      bytes, alignment, 4 * 1024 * 1024, 65536
+      bytes, alignment, 4 * 1024 * 1024, 65536, replaceEmpty = true
     )
   if bytes == 0:
     return
@@ -409,7 +445,14 @@ proc uploadSlice(ctx: GpuContext, bytes, alignment: int): tuple[resource: ID3D12
     except Exception:
       page.resource.release()
       raise
-    frame.uploadPages.add page
+    if reservation.page < frame.uploadPages.len:
+      # This slot's fence has completed and this page has no current slices.
+      let old = frame.uploadPages[reservation.page].resource
+      old.unmap(0, nil)
+      old.release()
+      frame.uploadPages[reservation.page] = page
+    else:
+      frame.uploadPages.add page
   let page = frame.uploadPages[reservation.page]
   frame.uploads.commitUpload(reservation)
   (page.resource,
@@ -534,8 +577,7 @@ proc newTexture*(ctx: GpuContext, width, height: int,
       Flags: (if format in {Depth32f, DepthStencil}: D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
         else: D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET))
   result.desc = desc
-  result.resource = ctx.native.device.createCommittedResource(heap.addr,
-    0, desc.addr, D3D12_RESOURCE_STATE_COMMON, nil)
+  result.resource = ctx.committedResource(heap, desc, D3D12_RESOURCE_STATE_COMMON)
   let heapKind = if format in {Depth32f, DepthStencil}: D3D12_DESCRIPTOR_HEAP_TYPE_DSV
     else: D3D12_DESCRIPTOR_HEAP_TYPE_RTV
   result.heap = ctx.heap(heapKind, 1)

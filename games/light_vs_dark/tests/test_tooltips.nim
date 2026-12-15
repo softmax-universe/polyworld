@@ -57,11 +57,12 @@ suite "LvD command tooltip content":
     check buildingDetails(StablesBuilding).production == "None"
     check buildingDetails(ChurchBuilding).description.contains("Necrolyte")
 
-  test "all units report side-specific combat, training and prerequisites":
+  test "all players see the same unit stats, training and prerequisites":
     for player in [LightPlayer, DarkPlayer, 7'i32]:
       for kind in UnitKind:
         let stats = unitOf(player, kind)
         let card = unitDetails(kind, player)
+        check card == unitDetails(kind, 0)
         check card.title == UnitNames[kind]
         check card.description.len > 20
         if kind.isTrainable:

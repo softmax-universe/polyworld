@@ -29,6 +29,7 @@ const
   DefaultSeed* = 2026'i32
   DefaultPlayerCount* = 2
   FactionCount* = 2
+    ## Number of appearance presets in the character roster.
   MovingRiderRulesVersion = 3'i32
     ## Replay compatibility for mounted pursuit, attacks and contact slows.
   LightPlayer* = 0'i32
@@ -188,7 +189,7 @@ proc researchStats*(kind: ResearchKind, level: int32): ResearchStats =
     result.gold = 750 * level
 
 proc isCaster*(kind: UnitKind): bool =
-  ## Both factions use the same caster spellbooks, with Flesh Bind healing.
+  ## All players use the same caster spellbooks, with Flesh Bind healing.
   kind in {ClericUnit, MageUnit}
 
 proc isRanged*(kind: UnitKind): bool =
@@ -293,7 +294,7 @@ type
 
 ## Unit table
 ##
-## Both appearances use Orc costs, production and combat stats. Reference
+## All players share one set of costs, production times and combat stats. Reference
 ## durations use the same Fast calibration as the rest of the WC1 economy.
 
 const
@@ -329,7 +330,7 @@ const
 const CombatStatScale* = 10'i32
   ## Unit armor and damage use tenths. Resources and health use whole points.
 
-const LightUnits: array[UnitKind, UnitStats] = [
+const BaseUnits: array[UnitKind, UnitStats] = [
   PeonUnit: UnitStats(
     gold: 400, wood: 0, trainTicks: wc1Ticks(750),
     # LvD workers can fight on command with a weak, unupgraded melee attack.
@@ -405,27 +406,15 @@ const LightUnits: array[UnitKind, UnitStats] = [
   )
 ]
 
-const DarkUnits: array[UnitKind, UnitStats] = [
-  PeonUnit: LightUnits[PeonUnit],
-  SoldierUnit: LightUnits[SoldierUnit],
-  ArcherUnit: LightUnits[ArcherUnit],
-  MageUnit: LightUnits[MageUnit],
-  KnightUnit: LightUnits[KnightUnit],
-  CatapultUnit: LightUnits[CatapultUnit],
-  ClericUnit: LightUnits[ClericUnit],
-  SummonUnit: LightUnits[SummonUnit],
-  SkeletonUnit: LightUnits[SkeletonUnit],
-  SpiderUnit: LightUnits[SpiderUnit]
-]
-
+# Preserve the existing table layout for the content hash and tools.
 const UnitTable*: array[FactionCount, array[UnitKind, UnitStats]] = [
-  LightUnits,
-  DarkUnits
+  BaseUnits,
+  BaseUnits
 ]
 
 proc unitOf*(player: int32, kind: UnitKind): UnitStats {.inline.} =
-  ## Returns one side's stats for a unit kind.
-  UnitTable[player mod FactionCount][kind]
+  ## Every player slot uses the same base stats for each unit kind.
+  BaseUnits[kind]
 
 proc mitigatedDamageTenths*(basic, piercing, armor: int32): int32 =
   ## Piercing ignores armor. Armor can absorb all of the basic damage.
@@ -515,7 +504,7 @@ proc towerUpgradeStats*(kind: TowerUpgrade): TowerUpgradeStats =
       damage: 50, splash: 16, cooldownTicks: 5 * TickRate,
       rangeTiles: 7, minRangeTiles: 2, requires: {BlacksmithBuilding})
 
-## Caster and summoned magic use the same Orc rules for both factions.
+## Spellcasting and summoning rules are shared by all players.
 const
   CasterMaxMana* = 255'i32
   CasterStartingMana* = 85'i32
@@ -545,7 +534,7 @@ proc casterManaRegenInterval*(kind: UnitKind): int32 =
   if kind == MageUnit: WarlockManaRegenTicks else: CasterManaRegenTicks
 
 proc unitMoveRating*(kind: UnitKind, carrying = false): int32 =
-  ## Returns the Orc walking rating shared by both player appearances.
+  ## Returns the unit's walking rating for every player.
   case kind
   of PeonUnit:
     if carrying: WorkerLoadedMoveRating else: WorkerMoveRating

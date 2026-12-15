@@ -260,7 +260,7 @@ when not defined(headless):
     sk.lobbyIcon("units", layout.left + vec2(24, 24), 36)
     sk.lobbyLabel("PLAYERS", layout.left + vec2(70, 22), 600, "LobbyHeading")
     sk.lobbyLabel(
-      if diplomacy: "Each player commands an independent faction."
+      if diplomacy: "Players can form alliances during the match."
       else: "Right-click a player card to change its team.",
       layout.left + vec2(24, 76), layout.leftWidth - 48, tint = LobbyMuted
     )
@@ -630,7 +630,8 @@ when not defined(headless):
           versus & ", " & $teamSize & (if teamSize == 1: " lane" else: " lanes")
         else:
           versus
-      elif config.diplomacySettings.enabled: $config.playerCount & " factions"
+      elif config.diplomacySettings.enabled:
+        $config.playerCount & (if config.playerCount == 1: " player" else: " players")
       else: $config.resolvedTeamCount() & " fixed teams",
       at + vec2(142, 88), width - 142
     )

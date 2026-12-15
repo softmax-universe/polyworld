@@ -234,10 +234,10 @@ proc towerUpgradeDetails*(kind: TowerUpgrade,
   result.production = "Selected Tower"
 
 proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
-  ## Unit stats use the same player/faction lookup as training and combat.
+  ## Unit stats use the same base values as training and combat.
   let stats = unitOf(player, kind)
   result.title = UnitNames[kind]
-  result.subtitle = if player mod FactionCount == DarkPlayer: "Dark unit" else: "Light unit"
+  result.subtitle = if kind.isTrainable: "Trainable unit" else: "Summoned unit"
   result.description =
     case kind
     of PeonUnit:
@@ -319,7 +319,7 @@ proc unitDetails*(kind: UnitKind, player = LightPlayer): DetailTooltip =
     result.requirements = "Research " & researchName(spellResearch(spell))
 
 proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
-  ## Describes the caster spellbooks shared by both factions.
+  ## Describes the caster spellbooks available to every player.
   let stats = spellStats(kind)
   result.title = spellName(kind)
   result.subtitle = UnitNames[stats.caster] & " spell"

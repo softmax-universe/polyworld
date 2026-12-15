@@ -367,8 +367,7 @@ proc currentStats*(
       subtitle:
         if not run.world.diplomacy.settings.enabled:
           run.world.diplomacy.settings.teamLabel(slot.int32)
-        elif slot mod FactionCount == 0: "LIGHT COMMANDER"
-        else: "DARK COMMANDER",
+        else: "COMMANDER",
       outcome: (if full: playerOutcome(slot) else: ""),
       portrait: unitSymbolKey(PeonUnit),
       portraitTint:
@@ -918,7 +917,7 @@ proc buildingName(kind: BuildingKind, owner = -1'i32): string =
   of GoldMineBuilding: "Gold Mine"
 
 proc unitName(kind: UnitKind): string =
-  ## Uses the shared roster name for both player appearances.
+  ## Uses the shared roster name for every player.
   UnitNames[kind]
 
 proc isPicked(id: int32, selectedIds: openArray[int32]): bool =

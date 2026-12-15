@@ -79,13 +79,19 @@ sidedir=-1
 teamoffset=3
 enemyoffset=0
 end if
+' Use the full economy and army strategy in every match.
+macromode=0
 if playercount=2 then
-macromode=1
+' In a duel the only enemy lane belongs to the other player.
+enemyoffset=1-selfseat
+focuslane=0
 seatrole=0
+laney=starthy
 estdelay=4
 else
-macromode=0
+focuslane=1
 seatrole=selfseat mod 3
+laney=43+46*seatrole
 end if
 openingmode=0
 aux1=0
@@ -125,8 +131,7 @@ helplane=-1
 rescueseat=-1
 rescuehplow=0
 solomode=0
-focuslane=1
-focusenemy=enemyoffset+1
+focusenemy=enemyoffset+focuslane
 focusswitchedtick=-300
 laneevaltick=0
 lanestate(0)=0
@@ -2268,7 +2273,7 @@ flag=1
 end if
 end if
 if flag=0 then
-daux=uy-(43+46*seatrole)
+daux=uy-laney
 if daux<0 then
 daux=0-daux
 end if
@@ -4953,7 +4958,7 @@ tx=starthx+26*sidedir
 ty=starthy
 else
 tx=mapdim\2-28*sidedir
-ty=43+46*seatrole
+ty=laney
 end if
 if tx<6 then
 tx=6

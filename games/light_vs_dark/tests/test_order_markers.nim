@@ -51,14 +51,17 @@ block fullQueueAndGroupDestinations:
     world = trafficFixture(0, "open").world
     first = world.worker()
     second = world.worker(x = 30, y = 32)
-  for unit in [first, second]:
-    doAssert world.applyMove(0, unit.id, 31, 30)
-    for i in 0 ..< MaxUnitOrders:
-      doAssert world.applyMove(0, unit.id, 32 + i.int32, 30, append = true)
+  # Spread the full queue across several rows of the 80-tile fixture.
+  var expected: seq[OrderMarker]
+  for i in 0 .. MaxUnitOrders:
+    let
+      x = 31 + i.int32 mod 32
+      y = 30 + i.int32 div 32
+    expected.add marker(x, y)
+    for unit in [first, second]:
+      doAssert world.applyMove(0, unit.id, x, y, append = i > 0)
   let markers = world.selectedOrderMarkers(@[first.id, second.id, first.id], 0)
-  doAssert markers.len == MaxUnitOrders + 1
-  for i, target in markers:
-    doAssert target == marker(31 + i.int32, 30)
+  doAssert markers == expected
   let
     left = fixedVec2(-0.2'fx, 0.1'fx)
     right = fixedVec2(0.2'fx, 0.1'fx)
@@ -68,7 +71,7 @@ block fullQueueAndGroupDestinations:
   doAssert world.selectedOrderMarkers(@[first.id, second.id], 0) == @[
     marker(40, 40, offset = left), marker(41, 40, offset = right),
     marker(40, 40, offset = right)]
-echo "All 32 queued destinations survive and formations retain exact offsets"
+echo "All queued destinations survive and formations retain exact offsets"
 
 block attackMoveKeepsItsDestinationDuringCombat:
   let

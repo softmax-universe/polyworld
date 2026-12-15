@@ -1,6 +1,6 @@
 # Passive research
 
-All players and both factions have the same four passive research categories.
+All players have the same four passive research categories.
 These are multiplayer technology rules, **not campaign-level unlocks**.
 They also have six independent spell unlocks described in
 [Spellcasting and healing](healing.md). Spell unlocks have one level and use
@@ -32,16 +32,16 @@ step ticks. Armor reduces basic damage, not piercing.
 
 ## Walking speed
 
-Both player appearances use original WC1's **Fast** setting as a baseline,
-then apply a shared **20% movement boost**. LvD adjusts unit speeds before
+All units use the original WC1 **Fast** setting as a baseline,
+with a **20% movement boost**. LvD adjusts unit speeds before
 applying that boost, including the Daemon's 20% reduction and cavalry's higher
 cruising speed. Displayed top speeds are rounded.
 
 | Unit | Speed rating | WC1 baseline tiles/s | LvD top speed (tiles/s) |
 |---|---:|---:|---:|
 | Worker, empty / carrying | 8 / 7 | 1.224 / 1.046* | 1.469 / 1.255* |
-| Soldier / Grunt | 7 | 1.046 | 1.255 |
-| Archer / Spearman | 8 | 1.224 | 1.255 |
+| Soldier | 7 | 1.046 | 1.255 |
+| Archer | 8 | 1.224 | 1.255 |
 | Rider (WC1 Knight / Raider), base / I / II | 8 / 9 / 10 | 1.224 / 1.379 / 1.629 | 1.763 / 1.949 / 2.249 |
 | Catapult | 4 | 0.562 | 0.674 |
 | Necrolyte / Warlock | 6 | 0.874 | 1.255 |
@@ -173,8 +173,8 @@ War1gus is a recreation, not original engine code.
 - Only the next tier is requested. The command never supplies a target tier.
 - One active research per building and no duplicate category anywhere for that
   player. Different categories can progress in separate eligible buildings.
-- The producer must have no training queue. Sanctums train both Orc caster
-  types, so their training and spell research cannot overlap.
+- The producer must have no training queue. A Sanctum cannot research spells
+  while training Necrolytes or Warlocks.
 - On the final countdown tick, the target tier becomes player-wide permanent
   state. Units have already advanced that tick; they use the new bonus next tick.
 - `Cancel` on a researching building clears research immediately. Destruction
@@ -211,7 +211,7 @@ through `ActionCast`.
 ## Verification
 
 `tests/test_research.nim` covers sequential tiers, affordability and prerequisites,
-category/building locks, cancellation/destruction, both-faction stat coverage,
+category/building locks, cancellation/destruction, stat changes across players,
 actual combat and movement, hashing and clone/restore, human command queue,
 submission codec, peer tick parity, serialized action replay and invalid payloads.
 `tests/test_research_network.nim` additionally exercises two human controls through

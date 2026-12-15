@@ -21,8 +21,6 @@
       --well: #10151c;
       --gold: #f0d27a;
       --gold-dim: #b49248;
-      --light: #508ce6;
-      --dark: #d25055;
       --wood: #c4a06a;
       --text: #eef2f7;
       --muted: #a8b3c4;
@@ -77,18 +75,13 @@
       border-radius: 12px; padding: 10px 12px;
     }
     .chip img { width: 28px; height: 28px; }
-    .side { font-weight: 700; font-size: 12px; letter-spacing: 0.14em; }
-    .side.light { color: var(--light); }
-    .side.dark { color: var(--dark); }
     .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 28px; }
     .unit-card, .build-card { padding: 14px; }
-    .unit-top { display: grid; grid-template-columns: 96px 96px 1fr; gap: 12px; align-items: start; margin-bottom: 10px; }
+    .unit-top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; margin-bottom: 10px; }
     .portrait {
       width: 96px; height: 120px; border-radius: 12px; overflow: hidden; background: #0c1016;
     }
     .portrait img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
-    .portrait.light { box-shadow: inset 0 0 0 2px var(--light); }
-    .portrait.dark { box-shadow: inset 0 0 0 2px var(--dark); }
     .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .stat {
       background: var(--well); border-radius: 8px; padding: 7px 8px;
@@ -101,19 +94,15 @@
     .build-top img {
       width: 72px; height: 72px; border-radius: 10px; object-fit: cover; background: #0c1016;
     }
-    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-    .pair img {
-      width: 100%; height: 72px; border-radius: 10px; object-fit: cover; background: #0c1016;
-    }
     .cost { display: flex; flex-wrap: wrap; gap: 10px; color: var(--gold); font-weight: 700; font-size: 13px; }
     .cost span { display: flex; align-items: center; gap: 4px; }
     footer { padding: 28px 0 48px; color: var(--muted); font-size: 13px; }
     @media (max-width: 980px) {
-      .facts, .split, .grid, .build-grid, .unit-top { grid-template-columns: 1fr 1fr; }
+      .facts, .split, .grid, .build-grid { grid-template-columns: 1fr 1fr; }
     }
     @media (max-width: 640px) {
       header.top { display: none; }
-      .facts, .split, .grid, .build-grid, .lanes, .unit-top, .pair, .stats { grid-template-columns: 1fr; }
+      .facts, .split, .grid, .build-grid, .lanes, .stats { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -133,7 +122,11 @@
 
   <main class="wrap">
     <p class="lede">
-      A real-time strategy match for any supplied roster of BASIC overlords.
+      Light vs Dark has one faction. Only the textures and colors vary between
+      players. Everyone has access to the same units, buildings, spells, and
+      upgrades, with identical costs and base stats.
+    </p>
+    <p class="lede">
       Each player gets a spawn zone, a main gold mine, and nearby expansions
       (two by default). Spoke or seeded random layouts keep starting zones
       apart, and the map grows with the roster. Gather gold and wood, raise
@@ -141,9 +134,9 @@
     </p>
 
     <section class="facts">
-      <div class="fact"><img src="../../../../polyworld_art/icons/units.png" alt=""><div><b>8</b><span>UNIT KINDS</span></div></div>
+      <div class="fact"><img src="../../../../polyworld_art/icons/units.png" alt=""><div><b>10</b><span>UNIT KINDS</span></div></div>
       <div class="fact"><img src="../../../../polyworld_art/icons/build.png" alt=""><div><b>8</b><span>BUILDINGS</span></div></div>
-      <div class="fact"><img src="../../../../polyworld_art/icons/gold.png" alt=""><div><b>800</b><span>STARTING GOLD</span></div></div>
+      <div class="fact"><img src="../../../../polyworld_art/icons/gold.png" alt=""><div><b>1000</b><span>STARTING GOLD</span></div></div>
       <div class="fact"><img src="../../../../polyworld_art/icons/wood.png" alt=""><div><b>400</b><span>STARTING WOOD</span></div></div>
       <div class="fact"><img src="../../../../polyworld_art/icons/food.png" alt=""><div><b>300</b><span>FOOD CAP</span></div></div>
     </section>
@@ -154,7 +147,7 @@
       <div class="split">
         <div>
           <p>
-            Each player starts with a town hall, five peasants or peons, 1000 gold,
+            Each player starts with a town hall, five workers, 1000 gold,
             and 400 wood. Neutral gold mines sit on the map. Trees give four
             wood trips then vanish. The hall supplies 10 starting food and each
             completed farm adds 4. Each player can have up to 300 food capacity
@@ -218,23 +211,23 @@
       <p class="kicker">THE ARMIES</p>
       <h2>Units</h2>
       <p>
-        Light and Dark share gold, wood, train time, and most combat numbers.
-        Both players share one CharGen roster with different skin and face looks.
-        The faction-colored elemental wears a grand laurel crown and has no face
-        or ears. Existing stat differences
-        remain listed below. Damage is
-        piercing / basic. Walking speeds include a 20% boost over measured WC1 Fast-setting rates, in tiles per second. Worker speeds show empty / carrying; the carrying rate (*) is an estimate. Cavalry shows base / upgrade I / upgrade II.
+        The cards show base stats. Each player researches upgrades independently.
+        In addition to the eight units shown below, Necrolytes can raise
+        Skeletons and Warlocks can summon Spiders.
+      </p>
+      <p>
+        Damage is listed as piercing / basic. Speeds are in tiles per second
+        and include the 20% movement boost. Worker speeds show empty / carrying
+        loads. The carrying speed (*) is an estimate. Rider speeds show the
+        base speed and the speeds after upgrades I and II.
       </p>
       <p class="muted">Unit art is CC0 CharGen. Pickaxe and bomb models are still
         missing; interaction and ranged animations use temporary CC0 clips.</p>
       <div class="grid">
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_0.png" alt="Peon" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_0.png" alt="Peon" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_0.png" alt="Worker" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT PEON</div>
-              <div class="side dark">DARK PEON</div>
               <h3>Worker</h3>
               <div class="muted">Town hall · 400 gold · 15s</div>
             </div>
@@ -252,11 +245,8 @@
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_1.png" alt="Swordsman" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_1.png" alt="Swordsman" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_1.png" alt="Soldier" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT SWORDSMAN</div>
-              <div class="side dark">DARK SWORDSMAN</div>
               <h3>Soldier</h3>
               <div class="muted">Barracks · 400 gold · 12s</div>
             </div>
@@ -273,12 +263,9 @@
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_2.png" alt="Archer" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_2.png" alt="Archer" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_2.png" alt="Archer" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT ARCHER</div>
-              <div class="side dark">DARK ARCHER</div>
-              <h3>Ranged</h3>
+              <h3>Archer</h3>
               <div class="muted">Barracks · mill · 450g 50w · 14s</div>
             </div>
           </div>
@@ -295,11 +282,8 @@
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_3.png" alt="Warlock" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_3.png" alt="Warlock" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_3.png" alt="Warlock" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT WARLOCK</div>
-              <div class="side dark">DARK WARLOCK</div>
               <h3>Warlock</h3>
               <div class="muted">Sanctum · 1500 gold · 36s</div>
             </div>
@@ -312,16 +296,13 @@
             <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.049</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>3</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Both appearances use Orc stats. Range 2. Cooldown about 1.21s. Starts with 85/255 mana; attacks cost 5. Research Spiders, Poison Cloud, and Daemon at the Sanctum.</p>
+          <p class="diff">Range 2. Cooldown about 1.21s. Starts with 85/255 mana; attacks cost 5. Research Spiders, Poison Cloud, and Daemon at the Sanctum.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_4.png" alt="Rider" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_4.png" alt="Rider" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_4.png" alt="Rider" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT RIDER</div>
-              <div class="side dark">DARK RIDER</div>
               <h3>Rider</h3>
               <div class="muted">Barracks · Lizard Den + smith · 850g · 16s</div>
             </div>
@@ -338,12 +319,9 @@
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_5.png" alt="Bomber" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_5.png" alt="Bomber" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_5.png" alt="Catapult" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT BOMBER</div>
-              <div class="side dark">DARK BOMBER</div>
-              <h3>Bomber</h3>
+              <h3>Catapult</h3>
               <div class="muted">Barracks · smith + mill · 900g 200w · 20s</div>
             </div>
           </div>
@@ -360,11 +338,8 @@
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_6.png" alt="Necrolyte" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_6.png" alt="Necrolyte" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_6.png" alt="Necrolyte" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT NECROLYTE</div>
-              <div class="side dark">DARK NECROLYTE</div>
               <h3>Necrolyte</h3>
               <div class="muted">Sanctum · 700 gold · 16s</div>
             </div>
@@ -377,16 +352,13 @@
             <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.049</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>3</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Both appearances use Orc stats. Range 2. Cooldown 1s. Starts with 85/255 mana; attacks cost 5. Research Raise Dead, Dark Vision, and Flesh Bind at the Sanctum. Auto Heal and Auto Raise start on and have separate toggles. Researched Flesh Bind restores up to 25 HP for 0.3 mana per HP (rounded up per cast), with a 0.29s cooldown; Raise Dead uses 70 mana per skeleton from a visible nearby corpse.</p>
+          <p class="diff">Range 2. Cooldown 1s. Starts with 85/255 mana; attacks cost 5. Research Raise Dead, Dark Vision, and Flesh Bind at the Sanctum. Auto Heal and Auto Raise start on and have separate toggles. Researched Flesh Bind restores up to 25 HP for 0.3 mana per HP (rounded up per cast), with a 0.29s cooldown; Raise Dead uses 70 mana per skeleton from a visible nearby corpse.</p>
         </article>
 
         <article class="unit-card">
           <div class="unit-top">
-            <div class="portrait light"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_7.png" alt="Daemon" width="256" height="256"></div>
-            <div class="portrait dark"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/1_7.png" alt="Daemon" width="256" height="256"></div>
+            <div class="portrait"><img src="../../../../polyworld_art/characters/chargen/portraits/lvd/0_7.png" alt="Daemon" width="256" height="256"></div>
             <div>
-              <div class="side light">LIGHT DAEMON</div>
-              <div class="side dark">DARK DAEMON</div>
               <h3>Daemon</h3>
               <div class="muted">Warlock spell · 255 mana · 8000-gold research · 56s research · no food</div>
             </div>
@@ -399,7 +371,7 @@
             <div class="stat"><img src="../../../../polyworld_art/icons/move.png" alt=""><div><b>1.076</b><span class="muted">TILES / SEC</span></div></div>
             <div class="stat"><img src="../../../../polyworld_art/icons/day.png" alt=""><div><b>8</b><span class="muted">SIGHT</span></div></div>
           </div>
-          <p class="diff">Both factions use Orc Daemon rules. 660 HP, 100 basic damage, range 2, and a 0.92s attack interval. Summoned magic decays over time.</p>
+          <p class="diff">660 HP, 100 basic damage, range 2, and a 0.92s attack interval. Summoned magic decays over time.</p>
         </article>
       </div>
     </section>
@@ -415,7 +387,7 @@
         plan before the foundation appears refunds its full payment.
       </p>
       <p>
-        Same costs and hit points on both sides. Build times use the shared WC1 Fast clock conversion. <a href="research.md#shared-fast-timing">Timing sources and remaining estimates</a>. Gold mines are neutral, 45,000 on the main and
+        Build times use the shared WC1 Fast clock conversion. <a href="research.md#shared-fast-timing">Timing sources and remaining estimates</a>. Gold mines are neutral, 45,000 on the main and
         25,000 on expansions.
       </p>
       <div class="build-grid">
@@ -431,10 +403,6 @@
             </div>
           </div>
           <p class="diff">2500 HP. 20s. 4×3. +10 food. Gold and wood drop-off. Trains workers. Multiple Halls allowed; new Halls must stay outside a five-tile circular zone centered on each gold mine.</p>
-          <div class="pair">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Light hall" width="256" height="256">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/town_hall.png" alt="Dark hall" width="256" height="256">
-          </div>
         </article>
         <article class="build-card">
           <div class="build-top">
@@ -461,10 +429,6 @@
             </div>
           </div>
           <p class="diff">800 HP. 30s. 3×3. Trains soldiers, ranged, riders, siege.</p>
-          <div class="pair">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/barracks.png" alt="Light barracks" width="256" height="256">
-            <img src="../../../../polyworld_art/terrain/lvd_buildings/portraits/barracks.png" alt="Dark barracks" width="256" height="256">
-          </div>
         </article>
         <article class="build-card">
           <div class="build-top">

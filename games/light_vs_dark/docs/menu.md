@@ -79,7 +79,12 @@ implementation, including restoring window drag and resize controls on release.
 
 ## Playing
 
-Default matches are **FFA**: other players are enemies immediately, independent of Light/Dark art or color. Military units automatically acquire visible enemies while idle; attack-move acquires enemies along the route, and explicit attacks chase visible targets into range. The explicit `diplomacySettings.neutralStart: true` config option retains neutral-start diplomacy; peace/alliance mechanics are not removed.
+Default matches are **FFA**. All other players start as enemies. Everyone plays
+the same faction. Textures and colors distinguish players and have no effect on
+gameplay. Idle military units automatically target visible enemies. Attack-move
+targets enemies along the route, and explicit attacks chase visible targets
+into range. Set `diplomacySettings.neutralStart: true` to start neutral and
+negotiate peace or alliances.
 
 Automatic attacks and attack-move prioritize military units, then Workers, then Towers, then other buildings. Units reconsider targets as they fight. Melee units can leave their position to engage a higher-priority enemy in sight. Ranged units prioritize enemies up to 25% beyond their firing range over buildings and move closer to fire. Hold Position limits automatic attacks to targets already in range.
 
@@ -246,8 +251,8 @@ Sanctum selections show both Necrolyte and Warlock training and all spell resear
 Select a Necrolyte or Warlock for its three spell cards and mana bar. Click a
 spell or press its key directly. Necrolytes use Raise Dead, Dark Vision,
 and Flesh Bind; Warlocks use Spiders, Poison Cloud, and Daemon. Summons are created
-with mana after research and are not trained at buildings. Both factions use
-the same spell rules. Necrolytes start with **Auto Heal: On**. Once Flesh Bind is
+with mana after research and are not trained at buildings.
+Necrolytes start with **Auto Heal: On**. Once Flesh Bind is
 researched, they spend mana to heal nearby wounded friendly units. **E** toggles
 Auto Heal, and **K** selects a manual Flesh Bind target. The toggle shows On, Off
 or Mixed and persists across orders. Turn it off to reserve mana;
@@ -349,7 +354,7 @@ shown locally as **No Town Hall — defeat in Ns**. Founding a replacement
 construction site cancels the warning and deadline. Spectators do not see
 another player's countdown.
 
-Daemons retain the grand laurel crown and the owning faction's color. Skeletons
+Daemons retain the grand laurel crown and their owner's color. Skeletons
 and spiders use their own procedural summoned forms.
 
 ## Browser build

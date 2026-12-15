@@ -40,4 +40,4 @@ under their entire footprint. Large, immovable boulders occupy forest tiles
 along road edges.
 
 Use `--map-layout battle` for an even number of seats on the command line.
-Without explicit team assignments, seats alternate between the two sides.
+Without explicit team assignments, seats alternate between the two teams.

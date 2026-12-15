@@ -1,7 +1,7 @@
 # Spellcasting and healing
 
-Both player appearances use Necrolytes and Warlocks, based on the WC1 Orc caster
-roster. There are six researched spells, three per caster type. Flesh Bind replaces
+Every player can train Necrolytes and Warlocks at the Sanctum.
+There are six researched spells, three per caster type. Flesh Bind replaces
 the original Unholy Armor with healing. Necrolytes cannot cast Warlock spells,
 and Warlocks cannot cast Necrolyte spells. Basic attacks are separate from these
 six unlocks. Necrolytes automatically heal nearby wounded friendly units after
@@ -13,7 +13,7 @@ The Sanctum trains both caster types and researches every spell. Casters cost
 reference values are 800 and 900 frames: 16 and 18 LvD seconds using the shared
 [Fast timing calibration](research.md#shared-fast-timing).
 
-Both appearances use identical caster stats: 40 HP, zero armor, six piercing
+Necrolytes and Warlocks each have 40 HP, zero armor, six piercing
 damage, range two, sight six, and the Soldier's walking speed of about 1.255
 tiles per game second.
 Necrolyte attacks have a 50-frame reference cooldown (1 second); Warlock attacks

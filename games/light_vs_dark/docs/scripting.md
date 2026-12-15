@@ -155,7 +155,7 @@ before release. All exposed units can take stone impact damage regardless of
 ownership. A ground attack repeats at the chosen point until replaced or
 cancelled; if another order is queued, it proceeds after one shot launches.
 
-Peons and Peasants can perform a weak melee attack when explicitly ordered,
+Workers can perform a weak melee attack when explicitly ordered,
 including attack-move and queued orders. This is a custom LvD rule: one basic
 plus one piercing damage, range one, every 1.5 seconds. Weapon upgrades do not
 increase worker damage. They have 40 HP, the same seven-tile sight as Archers, and armor 0/2/4 from
@@ -438,9 +438,8 @@ to inspect pending research, or pass a ticket to `cancelResearch(building, ticke
 to remove that waiting order.
 
 Spell research kinds `4..9` are Raise Dead, Dark Vision, Flesh Bind, Summon
-Spiders, Poison Cloud, and Summon Daemon. These are independent one-time unlocks,
-not sequential passive tiers. Both factions use these spellbooks, with Flesh
-Bind replacing the original Orc invulnerability spell.
+Spiders, Poison Cloud, and Summon Daemon. Each player can research these spells
+independently in any order. Each spell unlocks once per player.
 
 Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, second)`
 and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map

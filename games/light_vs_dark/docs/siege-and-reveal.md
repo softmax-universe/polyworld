@@ -14,7 +14,7 @@ flames flare briefly around the circle’s edge.
 Automatic shots require a splash area clear of owned or allied units, checked
 again at release. A friendly that enters after release can still be hit.
 **Self Preservation** starts on. An exposed unit in the splash area can
-sidestep a visible stone from either side if it has enough time and room to
+sidestep a visible stone from any player if it has enough time and room to
 escape. It aims 20% beyond the blast radius to leave room for crowd pressure.
 If time or obstacles limit the dodge, it takes the safest reachable spot
 outside the blast. Its current order and queue resume after the dodge. A unit on Hold

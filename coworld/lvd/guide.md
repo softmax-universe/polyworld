@@ -2,7 +2,9 @@
 
 BASIC overlords gather resources, build armies, and fight. Every agent on the winning team scores 1, including in matches decided at the time limit. In a draw, every agent scores 0.
 
-Each slot commands an independent player. Even slots use Light stats and odd slots use Dark stats. Platform slots are zero-based. Upload a `.bas` file containing BASIC source. The game reads the staged file directly, with no player container or network connection.
+Light vs Dark has one faction. Only the textures and colors vary between players. Everyone has access to the same units, buildings, spells, and upgrades, with identical costs and base stats. Each player researches upgrades independently.
+
+Player slots are numbered from zero. Upload a `.bas` file containing BASIC source for each player. The game reads the staged file directly, with no player container or network connection.
 
 Start with the bundled `players/base.bas`. The [game documentation](https://github.com/Metta-AI/polyworld/blob/main/games/light_vs_dark/docs/index.html) describes observations and available BASIC commands. The same source is available under `games/light_vs_dark/bots.nim` and `content.nim`.
 
@@ -34,12 +36,12 @@ payment is due and either resource is short, the full cost is deducted as
 soon as both are available. The worker lays the foundation on arrival once the
 site is clear and paid for. Discarding a plan before the foundation appears
 refunds any payment in full. The building grants vision once complete.
-You can plan in fog. If your side spots an enemy unit or building on a
+You can plan in fog. If you spot an enemy unit or building on a
 planned site, the worker drops that site and keeps the rest of its orders.
 
 Starting gold mines contain 45,000 gold. Expansion mines contain 25,000 gold.
-Units, buildings, terrain, trees, rocks, and faction symbols use the cleared
-Polyworld art library. Faction colors and building trims vary between matches
+Units, buildings, terrain, trees, rocks, and player symbols use the cleared
+Polyworld art library. Player colors and building trims vary between matches
 and remain consistent when replaying a match.
 
 ## Rosters and maps
@@ -68,7 +70,7 @@ clusters need more room. The current tile and memory limit is 4096 per side;
 impossible settings fail with a descriptive error. Hosted configurations
 accept `map_layout`, `map_size`, `expansions`, and `min_distance`.
 
-Battle Map places teammates on the same side and creates one lane per opposing
+Battle Map groups teammates together and creates one lane per opposing
 pair. Each player starts with their own mine and has four expansion mines.
 Each lane has one contested center mine. Forest paths connect all lanes.
 Provide two equal fixed teams, or omit `teams` to alternate seats between
@@ -110,7 +112,7 @@ Replays require a client with the matching gameplay version.
 ## Diplomacy and the base policy
 
 In an optional negotiated match, everyone starts neutral. Only players at war can damage each other. A war
-declaration starts a warning before either side can attack. Peace and alliance
+declaration starts a warning before either player can attack. Peace and alliance
 offers require the other player's agreement. Peace stops combat immediately;
 alliances share live vision between direct allies. Ending an alliance takes
 twice the war warning, with vision shared until that deadline. A separate war

@@ -4506,9 +4506,8 @@ proc handleInHall(w: World, index: int32) =
 
 proc handleMineArrival(w: World, index: int32) =
   ## Puts a peon inside a mine when there is room, or leaves it queuing.
-  if w.units[index].carryGold > 0 or w.units[index].carryWood > 0:
-    ## Never walk a full load back into the ground.
-    w.beginDropOff(index, w.units[index].carryWood > 0)
+  if w.units[index].carryGold > 0:
+    w.beginDropOff(index, false)
     return
   let mine = w.buildingIndex(w.units[index].sourceId)
   if mine < 0 or w.buildings[mine].goldLeft <= 0 or
@@ -4528,6 +4527,8 @@ proc handleMineArrival(w: World, index: int32) =
   if w.occupancy[entrance] == w.units[index].id:
     w.occupancy[entrance] = NoEntity
   w.buildings[mine].goldLeft -= carried
+  # Keep wood through travel and the mine queue. Only admission discards it.
+  w.units[index].carryWood = 0
   w.units[index].carryGold = carried
   inc w.buildings[mine].minersInside
   w.units[index].state = UnitInMine
@@ -4554,6 +4555,8 @@ proc handleTreeArrival(w: World, index: int32) =
         unit.targetTile = altTile
         w.setGoal(index, approach)
         return
+  # Walking to a tree or being redirected to another tree keeps carried gold.
+  unit.carryGold = 0
   unit.state = UnitChopping
   unit.stateTicks = ChopTicks
   unit.animation = AttackAnimation
@@ -7046,11 +7049,9 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
         w.units[index].isConstructionLocked)) or
       isTree notin 0'i32 .. 1'i32:
     return false
-  ## Mine assignments deliver existing cargo first. Tree assignments discard
-  ## carried gold when they start so the worker can switch directly to wood.
-  let carrying = w.units[index].carryGold > 0 or w.units[index].carryWood > 0
   w.trace("harvest order to unit " & $unitId & " in state " &
-    $w.units[index].state & " carrying " & $carrying & " target " & $target)
+    $w.units[index].state & " carrying " & $w.units[index].carryGold &
+    " gold and " & $w.units[index].carryWood & " wood, target " & $target)
 
   ## Validate the resource completely before anything is written, so a
   ## refusal is genuinely a no-op and needs no replay entry.
@@ -7074,17 +7075,17 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       w.map.tileIndex(w.units[index].targetTile) == target:
     # A repeated click leaves the current swing in progress.
     return true
-  # Even a worker sent straight to a depot stops fighting or chopping.
+  # Deliver same-resource loads as usual. Switching resources goes directly
+  # to the new job, keeping the old load until the worker actually starts.
   w.clearOrder(w.units[index], false)
   if isTree == 0:
-    if carrying:
+    if w.units[index].carryGold > 0:
       w.units[index].sourceId = target
-      w.beginDropOff(index, w.units[index].carryWood > 0)
+      w.beginDropOff(index, false)
     else:
       w.beginMineTrip(index, target)
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
-    w.units[index].carryGold = 0
     w.units[index].harvestCenter = center
     if w.units[index].carryWood >= WoodPerTrip:
       w.units[index].targetTile = center

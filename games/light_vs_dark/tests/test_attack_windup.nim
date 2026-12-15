@@ -80,7 +80,8 @@ block loadedWorkerChangesJobs:
   for tick in 1 .. PeonUnit.attackWindupTicks: w.tickWorld(nil)
   let hp = target.hp
   doAssert w.applyHarvest(0, worker.id, FirstMineId, 0)
-  doAssert worker.state == UnitToDropWood and worker.attackReleaseTick == 0
+  doAssert worker.state == UnitToMine and worker.attackReleaseTick == 0
+  doAssert worker.carryWood == WoodPerTrip
   w.tickWorld(nil)
   doAssert target.hp == hp
 

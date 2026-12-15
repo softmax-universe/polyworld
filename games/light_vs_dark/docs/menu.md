@@ -123,7 +123,12 @@ Click another row to switch players, or click the same row again for global view
 Scroll over the panel to reach rows that do not fit on screen. Player-controlled
 games hide this panel entirely, including its mouse-input area.
 
-Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
+Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work. They never overlap to force through a one-cell corridor.
+
+Workers switching resources keep their load while walking or waiting. They
+discard gold when they start chopping and wood when they enter a mine.
+To keep the resources, send the worker to deposit first, then Shift-click
+the new resource.
 
 Each complete axe swing gathers 5 wood in 1.5 seconds. Clicking the same tree
 again leaves the swing alone. Stopping or switching trees loses the unfinished

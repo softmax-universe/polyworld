@@ -77,6 +77,99 @@ block lumberMillAcceptsOnlyWood:
       doAssert fixture.world.players[0].woodGathered ==
         (if wood: 100 else: 0)
 
+block switchingResourcesDiscardsCargoOnlyWhenWorkStarts:
+  for toTree in [false, true]:
+    for queued in [false, true]:
+      let
+        f = fixture()
+        w = f.world
+        worker = f.worker
+        start = if toTree: tile2(20, 11) else: tile2(53, 40)
+        target = if toTree: f.tree else: FirstMineId
+        travelling = if toTree: UnitToTree else: UnitToMine
+        working = if toTree: UnitChopping else: UnitInMine
+        stock = (w.players[0].gold, w.players[0].wood)
+      w.place(worker, start)
+      if toTree: worker.carryGold = GoldPerTrip
+      else: worker.carryWood = WoodPerTrip
+      let cargo = (worker.carryGold, worker.carryWood)
+      if queued:
+        doAssert w.applyMove(0, worker.id, start.x, start.y)
+      doAssert w.applyHarvest(0, worker.id, target, int32(toTree), append = queued)
+      doAssert (worker.carryGold, worker.carryWood) == cargo
+      if queued: doAssert worker.orderQueue.len == 1
+      var walked = false
+      for tick in 0 ..< TickRate * 10:
+        w.tickWorld(nil)
+        if worker.state == working: break
+        doAssert (worker.carryGold, worker.carryWood) == cargo
+        if worker.state == travelling and not walked:
+          walked = true
+          let stopped = w.clone()
+          doAssert stopped.applyCancel(0, worker.id)
+          stopped.tickWorld(nil)
+          let idle = stopped.units[stopped.unitIndex(worker.id)]
+          doAssert idle.state == UnitIdle and (idle.carryGold, idle.carryWood) == cargo
+      doAssert walked and worker.state == working
+      doAssert worker.carryWood == 0
+      doAssert worker.carryGold == (if toTree: 0 else: GoldPerTrip)
+      doAssert (w.players[0].gold, w.players[0].wood) == stock
+      doAssert w.players[0].goldGathered == 0 and w.players[0].woodGathered == 0
+
+block waitingForMineKeepsPartialWood:
+  let
+    w = trafficFixture(0, "miners").world
+    first = w.spawnUnit(0, PeonUnit, tile2(56, 39))
+    second = w.spawnUnit(0, PeonUnit, tile2(56, 41))
+    worker = w.units[w.unitIndex(second)]
+  doAssert w.applyHarvest(0, first, FirstMineId, 0)
+  w.tickWorld(nil)
+  doAssert w.units[w.unitIndex(first)].state == UnitInMine
+  worker.carryWood = WoodPerChop
+  doAssert w.applyHarvest(0, second, FirstMineId, 0)
+  w.tickWorld(nil)
+  doAssert worker.state == UnitToMine and worker.carryWood == WoodPerChop
+  let depleted = w.clone()
+  depleted.buildings[depleted.buildingIndex(FirstMineId)].goldLeft = 0
+  depleted.tickWorld(nil)
+  let waiting = depleted.units[depleted.unitIndex(second)]
+  doAssert waiting.state == UnitIdle and waiting.carryWood == WoodPerChop
+  for tick in 0 ..< MineTicks + 1:
+    if worker.state == UnitInMine: break
+    doAssert worker.carryWood == WoodPerChop
+    w.tickWorld(nil)
+  doAssert worker.state == UnitInMine and worker.carryWood == 0
+  doAssert w.players[0].woodGathered == 0
+
+block depletedTreeKeepsCarriedGold:
+  let f = fixture()
+  f.worker.carryGold = GoldPerTrip
+  doAssert f.world.applyHarvest(0, f.worker.id, f.tree, 1)
+  f.world.treeWood[f.tree] = 0
+  f.world.tickWorld(nil)
+  doAssert f.worker.state == UnitIdle and f.worker.carryGold == GoldPerTrip
+
+block depositBeforeSwitchingSavesTheLoad:
+  for toTree in [false, true]:
+    let
+      f = fixture()
+      w = f.world
+      worker = f.worker
+      target = if toTree: f.tree else: FirstMineId
+      depot = if toTree: f.hall else: f.mill
+      travelling = if toTree: UnitToTree else: UnitToMine
+    if toTree: worker.carryGold = GoldPerTrip
+    else: worker.carryWood = WoodPerChop
+    let cargo = (worker.carryGold.int64, worker.carryWood.int64)
+    doAssert w.applyDeposit(0, worker.id, depot)
+    doAssert w.applyHarvest(0, worker.id, target, int32(toTree), append = true)
+    for tick in 0 ..< TickRate * 40:
+      w.tickWorld(nil)
+      if worker.state == travelling: break
+    doAssert worker.state == travelling
+    doAssert worker.carryGold == 0 and worker.carryWood == 0
+    doAssert (w.players[0].goldGathered, w.players[0].woodGathered) == cargo
+
 block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
   let
     fixture = fixture()

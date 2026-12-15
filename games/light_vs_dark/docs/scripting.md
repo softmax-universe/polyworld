@@ -191,8 +191,10 @@ harvesting successor waits until the current worker has deposited its load.
 tree tile index with `isTree = 1`. `deposit` and `queueDeposit` take a depot entity
 ID. Town Halls accept gold and wood; Lumber Mills accept wood only. Automatic
 deliveries choose the nearest completed, owned depot that accepts the cargo.
-Starting a tree harvest discards carried gold without crediting it to the player.
-Queued tree orders do this when they start, not when they are appended.
+When switching resources, workers keep their load through travel and waiting.
+Entering `UnitChopping` discards gold. Entering `UnitInMine` discards wood.
+Neither credits the stockpile. To save the load, use `deposit` followed by
+`queueHarvest`.
 
 Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
 Mining and depot delivery each take 39 simulation ticks (1.625 seconds)

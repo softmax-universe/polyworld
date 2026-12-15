@@ -37,6 +37,55 @@ type
     panel*, rows*: Rect
     back*, importButton*, folderButton*, refresh*: Rect
 
+when defined(emscripten):
+  {.emit: """
+  #include <emscripten.h>
+  EM_JS(void, polyworldReplayMenu, (int active), {
+    if (active) {
+      Module.replayImports = Module.createReplayImports(Module.canvas);
+    } else if (Module.replayImports) {
+      Module.replayImports.close();
+      Module.replayImports = null;
+    }
+  });
+  EM_JS(void, polyworldPickReplay, (), {
+    Module.replayImports.pick();
+  });
+  EM_JS(int, polyworldPollReplay, (char* text, int capacity), {
+    const file = Module.replayImports.poll();
+    if (!file) return 0;
+    stringToUTF8(file.error || file.name, text, capacity);
+    if (file.error) return -1;
+    Module.replayImports.bytes = file.bytes;
+    return file.bytes.length;
+  });
+  EM_JS(void, polyworldCopyReplay, (char* output), {
+    HEAPU8.set(Module.replayImports.bytes, output);
+    Module.replayImports.bytes = null;
+  });
+  """.}
+  proc polyworldReplayMenu(active: cint) {.importc, nodecl.}
+  proc polyworldPickReplay() {.importc, nodecl.}
+  proc polyworldPollReplay(text: cstring, capacity: cint): cint {.importc, nodecl.}
+  proc polyworldCopyReplay(output: cstring) {.importc, nodecl.}
+
+  proc setBrowserReplayMenu*(active: bool) =
+    polyworldReplayMenu(cint(active))
+
+  proc pickBrowserReplay*() =
+    polyworldPickReplay()
+
+  proc pollBrowserReplay*(): tuple[name, bytes: string] =
+    ## Consume one bounded read from either the file picker or the canvas.
+    var text: array[1024, char]
+    let size = polyworldPollReplay(cast[cstring](text.addr), text.len)
+    if size < 0:
+      raise newException(ReplayError, $cast[cstring](text.addr))
+    if size > 0:
+      result.name = $cast[cstring](text.addr)
+      result.bytes = newString(size)
+      polyworldCopyReplay(result.bytes.cstring)
+
 proc initReplayBrowser*(
   library: ReplayLibrary, message = "", directory = ""
 ): ReplayBrowserState =
@@ -191,13 +240,17 @@ proc drawReplayBrowser*(
   sk.drawLabel(style.title, vec2(layout.panel.x, 14),
     vec2(layout.panel.w, 56), style.titleColor, "LobbyTitle",
     if style.centerTitle: CenterAlign else: LeftAlign)
-  if not style.browserStorage:
-    if sk.lobbyButton("Import replay", layout.importButton.xy,
+  if sk.lobbyButton("Import replay", layout.importButton.xy,
       layout.importButton.w):
-        result.action = ImportReplayFile
-    if not style.managedStorage and sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
+    result.action = ImportReplayFile
+  if style.browserStorage or style.managedStorage:
+    let hint = "or drop a .replay file here"
+    let width = layout.refresh.x - layout.folderButton.x - 12
+    if sk.getTextSize("LobbyBody", hint).x <= width:
+      sk.lobbyLabel(hint, layout.folderButton.xy, width, tint = style.mutedColor)
+  elif sk.lobbyButton(folderButtonLabel(), layout.folderButton.xy,
       layout.folderButton.w):
-        result.action = OpenReplayFolder
+    result.action = OpenReplayFolder
   if sk.lobbyButton("Refresh", layout.refresh.xy, layout.refresh.w,
     if style.navigationIcons: "loop" else: ""):
     result.action = RefreshReplays
@@ -272,10 +325,7 @@ proc drawReplayBrowser*(
   if entries.len == 0:
     sk.lobbyLabel("No saved replays yet.", layout.rows.xy + vec2(20, 38),
       rowWidth - 40, "LobbyHeading")
-    let hint = if style.browserStorage:
-      "Turn on Save replay in game setup."
-      else: "Enable Save replay in game setup, or import a replay file."
-    sk.lobbyLabel(hint,
+    sk.lobbyLabel("Enable Save replay in game setup, or import a replay file.",
       layout.rows.xy + vec2(20, 82), rowWidth - 40, tint = style.mutedColor)
   sk.popClipRect()
   if selected >= 0 and window.buttonPressed[KeyEnter]:

@@ -38,9 +38,10 @@ proc setupEmscripten*(
           repoDir / "src" / "polyworld" / "emscripten.html"
       shellFile = outputDir / "shell.html"
     var preJs = ""
-    when not defined(replayViewer):
+    if not defined(replayViewer) or game == "lvd":
       preJs = "--pre-js " & quoteShell(
         repoDir / "src" / "polyworld" / "webinputs.js")
+    when not defined(replayViewer):
       for path in preJsFiles:
         preJs.add " --pre-js " & quoteShell(path)
     var preload = "--preload-file " & quoteShell(dataDir & "@/polyworld_art")

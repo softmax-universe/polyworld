@@ -28,6 +28,9 @@ when defined(emscripten):
     browserReplaySaveStatus*: string
     browserReplaySaveFailed*: bool
 
+  proc beginBrowserReplayImport*(bytes, name: string): FileStoreRequest =
+    Library.beginReplayStoreImport(bytes, name).request
+
   proc browserReplaySavePending*(): bool =
     saveRequest.pending
 

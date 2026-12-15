@@ -18,10 +18,12 @@ survive local menu startup.
 The browser's **Replays** menu shows recordings saved in the current browser
 profile for this site. **Save replay** in Battle Setup automatically records
 completed matches. The same command in the match menu saves the current
-recording. Watch compatible replays or download the original `.replay` file
-from the library. The browser keeps up to 40 LvD recordings and 64 MiB of
-replay data, removing the oldest as space is needed. Download a replay to
-keep it independently of browser storage.
+recording. Choose **Import replay** or drop a `.replay` file anywhere on the
+**Replays** screen to add it to your library. The browser also accepts
+gzip-compressed `.replay.gz` files. Use **Watch** to play a compatible recording
+or **Download** to keep a copy outside the browser. The library holds up to
+40 LvD recordings and 64 MiB of replay data. It removes the oldest recordings
+first when it needs space.
 Local matches run at 120% of the simulation clock in real time. New multiplayer
 rooms use the relay's nearest whole rate, 29 ticks per real second. Pausing
 affects the shared match. `--play` and `--speed` control local games and file

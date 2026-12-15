@@ -21,6 +21,63 @@
     ? (maxReplayBytes / bytesPerMebibyte) + " MiB"
     : maxReplayBytes + " bytes";
 
+  Module["createReplayImports"] = function createReplayImports(canvas) {
+    // Queue File handles, then read just one recording per storage write.
+    const files = [];
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".replay,.replay.gz";
+    input.hidden = true;
+    input.onchange = () => {
+      files.push(...input.files);
+      input.value = "";
+    };
+    document.body.appendChild(input);
+
+    function drop(event) {
+      // Windy's default canvas handler would read every file before checking
+      // its size. Claim the drop first and use the same limits as replay URLs.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      files.push(...event.dataTransfer.files);
+    }
+    canvas.addEventListener("drop", drop, {capture: true});
+
+    let reading = false;
+    let ready = null;
+    async function read(file) {
+      reading = true;
+      try {
+        if (file.size > maxReplayBytes) {
+          throw new Error("Replay exceeds the " + replayByteLimit + " size limit.");
+        }
+        const bytes = await readReplay(file.stream());
+        if (!bytes.length) throw new Error("The replay is empty.");
+        ready = {name: file.name.replace(/\.replay\.gz$/i, ".replay"), bytes};
+      } catch (error) {
+        ready = {error: error.message || "Could not read the replay."};
+      }
+      reading = false;
+    }
+    return {
+      pick() { input.click(); },
+      poll() {
+        const result = ready;
+        ready = null;
+        if (!result && !reading && files.length) read(files.shift());
+        return result;
+      },
+      close() {
+        canvas.removeEventListener("drop", drop, {capture: true});
+        input.remove();
+        files.length = 0;
+      }
+    };
+  };
+
+  // The standalone replay viewer supplies its own initial arguments and tape.
+  if (Module["polyworldReplayViewer"]) return;
+
   if (replayUrls.length === 0) {
     var fragment = new URLSearchParams((window.location.hash || "").slice(1));
     replayUrls = fragment.getAll("replay").filter(Boolean);
@@ -175,8 +232,8 @@
     return bytes;
   }
 
-  async function readReplay(response) {
-    var bytes = await readReplayBody(response.body);
+  async function readReplay(stream) {
+    var bytes = await readReplayBody(stream);
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
       if (typeof DecompressionStream === "undefined") {
         throw new Error("This browser cannot open gzip-compressed replays.");
@@ -201,7 +258,7 @@
               throw new Error(response.status + " " + response.statusText);
             }
             return input.kind === "replay"
-              ? readReplay(response)
+              ? readReplay(response.body)
               : response.arrayBuffer().then(function bytes(buffer) {
                 return new Uint8Array(buffer);
               });

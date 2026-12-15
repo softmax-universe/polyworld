@@ -133,4 +133,63 @@ for (const invalid of [0, -1, 3.5, Infinity, "128", Number.MAX_SAFE_INTEGER + 1]
     /polyworldMaxReplayBytes must be a positive safe integer/);
 }
 
-console.log("Browser input arguments and bounded replay loading passed");
+// A menu visit owns its picker and drop listener. No URL input is required.
+const canvas = new EventTarget();
+let picker;
+const Module = {polyworldMaxReplayBytes: customLimit};
+vm.runInNewContext(source, {
+  Module, URL, URLSearchParams, Uint8Array, Blob, DecompressionStream,
+  window: {location: {search: ""}},
+  document: {
+    createElement(type) {
+      assert.equal(type, "input");
+      return {
+        click() { this.clicked = true; },
+        remove() { picker = null; }
+      };
+    },
+    body: {appendChild(input) { picker = input; }}
+  }
+});
+const imports = Module.createReplayImports(canvas);
+async function nextFile() {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const result = imports.poll();
+    if (result) return result;
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.fail("Timed out reading replay");
+}
+function drop(files) {
+  const event = new Event("drop", {cancelable: true});
+  event.dataTransfer = {files};
+  canvas.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+imports.pick();
+assert(picker.clicked && picker.accept.includes(".replay"));
+picker.files = [];
+picker.onchange();
+assert.equal(imports.poll(), null);
+picker.files = [new File([replay], "local.replay")];
+picker.onchange();
+assert.equal(picker.value, "");
+assert.deepEqual(Buffer.from((await nextFile()).bytes), replay);
+assert(drop([
+  {size: customLimit + 1, stream() { assert.fail("Read oversized file"); }},
+  new File([gzipSync(over)], "large.replay.gz"),
+  new File([], "empty.replay"),
+  new File([gzipSync(replay)], "match.replay.gz")
+]));
+assert.match((await nextFile()).error, /128 bytes/);
+assert.match((await nextFile()).error, /128 bytes/);
+assert.match((await nextFile()).error, /empty/);
+const match = await nextFile();
+assert.equal(match.name, "match.replay");
+assert.deepEqual(Buffer.from(match.bytes), replay);
+imports.close();
+assert.equal(picker, null);
+assert(!drop([new File([replay], "outside.replay")]));
+assert.equal(imports.poll(), null);
+
+console.log("Browser input arguments, bounded replay loading, picker and drops passed");

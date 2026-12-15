@@ -162,12 +162,13 @@ proc verifyReplayMenu(size: IVec2, screenshot: string, zoom = 0) =
     ReplayBrowserResult(action: DownloadReplayFile, path: entries[0].path)
   doAssert click(browserDownload + vec2(0, ReplayRowHeight)) ==
     ReplayBrowserResult(action: DownloadReplayFile, path: entries[1].path)
-  doAssert click(layout.importButton.xy + vec2(60, 20)).action == StayReplayBrowser
+  doAssert click(layout.importButton.xy + vec2(60, 20)).action == ImportReplayFile
   doAssert click(layout.folderButton.xy + vec2(70, 20)).action == StayReplayBrowser
   doAssert click(layout.refresh.xy + vec2(70, 20)).action == RefreshReplays
   doAssert click(layout.back.xy + vec2(70, 20)).action == BackFromReplays
-  browserStorage = false
   entries.setLen(0)
+  doAssert click(layout.importButton.xy + vec2(60, 20)).action == ImportReplayFile
+  browserStorage = false
   browser.selectedPath = "/test/no-longer-present.replay"
   doAssert render(key = KeyEnter).action == StayReplayBrowser
   doAssert browser.selectedPath.len == 0

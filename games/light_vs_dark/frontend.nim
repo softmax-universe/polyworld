@@ -160,7 +160,36 @@ proc runFrontend*() =
     replayBrowser = ReplayBrowserState(folder: ReplayStoreLocation)
     replayAction, replayRead: ReplayBrowserResult
     listRequest, loadRequest: FileStoreRequest
+    importedPath: string
+  when defined(emscripten):
+    var importRequest: FileStoreRequest
+  else:
+    var droppedReplays: seq[string]
+
+  proc enableReplayImports(active: bool) =
+    ## Only the library screen accepts drops, including when returning from Watch.
+    when defined(emscripten):
+      setBrowserReplayMenu(active)
+      if not active:
+        discardFileRequest(importRequest)
+    else:
+      if active:
+        window.onFileDropPaths = proc(paths: seq[string]) =
+          droppedReplays.add paths
+      else:
+        window.onFileDropPaths = nil
+        droppedReplays.setLen(0)
+
+  proc replayImported(path: string) =
+    # A previous listing may predate this write. Select only after the refresh.
+    discardFileRequest(listRequest)
+    importedPath = path
+    replayBrowser.refreshRequested = true
+    replayBrowser.message = "Replay imported."
+
   defer:
+    if browsingReplays:
+      enableReplayImports(false)
     discardFileRequest(listRequest)
     discardFileRequest(loadRequest)
   when not defined(emscripten):
@@ -574,6 +603,7 @@ proc runFrontend*() =
           lobbyUi.selectedSeat = -1
         of LvdOpenReplays:
           browsingReplays = true
+          enableReplayImports(true)
           replayBrowser.refreshRequested = true
           replayBrowser.message = ""
         of LvdOpenSoftmax:
@@ -1084,6 +1114,8 @@ proc runFrontend*() =
     template watchLibraryReplay(initialize: untyped) =
       ## Plays one library replay and comes back to this menu.
       let previousOptions = options
+      if browsingReplays:
+        enableReplayImports(false)
       try:
         window.onFrame = nil
         options.replayPath = ""
@@ -1108,6 +1140,8 @@ proc runFrontend*() =
         )
         replayBrowser.message = ""
       finally:
+        if browsingReplays:
+          enableReplayImports(true)
         options = previousOptions
         clearPlayerCommands()
         run = nil
@@ -1142,6 +1176,7 @@ proc runFrontend*() =
       try:
         case replayAction.action
         of BackFromReplays:
+          enableReplayImports(false)
           discardFileRequest(listRequest)
           discardFileRequest(loadRequest)
           browsingReplays = false
@@ -1151,14 +1186,14 @@ proc runFrontend*() =
           replayBrowser.refreshRequested = true
           replayBrowser.message = ""
         of ImportReplayFile:
-          when not defined(emscripten):
+          when defined(emscripten):
+            pickBrowserReplay()
+          else:
             let source = openFileDialog("Import replay", @[
               FileDialogFilter(name: "Polyworld replay", extensions: "replay")
             ])
             if source.len > 0:
-              replayBrowser.ui.selectedPath = importStoredReplay(source)
-              replayBrowser.refreshRequested = true
-              replayBrowser.message = "Replay imported."
+              droppedReplays.add source
         of PlayReplay, DownloadReplayFile:
           if not loadRequest.pending:
             replayRead = replayAction
@@ -1166,6 +1201,24 @@ proc runFrontend*() =
             replayBrowser.message = "Loading replay..."
         else:
           discard
+        when defined(emscripten):
+          if importRequest.pending:
+            let imported = pollFileRequest(importRequest)
+            if imported.ready:
+              if imported.error.len > 0:
+                replayBrowser.message = imported.error
+              else:
+                replayImported(imported.data)
+          else:
+            let file = pollBrowserReplay()
+            if file.bytes.len > 0:
+              importRequest = beginBrowserReplayImport(file.bytes, file.name)
+              replayBrowser.message = "Importing replay..."
+        else:
+          if droppedReplays.len > 0:
+            let source = droppedReplays[0]
+            droppedReplays.delete(0)
+            replayImported(importStoredReplay(source))
         if replayBrowser.refreshRequested and not listRequest.pending:
           replayBrowser.refreshRequested = false
           listRequest = beginReplayStoreList()
@@ -1177,6 +1230,10 @@ proc runFrontend*() =
             replayBrowser.message = listing.error
           else:
             replayBrowser.entries = replayStoreEntries(listing.entries)
+            if importedPath.len > 0:
+              replayBrowser.ui.selectedPath = importedPath
+              replayBrowser.ui.scroll = nil
+              importedPath = ""
             if replayBrowser.message == "Loading replay library...":
               replayBrowser.message = ""
         let loaded = pollFileRequest(loadRequest)

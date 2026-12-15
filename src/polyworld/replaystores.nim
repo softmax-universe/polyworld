@@ -48,6 +48,17 @@ proc beginReplayStoreWrite*(library: ReplayLibrary, bytes, name: string,
     tapeGameVersion: some(library.format.gameVersion),
     ticks: ticks))
 
+proc beginReplayStoreImport*(library: ReplayLibrary, bytes, name: string,
+    id = ""): tuple[request: FileStoreRequest, entry: ReplayEntry] =
+  ## Validate before writing. Keep the original versions so incompatible
+  ## recordings can be downloaded without offering to play them.
+  result.entry = inspectImportedReplay(bytes, library.format, library.inspect)
+  result.entry.name = name
+  result.request = library.beginReplayStoreWrite(bytes, id, ReplayStoreMetadata(
+    name: name, gameVersion: result.entry.gameVersion,
+    fileVersion: result.entry.fileVersion, tapeVersion: result.entry.tapeVersion,
+    tapeGameVersion: some(result.entry.tapeGameVersion), ticks: result.entry.ticks))
+
 proc beginReplayStoreList*(library: ReplayLibrary): FileStoreRequest =
   ReplayStore.beginFileList(library.format.game)
 
@@ -120,13 +131,9 @@ when not defined(emscripten):
   proc storeImportedReplay*(library: ReplayLibrary, bytes, name: string,
       id = ""): ReplayEntry =
     ## Copies an external recording into the store, including older formats.
-    result = inspectImportedReplay(bytes, library.format, library.inspect)
-    let metadata = ReplayStoreMetadata(name: name, gameVersion: result.gameVersion,
-      fileVersion: result.fileVersion, tapeVersion: result.tapeVersion,
-      tapeGameVersion: some(result.tapeGameVersion), ticks: result.ticks)
-    result.path = library.beginReplayStoreWrite(bytes, id, metadata)
-      .finishReplayStoreRequest().data
-    result.name = name
+    let imported = library.beginReplayStoreImport(bytes, name, id)
+    result = imported.entry
+    result.path = imported.request.finishReplayStoreRequest().data
     result.modified = getTime()
 
   proc importStoredReplay*(library: ReplayLibrary, source: string): ReplayEntry =

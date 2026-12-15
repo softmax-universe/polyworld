@@ -5,6 +5,9 @@
 ## Run with `-d:cogent`, which puts the Softmax SDK's Nim client on the path.
 import
   std/[json, monotimes, net, os, strutils, tables, tempfiles, times, uri]
+when defined(windows):
+  {.define: useCpu.} # The hidden test window needs no OpenGL context.
+  from windy import newWindow, ivec2, close, pollEvents
 import polyworld/softmaxaccounts
 
 block whoIsSignedIn:
@@ -489,11 +492,16 @@ proc serveMockIdentity() {.thread.} =
     socket.close()
   server.close()
 
+proc pumpFrame(account: SoftmaxAccount, now, mono: float) =
+  when defined(windows):
+    pollEvents()
+  account.pump(now = now, mono = mono)
+
 proc waitUntil(account: SoftmaxAccount, now, mono: float, cond: proc(): bool) =
   let deadline = getMonoTime() + initDuration(seconds = 5)
   while not cond():
     doAssert getMonoTime() < deadline, "timed out waiting for mock HTTP response"
-    account.pump(now = now, mono = mono)
+    account.pumpFrame(now, mono)
     sleep(2)
 
 proc drainRequests(): seq[MockRequest] =
@@ -506,7 +514,7 @@ proc drainRequests(): seq[MockRequest] =
 proc waitForRequest(account: SoftmaxAccount, now, mono: float): MockRequest =
   let deadline = getMonoTime() + initDuration(seconds = 5)
   while true:
-    account.pump(now = now, mono = mono)
+    account.pumpFrame(now, mono)
     let (ok, req) = mockReqChan.tryRecv()
     if ok:
       return req
@@ -577,6 +585,18 @@ block liveMockServerSuite:
   var
     fakeNow = 1_750_000_000.0
     fakeMono = 10_000.0
+  when defined(windows):
+    block liveMatchFrame:
+      let window = newWindow("Account polling", ivec2(64, 64), visible = false)
+      defer: window.close()
+      var frames = 0
+      window.onFrame = proc() =
+        inc frames
+        doAssert frames == 1, "account polling re-entered the match frame"
+        account.pump(now = fakeNow, mono = fakeMono)
+      pollEvents()
+      doAssert frames == 1
+
   account.startSignIn(mono = fakeMono)
   doAssert account.phase == AccountSigningIn
 

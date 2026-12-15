@@ -563,9 +563,9 @@ proc poll*(http: SoftmaxHttp): Option[HttpReply] =
   ## Returns one finished request, if any has finished.
   if not http.online:
     return
-  when defined(windows):
-    pollEvents()
-  elif not defined(emscripten):
+  # Windy's Windows event loop delivers WinHTTP replies. Calling pollEvents
+  # here would recursively dispatch onFrame when a match polls the account.
+  when not defined(emscripten):
     pollHttp()
   if http.completed.len > 0:
     result = some(http.completed[0])

@@ -215,18 +215,22 @@ block minersWaitForExclusiveAccessAndConserveFiniteGold:
   doAssert MinersPerMine == 1
   doAssert world.buildings[mineIndex].minersInside == 1
   doAssert world.buildings[mineIndex].goldLeft == 150
-  doAssert workers[0].state == UnitInMine
-  doAssert workers[0].carryGold == 100
-  for i in 1 ..< workers.len:
-    doAssert workers[i].state == UnitToMine
-    doAssert workers[i].sourceId == FirstMineId
-    doAssert workers[i].carryGold == 0
-    doAssert world.unitVisible(0, workers[i]),
+  # Simultaneous arrivals use the seeded draw, independent of spawn order.
+  var firstMiner: Unit
+  for worker in workers:
+    doAssert worker.sourceId == FirstMineId
+    if worker.state == UnitInMine:
+      doAssert firstMiner == nil and worker.carryGold == 100
+      firstMiner = worker
+      continue
+    doAssert worker.state == UnitToMine and worker.carryGold == 0
+    doAssert world.unitVisible(0, worker),
       "Waiting workers remain outside and visible"
+  doAssert firstMiner != nil
   doAssert world.players[0].goldGathered == 0
   let peer = world.clone()
   var
-    previousInside = workers[0].id
+    previousInside = firstMiner.id
     loads = @[100'i32]
   for elapsed in 1 .. TickRate * 60:
     world.tickWorld(nil)
@@ -249,10 +253,10 @@ block minersWaitForExclusiveAccessAndConserveFiniteGold:
     doAssert insideCount <= 1
     doAssert world.buildings[mineIndex].minersInside == insideCount
     if elapsed < MineTicks:
-      doAssert workers[0].state == UnitInMine
-      for i in 1 ..< workers.len:
-        doAssert workers[i].state == UnitToMine
-        doAssert workers[i].carryGold == 0
+      doAssert firstMiner.state == UnitInMine
+      for worker in workers:
+        if worker != firstMiner:
+          doAssert worker.state == UnitToMine and worker.carryGold == 0
     previousInside = insideId
     doAssert world.buildings[mineIndex].goldLeft + held +
       world.players[0].goldGathered == 250,

@@ -41,9 +41,15 @@ block denseMixedOwnersSeparate:
     let id = world.spawnUnit(i.int32 mod 2, PeonUnit, tile2(40, 40))
     world.units[world.unitIndex(id)].holdPosition = true
   let peer = world.clone()
-  world.advanceTogether(peer, 600)
-  for unit in world.units:
-    doAssert length(unit.body.pos - center) > 0.2'fx,
+  # A body can move away and later settle back near the center of the group.
+  var moved = newSeq[bool](world.units.len)
+  for tick in 0 ..< 600:
+    world.advanceTogether(peer, 1)
+    for i, unit in world.units:
+      if length(unit.body.pos - center) > 0.2'fx:
+        moved[i] = true
+  for i, unit in world.units:
+    doAssert moved[i],
       "Mixed bucket overflow left a unit fixed at its original point"
     doAssert unit.state == UnitIdle and not unit.hasGoal
   var deepestOverlap = FixedZero

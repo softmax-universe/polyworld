@@ -58,12 +58,19 @@ suite "Cancel unfinished site":
       check Game(world: w).stateHash() == hash
       check w.players[0].gold == 10000 - BuildingTable[FarmBuilding].gold
 
-  test "cancel abandoned site preserves the former builder newer assignment":
+  test "cancelling an abandoned site preserves the former builder's new assignment":
     let (w, builder, siteIndex) = siteFixture()
     for _ in 0 ..< TickRate.int: w.tickWorld(nil)
+    require builder.isConstructionLocked
+    check not w.applyMove(0, builder.id, 48, 30)
+    require w.applyCancel(0, builder.id)
+    check w.buildings[siteIndex].state == BuildingUnderConstruction
+    check w.players[0].gold == 10000 - BuildingTable[FarmBuilding].gold
+    check w.players[0].wood == 10000 - BuildingTable[FarmBuilding].wood
     doAssert w.applyMove(0, builder.id, 48, 30)
     doAssert w.applyMove(0, builder.id, 48, 34, append = true)
     require w.applyCancel(0, w.buildings[siteIndex].id)
+    check w.players[0].gold == 10000 and w.players[0].wood == 10000
     check builder.state == UnitMoving
     check builder.goal == tile2(48, 30)
     check builder.orderQueue.len == 1

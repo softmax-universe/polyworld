@@ -24,8 +24,8 @@ proc tree(w: World, at: Tile2): int32 =
 proc occupiedEntranceTrace(): seq[uint64] =
   let w = fixture()
   let target = w.tree(arena(0, 0))
-  # The closest three approaches form a pocket. A stationary peon plugs its
-  # only entrance; the east side of the same tree is reachable around it.
+  # An idle peon starts in the only entrance to the three nearest approaches.
+  # Traffic may push it aside or go around to the east side of the tree.
   for y in -2'i32 .. 2'i32:
     if y != 0: w.blocker[map.tileIndex(arena(-2, y))] = TreeBlocker
   for x in -1'i32 .. 0'i32:
@@ -33,7 +33,11 @@ proc occupiedEntranceTrace(): seq[uint64] =
       w.blocker[map.tileIndex(arena(x, y))] = TreeBlocker
   for y in [-1'i32, 1'i32]:
     w.blocker[map.tileIndex(arena(0, y))] = TreeBlocker
-  let blocker = w.spawnUnit(0, PeonUnit, arena(-2, 0))
+  let
+    entrance = arena(-2, 0)
+    blockerId = w.spawnUnit(0, PeonUnit, entrance)
+    blocker = w.units[w.unitIndex(blockerId)]
+  doAssert w.occupancy[map.tileIndex(entrance)] == blocker.id
   for i in 0 .. 1:
     doAssert w.applyHarvest(0, w.units[i].id, target, 1)
   var deposits: array[2, int]
@@ -41,9 +45,13 @@ proc occupiedEntranceTrace(): seq[uint64] =
   for tick in 0 ..< Duration:
     let carried = [w.units[0].carryWood, w.units[1].carryWood]
     let before = [w.units[0].body.pos, w.units[1].body.pos]
+    let blockerBefore = blocker.body.pos
     let inside = [w.units[0].state == UnitInHall, w.units[1].state == UnitInHall]
     w.tickWorld(nil)
     result.add Game(world: w).stateHash()
+    doAssert blocker.state == UnitIdle and w.tileOpen(blocker.tile)
+    doAssert length(blocker.body.pos - blockerBefore) < FixedOne,
+      "The idle peon must yield through ordinary contact without teleporting"
     for i in 0 .. 1:
       doAssert w.tileOpen(w.units[i].tile)
       if inside[i] and w.units[i].state != UnitInHall:
@@ -59,7 +67,6 @@ proc occupiedEntranceTrace(): seq[uint64] =
   for count in deposits:
     doAssert count >= 2, "Both workers must repeatedly deposit, not retry an unreachable approach forever"
   doAssert w.players[0].woodGathered == int32(deposits[0] + deposits[1]) * WoodPerTrip
-  doAssert w.units[w.unitIndex(blocker)].tile == arena(-2, 0)
 
 doAssert occupiedEntranceTrace() == occupiedEntranceTrace(),
   "Crowded harvest recovery must produce identical per-tick hashes"

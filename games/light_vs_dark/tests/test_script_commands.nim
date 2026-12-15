@@ -245,7 +245,8 @@ block queuePayloadsDecimalsAndOwnership:
   opponent.carryGold = 42
   opponent.orderQueue.add UnitOrder(kind: ActionMove, first: 30, second: 30)
   game.execute(&"""
-print canPlace({FarmBuilding.ord}, 20, 20) = 0
+print canPlace({FarmBuilding.ord}, 20, 20)
+print canPlace({FarmBuilding.ord}, 22, 21) = 0
 print canPlaceFor({worker.id}, {FarmBuilding.ord}, 20, 20)
 print canQueueBuild({worker.id}, {FarmBuilding.ord}, 26, 22)
 print canBuild({TownHallBuilding.ord})

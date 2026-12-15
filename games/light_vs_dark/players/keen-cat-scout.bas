@@ -226,8 +226,8 @@
 '   HomeBarAfter      Home Barracks (v1 melee macro) once this many archers
 '                     have been trained (or the rush has failed).
 '
-' Archer micro is scenarios/kite2.bas: kite only from melee while reloading
-' (fire time tracked from the Attacking state, 29-tick cooldown); otherwise
+' Archers finish drawing before kiting away from melee during reload.
+' Track the start of the draw from the Attacking state. Otherwise
 ' attack-move so the engine focus-fires the lowest-HP enemy in range. Orders
 ' are re-issued only when a unit's mode changes or it goes idle.
 '
@@ -799,7 +799,7 @@ DIM lnX0(9)
 DIM lnY0(9)
 DIM lnX1(9)
 DIM lnY1(9)
-DIM fireTick(1023)
+DIM drawTick(1023)
 DIM kMode(1023)
 ' dgInfo: 0-1023 dodge, 1024-2047 WaveSafe memory, 2048-2079 known tower reach,
 ' 2080-2335 attack tiles (x, y), 2336-3687 flood fill, 3688-4711 per-unit tile,
@@ -2600,6 +2600,8 @@ MineRadius = 22
 HallGuardRadius = 20
 AllyGuardRadius = 15
 Cooldown = 29
+ArcherWindup = 9
+SpellWindup = 8
 KiteGap = 3
 StepLen = 3
 ' Income per worker used by SendMode 2, per 10 s (measured: ~60 gold, ~25 wood).
@@ -7114,15 +7116,15 @@ for gcQ = 0 to nArch - 1
   sl = id mod 1024
   if fireId(sl) <> id then
     fireId(sl) = id
-    fireTick(sl) = -10000
+    drawTick(sl) = -10000
     kMode(sl) = 0
     dgInfo(sl) = 0
     dgInfo(3688 + sl) = 0
     dgInfo(4712 + sl) = 0
   end if
-  ready = worldTick - fireTick(sl) >= Cooldown
+  ready = worldTick - drawTick(sl) >= Cooldown
   if ready and obsState(ai) = 3 then
-    fireTick(sl) = worldTick - 1
+    drawTick(sl) = worldTick - 1
     ready = 0
   end if
   ' Rush Soldiers never kite: always attack-move.
@@ -7183,6 +7185,9 @@ for gcQ = 0 to nArch - 1
     end if
   end if
   tDone = 0
+  if obsSub(ai) = ArcherKind and obsState(ai) = 3 and worldTick - drawTick(sl) <= ArcherWindup then
+    tDone = 1
+  end if
   rfGo = 1
   if engRet = 1 and RetFight = 1 and ei >= 0 and rfN < 10 then
     ' RetFight: a fighter on our heels (within 2) or standing between us
@@ -8539,7 +8544,7 @@ if (Healers >= 1 and nCler > 0) or nMage > 0 then
         discardResult = castSpell(dgInfo(8216 + q), 5, 0, 0)
         dgInfo(8228 + q) = worldTick
         print "MAGE cast daemon "; obsX(hci); " "; obsY(hci)
-      elseif distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) then
+      elseif worldTick - dgInfo(8228 + q) > SpellWindup and distance(obsX(hci), obsY(hci), hcx, hcy) > 2 and (obsIdle(hci) = 1 or worldTick mod 12 = q mod 12) then
         discardResult = moveUnit(dgInfo(8216 + q), hcx, hcy)
       end if
     end if

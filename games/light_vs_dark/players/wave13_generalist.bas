@@ -2,9 +2,6 @@ dim spendring(63)
 dim cmdid(511)
 dim cmdready(511)
 dim ordtag(511)
-dim chopmeta(511)
-dim choptree(511)
-dim chopxy(511)
 dim unitrole(1023)
 dim prodtbl(2047)
 dim ownhalls(35)
@@ -66,6 +63,8 @@ prevgold=gold
 prevwood=wood
 estdelay=12
 deliveryticks=3
+archerdrawticks=9
+castwindupticks=8
 probeissuetick=-1
 probedone=0
 pendbldkind=-1
@@ -1207,9 +1206,6 @@ if cmdid(key)<>id then
 cmdid(key)=id
 cmdready(key)=0
 ordtag(key)=0
-chopmeta(key)=0
-choptree(key)=-1
-chopxy(key)=0
 unitrole(key)=0
 unitrole(512+key)=0
 end if
@@ -5831,8 +5827,6 @@ end if
 if tx<>0 then
 res=deposit(id,tx)
 call setactorcd(id,12)
-chopmeta(id mod 512)=k
-chopxy(id mod 512)=0
 end if
 end if
 end if
@@ -5904,9 +5898,6 @@ k=nearesttree(ux,uy)
 end if
 if k>=0 then
 res=harvest(id,k,1)
-choptree(id mod 512)=k
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 lumbercnt=lumbercnt+1
 flag=1
 end if
@@ -5927,9 +5918,6 @@ if flag=0 then
 k=nearesttree(ux,uy)
 if k>=0 then
 res=harvest(id,k,1)
-choptree(id mod 512)=k
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 lumbercnt=lumbercnt+1
 flag=1
 end if
@@ -5940,115 +5928,6 @@ actmicro=actmicro-1
 end if
 call setactorcd(id,estdelay+4)
 ty=ty+1
-end if
-end if
-end if
-end if
-end if
-j=j+1
-wend
-end if
-if peonlistcnt>0 and(macromode<>0 or woodpullbackactive=0 and spendwood<2200 and(obscount<=480 or nowtick mod 2=0))then
-aux3=8
-if macromode=0 then
-aux3=3
-if armycnt>=20 then
-aux3=2
-end if
-if ownunits>110 then
-aux3=1
-end if
-end if
-j=0
-bestidx=0
-daux=0
-while j<peonlistcnt and bestidx<aux3
-i=peonobs(j)
-if obsmineassignment(i)=0 then
-costw=obsstate(i)
-id=obsid(i)
-dj=1
-if macromode=0 and armycnt>=44 then
-dj=0
-if costw=9 and daux<12 then
-daux=daux+1
-dj=1
-end if
-end if
-if dj<>0 and id<>expscoutid and costw<>12 and costw<>13 then
-key=id mod 512
-costg=obsresource(i)
-ux=obsx(i)
-uy=obsy(i)
-tx=ux*256+uy
-ty=chopmeta(key)\128
-costf=chopmeta(key)mod 128
-if costw=10 or costw=0 or ty=0 and costg<costf or ty>0 and(costg+5<costf or tx<>chopxy(key))then
-chopmeta(key)=costg
-chopxy(key)=0
-else
-if costw=9 and costg<100 then
-if plannedbuildkind(id)<0 then
-flag=0
-if ty=0 then
-if costg>costf and costg>0 then
-flag=1
-else
-if estdelay>=4 then
-chopmeta(key)=(nowtick+14)*128+costg
-chopxy(key)=tx
-end if
-end if
-else
-if nowtick>=ty and costg>=costf then
-flag=1
-end if
-end if
-if flag<>0 then
-bestid=-1
-if macromode=0 and costg>0 and costg mod 20<>0 then
-aux1=choptree(key)
-if aux1>=0 then
-aux2=aux1 mod mapdim-ux
-if aux2<0 then
-aux2=0-aux2
-end if
-dist=aux1\mapdim-uy
-if dist<0 then
-dist=0-dist
-end if
-if aux2<=1 and dist<=1 then
-bestid=aux1
-end if
-end if
-end if
-if bestid<0 then
-bestid=nearesttree(ux,uy)
-choptree(key)=bestid
-end if
-flag=0
-if bestid>=0 then
-if tilevisible(bestid mod mapdim,bestid\mapdim)<>0 then
-flag=1
-end if
-end if
-if flag<>0 then
-res=harvest(id,bestid,1)
-aux2=costg+5
-if ty=0 then
-aux2=costg
-end if
-if aux2>100 then
-aux2=100
-end if
-chopmeta(key)=(nowtick+18)*128+aux2
-chopxy(key)=tx
-bestidx=bestidx+1
-else
-chopmeta(key)=costg
-chopxy(key)=0
-end if
-end if
 end if
 end if
 end if
@@ -6071,9 +5950,6 @@ if distance(obsx(i),obsy(i),millx,milly)>5 then
 k=nearesttree(millx,milly)
 if k>=0 then
 res=harvest(id,k,1)
-choptree(id mod 512)=k
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 call setactorcd(id,24)
 end if
 end if
@@ -6121,9 +5997,6 @@ end if
 if k>=0 then
 res=harvest(id,k,1)
 actmicro=actmicro-1
-choptree(id mod 512)=k
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 call setactorcd(id,16)
 lumbercnt=lumbercnt+1
 end if
@@ -6178,9 +6051,6 @@ k=nearesttree(obsx(i),obsy(i))
 if k>=0 then
 res=harvest(id,k,1)
 actmicro=actmicro-1
-choptree(id mod 512)=k
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 call setactorcd(id,96)
 lumbercnt=lumbercnt+1
 minercnt=minercnt-1
@@ -6239,9 +6109,6 @@ call setactorcd(id,96)
 mineminers(bestidx)=mineminers(bestidx)+1
 if aux1=0 then
 lumbercnt=lumbercnt-1
-choptree(id mod 512)=-1
-chopmeta(id mod 512)=0
-chopxy(id mod 512)=0
 end if
 ty=ty+1
 if mineminers(bestidx)>=5 then
@@ -9160,7 +9027,7 @@ end if
 ux=obsx(k)
 uy=obsy(k)
 aux1=tac(180+i)
-if flag=0 and nowtick>=17280 and nowtick mod 4=0 and nowtick>=summoncasttick+estdelay+4 and aux1>=240 and decsubn>=2 and homeemerg=0 then
+if flag=0 and nowtick>=17280 and nowtick mod 4=0 and nowtick>=summoncasttick+estdelay+castwindupticks+4 and aux1>=240 and decsubn>=2 and homeemerg=0 then
 if researchlevel(7)>0 or researchlevel(9)>0 then
 decring=0
 di=-1
@@ -9237,13 +9104,12 @@ aux3=3866+j*6
 if tac(aux3+1)=0 then
 tac(aux3)=id
 tac(aux3+1)=1
-tac(aux3+2)=nowtick+estdelay+4
+tac(aux3+2)=nowtick+estdelay+castwindupticks+4
 tac(aux3+3)=5
 aux2=1
 end if
 j=j+1
 wend
-call setactorcd(id,estdelay+10)
 flag=1
 end if
 end if
@@ -9308,13 +9174,12 @@ aux3=3866+j*6
 if tac(aux3+1)=0 then
 tac(aux3)=id
 tac(aux3+1)=4
-tac(aux3+2)=nowtick+estdelay+4
+tac(aux3+2)=nowtick+estdelay+castwindupticks+4
 tac(aux3+3)=3
 aux2=1
 end if
 j=j+1
 wend
-call setactorcd(id,estdelay+10)
 flag=1
 end if
 end if
@@ -9688,7 +9553,6 @@ end if
 if costw+1>pcmaxy then
 pcmaxy=costw+1
 end if
-call setactorcd(id,estdelay+8)
 flag=1
 end if
 end if
@@ -9768,7 +9632,8 @@ end if
 end if
 end if
 if flag=1 then
-call setactorcd(id,estdelay+8)
+' Keep the caster on its order through release.
+call setactorcd(id,estdelay+castwindupticks+1)
 end if
 end if
 end if
@@ -10278,7 +10143,8 @@ res=attackunit(id,bestid)
 shotn=shotn+1
 actatks=actatks+1
 tac(2048+id mod 512)=bestid
-call setactorcd(id,deliveryticks+4)
+' Wait for the bow to finish drawing before retargeting.
+call setactorcd(id,deliveryticks+archerdrawticks+1)
 tac(2560+bestidx*8+7)=tac(2560+bestidx*8+7)+1
 dk=0
 drank=-1
@@ -10287,8 +10153,8 @@ while dk<16 and aux1=0
 dkey=3968+dk*4
 if tac(dkey)=bestid then
 tac(dkey+1)=tac(dkey+1)+1
-if tac(dkey+2)<nowtick+16+deliveryticks then
-tac(dkey+2)=nowtick+16+deliveryticks
+if tac(dkey+2)<nowtick+deliveryticks+archerdrawticks+16 then
+tac(dkey+2)=nowtick+deliveryticks+archerdrawticks+16
 end if
 aux1=1
 else
@@ -10301,7 +10167,7 @@ wend
 if aux1=0 and drank>=0 then
 tac(drank)=bestid
 tac(drank+1)=1
-tac(drank+2)=nowtick+16+deliveryticks
+tac(drank+2)=nowtick+deliveryticks+archerdrawticks+16
 tac(drank+3)=0
 end if
 end if
@@ -11385,9 +11251,6 @@ subkey=aid mod 512
 if cmdid(subkey)<>aid then
 cmdid(subkey)=aid
 ordtag(subkey)=0
-chopmeta(subkey)=0
-choptree(subkey)=-1
-chopxy(subkey)=0
 unitrole(subkey)=0
 unitrole(512+subkey)=0
 end if

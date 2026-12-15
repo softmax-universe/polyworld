@@ -63,43 +63,6 @@
 '     trooper arrives and no at-war Hall is known there, the stream goes
 '     to the nearest at-war home (enemyHomeX / enemyHomeY) instead.
 '
-' nightjar:v38 header follows.
-'
-' Light vs Dark overlord: "a-chopw" (turn 266, release 2026.12.10.3).
-'
-' a-chop with fewer woodcutters. lvd-chop (records/turn266-chop) REJECT 18 v
-' 21: wood +31% at 4.8k but gold -27% and troops 6 v 10 at 9.6k -- the early
-' wood unlocks v37's wood-gated building plans, whose reserved gold stops
-' peon training (local seed 4401: free gold -300 at tick 732 v 900).
-' Change on top of a-chop:
-'   * woodWant is scaled by chopNum / chopDen (3 / 4: wood per wood-state
-'     peon-tick 0.099 -> 0.13-0.14 once walking is counted), so wood income
-'     stays near v37's and the freed peons mine gold. 11 / 20 (the raw
-'     chop-rate ratio) starved wood locally (gold banked 4-10k).
-'   * The re-take runs only before chopUntil (14,400) ticks: one lvd-chop
-'     game hit the BASIC instruction limit late.
-'
-' a-chop header follows.
-'
-' Light vs Dark overlord: "a-chop" (turn 266, release 2026.12.10.3).
-'
-' nightjar:v37 whose woodcutters re-take their tree every chopEvery ticks.
-' Engine (sim.nim handleChopping): a load is 20 hits of 5 wood; the first
-' hit lands FirstChopHitTicks = 17 ticks after a peon enters Chopping, then
-' one hit per ChopSwingTicks = 37. A harvest order on a tree re-enters
-' Chopping (stateTicks = ChopTicks = 720), so the next hit is again 17
-' ticks away. Replays of 3 lvd-adopt macro-foe games (records/turn266-battle
-' woodcycle.out, bin/lvd103t per-tick peon trace): macromackie's cutters
-' re-enter Chopping one tick after every hit (5 wood per 18 ticks, 0.24-0.25
-' wood per chopping tick); ours swing the full 37 (0.132). Over 1.2-3.6k
-' macromackie gathers more wood with 3.7 wood peons than we do with 4.3.
-' Change:
-'   * Every chopEvery (20) ticks, each own peon in Chopping (obsState 9) gets
-'     harvest() on the nearest tree to where it stands (its own or an
-'     adjacent one), staggered by unit id over the order ticks. With the
-'     3-tick command delay the order lands every 20 ticks, after the hit,
-'     so each cutter makes 5 wood per 20 ticks instead of per 37.
-'
 ' nightjar:v37 header follows.
 '
 ' Light vs Dark overlord: "a-adopt" (turn 263, release 2026.12.10.3).
@@ -797,10 +760,6 @@ huntMin = 40
 huntOff = 24
 squadMod = 5
 squadShare = 1
-chopEvery = 20
-chopNum = 3
-chopDen = 4
-chopUntil = 14400
 squadPoints = 13
 huntInset = 3
 pointReach = 8
@@ -1445,11 +1404,6 @@ if ownHN < hallMax and (ownHN < 2 or haveBarracks >= 2) and worldTick >= boomTic
   end if
 end if
 
-' a-chopw: re-taken cutters chop ~1.8x faster; keep wood income, mine more.
-if worldTick < chopUntil then
-  woodWant = woodWant * chopNum \ chopDen
-end if
-
 ' Count tracked miners per chosen mine. A peon inside a mine or Hall is not
 ' observed, so an entry is dropped when its peon cuts wood or builds, or has
 ' been unseen for 1,200 ticks (dead); an idle peon keeps it until re-assigned.
@@ -1681,15 +1635,6 @@ end if
 index = 0
 while index < obsCount
   if obsKind(index) = 2 and obsOwner(index) = selfPlayer and (obsId(index) <> rushId or rushId = 0) then
-    ' a-chop: re-take the tree so the next hit is FirstChopHitTicks away.
-    if obsSub(index) = PeonKind and obsState(index) = 9 and ordTick = 1 and worldTick < chopUntil then
-      if ((worldTick \ ordPeriod) + obsId(index)) mod (chopEvery \ ordPeriod) = 0 then
-        chopTree = nearestTree(obsX(index), obsY(index))
-        if chopTree >= 0 then
-          discardResult = harvest(obsId(index), chopTree, 1)
-        end if
-      end if
-    end if
     if obsSub(index) = PeonKind and obsIdle(index) = 1 and ordTick = 1 then
       ' Every idle peon works, the builder included. A build order issued
       ' further down overrides whatever this assigns, and a peon holding a

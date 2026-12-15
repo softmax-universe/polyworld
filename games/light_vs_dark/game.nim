@@ -273,7 +273,7 @@ proc initializeReplayMatch*(replayData: ReplayData) =
   run.replayPlayer.syncCursor(0)
   run.historyPlayback = true
 
-proc initializeMatch*() =
+proc initializeMatch*(savedPlayerName = "") =
   ## CLI and replay worlds are allocated only when explicitly requested.
   if run != nil:
     return
@@ -311,6 +311,11 @@ proc initializeMatch*() =
       players.add ReplayPlayerSetup(
         id: int32(i), startX: int32(origin.x), startY: int32(origin.y)
       )
+    let config =
+      when defined(coworld):
+        coworld.config
+      else:
+        localGameConfig(options, playerCount, savedPlayerName)
     run.recorder = initReplayRecorder(Setup(
       mapSeed: mapSeed,
       tickRate: uint16(TickRate),
@@ -323,12 +328,7 @@ proc initializeMatch*() =
       mapSettings: mapSettings,
       diplomacySettings: (if mapSettings.layout.requiresEqualTeams:
         run.world.diplomacy.settings else: diplomacySettings)
-    ))
-    run.recorder.data.config =
-      when defined(coworld):
-        coworld.config
-      else:
-        localGameConfig(options, playerCount)
+    ), config)
     run.replayPlayer = ReplayPlayer(data: run.recorder.data)
 
 proc initializeLocalMatch*(config: LvdConfig, sources: openArray[string]) =

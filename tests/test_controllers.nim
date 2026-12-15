@@ -47,6 +47,7 @@ block:
     PlayerConfig(name: "ice.dragon"),
     PlayerConfig(name: "Dragonfly.bas.backup")
   ]
+  doAssert options.localGameConfig(4, "Viewer").players == config.players
 
 echo "Testing names follow bot slots around a human controller"
 block:
@@ -61,6 +62,9 @@ block:
     PlayerConfig(name: "dragon"),
     PlayerConfig(name: "turtle")
   ]
+  var named = config.players
+  named[1].name = "Ri 雪"
+  doAssert options.localGameConfig(4, "Ri 雪").players == named
 
 echo "Testing --name only renames the selected human controller"
 block:
@@ -76,6 +80,7 @@ block:
     PlayerConfig(name: "dragon")
   ]
   doAssert options.playerName == "Alice"
+  doAssert options.localGameConfig(3, "Saved name").players == config.players
 
 echo "Testing unsupported naming aliases do not alter bot names"
 block:

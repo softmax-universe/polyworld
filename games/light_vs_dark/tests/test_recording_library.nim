@@ -21,12 +21,17 @@ proc testRecordingLibrary() =
     else:
       delEnv(DataVariable)
     removeDir(directory)
+  const startingPlayers = @[
+    PlayerConfig(name: "Commander 雪"), PlayerConfig(name: "Macromackie (Wave13)")]
   var config = defaultConfig(2)
+  config.playerSlot = 1
+  config.players = startingPlayers
   config.maxTicks = 60
   config.mapSettings = MapSettings(
     layout: RandomLayout, size: 90, expansions: 0
   )
   run = newLocalMatch(config, ["", ""])
+  config.players[0].name = "Renamed after launch"
   let
     live = run
     worker = run.world.units[0]
@@ -39,6 +44,7 @@ proc testRecordingLibrary() =
   let partialPath = directory / "partial.replay"
   saveRecording(partialPath)
   let partial = loadReplay(partialPath)
+  doAssert partial.config.players == startingPlayers
   doAssert partial.hashes.len == 20
   doAssert partial.metrics.frames[^1].tick == 20
   doAssert partial.actions.len >= 2
@@ -56,6 +62,7 @@ proc testRecordingLibrary() =
     loaded = loadStoredReplay(id)
   doAssert completed.hashes.len == config.maxTicks
   doAssert completed.actions[^1].tick > 20
+  doAssert loaded.config.players == startingPlayers
   doAssert loaded.actions == completed.actions
   doAssert loaded.hashes == completed.hashes
   doAssert loaded.metrics == completed.metrics
@@ -65,14 +72,11 @@ proc testRecordingLibrary() =
   doAssert entries[0].path == id and entries[0].playable
   doAssert entries[0].ticks == completed.hashes.len
 
-  let playback = newGame(
-    live.world.map, config.maxTicks, loaded.header.setup.diplomacySettings
-  )
-  playback.replayMode = true
-  playback.historyPlayback = true
-  playback.replayData = loaded
-  playback.replayPlayer = initReplayPlayer(loaded)
-  run = playback
+  run = newLocalMatch(config, ["", ""])
+  doAssert run.config.players[0].name == "Renamed after launch"
+  initializeReplayMatch(loaded)
+  let playback = run
+  doAssert playback.config.players == startingPlayers
   for tick in 1 .. loaded.hashes.len:
     advanceGame()
   doAssert playback.hashCheck.mismatches == 0
@@ -89,6 +93,7 @@ proc testRecordingLibrary() =
   run.world.restore(opening)
   run.historyPlayback = true
   let rewound = recordingData()
+  doAssert rewound.config.players == startingPlayers
   doAssert rewound.hashes == completed.hashes
   doAssert rewound.actions == completed.actions
   doAssert rewound.metrics == completed.metrics,

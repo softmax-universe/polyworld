@@ -31,8 +31,9 @@ proc isPlayerIndex*(playerSlot: int32, index: int): bool =
   ## Returns whether this 0-based index is the human slot.
   playerSlot > 0 and index == playerSlot - 1
 
-proc localGameConfig*(options: GameOptions, slotCount: int): GameConfig =
-  ## Builds the match config with bot filenames and the requested human name.
+proc localGameConfig*(options: GameOptions, slotCount: int,
+    savedPlayerName = ""): GameConfig =
+  ## An explicit launch name takes precedence over the saved display name.
   let kinds = controllerKinds(slotCount, options.playerSlot)
   result = GameConfig(
     seed: options.seed,
@@ -43,8 +44,10 @@ proc localGameConfig*(options: GameOptions, slotCount: int): GameConfig =
     waitForLlm: options.waitForLlm,
     players: unnamedPlayers(slotCount)
   )
-  if options.playerSlot > 0 and options.playerName.len > 0:
-    result.players[options.playerSlot - 1].name = options.playerName
+  if options.playerSlot > 0:
+    let name = if options.playerName.len > 0: options.playerName else: savedPlayerName
+    if name.len > 0:
+      result.players[options.playerSlot - 1].name = name
   var next = 0
   for group in options.botGroups:
     let name = group.path[group.path.rfind({'/', '\\'}) + 1 .. ^1]

@@ -43,7 +43,7 @@ else:
         options.playerSlot > 0 or defined(takeScreenshot):
       while true:
         run = nil
-        initializeMatch()
+        initializeMatch(preferences.name)
         when defined(emscripten):
           var automaticSave = ReplayPreferences().saveReplay
           try:
@@ -56,6 +56,7 @@ else:
         if matchExitAction == WatchReplay:
           playCompletedReplay()
         if window.closeRequested or matchExitAction != Rematch: break
+        preferences = readLvdPreferences()
       run = nil
     if window == nil or not window.closeRequested:
       runFrontend()

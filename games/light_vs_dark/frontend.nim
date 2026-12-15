@@ -1271,15 +1271,15 @@ proc runFrontend*() =
       config.players.setLen(config.playerCount)
       var sources = newSeq[string](config.playerCount)
       for i, policy in localPolicies:
-        if i == humanSeat:
-          config.players[i].name = preferences.name
-        else:
+        if i != humanSeat:
           sources[i] = policy.bytes
           config.players[i].name = policy.name
       try:
         config.playerSlot = int32(humanSeat + 1)
         page = HomeMenu
         while not window.closeRequested:
+          if humanSeat >= 0:
+            config.players[humanSeat].name = preferences.name
           initializeLocalMatch(config, sources)
           runGraphics(autoSaveReplay = automaticReplaySave())
           if matchExitAction == WatchReplay:

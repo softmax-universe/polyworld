@@ -67,6 +67,10 @@ suite "LvD sparse preparation":
     check a.game.recorder.data.actions[0].kind == ActionDiplomacy
     check a.game.recorder.data.actions[1].kind == ActionChat
     check a.game.recorder.data.actions[1].playerId == 1
+    for session in [a, b]:
+      let replay = decodeReplay(encodeReplay(session.game.recorder.data))
+      check replay.config.players == @[
+        PlayerConfig(name: "Alice"), PlayerConfig(name: "Private bot")]
     var feed: HumanCommunication
     feed.observeHumanPacket(b, packet)
     check feed.feed.len == 1

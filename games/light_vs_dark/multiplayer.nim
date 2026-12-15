@@ -131,8 +131,7 @@ proc newLocalMatch*(config: LvdConfig, sources: openArray[string]): Game =
   for i, origin in map.hallOrigin:
     setup.players.add ReplayPlayerSetup(id: int32(i),
       startX: int32(origin.x), startY: int32(origin.y))
-  result.recorder = initReplayRecorder(setup)
-  result.recorder.data.config = config.gameConfig()
+  result.recorder = initReplayRecorder(setup, config.gameConfig())
   result.replayPlayer = ReplayPlayer(data: result.recorder.data)
   when not defined(embedViewer):
     result.loadBots(sources)

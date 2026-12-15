@@ -154,21 +154,28 @@ proc fail(message: string) {.noreturn.} =
   ## Raises one Light vs Dark replay error.
   raise newException(ReplayError, message)
 
-proc initReplayData*(setup: Setup): ReplayData =
-  ## Creates a replay containing the match setup, config, and action tape.
+proc initReplayData*(setup: Setup, config: GameConfig): ReplayData =
+  ## Keep the starting roster with the tape, including names for silent seats.
   result.header = initActionTape[Setup, ReplayAction](
     setup,
     ReplayFormatVersion,
     ReplayGameVersion
   ).header
-  result.config = GameConfig(
+  result.config = config
+
+proc initReplayData*(setup: Setup): ReplayData =
+  ## Synthetic worlds can have spawn points without a match roster.
+  initReplayData(setup, GameConfig(
     seed: setup.mapSeed,
     maxTicks: int32(setup.maximumTicks),
     players: unnamedPlayers(setup.players.len)
-  )
+  ))
+
+proc initReplayRecorder*(setup: Setup, config: GameConfig): ReplayRecorder =
+  ## Snapshot the match configuration before the first tick.
+  ReplayRecorder(data: initReplayData(setup, config))
 
 proc initReplayRecorder*(setup: Setup): ReplayRecorder =
-  ## Creates an in-memory recorder owning the complete replay data.
   ReplayRecorder(data: initReplayData(setup))
 
 proc commandCount*(data: ReplayData): int =

@@ -1,6 +1,6 @@
 
 import jsony, polyworld/[rooms, roomclients, relays]
-import ../[multiplayer, presets, content]
+import ../[multiplayer, presets, content, replays]
 let names = ["mason :)", "空 白 🙂 : \"quoted\""]
 let relay = Relay()
 var clients: seq[RoomClient]
@@ -53,4 +53,9 @@ exchange()
 for i, client in clients:
   sessions[i].start(client.events[0])
   doAssert sessions[i].started
-echo "LvD opaque names survive wire, snapshot, preparation and startup"
+  client.snapshot.participants[i].name = "Changed after start"
+  let recording = decodeReplay(encodeReplay(sessions[i].game.recorder.data))
+  doAssert recording.config.players.len == names.len
+  for slot, name in names:
+    doAssert recording.config.players[slot].name == name
+echo "LvD opaque names survive wire, snapshot, startup and replay round trip"

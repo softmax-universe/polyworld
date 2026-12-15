@@ -1,4 +1,4 @@
-## Mines use the same complete row-major footprint ring as trained units.
+## Mines and producers can release units on every edge and corner.
 import trafficfixture
 
 proc insideMiner(w: World): Unit =

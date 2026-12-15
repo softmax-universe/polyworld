@@ -414,7 +414,10 @@ the original tile and use nearby trees after it is depleted. Clicking cleared
 ground replaces the assignment with a move rally. Non-worker units follow an
 ordinary movement rally.
 
-`clearRally(building)` removes the assignment for future spawns.
+At training completion, a unit prefers the nearest free exit toward its current
+rally or assigned resource. A full perimeter keeps it queued until an exit opens.
+`clearRally(building)` removes the assignment for future spawns. Unassigned units
+prefer the edge toward the map center and receive no movement order.
 
 ```basic
 ignored = setRally(hall, treeIndex mod mapSize, treeIndex \ mapSize)

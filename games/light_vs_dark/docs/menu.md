@@ -124,6 +124,10 @@ Select a production blueprint or unfinished foundation to queue trainees before 
 
 With a blueprint or foundation selected, right-click to set its rally point. The rally carries through construction and applies to the first unit trained. Use **Clear rally** to remove it.
 
+New units leave through the nearest free exit toward their rally point. Workers assigned to gather resources head out toward the mine or tree. Without a rally point, units appear on the edge nearest the map center and wait for orders. If every exit is blocked, the finished unit stays in the queue until a tile opens.
+
+Your starting workers appear along the edge of the Town Hall closest to your home mine. Give them a harvest order to start mining.
+
 Turn on **Repeat** at a producer or its blueprint to add a new unpaid order each time a unit from its unpaid queue leaves the building. Right-click a training portrait to remove one unit of that type. Paid orders are refunded. With several buildings selected, waiting units are removed first. The number on each portrait counts waiting units and units currently training.
 
 Hold **Shift** when clicking research or pressing its hotkey to queue it on a blueprint, a foundation or a finished building. Research waits for construction, its turn in the building's queue, and enough gold and wood. The cost is paid when research starts. Right-click a queued research portrait to remove it.

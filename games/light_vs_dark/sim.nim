@@ -5,7 +5,7 @@
 ## This module must not import anything that returns a float.
 
 import
-  std/[bitops, tables],
+  std/[algorithm, bitops, tables],
   fixxy,
   polyworld/[bodies, hashes, metrics, pathing, profiles, rngs, tapes,
     visions, mailboxes],
@@ -1590,7 +1590,7 @@ proc lvdSmoothPath(tiles: seq[PathTile], radius: Fixed,
 
 proc findPath(
     w: World, start, goal: Tile2, ignoreId: int32, path: var seq[Tile2],
-    preview = false, buildObserver = -1'i32,
+    preview = false, buildObserver = -1'i32, checkOnly = false,
     approachOrigin = NoTile, approachFootprint = (width: 0'i32, depth: 0'i32)
 ): bool {.measure.} =
   ## Asks the library for a route and stores string-pulled waypoints in
@@ -1631,7 +1631,7 @@ proc findPath(
       pathApproachOrigin = approachOrigin
       pathApproachFootprint = approachFootprint
       query.walkable = lvdApproachWalkable
-      query.enterCost = lvdPathEnterCost
+      if not preview: query.enterCost = lvdPathEnterCost
       query.clearance = lvdApproachClearance
       fillTilePath(query, pathTiles)
     elif flatTerrainReady(w.map.side, w.map.side):
@@ -1642,6 +1642,7 @@ proc findPath(
       if not preview: query.enterCost = lvdPathEnterCost
       fillTilePath(query, pathTiles)
   if not preview: pathExpansions += found.expansions
+  if checkOnly: return found.complete
   if approaching:
     # The virtual footprint is useful to terminate the search. The body must
     # stop on the real perimeter tile where it entered the footprint.
@@ -3664,17 +3665,29 @@ proc servePathQueues(w: World) {.measure.} =
 
 ## Harvesting
 
-proc buildingCenterFixed(structure: Building): FixedVec2 =
+proc footprintCenter(origin: Tile2, size: Footprint): FixedVec2 =
   fixedVec2(
-    fixed(structure.origin.x.int32) + fixed(structure.footprint.width) * FixedHalf,
-    fixed(structure.origin.y.int32) + fixed(structure.footprint.depth) * FixedHalf
+    fixed(origin.x.int32) + fixed(size.width) * FixedHalf,
+    fixed(origin.y.int32) + fixed(size.depth) * FixedHalf
   )
+
+proc buildingCenterFixed(structure: Building): FixedVec2 =
+  footprintCenter(structure.origin, structure.footprint)
+
+proc playableCenter(map: MapData): FixedVec2 =
+  fixedVec2(fixed(map.side) * FixedHalf,
+    fixed(map.topRow) + fixed(map.height) * FixedHalf)
 
 proc goldLaneNode*(w: World, hall, mine: Building, toMine: bool): Tile2 =
   ## Computes an offset midpoint tile between a Town Hall and Gold Mine:
   ## right side when heading to the mine, left side when returning with gold.
   result = NoTile
   const GoldLaneOffset = 1.5'fx
+  proc laneCell(position, outward: Fixed): int32 =
+    ## At a tile boundary choose the outside cell in either direction.
+    ## Flooring both 1.5-tile offsets puts mirrored miners on different lanes.
+    result = whole(position)
+    if outward < FixedZero and position == fixed(result): dec result
   let
     hallCenter = buildingCenterFixed(hall)
     mineCenter = buildingCenterFixed(mine)
@@ -3690,8 +3703,8 @@ proc goldLaneNode*(w: World, hall, mine: Building, toMine: bool): Tile2 =
       (perp.x * GoldLaneOffset) / dist,
       (perp.y * GoldLaneOffset) / dist
     )
-    baseX = whole(lanePos.x)
-    baseY = whole(lanePos.y)
+    baseX = laneCell(lanePos.x, perp.x)
+    baseY = laneCell(lanePos.y, perp.y)
   if w.map.inGrid(baseX, baseY) and w.tileOpen(baseX, baseY):
     return tile2(baseX, baseY)
   var bestDist = int64.high
@@ -3810,21 +3823,24 @@ proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
     if result >= 0 and int64(radius + 1) * int64(radius + 1) > bestDistance:
       return
 
-proc beginTreeTrip(w: World, index, treeIndex: int32) =
-  ## Sends a peon to a standing tree, spreading onto a nearby uncontested tree
-  ## when another worker is already chopping or heading to this one.
+proc chooseTree(w: World, treeIndex, workerId: int32): int32 =
+  ## Spread workers onto nearby trees when their first choice is claimed.
+  let tile = tile2(treeIndex mod w.map.side, treeIndex div w.map.side)
+  if w.treeHasChopper(tile, workerId, includeApproaching = true):
+    let alt = w.nearestUncontestedTree(tile, workerId)
+    if alt >= 0: return alt
+  treeIndex
+
+proc beginTreeTrip(w: World, index, treeIndex: int32, assigned = false) =
+  ## A newly trained worker has already chosen a tree before spawning.
   if treeIndex < 0 or treeIndex >= w.treeWood.len or
     w.treeWood[treeIndex] <= 0:
       w.clearOrder(w.units[index], true)
       return
   ## A tree fills its own tile, so the goal is the ring around it.
-  var chosenIndex = treeIndex
-  var tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
-  if w.treeHasChopper(tile, w.units[index].id, includeApproaching = true):
-    let alt = w.nearestUncontestedTree(tile, w.units[index].id)
-    if alt >= 0:
-      chosenIndex = alt
-      tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
+  let
+    chosenIndex = if assigned: treeIndex else: w.chooseTree(treeIndex, w.units[index].id)
+    tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
   w.units[index].state = UnitToTree
   w.units[index].targetId = NoEntity
   w.units[index].sourceId = NoEntity
@@ -3882,27 +3898,133 @@ proc resumeTreeWork(w: World, index: int32) =
   else:
     w.clearOrder(w.units[index], true)
 
-proc followRally(w: World, index: int32, building: Building) =
-  ## Sends new peons to their resource assignment, or follows a ground rally.
-  if w.units[index].kind == PeonUnit:
+iterator clockwisePerimeter(origin: Tile2, size: Footprint): Tile2 =
+  ## Walk adjacent tiles so we can identify exits connected around a producer.
+  let
+    left = origin.x.int32 - 1
+    right = origin.x.int32 + size.width
+    top = origin.y.int32 - 1
+    bottom = origin.y.int32 + size.depth
+  for x in left ..< right: yield tile2(x, top)
+  for y in top ..< bottom: yield tile2(right, y)
+  for x in countdown(right, left + 1): yield tile2(x, bottom)
+  for y in countdown(bottom, top + 1): yield tile2(left, y)
+
+type
+  RallyPreview* = object
+    ## Read-only HUD queries share the trail search budget and terrain revision.
+    searchesLeft*: int
+    reachable*: Table[tuple[start, goal: Tile2], bool]
+    trees: Table[Tile2, int32]
+  TrainingExit* = object
+    spawn*: Tile2
+    mine*, tree*: int32
+
+proc spawnToward(w: World, origin: Tile2, size: Footprint,
+    toward: FixedVec2, preview: ptr RallyPreview = nil): Tile2 =
+  ## Pick the closest free exit. Equal distances favor the right of travel,
+  ## so opposite headings produce opposite choices even on even-width halls.
+  type Exit = tuple[rank: tuple[distance: int64, side: Fixed], tile: Tile2]
+  let
+    center = footprintCenter(origin, size)
+    heading = toward - center
+  var
+    exits: seq[Exit]
+    first, best: Exit
+    split = false
+  best.tile = NoTile
+  for tile in clockwisePerimeter(origin, size):
+    if not w.tileOpen(tile):
+      if not split:
+        first = best
+        split = true
+      elif best.tile != NoTile:
+        exits.add best
+      best.tile = NoTile
+    elif w.occupancy[w.map.tileIndex(tile)] == NoEntity:
+      let
+        point = tileCenter(tile)
+        rank = (lengthSquared(toward - point), -cross(heading, point - center))
+      if best.tile == NoTile or rank < best.rank:
+        best = (rank, tile)
+  # The last and first stretches join across the northwest corner.
+  if split and first.tile != NoTile and (best.tile == NoTile or first.rank < best.rank):
+    best = first
+  if exits.len == 0: return best.tile
+  if best.tile != NoTile: exits.add best
+  if exits.len == 1: return exits[0].tile
+
+  # Only hard obstacles splitting the ring can make one exit reachable and
+  # another a pocket. Check one candidate per stretch, ignoring moving bodies.
+  exits.sort(proc(a, b: Exit): int = cmp(a.rank, b.rank))
+  let goal = tile2(whole(toward.x), whole(toward.y))
+  var
+    route: seq[Tile2]
+    approachOrigin = NoTile
+    approachSize: Footprint
+  if not w.tileOpen(goal):
+    let approach = w.blockedApproach(goal)
+    if approach.openTiles == 0: return exits[0].tile
+    approachOrigin = approach.origin
+    approachSize = approach.size
+  for candidate in exits:
+    let key = (candidate.tile, goal)
+    if preview != nil:
+      if preview.reachable.hasKey(key):
+        if preview.reachable[key]: return candidate.tile
+        continue
+      if preview.searchesLeft == 0: return NoTile
+      dec preview.searchesLeft
+    let reachable = w.findPath(candidate.tile, goal, NoEntity, route,
+      preview = true, checkOnly = true, approachOrigin = approachOrigin,
+      approachFootprint = approachSize)
+    if preview != nil: preview.reachable[key] = reachable
+    if reachable: return candidate.tile
+  # An unreachable or very distant rally must not stall a finished trainee.
+  exits[0].tile
+
+proc trainingExit*(w: World, building: Building,
+    preview: ptr RallyPreview = nil): TrainingExit =
+  ## Resolve the resource once for both exit selection and the initial order.
+  result.tree = -1
+  var point = if building.hasRally: tileCenter(building.rally) else: w.map.playableCenter()
+  if building.hasRally and building.kind == unitOf(building.owner, PeonUnit).trainedAt:
     case building.rallyKind
     of RallyGold:
-      let
-        mineId = w.blocker[w.map.tileIndex(building.rally)]
-        mine = w.buildingIndex(mineId)
+      let mine = w.buildingIndex(w.blocker[w.map.tileIndex(building.rally)])
       if mine >= 0 and w.buildings[mine].kind == GoldMineBuilding and
           w.buildings[mine].state == BuildingComplete and
           w.buildings[mine].hp > 0 and w.buildings[mine].goldLeft > 0:
-        w.beginMineTrip(index, mineId)
-        return
+        result.mine = w.buildings[mine].id
+        point = buildingCenterFixed(w.buildings[mine])
     of RallyWood:
-      let tree = w.nearestTree(building.rally)
-      if tree >= 0:
-        w.units[index].harvestCenter = building.rally
-        w.beginTreeTrip(index, tree)
+      # Avoid a map-wide tree search every tick while completely surrounded.
+      if w.freeTileAround(building.origin, building.footprint) == NoTile:
+        result.spawn = NoTile
         return
+      if preview != nil and preview.trees.hasKey(building.rally):
+        result.tree = preview.trees[building.rally]
+      else:
+        result.tree = w.nearestTree(building.rally)
+        if preview != nil: preview.trees[building.rally] = result.tree
+      if result.tree >= 0:
+        result.tree = w.chooseTree(result.tree, NoEntity)
+        point = tileCenter(tile2(result.tree mod w.map.side, result.tree div w.map.side))
     of RallyMove, RallyAttackMove:
       discard
+  result.spawn = w.spawnToward(building.origin, building.footprint, point, preview)
+
+proc followRally(w: World, index: int32, building: Building,
+    destination: TrainingExit) =
+  ## Sends new peons to their resource assignment, or follows a ground rally.
+  if w.units[index].kind == PeonUnit:
+    if destination.mine != NoEntity:
+      w.beginMineTrip(index, destination.mine)
+      return
+    if destination.tree >= 0:
+      w.units[index].harvestCenter = building.rally
+      w.beginTreeTrip(index, destination.tree, assigned = true)
+      return
   w.setGoal(index, building.rally)
   if w.units[index].hasGoal:
     w.units[index].state = UnitMoving
@@ -5575,18 +5697,18 @@ proc advanceTraining(w: World, building: var Building) =
     kind = UnitKind(building.queue[0] - 1)
   if not w.hasTrainingFood(owner, kind) or w.unitCount(owner) >= UnitsPerPlayer:
     return
-  let spawn = w.freeTileAround(building.origin, building.footprint)
-  if not w.map.inGrid(spawn): return
+  let destination = w.trainingExit(building)
+  if not w.map.inGrid(destination.spawn): return
   let
     repeat = building.repeatTraining
-    id = w.spawnUnit(owner, kind, spawn)
+    id = w.spawnUnit(owner, kind, destination.spawn)
   w.players[owner].foodUsed += unitOf(owner, kind).food
   inc w.players[owner].unitsTrained
   w.removeTrainingSlot(building, 0)
   if repeat and w.canTrain(building.id, kind, deferred = true):
     w.queueTraining(building, kind, TrainingWaiting)
   if building.hasRally:
-    w.followRally(w.unitIndex(id), building)
+    w.followRally(w.unitIndex(id), building, destination)
 
 proc advanceBuilding(w: World, index: int32): bool =
   ## Runs construction, research, training, and a tower's installed weapon.
@@ -8485,6 +8607,22 @@ proc restoreWorldKeepingMap*(world: World, snapshot: World) =
     inc world.visionTerrainEpoch
     world.rebuildVisionInternal()
 
+proc openingDestination(map: MapData, player: int32): FixedVec2 =
+  ## A spawn node and its home mine share an index. Expansion mines can
+  ## appear between players' homes. Maps without nodes use the closest mine.
+  let hall = footprintCenter(map.hallOrigin[player], BuildingTable[TownHallBuilding].footprint)
+  result = map.playableCenter()
+  var best = int64.high
+  for i, mine in map.mines:
+    let point = footprintCenter(mine.origin, BuildingTable[GoldMineBuilding].footprint)
+    if i < map.nodes.len and map.nodes[i].kind == SpawnNode and
+        map.nodes[i].player == player:
+      return point
+    let distance = lengthSquared(point - hall)
+    if distance < best:
+      result = point
+      best = distance
+
 proc newWorld*(
   map: MapData, maximumTicks: int32, settings = DiplomacySettings()
 ): World =
@@ -8570,10 +8708,10 @@ proc newWorld*(
     result.players[player].wood = StartingWood
 
   for player in 0'i32 ..< int32(map.hallOrigin.len):
+    let toward = map.openingDestination(player)
     for _ in 0 ..< StartingPeons:
-      let spawn = result.freeTileAround(
-        map.hallOrigin[player], BuildingTable[TownHallBuilding].footprint
-      )
+      let spawn = result.spawnToward(map.hallOrigin[player],
+        BuildingTable[TownHallBuilding].footprint, toward)
       if not map.inGrid(spawn):
         raise newException(LvdError, "No room for the opening workers.")
       discard result.spawnUnit(player, PeonUnit, spawn)

@@ -180,7 +180,7 @@ block rallyUsesSpawnAndMineApproach:
     world = trafficFixture(0, "miners").world
     hall = world.buildings[world.buildingIndex(FirstBuildingId)]
     mine = world.buildings[world.buildingIndex(FirstMineId)]
-    spawn = world.freeTileAround(hall.origin, hall.footprint)
+    spawn = tile2(24, 40) # Middle of the east edge facing the mine.
     approach = world.approachTile(mine.origin, mine.footprint, spawn, NoEntity)
   doAssert world.applySetRally(0, hall.id, mine.origin.x, mine.origin.y)
   var cache: OrderTrailCache

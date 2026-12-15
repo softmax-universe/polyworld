@@ -189,6 +189,8 @@ block legitimateInteriorBuilder:
     doAssert unit.body.pos == inside and unit.state == UnitBuilding
     doAssert unit.constructionSiteId == w.buildings[siteIndex].id
     if interrupted:
+      doAssert not w.applyMove(0, id, 35, 40)
+      doAssert w.applyCancel(0, id)
       doAssert w.applyMove(0, id, 35, 40)
     else:
       w.buildings[siteIndex].buildTicks = 1

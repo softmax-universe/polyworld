@@ -37,6 +37,9 @@ jobs:
           nim r -d:release tests/unit_tests.nim
       - name: Test LvD replay storage
         run: nim r -d:release games/light_vs_dark/tests/test_recording_library.nim
+      - name: Run LvD fairness benchmarks and regression cases
+        if: runner.os == 'Linux'
+        run: nim r -d:release -d:headless -d:fairnessRegressions tools/lvd/fairness.nim
       - name: Test Softmax accounts (RFC 8628)
         shell: bash
         run: |

@@ -6,6 +6,13 @@ and shared UI, with native and browser clients.
 
 ## Games
 
+Open the [Polyworld Store](store/index.html) in a browser to browse games,
+choose a version, and play on Polyworld.gg. The store is a static site with
+no build step. [Its catalog](store/catalog.js) lists the official links,
+version labels, and curated variants. Favorites and recently launched games
+stay in the browser. Run `node tests/test_store.cjs` with Playwright and Chrome
+to check the store without launching remote matches.
+
 Games built on the engine include:
 
 - **[Gods of the Arena (GotA)](https://softmax-universe.github.io/polyworld-buff/GOTA/)**:

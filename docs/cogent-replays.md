@@ -226,8 +226,9 @@ library is not downloaded again.
   `aide act` and kept events in a file. AIDE 2 needs no policy to act, and
   that cogent's old ones were still in place after its first connection.
 - **A league replay plays only in the game version that recorded it**
-  (`ReplayGameVersion` and `ReplayFormatVersion` in `replays.nim`). If the
-  league's game server is an older or newer build than the client, its
+  (`ReplayGameVersion` in `versions.nim` and `ReplayFormatVersion` in
+  `replays.nim`). If the league's game server uses a different gameplay
+  version from the client, its
   replays download but do not play. On 2026-12-07 a library of 30 replays
   from game versions 78 to 107 held none that version 128 could play.
 - **Downloads and uploads worked against softmax.com with the AIDE 1

@@ -37,6 +37,7 @@ import
   placementgrid, denlizards
 
 from polyworld/cli import WindowSizeFlag
+from versions import LvdVersion, LvdWindowsBuild
 
 when defined(embedHooks) and not defined(embedViewer):
   {.error: "-d:embedHooks requires -d:embedViewer".}
@@ -59,7 +60,7 @@ when defined(macosx) and not defined(emscripten):
 const
   DefaultCameraDistance = 17.0'f
   ControlGroupDoubleTapSeconds = 0.35
-  WindowTitle = "Light vs Dark"
+  WindowTitle = "Light vs Dark" & (if LvdWindowsBuild > 0: " " & LvdVersion else: "")
   SeekCheckpointTicks = TickRate * 10
     ## Save every ten seconds; unlimited live matches coarsen older snapshots.
   MaxUnlimitedSeekCheckpoints = 128

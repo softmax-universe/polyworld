@@ -3,11 +3,6 @@ name: Release Light vs Dark (Windows)
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version label (e.g. v152). Leave blank to use ReplayGameVersion from replays.nim."
-        required: false
-        default: ""
-        type: string
       prerelease:
         description: "Mark GitHub release as a pre-release"
         required: false
@@ -22,6 +17,11 @@ on:
 permissions:
   contents: write
 
+# Each checkout must see the preceding release tag before choosing its build.
+concurrency:
+  group: lvd-windows-release
+  queue: max
+
 jobs:
   package-windows:
     timeout-minutes: 30
@@ -35,38 +35,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve version and art revision
-        id: meta
-        shell: bash
+      - name: Resolve art revision
+        id: art
+        shell: pwsh
         run: |
-          set -euo pipefail
-          art_rev=$(python -c "import json; print(json.load(open('coworld/assets.json'))['revision'])")
-          echo "art_rev=$art_rev" >> "$GITHUB_OUTPUT"
-
-          raw_ver="${{ inputs.version }}"
-          raw_ver=$(echo "$raw_ver" | tr -d '[:space:]')
-          if [ -z "$raw_ver" ]; then
-            game_ver=$(python -c "import re; m = re.search(r'ReplayGameVersion\*\s*=\s*(\d+)', open('games/light_vs_dark/replays.nim').read()); assert m, 'ReplayGameVersion not found'; print(m.group(1))")
-            ver="v$game_ver"
-          else
-            if [[ "$raw_ver" =~ ^[0-9]+$ ]]; then
-              ver="v$raw_ver"
-            else
-              ver="$raw_ver"
-            fi
-          fi
-
-          release_tag="lvd-$ver"
-          release_title="Light vs Dark $ver"
-          package_dir="Light vs Dark $ver"
-          zip_name="Light-vs-Dark-$ver-windows-x64.zip"
-
-          echo "version=$ver" >> "$GITHUB_OUTPUT"
-          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
-          echo "release_title=$release_title" >> "$GITHUB_OUTPUT"
-          echo "package_dir=$package_dir" >> "$GITHUB_OUTPUT"
-          echo "zip_name=$zip_name" >> "$GITHUB_OUTPUT"
-          echo "Resolved release: $release_title ($release_tag) -> $zip_name (art $art_rev)"
+          $revision = (Get-Content -Raw coworld/assets.json | ConvertFrom-Json).revision
+          "revision=$revision" >> $env:GITHUB_OUTPUT
 
       - name: Checkout polyworld_art
         shell: bash
@@ -74,7 +48,7 @@ jobs:
           set -euo pipefail
           git clone --no-checkout --filter=blob:none \
             https://github.com/softmax-universe/polyworld_art.git ../polyworld_art
-          git -C ../polyworld_art checkout "${{ steps.meta.outputs.art_rev }}"
+          git -C ../polyworld_art checkout "${{ steps.art.outputs.revision }}"
 
       - name: Install UnZip for Windows Nim setup
         run: choco install unzip --yes --no-progress
@@ -104,26 +78,33 @@ jobs:
           ./tmp/win-assets/pack_assets.exe ../polyworld_art tmp/win-assets
 
       - name: Build Light vs Dark Windows executable
+        id: meta
         shell: bash
         run: |
           set -euo pipefail
-          pkg="dist/${{ steps.meta.outputs.package_dir }}"
-          mkdir -p "$pkg"
           extra_flags=""
           if [ "${{ inputs.include_cogent }}" = "true" ]; then
             extra_flags="-d:cogent"
           fi
-          nim c -d:release -d:DataRoot:assets --app:gui $extra_flags \
+          nim c -d:release -d:lvdWindowsRelease -d:DataRoot:assets --app:gui $extra_flags \
             --passL:-static-libgcc --passL:-static-libstdc++ \
             --hints:off \
-            -o:"$pkg/Light vs Dark.exe" \
+            -o:tmp/win-assets/lvd.exe \
             games/light_vs_dark/lvd.nim
+          ver=$(cat tmp/lvd-windows/release.txt)
+          [[ "$ver" =~ ^v[0-9]+\.[0-9]+$ ]]
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "release_tag=lvd-$ver" >> "$GITHUB_OUTPUT"
+          echo "package_dir=Light vs Dark $ver" >> "$GITHUB_OUTPUT"
+          echo "zip_name=Light-vs-Dark-$ver-windows-x64.zip" >> "$GITHUB_OUTPUT"
 
       - name: Assemble portable Windows package
         shell: bash
         run: |
           set -euo pipefail
           pkg="dist/${{ steps.meta.outputs.package_dir }}"
+          mkdir -p "$pkg"
+          cp tmp/win-assets/lvd.exe "$pkg/Light vs Dark.exe"
 
           # Copy packed LvD assets and bundled bot policies.
           cp -r tmp/win-assets/stage "$pkg/assets"
@@ -142,6 +123,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           $pkg = "dist/${{ steps.meta.outputs.package_dir }}"
           $zip = "dist/${{ steps.meta.outputs.zip_name }}"
+          $info = (Get-Item -LiteralPath "$pkg/Light vs Dark.exe").VersionInfo
+          $version = "${{ steps.meta.outputs.version }}"
+          if ("v$($info.FileVersion)" -ne $version -or "v$($info.ProductVersion)" -ne $version) {
+            throw "Executable version does not match the package version $version"
+          }
           Compress-Archive -Path $pkg -DestinationPath $zip -Force
           Get-Item $zip | Select-Object Name, Length
 
@@ -156,13 +142,13 @@ jobs:
         run: |
           set -euo pipefail
           tag="${{ steps.meta.outputs.release_tag }}"
-          title="${{ steps.meta.outputs.release_title }}"
+          title="${{ steps.meta.outputs.package_dir }}"
           zip="dist/${{ steps.meta.outputs.zip_name }}"
           sha=$(git rev-parse --short HEAD)
           notes="Portable Windows x64 build of **Light vs Dark** (${{ steps.meta.outputs.version }}).
 
           - Commit: \`$sha\`
-          - Art revision: \`${{ steps.meta.outputs.art_rev }}\`
+          - Art revision: \`${{ steps.art.outputs.revision }}\`
 
           ### How to play
           1. Download \`${{ steps.meta.outputs.zip_name }}\`
@@ -174,11 +160,8 @@ jobs:
             extra="--prerelease"
           fi
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$zip" --clobber
-          else
-            gh release create "$tag" "$zip" \
-              --title "$title" \
-              --notes "$notes" \
-              $extra
-          fi
+          gh release create "$tag" "$zip" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes "$notes" \
+            $extra

@@ -57,7 +57,7 @@ command-line duration choices also remain available in lobby setup.
 
 Multiplayer connects to the **same universal relay as GotA**. Game identity filters room listings; game commands remain opaque to the server. Create a public/private room, assign seats, ready up, then start. Policies stay on their owners' machines.
 
-The main menu and room browser display the gameplay version and network protocol. Native and web clients can discover and join each other's rooms when both numbers match and they connect to the same relay. Public room listings refresh automatically.
+The main menu and room browser display the gameplay version and network protocol. On Windows, the main menu also shows the build number. For example, `v152.2` is the second numbered Windows build of game version 152. Native and web clients can discover and join each other's rooms when the gameplay version and protocol match and they connect to the same relay. Public room listings refresh automatically.
 
 Map settings, diplomacy, teams and the game name update automatically as the
 host edits them. Controls remain usable while an update is being acknowledged;

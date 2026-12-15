@@ -615,8 +615,11 @@ proc runFrontend*() =
             window.closeRequested = true
         if error.len > 0:
           sk.menuLabel(error, vec2(24, 24), color = rgbx(245, 151, 139, 255))
-        sk.menuLabel(LvdVersionLabel,
-          vec2(24, window.size.y.float32 / sk.uiScale - 38), color = MenuMuted)
+        let
+          versionAt = vec2(16, window.viewSize.y.float32 / sk.uiScale - 56)
+          versionWidth = sk.getTextSize("LobbyBody", LvdVersionLabel).x
+        sk.drawRect(versionAt, vec2(versionWidth + 24, 40), rgbx(18, 15, 20, 200))
+        sk.lobbyLabel(LvdVersionLabel, versionAt + vec2(12, 0), versionWidth + 2)
         when not defined(emscripten):
           drawReplayRetry()
         else:

@@ -85,6 +85,24 @@ On Windows, select DirectX 12 with `-d:useDirectX` or Vulkan 1.4 with
 `-d:useVulkan`. On macOS, select Metal with `-d:useMetal4`. See the
 [rendering backend guide](docs/backends.md) for build tools and GPU tests.
 
+### Light vs Dark Windows builds
+
+Run **Release Light vs Dark (Windows)** in GitHub Actions. It reads
+`ReplayGameVersion` from `games/light_vs_dark/versions.nim` and increments the
+highest numbered release tag for that game version. For example, `lvd-v152`
+is followed by `lvd-v152.1` and `lvd-v152.2`. Version 153 starts at `153.1`.
+Each release gets a separate ZIP. The build number appears in the window
+title, main menu and Windows file properties. Replays and multiplayer still
+use the gameplay version.
+
+Local Windows builds of `games/light_vs_dark/lvd.nim` use the tags available
+in the checkout and a per-version counter under `tmp/lvd-windows/`. A local
+compile reserves its number before linking and does not create a Git tag.
+Clearing the counter resets local numbering to the highest available tag.
+Install MinGW's `windres` to include Windows file properties in local builds.
+
+### Tests
+
 Game-specific tests live in `games/<game>/tests/`; shared engine and
 cross-game tests live in `tests/`. Run commands from the repository root:
 

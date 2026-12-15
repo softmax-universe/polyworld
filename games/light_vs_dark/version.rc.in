@@ -1,0 +1,21 @@
+1 VERSIONINFO
+FILEVERSION @GAME@,@BUILD@,0,0
+PRODUCTVERSION @GAME@,@BUILD@,0,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Light vs Dark"
+      VALUE "FileVersion", "@GAME@.@BUILD@"
+      VALUE "ProductName", "Light vs Dark"
+      VALUE "ProductVersion", "@GAME@.@BUILD@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

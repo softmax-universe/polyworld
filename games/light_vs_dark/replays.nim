@@ -9,14 +9,12 @@ import
   polyworld/[bodies, tapes, metrics, mailboxes],
   content, maps, diplomacies
 
-export fixxy
+from versions import ReplayGameVersion
+export fixxy, ReplayGameVersion
 
 const
   ReplayGame* = "light_vs_dark"
   ReplayFormatVersion* = 9'u16
-  ## This client supports only this gameplay version. Bump it when rules change.
-  ## Older replays use their archived client; never add compatibility branches.
-  ReplayGameVersion* = 154'u16
 
   ActionMove* = 1'u8
   ActionAttack* = 2'u8

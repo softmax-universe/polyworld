@@ -1,13 +1,14 @@
 ## LvD owns gameplay bytes; the universal relay only orders seat commands.
 import jsony, polyworld/[rooms, roomclients, tapes, metrics, bodies, hashes, mailboxes],
   content, controls, mappings, presets, replays, sim
+from versions import LvdVersion
 
 when not defined(embedViewer):
   import bots
 
 const
   LvdNetworkProtocol* = 10'u32
-  LvdVersionLabel* = "LvD v" & $ReplayGameVersion & " / net " & $LvdNetworkProtocol
+  LvdVersionLabel* = "LvD " & LvdVersion & " / net " & $LvdNetworkProtocol
   LiveMatchSpeed* =
     LiveMatchSpeedNumerator.float32 / LiveMatchSpeedDenominator.float32
   LvdRelayTickRate* = int32(TickRate.float32 * LiveMatchSpeed + 0.5'f)

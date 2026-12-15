@@ -1,6 +1,6 @@
 import
   vmath,
-  ../[content, mountedcombat]
+  ../[content, sim, mountedcombat, attackpresentation]
 
 var state: MountedCombat
 state.recordMountedAttack(10, 0, 40, CatapultUnit,
@@ -34,13 +34,36 @@ doAssert state.attacks[^1].mountedSample(0.2).clip == "Thrust"
 doAssert state.attacks[^1].mountedFacing(0.2, -1, true) == 0
 doAssert abs(state.attacks[^1].mountedFacing(0.5, -1, true) + 1) < 0.00001
 doAssert not state.attacks[^1].mountedSample(0.75).active
-doAssert not state.attacks[^1].takeMountedImpact(KnightContactTime - 0.01)
-doAssert state.attacks[^1].takeMountedImpact(KnightContactTime)
-doAssert not state.attacks[^1].takeMountedImpact(KnightContactTime)
+let release = KnightUnit.mountedReleaseTime
+doAssert state.attacks[^1].mountedSample(release).time == KnightContactTime
+doAssert not state.attacks[^1].takeMountedImpact(release - 0.01)
+doAssert state.attacks[^1].takeMountedImpact(release)
+doAssert not state.attacks[^1].takeMountedImpact(release)
 state.expireMountedAttacks(200 + 6 * TickRate)
 doAssert state.attacks.len == 0
 state.recordMountedAttack(20, 1, 300, KnightUnit,
   vec3(1), 0, 22.0 / 30, 0)
 state.clearMountedCombat()
 doAssert state.attacks.len == 0
+
+for kind in [CatapultUnit, KnightUnit]:
+  var attack = MountedAttack(kind: kind, poseActive: true,
+    tick: 10, attackDuration: 2)
+  let unit = Unit(kind: kind, hp: 10, cooldown: 0, mountedAttackTick: -1)
+  attack.syncMountedAttack(unit, 10 + kind.attackWindupTicks)
+  doAssert not attack.mountedSample(kind.mountedReleaseTime).active
+  doAssert not attack.takeMountedImpact(2)
+
+block contactPoses:
+  let swing = SoldierUnit.attackWindupTicks.float32 / TickRate.float32
+  doAssert SoldierUnit.attackClipTime(0, 1.5) == 0
+  doAssert SoldierUnit.attackClipTime(swing, 1.5) == 13'f / 30
+  doAssert SoldierUnit.attackClipTime(swing + 0.01, 1.5) > 13'f / 30
+  doAssert SoldierUnit.attackClipTime(10, 1.5) == 1.5
+  let shot = ArcherUnit.attackWindupTicks.float32 / TickRate.float32
+  doAssert ArcherUnit.attackClipTime(shot - 0.01, 0.6) > 0
+  doAssert ArcherUnit.attackClipTime(shot, 0.6) == 0
+  doAssert ArcherUnit.attackClipTime(shot + 0.01, 0.6) > 0
+  doAssert MageUnit.attackClipTime(SpellWindupTicks.float32 / TickRate.float32,
+    0.5, casting = true) == 0
 echo "Mounted combat timing, target retention, interruption and reset pass."

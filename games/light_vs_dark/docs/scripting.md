@@ -147,6 +147,14 @@ Read them with `unitAutoHeal(id)` and `unitAutoRaise(id)`.
 All stance setters take `0` to disable or `1` to enable. Unsupported or
 foreign units reject the command and return `0` from the reader.
 
+Allow time for an attack to land or launch before giving a new order. Count
+from the start of the attack, after command delay and travel into range.
+Workers, Soldiers and Skeletons need 8 ticks, Riders 6, Spiders 5, Archers
+and magic projectiles 9, and Catapults 20. Stopping or switching targets
+before release discards the attack. Repeating a direct attack on the same
+target keeps the current windup. After release, moving preserves both
+the projectile and the remaining cooldown.
+
 Catapults have a minimum range of four tiles and maximum range of eight.
 Each stone damages a circle 2.4 tiles across, centered on the exact aim point.
 Their manual shots may hit friendly units.
@@ -188,8 +196,10 @@ Queued tree orders do this when they start, not when they are appended.
 
 Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
 Mining and depot delivery each take 39 simulation ticks (1.625 seconds)
-inside the building. Chopping takes 720 ticks (30 seconds), excluding travel
-and waiting for access. These use the shared
+inside the building. Each of 20 swings gathers 5 wood after 36 ticks, for
+720 ticks (30 seconds) per load, excluding travel and waiting for access.
+Reissuing harvest on the current tree preserves swing progress. Interrupting
+it starts the next swing from zero. These use the shared
 [WC1 Fast calibration and its documented limits](research.md#shared-fast-timing).
 Each mine admits only one worker at a time. Others wait outside and enter once
 the previous miner exits. Gold is reserved only when a worker enters.
@@ -448,9 +458,16 @@ Spell IDs `0..5` have the same order. Use `castSpell(caster, spell, first, secon
 and `canCast(caster, spell, first, second)`. Dark Vision and Poison Cloud use map
 tile X/Y for the last two arguments. Flesh Bind uses target unit ID and zero.
 Raise Dead, Spiders, and Daemon use zero/zero and act around the caster.
-Casting Dark Vision immediately refreshes the calling bot's observation snapshot
-(`obsCount`, `obs*`, `poisonCloud*`, `projectile*`) so units and hazards revealed
-in the 5×5 area can be inspected on the same decision tick.
+
+Allow 8 ticks after the game accepts a spell order for the cast to complete,
+in addition to the command delay. Flesh Bind is immediate. Moving or stopping
+the caster during those 8 ticks cancels the cast without spending mana.
+Dark Vision reveals a 5×5 area for the decision tick when the spell completes.
+Read `obs*`, `poisonCloud*` and `projectile*` on that tick to inspect the area.
+
+After a Warlock releases Poison Cloud, `canCast` returns `0` for that Warlock's
+Poison Cloud for 96 ticks (4 game seconds). Other Warlocks have independent
+cooldowns.
 
 ### Battlefield Hazards: Poison Clouds and Splash Projectiles
 

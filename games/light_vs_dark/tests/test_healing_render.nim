@@ -31,6 +31,7 @@ sk.drawRect(vec2(0), window.size.vec2, rgbx(20, 24, 32, 255))
 for i in 0 .. 1:
   if i == 1:
     doAssert w.applyCast(0, caster.id, DaemonSpell.ord.int32)
+    for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
     doAssert caster.mana == 0
   let panel = GameUiPanel(origin: vec2(8 + i.float32 * 378, 8), size: PanelSelection)
   sk.drawPanel(panel)

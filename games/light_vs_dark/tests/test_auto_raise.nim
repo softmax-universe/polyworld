@@ -59,13 +59,29 @@ block manaIsChargedPerSuccessfulSkeleton:
       w.rebuildVision()
       doAssert w.applyAutoRaise(0, caster.id, automatic)
       if automatic: w.run()
-      else: doAssert w.raiseDead(caster)
+      else:
+        doAssert w.raiseDead(caster)
+        doAssert w.skeletons() == 0
+        w.run(SpellWindupTicks)
       doAssert w.skeletons() == count
       doAssert caster.mana == 255 - 70 * count.int32
       let mana = caster.mana
       doAssert not w.raiseDead(caster)
       doAssert caster.mana == mana,
         "Consumed corpses must not be charged or raised a second time"
+
+block manualRaiseWithAutoRaiseOnStillWaitsForRelease:
+  let
+    w = fixture()
+    caster = w.spawn(ClericUnit, 30, 30)
+  w.unlock()
+  discard w.corpse(31, 30)
+  w.rebuildVision()
+  doAssert caster.autoRaise and w.raiseDead(caster)
+  w.run(SpellWindupTicks - 1)
+  doAssert w.skeletons() == 0 and caster.mana == CasterStartingMana
+  w.run()
+  doAssert w.skeletons() == 1 and caster.mana == CasterStartingMana - 70
 
 block startingAndInsufficientManaLimitAutomaticSpawns:
   for mana in [69'i32, 70, 85, 139, 140, 209, 210, 255]:
@@ -91,6 +107,7 @@ block toggleOffLeavesManualRaiseAvailableAndPersistsAcrossOrders:
   w.run()
   doAssert not caster.autoRaise and w.skeletons() == 0
   doAssert w.raiseDead(caster)
+  w.run(SpellWindupTicks)
   doAssert w.skeletons() == 1 and not caster.autoRaise
   # Manual casting keeps its existing stop behavior; auto casting must not stop.
   doAssert w.applyMove(0, caster.id, 35, 30)
@@ -230,6 +247,21 @@ block twoCastersCannotRaiseTheSameCorpse:
   w.run()
   doAssert w.skeletons() == 3
   doAssert first.mana + second.mana == 510 - 210
+
+block manualRaiseRechecksCorpsesOnRelease:
+  let
+    w = fixture()
+    first = w.spawn(ClericUnit, 30, 30)
+    second = w.spawn(ClericUnit, 30, 31)
+  w.unlock()
+  discard w.corpse(31, 30)
+  w.rebuildVision()
+  doAssert w.raiseDead(first)
+  w.run()
+  doAssert w.skeletons() == 1 and second.castSerial == 1
+  w.run(SpellWindupTicks - 1)
+  doAssert first.spellReleaseTick == 0 and first.castSerial == 0
+  doAssert first.mana == CasterStartingMana and w.skeletons() == 1
 
 block twoCastersShareTheFinalUnitSlot:
   let

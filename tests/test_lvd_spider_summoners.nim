@@ -17,6 +17,8 @@ for owner in 0'i32 .. 1'i32:
     let wood = w.players[owner].wood
     let food = w.players[owner].foodUsed
     doAssert w.applyCast(owner, id, SpidersSpell.ord.int32)
+    doAssert caster.mana == startingMana and w.units.len == 1
+    for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
     let expected = min(4, (startingMana div spellMana(SpidersSpell)).int)
     doAssert w.units.len == 1 + expected
     doAssert caster.mana == startingMana - expected.int32 * spellMana(SpidersSpell)
@@ -29,10 +31,12 @@ for owner in 0'i32 .. 1'i32:
       doAssert spider.kind == SpiderUnit and spider.owner == owner
       doAssert spider.hp == unitOf(owner, SpiderUnit).hp and spider.mana == CasterMaxMana
       doAssert w.applyAttackMove(owner, spider.id, if owner == 0: 58 else: 22, 40)
-    let ticksToNext = (spellMana(SpidersSpell) - caster.mana) * CasterManaRegenTicks
+    let ticksToNext = (spellMana(SpidersSpell) - caster.mana) *
+      casterManaRegenInterval(caster.kind) - caster.manaRegenTicks
     for tick in 0 ..< ticksToNext: w.tickWorld(nil)
     doAssert caster.mana == spellMana(SpidersSpell)
     doAssert w.applyCast(owner, id, SpidersSpell.ord.int32)
+    for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
     doAssert w.units.len == 2 + expected and caster.mana == 0
 
 for owner in 0'i32 .. 1'i32:
@@ -46,10 +50,14 @@ for owner in 0'i32 .. 1'i32:
   mage.mana = CasterMaxMana
   let gold = w.players[owner].gold
   doAssert w.applyCast(owner, id, DaemonSpell.ord.int32)
+  let exit = if owner == 0: 12'i32 else: 67'i32
+  doAssert w.applyMove(owner, id, exit, 40, append = true)
+  doAssert mage.orderQueue.len == 1 and not mage.hasGoal
+  for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
   doAssert w.units.len == 2 and w.units[^1].kind == SummonUnit
   doAssert mage.mana == 0 and mage.holdFire
   doAssert w.players[owner].gold == gold
-  doAssert w.applyMove(owner, id, if owner == 0: 12 else: 67, 40)
+  doAssert mage.orderQueue.len == 0 and mage.hasGoal and mage.goal == tile2(exit, 40)
 
 for kind in [SpiderUnit, SummonUnit]:
   let w = trafficFixture(0, "open").world

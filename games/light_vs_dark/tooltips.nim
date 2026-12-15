@@ -348,6 +348,10 @@ proc spellDetails*(kind: SpellKind, player = LightPlayer): DetailTooltip =
     result.rows.add ("Mana rounding", "Round up to whole mana")
     result.rows.add ("Healing", "Up to " & $FleshBindMaxHeal & " HP per cast")
     result.rows.add ("Cooldown", tooltipSeconds(FleshBindCooldownTicks))
+  elif kind == PoisonCloudSpell:
+    result.rows.add ("Cooldown", tooltipSeconds(PoisonCloudCooldownTicks))
+  if kind != FleshBindSpell:
+    result.rows.add ("Cast time", tooltipSeconds(SpellWindupTicks))
   if kind == DarkVisionSpell:
     result.rows.add ("Range", "Anywhere on the map")
   elif kind == RaiseDeadSpell:

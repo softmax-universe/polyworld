@@ -29,6 +29,19 @@ doAssert worker.woodAnimationClip("Interact") == "Sword_Attack"
 doAssert worker.woodAnimationTime(99, 0) == 0
 w.tickWorld(nil)
 doAssert worker.woodAnimationTime(99, 0) > 0
+const
+  ClipDuration = 1.53'f
+  ImpactTime = 10'f / TickRate.float32
+for tick in 2 .. 2 * ChopSwingTicks:
+  w.tickWorld(nil)
+  let pose = worker.woodAnimationTime(99, 0, ClipDuration)
+  if tick < ChopSwingTicks:
+    doAssert pose < ImpactTime and worker.carryWood == 0
+  elif tick == ChopSwingTicks:
+    doAssert abs(pose - ImpactTime) < 0.0001'f and worker.carryWood == WoodPerChop
+  elif tick == 2 * ChopSwingTicks:
+    doAssert abs(pose - (ImpactTime + ClipDuration)) < 0.0001'f
+    doAssert worker.carryWood == 2 * WoodPerChop
 let hash = game.stateHash()
 discard worker.woodAxeVisible
 discard worker.woodAnimationTime(99, 0)

@@ -163,7 +163,7 @@ block siegeStoneAndCannonShellQueriesAndFog:
   doAssert game.readInt("p1left") == 6
   doAssert game.readInt("p1tid") == targetUnit
 
-block darkVisionRefreshesSnapshotImmediately:
+block darkVisionRefreshesSnapshotAtRelease:
   let game = makeGame()
   let world = game.world
   let clericId = world.spawnUnit(0, ClericUnit, tile2(20, 20))
@@ -199,8 +199,15 @@ block darkVisionRefreshesSnapshotImmediately:
   doAssert game.readInt("beforefound") == -1
   doAssert game.readInt("beforeclouds") == 0
   game.decide(BotCommandDelayTicks)
+  doAssert game.readInt("afterfound") == -1
+  doAssert game.readInt("afterclouds") == 0
+  for _ in 0 ..< SpellWindupTicks:
+    world.tickWorld(proc(w: World) = game.decide(w.tick))
   doAssert game.readInt("afterfound") >= 0
   doAssert game.readInt("aftercount") > game.readInt("beforecount")
   doAssert game.readInt("afterclouds") == 1
+  world.tickWorld(proc(w: World) = game.decide(w.tick))
+  doAssert game.readInt("afterfound") == -1
+  doAssert game.readInt("afterclouds") == 0
 
 echo "Bot hazard and Dark Vision snapshot tests passed"

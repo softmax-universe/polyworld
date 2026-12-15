@@ -160,6 +160,8 @@ for delay in [3'i32, MaxBotCommandDelayTicks]:
     if action.kind == ActionAttackMove and action.entityId == summon: inc marches
   doAssert casts == 1 and marches == 1, "duplicate in-flight Daemon control orders"
   game.decide(delay)
+  doAssert unit.castSerial == 0
+  for _ in 0 ..< SpellWindupTicks: game.world.tickWorld(nil)
   doAssert unit.castSerial == 1
   doAssert game.value("daemonCastOrders") == 1
 

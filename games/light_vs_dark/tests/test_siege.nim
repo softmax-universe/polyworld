@@ -80,6 +80,10 @@ suite "Attack-move siege":
     check unit.targetId == farm and unit.state == UnitAttacking
     let worker = w.spawnUnit(1, PeonUnit, tile2(c, c - 3))
     w.rebuildVision()
+    # The archer finishes its shot at the farm before scanning for a better target.
+    require unit.attackReleaseTick > w.tick
+    w.run(int(unit.attackReleaseTick - w.tick))
+    check unit.targetId == farm
     w.run(AcquireStagger.int)
     check unit.targetId == worker
     let enemy = w.spawnUnit(1, SoldierUnit, tile2(c - 3, c))
@@ -126,6 +130,8 @@ suite "Attack-move siege":
       for id in allies:
         let ally = w.units[w.unitIndex(id)]
         check ally.targetId == weak.id and ally.cooldown > 0
+      check w.projectiles.len == 0 and weak.hp == 30
+      w.run(attackWindupTicks(kind))
       if kind == ArcherUnit:
         require w.projectiles.len == allies.len
         var lastImpact = w.tick

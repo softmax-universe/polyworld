@@ -530,14 +530,19 @@ proc shortcutBlockReason(world: World, player: int32,
     let spell = action.shortcutSpell
     if world.researchLevel(player, spellResearch(spell)) == 0:
       return "Research " & spellName(spell) & " first"
-    var available = 0'i32
+    var cooldown = int32.high
     for id in selected:
       let index = world.unitIndex(id)
-      if index >= 0 and world.units[index].owner == player and
-          world.units[index].kind == spellCaster(spell):
-        available = max(available, world.units[index].mana)
-    if available < spellMana(spell):
+      if index < 0: continue
+      let unit = world.units[index]
+      if unit.owner == player and unit.kind == spellCaster(spell) and
+          unit.hp > 0 and unit.state != UnitDying and not unit.state.isInsideBuilding and
+          unit.mana >= spellMana(spell):
+        cooldown = min(cooldown, world.spellCooldownLeft(unit, spell))
+    if cooldown == int32.high:
       result = "Need " & $spellMana(spell) & " mana"
+    elif cooldown > 0:
+      result = "Ready in " & tooltipSeconds(cooldown)
 
 proc performAudibleShortcut*(world: World, player: int32,
     selected: openArray[int32], action: ShortcutAction, deferred = false): bool =

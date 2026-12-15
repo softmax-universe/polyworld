@@ -5,7 +5,6 @@ import
 
 const
   CatapultReleaseTime* = 0.8'f
-  CatapultWindupTime = CatapultWindupTicks.float32 / TickRate.float32
   KnightContactTime* = 8.0'f / 30.0'f
   MountedAttackEpsilon = 0.00001'f
 
@@ -29,24 +28,26 @@ proc mountedAge*(attack: MountedAttack, tick: int32,
   (float32(tick - attack.tick) + alpha) / float32(TickRate)
 
 proc mountedReleaseTime*(kind: UnitKind): float32 =
-  ## Returns the simulation time of weapon release or the knight’s contact pose.
-  if kind == CatapultUnit: CatapultWindupTime else: KnightContactTime
+  ## Simulation time to release, independent of the authored clip duration.
+  kind.attackWindupTicks.float32 / TickRate.float32
 
 proc mountedSample*(attack: MountedAttack, age: float32): MountedSample =
   ## Plays each committed action once, including the catapult's recovery.
   if not attack.poseActive or attack.cancelled or age < 0:
     return
   if age < attack.attackDuration:
-    if attack.kind == KnightUnit:
-      return MountedSample(active: true, clip: "Thrust", time: age)
-    let clipTime =
-      if age < CatapultWindupTime:
-        age * CatapultReleaseTime / CatapultWindupTime
-      else:
-        CatapultReleaseTime + (age - CatapultWindupTime) *
-          (attack.attackDuration - CatapultReleaseTime) /
-          max(MountedAttackEpsilon, attack.attackDuration - CatapultWindupTime)
-    return MountedSample(active: true, clip: "Fire", time: clipTime)
+    let
+      knight = attack.kind == KnightUnit
+      contact = if knight: KnightContactTime else: CatapultReleaseTime
+      release = attack.kind.mountedReleaseTime
+      clipTime =
+        if age < release:
+          age * contact / release
+        else:
+          contact + (age - release) * (attack.attackDuration - contact) /
+            max(MountedAttackEpsilon, attack.attackDuration - release)
+    return MountedSample(active: true,
+      clip: (if knight: "Thrust" else: "Fire"), time: clipTime)
   if attack.kind == CatapultUnit and
       age < attack.attackDuration + attack.reloadDuration:
     return MountedSample(active: true, clip: "Reload",
@@ -96,10 +97,21 @@ proc interruptMountedAttack*(attack: var MountedAttack, age: float32) =
   if age + MountedAttackEpsilon < attack.kind.mountedReleaseTime:
     attack.cancelled = true
 
+proc syncMountedAttack*(attack: var MountedAttack, unit: Unit, tick: int32) =
+  ## A new order or an invalid target can cancel a living unit's attack
+  ## even on the release tick, before this frame draws its contact effects.
+  if unit == nil or unit.hp <= 0:
+    attack.interruptMountedAttack(attack.mountedAge(tick))
+  if unit != nil and tick <= attack.tick + attack.kind.attackWindupTicks and
+      ((attack.kind == KnightUnit and unit.mountedAttackTick != attack.tick) or
+       (attack.kind == CatapultUnit and unit.cooldown == 0)):
+    attack.cancelled = true
+    attack.poseActive = false
+
 proc takeMountedImpact*(attack: var MountedAttack, age: float32): bool =
   ## Catapult impacts come from the world, alongside their damage.
   if attack.kind == KnightUnit and not attack.cancelled and
-      not attack.impactShown and age + MountedAttackEpsilon >= KnightContactTime:
+      not attack.impactShown and age + MountedAttackEpsilon >= attack.kind.mountedReleaseTime:
     attack.impactShown = true
     return true
 

@@ -48,13 +48,21 @@ takes 56 seconds. The Sanctum handles all spell research.
 | Warlock | Summon Daemon | 8,000 | 255 | Near the caster |
 
 Select a Sanctum to research spells. Select a caster to use its spell
-cards. Targeted spells arm a map/unit click; summoning and Raise Dead act around
-the caster. Mana is spent only on successful casts or successful individual
-summon placements. Invalid targets, missing research, insufficient mana and
-blocked summon space do not charge mana. Spell commands use ActionCast in the
-same human/script/network/replay path. Casts are immediate, not queued training.
-Flesh Bind and automatic Raise Dead preserve current movement, combat and queued
-orders. Manual Raise Dead retains its normal cast-and-stop behavior.
+cards. Targeted spells require a map or unit click. Summoning and Raise Dead
+act around the caster. Human players, scripts, multiplayer matches and replays
+all use the same `ActionCast` command.
+
+Dark Vision, Poison Cloud, manual Raise Dead, Summon Spiders and Summon Daemon
+take **8 ticks (one third of a game second)** to cast. Moving or stopping the
+caster before the spell completes cancels it. A new attempt takes the full
+8 ticks. The game checks the target, mana and available space again at
+completion. Only successful effects and individual summons cost mana.
+Flesh Bind and automatic Raise Dead preserve movement, combat and queued orders.
+
+Each Warlock has a **4-second cooldown (96 ticks)** after releasing Poison
+Cloud. The Warlock can cast its other spells during this time. With several
+Warlocks selected, the next cloud uses an available caster. A cancelled or
+failed cast leaves the cooldown untouched.
 
 Summons cannot be trained or purchased and consume no food. Their initial magic
 is 255. Every 45 reference frames (22 simulation ticks), they lose one magic;

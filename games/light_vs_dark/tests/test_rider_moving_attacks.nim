@@ -1,5 +1,5 @@
 ## Mounted melee keeps its movement, cooldown, visibility and command rules.
-import trafficfixture, ../[attackorders, shortcuts, replays]
+import polyworld/rngs, trafficfixture, ../[attackorders, shortcuts, replays]
 
 proc addUnit(w: World, owner: int32, kind: UnitKind, at: Tile2): Unit =
   let id = w.spawnUnit(owner, kind, at)
@@ -22,6 +22,7 @@ block passingStrikesPreserveSpeedFacingRouteAndQueue:
     enemy.hp = 10000
     rider.holdFire = false
     rider.standGround = false
+    w.rng = initRng(1) # The first swing connects if the rider finishes it in range.
     doAssert rider.fireOnMove
     w.rebuildVision()
     doAssert w.applyMove(owner, rider.id, 39, 30)
@@ -45,6 +46,11 @@ block passingStrikesPreserveSpeedFacingRouteAndQueue:
         doAssert rider.mountedAttackTarget == enemy.id
         doAssert w.tick - lastSwing >= unitOf(owner, KnightUnit).cooldownTicks
         lastSwing = w.tick
+      if swings == 1:
+        if w.tick < lastSwing + attackWindupTicks(KnightUnit):
+          doAssert enemy.hp == 10000
+        else:
+          doAssert enemy.hp < 10000
       if rider.state == UnitIdle and rider.orderQueue.len == 0: break
     doAssert swings >= 2
     doAssert enemy.hp < 10000
@@ -96,17 +102,22 @@ block chasingStrikesKeepMomentumAndNormalCooldown:
       doAssert w.applyAttackMove(0, rider.id, 55, 30)
     else:
       doAssert w.applyAttack(0, rider.id, enemy.id)
-    var swings = 0
-    var lastSwing = -1000'i32
+    var completed = 0
+    var lastCompletedStart = -1000'i32
     for tick in 0 ..< 18 * TickRate:
       let before = rider.body.pos
       w.tickWorld(nil)
       if rider.mountedAttackTick == w.tick:
-        inc swings
         doAssert rider.body.pos.x > before.x
-        doAssert w.tick - lastSwing >= unitOf(0, KnightUnit).cooldownTicks
-        lastSwing = w.tick
-    doAssert swings >= 2 and enemy.hp < 10000
+        doAssert w.tick - lastCompletedStart >= unitOf(0, KnightUnit).cooldownTicks
+      # A fleeing target may escape reach during a swing. Only completed
+      # attacks start recovery, measured from when that swing began.
+      if rider.mountedAttackTick >= 0 and
+          w.tick == rider.mountedAttackTick + attackWindupTicks(KnightUnit):
+        doAssert rider.attackReleaseTick == 0
+        inc completed
+        lastCompletedStart = rider.mountedAttackTick
+    doAssert completed >= 2 and enemy.hp < 10000
 
 block holdPositionAttacksWithoutChasing:
   let

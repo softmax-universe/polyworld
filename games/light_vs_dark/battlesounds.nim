@@ -1,7 +1,7 @@
 import
   fixxy, vmath,
   polyworld/[daycycles, soundassets],
-  content, maps, sim, rendervisibility
+  content, maps, sim, rendervisibility, attackpresentation
 
 const
   MaxBattleSounds* = 64
@@ -9,7 +9,7 @@ const
 
 type
   UnitSoundState = object
-    id, hp, cooldown, castSerial: int32
+    id, hp, attackReleaseTick, castSerial: int32
     state: UnitState
     stateTicks, carryGold, carryWood: int32
   BuildingSoundState = object
@@ -208,6 +208,10 @@ proc observeBattleSounds*(
         continue
       let position = vec3(toFloat32(unit.body.pos.x) - half, 0,
         toFloat32(unit.body.pos.y) - half)
+      # Simultaneous damage can kill a unit on its own release tick.
+      if unit.releasedAttack(world.tick, previous.attackReleaseTick):
+        result.addBattleSound BattleSound(
+          cue: attackSound(unit.kind), position: position)
       if previous.hp > 0 and unit.hp <= 0:
         result.addBattleSound BattleSound(
           cue: deathSound(unit.kind), position: position)
@@ -217,14 +221,18 @@ proc observeBattleSounds*(
           result.addBattleSound BattleSound(cue: ChopSound, position: position)
         if unit.hp < previous.hp:
           result.addBattleSound BattleSound(cue: ImpactSound, position: position)
-        if (unit.state == UnitAttacking or
-            (unit.kind == KnightUnit and unit.mountedAttackTick == world.tick)) and
-            unit.cooldown > previous.cooldown:
-          result.addBattleSound BattleSound(
-            cue: attackSound(unit.kind), position: position)
         if unit.castSerial > previous.castSerial:
           result.addBattleSound BattleSound(
             cue: attackSound(MageUnit), position: position)
+    # Siege shots exist during the windup and only gain an impact tick on launch.
+    for shot in world.projectiles:
+      if shot.kind == SiegeStone and shot.launchTick == world.tick and
+          shot.impactTick > 0:
+        let index = world.unitIndex(shot.sourceId)
+        if index >= 0 and world.renderUnitVisible(viewMode, world.units[index]):
+          result.addBattleSound BattleSound(cue: attackSound(CatapultUnit),
+            position: vec3(toFloat32(shot.origin.x) - half, 0,
+              toFloat32(shot.origin.y) - half))
     var buildingSlot = 0
     for building in world.buildings:
       while buildingSlot < state.buildingCount and
@@ -285,7 +293,7 @@ proc observeBattleSounds*(
       raise newException(LvdError,
         "Unit audio capacity exceeded; prepare custom match capacity first")
     state.units[state.unitCount] = UnitSoundState(id: unit.id, hp: unit.hp,
-      cooldown: unit.cooldown, castSerial: unit.castSerial,
+      attackReleaseTick: unit.attackReleaseTick, castSerial: unit.castSerial,
       state: unit.state, stateTicks: unit.stateTicks,
       carryGold: unit.carryGold, carryWood: unit.carryWood)
     inc state.unitCount

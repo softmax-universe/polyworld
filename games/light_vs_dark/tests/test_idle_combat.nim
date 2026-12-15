@@ -81,7 +81,8 @@ suite "Idle military combat":
       require w.unitVisible(0, worker)
       require not archer.targetInAttackRange(worker, stats.rangeTiles)
       require length(worker.body.pos - start) <= rangedUnitRadius(stats.rangeTiles) * 1.25'fx
-      w.run(AcquireStagger.int * 2)
+      # Let an already committed farm shot finish before the next target sweep.
+      w.run(attackWindupTicks(ArcherUnit) + AcquireStagger * 2)
       require archer.targetId == worker.id
       check archer.state == UnitChasing
       var shotAtWorker = false
@@ -324,11 +325,11 @@ suite "Idle military combat":
         start = unit.body.pos
       enemy.body.pos.x -= 0.35'fx
       w.rebuildVision()
-      unit.cooldown = 8
+      unit.cooldown = attackWindupTicks(SoldierUnit) + 8
       doAssert w.applyAttackMove(0, id, 45, 30)
       doAssert w.applyMove(0, id, 45, 32, append = true)
       doAssert w.applyAttack(1, enemyId, id)
-      w.tickWorld(nil)
+      w.run(1 + attackWindupTicks(SoldierUnit))
       check unit.hasGoal and unit.goal.x < 40 and unit.targetId == enemyId
       check unit.attackMoveGoal == tile2(45, 30) and unit.orderQueue.len == 1
       doAssert w.applyCancel(1, enemyId)
@@ -366,10 +367,14 @@ suite "Idle military combat":
     check unit.body.pos == start
     w.units[w.unitIndex(soldier)].body.pos.x -= 0.35'fx
     doAssert w.applyAttack(1, soldier, id)
-    w.tickWorld(nil)
+    w.run(1 + attackWindupTicks(SoldierUnit))
     require unit.hasGoal and unit.goal.x < 40
     doAssert w.applyMove(0, id, 40, 33)
-    w.run((3 * TickRate).int)
+    check unit.state == UnitMoving and unit.goal == tile2(40, 33)
+    # Fire-on-move pauses the archer for each shot on the way.
+    for _ in 0 ..< 4 * TickRate:
+      w.tickWorld(nil)
+      if unit.tile == tile2(40, 33): break
     check unit.tile == tile2(40, 33)
 
   test "boxed-in archer keeps firing instead of running through the attacker":
@@ -387,7 +392,7 @@ suite "Idle military combat":
     w.rebuildVision()
     doAssert w.applyAttack(0, id, enemy)
     doAssert w.applyAttack(1, enemy, id)
-    w.tickWorld(nil)
+    w.run(1 + attackWindupTicks(ArcherUnit))
     check unit.state == UnitAttacking and not unit.hasGoal
     check unit.body.pos == start
     check w.projectiles.len == 1

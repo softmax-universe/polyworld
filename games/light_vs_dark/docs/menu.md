@@ -92,6 +92,11 @@ Automatic attacks and attack-move prioritize military units, then Workers, then 
 
 When two enemies rank equally, a unit keeps its current target if possible. For new ties, units and Towers use the match seed and the enemies' relative positions. Changing player slots or training one enemy first gives it no priority.
 
+An attack must reach contact or release before it counts. Stopping, moving
+away or switching targets mid-swing cancels that attack. Repeating the same
+direct attack order lets it finish. Once a projectile leaves, it keeps flying
+and the attacker still has to recover before attacking again.
+
 Archers and Riders start with **Fire on the Move** enabled. During a regular
 Move, Archers briefly pause to shoot enemies already in range; Riders strike
 nearby enemies without stopping or changing their route. Riders also keep
@@ -119,6 +124,10 @@ Scroll over the panel to reach rows that do not fit on screen. Player-controlled
 games hide this panel entirely, including its mouse-input area.
 
 Select workers, then right-click a tree's visible canopy or trunk to harvest wood. Redirecting a gold-carrying worker to a tree discards the gold and starts wood gathering without a delivery trip. Tree picking uses the rendered tree rather than the empty ground behind its canopy. If another worker blocks the chopping position, workers seek a reachable alternative approach or another explored tree, retaining cargo and queued orders. Opposing workers deterministically yield sideways when there is safe passing space, then resume their original work; they never overlap to force through a one-cell corridor.
+
+Each complete axe swing gathers 5 wood in 1.5 seconds. Clicking the same tree
+again leaves the swing alone. Stopping or switching trees loses the unfinished
+swing and keeps the wood already gathered.
 
 The selected portrait worker's cargo reads **WOOD n**, **GOLD n**, or **CARGO: EMPTY**. Available building portraits are full color with a bright gold edge; unavailable ones are strongly faded.
 

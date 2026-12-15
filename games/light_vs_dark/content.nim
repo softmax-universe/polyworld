@@ -200,6 +200,18 @@ proc canAttackOnMove*(kind: UnitKind): bool =
   ## Riders swing in passing; ranged units pause to fire.
   kind == KnightUnit or kind.isRanged
 
+const CatapultWindupTicks* = (4 * TickRate + 4) div 5
+  ## The Fire animation releases at 0.8 seconds, rounded up to a tick.
+
+func attackWindupTicks*(kind: UnitKind): int32 =
+  ## Simulation time from starting the swing to contact or projectile release.
+  case kind
+  of PeonUnit, SoldierUnit, SkeletonUnit: 8
+  of ArcherUnit, MageUnit, ClericUnit, SummonUnit: 9
+  of KnightUnit: 6
+  of SpiderUnit: 5
+  of CatapultUnit: CatapultWindupTicks
+
 proc isSummon*(kind: UnitKind): bool =
   ## Conjured units have magic decay and never consume food.
   kind in {SummonUnit, SkeletonUnit, SpiderUnit}
@@ -511,6 +523,8 @@ const
   CasterManaRegenTicks* = wc1Ticks(40)
   WarlockManaRegenTicks* = CasterManaRegenTicks * 2
   CasterAttackManaCost* = 5'i32
+  SpellWindupTicks* = 8'i32
+    ## Active spells complete after a third of a simulation second.
   CasterMoveRating* = 6'i32
   SummonDecayTicks* = wc1Ticks(45)
   SummonDecayDamage* = 5'i32
@@ -528,6 +542,7 @@ const
   PoisonCloudDamage* = 1'i32
   PoisonCloudIntervalTicks* = TickRate div 4
   PoisonCloudDurationTicks* = TickRate * 10
+  PoisonCloudCooldownTicks* = TickRate * 4
     ## LvD effect tuning; WC1's cloud damage and duration remain unverified.
 
 proc casterManaRegenInterval*(kind: UnitKind): int32 =
@@ -609,11 +624,8 @@ const
     ## Fifty work cycles at the reported 30-frame worker chop cadence.
     ## This is a derived Fast calibration; animation timing is not recovered.
   WoodPerChop* = 5'i32
-  ChopSwingTicks* = 37'i32
-    ## The worker's 1.53-second axe animation, in simulation ticks.
-  FirstChopHitTicks* = ChopTicks - ((WoodPerTrip - 1) div WoodPerChop) *
-    ChopSwingTicks
-    ## Sets the first downstroke so an uninterrupted load takes ChopTicks.
+  ChopSwingTicks* = ChopTicks div (WoodPerTrip div WoodPerChop)
+    ## Each downstroke takes a full swing, including after a new order.
   WoodPerTree* = 100'i16
     ## A full tree supplies one worker load.
   DepositTicks* = wc1Ticks(80)
@@ -697,6 +709,7 @@ proc contentHash*(): uint64 =
   hash.addHashy(int32(CatapultSplashRadius))
   hash.addHashy(int32(CatapultDodgeRadius))
   for kind in UnitKind:
+    hash.addHashy(attackWindupTicks(kind))
     hash.addHashy(unitMoveRating(kind))
     hash.addHashy(unitMoveRating(kind, carrying = true))
     hash.addHashy(canDodgeCatapultShots(kind))
@@ -774,7 +787,7 @@ proc contentHash*(): uint64 =
     StartingGold, StartingWood, StartingPeons, GoldPerTrip, MineTicks,
     MinersPerMine, TownHallMineRadius, GeneratedMineGap,
     WoodPerTrip, ChopTicks, WoodPerChop,
-    ChopSwingTicks, FirstChopHitTicks, int32(WoodPerTree),
+    ChopSwingTicks, int32(WoodPerTree),
     DepositTicks,
     MainMineGold, ExpansionMineGold, FoodCapMax, UnitsPerPlayer, DeathTicks,
     RubbleTicks, OrthogonalCost, DiagonalCost, ShoveAfterTicks,
@@ -785,13 +798,13 @@ proc contentHash*(): uint64 =
     InfantryMoveRating, WorkerArmorLevels, WorkerRepairHp,
     WorkerRepairGold, WorkerRepairWood, WorkerRepairTicks,
     CasterMaxMana, CasterStartingMana, CasterManaRegenTicks, WarlockManaRegenTicks,
-    CasterAttackManaCost, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
+    CasterAttackManaCost, SpellWindupTicks, CasterMoveRating, SummonDecayTicks, SummonDecayDamage,
     SkeletonMoveRating, SpiderMoveRating, RaiseDeadManaPerCorpse,
     SoldierContactRiderSpeedPercent, SoldierContactSlowTicks,
     FleshBindManaScale, FleshBindManaPerHpTenths, FleshBindMaxHeal,
     FleshBindCooldownTicks, FleshBindEffectTicks, DarkVisionRadius,
     CorpseDelayTicks, CorpseTicks, PoisonCloudRadius, PoisonCloudDamage,
-    PoisonCloudIntervalTicks, PoisonCloudDurationTicks
+    PoisonCloudIntervalTicks, PoisonCloudDurationTicks, PoisonCloudCooldownTicks
   ]:
     hash.addHashy(value)
   uint64(hash)

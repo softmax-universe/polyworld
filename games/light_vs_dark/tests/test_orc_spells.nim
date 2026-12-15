@@ -2,6 +2,7 @@ import constructionfixture
 import std/strformat, bassy
 import trafficfixture,
   ../[bots, multiplayer, rendervisibility, replays]
+from ../shortcuts import selectedSpellCaster
 
 proc run(world: World, ticks: int32) =
   ## Advances the authoritative simulation without bots or rendering.
@@ -71,11 +72,15 @@ block basicAttacksSpendManaAndWaitWhenEmpty:
     world.rebuildVision()
     caster.mana = CasterAttackManaCost
     doAssert world.applyAttack(0, caster.id, enemy.id)
+    world.run(attackWindupTicks(kind))
+    doAssert caster.mana == CasterAttackManaCost and world.projectiles.len == 0
     world.run(1)
-    doAssert caster.mana == 0
+    doAssert caster.mana == 0 and world.projectiles.len == 1
+    world.run(world.projectiles[0].impactTick - world.tick)
     let health = enemy.hp
     caster.cooldown = 0
-    world.run(CasterManaRegenTicks - 2)
+    caster.manaRegenTicks = 0
+    world.run(CasterManaRegenTicks - 1)
     doAssert caster.mana == 0 and enemy.hp == health,
       "An empty caster must not make free attacks while waiting for mana"
 
@@ -204,6 +209,9 @@ block summonsSpendManaPerSpawnAndIgnoreFood:
       world.players[player].foodUsed = world.players[player].foodCap
       let food = world.players[player].foodUsed
       doAssert world.applyCast(player, caster.id, spell.ord.int32)
+      world.run(SpellWindupTicks - 1)
+      doAssert caster.mana == 255 and world.unitCount(player) == 1
+      world.run(1)
       doAssert world.players[player].gold == gold
       doAssert world.players[player].wood == wood
       doAssert world.players[player].foodUsed == food
@@ -227,10 +235,12 @@ block raisingDeadConsumesEachCorpseOnce:
   world.run(CorpseDelayTicks)
   let food = world.players[0].foodUsed
   doAssert world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  world.run(SpellWindupTicks)
   doAssert world.count(0, SkeletonUnit) == 3 and caster.mana == 45
   doAssert world.players[0].foodUsed == food
   caster.mana = 255
   doAssert world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32)
+  world.run(SpellWindupTicks)
   doAssert world.count(0, SkeletonUnit) == 4 and caster.mana == 185
   doAssert not world.applyCast(0, caster.id, RaiseDeadSpell.ord.int32),
     "Consumed corpses must not produce another skeleton"
@@ -318,6 +328,8 @@ print castSpell({caster}, {RaiseDeadSpell.ord}, 0, 0) = 0
     doAssert value != 0, &"BASIC corpse assertion {index} failed"
   world.tick += BotCommandDelayTicks
   game.flushDelayedBotActions()
+  doAssert world.count(0, SkeletonUnit) == 0
+  world.run(SpellWindupTicks)
   doAssert world.count(0, SkeletonUnit) == 1
 
 block partialSummoningPaysOnlyForAvailableSpace:
@@ -331,6 +343,7 @@ block partialSummoningPaysOnlyForAvailableSpace:
       if (x != 20 or y != 20) and (x != 21 or y != 20):
         world.blocker[world.map.tileIndex(x, y)] = TreeBlocker
   doAssert world.applyCast(0, caster.id, SpidersSpell.ord.int32)
+  world.run(SpellWindupTicks)
   doAssert world.count(0, SpiderUnit) == 1 and caster.mana == 195,
     "Unavailable summon positions must not consume mana"
 
@@ -362,11 +375,99 @@ block visionKeepsExplorationAfterSightExpires:
   doAssert not world.explored(0, 45, 45)
   caster.mana = 255
   doAssert world.applyCast(0, caster.id, DarkVisionSpell.ord.int32, 45, 45)
+  world.run(SpellWindupTicks - 1)
+  doAssert not world.explored(0, 45, 45) and caster.mana == 255
+  world.run(1)
   doAssert caster.mana == 205
   doAssert world.visible(0, 45, 45) and world.explored(0, 45, 45)
   world.run(2)
   doAssert not world.visible(0, 45, 45)
   doAssert world.explored(0, 45, 45)
+
+block interruptedCastsSpendNothingAndRequireANewWindup:
+  for spell in [DarkVisionSpell, RaiseDeadSpell, SpidersSpell, DaemonSpell,
+      PoisonCloudSpell]:
+    let
+      world = fixture()
+      caster = world.addUnit(0, spellCaster(spell), tile2(20, 20))
+    world.unlock(0, spell)
+    var x, y: int32
+    case spell
+    of DarkVisionSpell:
+      x = 45
+      y = 45
+    of PoisonCloudSpell:
+      x = 24
+      y = 20
+    of RaiseDeadSpell:
+      let victim = world.addUnit(0, SoldierUnit, tile2(22, 20))
+      world.damageEntity(victim.id, victim.hp)
+      world.run(CorpseDelayTicks)
+    else: discard
+    world.rebuildVision()
+    caster.mana = CasterMaxMana
+    doAssert world.applyCast(0, caster.id, spell.ord.int32, x, y)
+    world.run(SpellWindupTicks - 1)
+    doAssert world.applyCancel(0, caster.id)
+    doAssert world.applyCast(0, caster.id, spell.ord.int32, x, y)
+    world.run(SpellWindupTicks - 1)
+    doAssert world.applyMove(0, caster.id, 17, 20)
+    world.run(SpellWindupTicks)
+    doAssert caster.mana == CasterMaxMana and caster.castSerial == 0
+    doAssert world.spellEffects.len == 0 and world.unitCount(0) == 1
+    doAssert not world.explored(0, 45, 45)
+    doAssert world.spellCooldownLeft(caster, spell) == 0
+
+block deathBeforeReleasePreventsPoisonCloud:
+  let
+    world = fixture()
+    caster = world.addUnit(0, MageUnit, tile2(20, 20))
+  world.unlock(0, PoisonCloudSpell)
+  world.rebuildVision()
+  doAssert world.applyCast(0, caster.id, PoisonCloudSpell.ord.int32, 24, 20)
+  world.run(SpellWindupTicks - 1)
+  world.damageEntity(caster.id, caster.hp)
+  world.run(1)
+  doAssert world.spellEffects.len == 0 and caster.castSerial == 0
+
+block poisonCloudCooldownBelongsToEachWarlock:
+  const cloud = PoisonCloudSpell.ord.int32
+  let
+    world = fixture()
+    first = world.addUnit(0, MageUnit, tile2(20, 20))
+    second = world.addUnit(0, MageUnit, tile2(20, 21))
+    selected = [first.id, second.id]
+  world.unlock(0, PoisonCloudSpell)
+  world.unlock(0, SpidersSpell)
+  world.rebuildVision()
+  first.mana = CasterMaxMana
+  second.mana = CasterMaxMana
+  doAssert not world.applyCast(0, first.id, cloud, 60, 60)
+  doAssert world.selectedSpellCaster(0, selected, PoisonCloudSpell) == first.id
+  doAssert world.applyCast(0, first.id, cloud, 24, 20)
+  for i in 1 .. 4:
+    doAssert not world.applyCast(0, first.id, cloud, 24, 20)
+  world.run(SpellWindupTicks)
+  doAssert world.spellEffects.len == 1 and first.mana == 205
+  doAssert world.spellCooldownLeft(first, PoisonCloudSpell) == 4 * TickRate
+  doAssert world.canCast(0, first.id, SpidersSpell.ord.int32)
+  doAssert world.selectedSpellCaster(0, selected, PoisonCloudSpell) == second.id
+  doAssert world.applyCast(0, second.id, cloud, 24, 20)
+  doAssert world.applyCancel(0, first.id)
+  world.run(PoisonCloudCooldownTicks - 1)
+  doAssert world.spellEffects.len == 2
+  doAssert world.selectedSpellCaster(0, selected, PoisonCloudSpell) == NoEntity
+  doAssert not world.canCast(0, first.id, cloud, 23, 20)
+  let before = Game(world: world).stateHash()
+  doAssert not world.applyCast(0, first.id, cloud, 23, 20)
+  doAssert Game(world: world).stateHash() == before
+  world.run(1)
+  doAssert world.selectedSpellCaster(0, selected, PoisonCloudSpell) == first.id
+  doAssert world.canCast(0, first.id, cloud, 23, 20)
+  doAssert not world.canCast(0, second.id, cloud, 23, 20)
+  doAssert world.applyCast(0, first.id, cloud, 23, 20)
+  world.run(SpellWindupTicks)
+  doAssert world.spellEffects.len == 3 and first.castSerial == 2
 
 block cloudDamageAndSnapshotsStayDeterministic:
   let
@@ -379,13 +480,20 @@ block cloudDamageAndSnapshotsStayDeterministic:
   caster.mana = 255
   let before = Game(world: world).stateHash()
   doAssert world.applyCast(0, caster.id, PoisonCloudSpell.ord.int32, 24, 20)
-  doAssert caster.mana == 205
   doAssert Game(world: world).stateHash() != before
-  caster.holdPosition = true
   let
     snapshot = world.clone()
     initialHp = enemy.hp
     friendlyHp = friendly.hp
+  for state in [world, snapshot]:
+    state.run(SpellWindupTicks)
+    let warlock = state.units[state.unitIndex(caster.id)]
+    doAssert warlock.mana == 205
+    warlock.holdPosition = true
+  let copy = snapshot.units[snapshot.unitIndex(caster.id)]
+  inc copy.poisonCloudReadyTick
+  doAssert Game(world: world).stateHash() != Game(world: snapshot).stateHash()
+  dec copy.poisonCloudReadyTick
   for tick in 0 ..< PoisonCloudDurationTicks + 1:
     world.run(1)
     snapshot.run(1)
@@ -419,7 +527,7 @@ block completedTrainingWaitsForSummonFilledUnitCap:
     churchIndex = world.buildingIndex(church)
   world.players[0].foodCap = 100
   doAssert world.applyTrain(0, church, MageUnit.ord.int32)
-  world.buildings[churchIndex].trainTicks = 1
+  world.buildings[churchIndex].trainTicks = SpellWindupTicks + 1
   while world.unitCount(0) < UnitsPerPlayer - 1:
     let index = world.unitCount(0)
     discard world.addUnit(0, SpiderUnit,
@@ -427,6 +535,7 @@ block completedTrainingWaitsForSummonFilledUnitCap:
   world.unlock(0, DaemonSpell)
   caster.mana = 255
   doAssert world.applyCast(0, caster.id, DaemonSpell.ord.int32)
+  world.run(SpellWindupTicks)
   doAssert world.unitCount(0) == UnitsPerPlayer
   let
     summoned = world.units[^1]

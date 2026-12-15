@@ -209,7 +209,8 @@ proc researchDetails*(kind: ResearchKind, player: int32, card: ResearchCard,
     of SpidersResearch:
       "Warlocks learn to summon up to four Spiders for 60 mana each. Summons use no food."
     of PoisonCloudResearch:
-      "Warlocks learn Poison Cloud: create a persistent damaging cloud for 50 mana."
+      "Warlocks learn to cast Poison Cloud for 50 mana. Each Warlock has a " &
+        tooltipSeconds(PoisonCloudCooldownTicks) & " cooldown between clouds."
     of DaemonResearch:
       "Warlocks learn to summon a Daemon for 255 mana. Daemons use no food and have no gold purchase or training timer."
   result.description.add " Applies to your existing and newly trained units. Shift-click queues research. Gold and wood are charged when it starts. Canceling active research forfeits the investment."

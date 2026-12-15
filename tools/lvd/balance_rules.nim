@@ -523,37 +523,41 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
         else:
           let y = if s.splitRiders and side == 0: w.units[w.unitIndex(id)].tile.y.int32 else: 40'i32
           doAssert w.applyAttackMove(owner, id, if owner == 0: 58 else: 22, y)
-  # Summoners pay for one initial cast, then leave. Only the summoned force
-  # participates in elimination, so surviving producers cannot force a timeout.
+  # Both armies cast concurrently. Wait for release before ordering withdrawal.
   for side in 0 .. 1:
+    for caster in summoners[side]:
+      doAssert w.applyCast(caster.owner, caster.id, armies[side].summonSpell.ord.int32)
+  if summoners[0].len > 0 or summoners[1].len > 0:
+    for _ in 0 ..< SpellWindupTicks: w.tickWorld(nil)
+  # Only the summoned force participates in elimination.
+  for side in 0 .. 1:
+    if summoners[side].len == 0: continue
     let spell = armies[side].summonSpell
     let kind = case spell
       of DaemonSpell: SummonUnit
       of RaiseDeadSpell: SkeletonUnit
       else: SpiderUnit
+    let perCaster = min(4, (armies[side].startingMana div spellMana(spell)).int)
+    var added = 0
+    for summon in w.units:
+      if summon.kind != kind or summon.owner != (side xor mirror).int32: continue
+      inc added
+      ids[side].add summon.id
+      case kind
+      of SpiderUnit: inc spidersSummoned[side]
+      of SkeletonUnit: inc skeletonsSummoned[side]
+      else: inc daemonsSummoned[side]
+      doAssert w.applyAttackMove(summon.owner, summon.id, if summon.owner == 0: 58 else: 22, 40)
+    doAssert added == perCaster * summoners[side].len
     for rank, caster in summoners[side]:
-      let before = w.units.len
-      let mana = caster.mana
-      doAssert w.applyCast(caster.owner, caster.id, spell.ord.int32)
+      doAssert armies[side].startingMana - caster.mana == perCaster.int32 * spellMana(spell)
       inc summonCasts[side]
-      let added = w.units.len - before
-      doAssert added == min(4, (mana div spellMana(spell)).int)
-      doAssert mana - caster.mana == added.int32 * spellMana(spell)
-      for i in before ..< w.units.len:
-        let summon = w.units[i]
-        doAssert summon.kind == kind and summon.owner == caster.owner
-        ids[side].add summon.id
-        case kind
-        of SpiderUnit: inc spidersSummoned[side]
-        of SkeletonUnit: inc skeletonsSummoned[side]
-        else: inc daemonsSummoned[side]
-        doAssert w.applyAttackMove(summon.owner, summon.id, if summon.owner == 0: 58 else: 22, 40)
       doAssert caster.holdFire
       let exitX = if caster.owner == 0: 12'i32 else: 67'i32
       doAssert w.applyMove(caster.owner, caster.id, exitX,
         40 + (rank * 3 - (summoners[side].len - 1) * 3 div 2).int32)
     for corpse in stagedCorpses[side]:
-      doAssert corpse.deathTicks == 0, "Each staged corpse must be raised exactly once"
+      doAssert w.unitIndex(corpse.id) < 0, "Each staged corpse must be raised exactly once"
   proc remaining(side: int): tuple[n, hp: int] =
     for id in ids[side]:
       if id.isUnitId:

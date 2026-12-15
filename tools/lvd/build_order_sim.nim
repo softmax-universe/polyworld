@@ -43,6 +43,7 @@ type
     actions: seq[Action]
     jobs: Table[int32, Job]
     summonRallies: Table[int32, Tile2]
+    pendingSummons: seq[tuple[caster: Unit, mana: int32]]
     events: JsonNode
     seenUnits, seenBuildings, seenUpgrades, woodScouts: HashSet[int32]
     seenResearch: array[ResearchKind, int32]
@@ -542,6 +543,19 @@ proc castSummons(opening: var Opening) =
   if spell notin {SpidersSpell, DaemonSpell}:
     raise newException(ValueError, "Expected a summon spell")
   let price = spell.spellMana
+  # Leave all casters in place until their simultaneous summons resolve.
+  for attempt in opening.pendingSummons:
+    if attempt.caster.spellReleaseTick != 0: return
+  for (caster, mana) in opening.pendingSummons:
+    # The caster can regenerate one mana during the windup.
+    let count = (mana - caster.mana + price - 1) div price
+    if count > 0:
+      opening.record("cast", $spell, %*{"entity": caster.id, "count": count})
+  opening.pendingSummons.setLen(0)
+  # A crowded ring can block some summons. Only count live creatures.
+  if living >= required:
+    for i in pending: opening.actions[i].issued = true
+    return
   var casters: seq[Unit]
   for unit in w.units:
     if unit.owner == Seat and unit.kind == spell.spellCaster and unit.hp > 0:
@@ -577,17 +591,9 @@ proc castSummons(opening: var Opening) =
           (stageSpiders and caster.tile != opening.summonRallies.getOrDefault(caster.id, NoTile)) or
           not w.canCast(Seat, caster.id, spell.ord.int32): return
       approved.add caster
-  var total = living
   for caster in approved:
-    if total >= required: break
     if w.applyCast(Seat, caster.id, spell.ord.int32):
-      let after = w.summaryCounts().units[kind]
-      opening.record("cast", $spell, %*{"entity": caster.id, "count": after - total})
-      total = after
-  # A crowded ring can reduce a successful cast or block a later caster. Keep
-  # those actions pending until enough live creatures actually exist.
-  if total >= required:
-    for i in pending: opening.actions[i].issued = true
+      opening.pendingSummons.add (caster, caster.mana)
 
 proc advanceOpening(opening: var Opening) =
   opening.observe()

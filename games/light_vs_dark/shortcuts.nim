@@ -364,7 +364,7 @@ proc selectedSpellCaster*(world: World, player: int32,
         unit.hp <= 0 or unit.state == UnitDying or unit.state.isInsideBuilding or
         unit.mana < spellMana(spell):
       continue
-    if spell == FleshBindSpell and unit.healCooldown > 0:
+    if world.spellCooldownLeft(unit, spell) > 0:
       continue
     if spell in {RaiseDeadSpell, SpidersSpell, DaemonSpell} and
         not world.canCast(player, id, spell.ord.int32):

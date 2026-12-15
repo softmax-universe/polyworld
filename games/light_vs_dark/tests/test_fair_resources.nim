@@ -92,7 +92,7 @@ proc contestWood(reverse, swap, alternate: bool): int =
     return
   for u in pair:
     doAssert u.state == UnitChopping
-    u.stateTicks = ChopTicks - FirstChopHitTicks + 1
+    u.stateTicks = ChopTicks - ChopSwingTicks + 1
   w.tickWorld(nil)
   doAssert w.treeWood[tree] == 0 and w.terrainEdits.len == 1
   result = ord(pair[1].carryWood == 2)

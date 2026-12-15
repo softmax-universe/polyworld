@@ -97,6 +97,11 @@ proc main() =
   doAssert run.submissions[0].first == RaiseDeadSpell.ord
   doAssert caster.mana == mana
   doAssert run.world.applyReplayAction(run.submissions[0])
+  doAssert caster.mana == mana
+  # Keep the other Necrolyte from raising this corpse automatically.
+  doAssert run.world.applyAutoRaise(0, second, false)
+  for _ in 0 ..< SpellWindupTicks: run.world.tickWorld(nil)
+  doAssert run.world.applyAutoRaise(0, second, true)
   doAssert caster.mana == mana - spellMana(RaiseDeadSpell)
   doAssert not caster.autoRaise
   run.submissions.setLen(0)

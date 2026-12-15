@@ -34,6 +34,9 @@ block simultaneousLethalSwings:
         left = w.fighter(leftOwner, SoldierUnit, tile2(40, 40))
         right = w.fighter(1 - leftOwner, SoldierUnit, tile2(41, 40))
       w.duel(left, right)
+      for tick in 0 ..< attackWindupTicks(SoldierUnit):
+        w.tickWorld(nil)
+        doAssert w.damageEvents.len == 0 and left.hp == 1 and right.hp == 1
       let copy = w.clone()
       w.tickWorld(nil)
       copy.tickWorld(nil)
@@ -56,6 +59,13 @@ block dyingArcherReleasesItsArrow:
     soldier = w.fighter(0, SoldierUnit, tile2(40, 40))
     archer = w.fighter(1, ArcherUnit, tile2(41, 40))
   w.duel(soldier, archer)
+  # Stagger the starts so the sword and arrow both release on the lethal tick.
+  let windup = max(attackWindupTicks(ArcherUnit), attackWindupTicks(SoldierUnit))
+  for unit in [soldier, archer]:
+    unit.cooldown = 1 + windup - attackWindupTicks(unit.kind)
+  for tick in 0 ..< windup:
+    w.tickWorld(nil)
+    doAssert w.projectiles.len == 0 and archer.hp == 1
   w.tickWorld(nil)
   doAssert archer.state == UnitDying and soldier.hp == 1
   doAssert w.projectiles.len == 1 and w.projectiles[0].sourceId == archer.id
@@ -74,8 +84,12 @@ block poisonDoesNotCancelAnAttack:
   worker.hp = PoisonCloudDamage
   w.rebuildVision()
   doAssert w.applyAttack(0, worker.id, victim.id)
+  let impact = 1 + attackWindupTicks(PeonUnit)
   w.spellEffects.add SpellEffect(kind: PoisonCloudSpell, owner: 1,
-    expiresTick: TickRate, nextTick: 1, origin: worker.tile)
+    expiresTick: TickRate, nextTick: impact, origin: worker.tile)
+  for tick in 1 ..< impact:
+    w.tickWorld(nil)
+    doAssert victim.hp == health
   w.tickWorld(nil)
   doAssert worker.state == UnitDying
   doAssert victim.hp == health - PoisonCloudDamage -
@@ -92,9 +106,14 @@ block destroyedTowerFiresOnItsScheduledTick:
       worker = w.fighter(0, PeonUnit, tile2(39, 40))
     w.tick = start
     w.buildings[index].hp = 1
+    # The tower becomes ready just as the worker finishes the swing.
+    w.buildings[index].cooldown = 1 + attackWindupTicks(PeonUnit)
     worker.hp = 1
     w.rebuildVision()
     doAssert w.applyAttack(0, worker.id, tower)
+    for tick in 0 ..< attackWindupTicks(PeonUnit):
+      w.tickWorld(nil)
+      doAssert w.projectiles.len == 0 and w.buildings[index].hp == 1
     w.tickWorld(nil)
     doAssert w.buildings[index].state == BuildingDying
     doAssert w.stats.values[0][StructuresMetric] == 1

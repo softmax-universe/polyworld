@@ -147,6 +147,81 @@ block holdFirePersistsAcrossMovementAndStopAndIsHashed:
   doAssert world.applyCancel(0, catapult)
   doAssert world.units[world.unitIndex(catapult)].holdFire
 
+block cancelOnlyUnreleasedCatapultShots:
+  for ground in [false, true]:
+    let
+      (world, catapult, _, _) = fixture()
+      enemy = world.spawnUnit(1, SoldierUnit, tile2(26, 20))
+      victim = world.units[world.unitIndex(enemy)]
+    victim.holdPosition = true
+    victim.holdFire = true
+    victim.selfPreservation = false
+    world.rebuildVision()
+    doAssert world.applyHoldFire(0, catapult, true)
+    template fire(w: World): bool =
+      if ground: w.applyAttackGround(0, catapult, 26, 20)
+      else: w.applyAttack(0, catapult, enemy)
+
+    doAssert fire(world)
+    for tick in 0 ..< TickRate * 2:
+      world.tickWorld(nil)
+      if world.projectiles.len > 0: break
+    doAssert world.projectiles.len == 1
+    let release = world.projectiles[0].launchTick
+    while world.tick + 1 < release:
+      doAssert fire(world)
+      world.tickWorld(nil)
+    doAssert world.projectiles.len == 1
+    doAssert world.projectiles[0].launchTick == release
+    doAssert world.projectiles[0].impactTick == 0
+
+    let stopped = world.clone()
+    doAssert stopped.applyCancel(0, catapult)
+    doAssert stopped.projectiles.len == 0
+    doAssert stopped.units[stopped.unitIndex(catapult)].cooldown == 0
+    doAssert fire(stopped)
+    stopped.tickWorld(nil)
+    doAssert stopped.projectiles.len == 1
+    doAssert stopped.projectiles[0].launchTick == release + CatapultWindupTicks
+
+    let moved = world.clone()
+    doAssert moved.applyMove(0, catapult, 20, 17)
+    moved.tickWorld(nil)
+    doAssert moved.projectiles.len == 0
+    let retargeted = world.clone()
+    doAssert retargeted.applyAttackGround(0, catapult, 26, 21)
+    doAssert retargeted.projectiles.len == 0
+
+    world.tickWorld(nil)
+    let impact = world.projectiles[0].impactTick
+    doAssert impact > release
+    let cooldown = world.units[world.unitIndex(catapult)].cooldown
+    doAssert world.applyCancel(0, catapult)
+    doAssert world.units[world.unitIndex(catapult)].cooldown == cooldown
+    for tick in release ..< impact:
+      world.tickWorld(nil)
+      moved.tickWorld(nil)
+    doAssert victim.hp <= 0
+    doAssert moved.units[moved.unitIndex(enemy)].hp == unitOf(1, SoldierUnit).hp
+
+block movingCatapultCanCancelAnAutomaticWindup:
+  let
+    w = trafficFixture(0, "open").world
+    catapult = w.spawnUnit(0, CatapultUnit, tile2(30, 30))
+    enemy = w.spawnUnit(1, PeonUnit, tile2(30, 36))
+  w.units[w.unitIndex(enemy)].holdPosition = true
+  w.rebuildVision()
+  doAssert w.applyFireOnMove(0, catapult, true)
+  doAssert w.applyMove(0, catapult, 30, 48)
+  w.tickWorld(nil)
+  doAssert w.projectiles.len == 1 and w.projectiles[0].impactTick == 0
+  let disabled = w.clone()
+  doAssert disabled.applyFireOnMove(0, catapult, false)
+  doAssert w.applyHoldFire(0, catapult, true)
+  for world in [w, disabled]:
+    doAssert world.projectiles.len == 0
+    doAssert world.units[world.unitIndex(catapult)].cooldown == 0
+
 block manualGroundShotUsesItsOffsetThenRunsTheQueuedMove:
   let (world, catapult, _, _) = fixture()
   let

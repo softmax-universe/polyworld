@@ -77,6 +77,8 @@ block workersFightOnlyWhenOrdered:
     let action = ReplayAction(playerId: player, kind: ActionAttack,
       entityId: workerId, first: enemyId)
     doAssert world.applyReplayAction(decodeSubmission(encodeSubmission(action)))
+    world.run(attackWindupTicks(PeonUnit))
+    doAssert enemy.hp == 60, "An unfinished worker attack must do no damage"
     world.tickWorld(nil)
     doAssert enemy.hp == 59, "Worker piercing damage must reach armored targets"
     doAssert worker.state == UnitAttacking

@@ -15,10 +15,10 @@ proc woodAnimationTime*(unit: Unit, fallback, alpha: float32,
     const impactTime = 10'f / TickRate.float32
     let elapsed = clamp(ChopTicks - unit.stateTicks, 0, ChopTicks).float32 +
       clamp(alpha, 0'f, 1'f)
-    if elapsed < FirstChopHitTicks.float32:
-      impactTime * elapsed / FirstChopHitTicks.float32
+    if elapsed < ChopSwingTicks.float32:
+      impactTime * elapsed / ChopSwingTicks.float32
     else:
-      impactTime + (elapsed - FirstChopHitTicks.float32) * clipDuration /
+      impactTime + (elapsed - ChopSwingTicks.float32) * clipDuration /
         ChopSwingTicks.float32
   else:
     fallback

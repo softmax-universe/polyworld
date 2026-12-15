@@ -56,19 +56,24 @@ block fireOnMovePausesForRepeatedShotsAndResumesQueuedOrders:
   doAssert archer.animation in {AttackAnimation, AttackAlternateAnimation}
   doAssert archer.goal == firstGoal and archer.path.len > 0
   doAssert archer.orderQueue.len == 1 and archer.targetId == NoEntity
-  doAssert w.projectiles.len == 1 and w.projectiles[0].targetId == enemy.id
+  doAssert w.projectiles.len == 0
   let snapshot = w.clone()
   let firstCooldown = archer.cooldown
-  w.run(3)
-  snapshot.run(3)
-  doAssert archer.body.pos == start and archer.cooldown < firstCooldown
-  doAssert Game(world: w).stateHash() == Game(world: snapshot).stateHash()
-  w.run(4)
+  let windup = attackWindupTicks(ArcherUnit)
+  for tick in 1 .. windup:
+    w.run(1)
+    snapshot.run(1)
+    doAssert archer.body.pos == start and archer.cooldown < firstCooldown
+    doAssert Game(world: w).stateHash() == Game(world: snapshot).stateHash()
+    if tick < windup: doAssert w.projectiles.len == 0
+  doAssert w.projectiles.len == 1 and w.projectiles[0].targetId == enemy.id
+  w.run(1)
   doAssert archer.body.pos.x > start.x and archer.cooldown > 0
   var shots = 1
   for tick in 0 ..< 12 * TickRate:
     w.run(1)
-    if archer.cooldown == firstCooldown: inc shots
+    for shot in w.projectiles:
+      if shot.sourceId == archer.id and shot.launchTick == w.tick: inc shots
     if archer.tile == nextGoal and archer.orderQueue.len == 0 and
         archer.state == UnitIdle:
       break
@@ -102,6 +107,15 @@ block fireOnMoveRespectsRangeHoldFireAndCasterMana:
       doAssert w.projectiles.len == 0
       unit.mana = CasterAttackManaCost
     let before = unit.body.pos
+    w.run(attackWindupTicks(kind))
+    doAssert unit.body.pos == before and w.projectiles.len == 0
+    if kind.isCaster: doAssert unit.mana == CasterAttackManaCost
+    let cancelled = w.clone()
+    doAssert cancelled.applyFireOnMove(0, unit.id, false)
+    cancelled.run(1)
+    let moving = cancelled.units[cancelled.unitIndex(unit.id)]
+    doAssert moving.body.pos.x < before.x and cancelled.projectiles.len == 0
+    if kind.isCaster: doAssert moving.mana == CasterAttackManaCost
     w.run(1)
     doAssert unit.body.pos == before and w.projectiles.len == 1 and
       w.projectiles[0].targetId == enemy.id,

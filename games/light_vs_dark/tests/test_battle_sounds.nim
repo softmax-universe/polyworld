@@ -27,8 +27,46 @@ block movingRiderSwingsAreAudible:
   world.tickWorld(nil)
   doAssert rider.state == UnitMoving and rider.body.pos != start
   doAssert rider.mountedAttackTick == world.tick
+  let release = rider.attackReleaseTick
+  doAssert release == world.tick + KnightUnit.attackWindupTicks
+  while world.tick < release:
+    doAssert not state.observeBattleSounds(world, 0).hasCue(SwordSound)
+    world.tickWorld(nil)
   doAssert state.observeBattleSounds(world, 0).hasCue(SwordSound)
   doAssert not state.observeBattleSounds(world, 0).hasCue(SwordSound)
+
+block weaponSoundsRequireRelease:
+  for kind in [ArcherUnit, CatapultUnit]:
+    for cancel in [false, true]:
+      let
+        world = trafficFixture(0, "open").world
+        id = world.spawnUnit(0, kind, tile2(20, 20))
+        unit = world.units[world.unitIndex(id)]
+        cue = if kind == ArcherUnit: BowSound else: FireSound
+      unit.holdFire = true
+      if kind == ArcherUnit:
+        let target = world.spawnUnit(1, SoldierUnit, tile2(22, 20))
+        world.units[world.unitIndex(target)].holdFire = true
+        world.rebuildVision()
+        doAssert world.applyAttack(0, id, target)
+      else:
+        doAssert world.applyAttackGround(0, id, 27, 20)
+      var state: BattleSounds
+      discard state.observeBattleSounds(world, 0)
+      while unit.cooldown == 0 and world.tick < 3 * TickRate:
+        world.tickWorld(nil)
+        doAssert not state.observeBattleSounds(world, 0).hasCue(cue)
+      doAssert unit.cooldown > 0
+      let release = world.tick + kind.attackWindupTicks
+      while world.tick + 1 < release:
+        world.tickWorld(nil)
+        doAssert not state.observeBattleSounds(world, 0).hasCue(cue)
+      if cancel:
+        doAssert world.applyMove(0, id, 17, 20)
+      world.tickWorld(nil)
+      doAssert state.observeBattleSounds(world, 0).hasCue(cue) == not cancel
+      world.tickWorld(nil)
+      doAssert not state.observeBattleSounds(world, 0).hasCue(cue)
 
 block hallDelivery:
   for wood in [false, true]:
@@ -111,14 +149,14 @@ block fogPauseAndSeek:
   discard state.observeBattleSounds(world, 1)
   inc world.tick
   unit.state = UnitAttacking
-  unit.cooldown = 5
+  inc unit.castSerial
   doAssert state.observeBattleSounds(world, 1).len == 0,
     "Unseen enemy attacks must not reveal information through sound"
   inc world.tick
-  unit.cooldown = 10
+  inc unit.castSerial
   doAssert state.observeBattleSounds(world, 0).hasCue(MagicSound)
   inc world.tick
-  unit.cooldown = 15
+  inc unit.castSerial
   doAssert state.observeBattleSounds(world, 0, enabled = false).len == 0
   inc world.tick
   doAssert state.observeBattleSounds(world, 0).len == 0,

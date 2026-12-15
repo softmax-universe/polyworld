@@ -147,6 +147,8 @@ print unitCostGold({SummonUnit.ord}) = 0
 print unitTrainTicks({SummonUnit.ord}) = 0
 print unitFood({SummonUnit.ord}) = 0
 """).allTrue()
+  doAssert world.unitCount(0) == 2
+  for _ in 0 ..< SpellWindupTicks: world.tickWorld(nil)
   game.execute(&"""
 print mana({caster}) = {CasterStartingMana - 60}
 print canCast({caster}, {SpidersSpell.ord}, 0, 0) = 0

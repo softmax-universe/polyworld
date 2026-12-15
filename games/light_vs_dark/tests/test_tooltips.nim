@@ -9,6 +9,13 @@ proc row(card: DetailTooltip, label: string): string =
       return entry.value
 
 suite "LvD command tooltip content":
+  test "Poison Cloud shows the cooldown for one Warlock":
+    let card = spellDetails(PoisonCloudSpell)
+    check card.row("Cooldown") == tooltipSeconds(PoisonCloudCooldownTicks)
+    check card.row("Cast time") == tooltipSeconds(SpellWindupTicks)
+    check spellDetails(FleshBindSpell).row("Cast time") == ""
+    check card.row("Mana") == $spellMana(PoisonCloudSpell)
+
   test "every buildable structure describes authoritative costs and footprint":
     for kind in TownHallBuilding .. BuildableHigh:
       let

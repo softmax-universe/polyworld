@@ -32,7 +32,7 @@ import
   constructionpresentation, targetfeedback, rendervisibility, gaits,
   harvestpresentation, woodcuttingpresentation, battlesounds, resultsactions,
   hudpresentation, researchpresentation,
-  mountedcombat, mountedposes, siegestones,
+  attackpresentation, mountedcombat, mountedposes, siegestones,
   siegestonerenderer, siegesplashes, siegewarnings, buildingdamage, attackranges, traveltracks,
   placementgrid, denlizards
 
@@ -778,8 +778,12 @@ proc renderUnitTime(unit: Unit, model: CharacterModel, clip: int): float32 =
     return unitGaits.getOrDefault(unit.id).gaitTime(
       model.clipDuration(clip), alpha)
   result = renderTime(unit.animationTicks)
-  if unit.state == UnitChopping:
+  if unit.state == UnitChopping and unit.animation == AttackAnimation:
     result = unit.woodAnimationTime(result, frameAlpha, model.clipDuration(clip))
+  elif unit.animation in {AttackAnimation, AttackAlternateAnimation} and
+      (unit.spellReleaseTick > 0 or unit.state in {UnitAttacking, UnitMoving}):
+    result = unit.kind.attackClipTime(result, model.clipDuration(clip),
+      casting = unit.spellReleaseTick > 0)
   if unit.animation in {DeathAnimation, VictoryAnimation}:
     result = min(result, model.clipDuration(clip))
 
@@ -802,7 +806,8 @@ proc renderUnitClip(unit: Unit, model: CharacterModel, ordinary: int): int =
   let mounted = renderMountedSample(unit)
   if mounted.active:
     return model.clipIndex(mounted.clip)
-  if unit.woodAxeVisible and unit.state == UnitChopping:
+  if unit.woodAxeVisible and unit.state == UnitChopping and
+      unit.animation == AttackAnimation:
     model.clipIndex(unit.woodAnimationClip(""))
   else:
     ordinary
@@ -3719,18 +3724,17 @@ proc runGraphics*(network: NetworkMatch = nil,
           buildingCentre(run.world.buildings[index]) + vec3(0, 0.8'f32, 0)
         )
 
-  proc interruptMountedCombatAtTick() =
+  proc syncMountedCombatAtTick() =
     for attack in mountedBattles.attacks.mitems:
-      let index = run.world.unitIndex(attack.unitId)
-      if index < 0 or run.world.units[index].hp <= 0:
-        attack.interruptMountedAttack(attack.mountedAge(run.world.tick))
-
-  proc updateMountedCombat() =
-    for attack in mountedBattles.attacks.mitems:
-      let age = attack.mountedAge(run.world.tick, frameAlpha)
-      if attack.takeMountedImpact(age):
-        particles.emitParticleBurst(CombatSparks, attack.target, owner = attack.owner)
-    mountedBattles.expireMountedAttacks(run.world.tick)
+      let
+        index = run.world.unitIndex(attack.unitId)
+        unit = if index < 0: nil else: run.world.units[index]
+      attack.syncMountedAttack(unit, run.world.tick)
+      if unit != nil and attack.takeMountedImpact(attack.mountedAge(run.world.tick)) and
+          shownUnit(unit):
+        let target = particleTargetPosition(unit.mountedAttackTarget, true)
+        if target.found:
+          particles.emitParticleBurst(CombatSparks, target.position, owner = attack.owner)
 
   proc updateBuildingFires() =
     ## Keeps recent damage visible while intact low-health buildings go quiet.
@@ -3846,7 +3850,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         duration: (shot.impactTick - shot.launchTick).float32 / TickRate.float32,
         seed: cast[uint32](shot.sourceId xor shot.startTick))
 
-  proc emitTickParticles(oldUnitCooldowns: Table[int32, int32]) =
+  proc emitTickParticles(plannedReleases: Table[int32, int32]) =
     ## Ranged impact effects come from resolved shots. Melee still hits on strike.
     for shot in run.world.projectileImpacts:
       let kind =
@@ -3866,12 +3870,9 @@ proc runGraphics*(network: NetworkMatch = nil,
               unit.kind, target.position, unitYaw(unit),
               model.clipDuration(unitClips[unit.owner][unit.kind][AttackAnimation]), 0)
         continue
-      if unit.state != UnitAttacking or
-          unit.kind notin {PeonUnit, SoldierUnit, SkeletonUnit, SpiderUnit}:
+      if unit.kind notin {PeonUnit, SoldierUnit, SkeletonUnit, SpiderUnit}:
         continue
-      let stats = unitOf(unit.owner, unit.kind)
-      if unit.cooldown != stats.cooldownTicks or
-          oldUnitCooldowns.getOrDefault(unit.id, -1) == unit.cooldown:
+      if not unit.releasedAttack(run.world.tick, plannedReleases.getOrDefault(unit.id)):
         continue
       if shownUnit(unit):
         let target = particleTargetPosition(unit.targetId, true)
@@ -3884,14 +3885,15 @@ proc runGraphics*(network: NetworkMatch = nil,
     lastFrameTime = epochTime()
     lastMeasuredFrame: MonoTime
     frameTimeMs: float32
-    oldUnitCooldowns: Table[int32, int32]
+    plannedReleases: Table[int32, int32]
   const Step = 1.0'f32 / float32(TickRate)
 
   proc advanceRenderedMatch(packet = RoomMessage()) =
     ## Advances one tick and converts its combat transitions into particles.
-    oldUnitCooldowns.clear()
+    plannedReleases.clear()
     for unit in run.world.units:
-      oldUnitCooldowns[unit.id] = unit.cooldown
+      if unit.attackReleaseTick > 0:
+        plannedReleases[unit.id] = unit.attackReleaseTick
     let previousTick = run.world.tick
     captureUnitPoses()
     if network == nil:
@@ -3905,14 +3907,14 @@ proc runGraphics*(network: NetworkMatch = nil,
     attackAlerts.observeAttackAlerts(run.world, attackAlertPlayer(),
       enabled = transport.targetTick < 0 and transport.restoreTick < 0)
     buildingDamageTracker.observeBuildingDamage(run.world)
-    interruptMountedCombatAtTick()
+    syncMountedCombatAtTick()
     advanceUnitGaits()
     feedLvdActions(observeTick = true)
     if run.world.tick > previousTick:
       recordUnitTracks()
       observeCatapultAttacks()
       catapultSplashes.recordCatapultSplashes(run.world)
-      emitTickParticles(oldUnitCooldowns)
+      emitTickParticles(plannedReleases)
     when not defined(embedViewer):
       let audible = not captureHidden and window.focused and transport.playing and
         transport.speed == 1 and transport.targetTick < 0 and
@@ -4414,7 +4416,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           else:
             0.0'f32
         observeCatapultAttacks()
-        updateMountedCombat()
+        mountedBattles.expireMountedAttacks(run.world.tick)
         updateBuildingFires()
         targetFlash.advanceTargetFeedback(dt)
         if active:
@@ -4504,7 +4506,8 @@ proc runGraphics*(network: NetworkMatch = nil,
                       AnimationSlot(slotOrd)
                   model = renderFrameUnitModel(u, unitModels[owner][uKind])
                   clip =
-                    if (u.flags and RufWoodAxe) != 0 and (u.flags and RufChopping) != 0:
+                    if animSlot == AttackAnimation and (u.flags and RufWoodAxe) != 0 and
+                        (u.flags and RufChopping) != 0:
                       model.clipIndex("Sword_Attack")
                     else:
                       unitClips[owner][uKind][animSlot]
@@ -4512,6 +4515,9 @@ proc runGraphics*(network: NetworkMatch = nil,
                   animTime =
                     if animSlot in {DeathAnimation, VictoryAnimation}:
                       min(rawTime, model.clipDuration(clip))
+                    elif animSlot in {AttackAnimation, AttackAlternateAnimation} and
+                        uKind != PeonUnit:
+                      uKind.attackClipTime(rawTime, model.clipDuration(clip))
                     else:
                       rawTime
                 if count == unitPoses.len:

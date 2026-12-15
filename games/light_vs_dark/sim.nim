@@ -19,6 +19,7 @@ when not defined(embedViewer):
 from polyworld/rooms import MaxSeats
 
 export diplomacies
+export content.attackWindupTicks, content.CatapultWindupTicks
 
 const
   QueueSlots* = 5
@@ -46,7 +47,6 @@ const
   CatapultTurnRate = 0.10'fx
   CatapultMovementAngle = 0.26'fx
   CatapultAimAngle = 0.03'fx
-  FireOnMovePauseTicks = 5'i32
   BotCommandDelayTicks* = 3'i32
   MaxBotCommandDelayTicks* = TickRate
   PathArrive = 0.35'fx
@@ -92,8 +92,6 @@ const
   CombatSupportTiles = 7'i32
   RangedRevealTicks* = TickRate * 2
   RangedRevealRadius* = 2'i32
-  CatapultWindupTicks* = (4 * TickRate + 4) div 5
-    ## The Fire animation releases at 0.8 seconds, rounded up to a tick.
   TownHallDefeatGraceTicks* = 15'i32 * TickRate
 
 type
@@ -136,6 +134,8 @@ type
       ## Countdown shared by mining, chopping, building, and depositing.
       ## Also records the arrival tick for workers queued outside a mine.
     cooldown*: int32
+    attackReleaseTick*, windupTarget: int32
+      ## A pending swing or shot can have its own target while following a Move.
     acquirePhase: uint8
       ## Fixed at spawn so moving across a tile cannot skip a target sweep.
     mountedAttackTick*, mountedAttackTarget*: int32
@@ -150,6 +150,12 @@ type
       ## Necrolytes automatically raise visible nearby corpses unless toggled off.
     healCooldown*, healEffectTicks*: int32
       ## Shared manual/automatic heal cooldown and brief patient feedback.
+    poisonCloudReadyTick*: int32
+      ## Earliest tick this Warlock may cast another cloud, regardless of orders.
+    spellReleaseTick*: int32
+      ## Zero between manual casts. Mana and effects commit on release.
+    pendingSpell*: SpellKind
+    spellTarget*: Tile2
     targetId*: int32
       ## Whatever the unit is currently walking to or swinging at.
     attackLastSeen*: FixedVec2
@@ -187,8 +193,6 @@ type
       ## Allows the unit to dodge incoming catapult stones.
     fireOnMove*: bool
       ## Allows attacks during Move: riders keep riding, ranged units pause.
-    fireOnMoveUntil: int32
-      ## First tick on which a quick shot can give way to travel again.
     groundAttack*: bool
     groundAttackPoint*: FixedVec2
       ## An explicit sustained bombardment, independent of moving entities.
@@ -372,6 +376,7 @@ type
     collectingHits: bool                 # HASH: false between ticks
     hits: seq[CombatHit]                 # HASH: empty between ticks
     spellEffects*: seq[SpellEffect]       # HASH: include, insertion order
+    nextSpellReleaseTick: int32          # HASH: derived from casting units
     pathTerrainRevision*: int32          # HASH: include; partial-route validity
     exploredCount*: seq[int32]  # HASH: include
     map*: MapData                         # HASH: derived, fixed at generation
@@ -1815,14 +1820,46 @@ proc discardQueuedOrders(w: World, unit: Unit) =
       w.discardGhostProducer(order.buildId)
   unit.orderQueue.setLen(0)
 
+proc cancelCatapultWindup(w: World, unit: Unit, automaticOnly = false) =
+  ## During windup the stone is only a plan. Once released it owns its flight.
+  if unit.kind != CatapultUnit or unit.cooldown <= 0: return
+  for i, shot in w.projectiles:
+    if shot.sourceId == unit.id and shot.kind == SiegeStone and
+        shot.impactTick == 0 and (not automaticOnly or shot.automatic):
+      w.projectiles.delete(i)
+      unit.cooldown = 0
+      unit.animation = IdleAnimation
+      return
+
+proc cancelSpellWindup(unit: Unit) {.inline.} =
+  ## Interruptions discard the pending spell without spending its mana.
+  if unit.spellReleaseTick == 0: return
+  unit.spellReleaseTick = 0
+  unit.pendingSpell = default(SpellKind)
+  unit.spellTarget = default(Tile2)
+
+proc cancelAttackWindup(unit: Unit) =
+  ## Only unfinished attacks can be discarded. Recovery survives new orders.
+  if unit.attackReleaseTick == 0: return
+  unit.attackReleaseTick = 0
+  unit.windupTarget = NoEntity
+  unit.cooldown = 0
+  if unit.kind == KnightUnit:
+    unit.mountedAttackTick = -1
+    unit.mountedAttackTarget = NoEntity
+  if unit.animation in {AttackAnimation, AttackAlternateAnimation}:
+    unit.animation = IdleAnimation
+
 proc clearOrder(w: World, unit: Unit, failed: bool, keepPath = false,
     keepMomentum = false) =
   ## Drops whatever the unit was doing and returns it to idle.
+  unit.cancelAttackWindup()
+  unit.cancelSpellWindup()
+  w.cancelCatapultWindup(unit)
   w.refundBuildPlan(unit)
   if not keepMomentum:
     unit.knightVelocity = FixedVec2Zero
   unit.state = UnitIdle
-  unit.fireOnMoveUntil = 0
   unit.hasGoal = false
   unit.blockedEndpointValid = false
   unit.blockedApproachPaused = false
@@ -2605,6 +2642,9 @@ proc killUnit(w: World, index: int32) =
       w.occupancy[tile] = 0
   w.refundBuildPlan(w.units[index])
   w.discardQueuedOrders(w.units[index])
+  w.units[index].cancelAttackWindup()
+  w.units[index].cancelSpellWindup()
+  w.cancelCatapultWindup(w.units[index])
   w.units[index].state = UnitDying
   w.units[index].knightVelocity = FixedVec2Zero
   w.units[index].rangedRetreatUntil = 0
@@ -4334,11 +4374,8 @@ proc handleChopping(w: World, index: int32, claims: var ResourceClaims) =
     return
   dec unit.stateTicks
   unit.animation = AttackAnimation
-  let elapsed = ChopTicks - unit.stateTicks
-  if elapsed < FirstChopHitTicks or
-      (elapsed - FirstChopHitTicks) mod ChopSwingTicks != 0:
-    return
-  w.claimResource(claims, index)
+  if (ChopTicks - unit.stateTicks) mod ChopSwingTicks == 0:
+    w.claimResource(claims, index)
 
 proc resolveChops(w: World, hits: openArray[ResourceClaim]) =
   ## Split the last wood evenly, including partially loaded workers. The
@@ -4770,6 +4807,7 @@ proc advanceProjectiles(w: World) =
   ## Collect impacts after movement. Stones lock their landing
   ## point at launch. Other shots track until their victim dies or takes cover.
   w.projectileImpacts.setLen(0)
+  var completedGroundAttacks: seq[Unit]
   var kept = 0
   for pending in w.projectiles:
     var shot = pending
@@ -4802,7 +4840,7 @@ proc advanceProjectiles(w: World) =
           let source = w.units[w.unitIndex(shot.sourceId)]
           if source.groundAttack and source.groundAttackPoint == shot.destination and
               source.orderQueue.len > 0:
-            w.clearOrder(source, false)
+            completedGroundAttacks.add source
       if not targetAlive and shot.kind != SiegeStone:
         shot.targetId = NoEntity
     if shot.impactTick > w.tick:
@@ -4812,6 +4850,10 @@ proc advanceProjectiles(w: World) =
 
     w.projectileImpacts.add shot
   w.projectiles.setLen(kept)
+  # Publish releases before clearing orders so a queued move cannot cancel
+  # the stone that just left the catapult.
+  for source in completedGroundAttacks:
+    w.clearOrder(source, false)
   if w.projectileImpacts.len > 1:
     w.projectileImpacts.sort(proc(a, b: Projectile): int =
       result = comparePosition(a.origin, b.origin)
@@ -4883,6 +4925,9 @@ proc startRangedRetreat(w: World, target: int32, attacker: Unit) =
     destination = w.retreatTile(unit, threat, min(2'i32, reach - 1), awayOnly = true)
   if destination == NoTile:
     return
+  unit.cancelAttackWindup()
+  unit.cancelSpellWindup()
+  w.cancelCatapultWindup(unit)
 
   if unit.state == UnitIdle:
     unit.autoAttacking = true
@@ -5074,8 +5119,6 @@ proc beginTargetAttack(w: World, index, target, cooldown: int32,
     opportunistic = false) =
   ## Starts an aimed attack after its weapon and mana checks pass.
   let unit = w.units[index]
-  if unit.kind.isCaster:
-    unit.mana -= CasterAttackManaCost
   unit.cooldown = cooldown
   if unit.kind == KnightUnit:
     unit.mountedAttackTick = w.tick
@@ -5083,7 +5126,30 @@ proc beginTargetAttack(w: World, index, target, cooldown: int32,
   unit.animation = if (unit.id + w.tick) mod 2 == 0: AttackAnimation
     else: AttackAlternateAnimation
   unit.animationTicks = 0
-  w.strikeTarget(index, target, opportunistic = opportunistic)
+  if unit.kind == CatapultUnit:
+    # Siege already tracks the aimed stone until its release.
+    w.strikeTarget(index, target, opportunistic = opportunistic)
+  else:
+    unit.windupTarget = target
+    unit.attackReleaseTick = w.tick + attackWindupTicks(unit.kind)
+
+proc advanceAttackWindup(w: World, index: int32): bool =
+  ## Keep the selected target through contact. Retargeting starts a new swing.
+  let
+    unit = w.units[index]
+    target = unit.windupTarget
+  if not w.entityAlive(target) or not w.entityHostile(unit.owner, target) or
+      not w.entityVisible(unit.owner, target) or not unit.hasAttackMana or
+      not w.targetInAttackRange(unit, target, unitOf(unit.owner, unit.kind).rangeTiles):
+    unit.cancelAttackWindup()
+    return false
+  if w.tick >= unit.attackReleaseTick:
+    unit.attackReleaseTick = 0
+    unit.windupTarget = NoEntity
+    if unit.kind.isCaster:
+      unit.mana -= CasterAttackManaCost
+    w.strikeTarget(index, target, opportunistic = unit.state == UnitMoving)
+  true
 
 proc tryFireOnMove(w: World, index: int32, support = false): bool =
   ## Attacks during Move without replacing its route or queue. Only shots pause.
@@ -5091,9 +5157,6 @@ proc tryFireOnMove(w: World, index: int32, support = false): bool =
   if unit.holdFire or unit.autoAttacking or not unit.hasGoal or
       (not support and (not unit.fireOnMove or unit.attackMove)):
     return false
-  if unit.fireOnMoveUntil > w.tick:
-    return true
-  unit.fireOnMoveUntil = 0
   if unit.cooldown > 0 or not unit.hasAttackMana:
     return false
   let target = w.acquireTarget(unit, inRangeOnly = true)
@@ -5108,9 +5171,6 @@ proc tryFireOnMove(w: World, index: int32, support = false): bool =
     return true
   w.beginTargetAttack(index, target, unitOf(unit.owner, unit.kind).cooldownTicks,
     opportunistic = true)
-  # Siege shots already use the weapon's normal windup in advanceUnit.
-  if unit.kind != CatapultUnit:
-    unit.fireOnMoveUntil = w.tick + FireOnMovePauseTicks
   true
 
 proc advanceNecrolyteSupport(w: World, index: int32): bool =
@@ -5374,13 +5434,22 @@ proc handleCombat(w: World, index: int32, rescan = true) =
 
 proc startNextOrder(w: World, index: int32)
 
+proc spellCooldownLeft*(w: World, caster: Unit, spell: SpellKind): int32 =
+  ## Remaining simulation ticks for casting and command-card availability.
+  case spell
+  of PoisonCloudSpell:
+    max(0'i32, max(caster.poisonCloudReadyTick, caster.spellReleaseTick) - w.tick)
+  of FleshBindSpell: caster.healCooldown
+  else: max(0'i32, caster.spellReleaseTick - w.tick)
+
 proc readyToHeal(w: World, caster: Unit): bool =
   ## Manual and automatic healing share research, mana and cooldown rules.
   not w.over and caster.kind == ClericUnit and caster.hp > 0 and
     caster.state != UnitDying and not caster.isInsideBuilding and
     not w.players[caster.owner].defeated and
     w.players[caster.owner].researchLevels[FleshBindResearch] > 0 and
-    caster.healCooldown <= 0 and caster.mana >= fleshBindManaCost(1)
+    w.spellCooldownLeft(caster, FleshBindSpell) <= 0 and
+    caster.mana >= fleshBindManaCost(1)
 
 proc canHealPatient(w: World, caster, patient: Unit): bool =
   ## Only exposed, visible, wounded friendly units within the spell's range.
@@ -5717,8 +5786,12 @@ proc resumeAfterDodge(w: World, index: int32) =
   if unit.dodgeMoveUntil == 0: return
   unit.dodgeMoveUntil = 0
   unit.dodgeDirection = FixedVec2Zero
-  if unit.state == UnitChopping and tileDistance(unit.tile, unit.targetTile) > 1:
-    w.beginTreeTrip(index, w.map.tileIndex(unit.targetTile))
+  if unit.state == UnitChopping:
+    # A dodge interrupts the swing even if the worker stays beside the tree.
+    if tileDistance(unit.tile, unit.targetTile) > 1:
+      w.beginTreeTrip(index, w.map.tileIndex(unit.targetTile))
+    else:
+      unit.stateTicks = ChopTicks
   elif unit.state == UnitBuilding:
     let site = w.buildingIndex(unit.targetId)
     if site >= 0 and not constructionInRange(w.buildings[site], unit):
@@ -5788,6 +5861,13 @@ proc advanceUnitPursuit(w: World, index: int32): bool =
       unit.goalOffset = legalOffset
       discard w.retargetRoute(unit)
 
+proc advanceSpellWindup(w: World, unit: Unit): bool {.inline.} =
+  ## Stay committed until release unless an order or forced movement interrupts.
+  if unit.spellReleaseTick == 0: return false
+  unit.animation = AttackAnimation
+  unit.animationTicks = SpellWindupTicks - (unit.spellReleaseTick - w.tick)
+  true
+
 proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
     claims: var ResourceClaims) =
   ## Runs one unit for one tick.
@@ -5816,19 +5896,27 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
     # Recover every other tick during contact, then resume the same cooldown.
     if not w.slowedBySoldier(unit) or w.tick mod 2 == 0:
       dec unit.cooldown
-    # The stone leaves at the end of the tick. Keep the chassis aimed until
-    # then, even if a new order arrives during the Fire animation.
+    # An uninterrupted shot holds the chassis still through its release tick.
     if unit.kind == CatapultUnit and
         unit.cooldown >= unitOf(unit.owner, unit.kind).cooldownTicks -
           CatapultWindupTicks:
       return
   if (warnings.len > 0 or unit.dodgeUntil >= w.tick) and w.advanceStoneDodge(index, warnings):
+    unit.cancelAttackWindup()
+    unit.cancelSpellWindup()
     return
   if w.returnToDodgePost(index, warnings):
     return
   if unit.dodgeUntil != 0:
     w.resumeAfterDodge(index)
   if w.advanceRangedRetreat(index):
+    return
+  if w.advanceSpellWindup(unit):
+    return
+  if unit.attackReleaseTick != 0 and w.advanceAttackWindup(index):
+    if unit.kind == KnightUnit and unit.fireOnMove:
+      if not w.advanceUnitPursuit(index):
+        w.advanceMovement(index)
     return
   if w.units[index].state == UnitIdle:
     w.startNextOrder(index)
@@ -6711,7 +6799,8 @@ proc hasRouteToFollow(unit: Unit): bool =
     unit.rangedRetreatUntil == 0 and unit.pathIndex < unit.path.len.int32
 
 proc busyForQueuedOrder(unit: Unit): bool =
-  unit.state != UnitIdle or unit.orderQueue.len > 0 or unit.hasDodgePost or unit.dodgeUntil != 0
+  unit.state != UnitIdle or unit.spellReleaseTick != 0 or
+    unit.orderQueue.len > 0 or unit.hasDodgePost or unit.dodgeUntil != 0
 
 proc replaceUnitOrders(w: World, unit: Unit) =
   ## A new direct order supersedes both queued work and a pending return to post.
@@ -6802,6 +6891,10 @@ proc applyAttack*(w: World, player, unitId, targetId: int32,
     w.units[index].orderQueue.add UnitOrder(kind: ActionAttack, first: targetId)
     return true
   w.replaceUnitOrders(w.units[index])
+  if w.units[index].state in {UnitChasing, UnitAttacking} and
+      w.units[index].targetId == targetId and not w.units[index].autoAttacking and
+      not w.units[index].attackMove:
+    return true
   w.units[index].orderFailed = false
   w.clearOrder(w.units[index], false, keepMomentum = true)
   w.units[index].state = UnitChasing
@@ -6830,9 +6923,12 @@ proc applyAttackGround*(w: World, player, unitId, x, y: int32,
     return true
   w.replaceUnitOrders(unit)
   unit.orderFailed = false
+  let aim = tileCenter(tile2(x, y)) + offset
+  if unit.groundAttack and unit.groundAttackPoint == aim:
+    return true
   w.clearOrder(unit, false)
   unit.groundAttack = true
-  unit.groundAttackPoint = tileCenter(tile2(x, y)) + offset
+  unit.groundAttackPoint = aim
   unit.state = UnitChasing
   true
 
@@ -6848,17 +6944,9 @@ proc applyHoldFire*(w: World, player, unitId: int32, enabled: bool): bool =
   let unit = w.units[index]
   unit.holdFire = enabled
   if enabled:
-    unit.fireOnMoveUntil = 0
-    var kept = 0
-    for shot in w.projectiles:
-      if shot.sourceId == unitId and shot.kind == SiegeStone and
-          shot.automatic and shot.impactTick == 0:
-        unit.cooldown = 0
-        unit.animation = IdleAnimation
-        continue
-      w.projectiles[kept] = shot
-      inc kept
-    w.projectiles.setLen(kept)
+    if unit.state == UnitMoving or unit.autoAttacking or unit.attackMove:
+      unit.cancelAttackWindup()
+    w.cancelCatapultWindup(unit, automaticOnly = true)
     if unit.autoAttacking or
         (unit.attackMove and unit.state in {UnitChasing, UnitAttacking}):
       unit.rangedRetreatUntil = 0
@@ -6944,7 +7032,9 @@ proc applyFireOnMove*(w: World, player, unitId: int32, enabled: bool): bool =
     return false
   unit.fireOnMove = enabled
   if not enabled:
-    unit.fireOnMoveUntil = 0
+    if unit.state == UnitMoving and not unit.attackMove:
+      unit.cancelAttackWindup()
+      w.cancelCatapultWindup(unit, automaticOnly = true)
   true
 
 proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
@@ -6979,29 +7069,27 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
       first: target, second: isTree)
     return true
   w.replaceUnitOrders(w.units[index])
-  # A loaded worker can go straight to a depot without clearing its order.
-  w.refundBuildPlan(w.units[index])
   w.units[index].orderFailed = false
+  if isTree == 1 and w.units[index].state == UnitChopping and
+      w.map.tileIndex(w.units[index].targetTile) == target:
+    # A repeated click leaves the current swing in progress.
+    return true
+  # Even a worker sent straight to a depot stops fighting or chopping.
+  w.clearOrder(w.units[index], false)
   if isTree == 0:
     if carrying:
       w.units[index].sourceId = target
-      w.units[index].targetTile = NoTile
-      w.units[index].harvestCenter = NoTile
       w.beginDropOff(index, w.units[index].carryWood > 0)
     else:
-      w.clearOrder(w.units[index], false)
       w.beginMineTrip(index, target)
   else:
     let center = tile2(target mod w.map.side, target div w.map.side)
     w.units[index].carryGold = 0
+    w.units[index].harvestCenter = center
     if w.units[index].carryWood >= WoodPerTrip:
-      w.units[index].sourceId = NoEntity
       w.units[index].targetTile = center
-      w.units[index].harvestCenter = center
       w.beginDropOff(index, true)
     else:
-      w.clearOrder(w.units[index], false)
-      w.units[index].harvestCenter = center
       w.beginTreeTrip(index, target)
   ## The unit may still fail to reach it, which shows up as `orderFailed`
   ## rather than as a refusal, because the command itself was accepted.
@@ -7091,6 +7179,7 @@ proc corpseForSpell(w: World, caster: Unit, corpse: Unit): bool =
 
 proc readyToRaise(w: World, caster: Unit): bool =
   not w.over and caster.kind == ClericUnit and caster.hp > 0 and
+    (caster.spellReleaseTick == 0 or caster.pendingSpell != RaiseDeadSpell) and
     caster.state != UnitDying and not caster.isInsideBuilding and
     not w.players[caster.owner].defeated and
     w.researchLevel(caster.owner, RaiseDeadResearch) > 0 and
@@ -7154,6 +7243,7 @@ proc canCast*(w: World, player, casterId, spellValue: int32,
     stats = spellStats(spell)
   if caster.hp <= 0 or caster.isInsideBuilding or
       caster.kind != spellCaster(spell) or
+      w.spellCooldownLeft(caster, spell) > 0 or
       caster.mana < spellMana(spell) or
       w.researchLevel(player, spellResearch(spell)) == 0:
     return false
@@ -7184,33 +7274,56 @@ proc canCast*(w: World, player, casterId, spellValue: int32,
 
 proc applyCast*(w: World, player, casterId, spellValue: int32,
     first = 0'i32, second = 0'i32): bool =
-  ## Applies an immediate researched spell, charging only successful effects.
+  ## Flesh Bind shares automatic healing. Other spells require a full windup.
   if not w.canCast(player, casterId, spellValue, first, second):
     return false
   let
     caster = w.units[w.unitIndex(casterId)]
     spell = SpellKind(spellValue)
+  if spell == FleshBindSpell:
+    w.healPatient(caster, w.units[w.unitIndex(first)])
+    return true
+  w.replaceUnitOrders(caster)
+  w.clearOrder(caster, false)
+  caster.spellReleaseTick = w.tick + SpellWindupTicks
+  caster.pendingSpell = spell
+  caster.spellTarget = tile2(first, second)
+  caster.animation = AttackAnimation
+  caster.animationTicks = 0
+  if w.nextSpellReleaseTick == 0:
+    w.nextSpellReleaseTick = caster.spellReleaseTick
+  true
+
+proc releaseSpell(w: World, caster: Unit) =
+  ## Recheck the target, available space and mana before committing any effect.
+  let
+    player = caster.owner
+    spell = caster.pendingSpell
+    target = caster.spellTarget
     cost = spellMana(spell)
+  caster.cancelSpellWindup()
+  caster.animation = IdleAnimation
+  caster.animationTicks = 0
+  if not w.canCast(player, caster.id, spell.ord.int32, target.x, target.y):
+    return
   case spell
   of DarkVisionSpell:
     w.spellEffects.add SpellEffect(kind: spell, owner: player,
-      origin: tile2(first, second), expiresTick: w.tick + 1)
+      origin: target, expiresTick: w.tick + 1)
     caster.mana -= cost
     w.rebuildVisionInternal()
-    result = true
   of PoisonCloudSpell:
     w.spellEffects.add SpellEffect(kind: spell, owner: player,
-      origin: tile2(first, second),
+      origin: target,
       expiresTick: w.tick + PoisonCloudDurationTicks,
       nextTick: w.tick + PoisonCloudIntervalTicks)
     caster.mana -= cost
-    result = true
+    caster.poisonCloudReadyTick = w.tick + PoisonCloudCooldownTicks
   of FleshBindSpell:
-    w.healPatient(caster, w.units[w.unitIndex(first)])
-    return true
+    return
   of RaiseDeadSpell:
     var room = -1'i32
-    result = w.raiseCorpses(caster, w.raisableCorpses(), room)
+    if not w.raiseCorpses(caster, w.raisableCorpses(), room): return
   of SpidersSpell, DaemonSpell:
     let kind = if spell == SpidersSpell: SpiderUnit else: SummonUnit
     for i in 0 ..< 4:
@@ -7221,13 +7334,21 @@ proc applyCast*(w: World, player, casterId, spellValue: int32,
         break
       discard w.spawnUnit(player, kind, at)
       caster.mana -= cost
-      result = true
-  if result:
-    inc caster.castSerial
-    w.replaceUnitOrders(caster)
-    w.clearOrder(caster, false)
-    caster.animation = AttackAnimation
-    caster.animationTicks = 0
+  inc caster.castSerial
+
+proc releaseSpells(w: World) =
+  ## Resolve competing summons in seeded order before decisions and movement.
+  ## Cancelling the earliest cast can leave one harmless scheduled check.
+  if w.nextSpellReleaseTick == 0 or w.nextSpellReleaseTick > w.tick: return
+  w.nextSpellReleaseTick = 0
+  for actor in w.turnOrder():
+    let caster = w.units[actor.index]
+    let due = caster.spellReleaseTick
+    if due == 0: continue
+    if due <= w.tick:
+      w.releaseSpell(caster)
+    elif w.nextSpellReleaseTick == 0 or due < w.nextSpellReleaseTick:
+      w.nextSpellReleaseTick = due
 
 proc spendBuildCost(w: World, owner: int32, kind: BuildingKind) =
   let cost = BuildingTable[kind]
@@ -8461,6 +8582,11 @@ proc hashWorld(w: World): uint64 =
       hashWord(unit.manaRegenTicks), hashWord(unit.castSerial))
     mix4(hash, hashWord(unit.healingDoneHp), hashWord(unit.autoHeal),
       hashWord(unit.autoRaise), hashWord(unit.healCooldown))
+    if unit.kind == MageUnit:
+      hash.addHashy(unit.poisonCloudReadyTick)
+    if unit.spellReleaseTick != 0:
+      mix4(hash, hashWord(unit.spellReleaseTick), hashWord(unit.pendingSpell),
+        hashWord(unit.spellTarget.x), hashWord(unit.spellTarget.y))
     mix4(hash, hashWord(unit.healEffectTicks), hashWord(unit.targetId),
       hashWord(int32(unit.attackLastSeen.x)), hashWord(int32(unit.attackLastSeen.y)))
     mix2(hash, hashWord(unit.hasAttackLastSeen), hashWord(unit.pursuingLastSeen))
@@ -8483,8 +8609,9 @@ proc hashWorld(w: World): uint64 =
     mix4(hash, hashWord(unit.hasGoal), hashWord(unit.holdPosition),
       hashWord(unit.standGround), hashWord(unit.holdFire))
     hash.addHashy(unit.selfPreservation)
-    if unit.kind.isRanged:
-      mix2(hash, hashWord(unit.fireOnMove), hashWord(unit.fireOnMoveUntil))
+    if unit.kind.canAttackOnMove:
+      hash.addHashy(unit.fireOnMove)
+    mix2(hash, hashWord(unit.attackReleaseTick), hashWord(unit.windupTarget))
     mix4(hash, hashWord(unit.groundAttack), hashWord(int32(unit.groundAttackPoint.x)),
       hashWord(int32(unit.groundAttackPoint.y)), hashWord(unit.attackMove))
     mix4(hash, hashWord(unit.attackMoveGoal.x), hashWord(unit.attackMoveGoal.y),
@@ -8710,6 +8837,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   if expiredReveal or w.rangedReveals.len > 0 or w.tick mod VisionTicks == 0:
     profileBlock "vision":
       w.rebuildVisionInternal()
+  w.releaseSpells()
   w.clearSpottedBuildPlans()
   if w.tick mod DecisionTicks == 0 and decide != nil:
     profileBlock "decisions":

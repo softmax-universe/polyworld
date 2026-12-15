@@ -84,18 +84,20 @@ block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
     worker = fixture.worker
     expectedChopTicks = wc1Ticks(50 * 30)
   doAssert ChopTicks == expectedChopTicks
+  doAssert ChopSwingTicks == 36
+  doAssert ChopSwingTicks * (WoodPerTrip div WoodPerChop) == ChopTicks
   doAssert world.nearestDropOff(0, worker.tile, true) == fixture.mill,
     "Automatic wood trips must prefer the closer mill"
   fixture.startChopping()
-  let control = world.clone()
+  let repeated = world.clone()
   for elapsed in 1 .. expectedChopTicks:
+    doAssert repeated.applyHarvest(0, worker.id, fixture.tree, 1)
     world.tickWorld(nil)
-    control.tickWorld(nil)
+    repeated.tickWorld(nil)
     doAssert Game(world: world).stateHash() ==
-      Game(world: control).stateHash(),
-      "Harvest timing must remain deterministic through a cloned state"
-    let gathered = if elapsed < FirstChopHitTicks: 0'i32
-      else: (1 + (elapsed - FirstChopHitTicks) div ChopSwingTicks) * WoodPerChop
+      Game(world: repeated).stateHash(),
+      "Reissuing harvest every tick must neither accelerate nor interrupt a swing"
+    let gathered = (elapsed div ChopSwingTicks) * WoodPerChop
     doAssert worker.carryWood == gathered
     doAssert world.treeWood[fixture.tree].int32 == WoodPerTree.int32 - gathered
     if elapsed < expectedChopTicks:
@@ -117,12 +119,42 @@ block choppingUsesFastReferenceTimingAndReturnsToCloserMill:
   doAssert worker.tile == tile2(10, 10)
   doAssert world.players[0].woodGathered == 100
 
+block interruptedSwingRequiresAFullRestart:
+  for switchTree in [false, true]:
+    let
+      fixture = fixture()
+      world = fixture.world
+      worker = fixture.worker
+      other = world.map.tileIndex(20, 16)
+    world.treeWood[other] = WoodPerTree
+    world.blocker[other] = TreeBlocker
+    fixture.startChopping()
+    for tick in 1 ..< 2 * ChopSwingTicks:
+      world.tickWorld(nil)
+    doAssert worker.carryWood == WoodPerChop
+    if switchTree:
+      doAssert world.applyHarvest(0, worker.id, other, 1)
+    else:
+      doAssert world.applyCancel(0, worker.id)
+      doAssert world.applyHarvest(0, worker.id, fixture.tree, 1)
+    world.tickWorld(nil) # Arrive beside the selected tree.
+    doAssert worker.state == UnitChopping
+    for tick in 1 ..< ChopSwingTicks:
+      world.tickWorld(nil)
+    doAssert worker.carryWood == WoodPerChop
+    doAssert world.treeWood[fixture.tree].int32 == WoodPerTree.int32 - WoodPerChop
+    doAssert world.treeWood[other] == WoodPerTree
+    world.tickWorld(nil)
+    doAssert worker.carryWood == 2 * WoodPerChop
+    let lastTree = if switchTree: other else: fixture.tree
+    doAssert world.map.tileIndex(worker.targetTile) == lastTree
+
 block workerKeepsWoodWhenAnotherWorkerFellsTheTree:
   let
     fixture = fixture()
     world = fixture.world
     worker = fixture.worker
-    nextTree = tile2(21, 15)
+    nextTree = tile2(24, 15) # Outside the automatic three-tile spreading radius.
     nextIndex = world.map.tileIndex(nextTree)
     partialLoad = WoodPerTrip - 2 * WoodPerChop
   world.treeWood[fixture.tree] = int16(partialLoad + WoodPerChop)
@@ -131,15 +163,17 @@ block workerKeepsWoodWhenAnotherWorkerFellsTheTree:
   fixture.startChopping()
   for tick in 0 ..< ChopTicks:
     world.tickWorld(nil)
-    if worker.carryWood == partialLoad: break
-  doAssert worker.carryWood == partialLoad
+    if worker.carryWood == partialLoad - WoodPerChop: break
+  doAssert worker.carryWood == partialLoad - WoodPerChop
 
+  # Start the other worker one tick behind the first. Both need a full
+  # swing, so the other worker takes the last five wood just after ours.
   let
     otherId = world.spawnUnit(0, PeonUnit, tile2(20, 14))
     other = world.units[world.unitIndex(otherId)]
   other.carryWood = WoodPerTrip - WoodPerChop
   doAssert world.applyHarvest(0, otherId, fixture.tree, 1)
-  for tick in 0 ..< ChopSwingTicks:
+  for tick in 0 ..< ChopSwingTicks + 2:
     world.tickWorld(nil)
     if worker.targetTile == nextTree: break
   doAssert other.carryWood == WoodPerTrip and world.treeWood[fixture.tree] == 0
@@ -150,9 +184,9 @@ block workerKeepsWoodWhenAnotherWorkerFellsTheTree:
     world.tickWorld(nil)
     if worker.state == UnitChopping: break
   doAssert worker.state == UnitChopping
-  for tick in 1 .. FirstChopHitTicks + ChopSwingTicks:
+  for tick in 1 .. 2 * ChopSwingTicks:
     world.tickWorld(nil)
-    if tick == FirstChopHitTicks:
+    if tick == ChopSwingTicks:
       doAssert worker.carryWood == WoodPerTrip - WoodPerChop
   doAssert worker.state == UnitToDropWood and worker.carryWood == WoodPerTrip
   doAssert world.treeWood[nextIndex].int32 == WoodPerTree.int32 - 2 * WoodPerChop
@@ -164,7 +198,7 @@ block lastTreeDeliversAResidualLoad:
   let remainder = WoodPerChop - 1
   fixture.world.treeWood[fixture.tree] = remainder.int16
   fixture.startChopping()
-  for tick in 0 ..< FirstChopHitTicks:
+  for tick in 0 ..< ChopSwingTicks:
     fixture.world.tickWorld(nil)
   doAssert fixture.worker.carryWood == remainder
   doAssert fixture.worker.state == UnitToDropWood

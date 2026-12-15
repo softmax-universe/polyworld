@@ -255,7 +255,7 @@ proc readProjectileSnapshot(player: int32): lent seq[ObservedProjectile] =
 
 proc unitFlags(unit: Unit, own: bool): int32 {.inline.} =
   ## Packs idle, failed-order, and carrying bits for one snapshot unit.
-  if unit.state == UnitIdle and
+  if unit.state == UnitIdle and unit.spellReleaseTick == 0 and
       (not own or (not unit.hasGoal and unit.orderQueue.len == 0)):
     result = result or FlagIdle
   if own and unit.orderFailed:

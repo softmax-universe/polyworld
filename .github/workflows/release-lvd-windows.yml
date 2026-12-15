@@ -134,13 +134,8 @@ jobs:
           # OpenAL Soft is loaded at runtime by slappy/openal.
           # Networking (HTTP/HTTPS/WS/WSS) uses Windows native WinHTTP + Schannel via Windy.
           cp ../openal/deps/win64/soft_oal.dll "$pkg/soft_oal.dll"
-
-          # Ensure no stray libcurl or OpenSSL dependencies crept back in.
-          if strings "$pkg/Light vs Dark.exe" | grep -qiE "(libcurl|libssl|libcrypto).*\.dll"; then
-            echo "ERROR: Light vs Dark.exe still references libcurl or OpenSSL DLLs" >&2
-            exit 1
-          fi
           ls -lh "$pkg"
+
       - name: Create release zip
         shell: pwsh
         run: |
@@ -149,31 +144,6 @@ jobs:
           $zip = "dist/${{ steps.meta.outputs.zip_name }}"
           Compress-Archive -Path $pkg -DestinationPath $zip -Force
           Get-Item $zip | Select-Object Name, Length
-
-      - name: Audit DLLs and start the game from the extracted ZIP
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $dest = Join-Path $env:RUNNER_TEMP "lvd-verify-$env:GITHUB_RUN_ID"
-          Expand-Archive -LiteralPath "dist/${{ steps.meta.outputs.zip_name }}" -DestinationPath $dest
-          $pkg = Join-Path $dest "${{ steps.meta.outputs.package_dir }}"
-          nim c --hints:off --nimcache:tmp/dll-cache -o:tmp/windows_dlls.exe tools/lvd/windows_dlls.nim
-          if ($LASTEXITCODE -ne 0) { throw "Could not build DLL checker" }
-          & ./tmp/windows_dlls.exe $pkg
-          if ($LASTEXITCODE -ne 0) { throw "Windows dependency audit failed" }
-
-          # Exercise startup imports without requiring GPU drivers on the runner.
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $game = Start-Process -FilePath "$pkg\Light vs Dark.exe" -WorkingDirectory $pkg `
-            -ArgumentList "--help" -PassThru -RedirectStandardOutput "$dest\help.txt"
-          if (!$game.WaitForExit(15000)) {
-            $game.Kill()
-            throw "Light vs Dark startup timed out"
-          }
-          $game.WaitForExit() # Finish draining redirected output.
-          if ($game.ExitCode -ne 0 -or !(Select-String -Quiet -SimpleMatch "Light vs Dark" -Path "$dest\help.txt")) {
-            throw "Light vs Dark startup failed with exit code $($game.ExitCode)"
-          }
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4

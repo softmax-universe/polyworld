@@ -293,7 +293,7 @@ suite "Idle military combat":
       if kind == SoldierUnit: check u.targetId == enemy
       else: check u.targetId == NoEntity
 
-  test "equal distance uses stable ID and chase cannot cross solid terrain":
+  test "the selected target in a tie cannot be chased through solid terrain":
     let w = trafficFixture(0, "open").world
     let id = w.spawnUnit(0, SoldierUnit, tile2(40, 30))
     let first = w.spawnUnit(1, SoldierUnit, tile2(44, 30))
@@ -301,14 +301,16 @@ suite "Idle military combat":
     for target in [first, second]: w.units[w.unitIndex(target)].holdPosition = true
     w.rebuildVision()
     w.run(AcquireStagger.int)
-    check w.units[w.unitIndex(id)].targetId == first
+    let target = w.units[w.unitIndex(id)].targetId
+    require target in [first, second]
+    let tile = w.units[w.unitIndex(target)].tile
     # Enclose the chosen victim in terrain; chase must use ordinary pathing.
-    for y in 28'i32 .. 32'i32:
-      for x in 42'i32 .. 46'i32:
-        if x in [42'i32, 46'i32] or y in [28'i32, 32'i32]:
-          w.blocker[w.map.tileIndex(x, y)] = TreeBlocker
+    for y in -2'i32 .. 2:
+      for x in -2'i32 .. 2:
+        if abs(x) == 2 or abs(y) == 2:
+          w.blocker[w.map.tileIndex(tile.x + x, tile.y + y)] = TreeBlocker
     w.run(TickRate.int * 5)
-    check w.units[w.unitIndex(first)].hp == unitOf(1, SoldierUnit).hp
+    check w.units[w.unitIndex(target)].hp == unitOf(1, SoldierUnit).hp
     check w.tileOpen(w.units[w.unitIndex(id)].tile)
 
   test "ranged attack-move retreats from melee then shoots and resumes its queue":

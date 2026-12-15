@@ -41,24 +41,29 @@ suite "Attack-move siege":
       w.buildings[w.buildingIndex(tower)].cooldown = 1000
       w.rebuildVision()
       doAssert w.applyAttackMove(0, soldier, c + 7, c)
-      # Stop exactly at the acquisition tick, before chasing alters distances.
-      while (w.tick + soldier) mod AcquireStagger != AcquireStagger - 1:
-        w.tickWorld(nil)
+      # The initial sweep happens on the first tick, before pursuit.
       w.tickWorld(nil)
       check w.units[w.unitIndex(soldier)].targetId == enemy
 
-  test "equally close targets use stable entity order":
-    let w = arena()
-    let c = w.map.side div 2
-    let id = w.spawnUnit(0, SoldierUnit, tile2(c, c))
-    let first = w.spawnUnit(1, SoldierUnit, tile2(c + 3, c))
-    let second = w.spawnUnit(1, SoldierUnit, tile2(c - 3, c))
-    for target in [first, second]:
-      w.units[w.unitIndex(target)].holdPosition = true
-    w.rebuildVision()
-    doAssert w.applyAttackMove(0, id, c, c + 7)
-    w.run(AcquireStagger.int)
-    check w.units[w.unitIndex(id)].targetId == first
+  test "equally close targets are independent of entity order":
+    var selected: Tile2
+    for sign in [1'i32, -1]:
+      let
+        w = arena()
+        c = w.map.side div 2
+        id = w.spawnUnit(0, SoldierUnit, tile2(c, c))
+        first = w.spawnUnit(1, SoldierUnit, tile2(c + 3 * sign, c))
+        second = w.spawnUnit(1, SoldierUnit, tile2(c - 3 * sign, c))
+      for target in [first, second]:
+        w.units[w.unitIndex(target)].holdPosition = true
+      w.rebuildVision()
+      doAssert w.applyAttackMove(0, id, c, c + 7)
+      w.run(AcquireStagger.int)
+      let target = w.units[w.unitIndex(id)].targetId
+      require target in [first, second]
+      let tile = w.units[w.unitIndex(target)].tile
+      if sign == 1: selected = tile
+      else: check tile == selected
 
   test "attack-move switches from a worker to a soldier and reselects after a kill":
     let w = trafficFixture(0, "open").world
@@ -144,8 +149,6 @@ suite "Attack-move siege":
     w.rebuildVision()
     unit.cooldown = 100
     doAssert w.applyAttackMove(0, archer, 38, 30)
-    while (w.tick + archer) mod AcquireStagger != AcquireStagger - 1:
-      w.run(1)
     w.run(1)
     check unit.targetId == first
     w.units[w.unitIndex(second)].hp = 20

@@ -88,6 +88,7 @@ block coincidentCrowdRecovers:
     unit.body.pos = center
     unit.tile = tile2(40,40)
   let peer = w.clone()
+  var moved = newSeq[bool](w.units.len)
   for tick in 0 ..< 300:
     var before: seq[FixedVec2]
     for unit in w.units: before.add unit.body.pos
@@ -96,10 +97,14 @@ block coincidentCrowdRecovers:
     doAssert Game(world:w).stateHash() == Game(world:peer).stateHash()
     for i,unit in w.units:
       doAssert length(unit.body.pos-before[i]) <= 0.081'fx
-  var moved = 0
-  for unit in w.units:
-    if length(unit.body.pos-center) > 0.2'fx: inc moved
-  doAssert moved == w.units.len, "Overflow must not freeze omitted friendly actors"
+      if length(unit.body.pos - center) > 0.2'fx: moved[i] = true
+  # A worker can return to the center once its neighbors have spread out.
+  for i, unit in w.units:
+    doAssert moved[i], "Overflow must not freeze omitted friendly actors"
+    for j in 0 ..< i:
+      let other = w.units[j]
+      doAssert length(unit.body.pos - other.body.pos) + 0.002'fx >=
+        unit.body.radius + other.body.radius
 
 block fullMineQueueAndRepeatedDeposits:
   let f = trafficFixture(0, "miners")

@@ -41,12 +41,19 @@ proc occupiedEntranceTrace(): seq[uint64] =
   for tick in 0 ..< Duration:
     let carried = [w.units[0].carryWood, w.units[1].carryWood]
     let before = [w.units[0].body.pos, w.units[1].body.pos]
+    let inside = [w.units[0].state == UnitInHall, w.units[1].state == UnitInHall]
     w.tickWorld(nil)
     result.add Game(world: w).stateHash()
     for i in 0 .. 1:
       doAssert w.tileOpen(w.units[i].tile)
-      doAssert length(w.units[i].body.pos - before[i]) < FixedOne,
-        "Recovery must walk, never teleport"
+      if inside[i] and w.units[i].state != UnitInHall:
+        # A delivery can finish at a different exit from the entrance.
+        let tile = w.units[i].tile
+        doAssert adjacentToFootprint(map.hallOrigin[0],
+          BuildingTable[TownHallBuilding].footprint, tile.x, tile.y)
+      else:
+        doAssert length(w.units[i].body.pos - before[i]) < FixedOne,
+          "Recovery must walk, never teleport"
       if carried[i] > 0 and w.units[i].carryWood == 0: inc deposits[i]
   echo "occupied entrance deposits: ", deposits
   for count in deposits:

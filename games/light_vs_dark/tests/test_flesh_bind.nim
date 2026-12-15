@@ -199,8 +199,8 @@ block autoHealingChoosesLowestHealthFractionAndStableTies:
   doAssert knight.hp == 50 and older.hp == 20 and newer.hp == 20,
     "25/90 HP is more urgent than 20/60 HP"
   w.run(FleshBindCooldownTicks)
-  doAssert older.hp == 45 and newer.hp == 20,
-    "Equal urgency must select the lower unit ID deterministically"
+  doAssert (older.hp, newer.hp) in [(45'i32, 20'i32), (20'i32, 45'i32)],
+    "Equal urgency must heal exactly one of the two patients"
 
 block autoHealingRespectsRangeAndKeepsMoveOrders:
   let

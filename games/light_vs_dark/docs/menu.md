@@ -88,6 +88,8 @@ negotiate peace or alliances.
 
 Automatic attacks and attack-move prioritize military units, then Workers, then Towers, then other buildings. Units reconsider targets as they fight. Melee units can leave their position to engage a higher-priority enemy in sight. Ranged units prioritize enemies up to 25% beyond their firing range over buildings and move closer to fire. Hold Position limits automatic attacks to targets already in range.
 
+When two enemies rank equally, a unit keeps its current target if possible. For new ties, units and Towers use the match seed and the enemies' relative positions. Changing player slots or training one enemy first gives it no priority.
+
 Archers and Riders start with **Fire on the Move** enabled. During a regular
 Move, Archers briefly pause to shoot enemies already in range; Riders strike
 nearby enemies without stopping or changing their route. Riders also keep

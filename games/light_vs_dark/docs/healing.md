@@ -88,8 +88,9 @@ can be toggled before research, persists across orders and shows On, Off or
 Mixed for a selection. Disabling it leaves manual Flesh Bind available.
 
 Automatic healing chooses the eligible unit with the lowest fraction of remaining
-health, resolving equal fractions by the lowest unit ID. It heals only within its
-current range and never follows a patient. Both healing modes retain movement and
+health. When patients are equally hurt, the match seed and their positions
+relative to the caster break the tie. The caster heals only within its current
+range and never follows a patient. Both healing modes retain movement and
 queued orders, and Auto Heal works while holding position or holding fire. Invalid
 casts and ticks with no eligible patient consume no mana. The toggle uses the
 same authoritative command, multiplayer and replay path as other unit stances.

@@ -134,7 +134,10 @@ type
     state*: UnitState
     stateTicks*: int32
       ## Countdown shared by mining, chopping, building, and depositing.
+      ## Also records the arrival tick for workers queued outside a mine.
     cooldown*: int32
+    acquirePhase: uint8
+      ## Fixed at spawn so moving across a tile cannot skip a target sweep.
     mountedAttackTick*, mountedAttackTarget*: int32
       ## Last rider swing, retained independently of movement/combat orders.
     mana*, manaRegenTicks*, castSerial*: int32
@@ -337,6 +340,12 @@ type
     audience*: uint64
       ## The victim and vision-sharing allies at the instant of damage.
 
+  CombatHit = object
+    target, amount, attacker: int32
+    origin: Tile2
+    meleeSource: int32
+    slowRider: bool
+
   World* = ref object
     stats*: CombatStats
     ## One match. A ref so `a = b` aliases and a second world is `clone()`.
@@ -360,6 +369,8 @@ type
     projectiles*: seq[Projectile]       # HASH: include, queued order
     projectileImpacts*: seq[Projectile] # HASH: presentation events for this tick
     damageEvents*: seq[DamageEvent]       # HASH: presentation events for this tick
+    collectingHits: bool                 # HASH: false between ticks
+    hits: seq[CombatHit]                 # HASH: empty between ticks
     spellEffects*: seq[SpellEffect]       # HASH: include, insertion order
     pathTerrainRevision*: int32          # HASH: include; partial-route validity
     exploredCount*: seq[int32]  # HASH: include
@@ -565,6 +576,33 @@ proc buildingOwner*(w: World, id: int32): int32 =
   ## Returns the owning player of a standing structure, or -1 when neutral.
   let index = w.buildingIndex(id)
   if index < 0: -1 else: w.buildings[index].owner
+
+type TickActor = tuple[rank: uint64, index: int32]
+
+proc fairRank(w: World, x, y: int32, salt: uint64 = 0,
+    periodic = true): uint64 {.inline.} =
+  ## Break ties from geometry and the match seed without consuming combat
+  ## rolls. Keep a stable key for staggered work, rotate contested draws.
+  let
+    point = (cast[uint32](x).uint64 shl 32) or cast[uint32](y).uint64
+    epoch = if periodic: w.tick.uint64 * 0x9E3779B97F4A7C15'u64 else: 0'u64
+  var draw = initRng(w.map.seed, point xor salt xor epoch)
+  draw.next()
+
+proc turnOrder(w: World): seq[TickActor] =
+  ## Break residual ties (combat rolls, overlapping actions, crowded grid
+  ## buckets) without privileging the first slot or modifying entity storage.
+  ## Reuse this order for every phase that needs a unit ordering this tick.
+  result = newSeq[TickActor](w.units.len)
+  for i, unit in w.units:
+    let p = unit.body.pos
+    result[i] = (w.fairRank(int32(p.x), int32(p.y)), int32(i))
+  result.sort(proc(a, b: TickActor): int =
+    result = cmp(a.rank, b.rank)
+    # Perfectly overlapping centers still rotate priority in a crowded cell.
+    if result == 0:
+      result = cmp(w.fairRank(w.units[a.index].id, 0),
+        w.fairRank(w.units[b.index].id, 0)))
 
 proc atWar*(w: World, first, second: int32): bool {.inline.} =
   ## Applies the same bilateral hostility rule to every combat path.
@@ -1274,6 +1312,11 @@ proc entityVisible(w: World, player, id: int32): bool =
 ## `OccupiedTilePenalty` so harvest traffic prefers empty ground. Friendly
 ## idle bodies are compressible circles, not terrain walls.
 
+type MovementPlan = object
+  ## Derived scratch for one tick only. Never part of a replay or world clone.
+  start, step, goal: FixedVec2
+  passing: bool
+
 var
   pathSearches*, pathExpansions*: int
     ## Diagnostics only. Never hashed, never read by the simulation; they
@@ -1288,7 +1331,7 @@ var
   trafficGrid: LocalGrid
   softPush: seq[FixedVec2]
   trafficDirections, trafficSteering: seq[FixedVec2]
-  movementStarts: seq[FixedVec2]
+  movementPlans: seq[MovementPlan]
   spottedTileGen: seq[uint32]
   spottedTileOwners: seq[uint64]
   spottedGen: uint32
@@ -1301,6 +1344,7 @@ var
   targetUnitPrev: seq[int32]
   targetUnitNext: seq[int32]
   targetUnitBucket: seq[int32]
+  targetThreats: seq[int32]
   targetBldgHead: seq[int32]
   targetBldgNext: seq[int32]
 
@@ -1331,8 +1375,11 @@ proc buildTargetGrid(w: World) =
   targetUnitPrev.setLen(nUnits)
   targetUnitNext.setLen(nUnits)
   targetUnitBucket.setLen(nUnits)
+  targetThreats.setLen(nUnits)
   for i in 0 ..< nUnits:
     let u {.cursor.} = w.units[i]
+    # Defensive priority must see the same intentions before anyone retargets.
+    targetThreats[i] = if u.state in {UnitChasing, UnitAttacking}: u.targetId else: NoEntity
     if u.hp <= 0 or u.state == UnitDying or u.isInsideBuilding:
       targetUnitBucket[i] = -1'i32
       targetUnitPrev[i] = -1'i32
@@ -1409,12 +1456,14 @@ proc lengthAtMost(v: FixedVec2, radius: Fixed): bool {.inline.} =
   let limit = raw + 1
   lengthSquared(v) < limit * limit
 
-proc rebuildTrafficGrid(w: World) =
+proc rebuildTrafficGrid(w: World, order: openArray[TickActor]) =
   trafficGrid.reset(w.map.side, w.units.len)
-  # Reverse insertion makes each bucket ascend by stable unit ID.
-  for i in countdown(w.units.len - 1, 0):
+  # Insert at the head in reverse so overfull buckets sample the same fair
+  # ordering in every pass this tick.
+  for offset in countdown(order.high, 0):
+    let i = order[offset].index
     if w.units[i].state notin {UnitDying, UnitInMine, UnitInHall}:
-      trafficGrid.insert(int32(i), w.units[i].body.pos, w.units[i].owner)
+      trafficGrid.insert(i, w.units[i].body.pos, w.units[i].owner)
 
 proc lvdPathWalkable(layer, x, z: int): bool {.nimcall.} =
   ## Routes around static obstacles; local bodies never reserve whole tiles.
@@ -2041,9 +2090,10 @@ proc canDeposit*(w: World, player, unitId, depotId: int32): bool =
 proc nearestDropOff*(w: World, player: int32, origin: Tile2,
     wantWood: bool): int32 =
   ## Returns the closest completed structure that accepts a resource.
-  ## Halls accept both resources; mills also accept wood.
+  ## A stable spatial tie-break keeps a round trip on the same route.
   result = NoEntity
   var best = int32.high
+  var bestRank = uint64.high
   for bi in 0 ..< w.buildings.len:
     let structure = addr w.buildings[bi]
     if structure.owner != player or structure.hp <= 0 or
@@ -2054,8 +2104,11 @@ proc nearestDropOff*(w: World, player: int32, origin: Tile2,
         (not wantWood and not stats.dropOffGold):
       continue
     let distance = tileDistance(origin, structure.origin)
-    if distance < best or (distance == best and structure.id < result):
+    if distance > best: continue
+    let rank = w.fairRank(structure.origin.x, structure.origin.y, periodic = false)
+    if distance < best or rank < bestRank:
       best = distance
+      bestRank = rank
       result = structure.id
 
 proc nearestTree*(w: World, origin: Tile2): int32 =
@@ -2299,6 +2352,29 @@ proc recoverySegmentOpen(w: World, unit: Unit, finish: FixedVec2,
     if not w.bodyGroundOpen(unit, point, overlaps, tiles): return false
   true
 
+proc recordOccupant(w: World, unit: Unit): int32 {.inline, discardable.} =
+  ## Multiple soft bodies may share a tile. Use its closest body as the
+  ## occupancy hint. Return a displaced body for a possible change of
+  ## occupant after deaths and resource admissions.
+  let
+    index = w.map.tileIndex(unit.tile)
+    id = w.occupancy[index]
+  if id != NoEntity:
+    let
+      peer = w.units[w.unitIndex(id)]
+      center = tileCenter(unit.tile)
+      distance = lengthSquared(unit.body.pos - center)
+      other = lengthSquared(peer.body.pos - center)
+    if distance > other: return unit.id
+    if distance == other:
+      if unit.body.pos == peer.body.pos:
+        if w.fairRank(unit.id, index) >= w.fairRank(peer.id, index): return unit.id
+      elif w.fairRank(unit.body.pos.x.int32, unit.body.pos.y.int32) >=
+          w.fairRank(peer.body.pos.x.int32, peer.body.pos.y.int32):
+        return unit.id
+  w.occupancy[index] = unit.id
+  id
+
 proc recoverObstacleOverlaps(w: World) =
   ## Restores legal body clearance before a blocked start can lose its order.
   var moved = false
@@ -2377,10 +2453,19 @@ proc recoverObstacleOverlaps(w: World) =
     for unit in w.units:
       if unit.state in {UnitDying, UnitInMine, UnitInHall} or not w.map.inGrid(unit.tile):
         continue
-      let cell = w.map.tileIndex(unit.tile)
-      if w.occupancy[cell] == 0: w.occupancy[cell] = unit.id
+      w.recordOccupant(unit)
 
 ## Spawning
+
+proc scanRank(w: World, x2, y2: int32, atBirth: bool): uint64 =
+  ## Stagger scans by mirrored position instead of entity creation order.
+  ## Battle Map opponents rotate about their lane's middle row.
+  let dx = abs(x2 - w.map.side)
+  var dy = abs(y2 - w.map.side)
+  if w.map.settings.layout == NvnLayout:
+    let pitch = w.map.height div max(1'i32, w.players.len.int32 div 2)
+    dy = abs((y2 - 2 * w.map.topRow) mod (2 * pitch) - 2 * (pitch div 2) - 1)
+  w.fairRank(dx, dy, periodic = atBirth)
 
 proc registerUnit(w: World, unit: Unit) =
   ## Appends a unit, keeping `units` ascending by identifier.
@@ -2402,6 +2487,8 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     id: result,
     owner: owner,
     kind: kind,
+    acquirePhase: uint8(w.scanRank(2 * tile.x.int32 + 1, 2 * tile.y.int32 + 1,
+      atBirth = true) mod AcquireStagger.uint64),
     tile: tile,
     fromTile: tile,
     facingY: 1,
@@ -2653,9 +2740,17 @@ proc recordDamageEvent(w: World, owner, attacker: int32, tile: Tile2) =
     owner: owner, attacker: attacker, tile: tile, audience: audience
   )
 
-proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
-    origin = NoTile, friendlyFire = false) =
-  ## Applies damage and starts a death when something runs out of health.
+proc beginCombatPhase(w: World) =
+  ## No hit, including early spell damage, can deny another actor its turn.
+  w.hits.setLen(0)
+  w.collectingHits = true
+
+proc resolveCombatPhase(w: World)
+
+proc recordHit(w: World, id, amount, attacker: int32, origin: Tile2,
+    friendlyFire = false, meleeSource = NoEntity, slowRider = false) =
+  ## Check eligibility at impact. A worker entering a mine later in the tick
+  ## keeps the hit it already took outside.
   if attacker >= 0 and not friendlyFire and not w.entityHostile(attacker, id):
     return
   if id.isUnitId:
@@ -2665,35 +2760,24 @@ proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
       return
     if amount > 0 and w.units[index].hp > 0:
       w.recordDamageEvent(w.units[index].owner, attacker, w.units[index].tile)
-    w.units[index].hp -= amount
-    if w.units[index].hp <= 0:
-      w.units[index].hp = 0
-      if attacker >= 0 and w.atWar(attacker, w.units[index].owner):
-        w.stats.add(int(attacker), KillsMetric)
-      w.killUnit(index)
-    elif amount > 0 and attacker >= 0:
-      w.fleeWorker(index, attacker, origin)
-    return
-  let index = w.buildingIndex(id)
-  if index < 0 or w.buildings[index].owner < 0 or
-      w.buildings[index].state == BuildingDying:
-    return
-  if amount > 0 and w.buildings[index].hp > 0:
-    let structure = w.buildings[index]
-    w.recordDamageEvent(
-      structure.owner,
-      attacker,
-      tile2(
+  else:
+    let index = w.buildingIndex(id)
+    if index < 0 or w.buildings[index].owner < 0 or
+        w.buildings[index].state == BuildingDying:
+      return
+    if amount > 0 and w.buildings[index].hp > 0:
+      let structure = w.buildings[index]
+      w.recordDamageEvent(structure.owner, attacker, tile2(
         structure.origin.x.int32 + (structure.footprint.width - 1) div 2,
-        structure.origin.y.int32 + (structure.footprint.depth - 1) div 2
-      )
-    )
-  w.buildings[index].hp -= amount
-  if w.buildings[index].hp <= 0:
-    w.buildings[index].hp = 0
-    if attacker >= 0 and w.atWar(attacker, w.buildings[index].owner):
-      w.stats.add(int(attacker), StructuresMetric)
-    w.razeBuilding(index)
+        structure.origin.y.int32 + (structure.footprint.depth - 1) div 2))
+  w.hits.add CombatHit(target: id, amount: amount, attacker: attacker,
+    origin: origin, meleeSource: meleeSource, slowRider: slowRider)
+  if not w.collectingHits: w.resolveCombatPhase()
+
+proc damageEntity*(w: World, id, amount: int32, attacker = -1'i32,
+    origin = NoTile, friendlyFire = false) =
+  ## Scripted changes between ticks take effect immediately.
+  w.recordHit(id, amount, attacker, origin, friendlyFire)
 
 proc targetDistanceSquared(fromPoint, targetPoint: FixedVec2): int64 =
   ## Compares subtile distances without rounding or floating point.
@@ -2785,6 +2869,28 @@ proc targetPriority(kind: UnitKind): TargetPriority =
 proc targetPriority(kind: BuildingKind): TargetPriority =
   if kind == TowerBuilding: TowerTarget else: OtherBuildingTarget
 
+proc winsTargetTie(w: World, origin: FixedVec2, candidate, incumbent: int32,
+    current = NoEntity): bool =
+  ## Keep an equally good lock. For new ties, rotate both offsets with the
+  ## shooter so mirrored encounters make the same relative choice. Never
+  ## advance the combat RNG, including in read-only tower previews.
+  if incumbent == NoEntity or candidate == current: return true
+  if incumbent == current: return false
+  let
+    center = fixed(w.map.side) * FixedHalf
+    reverse = origin.x > center or (origin.x == center and origin.y > center)
+    a = w.projectileTarget(candidate) - origin
+    b = w.projectileTarget(incumbent) - origin
+  if a == b:
+    # Bodies can overlap exactly. Even here do not prefer the oldest ID.
+    return w.fairRank(candidate, 0, periodic = false) <
+      w.fairRank(incumbent, 0, periodic = false)
+  let
+    first = if reverse: -a else: a
+    second = if reverse: -b else: b
+  w.fairRank(int32(first.x), int32(first.y), periodic = false) <
+    w.fairRank(int32(second.x), int32(second.y), periodic = false)
+
 proc acquireTarget(w: World, unit: Unit, defend = false,
     inRangeOnly = false): int32 =
   ## Rank eligible targets by class, then favor shots in reach within each class.
@@ -2806,8 +2912,10 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
       warMask = warMask or (1'u64 shl p)
   if warMask == 0'u64:
     return
-  var bestUnit = (true, TargetPriority.high, true, int32.high, int64.high, int32.high)
-  template considerUnit(other: Unit) =
+  let useGrid = targetGridActive and targetGridSide == w.map.side and
+    targetUnitBucket.len == w.units.len and targetBldgNext.len == w.buildings.len
+  var bestUnit = (true, TargetPriority.high, true, int32.high, int64.high)
+  template considerUnit(other: Unit, slot: int) =
     if other.owner >= 0 and (warMask and (1'u64 shl other.owner)) != 0'u64 and
         other.hp > 0 and other.state != UnitDying and not other.isInsideBuilding:
       let distance = tileDistance(unit.tile, other.tile)
@@ -2821,18 +2929,19 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
           inRange = unit.targetInAttackRange(other, stats.rangeTiles)
         if not requireRange or inRange:
           let
-            threat = defend and other.targetId == unit.id and
-              other.state in {UnitChasing, UnitAttacking}
+            threat = defend and (if useGrid:
+              targetThreats[slot] == unit.id
+            else:
+              other.targetId == unit.id and other.state in {UnitChasing, UnitAttacking})
             focus = if unit.attackMove and inRange: other.hp else: int32(not threat)
             proximity = if unit.attackMove: bodyDistance else: distance.int64
             rank = (bodyDistance > pursuitSquared, other.kind.targetPriority,
-              not inRange, focus, proximity, other.id)
-          if rank < bestUnit:
+              not inRange, focus, proximity)
+          if rank < bestUnit or (rank == bestUnit and
+              w.winsTargetTie(unit.body.pos, other.id, result, unit.targetId)):
             bestUnit = rank
             result = other.id
 
-  let useGrid = targetGridActive and targetGridSide == w.map.side and
-    targetUnitBucket.len == w.units.len and targetBldgNext.len == w.buildings.len
   if useGrid:
     let
       ux = int32(unit.tile.x)
@@ -2847,14 +2956,14 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
         var idx = targetUnitHead[row + bx]
         while idx >= 0:
           let other {.cursor.} = w.units[idx]
-          considerUnit(other)
+          considerUnit(other, idx.int)
           idx = targetUnitNext[idx]
   else:
     for oi in 0 ..< w.units.len:
       let other {.cursor.} = w.units[oi]
-      considerUnit(other)
+      considerUnit(other, oi)
   if not bestUnit[0]: return
-  var bestBuilding = (TargetPriority.high, int64.high, int32.high)
+  var bestBuilding = (TargetPriority.high, int64.high)
   template considerBuilding(structure: ptr Building) =
     if structure.owner >= 0 and (warMask and (1'u64 shl structure.owner)) != 0'u64 and
         structure.hp > 0 and structure.state != BuildingDying:
@@ -2875,8 +2984,9 @@ proc acquireTarget(w: World, unit: Unit, defend = false,
               footprintDistanceSquared(unit.body.pos, structure[])
             else:
               distance.int64
-          let rank = (structure.kind.targetPriority, proximity, structure.id)
-          if rank < bestBuilding:
+          let rank = (structure.kind.targetPriority, proximity)
+          if rank < bestBuilding or (rank == bestBuilding and
+              w.winsTargetTie(unit.body.pos, structure.id, result, unit.targetId)):
             bestBuilding = rank
             result = structure.id
 
@@ -3181,7 +3291,10 @@ proc steerUnit(w: World, index: int32, toward: FixedVec2,
         let
           separation = lengthSquared(before - peer.body.pos)
           reach = int64(int32(unit.body.radius + peer.body.radius + speed))
-        if separation < reach * reach and separation < nearest:
+        if separation < reach * reach and
+            (separation < nearest or (separation == nearest and
+             cross(toward, peer.body.pos - before) >
+             cross(toward, w.units[blocker].body.pos - before))):
           blocker = otherIndex
           nearest = separation
       if blocker >= 0:
@@ -3441,6 +3554,76 @@ proc nearestLegalEndpoint(w: World, goal, endpoint: Tile2): bool =
         return false
   true
 
+proc beginMovement(w: World) =
+  ## A peer completing an order this tick must still look like a passing
+  ## unit to everyone else evaluating the same start-of-tick positions.
+  movementPlans.setLen(w.units.len)
+  for i, unit in w.units:
+    movementPlans[i] = MovementPlan(start: unit.body.pos)
+    if unit.hasGoal and unit.state notin {UnitAttacking, UnitChopping,
+        UnitBuilding, UnitDepositGold, UnitDepositWood}:
+      movementPlans[i].passing = true
+      movementPlans[i].goal = unit.waypointPosition(unit.goal)
+
+template stageMovement(w: World, index: int32, advance: untyped) =
+  ## Let steering, braking and dodging evaluate their own proposed step,
+  ## but keep its position and tile private until every unit has decided.
+  block:
+    let
+      mover = w.units[index]
+      startTile = mover.tile
+      placement = mover.isInsideBuilding or mover.constructionSiteId != NoEntity
+    advance
+    if placement:
+      # Placement on leaving a structure reserves a distinct exit tile.
+      movementPlans[index].start = mover.body.pos
+    elif mover.body.pos != movementPlans[index].start:
+      movementPlans[index].step = mover.body.pos - movementPlans[index].start
+      mover.body.pos = movementPlans[index].start
+      mover.tile = startTile
+
+proc commitMovement(w: World, revision: int32) =
+  ## The swept tests already clear stationary bodies. Two opposed moving
+  ## circles can both fit separately but together consume more than the gap.
+  ## Share that gap in proportion to their approach speeds. Every correction
+  ## reads only the frozen proposals, including in a multi-way collision.
+  if revision != w.pathTerrainRevision:
+    # A paid foundation can become solid while neighbors are still planning.
+    # Reject blocked steps before using them to calculate shared clearance.
+    for i, plan in movementPlans:
+      if plan.step != FixedVec2Zero and not w.bodySegmentOpen(w.units[i],
+          plan.start + plan.step, checkBodies = false):
+        movementPlans[i].step = FixedVec2Zero
+        w.units[i].knightVelocity = FixedVec2Zero
+  for i, unit in w.units:
+    let plan = movementPlans[i]
+    if plan.step == FixedVec2Zero or unit.state == UnitDying or unit.isInsideBuilding:
+      continue
+    var fraction = FixedOne
+    if not trafficGrid.onlyOwner(unit.owner):
+      for j in trafficGrid.foreignNeighbors(plan.start + plan.step, unit.owner):
+        let
+          peer = w.units[j]
+          other = movementPlans[j]
+        if peer.owner == unit.owner or other.step == FixedVec2Zero or
+            peer.state == UnitDying or peer.isInsideBuilding: continue
+        let
+          offset = other.start - plan.start
+          radius = unit.body.radius + peer.body.radius
+          relative = plan.step - other.step
+        if lengthSquared(offset - relative) >= squaredRadius(radius): continue
+        let
+          distance = length(offset)
+          closing = dot(relative, offset)
+        # Existing overlaps are handled by the pressure passes below.
+        if distance <= radius or closing <= FixedZero: continue
+        let gap = max(FixedZero, distance - radius - FixedEpsilon)
+        fraction = min(fraction, (distance * gap) / closing)
+    unit.body.pos = plan.start + plan.step * fraction
+    if fraction < FixedOne and unit.kind == KnightUnit:
+      unit.acceptKnightStep(plan.start)
+    unit.tile = tile2(whole(unit.body.pos.x), whole(unit.body.pos.y))
+
 proc crowdedArrival(w: World, unit: Unit, target: FixedVec2): bool =
   ## Lets a move settle near a claimed destination without losing free precision.
   if unit.state != UnitMoving or length(target - unit.body.pos) > FixedCrowdedMax or
@@ -3455,10 +3638,9 @@ proc crowdedArrival(w: World, unit: Unit, target: FixedVec2): bool =
     # Foreign bodies retain their solid core and need a wider arrival margin.
     if peer.owner == unit.owner and length(target - unit.body.pos) > FixedKnightAlign:
       continue
-    if peer.hasGoal and peer.state notin {UnitAttacking, UnitChopping,
-      UnitBuilding, UnitDepositGold, UnitDepositWood} and
-      length(peer.waypointPosition(peer.goal) - target) > FixedGoalArrive:
-        continue
+    let other = movementPlans[otherIndex]
+    if other.passing and length(other.goal - target) > FixedGoalArrive:
+      continue
     let clearance = int64(int32(unit.body.radius + peer.body.radius))
     if lengthSquared(peer.body.pos - target) < clearance * clearance:
       return true
@@ -3752,6 +3934,7 @@ proc beginMineTrip(w: World, index, mineId: int32) =
       w.buildings[mine].footprint, fromTile = lane):
     return
   w.units[index].state = UnitToMine
+  w.units[index].stateTicks = 0
   w.units[index].targetId = mineId
   w.units[index].sourceId = mineId
   w.units[index].targetTile = NoTile
@@ -3759,8 +3942,9 @@ proc beginMineTrip(w: World, index, mineId: int32) =
   w.assignGoldLane(index, lane)
 
 proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
-    includeApproaching = false): bool =
-  ## True when another living worker is chopping (or heading to chop) `treeTile`.
+    approachOwner = -1'i32): bool =
+  ## Spread workers owned by one player as soon as they are sent. An
+  ## opponent's pending order cannot reserve a tree before that peon arrives.
   for other in w.units:
     if other.id == excludeUnitId or other.kind != PeonUnit or
         other.hp <= 0 or other.state == UnitDying:
@@ -3768,7 +3952,7 @@ proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
     if other.targetTile != treeTile:
       continue
     if other.state == UnitChopping or
-        (includeApproaching and other.state == UnitToTree):
+        (other.owner == approachOwner and other.state == UnitToTree):
       return true
   false
 
@@ -3785,7 +3969,7 @@ proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
         return true
   false
 
-proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
+proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId, owner: int32,
     maxRadius = 3'i32): int32 =
   ## Finds the closest reachable standing tree near `origin` not already
   ## claimed by another worker, breaking ties by tile index.
@@ -3804,7 +3988,7 @@ proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
         if (distance < bestDistance or
             (distance == bestDistance and candidate < result)) and
             w.hasOpenAdjacentTile(tile) and
-            not w.treeHasChopper(tile, excludeUnitId, includeApproaching = true):
+            not w.treeHasChopper(tile, excludeUnitId, owner):
           bestDistance = distance
           result = candidate
   for radius in 1'i32 .. limit:
@@ -3823,11 +4007,11 @@ proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId: int32,
     if result >= 0 and int64(radius + 1) * int64(radius + 1) > bestDistance:
       return
 
-proc chooseTree(w: World, treeIndex, workerId: int32): int32 =
+proc chooseTree(w: World, treeIndex, workerId, owner: int32): int32 =
   ## Spread workers onto nearby trees when their first choice is claimed.
   let tile = tile2(treeIndex mod w.map.side, treeIndex div w.map.side)
-  if w.treeHasChopper(tile, workerId, includeApproaching = true):
-    let alt = w.nearestUncontestedTree(tile, workerId)
+  if w.treeHasChopper(tile, workerId, owner):
+    let alt = w.nearestUncontestedTree(tile, workerId, owner)
     if alt >= 0: return alt
   treeIndex
 
@@ -3839,7 +4023,8 @@ proc beginTreeTrip(w: World, index, treeIndex: int32, assigned = false) =
       return
   ## A tree fills its own tile, so the goal is the ring around it.
   let
-    chosenIndex = if assigned: treeIndex else: w.chooseTree(treeIndex, w.units[index].id)
+    chosenIndex = if assigned: treeIndex else:
+      w.chooseTree(treeIndex, w.units[index].id, w.units[index].owner)
     tile = tile2(chosenIndex mod w.map.side, chosenIndex div w.map.side)
   w.units[index].state = UnitToTree
   w.units[index].targetId = NoEntity
@@ -4008,7 +4193,7 @@ proc trainingExit*(w: World, building: Building,
         result.tree = w.nearestTree(building.rally)
         if preview != nil: preview.trees[building.rally] = result.tree
       if result.tree >= 0:
-        result.tree = w.chooseTree(result.tree, NoEntity)
+        result.tree = w.chooseTree(result.tree, NoEntity, building.owner)
         point = tileCenter(tile2(result.tree mod w.map.side, result.tree div w.map.side))
     of RallyMove, RallyAttackMove:
       discard
@@ -4106,14 +4291,46 @@ func treeStockKey(index, wood: int32): uint64 =
   var key = Rng(state: uint64(index) shl 16 or uint64(wood))
   key.next()
 
-proc handleChopping(w: World, index: int32) =
-  ## Transfers wood on each hit and keeps partial loads across trees.
+type
+  ResourceAction = enum ChopHit, MineEntry, HallEntry, TreeEntry
+  ResourceClaim = tuple
+    action: ResourceAction
+    site, arrival: int32
+    rank, overlapRank: uint64
+    index: int32
+  ResourceClaims = seq[ResourceClaim]
+
+proc claimResource(w: World, claims: var ResourceClaims, index: int32) =
+  ## Record intent only. Resolve ties after all workers and combatants act.
+  ## IDs break exact body overlaps through a draw, never by ascending ID.
+  let unit = w.units[index]
+  var claim: ResourceClaim
+  claim.index = index
+  case unit.state
+  of UnitToMine:
+    if unit.stateTicks == 0: unit.stateTicks = w.tick
+    claim.action = MineEntry
+    claim.site = unit.sourceId
+    claim.arrival = unit.stateTicks
+  of UnitToDropGold, UnitToDropWood, UnitDepositGold, UnitDepositWood:
+    claim.action = HallEntry
+    claim.site = unit.targetId
+  of UnitChopping, UnitToTree:
+    claim.action = if unit.state == UnitChopping: ChopHit else: TreeEntry
+    claim.site = w.map.tileIndex(unit.targetTile)
+  else:
+    return
+  claim.rank = w.fairRank(unit.body.pos.x.int32, unit.body.pos.y.int32)
+  claim.overlapRank = w.fairRank(unit.id, 0)
+  claims.add claim
+
+proc handleChopping(w: World, index: int32, claims: var ResourceClaims) =
+  ## Only downstrokes compete for wood. A missing tree needs a new order.
   let
     unit = w.units[index]
     treeIndex = w.map.tileIndex(unit.targetTile)
-    wood = int32(w.treeWood[treeIndex])
-  if wood <= 0:
-    w.resumeTreeWork(index)
+  if w.treeWood[treeIndex] <= 0:
+    w.claimResource(claims, index)
     return
   dec unit.stateTicks
   unit.animation = AttackAnimation
@@ -4121,19 +4338,34 @@ proc handleChopping(w: World, index: int32) =
   if elapsed < FirstChopHitTicks or
       (elapsed - FirstChopHitTicks) mod ChopSwingTicks != 0:
     return
+  w.claimResource(claims, index)
+
+proc resolveChops(w: World, hits: openArray[ResourceClaim]) =
+  ## Split the last wood evenly, including partially loaded workers. The
+  ## seeded order decides only indivisible remainders. Fell the tree once.
   let
-    gathered = min(WoodPerChop, min(WoodPerTrip - unit.carryWood, wood))
-    remaining = wood - gathered
-  unit.carryWood += gathered
-  w.treeStockHash = w.treeStockHash xor treeStockKey(treeIndex, wood) xor
-    treeStockKey(treeIndex, remaining)
-  w.treeWood[treeIndex] = int16(remaining)
-  if remaining == 0:
-    w.removeTree(treeIndex)
-  if unit.carryWood == WoodPerTrip:
-    w.beginDropOff(index, true)
-  elif remaining == 0:
-    w.resumeTreeWork(index)
+    treeIndex = hits[0].site
+    wood = int32(w.treeWood[treeIndex])
+  var remaining = wood
+  for _ in 0 ..< WoodPerChop:
+    if remaining == 0: break
+    for hit in hits:
+      let unit = w.units[hit.index]
+      if unit.carryWood < WoodPerTrip:
+        inc unit.carryWood
+        dec remaining
+        if remaining == 0: break
+  if remaining != wood:
+    w.treeStockHash = w.treeStockHash xor treeStockKey(treeIndex, wood) xor
+      treeStockKey(treeIndex, remaining)
+    w.treeWood[treeIndex] = int16(remaining)
+    if remaining == 0: w.removeTree(treeIndex)
+  for hit in hits:
+    let unit = w.units[hit.index]
+    if unit.carryWood == WoodPerTrip:
+      w.beginDropOff(hit.index, true)
+    elif remaining == 0:
+      w.resumeTreeWork(hit.index)
 
 template trace(w: World, message: string) =
   ## Opt-in narration of one unit's economy decisions. Compile with
@@ -4242,8 +4474,14 @@ proc handleMineArrival(w: World, index: int32) =
     w.beginDropOff(index, w.units[index].carryWood > 0)
     return
   let mine = w.buildingIndex(w.units[index].sourceId)
-  if mine < 0 or w.buildings[mine].goldLeft <= 0:
+  if mine < 0 or w.buildings[mine].goldLeft <= 0 or
+      w.buildings[mine].state != BuildingComplete or w.buildings[mine].hp <= 0:
     w.clearOrder(w.units[index], true)
+    return
+  let tile = w.units[index].tile
+  if not adjacentToFootprint(w.buildings[mine].origin,
+      w.buildings[mine].footprint, tile.x, tile.y):
+    w.units[index].stateTicks = 0
     return
   if w.buildings[mine].minersInside >= MinersPerMine:
     return
@@ -4261,7 +4499,87 @@ proc handleMineArrival(w: World, index: int32) =
   w.units[index].clearPath()
   w.rebuildVisionInternal()
 
+proc handleTreeArrival(w: World, index: int32) =
+  ## Earlier arrivals hold their trees. A simultaneous arrival that loses
+  ## the draw can use nearby free wood or share an isolated tree.
+  let unit = w.units[index]
+  if w.treeWood[w.map.tileIndex(unit.targetTile)] <= 0:
+    w.resumeTreeWork(index)
+    return
+  if tileDistance(unit.tile, unit.targetTile) > 1: return
+  if w.treeHasChopper(unit.targetTile, unit.id):
+    let alt = w.nearestUncontestedTree(unit.targetTile, unit.id, unit.owner)
+    if alt >= 0:
+      let
+        altTile = tile2(alt mod w.map.side, alt div w.map.side)
+        approach = w.approachTile(altTile, (1'i32, 1'i32), unit.tile, unit.id)
+      if w.map.inGrid(approach):
+        unit.targetTile = altTile
+        w.setGoal(index, approach)
+        return
+  unit.state = UnitChopping
+  unit.stateTicks = ChopTicks
+  unit.animation = AttackAnimation
+  unit.hasGoal = false
+  unit.clearPath()
+
+proc resolveResourceClaims(w: World, claims: var ResourceClaims) =
+  ## Claims from casualties and interrupted orders expire before settlement.
+  ## Sorting groups each site and gives queued miners priority over newcomers.
+  if claims.len == 0: return
+  claims.sort()
+  var count = 0
+  for claim in claims:
+    let unit = w.units[claim.index]
+    if unit.hp <= 0: continue
+    if claim.action == ChopHit:
+      if unit.state != UnitChopping or w.map.tileIndex(unit.targetTile) != claim.site:
+        continue
+      if tileDistance(unit.tile, unit.targetTile) > 1:
+        w.resumeTreeWork(claim.index)
+        continue
+    claims[count] = claim
+    inc count
+  var first = 0
+  while first < count:
+    let
+      claim = claims[first]
+      unit = w.units[claim.index]
+    case claim.action
+    of ChopHit:
+      var past = first + 1
+      while past < count and claims[past].action == ChopHit and
+          claims[past].site == claim.site: inc past
+      w.resolveChops(claims.toOpenArray(first, past - 1))
+      first = past
+    of MineEntry:
+      if unit.state == UnitToMine and unit.sourceId == claim.site:
+        w.handleMineArrival(claim.index)
+      inc first
+    of HallEntry:
+      if unit.state in {UnitToDropGold, UnitToDropWood, UnitDepositGold, UnitDepositWood} and
+          unit.targetId == claim.site:
+        w.handleDeposit(claim.index)
+      inc first
+    of TreeEntry:
+      if unit.state == UnitToTree and w.map.tileIndex(unit.targetTile) == claim.site:
+        w.handleTreeArrival(claim.index)
+      inc first
+
 ## Units
+
+proc scanDue(w: World, unit: Unit): bool {.inline.} =
+  w.tick == 1 or w.tick mod AcquireStagger == unit.acquirePhase.int32
+
+proc inHostileContact(w: World, unit: Unit): bool =
+  ## Let both sides react immediately when unengaged units meet in melee.
+  ## Only check the adjacent traffic cells between ordinary sight sweeps.
+  if unit.targetId != NoEntity or trafficGrid.onlyOwner(unit.owner): return false
+  for i in trafficGrid.foreignNeighbors(unit.body.pos, unit.owner):
+    let other {.cursor.} = w.units[i]
+    if other.hp > 0 and w.atWar(unit.owner, other.owner) and
+        not other.isInsideBuilding and w.unitVisible(unit.owner, other):
+      return true
 
 proc tryAcquire(w: World, index: int32, defend = false,
     immediate = false): bool =
@@ -4272,7 +4590,8 @@ proc tryAcquire(w: World, index: int32, defend = false,
     return false
   if w.units[index].holdFire:
     return false
-  if not immediate and (w.tick + w.units[index].id) mod AcquireStagger != 0:
+  if not immediate and not w.scanDue(w.units[index]) and
+      not w.inHostileContact(w.units[index]):
     return false
   let target = w.acquireTarget(w.units[index], defend)
   if target == NoEntity or target == w.units[index].targetId:
@@ -4353,6 +4672,16 @@ proc projectileDamage(w: World, shot: Projectile, target: int32): int32 =
   w.roundCombatDamage(mitigatedDamageTenths(shot.basicTenths,
     shot.piercingTenths, w.entityArmorTenths(target)))
 
+proc comparePosition(a, b: FixedVec2): int {.inline.} =
+  ## Assign simultaneous random rolls in spatial order, independent of
+  ## insertion order. Damage still takes effect together after all rolls.
+  cmp((a.x, a.y), (b.x, b.y))
+
+proc compareVictims(w: World, a, b: int32): int =
+  result = comparePosition(w.projectileTarget(a), w.projectileTarget(b))
+  if result == 0:
+    result = cmp(w.fairRank(a, 0), w.fairRank(b, 0))
+
 proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
     skipId, attacker: int32) =
   ## Adjacent hostile victims each roll against their own armor, then divide.
@@ -4374,6 +4703,7 @@ proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
       continue
     if w.footprintDistance(origin, structure) == 1:
       hits.add structure.id
+  hits.sort(proc(a, b: int32): int = w.compareVictims(a, b))
   for id in hits:
     let damage = w.towerAttackDamage(stats, id) div stats.splashDivisor
     w.damageEntity(id, damage, attacker, origin)
@@ -4381,7 +4711,8 @@ proc applyTowerSplash(w: World, origin: Tile2, stats: TowerUpgradeStats,
 proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
   ## The stone hits what occupies its landing point. Everything nearby takes
   ## the usual piercing splash, even if the original target escaped.
-  var hits: seq[tuple[id: int32, direct: bool]]
+  type Victim = tuple[id: int32, direct: bool]
+  var hits: seq[Victim]
   for unit in w.units:
     if unit.state == UnitDying or unit.isInsideBuilding or
         unit.hp <= 0 or
@@ -4395,6 +4726,7 @@ proc applyStoneImpact(w: World, shot: Projectile, sourceTile: Tile2) =
     let distance = footprintDistanceSquared(shot.destination, structure)
     if distance <= squaredRadius(CatapultSplashRadius):
       hits.add (structure.id, distance == 0)
+  hits.sort(proc(a, b: Victim): int = w.compareVictims(a.id, b.id))
   for (id, direct) in hits:
     if shot.targetId == NoEntity and w.entityHostile(shot.owner, id):
       w.revealRangedShot(shot.sourceId, id, sourceTile, (1'i32, 1'i32))
@@ -4435,7 +4767,7 @@ proc launchProjectile(w: World, shot: var Projectile) =
       w.entityTile(shot.sourceId), (1'i32, 1'i32))
 
 proc advanceProjectiles(w: World) =
-  ## Resolve impacts in shot order after movement. Stones lock their landing
+  ## Collect impacts after movement. Stones lock their landing
   ## point at launch. Other shots track until their victim dies or takes cover.
   w.projectileImpacts.setLen(0)
   var kept = 0
@@ -4479,6 +4811,13 @@ proc advanceProjectiles(w: World) =
       continue
 
     w.projectileImpacts.add shot
+  w.projectiles.setLen(kept)
+  if w.projectileImpacts.len > 1:
+    w.projectileImpacts.sort(proc(a, b: Projectile): int =
+      result = comparePosition(a.origin, b.origin)
+      if result == 0: result = comparePosition(a.destination, b.destination)
+      if result == 0: result = cmp(a.kind, b.kind))
+  for shot in w.projectileImpacts:
     if shot.missed:
       continue
     let
@@ -4498,7 +4837,6 @@ proc advanceProjectiles(w: World) =
     else:
       if w.entityAlive(target):
         w.damageEntity(target, w.projectileDamage(shot, target), shot.owner, sourceTile)
-  w.projectiles.setLen(kept)
 
 proc retreatTile(w: World, unit: Unit, threat: FixedVec2, radius: int32,
     awayOnly = false): Tile2 =
@@ -4556,6 +4894,114 @@ proc startRangedRetreat(w: World, target: int32, attacker: Unit) =
   unit.rangedRetreatUntil = w.tick + RangedRetreatTicks
   w.setGoal(index, destination, search = false)
 
+proc combineHits(w: World, hits: openArray[CombatHit]): CombatHit =
+  ## Hits are grouped by attacker. Credit the hostile player who dealt the
+  ## most damage, breaking ties by home position, seed and tick. Friendly
+  ## splash and natural decay can hurt the victim but never earn a kill.
+  if hits.len == 1: return hits[0]
+  result = CombatHit(target: hits[0].target, attacker: -1, origin: NoTile)
+  let tile = w.entityTile(result.target)
+  let salt = w.fairRank(tile.x, tile.y)
+  var
+    bestCredit = (false, 0'i64, 0'u64)
+    bestMelee = (-1'i32, 0'u64)
+    i = 0
+    total = 0'i64
+  while i < hits.len:
+    let attacker = hits[i].attacker
+    var
+      contribution = 0'i64
+      bestSource = (-1'i32, 0'u64)
+      origin = NoTile
+    while i < hits.len and hits[i].attacker == attacker:
+      let
+        hit = hits[i]
+        rank = (hit.amount, w.fairRank(hit.origin.x, hit.origin.y, salt))
+      contribution += hit.amount
+      if rank > bestSource:
+        bestSource = rank
+        origin = hit.origin
+      if hit.meleeSource != NoEntity and rank > bestMelee:
+        bestMelee = rank
+        result.meleeSource = hit.meleeSource
+      result.slowRider = result.slowRider or hit.slowRider
+      inc i
+    total += contribution
+    if attacker >= 0 and attacker < w.players.len and contribution > 0:
+      let
+        home = w.map.hallOrigin[attacker]
+        credit = (w.entityHostile(attacker, result.target), contribution,
+          w.fairRank(home.x, home.y, salt))
+      if credit > bestCredit:
+        bestCredit = credit
+        result.attacker = attacker
+        result.origin = origin
+  result.amount = int32(clamp(total, int32.low.int64, int32.high.int64))
+
+proc resolveCombatPhase(w: World) =
+  ## Commit all HP changes before processing casualties. Only survivors
+  ## react to hits, once per target, after every death has freed its space.
+  w.collectingHits = false
+  if w.hits.len == 0: return
+  if w.hits.len > 1:
+    w.hits.sort(proc(a, b: CombatHit): int =
+      # Units precede structures so a dying builder cannot be reassigned.
+      result = cmp(b.target, a.target)
+      if result == 0: result = cmp(a.attacker, b.attacker))
+  var first, kept: int
+  while first < w.hits.len:
+    let id = w.hits[first].target
+    var finish = first + 1
+    while finish < w.hits.len and w.hits[finish].target == id: inc finish
+    let hit = w.combineHits(w.hits.toOpenArray(first, finish - 1))
+    first = finish
+    # A surrender or a cancelled foundation can remove an earlier target.
+    if id.isUnitId:
+      let i = w.unitIndex(id)
+      if i < 0 or w.units[i].state == UnitDying: continue
+      w.units[i].hp = max(0'i32, w.units[i].hp - hit.amount)
+    else:
+      let i = w.buildingIndex(id)
+      if i < 0 or w.buildings[i].state == BuildingDying: continue
+      w.buildings[i].hp = max(0'i32, w.buildings[i].hp - hit.amount)
+    w.hits[kept] = hit
+    inc kept
+  w.hits.setLen(kept)
+  for hit in w.hits:
+    if hit.target.isUnitId:
+      let i = w.unitIndex(hit.target)
+      if w.units[i].hp > 0: continue
+      if hit.attacker >= 0 and w.atWar(hit.attacker, w.units[i].owner):
+        w.stats.add(int(hit.attacker), KillsMetric)
+      w.killUnit(i)
+    else:
+      let i = w.buildingIndex(hit.target)
+      if w.buildings[i].hp > 0: continue
+      if hit.attacker >= 0 and w.atWar(hit.attacker, w.buildings[i].owner):
+        w.stats.add(int(hit.attacker), StructuresMetric)
+      w.razeBuilding(i)
+  # Two survivors can request the same retreat tile. Neither unit ID nor
+  # the aggregation order above should determine who gets it.
+  if w.hits.len > 1:
+    proc reactionRank(hit: CombatHit): uint64 =
+      if not hit.target.isUnitId: return 0
+      let position = w.units[w.unitIndex(hit.target)].body.pos
+      w.fairRank(position.x.int32, position.y.int32)
+    w.hits.sort(proc(a, b: CombatHit): int = cmp(reactionRank(a), reactionRank(b)))
+  for hit in w.hits:
+    if not hit.target.isUnitId: continue
+    let i = w.unitIndex(hit.target)
+    if w.units[i].hp <= 0: continue
+    if hit.amount > 0 and hit.attacker >= 0:
+      w.fleeWorker(i, hit.attacker, hit.origin)
+    if hit.slowRider and w.units[i].kind == KnightUnit:
+      w.units[i].soldierSlowUntil = w.tick + SoldierContactSlowTicks
+    if hit.meleeSource != NoEntity:
+      let source = w.unitIndex(hit.meleeSource)
+      if source >= 0 and w.units[source].hp > 0:
+        w.startRangedRetreat(hit.target, w.units[source])
+  w.hits.setLen(0)
+
 proc advanceRangedRetreat(w: World, index: int32): bool =
   let unit = w.units[index]
   if unit.rangedRetreatUntil == 0:
@@ -4599,16 +5045,12 @@ proc strikeTarget(w: World, index: int32, target: int32,
     else:
       w.launchProjectile(shot)
     w.projectiles.add shot
-  else:
-    if not missed:
-      let damage = attackDamageTenths(stats, w.entityArmorTenths(target))
-      w.damageEntity(target, w.roundCombatDamage(damage), unit.owner, unit.tile)
-      if unit.kind == SoldierUnit and target.isUnitId:
-        let riderIndex = w.unitIndex(target)
-        if riderIndex >= 0 and w.units[riderIndex].kind == KnightUnit:
-          w.units[riderIndex].soldierSlowUntil = w.tick + SoldierContactSlowTicks
-    if target.isUnitId:
-      w.startRangedRetreat(target, unit)
+  elif not missed or target.isUnitId:
+    # An attempted melee strike still triggers a ranged retreat on a miss.
+    let damage = if missed: 0'i32
+      else: w.roundCombatDamage(attackDamageTenths(stats, w.entityArmorTenths(target)))
+    w.recordHit(target, damage, unit.owner, unit.tile, meleeSource = unit.id,
+      slowRider = not missed and unit.kind == SoldierUnit)
 
 proc aimTarget(w: World, unit: Unit, target: int32): bool =
   ## Faces the selected target, allowing siege engines time to line up a shot.
@@ -4697,7 +5139,9 @@ proc advanceNecrolyteSupport(w: World, index: int32): bool =
       let adjacentMelee = tileDistance(unit.tile, other.tile) <= 1 and
         unitOf(other.owner, other.kind).rangeTiles == 1
       let rank = (not adjacentMelee, lengthSquared(delta))
-      if rank < threatRank and w.unitVisible(unit.owner, other):
+      if (rank < threatRank or (rank == threatRank and threat != nil and
+          w.winsTargetTie(unit.body.pos, other.id, threat.id))) and
+          w.unitVisible(unit.owner, other):
         threat = other
         threatRank = rank
   if threat != nil and not unit.standGround and
@@ -4961,7 +5405,7 @@ proc healPatient(w: World, caster, patient: Unit) =
   inc caster.castSerial
 
 proc autoHealNearby(w: World, caster: Unit, patients: openArray[Unit]) =
-  ## Prefer the lowest health fraction, resolving ties by stable unit ID.
+  ## Prefer the lowest health fraction, then use the same fair target draw.
   if not caster.autoHeal or not w.readyToHeal(caster): return
   var patient: Unit
   for other in patients:
@@ -4973,7 +5417,8 @@ proc autoHealNearby(w: World, caster: Unit, patients: openArray[Unit]) =
         otherRatio = int64(other.hp) * w.unitStats(patient.owner, patient.kind).hp
         patientRatio = int64(patient.hp) * w.unitStats(other.owner, other.kind).hp
       if otherRatio < patientRatio or
-          (otherRatio == patientRatio and other.id < patient.id):
+          (otherRatio == patientRatio and
+            w.winsTargetTie(caster.body.pos, other.id, patient.id)):
         patient = other
   if patient != nil:
     w.healPatient(caster, patient)
@@ -5001,9 +5446,7 @@ proc advanceMagic(w: World, unit: Unit) =
       if unit.mana > 0:
         dec unit.mana
       else:
-        unit.hp = max(0'i32, unit.hp - SummonDecayDamage)
-        if unit.hp == 0:
-          w.killUnit(w.unitIndex(unit.id))
+        w.damageEntity(unit.id, SummonDecayDamage)
 
 proc repairTarget(w: World, unit: Unit, buildingId: int32): int32 =
   ## Finds a living completed structure this worker owns and can maintain.
@@ -5075,7 +5518,7 @@ proc tryAutoRepair(w: World, index: int32): bool =
       unit.holdPosition or unit.standGround or
       unit.orderQueue.len > 0:
     return false
-  if (w.tick + unit.id) mod AcquireStagger != 0:
+  if not w.scanDue(unit):
     return false
   if w.players[unit.owner].gold < WorkerRepairGold or
       w.players[unit.owner].wood < WorkerRepairWood:
@@ -5095,7 +5538,7 @@ proc tryAutoRepair(w: World, index: int32): bool =
     if distance > sight:
       continue
     if distance < bestDistance or
-        (distance == bestDistance and structure.id < bestId):
+        (distance == bestDistance and w.winsTargetTie(unit.body.pos, structure.id, bestId)):
       bestIndex = int32(i)
       bestDistance = distance
       bestId = structure.id
@@ -5345,7 +5788,8 @@ proc advanceUnitPursuit(w: World, index: int32): bool =
       unit.goalOffset = legalOffset
       discard w.retargetRoute(unit)
 
-proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
+proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
+    claims: var ResourceClaims) =
   ## Runs one unit for one tick.
   let unit = w.units[index]
   w.advanceMagic(unit)
@@ -5395,14 +5839,11 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
   case w.units[index].state
   of UnitDying:
     return
-  of UnitInMine:
-    w.handleInMine(index)
-    return
-  of UnitInHall:
-    w.handleInHall(index)
+  of UnitInMine, UnitInHall:
+    # Stay inside for the whole attack and movement phase.
     return
   of UnitChopping:
-    w.handleChopping(index)
+    w.handleChopping(index, claims)
     return
   of UnitBuilding:
     let site = w.buildingIndex(w.units[index].targetId)
@@ -5415,7 +5856,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
     w.handleRepair(index)
     return
   of UnitDepositGold, UnitDepositWood:
-    w.handleDeposit(index)
+    w.claimResource(claims, index)
     return
   of UnitIdle:
     if w.coastKnight(unit):
@@ -5430,7 +5871,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
     w.handleCombat(index)
   of UnitMoving:
     if unit.attackMoveFallingBack:
-      if (w.tick + unit.id) mod AcquireStagger == 0 and
+      if w.scanDue(unit) and
           (not unit.needsAttackMoveFallback(unitOf(unit.owner, unit.kind)) or
             not w.hasCombatSupport(unit)):
         unit.attackMoveFallingBack = false
@@ -5462,31 +5903,13 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       int32(tile.x),
       int32(tile.y)
     ):
-      w.handleMineArrival(index)
+      w.claimResource(claims, index)
       return
+    unit.stateTicks = 0
   of UnitToTree:
     let treeIndex = w.map.tileIndex(w.units[index].targetTile)
-    if w.treeWood[treeIndex] <= 0:
-      w.resumeTreeWork(index)
-      return
-    if tileDistance(tile, w.units[index].targetTile) <= 1:
-      if w.treeHasChopper(w.units[index].targetTile, w.units[index].id,
-          includeApproaching = false):
-        let alt = w.nearestUncontestedTree(w.units[index].targetTile,
-          w.units[index].id)
-        if alt >= 0:
-          let altTile = tile2(alt mod w.map.side, alt div w.map.side)
-          let approach = w.approachTile(altTile, (1'i32, 1'i32),
-            tile, w.units[index].id)
-          if w.map.inGrid(approach):
-            w.units[index].targetTile = altTile
-            w.setGoal(index, approach)
-            return
-      w.units[index].state = UnitChopping
-      w.units[index].stateTicks = ChopTicks
-      w.units[index].animation = AttackAnimation
-      w.units[index].hasGoal = false
-      w.units[index].clearPath()
+    if w.treeWood[treeIndex] <= 0 or tileDistance(tile, w.units[index].targetTile) <= 1:
+      w.claimResource(claims, index)
       return
   of UnitToDropGold, UnitToDropWood:
     let wantWood = w.units[index].state == UnitToDropWood
@@ -5497,7 +5920,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning]) =
       return
     if adjacentToFootprint(w.buildings[structure].origin,
         w.buildings[structure].footprint, int32(tile.x), int32(tile.y)):
-      w.handleDeposit(index)
+      w.claimResource(claims, index)
       return
   of UnitToBuild:
     if unit.hasBuildPlan:
@@ -5577,7 +6000,7 @@ proc towerTarget*(w: World, tower: Building): int32 =
     (center, radius) = towerAttackCircle(tower)
     minimumSquared = squaredRadius(fixed(towerUpgradeStats(tower.towerUpgrade).minRangeTiles))
     maximumSquared = squaredRadius(radius)
-  var best = (TargetPriority.high, int64.high, int32.high)
+  var best = (TargetPriority.high, int64.high)
   for other in w.units:
     if other.hp <= 0 or not w.atWar(tower.owner, other.owner) or
         not w.unitVisible(tower.owner, other):
@@ -5585,8 +6008,8 @@ proc towerTarget*(w: World, tower: Building): int32 =
     let distance = targetDistanceSquared(center, other.body.pos)
     if distance < minimumSquared or distance > maximumSquared:
       continue
-    let rank = (other.kind.targetPriority, distance, other.id)
-    if rank < best:
+    let rank = (other.kind.targetPriority, distance)
+    if rank < best or (rank == best and w.winsTargetTie(center, other.id, result)):
       best = rank
       result = other.id
   if result != NoEntity: return
@@ -5598,8 +6021,8 @@ proc towerTarget*(w: World, tower: Building): int32 =
     let distance = footprintDistanceSquared(center, other)
     if distance < minimumSquared or distance > maximumSquared:
       continue
-    let rank = (other.kind.targetPriority, distance, other.id)
-    if rank < best:
+    let rank = (other.kind.targetPriority, distance)
+    if rank < best or (rank == best and w.winsTargetTie(center, other.id, result)):
       best = rank
       result = other.id
 
@@ -5775,8 +6198,10 @@ proc advanceBuilding(w: World, index: int32): bool =
   let stats = towerUpgradeStats(tower.towerUpgrade)
   if w.buildings[index].cooldown > 0:
     dec w.buildings[index].cooldown
-  if w.buildings[index].cooldown > 0 or
-      (w.tick + tower.id) mod TowerStagger != 0:
+  if w.buildings[index].cooldown > 0 or w.tick mod TowerStagger !=
+      int32(w.scanRank(2 * tower.origin.x.int32 + tower.footprint.width,
+        2 * tower.origin.y.int32 + tower.footprint.depth,
+        atBirth = false) mod TowerStagger.uint64):
     return
   ## Stagger scans while idle; all weapon cooldowns are whole stagger periods.
   let target = w.towerTarget(tower)
@@ -6693,14 +7118,18 @@ proc raiseCorpses(w: World, caster: Unit, corpses: openArray[Unit],
     dec room
     result = true
 
-proc autoRaiseCorpses(w: World) =
-  ## Stable caster/corpse order, with one shared corpse scan for the tick.
+proc autoRaiseCorpses(w: World, order: openArray[TickActor]) =
+  ## Use the same seeded order when multiple casters can claim a corpse.
   var casters: seq[Unit]
-  for caster in w.units:
+  for actor in order:
+    let caster {.cursor.} = w.units[actor.index]
     if caster.autoRaise and w.readyToRaise(caster):
       casters.add caster
   if casters.len == 0: return
-  let corpses = w.raisableCorpses()
+  var corpses: seq[Unit]
+  for actor in order:
+    let corpse {.cursor.} = w.units[actor.index]
+    if w.corpseReadyToRaise(corpse): corpses.add corpse
   if corpses.len == 0: return
   var room = newSeq[int32](w.players.len)
   for available in room.mitems: available = -1
@@ -8027,6 +8456,7 @@ proc hashWorld(w: World): uint64 =
       hashWord(unit.facingY), hashWord(unit.hp))
     mix4(hash, hashWord(int32(unit.state.ord)), hashWord(unit.stateTicks),
       hashWord(unit.cooldown), hashWord(unit.mountedAttackTick))
+    hash.addHashy(unit.acquirePhase)
     mix4(hash, hashWord(unit.mountedAttackTarget), hashWord(unit.mana),
       hashWord(unit.manaRegenTicks), hashWord(unit.castSerial))
     mix4(hash, hashWord(unit.healingDoneHp), hashWord(unit.autoHeal),
@@ -8182,9 +8612,9 @@ proc checkVictory(w: World) =
 
 ## The tick
 ##
-## Phase order is fixed and is the reason a replay resynchronises: vision is
-## rebuilt before decisions so no overlord ever sees stale ground, commands
-## land next, then movement, then structures, then removal and the hash.
+## Plan actions from the same movement snapshot, commit and separate bodies,
+## collect structure and projectile hits, then settle damage and deaths.
+## Only surviving workers compete for this tick's available resources.
 
 proc removeDead(w: World) =
   ## Drops corpses and rubble once their timers expire, preserving order.
@@ -8271,6 +8701,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
   inc w.tick
   w.damageEvents.setLen(0)
   w.diplomacy.advance(w.tick)
+  w.beginCombatPhase()
   var expiredReveal = w.advanceSpellEffects()
   for i in countdown(w.rangedReveals.high, 0):
     if w.tick >= w.rangedReveals[i].expiresTick:
@@ -8289,24 +8720,36 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
 
   profileBlock "searchPath":
     w.servePathQueues()
+  let order = w.turnOrder()
+  var
+    claims: ResourceClaims
+    inside: seq[int32]
+    shared: seq[int32]
   profileBlock "units":
-    w.rebuildTrafficGrid()
+    w.rebuildTrafficGrid(order)
     w.prepareTraffic()
-    movementStarts.setLen(w.units.len)
-    for i in 0 ..< w.units.len:
-      movementStarts[i] = w.units[i].body.pos
-    let warnings = w.stoneWarnings()
+    w.beginMovement()
+    let
+      revision = w.pathTerrainRevision
+      warnings = w.stoneWarnings()
     w.buildTargetGrid()
     try:
-      for index in 0 ..< w.units.len:
-        if warnings.len > 0: w.advanceUnit(int32(index), warnings[w.units[index].owner])
-        else: w.advanceUnit(int32(index), [])
-        w.updateTargetUnitBucket(int32(index))
+      for actor in order:
+        let index = actor.index
+        w.stageMovement(index):
+          if warnings.len > 0:
+            w.advanceUnit(index, warnings[w.units[index].owner], claims)
+          else:
+            w.advanceUnit(index, [], claims)
+        w.updateTargetUnitBucket(index)
     finally:
       targetGridActive = false
+    w.commitMovement(revision)
     var healers, patients: seq[Unit]
-    for i in 0 ..< w.units.len:
-      let unit {.cursor.} = w.units[i]
+    for actor in order:
+      let unit {.cursor.} = w.units[actor.index]
+      if unit.isInsideBuilding:
+        inside.add actor.index
       if unit.autoHeal and w.readyToHeal(unit):
         healers.add unit
     if healers.len > 0:
@@ -8324,7 +8767,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     # Two bounded passes transmit pressure through a clump without a large
     # correction in one frame or changing clearance against static terrain.
     for contactPass in 0 ..< ContactPasses:
-      w.rebuildTrafficGrid()
+      w.rebuildTrafficGrid(order)
       softPush.setLen(w.units.len)
       if softPush.len > 0:
         zeroMem(softPush[0].addr, softPush.len * sizeof(FixedVec2))
@@ -8333,7 +8776,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         if unit.state in {UnitDying, UnitInMine, UnitInHall, UnitBuilding} or
             unit.constructionSiteId != NoEntity:
           continue
-        # Directed, bounded gather from a frozen grid. Even an omitted high ID
+        # Directed, bounded gather from a frozen grid. Even an omitted body
         # receives pressure from the retained prefix; no all-pairs dense fallback.
         for j in trafficGrid.neighbors(unit.body.pos):
           if j == i: continue
@@ -8356,13 +8799,20 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
           if dist > FixedZero:
             normal = offset / dist
           else:
-            # Stable anti-symmetric tie break, including coincident omitted IDs.
-            const directions = [(1,0), (1,1), (0,1), (-1,1),
-              (-1,0), (-1,-1), (0,-1), (1,-1)]
-            let axis = directions[int((int64(min(unit.id,peer.id))*3+
-              int64(max(unit.id,peer.id))*5) mod 8)]
-            normal = normalize(fixedVec2(fixed(axis[0].int32),fixed(axis[1].int32)))
-            if i > j: normal = normal * -FixedOne
+            # Recover the contact axis from the incoming positions or goals.
+            # Only indistinguishable bodies need a seeded pair tie-break.
+            normal = movementPlans[i].start - movementPlans[j].start
+            if normal == FixedVec2Zero:
+              normal = trafficDirections[i] - trafficDirections[j]
+            if normal == FixedVec2Zero:
+              const directions = [(1,0), (1,1), (0,1), (-1,1),
+                (-1,0), (-1,-1), (0,-1), (1,-1)]
+              let
+                draw = w.fairRank(min(unit.id, peer.id), max(unit.id, peer.id))
+                axis = directions[int(draw mod 8)]
+              normal = fixedVec2(fixed(axis[0].int32), fixed(axis[1].int32))
+              if unit.id > peer.id: normal = normal * -FixedOne
+            normal = normalize(normal)
           var share = FixedHalf
           if peer.state == UnitBuilding: share = FixedOne
           elif friendly and not unit.hasGoal and peer.hasGoal:
@@ -8404,7 +8854,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
       if unit.state == UnitDying or unit.isInsideBuilding:
         continue
       if unit.animation == RunAnimation and
-        lengthSquared(unit.body.pos - movementStarts[i]) <=
+        lengthSquared(unit.body.pos - movementPlans[i].start) <=
           int64(int32(FixedIdleRunEpsilon)) * int64(int32(FixedIdleRunEpsilon)):
             unit.animation = IdleAnimation
       if unit.state == UnitMoving and unit.hasGoal and unit.laneWaypoint == NoTile and
@@ -8412,7 +8862,7 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
         let target = unit.waypointPosition(unit.goal)
         if lengthAtMost(target - unit.body.pos, FixedSettleRadius):
           let
-            distBefore = length(target - movementStarts[i])
+            distBefore = length(target - movementPlans[i].start)
             distAfter = length(target - unit.body.pos)
           if distAfter + FixedSettleProgress < distBefore:
             unit.blockedTicks = 0
@@ -8434,21 +8884,20 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
                 crowdedByFriend = true
                 break
             if crowdedByFriend:
-              if unit.body.pos != movementStarts[i]:
+              if unit.body.pos != movementPlans[i].start:
                 inc unit.blockedTicks
               if unit.blockedTicks >= 12:
                 w.clearOrder(unit, false)
-            elif unit.body.pos != movementStarts[i]:
+            elif unit.body.pos != movementPlans[i].start:
               unit.blockedTicks = 0
       unit.applyBody()
       if w.map.inGrid(unit.tile):
-        let index = w.map.tileIndex(unit.tile)
-        if w.occupancy[index] == 0:
-          w.occupancy[index] = unit.id
+        let displaced = w.recordOccupant(unit)
+        if displaced != NoEntity: shared.add displaced
   profileBlock "autoRaise":
     # After movement/contact bookkeeping so newly raised units join next tick.
     # Automatic healing has already had first use of each caster's mana.
-    w.autoRaiseCorpses()
+    w.autoRaiseCorpses(order)
   profileBlock "deferredFunding":
     w.fundDeferredPurchases()
   profileBlock "buildings":
@@ -8459,7 +8908,21 @@ proc tickWorld*(w: World, decide: proc(w: World) {.closure.}) {.measure.} =
     if constructionCompleted:
       w.rebuildVisionInternal()
   w.advanceProjectiles()
+  # Release finished workers together before allocating newly available space.
+  # No attacker sees a worker emerge halfway through its own targeting phase.
+  for index in inside:
+    if w.units[index].state == UnitInMine: w.handleInMine(index)
+    elif w.units[index].state == UnitInHall: w.handleInHall(index)
+  profileBlock "combat":
+    w.resolveCombatPhase()
+  profileBlock "resources":
+    w.resolveResourceClaims(claims)
   profileBlock "cleanup":
+    # A miner or casualty may have vacated a tile that is still occupied.
+    for id in shared:
+      let unit {.cursor.} = w.units[w.unitIndex(id)]
+      if unit.state != UnitDying and not unit.isInsideBuilding:
+        w.recordOccupant(unit)
     # Movement, newly finished buildings, and projectile reveals can expose a site this tick.
     w.clearSpottedBuildPlans()
     w.removeDead()

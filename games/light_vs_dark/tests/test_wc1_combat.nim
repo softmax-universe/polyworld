@@ -211,8 +211,7 @@ block automaticCatapultFireWaitsForOwnedAndAlliedUnitsToClear:
     enemy.hp = 1000
     friendly.hp = 1000
     world.rebuildVision()
-    while (world.tick + 1 + catapult.id) mod AcquireStagger != 0:
-      world.tickWorld(nil)
+    # Everyone gets an initial sweep on tick one.
     # The friendly can be clear of the target's body and still inside its blast.
     catapult.holdPosition = false
     world.placeAt(friendly, enemy.body.pos + fixedVec2(1.10'fx, 0'fx))

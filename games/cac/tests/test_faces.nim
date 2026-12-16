@@ -46,6 +46,22 @@ suite "card faces":
         check laid.ink.x + laid.ink.w <= bounds.x + bounds.w + Slack
         check laid.ink.y + laid.ink.h <= bounds.y + bounds.h + Slack
 
+  test "rules stay on the parchment, and Overwork's fit their box":
+    # The frames' parchment runs from y 583 to 747: its corner ornaments
+    # end at 596 and its inner border at 737.
+    for state in everyFaceState(baseCards):
+      let text = state.textIn(RulesBox)
+      if text.runs.len == 0:
+        continue
+      let laid = fonts.layout(text)
+      checkpoint state.card.name & ": " & text.runs.mapIt(it.text).join()
+      check laid.ink.y >= 596
+      check laid.ink.y + laid.ink.h <= 737
+    let overwork = baseCardNamed("Overwork").printed.laidRules
+    check overwork.lines.len == 4
+    check overwork.ink.y >= RulesBox.y
+    check overwork.ink.y + overwork.ink.h <= RulesBox.y + RulesBox.h
+
   test "an off-class minion in hand keeps its printed stats":
     let
       bear = baseCardNamed("Bear")

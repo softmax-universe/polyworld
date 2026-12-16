@@ -31,7 +31,12 @@ const
   CrystalGem* = Rect(x: 14, y: 13, w: CrystalSize - 28, h: 94)
   # Text boxes, in face pixels. The name stops well short of the crystal.
   NameBox* = Rect(x: 42, y: 21, w: CostBox.x - CrystalSize - 56, h: 90)
-  RulesBox* = Rect(x: 65, y: 605, w: 470, h: 113)
+  # The rules box is centered on the parchment (583 to 747), clear of the
+  # type line, and its text may shrink this far so long rules (Overwork's)
+  # fit. Overcharge's and Morphosis Chamber's still spill a little past it,
+  # onto the parchment.
+  RulesBox* = Rect(x: 65, y: 610, w: 470, h: 108)
+  RulesMinimumSize* = 25'f32
   ClassBox* = Rect(x: 171, y: 762, w: 258, h: 24)
   PowerIconAt* = vec2(29, 745)
   ToughnessIconAt* = vec2(447, 745)
@@ -321,8 +326,8 @@ proc renderCardFace*(card: Card, currentPower = -1, currentToughness = -1,
       elif printed.len > 0: @[TextRun(text: printed, ink: RulesInk)]
       else: @[]
   if runs.len > 0:
-    result.drawText(runs, RulesBox, textStyle(43, RulesInk, minimumSize = 28,
-      wrap = true))
+    result.drawText(runs, RulesBox, textStyle(43, RulesInk,
+      minimumSize = RulesMinimumSize, wrap = true))
   else:
     # Empty rules have no invented gameplay text.
     let flourish = newPath()

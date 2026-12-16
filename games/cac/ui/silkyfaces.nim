@@ -170,7 +170,8 @@ proc faceText*(state: FaceState): seq[TextBlock] =
     else: @[]
   if rules.len > 0:
     result.add TextBlock(runs: rules, box: RulesBox,
-      style: textStyle(43, RulesInk, minimumSize = 28, wrap = true))
+      style: textStyle(43, RulesInk, minimumSize = RulesMinimumSize,
+        wrap = true))
   if kind == Minion:
     let
       power = if state.power >= 0: state.power else: card.power
@@ -199,8 +200,8 @@ proc readStrikeout(path: string): (float32, float32) =
 proc addFaceAssets*(builder: AtlasBuilder,
     cardAssets = artworkRoot() / "cards") =
   ## What silky draws faces from, and the card back. The fonts are baked at
-  ## every size today's faces fit their text to, and at every size a rules
-  ## box can shrink to, for rules that change in play.
+  ## every size today's faces fit their text to, and at every rules size
+  ## from 28 up, for rules that change in play.
   initCardAssets(cardAssets)
   proc add(name: string, image: Image) =
     if name notin builder.atlas.entries and not builder.addImage(name, image):
@@ -225,6 +226,10 @@ proc addFaceAssets*(builder: AtlasBuilder,
     for text in state.faceText():
       let fitted = fitFaceText(text.runs, text.box, text.style)
       sizes[text.style.semibold].incl fitted.arrangement.fonts[0].size.uint8
+  # Below 28, only the sizes printed rules use, on whole pixels: the
+  # atlas has no room for every size down to RulesMinimumSize, nor for
+  # their quarter-pixel variants. Changed rules take the next smaller
+  # baked size.
   for size in 28'u8 .. 43'u8:
     sizes[false].incl size
   for semibold in [false, true]:
@@ -235,7 +240,7 @@ proc addFaceAssets*(builder: AtlasBuilder,
     bakedSizes[semibold].setLen(0)
     for size in sizes[semibold]:
       builder.addFont(path, fontKey(semibold, size.int), size.float32,
-        subpixelSteps = SubpixelSteps)
+        subpixelSteps = if size >= 28: SubpixelSteps else: 0)
       bakedSizes[semibold].add size.int
     bakedSizes[semibold].sort(Descending)
 

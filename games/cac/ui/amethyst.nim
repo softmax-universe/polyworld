@@ -312,6 +312,21 @@ proc labelInk(font: FontAtlas, value: string): Rect =
   if left <= right:
     result = rect(left, top, right - left, bottom - top)
 
+proc amethystLabelInk*(sk: Silky, text: string, area: Rect,
+    font = "AmethystAction", align = CenterAlign, textScale = 1'f32): Rect =
+  ## What drawAmethystLabel's glyphs cover when it sets `text` in `area`:
+  ## its ink is centered on the area's height and placed across by `align`.
+  if area.w <= 0 or area.h <= 0 or textScale <= 0:
+    return
+  let
+    ink = sk.atlas.fonts[font].labelInk(sk.fittedLabel(text, area.w / textScale, font))
+    size = ink.wh * textScale
+    x = case align
+      of LeftAlign: area.x
+      of RightAlign: area.x + area.w - size.x
+      of CenterAlign: area.x + (area.w - size.x) * 0.5'f32
+  rect(x, area.y + (area.h - size.y) * 0.5'f32, size.x, size.y)
+
 proc drawAmethystLabel*(sk: Silky, text: string, area: Rect,
     font = "AmethystAction", opacity = 1'f32, disabled = false,
     align = CenterAlign, textScale = 1'f32, color = AmethystIvory) =

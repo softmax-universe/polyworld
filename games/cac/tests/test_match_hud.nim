@@ -245,6 +245,23 @@ for available in [320'f32, 560, 920]:
       doAssert abs(vertex.pos.x - 1200) <= min(820'f32, available) * 0.5'f32 + 4
       doAssert vertex.pos.y >= MatchContextTop - 4 and
         vertex.pos.y < MatchContextTop + 308
+    # Each line is centered across the panel, and the block's ink sits as
+    # far from the panel's top as from its bottom.
+    let layout = sk.matchContextLayout(1200, available, play, game)
+    doAssert layout.lines.len > 0
+    var
+      top = high(float32)
+      bottom = low(float32)
+    for line in layout.lines:
+      let ink = sk.amethystLabelInk(line.text, line.area, line.font,
+        textScale = line.textScale)
+      doAssert ink.w > 0 and ink.h > 0
+      doAssert abs((ink.x - layout.area.x) -
+        (layout.area.x + layout.area.w - ink.x - ink.w)) < 0.01, line.text
+      top = min(top, ink.y)
+      bottom = max(bottom, ink.y + ink.h)
+    doAssert abs((top - layout.area.y) -
+      (layout.area.y + layout.area.h - bottom)) < 0.01
 block:
   let
     view = vec2(2400, 1500)

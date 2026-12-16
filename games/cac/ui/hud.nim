@@ -870,8 +870,20 @@ proc matchContextCopy*(play: TablePlay, game: GameState):
         "Select a card to play."
       else: play.statusMessage
 
-proc drawMatchContext*(sk: Silky, centerX, availableWidth: float32,
-    play: TablePlay, game: GameState) =
+type
+  MatchContextLine* = object
+    text*, font*: string
+    area*: Rect  ## The row the line's ink is centered in.
+    textScale*: float32
+    color*: ColorRGBX
+  MatchContextLayout* = object
+    area*: Rect  ## The hint panel.
+    lines*: seq[MatchContextLine]
+
+proc matchContextLayout*(sk: Silky, centerX, availableWidth: float32,
+    play: TablePlay, game: GameState): MatchContextLayout =
+  ## The prompt under the turn header: its panel, and each line centered
+  ## across it, with the block's ink centered on the panel's height.
   let (title, detail, helper) = matchContextCopy(play, game)
   if title.len + detail.len + helper.len == 0:
     return
@@ -890,26 +902,48 @@ proc drawMatchContext*(sk: Silky, centerX, availableWidth: float32,
     helperHeight = if helper.len > 0: helperLines.len.float32 * 28 + 10 else: 0'f32
     height = 40 + titleHeight + detailHeight + helperHeight
     area = rect(centerX - width * 0.5'f32, MatchContextTop, width, height)
-  sk.drawAmethystHintPanel(area)
+  result.area = area
   var y = area.y + 20
+  proc addRows(result: var MatchContextLayout, lines: seq[string], font: string,
+      rowHeight, textScale: float32, color: ColorRGBX, y: var float32) =
+    for line in lines:
+      result.lines.add MatchContextLine(text: line, font: font,
+        area: rect(area.x + 24, y, inner, rowHeight), textScale: textScale,
+        color: color)
+      y += rowHeight
   if title.len > 0:
-    for line in titleLines:
-      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 40),
-        textScale = 0.72, align = LeftAlign)
-      y += 40
+    result.addRows(titleLines, "AmethystAction", 40, 0.72, AmethystIvory, y)
     y += 6
   if detail.len > 0:
-    for line in detailLines:
-      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 32),
-        font = "AmethystHelper", align = LeftAlign)
-      y += 32
+    result.addRows(detailLines, "AmethystHelper", 32, 1, AmethystIvory, y)
   if helper.len > 0:
     y += 10
-    for line in helperLines:
-      sk.drawAmethystLabel(line, rect(area.x + 24, y, inner, 28),
-        font = "AmethystHelper", textScale = 0.84, align = LeftAlign,
-        color = AmethystMuted)
-      y += 28
+    result.addRows(helperLines, "AmethystHelper", 28, 0.84, AmethystMuted, y)
+  # The rows leave more room above the first line's ink than below the
+  # last one's: center what is actually painted.
+  var
+    top = high(float32)
+    bottom = low(float32)
+  for line in result.lines:
+    let ink = sk.amethystLabelInk(line.text, line.area, line.font,
+      textScale = line.textScale)
+    if ink.h > 0:
+      top = min(top, ink.y)
+      bottom = max(bottom, ink.y + ink.h)
+  if top <= bottom:
+    let shift = area.y + (area.h - (bottom - top)) * 0.5'f32 - top
+    for line in result.lines.mitems:
+      line.area.y += shift
+
+proc drawMatchContext*(sk: Silky, centerX, availableWidth: float32,
+    play: TablePlay, game: GameState) =
+  let layout = sk.matchContextLayout(centerX, availableWidth, play, game)
+  if layout.lines.len == 0:
+    return
+  sk.drawAmethystHintPanel(layout.area)
+  for line in layout.lines:
+    sk.drawAmethystLabel(line.text, line.area, font = line.font,
+      textScale = line.textScale, color = line.color)
 
 proc drawMatchContext*(sk: Silky, window: Window, play: TablePlay,
     game: GameState) =

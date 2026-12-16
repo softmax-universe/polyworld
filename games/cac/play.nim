@@ -759,6 +759,46 @@ type
     rules*: seq[RuleLine]  ## A card in play's changed rules.
     extraCost*: int  ## A card in hand's surcharge.
 
+proc show(result: var InspectedCard, minion: MinionState) =
+  ## A card in play, with its live stats and rules.
+  result.card = minion.card
+  result.found = true
+  result.rules = minion.ruleLines
+  if minion.card.kind == Minion:
+    result.power = minion.power
+    result.toughness = minion.currentToughness
+  else:
+    result.power = -1
+    result.toughness = -1
+
+proc promptSource*(play: TablePlay, game: GameState): InspectedCard =
+  ## The card asking the human for a choice: the card or trigger whose
+  ## rule is being aimed (the branch taken, for one that offered a choice),
+  ## or the card asking for discards. Not found when nothing asks.
+  result.power = -1
+  result.toughness = -1
+  if play.aiming:
+    result.card = play.pendingCard.pickedFace(play.pendingPicks,
+      play.targetingGame(game).boardCards())
+    result.found = true
+    result.extraCost = game.extraCost(game.currentPlayer, play.pendingCard)
+  elif play.tossPicking and game.waitingToss:
+    let
+      pending = game.pendingToss
+      location =
+        if pending.sourceId != 0: game.minionLocation(pending.sourceId)
+        else: (found: false, player: -1, index: -1)
+    if location.found:
+      result.show(game.players[location.player].board[location.index])
+    elif pending.sourcePlayer in 0 ..< game.playerCount:
+      # A spell, or a card that has left play: as printed, from the pile.
+      let pile = game.players[pending.sourcePlayer].discardPile
+      for i in countdown(pile.high, 0):
+        if pile[i].name == pending.source:
+          result.card = pile[i]
+          result.found = true
+          break
+
 proc inspectedCard*(
     window: Window,
     viewProjection: Mat4,
@@ -768,24 +808,13 @@ proc inspectedCard*(
     hoverIndex: int,
     handOwner = -1
 ): InspectedCard =
-  ## The card to show large. While aiming: a legal target under the mouse,
-  ## else the card whose rule is being aimed. Otherwise the hovered hand
-  ## card, the closest board card under the mouse with its live stats, or
-  ## the visible top of a discard pile, as printed. `handOwner` is whose
-  ## hand `hoverIndex` is in (default: the current player).
+  ## The card to show large: the hovered hand card, the closest board card
+  ## under the mouse with its live stats, or the visible top of a discard
+  ## pile, as printed. With nothing hovered while a card asks for a choice,
+  ## that card (`promptSource`). `handOwner` is whose hand `hoverIndex` is
+  ## in (default: the current player).
   result.power = -1
   result.toughness = -1
-  proc show(result: var InspectedCard, minion: MinionState) =
-    ## A card in play, with its live stats and rules.
-    result.card = minion.card
-    result.found = true
-    result.rules = minion.ruleLines
-    if minion.card.kind == Minion:
-      result.power = minion.power
-      result.toughness = minion.currentToughness
-    else:
-      result.power = -1
-      result.toughness = -1
   # One card: the closest under the mouse. Its stats come from it alone,
   # never left over from another card the mouse also touches.
   var
@@ -802,24 +831,13 @@ proc inspectedCard*(
         continue
       nearest = offset
       under = (found: true, owner: owner, index: i)
-  if play.aiming:
-    # A legal target under the mouse; otherwise the card whose rule is
-    # being aimed (the branch taken, for one that offered a choice).
-    if under.found:
-      let minion = game.players[under.owner].board[under.index]
-      if play.pendingChoices.choiceIsLegal(
-          creatureChoice(under.owner, minion.id)):
-        result.show(minion)
-        return
-    result.card = play.pendingCard.pickedFace(play.pendingPicks,
-      play.targetingGame(game).boardCards())
-    result.found = true
-    result.extraCost = game.extraCost(game.currentPlayer, play.pendingCard)
-    return
   let
     owner = if handOwner >= 0: handOwner else: game.currentPlayer
     player = game.players[owner]
+  # The spell being aimed from hand shows as the source does below: the
+  # branch taken, for one that offered a choice.
   if hoverIndex >= 0 and hoverIndex < player.hand.len and
+      not (play.aiming and play.aimingFromHand(hoverIndex)) and
       not play.animations.handCardSuppressed(owner, hoverIndex) and
       not play.queuedEvents.queuedDraw(owner, hoverIndex):
     result.card = player.hand[hoverIndex]
@@ -843,6 +861,8 @@ proc inspectedCard*(
         stackTopPose(layout.discardPose(owner), shown)):
       result.card = pile[shown - 1]
       result.found = true
+      return
+  result = play.promptSource(game)
 
 proc addCardGlow*(renderer: var VfxRenderer, pose: CardPose,
     hovered, targetable, targeting: bool, time: float32) =

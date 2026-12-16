@@ -178,6 +178,22 @@ suite "aiming":
     play.pendingChoices = game.availableChoices(1)
     check play.choosing and not play.aiming
 
+  test "with nothing hovered, the inspector shows the card being aimed":
+    var game = newGame(Archer, Mage, 7)
+    let me = game.currentPlayer
+    game.players[me].hand = @[baseCardNamed("Bolt"), baseCardNamed("Bear")]
+    game.players[me].energy = 10
+    var play = initTablePlay(1)
+    play.resetTable()
+    check not play.promptSource(game).found
+    discard play.playHandCard(game, flatTable(), 0)
+    check play.aiming
+    let source = play.promptSource(game)
+    check source.found and source.card.name == "Bolt"
+    check source.power == -1 and source.toughness == -1
+    play.stopTargeting()
+    check not play.promptSource(game).found
+
 suite "arrows of chosen targets":
   test "a target the human picks leaves a fading arrow; a branch doesn't":
     var game = newGame(Archer, Mage, 7)
@@ -316,6 +332,32 @@ suite "a discard with triggers behind it":
     check game.currentPlayer != me
     check not play.tossPicking and not play.pendingTargeting
     check game.players[me].hand.len == hand - 1
+
+  test "with nothing hovered, the inspector shows the card asking to discard":
+    var (play, game, me) = inPlay(spark, ember)
+    var time = 0'f32
+    check not play.promptSource(game).found
+    game.finishTurn()
+    play.think(game, time)
+    check play.tossPicking
+    let source = play.promptSource(game)
+    check source.found and source.card.name == "Ember"
+    check source.rules == game.players[me].board[1].ruleLines
+    play.updateTossPicking(game, 0, pick = true, clear = false)
+    play.think(game, time)
+    check not play.promptSource(game).found
+
+  test "a spell asking to discard shows from its owner's discard pile":
+    let sift = Card(name: "Sift", kind: Spell, class: some(Mage),
+      rules: rules(draw(2), toss(1)))
+    var (play, game, me) = inPlay()
+    var time = 0'f32
+    game.players[me].hand = @[sift]
+    check play.playHandCard(game, flatTable(), 0)
+    play.think(game, time)
+    check play.tossPicking
+    let source = play.promptSource(game)
+    check source.found and source.card.name == "Sift"
 
 suite "units lit as ready to attack":
   proc readyTable(seed: int64): (TablePlay, GameState, int, int) =

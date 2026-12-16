@@ -1007,7 +1007,7 @@ when not defined(headless):
               avoiding = inspected.found)
           if not play.attackActive:
             sk.drawMatchResult(window, play, match.game, match.humanSeat,
-              centerX, names)
+              names = names)
           if app.replay == nil:
             if sk.drawMatchMenuButton(window, inputEnabled = not menu.visible):
               menu.open(app)

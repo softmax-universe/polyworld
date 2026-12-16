@@ -321,15 +321,17 @@ block:
         let view = points * density / cacUiScale(points * density, HudCanvas, density)
         for detail in ["Row · Archer · Turn 12",
             "A player with an unusually long display name · Warrior · Turn 123"]:
-          for centerX in [view.x * 0.5'f32, view.x * 0.25'f32]:
-            let layout = sk.matchResultLayout(view, centerX, detail)
-            doAssert layout.outer.x >= 11.99 and layout.outer.y >= 11.99
-            doAssert layout.outer.x + layout.outer.w <= view.x - 11.99
-            doAssert layout.outer.y + layout.outer.h <= view.y - 11.99
-            doAssert abs(layout.glyph.w / layout.glyph.h - 1) < 0.001
-            doAssert layout.heading.y > layout.glyph.y + layout.glyph.h
-            doAssert layout.title.y >= layout.heading.y + layout.heading.h
-            doAssert layout.detail.y > layout.divider.y + layout.divider.h
+          let layout = sk.matchResultLayout(view, detail)
+          doAssert layout.outer.x >= 11.99 and layout.outer.y >= 11.99
+          doAssert layout.outer.x + layout.outer.w <= view.x - 11.99
+          doAssert layout.outer.y + layout.outer.h <= view.y - 11.99
+          # Centered on the screen, not on the board beside the panels.
+          doAssert abs(layout.outer.x + layout.outer.w * 0.5'f32 - view.x * 0.5'f32) < 0.01
+          doAssert abs(layout.outer.y + layout.outer.h * 0.5'f32 - view.y * 0.5'f32) < 0.01
+          doAssert abs(layout.glyph.w / layout.glyph.h - 1) < 0.001
+          doAssert layout.heading.y > layout.glyph.y + layout.glyph.h
+          doAssert layout.title.y >= layout.heading.y + layout.heading.h
+          doAssert layout.detail.y > layout.divider.y + layout.divider.h
         for anchor in [vec2(0), view * 0.5'f32, view, vec2(-100, view.y + 100)]:
           for label in ["Deck 20", "Discard 1000000"]:
             let area = sk.matchPileTooltipRect(view, anchor, label)
@@ -386,7 +388,7 @@ block:
 block:
   var resultGame = newGame(Archer, Mage, 42)
   clear()
-  sk.drawMatchResult(vec2(2400, 1500), resultGame, 0, 1200, ["Row", "Player 2"])
+  sk.drawMatchResult(vec2(2400, 1500), resultGame, 0, ["Row", "Player 2"])
   doAssert sk.drawer.layers[0].len == 0, "No result before game over"
   resultGame.gameOver = true
   resultGame.turnNumber = 12
@@ -400,8 +402,7 @@ block:
       doAssert copy.detail.contains("Turn 12")
       for view in [vec2(2400, 1500), vec2(278, 208)]:
         clear()
-        sk.drawMatchResult(view, resultGame, viewer, view.x * 0.5'f32,
-          ["Row", "Player 2"])
+        sk.drawMatchResult(view, resultGame, viewer, ["Row", "Player 2"])
         doAssert positions("amethyst/result-frame/0").len == 6
         doAssert references("amethyst/face/match-result")
         doAssert positions("amethyst/result-divider/0").len == 6

@@ -1092,8 +1092,9 @@ proc matchResultCopy*(game: GameState, humanSeat: int,
     else: name & " wins"
   result.detail = if humanSeat >= 0: name & " · " & detail else: detail
 
-proc matchResultLayout*(sk: Silky, view: Vec2, centerX: float32,
+proc matchResultLayout*(sk: Silky, view: Vec2,
     detail: string): MatchResultLayout =
+  ## Centered on the whole screen, not on the board beside a panel column.
   const Width = 720'f32
   let
     skin = AmethystResultPanel
@@ -1109,8 +1110,7 @@ proc matchResultLayout*(sk: Silky, view: Vec2, centerX: float32,
     fullHeight = height + (skin.height - skin.body[3]).float32 * AmethystResultScale
     scale = min(1'f32, min((view.x - 24) / fullWidth, (view.y - 24) / fullHeight))
     outerSize = vec2(fullWidth, fullHeight) * scale
-    outerOrigin = vec2(clamp(centerX - outerSize.x * 0.5'f32, 12'f32,
-      view.x - 12 - outerSize.x), (view.y - outerSize.y) * 0.5'f32)
+    outerOrigin = (view - outerSize) * 0.5'f32
     origin = outerOrigin + vec2(skin.body[0].float32, skin.body[1].float32) *
       AmethystResultScale * scale
   result.outer = rect(outerOrigin, outerSize)
@@ -1126,11 +1126,11 @@ proc matchResultLayout*(sk: Silky, view: Vec2, centerX: float32,
   result.lines = lines
 
 proc drawMatchResult*(sk: Silky, view: Vec2, game: GameState, humanSeat: int,
-    centerX: float32, names: openArray[string] = []) =
+    names: openArray[string] = []) =
   let copy = matchResultCopy(game, humanSeat, names)
   if copy.title.len == 0:
     return
-  let layout = sk.matchResultLayout(view, centerX, copy.detail)
+  let layout = sk.matchResultLayout(view, copy.detail)
   sk.drawAmethystResultPanel(layout.body, layout.artScale)
   sk.drawMatchClassGlyph(HudClassIcon[game.players[game.winner].heroClass],
     layout.glyph)
@@ -1157,8 +1157,7 @@ when defined(cacUiReview) and defined(emscripten):
   proc cacResultReview(): cint {.importc, nodecl.}
 
 proc drawMatchResult*(sk: Silky, window: Window, play: TablePlay,
-    game: GameState, humanSeat: int,
-    centerX = hudSize(window).x * 0.5'f32, names: openArray[string] = []) =
+    game: GameState, humanSeat: int, names: openArray[string] = []) =
   ## Result presentation still waits for the real final animations to settle.
   when defined(cacUiReview) and defined(emscripten):
     let mode = cacResultReview()
@@ -1172,10 +1171,10 @@ proc drawMatchResult*(sk: Silky, window: Window, play: TablePlay,
       fixture.turnNumber = 12
       fixture.winner = if mode == 2: 1 else: 0
       sk.drawMatchResult(hudSize(window), fixture, if mode == 3: -1 else: 0,
-        centerX, ["Row", "Player 2"])
+        ["Row", "Player 2"])
       return
   if game.gameOver and play.presentationIdle(game):
-    sk.drawMatchResult(hudSize(window), game, humanSeat, centerX, names)
+    sk.drawMatchResult(hudSize(window), game, humanSeat, names)
 
 proc matchPileTooltipRect*(sk: Silky, view, anchor: Vec2, label: string): Rect =
   const Margin = 12'f32

@@ -625,7 +625,8 @@ when not defined(headless):
         # the human's turn, a Bear enters the board, then the named card is
         # played the way a click plays it (target: Bolt waits for a hero),
         # or a ready Bear is selected to attack (attack: seat 3's hero;
-        # fight: seat 4's Footsoldier).
+        # fight: seat 4's Footsoldier). discard: Burnout asks for a discard
+        # as the turn ends. CAC_DEMO_HAND=Name,Name: the hand after the Bear.
         let demo = getEnv("CAC_DEMO_MP_PLAY")
         if demo.len > 0 and not choosingClasses and not playDemoDone and
             match.humanSeat >= 0:
@@ -643,6 +644,10 @@ when not defined(headless):
             owner: 2, card: baseCardNamed("Sniper"), currentToughness: 1)]
           inc game.nextMinionId
           discard play.playHandCard(game, table, 0)
+          if existsEnv("CAC_DEMO_HAND"):
+            game.players[0].hand.setLen(0)
+            for name in getEnv("CAC_DEMO_HAND").split(','):
+              game.players[0].hand.add baseCardNamed(name.strip)
           case demo
           of "target":
             discard play.playHandCard(game, table, 0)
@@ -669,12 +674,23 @@ when not defined(headless):
           of "death", "win":
             # Bolts at players at 2 life: one death, or every opponent.
             play.animations.setLen(0)
-            let victims = if demo == "death": @[2] else: @[1, 2, 3]
+            var victims = @[2]
+            if demo == "win":
+              victims.setLen(0)
+              for seat in 1 ..< game.playerCount:
+                victims.add seat
             for seat in victims:
               game.players[seat].life = 2
               game.players[0].hand.add baseCardNamed("Bolt")
               discard game.playCard(game.players[0].hand.high,
                 heroChoice(seat))
+          of "discard":
+            play.animations.setLen(0)
+            game.players[0].board.add MinionState(id: game.nextMinionId,
+              owner: 0, card: baseCardNamed("Burnout"),
+              enteredTurn: game.turnNumber)
+            inc game.nextMinionId
+            discard match.endTurn()
           of "select", "attack", "fight":
             # A second Bear, ready since last turn, and a Footsoldier on
             # the balcony to the right.
@@ -828,7 +844,9 @@ when not defined(headless):
           elif getEnv("CAC_DEMO_CARD_HOVER") == "1" and
               match.current == match.viewedSeat and
               game.players[match.viewedSeat].hand.len > 0:
-            hoverIndex = 0
+            # CAC_DEMO_HOVER_INDEX: which card in hand, the first by default.
+            hoverIndex = clamp(parseInt(getEnv("CAC_DEMO_HOVER_INDEX", "0")),
+              0, game.players[match.viewedSeat].hand.high)
       if not choosingClasses:
         let stillAudible = audible and
           (not online or (app.network.client.connected and

@@ -321,6 +321,15 @@ type
     tick*: int32
     index*: int32
 
+  TreeMemory = object
+    ## Only hidden changes need storage. The first unseen chop freezes the
+    ## previous stock until this seat has sight of the tree again.
+    unseen: Table[int32, int16]
+    discoveries: seq[int32] # Derived from newly visible cells in this vision pass.
+    edits: seq[TileEdit]
+    revision: int32
+    stockHash: uint64
+
   RangedReveal* = object
     sourceId*, recipient*, expiresTick*: int32
     origin*: Tile2
@@ -393,6 +402,9 @@ type
     blocker*: seq[int32]                  # HASH: derived from buildings/edits
     treeWood*: seq[int16]                 # HASH: represented by treeStockHash
     treeStockHash: uint64                 # HASH: include, changes from map
+    changedTrees: Table[int32, int16]     # HASH: derived, external edit detection
+    treeRevision: int32                   # HASH: derived, global cache invalidation
+    treeMemory: seq[TreeMemory]           # HASH: include stock per seat
     occupancy*: seq[int32]                # HASH: derived from unit tiles
     unitSlot*: seq[int32]                 # HASH: derived index
     buildingSlot*: seq[int32]             # HASH: derived index
@@ -694,9 +706,12 @@ proc tileDistanceSquared(first, second: Tile2): int64 =
     dy = int64(first.y) - int64(second.y)
   dx * dx + dy * dy
 
+proc knownTileOpen*(w: World, player, x, y: int32): bool {.inline.}
+proc visible*(w: World, player, x, y: int32): bool {.inline.}
+
 proc approachTile*(
     w: World, origin: Tile2, size: Footprint, fromTile: Tile2,
-    ignoreId: int32
+    ignoreId: int32, observer = -1'i32
 ): Tile2 =
   ## Returns a ring tile around a footprint. Prefers empty unclaimed
   ## ground, then empty claimed ground, then any open tile, so peons
@@ -707,7 +722,7 @@ proc approachTile*(
     bestFreeDist, bestClaimedDist, bestOpenDist = (int32.high, int64.high)
   for y in int32(origin.y) - 1 .. int32(origin.y) + size.depth:
     for x in int32(origin.x) - 1 .. int32(origin.x) + size.width:
-      if covers(origin, size, x, y) or not w.tileOpen(x, y):
+      if covers(origin, size, x, y) or not w.knownTileOpen(observer, x, y):
         continue
       let
         tile = tile2(x, y)
@@ -716,8 +731,10 @@ proc approachTile*(
             (chebyshev(fromTile, tile), tileDistanceSquared(fromTile, tile))
           else:
             (0'i32, 0'i64)
-      if w.tileFree(x, y):
-        if w.goalClaimed(tile, ignoreId):
+      # A preview in fog knows the terrain but cannot inspect live traffic.
+      let inSight = observer < 0 or w.visible(observer, x, y)
+      if not inSight or w.occupancy[w.map.tileIndex(x, y)] == NoEntity:
+        if inSight and w.goalClaimed(tile, ignoreId):
           if dist < bestClaimedDist:
             bestClaimedDist = dist
             bestClaimed = tile
@@ -753,6 +770,75 @@ proc setVisionBlocker(w: World, index, x, y, blocker: int32) {.inline.} =
       inc w.visionBlockerEpoch
       w.visionDirtyBlockers.add tile2(x, y)
 
+func treeStockKey(index, wood: int32): uint64 =
+  ## Mixes tile and stock into an order-independent map checksum.
+  var key = Rng(state: uint64(index) shl 16 or uint64(wood))
+  key.next()
+
+proc knownTreeWood*(w: World, player, index: int32): int32 {.inline.} =
+  ## The initial forest is public. Only witnessed chops change a player's map.
+  if index < 0 or index >= w.treeWood.len or player >= w.treeMemory.len: return 0
+  if player < 0 or w.treeMemory[player].unseen.len == 0:
+    return w.treeWood[index]
+  w.treeMemory[player].unseen.getOrDefault(index, w.treeWood[index])
+
+proc knownTreeRevision*(w: World, player: int32): int32 =
+  ## Changes on every observed difference, including partial loads.
+  if player < 0: return w.treeRevision
+  if player >= w.treeMemory.len: return 0
+  w.treeMemory[player].revision
+
+let emptyTreeEdits: seq[TileEdit] = @[]
+
+proc knownTreeEdits*(w: World, player: int32): lent seq[TileEdit] =
+  ## A player learns about a clearing on the discovery tick. Observers see
+  ## the actual felling time on the global timeline.
+  if player < 0: return w.terrainEdits
+  if player >= w.treeMemory.len: return emptyTreeEdits
+  w.treeMemory[player].edits
+
+proc revealTree(w: World, memory: var TreeMemory, index: int32) =
+  var previous: int16
+  if not memory.unseen.pop(index, previous): return
+  let current = w.treeWood[index]
+  if previous == current: return
+  memory.stockHash = memory.stockHash xor treeStockKey(index, previous) xor
+    treeStockKey(index, current)
+  inc memory.revision
+  if current == 0:
+    memory.edits.add TileEdit(tick: w.tick, index: index)
+
+proc recordTreeChange(w: World, index, previous: int32, deferSight = false) =
+  let current = w.treeWood[index]
+  inc w.treeRevision
+  w.changedTrees[index] = current
+  for player, memory in w.treeMemory.mpairs:
+    if index notin memory.unseen:
+      memory.unseen[index] = previous.int16
+    if deferSight:
+      memory.discoveries.add index
+    elif w.visibleStamp[player][index] == w.visionGeneration[player]:
+      w.revealTree(memory, index)
+
+proc checkTreeSight(w: World, player: int, index: int32) {.inline.} =
+  ## The vision system already visits every newly visible cell. Reuse that
+  ## transition instead of scanning all previously felled trees each tick.
+  if player < w.treeMemory.len:
+    let memory = addr w.treeMemory[player]
+    if memory.unseen.len > 0 and index in memory.unseen:
+      memory.discoveries.add index
+
+proc rememberVisibleTrees(w: World) =
+  ## Resolve simultaneous sightings in tile order, independent of the order
+  ## in which shared vision sources or temporary reveals were painted.
+  for player, memory in w.treeMemory.mpairs:
+    if memory.discoveries.len == 0: continue
+    memory.discoveries.sort()
+    for index in memory.discoveries:
+      if w.visibleStamp[player][index] == w.visionGeneration[player]:
+        w.revealTree(memory, index)
+    memory.discoveries.setLen(0)
+
 proc syncExternalVisionBlockers(w: World) =
   ## Reconciles direct external writes to `w.blocker` (used by tests) with
   ## `w.visionBlockers` without scanning during ordinary simulation ticks.
@@ -769,6 +855,15 @@ proc syncExternalVisionBlockers(w: World) =
     inc w.visionTerrainEpoch
     return
   for i in 0 ..< cells:
+    # Direct terrain edits bypass resolveChops. Reconcile them only on an
+    # explicit rebuild, using the new sight after all edits have been applied.
+    if w.treeWood[i] != w.map.treeWood[i] or w.changedTrees.len != 0:
+      let previous = w.changedTrees.getOrDefault(i.int32, w.map.treeWood[i])
+      if previous != w.treeWood[i]:
+        if previous > w.treeWood[i]:
+          w.recordTreeChange(i.int32, previous, deferSight = true)
+        else:
+          w.changedTrees[i.int32] = w.treeWood[i]
     let h = blockerHeightFor(w.blocker[i])
     if w.visionBlockers[i] != h:
       w.visionBlockers[i] = h
@@ -812,6 +907,7 @@ proc applyFootprintAdd(w: World, cells: openArray[int32], seatMask: uint64) =
       counts[][idx] = nextCount
       if nextCount == 1'u16:
         visStamp[][idx] = stamp
+        w.checkTreeSight(player, idx)
         let
           wordIdx = idx shr 6
           bitMask = 1'u64 shl (idx and 63)
@@ -874,6 +970,7 @@ proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
           overlays[][n] = idx
           inc n
           visStamp[][idx] = stamp
+          w.checkTreeSight(player, idx)
           let
             wordIdx = idx shr 6
             bitMask = 1'u64 shl (idx and 63)
@@ -1218,6 +1315,7 @@ proc rebuildVisionInternal(w: World, recordSightings = true) {.measure.} =
       min(side - 1, int32(effect.origin.y) + DarkVisionRadius)
     )
   if recordSightings:
+    w.rememberVisibleTrees()
     w.rememberVisibleMines()
     w.rememberVisibleBuildings()
 
@@ -1307,6 +1405,9 @@ proc rememberBuilding(w: World, structure: Building) =
       continue
     let site: BuildingSite = (structure.origin, structure.footprint)
     for index in w.siteTiles(site):
+      # A revealed footprint also confirms the trees underneath are gone.
+      if w.treeMemory[player].unseen.len > 0:
+        w.revealTree(w.treeMemory[player], index)
       # Even a partial sighting of a replacement rules out any overlapping ghost.
       let old = memory.byTile.getOrDefault(index)
       if old != NoEntity: w.forgetSite(memory, old)
@@ -1381,10 +1482,12 @@ proc knownBlocker*(w: World, observer, tileIndex: int32): int32 =
     if index < 0 or not w.rivalOccupant(observer, w.buildings[index].owner) or
         w.buildingVisible(observer, w.buildings[index]):
       return blocker
+  if w.treeMemory[observer].unseen.len > 0 and tileIndex in w.treeMemory[observer].unseen:
+    return TreeBlocker
   w.buildingMemory[observer].byTile.getOrDefault(tileIndex)
 
 proc knownTileOpen*(w: World, player, x, y: int32): bool {.inline.} =
-  ## Terrain, trees and neutral mines are public. Units never block this query.
+  ## Use remembered trees and buildings. Units never block this query.
   w.terrainOpen(x, y) and w.knownBlocker(player, w.map.tileIndex(x, y)) == NoEntity
 
 proc knownTileOpen*(w: World, player: int32, tile: Tile2): bool {.inline.} =
@@ -1770,7 +1873,7 @@ proc findPath(
   let found =
     if buildObserver >= 0:
       query.walkable = lvdBuildPathWalkable
-      query.enterCost = lvdBuildPathEnterCost
+      if not preview: query.enterCost = lvdBuildPathEnterCost
       fillTilePath(query, pathTiles)
     elif approaching:
       pathApproachOrigin = approachOrigin
@@ -1993,10 +2096,10 @@ proc requestPath(w: World, index: int32) =
   w.pathQueues[unit.owner].add PathRequest(unitId: unit.id, goal: unit.goal)
 
 proc legalGoalOffset*(
-    w: World, unit: Unit, goal: Tile2, offset: FixedVec2
+    w: World, unit: Unit, goal: Tile2, offset: FixedVec2, observer = -1'i32
 ): FixedVec2 =
   ## Keeps precise clicks when possible, fitting wall-adjacent goals to the body.
-  if not w.tileOpen(goal):
+  if not w.knownTileOpen(observer, goal):
     return offset
   let
     limit = max(FixedZero, FixedHalf - unit.body.radius - Fixed(1))
@@ -2015,7 +2118,7 @@ proc legalGoalOffset*(
       for dx in [-unit.body.radius, unit.body.radius]:
         for dy in [-unit.body.radius, unit.body.radius]:
           let corner = cell(center + candidate + fixedVec2(dx, dy))
-          if not w.tileOpen(corner.x, corner.z):
+          if not w.knownTileOpen(observer, corner.x, corner.z):
             open = false
       let distance = lengthSquared(candidate - offset)
       if open and distance < best:
@@ -2073,7 +2176,6 @@ proc recoverTreeApproach(w: World, index: int32): bool =
     passable = addr w.map.passable
     blocker = addr w.blocker
     occ = addr w.occupancy
-    treeWood = addr w.treeWood
     seen = addr w.treeRecoverySeen
     claimed = addr w.treeRecoveryClaimed
     hasExplored = unit.owner >= 0 and unit.owner < w.players.len
@@ -2095,7 +2197,7 @@ proc recoverTreeApproach(w: World, index: int32): bool =
     bestDistance = int64.high
   let
     targetTreeAlive = w.map.inGrid(unit.targetTile) and
-      treeWood[][int32(unit.targetTile.y) * side + int32(unit.targetTile.x)] > 0
+      w.knownTreeWood(unit.owner, w.map.tileIndex(unit.targetTile)) > 0
   seen[][int32(unit.tile.y) * side + int32(unit.tile.x)] = gen
   template tileFreeIdx(idx: int32): bool =
     passable[][idx] == 1'u8 and blocker[][idx] == 0'i32 and occ[][idx] == 0'i32
@@ -2129,7 +2231,7 @@ proc recoverTreeApproach(w: World, index: int32): bool =
           let row = y * side
           for x in x0 .. x1:
             let candIdx = row + x
-            if treeWood[][candIdx] <= 0 or explored[][candIdx] != 1'u8:
+            if explored[][candIdx] != 1'u8 or w.knownTreeWood(unit.owner, candIdx) <= 0:
               continue
             let
               candidate = tile2(x, y)
@@ -2239,8 +2341,8 @@ proc nearestDropOff*(w: World, player: int32, origin: Tile2,
       bestRank = rank
       result = structure.id
 
-proc nearestTree*(w: World, origin: Tile2): int32 =
-  ## Finds the closest standing tree by distance, breaking ties by tile index.
+proc nearestTree*(w: World, origin: Tile2, player = -1'i32): int32 =
+  ## Finds the closest known tree by distance, breaking ties by tile index.
   result = -1
   if not w.map.inGrid(origin): return
   var bestDistance = int64.high
@@ -2248,7 +2350,7 @@ proc nearestTree*(w: World, origin: Tile2): int32 =
     ## Examines one perimeter tile without revisiting the ring interior.
     if w.map.inGrid(x, y):
       let candidate = w.map.tileIndex(x, y)
-      if w.treeWood[candidate] > 0:
+      if w.knownTreeWood(player, candidate) > 0:
         let distance = tileDistanceSquared(origin, tile2(x, y))
         if distance < bestDistance or (distance == bestDistance and
             candidate < result):
@@ -2308,16 +2410,18 @@ proc tileCenter(tile: Tile2): FixedVec2 {.inline.} =
     fixed(int32(tile.y)) + FixedHalf
   )
 
-proc previewPath*(w: World, start, goal: Tile2): seq[Tile2] =
+proc previewPath*(w: World, start, goal: Tile2, observer = -1'i32): seq[Tile2] =
   ## Uses the normal terrain and smoothing rules without predicting future traffic.
   if start == goal: return
-  if w.tileOpen(start) and w.tileOpen(goal):
+  if w.knownTileOpen(observer, start) and w.knownTileOpen(observer, goal):
     installImmutableLayers(w.map.terrain)
     pathWorld = w
+    pathBuildObserver = observer
     if footprintLineClear(tileCenter(start), tileCenter(goal),
-        UnitBodyRadius, lvdPathWalkable):
+        UnitBodyRadius, lvdBuildPathWalkable):
       return @[start, goal]
-  discard w.findPath(start, goal, NoEntity, result, preview = true)
+  discard w.findPath(start, goal, NoEntity, result, preview = true,
+    buildObserver = observer)
 
 proc returnFromAutoAttack(w: World, index: int32): bool =
   ## Ends automatic combat with ordinary movement back to the saved position.
@@ -4094,12 +4198,14 @@ proc treeHasChopper(w: World, treeTile: Tile2, excludeUnitId: int32,
       continue
     if other.targetTile != treeTile:
       continue
+    if approachOwner >= 0 and not w.unitVisible(approachOwner, other):
+      continue
     if other.state == UnitChopping or
         (other.owner == approachOwner and other.state == UnitToTree):
       return true
   false
 
-proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
+proc hasOpenAdjacentTile(w: World, treeTile: Tile2, owner: int32): bool =
   ## Avoids picking interior or building-hemmed trees with no open chopping ring.
   for dy in -1'i32 .. 1'i32:
     for dx in -1'i32 .. 1'i32:
@@ -4108,7 +4214,7 @@ proc hasOpenAdjacentTile(w: World, treeTile: Tile2): bool =
       let
         nx = treeTile.x.int32 + dx
         ny = treeTile.y.int32 + dy
-      if w.map.inGrid(nx, ny) and w.tileOpen(nx, ny):
+      if w.knownTileOpen(owner, nx, ny):
         return true
   false
 
@@ -4124,13 +4230,13 @@ proc nearestUncontestedTree(w: World, origin: Tile2, excludeUnitId, owner: int32
   template consider(x, y: int32) =
     if w.map.inGrid(x, y):
       let candidate = w.map.tileIndex(x, y)
-      if w.treeWood[candidate] > 0:
+      if w.knownTreeWood(owner, candidate) > 0:
         let
           tile = tile2(x, y)
           distance = tileDistanceSquared(origin, tile)
         if (distance < bestDistance or
             (distance == bestDistance and candidate < result)) and
-            w.hasOpenAdjacentTile(tile) and
+            w.hasOpenAdjacentTile(tile, owner) and
             not w.treeHasChopper(tile, excludeUnitId, owner):
           bestDistance = distance
           result = candidate
@@ -4160,10 +4266,9 @@ proc chooseTree(w: World, treeIndex, workerId, owner: int32): int32 =
 
 proc beginTreeTrip(w: World, index, treeIndex: int32, assigned = false) =
   ## A newly trained worker has already chosen a tree before spawning.
-  if treeIndex < 0 or treeIndex >= w.treeWood.len or
-    w.treeWood[treeIndex] <= 0:
-      w.clearOrder(w.units[index], true)
-      return
+  if w.knownTreeWood(w.units[index].owner, treeIndex) <= 0:
+    w.clearOrder(w.units[index], true)
+    return
   ## A tree fills its own tile, so the goal is the ring around it.
   let
     chosenIndex = if assigned: treeIndex else:
@@ -4174,7 +4279,7 @@ proc beginTreeTrip(w: World, index, treeIndex: int32, assigned = false) =
   w.units[index].sourceId = NoEntity
   w.units[index].targetTile = tile
   let approach = w.approachTile(tile, (1'i32, 1'i32),
-    w.units[index].tile, w.units[index].id)
+    w.units[index].tile, w.units[index].id, observer = w.units[index].owner)
   if w.map.inGrid(approach):
     w.setGoal(index, approach)
   elif not w.recoverTreeApproach(index):
@@ -4214,10 +4319,11 @@ proc beginDropOff(w: World, index: int32, wantWood: bool,
 proc resumeTreeWork(w: World, index: int32) =
   ## Returns to the current tree or expands around the original assignment.
   let tile = w.units[index].targetTile
-  if w.map.inGrid(tile) and w.treeWood[w.map.tileIndex(tile)] > 0:
+  let owner = w.units[index].owner
+  if w.map.inGrid(tile) and w.knownTreeWood(owner, w.map.tileIndex(tile)) > 0:
     w.beginTreeTrip(index, w.map.tileIndex(tile))
     return
-  let next = w.nearestTree(w.units[index].harvestCenter)
+  let next = w.nearestTree(w.units[index].harvestCenter, owner)
   if next >= 0:
     w.beginTreeTrip(index, next)
     return
@@ -4333,7 +4439,7 @@ proc trainingExit*(w: World, building: Building,
       if preview != nil and preview.trees.hasKey(building.rally):
         result.tree = preview.trees[building.rally]
       else:
-        result.tree = w.nearestTree(building.rally)
+        result.tree = w.nearestTree(building.rally, building.owner)
         if preview != nil: preview.trees[building.rally] = result.tree
       if result.tree >= 0:
         result.tree = w.chooseTree(result.tree, NoEntity, building.owner)
@@ -4431,11 +4537,6 @@ proc handleInMine(w: World, index: int32) =
   w.beginDropOff(index, false, depotId)
   w.rebuildVisionInternal()
 
-func treeStockKey(index, wood: int32): uint64 =
-  ## Mixes tile and stock into an order-independent map checksum.
-  var key = Rng(state: uint64(index) shl 16 or uint64(wood))
-  key.next()
-
 type
   ResourceAction = enum ChopHit, MineEntry, HallEntry, TreeEntry
   ResourceClaim = tuple
@@ -4501,6 +4602,7 @@ proc resolveChops(w: World, hits: openArray[ResourceClaim]) =
     w.treeStockHash = w.treeStockHash xor treeStockKey(treeIndex, wood) xor
       treeStockKey(treeIndex, remaining)
     w.treeWood[treeIndex] = int16(remaining)
+    w.recordTreeChange(treeIndex, wood)
     if remaining == 0: w.removeTree(treeIndex)
   for hit in hits:
     let unit = w.units[hit.index]
@@ -6104,7 +6206,7 @@ proc advanceUnit(w: World, index: int32, warnings: openArray[StoneWarning],
     unit.stateTicks = 0
   of UnitToTree:
     let treeIndex = w.map.tileIndex(w.units[index].targetTile)
-    if w.treeWood[treeIndex] <= 0 or tileDistance(tile, w.units[index].targetTile) <= 1:
+    if w.knownTreeWood(unit.owner, treeIndex) <= 0 or tileDistance(tile, unit.targetTile) <= 1:
       w.claimResource(claims, index)
       return
   of UnitToDropGold, UnitToDropWood:
@@ -7166,7 +7268,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
         w.knownMineGold(player, w.buildings[mine]) <= 0:
       return false
   else:
-    if target < 0 or target >= w.treeWood.len or w.treeWood[target] <= 0:
+    if w.knownTreeWood(player, target) <= 0:
       return false
 
   if append and w.units[index].busyForQueuedOrder():
@@ -7837,7 +7939,7 @@ proc applySetRally*(w: World, player, buildingId, x, y: int32,
     return true
   site.rallyKind = RallyMove
   let tileIndex = w.map.tileIndex(x, y)
-  if w.treeWood[tileIndex] > 0:
+  if w.knownTreeWood(player, tileIndex) > 0:
     site.rallyKind = RallyWood
   else:
     let mine = w.buildingIndex(w.blocker[tileIndex])
@@ -8758,6 +8860,8 @@ proc hashWorld(w: World): uint64 =
       hashWord(unit.animationTicks), hashWord(unit.deathTicks))
   hash.addHashy(w.terrainEdits.len)
   hash.addHashy(w.treeStockHash)
+  for memory in w.treeMemory:
+    hash.addHashy(memory.stockHash)
   hash.addHashy(w.pathTerrainRevision)
   for edit in w.terrainEdits:
     mix2(hash, hashWord(edit.tick), hashWord(edit.index))
@@ -9336,6 +9440,7 @@ proc newWorld*(
   result = World(
     players: newSeq[Player](map.hallOrigin.len),
     buildingMemory: newSeq[BuildingMemory](map.hallOrigin.len),
+    treeMemory: newSeq[TreeMemory](map.hallOrigin.len),
     pathQueues: newSeq[seq[PathRequest]](map.hallOrigin.len),
     diplomacy: initDiplomacy(map.hallOrigin.len, diplomacy),
     exploredCount: newSeq[int32](map.hallOrigin.len),

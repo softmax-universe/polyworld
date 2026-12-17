@@ -73,6 +73,7 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   selectedIds = @[id]
   primaryId = id
   let tile = (half * run.world.map.side + half+3).int32
+  run.world.map.treeWood[tile] = 100
   run.world.treeWood[tile] = 100
   for cell in run.world.visibleStamp[0].mitems: cell = run.world.visionGeneration[0]
   let scenery = @[GrovePlacement(kind: LightTree, tile: tile, variant: 0,

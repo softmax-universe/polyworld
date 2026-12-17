@@ -177,16 +177,30 @@ doAssert draw(2, viewer = 1) == 0
 world.buildings[0].kind = GoldMineBuilding
 world.buildings[0].footprint = BuildingTable[GoldMineBuilding].footprint
 doAssert draw(0) > 10
-world.buildings.setLen(0)
-let treeTile = world.map.tileIndex(40, 40)
+# A real harvest must leave the hidden canopy intact until a scout arrives.
+var forest = openTrafficMap()
+let treeTile = forest.tileIndex(40, 40)
+forest.treeWood[treeTile] = WoodPerChop.int16
+world.restore(newWorld(forest, TickRate * 60))
+let cutter = world.spawnUnit(1, PeonUnit, tile2(41, 40))
+world.rebuildVision()
 scenery = @[GrovePlacement(kind: LightTree, tile: treeTile, variant: 0,
   position: center, scale: 1.0'f)]
-world.treeWood[treeTile] = 100
 let treePixels = draw(0)
 doAssert treePixels > 10
-world.treeWood[treeTile] = 0
+doAssert world.applyHarvest(1, cutter, treeTile, 1)
+for tick in 0 ..< ChopSwingTicks + TickRate:
+  world.tickWorld(nil)
+  if world.treeWood[treeTile] == 0: break
+doAssert world.treeWood[treeTile] == 0 and not world.visible(0, 40, 40)
+doAssert draw(0) == treePixels
+let treeScout = world.spawnUnit(0, SoldierUnit, tile2(39, 40))
+world.rebuildVision()
 let stumpPixels = draw(0)
 doAssert stumpPixels > 0 and stumpPixels < treePixels
+world.place(world.units[world.unitIndex(treeScout)], tile2(20, 20))
+world.rebuildVision()
+doAssert not world.visible(0, 40, 40) and draw(0) == stumpPixels
 echo "Whole buildings, resources, and owner-aware combat effects passed"
 
 effects.closeParticles()

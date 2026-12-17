@@ -198,6 +198,11 @@ Entering `UnitChopping` discards gold. Entering `UnitInMine` discards wood.
 Neither credits the stockpile. To save the load, use `deposit` followed by
 `queueHarvest`.
 
+Teams start with the original forest on their map. A tree's `obsResource(i)`
+shows the last amount your team saw. A tree felled in fog stays on the map
+until you or an ally sees the clearing. `nearestTree`, `tilePassable`,
+harvest orders and wood rallies use this same information.
+
 Workers carry 100 gold or 100 wood per load. A full tree provides 100 wood.
 Mining and depot delivery each take 39 simulation ticks (1.625 seconds)
 inside the building. Each of 20 swings gathers 5 wood after 36 ticks, for

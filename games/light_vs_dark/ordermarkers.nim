@@ -22,7 +22,8 @@ type
     points*: seq[FixedVec2]
   OrderTrailCache* = object
     world: World
-    revision, tick: int32
+    owner, revision, treeRevision, tick: int32
+    buildingRevision, restoreEpoch: uint64
     paths: Table[tuple[start, goal: Tile2], seq[Tile2]]
     rally: RallyPreview
 
@@ -49,7 +50,7 @@ proc forecastTrail(cache: var OrderTrailCache, trails: var seq[OrderTrail],
     if not cache.paths.hasKey(key):
       if cache.rally.searchesLeft == 0: return false
       dec cache.rally.searchesLeft
-      cache.paths[key] = world.previewPath(start, goal)
+      cache.paths[key] = world.previewPath(start, goal, cache.owner)
     for i, tile in cache.paths[key]:
       if i == 0 and tile == start: continue
       trail.addPoint(orderPoint(tile) + (if tile == goal: offset else: FixedVec2Zero))
@@ -61,14 +62,14 @@ proc forecastTrail(cache: var OrderTrailCache, trails: var seq[OrderTrail],
   true
 
 proc buildingApproach(world: World, id: int32, fromTile: Tile2,
-    unitId: int32): Tile2 =
+    unitId, observer: int32): Tile2 =
   let index = world.buildingIndex(id)
   if index < 0 or not world.entityAlive(id): return NoTile
   let building = world.buildings[index]
-  world.approachTile(building.origin, building.footprint, fromTile, unitId)
+  world.approachTile(building.origin, building.footprint, fromTile, unitId, observer)
 
 proc queuedTrailGoal(world: World, unit: Unit, order: UnitOrder,
-    fromTile: Tile2): Tile2 =
+    fromTile: Tile2, observer: int32): Tile2 =
   case order.kind
   of ActionMove, ActionAttackMove:
     if order.offset.validTileOffset: tile2(order.first, order.second) else: NoTile
@@ -80,35 +81,58 @@ proc queuedTrailGoal(world: World, unit: Unit, order: UnitOrder,
     else:
       let building = world.buildings[world.buildingIndex(order.first)]
       if world.buildingVisible(unit.owner, building):
-        world.buildingApproach(order.first, fromTile, unit.id)
+        world.buildingApproach(order.first, fromTile, unit.id, observer)
       else: NoTile
   of ActionHarvest:
     if order.second == 0:
-      world.buildingApproach(order.first, fromTile, unit.id)
+      world.buildingApproach(order.first, fromTile, unit.id, observer)
     elif order.first in 0'i32 ..< world.treeWood.len.int32 and
-        world.treeWood[order.first] > 0:
+        world.knownTreeWood(observer, order.first) > 0:
       let tree = tile2(order.first mod world.map.side, order.first div world.map.side)
-      world.approachTile(tree, (1'i32, 1'i32), fromTile, unit.id)
+      world.approachTile(tree, (1'i32, 1'i32), fromTile, unit.id, observer)
     else: NoTile
   of ActionDeposit, ActionRepair:
-    world.buildingApproach(order.first, fromTile, unit.id)
+    world.buildingApproach(order.first, fromTile, unit.id, observer)
   of ActionBuild:
     if order.first notin 0'i32 .. BuildableHigh.ord.int32: return NoTile
     let
       origin = tile2(order.second, order.third)
       size = BuildingTable[BuildingKind(order.first)].footprint
     if covers(origin, size, fromTile.x, fromTile.y): fromTile
-    else: world.approachTile(origin, size, fromTile, unit.id)
+    else: world.approachTile(origin, size, fromTile, unit.id, observer)
   else:
     NoTile
+
+proc routeInSight(world: World, unit: Unit, observer: int32): bool =
+  ## A scout can see the destination while a clearing along the path is
+  ## still hidden. Use live waypoints only for fully visible local segments.
+  if observer < 0: return true
+  if not world.visible(observer, unit.goal): return false
+  var previous = unit.tile
+  for i in unit.pathIndex.int ..< unit.path.len:
+    let next = unit.path[i]
+    if tileDistance(previous, next) > unitOf(unit.owner, unit.kind).sightTiles:
+      return false
+    for y in min(previous.y, next.y) .. max(previous.y, next.y):
+      for x in min(previous.x, next.x) .. max(previous.x, next.x):
+        if not world.visible(observer, x, y): return false
+    previous = next
+  true
 
 proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
     selected: openArray[int32], owner: int32): seq[OrderTrail] =
   ## Uses live waypoints for current orders and cached terrain routes for future legs.
-  if world == nil or selected.len == 0: return
-  if cache.world != world or cache.revision != world.pathTerrainRevision or
+  if world == nil or selected.len == 0 or owner >= world.players.len: return
+  let
+    treeRevision = world.knownTreeRevision(owner)
+    buildingRevision = if owner < 0: 0'u64 else: world.buildingMemoryRevision(owner)
+  if cache.world != world or cache.owner != owner or
+      cache.revision != world.pathTerrainRevision or cache.treeRevision != treeRevision or
+      cache.buildingRevision != buildingRevision or cache.restoreEpoch != world.restoreEpoch or
       cache.tick > world.tick or cache.paths.len + cache.rally.reachable.len > 8192:
-    cache = OrderTrailCache(world: world, revision: world.pathTerrainRevision)
+    cache = OrderTrailCache(world: world, owner: owner, revision: world.pathTerrainRevision,
+      treeRevision: treeRevision, buildingRevision: buildingRevision,
+      restoreEpoch: world.restoreEpoch)
   cache.tick = world.tick
   cache.rally.searchesLeft = 24
   var seen: HashSet[int32]
@@ -127,10 +151,10 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
       if not world.map.inGrid(spawn): continue
       var goal = building.rally
       if destination.mine != NoEntity:
-        goal = world.buildingApproach(destination.mine, spawn, NoEntity)
+        goal = world.buildingApproach(destination.mine, spawn, NoEntity, owner)
       elif destination.tree >= 0:
         let tree = tile2(destination.tree mod world.map.side, destination.tree div world.map.side)
-        goal = world.approachTile(tree, (1'i32, 1'i32), spawn, NoEntity)
+        goal = world.approachTile(tree, (1'i32, 1'i32), spawn, NoEntity, owner)
       var at = orderPoint(spawn)
       let kind = if building.rallyKind == RallyAttackMove: AttackTrail else: RallyTrail
       discard cache.forecastTrail(result, world, at, goal, FixedVec2Zero, kind)
@@ -144,7 +168,8 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
     var at = unit.body.pos
     if unit.hasGoal and not unit.isInsideBuilding:
       let kind = if unit.attackMove or unit.state == UnitChasing: AttackTrail else: MoveTrail
-      if unit.pathGoal == unit.goal and unit.path.len > 0:
+      if unit.pathGoal == unit.goal and unit.path.len > 0 and
+          world.routeInSight(unit, owner):
         var trail = OrderTrail(kind: kind, points: @[at])
         for i in unit.pathIndex.int ..< unit.path.len:
           trail.addPoint(unit.routeWaypoint(i))
@@ -160,7 +185,7 @@ proc selectedOrderTrails*(cache: var OrderTrailCache, world: World,
           unit.attackMoveOffset, AttackTrail): continue
     for order in unit.orderQueue:
       let
-        goal = world.queuedTrailGoal(unit, order, trailTile(at))
+        goal = world.queuedTrailGoal(unit, order, trailTile(at), owner)
         kind = if order.kind in {ActionAttack, ActionAttackMove}: AttackTrail else: MoveTrail
         offset = if order.kind in {ActionMove, ActionAttackMove}: order.offset else: FixedVec2Zero
       if not cache.forecastTrail(result, world, at, goal, offset, kind): break

@@ -28,7 +28,7 @@ proc targetFlashVisible*(feedback: TargetFeedback, world: World): bool =
   let target = feedback.target
   if feedback.kind == HarvestTreeFlash:
     return target >= 0 and target < world.treeWood.len and
-      world.treeWood[target] > 0
+      world.knownTreeWood(feedback.player, target) > 0
   if world.hasUnit(target):
     let unit = world.units[world.unitIndex(target)]
     return unit.hp > 0 and unit.state != UnitDying and
@@ -101,7 +101,7 @@ proc nearestHarvestMine(world: World, unit: Unit): int32 =
       distance = dx * dx + dy * dy
     if (distance < best or (distance == best and mine.id < result)) and
         world.map.inGrid(world.approachTile(
-          mine.origin, mine.footprint, unit.tile, unit.id)):
+          mine.origin, mine.footprint, unit.tile, unit.id, unit.owner)):
       best = distance
       result = mine.id
 
@@ -114,7 +114,7 @@ proc queueNearestHarvest*(world: World, player: int32,
     if unit.kind != PeonUnit:
       continue
     let target =
-      if tree: world.nearestTree(unit.tile)
+      if tree: world.nearestTree(unit.tile, player)
       else: world.nearestHarvestMine(unit)
     if (tree and target >= 0) or (not tree and target != NoEntity):
       queueHarvest(player, id, target, tree.int32, append = append)

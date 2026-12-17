@@ -1,6 +1,6 @@
 ## Selected order markers follow authoritative orders without simulation writes.
 import trafficfixture
-import ../[ordermarkers, replays]
+import ../[linemoves, ordermarkers, replays]
 
 proc marker(x, y: int32, attack = false,
     offset = FixedVec2Zero): OrderMarker =
@@ -191,3 +191,52 @@ block rallyUsesSpawnAndMineApproach:
   doAssert cache.selectedOrderTrails(world, @[hall.id], 1).len == 0
 
 echo "Selected trails follow terrain, chain fractional targets, and show resource rallies"
+
+block hiddenFellingKeepsPreview:
+  var map = openTrafficMap()
+  let tree = map.tileIndex(40, 30)
+  map.treeWood[tree] = WoodPerTree
+  let
+    world = newWorld(map, TickRate * 60)
+    worker = world.worker(0, 20, 30)
+    enemy = world.worker(1, 41, 30)
+    orders = @[UnitOrder(kind: ActionMove, first: 50, second: 30),
+      UnitOrder(kind: ActionHarvest, first: tree, second: 1)]
+    selection = [worker.id]
+    line = [linePoint(40.5, 30.5)]
+  var cache: OrderTrailCache
+  world.rebuildVision()
+  worker.orderQueue = orders
+  let
+    before = cache.selectedOrderTrails(world, selection, 0)
+    formation = world.planLineMove(0, selection, line)
+  doAssert before.len == 2 and before[0].points.len > 2
+  doAssert formation[0].tile != tile2(40, 30)
+  worker.orderQueue.setLen(0)
+  doAssert world.applyHarvest(1, enemy.id, tree, 1)
+  for tick in 0 ..< ChopTicks + TickRate:
+    world.tickWorld(nil)
+    if world.treeWood[tree] == 0: break
+  doAssert world.tileOpen(40, 30) and not world.visible(0, 40, 30)
+  worker.orderQueue = orders
+  doAssert cache.selectedOrderTrails(world, selection, 0) == before
+  doAssert world.planLineMove(0, selection, line) == formation
+  var spectator: OrderTrailCache
+  let after = spectator.selectedOrderTrails(world, selection, -1)
+  doAssert after.len == 1 and after[0].points.len == 2
+  # Even a real path with a visible destination must not reveal a hidden gap.
+  let mover = world.worker(0, 19, 30)
+  discard world.worker(0, 51, 30)
+  worker.orderQueue.setLen(0)
+  doAssert world.applyMove(0, mover.id, 50, 30)
+  world.tickWorld(nil)
+  doAssert world.visible(0, 50, 30) and not world.visible(0, 40, 30)
+  doAssert spectator.selectedOrderTrails(world, [mover.id], -1)[0].points.len == 2
+  doAssert cache.selectedOrderTrails(world, [mover.id], 0)[0].points.len > 2
+  worker.orderQueue = orders
+  discard world.worker(0, 39, 30)
+  world.rebuildVision()
+  doAssert cache.selectedOrderTrails(world, selection, 0) == after
+  doAssert world.planLineMove(0, selection, line)[0].tile == tile2(40, 30)
+
+echo "Queued trails and formation previews remember trees until scouted"

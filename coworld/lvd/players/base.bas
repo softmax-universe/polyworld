@@ -36,7 +36,8 @@
 ' obsIdle is true for a unit taking no orders or a finished building.
 ' For a mine, obsResource is the gold your team last saw, or the starting
 ' amount if unscouted. Mine searches use the same information.
-' For a tree, obsId is a tile index and obsResource is the wood left.
+' For a tree, obsId is a tile index and obsResource is the last known wood.
+' Hidden chops stay unknown until you or an ally sees the tree again.
 ' For a corpse, obsResource is the ticks until decay. obsRaisable is 1 once
 ' the corpse has finished dying and its tile has room for a skeleton.
 '

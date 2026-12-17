@@ -182,6 +182,8 @@ var
   seekCheckpoints: seq[SeekCheckpoint]
   transport*: player.Player
   placedEditCount = 0
+  placedTreeView = int32.low
+  placedRestoreEpoch = 0'u64
   sceneDirty = false
   edgesDirty = false
   framesSinceRebake = 0
@@ -939,8 +941,10 @@ when defined(embedViewer):
   proc applyRenderFrame*(frame: RenderFrame, track: RenderTrack = nil) =
     ## Installs a decoded RenderFrame for zero-simulation presentation.
     embedRenderFrame = frame
-    if track != nil:
+    if track != nil and track != embedRenderTrack:
       embedRenderTrack = track
+      renderFrameTreeWood.setLen(0)
+      placedTreeView = int32.low
     embedRenderFrameActive = true
     inc embedRenderFrameSeq
 
@@ -950,6 +954,7 @@ when defined(embedViewer):
     embedRenderTrack = nil
     renderFrameTreeWood.setLen(0)
     renderFrameChoppedApplied = 0
+    placedTreeView = int32.low
     inc embedRenderFrameSeq
 
 when defined(embedHooks):
@@ -1325,6 +1330,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     cameraDistance = DefaultCameraDistance
     cameraTarget = vec3(0)
     placedEditCount = 0
+    placedTreeView = int32.low
+    placedRestoreEpoch = 0
     framesSinceRebake = 0
     when defined(embedViewer):
       renderFrameTreeWood.setLen(0)
@@ -1552,25 +1559,33 @@ proc runGraphics*(network: NetworkMatch = nil,
       profileBlock "building models":
         buildingArt = loadBuildingArt(grove, factions = playerFactions)
 
+  proc treeEditCount(): int =
+    ## Global and player views have independent timelines of discovered stumps.
+    when defined(embedViewer):
+      if embedRenderFrameActive and embedRenderTrack != nil:
+        return embedRenderTrack.knownChoppedCount(viewMode - 1, embedRenderFrame.tick).int
+    run.world.knownTreeEdits(viewMode - 1).len
+
   when defined(embedViewer):
     proc syncRenderFrameTreeWood() =
       ## Applies monotonic chopped-tree edits onto a scratch array without touching World.
       if embedRenderTrack == nil or run == nil or run.world == nil:
         return
-      let base = run.world.map.treeWood
-      if renderFrameTreeWood.len != base.len:
+      let base {.cursor.} = run.world.map.treeWood
+      if renderFrameTreeWood.len != base.len or placedTreeView != viewMode:
         renderFrameTreeWood = base
         renderFrameChoppedApplied = 0
-      let target = clamp(embedRenderFrame.choppedTreeCount, 0'i32,
-        int32(embedRenderTrack.choppedTrees.len))
+      let
+        events {.cursor.} = embedRenderTrack.knownChoppedTrees(viewMode - 1)
+        target = treeEditCount().int32
       while renderFrameChoppedApplied < target:
-        let idx = int(embedRenderTrack.choppedTrees[renderFrameChoppedApplied].tileIdx)
+        let idx = int(events[renderFrameChoppedApplied].tileIdx)
         if idx >= 0 and idx < renderFrameTreeWood.len:
           renderFrameTreeWood[idx] = 0'i16
         inc renderFrameChoppedApplied
       while renderFrameChoppedApplied > target:
         dec renderFrameChoppedApplied
-        let idx = int(embedRenderTrack.choppedTrees[renderFrameChoppedApplied].tileIdx)
+        let idx = int(events[renderFrameChoppedApplied].tileIdx)
         if idx >= 0 and idx < renderFrameTreeWood.len:
           renderFrameTreeWood[idx] = base[idx]
 
@@ -1794,7 +1809,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         syncRenderFrameTreeWood()
         grove.plantGrove(scenery, renderFrameTreeWood)
         return
-    grove.plantGrove(scenery, run.world.treeWood)
+    grove.plantGrove(scenery, run.world.renderTreeWood(viewMode))
 
   proc drawWorldBuildings(viewProjection: Mat4) {.measure.} =
     ## Draws visible buildings immediately via cached prop VAOs with zero VBO rebuilds.
@@ -1892,7 +1907,6 @@ proc runGraphics*(network: NetworkMatch = nil,
       # Rendering never recomputes authoritative movement walkability.
       bakeTerrain(
         rebuildWalkability = false,
-        blockers = [run.world.blocker],
         retainEdges = showTiles
       )
       waterBodies.setLen(0)
@@ -1912,16 +1926,13 @@ proc runGraphics*(network: NetworkMatch = nil,
       shoreFieldsDirty = waterBodies.len > 0
       if shoreFieldsDirty and not preferences.simpleWater:
         prepareWaterEffects()
-      edgesDirty = false
+      edgesDirty = showTiles
     else:
       bakeProps()
       edgesDirty = true
-    when defined(embedViewer):
-      placedEditCount =
-        if embedRenderFrameActive: int(embedRenderFrame.choppedTreeCount)
-        else: run.world.terrainEdits.len
-    else:
-      placedEditCount = run.world.terrainEdits.len
+    placedEditCount = treeEditCount()
+    placedTreeView = viewMode
+    placedRestoreEpoch = run.world.restoreEpoch
     sceneDirty = false
     when defined(embedViewer):
       embedForceRebake = false
@@ -1932,8 +1943,8 @@ proc runGraphics*(network: NetworkMatch = nil,
       rebakeScene(initial = true)
 
   proc liveWalkable(layer, x, z: int): bool {.nimcall.} =
-    ## Supplies current blockers when the optional movement grid is visible.
-    layer == 0 and run.world.tileOpen(int32(x), int32(z))
+    ## The optional movement grid must not expose edits in fog.
+    layer == 0 and run.world.knownTileOpen(viewMode - 1, int32(x), int32(z))
   when not defined(embedHooks):
     cameraTarget = initialCameraTarget(run.world,
       if run.replayMode: 0'i32 else: options.playerSlot, primaryId)
@@ -3159,7 +3170,7 @@ proc runGraphics*(network: NetworkMatch = nil,
       )
       tile = groundTile(ground, mapHalf(), run.world.map.side)
       tree = grove.pickHarvestTree(
-        scenery, run.world.treeWood, window.mousePos.vec2, window.viewSize.vec2,
+        scenery, run.world.renderTreeWood(player + 1), window.mousePos.vec2, window.viewSize.vec2,
         viewProjection, cameraTarget.y
       )
       target = pickEntity(viewProjection, footprintId = structureAtTile(tile[0], tile[1]))
@@ -4352,12 +4363,9 @@ proc runGraphics*(network: NetworkMatch = nil,
             if embedRenderFrameActive: embedRenderFrame.over else: run.world.over
           else:
             run.world.over
-        activeEditCount =
-          when defined(embedViewer):
-            if embedRenderFrameActive: int(embedRenderFrame.choppedTreeCount)
-            else: run.world.terrainEdits.len
-          else:
-            run.world.terrainEdits.len
+        activeEditCount = treeEditCount()
+        treeViewChanged = placedTreeView != viewMode or
+          placedRestoreEpoch != run.world.restoreEpoch
       if not useRenderFrame:
         feedLvdActions()
       actionCam.direct(
@@ -4378,6 +4386,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           embedChrome or
           sceneDirty or
           embedForceRebake or
+          treeViewChanged or
           activeEditCount != placedEditCount or
           embedRenderFrameSeq != embedLastDrawnRenderFrameSeq or
           activeTick != embedLastDrawnTick or
@@ -4423,7 +4432,7 @@ proc runGraphics*(network: NetworkMatch = nil,
           clickMarks.advanceClickMarks(dt)
           attackClickMarks.advanceClickMarks(dt)
       inc framesSinceRebake
-      if activeEditCount != placedEditCount:
+      if treeViewChanged or activeEditCount != placedEditCount:
         sceneDirty = true
       let canRebakeScenery =
         when defined(embedViewer):
@@ -4431,7 +4440,9 @@ proc runGraphics*(network: NetworkMatch = nil,
             (embedScrubbing and framesSinceRebake >= 12)
         else:
           showTiles or framesSinceRebake >= RebakeFrameGap
-      if sceneDirty and canRebakeScenery:
+      # Viewers with equal discovered counts can still know different trees.
+      # Never let one player's props flash for a frame in another player's POV.
+      if sceneDirty and (treeViewChanged or canRebakeScenery):
         profileBlock "rebake":
           rebakeScene()
       if showTiles and edgesDirty:

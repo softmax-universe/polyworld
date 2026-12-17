@@ -98,7 +98,7 @@ type
     mapHash: uint64
     side: int32
     home: Tile2
-    terrainEditsLen: int
+    treeEditsLen: int
     lastTick: int32
     trees: seq[TreeSnapshotEntry]
   PlayerNeighborCache = object
@@ -531,22 +531,24 @@ proc buildSnapshot(w: World, player: int32) =
   ## two identical worlds always list the same ones.
   if playerTreeCaches.len <= pIdx:
     playerTreeCaches.setLen(pIdx + 1)
-  let tCache = addr playerTreeCaches[pIdx]
+  let
+    tCache = addr playerTreeCaches[pIdx]
+    treeEditsLen = w.knownTreeEdits(player).len
   var usedTreeCache = false
   if tCache.valid and tCache.worldPtr == cast[pointer](w) and
       tCache.restoreEpoch == w.restoreEpoch and
       tCache.mapHash == w.map.hash and tCache.side == side and
-      tCache.home == home and tCache.terrainEditsLen == w.terrainEdits.len and
+      tCache.home == home and tCache.treeEditsLen == treeEditsLen and
       w.tick >= tCache.lastTick:
     let snapStart = snapshot.len
     var allAlive = true
     for entry in tCache.trees:
-      let wood = w.treeWood[entry.id]
+      let wood = w.knownTreeWood(player, entry.id)
       if wood <= 0:
         allAlive = false
         break
       snapshot.add Observed(id: entry.id, kind: ObservedTree, owner: -1,
-        x: entry.x, y: entry.y, resource: wood.int32)
+        x: entry.x, y: entry.y, resource: wood)
     if allAlive:
       tCache.lastTick = w.tick
       usedTreeCache = true
@@ -568,11 +570,11 @@ proc buildSnapshot(w: World, player: int32) =
           template observeTree(column: int32) =
             let
               index = row + column
-              wood = w.treeWood[index]
+              wood = w.knownTreeWood(player, index)
             if wood > 0:
               tCache.trees.add TreeSnapshotEntry(id: index, x: column, y: y)
               snapshot.add Observed(id: index, kind: ObservedTree, owner: -1,
-                x: column, y: y, resource: wood.int32)
+                x: column, y: y, resource: wood)
               inc treeCount
               if treeCount == MaxObservedTrees:
                 break trees
@@ -588,7 +590,7 @@ proc buildSnapshot(w: World, player: int32) =
     tCache.mapHash = w.map.hash
     tCache.side = side
     tCache.home = home
-    tCache.terrainEditsLen = w.terrainEdits.len
+    tCache.treeEditsLen = treeEditsLen
     tCache.lastTick = w.tick
 
   appendObservedBuf(corpsesBuf)
@@ -1197,6 +1199,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   var
     routeWorld: World
     routeRevision = -1'i32
+    routeTreeEditsLen = -1
     routeMemory, routeRestore: uint64
     mineRoutes: Table[(int32, int32), int32]
   let nearestUnsaturatedMineProc: HostProc = proc(
@@ -1205,10 +1208,13 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     let w = game()
     if args[0] < 0:
       return NoEntity
+    let treeEditsLen = w.knownTreeEdits(playerId).len
     if routeWorld != w or routeRevision != w.pathTerrainRevision or
+        routeTreeEditsLen != treeEditsLen or
         routeMemory != w.buildingMemoryRevision(playerId) or routeRestore != w.restoreEpoch:
       routeWorld = w
       routeRevision = w.pathTerrainRevision
+      routeTreeEditsLen = treeEditsLen
       routeMemory = w.buildingMemoryRevision(playerId)
       routeRestore = w.restoreEpoch
       mineRoutes.clear()
@@ -1248,7 +1254,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   let nearestTreeProc: HostProc = proc(arguments: openArray[int32]): int32 =
     ## Uses the same distance ranking and stable ties as human woodcutters.
     if not game.map.inGrid(arguments[0], arguments[1]): return -1
-    game.nearestTree(tile2(arguments[0], arguments[1]))
+    game.nearestTree(tile2(arguments[0], arguments[1]), playerId)
   discard result.addFunction("nearestTree", 2, nearestTreeProc, 160)
 
   let nearestDropOffProc: HostProc = proc(

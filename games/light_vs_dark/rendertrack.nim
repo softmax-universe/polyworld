@@ -179,6 +179,7 @@ type
     posScale*: uint16
     appearanceCatalog*: seq[tuple[owner: uint8, kind: uint8]]
     choppedTrees*: seq[ChoppedTreeEvent]
+    seenChops: seq[seq[ChoppedTreeEvent]]
     firstExploredTick*: seq[seq[uint16]]
     activityBins*: seq[uint16]
     markers*: seq[RenderMarker]
@@ -221,6 +222,7 @@ type
     appearanceSeen: array[16, array[UnitKind, bool]]
     appearanceCatalog: seq[tuple[owner: uint8, kind: uint8]]
     choppedTrees: seq[ChoppedTreeEvent]
+    seenChops: seq[seq[ChoppedTreeEvent]]
     firstExploredTick: seq[seq[uint16]]
     prevExploredCount: seq[int32]
     prevExploredWords: seq[seq[uint64]]
@@ -1279,6 +1281,7 @@ proc initRenderTrackRecorder*(
     tickRateHz: uint8(TickRate),
     chunkTicks: max(1'u16, chunkTicks),
     posScale: choosePosScale(side),
+    seenChops: newSeq[seq[ChoppedTreeEvent]](seats),
     firstExploredTick: newSeq[seq[uint16]](seats),
     prevExploredCount: newSeq[int32](seats),
     prevExploredWords: newSeq[seq[uint64]](seats),
@@ -1760,13 +1763,15 @@ proc recordTick*(rec: RenderTrackRecorder, world: World) =
             rec.firstExploredTick[seat][t] == NeverExploredTick:
           rec.firstExploredTick[seat][t] = tickU16
 
-  # 2. Record monotonic chopped trees.
-  while rec.choppedTrees.len < world.terrainEdits.len:
-    let edit = world.terrainEdits[rec.choppedTrees.len]
-    rec.choppedTrees.add ChoppedTreeEvent(
-      tick: edit.tick,
-      tileIdx: uint32(max(0'i32, edit.index))
-    )
+  # 2. A seat may discover several older cuts together, in a different order
+  # from the real removals. Keep the tick each one was actually observed.
+  for seat in -1 ..< seats:
+    let
+      edits {.cursor.} = world.knownTreeEdits(seat.int32)
+      events = if seat < 0: addr rec.choppedTrees else: addr rec.seenChops[seat]
+    while events[].len < edits.len:
+      let edit = edits[events[].len]
+      events[].add ChoppedTreeEvent(tick: edit.tick, tileIdx: uint32(edit.index))
 
   # 3. Record appearance catalog + detect tick events and timeline markers.
   rec.curFrame.events.setLen(0)
@@ -1936,6 +1941,24 @@ proc buildActivityBins(tickActivity: openArray[uint32]): seq[uint16] =
       summed = uint64(result[bin]) + uint64(val)
     result[bin] = uint16(min(summed, uint64(uint16.high)))
 
+proc writeTreeEvents(buf: var seq[byte], events: openArray[ChoppedTreeEvent]) =
+  writeVarUint(buf, uint64(events.len))
+  var prevTick = 0'i32
+  for event in events:
+    writeVarInt(buf, int64(event.tick) - int64(prevTick))
+    prevTick = event.tick
+    writeVarUint(buf, uint64(event.tileIdx))
+
+proc readTreeEvents(r: var ByteReader): seq[ChoppedTreeEvent] =
+  let count = r.readVarUint()
+  if count > uint64((r.len - r.pos) div 2):
+    raise newException(RenderTrackError, "Invalid tree edit count")
+  result.setLen(int(count))
+  var prevTick = 0'i32
+  for event in result.mitems:
+    prevTick = int32(int64(prevTick) + r.readVarInt())
+    event = ChoppedTreeEvent(tick: prevTick, tileIdx: uint32(r.readVarUint()))
+
 proc finishRenderTrack*(rec: RenderTrackRecorder): seq[byte] =
   ## Finalizes any open chunk and serializes the complete `LVDTRACK` binary stream.
   rec.flushChunk()
@@ -1953,12 +1976,7 @@ proc finishRenderTrack*(rec: RenderTrackRecorder): seq[byte] =
     writeU8(metaRaw, entry.kind)
 
   # Chopped trees.
-  writeVarUint(metaRaw, uint64(rec.choppedTrees.len))
-  var prevChopTick = 0'i32
-  for ev in rec.choppedTrees:
-    writeVarInt(metaRaw, int64(ev.tick) - int64(prevChopTick))
-    prevChopTick = ev.tick
-    writeVarUint(metaRaw, uint64(ev.tileIdx))
+  writeTreeEvents(metaRaw, rec.choppedTrees)
 
   # Activity bins.
   let bins = buildActivityBins(rec.tickActivity)
@@ -1983,6 +2001,13 @@ proc finishRenderTrack*(rec: RenderTrackRecorder): seq[byte] =
     for t in rec.firstExploredTick[seat]:
       writeU16(metaRaw, t)
   rec.stats.rawMetaExploredBytes = metaRaw.len - exploredStart
+
+  # Optional metadata tail. Existing v1 readers stop after firstExploredTick.
+  if rec.choppedTrees.len > 0:
+    let seenStart = metaRaw.len
+    for events in rec.seenChops:
+      writeTreeEvents(metaRaw, events)
+    rec.stats.rawMetaOtherBytes += metaRaw.len - seenStart
 
   let metaCompressed =
     if metaRaw.len > 0:
@@ -2096,15 +2121,7 @@ proc openRenderTrack*(bytes: openArray[byte]): RenderTrack =
   for i in 0 ..< catCount:
     result.appearanceCatalog[i] = (mr.readU8(), mr.readU8())
 
-  let chopCount = int(mr.readVarUint())
-  result.choppedTrees.setLen(chopCount)
-  var prevChopTick = 0'i32
-  for i in 0 ..< chopCount:
-    prevChopTick = int32(int64(prevChopTick) + mr.readVarInt())
-    result.choppedTrees[i] = ChoppedTreeEvent(
-      tick: prevChopTick,
-      tileIdx: uint32(mr.readVarUint())
-    )
+  result.choppedTrees = mr.readTreeEvents()
 
   let binCount = int(mr.readVarUint())
   result.activityBins.setLen(binCount)
@@ -2134,6 +2151,10 @@ proc openRenderTrack*(bytes: openArray[byte]): RenderTrack =
     result.firstExploredTick[seat] = newSeq[uint16](tiles)
     for t in 0 ..< tiles:
       result.firstExploredTick[seat][t] = mr.readU16()
+  if mr.pos < mr.len:
+    result.seenChops.setLen(int(result.seatCount))
+    for events in result.seenChops.mitems:
+      events = mr.readTreeEvents()
 
   # Parse chunk index table.
   result.chunkOffsets.setLen(chunkCount)
@@ -2184,6 +2205,53 @@ proc decodeChunkFrames(track: RenderTrack, chunkIdx: int): seq[RenderFrame] =
   result[0] = decodeAnchorFrame(r, seatCount, sightBytes, track.posScale)
   for i in 1 ..< int(entry.tickCount):
     result[i] = decodeDeltaFrame(r, result[i - 1], track.posScale)
+
+proc reconstructSeenChops(track: RenderTrack) =
+  ## Legacy v1 metadata has only the global removal timeline. Recover each
+  ## seat's first sighting once, on first POV use, without displacing cached
+  ## playback chunks or treating already explored terrain as visible.
+  track.seenChops.setLen(int(track.seatCount))
+  if track.choppedTrees.len == 0: return
+  var
+    pending = newSeq[seq[uint32]](int(track.seatCount))
+    applied = 0
+  for chunk, entry in track.chunkOffsets:
+    if entry.startTick + entry.tickCount.int32 <= track.choppedTrees[0].tick:
+      continue
+    for frame in track.decodeChunkFrames(chunk):
+      while applied < frame.choppedTreeCount and applied < track.choppedTrees.len:
+        for tiles in pending.mitems:
+          tiles.add track.choppedTrees[applied].tileIdx
+        inc applied
+      for seat, tiles in pending.mpairs:
+        var remaining = 0
+        for tile in tiles:
+          if frame.isTileVisible(seat, tile.int):
+            track.seenChops[seat].add ChoppedTreeEvent(tick: frame.tick, tileIdx: tile)
+          else:
+            tiles[remaining] = tile
+            inc remaining
+        tiles.setLen(remaining)
+
+proc knownChoppedTrees*(track: RenderTrack, seat: int32): lent seq[ChoppedTreeEvent] =
+  ## A timeline per POV. Only the global viewer gets actual removal times.
+  let empty {.global.}: seq[ChoppedTreeEvent] = @[]
+  if seat < 0: return track.choppedTrees
+  if seat >= track.seatCount.int32: return empty
+  if track.seenChops.len == 0:
+    track.reconstructSeenChops()
+  track.seenChops[seat]
+
+proc knownChoppedCount*(track: RenderTrack, seat, tick: int32): int32 =
+  ## The prefix known at this tick, including all simultaneous discoveries.
+  let events {.cursor.} = track.knownChoppedTrees(seat)
+  var lo = 0
+  var hi = events.len
+  while lo < hi:
+    let mid = (lo + hi) div 2
+    if events[mid].tick <= tick: lo = mid + 1
+    else: hi = mid
+  lo.int32
 
 proc findChunkIndex(track: RenderTrack, tick: int32): int =
   let n = track.chunkOffsets.len

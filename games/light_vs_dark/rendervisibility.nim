@@ -7,6 +7,14 @@ import content, maps, sim
 type RenderVisibilityMask* = enum
   CurrentSightMask, TerrainMemoryMask
 
+proc renderTreeWood*(world: World, viewMode: int32): seq[int16] =
+  ## Props and mouse picking only need the standing/stump distinction. Rebuild
+  ## it from the original forest and this observer's discoveries on demand.
+  if viewMode == 0: return world.treeWood
+  result = world.map.treeWood
+  for edit in world.knownTreeEdits(viewMode - 1):
+    result[edit.index] = 0
+
 proc renderTileVisible*(world: World, viewMode, x, y: int32): bool =
   world.map.inGrid(x, y) and
     (viewMode == 0 or world.visible(viewMode - 1, x, y))

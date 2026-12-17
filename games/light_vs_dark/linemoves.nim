@@ -141,7 +141,8 @@ type LineConnectivity = object
   selected: seq[int32]
   labels, queue: seq[int]
 
-proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
+proc refresh(cache: var LineConnectivity, world: World, player: int32,
+    ids: seq[int32]): bool =
   ## Compare exact openness, occupants and eligible units so changes invalidate
   ## the preview even without a simulation tick or pointer movement.
   let side = world.map.side.int
@@ -150,7 +151,8 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
   for unit in world.units:
     if unit.state != UnitDying and not unit.state.isInsideBuilding and
         unit.hp > 0 and
-        unit.id notin selected and world.map.inGrid(unit.tile):
+        unit.id notin selected and world.map.inGrid(unit.tile) and
+        world.unitVisible(player, unit):
       occupants.add SlotBody(position: unit.body.pos, radius: unit.body.radius)
   # Bodies reserve space at destinations. Only terrain and static blockers
   # divide the map: opposing units in contact can share a walkable tile.
@@ -163,7 +165,8 @@ proc refresh(cache: var LineConnectivity, world: World, ids: seq[int32]): bool =
     result = true
   for cell in 0 ..< cache.open.len:
     inc lastLinePlanWork.validationCells
-    let isOpen = world.map.passable[cell] == 1 and world.blocker[cell] == 0
+    let isOpen = world.map.passable[cell] == 1 and
+      world.knownBlocker(player, cell.int32) == NoEntity
     if cache.open[cell] != isOpen:
       cache.open[cell] = isOpen
       result = true
@@ -228,7 +231,7 @@ proc nearestSlot(cache: LineConnectivity, component: int, sample: LinePoint,
   proc consider(tile: Tile2, cell: int, offset: FixedVec2): bool =
     ## Fits the point to static terrain using the simulation's own clearance.
     let target = LineDestination(unitId: unit.id, tile: tile,
-      offset: cache.world.legalGoalOffset(unit, tile, offset))
+      offset: cache.world.legalGoalOffset(unit, tile, offset, unit.owner))
     if not slots.slotClear(side, target, unit.body.radius):
       return false
     let cost = distanceSquared(target.destinationPoint(), sample)
@@ -268,7 +271,7 @@ proc nearestSlot(cache: LineConnectivity, component: int, sample: LinePoint,
     if best.tile != NoTile and bestDistance < outsideDistance*outsideDistance: break
   best
 
-proc planLineMove(world: World, ids: seq[int32],
+proc planLineMove(world: World, player: int32, ids: seq[int32],
     stroke: openArray[LinePoint], cache: var LineConnectivity,
     refreshed = false): seq[LineDestination] =
   ## Fits all units in rows, then chooses distinct reachable points.
@@ -276,7 +279,7 @@ proc planLineMove(world: World, ids: seq[int32],
   let samples = formationSamples(stroke, ids.len)
   if samples.len == 0: return
   let side = world.map.side.int
-  if not refreshed: discard cache.refresh(world, ids)
+  if not refreshed: discard cache.refresh(world, player, ids)
   # Deterministic pair-exchange assignment minimizes total travel length;
   # crossing straight segments can be uncrossed by a cheaper swap.
   var assignment = newSeq[int](ids.len)
@@ -313,7 +316,7 @@ proc planLineMove(world: World, ids: seq[int32],
 proc planLineMove*(world: World, player: int32, selected: openArray[int32],
     stroke: openArray[LinePoint]): seq[LineDestination] =
   var cache: LineConnectivity
-  world.planLineMove(world.eligibleLineUnits(player, selected), stroke, cache)
+  world.planLineMove(player, world.eligibleLineUnits(player, selected), stroke, cache)
 
 type
   LineRelease* = enum
@@ -386,9 +389,9 @@ proc updateLine*(gesture: var LineGesture, world: World, selected: openArray[int
     # Skip assignment and reachability entirely for a shared destination.
     gesture.targets = @[groundDestination(ground, world.map.side)]
   elif moved or wasPoint or gesture.targets.len == 0:
-    gesture.targets = world.planLineMove(ids, gesture.stroke, gesture.connectivity)
-  elif gesture.connectivity.refresh(world, ids):
-    gesture.targets = world.planLineMove(ids, gesture.stroke,
+    gesture.targets = world.planLineMove(gesture.player, ids, gesture.stroke, gesture.connectivity)
+  elif gesture.connectivity.refresh(world, gesture.player, ids):
+    gesture.targets = world.planLineMove(gesture.player, ids, gesture.stroke,
       gesture.connectivity, refreshed = true)
 
 proc targetsReachable(gesture: var LineGesture, world: World): bool =
@@ -397,7 +400,7 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
   let ids = world.eligibleLineUnits(gesture.player, gesture.selection)
   var assigned = initHashSet[int32]()
   lastLinePlanWork = LinePlanWork()
-  discard gesture.connectivity.refresh(world, ids)
+  discard gesture.connectivity.refresh(world, gesture.player, ids)
   let side = gesture.connectivity.side
   var slots = initTable[int, seq[SlotBody]]()
   for body in gesture.connectivity.occupants:
@@ -412,7 +415,7 @@ proc targetsReachable(gesture: var LineGesture, world: World): bool =
     let destination = world.map.tileIndex(target.tile).int
     if gesture.connectivity.labels[origin] <= 0 or
         gesture.connectivity.labels[origin] != gesture.connectivity.labels[destination] or
-        world.legalGoalOffset(unit, target.tile, target.offset) != target.offset or
+        world.legalGoalOffset(unit, target.tile, target.offset, gesture.player) != target.offset or
         not slots.slotClear(side, target, unit.body.radius):
       return false
     slots.reserve(side, SlotBody(position: target.destinationPosition(),

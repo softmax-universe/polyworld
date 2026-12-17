@@ -3,7 +3,7 @@
 import std/[algorithm, math, unittest]
 import opengl, vmath, windy
 import polyworld/[quadterrain, rtscameras]
-import ../[content, controls, groves, maps, sim, treeorders]
+import ../[content, controls, groves, maps, rendervisibility, sim, targetfeedback, treeorders]
 
 proc project(point: Vec3, vp: Mat4, size: Vec2): Vec2 =
   let clip = vp * vec4(point, 1)
@@ -108,6 +108,28 @@ suite "LvD contextual tree harvesting":
     check grove.trees.hasProp(stump)
     let tile = tile2(tree mod map.side, tree div map.side)
     check game.world.tileOpen(tile)
+    # The opposing view retains the exact same canopy, click target and flash
+    # until its scout sees the clearing. Global observers see the stump.
+    let
+      otherView = DarkPlayer + 1
+      hidden = game.world.renderTreeWood(otherView)
+      hashBefore = game.stateHash()
+    var flash: TargetFeedback
+    flash.flashTarget(HarvestTreeFlash, tree, DarkPlayer)
+    check not game.world.visible(DarkPlayer, tile)
+    check clicked.sceneryModel(game.world.renderTreeWood(0)) == stump
+    check clicked.sceneryModel(game.world.renderTreeWood(LightPlayer + 1)) == stump
+    check clicked.standingTree(hidden)
+    check grove.pickHarvestTree(placements, hidden, pointer, size, vp, planeY) == tree
+    check flash.targetFlashVisible(game.world)
+    check game.stateHash() == hashBefore
+    let save = game.world.clone()
+    discard game.world.spawnUnit(DarkPlayer, PeonUnit, tile)
+    game.world.rebuildVision()
+    check clicked.sceneryModel(game.world.renderTreeWood(otherView)) == stump
+    check not flash.targetFlashVisible(game.world)
+    game.world.restore(save)
+    check clicked.standingTree(game.world.renderTreeWood(otherView))
     let worker = game.world.units[0]
     doAssert game.world.applyMove(LightPlayer, worker.id, tile.x, tile.y,
       append = worker.isInsideBuilding)

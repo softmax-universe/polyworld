@@ -1887,7 +1887,9 @@ proc drawUi*(
           else: rgbx(42, 68, 112, 255)
         else:
           case run.world.map.kinds[index]
-          of 5'u8: rgbx(32, 62, 38, 255)
+          of uint8(TreeTile):
+            if run.world.knownTreeWood(viewMode - 1, index) > 0: rgbx(32, 62, 38, 255)
+            else: rgbx(66, 96, 58, 255)
           of 1'u8: rgbx(146, 128, 88, 255)
           of uint8(MarshTile): rgbx(70, 126, 145, 255)
           else: rgbx(66, 96, 58, 255)

@@ -99,6 +99,8 @@ import
   test_soft_bodies,
   test_mine_perimeter,
   test_mine_fog,
+  test_tree_fog,
+  test_tree_rendertrack,
   test_building_fog,
   test_tower_site_fog,
   test_placement_grid,

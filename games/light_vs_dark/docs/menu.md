@@ -183,10 +183,11 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 **Surrender** gives your living units and standing buildings to the
 highest-scoring active ally. Equal scores are resolved in seat order.
-If you have no remaining ally, nobody can command your forces. They defend
-themselves against all remaining players. These defenders do not count
-toward victory. A two-team game ends when the last member of one team
-surrenders, even if that team's towers and units are still standing.
+If you have no remaining ally, your forces join a single hostile team
+with all other abandoned forces. They share vision and automatically
+attack active players while leaving one another alone. Nobody can command
+this team, and it does not count toward victory. A two-team game ends
+when the last member of one team surrenders.
 
 **Quit to Main Menu** asks you to confirm surrender and quit. Closing the
 desktop game during a match also opens a confirmation. Choosing **Yes** sends

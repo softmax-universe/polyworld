@@ -29,6 +29,7 @@ type
     settings*: DiplomacySettings
     players*, nextOfferId*: int32
     pairs*: seq[Relation]
+    hostileTeamMask: uint64 # Uncontrolled seats, separate from the original scoring teams.
 
 proc validate*(settings: DiplomacySettings) =
   ## Rejects invalid timings and team identifiers before match creation.
@@ -143,12 +144,23 @@ proc advance*(diplomacy: var Diplomacy, tick: int32) =
       else:
         discard
 
+proc onHostileTeam*(diplomacy: Diplomacy, player: int32): bool {.inline.} =
+  ## Only surrender without a living ally leaves forces on the hostile team.
+  player >= 0 and player < diplomacy.players and
+    (diplomacy.hostileTeamMask and (1'u64 shl player)) != 0
+
 proc eliminate*(diplomacy: var Diplomacy, player: int32, abandoned = false) =
-  ## An abandoned army is hostile even to players who were at peace.
+  ## Abandoned forces share sight and defend one another against all players.
+  if player < 0 or player >= diplomacy.players or diplomacy.onHostileTeam(player): return
+  if abandoned:
+    diplomacy.hostileTeamMask = diplomacy.hostileTeamMask or (1'u64 shl player)
   for other in 0'i32 ..< diplomacy.players:
     let index = diplomacy.pairIndex(player, other)
     if index >= 0:
-      let state = if abandoned or diplomacy.pairs[index].state == AtWar: AtWar else: Neutral
+      let state =
+        if abandoned and diplomacy.onHostileTeam(other): Allied
+        elif abandoned or diplomacy.pairs[index].state == AtWar: AtWar
+        else: Neutral
       diplomacy.pairs[index] = Relation(state: state)
 
 proc apply*(
@@ -158,7 +170,8 @@ proc apply*(
   offerId = 0'i32
 ): bool =
   ## Validates one explicit command without changing rejected state.
-  if not diplomacy.settings.enabled:
+  if not diplomacy.settings.enabled or diplomacy.onHostileTeam(player) or
+      diplomacy.onHostileTeam(other):
     return false
   let index = diplomacy.pairIndex(player, other)
   if index < 0:

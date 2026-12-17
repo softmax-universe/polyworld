@@ -3001,7 +3001,9 @@ proc recordHit(w: World, id, amount, attacker: int32, origin: Tile2,
     friendlyFire = false, meleeSource = NoEntity, slowRider = false) =
   ## Check eligibility at impact. A worker entering a mine later in the tick
   ## keeps the hit it already took outside.
-  if attacker >= 0 and not friendlyFire and not w.entityHostile(attacker, id):
+  # Even a stone already in flight must spare a new hostile teammate.
+  if attacker >= 0 and (not friendlyFire or w.diplomacy.onHostileTeam(attacker)) and
+      not w.entityHostile(attacker, id):
     return
   if id.isUnitId:
     let index = w.unitIndex(id)

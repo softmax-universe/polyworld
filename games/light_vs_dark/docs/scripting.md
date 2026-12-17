@@ -59,8 +59,9 @@ the uniform command delay). It cannot surrender another player. A surrendered pl
 receiving bot decisions. Living units and standing buildings pass together
 to the highest-scoring active ally, with ties resolved by seat order.
 Alliances already ending are ineligible. Without an ally, the surrendered
-seat's forces reject all orders and defend themselves against everyone.
-They do not count toward victory. The game resolves simultaneous
+seat's forces join the same hostile team as all other abandoned forces.
+They share vision, reject all orders and automatically attack active
+players. The hostile team cannot win. The game resolves simultaneous
 surrenders together at the end of the tick.
 
 `shouldSurrender()` is an optional read-only query returning `0` or `1`. It

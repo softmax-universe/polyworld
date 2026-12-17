@@ -55,8 +55,9 @@ and its last known wood amount unchanged on your map. Scouting the tile
 updates `obsResource`, `nearestTree` and `tilePassable` together.
 
 Surrender gives the base and units to the highest-scoring active ally,
-breaking ties by seat order. With no ally, the defenders are hostile to
-everyone and nobody can issue them orders. They do not count toward victory.
+breaking ties by seat order. With no ally, the defenders join a single
+hostile team with all other abandoned forces. They share vision and attack
+active players. Nobody can command this team, and it cannot win.
 
 Units, buildings, terrain, trees, rocks, and player symbols use the cleared
 Polyworld art library. Player colors and building trims vary between matches

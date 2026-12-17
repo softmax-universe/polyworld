@@ -97,6 +97,27 @@ block offers:
   diplomacy.eliminate(2)
   doAssert diplomacy.relation(0, 2).state == Neutral
 
+block hostileTeam:
+  var diplomacy = initDiplomacy(64, FastDiplomacy)
+  doAssert diplomacy.apply(63, 0, 1, DeclareWar)
+  diplomacy.eliminate(63, abandoned = true)
+  doAssert diplomacy.atWar(0, 63)
+  doAssert not diplomacy.apply(0, 63, 2, OfferPeace)
+  diplomacy.eliminate(1) # An ordinary elimination leaves no hostile team member.
+  diplomacy.eliminate(0, abandoned = true)
+  diplomacy.eliminate(2, abandoned = true)
+  doAssert not diplomacy.apply(0, 63, 3, EndAlliance)
+  diplomacy.advance(100 * TickRate)
+  for seat in [0'i32, 2, 63]:
+    doAssert diplomacy.onHostileTeam(seat)
+    doAssert diplomacy.atWar(seat, 3)
+    doAssert not diplomacy.sharesVision(seat, 1)
+    for ally in [0'i32, 2, 63]:
+      if ally != seat:
+        doAssert diplomacy.relation(seat, ally).state == Allied
+  doAssert not diplomacy.onHostileTeam(1)
+  doAssert diplomacy.relation(3, 4).state == Neutral
+
 echo "Testing combat permissions, shared vision, and independent snapshots"
 block combatAndVision:
   # Keep the war-permission check independent of generated terrain blockers.

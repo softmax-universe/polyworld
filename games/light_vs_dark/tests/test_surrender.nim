@@ -170,7 +170,85 @@ block lastMemberOfThreeTeams:
   doAssert world.applySurrender(3)
   world.tickWorld(nil)
   doAssert world.over and world.winner == 2
-echo "PASS abandoned armies remain independent and cannot prevent victory"
+echo "PASS abandoned armies cannot prevent victory"
+
+block commonHostileTeam:
+  let
+    world = newWorld(openTrafficMap(4), 10000)
+    tower = world.addFixtureBuilding(0, TowerBuilding, 20, 20,
+      upgrade = GuardTowerUpgrade)
+    towerHp = world.buildings[world.buildingIndex(tower)].hp
+    home = world.hall(0)
+    guard = world.spawnUnit(1, SoldierUnit, tile2(24, 20))
+    soldier = world.units[world.unitIndex(guard)]
+    before = soldier.hp
+  doAssert world.applyHoldFire(1, guard, true)
+  doAssert world.applySurrender(0)
+  # The tower starts out hostile to the still-controlled soldier.
+  for tick in 0 ..< TickRate:
+    world.tickWorld(nil)
+    if world.projectiles.len > 0: break
+  doAssert world.projectiles.len > 0
+  doAssert world.projectiles[0].targetId == guard
+  doAssert world.applySurrender(1)
+  doAssert world.diplomacy.relation(0, 1).state == Allied
+  doAssert world.towerTarget(world.buildings[world.buildingIndex(tower)]) == NoEntity
+  for player in 0'i32 .. 3'i32:
+    doAssert not world.applyMove(player, guard, 40, 40)
+    doAssert not world.applyTrain(player, home, PeonUnit.ord.int32)
+  for owner in [0'i32, 1'i32]:
+    for enemy in [2'i32, 3'i32]:
+      doAssert world.atWar(owner, enemy) and world.atWar(enemy, owner)
+  # Only the tower can reach the first target. Only the guard can reach the second.
+  let
+    left = world.spawnUnit(2, SoldierUnit, tile2(17, 20))
+    right = world.spawnUnit(3, SoldierUnit, tile2(28, 20))
+    first = world.units[world.unitIndex(left)]
+    second = world.units[world.unitIndex(right)]
+  for target in [first, second]:
+    doAssert world.applyHoldFire(target.owner, target.id, true)
+    doAssert world.applyHoldPosition(target.owner, target.id, true)
+  for tick in 0 ..< TickRate * 6:
+    world.tickWorld(nil)
+    if first.hp < before and second.hp < before: break
+  doAssert soldier.hp == before, "An arrow in flight must spare a new teammate"
+  doAssert world.buildings[world.buildingIndex(tower)].hp == towerHp
+  doAssert first.hp < before and second.hp < before
+  doAssert not world.over
+  doAssert world.applySurrender(2)
+  world.tickWorld(nil)
+  doAssert world.over and world.winner == 3
+echo "PASS abandoned armies share an uncontrolled team and only attack active players"
+
+block abandonedStoneInFlight:
+  let
+    world = newWorld(openTrafficMap(4), 10000)
+    siege = world.spawnUnit(0, CatapultUnit, tile2(20, 20))
+    target = world.spawnUnit(1, CatapultUnit, tile2(26, 20))
+  doAssert world.applyHoldFire(1, target, true)
+  doAssert world.applySurrender(0)
+  for tick in 0 ..< TickRate * 4:
+    world.tickWorld(nil)
+    if world.projectiles.len > 0 and world.projectiles[0].impactTick > 0: break
+  doAssert world.projectiles.len == 1
+  let shot = world.projectiles[0]
+  doAssert shot.kind == SiegeStone and shot.sourceId == siege and shot.targetId == target
+  doAssert shot.impactTick > world.tick
+  # All three catapults stay inside the blast. Only the active player takes damage.
+  let
+    neighbor = world.spawnUnit(1, CatapultUnit, tile2(26, 21))
+    enemy = world.spawnUnit(2, CatapultUnit, tile2(26, 19))
+    before = world.units[world.unitIndex(target)].hp
+  doAssert world.applyHoldFire(2, enemy, true)
+  doAssert world.applySurrender(1)
+  for tick in world.tick ..< shot.impactTick:
+    world.tickWorld(nil)
+  for id in [target, neighbor]:
+    let unit = world.units[world.unitIndex(id)]
+    doAssert catapultSplashContains(shot.destination, unit.body.pos)
+    doAssert unit.hp == before
+  doAssert world.units[world.unitIndex(enemy)].hp == before - unitOf(0, CatapultUnit).splash
+echo "PASS airborne hostile siege stones spare new teammates on impact"
 
 block abandonedDefensesFightFormerNeutrals:
   let

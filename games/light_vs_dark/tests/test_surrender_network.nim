@@ -187,6 +187,30 @@ block abandonedArmyRejectsLateInput:
     doAssert session.game.recorder.data.actions[0].kind == ActionSurrender
   fixture.verifyReplays(initial)
 
+block commonHostileTeamReplay:
+  clearPlayerCommands()
+  let fixture = newFixture(4)
+  for seat in 2'u32 .. 3'u32:
+    fixture.clients[0].send(RoomMessage(kind: ClaimSeat, seat: seat,
+      name: "Kingdom " & $seat, seatKind: BotSeat))
+  fixture.exchange()
+  fixture.begin()
+  let initial = fixture.sessions[0].game.world.clone()
+  for seat, session in fixture.sessions:
+    doAssert session.game.applySurrender(seat.int32)
+    session.flushSubmissions()
+  fixture.exchange()
+  fixture.advanceMatch()
+  for session in fixture.sessions:
+    let world = session.game.world
+    doAssert not session.finished and session.client.error.len == 0
+    doAssert world.diplomacy.sharesVision(0, 1)
+    doAssert world.visible(0, world.map.hallOrigin[1])
+    doAssert world.visible(1, world.map.hallOrigin[0])
+    doAssert world.atWar(0, 2) and world.atWar(1, 3)
+    doAssert session.game.recorder.data.actions.len == 2
+  fixture.verifyReplays(initial)
+
 block transferredArmySurvivesLateInputAndLeave:
   clearPlayerCommands()
   let fixture = newFixture(3)

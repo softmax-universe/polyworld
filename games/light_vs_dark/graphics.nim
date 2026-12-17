@@ -1074,7 +1074,7 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
   sk.menuLabel("Surrender your kingdom?", origin, 464)
   sk.menuLabel("Your highest-scoring ally inherits your forces.",
     origin + vec2(0, 52), 464)
-  sk.menuLabel("Without allies, your forces defend on their own.",
+  sk.menuLabel("With no ally, they join the hostile team.",
     origin + vec2(0, 88), 464)
   if paused:
     sk.menuLabel("The paused match will resume when you surrender.",

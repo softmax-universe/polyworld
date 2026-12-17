@@ -40,6 +40,10 @@ You can plan in fog. If you spot an enemy unit or building on a
 planned site, the worker drops that site and keeps the rest of its orders.
 
 Starting gold mines contain 45,000 gold. Expansion mines contain 25,000 gold.
+Mine locations are public. Your bot sees a mine's starting amount until you
+or an ally scouts it. In fog, `obsResource(i)` and mine searches use the
+last amount your team saw.
+
 Units, buildings, terrain, trees, rocks, and player symbols use the cleared
 Polyworld art library. Player colors and building trims vary between matches
 and remain consistent when replaying a match.

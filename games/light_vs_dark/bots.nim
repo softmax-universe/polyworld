@@ -57,7 +57,7 @@ type
     state*: int32
     flags*: int32
     resource*: int32
-      ## Gold in a mine, carried resources, wood on a tree, or corpse ticks left.
+      ## Last known mine gold, carried resources, tree wood or corpse ticks left.
     mineAssignment*: int32
       ## The worker's mine throughout its round trip. Own units only.
   OverlordDataSlot = enum
@@ -289,7 +289,7 @@ proc observeUnitDirect(unit: Unit, own: bool): Observed {.inline.} =
     mineAssignment: if own: unit.sourceId else: NoEntity
   )
 
-proc observeBuilding(structure: ptr Building): Observed {.inline.} =
+proc observeBuilding(structure: ptr Building, knownGold = 0'i32): Observed {.inline.} =
   Observed(
     id: structure.id,
     kind: if structure.owner < 0: ObservedMine else: ObservedBuilding,
@@ -301,7 +301,7 @@ proc observeBuilding(structure: ptr Building): Observed {.inline.} =
     maxHp: structure.maxHp,
     state: int32(structure.state.ord),
     flags: buildingFlags(structure),
-    resource: structure.goldLeft
+    resource: knownGold
   )
 
 proc resetObsLookup() {.inline.} =
@@ -470,7 +470,7 @@ proc buildSnapshot(w: World, player: int32) =
         snapshot.add entry
         inc ownBuildingCount
     elif structure.owner < 0:
-      neutralMinesBuf.add observeBuilding(structure)
+      neutralMinesBuf.add observeBuilding(structure, w.knownMineGold(player, structure[]))
     elif structure.state != BuildingDying and visStamp != nil:
       var vis = false
       let
@@ -1176,7 +1176,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
 
   let nearestUnassignedMineProc: HostProc = proc(
       args: openArray[int32]): int32 =
-    ## Finds the closest live mine with no worker assigned by this player.
+    ## Finds the closest mine believed to have gold with no worker assigned by this player.
     let w = game()
     if not w.map.inGrid(args[0], args[1]) or args[2] < 0:
       return NoEntity

@@ -52,8 +52,11 @@ block goldDepositWorkerCountTracksActiveMiners:
   doAssert moved
   doAssert w.mineWorkerCount(mine.id, 0) == 2
 
-  # Depleting the mine yields 0.
+  # Only a witnessed depletion can clear the player's count.
+  discard w.spawnUnit(0, PeonUnit, tile2(56, 40))
   w.buildings[w.buildingIndex(mine.id)].goldLeft = 0
+  w.rebuildVision()
+  doAssert w.buildingVisible(0, mine)
   doAssert w.mineWorkerCount(mine.id, 0) == 0
 
 echo "Mine worker count tests passed"

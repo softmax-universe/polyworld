@@ -88,10 +88,43 @@ block groundAndDepletedResourcesAreSafe:
   let origin = w.buildings[mine].origin
   doAssert w.applySetRally(0, hall, origin.x.int32, origin.y.int32)
   w.buildings[mine].goldLeft = 0
+  discard w.spawnUnit(0, PeonUnit, tile2(56, 40))
+  w.rebuildVision()
+  doAssert w.buildingVisible(0, w.buildings[mine])
   doAssert w.applyTrain(0, hall, PeonUnit.ord.int32)
   let emptyMine = w.nextTrained()
   doAssert emptyMine.state notin {UnitToMine, UnitInMine}
   doAssert emptyMine.sourceId == NoEntity
+
+block hiddenDepletionCannotBeProbedWithOrders:
+  let
+    (w, hall) = fixture()
+    mine = w.buildingIndex(FirstMineId)
+    origin = w.buildings[mine].origin
+    worker = w.spawnUnit(0, PeonUnit, tile2(12, 12))
+  w.buildings[mine].goldLeft = 0
+  w.rebuildVision()
+  doAssert not w.buildingVisible(0, w.buildings[mine])
+  doAssert w.applyHarvest(0, worker, FirstMineId, 0)
+  doAssert w.units[w.unitIndex(worker)].state == UnitToMine
+  doAssert w.mineWorkerCount(FirstMineId, 0) == 1
+  doAssert w.mineWorkerCount(FirstMineId, -1) == 0
+  doAssert w.applyMove(0, worker, 13, 12)
+  doAssert w.applySetRally(0, hall, origin.x.int32, origin.y.int32)
+  doAssert w.buildings[w.buildingIndex(hall)].rallyKind == RallyGold
+  doAssert w.applyTrain(0, hall, PeonUnit.ord.int32)
+  let trained = w.nextTrained()
+  doAssert trained.state == UnitToMine and trained.sourceId == FirstMineId
+
+  # The worker discovers the empty deposit on the way and can never take gold.
+  for tick in 0 ..< TickRate * 90:
+    w.tickWorld(nil)
+    if trained.state != UnitToMine: break
+  doAssert w.buildingVisible(0, w.buildings[mine])
+  doAssert trained.state == UnitIdle and trained.carryGold == 0
+  doAssert not w.applyHarvest(0, worker, FirstMineId, 0)
+  doAssert w.applySetRally(0, hall, origin.x.int32, origin.y.int32)
+  doAssert w.buildings[w.buildingIndex(hall)].rallyKind == RallyMove
 
 block soldiersNeverReceiveHarvestAssignments:
   let

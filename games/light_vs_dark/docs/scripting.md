@@ -212,6 +212,16 @@ movement, provide vision or accept attacks. Destroying their building lets them
 exit safely when an adjacent tile is available. There is no additional
 unloading delay outside the depot.
 
+Mine locations are public. For a mine (`obsKind(i) = 3`), `obsResource(i)`
+starts at the map's initial gold amount. It updates whenever you or an ally
+can see any tile of the mine, even between script decisions. In fog it
+keeps the last amount you saw.
+
+`nearestMine(x, y)`, `nearestUnassignedMine`, `nearestUnsaturatedMine`,
+harvest orders and rally orders all use that same amount. A worker can
+head toward a mine that ran dry in fog. It collects nothing on arrival
+if the mine is empty.
+
 `nearestUnassignedMine(x, y, maxDistance)` finds the closest nonempty mine
 within the given tile distance with no worker from your player assigned, or
 returns 0. It counts assignments through delivery and sees direct harvest

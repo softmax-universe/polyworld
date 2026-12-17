@@ -2175,8 +2175,7 @@ proc runGraphics*(network: NetworkMatch = nil,
         else: -1'i32
     for structure in run.world.buildings:
       if structure.kind != GoldMineBuilding or structure.hp <= 0 or
-          structure.state == BuildingDying or structure.goldLeft <= 0 or
-          not shownBuilding(structure):
+          structure.state == BuildingDying or not shownBuilding(structure):
         continue
       let count = run.world.mineWorkerCount(structure.id, owner)
       if count <= 0:

@@ -293,6 +293,8 @@ type
   Player* = object
     researchLevels*: array[ResearchKind, int32]
     gold*, wood*, foodUsed*, foodCap*: int32
+    lastMineGold: seq[int32]
+      ## Starting balance until scouted, then the last balance seen by this seat.
     goldGathered*, woodGathered*: int64
     unitsTrained*, unitsLost*: int32
     buildingsBuilt*, buildingsLost*: int32
@@ -876,6 +878,8 @@ proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
     if newlyExplored != 0:
       w.exploredCount[player] += newlyExplored
 
+proc rememberVisibleMines(w: World)
+
 proc rebuildVisionInternal(w: World) {.measure.} =
   ## Recomputes range- and occluder-limited visibility for every player using
   ## shared ray footprints, localized blocker invalidation, and incremental
@@ -1204,6 +1208,7 @@ proc rebuildVisionInternal(w: World) {.measure.} =
       min(side - 1, int32(effect.origin.x) + DarkVisionRadius),
       min(side - 1, int32(effect.origin.y) + DarkVisionRadius)
     )
+  w.rememberVisibleMines()
 
 proc rebuildVision*(w: World) {.measure.} =
   ## Recomputes visibility, reconciling any direct external edits to `w.blocker`.
@@ -1272,6 +1277,29 @@ proc buildingVisible*(w: World, player: int32, structure: Building): bool {.inli
         int32(structure.origin.x) + structure.footprint.width:
       if w.visible(player, x, y):
         return true
+
+proc rememberVisibleMines(w: World) =
+  ## Record sightings after shared vision and temporary reveals, even on
+  ## ticks when no policy runs. Never update memory from a script query.
+  for slot in 0 ..< w.map.mines.len:
+    let index = w.buildingIndex(FirstMineId + int32(slot))
+    if index < 0: continue
+    let mine = addr w.buildings[index]
+    for player, seat in w.players.mpairs:
+      if seat.lastMineGold[slot] != mine.goldLeft and
+          w.buildingVisible(int32(player), mine[]):
+        seat.lastMineGold[slot] = mine.goldLeft
+
+proc knownMineGold*(w: World, player: int32, mine: Building): int32 =
+  ## Mine locations are public. Only global spectators and players with
+  ## current sight can see the actual remaining stock.
+  if mine.kind != GoldMineBuilding or player >= w.players.len:
+    return 0
+  if player < 0 or w.buildingVisible(player, mine):
+    return mine.goldLeft
+  let slot = mine.id - FirstMineId
+  if slot >= 0 and slot < w.players[player].lastMineGold.len:
+    return w.players[player].lastMineGold[slot]
 
 proc buildingExplored*(w: World, player: int32, structure: Building): bool {.inline.} =
   ## Returns whether the player has explored (or currently sees) any tile of `structure`.
@@ -3962,7 +3990,7 @@ proc assignGoldLane(w: World, index: int32, lane: Tile2) =
 proc beginMineTrip(w: World, index, mineId: int32) =
   ## Sends a peon to a gold mine, or fails the order when it cannot be used.
   let mine = w.buildingIndex(mineId)
-  if mine < 0 or w.buildings[mine].goldLeft <= 0:
+  if mine < 0 or w.knownMineGold(w.units[index].owner, w.buildings[mine]) <= 0:
     w.clearOrder(w.units[index], true)
     return
   var lane = NoTile
@@ -4219,7 +4247,7 @@ proc trainingExit*(w: World, building: Building,
       let mine = w.buildingIndex(w.blocker[w.map.tileIndex(building.rally)])
       if mine >= 0 and w.buildings[mine].kind == GoldMineBuilding and
           w.buildings[mine].state == BuildingComplete and
-          w.buildings[mine].hp > 0 and w.buildings[mine].goldLeft > 0:
+          w.buildings[mine].hp > 0 and w.knownMineGold(building.owner, w.buildings[mine]) > 0:
         result.mine = w.buildings[mine].id
         point = buildingCenterFixed(w.buildings[mine])
     of RallyWood:
@@ -6642,7 +6670,7 @@ proc mineWorkerCount*(w: World, mineId, owner: int32): int32 =
     return 0
   let mine = w.buildings[mineIndex]
   if mine.kind != GoldMineBuilding or mine.hp <= 0 or
-      mine.state == BuildingDying or mine.goldLeft <= 0:
+      mine.state == BuildingDying or w.knownMineGold(owner, mine) <= 0:
     return 0
   for unit in w.units:
     if unit.hp <= 0 or unit.state == UnitDying or unit.kind != PeonUnit:
@@ -7058,7 +7086,7 @@ proc applyHarvest*(w: World, player, unitId, target, isTree: int32,
   if isTree == 0:
     let mine = w.buildingIndex(target)
     if mine < 0 or w.buildings[mine].kind != GoldMineBuilding or
-        w.buildings[mine].goldLeft <= 0:
+        w.knownMineGold(player, w.buildings[mine]) <= 0:
       return false
   else:
     if target < 0 or target >= w.treeWood.len or w.treeWood[target] <= 0:
@@ -7738,7 +7766,7 @@ proc applySetRally*(w: World, player, buildingId, x, y: int32,
     let mine = w.buildingIndex(w.blocker[tileIndex])
     if mine >= 0 and w.buildings[mine].kind == GoldMineBuilding and
         w.buildings[mine].state == BuildingComplete and
-        w.buildings[mine].hp > 0 and w.buildings[mine].goldLeft > 0:
+        w.buildings[mine].hp > 0 and w.knownMineGold(player, w.buildings[mine]) > 0:
       site.rallyKind = RallyGold
   true
 
@@ -8516,6 +8544,8 @@ proc hashWorld(w: World): uint64 =
     let side = addr w.players[player]
     for level in side.researchLevels:
       hash.addHashy(level)
+    for amount in side.lastMineGold:
+      hash.addHashy(amount)
     hash.addHashy(side.gold)
     hash.addHashy(side.wood)
     hash.addHashy(side.foodUsed)
@@ -9255,6 +9285,9 @@ proc newWorld*(
   )
   result.rng = initRng(map.seed)
   for player in 0 ..< map.hallOrigin.len:
+    result.players[player].lastMineGold = newSeq[int32](map.mines.len)
+    for mine in map.mines:
+      result.players[player].lastMineGold[mine.id - FirstMineId] = mine.gold
     result.visibleStamp[player] = newSeq[uint32](map.passable.len)
     result.explored[player] = newSeq[uint8](map.passable.len)
     result.sightWords[player] = newSeq[uint64](wordCount)

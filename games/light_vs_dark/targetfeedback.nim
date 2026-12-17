@@ -39,7 +39,8 @@ proc targetFlashVisible*(feedback: TargetFeedback, world: World): bool =
     return structure.hp > 0 and structure.state != BuildingDying and
       (structure.kind == GoldMineBuilding or
         world.buildingVisible(feedback.player, structure)) and
-      (feedback.kind != HarvestEntityFlash or structure.kind != GoldMineBuilding or structure.goldLeft > 0)
+      (feedback.kind != HarvestEntityFlash or structure.kind != GoldMineBuilding or
+        world.knownMineGold(feedback.player, structure) > 0)
 
 proc targetFlashColor*(feedback: TargetFeedback): Vec3 =
   let color = orderFeedbackColor(feedback.kind == AttackEntityFlash)
@@ -87,8 +88,8 @@ proc nearestHarvestMine(world: World, unit: Unit): int32 =
   ## Ranks usable mines by distance to their footprint, with stable ties.
   var best = int64.high
   for mine in world.buildings:
-    if mine.kind != GoldMineBuilding or mine.goldLeft <= 0 or
-        mine.hp <= 0 or mine.state != BuildingComplete:
+    if mine.kind != GoldMineBuilding or mine.hp <= 0 or
+        mine.state != BuildingComplete or world.knownMineGold(unit.owner, mine) <= 0:
       continue
     let
       x = mine.origin.x.int32

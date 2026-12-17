@@ -273,12 +273,13 @@ proc checkTarget(kind: string, armed = false, invalid = "", rally = false) =
   checkHidden()
   targetFlash = retained
   for cell in run.world.visibleStamp[0].mitems: cell = run.world.visionGeneration[0] + 1
+  # A hidden withdrawal must not give itself away by clearing the flash.
+  if kind == "mine": run.world.buildings[0].goldLeft = 0
   checkHidden(resourceVisible = kind in ["tree", "mine"])
   for cell in run.world.visibleStamp[0].mitems: cell = run.world.visionGeneration[0]
   if kind == "tree": run.world.treeWood[tile] = 0
-  elif kind == "mine": run.world.buildings[0].goldLeft = 0
   elif kind == "unit": run.world.units[run.world.unitIndex(target)].state = UnitDying
-  else: run.world.buildings[0].state = BuildingDying
+  elif kind == "building": run.world.buildings[0].state = BuildingDying
   checkHidden()
 
 suite "LvD target flash":

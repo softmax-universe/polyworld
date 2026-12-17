@@ -1599,16 +1599,19 @@ proc drawSelectionPanel(sk: Silky, window: Window, selectionPanel: GameUiPanel,
   if shown == 0 and portraitStructure.id != NoEntity:
     let structure = portraitStructure
     if structure.kind == GoldMineBuilding:
-      let details = selection.details
+      let
+        details = selection.details
+        observer = if options.playerSlot > 0 and not run.replayMode: player else: viewMode - 1
+        inSight = observer < 0 or run.world.buildingVisible(observer, structure)
       sk.drawSprite("gold", details.origin + vec2(0, 4), vec2(IconTiny))
       sk.drawLabel(
-        "GOLD LEFT",
+        if inSight: "GOLD LEFT" else: "KNOWN GOLD",
         details.origin + vec2(IconTiny + 8, 0),
         vec2(details.size.x - IconTiny - 8, 24),
         rgbx(166, 174, 190, 255),
         "Small"
       )
-      writeAmount(hudScratch, structure.goldLeft.int)
+      writeAmount(hudScratch, run.world.knownMineGold(observer, structure).int)
       sk.drawLabel(
         hudScratch,
         details.origin + vec2(0, 28),

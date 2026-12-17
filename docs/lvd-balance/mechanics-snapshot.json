@@ -29021,13 +29021,13 @@
     ]
   },
   "engine": {
-    "commit": "ca5479380ca1f5056aeeb497fe035b758d9cb73e",
+    "commit": "bc29a4a14ca826c8456099f295f989b43505b7b2",
     "content_hash": "00000000adcc8b1d",
     "nimby_lock_sha256": "6b34f7dba604dcf6157d5151328eb53433465c57eabebf4eaa987f2f1228a980",
     "replay_format": 9
   },
   "game": "light_vs_dark",
-  "game_ver": 157,
+  "game_ver": 158,
   "measurements": {
     "battles": [
       {
@@ -142636,7 +142636,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k1",
-        "final_state_hash": "0000000051bf0fb0",
+        "final_state_hash": "000000003fef34ca",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 1,
@@ -142657,7 +142657,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k2",
-        "final_state_hash": "00000000a7f324b1",
+        "final_state_hash": "0000000076ae556b",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 2,
@@ -142678,7 +142678,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k3",
-        "final_state_hash": "00000000c81ece56",
+        "final_state_hash": "000000001219bab0",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 3,
@@ -142699,7 +142699,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k4",
-        "final_state_hash": "00000000b7a5795e",
+        "final_state_hash": "000000001cba5158",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 4,
@@ -142720,7 +142720,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k6",
-        "final_state_hash": "0000000094a01f3d",
+        "final_state_hash": "00000000c86897b7",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 6,
@@ -142741,7 +142741,7 @@
       },
       {
         "case_id": "spell:poison_cloud:aligned:k8",
-        "final_state_hash": "00000000632f5f4f",
+        "final_state_hash": "0000000074cd8189",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 8,
@@ -142762,7 +142762,7 @@
       },
       {
         "case_id": "spell:poison_cloud:staggered:k2",
-        "final_state_hash": "000000005123fda8",
+        "final_state_hash": "0000000089c52062",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 2,
@@ -142783,7 +142783,7 @@
       },
       {
         "case_id": "spell:poison_cloud:staggered:k4",
-        "final_state_hash": "000000003a0475cd",
+        "final_state_hash": "00000000979eafc7",
         "fixture_id": "poison_cloud_stack",
         "inputs": {
           "clouds": 4,
@@ -142951,7 +142951,7 @@
     "tower_holds": [
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n3:funded:s73021:m0",
-        "final_state_hash": "00000000dec2cb4d",
+        "final_state_hash": "0000000093561bff",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -142983,7 +142983,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n3:funded:s73021:m1",
-        "final_state_hash": "000000006f18694b",
+        "final_state_hash": "0000000033e45383",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143015,7 +143015,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n3:funded:s73022:m0",
-        "final_state_hash": "00000000ccad171d",
+        "final_state_hash": "00000000a2d1a72f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143047,7 +143047,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n3:funded:s73022:m1",
-        "final_state_hash": "00000000d403cb91",
+        "final_state_hash": "00000000345587a9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143079,7 +143079,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n5:funded:s73021:m0",
-        "final_state_hash": "00000000709337a9",
+        "final_state_hash": "000000005169c53b",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143111,7 +143111,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n5:funded:s73021:m1",
-        "final_state_hash": "00000000f4e1bd0f",
+        "final_state_hash": "00000000069ba2c7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143143,7 +143143,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n5:funded:s73022:m0",
-        "final_state_hash": "000000009be2c755",
+        "final_state_hash": "000000002d7e2e47",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143175,7 +143175,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n5:funded:s73022:m1",
-        "final_state_hash": "00000000bf989d4b",
+        "final_state_hash": "00000000fbaefb03",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143239,7 +143239,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:KnightUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "00000000750ef084",
+        "final_state_hash": "0000000093bcf6dc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143463,7 +143463,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n4:funded:s73021:m0",
-        "final_state_hash": "00000000587e8a04",
+        "final_state_hash": "00000000b15ad6b6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143495,7 +143495,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n4:funded:s73021:m1",
-        "final_state_hash": "000000000a2709ed",
+        "final_state_hash": "00000000a7020745",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143527,7 +143527,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n4:funded:s73022:m0",
-        "final_state_hash": "0000000010921e90",
+        "final_state_hash": "0000000086d50cc2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143559,7 +143559,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n4:funded:s73022:m1",
-        "final_state_hash": "00000000938397e6",
+        "final_state_hash": "00000000d5d0791e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143591,7 +143591,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73021:m0",
-        "final_state_hash": "00000000a2cc75a4",
+        "final_state_hash": "00000000e6a4fb56",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143623,7 +143623,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "00000000084c0832",
+        "final_state_hash": "00000000191ced8a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143655,7 +143655,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "00000000a17d16d8",
+        "final_state_hash": "00000000890f738a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143687,7 +143687,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "000000005fc03317",
+        "final_state_hash": "000000008de4644f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143815,7 +143815,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r0:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "00000000b84593b4",
+        "final_state_hash": "00000000f89427ac",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -143847,7 +143847,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n3:funded:s73021:m0",
-        "final_state_hash": "0000000057e4a5eb",
+        "final_state_hash": "00000000608efcbd",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143879,7 +143879,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n3:funded:s73021:m1",
-        "final_state_hash": "0000000093c3f85b",
+        "final_state_hash": "00000000f7361a33",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143911,7 +143911,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n3:funded:s73022:m0",
-        "final_state_hash": "0000000058c6f655",
+        "final_state_hash": "00000000e22de047",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143943,7 +143943,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n3:funded:s73022:m1",
-        "final_state_hash": "00000000e860e3c2",
+        "final_state_hash": "000000003975a37a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -143975,7 +143975,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n5:funded:s73021:m0",
-        "final_state_hash": "00000000eb91f7f7",
+        "final_state_hash": "00000000df0e1e29",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144007,7 +144007,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n5:funded:s73021:m1",
-        "final_state_hash": "0000000019f6f796",
+        "final_state_hash": "00000000f7abd8ee",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144039,7 +144039,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n5:funded:s73022:m0",
-        "final_state_hash": "00000000053663f8",
+        "final_state_hash": "00000000ebcdc7ca",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144071,7 +144071,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n5:funded:s73022:m1",
-        "final_state_hash": "00000000ed415bb5",
+        "final_state_hash": "000000008c70a10d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144103,7 +144103,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "0000000018f05fd3",
+        "final_state_hash": "00000000235fca65",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144135,7 +144135,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "00000000ad7127f8",
+        "final_state_hash": "000000005e464df0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144167,7 +144167,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "00000000110294a5",
+        "final_state_hash": "000000007095bd17",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144199,7 +144199,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "000000004d417f4e",
+        "final_state_hash": "000000000d3faca6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -144231,7 +144231,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n12:funded:s73021:m0",
-        "final_state_hash": "00000000833a7db5",
+        "final_state_hash": "00000000a0e03e27",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144263,7 +144263,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n12:funded:s73021:m1",
-        "final_state_hash": "0000000004472d15",
+        "final_state_hash": "00000000572ee52d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144295,7 +144295,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n12:funded:s73022:m0",
-        "final_state_hash": "000000008e039dfd",
+        "final_state_hash": "0000000064dd09af",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144327,7 +144327,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n12:funded:s73022:m1",
-        "final_state_hash": "000000009d8ec0b4",
+        "final_state_hash": "00000000ab8d9aec",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144359,7 +144359,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n4:funded:s73021:m0",
-        "final_state_hash": "00000000ca63563d",
+        "final_state_hash": "00000000db55050f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144391,7 +144391,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n4:funded:s73021:m1",
-        "final_state_hash": "00000000d7d83ab1",
+        "final_state_hash": "00000000674297a9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144423,7 +144423,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n4:funded:s73022:m0",
-        "final_state_hash": "000000001ccc1ff0",
+        "final_state_hash": "000000001857c602",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144455,7 +144455,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n4:funded:s73022:m1",
-        "final_state_hash": "0000000082b1aa39",
+        "final_state_hash": "000000002b2bf711",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144487,7 +144487,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73021:m0",
-        "final_state_hash": "0000000037567ad5",
+        "final_state_hash": "00000000e25874e7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144519,7 +144519,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "0000000099d700eb",
+        "final_state_hash": "0000000033334de3",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144551,7 +144551,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "000000009cfe7ac5",
+        "final_state_hash": "00000000ebadead7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144583,7 +144583,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "00000000f55f01df",
+        "final_state_hash": "000000006c329eb7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144615,7 +144615,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000e12be058",
+        "final_state_hash": "000000005e0d232a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144647,7 +144647,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "00000000c1bc8e60",
+        "final_state_hash": "000000007f4229b8",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144679,7 +144679,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "000000000927a7d7",
+        "final_state_hash": "000000000a394729",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144711,7 +144711,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "000000002dd1bda1",
+        "final_state_hash": "00000000b430bd39",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144743,7 +144743,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73021:m0",
-        "final_state_hash": "000000004467bb7d",
+        "final_state_hash": "00000000b5e5f12f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144775,7 +144775,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73021:m1",
-        "final_state_hash": "00000000fcef7470",
+        "final_state_hash": "00000000d4de21e8",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144807,7 +144807,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73022:m0",
-        "final_state_hash": "00000000111df84b",
+        "final_state_hash": "00000000de6e9d9d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144839,7 +144839,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73022:m1",
-        "final_state_hash": "0000000028e89b98",
+        "final_state_hash": "00000000b69f5110",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144871,7 +144871,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n4:funded:s73021:m0",
-        "final_state_hash": "0000000041ab8549",
+        "final_state_hash": "0000000012bfca3b",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144903,7 +144903,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n4:funded:s73021:m1",
-        "final_state_hash": "00000000b4cfb9fa",
+        "final_state_hash": "000000006c7e5e92",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144935,7 +144935,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n4:funded:s73022:m0",
-        "final_state_hash": "000000009dd5043e",
+        "final_state_hash": "000000007dd495b0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144967,7 +144967,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n4:funded:s73022:m1",
-        "final_state_hash": "00000000cb64f6d3",
+        "final_state_hash": "00000000332d174b",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -144999,7 +144999,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73021:m0",
-        "final_state_hash": "00000000a5a99906",
+        "final_state_hash": "000000006792bc38",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145031,7 +145031,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "00000000ee072761",
+        "final_state_hash": "00000000ea3dc3f9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145063,7 +145063,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "00000000a7b52b58",
+        "final_state_hash": "00000000b8f091ca",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145095,7 +145095,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "00000000e76ffedc",
+        "final_state_hash": "00000000d7536f54",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145127,7 +145127,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000b7677305",
+        "final_state_hash": "000000009cd5b5b7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145159,7 +145159,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "0000000074af045c",
+        "final_state_hash": "000000003713c754",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145191,7 +145191,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "00000000b4275513",
+        "final_state_hash": "00000000114af085",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145223,7 +145223,7 @@
       },
       {
         "case_id": "repair:CannonTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "0000000054524f3f",
+        "final_state_hash": "00000000f4bf2277",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -145383,7 +145383,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n2:funded:s73021:m0",
-        "final_state_hash": "000000002bc125a1",
+        "final_state_hash": "000000005eb2ec33",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145415,7 +145415,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n2:funded:s73021:m1",
-        "final_state_hash": "0000000007700335",
+        "final_state_hash": "00000000d7c9e6ad",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145447,7 +145447,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n2:funded:s73022:m0",
-        "final_state_hash": "00000000baa73295",
+        "final_state_hash": "000000006e8332c7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145479,7 +145479,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n2:funded:s73022:m1",
-        "final_state_hash": "00000000adbc130e",
+        "final_state_hash": "0000000098375746",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145511,7 +145511,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n3:funded:s73021:m0",
-        "final_state_hash": "00000000df222f92",
+        "final_state_hash": "00000000be357a44",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145543,7 +145543,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n3:funded:s73021:m1",
-        "final_state_hash": "0000000071b08845",
+        "final_state_hash": "00000000dfa39ebd",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145575,7 +145575,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n3:funded:s73022:m0",
-        "final_state_hash": "00000000073b9d4b",
+        "final_state_hash": "00000000cbacfd9d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145607,7 +145607,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n3:funded:s73022:m1",
-        "final_state_hash": "000000005019a89c",
+        "final_state_hash": "000000004e1d1f14",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145639,7 +145639,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "000000001598b05c",
+        "final_state_hash": "00000000a2f4dd0e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145671,7 +145671,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000e0690652",
+        "final_state_hash": "0000000097a3990a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145703,7 +145703,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "0000000078a91e68",
+        "final_state_hash": "0000000001928e5a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -145735,7 +145735,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:ArcherUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "00000000749e595b",
+        "final_state_hash": "00000000980ae6b3",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -146407,7 +146407,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:KnightUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "000000000f20540e",
+        "final_state_hash": "00000000123d2260",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -146439,7 +146439,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:KnightUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000a7dd25ec",
+        "final_state_hash": "000000008d9bb5a4",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -146471,7 +146471,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:KnightUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "00000000c7ab5d1d",
+        "final_state_hash": "000000006ffd4c4f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -146503,7 +146503,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:KnightUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "000000008775d32d",
+        "final_state_hash": "00000000b171c5c5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147303,7 +147303,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "000000009422786d",
+        "final_state_hash": "00000000996f7e1f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147335,7 +147335,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000fd3f7b04",
+        "final_state_hash": "00000000434eb53c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147367,7 +147367,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "00000000eee8d796",
+        "final_state_hash": "000000003db4f408",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147399,7 +147399,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "000000006032512d",
+        "final_state_hash": "00000000efc0a225",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147431,7 +147431,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "000000001228e29b",
+        "final_state_hash": "00000000317534ad",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147463,7 +147463,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "00000000f1b0c077",
+        "final_state_hash": "00000000264791cf",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147495,7 +147495,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "0000000008febaa9",
+        "final_state_hash": "000000007d132f7b",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -147527,7 +147527,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "00000000563e80b6",
+        "final_state_hash": "000000001add40ee",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -148199,7 +148199,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n3:funded:s73021:m0",
-        "final_state_hash": "0000000002d7456a",
+        "final_state_hash": "000000003081dabc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148231,7 +148231,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n3:funded:s73021:m1",
-        "final_state_hash": "0000000093e05bad",
+        "final_state_hash": "00000000f32107c5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148263,7 +148263,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n3:funded:s73022:m0",
-        "final_state_hash": "00000000d0f1312a",
+        "final_state_hash": "00000000c732453c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148295,7 +148295,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n3:funded:s73022:m1",
-        "final_state_hash": "00000000607a7ead",
+        "final_state_hash": "000000008851a985",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148327,7 +148327,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n5:funded:s73021:m0",
-        "final_state_hash": "00000000b158e241",
+        "final_state_hash": "00000000da335333",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148359,7 +148359,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n5:funded:s73021:m1",
-        "final_state_hash": "000000005163dbdf",
+        "final_state_hash": "00000000c9e1d717",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148391,7 +148391,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n5:funded:s73022:m0",
-        "final_state_hash": "00000000f9ec610f",
+        "final_state_hash": "00000000eb3127a1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148423,7 +148423,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n5:funded:s73022:m1",
-        "final_state_hash": "00000000e7fb7828",
+        "final_state_hash": "0000000028e3c900",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148487,7 +148487,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "000000007b00a614",
+        "final_state_hash": "00000000f8c9218c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148519,7 +148519,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "00000000557e1f68",
+        "final_state_hash": "00000000ec1a7c7a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -148551,7 +148551,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r0:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "0000000077da65a8",
+        "final_state_hash": "000000003a7202a0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -149479,7 +149479,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n2:funded:s73021:m0",
-        "final_state_hash": "00000000396f49fc",
+        "final_state_hash": "0000000061e9ac6e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149511,7 +149511,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n2:funded:s73021:m1",
-        "final_state_hash": "00000000b11e0949",
+        "final_state_hash": "00000000d69bf9a1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149543,7 +149543,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n2:funded:s73022:m0",
-        "final_state_hash": "00000000d962ae15",
+        "final_state_hash": "000000003d4ab187",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149575,7 +149575,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n2:funded:s73022:m1",
-        "final_state_hash": "00000000bd175e67",
+        "final_state_hash": "00000000e903eadf",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149607,7 +149607,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n3:funded:s73021:m0",
-        "final_state_hash": "00000000cc4703c1",
+        "final_state_hash": "00000000453d2233",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149639,7 +149639,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n3:funded:s73021:m1",
-        "final_state_hash": "000000008ee6da4d",
+        "final_state_hash": "00000000412c1105",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149671,7 +149671,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n3:funded:s73022:m0",
-        "final_state_hash": "000000003c7e580e",
+        "final_state_hash": "00000000f8751b20",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149703,7 +149703,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n3:funded:s73022:m1",
-        "final_state_hash": "00000000fa65ed77",
+        "final_state_hash": "00000000ac17842f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149735,7 +149735,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "0000000088fafb27",
+        "final_state_hash": "00000000b731cc59",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149767,7 +149767,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "000000003bd495d5",
+        "final_state_hash": "00000000aa9e60cd",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149799,7 +149799,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "00000000bb9115c4",
+        "final_state_hash": "000000000976d456",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149831,7 +149831,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "00000000261ea550",
+        "final_state_hash": "00000000ff861b88",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149863,7 +149863,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n6:funded:s73021:m0",
-        "final_state_hash": "000000007973af68",
+        "final_state_hash": "00000000116b639a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149895,7 +149895,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n6:funded:s73021:m1",
-        "final_state_hash": "00000000a3466267",
+        "final_state_hash": "00000000b225a59f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149927,7 +149927,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n6:funded:s73022:m0",
-        "final_state_hash": "0000000030779fa7",
+        "final_state_hash": "00000000d97a0bb9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -149959,7 +149959,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:ArcherUnit_l0_n6:funded:s73022:m1",
-        "final_state_hash": "0000000051cf8427",
+        "final_state_hash": "00000000dd2d79ff",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150375,7 +150375,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n10:funded:s73021:m0",
-        "final_state_hash": "00000000949e2072",
+        "final_state_hash": "00000000eb034544",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150407,7 +150407,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n10:funded:s73021:m1",
-        "final_state_hash": "00000000e19a199e",
+        "final_state_hash": "00000000d2922036",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150439,7 +150439,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n10:funded:s73022:m0",
-        "final_state_hash": "00000000d493fe65",
+        "final_state_hash": "00000000a3044137",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150471,7 +150471,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n10:funded:s73022:m1",
-        "final_state_hash": "00000000cdfb779b",
+        "final_state_hash": "0000000020c06913",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150503,7 +150503,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "000000000c73b6d0",
+        "final_state_hash": "00000000459a6d82",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150535,7 +150535,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000e6e84242",
+        "final_state_hash": "000000009734f99a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150567,7 +150567,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "000000000e8a8578",
+        "final_state_hash": "00000000c567664a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150599,7 +150599,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "00000000ce77110e",
+        "final_state_hash": "00000000426b9746",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150631,7 +150631,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n6:funded:s73021:m0",
-        "final_state_hash": "00000000511e4340",
+        "final_state_hash": "000000004eec23b2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150663,7 +150663,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n6:funded:s73021:m1",
-        "final_state_hash": "000000000355439d",
+        "final_state_hash": "000000009c0ab9d5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150695,7 +150695,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n6:funded:s73022:m0",
-        "final_state_hash": "000000005509604a",
+        "final_state_hash": "000000001db4acdc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150727,7 +150727,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n6:funded:s73022:m1",
-        "final_state_hash": "000000004000d59c",
+        "final_state_hash": "000000002cb19894",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150759,7 +150759,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "00000000d4d93577",
+        "final_state_hash": "000000008406c809",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150791,7 +150791,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "000000004c7c0264",
+        "final_state_hash": "00000000cb244a5c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150823,7 +150823,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "00000000b4b608ae",
+        "final_state_hash": "0000000038cbc040",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150855,7 +150855,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:KnightUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "00000000f3a66fc2",
+        "final_state_hash": "000000008a1b41fa",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150887,7 +150887,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n12:finite:s73021:m0",
-        "final_state_hash": "00000000083ed8b0",
+        "final_state_hash": "00000000d3dd5602",
         "fixture_id": "tower_repair_hold_finite",
         "inputs": {
           "attack_level": 0,
@@ -150919,7 +150919,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n12:funded:s73021:m0",
-        "final_state_hash": "00000000e447431d",
+        "final_state_hash": "000000007e9355ef",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150951,7 +150951,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n12:funded:s73021:m1",
-        "final_state_hash": "00000000df43ecf4",
+        "final_state_hash": "00000000e2101dcc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -150983,7 +150983,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n12:funded:s73022:m0",
-        "final_state_hash": "000000000f3d9b7b",
+        "final_state_hash": "00000000e0e4c3ad",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151015,7 +151015,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n12:funded:s73022:m1",
-        "final_state_hash": "00000000985a3bb4",
+        "final_state_hash": "00000000898db40c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151047,7 +151047,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n16:funded:s73021:m0",
-        "final_state_hash": "0000000062c8d344",
+        "final_state_hash": "000000003e579c36",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151079,7 +151079,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n16:funded:s73021:m1",
-        "final_state_hash": "00000000f06c5594",
+        "final_state_hash": "0000000097e64dac",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151111,7 +151111,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n16:funded:s73022:m0",
-        "final_state_hash": "0000000097f7ab9d",
+        "final_state_hash": "000000000aa3564f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151143,7 +151143,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n16:funded:s73022:m1",
-        "final_state_hash": "00000000c0be5a41",
+        "final_state_hash": "000000001f5b36b9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151431,7 +151431,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "000000003c114592",
+        "final_state_hash": "00000000ece052a4",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151463,7 +151463,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000f6394d02",
+        "final_state_hash": "000000002dd892da",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151495,7 +151495,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "000000004ed6ca98",
+        "final_state_hash": "00000000737f666a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151527,7 +151527,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "00000000112b4908",
+        "final_state_hash": "00000000bca41da0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151559,7 +151559,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n8:finite:s73021:m0",
-        "final_state_hash": "00000000a9a20f88",
+        "final_state_hash": "00000000b5606d7a",
         "fixture_id": "tower_repair_hold_finite",
         "inputs": {
           "attack_level": 0,
@@ -151591,7 +151591,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "000000005b74ad30",
+        "final_state_hash": "000000001c3fd422",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151623,7 +151623,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "00000000e09448d7",
+        "final_state_hash": "0000000056493dcf",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151655,7 +151655,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "000000002ac69d3c",
+        "final_state_hash": "00000000e0b3306e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151687,7 +151687,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "00000000f020b75b",
+        "final_state_hash": "0000000061d54333",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151719,7 +151719,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n9:funded:s73021:m0",
-        "final_state_hash": "00000000731b1c56",
+        "final_state_hash": "000000000759cc88",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151751,7 +151751,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n9:funded:s73021:m1",
-        "final_state_hash": "000000005ec2be59",
+        "final_state_hash": "000000007af8b4b1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151783,7 +151783,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n9:funded:s73022:m0",
-        "final_state_hash": "0000000023b16154",
+        "final_state_hash": "00000000c5758726",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151815,7 +151815,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l0_n9:funded:s73022:m1",
-        "final_state_hash": "00000000add97299",
+        "final_state_hash": "00000000771eea71",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -151847,7 +151847,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n10:funded:s73021:m0",
-        "final_state_hash": "0000000032015b0b",
+        "final_state_hash": "00000000f1e8591d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -151879,7 +151879,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n10:funded:s73021:m1",
-        "final_state_hash": "000000003283c0da",
+        "final_state_hash": "00000000c18394f2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -151911,7 +151911,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n10:funded:s73022:m0",
-        "final_state_hash": "000000005470c0da",
+        "final_state_hash": "00000000948c1f0c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -151943,7 +151943,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n10:funded:s73022:m1",
-        "final_state_hash": "00000000679abcde",
+        "final_state_hash": "00000000e5e58436",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152391,7 +152391,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n3:funded:s73021:m0",
-        "final_state_hash": "00000000dcb6339c",
+        "final_state_hash": "00000000614c354e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152423,7 +152423,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n3:funded:s73021:m1",
-        "final_state_hash": "000000007b61ba18",
+        "final_state_hash": "000000003beb79d0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152455,7 +152455,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n3:funded:s73022:m0",
-        "final_state_hash": "000000008ddd5dfa",
+        "final_state_hash": "00000000ed5d53ac",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152487,7 +152487,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n3:funded:s73022:m1",
-        "final_state_hash": "00000000d0471436",
+        "final_state_hash": "00000000bb9acaae",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152519,7 +152519,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n5:funded:s73021:m0",
-        "final_state_hash": "000000000e0545a2",
+        "final_state_hash": "0000000011b2a834",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152551,7 +152551,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n5:funded:s73021:m1",
-        "final_state_hash": "00000000afe93139",
+        "final_state_hash": "0000000001811c11",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152583,7 +152583,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n5:funded:s73022:m0",
-        "final_state_hash": "000000000b3aeff7",
+        "final_state_hash": "0000000020a2f1a9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152615,7 +152615,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n5:funded:s73022:m1",
-        "final_state_hash": "00000000058e19cc",
+        "final_state_hash": "000000006c12be44",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152647,7 +152647,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73021:m0",
-        "final_state_hash": "0000000069a2a22d",
+        "final_state_hash": "000000004594eb5f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152679,7 +152679,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "0000000027446a10",
+        "final_state_hash": "0000000025afbd28",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152711,7 +152711,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "0000000074d0dd0e",
+        "final_state_hash": "0000000075479480",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152743,7 +152743,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "000000001bc738f9",
+        "final_state_hash": "000000001a7cd991",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152775,7 +152775,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n8:finite:s73021:m0",
-        "final_state_hash": "000000005783b523",
+        "final_state_hash": "00000000d0f543d5",
         "fixture_id": "tower_repair_hold_finite",
         "inputs": {
           "attack_level": 2,
@@ -152807,7 +152807,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000095652cb",
+        "final_state_hash": "0000000037d4aa7d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152839,7 +152839,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "0000000002c8b4c0",
+        "final_state_hash": "000000000e4db138",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152871,7 +152871,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "00000000c4dbb98b",
+        "final_state_hash": "00000000c5ed2d7d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -152903,7 +152903,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r1:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "000000000da1d619",
+        "final_state_hash": "00000000611f4d31",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -153575,7 +153575,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n10:funded:s73021:m0",
-        "final_state_hash": "00000000c165ba4c",
+        "final_state_hash": "00000000e6f4807e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153607,7 +153607,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n10:funded:s73021:m1",
-        "final_state_hash": "000000002d7f453b",
+        "final_state_hash": "00000000d4ea4673",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153639,7 +153639,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n10:funded:s73022:m0",
-        "final_state_hash": "00000000a975acf2",
+        "final_state_hash": "00000000d7403704",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153703,7 +153703,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n2:funded:s73021:m0",
-        "final_state_hash": "00000000d280f02c",
+        "final_state_hash": "000000002711e87e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153735,7 +153735,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n2:funded:s73021:m1",
-        "final_state_hash": "0000000044ff5e96",
+        "final_state_hash": "0000000083f1d3ce",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153767,7 +153767,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n2:funded:s73022:m0",
-        "final_state_hash": "000000003f0d4202",
+        "final_state_hash": "00000000cc95ed74",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153799,7 +153799,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n2:funded:s73022:m1",
-        "final_state_hash": "00000000844eab11",
+        "final_state_hash": "00000000ea386fc9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153831,7 +153831,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n3:funded:s73021:m0",
-        "final_state_hash": "0000000074823bab",
+        "final_state_hash": "000000009554379d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153863,7 +153863,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n3:funded:s73021:m1",
-        "final_state_hash": "00000000674009f4",
+        "final_state_hash": "0000000041b050ec",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153895,7 +153895,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n3:funded:s73022:m0",
-        "final_state_hash": "000000003454f396",
+        "final_state_hash": "0000000015995ae8",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153927,7 +153927,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n3:funded:s73022:m1",
-        "final_state_hash": "0000000088675bbc",
+        "final_state_hash": "00000000ff2002b4",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153959,7 +153959,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "0000000093381808",
+        "final_state_hash": "00000000f74c4c7a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -153991,7 +153991,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "000000008d04f455",
+        "final_state_hash": "00000000496be78d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154023,7 +154023,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "00000000964527a7",
+        "final_state_hash": "000000007f39b619",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154055,7 +154055,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "000000000f9df92f",
+        "final_state_hash": "00000000b4c85047",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154087,7 +154087,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n6:funded:s73021:m0",
-        "final_state_hash": "00000000b5a2affa",
+        "final_state_hash": "00000000ab1c9bcc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154119,7 +154119,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n6:funded:s73021:m1",
-        "final_state_hash": "00000000109ca217",
+        "final_state_hash": "0000000090a2f62f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154151,7 +154151,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n6:funded:s73022:m0",
-        "final_state_hash": "00000000e483305b",
+        "final_state_hash": "00000000f4147a8d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154183,7 +154183,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n6:funded:s73022:m1",
-        "final_state_hash": "00000000f4824218",
+        "final_state_hash": "0000000049baccd0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154215,7 +154215,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "000000005fe21ac8",
+        "final_state_hash": "00000000f09d48fa",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154247,7 +154247,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "000000000e0f2dd3",
+        "final_state_hash": "0000000064a5c8ab",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154279,7 +154279,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "00000000b0c948f6",
+        "final_state_hash": "000000003a1e5e68",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154311,7 +154311,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:ArcherUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "00000000fd62bb67",
+        "final_state_hash": "00000000425d5d3f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154599,7 +154599,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n12:funded:s73021:m0",
-        "final_state_hash": "00000000aa1b8664",
+        "final_state_hash": "0000000015e15d76",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154631,7 +154631,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n12:funded:s73021:m1",
-        "final_state_hash": "0000000081eacf16",
+        "final_state_hash": "0000000067f6efee",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154663,7 +154663,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n12:funded:s73022:m0",
-        "final_state_hash": "00000000894a663c",
+        "final_state_hash": "000000001ddca0ee",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154695,7 +154695,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n12:funded:s73022:m1",
-        "final_state_hash": "000000002b61dd97",
+        "final_state_hash": "00000000c04a85ef",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154727,7 +154727,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n16:funded:s73021:m0",
-        "final_state_hash": "00000000d794e7d0",
+        "final_state_hash": "000000002d5f0682",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154759,7 +154759,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n16:funded:s73021:m1",
-        "final_state_hash": "00000000c64d7dff",
+        "final_state_hash": "000000006bdfee37",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154791,7 +154791,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n16:funded:s73022:m0",
-        "final_state_hash": "000000005dc9b237",
+        "final_state_hash": "0000000079c26029",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154823,7 +154823,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n16:funded:s73022:m1",
-        "final_state_hash": "000000007136b63d",
+        "final_state_hash": "000000007ca4e695",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154855,7 +154855,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n20:funded:s73021:m0",
-        "final_state_hash": "00000000d495bd4f",
+        "final_state_hash": "000000007ad7b3e1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154887,7 +154887,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n20:funded:s73021:m1",
-        "final_state_hash": "00000000cdbddf31",
+        "final_state_hash": "0000000061cfcd49",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154919,7 +154919,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n20:funded:s73022:m0",
-        "final_state_hash": "0000000050cc4b0d",
+        "final_state_hash": "00000000994654df",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154951,7 +154951,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n20:funded:s73022:m1",
-        "final_state_hash": "0000000090292d9a",
+        "final_state_hash": "00000000cf8696d2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -154983,7 +154983,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n24:funded:s73021:m0",
-        "final_state_hash": "000000009c1d621e",
+        "final_state_hash": "0000000083bf5730",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155015,7 +155015,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n24:funded:s73021:m1",
-        "final_state_hash": "0000000029c11949",
+        "final_state_hash": "00000000b9531701",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155047,7 +155047,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n24:funded:s73022:m0",
-        "final_state_hash": "00000000e64efabd",
+        "final_state_hash": "000000004bf9168f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155079,7 +155079,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n24:funded:s73022:m1",
-        "final_state_hash": "0000000024473d45",
+        "final_state_hash": "00000000bf3e77dd",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155111,7 +155111,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n4:funded:s73021:m0",
-        "final_state_hash": "00000000eae880c4",
+        "final_state_hash": "0000000074d2f3b6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155143,7 +155143,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n4:funded:s73021:m1",
-        "final_state_hash": "00000000fcf52f71",
+        "final_state_hash": "0000000030c8e8e9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155175,7 +155175,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n4:funded:s73022:m0",
-        "final_state_hash": "00000000d1c71e8a",
+        "final_state_hash": "0000000002d8983c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155207,7 +155207,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n4:funded:s73022:m1",
-        "final_state_hash": "00000000ec004437",
+        "final_state_hash": "00000000c6fb046f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155239,7 +155239,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n8:funded:s73021:m0",
-        "final_state_hash": "000000008860304d",
+        "final_state_hash": "000000003e88f81f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155271,7 +155271,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n8:funded:s73021:m1",
-        "final_state_hash": "00000000def98d12",
+        "final_state_hash": "00000000c7be8daa",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155303,7 +155303,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n8:funded:s73022:m0",
-        "final_state_hash": "00000000b0fd387a",
+        "final_state_hash": "000000005b0a234c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155335,7 +155335,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n8:funded:s73022:m1",
-        "final_state_hash": "00000000171bcee2",
+        "final_state_hash": "00000000cd628e5a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155367,7 +155367,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n9:funded:s73021:m0",
-        "final_state_hash": "000000005808c2ae",
+        "final_state_hash": "000000004fa5c2c0",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155399,7 +155399,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n9:funded:s73021:m1",
-        "final_state_hash": "000000003b7500f3",
+        "final_state_hash": "000000001273feeb",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155431,7 +155431,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n9:funded:s73022:m0",
-        "final_state_hash": "0000000060f7590f",
+        "final_state_hash": "00000000421061c1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155463,7 +155463,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l0_n9:funded:s73022:m1",
-        "final_state_hash": "000000005684b83b",
+        "final_state_hash": "00000000fb98a7b3",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -155495,7 +155495,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n10:funded:s73021:m0",
-        "final_state_hash": "000000001dd52584",
+        "final_state_hash": "0000000025dc21f6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155527,7 +155527,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n10:funded:s73021:m1",
-        "final_state_hash": "0000000091565c63",
+        "final_state_hash": "00000000a6464c1b",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155559,7 +155559,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n10:funded:s73022:m0",
-        "final_state_hash": "000000005a8716a3",
+        "final_state_hash": "000000004ec8b2f5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155591,7 +155591,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n10:funded:s73022:m1",
-        "final_state_hash": "0000000093320756",
+        "final_state_hash": "00000000c39b764e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155623,7 +155623,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73021:m0",
-        "final_state_hash": "00000000f3a7e8b4",
+        "final_state_hash": "000000000ea31686",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155655,7 +155655,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73021:m1",
-        "final_state_hash": "00000000d557bcc7",
+        "final_state_hash": "00000000f87325ff",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155687,7 +155687,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73022:m0",
-        "final_state_hash": "000000008c424210",
+        "final_state_hash": "0000000061051ac2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -155719,7 +155719,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n12:funded:s73022:m1",
-        "final_state_hash": "00000000674543c2",
+        "final_state_hash": "000000007491093a",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156007,7 +156007,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n3:funded:s73021:m0",
-        "final_state_hash": "000000007c6b290b",
+        "final_state_hash": "0000000098630b5d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156039,7 +156039,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n3:funded:s73021:m1",
-        "final_state_hash": "000000005ff63d24",
+        "final_state_hash": "000000000e83f87c",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156071,7 +156071,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n3:funded:s73022:m0",
-        "final_state_hash": "000000009eb95290",
+        "final_state_hash": "000000001f2fa8e2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156103,7 +156103,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n3:funded:s73022:m1",
-        "final_state_hash": "00000000ca976669",
+        "final_state_hash": "0000000061b59081",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156135,7 +156135,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n5:funded:s73021:m0",
-        "final_state_hash": "000000006226e8cb",
+        "final_state_hash": "00000000df54fafd",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156167,7 +156167,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n5:funded:s73021:m1",
-        "final_state_hash": "00000000d8bf263f",
+        "final_state_hash": "00000000f4a668b7",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156199,7 +156199,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n5:funded:s73022:m0",
-        "final_state_hash": "000000008f7bc9ff",
+        "final_state_hash": "0000000034848f11",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156231,7 +156231,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n5:funded:s73022:m1",
-        "final_state_hash": "00000000e6f0070f",
+        "final_state_hash": "000000004870e727",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156263,7 +156263,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73021:m0",
-        "final_state_hash": "00000000af8ffa90",
+        "final_state_hash": "0000000056efb7a2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156295,7 +156295,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73021:m1",
-        "final_state_hash": "000000008a61aa3d",
+        "final_state_hash": "000000009dee3cf5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156327,7 +156327,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73022:m0",
-        "final_state_hash": "00000000d22a4763",
+        "final_state_hash": "00000000d54aa3f5",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156359,7 +156359,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n6:funded:s73022:m1",
-        "final_state_hash": "000000009565e2ba",
+        "final_state_hash": "000000002e80eef2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156391,7 +156391,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000644d2942",
+        "final_state_hash": "0000000071970554",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156423,7 +156423,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "0000000091a67db0",
+        "final_state_hash": "00000000be66b5c8",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156455,7 +156455,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "00000000d2407711",
+        "final_state_hash": "000000001d8e7623",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156487,7 +156487,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r2:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "00000000c6a201f1",
+        "final_state_hash": "00000000651e74a9",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -156775,7 +156775,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r4:CatapultUnit_l0_n1:funded:s73021:m0",
-        "final_state_hash": "00000000318e6e1f",
+        "final_state_hash": "0000000028dec831",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -156807,7 +156807,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r4:CatapultUnit_l0_n1:funded:s73021:m1",
-        "final_state_hash": "000000001d86e6dc",
+        "final_state_hash": "00000000d16c2af4",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -156839,7 +156839,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r4:CatapultUnit_l0_n1:funded:s73022:m0",
-        "final_state_hash": "000000007a353230",
+        "final_state_hash": "00000000e2a055c2",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -156871,7 +156871,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p0:r4:CatapultUnit_l0_n1:funded:s73022:m1",
-        "final_state_hash": "00000000983bd0ed",
+        "final_state_hash": "00000000090bbf85",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 0,
@@ -157543,7 +157543,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n5:funded:s73021:m0",
-        "final_state_hash": "00000000828ea6d7",
+        "final_state_hash": "000000004bf58029",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157575,7 +157575,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n5:funded:s73021:m1",
-        "final_state_hash": "00000000ea6d3b5c",
+        "final_state_hash": "0000000083ff3d74",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157607,7 +157607,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n5:funded:s73022:m0",
-        "final_state_hash": "000000006a9b106c",
+        "final_state_hash": "0000000044ce84be",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157639,7 +157639,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n5:funded:s73022:m1",
-        "final_state_hash": "00000000a0002905",
+        "final_state_hash": "000000002561df3d",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157671,7 +157671,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000f9ece03e",
+        "final_state_hash": "0000000010783030",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157703,7 +157703,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "00000000346705da",
+        "final_state_hash": "00000000584b5872",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157735,7 +157735,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "000000001140156c",
+        "final_state_hash": "000000008d1abc1e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157767,7 +157767,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r0:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "00000000cf1d0b39",
+        "final_state_hash": "00000000e809c4b1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157799,7 +157799,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n10:funded:s73021:m0",
-        "final_state_hash": "000000003a7722b4",
+        "final_state_hash": "00000000d6682346",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157831,7 +157831,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n10:funded:s73021:m1",
-        "final_state_hash": "0000000071b00779",
+        "final_state_hash": "00000000a04ae391",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157863,7 +157863,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n10:funded:s73022:m0",
-        "final_state_hash": "00000000583f67e3",
+        "final_state_hash": "00000000bc9ff115",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157895,7 +157895,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n10:funded:s73022:m1",
-        "final_state_hash": "00000000f3802bfe",
+        "final_state_hash": "000000007e24eff6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157927,7 +157927,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n12:funded:s73021:m0",
-        "final_state_hash": "00000000bbaf4a80",
+        "final_state_hash": "0000000072067332",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157959,7 +157959,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n12:funded:s73021:m1",
-        "final_state_hash": "000000007a0d6c17",
+        "final_state_hash": "00000000912d2e2f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -157991,7 +157991,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n12:funded:s73022:m0",
-        "final_state_hash": "0000000008f6a7fe",
+        "final_state_hash": "0000000005b91a10",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158023,7 +158023,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n12:funded:s73022:m1",
-        "final_state_hash": "0000000038d1a7f7",
+        "final_state_hash": "00000000d19f298f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158055,7 +158055,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n16:funded:s73021:m0",
-        "final_state_hash": "000000002a345347",
+        "final_state_hash": "00000000fbf29619",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158087,7 +158087,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n16:funded:s73021:m1",
-        "final_state_hash": "00000000d8cd5837",
+        "final_state_hash": "000000009e43018f",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158119,7 +158119,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n16:funded:s73022:m0",
-        "final_state_hash": "000000003a84d680",
+        "final_state_hash": "00000000577dc712",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158151,7 +158151,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n16:funded:s73022:m1",
-        "final_state_hash": "00000000e43e9a04",
+        "final_state_hash": "000000002b299fbc",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158311,7 +158311,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n5:funded:s73021:m0",
-        "final_state_hash": "0000000012881d13",
+        "final_state_hash": "0000000051b8ae05",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158343,7 +158343,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n5:funded:s73021:m1",
-        "final_state_hash": "0000000010ec69aa",
+        "final_state_hash": "00000000c8670362",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158375,7 +158375,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n5:funded:s73022:m0",
-        "final_state_hash": "0000000095d1093a",
+        "final_state_hash": "0000000036edfaac",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158407,7 +158407,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n5:funded:s73022:m1",
-        "final_state_hash": "00000000e6dac5a6",
+        "final_state_hash": "00000000497c4b7e",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158439,7 +158439,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n8:funded:s73021:m0",
-        "final_state_hash": "00000000552db9b3",
+        "final_state_hash": "0000000041142a85",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158471,7 +158471,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n8:funded:s73021:m1",
-        "final_state_hash": "00000000810bb51a",
+        "final_state_hash": "000000009e5ab352",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158503,7 +158503,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n8:funded:s73022:m0",
-        "final_state_hash": "00000000128a9adf",
+        "final_state_hash": "00000000bfb62bf1",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -158535,7 +158535,7 @@
       },
       {
         "case_id": "repair:GuardTowerUpgrade:p1:r1:SoldierUnit_l2_n8:funded:s73022:m1",
-        "final_state_hash": "0000000032d6fcbe",
+        "final_state_hash": "0000000093d909d6",
         "fixture_id": "tower_repair_hold_funded",
         "inputs": {
           "attack_level": 2,
@@ -160570,7 +160570,7 @@
     ]
   },
   "producer": {
-    "commit": "ca5479380ca1f5056aeeb497fe035b758d9cb73e",
+    "commit": "bc29a4a14ca826c8456099f295f989b43505b7b2",
     "flags": [
       "-d:release",
       "-d:headless"
@@ -160588,7 +160588,7 @@
     "wood_depletion_ticks": 7200
   },
   "protocol_hash": "913e342462d220440b47732dfa86cd3caf5ecc2ff1f0774f331b606aef00d715",
-  "results_hash": "7af279196553b8b95721c2bee1d5bafe15d50f6fa89e4fe7a6446356003fafde",
+  "results_hash": "cc3e8ffd23cc61a07bf2ca48419bc7d27df22061f1cc3e8eeb81d809a16e8ed4",
   "rules": {
     "abi": {
       "building_kinds": {

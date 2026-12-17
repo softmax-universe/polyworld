@@ -1006,6 +1006,7 @@ def _detect_d10_d12_rules(
     surr = by_id.get("rule:surrender_cap_bypass")
     if surr and surr["metrics"].get("exceeded_unit_cap"):
         m = surr["metrics"]
+        teams = surr["inputs"].get("teams", [])
         findings.append({
             "id": "d11.surrender_transfer_cap_bypass",
             "detector": "D11",
@@ -1013,29 +1014,34 @@ def _detect_d10_d12_rules(
             "severity": "critical",
             "evidence_kind": "measured",
             "subject": "Diplomacy/Surrender",
-            "headline": f"Surrender transfers enemy army past {rules['economy']['unit_cap']}-unit cap ({m['p0_units_before']} -> {m['p0_units_after_surrender']})",
-            "summary": "Surrendering transfers surviving units and buildings to the highest-scoring recipient without enforcing unit cap.",
+            "headline": f"Inherited troops exceed the {rules['economy']['unit_cap']}-unit cap ({m['p0_units_before']} to {m['p0_units_after_surrender']})",
+            "summary": (
+                "A player at the unit cap can still inherit units from a surrendering teammate."
+                if len(teams) >= 2 and teams[0] == teams[1]
+                else "A player at the unit cap received additional units after another player surrendered."
+            ),
             "metrics": m,
             "case_ids": [surr["case_id"]],
         })
 
-    # D12: Mine ledger ABI surface note (structural visibility contract).
-    if "ObservedMine" in rules["abi"]["observed_kinds"]:
-        findings.append({
-            "id": "d12.basic_mine_ledger_surface",
-            "detector": "D12",
-            "category": "information_surface",
-            "severity": "high",
-            "evidence_kind": "compiled",
-            "subject": "OverlordABI/ObservedMine",
-            "headline": "BASIC Overlord API exposes neutral mine stock through fog (Terra bridge filters visibility)",
-            "summary": (
-                f"ObservedMine (kind={rules['abi']['observed_kinds']['ObservedMine']}) publishes exact neutral gold stock "
-                "to BASIC bots independently of fog visibility."
-            ),
-            "metrics": {"observed_mine_kind": rules["abi"]["observed_kinds"]["ObservedMine"]},
-            "case_ids": [],
-        })
+    # D12: Require a change in the observer's readings before scouting.
+    fog = by_id.get("rule:fog_visibility")
+    if fog:
+        m = fog["metrics"]
+        leaked = [key for key in m["initial"] if m["initial"][key] != m["hidden"][key]]
+        if leaked:
+            findings.append({
+                "id": "d12.fog_visibility",
+                "detector": "D12",
+                "category": "information_surface",
+                "severity": "high",
+                "evidence_kind": "measured",
+                "subject": "Fog of war",
+                "headline": "Map queries reveal changes outside the player's sight",
+                "summary": "Before a scout arrived, the observer saw changes in " + ", ".join(leaked) + ".",
+                "metrics": m,
+                "case_ids": [fog["case_id"]],
+            })
     return findings
 
 

@@ -403,24 +403,28 @@ proc probeRuleWitnesses(): JsonNode =
       }
     }
 
-  # 2. Surrender transfer bypassing 300-unit roster cap (R03)
+  # 2. Test inheritance at the unit cap with a living ally and a rival.
   block:
-    let w = emptyOpenWorld(100, 73021)
-    var spawned0 = 0'i32
+    let w = newWorld(openTrafficMap(3), 100,
+      DiplomacySettings(teams: @[0'i32, 0, 1]))
+    var count = w.unitCount(0)
     for y in 15'i32 .. 44'i32:
       for x in 15'i32 .. 24'i32:
-        if spawned0 >= UnitsPerPlayer: break
+        if count >= UnitsPerPlayer: break
         discard w.spawnUnit(0, SoldierUnit, tile2(x, y))
-        inc spawned0
-    for i in 0'i32 ..< 5'i32:
-      discard w.spawnUnit(1, SoldierUnit, tile2(50 + i, 40))
-    let before0 = w.unitCount(0)
+        w.players[0].foodUsed += unitOf(0, SoldierUnit).food
+        inc count
+    let
+      before0 = w.unitCount(0)
+      before1 = w.unitCount(1)
+      before2 = w.unitCount(2)
+    doAssert before0 == UnitsPerPlayer and before1 > 0
     doAssert w.applySurrender(1)
     let after0 = w.unitCount(0)
     result.add %*{
       "case_id": "rule:surrender_cap_bypass",
       "fixture_id": "rule_witness",
-      "inputs": {"initial_units_p0": before0, "transferred_units_p1": 5},
+      "inputs": {"teams": [0, 0, 1], "initial_units_p1": before1},
       "seed": 73021,
       "mirror": 0,
       "warmup_ticks": 0,
@@ -430,8 +434,56 @@ proc probeRuleWitnesses(): JsonNode =
       "metrics": {
         "p0_units_before": before0,
         "p0_units_after_surrender": after0,
+        "rival_units_gained": w.unitCount(2) - before2,
         "exceeded_unit_cap": after0 > UnitsPerPlayer
       }
+    }
+
+  # Measure the data players can query. An observation kind alone says
+  # nothing about whether an out-of-sight change is disclosed.
+  when declared(knownTreeWood) and declared(knownMineGold) and declared(knownTileOpen):
+    var map = openTrafficMap()
+    let tree = map.tileIndex(52, 39)
+    map.treeWood[tree] = int16(WoodPerChop)
+    let
+      w = newWorld(map, TickRate * 15)
+      mine = w.buildingIndex(FirstMineId)
+    proc readings(): JsonNode =
+      %*{
+        "mine_gold": w.knownMineGold(0, w.buildings[mine]),
+        "tree_wood": w.knownTreeWood(0, tree),
+        "tree_passable": w.knownTileOpen(0, 52, 39),
+        "farm_passable": w.knownTileOpen(0, 53, 34)
+      }
+    let initial = readings()
+    let
+      farm = w.buildingIndex(w.addFixtureBuilding(1, FarmBuilding, 53, 34))
+      miner = w.spawnUnit(1, PeonUnit, tile2(56, 39))
+      chopper = w.spawnUnit(1, PeonUnit, tile2(52, 40))
+    doAssert w.applyHarvest(1, miner, FirstMineId, 0)
+    doAssert w.applyHarvest(1, chopper, tree, 1)
+    for tick in 0 ..< ChopSwingTicks + TickRate:
+      w.tickWorld(nil)
+      if w.treeWood[tree] == 0: break
+    doAssert w.treeWood[tree] == 0 and w.buildings[mine].goldLeft < map.mines[0].gold
+    doAssert not w.visible(0, 52, 39) and not w.buildingVisible(0, w.buildings[farm])
+    doAssert not w.buildingVisible(0, w.buildings[mine])
+    let hidden = readings()
+    discard w.spawnUnit(0, PeonUnit, tile2(54, 37))
+    w.rebuildVision()
+    doAssert w.visible(0, 52, 39) and w.buildingVisible(0, w.buildings[farm])
+    doAssert w.buildingVisible(0, w.buildings[mine])
+    result.add %*{
+      "case_id": "rule:fog_visibility",
+      "fixture_id": "rule_witness",
+      "inputs": {"observer": 0, "opponent": 1},
+      "seed": map.seed,
+      "mirror": 0,
+      "warmup_ticks": 0,
+      "measurement_ticks": w.tick,
+      "stop_reason": "completed",
+      "final_state_hash": worldStateHex(w),
+      "metrics": {"initial": initial, "hidden": hidden, "scouted": readings()}
     }
 
   # 3. Soldier contact slow on Knight (C05)

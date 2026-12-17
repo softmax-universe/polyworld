@@ -31,7 +31,7 @@ class MechanicsSnapshotTests(unittest.TestCase):
         self.assertEqual(len(self.snapshot["rules"]["research"]), 10)
         self.assertEqual(len(self.snapshot["rules"]["spells"]), 6)
 
-    def test_cliff_detector_rediscovers_key_v156_discontinuities(self) -> None:
+    def test_cliff_detector_rediscovers_key_discontinuities(self) -> None:
         cliffs = {c["id"]: c for c in mechanics.detect_cliffs(self.snapshot)}
         required_ids = {
             "d3.upgrade_super_buff.SoldierUnit.TemperedEdges",
@@ -55,6 +55,22 @@ class MechanicsSnapshotTests(unittest.TestCase):
         te2 = cliffs["d3.upgrade_super_buff.SoldierUnit.TemperedEdges"]["metrics"]
         self.assertAlmostEqual(te2["marginal_ratio"], 4.9, places=3)
         self.assertAlmostEqual(te2["cost_normalized_ratio"], 2.45, places=3)
+
+    def test_surrender_and_fog_witnesses(self) -> None:
+        candidate = copy.deepcopy(self.snapshot)
+        cases = {row["case_id"]: row for row in candidate["measurements"]["spells"]}
+        gift = cases["rule:surrender_cap_bypass"]
+        m = gift["metrics"]
+        self.assertEqual(m["rival_units_gained"], 0)
+        self.assertEqual(m["p0_units_after_surrender"] - m["p0_units_before"], gift["inputs"]["initial_units_p1"])
+
+        fog = cases["rule:fog_visibility"]["metrics"]
+        self.assertEqual(fog["initial"], fog["hidden"])
+        for key, value in fog["initial"].items():
+            self.assertNotEqual(fog["scouted"][key], value, key)
+        self.assertFalse(any(c["detector"] == "D12" for c in mechanics.detect_cliffs(candidate)))
+        fog["hidden"]["mine_gold"] = fog["scouted"]["mine_gold"]
+        self.assertTrue(any(c["id"] == "d12.fog_visibility" for c in mechanics.detect_cliffs(candidate)))
 
     def test_semantic_diff_catches_te2_armor_floor_and_repair_breakeven_jump(self) -> None:
         candidate = copy.deepcopy(self.snapshot)

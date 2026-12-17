@@ -8,6 +8,8 @@
 ## what gets drawn changes.
 
 import polyworld/gameviews
+when defined(cogent) or defined(agentServer):
+  import localagents
 when not defined(embedViewer):
   import cogentpanels, cogentcontexts, cogentreplays, cogentchat, homes, trainingportraits
 import
@@ -4130,6 +4132,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     when defined(emscripten) and not defined(embedViewer):
       pumpBrowserReplaySave()
     when not defined(embedViewer):
+      when defined(cogent) or defined(agentServer):
+        pumpLocalPlayers(run, network == nil and transport.playing)
       pumpCogent(run, int(options.playerSlot) - 1, network)
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:

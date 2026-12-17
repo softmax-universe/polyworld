@@ -37,6 +37,7 @@ type
     chosen*: bool
     human*, clear*, file*: bool
     bot*: int
+    driver*: LocalDriver
 
 proc readinessColor*(ready: bool): ColorRGBX =
   ## Keeps the ready button's status pip explicit in either readiness state.
@@ -401,7 +402,8 @@ proc seatButton*(
   sk.lobbyIcon("chevron_down", at + vec2(width - 34, 25), 22)
 
 proc seatPicker*(
-    sk: Silky, window: Window, ui: var LobbyUi, bots: openArray[LocalPolicy]
+    sk: Silky, window: Window, ui: var LobbyUi, bots: openArray[LocalPolicy],
+    drivers: set[LocalDriver] = {}
 ): SlotChoice =
   ## Offers local human and bot choices in a modal using existing theme art.
   if ui.selectedSeat < 0:
@@ -432,6 +434,12 @@ proc seatPicker*(
         if bot.name == ui.selectedSeatBot:
           result = SlotChoice(chosen: true, bot: i)
           break
+  if AidePlayer in drivers and sk.lobbyButton("AIDE player",
+      at + vec2(24, 272), halfWidth, "character", not ui.seatBotMenu.open):
+    result = SlotChoice(chosen: true, driver: AidePlayer)
+  if ExternalPlayer in drivers and sk.lobbyButton("External player",
+      at + vec2(24 + halfWidth + 20, 272), halfWidth, "settings", not ui.seatBotMenu.open):
+    result = SlotChoice(chosen: true, driver: ExternalPlayer)
   if sk.lobbyButton("Choose local .bas / .zip...", at + vec2(24, 324),
     innerWidth, "cross"):
       result = SlotChoice(chosen: true, file: true)

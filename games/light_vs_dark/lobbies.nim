@@ -119,10 +119,11 @@ when not defined(headless):
 
   proc localHumanSeat*(policies: openArray[LocalPolicy], previous: int): int =
     ## Keeps the existing human seat or chooses the first open slot on entry.
-    if previous in 0 ..< policies.len and policies[previous].bytes.len == 0:
+    if previous in 0 ..< policies.len and policies[previous].bytes.len == 0 and
+        policies[previous].driver == BasicPlayer:
       return previous
     for i, policy in policies:
-      if policy.bytes.len == 0:
+      if policy.bytes.len == 0 and policy.driver == BasicPlayer:
         return i
     return -1
 

@@ -280,9 +280,10 @@ worker clears its plans. Any payment for a discarded plan is refunded in
 full before the foundation is laid. To resume an existing foundation, call
 `build` with its kind and origin. Resuming is free.
 
-Plans can overlap unseen opponents. If the player or an ally with shared
-vision spots an opponent on the footprint, the worker drops that plan and
-keeps its remaining orders in sequence.
+Plans can overlap opponents you have never seen. A remembered building
+blocks a new plan until you scout the site again. If you or an ally with
+shared vision spots an opponent on a planned footprint, the worker drops
+that plan and keeps its remaining orders in sequence.
 Each player starts with one completed Town Hall and no Farm. The five opening
 workers use five of the ten food supplied by the Town Hall. The starting Hall
 does not deduct gold or wood. Each completed Farm adds four food.
@@ -518,6 +519,20 @@ See [Spellcasting and healing](healing.md) for research costs, casting rules and
 timing limits.
 
 ## Placement and own-state queries
+
+`tilePassable(x, y)` returns 1 for walkable terrain without a tree, mine,
+or known building. It ignores units. Enemy construction in fog stays hidden
+even if you explored the ground earlier.
+
+Seeing any tile of a building or foundation reveals its full footprint.
+You share sightings with allies. When you lose sight, the footprint stays
+blocked, even if the enemy demolishes the building. Seeing any part of the
+old site empty or seeing a replacement clears the old footprint.
+
+`tileBuilding(x, y)` returns the known building or mine ID there, or 0
+for no known structure. A remembered enemy ID has no live `obsIndexOf`
+entry and cannot be targeted until you see the building again. Placement,
+`towerSite` and `nearestUnsaturatedMine` use the same building memory.
 
 `canPlace(kind, x, y)` checks the footprint using the player's current view.
 `canPlaceFor(peon, kind, x, y)` also allows the assigned worker to stand

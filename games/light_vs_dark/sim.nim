@@ -290,6 +290,13 @@ type
   DeferredSource = object
     entityId, waiting: int32
 
+  BuildingSite = tuple[origin: Tile2, size: Footprint]
+  BuildingMemory = object
+    ## Last sightings only. No live health, production or combat state.
+    sites: OrderedTable[int32, BuildingSite]
+    byTile: Table[int32, int32] # Sparse footprint index, derived from sites.
+    revision: uint64           # Invalidates the player's cached route estimates.
+
   Player* = object
     researchLevels*: array[ResearchKind, int32]
     gold*, wood*, foodUsed*, foodCap*: int32
@@ -366,6 +373,7 @@ type
     diplomacy*: Diplomacy                 # HASH: include
     units*: seq[Unit]                     # HASH: include, id ascending; refs
     buildings*: seq[Building]             # HASH: include, id ascending
+    buildingMemory: seq[BuildingMemory]    # HASH: include sites per player
     ghostProducers: OrderedTable[int32, Building]
       ## Commandable blueprint state separate from physical buildings.
     nextUnitId*, nextBuildingId*: int32   # HASH: include
@@ -879,8 +887,9 @@ proc paintOverlayRect(w: World, seatMask: uint64, x0, y0, x1, y1: int32) =
       w.exploredCount[player] += newlyExplored
 
 proc rememberVisibleMines(w: World)
+proc rememberVisibleBuildings(w: World)
 
-proc rebuildVisionInternal(w: World) {.measure.} =
+proc rebuildVisionInternal(w: World, recordSightings = true) {.measure.} =
   ## Recomputes range- and occluder-limited visibility for every player using
   ## shared ray footprints, localized blocker invalidation, and incremental
   ## per-seat coverage diffs.
@@ -1208,7 +1217,9 @@ proc rebuildVisionInternal(w: World) {.measure.} =
       min(side - 1, int32(effect.origin.x) + DarkVisionRadius),
       min(side - 1, int32(effect.origin.y) + DarkVisionRadius)
     )
-  w.rememberVisibleMines()
+  if recordSightings:
+    w.rememberVisibleMines()
+    w.rememberVisibleBuildings()
 
 proc rebuildVision*(w: World) {.measure.} =
   ## Recomputes visibility, reconciling any direct external edits to `w.blocker`.
@@ -1266,17 +1277,59 @@ proc unitVisible*(w: World, player: int32, index: int): bool {.inline.} =
     return false
   w.visible(player, unit.tile)
 
-proc buildingVisible*(w: World, player: int32, structure: Building): bool {.inline.} =
-  ## Returns whether a player may observe a structure. Any visible footprint
-  ## tile is enough, so a wide structure is never half hidden.
-  if structure.owner == player:
-    return true
-  for y in int32(structure.origin.y) ..<
-      int32(structure.origin.y) + structure.footprint.depth:
-    for x in int32(structure.origin.x) ..<
-        int32(structure.origin.x) + structure.footprint.width:
+proc footprintVisible(w: World, player: int32, origin: Tile2, size: Footprint): bool {.inline.} =
+  for y in origin.y.int32 ..< origin.y.int32 + size.depth:
+    for x in origin.x.int32 ..< origin.x.int32 + size.width:
       if w.visible(player, x, y):
         return true
+
+proc buildingVisible*(w: World, player: int32, structure: Building): bool {.inline.} =
+  ## One visible cell reveals the whole structure.
+  structure.owner == player or w.footprintVisible(player, structure.origin, structure.footprint)
+
+iterator siteTiles(w: World, site: BuildingSite): int32 =
+  for y in site.origin.y.int32 ..< site.origin.y.int32 + site.size.depth:
+    for x in site.origin.x.int32 ..< site.origin.x.int32 + site.size.width:
+      yield w.map.tileIndex(x, y)
+
+proc forgetSite(w: World, memory: var BuildingMemory, id: int32) =
+  for index in w.siteTiles(memory.sites[id]):
+    memory.byTile.del(index)
+  memory.sites.del(id)
+  inc memory.revision
+
+proc rememberBuilding(w: World, structure: Building) =
+  if structure.owner < 0 or structure.state == BuildingDying: return
+  for player, memory in w.buildingMemory.mpairs:
+    if player == structure.owner or w.visionGeneration[player] == 0 or
+        structure.id in memory.sites or
+        not w.buildingVisible(player.int32, structure):
+      continue
+    let site: BuildingSite = (structure.origin, structure.footprint)
+    for index in w.siteTiles(site):
+      # Even a partial sighting of a replacement rules out any overlapping ghost.
+      let old = memory.byTile.getOrDefault(index)
+      if old != NoEntity: w.forgetSite(memory, old)
+      memory.byTile[index] = structure.id
+    memory.sites[structure.id] = site
+    inc memory.revision
+
+proc rememberVisibleBuildings(w: World) =
+  ## Reconcile the old footprint, even after the live building has been removed.
+  ## Sight of any part of the site is enough to confirm that it is gone.
+  var forgotten: seq[int32]
+  for player, memory in w.buildingMemory.mpairs:
+    forgotten.setLen(0)
+    for id, site in memory.sites:
+      if w.blocker[w.map.tileIndex(site.origin)] != id and
+          w.footprintVisible(player.int32, site.origin, site.size):
+        forgotten.add id
+    for id in forgotten: w.forgetSite(memory, id)
+  for structure in w.buildings:
+    w.rememberBuilding(structure)
+
+proc buildingMemoryRevision*(w: World, player: int32): uint64 =
+  w.buildingMemory[player].revision
 
 proc rememberVisibleMines(w: World) =
   ## Record sightings after shared vision and temporary reveals, even on
@@ -1317,15 +1370,25 @@ proc rivalOccupant(w: World, player, owner: int32): bool =
   ## Other players without shared vision can have occupants hidden in fog.
   owner >= 0 and owner != player and not w.diplomacy.sharesVision(player, owner)
 
-proc unblockedForBuilder(w: World, tileIndex, observer: int32): bool =
-  ## A builder's planned site and route can ignore unseen rival buildings.
+proc knownBlocker*(w: World, observer, tileIndex: int32): int32 =
+  ## A hidden rival structure and an empty tile both fall back to the same
+  ## memory. Looking up either must never reveal construction or demolition.
   let blocker = w.blocker[tileIndex]
-  if blocker == NoEntity: return true
-  if observer < 0: return false
-  let index = w.buildingIndex(blocker)
-  if index < 0: return false
-  let building = w.buildings[index]
-  w.rivalOccupant(observer, building.owner) and not w.buildingVisible(observer, building)
+  if observer < 0 or blocker == TreeBlocker or blocker.isMineId:
+    return blocker
+  if blocker != NoEntity:
+    let index = w.buildingIndex(blocker)
+    if index < 0 or not w.rivalOccupant(observer, w.buildings[index].owner) or
+        w.buildingVisible(observer, w.buildings[index]):
+      return blocker
+  w.buildingMemory[observer].byTile.getOrDefault(tileIndex)
+
+proc knownTileOpen*(w: World, player, x, y: int32): bool {.inline.} =
+  ## Terrain, trees and neutral mines are public. Units never block this query.
+  w.terrainOpen(x, y) and w.knownBlocker(player, w.map.tileIndex(x, y)) == NoEntity
+
+proc knownTileOpen*(w: World, player: int32, tile: Tile2): bool {.inline.} =
+  w.knownTileOpen(player, tile.x, tile.y)
 
 proc entityVisible(w: World, player, id: int32): bool =
   ## Returns whether one enemy entity can be targeted by a player this tick.
@@ -1531,8 +1594,7 @@ proc lvdPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
 proc lvdBuildPathWalkable(layer, x, z: int): bool {.nimcall.} =
   ## Do not let an unseen building turn an otherwise reachable plan into a
   ## path failure. Physical movement still checks every step against the map.
-  layer == 0 and pathWorld.terrainOpen(x.int32, z.int32) and
-    pathWorld.unblockedForBuilder(pathWorld.map.tileIndex(x.int32, z.int32), pathBuildObserver)
+  layer == 0 and pathWorld.knownTileOpen(pathBuildObserver, x.int32, z.int32)
 
 proc lvdBuildPathEnterCost(layer, x, z: int): int32 {.nimcall.} =
   let cost = lvdPathEnterCost(layer, x, z)
@@ -1547,16 +1609,16 @@ proc octileDistance*(ax, ay, bx, by: int32): int32 =
     dy = abs(ay - by)
   DiagonalCost * min(dx, dy) + OrthogonalCost * (max(dx, dy) - min(dx, dy))
 
-proc miningRouteCost*(w: World, depot, mine: Building): int32 =
+proc miningRouteCost*(w: World, depot, mine: Building, observer = -1'i32): int32 =
   ## Estimates walking distance between the nearest open sides of two sites.
   var
     start, finish = NoTile
     best = int32.high
   for first in footprintPerimeter(depot.origin, depot.footprint):
-    if not w.tileOpen(first):
+    if not w.knownTileOpen(observer, first):
       continue
     for second in footprintPerimeter(mine.origin, mine.footprint):
-      if not w.tileOpen(second):
+      if not w.knownTileOpen(observer, second):
         continue
       let distance = octileDistance(first.x, first.y, second.x, second.y)
       if distance < best:
@@ -1569,8 +1631,9 @@ proc miningRouteCost*(w: World, depot, mine: Building): int32 =
     return 0
   installImmutableLayers(w.map.terrain)
   pathWorld = w
+  pathBuildObserver = observer
   let route =
-    if flatTerrainReady(w.map.side, w.map.side):
+    if observer < 0 and flatTerrainReady(w.map.side, w.map.side):
       let found = fillFlatTilePath(PathQuery(
         startLayer: 0,
         startX: int(start.x),
@@ -1601,7 +1664,7 @@ proc miningRouteCost*(w: World, depot, mine: Building): int32 =
         finishX: int(finish.x),
         finishZ: int(finish.y),
         neighbors: EightNeighbors,
-        walkable: lvdPathWalkable,
+        walkable: if observer < 0: lvdPathWalkable else: lvdBuildPathWalkable,
         maxExpansions: MaxPathExpansions,
         orthogonalCost: OrthogonalCost,
         diagonalCost: DiagonalCost
@@ -2228,6 +2291,10 @@ proc occupyFootprint(w: World, origin: Tile2, size: Footprint, id: int32) =
 
 proc releaseFootprint(w: World, origin: Tile2, size: Footprint) =
   ## Releases every tile of a footprint.
+  let id = w.blocker[w.map.tileIndex(origin)]
+  for player, memory in w.buildingMemory.mpairs:
+    if id in memory.sites and w.footprintVisible(player.int32, origin, size):
+      w.forgetSite(memory, id)
   inc w.pathTerrainRevision
   for y in int32(origin.y) ..< int32(origin.y) + size.depth:
     for x in int32(origin.x) ..< int32(origin.x) + size.width:
@@ -2595,6 +2662,7 @@ proc registerBuilding*(w: World, structure: Building) =
     for shifted in index ..< w.buildings.len:
       w.buildingSlot[w.buildingKey(w.buildings[shifted].id)] = shifted.int32
   w.occupyFootprint(structure.origin, structure.footprint, structure.id)
+  w.rememberBuilding(structure)
 
 proc recomputeFoodCap(w: World, player: int32) =
   ## Recounts supply from completed structures.
@@ -6521,7 +6589,7 @@ proc mineClearance(w: World, kind: BuildingKind, x, y: int32): bool =
 proc buildTileOpen(w: World, x, y, observer: int32): bool =
   if not w.map.inGrid(x, y): return false
   let index = w.map.tileIndex(x, y)
-  w.map.buildableTerrain(index) and w.unblockedForBuilder(index, observer)
+  w.map.buildableTerrain(index) and w.knownBlocker(observer, index) == NoEntity
 
 proc canPlace*(w: World, kind: BuildingKind, x, y: int32): bool =
   ## Checks terrain, occupancy, and town hall clearance from gold mines.
@@ -7647,11 +7715,11 @@ proc startNextOrder(w: World, index: int32) =
     unit.orderQueue = @[]
     case order.kind
     of ActionMove:
-      if w.tileOpen(order.first, order.second):
+      if w.knownTileOpen(unit.owner, order.first, order.second):
         discard w.applyMove(unit.owner, unit.id, order.first, order.second,
           order.offset)
     of ActionAttackMove:
-      if w.tileOpen(order.first, order.second):
+      if w.knownTileOpen(unit.owner, order.first, order.second):
         discard w.applyAttackMove(unit.owner, unit.id, order.first, order.second,
           order.offset)
     of ActionAttack:
@@ -8546,6 +8614,11 @@ proc hashWorld(w: World): uint64 =
       hash.addHashy(level)
     for amount in side.lastMineGold:
       hash.addHashy(amount)
+    for id, site in w.buildingMemory[player].sites:
+      hash.addHashy(id)
+      hash.mixTile(site.origin)
+      hash.addHashy(site.size.width)
+      hash.addHashy(site.size.depth)
     hash.addHashy(side.gold)
     hash.addHashy(side.wood)
     hash.addHashy(side.foodUsed)
@@ -9227,7 +9300,8 @@ proc restoreWorldKeepingMap*(world: World, snapshot: World) =
     world.visionBuildingValid = false
     world.visionDirtyBlockers.setLen(0)
     inc world.visionTerrainEpoch
-    world.rebuildVisionInternal()
+    # Restoring derived sight after movement is not a new simulation sighting.
+    world.rebuildVisionInternal(recordSightings = false)
 
 proc openingDestination(map: MapData, player: int32): FixedVec2 =
   ## A spawn node and its home mine share an index. Expansion mines can
@@ -9260,6 +9334,7 @@ proc newWorld*(
   let wordCount = (map.passable.len + 63) shr 6
   result = World(
     players: newSeq[Player](map.hallOrigin.len),
+    buildingMemory: newSeq[BuildingMemory](map.hallOrigin.len),
     pathQueues: newSeq[seq[PathRequest]](map.hallOrigin.len),
     diplomacy: initDiplomacy(map.hallOrigin.len, diplomacy),
     exploredCount: newSeq[int32](map.hallOrigin.len),

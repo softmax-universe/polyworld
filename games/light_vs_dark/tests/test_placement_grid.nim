@@ -103,8 +103,8 @@ block partiallyVisibleEnemyBuildingMarksItsWholeFootprint:
   world.place(world.units[world.unitIndex(scout)], tile2(25, 30))
   world.rebuildVision()
   doAssert world.explored(0, nearEdge.x, nearEdge.y)
-  doAssert world.cell(nearEdge).kind == UnseenPlacementCell
-  doAssert world.cell(farEdge).kind == UnseenPlacementCell
+  doAssert world.cell(nearEdge).kind == OccupiedPlacementCell
+  doAssert world.cell(farEdge).kind == OccupiedPlacementCell
 
 block barracksAndSanctumOccupyNineTiles:
   let world = trafficFixture(0, "open").world

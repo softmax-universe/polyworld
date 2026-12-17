@@ -40,7 +40,7 @@ proc towerSite*(w: World, player, builderId: int32,
   let origin = tile2(homeX, homeY)
   for y in home.origin.y.int32 - 1 .. home.origin.y.int32 + home.footprint.depth:
     for x in home.origin.x.int32 - 1 .. home.origin.x.int32 + home.footprint.width:
-      if w.tileOpen(x, y):
+      if w.knownTileOpen(player, x, y):
         previous[localIndex(x, y)] = -1
         queue.add tile2(x, y)
 
@@ -67,7 +67,7 @@ proc towerSite*(w: World, player, builderId: int32,
       if nextX < left or nextX > right or nextY < top or nextY > bottom:
         continue
       let slot = localIndex(nextX, nextY)
-      if previous[slot] == 0 and w.tileOpen(nextX, nextY):
+      if previous[slot] == 0 and w.knownTileOpen(player, nextX, nextY):
         previous[slot] = localIndex(x, y) + 1
         queue.add tile2(nextX, nextY)
   if endpoint == NoTile:
@@ -99,7 +99,7 @@ proc towerSite*(w: World, player, builderId: int32,
     var crossWidth = 1'i32
     for sign in [-1'i32, 1'i32]:
       for distance in 1'i32 .. CrossSectionLimit:
-        if not w.tileOpen(gate.x.int32 + sign * distance * crossX,
+        if not w.knownTileOpen(player, gate.x.int32 + sign * distance * crossX,
             gate.y.int32 + sign * distance * crossY):
           break
         inc crossWidth

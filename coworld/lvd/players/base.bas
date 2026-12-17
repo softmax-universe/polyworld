@@ -50,7 +50,9 @@
 '   nearestUnassignedMine(x, y, maxDistance)
 '   nearestUnsaturatedMine(maxDistance)
 '   nearestDropOff(x, y, wantWood)                 canPlace(kind, x, y)
-'   tilePassable(x, y) tileVisible(x, y) tileExplored(x, y)
+'   tilePassable(x, y) tileBuilding(x, y) tileVisible(x, y) tileExplored(x, y)
+' A scouted building blocks tilePassable until you see that it is gone.
+' tileBuilding returns its last known ID, or 0 if no building is known.
 '   canPlaceFor(peonId, kind, x, y) trainingCount(buildingId)
 '   unitCostGold(k) unitCostWood(k) unitFood(k) unitTrainTicks(k)
 '   unitRange(k) unitHp(k)

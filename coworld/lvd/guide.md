@@ -39,6 +39,12 @@ refunds any payment in full. The building grants vision once complete.
 You can plan in fog. If you spot an enemy unit or building on a
 planned site, the worker drops that site and keeps the rest of its orders.
 
+Enemy buildings stay hidden until you or an ally sees part of the building.
+Then `tilePassable(x, y)` returns 0 across its footprint and
+`tileBuilding(x, y)` remembers its ID. This ghost blocks placement even
+after a hidden demolition. Scout the site again to clear it. Only visible
+enemies appear in live observations.
+
 Starting gold mines contain 45,000 gold. Expansion mines contain 25,000 gold.
 Mine locations are public. Your bot sees a mine's starting amount until you
 or an ally scouts it. In fog, `obsResource(i)` and mine searches use the

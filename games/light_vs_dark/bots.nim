@@ -1197,6 +1197,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   var
     routeWorld: World
     routeRevision = -1'i32
+    routeMemory, routeRestore: uint64
     mineRoutes: Table[(int32, int32), int32]
   let nearestUnsaturatedMineProc: HostProc = proc(
       args: openArray[int32]): int32 =
@@ -1204,9 +1205,12 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
     let w = game()
     if args[0] < 0:
       return NoEntity
-    if routeWorld != w or routeRevision != w.pathTerrainRevision:
+    if routeWorld != w or routeRevision != w.pathTerrainRevision or
+        routeMemory != w.buildingMemoryRevision(playerId) or routeRestore != w.restoreEpoch:
       routeWorld = w
       routeRevision = w.pathTerrainRevision
+      routeMemory = w.buildingMemoryRevision(playerId)
+      routeRestore = w.restoreEpoch
       mineRoutes.clear()
     let assigned = activeGame.miningAssignments(playerId)
     var best = int32.high
@@ -1229,7 +1233,7 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
         continue
       let key = (depotId, mine.id)
       if key notin mineRoutes:
-        mineRoutes[key] = w.miningRouteCost(depot[], mine[])
+        mineRoutes[key] = w.miningRouteCost(depot[], mine[], playerId)
       let route = mineRoutes[key]
       if route < 0 or int64(route) > int64(args[0]) * OrthogonalCost or
           route > best or (route == best and entry.id >= result):
@@ -1254,8 +1258,16 @@ proc buildOverlordHost*(playerId: int32, llm: LlmClient = nil,
   discard result.addFunction("nearestDropOff", 3, nearestDropOffProc, 40)
 
   let tilePassableProc: HostProc = proc(arguments: openArray[int32]): int32 =
-    int32(game.tileOpen(arguments[0], arguments[1]))
+    int32(game.knownTileOpen(playerId, arguments[0], arguments[1]))
   discard result.addQuery("tilePassable", 2, tilePassableProc, 3)
+
+  let tileBuildingProc: HostProc = proc(args: openArray[int32]): int32 =
+    ## A remembered ID need not refer to a currently visible or living target.
+    let w = game()
+    if not w.map.inGrid(args[0], args[1]): return NoEntity
+    let id = w.knownBlocker(playerId, w.map.tileIndex(args[0], args[1]))
+    if id.isBuildingId: id else: NoEntity
+  discard result.addQuery("tileBuilding", 2, tileBuildingProc, 3)
 
   let tileVisibleProc: HostProc = proc(arguments: openArray[int32]): int32 =
     int32(game.visible(playerId, arguments[0], arguments[1]))

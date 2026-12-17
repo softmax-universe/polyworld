@@ -446,9 +446,10 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       w.players[owner].researchLevels[FleshBindResearch] = 1
     for rank in 0 ..< a.count:
       if a.kind <= Necrolytes:
-        var lane = if a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
+        var lane = if a.corpses > 0: (rank - (a.count - 1) div 2).int32
+          elif a.isSummoner: (rank * 3 - (a.count - 1) * 3 div 2).int32
           else: (rank mod 7 - min(6, a.count - 1) div 2).int32
-        var depth = (rank div 7).int32
+        var depth = if a.isSummoner: 0'i32 else: (rank div 7).int32
         if s.splitRiders and side == 0:
           # Two four-wide groups leave two lanes empty to reduce overlapping splash.
           const WingWidth = 4
@@ -470,8 +471,13 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
         else:
           ids[side].add id
       else:
-        let x = if owner == 0: 28'i32 else: 51'i32
-        let y = 40 - ((a.count - 1) * 3 div 2).int32 + rank.int32 * 3
+        # Keep tower lines below protectArenaHalls (y = 0..11) by wrapping >18 towers into columns.
+        const MaxTowersPerColumn = 18
+        let col = (rank div MaxTowersPerColumn).int32
+        let colCount = min(MaxTowersPerColumn, a.count - col.int * MaxTowersPerColumn)
+        let row = (rank mod MaxTowersPerColumn).int32
+        let x = if owner == 0: 28'i32 - col * 3 else: 51'i32 + col * 3
+        let y = 40 - ((colCount - 1) * 3 div 2).int32 + row * 3
         ids[side].add w.addFixtureBuilding(owner, TowerBuilding, x, y,
           if a.kind == GuardTowers: GuardTowerUpgrade else: CannonTowerUpgrade)
     for rank in 0 ..< a.soldiers:
@@ -496,11 +502,14 @@ proc battle(s: Scenario, seed, mirror: int, outcomeOnly = false): string =
       medics.add u
   for side in 0 .. 1:
     if armies[side].corpses == 0: continue
-    for caster in summoners[side]:
-      # Use the first three neighboring tiles the spider spell would fill.
-      # Mature remains are an input to this isolated investment test.
-      for dx in -1'i32 .. 1'i32:
-        let tile = tile2(caster.tile.x.int32 + dx, caster.tile.y.int32 - 1)
+    let owner = (side xor mirror).int32
+    let frontDir = if owner == 0: 1'i32 else: -1'i32
+    let baseX = if owner == 0: 28'i32 else: 52'i32
+    # Stage every corpse within Raise Dead range (6 tiles) of all casters in the group
+    # so seeded spell-release order cannot starve an outer Necrolyte.
+    for rank, caster in summoners[side]:
+      for col in 1'i32 .. 3'i32:
+        let tile = tile2(baseX + frontDir * (col + 1), caster.tile.y.int32)
         doAssert w.tileFree(tile.x, tile.y)
         let id = w.spawnUnit(caster.owner, SoldierUnit, tile)
         let corpse = w.units[w.unitIndex(id)]

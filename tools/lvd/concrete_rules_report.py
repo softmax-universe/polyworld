@@ -164,7 +164,7 @@ def build(manifest, prices, rows):
     for spec in manifest["cases"]:
         case = dict(spec)
         current = spec.get("price_basis") == "current"
-        case_prices = prices["current"] if current else prices
+        case_prices = prices.get("current", prices) if current else prices
         for side in ("a", "b"):
             army = dict(spec[side])
             charged = 0

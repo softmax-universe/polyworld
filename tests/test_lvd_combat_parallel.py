@@ -17,7 +17,7 @@ def main():
             cwd=root, check=True,
         )
         serial, parallel = directory / "serial.csv", directory / "parallel.csv"
-        trials = ["2", "1", "5", "--seed-start=3"]
+        trials = ["2", "0", "4", "--seed-start=3"]
         for output, jobs in ((serial, 1), (parallel, 3)):
             subprocess.run([str(engine), "skeleton-packages", str(output), *trials, f"--jobs={jobs}"],
                            cwd=root, check=True, capture_output=True, text=True, timeout=60)
@@ -26,7 +26,7 @@ def main():
         with parallel.open(newline="") as source:
             rows = list(csv.DictReader(source))
         assert len(rows) == 16
-        assert rows[0]["label"] == "skeleton-package-soldiers-u1"
+        assert rows[0]["label"] == "skeleton-package-soldiers-u0"
         assert [(row["seed"], row["mirror"]) for row in rows] == [
             (str(seed), str(mirror)) for _ in range(4) for seed in (3, 4) for mirror in (0, 1)
         ]

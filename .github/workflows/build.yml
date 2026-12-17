@@ -40,6 +40,9 @@ jobs:
       - name: Run LvD fairness benchmarks and regression cases
         if: runner.os == 'Linux'
         run: nim r -d:release -d:headless -d:fairnessRegressions tools/lvd/fairness.nim
+      - name: Check LvD mechanics snapshot and scaling atlas freshness
+        if: runner.os == 'Linux'
+        run: python3 tools/lvd/balance.py --check
       - name: Test Softmax accounts (RFC 8628)
         shell: bash
         run: |

@@ -1,0 +1,22 @@
+{
+  "built_at_utc": "2026-12-17T20:11:00Z",
+  "cliff_count": 38,
+  "compile_seconds": 20.03,
+  "engine_commit": "39fe7628bcee76ecc6cf4e1af05ee874274244b1",
+  "game_ver": 156,
+  "probe_seconds": 64.935,
+  "producer_commit": "39fe7628bcee76ecc6cf4e1af05ee874274244b1",
+  "protocol_hash": "913e342462d220440b47732dfa86cd3caf5ecc2ff1f0774f331b606aef00d715",
+  "results_hash": "db9c6dabb6740ad24a7af8bd0af78f632f7e222a710442ca95cf350f055cf869",
+  "rules_hash": "238a0402d64d42ccfab78b02834bf8d33076959257cfd1ba8057baad4f48e3f4",
+  "schema": "lvd-mechanics/1",
+  "snapshot_sha256": "d89995058fe4a0b520059e3d74440a57ec5ce11b3b26382ca2e8320cd086c8ea",
+  "total_seconds": 85.165,
+  "trial_counts": {
+    "battles": 1506,
+    "gold": 560,
+    "spells": 62,
+    "tower_holds": 488,
+    "wood": 88
+  }
+}

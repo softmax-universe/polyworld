@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://polyworld.softmax.com/schemas/lvd-mechanics-1.json",
+  "title": "Light vs Dark Mechanics Snapshot (lvd-mechanics/1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "game",
+    "game_ver",
+    "engine",
+    "producer",
+    "rules_hash",
+    "protocol_hash",
+    "results_hash",
+    "rules",
+    "derived",
+    "protocol",
+    "measurements",
+    "cliffs"
+  ],
+  "properties": {
+    "schema": { "const": "lvd-mechanics/1" },
+    "game": { "const": "light_vs_dark" },
+    "game_ver": { "type": "integer", "minimum": 1 },
+    "engine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "replay_format", "content_hash", "nimby_lock_sha256"],
+      "properties": {
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "replay_format": { "type": "integer", "minimum": 1 },
+        "content_hash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "nimby_lock_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "nim_version", "flags"],
+      "properties": {
+        "commit": { "type": "string", "minLength": 7 },
+        "nim_version": { "type": "string", "minLength": 1 },
+        "flags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "rules_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "protocol_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "results_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clock",
+        "scales",
+        "economy",
+        "units",
+        "buildings",
+        "tower_upgrades",
+        "research",
+        "spells",
+        "magic",
+        "combat",
+        "victory",
+        "abi"
+      ],
+      "properties": {
+        "clock": { "type": "object" },
+        "scales": { "type": "object" },
+        "economy": { "type": "object" },
+        "units": { "type": "object", "minProperties": 1 },
+        "buildings": { "type": "object", "minProperties": 1 },
+        "tower_upgrades": { "type": "object", "minProperties": 1 },
+        "research": { "type": "object", "minProperties": 1 },
+        "spells": { "type": "object", "minProperties": 1 },
+        "magic": { "type": "object" },
+        "combat": { "type": "object" },
+        "victory": { "type": "object" },
+        "abi": { "type": "object" }
+      }
+    },
+    "derived": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit_levels",
+        "building_levels",
+        "damage_matrix",
+        "tech_paths",
+        "projectile_flight",
+        "heal_costs",
+        "mining_service_ceiling_num",
+        "mining_service_ceiling_den",
+        "mining_estimates",
+        "legal_hall_offsets"
+      ],
+      "properties": {
+        "unit_levels": { "type": "array", "minItems": 1 },
+        "building_levels": { "type": "array", "minItems": 1 },
+        "damage_matrix": { "type": "array", "minItems": 1 },
+        "tech_paths": { "type": "array", "minItems": 1 },
+        "projectile_flight": { "type": "array", "minItems": 1 },
+        "heal_costs": { "type": "object" },
+        "mining_service_ceiling_num": { "type": "integer", "minimum": 1 },
+        "mining_service_ceiling_den": { "type": "integer", "minimum": 1 },
+        "mining_estimates": { "type": "array" },
+        "legal_hall_offsets": { "type": "array" }
+      }
+    },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suite",
+        "fast",
+        "gold_warmup_ticks",
+        "gold_measurement_ticks",
+        "wood_depletion_ticks",
+        "repair_horizon_ticks",
+        "battle_horizon_ticks",
+        "summon_lifetime_ticks"
+      ],
+      "properties": {
+        "suite": { "enum": ["static", "economy", "spells", "repair", "combat", "all"] },
+        "fast": { "type": "boolean" },
+        "gold_warmup_ticks": { "type": "integer", "minimum": 0 },
+        "gold_measurement_ticks": { "type": "integer", "minimum": 1 },
+        "wood_depletion_ticks": { "type": "integer", "minimum": 1 },
+        "repair_horizon_ticks": { "type": "integer", "minimum": 1 },
+        "battle_horizon_ticks": { "type": "integer", "minimum": 1 },
+        "summon_lifetime_ticks": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gold", "wood", "spells", "tower_holds", "battles"],
+      "properties": {
+        "gold": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "wood": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "spells": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "tower_holds": { "type": "array", "items": { "$ref": "#/$defs/trial" } },
+        "battles": { "type": "array", "items": { "$ref": "#/$defs/trial" } }
+      }
+    },
+    "cliffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "detector",
+          "category",
+          "severity",
+          "evidence_kind",
+          "subject",
+          "headline",
+          "summary",
+          "metrics",
+          "case_ids"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "detector": { "type": "string", "pattern": "^D([1-9]|1[0-2])$" },
+          "category": { "type": "string", "minLength": 1 },
+          "severity": { "enum": ["critical", "high", "medium", "info"] },
+          "evidence_kind": { "enum": ["compiled", "derived", "measured", "estimate"] },
+          "subject": { "type": "string", "minLength": 1 },
+          "headline": { "type": "string", "minLength": 1 },
+          "summary": { "type": "string", "minLength": 1 },
+          "metrics": { "type": "object" },
+          "case_ids": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "trial": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "fixture_id",
+        "inputs",
+        "seed",
+        "mirror",
+        "warmup_ticks",
+        "measurement_ticks",
+        "stop_reason",
+        "final_state_hash",
+        "metrics"
+      ],
+      "properties": {
+        "case_id": { "type": "string", "minLength": 1 },
+        "fixture_id": { "type": "string", "minLength": 1 },
+        "inputs": { "type": "object" },
+        "seed": { "type": "integer" },
+        "mirror": { "type": "integer", "enum": [0, 1] },
+        "warmup_ticks": { "type": "integer", "minimum": 0 },
+        "measurement_ticks": { "type": "integer", "minimum": 0 },
+        "stop_reason": { "enum": ["completed", "eliminated", "timeout", "depleted", "invalid"] },
+        "final_state_hash": { "type": "string", "minLength": 1 },
+        "metrics": { "type": "object" }
+      }
+    }
+  }
+}

@@ -128,17 +128,15 @@ the Soldier studies with close sword reach. The report records the trials used t
 the complete 16-trial result for each winning size.
 
 ```sh
+python3 tools/lvd/balance.py --full --jobs 4
+python3 tools/lvd/balance.py --check
 nim c -d:headless --out:/tmp/lvd-upgrade-rules tools/lvd/balance_rules.nim
-python3 tools/lvd/upgrade_matchups.py /tmp/lvd-upgrade-rules docs/lvd-balance/upgrade-break-even.json docs/lvd-balance/upgrade-matchups.json
-nim c -r tools/lvd/render_armies.nim docs/lvd-balance/upgrade-armies --upgrade-matchups docs/lvd-balance/upgrade-matchups.json
-nim c -r tools/lvd/upgrade_break_even_poster.nim docs/lvd-balance/upgrade-matchups.json
-python3 -m unittest discover -s tests -p 'test_lvd_upgrade_*.py'
+python3 tools/lvd/upgrade_sweeps.py /tmp/lvd-upgrade-rules /tmp/upgrade-sweeps.json --mode majority --complete --jobs 4
+python3 -m unittest discover -s tests -p 'test_lvd_*.py'
 ```
 
-To run a new study with the old rounding and win threshold, run
-`python3 tools/lvd/upgrade_break_even.py /tmp/lvd-upgrade-rules /tmp/lvd-break-even.json`.
-Keep the historical scan for reference. Use `--reuse-archived` for a study only
-when its army sizes, stats and combat behavior match the historical scan.
-
-Both upgrade drivers distribute army sizes across the available CPU cores.
-Use `--jobs N` to cap concurrent game processes or `--jobs 1` for a serial run.
+`tools/lvd/balance.py` compiles `tools/lvd/scaling_atlas.nim` once, generates
+`docs/lvd-balance/mechanics-snapshot.json` with automated `D1`–`D12` cliff detection,
+and renders the interactive offline Scaling Atlas into `docs/lvd-balance/report.html`.
+For historical archive reuse, `tools/lvd/upgrade_matchups.py` and
+`tools/lvd/upgrade_break_even.py` remain available alongside `upgrade_sweeps.py`.

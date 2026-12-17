@@ -88,4 +88,27 @@ mine = nearestUnsaturatedMine(100)
   doAssert game.stateHash() == hiddenHash and w.knownTreeEdits(0).len == 0
   checkReadings(lastSeen)
 
+block coordinateDistantChoppers:
+  var map = openTrafficMap()
+  let tree = map.tileIndex(40, 40)
+  map.treeWood[tree] = WoodPerTree
+  let
+    w = newWorld(map, TickRate * 60)
+    first = w.spawnUnit(0, PeonUnit, tile2(15, 40))
+    second = w.spawnUnit(0, PeonUnit, tile2(16, 40))
+    rival = w.spawnUnit(1, PeonUnit, tile2(65, 40))
+  w.rebuildVision()
+  doAssert not w.visible(0, 39, 40)
+  doAssert w.applyMove(1, rival, 39, 40)
+  doAssert w.applyHarvest(0, first, tree, 1)
+  doAssert w.applyHarvest(0, second, tree, 1)
+  # Ignore the hidden rival's destination, but keep our own worker's reservation.
+  doAssert w.units[w.unitIndex(first)].goal == tile2(39, 40)
+  doAssert w.units[w.unitIndex(second)].goal != tile2(39, 40)
+  discard w.spawnUnit(0, PeonUnit, tile2(37, 40))
+  w.rebuildVision()
+  doAssert w.visible(0, 39, 40) and not w.visible(0, 65, 40)
+  doAssert w.approachTile(tile2(40, 40), (1'i32, 1'i32), tile2(15, 40),
+    first, observer = 0) == tile2(39, 40)
+
 echo "BASIC tree observations and route estimates respect fog and shared vision"

@@ -659,12 +659,15 @@ proc tileFree*(w: World, x, y: int32): bool {.inline.} =
   ## Returns whether a tile is open and unoccupied by any unit.
   w.tileOpen(x, y) and w.occupancy[w.map.tileIndex(x, y)] == 0
 
-proc goalClaimed(w: World, tile: Tile2, ignoreId: int32): bool =
-  ## Returns whether another living unit is already walking to this tile.
+proc unitVisible*(w: World, player: int32, unit: Unit): bool {.inline.}
+
+proc goalClaimed(w: World, tile: Tile2, ignoreId: int32, observer = -1'i32): bool =
+  ## Workers can coordinate on a distant tile without seeing hidden rivals' orders.
   for unit in w.units:
     if unit.id == ignoreId or unit.state == UnitDying:
       continue
-    if unit.hasGoal and unit.goal == tile:
+    if unit.hasGoal and unit.goal == tile and
+        (observer < 0 or w.unitVisible(observer, unit)):
       return true
   false
 
@@ -734,7 +737,7 @@ proc approachTile*(
       # A preview in fog knows the terrain but cannot inspect live traffic.
       let inSight = observer < 0 or w.visible(observer, x, y)
       if not inSight or w.occupancy[w.map.tileIndex(x, y)] == NoEntity:
-        if inSight and w.goalClaimed(tile, ignoreId):
+        if w.goalClaimed(tile, ignoreId, observer):
           if dist < bestClaimedDist:
             bestClaimedDist = dist
             bestClaimed = tile

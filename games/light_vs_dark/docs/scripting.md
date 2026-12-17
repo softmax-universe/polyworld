@@ -56,10 +56,12 @@ orders directly; they do not need to move the human cursor or change selection.
 `surrender()` submits the calling player's surrender through the same recorded
 command as the human button (fire-and-forget; always returns `0` and lands after
 the uniform command delay). It cannot surrender another player. A surrendered player stops
-receiving bot decisions. Its living units and standing buildings pass to the
-highest-scoring surviving enemy, with ties resolved by seat order. If no
-enemy is at war, a surviving non-allied player has priority, followed by any
-remaining ally.
+receiving bot decisions. Living units and standing buildings pass together
+to the highest-scoring active ally, with ties resolved by seat order.
+Alliances already ending are ineligible. Without an ally, the surrendered
+seat's forces reject all orders and defend themselves against everyone.
+They do not count toward victory. The game resolves simultaneous
+surrenders together at the end of the tick.
 
 `shouldSurrender()` is an optional read-only query returning `0` or `1`. It
 requires an active war, no living workers, no paid training queue, no funded

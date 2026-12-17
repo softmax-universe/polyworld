@@ -181,11 +181,12 @@ Per-unit queues hold up to 32 pending orders. Queued harvest hands off after its
 
 ### Surrender and quit
 
-**Surrender** in the match menu gives your living units and standing buildings
-to the last surviving player. When several players remain, the highest-scoring
-enemy at war with you receives your forces. If no enemy is at war, non-allied
-players have priority over allies. Equal scores are resolved in seat order.
-If play continues, the recipient can issue orders to the inherited forces.
+**Surrender** gives your living units and standing buildings to the
+highest-scoring active ally. Equal scores are resolved in seat order.
+If you have no remaining ally, nobody can command your forces. They defend
+themselves against all remaining players. These defenders do not count
+toward victory. A two-team game ends when the last member of one team
+surrenders, even if that team's towers and units are still standing.
 
 **Quit to Main Menu** asks you to confirm surrender and quit. Closing the
 desktop game during a match also opens a confirmation. Choosing **Yes** sends

@@ -1694,9 +1694,9 @@ proc drawUi*(
   if tooltipsBlocked:
     resetHudTooltips()
   let
-    canCommand = options.playerSlot > 0 and not run.replayMode and
-      not run.historyPlayback
     player = commandPlayer(viewMode)
+    canCommand = options.playerSlot > 0 and not run.replayMode and
+      not run.historyPlayback and not run.world.players[player].surrendered
     commandGroup = run.world.buildingCommandGroup(
       if canCommand: player else: -1'i32, selectedIds, primaryId)
     commandIds = commandGroup.ids

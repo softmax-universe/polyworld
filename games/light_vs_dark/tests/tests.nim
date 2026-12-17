@@ -7,6 +7,8 @@ import
   test_match_clock,
   test_diplomacy,
   test_fixed_teams,
+  test_surrender,
+  test_surrender_network,
   test_team_setup,
   test_roster_state,
   test_ffa_combat,

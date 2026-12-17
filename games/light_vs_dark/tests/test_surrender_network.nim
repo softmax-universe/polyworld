@@ -1,5 +1,6 @@
 ## Surrender uses owned relay seats, strict replay payloads, and shared authority.
 import
+  jsony,
   polyworld/tapes,
   networkfixtures,
   ../[sim, replays, controls]
@@ -53,8 +54,9 @@ proc finishSurrender(fixture: NetworkFixture, initial: World) =
     doAssert session.game.world.players[1].defeated
     doAssert session.game.world.players[1].surrendered
     doAssert not session.game.world.players[0].defeated
+    doAssert session.game.world.over and session.game.world.winner == 0
     for unit in initial.units:
-      doAssert session.game.world.unitOwner(unit.id) == 0
+      doAssert session.game.world.unitOwner(unit.id) == unit.owner
     var surrenders = 0
     for action in session.game.recorder.data.actions:
       if action.kind == ActionSurrender:
@@ -157,10 +159,43 @@ block pausedSurrenderIsQueuedBeforeExplicitResume:
   fixture.exchange()
   fixture.finishSurrender(initial)
 
+block abandonedArmyRejectsLateInput:
+  clearPlayerCommands()
+  let fixture = newFixture(3)
+  fixture.clients[1].send(RoomMessage(kind: ClaimSeat, seat: 2,
+    name: "Third kingdom", seatKind: BotSeat))
+  fixture.exchange()
+  fixture.begin()
+  let
+    donor = fixture.sessions[0]
+    initial = donor.game.world.clone()
+    worker = initial.units[0]
+    move = ReplayAction(kind: ActionMove, playerId: 0, entityId: worker.id,
+      first: worker.tile.x.int32, second: worker.tile.y.int32)
+  doAssert donor.game.applySurrender(0)
+  donor.flushSubmissions()
+  fixture.exchange()
+  fixture.advanceMatch()
+  doAssert donor.client.submit(0, move.encodeSubmission())
+  fixture.exchange()
+  fixture.advanceMatch()
+  for session in fixture.sessions:
+    doAssert not session.finished and session.client.error.len == 0
+    doAssert session.game.world.players[0].surrendered
+    doAssert session.game.world.unitOwner(worker.id) == 0
+    doAssert session.game.recorder.data.actions.len == 1
+    doAssert session.game.recorder.data.actions[0].kind == ActionSurrender
+  fixture.verifyReplays(initial)
+
 block transferredArmySurvivesLateInputAndLeave:
   clearPlayerCommands()
   let fixture = newFixture(3)
-  # A bot seat with no private program gives us a third surviving kingdom.
+  # Both human players are allied against the independent bot seat.
+  var config = defaultConfig(3)
+  config.teamCount = 2
+  config.diplomacySettings.teams = @[0'i32, 0, 1]
+  fixture.clients[0].send(RoomMessage(kind: ConfigureRoom, name: "Team game",
+    number: 3, tickRate: TickRate.uint32, payload: config.toJson()))
   fixture.clients[1].send(RoomMessage(kind: ClaimSeat, seat: 2,
     name: "Third kingdom", seatKind: BotSeat))
   fixture.exchange()
@@ -171,6 +206,7 @@ block transferredArmySurvivesLateInputAndLeave:
     initial = donor.game.world.clone()
     worker = initial.units[0]
   doAssert worker.owner == 0
+  doAssert initial.diplomacy.sharesVision(0, 1)
   doAssert initial.score(1) == initial.score(2)
   doAssert donor.game.applySurrender(0)
   donor.flushSubmissions()

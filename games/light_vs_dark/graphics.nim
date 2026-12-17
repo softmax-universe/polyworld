@@ -1067,9 +1067,9 @@ proc drawSurrenderConfirmation(sk: Silky, origin: Vec2,
     paused: bool): SurrenderChoice =
   ## Requires a second deliberate click before conceding the kingdom.
   sk.menuLabel("Surrender your kingdom?", origin, 464)
-  sk.menuLabel("Your forces will pass to a surviving player.",
+  sk.menuLabel("Your highest-scoring ally inherits your forces.",
     origin + vec2(0, 52), 464)
-  sk.menuLabel("You can keep watching. Your allies can keep playing.",
+  sk.menuLabel("Without allies, your forces defend on their own.",
     origin + vec2(0, 88), 464)
   if paused:
     sk.menuLabel("The paused match will resume when you surrender.",

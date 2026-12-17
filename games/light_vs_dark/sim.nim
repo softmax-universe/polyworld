@@ -2608,6 +2608,15 @@ proc registerUnit(w: World, unit: Unit) =
   w.units.add unit
   w.occupancy[w.map.tileIndex(unit.tile)] = unit.id
 
+proc defaultStances(unit: Unit) =
+  ## Newly spawned and abandoned forces both defend themselves automatically.
+  unit.holdFire = false
+  unit.standGround = false
+  unit.autoHeal = unit.kind == ClericUnit
+  unit.autoRaise = unit.kind == ClericUnit
+  unit.fireOnMove = unit.kind in {ArcherUnit, KnightUnit}
+  unit.selfPreservation = unit.kind.canDodgeCatapultShots
+
 proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     tile: Tile2): int32 =
   ## Creates one unit on a free tile and returns its identifier.
@@ -2615,7 +2624,7 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
   ## Training and match setup charge food when they put units on the map.
   result = w.nextUnitId
   inc w.nextUnitId
-  w.registerUnit Unit(
+  let unit = Unit(
     id: result,
     owner: owner,
     kind: kind,
@@ -2628,12 +2637,8 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     mana: (if isCaster(kind): CasterStartingMana
       elif isSummon(kind): CasterMaxMana else: 0),
     state: UnitIdle,
-    autoHeal: kind == ClericUnit,
-    autoRaise: kind == ClericUnit,
-    fireOnMove: kind in {ArcherUnit, KnightUnit},
     mountedAttackTick: -1,
     mountedAttackTarget: NoEntity,
-    selfPreservation: kind.canDodgeCatapultShots,
     targetId: NoEntity,
     sourceId: NoEntity,
     targetTile: NoTile,
@@ -2645,6 +2650,8 @@ proc spawnUnit*(w: World, owner: int32, kind: UnitKind,
     animation: IdleAnimation,
     body: bindBody(tile, 0, 1)
   )
+  unit.defaultStances()
+  w.registerUnit(unit)
 
 proc registerBuilding*(w: World, structure: Building) =
   ## Inserts a foundation in ID order even if an earlier blueprint starts late.
@@ -4419,6 +4426,8 @@ proc handleInMine(w: World, index: int32) =
   unit.state = UnitIdle
   w.place(unit, exit)
   unit.stepTicks = 0
+  # An abandoned miner can deliver its reserved load, but has no standing order.
+  if w.players[unit.owner].surrendered: unit.sourceId = NoEntity
   w.beginDropOff(index, false, depotId)
   w.rebuildVisionInternal()
 
@@ -5545,7 +5554,7 @@ proc readyToHeal(w: World, caster: Unit): bool =
   ## Manual and automatic healing share research, mana and cooldown rules.
   not w.over and caster.kind == ClericUnit and caster.hp > 0 and
     caster.state != UnitDying and not caster.isInsideBuilding and
-    not w.players[caster.owner].defeated and
+    (not w.players[caster.owner].defeated or w.players[caster.owner].surrendered) and
     w.players[caster.owner].researchLevels[FleshBindResearch] > 0 and
     w.spellCooldownLeft(caster, FleshBindSpell) <= 0 and
     caster.mana >= fleshBindManaCost(1)
@@ -7278,7 +7287,7 @@ proc readyToRaise(w: World, caster: Unit): bool =
   not w.over and caster.kind == ClericUnit and caster.hp > 0 and
     (caster.spellReleaseTick == 0 or caster.pendingSpell != RaiseDeadSpell) and
     caster.state != UnitDying and not caster.isInsideBuilding and
-    not w.players[caster.owner].defeated and
+    (not w.players[caster.owner].defeated or w.players[caster.owner].surrendered) and
     w.researchLevel(caster.owner, RaiseDeadResearch) > 0 and
     caster.mana >= RaiseDeadManaPerCorpse
 
@@ -7952,24 +7961,21 @@ proc applyDiplomacy*(
 proc score*(w: World, player: int32): int64
 
 proc surrenderRecipient(w: World, player: int32): int32 =
-  ## Picks one living recipient by hostility, current score, then seat order.
+  ## Keep the kingdom together. Only active allies qualify, in score then seat order.
   result = -1
-  var best = (-1, -1'i64)
+  var best = -1'i64
   for other, side in w.players:
-    if other == player.int or side.defeated:
+    if other == player.int or side.defeated or
+        w.diplomacy.relation(player, other.int32).state != Allied:
       continue
-    let
-      priority =
-        if w.atWar(player, other.int32): 2
-        elif w.diplomacy.sharesVision(player, other.int32): 0
-        else: 1
-      rank = (priority, w.score(other.int32))
+    let rank = w.score(other.int32)
     if rank > best:
       best = rank
       result = other.int32
 
-proc transferSurrenderedForces(w: World, player, recipient: int32) =
-  ## Retains on-map assets and drops the previous owner's uncompleted orders.
+proc settleSurrenderedForces(w: World, player, recipient: int32) =
+  ## Clear orders even without an heir. In that case the defeated seat retains
+  ## the units' research, food accounting and colors, but has no command rights.
   for unit in w.units:
     if unit.owner != player or unit.state == UnitDying:
       continue
@@ -7989,10 +7995,14 @@ proc transferSurrenderedForces(w: World, player, recipient: int32) =
     unit.stateTicks = 0
     unit.dodgeUntil = 0
     unit.dodgeMoveUntil = 0
+    unit.hasDodgePost = false
     unit.repathCooldown = 0
     unit.orderFailed = false
-    unit.owner = recipient
-    w.players[recipient].foodUsed += unitOf(recipient, unit.kind).food
+    if recipient >= 0:
+      unit.owner = recipient
+      w.players[recipient].foodUsed += unitOf(recipient, unit.kind).food
+    else:
+      unit.defaultStances()
   for structure in w.buildings.mitems:
     if structure.owner != player or structure.state == BuildingDying:
       continue
@@ -8001,12 +8011,15 @@ proc transferSurrenderedForces(w: World, player, recipient: int32) =
     structure.clearTowerUpgrade()
     structure.builderId = NoEntity
     structure.hasRally = false
-    structure.owner = recipient
-  w.recomputeFoodCap(recipient)
-  w.refreshHallDeadline(recipient)
+    if recipient >= 0:
+      structure.owner = recipient
+  if recipient >= 0:
+    w.players[player].foodUsed = 0
+    w.recomputeFoodCap(recipient)
+    w.refreshHallDeadline(recipient)
 
 proc applySurrender*(w: World, player: int32): bool =
-  ## Concedes a kingdom and hands its forces over before resolving victory.
+  ## Resolve victory at the end of the tick, including simultaneous concessions.
   if w == nil or w.over or player < 0 or player >= w.players.len or
       w.players[player].defeated:
     return false
@@ -8014,20 +8027,8 @@ proc applySurrender*(w: World, player: int32): bool =
   w.players[player].surrendered = true
   w.players[player].defeated = true
   w.players[player].hallLossDeadline = 0
-  w.diplomacy.eliminate(player)
-  if recipient >= 0:
-    w.transferSurrenderedForces(player, recipient)
-  else:
-    for index, unit in w.units:
-      if unit.owner == player and unit.state != UnitDying:
-        unit.hp = 0
-        w.killUnit(index.int32)
-    for index in 0 ..< w.buildings.len:
-      if w.buildings[index].owner == player and
-          w.buildings[index].state != BuildingDying:
-        w.buildings[index].hp = 0
-        w.razeBuilding(index.int32)
-  w.players[player].foodUsed = 0
+  w.diplomacy.eliminate(player, abandoned = recipient < 0)
+  w.settleSurrenderedForces(player, recipient)
   w.players[player].deferredSources.setLen(0)
   w.pathQueues[player].setLen(0)
   w.recomputeFoodCap(player)
@@ -8162,7 +8163,7 @@ proc queueNetworkAction(game: Game, kind: uint8, player, entityId: int32,
     offset = FixedVec2Zero, append = false): bool =
   ## Queue acceptance is not gameplay success; only relay ticks change state.
   if player < 0 or player >= game.world.players.len or
-    not offset.validTileOffset:
+    game.world.players[player].surrendered or not offset.validTileOffset:
       return false
   if kind notin {ActionDiplomacy, ActionSurrender}:
     if entityId.isUnitId:

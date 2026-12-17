@@ -28,9 +28,9 @@ block transferAndVictory:
       state = BuildingUnderConstruction)
     tower = world.addFixtureBuilding(0, TowerBuilding, 24, 24,
       upgrade = GuardTowerUpgrade)
-    recipient = 4'i32
-  # The richest player is an ally. Only the strongest hostile inherits.
-  world.players[1].goldGathered = 1000000
+    recipient = 5'i32
+  # The strongest ally inherits, even when an enemy has a higher score.
+  world.players[4].goldGathered = 1000000
   world.players[recipient].goldGathered = 10000
   doAssert world.units[workerIndex].owner == 0
   world.units[workerIndex].state = UnitInMine
@@ -124,21 +124,103 @@ block transferAndVictory:
   doAssert world.applySurrender(5)
   world.tickWorld(nil)
   doAssert world.over and world.winner == 2
-  doAssert not world.applySurrender(recipient), "Finished matches reject concessions"
-echo "PASS surrender transfers living assets to the strongest enemy in a 3v3"
+  doAssert world.buildingOwner(home) == recipient
+  doAssert not world.applySurrender(2), "Finished matches reject concessions"
+echo "PASS surrender transfers living assets to the strongest ally in a 3v3"
 
-block tiedFfaRecipients:
+block tiedAllies:
   let
-    world = newWorld(openTrafficMap(4), 10000)
-    home = world.hall(3)
-  doAssert world.score(0) == world.score(1)
-  doAssert world.score(1) == world.score(2)
-  doAssert world.applySurrender(3)
-  doAssert world.buildingOwner(home) == 0
-  doAssert not world.over
+    world = teamWorld()
+    home = world.hall(0)
+  doAssert world.score(1) == world.score(5)
+  doAssert world.applySurrender(0)
+  doAssert world.buildingOwner(home) == 1
+echo "PASS equally scored allies are ordered by player slot"
+
+block lastMemberOfThreeTeams:
+  let
+    world = newWorld(openTrafficMap(4), 10000,
+      DiplomacySettings(teams: @[0'i32, 0, 1, 2]))
+    home = world.hall(0)
+    worker = world.units[0].id
+  doAssert world.applySurrender(0)
+  doAssert world.buildingOwner(home) == 1 and world.unitOwner(worker) == 1
+  doAssert world.applyMove(1, worker, 40, 40)
+  doAssert world.applyMove(1, worker, 42, 40, append = true)
+  doAssert world.applyTrain(1, home, PeonUnit.ord.int32)
+  doAssert world.applySetRally(1, home, 40, 40)
+  doAssert world.applySurrender(1)
+  let
+    abandoned = world.units[world.unitIndex(worker)]
+    building = world.buildings[world.buildingIndex(home)]
+  doAssert abandoned.owner == 1 and abandoned.state == UnitIdle
+  doAssert abandoned.orderQueue.len == 0 and not abandoned.hasGoal
+  doAssert building.owner == 1 and not building.hasRally
+  doAssert building.queueLength == 0
+  doAssert world.players[1].surrendered and world.players[1].defeated
+  for player in 0'i32 .. 3'i32:
+    doAssert not world.applyMove(player, worker, 40, 40)
+    doAssert not world.applyTrain(player, home, PeonUnit.ord.int32)
+    doAssert not world.applySetRally(player, home, 40, 40)
+    doAssert not world.applyCancel(player, home)
+  for enemy in [2'i32, 3'i32]:
+    doAssert world.atWar(1, enemy) and world.atWar(enemy, 1)
   world.tickWorld(nil)
   doAssert not world.over
-echo "PASS equally scored FFA opponents are ordered by player slot"
+  doAssert world.applySurrender(3)
+  world.tickWorld(nil)
+  doAssert world.over and world.winner == 2
+echo "PASS abandoned armies remain independent and cannot prevent victory"
+
+block abandonedDefensesFightFormerNeutrals:
+  let
+    world = newWorld(openTrafficMap(3), 10000,
+      DiplomacySettings(enabled: true, neutralStart: true))
+    tower = world.addFixtureBuilding(0, TowerBuilding, 20, 20,
+      upgrade = GuardTowerUpgrade)
+    guard = world.spawnUnit(0, SoldierUnit, tile2(40, 30))
+    nearTower = world.spawnUnit(1, SoldierUnit, tile2(24, 20))
+    nearGuard = world.spawnUnit(2, SoldierUnit, tile2(44, 30))
+    first = world.units[world.unitIndex(nearTower)]
+    second = world.units[world.unitIndex(nearGuard)]
+    beforeTower = first.hp
+    beforeGuard = second.hp
+  doAssert world.applyHoldFire(0, guard, true)
+  doAssert world.applyHoldPosition(0, guard, true)
+  for target in [first, second]:
+    doAssert world.applyHoldFire(target.owner, target.id, true)
+    doAssert world.applyHoldPosition(target.owner, target.id, true)
+  doAssert world.applyDiplomacy(0, 1, OfferAlliance)
+  doAssert world.applyDiplomacy(1, 0, OfferAlliance)
+  doAssert world.applyDiplomacy(1, 0, EndAlliance)
+  doAssert world.diplomacy.relation(0, 1).state == AllianceEnding
+  doAssert world.diplomacy.relation(0, 2).state == Neutral
+  doAssert world.applySurrender(0)
+  doAssert world.unitOwner(guard) == 0 and world.buildingOwner(tower) == 0
+  doAssert not world.applyHoldFire(0, guard, true)
+  for enemy in [1'i32, 2'i32]:
+    doAssert world.atWar(0, enemy) and world.atWar(enemy, 0)
+    doAssert not world.diplomacy.sharesVision(0, enemy)
+  doAssert not world.atWar(1, 2)
+  for tick in 0 ..< TickRate * 6:
+    world.tickWorld(nil)
+    if first.hp < beforeTower and second.hp < beforeGuard: break
+  doAssert not world.over
+  doAssert first.hp < beforeTower, "An abandoned Guard Tower must still fire"
+  doAssert second.hp < beforeGuard, "An abandoned soldier must pursue and attack"
+echo "PASS abandoned defenders attack without a controller"
+
+block negotiatedAlliance:
+  let
+    world = newWorld(openTrafficMap(3), 10000,
+      DiplomacySettings(enabled: true, neutralStart: true))
+    home = world.hall(0)
+  doAssert world.applyDiplomacy(0, 2, OfferAlliance)
+  doAssert world.applyDiplomacy(2, 0, OfferAlliance)
+  doAssert world.applySurrender(0)
+  doAssert world.buildingOwner(home) == 2
+  doAssert world.applyTrain(2, home, PeonUnit.ord.int32)
+echo "PASS negotiated allies can inherit a surrendered base"
 
 block simultaneousConcessions:
   let world = trafficFixture(0, "open").world
@@ -157,8 +239,8 @@ block oneAgainstOne:
   doAssert world.applySurrender(1)
   world.tickWorld(nil)
   doAssert world.over and world.winner == 0
-  doAssert world.buildingOwner(home) == 0 and world.unitOwner(worker) == 0
-echo "PASS a single opponent's concession awards victory"
+  doAssert world.buildingOwner(home) == 1 and world.unitOwner(worker) == 1
+echo "PASS a single opponent's concession awards victory without a transfer"
 
 block snapshotAndHash:
   let

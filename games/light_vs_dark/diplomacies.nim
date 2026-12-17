@@ -143,12 +143,12 @@ proc advance*(diplomacy: var Diplomacy, tick: int32) =
       else:
         discard
 
-proc eliminate*(diplomacy: var Diplomacy, player: int32) =
-  ## End negotiations and shared vision, but keep existing enemies hostile.
+proc eliminate*(diplomacy: var Diplomacy, player: int32, abandoned = false) =
+  ## An abandoned army is hostile even to players who were at peace.
   for other in 0'i32 ..< diplomacy.players:
     let index = diplomacy.pairIndex(player, other)
     if index >= 0:
-      let state = if diplomacy.pairs[index].state == AtWar: AtWar else: Neutral
+      let state = if abandoned or diplomacy.pairs[index].state == AtWar: AtWar else: Neutral
       diplomacy.pairs[index] = Relation(state: state)
 
 proc apply*(

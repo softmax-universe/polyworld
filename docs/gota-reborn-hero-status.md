@@ -1,0 +1,85 @@
+# GotA Reborn hero port status
+
+The approved roster has **15 playable hero choices and 60 core abilities**, with
+five players per team. All approved core kits are implemented; current work is
+closing specific parity gaps. This audit covers gameplay version 157 (baseline commit `fcbf1139`), replay
+container 9.
+
+The following table is generated from the compiled GotA content, without items
+or Attribute Bonus training. It is not a raw export of reference map objects.
+Reference names are research labels only; the other names are player-facing.
+
+| DotA reference | GotA hero | HP 1 / 25 | Mana 1 / 25 | Q · W · E · R |
+| --- | --- | --- | --- | --- |
+| Sven | Stormbound Knight | 587 / 1803 | 182 / 585 | Thunderbrand · Sweeping Edge · Rallying Cry · Titan's Might |
+| Drow Ranger | Rime Huntress | 473 / 1328 | 195 / 624 | Rime Arrows · Hushfield · Sureflight Chorus · Solitary Aim |
+| Lina | Cinderweaver | 492 / 1176 | 351 / 1339 | Emberwake · Flare Pillar · Kindled Tempo · Sunfire Lance |
+| Omniknight | Grove Sentinel | 530 / 1727 | 221 / 780 | Renewing Burst · Runic Shelter · Withering Presence · Sanctuary Canopy |
+| Phantom Assassin | Nightveil | 530 / 1366 | 169 / 481 | Numbing Shard · Umbral Step · Mist Shroud · Fatal Flourish |
+| Abaddon | Duskwarden | 587 / 1803 | 273 / 897 | Grave Coil · Umbral Shell · Winterbrand · Reclaimed Time |
+| Sniper | Ironbolt | 454 / 1214 | 195 / 1001 | Splinter Rain · Vital Bolt · Farwatch · Final Verdict |
+| Lich | Frost Regent | 492 / 1195 | 234 / 1248 | Winterburst · Rime Mantle · Soul Tithe · Endless Winter |
+| Dazzle | Veilbinder | 454 / 1290 | 351 / 1404 | Venom Thread · Last Ember · Mending Cascade · Twilight Loom |
+| Ursa | Embermaw | 587 / 1898 | 208 / 676 | Faultbreaker · Ravager's Tempo · Rending Scars · Vital Furnace |
+| Axe | Iron Guardian | 625 / 1765 | 234 / 728 | Iron Challenge · Searing Grudge · Reprisal Whirl · Severing Verdict |
+| Viper | Venom Archer | 530 / 1385 | 195 / 754 | Caustic Bolts · Withering Venom · Barbed Scales · Virulent Sting |
+| Zeus | Stormcaller | 511 / 1556 | 260 / 1092 | Circuit Surge · Skyfire Bolt · Stormfield · Tempest Reckoning |
+| Crystal Maiden | Frost Warden | 454 / 1214 | 273 / 1170 | Glacial Bloom · Rime Prison · Winterwell · Shatterstorm |
+| Lion | Hexcaster | 454 / 1214 | 286 / 1222 | Riftspikes · Critter Curse · Aether Leech · Soul Rupture |
+
+Ordinary ranks require hero levels **1/3/5/7**, ultimate ranks **6/11/16**.
+These are skill-point eligibility gates, not automatic spell training. Hero
+levels improve attributes and ordinary attacks; there is no generic automatic
+spell-damage multiplier. Individual spells retain their documented rank and
+attribute interactions.
+
+## Repeatable source check
+
+From the repository root:
+
+```sh
+python3 games/gods_of_the_arena/tools/audit_hero_sources.py
+```
+
+The tool checks the downloaded archive's SHA-256 against `AGENTS.md`, compiles
+current hero content, and compares it with the existing ignored extracts under
+`tmp/dota-6.78c/extracted/`. It keeps generated source and binaries under `tmp/`.
+It requires Nim and the project dependencies; it never downloads or changes the
+reference. The downloaded archive and extracts must remain untracked.
+
+The current run passes **482 checks**: roster size, reference-enabled flags,
+primary attributes, starting attributes and growth, day/night sight, movement,
+attack range/damage dice/base attack time/attack point, turn rate, base HP
+regeneration, derived level-one/25 HP and mana, all 60 skill gate arrays,
+distinct hero names and ability names. HP/mana derivation uses whole attributes
+and `StrHitPointBonus=19` / `IntManaBonus=13` from the map's Misc data.
+
+This check compares the extracted SLK values and supported derived stat rules.
+It does not re-extract or authenticate every extracted file against the archive,
+resolve arbitrary binary object overrides, or automatically prove spell damage,
+cost, cooldown, targeting or native engine behavior. Per-hero notes linked from
+[the mappings](gota-reborn-hero-mappings.md) retain the effective object/script
+traces and functional validation for those mechanics. A passing stat audit must
+not be used to replace those source investigations or tests.
+
+Validation includes successful compilation/audit and deliberate negative checks:
+a wrong archive hash, altered agility growth and obsolete 6/12/18 ultimate gates
+are rejected. No gameplay rules changed in this audit, so it needs no replay
+version bump or native renderer rebuild.
+
+## Art and remaining work
+
+All 60 abilities already have original colorful fantasy icons. The original
+hero/spell identities are in place. Some expansion heroes still share project
+character models and portraits. Hexcaster's Critter Curse currently applies the
+transformation's movement, control and combat rules while rendering the victim's
+normal character. A compatible critter asset was not found in the checked
+CharGen library; a dedicated original model and renderer integration remain work.
+The map's transformation artwork has not been imported.
+
+The core-kit count does not establish exact Warcraft runtime or whole-match
+parity. Remaining shared systems include Attribute Bonus training, reference
+items/upgrades, full unit categories and summons, native chance/event ordering,
+aura acquisition/linger, fractional mana behavior, and the complete damage-type
+versus armor-type matrix. Each hero's notes identify its specific adapters and
+unresolved behavior. The existing seeded GotA map generator remains in use.

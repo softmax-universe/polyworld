@@ -5,6 +5,9 @@ local map identified in `AGENTS.md` for numbers and mechanics. The reference
 names below identify research targets; player-facing hero and ability names
 must be original and must not exactly reuse DotA names.
 
+The compiled roster, renamed spells, level-one/25 pools and repeatable source
+checks are in the [hero port status](gota-reborn-hero-status.md).
+
 Port one hero per gameplay commit, with relevant validation before committing
 and pushing. Preserve existing hero enum ordinals where possible.
 

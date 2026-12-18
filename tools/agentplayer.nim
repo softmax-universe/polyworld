@@ -200,7 +200,7 @@ proc run(opt: Options) =
             reject("No assigned bot seat at match start. Join the lobby before play.")
           match = if prepared != nil: move prepared else: opt.game.attach(client, opt.slot, sources)
           match.start(event)
-          session = beginRecording(client = client, local = not remote)
+          session = beginRecording(client = client, local = not remote, runtime = "agent")
           session.markDirect(client.packedPlayer(opt.slot), opt.aide, match.seat.activity)
           when defined(cogent):
             if opt.aide:
@@ -228,6 +228,7 @@ proc run(opt: Options) =
     link.pump(if match == nil: nil else: match.seat)
     sleep(2)
 
+initHeadlessRecordings()
 try:
   run(options())
 except CatchableError as error:

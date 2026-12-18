@@ -1,7 +1,7 @@
 ## Private, local credentials for returning to a relay room after restart.
-import std/json
+import std/[json, strutils]
 import crunchy
-import polyworld/[connections, rooms]
+import polyworld/[connections, recordingevidence, rooms]
 
 when not defined(emscripten):
   import std/[os, tempfiles]
@@ -11,8 +11,13 @@ const
   ReconnectApp = "Polyworld LvD"
   MaxRecordBytes = 16 * 1024
 
-type SavedLvdRoom* = object
-  server*, room*, token*: string
+type
+  SavedRecording = object
+    scope, optOutId, nonce: string
+    started: int64
+  SavedLvdRoom* = object
+    server*, room*, token*: string
+    recording: SavedRecording
 
 when defined(emscripten):
   {.emit: """
@@ -56,10 +61,46 @@ proc recordName(server: string, identity: GameIdentity): string =
   "reconnect-" & sha256(scope).toHex() & ".json"
 
 proc encoded(saved: SavedLvdRoom): string =
-  $(%*{"server": saved.server, "room": saved.room, "token": saved.token})
+  let node = %*{"server": saved.server, "room": saved.room, "token": saved.token}
+  if saved.recording.started > 0:
+    node["recording"] = %saved.recording
+  $node
 
 proc valid(saved: SavedLvdRoom): bool =
   saved.room.len in 1 .. 64 and saved.token.len in 1 .. 64
+
+proc membership*(connection: Connection): SavedLvdRoom =
+  SavedLvdRoom(server: connection.address, room: connection.client.snapshot.room,
+    token: connection.client.token)
+
+proc sameMembership*(a, b: SavedLvdRoom): bool =
+  a.server == b.server and a.room == b.room and a.token == b.token
+
+proc roomRecording*(connection: Connection, rejoining: SavedLvdRoom,
+    session: var Recording, optOutId: string): SavedLvdRoom =
+  ## Only the original host can resume. The relay validates BeginMatch before
+  ## the frontend launches. The scope and opt-out revision never leave this file.
+  result = connection.membership()
+  if session.started == 0: return
+  let
+    client = connection.client
+    setup = client.initialSnapshot
+    scope = $setup.match & ":" & $setup.participant & ":" & $setup.hash
+    host = client.began and client.participant != 0 and
+      client.participant == setup.participant and setup.match == client.match and
+      setup.room == result.room and result.valid and optOutId != "-"
+  if rejoining.room.len > 0:
+    let saved = rejoining.recording
+    if not host or not client.welcomed or client.restartToken.len > 0 or
+        not result.sameMembership(rejoining) or client.snapshot.match != setup.match or
+        saved.scope != scope or saved.optOutId != optOutId or saved.started <= 0:
+      session = Recording()
+      return
+    session.started = saved.started
+    session.nonce = saved.nonce
+  if host:
+    result.recording = SavedRecording(scope: scope, optOutId: optOutId,
+      nonce: session.nonce, started: session.started)
 
 proc readRecord(app, name: string): string =
   when defined(emscripten):
@@ -78,9 +119,16 @@ proc loadLvdRoom*(server: string, identity: GameIdentity,
     let text = readRecord(app, recordName(address, identity))
     if text.len in 1 .. MaxRecordBytes:
       let node = parseJson(text)
-      let saved = SavedLvdRoom(server: node{"server"}.getStr(),
+      var saved = SavedLvdRoom(server: node{"server"}.getStr(),
         room: node{"room"}.getStr(), token: node{"token"}.getStr())
       if saved.server == address and saved.valid:
+        let recording = node{"recording"}
+        if recording != nil and recording.kind == JObject:
+          let nonce = recording{"nonce"}.getStr()
+          if nonce.len == 32 and nonce.allCharsInSet({'0'..'9', 'a'..'f'}):
+            saved.recording = SavedRecording(scope: recording{"scope"}.getStr(),
+              optOutId: recording{"optOutId"}.getStr("-"), nonce: nonce,
+              started: recording{"started"}.getBiggestInt())
         return saved
   except CatchableError:
     discard

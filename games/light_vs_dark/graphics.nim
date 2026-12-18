@@ -18,7 +18,7 @@ import
   polyworld/[renderer, actioncam, antialiasing, assets, characters, chargen,
     chrome, clickmarks,
     inputs, fxmeshes, lighting, particles, particleshaders, pathing, player, pointers,
-    keygrabs, profiles, gameuis,
+    keygrabs, profiles, gameuis, recordingsessions,
     quadterrain, rtscameras, selectionoutlines, shapes, shadows, tapes, toon,
     viewers, visions, waters, worldbars, worldtexts, menus, connections, roomclients, rooms, displays, sounds],
   appearances, assets, backpacks, buildings, content, factions, groves, skins, teamlooks,
@@ -52,7 +52,7 @@ when defined(embedViewer):
   import rendertrack
 
 when not defined(emscripten):
-  import polyworld/recordingsessions, polyworld/replaysaves
+  import polyworld/replaysaves
 when not (defined(emscripten) and defined(embedViewer)):
   import replaystores
 
@@ -86,6 +86,8 @@ type
     ## Optional tools share the full game renderer and playback lifecycle.
     configure*: proc(preferences: var Preferences)
       ## Overrides session preferences before renderer setup, without saving them.
+    recording*: proc(session: var Recording)
+      ## Lets the room owner bind or resume its recording before the first frame.
     ready*: proc(camera: var ActionCam)
       ## Frames the initial world and each replacement after its reset.
     reload*: proc(): bool
@@ -1251,16 +1253,20 @@ proc runGraphics*(network: NetworkMatch = nil,
       requestMacMatchQuit = confirmApplicationDeparture
       defer: requestMacMatchQuit = nil
 
-  when not defined(emscripten):
-    var
-      replaySaving: ReplaySaveState
-      session = beginRecording(options.playerSlot.int - 1,
-        if network == nil: nil else: network.client)
+  var session: Recording
+  if not run.replayMode:
+    session = beginRecording(options.playerSlot.int - 1,
+      if network == nil: nil else: network.client)
+    if hooks.recording != nil:
+      hooks.recording(session)
     when defined(cogent) or defined(agentServer):
       if network == nil: session.markLocalAgents(run)
-    defer:
-      if run != nil and not run.replayMode and run.recorder != nil:
-        session.finish(run.recorder.data, false, encodeReplay)
+  defer:
+    if run != nil and not run.replayMode and run.recorder != nil:
+      session.finish(run.recorder.data, false, encodeReplay)
+
+  when not defined(emscripten):
+    var replaySaving: ReplaySaveState
 
     proc saveToLibrary() =
       ## Writes each recorded state once across manual and automatic saves.
@@ -4334,11 +4340,11 @@ proc runGraphics*(network: NetworkMatch = nil,
                   if run.recorder != nil: int32(run.recorder.data.hashes.len)
                   else: int32(run.replayPlayer.data.hashes.len)
                 transport.sync(run.world.tick, recordedNow, run.world.over)
+      let completed = not run.replayMode and (run.world.over or
+        (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
+      if not run.replayMode and run.recorder != nil:
+        session.updateRecording(run.recorder.data, completed, encodeReplay)
       when not defined(emscripten):
-        let completed = not run.replayMode and (run.world.over or
-          (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
-        if completed and run.recorder != nil:
-          session.finish(run.recorder.data, true, encodeReplay)
         if replaySaving.beginAutomaticReplaySave(saveAutomatically, completed):
           try:
             saveToLibrary()

@@ -6,9 +6,8 @@ export sim
 
 when not defined(headless):
   import std/options
-  when not defined(emscripten): import polyworld/recordingsessions
   import windy
-  import polyworld/[cli, connections, menus, screenshots, sounds]
+  import polyworld/[cli, connections, menus, recordingcontrols, recordingsessions, screenshots, sounds]
   import core/[sessions, replays, bots], app, replayer, scene/post,
     modes/duel, modes/multiplayer, frontend, paths
 
@@ -63,9 +62,9 @@ when not defined(headless):
     var options = parseSessionOptions(commandLineParams())
     options.resolveSessionPaths()
     configureCapture(options.capture, "cac.png")
-    when not defined(emscripten) and not defined(backendBench):
-      if not captureActive(): startRecordings()
-      defer: finishRecordings()
+    if not captureActive():
+      startInteractiveRecordings(setRecordingUploads)
+    defer: finishRecordings()
     configureSoundLaunch(options.soundMuted or captureActive(),
       options.common.soundOverride or captureActive())
     when defined(takeScreenshot):
@@ -171,5 +170,7 @@ when defined(headless):
     when defined(coworld):
       runCoworld()
     else:
+      import polyworld/recordingsessions
+      initHeadlessRecordings()
       if not printCardReference(commandLineParams()):
         runHeadless()

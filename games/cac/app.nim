@@ -3,19 +3,19 @@
 ## with these.
 import std/[options, os]
 import chroma, pixie, silky, vmath, windy
-import core/sim, core/sessions, core/bots, ui/cardfaces, scene/cardrenderer,
+import core/sim, core/sessions, core/bots, core/replays, ui/cardfaces, scene/cardrenderer,
   vfx/vfxrenderer, scene/post, scene/table, scene/courtyard, scene/heroes,
   ui/hud, ui/heroselect, ui/frontendassets, ui/transitions, scene/heroselectstage, paths,
   replayer, net/multiplayer
 import polyworld/[renderer, assets, characters, chargen, connections,
-  menus, viewers]
+  menus, recordingsessions, viewers]
 from polyworld/cli import CliError, DurationFlags
 
 when defined(cacWebAtlasCheck):
   import tools/webatlas
 
 when not defined(emscripten):
-  import polyworld/[recordingsessions, replaysaves], core/replays, replaylibraries, replaysettings
+  import polyworld/replaysaves, replaylibraries, replaysettings
   export replaysettings
 
 const
@@ -64,13 +64,13 @@ type
     idleClips*: array[HeroSeats, array[HeroClass, int]]
     deathClips*: array[HeroSeats, array[HeroClass, int]]
     replay*: Replayer  ## Set when watching a recorded match.
+    recording*: ReplayRecorder
+    session: Recording
     when not defined(emscripten):
       replayPreferences*: ReplayPreferences
       replaySaveError*: string
       unsavedReplays*: seq[ReplayData]
-      recording*: ReplayRecorder
       replaySaving: ReplaySaveState
-      session: Recording
       explicitReplaySaved: bool
 
 const DefaultBots* = ["archer.bas", "warrior.bas", "mage.bas",
@@ -256,46 +256,51 @@ proc initApp*(sessionOptions: SessionOptions): App =
   result.preferences.applyPreferences(window,
     configureDisplay = not captureActive() and sessionOptions.windowWidth == 0)
 
+proc useReplayRecording*(app: App, recorder: ReplayRecorder = nil) =
+  ## Starts a fresh recording session without discarding failed prior saves.
+  app.recording = if app.replay == nil: recorder else: nil
+  app.session = Recording()
+  if app.network != nil and app.recording != nil:
+    app.session = beginRecording(client = app.network.client)
+  when not defined(emscripten):
+    app.replaySaveError = ""
+    app.replaySaving.resetReplaySave()
+    app.explicitReplaySaved = false
+
+proc beginReplayRecording*(app: App, seats: openArray[Seat],
+    seed: int64, messages: openArray[ReplayAction] = [], human = -1): ReplayRecorder =
+  ## Records the exact decks and public names used to start a local match.
+  app.useReplayRecording()
+  if app.replay != nil:
+    return
+  if seed < low(int32).int64 or seed > high(int32).int64:
+    when not defined(emscripten):
+      app.replaySaveError = "This seed is outside the replay format's range."
+    return
+  app.session = beginRecording(human)
+  when defined(emscripten):
+    if app.session.started == 0:
+      return
+  let maximumTicks =
+    if app.options.common.maximumTicks > 0:
+      app.options.common.maximumTicks
+    else:
+      MaxReplayHashes.int32
+  var config = GameConfig(seed: seed.int32, maxTicks: maximumTicks)
+  for index in 0 ..< seats.len:
+    config.players.add PlayerConfig(name:
+      if index < app.playerNames.len: app.playerNames[index]
+      else: "Player " & $(index + 1))
+  result = initReplayRecorder(
+    matchSetup(seats, seed.int32, maximumTicks.uint32), config)
+  for message in messages:
+    result.record(message)
+  app.recording = result
+
 when not defined(emscripten):
   proc replaySavedPath*(app: App): string =
     ## Returns the last successfully saved prefix of the current match.
     app.replaySaving.savedPath
-
-  proc useReplayRecording*(app: App, recorder: ReplayRecorder = nil) =
-    ## Starts a fresh recording session without discarding failed prior saves.
-    app.recording = if app.replay == nil: recorder else: nil
-    app.replaySaveError = ""
-    app.replaySaving.resetReplaySave()
-    app.session = Recording()
-    if app.network != nil and app.recording != nil:
-      app.session = beginRecording(client = app.network.client)
-    app.explicitReplaySaved = false
-
-  proc beginReplayRecording*(app: App, seats: openArray[Seat],
-      seed: int64, messages: openArray[ReplayAction] = [], human = -1): ReplayRecorder =
-    ## Records the exact decks and public names used to start a local match.
-    app.useReplayRecording()
-    if app.replay != nil:
-      return
-    if seed < low(int32).int64 or seed > high(int32).int64:
-      app.replaySaveError = "This seed is outside the replay format's range."
-      return
-    let maximumTicks =
-      if app.options.common.maximumTicks > 0:
-        app.options.common.maximumTicks
-      else:
-        MaxReplayHashes.int32
-    var config = GameConfig(seed: seed.int32, maxTicks: maximumTicks)
-    for index in 0 ..< seats.len:
-      config.players.add PlayerConfig(name:
-        if index < app.playerNames.len: app.playerNames[index]
-        else: "Player " & $(index + 1))
-    result = initReplayRecorder(
-      matchSetup(seats, seed.int32, maximumTicks.uint32), config)
-    for message in messages:
-      result.record(message)
-    app.recording = result
-    app.session = beginRecording(human)
 
   proc saveCurrentReplay*(app: App): string =
     ## Saves a completed action prefix once, sharing manual and automatic saves.
@@ -310,38 +315,41 @@ when not defined(emscripten):
     )
     app.replaySaveError = ""
 
-  proc updateReplaySaving*(app: App, completed: bool) =
-    ## Saves a completed match before the player leaves its result screen.
-    if completed and app.replay == nil and app.recording != nil:
-      app.session.finish(app.recording.data, true, encodeReplay)
-    if app.options.common.recordPath.len > 0:
-      if completed and app.replay == nil and app.recording != nil and
-          not app.explicitReplaySaved:
-        saveReplay(app.options.common.recordPath, app.recording.data)
-        app.explicitReplaySaved = true
-      return
-    if app.replay == nil and app.recording != nil and
-      app.replaySaving.beginAutomaticReplaySave(
-        app.replayPreferences.saveReplay and not captureActive(), completed):
-        try:
-          discard app.saveCurrentReplay()
-        except CatchableError as error:
-          app.replaySaveError = "Cannot save replay: " & error.msg
+  proc saveExplicitReplay(app: App) =
+    ## Writes a requested replay path once, including an interrupted match.
+    if not app.explicitReplaySaved:
+      saveReplay(app.options.common.recordPath, app.recording.data)
+      app.explicitReplaySaved = true
 
-  proc finishReplayRecording*(app: App) =
-    ## Preserves failed exit saves for retry after the renderer has cleaned up.
-    if app.replay == nil and app.recording != nil:
-      app.session.finish(app.recording.data, false, encodeReplay)
+proc updateReplaySaving*(app: App, completed: bool) =
+  ## Captures the result before the player leaves the table.
+  if app.replay != nil or app.recording == nil:
+    return
+  app.session.updateRecording(app.recording.data, completed, encodeReplay)
+  when not defined(emscripten):
     if app.options.common.recordPath.len > 0:
-      if app.replay == nil and app.recording != nil and
-          not app.explicitReplaySaved:
-        saveReplay(app.options.common.recordPath, app.recording.data)
-        app.explicitReplaySaved = true
+      if completed:
+        app.saveExplicitReplay()
       return
-    if app.replay != nil or app.recording == nil or
-      not app.replaySaving.shouldSaveReplayOnExit(
+    if app.replaySaving.beginAutomaticReplaySave(
+        app.replayPreferences.saveReplay and not captureActive(), completed):
+      try:
+        discard app.saveCurrentReplay()
+      except CatchableError as error:
+        app.replaySaveError = "Cannot save replay: " & error.msg
+
+proc finishReplayRecording*(app: App) =
+  ## Closes an interrupted match and preserves failed desktop saves for retry.
+  if app.replay != nil or app.recording == nil:
+    return
+  app.session.finish(app.recording.data, false, encodeReplay)
+  when not defined(emscripten):
+    if app.options.common.recordPath.len > 0:
+      app.saveExplicitReplay()
+      return
+    if not app.replaySaving.shouldSaveReplayOnExit(
         app.replayPreferences.saveReplay and not captureActive()):
-        return
+      return
     try:
       discard app.saveCurrentReplay()
     except CatchableError as error:
@@ -354,6 +362,7 @@ when not defined(emscripten):
       except ReplayError:
         discard
 
+when not defined(emscripten):
   proc retryPendingReplays*(app: App) =
     ## Removes retained recordings only after their library writes succeed.
     try:

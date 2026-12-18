@@ -2,8 +2,8 @@
 ## shared Polyworld implementation; this screen owns only its controls/state.
 import std/[math, strutils, tables]
 import bumpy, pixie, silky, vmath, windy
-import polyworld/[chrome, displays, homes, inputs, menus, rtscameras, sounds,
-  webfields]
+import polyworld/[chrome, displays, homes, inputs, menus, recordingcontrols,
+  rtscameras, sounds, webfields]
 import amethyst, controls, navigation
 
 const CacSettingsSize* = vec2(768, 600)
@@ -460,6 +460,23 @@ proc drawCacSettings*(sk: Silky, window: Window, state: var CacSettings,
     sk.label("Server", rect(content.x, content.y + 62, 240, 40))
     state.field(sk, window, "cac/settings/server", preferences.server,
       rect(content.x + FieldLeft, content.y + 62, FieldWidth, 40))
+    if recordingControlVisible():
+      let row = content + vec2(0, 124)
+      if recordingControlLocked():
+        sk.label(ReplayUploadLocked, rect(row, vec2(720, 44)), muted = true)
+      else:
+        let enabled = recordingControlEnabled()
+        var upload = enabled
+        state.checkbox(sk, window, "replayUploads", ReplayUploadLabel,
+          upload, rect(row, vec2(720, 44)))
+        if upload != enabled:
+          setRecordingControl(upload)
+      for i, line in ReplayUploadDetails:
+        sk.label(line, rect(row + vec2(0, 50 + i.float32 * 30), vec2(720, 30)),
+          muted = true)
+      if recordingControlTemporary():
+        sk.label(ReplayUploadTemporary, rect(row + vec2(0, 140), vec2(720, 30)),
+          muted = true)
   let navigation = sk.navigationLayout(window)
   let backHit = state.interact(sk, window, "back", navigation.back, not state.blocked)
   sk.paintAmethystButton(navigation.back, "Back",

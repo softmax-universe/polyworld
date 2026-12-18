@@ -84,12 +84,12 @@ importer is responsible for consent, participant bindings, and delivery to
 Traces. Traces owns ingestion and storage. Dataset releases select evidence
 from Traces under their own access rules.
 
-The standalone exporter never starts an upload worker. Running a native
-game separately can [send a scrubbed copy by default](recordings.md),
-including from a headless game or the host of a private room. Set
-`POLYWORLD_RECORDINGS=off` **before launching the game** to disable that
-process's uploads and queued deliveries. This leaves local replay saving
-enabled.
+The standalone exporter never starts an upload worker. Running a native or
+browser game separately can [send a scrubbed copy by default](recordings.md),
+including from a headless game or the host of a private room. Use
+**Settings → Networking → Auto-upload replays** or set
+`POLYWORLD_RECORDINGS=off` before launching a native game. Local replay
+saving stays independent.
 
 ### Export and check a recording
 

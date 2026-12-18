@@ -1,6 +1,6 @@
 import std/[os, sequtils, tempfiles]
 import windy
-import polyworld/rooms
+import polyworld/[connections, recordingevidence, roomclients, rooms]
 import ../reconnectstore
 
 const
@@ -28,6 +28,45 @@ try:
   when defined(posix):
     doAssert getFilePermissions(credential) == {fpUserRead, fpUserWrite}
 
+  block hostRecording:
+    let
+      setup = RoomMessage(kind: BeginMatch, room: First.room, participant: 7,
+        match: 2, hash: high(uint64))
+      client = RoomClient(began: true, welcomed: true, token: First.token,
+        participant: setup.participant, match: setup.match,
+        initialSnapshot: setup, snapshot: setup)
+      relay = Connection(client: client, address: First.server)
+      original = Recording(nonce: "0123456789abcdef0123456789abcdef", started: 100)
+      fresh = Recording(nonce: "fedcba9876543210fedcba9876543210", started: 200,
+        generation: 2)
+    var session = original
+    let bound = relay.roomRecording(SavedLvdRoom(), session, "")
+    doAssert saveLvdRoom(bound, Identity, app)
+    let restart = loadLvdRoom(Server, Identity, app)
+
+    proc resume(saved: SavedLvdRoom, revision = ""): Recording =
+      result = fresh
+      discard relay.roomRecording(saved, result, revision)
+
+    let resumed = resume(restart)
+    doAssert resumed.started == original.started and resumed.nonce == original.nonce
+    doAssert resumed.generation == fresh.generation
+    doAssert resume(First).started == 0 # Legacy room with no recording context.
+    doAssert resume(restart, "changed").started == 0
+    client.token = Second.token
+    doAssert resume(restart).started == 0
+    client.token = First.token
+    client.initialSnapshot.hash = 1
+    doAssert resume(restart).started == 0
+    client.initialSnapshot = setup
+    inc client.match
+    inc client.initialSnapshot.match
+    inc client.snapshot.match
+    doAssert resume(restart).started == 0
+    doAssert resume(SavedLvdRoom()) == fresh
+    doAssert clearLvdRoom(restart, Identity, app)
+    doAssert loadLvdRoom(Server, Identity, app).token.len == 0
+
   doAssert saveLvdRoom(Second, Identity, app)
   doAssert saveLvdRoom(Other, Identity, app)
   doAssert clearLvdRoom(First, Identity, app)
@@ -43,4 +82,4 @@ try:
 finally:
   removeDir(config)
 
-echo "Restart credentials persist, stay relay- and version-scoped, and clear by exact membership."
+echo "Restart credentials and recording continuity stay scoped to the same eligible match."

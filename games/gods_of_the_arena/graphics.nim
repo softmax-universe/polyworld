@@ -12,7 +12,7 @@ import
   polyworld/chargen, polyworld/common, polyworld/pathing,
   polyworld/tapes, polyworld/toon,
   polyworld/particles, polyworld/particleshaders, polyworld/player,
-  polyworld/profiles, polyworld/sounds,
+  polyworld/profiles, polyworld/recordingsessions, polyworld/sounds,
   polyworld/quadterrain,
   polyworld/shadows, polyworld/screenocclusions,
   polyworld/terrainsurfaces, polyworld/waters,
@@ -22,7 +22,7 @@ import
 when defined(emscripten):
   {.emit: "#include <emscripten.h>".}
 else:
-  import polyworld/recordingsessions, polyworld/replaysaves, replaylibraries
+  import polyworld/replaysaves, replaylibraries
 
 const GotaLakeWater = block:
   ## The arena's lakes: the engine's lake preset, tuned for the arena.
@@ -378,14 +378,16 @@ proc runGraphics*(
     preferences = Preferences()
     saveError: string
     chat: ChatEditor
+  var session: Recording
+  if not run.replayMode:
+    session = beginRecording(options.playerSlot.int - 1,
+      if network == nil: nil else: network.client)
+  defer:
+    if run != nil and not run.replayMode and run.recorder != nil and run.recordingError.len == 0:
+      session.finish(run.recorder.data, false, encodeReplay)
+
   when not defined(emscripten):
-    var
-      replaySaving: ReplaySaveState
-      session = beginRecording(options.playerSlot.int - 1,
-        if network == nil: nil else: network.client)
-    defer:
-      if run != nil and not run.replayMode and run.recorder != nil and run.recordingError.len == 0:
-        session.finish(run.recorder.data, false, encodeReplay)
+    var replaySaving: ReplaySaveState
 
     proc saveToLibrary() =
       ## Saves each recorded state once, sharing manual and automatic saves.
@@ -1434,11 +1436,14 @@ proc runGraphics*(
 
   proc updateMatchResults() =
     ## Holds every completed live match until the player leaves its results.
-    if run.replayMode or not run.finished():
+    if run.replayMode:
+      return
+    let completed = run.finished()
+    if run.recorder != nil and run.recordingError.len == 0:
+      session.updateRecording(run.recorder.data, completed, encodeReplay)
+    if not completed:
       return
     when not defined(emscripten):
-      if run.recorder != nil and run.recordingError.len == 0:
-        session.finish(run.recorder.data, true, encodeReplay)
       if replaySaving.beginAutomaticReplaySave(saveAutomatically, true):
         try:
           saveToLibrary()

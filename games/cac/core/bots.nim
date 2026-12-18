@@ -1586,6 +1586,24 @@ proc setupSeat*(vm: BotVm, seats: int, seed = 0'i64): Seat =
     activeGame = nil
     activeVm = nil
 
+proc setupRecordedSeat*(vm: BotVm, seats: int, seed: int64,
+    messages: var seq[ReplayAction]): Seat =
+  ## Retain accepted local messages until every deck is known and the tape can start.
+  let previous = vm.onSendChat
+  var accepted: seq[ReplayAction]
+  vm.onSendChat = proc(sender, target: int, text: openArray[char]): int32 =
+    result = sendChat(sender, target, text)
+    if result > 0:
+      var message = newString(text.len)
+      for i, character in text:
+        message[i] = character
+      accepted.add ReplayAction(kind: ActionMailbox, playerId: sender.int32,
+        target: target.int32, text: message)
+  defer:
+    vm.onSendChat = previous
+  result = vm.setupSeat(seats, seed)
+  messages.add accepted
+
 proc setupBotSeats*(bots: openArray[BotVm], seed = 0'i64): seq[Seat] =
   ## Each script's class and deck, before starting a bot match.
   for bot in bots:

@@ -116,7 +116,8 @@ proc testRecordingLibrary() =
   doAssert playback.stateHash() == liveHash
 
   # The uploaded copy must reproduce the game without disclosing local text.
-  let evidence = encodeEvidence(Recording(mode: "local", started: 1, human: 0),
+  let evidence = encodeEvidence(Recording(mode: "local", started: 1, human: 0,
+    runtime: DefaultRuntime, nonce: recordingNonce()),
     completed, 2, true, encodeReplay)
   for text in [startingPlayers[0].name, startingPlayers[1].name,
       "Opening message", "Later message"]:

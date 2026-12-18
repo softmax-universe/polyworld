@@ -98,7 +98,10 @@ The extra self regeneration is scripted. On first learning AHab, TE2 starts a
 her own hero: **2/3/4/5 mana per second** total, before ordinary regeneration.
 The timer phase survives death; dead callbacks do not restore mana. A weaker
 caster can receive a stronger allied aura while retaining her own extra pulse.
-Fractional pulse credit is preserved in the deterministic integer mana model.
+Fractional pulse credit is preserved below capacity in the deterministic integer
+mana model. Credit that would overflow a full pool is discarded, not banked
+for later spending. Reaching full mana through restoration or revival also
+clears that credit without restarting the quarter-second phase.
 
 Native aura refresh/linger is not supplied as an authored field in this row.
 The port uses an explicit **GotA adapter: immediate acquisition and two-second
@@ -236,3 +239,42 @@ replays, host, controls, tooltips, observations, attacks and Hexcaster
 (12 modules), plus the native GotA build. Archive SHA-256 and embedded guide
 synchronization were verified. Existing colorful icons are reused. The reference
 archive and extracted source remain ignored and untracked.
+
+
+## Self-regeneration at mana capacity — gameplay 158
+
+TD2 re-reads AHab rank and writes `current mana + (0.5 + 0.5 × rank) × 0.25`
+directly into the living caster's mana pool. TE2 supplies the independent
+0.25-second timer. The map does not maintain a second bank of fractional mana
+that can accumulate after the pool fills.
+
+GotA's integer-mana adapter uses `selfRemainder` for sub-point pulse credit.
+Previously it continued accumulating that credit while capped, and kept it
+when a potion or revival filled the pool. Spending mana afterward could then
+release credit earned while no more mana could be accepted.
+
+The adapter now discards credit on a living callback at/above normal capacity,
+and when a pulse or supported restoration reaches capacity. Buyback and normal
+respawn fill the pool and clear the same credit. Below-cap restoration retains
+it, and dead callbacks retain existing below-cap credit without earning more.
+The independent quarter-second phase survives all these transitions.
+
+This corrects the accounting around GotA's existing capped-restoration model;
+it is not a new claim of historical 1.26 floating-point mana/event-order parity.
+Existing excess mana is preserved by the restoration adapter, without adding
+Winterwell credit above normal capacity. The separate siphon/excess-mana adapter
+and ordinary global-aura regeneration remain unchanged. Source formula, aura
+values, learned-rank gates, stats, names and colorful original icons are retained.
+Gameplay version 158 excludes old-rule replays; tape container remains 9.
+
+The new cap regression fails before the fix. Tests cover all four ranks,
+repeated full-pool callbacks, spending after saturation, partial credit below
+capacity, crossing the cap, existing excess pools, full versus partial potion
+restoration, dead callbacks, buyback, actual automatic respawn, preserved phases
+and exact snapshot/hash reproduction.
+
+Capacity validation passed: Frost Warden, potions, Hexcaster, buybacks, content,
+base, spells, abilities, replays, host, controls, tooltips, observations and
+progression (14 modules), plus the native GotA build. Archive SHA-256, TD2/TE2
+formula/timer and embedded guide synchronization were verified. The archive
+and raw extracted reference files remain ignored and untracked.

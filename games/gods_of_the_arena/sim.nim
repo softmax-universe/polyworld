@@ -1864,6 +1864,10 @@ proc restoreMana(
   when defined(replayEvents):
     let before = target.mana
   target.mana = max(target.mana,min(target.maxMana, target.mana + amount))
+  if target.class==FrostWarden and target.mana>=target.maxMana:
+    # TD2 writes directly into the mana pool; capped restoration cannot bank
+    # our integer adapter's fractional self-regeneration credit for later.
+    target.winter.selfRemainder=0
   when defined(replayEvents):
     world.valueEvent(ManaChanged, source, target.id, cause, detail,
       before, target.mana, amount)
@@ -5084,6 +5088,7 @@ proc respawn(world: World, hero: Hero) =
   hero.applyBody()
   hero.hp = hero.maxHp
   hero.mana = hero.maxMana
+  if hero.class==FrostWarden:hero.winter.selfRemainder=0
   hero.state = Marching
   hero.waypointIndex = 0
   hero.targetFootmanId = 0
@@ -7415,10 +7420,13 @@ proc updateWinterMechanics*(world:World) =
         while hero.winter.selfMilliseconds>=250:
           hero.winter.selfMilliseconds-=250
           if hero.hp>0 and hero.state!=Dying and rank>0:
-            hero.winter.selfRemainder+=(rank+1)*1250
-            let mana=hero.winter.selfRemainder div 10000
-            hero.winter.selfRemainder=hero.winter.selfRemainder mod 10000
-            if mana>0:world.restoreMana(hero,mana,hero.id,AbilityEffect,Winterwell.ord.int32)
+            if hero.mana>=hero.maxMana:
+              hero.winter.selfRemainder=0
+            else:
+              hero.winter.selfRemainder+=(rank+1)*1250
+              let mana=hero.winter.selfRemainder div 10000
+              hero.winter.selfRemainder=hero.winter.selfRemainder mod 10000
+              if mana>0:world.restoreMana(hero,mana,hero.id,AbilityEffect,Winterwell.ord.int32)
   for creep in world.footmen.mitems:
     creep.winter.novaTicks=max(0'i32,creep.winter.novaTicks-1)
     creep.winter.fieldTicks=max(0'i32,creep.winter.fieldTicks-1)

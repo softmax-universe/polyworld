@@ -385,4 +385,93 @@ block:
   doAssert w.heroes[1].hp==hp and w.heroes[1].winter.fieldTicks==0
   doAssert w.rng==prediction.rng
 
+echo "Checking Winterwell cannot bank fractional credit at full mana"
+proc selfPulse(w:World) =
+  w.advance((250-w.heroes[0].winter.selfMilliseconds+TickMilliseconds-1) div TickMilliseconds)
+
+for rank in 1'i32 .. 4:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.abilityLevels[PassiveAbility]=rank
+  for pulse in 1 .. 7:
+    w.selfPulse()
+    doAssert h.mana==h.maxMana and h.winter.selfRemainder==0
+  h.mana-=10
+  let pending=w.clone()
+  w.selfPulse()
+  doAssert h.mana==h.maxMana-10
+  doAssert h.winter.selfRemainder==(rank+1)*1250
+  let hash=Game(world:w).stateHash()
+  w.restore(pending);w.selfPulse()
+  doAssert Game(world:w).stateHash()==hash
+  # Crossing the cap discards sub-point overflow instead of saving it.
+  w.heroes[0].mana=w.heroes[0].maxMana-1
+  w.heroes[0].winter.selfRemainder=9000
+  w.selfPulse()
+  doAssert w.heroes[0].mana==w.heroes[0].maxMana
+  doAssert w.heroes[0].winter.selfRemainder==0
+  # An existing siphon-style excess pool is preserved, without extra credit.
+  w.heroes[0].mana+=20
+  w.heroes[0].winter.selfRemainder=7500
+  w.selfPulse()
+  doAssert w.heroes[0].mana==w.heroes[0].maxMana+20
+  doAssert w.heroes[0].winter.selfRemainder==0
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.mana=h.maxMana-1;h.winter.selfRemainder=7500
+  h.winter.selfMilliseconds=100
+  h.inventory[0]=ManaElixir;h.itemCounts[0]=1
+  let pending=w.clone()
+  doAssert w.applyUseItem(h.id,0)
+  doAssert h.mana==h.maxMana and h.winter.selfRemainder==0
+  doAssert h.winter.selfMilliseconds==100
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyUseItem(h.id,0)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.hp=0;h.state=Dying;h.gold=100000;h.deaths=1
+  h.mana=10;h.winter.selfRemainder=7500;h.winter.selfMilliseconds=100
+  w.advance(9)
+  doAssert h.mana==10 and h.winter.selfRemainder==7500
+  let phase=h.winter.selfMilliseconds
+  let pending=w.clone()
+  doAssert w.applyBuyback(h.id)
+  doAssert h.mana==h.maxMana and h.winter.selfRemainder==0
+  doAssert h.winter.selfMilliseconds==phase
+  let hash=Game(world:w).stateHash()
+  w.restore(pending)
+  doAssert w.applyBuyback(h.id)
+  doAssert Game(world:w).stateHash()==hash
+
+block:
+  let w=fixture()
+  let h=w.heroes[0]
+  h.mana=10;h.winter.selfRemainder=7500
+  h.inventory[0]=ManaElixir;h.itemCounts[0]=1
+  doAssert w.applyUseItem(h.id,0)
+  doAssert h.mana<h.maxMana and h.winter.selfRemainder==7500
+
+for rank in 1'i32 .. 4:
+  let g=manaGame(rank)
+  let w=g.world
+  w.preparationTicks=PreparationTicks
+  let h=w.heroes[0]
+  h.hp=0;h.state=Dying;h.deathTicks=100000
+  h.winter.selfMilliseconds=100;h.winter.selfRemainder=7500
+  let pending=w.clone()
+  g.tickWorld(nil)
+  doAssert w.heroes[0].hp>0 and w.heroes[0].state!=Dying
+  doAssert w.heroes[0].mana==w.heroes[0].maxMana
+  doAssert w.heroes[0].winter.selfRemainder==0
+  doAssert w.heroes[0].winter.selfMilliseconds==100+TickMilliseconds
+  let hash=g.stateHash()
+  w.restore(pending);g.tickWorld(nil)
+  doAssert g.stateHash()==hash
+
 echo "Frost Warden tests passed"

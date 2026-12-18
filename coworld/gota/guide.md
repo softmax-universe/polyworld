@@ -995,7 +995,10 @@ allowing spells, dealing 70 magical damage per second. Hero duration
 1.5/2/2.5/3s; regular creeps ten seconds. Range 500, mana 115/125/140/150,
 cooldown 10s. Passive E Winterwell grants allies globally 1/1.5/2/2.5 mana per
 second, with an equal additional amount on the caster through quarter-second
-pulses. The strongest allied aura applies; their flat regeneration does not stack.
+pulses. Sub-point self-regeneration credit is kept only below mana capacity;
+full-pool pulses or a restoration/revival that fills mana discard overflow
+credit without resetting the quarter-second clock. The strongest allied aura
+applies; their flat regeneration does not stack.
 R Shatterstorm channels seven seconds of random explosions every 0.1s, each
 hitting a 255-radius area for 105/170/250 magical damage. Explosion centers are
 140–710 units away in rotating quadrants. Enemies within 710 are slowed 30%

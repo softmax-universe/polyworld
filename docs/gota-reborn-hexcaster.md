@@ -412,3 +412,45 @@ content, base, spells, abilities, replays, host, controls, tooltips, observation
 and attacks (14 modules), plus the native GotA build. Archive SHA-256 and the
 O11/EP4/IK1/IY1 timing chain were rechecked; embedded guide matches Markdown.
 The downloaded archive and extracted source remain ignored and untracked.
+
+
+## Repeatable object, script and live-transfer audit
+
+Run `python3 games/gods_of_the_arena/tools/audit_hexcaster_spells.py`.
+The authoring tool verifies the reference archive SHA-256, compiles current
+GotA content and isolated mana-drain casts, and performs **150 checks across
+15 normal ranks**. It compares A0X5/A0MN/A02N/A095 costs, cooldowns, cast points,
+ranges, rank gates and active flags. Unsupported normal-rank binary overrides
+on those carriers fail for investigation. Unused fourth-rank ultimate fields
+are excluded.
+
+Selected EP4 expressions supply Riftspikes' damage, landing-stun duration and
+nominal airborne duration. Critter Curse's duration and Soul Rupture's normal
+damage come from their carrier rows. A02N supplies the channel duration,
+per-transfer drain and receipt fields and interval, which derive the displayed
+mana-per-second rate without treating transfer amounts as per-second amounts.
+
+Real Aether Leech casts use recipients and casters with ample mana/capacity,
+advance only spell processing, and record both target loss and caster receipt
+at the first quarter-second boundary and full channel duration. These eight
+samples cover all four ranks, verify equal transfer in both directions, and
+exclude the initial ten-mana payment from receipt. The fixtures intentionally
+exclude ordinary regeneration, interruption, cap pressure and excess decay.
+Those behaviors retain their dedicated functional tests and existing native
+siphon interpretation rather than being newly proved by this probe.
+
+The tool does not resolve A0X6's landing-helper override table, reproduce wave
+contact/landing phase, prove native transformation/siphon behavior or establish
+full target eligibility and event ordering. It compares nominal flight duration,
+not the composed contact-plus-flight deadline. Selected expression matching is
+not full script execution; extraction provenance and arbitrary override resolution
+remain outside scope. Existing original colorful icons and the procedural critter
+form are reused.
+
+Validation passed: 150 checks, the Hexcaster functional module and the shared
+482-check hero/stat/name/unlock audit. In-memory mutations exercised 28 mismatch
+rejections covering compiled fields, transfer outcomes, script values, object
+records, gates, missing spells and unsupported overrides. A changed unused
+fourth-rank ultimate field was excluded. Reference files were not modified.
+No gameplay rules, art or replay versions changed. The map, extracts and generated
+audit artifacts remain ignored and untracked.

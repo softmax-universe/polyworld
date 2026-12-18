@@ -148,6 +148,16 @@ adds 170 checks of normal spell fields, gates, nova/channel values, real
 hero/creep binding lifetimes and 16 live mana samples. Native root timing,
 channel RNG/endcast priority and extraction provenance remain outside scope.
 
+The [Hexcaster object/script/live-transfer audit](gota-reborn-hexcaster.md#repeatable-object-script-and-live-transfer-audit)
+adds 150 checks of normal spell fields, gates, spike damage/stun/nominal flight,
+hex duration and first/full-channel mana transfers. Native transformation,
+siphon behavior, wave/landing phase and extraction provenance remain outside scope.
+
+All fifteen approved core ports now have a repeatable per-hero spell audit in
+`games/gods_of_the_arena/tools/`, alongside the shared stat/name/unlock audit.
+Each audit covers its documented subset; this is not complete native-runtime
+or whole-match balance parity.
+
 ## Art and remaining work
 
 All 60 abilities already have original colorful fantasy icons. The original

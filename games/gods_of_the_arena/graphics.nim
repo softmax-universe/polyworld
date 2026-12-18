@@ -999,6 +999,9 @@ proc runGraphics*(
     let viewingTeam = Team(viewMode - 1)
     team == viewingTeam or visible(run.world, viewingTeam, position)
 
+  proc visibleInView(hero: Hero): bool =
+    viewMode == 0 or run.world.revealed(Team(viewMode - 1), hero)
+
   proc visibleInView(unit: Footman): bool =
     ## Neutral units are only visible through the selected team's actual LOS.
     if unit.camp == 0:
@@ -1074,7 +1077,7 @@ proc runGraphics*(
     ## Labels living visible heroes using their bot execution slot.
     for slot, hero in run.world.heroes:
       if slot >= run.config.players.len or hero.state == Dying or hero.hp <= 0 or
-        not visibleInView(hero.team, hero.position):
+        not visibleInView(hero):
           continue
       let anchor = unitRenderPoint(hero.id, hero.position) + vec3(0, 2.4'f, 0)
       worldBarRenderer.addText(
@@ -1132,7 +1135,7 @@ proc runGraphics*(
     renderer.clear()
     for hero in run.world.heroes:
       if hero.state == Dying or hero.hp <= 0 or
-          not visibleInView(hero.team, hero.position):
+          not visibleInView(hero):
         continue
       let
         health = max(hero.hp, 0'i32).float32
@@ -1286,7 +1289,7 @@ proc runGraphics*(
         bestDistance = distance
         result = candidateId
     for hero in run.world.heroes:
-      if hero.state == Dying or not visibleInView(hero.team, hero.position):
+      if hero.state == Dying or not visibleInView(hero):
         continue
       let
         model = heroModels[hero.class]
@@ -1542,6 +1545,9 @@ proc runGraphics*(
           return
         if shopOpen and not PauseInput.matches(button):
           return
+        if button == KeyJ and not repeatedPress:
+          queueFortify(run.world.heroes[options.playerSlot - 1].id)
+          return
         if AttackMoveInput.matches(button) and
           not window.actionDown(ControlInput):
             heldRightMove = false
@@ -1665,7 +1671,7 @@ proc runGraphics*(
     )
     if hero.id == 0 or
       (viewMode != 0 and hero.team != Team(viewMode - 1)) or
-      not visibleInView(hero.team, hero.position):
+      not visibleInView(hero):
         return
     var moves, attacks: seq[Vec3]
     let half = (mapTiles() div 2).float32
@@ -1721,7 +1727,7 @@ proc runGraphics*(
   proc selectionTarget(id: int32): SelectionTarget =
     ## Returns current rendering and camera data for one selectable object.
     let hero = heroById(run.world, id)
-    if hero.id != 0 and visibleInView(hero.team, hero.position):
+    if hero.id != 0 and visibleInView(hero):
       return SelectionTarget(
         found: true,
         position: unitRenderPoint(hero.id, hero.position),
@@ -1921,7 +1927,7 @@ proc runGraphics*(
       directorSubjects.add Subject(
         id: hero.id, owner: int32(hero.slot),
         position: unitRenderPoint(hero.id, hero.position),
-        height: 0.9, radius: 1.2, visible: visibleInView(hero.team, hero.position),
+        height: 0.9, radius: 1.2, visible: visibleInView(hero),
         alive: hero.hp > 0 and hero.state != Dying,
         hp: hero.hp, maxHp: hero.maxHp, complete: true,
         participant: max(hero.targetHeroId, hero.targetBuildingId),
@@ -3124,7 +3130,7 @@ proc runGraphics*(
             )
             inc count
           for heroIndex, hero in run.world.heroes:
-            if viewMode != 0 and not run.world.revealed(Team(viewMode - 1), hero):
+            if not visibleInView(hero):
               heroTrails[heroIndex] = default(array[2, WeaponTrail])
               continue
             let

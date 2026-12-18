@@ -25,6 +25,7 @@ type
     CommandQueueWalk
     CommandQueueAttackMove
     CommandQueueAttack
+    CommandFortify
 
   PlayerCommand = object
     kind: PlayerCommandKind
@@ -169,6 +170,9 @@ proc queueCastPoint*(heroId, slot, mapX, mapY: int32) =
     first: mapX, second: mapY
   )
 
+proc queueFortify*(heroId: int32) =
+  pending.add PlayerCommand(kind: CommandFortify, heroId: heroId)
+
 proc queueLevelAbility*(heroId, slot: int32) =
   ## Queues a player-selected unlock or upgrade for the next decision tick.
   pending.add PlayerCommand(
@@ -206,7 +210,7 @@ proc action(command: PlayerCommand, tick: int32): ReplayAction =
     ActionBuyItem, ActionUseItem, ActionUseItemAt, ActionCastTarget,
     ActionCastPoint, ActionLevelAbility, ActionBuyback, ActionStop, ActionSellItem,
     ActionSwapItems, ActionQueueWalkTo, ActionQueueAttackMove,
-    ActionQueueAttackTarget
+    ActionQueueAttackTarget, ActionFortify
   ]
   ReplayAction(
     tick: uint32(tick), heroId: command.heroId, kind: Kinds[command.kind],

@@ -36,6 +36,7 @@ const
   ActionHumanChat* = 25'u8
   ActionPolicyChat* = 26'u8
   ActionSystemNotice* = 27'u8
+  ActionFortify* = 28'u8
   MaxReplayBytes* = 64 * 1024 * 1024
   MaxReplayActions* = 10_000_000
   MaxReplayHashes* = 100_000_000
@@ -106,7 +107,7 @@ proc isGameplayAction*(action: ReplayAction): bool =
     ActionAttackMove, ActionCastTarget, ActionCastPoint, ActionUseItemAt,
     ActionLevelAbility, ActionBuyback, ActionDraft, ActionStop, ActionSellItem,
     ActionSwapItems, ActionQueueWalkTo, ActionQueueAttackMove,
-    ActionQueueAttackTarget
+    ActionQueueAttackTarget, ActionFortify
   }
 
 proc initReplayData*(

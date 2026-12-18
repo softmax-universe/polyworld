@@ -438,6 +438,7 @@ type
     runePoint*: WorldPoint
     relicDrop*: WorldPoint
     relicExpires*: int32
+    glyphReady*, fortifiedUntil*: array[Team, int32]
     couriers*: array[Team, Courier]
     wards*: seq[Ward]
     teamVisible*: array[2, seq[uint8]]
@@ -1742,6 +1743,23 @@ proc fortExposed*(world: World, team: Team): bool =
       return false
   true
 
+proc backdoorProtected*(world: World, team: Team, point: WorldPoint): bool =
+  for creep in world.footmen:
+    if creep.team != team and creep.camp == 0 and creep.hp > 0 and creep.echoEnds == 0 and
+        within(creep.position, point, referenceDistance(900)):
+      return false
+  true
+
+proc applyFortify*(world: World, id: int32): bool =
+  let i = world.heroIndex(id)
+  if i < 0 or world.phase == Drafting or world.gameOver: return false
+  let team = world.heroes[i].team
+  if world.glyphReady[team] > world.tick:
+    return world.finishAction(id, ActionFortify, 0, 0, 0, ActionCooldown)
+  world.glyphReady[team] = world.tick + ticks(300)
+  world.fortifiedUntil[team] = world.tick + ticks(5)
+  world.finishAction(id, ActionFortify, 0, 0, 0, NoActionError)
+
 proc damageFort(
     world: World, index: int, damage, source: int32,
     cause = BasicAttack, detail = 0'i32
@@ -1750,7 +1768,10 @@ proc damageFort(
   if damage > 0 and world.fortExposed(world.forts[index].team):
     when defined(replayEvents):
       let before = world.forts[index].hp
-    let damage = world.structureDamage(damage, source, 15, cause)
+    let team = world.forts[index].team
+    if world.fortifiedUntil[team] > world.tick: return
+    var damage = world.structureDamage(damage, source, 15, cause)
+    if world.backdoorProtected(team, world.forts[index].center): damage = damage div 4
     world.forts[index].hp = max(0'i32, world.forts[index].hp - damage)
     when defined(replayEvents):
       world.damageEvent(source, world.forts[index].id, damage,
@@ -2353,7 +2374,10 @@ proc damageBuilding(
     armor = if tower.kind == BarracksBuilding: 15'i32
             elif tower.guardsGod: 30'i32
             elif tower.tier == GateTower: 25'i32 else: 20'i32
-    damage = world.structureDamage(damage, source, armor, cause)
+    base = world.structureDamage(damage, source, armor, cause)
+  if world.fortifiedUntil[tower.team] > world.tick: return
+  let damage = if (tower.kind == BarracksBuilding or tower.tier != OuterTower) and
+      world.backdoorProtected(tower.team, tower.position): base div 4 else: base
   world.buildings[index].hp -= damage
   when defined(replayEvents):
     world.damageEvent(source, world.buildings[index].id, damage,
@@ -3654,9 +3678,14 @@ proc applyAttackMove*(world: World, heroId, mapX, mapY: int32,
   )
 
 proc canDeny*(world: World, hero: Hero, targetId: int32): bool =
-  ## Allows an explicit basic attack on an allied lane creep below half HP.
+  ## Denies require an explicit allied target and revalidation on impact.
   if hero == nil or targetId == 0:
     return false
+  let building = world.buildingIndex(targetId)
+  if building >= 0:
+    let tower = world.buildings[building]
+    return tower.team == hero.team and tower.kind == TowerBuilding and
+      tower.hp > 0 and tower.hp.int64 * 10 < tower.maxHp and world.buildingExposed(tower)
   let index = world.footmanIndex(targetId)
   if index < 0:
     return false
@@ -5363,8 +5392,14 @@ proc hitTarget(
   of StructureHit:
     let building = world.buildingIndex(target)
     if building >= 0 and world.buildings[building].hp > 0:
+      let i = world.heroIndex(source)
+      let deny = i >= 0 and world.heroes[i].team == world.buildings[building].team
+      if deny and (cause != BasicAttack or not world.canDeny(world.heroes[i], target)): return
       world.damageBuilding(building, damage, source, cause, detail)
-      if world.buildings[building].hp <= 0:
+      if deny and world.buildings[building].hp <= 0:
+        world.denyEffects.add DenyEffect(heroId: source, victimId: target,
+          position: world.buildings[building].position)
+      elif world.buildings[building].hp <= 0:
         world.rewardDeath(target, source)
   of GodHit:
     for i, fort in world.forts:
@@ -5975,7 +6010,7 @@ proc spellTarget*(world: World, id: int32, value: var WorldObject): bool =
   let hero = heroIndex(world, id)
   if hero >= 0:
     let target = world.heroes[hero]
-    value = WorldObject(id: id, team: target.team, position: target.position,
+    value = WorldObject(id: id, kind: HeroObjectKind, team: target.team, position: target.position,
       hp: target.hp, alive: target.hp > 0 and target.state != Dying)
     return true
   let footman = footmanIndex(world, id)
@@ -6743,7 +6778,7 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   else:
     var target: WorldObject
     if not world.spellTarget(spell.targetId,target) or not target.alive or
-        not world.visible(hero.team,target.position) or hero.mana < spec.manaCost or
+        not world.objectVisibleTo(hero.team, target) or hero.mana < spec.manaCost or
         world.spellBlocked(spell.targetId,spell.ability):
       spell.resolved = true
       hero.castPoseUntil = 0
@@ -6857,7 +6892,7 @@ proc aimAbility*(
     if selected != 0:
       var target: WorldObject
       if not world.spellTarget(selected, target) or not target.alive or
-        not world.visible(hero.team, target.position):
+        not world.objectVisibleTo(hero.team, target):
           return ActionTargetUnavailable
       if not spec.canTarget(target.faction == hero.team.ord.int32):
         return ActionTargetUnavailable
@@ -6940,6 +6975,7 @@ proc castAbility(
     if hero.mana < spec.manaCost: return ActionInsufficientMana
     let victim = world.heroIndex(targetId)
     let creep = world.footmanIndex(targetId)
+    if victim >= 0 and not world.revealed(hero.team, world.heroes[victim]): return ActionTargetUnavailable
     if (victim < 0 and creep < 0) or not world.isEnemyTarget(hero,targetId):
       return ActionTargetUnavailable
     if not world.applyAttackTarget(hero.id,targetId): return hero.lastActionError
@@ -7198,6 +7234,8 @@ proc applyStop*(world: World, heroId: int32): bool =
 proc applyReplayAction*(world: World, action: ReplayAction): bool {.discardable.} =
   ## Applies one recorded bot command without requiring its private VM.
   case action.kind
+  of ActionFortify:
+    world.applyFortify(action.heroId)
   of ActionStop:
     applyStop(world, action.heroId)
   of ActionWalkTo:
@@ -7493,7 +7531,7 @@ proc updateHero(world: World, hero: Hero) =
       targetBuilding = buildingIndex(world, hero.attackObjectId)
       if targetBuilding >= 0:
         let tower {.cursor.} = world.buildings[targetBuilding]
-        if tower.team == hero.team or not buildingExposed(world, tower) or
+        if (tower.team == hero.team and not world.canDeny(hero, tower.id)) or not buildingExposed(world, tower) or
             not visible(world, hero.team, tower.position):
           targetBuilding = -1
     if targetFootman < 0 and targetHero < 0 and targetBuilding < 0:
@@ -7776,6 +7814,9 @@ proc stateHash*(game: Game): uint64 =
   hash.addHashy(world.draftOrder.len)
   for index in world.draftOrder:
     hash.addHashy(index)
+  for team in Team:
+    hash.addHashy(world.glyphReady[team])
+    hash.addHashy(world.fortifiedUntil[team])
   for courier in world.couriers: hash.addHashy(courier)
   for ward in world.wards: hash.addHashy(ward)
   hash.addHashy(world.relicExpires)

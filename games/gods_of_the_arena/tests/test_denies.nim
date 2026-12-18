@@ -236,4 +236,23 @@ block:
   world.restore(snapshot)
   doAssert world.denyEffects.len == 0 and game.stateHash() == before
 
+block structures:
+  let g = newGame(generateMap(54), ticks(30), 10, false, ReplayData(), drafting = false)
+  let w = g.world
+  let id = w.buildings[0].id
+  let h = w.heroes[w.buildings[0].team.ord * 5]
+  w.buildings[0].hp = 1
+  doAssert w.canDeny(h, id)
+  doAssert w.applyReplayAction(ReplayAction(kind: ActionFortify, heroId: h.id))
+  doAssert not w.applyFortify(w.heroes[h.team.ord * 5 + 1].id)
+  w.hitTarget(StructureHit, id, 100, h.id)
+  doAssert w.buildings[0].hp == 1
+  w.tick += ticks(5)
+  w.hitTarget(StructureHit, id, 100, h.id)
+  doAssert w.buildings[0].hp <= 0 and w.denyEffects.len == 1
+  doAssert h.gold == 603
+  doAssert w.backdoorProtected(h.team, h.position)
+  w.footmen.add Footman(team: Team(1 - h.team.ord), position: h.position, hp: 1)
+  doAssert not w.backdoorProtected(h.team, h.position)
+
 echo "Deny simulation tests passed"

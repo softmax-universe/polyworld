@@ -475,7 +475,7 @@ proc selectedUnit(id: int32, viewMode: int32): SelectedUnit {.measure.} =
     return
   for hero in run.world.heroes:
     if hero != nil and hero.id == id:
-      if not visibleInView(viewMode, hero.team, hero.position):
+      if not (viewMode == 0 or run.world.revealed(Team(viewMode - 1), hero)):
         return SelectedUnit()
       let
         spec = hero.class.heroSpec
@@ -1327,7 +1327,7 @@ proc drawUi*(
       )
   for hero in run.world.heroes:
     if hero.state != Dying and hero.hp > 0 and
-      visibleInView(viewMode, hero.team, hero.position):
+      (viewMode == 0 or run.world.revealed(Team(viewMode - 1), hero)):
         sk.drawMinimapHero(
           hero,
           minimapPosition(renderPoint(hero.position), minimapPanel),
@@ -1741,6 +1741,9 @@ proc drawUi*(
           "Small", CenterAlign)
       if item != NoItem and item.itemSpec.kind == Consumable:
         sk.drawItemCount(well, inventoryHero.itemCounts[slot])
+      elif item == RiverFlask:
+        let flask = run.world.heroById(inventoryHero.id).river
+        sk.drawItemCount(well, flask.charges)
   if inventoryHero.id != 0 and inventoryHero.kind == SelectedHero:
     let hero = run.world.heroById(inventoryHero.id)
     if hero.state == Dying:
@@ -1765,6 +1768,18 @@ proc drawUi*(
     run.world.heroById(playerHeroId).lastActionError != NoActionError:
       hudScratch.add(
         run.world.heroById(playerHeroId).lastActionError.actionErrorMessage)
+  elif playerHero:
+    let h = run.world.heroById(playerHeroId)
+    if h.river.stored != NoRune:
+      hudScratch.add "Flask " & $h.river.stored
+    elif h.river.active != NoRune:
+      hudScratch.add $h.river.active & " " & $remainingSeconds(h.river.buffTicks) & "s"
+    elif h.relicUntil > run.world.tick:
+      hudScratch.add "Relic " & $remainingSeconds(h.relicUntil - run.world.tick) & "s"
+    else:
+      hudScratch.add "J  Fortify"
+      if run.world.glyphReady[h.team] > run.world.tick:
+        hudScratch.add " " & $remainingSeconds(run.world.glyphReady[h.team] - run.world.tick) & "s"
   else:
     hudScratch.add "INVENTORY"
   sk.drawLabel(

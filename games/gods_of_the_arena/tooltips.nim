@@ -184,7 +184,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.rows.add ("Current-health fraction",$spec.bonusPercent & "%")
   of VoidBlade:
     result.subtitle = rankLabel & " / Selected enemy / Pure projectile"
-    result.description = "Hurls a homing shard from your position when casting finishes. It deals full damage to creeps and half damage to heroes, slowing movement by 50%. It does not perform an attack, trigger critical hits or pierce spell immunity."
+    result.description = "Hurls a homing shard from your position when casting finishes. Its damage and slow use the rank learned at launch, with full damage to creeps and half damage to heroes. It slows movement by 50%. It does not perform an attack, trigger critical hits or pierce spell immunity."
     result.rows.add ("Damage to heroes",$ (spec.damage div 2))
     result.rows.add ("Slow duration",seconds(spec.durationTicks))
   of GaleSlash:

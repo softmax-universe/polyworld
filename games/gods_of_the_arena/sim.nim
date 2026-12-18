@@ -7593,7 +7593,8 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
     hero.castPoseUntil=hero.winter.channelEnds
     spell.ends=hero.winter.channelEnds+12
   if spell.ability==VoidBlade:
-    # VV4 calls R9I at spell effect; spawn at the caster's release location.
+    # VV4 saves the live learned rank and calls R9I at spell effect.
+    spell.level=hero.abilityLevels[PrimaryAbility]
     spell.origin=hero.position
     spell.position=hero.position
   if spell.ability==MothHex:world.venomSlow(spell.targetId,33)

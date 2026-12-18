@@ -104,6 +104,45 @@ block:
   w.advance(ticks(1))
   doAssert w.heroes[0].mana==10000 # Invalid before release: no cost.
 
+echo "Checking skill upgrades during windup are captured once at shard launch"
+for learnedRank in 2'i32 .. 4:
+  for creep in [false,true]:
+    let w=fixture()
+    let h=w.heroes[0]
+    h.level=7
+    h.abilityLevels=[learnedRank-1,0,0,0]
+    let target=if creep:1000'i32 else:105'i32
+    if creep:
+      w.footmen= @[Footman(id:target,team:BlueTeam,hp:10000,
+        position:WorldPoint(z:referenceDistance(400)))]
+    doAssert w.applyCastTarget(h.id,PrimaryAbility.ord.int32,target)
+    w.advance(millisecondsToTicks(150))
+    let pending=w.clone()
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    doAssert h.abilityLevels[PrimaryAbility]==learnedRank
+    w.advance(millisecondsToTicks(150))
+    doAssert w.casts[0].level==learnedRank
+    if learnedRank<4:
+      doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    # Later training cannot upgrade an already flying shard.
+    w.advance(10)
+    if creep:doAssert w.footmen[0].hp==10000
+    else:doAssert w.heroes[2].hp==10000
+    w.advance(1)
+    if creep:
+      doAssert w.footmen[0].hp==10000-50*learnedRank
+      doAssert w.footmen[0].night.slowTicks==ticks(learnedRank)
+    else:
+      doAssert w.heroes[2].hp==10000-25*learnedRank
+      doAssert w.heroes[2].night.slowTicks==ticks(learnedRank)
+    let hash=Game(world:w).stateHash()
+    w.restore(pending)
+    doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(millisecondsToTicks(150))
+    if learnedRank<4:doAssert w.applyLevelAbility(h.id,PrimaryAbility.ord.int32)
+    w.advance(11)
+    doAssert Game(world:w).stateHash()==hash
+
 echo "Checking displaced windup launches the shard from the release position"
 for rank in 1'i32 .. 4:
   for displacement in [300'i32,-400'i32]:

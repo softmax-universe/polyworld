@@ -3,7 +3,8 @@
 The approved Demon Hunter → Phantom Assassin mapping now appears as
 **Nightveil**, with Numbing Shard, Umbral Step, Mist Shroud and Fatal Flourish.
 The existing enum ordinals and own model/portrait remain stable. Gameplay
-version was 101; the release-position follow-up uses 126. Replay container remains 9. This is the ninth existing
+version was 101; release-position and release-rank follow-ups use 126 and 127.
+Replay container remains 9. This is the ninth existing
 hero port, bringing the roster to 36 reference-derived core abilities.
 
 ## Authority and attributes
@@ -55,8 +56,8 @@ R9I launches a homing projectile at spell effect and schedules 30ms movement
 callbacks. RII moves 36 Warcraft units per callback, then tests whether the
 projectile is within another 36 units of the target. The adapter preserves
 that arrival threshold and does not move on the release tick. Rank is captured
-at launch in VV4; the shared GotA adapter currently snapshots it when starting
-the windup, so learning a rank during that windup remains a parity gap.
+at launch in VV4, including a rank learned during windup. The saved rank then
+stays fixed throughout flight.
 Released projectiles continue after caster death, stop if the target
 dies and follow the selected identity rather than hitting incidental units.
 
@@ -148,7 +149,7 @@ its origin and current projectile position. Movement still starts on the next
 threshold. Moving the caster afterward does not relocate the flying shard.
 This does not alter ordinary order-based cast cancellation or shared targeting
 and rank-snapshot rules; upgrading a skill during windup remains outside this
-position-only follow-up. Damage, slow, mana, cooldown, stats and unlocks are
+position-only follow-up (addressed for effect rank below). Damage, slow, mana, cooldown, stats and unlocks are
 unchanged, and the existing colorful original icon is reused.
 
 Regressions cover all four ranks with displacement toward and away from the
@@ -162,3 +163,37 @@ Follow-up validation passed: Nightveil, content, base, spells, abilities, replay
 host, controls, tooltips, observations, attacks and Hexcaster (12 modules), plus
 the native GotA build. Archive SHA-256 and embedded guide synchronization were
 verified; the downloaded map and extracted source remain ignored and untracked.
+
+
+## Release-rank snapshot follow-up — gameplay 127
+
+VV4 is called by the spell-effect handler VW4. It stores the caster's learned
+A0YM rank on the projectile trigger. VZ4 later reads that saved integer for
+50×rank pure damage (half against heroes) and the A0YL slow-helper rank.
+The old adapter instead captured effect rank at the beginning of windup.
+
+Numbing Shard now captures its damage/slow rank once when the cast releases,
+alongside its release position. Legal training during the 0.3s windup therefore
+improves that shard, while training after launch does not. Hero-level spell
+amplification is not added. Stats and unlock levels, normal rank tables,
+cooldown and ordinary casting behavior are unchanged; the existing original
+colorful icon is reused.
+
+Only the scripted projectile effect's rank capture is established here. Mana
+payment still uses the shared cast-start specification. The old
+Warcraft native carrier's mana-cost selection when trained mid-windup has not
+been runtime-verified; this change does not claim parity for that separate
+engine detail.
+
+Regressions use real skill-training commands to upgrade into ranks 2/3/4 during
+windup against hero and creep victims. They verify release rank, damage and
+full slow duration, no early damage, an immutable rank after a later upgrade,
+and exact pending-cast snapshot/hash replay. The regression fails on the old
+cast-start effect rank and passes with the release snapshot. Existing tests
+retain all source stats, gates, ranks, homing and displacement coverage.
+Gameplay version 127 excludes older-rule replays; the container remains 9.
+
+Release-rank validation passed: Nightveil, content, base, spells, abilities,
+replays, host, controls, tooltips, observations, attacks and Hexcaster
+(12 modules), plus the native GotA build. Archive SHA-256 and guide mirror
+synchronization were verified. No downloaded map or extracted source is tracked.

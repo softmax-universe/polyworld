@@ -821,7 +821,8 @@ Nightveil has a targeted pure-damage Q (Numbing Shard), an allied/enemy blink W
 (Fatal Flourish). Q slows movement by 50% for 1/2/3/4 seconds and deals
 50/100/150/200 damage to creeps, half to heroes. The shard launches from the
 caster’s position when the 0.3s cast finishes and then follows its victim
-independently of later caster movement. W grants 100 attack speed
+independently of later caster movement. Damage and slow capture the learned rank
+at launch; later upgrades do not change a flying shard. W grants 100 attack speed
 only after an enemy jump, ending at three seconds or the fourth attack start.
 Do not try to cast E or R. Q/W/E unlock at 1/3/5/7, R at 6/11/16.
 See [the port notes](../../docs/gota-reborn-nightveil.md) for full rank tables.

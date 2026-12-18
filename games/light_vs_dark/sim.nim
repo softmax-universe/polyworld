@@ -4041,6 +4041,8 @@ proc solveBlockedApproach(w: World, unit: Unit, retained: bool) =
   while unit.pathIndex < int32(unit.path.len) and w.canAdvanceWaypoint(unit):
     inc unit.pathIndex
 
+proc beginDropOff(w: World, index: int32, wantWood: bool, depotId = NoEntity)
+
 proc solvePath(w: World, index: int32) =
   ## Replaces the route from the unit's current tile.
   let unit = w.units[index]
@@ -4073,19 +4075,25 @@ proc solvePath(w: World, index: int32) =
     if unit.state == UnitToTree and w.recoverTreeApproach(index):
       return
     if unit.path.len == 0 or
-        (unit.hasBuildPlan and unit.path[^1] == unit.tile):
-      ## Genuinely nowhere to go, including a builder whose best partial
-      ## route ends where it is already standing. An empty path with `complete` set just
-      ## means the unit is already standing on its goal, which is success.
-      let hold = unit.holdPosition
-      if unit.attackMoveFallingBack:
-        unit.holdAttackMoveFallback()
-      elif not w.returnFromAutoAttack(index):
-        w.clearOrder(unit, true)
-        unit.holdPosition = hold
+        ((unit.hasBuildPlan or unit.state == UnitToTree) and
+          unit.path[^1] == unit.tile):
+      ## Genuinely nowhere to go, including a builder or woodcutter whose best
+      ## partial route ends where it is already standing. An empty path with
+      ## `complete` set just means the unit is already standing on its goal, which is success.
+      if unit.state == UnitToTree and unit.carryWood > 0:
+        w.beginDropOff(index, true)
+      else:
+        let hold = unit.holdPosition
+        if unit.attackMoveFallingBack:
+          unit.holdAttackMoveFallback()
+        elif not w.returnFromAutoAttack(index):
+          w.clearOrder(unit, true)
+          unit.holdPosition = hold
     else:
       unit.repathCooldown =
-        if unit.hasBuildPlan or w.tileOpen(unit.goal):
+        if unit.state == UnitToTree:
+          RepathCooldownTicks
+        elif unit.hasBuildPlan or w.tileOpen(unit.goal):
           ShortPathCooldownTicks
         else:
           max(unit.repathCooldown, ShortPathCooldownTicks)

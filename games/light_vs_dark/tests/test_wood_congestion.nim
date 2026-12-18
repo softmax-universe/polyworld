@@ -167,4 +167,28 @@ block loadedReassignmentAndOwnershipRemainIntact:
   doAssert w.units[0].tile == arena(-6, -5)
   doAssert w.treeWood[target] == 3000
 
+block unreachableTreeDoesNotRetryForever:
+  let w = fixture()
+  # Seal off an island containing a standing tree with an open approach tile.
+  let target = w.tree(arena(4, 0))
+  for y in -2'i32 .. 2'i32:
+    for x in 2'i32 .. 6'i32:
+      if x in [2'i32, 6'i32] or y in [-2'i32, 2'i32]:
+        w.blocker[map.tileIndex(arena(x, y))] = TreeBlocker
+  # Keep only the walled-off tree explored so recovery has no alternate wood.
+  for i in 0 ..< w.explored[0].len: w.explored[0][i] = 0
+  w.explored[0][target] = 1
+  for dy in -1'i32 .. 1'i32:
+    for dx in -1'i32 .. 1'i32:
+      w.explored[0][map.tileIndex(arena(4 + dx, dy))] = 1
+  w.place(w.units[0], arena(0, 0))
+  pathSearches = 0
+  doAssert w.applyHarvest(0, w.units[0].id, target, 1)
+  for tick in 0 ..< TickRate * 30:
+    w.tickWorld(nil)
+  doAssert pathSearches < 10,
+    "Unreachable tree caused repeated searches: " & $pathSearches
+  doAssert w.units[0].state == UnitIdle
+  doAssert w.units[0].orderFailed
+
 echo "Wood congestion tests passed"

@@ -283,7 +283,7 @@ proc abilityDetails*(ability: Ability, rank: int32,
     result.description = "Silences enemies in the selected area without dealing damage. It can be cast into fog; affected enemies cannot use abilities."
   of DragonSight:
     result.subtitle = rankLabel & " / Hero aura / Creep support toggle"
-    result.description = "Grants flat damage to allied ranged heroes across the map, based on your agility and rounded to a two-damage step. Toggle to include or exclude nearby ranged creeps; the hero aura remains active."
+    result.description = "Grants flat damage to allied ranged heroes across the map, based on your agility and rounded to a two-damage step. Toggle to include or exclude nearby ranged creeps; the hero aura remains active. Recalculates when Hushfield releases or creep support is toggled."
     result.rows.add ("Agility converted", $spec.bonusPercent & "%")
     result.rows.add ("Creep radius", tiles(referenceDistance(900)))
   of StormEagle:

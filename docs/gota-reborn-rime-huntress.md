@@ -147,5 +147,43 @@ spell immunity, full disable interactions and native callback order remain
 separate work. Aura receivers currently refresh on GotA ticks while scripted
 provider values use 0.1-second phases. Native death/sub-one-HP quirks and the
 renderer's turn/animation timing are not reproduced exactly. Attribute Bonus
-training and reference items remain separate migrations. The other six existing
-heroes and existing creeps retain their current GotA tuning until ported.
+training and reference items remain separate migrations. All fifteen approved
+hero core kits have since been ported; existing creep tuning and overall match
+parity remain separate work.
+
+## Spell-effect aura refresh follow-up — gameplay 117
+
+J25 registers JI5 both for its 0.1s timer and for the caster's
+`EVENT_UNIT_SPELL_EFFECT`. JI5 toggles the creep-helper mode only for A029,
+but recalculates current agility, aura rank and hidden damage level on every
+callback. The earlier adapter recalculated only on the periodic path; its
+mode toggle rebuilt receivers using the previous value.
+
+Sureflight Chorus now shares one value calculation between periodic checks,
+its creep-support toggle and Hushfield's successful release. Receivers refresh
+through the existing immediate-acquisition adapter. These event paths preserve
+the timer's millisecond phase and the ultimate's independent proximity phase.
+An event before the first observed periodic update marks initialization complete,
+so the default two-damage helper cannot overwrite an already calculated value.
+
+Cancelled windups do not release spells. Changing arrow-autocast mode is not a
+spell effect and does not recalculate output. Native manual-arrow/item effect
+event semantics are not newly asserted here: current attack-modifier and item
+adapters do not route those paths through JI5. Native aura acquisition/linger
+and event ordering across same-time timers remain unverified. This follow-up
+does not change the authored percentages, rounding table, radius or stat values.
+
+The public card and BASIC guide now describe Rime Huntress's current identity,
+source stats, zero-damage silence, attack modifier, aura toggle and passive
+ultimate with their proper gates. Existing original colorful icons remain.
+No reference archive, raw exports or artwork is committed.
+
+Follow-up validation: the new event-refresh regression failed on the timer-only
+implementation and passes afterward. Checks cover the higher learned ranks,
+Hushfield release, immediate hero/creep receiver updates, unchanged periodic
+phase, pre-timer initialization, cancelled windups, autocast-mode exclusion and
+snapshot/hash reproduction. Rime Huntress, content, base, spells, abilities,
+replays, host, controls, tooltips, observations and attacks passed (11 modules
+total), as did the native GotA build. Archive hash, J25's event registration,
+source unit attributes, original icon paths and embedded guide synchronization
+were verified. The downloaded map and extracts remain ignored and untracked.

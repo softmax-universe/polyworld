@@ -1353,6 +1353,19 @@ proc rebuildRangerAuraRecipients*(world: World) =
             within(source.position,creep.position,referenceDistance(900)):
           creep.ranger.auraDamage = max(creep.ranger.auraDamage,damage)
 
+proc refreshRangerAuraValue(hero: Hero) =
+  # JI5 recalculates on its timer and on the caster's spell-effect events.
+  if hero.class != Ranger: return
+  let rank = hero.abilityLevels[PassiveAbility]
+  if rank <= 0:
+    hero.ranger.auraOutput = 0
+    return
+  hero.ranger.auraInitialized = true
+  let agility = hero.rangerAgility div 100
+  let percent = DragonSight.abilitySpec(rank).bonusPercent
+  hero.ranger.auraOutput = if hero.hp > 0 and hero.state != Dying:
+    clamp((agility * percent + 100) div 200,1'i32,46'i32) * 2 else: 0'i32
+
 proc updateRangerMechanics*(world: World) =
   ## Scripted 0.1s checks precede planning; receiver state is then published once.
   for hero in world.heroes:
@@ -1378,10 +1391,7 @@ proc updateRangerMechanics*(world: World) =
       hero.ranger.auraMilliseconds += TickMilliseconds
       if hero.ranger.auraMilliseconds >= 100:
         hero.ranger.auraMilliseconds -= 100
-        let agility = hero.rangerAgility div 100
-        let percent = DragonSight.abilitySpec(aura).bonusPercent
-        hero.ranger.auraOutput = if alive:
-          clamp((agility * percent + 100) div 200,1'i32,46'i32) * 2 else: 0'i32
+        hero.refreshRangerAuraValue()
     else: hero.ranger.auraOutput = 0
     if not alive:
       hero.ranger.bonusAgility = 0
@@ -7525,6 +7535,9 @@ proc releaseWindup(world: World, spell: var SpellCast): bool =
   hero.castPoseUntil = 0
   spell.released = true
   spell.effectStarted=world.tick
+  if hero.class == Ranger:
+    hero.refreshRangerAuraValue()
+    world.rebuildRangerAuraRecipients()
   world.releaseStormSpell(spell)
   if spell.ability==Riftspikes:
     spell.origin=hero.position
@@ -7814,7 +7827,9 @@ proc castAbility(
     ability = heroAbility(hero.class, slot)
     spec = ability.abilitySpec(hero.abilityLevels[slot], hero.level)
   if spec.toggle or (spec.autocast and targetId == hero.id):
-    if spec.toggle: hero.ranger.creepsDisabled = not hero.ranger.creepsDisabled
+    if spec.toggle:
+      hero.ranger.creepsDisabled = not hero.ranger.creepsDisabled
+      hero.refreshRangerAuraValue()
     else: hero.ranger.arrowsAuto = not hero.ranger.arrowsAuto
     when defined(replayEvents):
       world.emit GameEvent(kind:SpellReleased,actor:world.eventEntity(hero.id),

@@ -595,6 +595,34 @@ if selfRespawnTicks > 0 then
 end if
 ```
 
+## Rime Huntress ranged carry kit
+
+Rime Huntress uses stable class token `Ranger` (ID 1). Strength is 17 + 1.9/level,
+primary agility 26 + 1.9 and intelligence 15 + 1.4. At levels 1/25, HP is
+473/1328 and mana 195/624. Ordinary damage before aura/ultimate is 44–55 at
+level one and 89–100 at level 25. Movement is 300 reference units/s; attack
+range is 625 reference units.
+
+Q Rime Arrows uses ordinary attacks with 11/24/37/60% movement slow for
+1.5s on heroes or seven seconds on creeps. It spends 12 mana at arrow release,
+with no bonus spell damage. Target an enemy for a manual arrow; target self
+to toggle autocast. Dry autocast falls back to a normal attack. W Hushfield
+silences a fixed 300-radius area for 3/4/5/6s, with no damage. Range is 900,
+mana 90, cooldown 13s and cast point 0.4s. It can target fog.
+E Sureflight Chorus adds flat attack damage derived from 16/20/24/28% of the
+caster's current whole agility, rounded to the nearest two-damage step and
+clamped to the authored helper range. Allied ranged heroes receive it globally;
+allied ranged creeps within 900 receive it while creep support is enabled.
+Self-target E toggles creep support without removing hero support. Hushfield
+release and E toggles recalculate the aura immediately, preserving its 0.1s
+periodic phase. Changing arrow-autocast mode does not refresh the aura.
+R Solitary Aim passively grants 40/60/80 agility while no living enemy hero
+is within 400, checking every 0.1s even for unseen enemies. The extra agility
+also improves armor, attack speed and Chorus output, without movement or spell
+damage amplification. Q/W/E gates are 1/3/5/7; R 6/11/16. Timings resolve on
+the 30ms simulation clock.
+See [port notes](../../docs/gota-reborn-rime-huntress.md) for native aura limits.
+
 ## Ironbolt marksman kit
 
 Ironbolt uses stable class token `Crossbowman` (ID 6). Strength is 16 + 1.7/level,

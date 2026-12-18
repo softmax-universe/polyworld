@@ -100,7 +100,8 @@ follow-up used version 108;
 [Stormbound Knight’s scripted projectile](gota-reborn-stormbound-knight.md) used version 113;
 [Veilbinder’s fractional patients](gota-reborn-veilbinder.md) used version 114;
 [Frost Regent’s scripted orb](gota-reborn-frost-regent.md) used version 115;
-[Ironbolt’s field staging](gota-reborn-ironbolt.md) advances gameplay version to 116;
+[Ironbolt’s field staging](gota-reborn-ironbolt.md) used version 116;
+[Rime Huntress’s event refresh](gota-reborn-rime-huntress.md) advances gameplay version to 117;
 the container format remains 9.
 
 Validation covers all 25 XP boundaries, actual kill rewards crossing every

@@ -266,4 +266,60 @@ block:
   doAssert w.applyBuyback(hero.id)
   doAssert hero.ranger.arrowsAuto and hero.ranger.creepsDisabled
 
+echo "Checking spell-effect aura refresh without resetting the periodic phase"
+for rank in 2'i32 .. 4:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels[PassiveAbility]=1
+  w.footmen.add Footman(id:1000,kind:RangedCreep,team:RedTeam,hp:60)
+  w.advance(4)
+  doAssert hero.ranger.auraOutput==24
+  let phase=hero.ranger.auraMilliseconds
+  hero.abilityLevels[PassiveAbility]=rank
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  let expected=[30'i32,36,42][rank-2]
+  doAssert hero.ranger.auraOutput==expected
+  doAssert w.heroes[2].ranger.auraDamage==expected
+  doAssert w.footmen[0].ranger.auraDamage==0
+  doAssert hero.ranger.auraMilliseconds==phase
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  doAssert w.footmen[0].ranger.auraDamage==expected
+  doAssert hero.ranger.auraMilliseconds==phase
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels[PassiveAbility]=1
+  w.advance(4)
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,105)
+  w.advance(millisecondsToTicks(400)-1)
+  hero.abilityLevels[PassiveAbility]=4
+  doAssert hero.ranger.auraOutput==24
+  let phase=hero.ranger.auraMilliseconds
+  doAssert phase+TickMilliseconds<100
+  let snapshot=w.clone()
+  w.advance(1)
+  doAssert hero.ranger.auraOutput==42 and w.heroes[2].ranger.auraDamage==42
+  doAssert hero.ranger.auraMilliseconds==phase+TickMilliseconds
+  let hash=Game(world:w).stateHash()
+  w.restore(snapshot);w.advance(1)
+  doAssert Game(world:w).stateHash()==hash
+block:
+  let w=fixture()
+  w.heroes[0].abilityLevels[PassiveAbility]=1
+  doAssert w.applyCastTarget(100,PassiveAbility.ord.int32,100)
+  doAssert w.heroes[0].ranger.auraOutput==12 # Current agility, before first timer.
+  w.advance(1)
+  doAssert w.heroes[0].ranger.auraOutput==12 # Initialization cannot overwrite it.
+block:
+  let w=fixture()
+  let hero=w.heroes[0]
+  hero.abilityLevels[PassiveAbility]=1
+  w.advance(4)
+  hero.abilityLevels[PassiveAbility]=4
+  doAssert w.applyCastTarget(100,PrimaryAbility.ord.int32,100)
+  doAssert hero.ranger.auraOutput==24 # Autocast mode is not a spell effect.
+  doAssert w.applyCastTarget(100,SecondaryAbility.ord.int32,105)
+  doAssert w.applyStop(100)
+  doAssert hero.ranger.auraOutput==24 # Cancelled windup does not release a spell.
+
 echo "Rime Huntress checks passed"

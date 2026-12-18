@@ -12,3 +12,18 @@ configured GitHub remote.
 Use `windy/filesystem` for files managed by Polyworld games. Share replay
 library code through `polyworld/replaystores`. User-selected imports and
 exports can use ordinary file paths.
+
+## GotA Reborn reference authority
+
+For GotA Reborn, the downloaded `tmp/dota-6.78c/DotA v6.78c.w3x` is the
+source of truth for reference numbers and mechanics. Identify the reference by
+SHA-256 `ecff987f7df6cbb3c5b1cc82c8eab32b3f96ac2e95b86789d02e6b5fbdd7b087`.
+Trace its normal 5v5 script paths, object data, upgrades and mode modifiers.
+Resolve inherited Warcraft engine defaults when needed; mark unresolved values
+explicitly. Wikis, patch histories and other versions are supporting context,
+and must never override the map or supply an unverified replacement value.
+Distinguish observed map rules from proposed GotA design choices.
+
+Keep the downloaded archive, extracted content and raw reference exports out of
+git. Implement functional rules independently and preserve GotA's own seeded
+map generator rather than importing the reference terrain or assets.

@@ -8,6 +8,16 @@ No reference scripts, descriptions, models or terrain are included here.
 The reference mode is normal 5v5. Easy mode, random-pick bonuses, special modes,
 hero abilities and item exceptions must not silently alter the baseline.
 
+## Source-of-truth policy
+
+The downloaded 6.78c map is authoritative for all reference numbers and mechanics.
+Trace normal-mode script execution together with object data, upgrade effects,
+inheritance and relevant Warcraft engine defaults. External sources below are
+historical context and cross-checks only. They cannot override the map or fill
+an unresolved value without map/engine verification. Any discrepancy remains
+explicitly unresolved until traced. Proposed GotA choices, such as a diagnostic
+match limit, remain separate from reference rules.
+
 ## Highest-impact differences
 
 | System | Current GotA | 6.78c baseline / proposed direction | Why it matters |

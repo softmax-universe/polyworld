@@ -3,6 +3,17 @@
   "main": "server.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "build": {
+    "command": "nim c -d:release -d:headless -d:emscripten -o:replay.wasm replay.nim",
+    "watch_dir": "replay.nim"
+  },
+  "queues": {
+    "producers": [{ "binding": "REPLAYS", "queue": "softmax-polyworld-replays" }],
+    "consumers": [{
+      "queue": "softmax-polyworld-replays", "max_batch_size": 1,
+      "max_concurrency": 1, "max_retries": 3, "retry_delay": 15
+    }]
+  },
   "workers_dev": false,
   "preview_urls": false,
   "routes": [

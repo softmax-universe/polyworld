@@ -4,7 +4,7 @@ import type {
   ArtifactChunkManifest, ArtifactUploadMeta, TraceEvent, TracesClient,
 } from "@softmax-universe/traces-sdk"
 
-const appId = "polyworld-native"
+export const appId = "polyworld-native"
 const games = {
   light_vs_dark: "lvd",
   gods_of_the_arena: "gota",
@@ -87,6 +87,7 @@ export function parseRecordingPrefix(bytes: Buffer, totalBytes: number, read: Re
     }
     observed.add(row[0])
   }
+  const sampled = m.counts.map(() => 0)
   let previous = -1
   let tick = 0
   for (const sample of m.samples) {
@@ -94,6 +95,7 @@ export function parseRecordingPrefix(bytes: Buffer, totalBytes: number, read: Re
         !integer(sample[0], previous + 1, m.actions - 1) ||
         !integer(sample[1], tick, m.ticks) || !integer(sample[2], 0, m.seats.length - 1) ||
         !integer(sample[3], 1, 255)) throw Error("Invalid action")
+    if (++sampled[sample[2]] > m.counts[sample[2]]) throw Error("Invalid sample count")
     previous = sample[0]
     tick = sample[1]
   }
@@ -121,6 +123,17 @@ export function parseRecordingPrefix(bytes: Buffer, totalBytes: number, read: Re
   }
 }
 
+export function recordingFacts(m: Recording) {
+  const humans = m.seats.filter(s => s === "human").length
+  const dataOrigin = humans === 0 ? "autonomous_agent" :
+    humans === m.seats.length ? "human_only" : "human_ai_coplay"
+  return {
+    game: m.game, version: m.version, platform: m.platform, runtime: m.runtime, mode: m.mode,
+    completed: m.completed, ticks: m.ticks, actions: m.actions, seats: m.seats.length,
+    dataOrigin, provenance: "unverified-client",
+  } as const
+}
+
 function eventsFor(traceId: string, m: Recording): TraceEvent[] {
   const events: TraceEvent[] = []
   const version = String(m.version)
@@ -140,15 +153,14 @@ function eventsFor(traceId: string, m: Recording): TraceEvent[] {
     if (ordinal !== undefined) event.actionId = traceId + "-action-" + ordinal
     events.push(event)
   }
-  const humans = m.seats.filter(s => s === "human").length
+  const { dataOrigin, provenance } = recordingFacts(m)
   add({
     type: "episode_start", environmentVersion: version,
-    dataOrigin: humans === 0 ? "autonomous_agent" :
-      humans === m.seats.length ? "human_only" : "human_ai_coplay",
+    dataOrigin,
     environment: {
       name: m.game, version, seatCount: m.seats.length,
       metadata: {
-        provenance: "unverified-client", anonymous: true, mode: m.mode, clientMatchId: m.nonce,
+        provenance, anonymous: true, mode: m.mode, clientMatchId: m.nonce,
         platform: m.platform, runtime: m.runtime, seed: m.seed, tapeVersion: m.format,
       },
     },
@@ -270,10 +282,15 @@ export async function publish(
   // Only a durable revision can acknowledge the client. A retry can see
   // additional evidence published since the initial commit.
   phase("commit")
+  return commit(client, traceId, staged, block)
+}
+
+export async function commit(client: TracesClient, traceId: string, staged: Map<string, string>, block?: Block) {
   const receipt = await client.transport.requestJson<RecordingReceipt>("POST", "/v1/recordings", {
-    appId, traceId, blocks: [block], artifactIds: [...staged.keys()],
+    appId, traceId, blocks: block ? [block] : [], artifactIds: [...staged.keys()],
   })
-  if (receipt.appId !== appId || receipt.traceId !== traceId || receipt.eventCount !== block.eventCount ||
+  if (receipt.appId !== appId || receipt.traceId !== traceId ||
+      (block && receipt.eventCount !== block.eventCount) ||
       !integer(receipt.revision, 1, Number.MAX_SAFE_INTEGER) || !isDigest(receipt.digest) ||
       !Array.isArray(receipt.artifacts)) {
     throw Error("Invalid recording receipt")

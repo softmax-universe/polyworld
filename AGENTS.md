@@ -32,3 +32,8 @@ map generator rather than importing the reference terrain or assets.
 Use `docs/gota-reborn-hero-mappings.md` for the user-approved hero mappings.
 Port one hero per gameplay commit and use distinct player-facing hero and
 ability names; reference names belong only in research and implementation notes.
+
+Ability art in `polyworld_art/abilities/` must be colorful fantasy artwork,
+with distinct palettes, strong material contrast and luminous spell effects.
+Use the existing colored ability icons as style guidance. Neutral white or
+grayscale glyphs are for shared UI icons, not hero abilities.

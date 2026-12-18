@@ -73,7 +73,9 @@ echo "Testing reference tower health and damage at every tier"
 block:
   let game = newGame(generateMap(2026), 100_000, 0, false, ReplayData())
   for building in game.world.buildings:
-    if building.kind == BarracksBuilding:
+    if building.fountain:
+      doAssert building.hp == FountainHp and building.maxHp == FountainHp
+    elif building.kind == BarracksBuilding:
       doAssert building.hp == 1500
     else:
       doAssert building.hp == [1300'i32, 1600, 1600][building.tier.ord]

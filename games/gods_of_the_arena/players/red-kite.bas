@@ -178,7 +178,7 @@ sub chooseHero()
   ' / Warlock / Berserker seats scored 1,300-1,600.
   bestClass = -1
   bestScore = -10000
-  for candidate = 0 to 9
+  for candidate = 0 to HeroClassCount - 1
     if heroAvailable(candidate) then
       score = 0
       if candidate = Arcanist then

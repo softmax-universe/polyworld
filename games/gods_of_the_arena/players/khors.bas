@@ -32,7 +32,7 @@ sub chooseHero()
   next player
   bestClass = -1
   bestScore = -10000
-  for candidate = 0 to 9
+  for candidate = 0 to HeroClassCount - 1
     if heroChoices(candidate).available then
       ' Demon Hunter > FrostRegent > Arcanist > Berserker > Druid > Warlock >
       ' Crossbowman > Vanguard > Death Knight > Ranger, 100 apart so the

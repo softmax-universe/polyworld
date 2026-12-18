@@ -16,7 +16,7 @@ sub chooseHero()
   if draftTurnId <> selfId then
     exit sub
   end if
-  for candidate = 0 to 9
+  for candidate = 0 to HeroClassCount - 1
     if heroAvailable(candidate) then
       draftHero(candidate)
       exit sub

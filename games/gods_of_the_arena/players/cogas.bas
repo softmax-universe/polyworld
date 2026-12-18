@@ -16,7 +16,7 @@ sub chooseHero()
   bestClass = -1
   bestDraftScore = -2147483647
   candidateClass = 0
-  while candidateClass < 10
+  while candidateClass < HeroClassCount
     if heroAvailable(candidateClass) then
       candidateRole = heroRole(candidateClass)
       draftScore = 100

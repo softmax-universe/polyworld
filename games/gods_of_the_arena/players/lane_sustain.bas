@@ -22,7 +22,7 @@ if draftTurnId = selfId then
 pick = -1
 pickScore = -10000
 c = 0
-while c < 10
+while c < HeroClassCount
 if heroAvailable(c) = 1 then
 score = 100
 if c = Ranger then

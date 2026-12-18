@@ -27,7 +27,9 @@ sub chooseHero()
   for candidate = 0 to HeroClassCount - 1
     if heroAvailable(candidate) then
       role = heroRole(candidate)
-      score = 100
+      ' Seeded tie-breaking covers the whole roster while preserving roles.
+      draftOffset = ((matchInfo(2) mod HeroClassCount) + HeroClassCount) mod HeroClassCount
+      score = 100 + ((candidate + draftOffset + (selfId mod HeroClassCount)) mod HeroClassCount)
       for player = 0 to draftPlayerCount() - 1
         if draftPlayerTeam(player) = selfTeam then
           picked = draftedClass(draftPlayerId(player))

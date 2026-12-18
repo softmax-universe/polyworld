@@ -11,6 +11,7 @@ import
   test_artifacts,
   test_artifact_bots,
   test_base,
+  test_bot_roster,
   test_brushes,
   test_buybacks,
   test_cameras,

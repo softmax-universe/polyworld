@@ -81,22 +81,8 @@ var
   logMatch: int  ## Counts matches, so a script's place in an old log resets.
 
 proc cardChoices(handIndex: int, picked: seq[Choice] = @[]): seq[Choice] =
-  ## Previews a permanent's placement so scripts can target it like humans.
-  if activeGame[].waitingChoice or
-    activePlayer.int != activeGame[].currentPlayer:
-      return @[]
-  let hand = activeGame[].players[activePlayer].hand
-  if handIndex notin 0 ..< hand.len:
-    return @[]
-  let card = hand[handIndex]
-  if card.kind == Spell:
-    return activeGame[].availableChoices(handIndex, picked)
-  var preview = activeGame[].copyGameState()
-  preview.players[activePlayer].energy = max(
-    preview.players[activePlayer].energy,
-    preview.playCost(activePlayer, card))
-  discard preview.playMinion(handIndex)
-  preview.availableChoices(card, picked)
+  if activePlayer.int == activeGame[].currentPlayer:
+    result = activeGame[].previewCardChoices(handIndex, picked)
 
 proc stepChoices(handIndex, step: int): seq[Choice] =
   ## Lists a target step without a prefix; use nextChoices for dependencies.

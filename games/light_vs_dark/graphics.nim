@@ -8,6 +8,8 @@
 ## what gets drawn changes.
 
 import polyworld/gameviews
+when defined(cogent) or defined(agentServer):
+  import localagents
 when not defined(embedViewer):
   import cogentpanels, cogentcontexts, cogentreplays, cogentchat, homes, trainingportraits
 import
@@ -50,7 +52,7 @@ when defined(embedViewer):
   import rendertrack
 
 when not defined(emscripten):
-  import polyworld/replaysaves
+  import polyworld/recordingsessions, polyworld/replaysaves
 when not (defined(emscripten) and defined(embedViewer)):
   import replaystores
 
@@ -1250,7 +1252,15 @@ proc runGraphics*(network: NetworkMatch = nil,
       defer: requestMacMatchQuit = nil
 
   when not defined(emscripten):
-    var replaySaving: ReplaySaveState
+    var
+      replaySaving: ReplaySaveState
+      session = beginRecording(options.playerSlot.int - 1,
+        if network == nil: nil else: network.client)
+    when defined(cogent) or defined(agentServer):
+      if network == nil: session.markLocalAgents(run)
+    defer:
+      if run != nil and not run.replayMode and run.recorder != nil:
+        session.finish(run.recorder.data, false, encodeReplay)
 
     proc saveToLibrary() =
       ## Writes each recorded state once across manual and automatic saves.
@@ -4130,6 +4140,8 @@ proc runGraphics*(network: NetworkMatch = nil,
     when defined(emscripten) and not defined(embedViewer):
       pumpBrowserReplaySave()
     when not defined(embedViewer):
+      when defined(cogent) or defined(agentServer):
+        pumpLocalPlayers(run, network == nil and transport.playing)
       pumpCogent(run, int(options.playerSlot) - 1, network)
     # AppKit can invoke the frame callback while restoring the window frame.
     if window.desktopFullscreenChanging:
@@ -4323,15 +4335,15 @@ proc runGraphics*(network: NetworkMatch = nil,
                   else: int32(run.replayPlayer.data.hashes.len)
                 transport.sync(run.world.tick, recordedNow, run.world.over)
       when not defined(emscripten):
-        if not run.replayMode and replaySaving.beginAutomaticReplaySave(
-          saveAutomatically,
-          run.world.over or
-            (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks)
-        ):
-            try:
-              saveToLibrary()
-            except CatchableError as error:
-              saveError = "Cannot save replay: " & error.msg
+        let completed = not run.replayMode and (run.world.over or
+          (run.maximumTicks > 0 and run.world.tick >= run.maximumTicks))
+        if completed and run.recorder != nil:
+          session.finish(run.recorder.data, true, encodeReplay)
+        if replaySaving.beginAutomaticReplaySave(saveAutomatically, completed):
+          try:
+            saveToLibrary()
+          except CatchableError as error:
+            saveError = "Cannot save replay: " & error.msg
       elif not defined(embedViewer):
         if saveAutomatically and not run.replayMode and run.recorder != nil and
             not automaticSaveAttempted and not browserReplaySavePending() and

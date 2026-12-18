@@ -369,6 +369,17 @@ const steps = {
     check(isDeepStrictEqual((await policies()).map(policy => policy.name), ['knobs', 'late', 'miner', 'rival']), `policies is ${show(await policies())}`)
     await sleep(100)
   },
+  async directPlayer() {
+    peer.say('Play directly.')
+    const { view, at, binding, nextId } = await reads('player_view', r => r.view?.player === 1, 'direct seat')
+    const actor = view.entities.find(e => e.kind === 'PeonUnit' && e.owner === view.player).id
+    const target = view.entities.find(e => e.kind === 'mine').id
+    const args = { binding, at, id: nextId, order: { kind: 'harvest', actor, target } }
+    const receipt = await peer.act('player_order', args)
+    check(receipt.result?.result?.queued, show(receipt))
+    expectResult(await peer.act('player_order', args), receipt.result, 'retry a lost receipt')
+    await reads('player_view', r => r.at > at + 6 && r.nextId === nextId + 1, 'harvest applied')
+  },
 }
 
 const report = { ok: true, steps: [] }

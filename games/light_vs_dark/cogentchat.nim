@@ -140,7 +140,7 @@ proc wire(value: Reading): JsonNode =
 
 when defined(cogent):
   import windy
-  import polyworld/[cogents, configs, mailboxes, softmaxaccounts]
+  import polyworld/[cogents, configs, mailboxes, softmaxaccounts, agentai, agentseats]
   import cogentopponents, cogentreplays
 
   const
@@ -693,7 +693,18 @@ when defined(cogent):
             "description": "How long one run through the frames takes."}},
           "required": ["source", "state"]}}}, "required": ["gifs"]})
 
+  var
+    directSeat: AgentSeat
+    directTools: DirectTools
+
+  proc setDirectSeat*(seat: AgentSeat) =
+    directTools.remove()
+    directSeat = seat
+    if cogent != nil and seat != nil:
+      directTools = cogent.link.registerPlayer(seat)
+
   proc disconnect() =
+    directTools.remove()
     cogent.close()
     cogent = nil
 
@@ -707,6 +718,8 @@ when defined(cogent):
     cogent.link.registerPlay()
     cogent.link.registerReplays()
     cogent.link.registerPanel()
+    if directSeat != nil:
+      directTools = cogent.link.registerPlayer(directSeat)
     todosSeen = todosRevision()
 
 proc cogentAvailable*(): bool =

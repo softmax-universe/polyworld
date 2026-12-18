@@ -6,6 +6,7 @@ export sim
 
 when not defined(headless):
   import std/options
+  when not defined(emscripten): import polyworld/recordingsessions
   import windy
   import polyworld/[cli, connections, menus, screenshots, sounds]
   import core/[sessions, replays, bots], app, replayer, scene/post,
@@ -62,6 +63,9 @@ when not defined(headless):
     var options = parseSessionOptions(commandLineParams())
     options.resolveSessionPaths()
     configureCapture(options.capture, "cac.png")
+    when not defined(emscripten) and not defined(backendBench):
+      if not captureActive(): startRecordings()
+      defer: finishRecordings()
     configureSoundLaunch(options.soundMuted or captureActive(),
       options.common.soundOverride or captureActive())
     when defined(takeScreenshot):

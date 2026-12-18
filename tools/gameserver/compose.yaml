@@ -11,3 +11,18 @@ services:
       - "127.0.0.1:8090:8090"
     mem_limit: 2g
     cpus: 2
+  recordings:
+    profiles: ["recordings"]
+    build:
+      context: ../recordings
+    restart: unless-stopped
+    environment:
+      BIND: 0.0.0.0
+      PORT: 8091
+      TRACES_SERVICE_CLIENT_ID:
+      TRACES_SERVICE_KEY_ID:
+      TRACES_SERVICE_PRIVATE_JWK:
+    ports:
+      - "127.0.0.1:8091:8091"
+    mem_limit: 1536m
+    cpus: 1

@@ -84,12 +84,20 @@ importer is responsible for consent, participant bindings, and delivery to
 Traces. Traces owns ingestion and storage. Dataset releases select evidence
 from Traces under their own access rules.
 
+The standalone exporter never starts an upload worker. Running a native
+game separately can [send a scrubbed copy by default](recordings.md),
+including from a headless game or the host of a private room. Set
+`POLYWORLD_RECORDINGS=off` **before launching the game** to disable that
+process's uploads and queued deliveries. This leaves local replay saving
+enabled.
+
 ### Export and check a recording
 
 Build the command-line tool from the repository root. This example uses a
 four-second Light vs Dark game with two BASIC players.
 
 ```sh
+export POLYWORLD_RECORDINGS=off
 nim c -d:headless -o:tmp/lvd games/light_vs_dark/lvd.nim
 nim c -d:headless -o:tmp/recording tools/recording.nim
 match=$(uuidgen)

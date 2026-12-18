@@ -1,6 +1,6 @@
 import
   std/[json, os, strutils, tempfiles],
-  polyworld/[recordings, tapes],
+  polyworld/[recordingevidence, recordings, tapes],
   ../[bots, content, controls, game, multiplayer, presets, recordingexports, replaystores,
     replays, sim]
 
@@ -114,6 +114,19 @@ proc testRecordingLibrary() =
   doAssert playback.hashCheck.mismatches == 0
   doAssert playback.replayPlayer.finished
   doAssert playback.stateHash() == liveHash
+
+  # The uploaded copy must reproduce the game without disclosing local text.
+  let evidence = encodeEvidence(Recording(mode: "local", started: 1, human: 0),
+    completed, 2, true, encodeReplay)
+  for text in [startingPlayers[0].name, startingPlayers[1].name,
+      "Opening message", "Later message"]:
+    doAssert text notin evidence
+  doAssert completed.config.players == startingPlayers
+  doAssert completed.actions == loaded.actions
+  initializeReplayMatch(decodeReplay(evidence[evidence.find('\n') + 1 .. ^1]))
+  for tick in 1 .. completed.hashes.len:
+    advanceGame()
+  doAssert run.hashCheck.mismatches == 0 and run.stateHash() == liveHash
   var rejected = false
   try:
     discard recordingData()

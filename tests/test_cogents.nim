@@ -18,7 +18,7 @@ import std/[json, monotimes, options, os, osproc, posix, sequtils, streams,
   strutils, tempfiles, times]
 from windy import pollHttp
 import ../games/light_vs_dark/[bots, cogentchat, cogentopponents, multiplayer,
-  presets, sim]
+  localagents, presets, replays, sim]
 
 when not defined(cogent):
   {.error: "The game has no cogent without -d:cogent: build this test with it.".}
@@ -77,9 +77,13 @@ while not peer.wrote:
     # A match at four times its speed, so the test is short.
     nextTick = getMonoTime() + initDuration(milliseconds = 10)
     proc decide(w: World) =
+      game.applyLocalOrders()
       game.runBotDecisions()
     game.world.tickWorld(decide)
-  if game != nil: pumpCogent(game, 0) else: pumpCogent()
+  if game != nil:
+    pumpLocalPlayers(game, true)
+    pumpCogent(game, 0)
+  else: pumpCogent()
   while read < cogentTranscript().len:
     let
       line = cogentTranscript()[read]
@@ -104,6 +108,9 @@ while not peer.wrote:
       config.players[1].name = cogentPolicy("knobs").get.title
       game = newLocalMatch(config,
         ["", cogentPolicy("knobs").get.opponentSource])
+    of "Play directly.":
+      game = newLocalMatch(config, ["", ""])
+      setDirectSeat(localPlayer(game, 1, false))
     of "Leave the match.":
       game = nil
     else:
@@ -116,7 +123,10 @@ for step in report["steps"]:
   if not step["ok"].getBool:
     echo "FAIL ", step["name"].getStr, ": ", step["error"].getStr
 doAssert report["ok"].getBool, "the script did not pass; shown: " & $shown
-doAssert report["steps"].len == 14
+doAssert report["steps"].len == 15
+doAssert game.recorder.data.actions.countIt(it.kind == ActionHarvest and it.playerId == 1) == 1
+setDirectSeat(nil)
+closePlayers()
 doAssert typed == 2, "the player's two messages, each shown once"
 # Two messages from the person, each taken once, on one connection that
 # carried the credential in its first frame and opened on the relay's path.

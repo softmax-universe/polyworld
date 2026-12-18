@@ -18,6 +18,9 @@ import
 when not defined(embedViewer):
   import bots
 
+when defined(cogent) or defined(agentServer):
+  import localagents
+
 export sim.cloneWorldWithoutMap, sim.restoreWorldKeepingMap, sim.hasStrippedVisionCaches
 
 when defined(coworld):
@@ -357,6 +360,8 @@ proc decide(w: World) =
           run.metrics.command(int(action.playerId), w.tick)
   else:
     flushPlayerCommands(run)
+    when defined(cogent) or defined(agentServer):
+      applyLocalOrders(run)
     when not defined(embedViewer):
       runBotDecisions(run)
 

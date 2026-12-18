@@ -22,6 +22,9 @@ Games built on the engine include:
 
 ## AI research
 
+[Live players](docs/agent-players.md) can join Light vs Dark, Gods of the Arena
+and Cards and Casters through a local socket, MCP or AIDE 2.
+
 AI agents control players through BASIC scripts using each game's observations
 and commands. Headless matches run without graphics for fast evaluation.
 Seeded maps, saved configurations, and action replays make runs reproducible.
@@ -32,6 +35,11 @@ Game integrations start hosts with [`initPolicyHost`](src/polyworld/policyhosts.
 then register game observations and actions. Schema hosts omit the seat; runtime
 hosts pass their policy slot. This keeps [optional annotations](coworld/integration.md#policy-annotations)
 and future shared policy capabilities consistent across native and browser games.
+
+Native matches in those three games upload [recordings to Softmax Traces](docs/recordings.md)
+by default, including local and headless play. Uploads omit names and chat
+text but include both teams' actions. Set `POLYWORLD_RECORDINGS=off`
+before launch to disable capture and sending on this device.
 
 ## Run locally
 
